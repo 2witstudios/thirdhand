@@ -161,6 +161,12 @@ fn a_page_that_warns_asks_at_once() {
         "Wird gespeichert…",
         "Draft saved at 10:31",
         "Automatisch gespeichert",
+        "Ändringarna har sparats",
+        "Ændringerne er gemt",
+        "Endringene er lagret",
+        "Zmiany zostały zapisane",
+        "Değişiklikler kaydedildi",
+        "تم حفظ التغييرات",
     ] {
         let desk = with(vec![w(Role::Text, "").holds(says)]);
         once(&asked(&desk, &[PHONE]), "Phone", "turn on");

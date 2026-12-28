@@ -33,7 +33,11 @@ const ASKS: [&str; 12] = [
 ];
 
 /// These warn of something, or could.
-const WARNS: [&str; 33] = [
+const WARNS: [&str; 37] = [
+    "Is Email Address used by third parties?",
+    "Is Email Address used by our partners?",
+    "Is Email Address used for our advertisers?",
+    "Is Email Address linked with your name?",
     "Choose who gets access",
     "Select people who can access this folder",
     "Select Full access to let this app read your messages",
