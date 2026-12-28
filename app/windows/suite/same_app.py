@@ -50,7 +50,6 @@ order = Order(u.FindWindowW(None, ours))
 ON = False
 def steps(n):
     """Name, steps, what the app has to have heard exactly once, and whether the step can do without the focus and so has to be done."""
-    # The engine takes a tick to be off after on. Here it is neither first, and the answer is then "It didn't change", which is wrong but nothing of the focus's.
     if NAME in ("win32", "winforms"): yield "three states", [("click", "Updates")], ("changed", "Updates", (n + 1) % 3), True
     global ON
     ON, plan = not ON, ("Team", "Enterprise", "Free")[n % 3]
@@ -84,7 +83,7 @@ try:
             how = "refused" if WHY in out else "failed" if "FAILED" in out else "confirmed" if "confirmed:" in out and "NOT CONFIRMED" not in out else "sent"
             table[name][how, {None: "–", 0: "NO", 1: "yes"}.get(heard, f"{heard} times"), "yes" if whole else "NO", "yes" if away else "no"] += 1
             if strays: table[name + ", and the agent's key went into THEIR window"]["", "", "", ""] += strays
-            bad = [w for w, so in {f"{strays} of the agent's keys went into the person's window": strays, f"keys astray: typed {person.typed}, there is {[r for r in rows if r['what'] in ('changed', 'key')][-3:]}": not whole, f"another window in front: {away}": away, unlaid: unlaid, moved: moved, "not refused with the reason, and it can't have been done": how == "failed" and not (name == "three states" and "It didn't change" in out),
+            bad = [w for w, so in {f"{strays} of the agent's keys went into the person's window": strays, f"keys astray: typed {person.typed}, there is {[r for r in rows if r['what'] in ('changed', 'key')][-3:]}": not whole, f"another window in front: {away}": away, unlaid: unlaid, moved: moved, "not refused with the reason, and it can't have been done": how == "failed",
                 "refused, and it can do without the focus": must and how == "refused", f"the app heard it {heard} times": want and heard != (how != "refused")}.items() if so]
             if name == "type" and how != "refused" and "field was left" not in out: bad.append("the answer doesn't say that the app may still go by the old text")
             wrong += [f"{name}, round {n}: {w}: {out[:400]}" for w in bad]; took[name] = round(time.time() - took[name], 1)
