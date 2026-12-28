@@ -48,11 +48,6 @@ pub(crate) fn sort(node: &Node) -> Option<(Sort, bool)> {
     Some((sort, own))
 }
 
-/// Whether Windows Forms made it. Its own code decides what a press does, and hears nothing of a message to its window.
-pub(crate) fn in_forms(window: isize) -> bool {
-    class(window).to_lowercase().starts_with("windowsforms10.")
-}
-
 fn told(own: bool) -> Answer {
     if own { Answer::Told } else { Answer::Shown }
 }
@@ -61,23 +56,16 @@ fn told(own: bool) -> Answer {
 /// app it is done without: [`No::THEIRS`] where that can't be.
 pub(crate) fn press(node: &Node, own: bool, until: Moment) -> Result<Answer, No> {
     match focus::press(node) {
-        Err(No::THEIRS) if in_forms(node.window) => {
-            by(node, &[Way::Invoke, Way::Toggle, Way::Select, Way::Default], until)
-        }
-        Err(No::THEIRS) => press_unfocused(node, own, until),
-        pressed => {
-            if pressed? {
-                Ok(told(own))
-            } else {
-                Err(No::Gone)
-            }
-        }
+        // The code of Windows Forms decides what a press does, and hears nothing of a message to its window.
+        Err(No::THEIRS) if !own => by(node, &[Way::Invoke, Way::Toggle, Way::Select, Way::Default], until),
+        Err(No::THEIRS) => press_unfocused(node, until),
+        pressed => pressed?.then(|| told(own)).ok_or(No::Gone),
     }
 }
 
 /// What a button does when it is pressed, but for taking the focus: it changes its check mark, and its window hears of it.
 /// One of a group of radio buttons would have to change the others as well.
-fn press_unfocused(node: &Node, own: bool, until: Moment) -> Result<Answer, No> {
+fn press_unfocused(node: &Node, until: Moment) -> Result<Answer, No> {
     let marks = match style(node.window) as i32 & BS_TYPEMASK {
         BS_AUTORADIOBUTTON => return Err(No::THEIRS),
         BS_AUTOCHECKBOX => 2,
@@ -93,7 +81,7 @@ fn press_unfocused(node: &Node, own: bool, until: Moment) -> Result<Answer, No> 
     }
     let up = parent(node.window).ok_or(No::Gone)?;
     let pressed = (BN_CLICKED as usize) << 16 | id_in_parent(node.window) & 0xFFFF;
-    if post(up, WM_COMMAND, pressed, node.window) { Ok(told(own)) } else { Err(No::Gone) }
+    if post(up, WM_COMMAND, pressed, node.window) { Ok(Answer::Told) } else { Err(No::Gone) }
 }
 
 /// Replaces all text of a field, as typing over it does. The app hears of that; of a text that was set

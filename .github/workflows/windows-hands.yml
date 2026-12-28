@@ -128,7 +128,7 @@ jobs:
     needs: [what, build]
     if: needs.what.outputs.runs == 'all'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 22
+    timeout-minutes: 26
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], app: [win32, winforms, wpf, winui] } }
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
@@ -139,7 +139,7 @@ jobs:
       - name: Clear the desktop
         run: ./.github/clear-desktop.ps1
       - name: Test
-        timeout-minutes: 14
+        timeout-minutes: 18
         run: python app/windows/suite/same_app.py ${{ matrix.app }}
       - name: A field bound to the app's data
         if: (success() || failure()) && contains('wpf winforms', matrix.app)

@@ -3,7 +3,7 @@
 #![windows_subsystem = "windows"]
 #![cfg(windows)]
 use serde_json::{Value, json};
-use std::{cell::RefCell, fs::File, io::Write, time::{SystemTime, UNIX_EPOCH}};
+use std::{cell::RefCell, fs::File, io::Write, time::{Instant, SystemTime, UNIX_EPOCH}};
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
@@ -254,6 +254,21 @@ fn pick(main: HWND) -> Option<String> {
     chosen.then(|| String::from_utf16_lossy(&path).trim_end_matches('\0').to_string())
 }
 
+/// Waits as an app does that is busy with something else, and still answers what is sent to it: until a press is posted to
+/// one of its buttons, which it writes down, and a quarter of a second more.
+fn busy() {
+    let (began, mut found) = (Instant::now(), None);
+    while began.elapsed().as_secs() < 5 && found.is_none_or(|at: Instant| at.elapsed().as_millis() < 250) {
+        let mut m = MSG::default();
+        // SAFETY: writes to the message passed. To look also lets it answer what was sent.
+        if unsafe { PeekMessageW(&mut m, None, BM_CLICK, BM_CLICK, PM_NOREMOVE) }.as_bool() && found.is_none() {
+            found = Some(Instant::now());
+            log("a press waits", "", Value::Null);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
 unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match message {
         WM_COMMAND => told(window, w.0 & 0xFFFF, (w.0 >> 16) as u32, HWND(l.0 as _)),
@@ -267,6 +282,7 @@ unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 clear(window);
             }
         }
+        WM_APP => busy(),
         WM_ACTIVATE => activated(w.0 & 0xFFFF != 0),
         WM_CLOSE if APP.with_borrow(|a| a.dialog == window) => close_dialog(window),
         WM_DESTROY if APP.with_borrow(|a| a.main == window) => {

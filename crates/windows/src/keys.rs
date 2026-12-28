@@ -113,9 +113,6 @@ pub(crate) fn press(
     if system {
         return Err(No::Cannot("those keys work Windows, not the app"));
     }
-    if focus::is_elsewhere(s.worked) {
-        return Err(No::THEIRS);
-    }
     if let Some(c) = at {
         s.same(c)?;
     }
@@ -136,6 +133,9 @@ pub(crate) fn press(
             return Err(No::CHOOSING);
         }
         typed::before_key(s, node.as_ref(), does, until)?;
+        if focus::is_elsewhere(s.worked) {
+            return Err(No::THEIRS);
+        }
         return send(&keys);
     }
     // A message can't say that Control or Shift is held.

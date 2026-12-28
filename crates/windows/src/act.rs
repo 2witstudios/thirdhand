@@ -12,10 +12,8 @@ use windows::core::{BSTR, Error};
 use crate::classic::{self, Sort};
 use crate::read::{self, Node};
 use crate::session::Session;
-use crate::uia::Element;
-use crate::{
-    No, bars, clicks, clock, desk, ears, focus, front, held, keys, menus, pages, quirks, typed, uia,
-};
+use crate::uia::{self, Element};
+use crate::{No, bars, clicks, clock, desk, ears, focus, front, held, keys, menus, pages, quirks, typed};
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     let action = permit.action();
@@ -44,6 +42,10 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
             // Where the system refuses, the step goes on all the same.
             let _ = clicks::watch(s.pid);
         }
+    }
+    // What opens may come in front of them, and take what they type.
+    if opens(action) && focus::is_elsewhere(s.worked) {
+        return Err(No::THEIRS);
     }
     if !matches!(action, Action::Keys(..)) {
         typed::settle(s, until);
@@ -194,7 +196,9 @@ fn press(node: &Node, until: Moment) -> Result<Answer, No> {
         let own = ["systabcontrol32", "listbox"].contains(&host.as_str());
         return Ok(if own { Answer::Told } else { Answer::Shown });
     }
-    if role == Role::MenuItem {
+    let expands =
+        || node.element.can::<IUIAutomationExpandCollapsePattern>(UIA_ExpandCollapsePatternId).is_some();
+    if role == Role::MenuItem || role == Role::Button && expands() {
         focus::may_open(node)?;
     }
     let ways: &[Way] = match role {
@@ -236,17 +240,16 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
         return Err(No::Cannot("it holds a password"));
     }
     if let Some((Sort::Edit, own)) = classic::sort(&node) {
-        let set = || classic::write(&node, text, own, until);
         if typed::is_one(&node) {
-            return typed::write(s, &node, until, set);
+            return typed::write(s, &node, until, || classic::write(&node, text, own, until));
         }
         // Keys that come next go here. Where that fails they are refused, so nothing is lost.
-        let without = match focus::window(&node) {
-            Err(No::THEIRS) => true,
-            focused => focused.map(|_| false)?,
-        };
-        let answer = set()?;
-        if without {
+        let without = focus::window(&node).err();
+        if without == Some(No::CAME) {
+            return Err(No::CAME);
+        }
+        let answer = classic::write(&node, text, own, until)?;
+        if without.is_some() {
             ears::tell(s.pid, What::LeaveUnheard);
         }
         return Ok(answer);

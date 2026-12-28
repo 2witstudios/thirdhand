@@ -8,11 +8,11 @@ use engine::view::Role;
 use crate::keys::Does;
 use crate::read::Node;
 use crate::session::Session;
-use crate::{No, classic, clock, ears, focus, quirks};
+use crate::{No, clock, desk, ears, focus, quirks};
 
 /// Whether its toolkit has such fields.
 pub(crate) fn is_one(node: &Node) -> bool {
-    focus::framework(node) == "WPF" || classic::in_forms(node.window)
+    focus::framework(node) == "WPF" || desk::class(node.window).starts_with("WindowsForms10.")
 }
 
 /// Where the focus can go after this field: the next control of its window that does nothing by having it. A tab, a row or a
