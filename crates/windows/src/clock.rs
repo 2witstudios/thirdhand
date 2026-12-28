@@ -33,6 +33,8 @@ pub(crate) fn left(until: Moment) -> Duration {
 pub(crate) fn trace(what: &str) {
     static SET: OnceLock<bool> = OnceLock::new();
     if *SET.get_or_init(|| std::env::var_os("THIRDHAND_TRACE").is_some()) {
-        eprintln!("{:.6} {what}", now().0.as_secs_f64());
+        use std::io::Write;
+        let file = std::fs::OpenOptions::new().create(true).append(true).open(std::env::var_os("THIRDHAND_TRACE").unwrap_or_default());
+        if let Ok(mut f) = file { let _ = writeln!(f, "{:.6} {what}", now().0.as_secs_f64()); }
     }
 }

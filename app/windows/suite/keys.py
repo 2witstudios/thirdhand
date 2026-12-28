@@ -26,7 +26,7 @@ def shown(window, starts):
 def writes(): clicks.click(600, 520); time.sleep(.6); front = clicks.u.GetForegroundWindow(); front == them.window or says("their window is in front", False, front)
 import json
 for turn in range(5):
-    print("=== turn", turn, flush=True); c = start(full=True); w = Web(); a = str(w.pid); them = clicks.Beside(w, w.url + "mine")
+    print("=== turn", turn, flush=True); open(os.environ["THIRDHAND_TRACE"], "a").write(f"turn {turn}\n"); c = start(full=True); w = Web(); a = str(w.pid); them = clicks.Beside(w, w.url + "mine")
     try:
         c.look(a); them.on = False
         with them:

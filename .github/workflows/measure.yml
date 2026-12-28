@@ -34,8 +34,8 @@ jobs:
     needs: build
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], suite: ["keys.py"], time: [1, 2] } }
-    env: { PYTHONUTF8: 1, THIRDHAND_TRACE: 1 }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], suite: ["keys.py"], time: [1, 2, 3, 4] } }
+    env: { PYTHONUTF8: 1, THIRDHAND_TRACE: "${{ github.workspace }}/trace.txt" }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/download-artifact@v4
@@ -50,6 +50,9 @@ jobs:
       - name: Test
         timeout-minutes: 9
         run: python app/windows/suite/${{ matrix.suite }}
+      - if: always()
+        shell: bash
+        run: grep -aE "PERSON|ASKED|USED|ENDED|MAY|Write|turn" trace.txt | cut -c1-900 || true
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: "seen-${{ matrix.os }}-${{ matrix.time }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }
