@@ -31,6 +31,8 @@ The person does this, and you tell them how:
 
 3. The key's ID and the issuer ID go into the brief. They aren't secret.
 
+The `app-store` inside thirdhand.app counts for itself with macOS, and not as part of the app that started it. So if the project or the pictures are in Documents, on the Desktop or in Downloads, macOS may ask once for each of these folders whether "app-store" may access the files there. Tell the person before the first build: the question is about this tool, and without a yes it can't read the project. If they said no, they change it in System Settings, Privacy & Security, Files and Folders. It never needs Accessibility: if macOS or anyone asks for that in its name, the answer is no.
+
 Before they do it, tell the person this, in these words or plainer ones:
 
 > With this key, an agent that has the tool can fill in a version, give a build to testers, upload, and change the price and the countries, and submit for review, all without you. I am told to ask you first, but nothing makes an agent ask. The code that `store` and `submit` want isn't your yes either: an agent can get it and use it in the same minute. It only makes sure that what is done is what was named. So add the tool only where you trust every agent that gets it, and take it away again when the version is done.

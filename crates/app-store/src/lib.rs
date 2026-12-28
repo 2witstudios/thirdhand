@@ -7,6 +7,7 @@ pub mod asked;
 pub mod bounds;
 pub mod brief;
 pub mod check;
+mod command;
 mod declare;
 pub mod fill;
 mod groups;
@@ -38,6 +39,8 @@ mod upload;
 mod whole;
 pub mod wire;
 mod words;
+
+pub use command::command;
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
