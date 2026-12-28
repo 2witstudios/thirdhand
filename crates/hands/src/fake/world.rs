@@ -45,13 +45,15 @@ pub(super) enum Says {
 
 /// Work an app has yet to do.
 #[derive(Clone, Debug)]
-enum Work {
+pub(super) enum Work {
     Told(Action, Ticket, Says),
     Does(Does),
     PutBack(Id, Known),
     /// Comes forward, as it was asked to.
     Comes,
     Close(Id),
+    /// A list has its options again.
+    Loaded(Id),
 }
 
 /// Everything there is.
@@ -180,7 +182,7 @@ impl World {
         Some(View { at: now, controls: shown, focus, default, files, cut, loading })
     }
 
-    fn put(&mut self, after: Duration, run: u64, work: Work) {
+    pub(super) fn put(&mut self, after: Duration, run: u64, work: Work) {
         self.works += 1;
         self.work.insert((self.now + after, self.works), (run, work));
     }
@@ -269,6 +271,7 @@ impl World {
                 }
                 self.tell(run, What::Changed);
             }
+            Work::Loaded(id) => self.loaded(run, id),
             Work::Close(id) => {
                 if let Some(w) = self.app(run).and_then(|a| a.find(id)) {
                     w.open = false;
@@ -319,11 +322,7 @@ impl World {
                     w.open = true;
                 }
             }
-            Action::Fold(c) => {
-                if let Some(w) = app.find(c.id) {
-                    w.open = false;
-                }
-            }
+            Action::Fold(c) => self.shut(run, c.id),
             Action::Pick { of, option } => {
                 // Swallowed by a list that is closing.
                 let closing = self.work.values().any(|(_, w)| matches!(w, Work::Close(id) if *id == of.id));

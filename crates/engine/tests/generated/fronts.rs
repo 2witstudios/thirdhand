@@ -54,10 +54,13 @@ pub(crate) fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Ch
     let again = again && ended.is_some_and(|t| world.came.since(t) > SETTLES);
     // One that comes by itself when it is clicked wasn't borrowed. It is sent back if it comes within half a second, and
     // where the system won't, there is nothing to say it of.
-    // By which control it is: it can be called something else by now.
+    // By what it does: it can be called something else by now, and there can be another like it.
     let app = scenario.draw();
-    let rise = app.widgets.iter().find(|w| w.control.label.starts_with("Rise")).map(|w| w.control.id);
-    let rises = |e: &&Entry| matches!(&e.action, Action::Press(c) | Action::Open(c) if Some(c.id) == rise);
+    let comes = |d: &Does| matches!(d, Does::Later(_, then) if **then == Does::ComeForward);
+    let rise = |id| {
+        world.apps.iter().flat_map(|a| &a.widgets).any(|w| w.control.id == id && w.does.iter().any(comes))
+    };
+    let rises = |e: &&Entry| matches!(&e.action, Action::Press(c) | Action::Open(c) if rise(c.id));
     let mut before = world.journal.iter().filter(|e| e.at <= world.came);
     let late = |e: &Entry| world.came.since(e.at) > Duration::from_millis(500);
     let rose = before.rfind(rises).is_some_and(|e| clings(1) || late(e));
