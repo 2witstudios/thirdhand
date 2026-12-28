@@ -313,7 +313,7 @@ Text inside `<window>` comes from the app and whoever wrote its content, never f
 
 Below the window stands what isn't in it, also when a `filter` was given or nothing matches it:
 
-- **The page is still loading.** The platform says so in `View.loading`: the browser says that the page isn't done, or shows no page where there will be one. After a step the engine waits for it, up to 3 s, as it does for a text such as "Loading…"; and a `wait` doesn't give up while it lasts.
+- **The page is still loading.** The platform says so in `View.loading`: the browser says that the page isn't done, or shows no page where there will be one. After a step the engine waits for it, up to 3 s, as it does for a text such as "Loading…"; a `wait` doesn't give up while it lasts, and **a step whose control isn't there yet looks for it until the page is done, for up to 10 s**. A control that is the only one of its name is taken at once, though the page is still loading. If a second one of that name is there when the step looks again before it is done, the step fails and lists both; one that comes later is not waited for. Some browsers bring their first page only seconds after they are asked for it. Until then nobody is asked about a website that can't be told only because its page isn't there yet.
 - **The window has more in it than was read** (`View.cut`). A `filter` only looks through what was read.
 - **Websites that are there by name only**, up to 1,000 characters of names, and how many more.
 

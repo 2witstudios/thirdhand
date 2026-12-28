@@ -7,10 +7,9 @@ use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::*;
 use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
-use objc2_core_graphics::{CGEvent, CGEventField};
 use objc2_foundation::NSString;
 
-use super::sight::{covered, on_a_screen, place};
+use super::sight::{by_hand, covered, on_a_screen, place};
 use super::summon::{KEYS, summons};
 use super::words::{head, measure, plain, read_out, write};
 use super::{Buttons, Key, Pressed, Shared, Stand, UP, comes_to, inside};
@@ -123,14 +122,6 @@ define_class!(
         }
     }
 );
-
-/// Whether the person did this with a device of their own. macOS notes with each event which program made it,
-/// whatever that program writes there itself, and none for a device.
-fn by_hand(event: &NSEvent) -> bool {
-    event
-        .CGEvent()
-        .is_some_and(|e| CGEvent::integer_value_field(Some(&e), CGEventField::EventSourceUnixProcessID) == 0)
-}
 
 impl View {
     fn stands(&self) -> bool {
@@ -327,9 +318,12 @@ pub(super) fn show(heading: &str, words: &str, offered: &[(Pressed, &'static str
     }
     let window = panel(main, heading, words, offered, shared);
     window.orderFrontRegardless();
-    NSBeep();
+    let quiet = crate::lock(&shared.0).quiet;
+    if !quiet {
+        NSBeep();
+    }
     let summons = summons();
-    clock::trace(&format!("question: up, {KEYS} works: {}", summons.is_some()));
+    clock::trace(&format!("question: up, {KEYS} works: {}, quiet: {quiet}", summons.is_some()));
     if let Some(all) = window.view().and_then(|v| v.accessibilityLabel()) {
         read_out(&all.to_string());
     }

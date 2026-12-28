@@ -120,10 +120,10 @@ pub(crate) struct OwnWindow<'a>(pub(crate) &'a dyn Window, pub(crate) Duration);
 
 impl Ask for OwnWindow<'_> {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
-        let mut said = Said::Nothing;
-        let timely = in_time(self.0, self.1, over, |over| said = self.0.ask(question, over)).is_some();
         // That nobody saw it is true also once the time is up.
-        if timely || matches!(said, Said::Nobody | Said::Unanswered(_)) { said } else { Said::Nothing }
+        let late =
+            |said| if matches!(said, Said::Nobody | Said::Unanswered(_)) { said } else { Said::Nothing };
+        in_time(self.0, self.1, over, |over| self.0.ask(question, over)).unwrap_or_else(late)
     }
 
     fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
@@ -131,14 +131,14 @@ impl Ask for OwnWindow<'_> {
     }
 }
 
-/// Asks in this window, and takes only what came before the time was up: this long after the person's focus was last in
+/// Asks in this window. An error is what came once the time was up: this long after the person's focus was last in
 /// it, or after the start, and [`LONGEST`] times that in all.
 pub(crate) fn in_time<T>(
     window: &dyn Window,
     most: Duration,
     over: &dyn Fn() -> bool,
     ask: impl FnOnce(&dyn Fn() -> bool) -> T,
-) -> Option<T> {
+) -> Result<T, T> {
     let began = Instant::now();
     let since = Cell::new(began);
     let late = || {
@@ -149,7 +149,7 @@ pub(crate) fn in_time<T>(
         late
     };
     let said = ask(&|| over() || late());
-    (!late()).then_some(said)
+    if late() { Err(said) } else { Ok(said) }
 }
 
 /// Asks where the agent's chat is, or in our own window what can't be asked there.

@@ -20,7 +20,7 @@ pub(crate) fn opened() -> Result<String, String> {
     std::thread::spawn(|| {
         if let Err(why) = hand_on() {
             // Whoever opened it reads no Terminal.
-            question::tell("Third Hand can't start", &why, None, None, "OK", &|| false);
+            question::tell("Third Hand can't start", &why, None, None, "OK", false, &|| false);
         }
         std::process::exit(0)
     });

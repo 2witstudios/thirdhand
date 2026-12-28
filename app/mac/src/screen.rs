@@ -13,7 +13,7 @@ use mac_hands::question::{self, Pressed, confirm, tell};
 use mac_hands::{Allowed, Mac, allowed, knock, may_use};
 use server::Window;
 
-use crate::allows::{Allows, Macos, Over, status};
+use crate::allows::{Allows, Also, Macos, Over, status};
 
 /// The window. With `refuse_all` nobody is asked, and the answer is no.
 pub(crate) struct Screen {
@@ -25,6 +25,7 @@ pub(crate) struct Screen {
 
 /// How often that is looked at, at most: a press can be lost just then. One that isn't known to work is tried each time.
 const KEY: Duration = Duration::from_secs(10);
+const UNSEEN: &str = "The person was never shown this question. You can ask again";
 const TAKEN: &str =
     "Control-Option-Escape doesn't work now, because another app has it. Open Third Hand to stop agents.";
 const UNKNOWN: &str = "Control-Option-Escape may not work now. Open Third Hand to stop agents.";
@@ -63,13 +64,13 @@ impl Macos for Real {
     fn asks(&self) {
         permission::ask();
     }
-    fn window(&self, says: (&str, &str), leads: bool, also: Option<&'static str>, over: Over<'_>) -> Pressed {
+    fn window(&self, says: (&str, &str), leads: bool, also: Also, quiet: bool, over: Over<'_>) -> Pressed {
         let lead = leads.then_some(("Open System Settings", settings as fn()));
         let close = if leads { "Not Now" } else { "OK" };
         if self.refuse_all {
             return Pressed::Dont;
         }
-        tell(says.0, says.1, lead, also, close, &|| over(question::is_up()))
+        tell(says.0, says.1, lead, also, close, quiet, &|| over(question::is_up()))
     }
     fn awaited(&self) -> bool {
         question::awaited()
@@ -93,9 +94,7 @@ impl Window for Screen {
             Pressed::Longer => Said::Job,
             Pressed::Dont => Said::No,
             Pressed::Nothing => Said::Nothing,
-            Pressed::Unseen => {
-                Said::Unanswered("The person was never shown this question. You can ask again")
-            }
+            Pressed::Unseen => Said::Unanswered(UNSEEN),
         }
     }
 

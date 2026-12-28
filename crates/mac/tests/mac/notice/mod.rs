@@ -34,6 +34,7 @@ fn tells(book: &Path) {
         lead,
         Some("Let agents go on"),
         "Not Now",
+        false,
         &|| false,
     );
     std::fs::write(book, format!("{said:?}")).unwrap();
@@ -51,19 +52,19 @@ fn gives_way(book: &Path) {
             }
             since.get().is_some_and(|up| clock::now().since(up) > Duration::from_secs(2))
         };
-        tell("The second", "It waited.", None, None, "Not Now", &over);
+        tell("The second", "It waited.", None, None, "Not Now", false, &over);
     });
     let over = || {
         eprintln!("the first: up {}", is_up());
         awaited()
     };
-    let said = tell("The first", "It gives way.", None, None, "Not Now", &over);
+    let said = tell("The first", "It gives way.", None, None, "Not Now", false, &over);
     std::fs::write(book, format!("{said:?}")).unwrap();
     let back = || {
         eprintln!("the first again: up {}", is_up());
         false
     };
-    tell("The first", "It is back.", None, None, "Not Now", &back);
+    tell("The first", "It is back.", None, None, "Not Now", true, &back);
 }
 
 /// One that is up hears that another waits, and has its turn again after that one.
@@ -83,6 +84,13 @@ fn one_gives_way(folder: &Path) {
     assert!(!asker.log().contains("the first again: up true"), "it didn't wait:\n{}", asker.log());
     says("the first again: up true");
     wait("the first to be back", || (asker.window()?.0 != second.0).then_some(()));
+    let quiet = |yes: bool| asker.log().matches(&format!("quiet: {yes}")).count();
+    assert_eq!(
+        (quiet(false), quiet(true)),
+        (2, 1),
+        "only the one that comes back is quiet:\n{}",
+        asker.log()
+    );
     println!("ok     a window hears that another waits, and gives way to it, and comes back after it");
 }
 

@@ -23,6 +23,8 @@ struct Made {
     not_now: Option<u64>,
     windows: AtomicUsize,
     knocks: AtomicUsize,
+    /// How many windows came with a sound.
+    sounds: AtomicUsize,
     /// An older one, with one switch for all apps.
     old: bool,
     /// What it lets us use before the person has done anything.
@@ -84,7 +86,8 @@ impl Macos for Made {
         &self,
         (heading, words): (&str, &str),
         _: bool,
-        also: Option<&'static str>,
+        also: Also,
+        quiet: bool,
         over: Over<'_>,
     ) -> Pressed {
         let mut up = false;
@@ -94,6 +97,7 @@ impl Macos for Made {
                 lock(&self.said).push(heading.into());
                 self.windows.fetch_add(1, SeqCst);
                 lock(&self.words).push(words.into());
+                self.sounds.fetch_add(usize::from(!quiet), SeqCst);
                 self.came.store(self.now.load(SeqCst), SeqCst);
             }
             if over(up) {

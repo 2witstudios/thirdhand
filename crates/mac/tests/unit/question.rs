@@ -214,18 +214,18 @@ fn nothing_counts_without_the_focus_nor_just_after_it_came() {
 
 #[test]
 fn the_first_answer_stays() {
-    let one = shared(None);
+    let one = shared(None, false);
     comes_to(&one, Stand::Over(Pressed::Dont));
     comes_to(&one, Stand::Up);
     comes_to(&one, Stand::Over(Pressed::Longer));
     assert_eq!(wait(&one, &|| true), Pressed::Dont);
-    assert_eq!(wait(&shared(None), &|| true), Pressed::Nothing);
+    assert_eq!(wait(&shared(None, false), &|| true), Pressed::Nothing);
 }
 
 /// How long it stays is for `over` alone, which may ask where the focus is while the window waits.
 #[test]
 fn it_stays_until_it_is_over_and_says_whether_the_focus_is_in_it() {
-    let one = shared(None);
+    let one = shared(None, false);
     comes_to(&one, Stand::Up);
     assert!(!reached(), "no question of this thread is up");
     OWN.set(Some(Arc::clone(&one)));
@@ -247,9 +247,12 @@ fn it_stays_until_it_is_over_and_says_whether_the_focus_is_in_it() {
 fn the_button_that_leads_somewhere_leaves_the_window_open() {
     use std::sync::atomic::AtomicUsize;
     static LED: AtomicUsize = AtomicUsize::new(0);
-    let one = shared(Some(|| {
-        LED.fetch_add(1, SeqCst);
-    }));
+    let one = shared(
+        Some(|| {
+            LED.fetch_add(1, SeqCst);
+        }),
+        false,
+    );
     comes_to(&one, Stand::Up);
     for times in 1..=3 {
         comes_to(&one, Stand::Over(Pressed::Once));
@@ -283,7 +286,7 @@ fn a_window_that_tells_something_begins_at_its_last_button() {
 
 #[test]
 fn a_window_is_up_from_when_it_is_there_until_it_is_over() {
-    let one = shared(None);
+    let one = shared(None, false);
     assert!(!is_up(), "this thread asks nothing");
     OWN.set(Some(Arc::clone(&one)));
     assert!(!is_up(), "the main thread hasn't put it up yet");
@@ -305,7 +308,7 @@ fn stands(name: &'static str, gives_way: bool, book: &Arc<Mutex<Vec<&'static str
             let over = || ended.load(SeqCst);
             let Some(_turn) = turn(&over) else { return lock(&book).push("gave up") };
             lock(&book).push(name);
-            let one = shared(None);
+            let one = shared(None, false);
             OWN.set(Some(Arc::clone(&one)));
             comes_to(&one, Stand::Up);
             assert_eq!(wait(&one, &|| over() || again && awaited()), Pressed::Nothing);

@@ -213,6 +213,7 @@ fn while_the_stop_key_is_gone_it_comes_back_until_they_close_it() {
     let allows = Allows::new(Made { not_now: Some(after), ..made }, folder.0.clone());
     allows.opened(&theirs);
     assert_eq!((allows.macos.windows.load(SeqCst), allows.macos.now.load(SeqCst)), (3, after));
+    assert_eq!(allows.macos.sounds.load(SeqCst), 1, "not every five minutes in an empty room");
 }
 
 /// A program can do that, until somebody presses the wrong button.
