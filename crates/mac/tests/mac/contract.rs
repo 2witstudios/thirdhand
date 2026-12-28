@@ -82,6 +82,10 @@ fn saves_in_a_lease(s: &dyn Stage) -> Result<(), String> {
         let found = h.menu(&app, Menu::Keys(&keys), soon()).map_err(|e| format!("{e:?}"))?;
         permit(Action::Menu(found.into_iter().next().ok_or("no Save")?))
     };
+    // The form was there before, so a command goes only once something in it was used.
+    let go = view.controls.iter().find(|c| c.label == "Go").cloned().ok_or("no Go")?;
+    h.act(permit(Action::Press(go))?, soon()).map_err(|e| format!("Go: {e:?}"))?;
+    form::wait("Go", || s.told().contains(&"Go".to_owned()).then_some(()));
     for n in 1..=3 {
         let asks = clock::now();
         loop {

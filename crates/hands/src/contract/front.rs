@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use engine::Limits;
 
-use super::{Checked, Result, Stage, act, app, control, ensure, heard, permit, until, view};
+use super::{Checked, Result, Stage, act, app, begins, control, ensure, heard, permit, until, view};
 use crate::{Action, Answer, Chord, LONGEST_CALL, Menu, Permit, SETTLES, Scope, Ticket, Trouble, Who};
 
 /// How long the front may take to go back. Our own limit, and a little that is the machine's doing.
@@ -40,6 +40,7 @@ fn front_is(s: &dyn Stage, run: u64, what: &str, within: Duration) -> Result {
 pub(super) fn fronts(s: &dyn Stage) -> Result {
     let (h, app) = (s.hands(), app(s)?);
     behind_another(s)?;
+    begins(s)?;
     let save = h
         .menu(&app, Menu::Keys(&Chord::parse("cmd+s")?), h.now() + LONGEST_CALL)
         .map_err(|e| format!("{e:?}"))?;
