@@ -150,6 +150,7 @@ pub(crate) fn put_back(window: isize, sees: bool) {
     // The start menu may be just coming up, and then nothing is in front.
     let opening = || desk::front().is_none() && ears::since_called() < quirks::FRONT;
     // To ask for the front in the moment of their click takes the click from the taskbar.
+    let asked = std::time::Instant::now();
     let unheard = desk::pressed() && ears::since_called() > quirks::HEARD;
     if unheard || desk::choosing() || desk::in_a_launcher() || opening() || coming() {
         let (turn, calls) = state(|s| (s.turns, ears::calls()));
@@ -164,6 +165,7 @@ pub(crate) fn put_back(window: isize, sees: bool) {
         to_front(window);
     } else {
         ask_for(window);
+        println!("GAP {:?}", asked.elapsed());
     }
 }
 
