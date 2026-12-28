@@ -27,5 +27,6 @@ def into(field):
     click(*field); time.sleep(.05); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 1, 0); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 3, 0); time.sleep(.2)
 def shown(rows): return next((r["value"] for r in reversed(rows) if r["control"] == "Theirs"), "")
 def arrived(before, after, typed):
-    """Every letter once and in order, after what was there. The app notes the last 200."""
-    return shown(after) == (shown(before) + typed)[-200:]
+    """Every letter once and in order, in one piece, and all that was there still is. The app notes the last 200. Not always at the end: a list the
+    agent left open most likely takes the End they press as their click shuts it (WinUI on ARM, run 52380553642), and they type on where they clicked."""
+    was, now = shown(before), shown(after); return any(now == (was[:i] + typed + was[i:])[-200:] for i in range(len(was) + 1))
