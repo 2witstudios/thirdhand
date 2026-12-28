@@ -314,6 +314,22 @@ fn one_thing_gone_leaves_the_rest_and_no_time_left_ends_it() {
     }
 }
 
+/// macOS names a sheet in use beside its window, which has it in it as well.
+#[test]
+fn a_sheet_in_use_is_told_once() {
+    let mut w = Fake::default();
+    w.has(0, "AXWindow", "Form", "", &[1, 2]);
+    w.has(1, "AXButton", "Go", "", &[]);
+    w.has(2, "AXSheet", "", "", &[3]);
+    w.has(3, "AXButton", "Open", "", &[]);
+    let told = |windows: &[u32]| {
+        let all = read(&w, &mut Kept::new(), windows, Scope::Whole).unwrap().0;
+        all.iter().map(Control::line).collect::<Vec<_>>()
+    };
+    assert_eq!(told(&[2, 0]), ["dialog", "button \"Open\"", "window \"Form\"", "button \"Go\""]);
+    assert_eq!(told(&[0]), ["window \"Form\"", "button \"Go\"", "dialog", "button \"Open\""]);
+}
+
 #[test]
 fn numbers_of_what_is_gone_are_not_kept_for_ever() {
     let mut kept = Kept::new();

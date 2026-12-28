@@ -10,7 +10,7 @@ use common::Desk;
 use engine::Call;
 use engine::guard::{Ask, Question, Said};
 use hands::fake::{Does, Fake, FakeApp, apps, w};
-use hands::{Action, Kind, Role};
+use hands::{Action, Id, Kind, Role};
 use serde_json::{Value, json};
 
 /// Does something to the desktop before they answer.
@@ -83,9 +83,8 @@ fn a_yes_is_for_the_whole_name_however_long() {
     let app =
         FakeApp::new(1, "Post", vec![w(Role::Button, &long("ben")).does(vec![Does::Record("sent".into())])]);
     let desk = Desk::new(vec![app]);
-    let look = desk.look("Post");
-    let button = look.split(['[', ']']).nth(1).unwrap().to_owned();
-    let steps = json!([{"do": "click", "target": button}]);
+    // An agent that was told its name would be stopped by the new one already.
+    let steps = json!([{"do": "click", "target": "e1"}]);
     let (ok, text) = act(&desk, &steps, Said::Once, |fake| {
         fake.world().apps[0].widgets[0].control.label = long("everyone");
     });
@@ -187,4 +186,21 @@ fn a_yes_outlasts_the_wait_for_the_front_only_for_the_same_thing() {
             assert_eq!(done, usize::from(!changes), "{}", out.text);
         }
     }
+}
+
+/// A button is drawn anew and keeps its ref, and is called something else while they think of a later step. Their yes was
+/// not for that, and the agent didn't mean it.
+#[test]
+fn a_button_drawn_anew_is_not_used_by_its_old_name() {
+    let button = w(Role::Button, "Zorble").does(vec![Does::Record("used".into())]);
+    let desk = Desk::new(vec![FakeApp::new(1, "Settings", vec![w(Role::Window, "Settings"), button])]);
+    let line = desk.look("Settings").lines().find(|l| l.contains("Zorble")).unwrap().to_owned();
+    let click = json!([{"do": "click", "target": line.split(['[', ']']).nth(1).unwrap()}]);
+    let anew = |fake: &Fake| fake.world().apps[0].widgets[1].control.id = Id(5_000);
+    assert!(act(&desk, &click, Said::Job, anew).0);
+    assert!(desk.look("Settings").contains(&line), "it has another ref");
+    let renamed = |fake: &Fake| fake.world().apps[0].widgets[1].control.label = "Delete account".into();
+    let (ok, text) = act(&desk, &click, Said::Once, renamed);
+    assert!(!ok && text.contains("[e1] button \"Delete account\""), "{text}");
+    assert_eq!(desk.record().len(), 1, "{text}");
 }

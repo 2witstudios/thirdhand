@@ -27,8 +27,7 @@ pub(crate) const MISSED: Duration = Duration::from_millis(700);
 pub(crate) const FRONT: Duration = Duration::from_millis(300);
 
 /// How long a WPF field may take to be entered or left. If its app brings up a message then, the call ends only once that
-/// is closed.
-/// Measured: 13 ms, 231 ms at most (https://github.com/2witstudios/thirdhand/actions/runs/52239387594).
+/// is closed. Measured: 13 ms, 231 ms at most (https://github.com/2witstudios/thirdhand/actions/runs/52239387594).
 pub(crate) const LEAVES: Duration = Duration::from_secs(1);
 
 /// Windows, all versions. An app that shows a message box while it handles a request of UI Automation, as WPF and WinUI do

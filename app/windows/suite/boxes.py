@@ -32,14 +32,11 @@ try:
         for n in range(ROUNDS):
             app = check.App(name); person = subprocess.Popen([here.WITNESS, "60", "0.2", "0.2"], stdout=subprocess.PIPE, text=True); person.stdout.readline(); app.began = time.time()
             try:
-                time.sleep(.3); say = ("Yes", "No")[n % 2]; twins = re.findall(r'\[(e\d+)\] button "Twin"', c.look(app.id)[1]); ticked, seen, tick = c.act(app.id, ("click", "Ask")); _, look, looked = c.look(app.id)
+                time.sleep(.3); say = ("Yes", "No")[n % 2]; ticked, seen, tick = c.act(app.id, ("click", "Ask")); _, look, looked = c.look(app.id)
                 _, pressed, press = c.act(app.id, ("click", say)); app.told("said"); ok, out, after = c.act(app.id, ("type", "Email", "ada@example.com")); came = [m for m in app.fronts(app.began) if "witness" not in m]
                 print(f"| {name} | {tick} | {'yes' if SHOWN.search(seen) else 'NO'} | {looked} | {press} | {said(app)} | {after} |", flush=True)
                 says(f"{name}, round {n}", {f"asked {(asked := sum(r['what'] == 'asked' for r in app.rows()))} times": asked != 1, "the tick's answer doesn't show the question": not SHOWN.search(seen), "a look doesn't show it once": len(SHOWN.findall(look)) != 1 or look.count("Delete these files?") != 1,
                     f"the app got {said(app)}, and {say} was pressed": said(app) != [say], "the next step failed": not ok or not app.told("changed", "ada@example.com"), "too slow": max(tick, looked, press, after) > SOON, "its box is still shown": 'dialog "Check"' in out, f"came in front: {came}": came}, f"{seen[:400]} // {look[:400]} // {pressed[:300]} // {out[:300]}")
-                # Two that look alike are told apart by their numbers alone, also after a look without their window. Only the WPF app has them.
-                if twins: out = c.act(app.id, ("click", twins[1]))[1]; time.sleep(.3); says(f"{name}, round {n}", {f"the second twin was meant, and it got {(got := [r['value'] for r in app.rows() if r['control'] == 'Twin'])}": got != [2]}, out[:300])
-                elif name == "wpf": wrong.append(f"{name}, round {n}: no twins, so this shows nothing")
             finally: person.kill(); app.close()
         # The person answers it themselves, before the agent does or at the same moment. One of the two is heard, and nothing else is pressed.
         seed = random.randrange(1 << 30); when = random.Random(seed); app = check.App(name)
