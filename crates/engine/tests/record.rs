@@ -212,18 +212,18 @@ fn an_app_that_comes_because_of_what_was_done_to_it_goes_back() {
     let mut record = stirred();
     assert_eq!(record.came(OURS, at(1000) + SETTLES, AWAY), Some(THEIRS));
     says(&record, OURS, Who::Us(BY), THEIRS);
-    let _ = record.came(THEIRS, at(1510), AWAY);
+    let _ = record.came(THEIRS, at(1760), AWAY);
     says(&record, THEIRS, Who::Us(BY), THEIRS);
     // Once more within the time it is still our doing, and later its own.
     let mut later = record.clone();
     assert_eq!(record.came(OURS, at(1900), AWAY), Some(THEIRS));
-    assert_eq!(later.came(OURS, at(2100), AWAY), None);
+    assert_eq!(later.came(OURS, at(2600), AWAY), None);
     says(&later, OURS, Who::Itself, OURS);
 }
 
 #[test]
 fn an_app_the_person_calls_or_that_takes_longer_stays() {
-    for (when, called, by) in [(1100, JUST_NOW, Who::Person), (1501, AWAY, Who::Itself)] {
+    for (when, called, by) in [(1100, JUST_NOW, Who::Person), (1751, AWAY, Who::Itself)] {
         let mut record = stirred();
         assert_eq!(record.came(OURS, at(when), called), None);
         says(&record, OURS, by, OURS);
@@ -307,6 +307,8 @@ fn what_the_system_puts_in_place_of_an_app_of_ours_is_not_the_persons() {
     let mut record = borrowing();
     let _ = record.came(OURS, at(900), AWAY);
     record.ended(OURS, at(950));
+    // Some systems tell it twice.
+    record.ended(OURS, at(951));
     assert_eq!((record.front().app, record.front().theirs), (None, Some(THEIRS)));
     let (mut called, mut same) = (record.clone(), record.clone());
     assert_eq!(record.came(THIRD, at(960), AWAY), Some(THEIRS));
@@ -381,4 +383,18 @@ fn an_app_that_came_by_our_doing_and_that_the_person_went_on_in_is_theirs() {
         assert_eq!(record.came(THEIRS, at(3500), AWAY), None);
         says(&record, THEIRS, Who::Itself, THEIRS);
     }
+}
+
+/// They click on it while the front is on its way back, at 1005. That is before the last change, so it goes back, and the
+/// next one counts.
+#[test]
+fn a_click_during_the_way_back_counts_the_second_time() {
+    for ms in [400, 600, 700] {
+        let mut record = returned();
+        assert_eq!(record.came(OURS, at(1000 + ms), Duration::from_millis(ms - 5)), Some(THEIRS));
+        let _ = record.came(THEIRS, at(1010 + ms), AWAY);
+        assert_eq!(record.came(OURS, at(1200 + ms), JUST_NOW), None);
+        says(&record, OURS, Who::Person, OURS);
+    }
+    const { assert!(SETTLES.as_millis() < TOUCHED.as_millis()) };
 }
