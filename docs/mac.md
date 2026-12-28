@@ -393,6 +393,11 @@ file it is by its number on the disk, and the path comes from that, so a name on
 are looked at again right before a press or a key. A file's name takes text there, which
 would rename the file, so neither text nor the cursor nor a key goes to one.
 
+In columns and pictures an entry has no row, only that name, so the name is told as one. A press on an entry selects it,
+through its row or the list it is in, and in a list it unfolds a folder. Nothing is ever opened by it: where a page asks
+for a whole folder, opening one from behind gives it to the page at once. Pictures don't show what is in a folder that is
+selected. A package, a link to a folder and an alias are neither files nor folders here, so a press on one is asked about.
+
 ## Options in a page's own list
 
 Some pages build a list from plain text, with nothing to press. Such a text counts as an option, and can be clicked,
