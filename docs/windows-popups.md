@@ -58,7 +58,7 @@ After choosing, thirdhand reads the value again and says so if it isn't the one 
 - if the person has that browser window in front, since they may be typing there;
 - if the pop-up didn't take the page's focus, or its list has closed by then.
 
-The list then stays open, and the answer shows it. What an agent and the person should know:
+If any of that can't be told, it isn't sent either. The list then stays open: a nuisance, where a closed dialog would be lost work. The answer shows its options in the window; the receipt doesn't say yet that it is still open. What an agent and the person should know:
 - **A list whose options come later than anybody waits stays open.**
 - **In a browser window that the person has in front, opening a page's list takes their cursor.** Their next Space or Return can press the pop-up. The same goes for typing into a field there. So don't work in the window they are in.
 - **A list that the person opened** on the same pop-up the agent chooses from is closed too, also if the step fails.
