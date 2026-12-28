@@ -173,7 +173,7 @@ impl<'a> Watch<'a> {
             match e.what {
                 What::Handled(ticket) => drop(self.heard.0.insert(ticket)),
                 What::Quit => return Err(failed("The app is no longer running.")),
-                What::Changed | What::ClickLost | What::ClicksUnwatched => {}
+                What::Changed | What::KeyWent | What::ClickLost | What::ClicksUnwatched => {}
             }
         }
         Ok(!events.is_empty())
@@ -210,6 +210,10 @@ impl<'a> Watch<'a> {
             Err(Trouble::NeedsFront(mut permit)) => {
                 before.as_judged(&mut permit);
                 Err(Undone::NeedsFront(permit))
+            }
+            Err(Trouble::NeedsPause(mut permit)) => {
+                before.as_judged(&mut permit);
+                Err(Undone::NeedsPause(permit))
             }
             Err(Trouble::Changed) => Err(Undone::Changed),
             Err(Trouble::Gone) => Err(Undone::Over(failed("It went away as it was being used."))),
@@ -299,6 +303,8 @@ pub(crate) enum Undone {
     Changed,
     /// It works only in front.
     NeedsFront(Permit),
+    /// It works only in a pause of the person's.
+    NeedsPause(Permit),
     /// It won't work.
     Over(Receipt),
 }
@@ -333,6 +339,7 @@ impl Lease<'_, '_> {
                 permit = judge(permit, &now, self.watch.now()).ok_or(Undone::Changed)?;
                 seen = now;
             }
+            permit.pause(self.began);
             match self.watch.act_until(permit, &seen, end) {
                 Err(Undone::NeedsFront(unused)) if self.watch.now() < end => permit = unused,
                 Err(Undone::NeedsFront(_)) => {

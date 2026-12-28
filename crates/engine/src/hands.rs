@@ -268,6 +268,8 @@ pub enum Trouble {
     Disabled,
     /// It works only in front. The permit wasn't used.
     NeedsFront(Permit),
+    /// It works from behind, but takes the person's keyboard for a moment. The permit wasn't used.
+    NeedsPause(Permit),
     /// The app doesn't answer.
     Hung,
     /// The app offers no way to do it. In our own words, never the app's.
@@ -295,6 +297,8 @@ pub enum What {
     /// A click of the person's went nowhere, because it came as something in this app opened over their window. Say so
     /// also when it is known only later: the next answer tells it.
     ClickLost,
+    /// A key of the person's came while this app had the keyboard by our doing. It may have gone to it.
+    KeyWent,
     /// Something in this app is about to open, and the system doesn't let the platform look after the person's clicks.
     ClicksUnwatched,
 }
@@ -305,6 +309,9 @@ impl What {
         match self {
             What::ClickLost => Some(
                 "A click of the person's went nowhere, because it came just as something opened here. Tell them, so that they can click again.",
+            ),
+            What::KeyWent => Some(
+                "A key of the person's came while this app had the keyboard by our doing. It may have gone to it. Tell them.",
             ),
             What::ClicksUnwatched => Some(
                 "The system didn't let thirdhand look after the person's clicks. If they clicked just as something opened here, that may have landed in it.",

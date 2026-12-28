@@ -150,6 +150,17 @@ fn act(s: &dyn Stage, action: Action) -> Checked<(Answer, Ticket)> {
             ensure(s.only_in_front().contains(&&*name), || format!("\"{name}\" has to work from behind"))?;
             front::lent(s, unused)
         }
+        Err(Trouble::NeedsPause(mut unused)) => {
+            ensure(s.told() == told, || format!("it says it needs a pause, and did it: {:?}", s.told()))?;
+            let h = s.hands();
+            let app = app(s)?;
+            while h.person().idle < engine::Limits::default().still {
+                h.events(&app, h.now() + Duration::from_millis(50));
+            }
+            unused.pause(h.now());
+            let done = timed(s, "act", |h| h.act(unused, h.now() + LONGEST_CALL));
+            done.map(|answer| (answer, ticket)).map_err(|e| format!("in a pause: {e:?}"))
+        }
         Err(e) => Err(format!("act: {e:?}")),
     }
 }

@@ -92,6 +92,19 @@ impl<'a> Run<'a> {
         acted
     }
 
+    /// Does it from behind, in a pause of the person's.
+    pub(crate) fn in_pause(&mut self, permit: Permit, make: &Make<'_, 'a>) -> Result<Acted, Undone> {
+        let (_, yes) = permit.unspent();
+        self.may_come_forward().map_err(Undone::Over)?;
+        let _one = self.turn().map_err(Undone::Over)?;
+        let still = self.watch.now();
+        self.look(Scope::Visible).map_err(Undone::Over)?;
+        let action = self.make(make).map_err(Undone::Over)?;
+        let Verdict::Go(mut permit) = self.judge(action, yes.as_ref()) else { return Err(Undone::Changed) };
+        permit.pause(still);
+        self.watch.act(permit, &self.seen)
+    }
+
     /// Notes for this step's receipt what became of the front in the borrowings since the first few.
     fn note_kept(&mut self, times: usize) {
         let since = self.watch.borrowed.borrow()[times..].iter().map(|b| b.back).collect::<Vec<_>>();

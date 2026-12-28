@@ -41,12 +41,23 @@ struct Leave {
     yes: Option<Box<Question>>,
     /// What goes along with it, if somebody should know.
     goes: String,
+    paused: Option<Moment>,
 }
 
 impl Permit {
     /// The app it is for.
     pub fn app(&self) -> &App {
         &self.0.app
+    }
+
+    /// When the person's hands were seen to be still for as long as it takes to lend the front.
+    pub fn paused(&self) -> Option<Moment> {
+        self.0.paused
+    }
+
+    /// For the engine and the contract's tests.
+    pub fn pause(&mut self, at: Moment) {
+        self.0.paused = Some(at);
     }
 
     /// The one thing it allows.
@@ -144,7 +155,7 @@ impl Guard {
         let go = |by, yes, goes| {
             let ticket = Ticket(self.given.fetch_add(1, Ordering::Relaxed));
             let (app, action) = (app.clone(), action.clone());
-            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, by, yes, goes })))
+            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, by, yes, goes, paused: None })))
         };
         // Closing a list that we opened is tidying up. A question for it would first close the list, and so on.
         if let Action::Fold(_) = action {

@@ -307,6 +307,10 @@ impl<'a> Run<'a> {
                     Ok(acted) => return Ok(acted),
                     Err(undone) => undone,
                 },
+                Undone::NeedsPause(permit) => match self.in_pause(permit, make) {
+                    Ok(acted) => return Ok(acted),
+                    Err(undone) => undone,
+                },
                 undone => undone,
             };
             match undone {
