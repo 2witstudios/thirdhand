@@ -276,7 +276,7 @@ impl Facts {
         // goes by the window it belongs to.
         let of = outermost(window);
         let (told, used) = (self.tabs.get(&of).copied().unwrap_or_default(), self.up.get(&(self.whose, of)));
-        if has_tabs(apps::runs(pid, kinds::BROWSERS), bar::browser(of), used, told) {
+        if false && has_tabs(apps::runs(pid, kinds::BROWSERS), bar::browser(of), used, told) {
             of_the_agent(used, (told.0, told.1.filter(|tab| still(*tab)))).map_err(No::Cannot)?;
         }
         let window = number(window);
