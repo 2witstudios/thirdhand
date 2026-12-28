@@ -363,8 +363,16 @@ fn waits(s: &dyn Stage) -> Result {
     ensure(h.now().since(from) < Duration::from_secs(2), || "the wait didn't end with the event".to_owned())
 }
 
+/// Something in the form is used, as an agent has to before a key or a menu's command: the form was there before it came, so until
+/// then the person may be the one who works in it.
+fn begins(s: &dyn Stage) -> Result {
+    let done = act(s, Action::Press(control(&view(s)?, "Go")?))?;
+    heard(s, done, "Go")
+}
+
 fn menus(s: &dyn Stage) -> Result {
     let (h, app) = (s.hands(), app(s)?);
+    begins(s)?;
     let under = |path: &[&str]| {
         let path: Vec<String> = path.iter().map(|&p| p.to_owned()).collect();
         let items = h.menu(&app, Menu::Under(&path), h.now() + LONGEST_CALL).map_err(|e| format!("{e:?}"))?;
