@@ -2,10 +2,10 @@ name: Rivals
 on:
   workflow_dispatch:
     inputs:
-      system: { description: "Windows: every job five times. Mac: every job once, by one person", type: choice, options: [Mac, Windows], default: Mac }
-      persons: { description: "On the Mac, which persons, as 1-1 or 1-5. Five runs make the table", default: "1-1" }
+      system: { description: "Windows: a machine for each job. Mac: one for all of them", type: choice, options: [Mac, Windows], default: Mac }
+      persons: { description: "Which persons, as 1-1 or 1-5: each does every job once. Five make the table", default: "1-1" }
       jobs: { description: "On the Mac, which jobs, with + between them", default: all }
-      tools: { description: "On the Mac, which tools", default: thirdhand thirdhand-new cua cua-in-front agent-desktop playwright playwright-headless }
+      tools: { description: "Which tools", default: thirdhand thirdhand-new cua cua-in-front agent-desktop playwright playwright-headless }
 env: { PYTHONUTF8: 1 }
 permissions: { contents: read }
 concurrency: { group: "rivals-${{ github.ref }}-${{ inputs.system }}", cancel-in-progress: true }
@@ -27,7 +27,8 @@ jobs:
           (cd proof/apps/electron && npm install --no-audit --no-fund && npx install-electron) & d=$!; (cd proof/rivals/new && cargo build --release --locked) & e=$!
           wait $a && wait $b && wait $c && wait $d && wait $e
       - run: proof/rivals/setup/windows.ps1
-      - run: python proof/rivals/run.py 5 "${{ matrix.job }}" thirdhand thirdhand-new cua cua-in-front agent-desktop playwright playwright-headless
+      - run: python proof/rivals/run.py $env:PERSONS "${{ matrix.job }}" ($env:TOOLS -split ' ')
+        env: { PERSONS: "${{ inputs.persons }}", TOOLS: "${{ inputs.tools }}" }
         timeout-minutes: 30
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
