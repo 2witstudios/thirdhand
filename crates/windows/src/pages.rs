@@ -97,7 +97,7 @@ pub(crate) fn wraps(page: &Element, address: &str) -> bool {
 /// `STATE_SYSTEM_BUSY`, is gone as soon as there is anything in the page.
 pub(crate) fn busy(page: &Element) -> bool {
     // SAFETY: an ordinary call.
-    let says = unsafe { page.0.CurrentAriaProperties() }.unwrap_or_default().to_string();
+    let says = page.ask(|e| unsafe { e.CurrentAriaProperties() }).unwrap_or_default().to_string();
     says.split(';').any(|p| p == "busy=true")
 }
 
@@ -115,18 +115,19 @@ pub(crate) fn size(walk: &Walk) -> usize {
 /// Whether a field of a page takes more than one line. An empty one doesn't show it otherwise.
 pub(crate) fn takes_lines(e: &Element) -> bool {
     // SAFETY: an ordinary call.
-    unsafe { e.0.CurrentAriaProperties() }.is_ok_and(|p| p.to_string().contains("multiline=true"))
+    e.ask(|e| unsafe { e.CurrentAriaProperties() }).is_ok_and(|p| p.to_string().contains("multiline=true"))
 }
 
 /// Whether an option is in a list the page draws. Chrome calls those of a real drop-down list items.
 pub(crate) fn draws(option: &Node) -> bool {
     // SAFETY: an ordinary call.
-    option.control.in_page() && unsafe { option.element.0.CurrentAriaRole() }.is_ok_and(|r| r == "option")
+    option.control.in_page()
+        && option.element.ask(|e| unsafe { e.CurrentAriaRole() }).is_ok_and(|r| r == "option")
 }
 
 fn has_focus(node: &Node) -> bool {
     // SAFETY: an ordinary call.
-    unsafe { node.element.0.CurrentHasKeyboardFocus() }.is_ok_and(|b| b.as_bool())
+    node.element.ask(|e| unsafe { e.CurrentHasKeyboardFocus() }).is_ok_and(|b| b.as_bool())
 }
 
 /// Puts the page's focus on a control. The browser stays behind.
@@ -271,7 +272,7 @@ pub(crate) fn takes_text(node: &Node) -> bool {
             let plain =
                 api.CreatePropertyCondition(UIA_ControlTypePropertyId, &UIA_TextControlTypeId.0.into())?;
             let field = api.CreateAndCondition(&text, &api.CreateNotCondition(&plain)?)?;
-            node.element.0.FindFirst(TreeScope_Subtree, &field)
+            node.element.ask(|e| e.FindFirst(TreeScope_Subtree, &field))
         }
     })
 }
@@ -281,7 +282,7 @@ pub(crate) fn takes_text(node: &Node) -> bool {
 /// that a page draws (`IsContainerWithSelectableChildren` in Chromium), and not of a real one or of a field with a list.
 /// Other browsers and toolkits needn't. Tests: `beside.py`, "Category", "Build" and "Street".
 pub(crate) fn says_whose(node: &Node) -> bool {
-    let e = &node.element.0;
+    let Some(e) = &node.element.0 else { return false };
     let chromium = desk::class(node.host).starts_with("Chrome_");
     // SAFETY: ordinary calls. What can't be told counts as drawn.
     let real = || unsafe {

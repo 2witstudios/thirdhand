@@ -95,6 +95,15 @@ fn unsafe_outside_the_platform_crates() {
 }
 
 #[test]
+fn the_keyboard_focus_given_anywhere_but_in_its_own_file() {
+    let tree = Tree::new("focus");
+    tree.write("crates/windows/src/focus.rs", "fn a() {\n    b.SetFocus();\n}\n");
+    let found = tree
+        .breaks("crates/windows/src/act.rs", "// SetFocus() is said here.\nfn a() {\n    b.SetFocus();\n}\n");
+    says(&found, "crates/windows/src/act.rs:3: `SetFocus(`");
+}
+
+#[test]
 fn a_file_over_400_lines() {
     let long = "// a\n".repeat(rules::LONGEST_FILE + 1);
     says(&Tree::new("long").breaks("proof/a.swift", &long), "401 lines");
@@ -140,8 +149,8 @@ fn more_lines_in_one_part_than_allowed() {
         fill("crates/asking/src", 3);
         tree.write("crates/asking/src/rest.rs", &"// a\n".repeat(100));
         // A platform's crate and its app are counted together.
-        fill("crates/windows/src", 13);
-        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(47));
+        fill("crates/windows/src", 14);
+        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(17));
         fill("app/windows/src", 5);
         // Its tests aren't counted.
         tree.write("app/windows/suite/test.py", &"# a\n".repeat(400));
@@ -165,9 +174,9 @@ fn more_lines_in_one_part_than_allowed() {
     one_more(
         "windows",
         "crates/windows/src/last.rs",
-        "7248 shipped lines in crates/windows/ and app/windows/,",
+        "7618 shipped lines in crates/windows/ and app/windows/,",
     );
-    one_more("suite", "app/windows/suite/last.rs", "7248 shipped lines in crates/windows/ and app/windows/,");
+    one_more("suite", "app/windows/suite/last.rs", "7618 shipped lines in crates/windows/ and app/windows/,");
     one_more("mac", "crates/mac/src/last.rs", "7388 shipped lines in crates/mac/,");
     let longer = "# a\n".repeat(66);
     let found = all_full("install").breaks("app/mac/install.sh", &longer);

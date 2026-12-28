@@ -3,7 +3,7 @@
 use std::sync::mpsc::channel;
 
 use engine::guard::Permit;
-use engine::hands::{Action, Answer, Moment};
+use engine::hands::{Action, Answer, Moment, What};
 use engine::view::{Control, Role};
 use windows::Win32::Foundation::{E_FAIL, E_NOTIMPL};
 use windows::Win32::UI::Accessibility::*;
@@ -14,11 +14,16 @@ use crate::desk::Win;
 use crate::read::{self, Node};
 use crate::session::Session;
 use crate::uia::Element;
-use crate::{No, bar, bars, claim, clicks, clock, desk, ears, front, held, keys, menus, pages, quirks, uia};
+use crate::{
+    No, bars, boxes, claim, clicks, clock, desk, ears, focus, front, held, keys, menus, pages, quirks,
+};
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     let action = permit.action();
     s.touch(action.control().map(|c| c.id));
+    if !matches!(action, Action::Keys(..)) {
+        s.worked_in(action.control());
+    }
     let (windows, tabs, began) = (s.in_order(), s.tabs(), clock::now());
     s.facts.look(&tabs);
     let top = windows.first().ok_or(No::Gone)?.handle;
@@ -42,45 +47,27 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
             let _ = clicks::watch(s.pid);
         }
     }
-    let window = action.control().and_then(|c| s.nodes.get(&c.id)).map(|n| desk::root(n.host));
-    let window = window.map(|w| (w, claim::number(w), desk::titled(w)));
-    let (had, up) = window.and_then(|w| tabs.get(&w.0).copied()).unwrap_or_default();
-    // A browser can say for a moment that a tab is still there and up which is closed already.
-    let on_a_tab = had > 0
-        && action
-            .control()
-            .filter(|c| !c.in_page())
-            .and_then(|c| s.nodes.get(&c.id))
-            .is_some_and(|n| n.element.on_a_tab());
-    let field = bar::used(s, action);
-    let done = go_on(s, action, &windows, until);
-    if let Some((window, number, titled)) = window.filter(|_| !matches!(action, Action::Keys(..))) {
-        let chosen = action.control().filter(|c| c.role == Role::Tab && !c.in_page()).map(|c| c.id);
-        let did = done.is_ok_and(|a| a != Answer::Silent);
-        s.facts.used(did.then_some(number), field, began, (window, (had, chosen.or(up)), titled));
-        // Nor can it be told whether a click without an answer closed one.
-        let unsure = had > 0 && matches!(action, Action::Press(_)) && done.is_ok_and(|a| a == Answer::Silent);
-        if unsure || on_a_tab && done.is_ok() {
-            s.facts.closed(window);
-        } else if chosen.is_some_and(|c| Some(c) != up) {
-            s.facts.others_leave(window);
-        }
-    }
-    done
+    claim::told(s, action, &tabs, began, |s| go_on(s, action, &windows, until))
 }
 
 fn go_on(s: &mut Session, action: &Action, windows: &[Win], until: Moment) -> Result<Answer, No> {
+    // What opens may come in front of them, and take what they type.
+    if opens(action) && focus::is_elsewhere(s.worked) {
+        return Err(No::THEIRS);
+    }
     match action {
         Action::Press(c) => press(&s.same(c)?, until),
         Action::Open(c) => by(&s.same(c)?, &[Way::Invoke, Way::Default], until),
-        Action::Focus(c) => focus(s, c, until),
+        Action::Focus(c) => cursor(s, c, until),
         Action::Write(c, text) => write(s, c, text, until),
         Action::Set(c, number) => set(&s.same(c)?, *number, until),
         Action::Unfold(c) => unfold(s, c, until),
         Action::Fold(c) => fold(s, c, until),
         Action::Pick { of, option } => pick(s, of, option, until),
         // Its commands would work on what the field holds.
-        Action::Menu(_) if in_password(s, windows) => Err(No::Cannot("the cursor is in a password field")),
+        Action::Menu(_) if keys::in_password(s, windows) => {
+            Err(No::Cannot("the cursor is in a password field"))
+        }
         Action::Menu(item) if menus::has_bar(windows) => menus::choose(s, windows, item, until),
         Action::Menu(item) => bars::choose(s, item, until),
         Action::Keys(chord, at) => keys::press(s, windows, chord, at.as_ref(), until),
@@ -98,16 +85,6 @@ fn opens(action: &Action) -> bool {
         Action::Menu(item) => item.path.last().is_some_and(|name| asks(name)),
         _ => false,
     }
-}
-
-/// Whether the cursor is in a password field. Also if the control that has it doesn't say.
-fn in_password(s: &Session, windows: &[Win]) -> bool {
-    let focus = windows.first().and_then(|w| desk::focus_of(w.handle));
-    if focus.is_some_and(desk::hides_text) {
-        return true;
-    }
-    // Behind other apps only classic windows have a cursor, and those were just asked.
-    s.in_front() && uia::focused().is_some_and(|e| e.secure())
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -143,7 +120,8 @@ fn done(
     after: fn(&Error) -> Result<Answer, No>,
 ) -> Result<Answer, No> {
     let (tell, done) = channel();
-    let (element, ways) = (node.element.clone(), ways.to_vec());
+    let (element, ways, app) = (node.element.clone(), ways.to_vec(), desk::owner(node.host));
+    let before = boxes::how_many(app);
     let chromium = desk::class(node.host).starts_with("Chrome_");
     std::thread::spawn(move || {
         let done = ways.into_iter().find_map(|w| {
@@ -156,7 +134,14 @@ fn done(
         });
         let _ = tell.send(done);
     });
-    match done.recv_timeout(clock::left(until)) {
+    let answer = loop {
+        let answer = done.recv_timeout(quirks::UNANNOUNCED.min(clock::left(until)));
+        // An app that asks something in a message box answers only once that is closed.
+        if answer.is_ok() || clock::left(until).is_zero() || boxes::how_many(app) > before {
+            break answer;
+        }
+    };
+    match answer {
         Ok(None) => Err(No::Cannot("it offers no way to do that from behind")),
         Err(_) => Ok(Answer::Silent),
         Ok(Some(done)) => done.map_or_else(|e| after(&e), |()| Ok(Answer::Shown)),
@@ -203,15 +188,23 @@ fn go(e: &Element, way: Way) -> Option<windows::core::Result<()>> {
 fn press(node: &Node, until: Moment) -> Result<Answer, No> {
     if let Some((Sort::Button, own)) = classic::sort(node) {
         clock::trace("a press is posted");
-        return classic::press(node, own);
+        return classic::press(node, own, until);
     }
     let role = node.control.role;
     // Selected through UI Automation, these show it and don't tell their app. A click does both.
     let host = desk::class(node.host).to_lowercase();
     let clicked = ["systabcontrol32", "listbox"].iter().any(|c| host.contains(c));
-    if matches!(role, Role::Tab | Role::Row) && clicked && (click(node) || scrolled_to(node) && click(node)) {
+    if matches!(role, Role::Tab | Role::Row)
+        && clicked
+        && (focus::click(node)? || scrolled_to(node) && focus::click(node)?)
+    {
         let own = ["systabcontrol32", "listbox"].contains(&host.as_str());
         return Ok(if own { Answer::Told } else { Answer::Shown });
+    }
+    let expands =
+        || node.element.can::<IUIAutomationExpandCollapsePattern>(UIA_ExpandCollapsePatternId).is_some();
+    if role == Role::MenuItem || role == Role::Button && expands() {
+        focus::may_open(node)?;
     }
     let ways: &[Way] = match role {
         Role::Row | Role::Tab | Role::Radio | Role::Option => {
@@ -232,18 +225,10 @@ fn scrolled_to(node: &Node) -> bool {
     scroll.is_some_and(|s| unsafe { s.ScrollIntoView() }.is_ok())
 }
 
-/// A click sent to the window the control is drawn in. The pointer stays where it is.
-fn click(node: &Node) -> bool {
-    // SAFETY: an ordinary call.
-    let Ok(r) = (unsafe { node.element.0.CurrentBoundingRectangle() }) else { return false };
-    clock::trace("a click is posted");
-    desk::click(node.host, (r.left + r.right) / 2, (r.top + r.bottom) / 2)
-}
-
-fn focus(s: &Session, c: &Control, until: Moment) -> Result<Answer, No> {
+fn cursor(s: &Session, c: &Control, until: Moment) -> Result<Answer, No> {
     let node = s.same(c)?;
     if classic::sort(&node).is_some() {
-        return classic::focus(&node);
+        return if focus::window(&node)? { Ok(Answer::Shown) } else { Err(No::Front) };
     }
     if node.control.in_page() {
         return pages::focus(s.pid, &node, until);
@@ -251,8 +236,7 @@ fn focus(s: &Session, c: &Control, until: Moment) -> Result<Answer, No> {
     if !s.in_front() {
         return Err(No::Front);
     }
-    // SAFETY: an ordinary call.
-    unsafe { node.element.0.SetFocus() }.map_or_else(|e| after(&e), |()| Ok(Answer::Shown))
+    focus::control(&node)?.map_or_else(|e| after(&e), |()| Ok(Answer::Shown))
 }
 
 fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, No> {
@@ -262,8 +246,15 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
     }
     if let Some((Sort::Edit, own)) = classic::sort(&node) {
         // Keys that come next go here. Where that fails they are refused, so nothing is lost.
-        let _ = classic::focus(&node);
-        return classic::write(&node, text, own, until);
+        let without = focus::window(&node).err();
+        if without == Some(No::CAME) {
+            return Err(No::CAME);
+        }
+        let answer = classic::write(&node, text, own, until)?;
+        if without.is_some() {
+            ears::tell(s.pid, What::LeaveUnheard);
+        }
+        return Ok(answer);
     }
     if let Some(browser) = pages::browser_of(&node, &s.windows()).filter(|_| node.control.in_page()) {
         return pages::write(s.pid, browser, &node, text, until);
@@ -272,7 +263,13 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
         return Err(No::Cannot("it takes no text from behind"));
     };
     // SAFETY: an ordinary call.
-    unsafe { value.SetValue(&BSTR::from(text)) }.map_or_else(|e| after(&e), |()| Ok(Answer::Shown))
+    let answer =
+        unsafe { value.SetValue(&BSTR::from(text)) }.map_or_else(|e| after(&e), |()| Ok(Answer::Shown))?;
+    // A field that WPF or WinUI binds to the app's data hands its text over when the focus leaves it, and it hasn't had it.
+    if ["WPF", "XAML"].contains(&focus::framework(&node).as_str()) {
+        ears::tell(s.pid, What::LeaveUnheard);
+    }
+    Ok(answer)
 }
 
 fn set(node: &Node, number: f64, until: Moment) -> Result<Answer, No> {
@@ -335,6 +332,7 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
         // Without the page's focus its list closes again at once.
         let _ = pages::focus(s.pid, &node, until);
     }
+    focus::may_open(&node)?;
     s.opens(&node);
     let _ = clicks::watch(s.pid);
     by(&node, &[Way::Expand], until)

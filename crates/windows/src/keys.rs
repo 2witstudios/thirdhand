@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_KEYDOWN, W
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, bar, classic, desk, ears};
+use crate::{No, bar, classic, desk, ears, uia};
 
 struct Keys {
     ctrl: bool,
@@ -143,6 +143,16 @@ pub(crate) fn press(
         return Err(No::Front);
     }
     Ok(Answer::Shown)
+}
+
+/// Whether the cursor is in a password field. Also if the control that has it doesn't say.
+pub(crate) fn in_password(s: &Session, windows: &[Win]) -> bool {
+    let focus = windows.first().and_then(|w| desk::focus_of(w.handle));
+    if focus.is_some_and(desk::hides_text) {
+        return true;
+    }
+    // Behind other apps only classic windows have a cursor, and those were just asked.
+    s.in_front() && uia::focused().is_some_and(|e| e.secure())
 }
 
 /// To one control, in the background.

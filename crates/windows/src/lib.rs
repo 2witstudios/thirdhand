@@ -14,6 +14,7 @@ mod act;
 mod apps;
 mod bar;
 mod bars;
+mod boxes;
 mod claim;
 mod classic;
 mod clicks;
@@ -21,6 +22,7 @@ mod clock;
 mod cursor;
 mod desk;
 mod ears;
+mod focus;
 mod front;
 mod held;
 mod keys;
@@ -60,6 +62,12 @@ pub(crate) enum No {
 impl No {
     const CHOOSING: No = No::Cannot("the person is just choosing a window");
     const UNTOLD: No = No::Cannot("it can't be told what the cursor is in; click the control first");
+    const THEIRS: No = No::Cannot(
+        "the person is in another window of this app, and its windows share one keyboard: this would take what they type, or type into their window. Nothing was done. Do it another way, or once they have left the app",
+    );
+    const CAME: No = No::Cannot(
+        "the person came to another window of this app just as this one took the keyboard, so it ended there: what they typed in that moment may be in this window. Check it, and tell them",
+    );
 
     fn trouble(self, permit: Permit) -> Trouble {
         if self == No::Front { Trouble::NeedsFront(permit) } else { self.reading() }

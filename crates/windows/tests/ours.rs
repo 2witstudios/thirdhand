@@ -138,7 +138,7 @@ fn no_key_into_theirs_that_comes_in_between() {
         "a key takes {time:?} and goes after {early:?}; {sent} of {tries} went to the agent's window, {wrong:?} to theirs, and {told} of those were told"
     );
     assert!(sent > 0, "theirs always came too early");
-    // Between the last look and the key lies a moment that can't be closed: 4 of 1,440 went to theirs, as docs/guard.md says. With 5 ms
+    // Between the last look and the key lies a moment that can't be closed: 4 of 1,560 went to theirs, as docs/guard.md says. With 5 ms
     // more in it that was never less than 8 of 60.
     assert!(!told_as_done, "a key that went to theirs was told as confirmed");
     assert!(wrong.len() <= 2, "{} of {tries} went to theirs", wrong.len());

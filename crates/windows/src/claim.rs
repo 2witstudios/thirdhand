@@ -5,12 +5,13 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{LazyLock, Mutex};
 
 use engine::claims::{Claim, Cursor, ELSEWHERE, InUse, Own, UNTOLD};
-use engine::hands::Moment;
-use engine::view::Id;
+use engine::hands::{Action, Answer, Moment};
+use engine::view::{Id, Role};
 
 use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow};
 
+use crate::session::Session;
 use crate::{No, apps, bar, clock, desk, ears, kinds, lock, quirks};
 
 /// So many agents are kept. One whose claim is gone has to use something again.
@@ -272,6 +273,41 @@ impl Facts {
         let person = |window: Option<u64>, since| used_after(pid, window, born, since);
         claim.may(InUse::Window(window), cursor, person).map_err(No::Cannot)
     }
+}
+
+/// Does a step, and keeps what it says of the window it was done in. `tabs` and `began` are from before it.
+pub(crate) fn told(
+    s: &mut Session,
+    action: &Action,
+    tabs: &HashMap<isize, Tabs>,
+    began: Moment,
+    does: impl FnOnce(&mut Session) -> Result<Answer, No>,
+) -> Result<Answer, No> {
+    let window = action.control().and_then(|c| s.nodes.get(&c.id)).map(|n| desk::root(n.host));
+    let window = window.map(|w| (w, number(w), desk::titled(w)));
+    let (had, up) = window.and_then(|w| tabs.get(&w.0).copied()).unwrap_or_default();
+    // A browser can say for a moment that a tab is still there and up which is closed already.
+    let on_a_tab = had > 0
+        && action
+            .control()
+            .filter(|c| !c.in_page())
+            .and_then(|c| s.nodes.get(&c.id))
+            .is_some_and(|n| n.element.on_a_tab());
+    let field = bar::used(s, action);
+    let done = does(s);
+    if let Some((window, number, titled)) = window.filter(|_| !matches!(action, Action::Keys(..))) {
+        let chosen = action.control().filter(|c| c.role == Role::Tab && !c.in_page()).map(|c| c.id);
+        let did = done.is_ok_and(|a| a != Answer::Silent);
+        s.facts.used(did.then_some(number), field, began, (window, (had, chosen.or(up)), titled));
+        // Nor can it be told whether a click without an answer closed one.
+        let unsure = had > 0 && matches!(action, Action::Press(_)) && done.is_ok_and(|a| a == Answer::Silent);
+        if unsure || on_a_tab && done.is_ok() {
+            s.facts.closed(window);
+        } else if chosen.is_some_and(|c| Some(c) != up) {
+            s.facts.others_leave(window);
+        }
+    }
+    done
 }
 
 #[cfg(test)]
