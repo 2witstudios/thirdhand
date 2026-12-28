@@ -1,5 +1,5 @@
 //! Text fields of WPF. One that is bound to the app's data hands its text over only once the focus leaves it: set from
-//! outside, it shows the new text, and its app saves the old. So the focus goes in first, and on to another control after.
+//! outside, it shows the new text, and its app saves the old. So the focus goes in after that, on to another control and back.
 //! Test: `app/windows/suite/bound.py`.
 
 use engine::hands::{Answer, Moment, What};
@@ -44,7 +44,7 @@ fn limit(until: Moment) -> std::time::Duration {
     quirks::LEAVES.min(clock::left(until))
 }
 
-/// Moves the focus from a field on to the next control and back into it, so that its app has the text. Where that can't be
+/// Moves the focus into a field, on to the next control and back, so that its app has the text. Where that can't be
 /// done, the answer says that it may not have it. Nothing more is done once the person came.
 fn hand_over(s: &Session, field: &Node, until: Moment) {
     if focus::is_theirs(field) {
@@ -52,8 +52,7 @@ fn hand_over(s: &Session, field: &Node, until: Moment) {
     }
     let step =
         |to: &Node| if focus::is_theirs(field) { Err(No::CAME) } else { focus::older(to, limit(until)) };
-    // Since its app went behind again, no control of it says that it has the focus.
-    let on = if focus::is_on(field) { Ok(true) } else { step(field) };
+    let on = step(field);
     let left = after(s, field).filter(|_| on == Ok(true)).map(|next| step(&next));
     let back = if left == Some(Ok(true)) { step(field) } else { Ok(false) };
     if [Some(on), left, Some(back)].contains(&Some(Err(No::CAME))) {
@@ -72,9 +71,6 @@ pub(crate) fn write(
     until: Moment,
     set: impl FnOnce() -> Result<Answer, No>,
 ) -> Result<Answer, No> {
-    if !focus::is_theirs(field) && focus::older(field, limit(until)) == Err(No::CAME) {
-        return Err(No::CAME);
-    }
     let answer = set()?;
     // From here on the text is there, so nothing is "not done".
     hand_over(s, field, until);
