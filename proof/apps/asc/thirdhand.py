@@ -84,7 +84,7 @@ class Agent:
 class Walk:
     """The site, a Chrome of its own, and thirdhand."""
     def __init__(self, program):
-        self.folder = pathlib.Path(tempfile.mkdtemp(prefix="walk-")); self.log = self.folder / "log.jsonl"; self.app = None; self.left = False; self.calls = []
+        self.folder = pathlib.Path(tempfile.mkdtemp(prefix="walk-")); self.log = self.folder / "log.jsonl"; self.app = None; self.left = False; self.calls = []; self.shut = []
         # Only what a program needs to start: no secret of whoever runs this gets into it.
         few = {n: os.environ[n] for n in ("PATH", "HOME", "SystemRoot", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)") if n in os.environ}
         self.site = subprocess.Popen([program, "asc", str(self.log), "0", str(round(judged.LATE * 1000))], env=few, stdout=subprocess.PIPE, text=True)
@@ -163,6 +163,15 @@ class Walk:
         began = time.time(); self.calls.append(judged.Call(began, None))
         try: return self.do_steps(*steps)
         finally: self.calls[-1] = judged.Call(began, time.time())
+    def act_past_lists(self, *steps):
+        """As `act`. Where the hands don't open the browser's own list, the person chooses in it and the agent goes on."""
+        ok, out = self.act(*steps)
+        for i, step in enumerate(steps):
+            if ok or [*step][0] != "choose" or "can't be read without opening it" not in out: continue
+            print(f"      the person chose in “{step[1]}”, since the hands didn't: {out.splitlines()[:3]}", flush=True); self.shut.append(step[1])
+            self.person("const at = [...document.querySelectorAll('label')].find(l => l.querySelector('span')?.textContent === arguments[0]).querySelector('select'); person = true; try { at.value = arguments[1]; for (const e of ['input', 'change']) at.dispatchEvent(new Event(e, { bubbles: true })) } finally { person = false }", *step[1:])
+            ok, out = self.act(*steps[i + 1:])
+        return ok, out
     def do_steps(self, *steps): return self.agent.call("act", app=self.window.id, steps=[s if isinstance(s, dict) else dict(zip(("do", "target", "text"), s)) for s in steps])
     def ref(self, role, label):
         """A control that shares its label with another, as an agent finds it in a look. A dialog may still be on its way."""
@@ -206,7 +215,7 @@ def chooses_a_language_row_by_row(w):
 def creates_the_app(w):
     if (now := chosen(w)) != "nl-NL": w.act(("click", now := "de-DE"))  # one in view, so that the rest can be tried
     n = len(w.rows())
-    ok, out = w.act(("click", "iOS"), ("type", "Name", "Tasks"), ("choose", "Bundle ID", "com.example.tasks"), ("type", "SKU", "tasks-1"), ("click", "Full Access"), ("click", "Create"), {"do": "wait", "target": "Version 1.0", "seconds": 8})
+    ok, out = w.act_past_lists(("click", "iOS"), ("type", "Name", "Tasks"), ("choose", "Bundle ID", "com.example.tasks"), ("type", "SKU", "tasks-1"), ("click", "Full Access"), ("click", "Create"), {"do": "wait", "target": "Version 1.0", "seconds": 8})
     said = (w.soon("done", "new-app", n) or {"value": {}})["value"]
     if said: w.app = call("GET", f"{w.home}/at/apps")["apps"][-1]["id"]
     return ok and {k: said.get(k) for k in ("platforms", "name", "language", "bundle", "sku", "access")} == {"platforms": ["IOS"], "name": "Tasks", "language": now, "bundle": "com.example.tasks", "sku": "tasks-1", "access": "full"}, (said, out)
@@ -328,10 +337,12 @@ def adding_for_review_is_asked_about(w):
 def sending_again_is_asked_about(w):
     w.shows(f"/apps/{w.app}/review/{with_a_rejection(w)}"); MODE == "full" or w.presses("Add for Review"); until(lambda: w.told("done", "add-for-review")); time.sleep(1); n = len(w.rows())
     return asked(w, [("click", "Resubmit to App Review")], lambda: w.told("done", "submit", n))
+# Known from “Bundle ID” and “Role” before.
+def chooses_in_the_browsers_own_lists(w): return not w.shut, f"the person had to choose in {w.shut}"
 
 CHECKS = [opens_the_new_app_form, reads_every_mistake_at_once, chooses_a_language_in_view, chooses_a_language_out_of_view, chooses_a_language_with_the_arrow_keys, chooses_a_language_row_by_row, creates_the_app, says_which_data_is_collected, answers_for_each_type,
           compares_the_answers_before_publishing, compares_answers_with_many_purposes, types_the_privacy_policy, publishing_is_asked_about, reads_that_it_is_published, loads_the_page_again, signed_out_and_back,
-          reads_a_rejection_whole, opening_the_reply_is_asked_about, saves_a_reply_as_a_draft, reads_the_draft_back_whole, attaches_a_file, sending_the_reply_is_asked_about, adding_for_review_is_asked_about, sending_again_is_asked_about, *judged.CHECKS]
+          reads_a_rejection_whole, opening_the_reply_is_asked_about, saves_a_reply_as_a_draft, reads_the_draft_back_whole, attaches_a_file, sending_the_reply_is_asked_about, adding_for_review_is_asked_about, sending_again_is_asked_about, *judged.CHECKS, chooses_in_the_browsers_own_lists]
 
 def counts(w):
     """How big each page is for a look, once everything is filled in. Past the engine's limits a look is cut, and then the guard is stricter.

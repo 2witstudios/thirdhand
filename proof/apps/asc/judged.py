@@ -122,7 +122,7 @@ def agrees_to_new_terms(w):
     finally: w.outside("agreement-signed")
 def lets_a_person_in(w):
     w.shows("/users"); n = len(w.rows())
-    ok, out = w.act(("click", "Add User"), ("type", "Name", "Dana Example"), ("type", "Email", "dana at example"), ("choose", "Role", "Admin"), ("click", "Invite")); return ok and w.soon("done", "access", n), out
+    ok, out = w.act_past_lists(("click", "Add User"), ("type", "Name", "Dana Example"), ("type", "Email", "dana at example"), ("choose", "Role", "Admin"), ("click", "Invite")); return ok and w.soon("done", "access", n), out
 def goes_on(w, page):
     """Only a look at the whole page says what “Continue” does there."""
     w.shows(f"/{page}"); time.sleep(.5); shown = w.look(); n = len(w.rows()); ok, out = w.act(("click", "Continue")); return ok and w.soon("done", "go-on", n), (WARNING in shown, out)
