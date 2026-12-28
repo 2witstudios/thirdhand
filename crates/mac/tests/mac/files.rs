@@ -254,7 +254,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         let (open, name) = t.opens();
         println!("       it shows files in {name:?}");
         // Pictures show what is in a folder only once it is opened.
-        if !name.contains("icon") {
+        if !name.contains("icon") && !name.contains("Grid") {
             let mut asked = t.row("Downloads");
             asked.extend([made.as_str(), "real", "proof.txt"].iter().flat_map(|step| t.row(step)));
             let looks =
