@@ -1,4 +1,4 @@
-# The practice app under the owner's bundle ID, signed with the certificate Apple keeps. Uploads nothing.
+# The practice app under the owner's bundle ID, signed with the certificate Apple keeps. `upload` sends it, `sign` doesn't.
 [app]
 bundle_id = "%BUNDLE_ID%"
 platform = "IOS"
@@ -10,7 +10,7 @@ key_secret = "ASC_KEY"
 
 [release]
 version = "1.0"
-build = "1"
+build = "%BUILD%"
 
 [project]
 path = "Notes.xcodeproj"
