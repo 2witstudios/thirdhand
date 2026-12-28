@@ -152,7 +152,9 @@ fn it_is_served_on_this_computer_and_writes_down_what_it_was_told() {
     send("POST /file/document?build=x&name=B%C3%BC+cher.pdf", "%PDF");
     let rows = std::fs::read_to_string(&log).unwrap();
     std::fs::remove_file(&log).unwrap();
-    let rows: Vec<Value> = rows.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    let mut rows: Vec<Value> = rows.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    // When it came is by the site's clock, not the page's.
+    assert!(rows[0].as_object_mut().unwrap().remove("came").unwrap().as_u64() > Some(1));
     assert_eq!(
         rows[0],
         json!({ "at": 1, "app": "asc", "what": "changed", "control": "Name", "value": "Tasks" })

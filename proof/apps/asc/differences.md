@@ -12,8 +12,10 @@ None yet.
 |---|---|---|---|
 | Signing in | A page that says so, and the work goes on when the person is back | Apple's sign-in, in a frame, with codes | The agent never works on it |
 | Pricing and Availability | No page: `app-store store` does it | A page with several dialogs | The API is the better route |
-| TestFlight, Analytics, Users, Business | Not there | There | Not part of the website route |
+| TestFlight, Analytics | Not there | There | Not part of the website route |
+| Business, Users and Access | One agreement, and a new user with one role. Nothing leads there | Whole areas, with papers, bank details and access to single apps | Only there to see that both are asked about. The person's, never the agent's |
 | Adding a version or language | Not there: `app-store fill` does it | Buttons on the version's page | The API is the better route |
+| Texts of a version that is out | Closed; a new version is needed | The promotional text can be changed at any time, without a new version, and then everybody sees it at once ([Apple](https://developer.apple.com/app-store/product-page/)). The description and the subtitle need a new version | Saving it there is publishing. [judged.json](judged.json) counts a text as that once a version is out |
 | Age questions | Four steps with our own grouping | Seven or so, with Apple's words, and an age category at the end | The words have to be read, not known |
 | Encryption | France is asked for every answer but the last; a document waits until `/practice/document-accepted` | More questions, and Apple looks at the document for about two days | |
 | Screenshot sizes | One size for each device | Several sizes for a device, each taken | A picture refused here may be fine there |
