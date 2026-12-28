@@ -128,6 +128,11 @@ pub(crate) fn lend(pid: i32, permit: &Permit, began: Moment, until: Moment) -> R
 
 fn press(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
     let el = s.same(c, until)?;
+    if c.pastes()
+        && let Some(at) = s.agents_cursor(until)?
+    {
+        s.brings_cursor(at, until)?;
+    }
     match c.role {
         // An app's own list. On a page such a thing is mostly a button that brings up more of the page.
         Role::Popup | Role::MenuButton if !c.place.is_page() || s.is_browsers_list(&el, until)? => {

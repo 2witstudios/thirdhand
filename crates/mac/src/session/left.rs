@@ -13,6 +13,8 @@ use crate::asking::FIELDS;
 use crate::ax::{El, Lost, Range};
 use crate::{clock, ears, front, kinds, quirks};
 
+const NONE_OF_YOURS: &str = "Nothing was sent: the cursor in this window is the person's, where they were typing. Click your field there first, then do this.";
+
 /// What had the cursor, and where in its text.
 #[derive(Clone, PartialEq, Debug)]
 struct Spot {
@@ -34,7 +36,6 @@ struct Left {
 /// The agent's own.
 struct Aim {
     who: u64,
-    window: u64,
     spot: Spot,
     since: Moment,
 }
@@ -43,6 +44,11 @@ struct Aim {
 pub(crate) struct Brought {
     el: El,
     at: Option<Range>,
+}
+
+enum Whose<'a> {
+    Agents(&'a Aim),
+    Persons,
 }
 
 /// One of each for an app, for the window that was worked in last.
@@ -111,23 +117,26 @@ impl Session {
 
     /// This has the agent's cursor from now on, though the real one didn't move.
     pub(crate) fn aims(&mut self, el: &El, until: Moment) {
-        let Some(window) = self.cursors.left.as_ref().map(|l| l.window) else { return };
         let spot = Spot { el: el.clone(), at: el.range(until) };
-        self.cursors.aim = Some(Aim { who: self.ours.who(), window, spot, since: clock::now() });
+        self.cursors.aim = Some(Aim { who: self.ours.who(), spot, since: clock::now() });
     }
 
-    /// What has the agent's cursor, in the window that is in use. Nothing if that is the real one.
-    pub(super) fn aimed(&self, until: Moment) -> Option<El> {
-        let aim = self.cursors.aim.as_ref()?;
-        let holds =
-            self.in_use(until) == Some(aim.window) && !self.they_were_in(aim.window, aim.since, until);
-        holds.then(|| aim.spot.el.clone())
+    /// Whose the real cursor is while they are away from this window and it is in use. Nothing if it is the agent's as well.
+    fn whose(&self, until: Moment) -> Option<Whose<'_>> {
+        let left = self.cursors.left.as_ref()?;
+        if self.in_use(until) != Some(left.window) || self.they_were_in(left.window, left.step, until) {
+            return None;
+        }
+        let aim = self.cursors.aim.as_ref().filter(|aim| aim.spot.el.get("AXRole", until).is_ok());
+        aim.map(Whose::Agents).or_else(|| left.spot.is_some().then_some(Whose::Persons))
     }
 
-    /// What a key of the agent's is for: what has its cursor, or else the real one.
+    /// What a key or a command of this agent's is for that goes to the cursor: what has its own. Refused if only the person has one there, or another agent.
     pub(crate) fn agents_cursor(&self, until: Moment) -> Result<Option<El>, No> {
-        if let Some(el) = self.aimed(until) {
-            return Ok(Some(el));
+        match self.whose(until) {
+            Some(Whose::Agents(aim)) if aim.who == self.ours.who() => return Ok(Some(aim.spot.el.clone())),
+            Some(_) => return Err(No::Cannot(NONE_OF_YOURS)),
+            None => {}
         }
         match self.app.get("AXFocusedUIElement", until) {
             Err(Lost::Nothing) => Ok(None),
@@ -180,11 +189,13 @@ impl Session {
             return;
         };
         let now = self.spot(window, until);
-        if now.as_ref() == Some(&was) {
+        if !same && now.as_ref() == Some(&was) {
             return;
         }
         if same && now.as_ref().is_some_and(|now| now.el == was.el) {
+            // The agent chose the very text that they were in.
             self.cursors.left.iter_mut().for_each(|left| left.spot.clone_from(&now));
+            self.cursors.aim = now.map(|spot| Aim { who: self.ours.who(), spot, since: clock::now() });
             return;
         }
         if late && self.they_were_in(window, step, until) {
@@ -193,7 +204,7 @@ impl Session {
             return;
         }
         if let Some(now) = now {
-            self.cursors.aim = Some(Aim { who: self.ours.who(), window, spot: now, since: clock::now() });
+            self.cursors.aim = Some(Aim { who: self.ours.who(), spot: now, since: clock::now() });
         }
         // Last, since they can come back at any moment. Then it is theirs to put where they want it.
         let back =
@@ -215,9 +226,13 @@ impl Session {
             && was.at.is_none_or(|at| was.el.set_range(at, until).is_ok() && was.el.range(until) == Some(at))
     }
 
-    /// The number of the agent's cursor for a read, if it has one of its own.
-    pub(super) fn aim_id(&mut self, until: Moment) -> Option<Id> {
-        let el = self.aimed(until)?;
+    /// What a read tells of the cursor: the agent's own, or none where only the person has one. `real` is the app's word.
+    pub(super) fn told_cursor(&mut self, real: Option<Id>, until: Moment) -> Option<Id> {
+        let el = match self.whose(until) {
+            None => return real,
+            Some(Whose::Persons) => return None,
+            Some(Whose::Agents(aim)) => aim.spot.el.clone(),
+        };
         Some(self.kept.id(&el, false))
     }
 

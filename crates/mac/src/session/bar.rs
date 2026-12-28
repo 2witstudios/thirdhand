@@ -30,12 +30,10 @@ impl Session {
             return Ok(None);
         }
         // From behind the agent's own cursor counts, which is brought there for the key.
-        let el = match self.aimed(until).filter(|_| behind) {
-            None => match self.app.get("AXFocusedUIElement", until) {
-                Err(Lost::Nothing) => None,
-                focus => focus?.element(),
-            },
-            aimed => aimed,
+        let el = match self.app.get("AXFocusedUIElement", until) {
+            _ if behind && acts => self.agents_cursor(until)?,
+            Err(Lost::Nothing) => None,
+            focus => focus?.element(),
         };
         let Some(el) = el else {
             return if acts { Err(No::Cannot(NOTHING_NAMED)) } else { Ok(None) };

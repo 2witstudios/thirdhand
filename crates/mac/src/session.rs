@@ -138,7 +138,8 @@ impl Session {
             texts: RefCell::default(),
         };
         let (controls, cut, loading) = walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
-        let focus = self.aim_id(until).or_else(|| self.focus(focus));
+        let focus = self.focus(focus);
+        let focus = self.told_cursor(focus, until);
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);

@@ -16,6 +16,10 @@ pub struct View {
     pub controls: Vec<Control>,
     /// The control with the cursor, or the window or dialog if the app names no other. If one has it that isn't among
     /// `controls`, an id that isn't there. Nothing if the app doesn't say. Text goes only to a control.
+    /// In a window where the person left the cursor in a text of theirs, a platform can put it back there after each step. Then this is
+    /// what had it last by the agent's doing, right before that, or the field that was written into without it. Nothing if that is gone, or only the person has a cursor there. What goes
+    /// to the cursor, such as a key, a menu's Paste or a button that pastes, goes only once the real one was brought there and seen there, else it is
+    /// `Changed`; and only for the agent that left it there.
     pub focus: Option<Id>,
     /// The button that Return presses.
     pub default: Option<Id>,

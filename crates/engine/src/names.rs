@@ -278,6 +278,11 @@ impl Control {
     pub fn is_password(&self) -> bool {
         self.secure || self.role.writes() && password(&self.label)
     }
+
+    /// Whether it types what is on the clipboard, or was kept, where the cursor is.
+    pub fn pastes(&self) -> bool {
+        pastes(&self.label)
+    }
 }
 
 /// Whether it types what is on the clipboard, or was kept, where the cursor is.

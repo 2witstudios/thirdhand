@@ -251,6 +251,9 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
         return Err(if early { No::Changed } else { No::Front });
     }
     s.menus.hold = None;
+    if acts && let Some(el) = s.agents_cursor(until)? {
+        s.brings_cursor(el, until)?;
+    }
     // Last, since they can go to another window at any moment.
     s.may_send(sends, until)?;
     act::perform(s, &found.el, &["AXPress"], until)
