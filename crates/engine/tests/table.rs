@@ -2,6 +2,8 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 mod common;
+#[path = "table/keeping.rs"]
+mod keeping;
 #[path = "table/least.rs"]
 mod least;
 #[path = "table/plain.rs"]
@@ -309,14 +311,18 @@ fn what_the_buttons_do() {
     }
 }
 
+fn same(caller: Value, step: Step) {
+    if let Some(why) = wrong(&caller, step) {
+        let caller = least(caller, &|c| wrong(c, step).is_some());
+        panic!("{why}: {step:?}\n{caller:#}\nnow: {:?}", wrong(&caller, step));
+    }
+}
+
 #[test]
 fn the_guard_and_the_plain_rules_say_the_same() {
     let seen = [const { AtomicUsize::new(0) }; 3];
     each(10, 20_000, &|_, caller, step| {
-        if let Some(why) = wrong(&caller, step) {
-            let caller = least(caller, &|c| wrong(c, step).is_some());
-            panic!("{why}: {step:?}\n{caller:#}\nnow: {:?}", wrong(&caller, step));
-        }
+        same(caller.clone(), step);
         seen[plain(&caller, step).0 as usize].fetch_add(1, Ordering::Relaxed);
     });
     assert!(seen.iter().all(|n| n.load(Ordering::Relaxed) > 1_000), "{seen:?}");

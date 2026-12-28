@@ -157,25 +157,27 @@ fn kept_covers(rule: &Value, step: Step, place: Place, thing: Thing) -> bool {
         && fit(rule, place).is_some()
 }
 
-/// "Of `keep` a layer without a rule about it there says what it says of `unclear`, and at least what its level does. A rule
-/// about `unclear` for this very button counts in any case."
+/// "What a layer says of `unclear` holds for `keep` too, and the stricter counts. A rule about `keep` lifts what is said of
+/// `unclear` no closer than itself. One for a single button lifts nothing."
 fn layer_says(layer: &Value, step: Step, name: &str, place: Place, thing: Thing) -> Option<Said> {
     let keep = layer_says_of(layer, step, name, place, thing);
     if thing != Thing::What("keep") {
         return keep;
     }
-    let app_side = place == Place::App && !step.whose().is_empty();
-    let there =
-        |rule: &Value| fit(rule, place).is_some_and(|(close, adds)| !(adds || app_side && close == 0));
-    let own = list(&layer["rules"])
-        .iter()
-        .any(|r| counts_now(r) && r["what"] == "keep" && is_about(r, step, name, thing) && there(r));
-    let mut before = layer.clone();
-    if own {
-        before["level"] = "full".into();
-        before["rules"].as_array_mut().unwrap().retain(|rule| rule["control"].is_string());
+    let rules = || list(&layer["rules"]).iter().filter(|rule| counts_now(rule));
+    // One that may only be about this place as well doesn't name it.
+    let named = |rule: &Value| fit(rule, place).filter(|(_, adds)| !adds).map(|(close, _)| close);
+    let general = rules().filter(|rule| rule["what"] == "keep" && rule["control"].is_null());
+    let lifted = general.filter_map(named).max();
+    let stays = |rule: &&Value| {
+        !rule["control"].is_null() || fit(rule, place).is_some_and(|(close, _)| Some(close) > lifted)
+    };
+    let mut left = layer.clone();
+    left["rules"] = rules().filter(stays).cloned().collect();
+    if lifted.is_some() {
+        left["level"] = "full".into();
     }
-    let unclear = layer_says_of(&before, step, name, place, Thing::What("unclear"));
+    let unclear = layer_says_of(&left, step, name, place, Thing::What("unclear"));
     let both: Vec<Said> = keep.into_iter().chain(unclear).collect();
     let answer = both.iter().map(|said| said.0).max()?;
     Some((answer, both.into_iter().filter(|said| said.0 == answer).flat_map(|said| said.1).collect()))

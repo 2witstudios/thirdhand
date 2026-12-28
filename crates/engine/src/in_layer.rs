@@ -11,27 +11,42 @@ pub(crate) fn in_layer<'l>(
     named: bool,
     lives: &dyn Fn(&Rule) -> bool,
 ) -> Option<&'l Rule> {
-    let rule = closest(layer, need, button, named, false, lives);
+    let rule = closest(layer, need, button, named, None, lives);
     if need.what != Some(What::Keep) {
         return rule;
     }
-    // Once nobody knew this either: what was said of that holds until something here is said of this, and what was said
-    // of this button by its name always does.
-    let there = |w: &Where| w.names(&need.spot) || w.is_any(&need.spot);
-    let there = |r: &Rule| r.place.as_ref().map_or(!named && r.control.is_none(), there);
-    let own = layer.rules.iter().any(|r| r.what == need.what && r.presses(button) && there(r) && lives(r));
+    // Once nobody knew this either, so what is said of that holds here too, unless a rule about this is as close. One for
+    // this button lifts nothing: a layer has none that allows, and no other can make it milder.
+    let near = |r: &Rule| match &r.place {
+        None => Some(Near::Everywhere),
+        Some(w) if w.names(&need.spot) => Some(Near::Here),
+        Some(w) => w.is_any(&need.spot).then_some(Near::Any),
+    };
+    let about = |r: &&Rule| r.what == need.what && r.control.is_none() && lives(r);
+    let lifts = layer.rules.iter().filter(about).filter_map(near).max();
     let unknown = Need { what: Some(What::Unclear), ..need.clone() };
-    let before = closest(layer, &unknown, button, named, own, lives);
+    let before = closest(layer, &unknown, button, named, lifts, lives);
     before.into_iter().chain(rule).max_by_key(|r| r.answer)
 }
 
-/// The closest by what it says itself. `by_name`: of those for this button alone.
+/// How close a rule is to a place.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Near {
+    /// Its level, or a rule without a place.
+    Everywhere,
+    /// Every place of this sort.
+    Any,
+    /// This very place.
+    Here,
+}
+
+/// The closest by what it says itself. `lifts`: what is no closer than this doesn't count, unless it is for this button.
 fn closest<'l>(
     layer: &'l Layer,
     need: &Need,
     button: &Button,
     named: bool,
-    by_name: bool,
+    lifts: Option<Near>,
     lives: &dyn Fn(&Rule) -> bool,
 ) -> Option<&'l Rule> {
     let strictest = |rules: &'l [Rule], fits: &dyn Fn(&Rule) -> bool| {
@@ -46,19 +61,22 @@ fn closest<'l>(
     let at = |r: &Rule, is: &dyn Fn(&Where) -> bool| r.place.as_ref().is_some_and(is);
     // The closest of these: for this very place, for every place, and what holds where there is none. Those that hold
     // on another port, or for a website that can't be told, only add to it: each can be about this one.
-    let nearest = |of: &dyn Fn(&Rule) -> bool, none: &dyn Fn() -> Option<&'l Rule>| {
-        let own = strictest(&layer.rules, &|r| of(r) && at(r, &|w| w.names(&need.spot)));
-        let own = own.or_else(|| strictest(&layer.rules, &|r| of(r) && at(r, &|w| w.is_any(&need.spot))));
+    let nearest = |of: &dyn Fn(&Rule) -> bool, lifts: Option<Near>, none: &dyn Fn() -> Option<&'l Rule>| {
+        let here = lifts < Some(Near::Here);
+        let any = lifts < Some(Near::Any);
+        let own = strictest(&layer.rules, &|r| here && of(r) && at(r, &|w| w.names(&need.spot)));
+        let own =
+            own.or_else(|| strictest(&layer.rules, &|r| any && of(r) && at(r, &|w| w.is_any(&need.spot))));
         let adds = |w: &Where| w.on_port(&need.spot) || w.may_be(&need.spot);
-        let more = strictest(&layer.rules, &|r| of(r) && r.answer != Answer::Allow && at(r, &adds));
+        let more = strictest(&layer.rules, &|r| here && of(r) && r.answer != Answer::Allow && at(r, &adds));
         own.or_else(none).into_iter().chain(more).max_by_key(|r| r.answer)
     };
     let everywhere = |r: &Rule| r.control.is_none() && r.place.is_none();
     let level = |r: &Rule| r.place.is_none() || at(r, &|w| w.is_any(&need.spot));
     let wide = || strictest(&layer.rules, &everywhere).or_else(|| strictest(layer.level.rules(), &level));
-    let whole = || nearest(&|r| r.control.is_none(), &|| if named { None } else { wide() });
-    let whole = if by_name { None } else { whole() };
-    let this = nearest(&|r| r.control.is_some() && r.presses(button), &|| None);
+    let none = || if named || lifts.is_some() { None } else { wide() };
+    let whole = nearest(&|r| r.control.is_none(), lifts, &none);
+    let this = nearest(&|r| r.control.is_some() && r.presses(button), None, &|| None);
     match (this, whole) {
         (Some(_), Some(never)) if never.answer == Answer::Never => Some(never),
         (this, whole) => this.or(whole),

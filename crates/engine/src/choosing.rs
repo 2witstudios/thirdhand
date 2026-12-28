@@ -14,7 +14,7 @@ use crate::names::{self, Answers, answers};
 use crate::risk::{Risk, blank, legible, quoted, title, told};
 use crate::says::{question, risks, said_around, scope, sentence};
 use crate::set::listed;
-use crate::using::{kept, used};
+use crate::using::{keeps, kept, used};
 use crate::view::{Control, Role, Tick, View};
 
 /// Whether something in its window still has to commit what is chosen with this: a button that commits beside
@@ -79,6 +79,7 @@ pub(crate) fn row(app: &App, c: &Control, view: &View) -> Option<Found> {
     if found.is_empty() && (blank(&c.label) || !list || typing) {
         found.push(Risk::Unclear);
     }
+    found.extend((!found.is_empty() && keeps(c)).then_some(Risk::Keep));
     found.extend((!found.is_empty() && !legible(c)).then_some(Risk::Unread));
     let mut found = Found::all(found, title(c))?;
     if told(&c.label) {
@@ -89,8 +90,9 @@ pub(crate) fn row(app: &App, c: &Control, view: &View) -> Option<Found> {
 
 /// Opening something in a list or a picture of it: that can ring somebody, or run it.
 pub(crate) fn opened(app: &App, c: &Control, view: &View) -> Option<Found> {
-    let mut found = names::worded(&c.label);
-    if found.is_empty() {
+    let mut found = names::worded(if blank(&c.label) { &c.value } else { &c.label });
+    found.extend(keeps(c).then_some(Risk::Keep));
+    if found.iter().all(|r| *r == Risk::Keep) {
         found.push(Risk::Unclear);
     }
     found.extend((!legible(c)).then_some(Risk::Unread));

@@ -100,14 +100,14 @@ pub(crate) static SAVES: List = List::new(
 /// The same with what it is that they save.
 pub(crate) static SAVES_CHANGES: List = List::new(
     "\
-    save changes, save as draft, änderungen speichern, enregistrer les modifications, guardar cambios, salvar alterações, \
+    save changes, änderungen speichern, enregistrer les modifications, gem ændringer, lagre endringer, guardar cambios, salvar alterações, \
     salva modifiche, wijzigingen opslaan, spara ändringar, zapisz zmiany, değişiklikleri kaydet, сохранить изменения, \
     保存更改, 儲存變更, 変更を保存, 변경사항 저장",
 );
-/// Buttons that make what is filled in beside them.
+/// Buttons that make what is filled in beside them. The French one is Save, and also Record.
 pub(crate) static CREATES: List = List::new(
     "\
-    create, add, erstellen, anlegen, hinzufügen, créer, ajouter, crear, añadir, criar, adicionar, crea, aggiungi, aanmaken, \
+    create, add, erstellen, anlegen, hinzufügen, créer, ajouter, enregistrer, crear, añadir, criar, adicionar, crea, aggiungi, aanmaken, \
     toevoegen, skapa, lägg till, opret, tilføj, opprett, legg til, utwórz, dodaj, oluştur, ekle, создать, добавить, إنشاء, \
     创建, 建立, 添加, 新增, 作成, 追加, 만들기, 추가",
 );
