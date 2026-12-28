@@ -17,6 +17,8 @@ const PLAN: &str = "dev.purepoint/person-only-plan";
 /// What a client says of the agent that calls and of its rules, and what it hears of them.
 pub(crate) const CALLER: &str = "dev.purepoint/caller";
 pub(crate) const USED: &str = "dev.purepoint/used";
+/// Marks the news that a question isn't asked in its chat.
+const ELSEWHERE: &str = "dev.purepoint/asked-in-window";
 
 pub(crate) const INVALID_REQUEST: i32 = -32600;
 pub(crate) const NO_SUCH_METHOD: i32 = -32601;
@@ -133,6 +135,14 @@ pub(crate) fn error(id: &Value, code: i32, why: &str, data: Option<Value>) -> Va
         error["data"] = data;
     }
     json!({"jsonrpc": "2.0", "id": id, "error": error})
+}
+
+/// How a request that isn't answered yet goes on: the program asks in its own window for so many seconds.
+pub(crate) fn elsewhere(token: &Value, count: u64, name: &str, why: &str, seconds: u64) -> Value {
+    let message = format!("{name} asks in its own window on this computer, for {seconds} seconds: {why}");
+    let params = json!({"progressToken": token, "progress": count, "message": message,
+        "_meta": {ELSEWHERE: {"why": why, "seconds": seconds}}});
+    json!({"jsonrpc": "2.0", "method": "notifications/progress", "params": params})
 }
 
 /// How far a result is one.
