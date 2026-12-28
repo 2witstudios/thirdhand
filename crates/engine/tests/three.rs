@@ -9,8 +9,8 @@ use common::Desk;
 use hands::Role;
 use hands::fake::{FakeApp, Twist, w};
 
-/// A box can have three states, and nobody knows which comes next. A press on it did what it does if the mark is another
-/// one.
+/// A box can have three states, and the third is also what one has that couldn't be read. So a press that leads to it or
+/// away from it hasn't failed, and isn't proved.
 #[test]
 fn a_box_with_three_states_is_told_as_it_is() {
     let updates = |three| {
@@ -22,9 +22,14 @@ fn a_box_with_three_states_is_told_as_it_is() {
         desk
     };
     let desk = updates(true);
-    for now in ["on", "mixed", "off", "on"] {
+    for (now, said) in [("on", "confirmed"), ("mixed", "SENT"), ("off", "SENT"), ("on", "confirmed")] {
         let out = desk.does(&[("click", "Updates", "")]);
-        assert!(out.text.contains(&format!("1. confirmed: click \"Updates\". It is {now}.")), "{}", out.text);
+        assert!(out.text.contains(&format!("1. {said}")) && !out.failed, "{}", out.text);
+        assert!(
+            out.text.contains(&format!("\"Updates\" {now}")) && !out.text.contains("nothing"),
+            "{}",
+            out.text
+        );
     }
     // One that is as it was before isn't.
     let desk = updates(false);
