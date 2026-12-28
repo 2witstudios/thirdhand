@@ -81,7 +81,7 @@ class ThirdhandNew(Thirdhand):
     def __init__(self):
         # What it is told of ours: that this machine is hosted, without which it does nothing, and to say what it does step by step. That never has what an app shows.
         self.asked = pathlib.Path(tempfile.mkdtemp()) / "asked"; self.said = self.asked.with_name("trace"); self.told = 0
-        self.s = Server([str(pathlib.Path(__file__).resolve().parent / "new/target/release/thirdhand-new")], errors=self.said, RUNNER_ENVIRONMENT=os.environ["RUNNER_ENVIRONMENT"], ASKED=str(self.asked), THIRDHAND_TRACE="1")
+        self.s = Server([str(pathlib.Path(__file__).resolve().parent / "new/target/release" / ("thirdhand-new" + ".exe" * WINDOWS))], errors=self.said, RUNNER_ENVIRONMENT=os.environ["RUNNER_ENVIRONMENT"], ASKED=str(self.asked), THIRDHAND_TRACE="1")
     def trace(self): lines = self.said.read_text("utf-8", "replace").splitlines(); new, self.told = lines[self.told:], len(lines); return new
     def close(self): self.s.close()
     def questions(self): said = self.asked.read_text("utf-8").splitlines() if self.asked.exists() else []; self.asked.unlink(missing_ok=True); return said

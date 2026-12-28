@@ -66,8 +66,8 @@ Our own two tools' failed answers were read in the same way. They name no way on
 
 **The order of the tools is fixed, ours first.** Whatever is cold on a machine is paid by the first one. That can only cost us, and shows in the longest time more than in the median.
 
-- **thirdhand, new**, on the Mac: the server, the engine and the Mac's hands from `crates`, which are what we release, as an MCP server of its own (`new/`). Its caller has the person's full trust and may use every app and website, so that it needn't ask, as the others don't. The process that stays, which the release has, isn't part of it: here everything ends with the agent. It isn't the released app, because nobody could answer that one on a hosted machine. It asks the person about every caller it doesn't know, so far it knows none, and its window takes only clicks and keys that macOS says came from a device (`by_hand` in `crates/mac/src/question/panel.rs`).
-- **thirdhand, prototype**, the one before that, in Swift for the Mac and in Rust for Windows. In the table for Windows it is just "thirdhand".
+- **thirdhand, new**: the server, the engine and the system's hands from `crates`, which are what we release, as an MCP server of its own (`new/`). Its caller has the person's full trust and may use every app and website, so that it needn't ask, as the others don't. The process that stays, which the release has, isn't part of it: here everything ends with the agent. It isn't the released app, because nobody could answer that one on a hosted machine. It asks the person about every caller it doesn't know, so far it knows none, and its window takes only clicks and keys that macOS says came from a device (`by_hand` in `crates/mac/src/question/panel.rs`).
+- **thirdhand, prototype**, the one before that, in Swift for the Mac and in Rust for Windows.
 - **Cua Driver** and **agent-desktop**, which both work on Mac and Windows.
 - **Playwright MCP**, for jobs 4 and 7: the browser tool with the most downloads on npm in the month before (49 million; Chrome DevTools MCP 14, agent-browser 13).
 
