@@ -64,7 +64,9 @@ fn record() -> MutexGuard<'static, Option<FrontRecord>> {
 
 /// macOS says that this app is in front now.
 fn note(app: Option<&NSRunningApplication>) {
+    let began = clock::now();
     let key = app.and_then(|a| a.bundleIdentifier()).map(|id| id.to_string());
+    let named = clock::now().since(began);
     let system = SYSTEM.into_iter().find(|name| key.as_deref() == Some(name));
     *lock(&ASKING) = system;
     let run = app.and_then(|app| {
@@ -117,6 +119,7 @@ fn note(app: Option<&NSRunningApplication>) {
             }
         }
     };
+    let recorded = clock::now().since(began);
     CAME.notify_all();
     let front = now();
     if let Some(ended) = ended {
@@ -130,6 +133,7 @@ fn note(app: Option<&NSRunningApplication>) {
             _ => windows::forget(),
         }
     }
+    slow("a report of the front", began, &[named, recorded]);
     if let Some(back) = back {
         ask(back);
         back::see_it_back(back, front);
@@ -339,10 +343,22 @@ static EXPECTED: Mutex<Option<(u64, Moment)>> = Mutex::new(None);
 
 /// Asks macOS, and not the app, to bring it forward. The answer says nothing; the report does.
 fn ask(run: u64) {
-    *lock(&EXPECTED) = Some((run, clock::now()));
+    let from = clock::now();
+    *lock(&EXPECTED) = Some((run, from));
+    let locked = clock::now().since(from);
     let app = i32::try_from(run).ok().and_then(NSRunningApplication::runningApplicationWithProcessIdentifier);
+    let found = clock::now().since(from);
     if let Some(app) = app {
         app.activateWithOptions(NSApplicationActivationOptions::empty());
+    }
+    slow("asking for the front", from, &[locked, found]);
+}
+
+/// Where the time went, if it was more than a few ms. For the trial only.
+fn slow(what: &str, from: Moment, steps: &[Duration]) {
+    let all = clock::now().since(from);
+    if all > Duration::from_millis(15) {
+        clock::trace(&format!("SLOW {what}: {all:.1?}, by steps {steps:.1?}"));
     }
 }
 
