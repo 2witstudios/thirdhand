@@ -1,0 +1,21 @@
+<!doctype html><meta charset=utf-8><title>Covered</title>
+<style>#sheet{position:fixed;inset:0;background:#ddd}#sheet[hidden]{display:none}button{margin:60px;padding:20px}</style>
+<button id=under>Under it</button><div id=sheet hidden>Sheet</div>
+<script>
+// Who heard each click, whether it was a real one, and when, counted from when the page got busy.
+const S = { round: 0, heard: [], began: 0 }, sheet = document.getElementById("sheet");
+const send = () => fetch("/state", { method: "POST", body: JSON.stringify(S), keepalive: true });
+addEventListener("click", e => { S.heard.push([e.target.id || e.target.localName, e.detail ? "click" : "press", Math.round(performance.now() - S.began)]); setTimeout(send); }, true);
+// The test says: round, how long the page is busy, and whether the sheet lies there: "free", "before" or "now".
+(async () => {
+  for (;;) {
+    const [round, ms, lies] = (await (await fetch("/goes")).text()).split(" ");
+    S.heard = []; sheet.hidden = lies !== "before";
+    await new Promise(r => setTimeout(r, 700));
+    S.round = +round; await send();
+    S.began = performance.now(); if (lies === "now") sheet.hidden = false;
+    while (performance.now() < S.began + +ms);
+  }
+})();
+send();
+</script>

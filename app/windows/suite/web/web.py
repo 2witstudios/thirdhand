@@ -12,7 +12,7 @@ class Web:
                 if self.path in ("/slow", "/picture"): return self.slow()
                 if self.path == "/goes": where = web.goes.get(); self.send_response(200); self.end_headers(); return self.wfile.write(where.encode())
                 if self.path.startswith("/till"): self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); return self.wfile.write(b"<!doctype html><title>Till</title><button>Pay now</button>")
-                ok = {"/": "page.html", "/leaves": "away.html", "/new": "away.html"}.get(self.path); self.send_response(200 if ok else 404); self.send_header("Content-Type", "text/html"); self.end_headers()
+                ok = {"/": "page.html", "/leaves": "away.html", "/new": "away.html", "/covered": "covered.html"}.get(self.path); self.send_response(200 if ok else 404); self.send_header("Content-Type", "text/html"); self.end_headers()
                 if ok: self.wfile.write((HERE / ok).read_bytes())
             def slow(self):
                 # Half a page, the rest when the test says so, and then its picture.
