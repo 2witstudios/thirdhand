@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use engine::claims::{DRAFT, ELSEWHERE, THEIRS};
 use serde_json::json;
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_END, VK_X};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::w;
@@ -166,8 +166,8 @@ fn no_key_into_their_window_that_was_hidden() {
     for before in [true, false] {
         let s = scene("hidden");
         let theirs = window("Theirs").unwrap();
-        // SAFETY: windows of the test's form, and the name outlives the call.
-        unsafe { SetWindowTextW(field("Theirs"), w!("")) }.unwrap();
+        // SAFETY: windows of the test's form, and the words outlive the call.
+        unsafe { SendMessageW(field("Theirs"), WM_SETTEXT, None, Some(LPARAM(w!("").as_ptr() as isize))) };
         s.they_click("Contract", FIELD);
         pause(2200);
         if !before {
