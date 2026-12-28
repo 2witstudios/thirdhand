@@ -23,11 +23,12 @@ use windows::Win32::UI::Input::{
     RIM_TYPEKEYBOARD, RIM_TYPEMOUSE, RegisterRawInputDevices,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY,
-    EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_REORDER, EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH,
-    EVENT_SYSTEM_FOREGROUND, GetMessageW, HWND_MESSAGE, MSG, OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW,
-    PostThreadMessageW, RI_KEY_BREAK, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT,
-    WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT, WNDCLASSW,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_CREATE,
+    EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_REORDER,
+    EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_FOREGROUND, GetMessageW, HWND_MESSAGE, MSG,
+    OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW, PostThreadMessageW, RI_KEY_BREAK, RegisterClassW,
+    WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT,
+    WNDCLASSW,
 };
 use windows::core::w;
 
@@ -327,6 +328,9 @@ unsafe extern "system" fn heard(
     }
     if object == OBJID_WINDOW.0 && [EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW].contains(&event) {
         order::lay_on_its_app(window.0 as isize);
+    }
+    if object == OBJID_WINDOW.0 && [EVENT_OBJECT_HIDE, EVENT_OBJECT_CLOAKED].contains(&event) {
+        claim::hidden(window.0 as isize);
     }
     // It comes from the app's thread, and names the desktop: that is what holds an app's windows.
     if event == EVENT_OBJECT_REORDER && window == desk::all() {

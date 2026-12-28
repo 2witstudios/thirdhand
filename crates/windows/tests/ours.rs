@@ -63,7 +63,7 @@ fn no_key_from_behind_that_nobody_can_place() {
 }
 
 /// Between the question whose window it is and the key, theirs comes in front: again and again around the moment in which
-/// the key goes.
+/// the key goes. Return, since that takes longest: it is asked first which button it would press.
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn no_key_into_theirs_that_comes_in_between() {
@@ -73,7 +73,7 @@ fn no_key_into_theirs_that_comes_in_between() {
     pause(2200);
     s.mine();
     let at = Instant::now();
-    went(&s.key("backspace"), "Contract", "min");
+    went(&s.key("return"), "Contract", "done");
     let (time, tries) = (at.elapsed(), 60);
     let (mut early, mut late, mut sent) = (Duration::ZERO, time, 0);
     for n in 0..tries {
@@ -91,11 +91,11 @@ fn no_key_into_theirs_that_comes_in_between() {
             std::thread::park_timeout(at);
             comes(HWND(theirs as _));
         });
-        let out = s.key("backspace");
+        let out = s.key("return");
         comes_then.join().unwrap();
         pause(100);
         assert_eq!(text("Theirs"), "their words", "try {n} of {tries} in {time:?}: {out}");
-        let went = text("Contract") == "min";
+        let went = text("Contract") == "done";
         sent += usize::from(went);
         if n < 8 {
             *(if went { &mut late } else { &mut early }) = at;

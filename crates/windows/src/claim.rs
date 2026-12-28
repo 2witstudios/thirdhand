@@ -32,13 +32,25 @@ pub(crate) struct Facts {
     pub(crate) whose: Agent,
     /// The last step, and whose.
     step: Option<(Agent, Step)>,
-    /// Windows didn't say now which windows there are.
+    /// When it was last looked which windows there are, in the system's milliseconds.
+    looked: u64,
+    /// Windows didn't say then which there are.
     untold: bool,
 }
 
 /// When the person last pressed a key or a button in each window, in the system's milliseconds. While the front changes
 /// nobody has it, and what they press can be for any: that is 0.
 static THEIRS: LazyLock<Mutex<HashMap<u64, u64>>> = LazyLock::new(Mutex::default);
+
+/// When each window last went out of sight, as its app said: it can be back before anybody looks.
+static HIDDEN: LazyLock<Mutex<HashMap<u64, u64>>> = LazyLock::new(Mutex::default);
+
+/// This one does so now.
+pub(crate) fn hidden(window: isize) {
+    let mut hidden = lock(&HIDDEN);
+    hidden.retain(|w, _| desk::process_of(*w as isize) != 0);
+    hidden.insert(window as u64, ears::tick());
+}
 
 /// They did it now.
 pub(crate) fn person(window: Option<isize>) {
@@ -88,7 +100,10 @@ impl Facts {
         self.untold = open.is_none();
         let Some(open) = open else { return };
         // An app can keep a window it has closed, and show it again.
-        let there = |window: isize| open.contains(&(window as u64)) && desk::seen(window);
+        let since = std::mem::replace(&mut self.looked, ears::tick());
+        let hid = |window: u64| lock(&HIDDEN).get(&window).is_some_and(|at| *at >= since);
+        let stayed = |window: isize| desk::seen(window) && !hid(window as u64);
+        let there = |window: isize| open.contains(&(window as u64)) && stayed(window);
         let other = |window: isize, (had, up): Tabs| {
             let (has, now) = tabs.get(&window).copied().unwrap_or_default();
             has < had || has == had && now != up
@@ -101,7 +116,7 @@ impl Facts {
         }
         for (_, claim, last) in &mut self.agents {
             claim.now(&open);
-            open.iter().filter(|w| !desk::seen(**w as isize)).for_each(|w| claim.shut(*w));
+            open.iter().filter(|w| !stayed(**w as isize)).for_each(|w| claim.shut(*w));
             *last = last.filter(|w| there(*w));
         }
         self.mine();
