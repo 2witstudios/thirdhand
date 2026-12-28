@@ -1,4 +1,5 @@
-"""Measures what becomes of the front when the person comes to a busy app while a step of the agent's waits in it.  usage: late.py APP"""
+"""The person comes to another window of a busy app while a step of the agent's waits in it. Theirs has to be in front afterwards,
+and a key that went astray has to be told.  usage: late.py APP"""
 import collections, ctypes, os, pathlib, random, re, sys, threading, time
 import here, mcp
 from order import Order, switch_to, t, u
@@ -40,3 +41,5 @@ try:
             seen[name, "done after they came" if late else "done before or not at all", "keys whole" if whole else "KEYS LOST", "told" if told else "not told", title()] += 1
 finally: order.close(); app.close(); mcp.stop()
 for w, n in seen.items(): print(n, *w, sep=" | ")
+wrong = sum(n for (_, _, keys, told, front), n in seen.items() if front != "Theirs" or (keys, told) == ("KEYS LOST", "not told"))
+if wrong: sys.exit(f"{wrong} rounds of {sum(seen.values())} are wrong")
