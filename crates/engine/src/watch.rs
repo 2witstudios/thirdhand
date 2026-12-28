@@ -89,7 +89,7 @@ fn unread(why: Trouble) -> Receipt {
 
 /// Controls whose app may not know what they show.
 #[derive(Debug, Default)]
-pub(crate) struct Doubts(RefCell<HashSet<Id>>);
+pub(crate) struct Doubts(pub(crate) RefCell<HashSet<Id>>);
 
 impl<'a> Watch<'a> {
     pub(crate) fn new(

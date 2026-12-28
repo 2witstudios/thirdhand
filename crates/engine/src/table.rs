@@ -19,6 +19,7 @@ use crate::in_layer::in_layer;
 use crate::jobs::Jobs;
 use crate::list::distinct;
 use crate::place::{Place, Site};
+use crate::question::Question;
 use crate::rules::{Answer, By, Caller, From, Layer, Level, Rule, WHATS, What, Where, Whose, today};
 use crate::text::named;
 use crate::told::Told;
@@ -106,6 +107,12 @@ pub struct Table {
     pub(crate) strange: Cell<bool>,
     /// Whether the page that a step is on keeps by itself what is chosen there.
     pub(crate) kept: Cell<bool>,
+    /// The last question that rested, for as long as nothing came of it.
+    pub(crate) rested: Option<Box<Question>>,
+    /// Whether they opened it, and were asked nothing since.
+    pub(crate) opened: bool,
+    /// How many of the call's have.
+    pub(crate) rests: u32,
 }
 
 /// The websites that need an answer of their own. In an app that is no browser, a page that is no website's is the
@@ -118,8 +125,9 @@ pub(crate) fn sites(app: &App, place: &Place) -> Vec<Site> {
 impl Table {
     /// The rules for this caller, with what the person said yes to.
     pub fn new(caller: Caller, said: Vec<Rule>) -> Table {
-        let (chord, shown, strange, kept) = (None, None, Cell::default(), Cell::default());
-        Table { caller, said, jobs: None, log: RefCell::default(), step: 0, chord, shown, strange, kept }
+        let (jobs, log, step, chord, shown) = Default::default();
+        let (strange, kept, rested, opened, rests) = Default::default();
+        Table { caller, said, jobs, log, step, chord, shown, strange, kept, rested, opened, rests }
     }
 
     /// The rules for a call that began after this many stops.
@@ -137,6 +145,13 @@ impl Table {
         let clocks = self.jobs.as_ref().is_some_and(|(jobs, _)| jobs.clocks().is_some());
         caller.job = caller.job.filter(|_| !caller.until_closed || clocks);
         self.caller = caller;
+    }
+
+    /// They opened a question that rested. What they said yes to before that in this call was hours ago, and ends. What was
+    /// for the whole job stays.
+    pub(crate) fn opens(&mut self, question: Box<Question>) {
+        self.said.clear();
+        (self.rested, self.opened, self.rests) = (Some(question), true, self.rests + 1);
     }
 
     /// Whether the step's keys put in text or take some out.

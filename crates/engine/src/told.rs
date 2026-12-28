@@ -20,7 +20,7 @@ use crate::watch::Seen;
 const NAMED: usize = 1_000;
 
 /// A window without what the agent may not hear of it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Told {
     view: View,
     /// The websites that are there by name only, and what the rules say of them. The page of the window in use first.

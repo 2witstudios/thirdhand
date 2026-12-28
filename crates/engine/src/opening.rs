@@ -85,21 +85,22 @@ impl Engine {
             stood: false,
             now: self.hands.now(),
         };
-        let mut verdict = self.guard.judge(table, case(&app), None);
-        if let Verdict::Ask(question) = verdict {
-            let yes = self.guard.ask(call.person, table, question, &|| halt().is_some());
-            // One that wasn't shown by then isn't to be asked again.
-            if let Some(why) = halt() {
-                return Err(why.to_owned());
+        let (mut now, mut yes) = (app.clone(), None);
+        let permit = loop {
+            match self.guard.judge(table, case(&now), yes.as_ref()) {
+                Verdict::Go(permit) if permit.app().key == app.key => break permit,
+                Verdict::Never(no) => return Err(table.refuse(0, no)),
+                Verdict::Ask(question) if yes.as_ref().is_none_or(|y| !y.counts(table)) => {
+                    let said = self.guard.ask(call.person, table, question, &|| halt().is_some());
+                    // One that wasn't shown by then isn't to be asked again.
+                    if let Some(why) = halt() {
+                        return Err(why.to_owned());
+                    }
+                    // It may be another app by now, or gone.
+                    (yes, now) = (said?, self.admitted(call, table, name)?);
+                }
+                _ => return Err(CHANGED.to_owned()),
             }
-            // It may be another app by now, or gone.
-            let (yes, now) = (yes?, self.admitted(call, table, name)?);
-            verdict = self.guard.judge(table, case(&now), Some(&yes));
-        }
-        let permit = match verdict {
-            Verdict::Go(permit) if permit.app().key == app.key => permit,
-            Verdict::Never(no) => return Err(table.refuse(0, no)),
-            _ => return Err(CHANGED.to_owned()),
         };
         let app = permit.app().clone();
         let noted = table.noted();

@@ -296,7 +296,7 @@ fn a_yes_is_for_one_question_only() {
     let again = |label: &str| {
         let (app, action, view) = press(label);
         let case = common::case(app, action, &view);
-        by(guard.judge(&common::table(&caller), case, Some(&yes)))
+        by(guard.judge(&common::table(&caller), case, yes.as_ref()))
     };
     assert_eq!(
         (again("Send"), again("Send to everyone"), again("Delete")),

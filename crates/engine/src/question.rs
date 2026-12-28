@@ -34,6 +34,8 @@ pub struct Question {
     pub never: Option<Rule>,
     /// Why there is no "always", if there is none: "it is about money".
     pub each_time: Option<&'static str>,
+    /// Whether it rested, and something else is there now than when it was first asked.
+    pub changed: bool,
     /// What a yes allows for the rest of this call: being on a website, in an app or in front.
     pub(crate) now: Option<Rule>,
     /// The choices that it is the first to ask about.
@@ -56,11 +58,28 @@ impl Question {
         if folder { ALWAYS.to_owned() } else { String::new() }
     }
 
+    /// Whether both are about being somewhere, or both about a step.
+    pub(crate) fn is_alike(&self, other: &Question) -> bool {
+        (self.risk == Risk::New) == (other.risk == Risk::New)
+    }
+
     /// Whether a yes to this is one to that, which would be asked now.
     pub(crate) fn still(&self, now: &Question) -> bool {
         // What is read is made of what was judged, and has the clocks in it.
-        let Question { exactly, open, what, first, always, for_job, never, each_time, .. } = now.clone();
-        let same = Question { exactly, open, what, first, always, for_job, never, each_time, ..self.clone() };
+        let Question { exactly, open, what, first, always, for_job, never, each_time, changed, .. } =
+            now.clone();
+        let same = Question {
+            exactly,
+            open,
+            what,
+            first,
+            always,
+            for_job,
+            never,
+            each_time,
+            changed,
+            ..self.clone()
+        };
         same == *now && self.exactly.still(&now.exactly)
     }
 }
@@ -82,6 +101,10 @@ pub enum Said {
     Nobody,
     /// No answer, and this is why, without a full stop.
     Unanswered(&'static str),
+    /// Nothing yet. It rests, and can still be [opened](Ask::rests).
+    Rests,
+    /// They opened a question that rested, which is no answer to it: it is judged anew, and then asked.
+    Opened,
 }
 
 impl Said {
@@ -91,7 +114,7 @@ impl Said {
             Said::No => {
                 return "The person was asked and didn't allow it. Don't look for another way.".into();
             }
-            Said::Once | Said::Job | Said::Always | Said::Nothing => {
+            Said::Once | Said::Job | Said::Always | Said::Nothing | Said::Rests | Said::Opened => {
                 "The person was asked and didn't answer in time"
             }
             Said::Nobody => "The person couldn't be asked",
@@ -102,10 +125,17 @@ impl Said {
 }
 
 /// The person, as far as the engine can reach them.
-pub trait Ask: Sync {
+pub trait Ask {
     /// Puts a question to the person, for as long as they have where it is asked. Gives up as soon as
     /// `over` is true.
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said;
+
+    /// Waits for as long as a question may rest that they gave no answer to. [`Said::Opened`] once they want to see it, and
+    /// anything else is the end of it. Nothing of it can be agreed to meanwhile, and other agents may use the app.
+    /// `busy`: they did open it, and another agent was at work there.
+    fn rests(&self, _busy: bool, _over: &dyn Fn() -> bool) -> Said {
+        Said::Nothing
+    }
 
     /// The rules that came along with their last answer, if any did. From then on they hold, and none from before.
     fn newest(&self) -> Option<Caller> {

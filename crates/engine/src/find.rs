@@ -15,7 +15,7 @@ use crate::view::{Control, Id, Role, View};
 use crate::watch::Acted;
 
 /// The number each control goes by, for as long as its app runs.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Refs {
     known: HashMap<Id, Known>,
     last: u32,
@@ -31,7 +31,7 @@ pub(crate) struct Refs {
     shown: HashMap<u64, Moment>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Known {
     number: u32,
     looks: Looks,

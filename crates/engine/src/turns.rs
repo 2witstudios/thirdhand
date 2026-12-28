@@ -67,9 +67,9 @@ pub(crate) struct Turn<'t, T> {
     it: Option<T>,
 }
 
-impl<T> Turn<'_, T> {
-    pub(crate) fn it(&self) -> Option<&T> {
-        self.it.as_ref()
+impl<T: Default> Turn<'_, T> {
+    pub(crate) fn it(&mut self) -> &mut T {
+        self.it.get_or_insert_default()
     }
 }
 

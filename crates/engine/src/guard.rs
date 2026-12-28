@@ -6,9 +6,10 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
+pub use crate::asking::Case;
 use crate::asking::{self, Exactly, Words};
 pub use crate::deed::No;
-use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
+use crate::deed::{ONCE, Offer, PERSON, barred, deed, never, offer, yes_to};
 use crate::first;
 use crate::folders::looks_into;
 use crate::forbidden::forbidden;
@@ -16,7 +17,7 @@ use crate::found::Found;
 pub use crate::handing::FOR_FILES;
 use crate::handing::Given;
 use crate::hands::{Action, App, Moment, Ticket};
-use crate::held::{self, Held};
+use crate::held;
 use crate::later::{LATER, later};
 use crate::money::amounts;
 use crate::place::{Place, Site};
@@ -28,7 +29,7 @@ use crate::says::{in_front, title};
 use crate::table::{Button, Deed, FILES, Need, Ruling, Table};
 use crate::text::{clip, plainly};
 use crate::told::reading;
-use crate::view::{Control, Id, View};
+use crate::view::{Control, Id};
 
 /// Leave to do one thing, once. Only [`Guard`] makes them, and doing the thing uses them up.
 #[derive(Debug)]
@@ -108,9 +109,9 @@ impl Permit {
     }
 
     /// The person's yes in a permit that wasn't used, for the same question once more.
-    pub(crate) fn unspent(self) -> (Action, Option<Yes>) {
+    pub(crate) fn unspent(self, table: &Table) -> (Action, Option<Yes>) {
         let Leave { yes, action, .. } = *self.0;
-        (action, yes.map(|question| Yes { question, said: Said::Once }))
+        (action, yes.map(|question| Yes { question, said: Said::Once, rests: table.rests }))
     }
 }
 
@@ -119,9 +120,21 @@ impl Permit {
 pub struct Yes {
     question: Box<Question>,
     said: Said,
+    /// How many questions of the call had rested by then.
+    rests: u32,
 }
 
 impl Yes {
+    /// Whether it still is one: no question has rested since.
+    pub(crate) fn counts(&self, table: &Table) -> bool {
+        self.rests == table.rests
+    }
+
+    /// Whether it was to a question that had rested, and by then was about something else.
+    pub(crate) fn has_changed(&self) -> bool {
+        self.question.changed
+    }
+
     /// Whether it was to being somewhere, and not to a step.
     pub(crate) fn is_for_all_steps(&self) -> bool {
         self.question.now.is_some()
@@ -132,6 +145,7 @@ impl Table {
     /// Takes in what the person said yes to.
     fn hear(&mut self, yes: &Yes) {
         let Question { now, always, for_job, .. } = &*yes.question;
+        self.rested.take_if(|was| was.is_alike(&yes.question));
         now.iter().for_each(|rule| self.agreed(rule.clone(), false));
         let (more, job) = match yes.said {
             Said::Job => (for_job, true),
@@ -160,11 +174,18 @@ pub struct Guard {
 }
 
 impl Guard {
-    /// Whether an agent may be in an app, or on a page in it, and read it. Which rules say so.
-    pub(crate) fn enters(&self, table: &Table, app: &App, place: &Place) -> Result<Vec<By>, Verdict> {
+    /// Whether an agent may be in an app, or on a page in it, and read it. Which rules say so. `anyway`: it is asked about
+    /// also if they all do.
+    pub(crate) fn enters(
+        &self,
+        table: &Table,
+        app: &App,
+        place: &Place,
+        anyway: bool,
+    ) -> Result<Vec<By>, Verdict> {
         match barred(table, app) {
             Some(no) => Err(Verdict::Never(no)),
-            None => arrives(table, app, &reading(app, place)),
+            None => arrives(table, app, &reading(app, place), anyway),
         }
     }
 
@@ -202,7 +223,7 @@ impl Guard {
         // A rule for one button says nothing of the place around it.
         let there =
             Deed { whats: vec![What::See], to: Vec::new(), button: Button::default(), ..deed.clone() };
-        if let Err(verdict) = arrives(table, app, &there) {
+        if let Err(verdict) = arrives(table, app, &there, false) {
             return verdict;
         }
         if let Some(no) = forbidden(app, action, view, table.puts()) {
@@ -225,18 +246,21 @@ impl Guard {
             let one = found.as_ref().filter(|_| !(table.kept.get() || table.asks_for(&deed)));
             one.is_some_and(|f| later(app, action, view, f))
         };
+        // They want to see what they opened, and may say no to it whatever a rule says by now.
+        let lets = ruling.answer == Answer::Allow || ruling.answer == Answer::Ask && waits(&found);
+        let anyway = table.opened && lets;
         match ruling.answer {
-            Answer::Allow => {
+            Answer::Allow if !anyway => {
                 // What only might do something is told if the person was asked.
                 let found = found.as_ref().filter(|f| f.risks[0] < Risk::Open);
                 let goes = found.map(|found| what.unwrap_or_else(|| words(found)).goes);
                 go(ruling.by, None, goes.unwrap_or_default())
             }
             Answer::Never => Verdict::Never(never(app, &ruling)),
-            Answer::Ask if waits(&found) => {
+            Answer::Ask if lets && !anyway => {
                 go([ruling.lets, vec![By::here(LATER)]].concat(), None, String::new())
             }
-            Answer::Ask => {
+            _ => {
                 // Harmless by itself, and a rule wants it asked.
                 let found = found.unwrap_or_else(|| Found::new(Risk::Ruled, risk::called(action)));
                 // Being in front or on a website is so for the steps after it as well.
@@ -246,7 +270,7 @@ impl Guard {
                 };
                 let Words { text: what, first, goes: along, lacks } = what.unwrap_or_else(|| words(&found));
                 let confirms = asking::confirming(&case, &deed.button.name);
-                let offer = offer(&ruling, &deed, *marked, confirms, lacks);
+                let offer = if anyway { ONCE } else { offer(&ruling, &deed, *marked, confirms, lacks) };
                 let exactly = Exactly::of(&case, &found);
                 let mut question = Question {
                     // A file is for the website, whatever that calls its window.
@@ -258,7 +282,7 @@ impl Guard {
                     hint: hint(&deed.button.names),
                     first,
                     open: found.open.iter().map(|(id, _)| *id).collect(),
-                    now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
+                    now: ruling.open.iter().find(|n| stays(n) && !anyway).map(|need| yes_to(need, None)),
                     ..question(table, app, found.risks[0], what, offer, exactly)
                 };
                 question.what += &question.lasts(found.given.as_ref().and_then(Given::folder).is_some());
@@ -266,7 +290,7 @@ impl Guard {
                 let open = |what| ruling.open.iter().any(|n| n.what == Some(what));
                 question.what += if open(What::Keep) && open(What::Unclear) { NOT_ALL } else { "" };
                 question.what += if open(What::Front) { in_front(action) } else { "" };
-                if !yes.is_some_and(|y| y.question.still(&question)) {
+                if !yes.is_some_and(|y| y.counts(table) && y.question.still(&question)) {
                     return Verdict::Ask(Box::new(question));
                 }
                 ruling.by = [ruling.lets, vec![By::here(PERSON)]].concat();
@@ -276,25 +300,37 @@ impl Guard {
     }
 
     /// Asks the person, and goes on by the rules that came with their answer and what they said yes to. An error is what to
-    /// tell the agent.
+    /// tell the agent. No yes and no error if they opened it only now, after it had rested: then it is judged anew.
     pub fn ask(
         &self,
         person: &dyn Ask,
         table: &mut Table,
         question: Box<Question>,
         over: &dyn Fn() -> bool,
-    ) -> Result<Yes, String> {
-        let said = person.ask(&question, over);
+    ) -> Result<Option<Yes>, String> {
+        table.opened = false;
+        let said = match person.ask(&question, over) {
+            // Nothing can be agreed to while it rests.
+            Said::Rests => match person.rests(false, over) {
+                Said::Once | Said::Job | Said::Always => Said::Nothing,
+                said => said,
+            },
+            said => said,
+        };
         // Also after a no: a rule can have changed while they thought.
         if let Some(caller) = person.newest() {
             table.renew(caller);
         }
         match said {
-            Said::Once | Said::Job | Said::Always if over() => Err(Said::Nothing.no()),
+            Said::Once | Said::Job | Said::Always | Said::Opened if over() => Err(Said::Nothing.no()),
+            Said::Opened => {
+                table.opens(question);
+                Ok(None)
+            }
             said @ (Said::Once | Said::Job | Said::Always) => {
-                let yes = Yes { question, said };
+                let yes = Yes { question, said, rests: table.rests };
                 table.hear(&yes);
-                Ok(yes)
+                Ok(Some(yes))
             }
             said => Err(said.no()),
         }
@@ -302,12 +338,16 @@ impl Guard {
 }
 
 /// Whether an agent may be in all these places, one after another: one question is about one of them. The rules that
-/// say so.
-fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
+/// say so. `anyway`: one is asked about also if a rule allows them all.
+fn arrives(table: &Table, app: &App, deed: &Deed, anyway: bool) -> Result<Vec<By>, Verdict> {
     let ruling = table.rule(deed);
     let need = match (ruling.answer, ruling.open.first()) {
         (Answer::Ask, Some(need)) => need.clone(),
         (Answer::Never, _) => return Err(Verdict::Never(never(app, &ruling))),
+        _ if anyway => {
+            let site = deed.sites.first().cloned().map(Where::Site);
+            Need { what: None, spot: site.unwrap_or_else(|| Where::App(deed.app.clone())) }
+        }
         _ => return Ok(ruling.by),
     };
     let reads = need.what.is_some();
@@ -322,7 +362,7 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
         app,
         Risk::New,
         what,
-        offer(&one, deed, false, false, None),
+        if anyway { ONCE } else { offer(&one, deed, false, false, None) },
         Exactly::place(app, &need.spot),
     );
     Err(Verdict::Ask(Box::new(Question { now: Some(yes_to(&need, None)), ..ask })))
@@ -331,7 +371,7 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
 /// What to ask the person, with what can be said of any step.
 fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, exactly: Exactly) -> Question {
     let Caller { name, job, until_closed, .. } = table.caller();
-    Question {
+    let mut question = Question {
         app: plainly(&app.name),
         window: String::new(),
         risk,
@@ -339,6 +379,7 @@ fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, ex
         first: what.clone(),
         what,
         caller: clip(&plainly(name), 40),
+        changed: false,
         always: offer.always,
         for_job: offer.for_job.filter(|_| job.is_some()),
         until_closed: *until_closed,
@@ -347,26 +388,10 @@ fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, ex
         now: None,
         open: Vec::new(),
         exactly,
-    }
-}
-
-/// What is about to be done, and what the guard may go by.
-#[derive(Debug)]
-pub struct Case<'a> {
-    /// The app.
-    pub app: App,
-    /// What will be done, with the control as the app shows it.
-    pub action: Action,
-    /// The window, as last read.
-    pub view: &'a View,
-    /// What was set there before, for whatever commits it, and what of that the window no longer shows.
-    pub gone: &'a [Held],
-    /// Whether the agent itself calls it risky.
-    pub marked: bool,
-    /// Whether what it is done to was there before anything was done in the app for an agent.
-    pub stood: bool,
-    /// The time, for the clocks that a window shows.
-    pub now: Moment,
+    };
+    let was = table.rested.as_ref().filter(|was| was.is_alike(&question));
+    question.changed = was.is_some_and(|was| !was.exactly.still(&question.exactly));
+    question
 }
 
 /// No list of options that we opened stays open.

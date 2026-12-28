@@ -152,6 +152,10 @@ pub(crate) fn yes_to(need: &Need, button: Option<(&str, &str)>) -> Rule {
     }
 }
 
+/// All that a question offers which a rule would answer.
+pub(crate) const ONCE: Offer =
+    Offer { always: None, for_job: None, never: None, each_time: Some("a rule allows it by now") };
+
 /// The rules that a question can make.
 #[derive(Clone, Default, Debug)]
 pub(crate) struct Offer {

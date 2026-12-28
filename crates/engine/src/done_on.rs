@@ -2,7 +2,8 @@
 //! their window shows, and where it shows none nobody can tell whose that is.
 
 use crate::asking::about;
-use crate::hands::{Action, App, Kind, Scope};
+use crate::guard::Verdict;
+use crate::hands::{Action, App, Kind, Moment, Scope};
 use crate::known::{LEAVES, ON_PAGE};
 use crate::list::distinct;
 use crate::names::pastes;
@@ -154,6 +155,24 @@ pub(crate) fn on_cursor(action: &Action) -> bool {
 }
 
 impl Run<'_> {
+    /// Asks for the website of the page in the window, if that is one to ask for. Whether it can be read now. Until `soon`
+    /// nobody is asked about one that can't be told: its page may only be on its way.
+    pub(crate) fn enter(&mut self, soon: Moment) -> Result<bool, Receipt> {
+        let page = self.told.withheld.iter().find(|w| w.place.pages().len() == 1);
+        let Some(page) = page.map(|w| w.place.clone()) else { return Ok(false) };
+        if page.sites() == [&Site::Untold] && self.watch.now() < soon {
+            return Ok(false);
+        }
+        match self.guard.enters(self.table, &self.watch.app, &page, false) {
+            Ok(_) => {}
+            Err(Verdict::Ask(question)) => drop(self.ask(question)?),
+            Err(Verdict::Never(no)) => return Err(self.refused(no)),
+            Err(Verdict::Go(_)) => return Ok(false),
+        }
+        self.look(Scope::Visible)?;
+        Ok(true)
+    }
+
     /// Whether a step is about a page that its window doesn't show. It may still be loading, or have asked something.
     pub(crate) fn page_missing(&self, action: &Action) -> bool {
         let (app, view) = (&self.watch.app, &self.seen);

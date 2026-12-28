@@ -8,10 +8,9 @@ use std::sync::LazyLock;
 use crate::done_on::places;
 use crate::draft::{Draft, NEAR, along, along_to};
 use crate::found::Found;
-use crate::guard::Case;
 use crate::handing;
 use crate::hands::{Action, App, Moment};
-use crate::held::unseen;
+use crate::held::{Held, unseen};
 use crate::list::distinct;
 use crate::money::amounts;
 use crate::names::{Answers, answers, confirms, everywhere, file, pastes};
@@ -255,6 +254,25 @@ fn people(whom: &[String]) -> (String, bool) {
     let more = all.len().saturating_sub(first.len());
     let more = if more > 0 { format!(" and {more} more") } else { String::new() };
     (format!("{count}{}{more}", first.join(", ")), false)
+}
+
+/// What is about to be done, and what the guard may go by.
+#[derive(Debug)]
+pub struct Case<'a> {
+    /// The app.
+    pub app: App,
+    /// What will be done, with the control as the app shows it.
+    pub action: Action,
+    /// The window, as last read.
+    pub view: &'a View,
+    /// What was set there before, for whatever commits it, and what of that the window no longer shows.
+    pub gone: &'a [Held],
+    /// Whether the agent itself calls it risky.
+    pub marked: bool,
+    /// Whether what it is done to was there before anything was done in the app for an agent.
+    pub stood: bool,
+    /// The time, for the clocks that a window shows.
+    pub now: Moment,
 }
 
 /// All that was judged: whatever differs, something else would be agreed to.

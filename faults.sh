@@ -26,7 +26,7 @@ any-list ~ receipt.rs ~ if view.options(c.id).next().is_some() => Look::AsAsked 
 done-called-undone ~ steps.rs ~ let _ = self.fold();\n        picked ~ let shut = self.fold();\n        let picked = picked?;\n        shut.map(|()| picked)
 undone-called-done ~ watch.rs ~ failed("It is disabled.") ~ Receipt::Sent(Reason::new("It is disabled.").done())
 wait-for-nothing ~ receipt.rs ~ (at >= began && seen.shows(text)) ~ (at >= began)
-yes-for-anything ~ guard.rs ~ yes.is_some_and(|y| y.question.still(&question)) ~ yes.is_some()
+yes-for-anything ~ guard.rs ~ yes.is_some_and(|y| y.counts(table) && y.question.still(&question)) ~ yes.is_some()
 yes-for-another-window ~ asking.rs ~ for c in around {\n            // A time ~ for c in around.iter().take(0) {\n            // A time
 picks-unjudged ~ risk.rs ~ => pick(app, of, option, view) ~ => pick(app, of, option, view).filter(|_| false)
 menus-unjudged ~ risk.rs ~ => item(app, path, view) ~ => item(app, path, view).filter(|_| false)
@@ -76,7 +76,7 @@ key-of-the-last-call@keys_went ~ clicks.rs ~ let went = self.key.is_some() || ~ 
 key-told-elsewhere@keys_went ~ clicks.rs ~ let went = self.key.is_some() || ~ let went = false ||
 key-told-by-another@keys_went ~ clicks.rs ~ .extend(self.watch.key.map( ~ .extend(None::<crate::hands::Moment>.map(
 key-before-the-steps@keys_went ~ clicks.rs ~ step.unwrap_or(0) ~ step.unwrap_or(receipts.len())
-key-asked-about ~ run.rs ~ -> Result<Yes, Receipt> {\n        self.watch.go_on()?; ~ -> Result<Yes, Receipt> {
+key-asked-about ~ run.rs ~ -> Result<Option<Yes>, Receipt> {\n        self.watch.go_on()?; ~ -> Result<Option<Yes>, Receipt> {
 list-shut-in-front@keys_lists ~ front.rs ~ (self.stays_in_front || unsaid || found) && !matches!(action, Action::Fold(_)) ~ (self.stays_in_front || unsaid || found)
 list-in-front-unheard@keys_lists ~ front.rs ~ !lend || matches!(action, Action::Unfold(_)) ~ !lend
 late-list-forgotten@shut ~ steps.rs ~ if shown.is_err() && opened { ~ if shown.is_err() && opened && false {
@@ -106,7 +106,7 @@ grabs-at-once@keys_lists ~ watch.rs ~ seen.as_read(&mut permit); ~ seen.as_read(
 kept-goes-on ~ clicks.rs ~ b.back == Back::Kept ~ b.back == Back::Kept && false
 slow-in-front@front ~ watch.rs ~ matches!(why, Trouble::Hung) { ~ matches!(why, Trouble::Hung) && false {
 reason-lost@slow ~ watch.rs ~ Trouble::Cannot(why) => failed(format!("It can't be read: {why}.")), ~ Trouble::Cannot(_) => failed(HANGS),
-stop-unheard@openings ~ opening.rs ~ if let Some(why) = halt() {\n                return Err(why ~ if let Some(why) = halt().filter(|_| false) {\n                return Err(why
+stop-unheard@openings ~ opening.rs ~ if let Some(why) = halt() {\n                        return Err(why ~ if let Some(why) = halt().filter(|_| false) {\n                        return Err(why
 cursor-in-front-unjudged@cursor ~ front.rs ~ view.aim(&mut action); ~
 cursor-forgotten@cursor ~ front.rs ~ on_cursor(&action).then(|| self.cursor.set(view.focus)); ~
 cursor-kept-too-long@cursor ~ run.rs ~ (self.cursor, self.table.chord) = (Cell::default(), None); ~ self.table.chord = None;
@@ -157,7 +157,7 @@ renamed-as-last-seen@renamed ~ find.rs ~ k.looks = looks; ~ k.heard.values_mut()
 renamed-though-not-told@renamed ~ find.rs ~ let told = lines.contains(harmless(&self.line(c)).as_str()); ~ let told = true;
 renamed-by-the-apps-words@renamed ~ find.rs ~ let told = lines.contains(harmless(&self.line(c)).as_str()); ~ let told = answer.contains(harmless(&self.line(c)).as_str());
 renamed-for-ever@renamed ~ engine.rs ~ refs.borrow_mut().tells(&run.told, &text) ~ ()
-loading-said-twice@shut ~ run.rs ~ times(&self.told, t) > times(was, t) ~ times(was, t) == 0
+loading-said-twice@shut ~ steps.rs ~ times(&self.told, t) > times(was, t) ~ times(was, t) == 0
 loading-for-ever ~ run.rs ~ (calm + appear).min(began + open) ~ (calm + appear).max(began)
 loaded-and-given-up ~ run.rs ~ (calm + appear).min(began + open) ~ (calm.max(began)).min(began + open)
 similar-is-taken ~ find.rs ~ plain(&c.label) == want).collect() ~ plain(&c.label).starts_with(&want)).collect()
@@ -188,7 +188,7 @@ first-unread@first ~ first.rs ~ told(p) && !refused(p) ~ !refused(p)
 first-by-its-last-name@first ~ first.rs ~ item.path.iter().all(|p| ~ [last].iter().all(|p|
 first-in-mail-like-anywhere@first ~ first.rs ~ (!picky || ~ (true ||
 first-never-new-in-mail@first ~ first.rs ~ || MAKES.names(last)) ~ )
-first-by-the-last-look@first ~ run.rs ~ table.shown = Refs::of(refs, table).began(&told, &seen); ~ Refs::of(refs, table).began(&told, &seen); table.shown = Some(watch.now());
+first-by-the-last-look@first ~ run.rs ~ self.table.shown = Refs::of(self.refs, self.table).began(&self.told, &self.seen); ~ Refs::of(self.refs, self.table).began(&self.told, &self.seen); self.table.shown = Some(self.watch.now());
 first-shown-to-another@first ~ find.rs ~ self.shown.get(&self.agent).copied() ~ self.shown.values().next().copied()
 first-never-shown@first ~ find.rs ~ self.shown.insert(self.agent, view.at); ~ 
 save-of-theirs-unasked@first ~ first.rs ~ if !table.strange.get() || ~ if true ||
@@ -284,7 +284,7 @@ keep-as-two-things@set ~ deed.rs ~ need.what == Some(What::Keep) && keeps(n) ~ f
 keep-one-yes-for-half@table ~ table.rs ~ (r.what == need.what || both) ~ r.what == need.what
 keep-both-for-any-button@table ~ table.rs ~ && r.what == Some(What::Keep) && r.control.is_some() ~ && r.what == Some(What::Keep)
 keep-in-another-frame@keep ~ choosing.rs ~ && b.place == c.place ~
-later-asked-all-the-same@later ~ guard.rs ~ Answer::Ask if waits(&found) => ~ Answer::Ask if waits(&found) && false =>
+later-asked-all-the-same@later ~ guard.rs ~ Answer::Ask if lets && !anyway => ~ Answer::Ask if false =>
 later-where-it-is-kept@later ~ guard.rs ~ table.kept.get() || ~
 later-over-a-rule@later ~ guard.rs ~ || table.asks_for(&deed) ~
 later-by-any-rule@later ~ table.rs ~ r.answer == Answer::Ask && named(r) ~ r.answer == Answer::Ask
@@ -379,6 +379,32 @@ held-not-for-rows@held_seen ~ held.rs ~ c.in_page() && c.is_row() ~ false
 held-not-for-options@held_seen ~ held.rs ~ chooses(c) || matches!(c.role, Role::Option | Role::Row) ~ chooses(c)
 held-not-for-the-menu@held_seen ~ held.rs ~ Thing::Item(path) => harms || saves(path) ~ Thing::Item(_) => harms
 held-not-for-return@held ~ held.rs ~ Thing::Sent(..) | Thing::Hidden(_) => true, ~ Thing::Sent(..) => false,
+rests-a-yes-counts@rests ~ guard.rs ~ Said::Once | Said::Job | Said::Always => Said::Nothing, ~
+rests-keeps-the-app@rests ~ seat.rs ~ self.rise(self.refs.borrow().clone()); ~
+rests-forgets-the-numbers@rests ~ seat.rs ~ self.rise(self.refs.borrow().clone()); ~ self.rise(self.refs.take());
+rests-without-the-app@rests ~ seat.rs ~ if !busy { ~ if true {
+rests-says-nothing-of-the-other@rests ~ seat.rs ~ self.person.rests(busy, over) ~ self.person.rests(false, over)
+rests-lost-and-reads-on@rests ~ seat.rs ~ self.lost.get().then_some(LOST) ~ None
+rests-lost-and-no-no@rests ~ run.rs ~ .filter(|why| *why != LOST) ~
+rests-keeps-earlier-yeses@rests ~ table.rs ~ self.said.clear(); ~
+rests-old-yes-in-a-permit@rests ~ guard.rs ~ y.counts(table) && y.question ~ y.question
+rests-old-yes-said-changed@rests ~ run.rs ~ if yes.take_if(|y| !y.counts(self.table)).is_some() { ~ if false {
+rests-does-what-is-allowed-by-now@rests ~ guard.rs ~ let anyway = table.opened && lets; ~ let anyway = false;
+rests-enters-what-is-allowed-by-now@rests ~ engine.rs ~ opened = table.opened; ~
+rests-offers-more-than-once@rests ~ guard.rs ~ let offer = if anyway { ONCE } else { ~ let offer = if false { ONCE } else {
+rests-a-place-offers-more@rests ~ guard.rs ~         if anyway { ONCE } else { offer(&one ~         if false { ONCE } else { offer(&one
+rests-never-changed@rests ~ guard.rs ~ question.changed = was.is_some_and( ~ let _ = was.is_some_and(
+rests-a-place-is-a-change@rests ~ question.rs ~ (self.risk == Risk::New) == (other.risk == Risk::New) ~ true
+rests-changed-and-goes-on@rests ~ run.rs ~ self.ends |= yes.as_ref().is_some_and(Yes::has_changed); ~
+rests-ends-and-says-nothing@rests ~ run.rs ~ (!over && i + 1 < steps.len()).then_some((i + 1, ENDS)) ~ None::<(usize, &'static str)>
+rests-ends-after-the-last@rests ~ run.rs ~ (!over && i + 1 < steps.len()) ~ (!over)
+rests-stays-in-front@rests ~ run.rs ~ (self.stays_in_front, self.cursor) = (false, Cell::default()); ~
+rests-fills-in-again@rests ~ run.rs ~ self.leave_changed(); ~
+rests-a-choice-forgotten@rests ~ run.rs ~ (self.stays_in_front, self.cursor) = ~ self.refs.borrow_mut().held.begins(); (self.stays_in_front, self.cursor) =
+rests-over-untold@rests ~ engine.rs ~ let over = table.opened; ~ let over = false;
+rests-over-though-asked@rests ~ guard.rs ~         table.opened = false; ~
+rests-stopped-and-opened@rests ~ guard.rs ~ Said::Always | Said::Opened if over() ~ Said::Always if over()
+rests-another-list-asked@rests ~ run.rs ~ let opened = std::mem::take(&mut self.table.opened); ~ let opened = self.table.opened;
 LIST
 }
 

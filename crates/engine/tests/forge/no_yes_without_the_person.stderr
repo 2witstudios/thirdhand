@@ -1,7 +1,8 @@
-error[E0451]: fields `question` and `said` of struct `Yes` are private
+error[E0451]: fields `question`, `said` and `rests` of struct `Yes` are private
  --> tests/forge/no_yes_without_the_person.rs:4:11
   |
-4 |     Yes { question, said: Said::Once }
-  |           ^^^^^^^^  ^^^^ private field
-  |           |
+4 |     Yes { question, said: Said::Once, rests: 0 }
+  |           ^^^^^^^^  ^^^^              ^^^^^ private field
+  |           |         |
+  |           |         private field
   |           private field

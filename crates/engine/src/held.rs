@@ -78,7 +78,7 @@ impl Held {
 }
 
 /// All that was chosen in an app, and the last step there with the window before it and what it chooses.
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub(crate) struct Choices {
     pub(crate) all: Vec<Held>,
     pub(crate) step: Option<(Action, View, Option<Held>)>,

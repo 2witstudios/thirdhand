@@ -60,6 +60,7 @@ pub mod rules;
 mod run;
 mod saving;
 mod says;
+mod seat;
 mod seen;
 mod sentences;
 mod set;

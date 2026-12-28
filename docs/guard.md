@@ -304,3 +304,5 @@ A step that needs the front is judged before the front is borrowed. In front the
 - Return presses the window's default button. If the app changes that in the milliseconds between the last look and the key, the new one is pressed.
 - What is remembered is remembered by name. If an update gives a button another meaning and the same name, it runs. The person can look through what they allowed and take it back: the text to keep is readable.
 - A folder can't be told from a file, so opening one in a file manager asks.
+- **A question that rested can become two** (`seat.rs`, tests in `rests.rs`): whoever allowed an app only for this call is asked about the app again, and then about the step. A question names one place or one step, so they aren't put together.
+- **Whether the window is as it was goes by what that question is judged by**, as with every yes. Something that has changed elsewhere in the window doesn't end the list. Nor does anything after a question about a website or an app alone, since the agent hadn't been shown what is there.

@@ -4,6 +4,7 @@
 pub mod dialog;
 pub mod form;
 pub mod odd;
+pub mod sleeper;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};

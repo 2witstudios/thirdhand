@@ -12,20 +12,20 @@ use serde_json::Value;
 use crate::clicks::Clicks;
 use crate::find::Refs;
 use crate::front::{Borrowed, OneFront};
-use crate::guard::{Ask, Guard, Question, Said, Verdict};
+use crate::guard::{Ask, Guard, Verdict};
 use crate::hands::{App, Hands, Moment, Scope};
 use crate::jobs::Jobs;
 use crate::place::Place;
 use crate::receipt::{Receipt, failed};
 use crate::report;
-use crate::rules::{Caller, Level};
+use crate::rules::Caller;
 use crate::run::Run;
+use crate::seat::{Chair, Seat};
 use crate::step;
 use crate::table::{Ruled, Table};
 use crate::text::shown;
 use crate::told::Told;
-use crate::turns::{NoTurn, Turns};
-use crate::watch::{Doubts, Watch};
+use crate::watch::Watch;
 use crate::whole;
 
 /// How long to wait for what. None of these is a pause: each ends as soon as there is an answer.
@@ -127,42 +127,13 @@ pub struct Outcome {
     pub ruled: Vec<Ruled>,
     /// How often each rule counted that came with the call: what goes back to whoever keeps them.
     pub used: BTreeMap<String, u64>,
+    /// Whether the person opened a question that had rested, and there was nothing to ask any more.
+    pub over: bool,
 }
 
 impl Outcome {
     pub(crate) fn error(text: impl Into<String>) -> Outcome {
         Outcome { text: text.into(), failed: true, ..Outcome::default() }
-    }
-}
-
-/// What is kept about an app between calls: the numbers of its controls, and what they hold that it may not know of.
-#[derive(Default)]
-struct Chair {
-    turns: Turns<(RefCell<Refs>, Doubts)>,
-    /// Whether whoever has it waits for the person's answer.
-    asking: AtomicBool,
-}
-
-/// The person, with a note at the chair while a question to them is open.
-struct Asking<'a> {
-    person: &'a dyn Ask,
-    note: &'a AtomicBool,
-}
-
-impl Ask for Asking<'_> {
-    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
-        self.note.store(true, Ordering::SeqCst);
-        let said = self.person.ask(question, over);
-        self.note.store(false, Ordering::SeqCst);
-        said
-    }
-
-    fn newest(&self) -> Option<Caller> {
-        self.person.newest()
-    }
-
-    fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
-        self.person.allows(app, level, over)
     }
 }
 
@@ -285,8 +256,9 @@ impl Engine {
         let mut table = Table::during(call.caller.clone(), &self.jobs, going.stops);
         let outcome = catch_unwind(AssertUnwindSafe(|| work(&going, &mut table)));
         let outcome = outcome.unwrap_or_else(|_| Err(BROKE_OFF.to_owned())).unwrap_or_else(Outcome::error);
+        let over = table.opened;
         let (used, ruled) = table.used();
-        Outcome { used, ruled, ..outcome }
+        Outcome { used, ruled, over, ..outcome }
     }
 
     /// Whether the agent may be in this app, or on this page of it. Asks the person if a rule says to.
@@ -297,8 +269,9 @@ impl Engine {
         app: &App,
         place: &Place,
     ) -> Result<(), String> {
+        let mut opened = false;
         loop {
-            match self.guard.enters(table, app, place) {
+            match self.guard.enters(table, app, place, opened) {
                 Ok(by) => {
                     table.note(0, &by, true);
                     return Ok(());
@@ -312,6 +285,7 @@ impl Engine {
                     }
                     // With each yes there is one thing less to ask.
                     yes.map_err(|no| format!("This was asked: {what}. {no}"))?;
+                    opened = table.opened;
                 }
                 Err(Verdict::Go(_)) => return Ok(()),
             }
@@ -363,25 +337,10 @@ impl Engine {
             Arc::clone(chairs.entry(app.run).or_default())
         };
         let halt = || self.halted(call);
-        let taken = chair.turns.take(self.limits.turn, &halt).map_err(|no| match no {
-            NoTurn::Halted(why) => why.to_owned(),
-            NoTurn::Taken => {
-                let (app, asking) = (shown(&app.name), chair.asking.load(Ordering::SeqCst));
-                let (more, when) = if asking {
-                    (", and waits for the person to answer a question, which can take minutes", "later")
-                } else {
-                    ("", "when it is done")
-                };
-                format!("Another agent is using {app}{more}. Try again {when}.")
-            }
-        })?;
-        chair.asking.store(false, Ordering::SeqCst);
-        let Some((refs, doubts)) = taken.it() else {
-            return Err("thirdhand lost its place. Try again.".to_owned());
-        };
-        let person = Asking { person: call.person, note: &chair.asking };
-        let call = Going { person: &person, ..*call };
-        let done = work(&call, Watch::new(self, app.clone(), &halt, doubts), refs);
+        let seat = Seat::take(&chair, &app, call.person, &halt, self.limits.turn)?;
+        let halt = || self.halted(call).or_else(|| seat.away());
+        let call = Going { person: &seat, ..*call };
+        let done = work(&call, Watch::new(self, app.clone(), &halt, &seat.doubts), &seat.refs);
         done.map_err(|no| [vec![words(no)], self.clicks.told(&call, &app, None)].concat().join(" "))
     }
 }

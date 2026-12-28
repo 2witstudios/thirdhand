@@ -8,7 +8,7 @@ use crate::find;
 use crate::guard::Verdict;
 use crate::hands::{Action, Menu, MenuItem, Scope};
 use crate::names;
-use crate::receipt::{Evidence, Reason, Receipt, failed, number};
+use crate::receipt::{Evidence, Reason, Receipt, can_answer, failed, number};
 use crate::run::Run;
 use crate::step::{Step, Verb};
 use crate::text::plain;
@@ -189,6 +189,30 @@ impl<'a> Run<'a> {
             self.noted.extend(self.told.options(of.id).map(|o| (at, o.line())));
         }
         self.fold()
+    }
+
+    /// Waits until the window has stopped changing, and doesn't say it is busy. If the step has no state to show, also for
+    /// something that can be its answer, as long as one can take.
+    pub(crate) fn settle(&mut self, was: &View) -> Result<(), Receipt> {
+        let began = self.watch.now();
+        let (calm, busy) = (began + self.watch.limits.settle, began + self.watch.limits.busy);
+        loop {
+            let last = self.seen.clone();
+            let quiet = self.watch.now() + self.watch.limits.quiet;
+            let something = self.watch.pause(quiet)?;
+            self.look(Scope::Visible)?;
+            // "Loading…": the app says it isn't done, or its browser does. It can say so of two things in the same words.
+            let times = |view: &View, text: &str| view.texts().filter(|t| *t == text).count();
+            let more = |t: &str| t.ends_with('…') && times(&self.told, t) > times(was, t);
+            let loading = self.told.loading && !was.loading || self.told.texts().any(more);
+            let now = self.watch.now();
+            let before = self.before_last.as_ref();
+            let due = self.due.is_some_and(|due| now < due)
+                && before.is_some_and(|before| !can_answer(before, &self.told));
+            if !loading && !due && (now >= calm || !something && self.seen.same(&last)) || now >= busy {
+                return Ok(());
+            }
+        }
     }
 
     /// No list of options is left open. One that can't be closed is told at the end.

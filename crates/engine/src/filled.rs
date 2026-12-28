@@ -76,6 +76,12 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
+    /// Fields that show something else by now are no longer ours to set right.
+    pub(crate) fn leave_changed(&mut self) {
+        let wrong = self.set.iter_mut().filter(|f| f.is_wrong(&self.seen));
+        wrong.for_each(|f| f.stage = Stage::Over);
+    }
+
     /// Keeps what a step set, to be read again before it could be sent off, and shown at the end.
     pub(crate) fn remember(&mut self, acted: &Acted, receipt: &Receipt) {
         let commits = acted.action.commits();

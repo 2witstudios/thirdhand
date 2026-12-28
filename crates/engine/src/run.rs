@@ -15,6 +15,7 @@ use crate::handing;
 use crate::hands::{Action, Moment, Scope};
 use crate::place::Site;
 use crate::receipt::{self, Evidence, Reason, Receipt, failed};
+use crate::seat::LOST;
 use crate::step::Step;
 use crate::table::Table;
 use crate::told::Told;
@@ -23,6 +24,7 @@ use crate::watch::{Acted, Seen, Undone, Watch};
 
 /// Before a question whose first yes no longer counts.
 const AGAIN: &str = "Something changed since your yes, so once more: ";
+const ENDS: &str = " The person answered only later, and the window had changed by then, so the steps after this weren't done.";
 const MOVED: &str = "The page went to another website meanwhile, so this wasn't done.";
 const ELSEWHERE: &str = "The cursor is on another website, or it can't be told on which, so this wasn't done. Click or type in the control itself instead of pressing keys.";
 
@@ -72,24 +74,21 @@ pub(crate) struct Run<'a> {
     pub(crate) said: Vec<(usize, String)>,
     /// Options that were showing and are closed again, and what went along with a step.
     pub(crate) noted: Vec<(usize, String)>,
+    /// Whether the steps after this one were meant for a window that is no longer as it was.
+    ends: bool,
 }
 
 impl<'a> Run<'a> {
     pub(crate) fn new(
-        mut watch: Watch<'a>,
+        watch: Watch<'a>,
         refs: &'a RefCell<Refs>,
         call: &'a Going<'a>,
         guard: &'a Guard,
         table: &'a mut Table,
         one_front: &'a OneFront,
     ) -> Result<Run<'a>, Receipt> {
-        let seen = watch.read(Scope::Whole)?;
-        let told = Told::of(&seen, &watch.app, table);
-        table.read(&told);
-        table.shown = Refs::of(refs, table).began(&told, &seen);
-        // What has changed since the last call, the person did.
-        refs.borrow_mut().held.begins();
-        Ok(Run {
+        let (seen, told) = (Seen::of(View::default()), Told::default());
+        let mut run = Run {
             watch,
             refs,
             call,
@@ -115,7 +114,20 @@ impl<'a> Run<'a> {
             due: None,
             said: Vec::new(),
             noted: Vec::new(),
-        })
+            ends: false,
+        };
+        run.begins()?;
+        refs.borrow_mut().held.begins();
+        Ok(run)
+    }
+
+    /// Reads the whole window as if nothing had been read before.
+    fn begins(&mut self) -> Result<(), Receipt> {
+        self.seen = self.watch.read(Scope::Whole)?;
+        self.told = Told::of(&self.seen, &self.watch.app, self.table);
+        self.table.read(&self.told);
+        self.table.shown = Refs::of(self.refs, self.table).began(&self.told, &self.seen);
+        Ok(())
     }
 
     /// Does the steps until one stops the list. There is a receipt for each that was started.
@@ -132,7 +144,8 @@ impl<'a> Run<'a> {
             let over = receipt.stops();
             receipts.push(receipt);
             self.note(&heard);
-            if over {
+            if over || self.ends {
+                self.more.extend((!over && i + 1 < steps.len()).then_some((i + 1, ENDS)));
                 break;
             }
             // Before filling in what may be a new page or a cleared form, let the app finish.
@@ -192,8 +205,16 @@ impl<'a> Run<'a> {
                 self.page_shown(&action)?;
                 action = self.ready(make)?;
             }
+            // It was given before a question that has rested since.
+            if yes.take_if(|y| !y.counts(self.table)).is_some() {
+                *again = false;
+            }
             let mut question = match self.judge(action, yes.as_ref()) {
-                Verdict::Go(permit) => return Ok(permit),
+                Verdict::Go(permit) => {
+                    // Allowed since: nobody could say whether it is as it was.
+                    self.ends |= self.table.rested.take().is_some();
+                    return Ok(permit);
+                }
                 Verdict::Never(no) => return Err(self.refused(no)),
                 Verdict::Ask(question) => question,
             };
@@ -209,11 +230,14 @@ impl<'a> Run<'a> {
             // An open list would have the person's keys for as long as they think. In a slow app it can come up again meanwhile.
             let unfolded = self.unfolded.clone().filter(|of| self.unshown != Some(of.id));
             self.fold()?;
-            *yes = Some(self.ask(question).inspect_err(|_| self.unfolded.clone_from(&unfolded))?);
+            *yes = self.ask(question).inspect_err(|_| self.unfolded.clone_from(&unfolded))?;
             // People take their time, and windows change.
             self.look(Scope::Visible)?;
             if let Some(of) = unfolded {
+                // What they opened isn't this list.
+                let opened = std::mem::take(&mut self.table.opened);
                 self.unfold(&of)?;
+                self.table.opened |= opened;
                 self.unfolded = Some(of);
             }
         }
@@ -237,37 +261,31 @@ impl<'a> Run<'a> {
         Ok(action)
     }
 
-    /// Asks the person, and goes by what they said for the rest of the call.
-    pub(crate) fn ask(&mut self, question: Box<Question>) -> Result<Yes, Receipt> {
+    /// Asks the person, and goes by what they said for the rest of the call. No yes if they opened it only now, after it had
+    /// rested: then all there is was read anew.
+    pub(crate) fn ask(&mut self, question: Box<Question>) -> Result<Option<Yes>, Receipt> {
         self.watch.go_on()?;
         // The question says all there is to say, which can be more than the agent may hear.
         let seen = vec![format!("asked: {}", handing::heard(&question.what, self.told.whole))];
         let yes = self.guard.ask(self.call.person, self.table, question, &|| self.watch.check().is_err());
-        self.watch.check()?;
-        yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen)))
+        // Who has the app by now changes nothing about their no.
+        if let Some(why) = self.watch.halted().filter(|why| *why != LOST) {
+            return Err(failed(why));
+        }
+        let yes = yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen)))?;
+        self.ends |= yes.as_ref().is_some_and(Yes::has_changed);
+        if yes.is_none() {
+            (self.stays_in_front, self.cursor) = (false, Cell::default());
+            self.begins()?;
+            // What is filled in otherwise by now somebody else did. They see it in the question.
+            self.leave_changed();
+        }
+        Ok(yes)
     }
 
     /// A rule says no.
     pub(crate) fn refused(&mut self, no: No) -> Receipt {
         Receipt::Refused(Reason::new(self.table.refuse(self.at, no)))
-    }
-
-    /// Asks for the website of the page in the window, if that is one to ask for. Whether it can be read now. Until `soon`
-    /// nobody is asked about one that can't be told: its page may only be on its way.
-    pub(crate) fn enter(&mut self, soon: Moment) -> Result<bool, Receipt> {
-        let page = self.told.withheld.iter().find(|w| w.place.pages().len() == 1);
-        let Some(page) = page.map(|w| w.place.clone()) else { return Ok(false) };
-        if page.sites() == [&Site::Untold] && self.watch.now() < soon {
-            return Ok(false);
-        }
-        match self.guard.enters(self.table, &self.watch.app, &page) {
-            Ok(_) => {}
-            Err(Verdict::Ask(question)) => drop(self.ask(question)?),
-            Err(Verdict::Never(no)) => return Err(self.refused(no)),
-            Err(Verdict::Go(_)) => return Ok(false),
-        }
-        self.look(Scope::Visible)?;
-        Ok(true)
     }
 
     pub(crate) fn judge(&self, action: Action, yes: Option<&Yes>) -> Verdict {
@@ -369,30 +387,6 @@ impl<'a> Run<'a> {
         let old: HashSet<&str> = was.texts().collect();
         let new = self.told.texts().filter(|t| !old.contains(t) && !t.ends_with('…'));
         self.said.extend(new.map(|t| (self.at, t.to_owned())));
-    }
-
-    /// Waits until the window has stopped changing, and doesn't say it is busy. If the step has no state to show, also for
-    /// something that can be its answer, as long as one can take.
-    pub(crate) fn settle(&mut self, was: &View) -> Result<(), Receipt> {
-        let began: Moment = self.watch.now();
-        let (calm, busy) = (began + self.watch.limits.settle, began + self.watch.limits.busy);
-        loop {
-            let last = self.seen.clone();
-            let quiet = self.watch.now() + self.watch.limits.quiet;
-            let something = self.watch.pause(quiet)?;
-            self.look(Scope::Visible)?;
-            // "Loading…": the app says it isn't done, or its browser does. It can say so of two things in the same words.
-            let times = |view: &View, text: &str| view.texts().filter(|t| *t == text).count();
-            let more = |t: &str| t.ends_with('…') && times(&self.told, t) > times(was, t);
-            let loading = self.told.loading && !was.loading || self.told.texts().any(more);
-            let now = self.watch.now();
-            let before = self.before_last.as_ref();
-            let due = self.due.is_some_and(|due| now < due)
-                && before.is_some_and(|before| !receipt::can_answer(before, &self.told));
-            if !loading && !due && (now >= calm || !something && self.seen.same(&last)) || now >= busy {
-                return Ok(());
-            }
-        }
     }
 }
 
