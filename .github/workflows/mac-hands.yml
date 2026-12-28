@@ -57,6 +57,10 @@ jobs:
         if: "!cancelled()"
         timeout-minutes: 4
         run: crates/mac/tests/faulty.sh named
+      - name: Without the part for unseen, which has to be red
+        if: "!cancelled()"
+        timeout-minutes: 4
+        run: crates/mac/tests/faulty.sh unseen
       - name: The agent quits the app, ten times
         if: "!cancelled()"
         timeout-minutes: 8

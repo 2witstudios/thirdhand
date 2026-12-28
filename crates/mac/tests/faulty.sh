@@ -2,12 +2,23 @@
 # For a trial only: takes one part of the lists' code out, and is red if the test for it doesn't notice.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+# These two are decided apart from any window, so their tests are red every time.
+unit() {
+  grep -qF "$1" src/popups.rs || { echo "$1 is gone"; exit 1; }
+  cp src/popups.rs "$RUNNER_TEMP/kept.rs"
+  WAS=$1 NOW=$2 perl -0pi -e 's/\Q$ENV{WAS}\E/$ENV{NOW}/' src/popups.rs
+  said=$(cargo test -p mac-hands --lib --locked popups 2>&1); cp "$RUNNER_TEMP/kept.rs" src/popups.rs
+  grep -E "panicked at|^  left|^ right|$3" <<< "$said"
+  grep -q "^test popups::tests::$3 ... FAILED" <<< "$said" && echo "FAULT $4: noticed" && exit 0
+  echo "FAULT $4: NOT noticed"; tail -20 <<< "$said"; exit 1
+}
 case "$1" in
-  click) file=src/popups.rs says='FAILED a list that comes after a click elsewhere is shut' ;;
-  slow) file=src/popups/shut.rs says='FAILED a list that is slow to shut' ;;
-  menu) file=src/popups/shut.rs says="FAILED a list that won't shut is told as open" ;;
-  stands) file=src/popups.rs says="FAILED a list that won't shut is told as open" ;;
-  named) file=src/popups.rs says="FAILED what the person chooses in our list isn't ours" ;;
+  named) unit '.saturating_sub(quirks::MENU_NAMED)' '' their_keys_count_from_before_a_list_can_be_seen named ;;
+  unseen) unit 'at.is_none() && another' 'at.is_none() && another && false' a_list_they_chose_in_before_it_was_seen_is_told_and_goes_on_being_looked_for unseen ;;
+  click) file=src/popups.rs says='FAILED a list that comes after a click elsewhere is shut' meant='a click [0-9]+ ms after: ' ;;
+  slow) file=src/popups/shut.rs says='FAILED a list that is slow to shut' meant='a key of ours went to the form' ;;
+  menu) file=src/popups/shut.rs says="FAILED a list that won't shut is told as open" meant='a key of ours went to the form: ' ;;
+  stands) file=src/popups.rs says="FAILED a list that won't shut is told as open" meant='nobody was told of the key|still stands open|another list was opened' ;;
 esac
 cp "$file" "$RUNNER_TEMP/kept.rs"
 python3 - "$file" "$1" <<'P' || exit 1
@@ -18,7 +29,6 @@ was, now = {
     "slow": ("now.since(from) >= quirks::MENU_CLOSES", "now.since(from) >= quirks::MENU_CLOSES / 1000"),
     "menu": ("Ok(false) if !self.had => Some(seen)", "Ok(false) => Some(seen)"),
     "stands": ("while !over && (list.at.is_some() || !clock::left(end).is_zero()) {", "while !over && !clock::left(end).is_zero() {"),
-    "named": ("named_late.max(self.asked)", "self.before.max(named_late)"),
 }[which]
 text = open(file).read()
 assert text.count(was) == 1, was
@@ -30,6 +40,11 @@ sudo pkill -x tccd
 export THIRDHAND_ONLY="${says#FAILED }"
 tests/hosted.sh engine
 cp "$RUNNER_TEMP/kept.rs" "$file"
-grep -F "$says" "$RUNNER_TEMP/said/engine" && echo "FAULT $1: noticed" && exit 0
-echo "FAULT $1: NOT noticed"
+# Red for another reason, such as a form that didn't start, says nothing about the fault. The words stand right after the panic.
+if grep -qF "$says" "$RUNNER_TEMP/said/engine" && grep -A3 'panicked at crates/mac/tests/mac/' "$RUNNER_TEMP/said/engine" | grep -E "$meant"; then
+  echo "FAULT $1: noticed"
+  exit 0
+fi
+echo "FAULT $1: NOT noticed by what is meant"
+grep -A3 'panicked at' "$RUNNER_TEMP/said/engine"
 exit 1
