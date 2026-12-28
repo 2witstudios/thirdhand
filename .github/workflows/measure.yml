@@ -12,27 +12,35 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-2025, run: "1 Number" }
-          - { os: windows-2025, run: "2 Number" }
-          - { os: windows-2025, run: "3 Number" }
-          - { os: windows-2025, run: "4 Number" }
-          - { os: windows-2025, run: "5 Number" }
-          - { os: windows-11-arm, run: "1 Number" }
-          - { os: windows-11-arm, run: "2 Number" }
-          - { os: windows-11-arm, run: "3 Number" }
-          - { os: windows-2025, run: "1 AfterQuick" }
-          - { os: windows-2025, run: "2 AfterQuick" }
-          - { os: windows-11-arm, run: "1 AfterQuick" }
-          - { os: windows-11-arm, run: "2 AfterQuick" }
+          - { os: windows-2025, run: "mended quiet stock Number" }
+          - { os: windows-11-arm, run: "mended quiet stock Number" }
+          - { os: windows-2025, run: "mended quiet stock Button" }
+          - { os: windows-11-arm, run: "mended quiet stock Button" }
+          - { os: windows-2025, run: "mended quiet stock AfterTwice" }
+          - { os: windows-11-arm, run: "mended quiet stock AfterTwice" }
+          - { os: windows-2025, run: "mended quiet stock AfterQuick" }
+          - { os: windows-11-arm, run: "mended quiet stock AfterQuick" }
+          - { os: windows-2025, run: "mended trace 0 Number" }
+          - { os: windows-2025, run: "mended trace 0 Number again" }
+          - { os: windows-11-arm, run: "mended trace 0 Number" }
+          - { os: windows-2025, run: "still trace 0 Number" }
+          - { os: windows-11-arm, run: "still trace 0 Number" }
+          - { os: windows-2025, run: "count trace 0 Number" }
+          - { os: windows-11-arm, run: "count trace 0 Number" }
+          - { os: windows-11-arm, run: "seen trace sweep Button" }
+          - { os: windows-11-arm, run: "seen trace sweep Button again" }
+          - { os: windows-11-arm, run: "now trace sweep Button" }
+          - { os: windows-11-arm, run: "now trace sweep Button again" }
     env: { RUN: "${{ matrix.run }}" }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { fetch-depth: 0 }
       - run: rustup toolchain install
-      - run: python plant.py mended
+      - run: python plant.py $env:RUN.Split(" ")[0] $env:RUN.Split(" ")[1]
       - run: cargo test -p windows-hands --locked --test choice --no-run
       - run: ./.github/clear-desktop.ps1
         if: success() || failure()
       - timeout-minutes: 17
-        env: { THIRDHAND_TRACE: "1" }
-        run: $env:CHOICE = $env:RUN.Split(" ")[1]; cargo test -p windows-hands --locked --test choice -- --ignored --nocapture goes_before
+        run: |
+          $p = $env:RUN.Split(" "); $env:LATE = $p[2]; $env:CHOICE = $p[3]; if ($p[1] -eq "trace") { $env:THIRDHAND_TRACE = "1" }
+          cargo test -p windows-hands --locked --test choice -- --ignored --nocapture goes_before

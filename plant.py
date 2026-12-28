@@ -4,6 +4,16 @@ SRC = pathlib.Path("crates/windows/src")
 def out(name, a, b=""):
     text = (SRC / name).read_text(encoding="utf-8"); assert text.count(a) == 1, (text.count(a), a)
     (SRC / name).write_text(text.replace(a, b), encoding="utf-8", newline="\n")
+def leave_out(kind):
+    match kind:
+        case "mended": pass
+        case "still":
+            out("front.rs", " && before.is_none_or(|b| b == *f)"); out("front.rs", " || !is_front(front)")
+        case "count": out("front.rs", "ears::called() != called || !is_front(front)", "called == u64::MAX || !is_front(front)")
+        case "seen": out("choice.rs", "    if taskbar.is_some() {\n", "    if taskbar.is_some_and(|t| t.0 == -9999) {\n")
+        case "now": out("front.rs", "        Some(true) => (clock::now(), Duration::ZERO),", "        Some(true) => (when, Duration::ZERO),")
+leave_out(sys.argv[1])
+if sys.argv[2] == "quiet": sys.exit()
 out("front.rs", "    unsafe {\n        let _joined", "    unsafe {\n        clock::trace(&format!(\"ASK {} again, heard {}\", desk::app_of(window), ears::since_called().as_millis()));\n        let _joined")
 out("front.rs", "    let noted = state(|s| {\n", """    if state(|s| s.now != pid) {
         clock::trace(&format!("CAME {pid}: called {called:?}, {}", choice::said()));
@@ -22,8 +32,8 @@ out("choice.rs", "#[cfg(test)]\n", '''pub(crate) fn said() -> String {
 #[cfg(test)]
 ''')
 
-out("front.rs", "    let Some(front) = desk::front().filter(|f| *f != window) else { return };", """    clock::trace(&format!("ASK {}: {:?} is there", desk::app_of(window), desk::front().map(|w| (desk::app_of(w), desk::class(w)))));
-    let Some(front) = desk::front().filter(|f| *f != window) else { return };""")
+out("front.rs", "    if desk::answers(front,", """    clock::trace(&format!("ASK {}: {:?} is there", desk::app_of(window), desk::front().map(|w| (desk::app_of(w), desk::class(w)))));
+    if desk::answers(front,""")
 out("front.rs", "        state(|s| s.lent.opened(window, when));\n", """        let since = state(|s| s.lent.opened(window, when));
         clock::trace(&format!("OPENED {} {since:?}", desk::class(window)));
 """)
