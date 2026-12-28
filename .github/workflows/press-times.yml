@@ -1,29 +1,37 @@
-name: What moves the cursor away from the person
+name: What a page's own list lets be known and done
 # A probe, for this branch only: never merged.
-on: { push: { branches: [pu/mac-press-times] } }
+on: { push: { branches: [pu/mac-page-lists] } }
 permissions: { contents: read }
-concurrency: { group: press-times, cancel-in-progress: true }
+concurrency: { group: page-lists, cancel-in-progress: true }
 jobs:
   probe:
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Build, and allow Accessibility
         run: |
           [ "$RUNNER_ENVIRONMENT" = github-hosted ]
-          proof/apps/mac/build.sh & a=$!
           (cd proof/apps/electron && npm install --no-audit --no-fund && npx install-electron) & b=$!
-          swiftc -O -swift-version 5 probe/focus/main.swift -o "$RUNNER_TEMP/focus"; wait $a; wait $b
-          sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$RUNNER_TEMP/focus', 1, 2, 4, 1, 0, 'UNUSED', 0);"
+          swiftc -O -swift-version 5 probe/list/main.swift -o "$RUNNER_TEMP/list"; wait $b
+          for who in "$RUNNER_TEMP/list" /bin/bash; do for service in kTCCServiceAccessibility kTCCServicePostEvent; do
+          sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('$service', '$who', 1, 2, 4, 1, 0, 'UNUSED', 0);"; done; done
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"; sudo pkill -x tccd || true
-      - name: What moves the cursor
+          defaults read "/Applications/Google Chrome.app/Contents/Info" CFBundleShortVersionString; defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString
+      - name: Chrome
         run: |
-          t=$RUNNER_TEMP root=$PWD
-          python3 probe/focus/serve.py proof/apps/web/page.html "$t/chrome.log" 8123 & python3 probe/focus/serve.py proof/apps/web/page.html "$t/safari.log" 8124 &
-          open -n build/proof/ProofAppKit.app --args AppKit "$t/appkit.log"; sleep 3; "$t/focus" AppKit "$(pgrep -nx ProofAppKit)" "$t/appkit.log" || true; pkill ProofAppKit
-          open -n build/proof/ProofSwiftUI.app --args SwiftUI "$t/swiftui.log"; sleep 3; "$t/focus" SwiftUI "$(pgrep -nx ProofSwiftUI)" "$t/swiftui.log" || true; pkill ProofSwiftUI
-          open -n proof/apps/electron/node_modules/electron/dist/Electron.app --args "$root/proof/apps/electron" Electron "$t/electron.log"; sleep 5; "$t/focus" Electron "$(pgrep -nx Electron)" "$t/electron.log" || true; pkill -x Electron
-          open -n -a "Google Chrome" --args --no-first-run --no-default-browser-check --user-data-dir="$t/chrome" http://127.0.0.1:8123/; sleep 6; "$t/focus" Chrome "$(pgrep -ox "Google Chrome")" "$t/chrome.log" || true; pkill -x "Google Chrome"
-          open -a Safari http://127.0.0.1:8124/; sleep 6; "$t/focus" Safari "$(pgrep -nx Safari)" "$t/safari.log" || true
+          t=$RUNNER_TEMP; python3 probe/focus/serve.py probe/list/page.html "$t/chrome.log" 8123 &
+          sleep 1; open -n -a "Google Chrome" --args --no-first-run --no-default-browser-check --user-data-dir="$t/chrome" http://127.0.0.1:8123/; sleep 6
+          probe/list/as-app.sh 5 "$t/list" Chrome "$(pgrep -ox "Google Chrome")" "$t/chrome.log"; pkill -x "Google Chrome"
+      - name: Electron
+        if: always()
+        run: |
+          t=$RUNNER_TEMP; open -n proof/apps/electron/node_modules/electron/dist/Electron.app --args "$PWD/probe/list/electron.js" "$PWD/probe/list/page.html" "$t/electron.log"; sleep 5
+          probe/list/as-app.sh 5 "$t/list" Electron "$(pgrep -ox Electron)" "$t/electron.log"; pkill -x Electron
+      - name: Safari
+        if: always()
+        run: |
+          t=$RUNNER_TEMP; python3 probe/focus/serve.py probe/list/page.html "$t/safari.log" 8124 &
+          sleep 1; open -a Safari http://127.0.0.1:8124/; sleep 6
+          probe/list/as-app.sh 5 "$t/list" Safari "$(pgrep -nx Safari)" "$t/safari.log"

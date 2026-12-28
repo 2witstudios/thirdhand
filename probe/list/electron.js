@@ -1,0 +1,5 @@
+const { app, BrowserWindow, ipcMain } = require('electron'), fs = require('fs'), path = require('path')
+const [page, file] = process.argv.slice(-2)
+ipcMain.on('log', (_, row) => fs.appendFileSync(file, JSON.stringify(row) + '\n'))
+app.setPath('userData', file + '-profile')
+app.whenReady().then(() => { const w = new BrowserWindow({ x: 80, y: 80, width: 480, height: 640, show: false, webPreferences: { preload: path.join(__dirname, 'preload.js') } }); w.loadFile(page); w.showInactive() })

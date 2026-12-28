@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>Lists</title>
+<style>body{font:14px system-ui;margin:16px}label{display:block;margin:10px 0}</style>
+<label>Before <input id="before" value="ab"></label>
+<label>Plan <select id="plan"><option>Free<option>Team<option>Enterprise</select></label>
+<label>Alike <select id="alike"><option>Free<option>Build 4<option>Build 42<option>Build 43<option>Bundle<option disabled>Bust<option>Zebra</select></label>
+<label>Group <select id="group"><option value="">Choose…<optgroup label="North"><option>Oslo<option>Rome</optgroup><optgroup label="South"><option>Oslo<option>Lima</optgroup></select></label>
+<label>Long <select id="long"></select></label>
+<label>Goes <select id="goes"><option>Stay<option>Away<option>Awful</select></label>
+<button id="reset">Reset</button>
+<p id="status" role="status">Ready</p>
+<script>
+const send = window.proof ?? (row => fetch('/log', { method: 'POST', body: JSON.stringify(row), keepalive: true }))
+const log = (what, control, value) => send({ at: performance.now() + performance.timeOrigin, what, control, value })
+for (let n = 1; n <= 200; n++) document.getElementById('long').append(new Option('Country ' + n))
+for (const s of document.querySelectorAll('select')) for (const k of ['input', 'change', 'focus', 'blur', 'keydown', 'mousedown', 'click']) s.addEventListener(k, e => log(k, s.id, k === 'keydown' ? e.key : s.value))
+document.getElementById('before').addEventListener('keydown', e => log('keydown', 'before', e.key))
+document.getElementById('reset').onclick = () => { for (const s of document.querySelectorAll('select')) s.selectedIndex = 0; log('reset', '', '') }
+addEventListener('focus', () => log('front', '', '')); addEventListener('blur', () => log('front lost', '', ''))
+</script>
