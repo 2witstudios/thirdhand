@@ -18,7 +18,7 @@ const PLAN: &str = "dev.purepoint/person-only-plan";
 pub(crate) const CALLER: &str = "dev.purepoint/caller";
 pub(crate) const USED: &str = "dev.purepoint/used";
 /// Marks the news that a question isn't asked in its chat.
-const ELSEWHERE: &str = "dev.purepoint/asks-in-its-window";
+const ELSEWHERE: &str = "dev.purepoint/asked-in-window";
 
 pub(crate) const INVALID_REQUEST: i32 = -32600;
 pub(crate) const NO_SUCH_METHOD: i32 = -32601;

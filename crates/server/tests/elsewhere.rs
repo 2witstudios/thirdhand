@@ -35,7 +35,7 @@ fn note(token: &Value, count: u64, why: &str) -> Value {
     json!({"jsonrpc": "2.0", "method": "notifications/progress", "params": {
         "progressToken": token, "progress": count,
         "message": format!("thirdhand asks in its own window on this computer, for 60 seconds: {why}"),
-        "_meta": {"dev.purepoint/asks-in-its-window": {"why": why, "seconds": 60}}}})
+        "_meta": {"dev.purepoint/asked-in-window": {"why": why, "seconds": 60}}}})
 }
 
 /// A client that says it can ask the person, which nobody vouches for.
