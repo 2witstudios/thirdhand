@@ -54,6 +54,10 @@ impl<'a> Run<'a> {
     }
 
     fn able(&self, c: Control) -> Result<Control, Receipt> {
+        let mut withheld = self.seen.file_windows.iter().flat_map(|w| &w.withheld);
+        if let Some((_, why)) = withheld.find(|(id, _)| *id == c.id) {
+            return Err(failed(*why));
+        }
         // Where the person is, the front can't be lent to a button that has to see its file there.
         let asleep = self.seen.file_windows.iter().any(|w| w.asleep && w.open == c.id);
         if asleep && self.watch.person().front.theirs == Some(self.watch.app.run) {

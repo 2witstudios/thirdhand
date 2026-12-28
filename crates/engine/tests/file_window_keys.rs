@@ -217,3 +217,22 @@ fn a_button_that_is_not_asleep_is_not_waited_for() {
         assert_eq!(took > Moment(Duration::from_secs(1)), waits, "{sees:?}: {took:?}: {}", out.text);
     }
 }
+
+/// What the platform says is only the person's to give: nobody is asked, no front is lent, and the agent hears why.
+#[test]
+fn what_is_withheld_is_neither_asked_about_nor_pressed() {
+    let why = "Ask the person to give the folder.";
+    for sees in [None, Some(20)] {
+        for step in [("click", "Open", ""), ("open", "Open", "")] {
+            let desk = sees_after(sees);
+            desk.fake.world().apps[0].opens.as_mut().unwrap().withheld = vec![(6, why)];
+            let out = desk.does(&[step]);
+            assert!(
+                out.failed && out.text.contains(why) && out.borrowed.is_empty(),
+                "{step:?}: {}",
+                out.text
+            );
+            assert!(desk.record().is_empty() && desk.person.asked.lock().unwrap().is_empty(), "{step:?}");
+        }
+    }
+}

@@ -9,7 +9,7 @@ use engine::guard::{Ask, Question, Said};
 use engine::rules::{Answer, Caller, Level, Rule, What, Where, Whose};
 use engine::{Call, Outcome, receipt::Receipt};
 use hands::fake::{Does, Fake, FakeApp, Opens, Twist, Widget, w};
-use hands::{Kind, Place, Role, Site};
+use hands::{Action, Kind, Place, Role, Site};
 use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -213,6 +213,18 @@ fn a_window_that_takes_long_is_waited_for_and_the_press_is_not_called_undone() {
             assert!(out.text.contains("It was pressed, and the app doesn't answer since"), "{}", out.text);
         }
     }
+}
+
+/// A browser can drop a press right after its last window has gone (run 52343342295). Nothing that follows is done then.
+#[test]
+fn where_no_window_comes_the_agent_may_press_again_and_no_key_goes() {
+    let desk = desk();
+    desk.fake.world().apps[0].nth(BUTTON).unwrap().does.clear();
+    let out = desk.does(&[("choose", "Photo: No file chosen", TAXES), ("press", "return", "")]);
+    assert!(out.text.contains("no window for files came up"), "{}", out.text);
+    assert!(out.text.contains("if it isn't there then, press the button again"), "{}", out.text);
+    let keys = desk.fake.world().journal.iter().filter(|e| matches!(e.action, Action::Keys(..))).count();
+    assert!(keys == 0 && desk.record().is_empty() && asked(&desk).is_empty(), "{}", out.text);
 }
 
 /// Where the window takes no path the agent hears how it goes, and that way is asked about like every other.

@@ -1,0 +1,103 @@
+//! What macOS says of a window for files, asked past our hands: its button, and the names in it.
+
+use std::ptr::NonNull;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use engine::front::Borrowed;
+use hands::Moment;
+use mac_hands::{clock, front};
+use objc2_application_services::{AXError, AXUIElement};
+use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType};
+
+/// When the browser was in front, when its button that opens was awake, and when the front was back.
+pub(crate) struct Times {
+    over: Arc<AtomicBool>,
+    told: JoinHandle<[Option<Moment>; 3]>,
+}
+
+impl Times {
+    /// Looks every few milliseconds from now on.
+    pub(crate) fn of(run: i32) -> Times {
+        let over = Arc::new(AtomicBool::new(false));
+        let done = over.clone();
+        let told = std::thread::spawn(move || {
+            let [mut came, mut awake, mut back] = [None; 3];
+            // The rows and the page would take long.
+            let skip = ["AXWebArea", "AXOutline", "AXList", "AXTable", "AXBrowser"];
+            let button = find(run, "AXIdentifier", "OKButton", &skip);
+            let its = u64::try_from(run).ok();
+            while !done.load(Ordering::Relaxed) {
+                let (now, there) = (clock::now(), front::now().app == its);
+                if there {
+                    came = came.or(Some(now));
+                } else if came.is_some() {
+                    back = back.or(Some(now));
+                }
+                let on = button.as_ref().and_then(|b| get(b, "AXEnabled")?.downcast::<CFBoolean>().ok());
+                awake = awake.or(on.filter(|on| on.as_bool()).map(|_| clock::now()));
+                std::thread::park_timeout(Duration::from_millis(5));
+            }
+            [came, awake, back]
+        });
+        Times { over, told }
+    }
+
+    /// Prints them for the one lending there was, from when the browser was called.
+    pub(crate) fn tell(self, lent: &[Borrowed]) {
+        self.over.store(true, Ordering::Relaxed);
+        let [came, awake, back] = self.told.join().unwrap();
+        let ([lent], Some(came), Some(back)) = (lent, came, back) else {
+            return println!("       lent {} times: {came:?}, {awake:?}, {back:?}", lent.len());
+        };
+        // It says how long it took from the call until the front was back.
+        let first = lent.took.saturating_sub(back.since(came));
+        let awake = awake.map(|at| if at < came { first } else { first + at.since(came) });
+        println!(
+            "       lent: in front after {first:.0?}, awake after {awake:.0?}, back after {:.0?}",
+            lent.took
+        );
+    }
+}
+
+/// Puts the cursor into this name in a window for files.
+pub(crate) fn cursor_in(run: i32, name: &str) -> bool {
+    find(run, "AXFilename", name, &[]).is_some_and(|el| {
+        // SAFETY: the cursor is a yes or a no.
+        let done = unsafe { el.set_attribute_value(&CFString::from_str("AXFocused"), CFBoolean::new(true)) };
+        done == AXError::Success
+    })
+}
+
+fn get(el: &AXUIElement, what: &str) -> Option<CFRetained<CFType>> {
+    let mut out: *const CFType = std::ptr::null();
+    // SAFETY: the name outlives the call, and the place is ours.
+    let said = unsafe { el.copy_attribute_value(&CFString::from_str(what), NonNull::from(&mut out)) };
+    // SAFETY: we own what a call named "copy" gives.
+    let value = NonNull::new(out.cast_mut()).map(|p| unsafe { CFRetained::from_raw(p) });
+    value.filter(|_| said == AXError::Success)
+}
+
+/// The first one in this app whose `what` is that, not looked for in these roles.
+fn find(run: i32, what: &str, that: &str, skip: &[&str]) -> Option<CFRetained<AXUIElement>> {
+    let text = |el: &AXUIElement, what| Some(get(el, what)?.downcast::<CFString>().ok()?.to_string());
+    // SAFETY: any number will do.
+    let mut left = vec![(unsafe { AXUIElement::new_application(run) }, 0)];
+    while let Some((el, depth)) = left.pop() {
+        if text(&el, what).is_some_and(|said| said == that) {
+            return Some(el);
+        }
+        if depth >= 20 || !skip.is_empty() && text(&el, "AXRole").is_some_and(|r| skip.contains(&&*r)) {
+            continue;
+        }
+        let inside = get(&el, "AXChildren").and_then(|all| all.downcast::<CFArray>().ok());
+        if let Some(all) = inside {
+            // SAFETY: what is inside an element are elements.
+            let all: CFRetained<CFArray<AXUIElement>> = unsafe { CFRetained::cast_unchecked(all) };
+            left.extend(all.iter().map(|el| (el, depth + 1)));
+        }
+    }
+    None
+}

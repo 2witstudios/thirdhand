@@ -24,8 +24,10 @@ const YOUNG: Duration = Duration::from_millis(600);
 const SHOWS: Duration = Duration::from_millis(300);
 const NO_ROWS: &str =
     "nothing can be selected in this view of the window for files. Ask the person to choose the file there";
-const ICONS: &str = "the window shows its files as icons, and macOS doesn't tell which file an icon is. Ask the person to \
-    choose the file there";
+const ICONS: &str = "The window shows its files as icons, and macOS doesn't tell which file an icon is. Ask the person to \
+    choose the file there.";
+const FOLDER: &str = "No file is chosen there, only a folder, and a whole folder can't be given from here. If the page wants \
+    a folder, ask the person to give it in that window. Otherwise click the row of a file.";
 /// How deep it is looked into.
 const DEPTH: u8 = 14;
 /// What a list says is selected in it: its rows, or whatever it has.
@@ -38,8 +40,6 @@ struct Open {
     told: FileWindow,
     /// Which file or folder each of its entries was.
     entries: Vec<(Id, PathBuf)>,
-    /// Pictures that are in no row: in "icon view" one stands for a file, and says only its name.
-    icons: Vec<Id>,
 }
 
 /// Those of one app, as they were read last.
@@ -76,7 +76,7 @@ impl Files {
             let since = self.open.iter().find(|o| o.panel == panel).map_or_else(clock::now, |o| o.since);
             let files = chosen(&panel, until);
             let told = FileWindow::found(None, open, files);
-            now.push(Open { panel, since, told, entries: Vec::new(), icons: Vec::new() });
+            now.push(Open { panel, since, told, entries: Vec::new() });
             panels.push(i);
         }
         for (i, o) in panels.into_iter().zip(&mut now) {
@@ -102,9 +102,6 @@ impl Files {
 
     /// Looks right before a step whether the same files are chosen still, and where links lead.
     pub(crate) fn still(&mut self, action: &Action, app: i32, until: Moment) -> Result<(), No> {
-        if action.control().is_some_and(|c| self.open.iter().any(|o| o.icons.contains(&c.id))) {
-            return Err(No::Cannot(ICONS));
-        }
         let ready = self.open.iter().map(|o| o.since + YOUNG).max();
         if let Some(ready) = ready.filter(|at| *at > clock::now())
             && matches!(action, Action::Press(_) | Action::Keys(..))
@@ -186,13 +183,18 @@ impl Open {
         let depth = controls[0].depth;
         let mut row = None;
         let on = lists(&self.panel, until).unwrap_or_default().into_iter().flat_map(|l| selected(&l, until));
-        let on: Vec<El> = on.filter_map(|one| Some(entry(&one, until)?.0)).collect();
+        let (on, chosen): (Vec<El>, Vec<PathBuf>) = on.filter_map(|one| entry(&one, until)).unzip();
+        // Safari's button stays so from behind, whatever the page wants. The front is lent only for files that are known.
+        let folder = self.told.files.is_none() && chosen.iter().any(|path| path.is_dir());
+        let button = controls.iter().find(|c| folder && c.disabled && c.id == self.told.open);
+        self.told.withheld.extend(button.map(|c| (c.id, FOLDER)));
+        let mut pictures = Vec::new();
         for c in controls[1..].iter_mut().take_while(|c| c.depth > depth) {
             row = row.filter(|row| c.depth > *row);
             let Some(el) = el(c.id).filter(|_| row.is_none()) else { continue };
             as_row(c, &el, until);
             if c.role != Role::Row {
-                self.icons.extend((c.role == Role::Image).then_some(c.id));
+                pictures.extend((c.role == Role::Image).then_some((c.id, ICONS)));
                 continue;
             }
             row = Some(c.depth);
@@ -206,6 +208,10 @@ impl Open {
                 Some(Some(false)) => self.told.rows.push(c.id),
                 Some(None) => {}
             }
+        }
+        // In "icon view" one stands for a file, and says only its name. In the others it is a preview.
+        if self.entries.is_empty() {
+            self.told.withheld.append(&mut pictures);
         }
     }
 }

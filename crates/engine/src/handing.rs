@@ -41,6 +41,8 @@ pub struct FileWindow {
     /// What only shows another folder in the same window when it is pressed: its places and plain folders, no package and
     /// no link. Nothing where a press can open one.
     pub folders: Vec<Id>,
+    /// What gives nothing from here, and why. It is for the person, who isn't asked about it either.
+    pub withheld: Vec<(Id, &'static str)>,
 }
 
 /// The window for files that this only looks around in, and whether it leaves the folder that shows. Only in one that a
@@ -57,7 +59,16 @@ pub(crate) fn around<'v>(action: &Action, view: &'v View) -> Option<(&'v FileWin
 impl FileWindow {
     /// One as it is found. Whose it is and what is in it comes after.
     pub fn found(field: Option<Id>, open: Id, files: Option<Vec<String>>) -> FileWindow {
-        FileWindow { field, open, asleep: false, files, page: None, rows: Vec::new(), folders: Vec::new() }
+        FileWindow {
+            field,
+            open,
+            asleep: false,
+            files,
+            page: None,
+            rows: Vec::new(),
+            folders: Vec::new(),
+            withheld: Vec::new(),
+        }
     }
 
     /// Whether this is what the page asks with: the field, and the buttons that open and refuse. All else in there is the

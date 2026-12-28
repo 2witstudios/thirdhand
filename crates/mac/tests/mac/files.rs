@@ -6,12 +6,12 @@ mod beside;
 // The form has more than this test needs.
 #[allow(dead_code)]
 mod form;
+mod seen;
 mod shop;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -175,7 +175,10 @@ impl Try {
         let none = self.came();
         let right = self.once(&asked, file) && none.is_empty();
         self.check(&format!("a no, {view}"), right, &(&asked, &none, &out.text));
+        let run = i32::try_from(self.mac.find(self.browser).unwrap().run).unwrap();
+        let times = seen::Times::of(run);
         let (out, asked) = self.act(true, &open);
+        times.tell(&out.borrowed);
         let came = self.came();
         // Safari's button stays disabled until it has been in front, and one lending has to do.
         let lent = out.borrowed.len() <= usize::from(self.browser == "Safari");
@@ -266,43 +269,14 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         t.hands_over(&open, &name, &one);
         t.cancels();
     }
-    unread(&mut t);
+    beside::unread(&mut t);
+    beside::quick(&mut t, &one);
     by_hand(&mut t, &one);
     a_folder(&mut t, &made);
     not_that_kind(&mut t);
     beside::another_window(&mut t, &one);
     let _ = std::fs::remove_dir_all(at);
     t.wrong
-}
-
-/// A window that came since the last read: Return would go to it, and nobody has judged that.
-fn unread(t: &mut Try) {
-    let app = t.mac.find(t.browser).unwrap();
-    let button = t.button();
-    let view = t.until("the page at rest", |v| v.file_windows.is_empty().then(|| v.clone()));
-    let table = Table::new(Caller::at(Level::Full), Vec::new());
-    let act = |t: &Try, action| {
-        let (app, view, now) = (app.clone(), &view, clock::now());
-        let case = Case { app, action, view, marked: false, stood: false, gone: &[], now };
-        let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
-        t.mac.act(permit, clock::now() + LONGEST_CALL)
-    };
-    let press = view.controls.iter().find(|c| c.label == button).unwrap().clone();
-    let item = MenuItem { path: vec!["Made up".into(), "Not there".into()], leads: false };
-    for what in [Action::Keys(Chord::parse("return").unwrap(), None), Action::Menu(item)] {
-        let pressed = act(t, Action::Press(press.clone()));
-        println!("       the button of the page: {pressed:?}");
-        std::thread::park_timeout(Duration::from_secs(5));
-        let done = act(t, what);
-        let came = t.came();
-        let there = t.until("the window for files", |v| v.file_windows.first().cloned());
-        let right = matches!(done, Err(Trouble::Changed)) && came.is_empty() && there.page.is_some();
-        t.check("nothing goes to a window that nobody read", right, &(pressed, done, came, there.page));
-        t.cancels();
-        t.until("the page alone", |v| v.file_windows.is_empty().then_some(()));
-        // Chrome opened none for a press 40 ms after the last one had gone (run 52343342295, on 15 and 26).
-        std::thread::park_timeout(Duration::from_secs(1));
-    }
 }
 
 /// Return, a file's name, and an agent that may use only this website.
@@ -318,7 +292,7 @@ fn by_hand(t: &mut Try, one: &Path) {
     t.check("no file is renamed by text", one.is_file() && out.failed, &out.text);
     // Not by our hands, which refuse: as if the person had clicked into the name.
     let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
-    println!("       the cursor is in the name: {}", cursor_in(run, "proof.txt"));
+    println!("       the cursor is in the name: {}", seen::cursor_in(run, "proof.txt"));
     let texts = ["x", "return"].map(|key| t.act(true, &json!({"do": "press", "target": key})).0.text);
     t.check("no file is renamed by keys", one.is_file(), &texts);
     t.came();
@@ -347,7 +321,8 @@ fn a_folder(t: &mut Try, made: &str) {
     let (out, asked) = t.act(false, &json!({"do": "click", "target": open}));
     let came = t.came();
     // Safari's button stays disabled from behind, and the front is lent only for files that are known.
-    let theirs = t.browser == "Safari" && asked.is_empty() && out.text.contains("It is disabled");
+    let says = out.text.contains("a whole folder can't be given from here");
+    let theirs = t.browser == "Safari" && asked.is_empty() && says;
     let told = asked.len() == 1 && asked[0].contains("it can't be told which");
     let right = came.is_empty() && out.borrowed.is_empty() && (told || theirs);
     t.check("a whole folder is asked about", right, &(&asked, &came, &out.text));
@@ -365,36 +340,4 @@ fn not_that_kind(t: &mut Try) {
     let right = came.is_empty() && out.failed && out.borrowed.len() <= 1;
     t.check("no file that the page doesn't take", right, &(&asked, &came, &out.borrowed, &out.text));
     t.cancels();
-}
-
-/// Puts the cursor into this name in a window for files.
-fn cursor_in(run: i32, name: &str) -> bool {
-    use objc2_application_services::{AXError, AXUIElement};
-    use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType};
-    let get = |el: &AXUIElement, what: &str| -> Option<CFRetained<CFType>> {
-        let mut out: *const CFType = std::ptr::null();
-        // SAFETY: the name outlives the call, and the place is ours.
-        let said = unsafe { el.copy_attribute_value(&CFString::from_str(what), NonNull::from(&mut out)) };
-        // SAFETY: we own what a call named "copy" gives.
-        let value = NonNull::new(out.cast_mut()).map(|p| unsafe { CFRetained::from_raw(p) });
-        value.filter(|_| said == AXError::Success)
-    };
-    // SAFETY: any number will do.
-    let mut left = vec![(unsafe { AXUIElement::new_application(run) }, 0)];
-    while let Some((el, depth)) = left.pop() {
-        let file = get(&el, "AXFilename").and_then(|f| f.downcast::<CFString>().ok());
-        if file.is_some_and(|file| file.to_string() == name) {
-            // SAFETY: the cursor is a yes or a no.
-            let done =
-                unsafe { el.set_attribute_value(&CFString::from_str("AXFocused"), CFBoolean::new(true)) };
-            return done == AXError::Success;
-        }
-        let inside = get(&el, "AXChildren").and_then(|all| all.downcast::<CFArray>().ok());
-        if let Some(all) = inside.filter(|_| depth < 20) {
-            // SAFETY: what is inside an element are elements.
-            let all: CFRetained<CFArray<AXUIElement>> = unsafe { CFRetained::cast_unchecked(all) };
-            left.extend(all.iter().map(|el| (el, depth + 1)));
-        }
-    }
-    false
 }

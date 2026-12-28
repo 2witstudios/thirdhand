@@ -3,6 +3,71 @@
 
 use super::*;
 
+/// A window that came since the last read: Return would go to it, and nobody has judged that.
+pub(super) fn unread(t: &mut Try) {
+    let app = t.mac.find(t.browser).unwrap();
+    let button = t.button();
+    let view = t.until("the page at rest", |v| v.file_windows.is_empty().then(|| v.clone()));
+    let table = Table::new(Caller::at(Level::Full), Vec::new());
+    let act = |t: &Try, action| {
+        let (app, view, now) = (app.clone(), &view, clock::now());
+        let case = Case { app, action, view, marked: false, stood: false, gone: &[], now };
+        let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
+        t.mac.act(permit, clock::now() + LONGEST_CALL)
+    };
+    let press = view.controls.iter().find(|c| c.label == button).unwrap().clone();
+    let item = MenuItem { path: vec!["Made up".into(), "Not there".into()], leads: false };
+    // Right after the last one has gone Chrome can open none (run 52343342295, on 15 and 26). Only counted.
+    let quick = (0..3).filter(|_| {
+        t.opens();
+        t.cancels();
+        let pressed = act(t, Action::Press(press.clone()));
+        std::thread::park_timeout(Duration::from_secs(4));
+        let app = t.mac.find(t.browser).unwrap();
+        let read = t.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL);
+        let came = read.is_ok_and(|v| !v.file_windows.is_empty());
+        println!("       a press right after a window has gone: {pressed:?}, one came: {came}");
+        t.cancels();
+        came
+    });
+    println!("       right after a window has gone, one came {} times of 3", quick.count());
+    std::thread::park_timeout(Duration::from_secs(1));
+    for what in [Action::Keys(Chord::parse("return").unwrap(), None), Action::Menu(item)] {
+        let pressed = act(t, Action::Press(press.clone()));
+        println!("       the button of the page: {pressed:?}");
+        std::thread::park_timeout(Duration::from_secs(5));
+        let done = act(t, what);
+        let came = t.came();
+        let there = t.until("the window for files", |v| v.file_windows.first().cloned());
+        let right = matches!(done, Err(Trouble::Changed)) && came.is_empty() && there.page.is_some();
+        t.check("nothing goes to a window that nobody read", right, &(pressed, done, came, there.page));
+        t.cancels();
+        t.until("the page alone", |v| v.file_windows.is_empty().then_some(()));
+        // Chrome opened none for a press 40 ms after the last one had gone (run 52343342295, on 15 and 26).
+        std::thread::park_timeout(Duration::from_secs(1));
+    }
+}
+
+/// The same as an agent does it, with a key to follow: that key goes nowhere, and where no window came the receipt says so.
+pub(super) fn quick(t: &mut Try, file: &Path) {
+    for _ in 0..3 {
+        t.opens();
+        t.cancels();
+        t.person.asked.lock().unwrap().clear();
+        let steps = json!([{"do": "choose", "target": t.button(), "text": file}, {"do": "press", "target": "return"}]);
+        let call = Call { caller: t.caller.clone(), person: &t.person, cancelled: &|| false };
+        let out = t.engine.act(&call, t.browser, &steps);
+        let (came, asked) = (t.came(), t.person.asked.lock().unwrap().clone());
+        let none =
+            out.text.contains("no window for files came up") && out.text.contains("press the button again");
+        println!("       choose right after a window has gone: one came: {}", !none);
+        let right = (none || out.text.contains("in its rows")) && out.receipts.len() == 1;
+        let right = right && came.is_empty() && asked.is_empty();
+        t.check("no key follows a window that didn't come", right, &(&asked, &came, &out.text));
+        t.cancels();
+    }
+}
+
 /// Safari's button can stay disabled until it is in front, and no front can be lent where the person is already. Then
 /// it is theirs to press, and nobody is asked for nothing. If it works from behind all the same, that is fine too.
 pub(super) fn another_window(t: &mut Try, file: &Path) {
@@ -53,8 +118,10 @@ pub(super) fn pictures(t: &mut Try) {
     println!("       a click on {picture:?}: {}", out.text);
     let files = t.until("the window for files", |v| v.file_windows.first().map(|w| w.files.clone()));
     let came = t.came();
-    let right =
-        files.is_none() && came.is_empty() && out.text.contains("macOS doesn't tell which file an icon is");
+    let right = files.is_none()
+        && came.is_empty()
+        && asked.is_empty()
+        && out.text.contains("macOS doesn't tell which file an icon is");
     t.check(&format!("no file by a picture, {view}"), right, &(files, came, asked, &out.text));
     t.cancels();
 }

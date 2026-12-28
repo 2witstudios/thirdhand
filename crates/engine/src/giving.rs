@@ -8,7 +8,8 @@ use crate::view::{Control, FileWindow, Id};
 
 const OTHER: &str =
     "A window for files is open already. Choose the file with its button that opens, or cancel it.";
-const NONE: &str = "It was pressed, and no window for files came up. It can still come: look again before you press anything else.";
+const NONE: &str = "It was pressed, and no window for files came up. It can still come: look \
+    again before you press anything else, and if it isn't there then, press the button again.";
 const UNTOLD: &str = "A window for files came, and it can't be told which website asked for it, so nothing was chosen in it. Cancel \
      it, and do this once more in 20 seconds.";
 const LATE: &str = "It was pressed, and the app doesn't answer since. Its window for files can still come: look again before you press anything else.";
