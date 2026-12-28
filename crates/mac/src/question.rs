@@ -37,7 +37,7 @@ pub enum Pressed {
     Dont,
     /// None of these, until it was over.
     Nothing,
-    /// The window couldn't be shown.
+    /// Nobody saw it: it never had its turn, or couldn't be shown.
     Unseen,
 }
 
@@ -190,12 +190,14 @@ struct State {
     focused: bool,
     /// What [`tell`]'s first button does. That button is the [`Pressed::Once`] of a window that has this, which it doesn't end by.
     lead: Option<fn()>,
+    /// Whether it comes without a sound.
+    quiet: bool,
 }
 
 type Shared = Arc<(Mutex<State>, Condvar)>;
 
-fn shared(lead: Option<fn()>) -> Shared {
-    let state = State { stand: Stand::Waits, asked: clock::now(), focused: false, lead };
+fn shared(lead: Option<fn()>, quiet: bool) -> Shared {
+    let state = State { stand: Stand::Waits, asked: clock::now(), focused: false, lead, quiet };
     Arc::new((Mutex::new(state), Condvar::new()))
 }
 
@@ -253,24 +255,26 @@ fn on_main(what: impl Fn() + Send + 'static) {
 ///
 /// Never from the main thread, which has to be in [`front::turn`](crate::front::turn).
 pub fn confirm(heading: &str, words: &str, longer: Option<&'static str>, over: &dyn Fn() -> bool) -> Pressed {
-    ask(heading, words, offered(longer), None, over)
+    ask(heading, words, offered(longer), None, false, over)
 }
 
 /// Tells the person something, in the same window and by the same rules as [`confirm`]. `lead` is a button that does something,
 /// on a thread of its own, each time it is pressed, and leaves the window open. `close` is the last button, which Return and Escape press:
-/// that gives [`Pressed::Dont`]. The one before it, `also`, gives [`Pressed::Longer`]. [`Pressed::Once`] is never given.
+/// that gives [`Pressed::Dont`]. The one before it, `also`, gives [`Pressed::Longer`]. [`Pressed::Once`] is never given. One that comes
+/// again is `quiet`: it makes no sound.
 pub fn tell(
     heading: &str,
     words: &str,
     lead: Option<(&'static str, fn())>,
     also: Option<&'static str>,
     close: &'static str,
+    quiet: bool,
     over: &dyn Fn() -> bool,
 ) -> Pressed {
     let first = lead.map(|(name, _)| (Pressed::Once, name));
     let also = also.map(|name| (Pressed::Longer, name));
     let offered = first.into_iter().chain(also).chain([(Pressed::Dont, close)]).collect();
-    ask(heading, words, offered, lead.map(|(_, does)| does), over)
+    ask(heading, words, offered, lead.map(|(_, does)| does), quiet, over)
 }
 
 /// Whether a window is up.
@@ -317,10 +321,11 @@ fn ask(
     words: &str,
     offered: Vec<(Pressed, &'static str)>,
     lead: Option<fn()>,
+    quiet: bool,
     over: &dyn Fn() -> bool,
 ) -> Pressed {
-    let Some(_turn) = turn(over) else { return Pressed::Nothing };
-    let shared = shared(lead);
+    let Some(_turn) = turn(over) else { return Pressed::Unseen };
+    let shared = shared(lead, quiet);
     OWN.set(Some(Arc::clone(&shared)));
     let (heading, words, theirs) = (heading.to_owned(), words.to_owned(), Arc::clone(&shared));
     on_main(move || panel::show(&heading, &words, &offered, &theirs));

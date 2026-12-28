@@ -165,7 +165,7 @@ impl Host {
     fn confirmed(&self, heading: &str, words: &str) -> bool {
         let words = format!("{words} Allow only if it was you who asked for this just now.");
         in_time(&*self.window, self.patience, &|| false, |over| self.window.confirm(heading, &words, over))
-            == Some(true)
+            == Ok(true)
     }
 
     /// Lets nothing new begin once nothing is being done, if the person agrees where they have to. Says to what.

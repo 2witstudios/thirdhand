@@ -9,12 +9,33 @@ fn opens(macos: Made, asked: Option<Level>, stopped: bool) -> Vec<String> {
     if let Some(level) = asked {
         let _ = allows.ask(&app("Notes"), level, &|| false);
     }
-    allows.opened(&|| (stopped, None), &|_| {});
+    allows.opened(&Theirs { stopped: Mutex::new(stopped), ..Theirs::default() });
     std::mem::take(&mut *lock(&allows.macos.said))
 }
 
+/// The agents, and what the person did to them.
+#[derive(Default)]
+struct Theirs<'a> {
+    stopped: Mutex<bool>,
+    lost: Option<&'static str>,
+    /// They press the stop key then.
+    key: Option<(u64, &'a Made)>,
+}
+
+impl Agents for Theirs<'_> {
+    fn stopped(&self) -> bool {
+        *lock(&self.stopped) || self.key.is_some_and(|(at, macos)| at <= macos.now.load(SeqCst))
+    }
+    fn lost(&self) -> Option<&'static str> {
+        self.lost
+    }
+    fn turn(&self, stopped: bool) {
+        *lock(&self.stopped) = !stopped;
+    }
+}
+
 fn opened(allows: &Allows<Made>) {
-    allows.opened(&|| (false, None), &|_| {});
+    allows.opened(&Theirs::default());
 }
 
 const NOTES: &str = "Third Hand needs your permission to use “Notes”";
@@ -49,9 +70,17 @@ fn before_27_3_macos_has_a_window_of_its_own() {
     assert_eq!(opens(old(Allowed::All), None, false), ["Third Hand is ready"]);
 }
 
+/// A question of an agent, for one.
 #[test]
-fn a_window_that_is_up_comes_forward_and_there_is_no_second() {
-    assert!(opens(Made { up: true, ..Made::default() }, None, false).is_empty());
+fn it_comes_after_a_window_that_is_up() {
+    let ready = |up| Made { stays: true, up, turn: 40, lets: Some(Allowed::All), ..Made::default() };
+    assert_eq!(opens(ready(true), None, false), ["Third Hand is ready"]);
+    // Its own needn't come twice, and is brought forward.
+    let folder = Folder::new();
+    let allows = Allows::new(ready(true), folder.0.clone());
+    let _one = lock(&allows.opening);
+    std::thread::scope(|all| drop(all.spawn(|| opened(&allows))));
+    assert!(lock(&allows.macos.said).is_empty());
 }
 
 /// It closes by itself: once it is allowed, or after five minutes.
@@ -100,8 +129,8 @@ fn the_window_of_an_opening_makes_room_for_a_question_and_comes_back() {
     // It is back until they have allowed it, or until the five minutes are over in all.
     assert_eq!(comes(made(Some(100), None)), (2, 100, 0));
     assert_eq!(comes(made(None, None)), (2, STAYS.as_secs() + 1, 0));
-    // That nothing is missing needn't be said twice.
-    assert_eq!(comes(made(Some(0), Some(Allowed::All))), (1, 10, 0));
+    // Also if nothing is missing: it has the button to stop.
+    assert_eq!(comes(made(Some(0), Some(Allowed::All))), (2, STAYS.as_secs() + 1, 0));
 }
 
 #[test]
@@ -127,31 +156,90 @@ fn a_not_now_that_comes_in_between_does_no_harm() {
     assert_eq!(allows.macos.windows.load(SeqCst), 0);
 }
 
-/// It made room for an agent's window about the same app, and they said "Not Now" there.
+/// It made room for an agent's window about the same app, and they said "Not Now" there. That one has no button to stop agents.
 #[test]
-fn a_not_now_in_the_window_of_an_agent_counts_for_the_opening_too() {
+fn a_not_now_in_the_window_of_an_agent_isnt_one_to_the_opening() {
     let folder = Folder::new();
     let macos = Made { stays: true, question: AtomicU64::new(10), ..Made::default() };
     let allows = Arc::new(Allows::new(macos, folder.0.clone()));
     allows.macos.theirs.set(Arc::downgrade(&allows)).unwrap();
     opened(&allows);
-    assert_eq!((allows.macos.windows.load(SeqCst), allows.macos.now.load(SeqCst)), (1, 10));
+    assert_eq!((allows.macos.windows.load(SeqCst), allows.macos.now.load(SeqCst)), (2, STAYS.as_secs() + 1));
 }
 
 /// Whatever is missing, and whether or not the stop key works.
 #[test]
 fn its_button_stops_the_agents_and_lets_them_go_on() {
     for lets in [Allowed::Nothing, Allowed::Chosen, Allowed::All] {
-        let made = Made { stays: true, lets: Some(lets), also: Mutex::new(vec![(), ()]), ..Made::default() };
-        let (folder, stopped) = (Folder::new(), Mutex::new(false));
+        let also = Mutex::new(vec![(), ()]);
+        let made = Made { stays: true, lets: Some(lets), also, not_now: Some(5), ..Made::default() };
+        let (folder, theirs) =
+            (Folder::new(), Theirs { lost: Some("The key is lost."), ..Theirs::default() });
         let allows = Allows::new(made, folder.0.clone());
-        allows.opened(&|| (*lock(&stopped), Some("The key is lost.")), &|was| *lock(&stopped) = !was);
+        allows.opened(&theirs);
         let said = lock(&allows.macos.said).clone();
         assert_eq!(said[1..4], ["Stop agents", "Third Hand is stopped", "Let agents go on"], "{lets:?}");
-        assert!(said[0] == said[4] && said.len() == 5 && !*lock(&stopped), "{said:?}");
+        assert!(said[0] == said[4] && said.len() == 5 && !theirs.stopped(), "{said:?}");
         // They hear of the key where it says how to stop agents without it.
         let words = lock(&allows.macos.words);
         let lost: Vec<_> = words.iter().map(|w| w.starts_with("The key is lost.\n\n")).collect();
         assert_eq!(lost, [true, false, true]);
     }
+}
+
+/// While the stop key is gone this window is the way to stop them, just when they ask all the time.
+#[test]
+fn agents_that_ask_without_end_dont_keep_the_button_away() {
+    for (up, focus, needs) in [(false, None, 12), (true, None, 12), (false, Some(5), 60)] {
+        let made =
+            Made { stays: true, up, turn: 20, lets: Some(Allowed::All), allows: Some(0), ..Made::default() };
+        let made = Made { question: AtomicU64::new(21), endless: true, focus, needs, ..made };
+        let (folder, theirs) = (Folder::new(), Theirs::default());
+        let allows = Allows::new(Made { also: Mutex::new(vec![()]), ..made }, folder.0.clone());
+        allows.opened(&theirs);
+        assert!(
+            theirs.stopped() && lock(&allows.macos.said).contains(&"Stop agents".into()),
+            "{up} {focus:?}"
+        );
+    }
+}
+
+/// Five minutes are the most otherwise.
+#[test]
+fn while_the_stop_key_is_gone_it_comes_back_until_they_close_it() {
+    let after = 2 * STAYS.as_secs() + 40;
+    let made = Made { stays: true, lets: Some(Allowed::All), allows: Some(0), ..Made::default() };
+    let (folder, theirs) = (Folder::new(), Theirs { lost: Some("Gone."), ..Theirs::default() });
+    let allows = Allows::new(Made { not_now: Some(after), ..made }, folder.0.clone());
+    allows.opened(&theirs);
+    assert_eq!((allows.macos.windows.load(SeqCst), allows.macos.now.load(SeqCst)), (3, after));
+    assert_eq!(allows.macos.sounds.load(SeqCst), 1, "not every five minutes in an empty room");
+}
+
+/// A program can do that, until somebody presses the wrong button.
+#[test]
+fn a_program_doesnt_get_them_to_go_on_by_opening_it_again_and_again() {
+    let (folder, theirs) = (Folder::new(), Theirs { stopped: Mutex::new(true), ..Theirs::default() });
+    let allows = Allows::new(Made { not_now: Some(5), ..Made::default() }, folder.0.clone());
+    allows.macos.touched.store(5, SeqCst);
+    allows.macos.now.store(5, SeqCst);
+    for _ in 0..50 {
+        allows.opened(&theirs);
+        allows.macos.now.fetch_add(1, SeqCst);
+    }
+    assert_eq!(*lock(&allows.macos.said), ["Third Hand is stopped"]);
+    assert!(lock(&allows.macos.words)[0].contains("If you didn't open Third Hand just now, press OK."));
+    // The person, who touches the Mac for it.
+    allows.macos.touched.store(allows.macos.now.load(SeqCst), SeqCst);
+    allows.opened(&theirs);
+    assert_eq!(allows.macos.windows.load(SeqCst), 2);
+}
+
+#[test]
+fn it_says_so_if_they_are_stopped_while_it_is_up() {
+    let made = Made { stays: true, lets: Some(Allowed::All), allows: Some(0), ..Made::default() };
+    let folder = Folder::new();
+    let allows = Allows::new(made, folder.0.clone());
+    allows.opened(&Theirs { key: Some((30, &allows.macos)), ..Theirs::default() });
+    assert_eq!(*lock(&allows.macos.said), ["Third Hand is ready", "Third Hand is stopped"]);
 }

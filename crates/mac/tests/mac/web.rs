@@ -9,6 +9,7 @@ mod whose;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::Command;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use engine::guard::{Case, Guard, Verdict};
@@ -50,6 +51,7 @@ pub(crate) fn main() {
     let hosted = std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted");
     assert!(hosted, "this opens browsers: only on a hosted machine");
     let main = MainThreadMarker::new().unwrap();
+    LazyLock::force(&heap::END);
     front::watch(main);
     std::thread::spawn(|| {
         let port = serve();
@@ -58,7 +60,9 @@ pub(crate) fn main() {
             println!("{} {browser}", if ok { "ok    " } else { "FAILED" });
             !ok
         });
-        std::process::exit(i32::from(failed.count() > 0));
+        let failed = failed.count();
+        heap::say_what_was_too_slow();
+        std::process::exit(i32::from(failed > 0));
     });
     front::turn(main);
 }
@@ -180,7 +184,7 @@ fn sites(browser: &str, port: u16) {
         });
         assert!(hung <= 3, "{hung} reads had no answer in time");
     };
-    reads("reads of the page at first", 750);
+    reads("reads of the page at first", 640);
     slow::loads(&mac, &app, |address| show(browser, port, address));
     // Back to the first page.
     show(browser, port, &address);
@@ -190,7 +194,7 @@ fn sites(browser: &str, port: u16) {
     let again = until(&mac, &app, "the page again", |v| calm(v) && !v.loading && has(v));
     chooses(&mac, &app, &again);
     until(&mac, &app, "without a file window", |v| named(v, "Cancel").is_none());
-    reads("reads of the page", 1500);
+    reads("reads of the page", 1200);
 }
 
 /// Does it, with leave to do anything.

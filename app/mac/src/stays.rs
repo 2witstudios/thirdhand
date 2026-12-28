@@ -15,7 +15,7 @@ use mac_hands::{Mac, front};
 use objc2::MainThreadMarker;
 use server::{Host, Peer, Served};
 
-use crate::allows::Allows;
+use crate::allows::{Agents, Allows};
 use crate::callers::Callers;
 use crate::screen::{Real, Screen};
 
@@ -77,21 +77,25 @@ impl Stays {
         }
     }
 
-    /// The person opened Third Hand.
-    fn opened(&self) {
-        // Whether it worked shows in the window that comes next.
-        let turn = |stopped: bool| {
-            let _ = if stopped { self.host.go_on().is_ok() } else { self.host.stop() };
-        };
-        self.allows.opened(&|| (self.host.is_stopped(), self.host.stop_key()), &turn);
-    }
-
     /// Leaves everything as the person had it. Not by Stop, which would hold after the next start too.
     fn end(&self) -> ! {
         self.open.close();
         front::give_back();
         self.hands.rest();
         std::process::exit(0)
+    }
+}
+
+impl Agents for Host {
+    fn stopped(&self) -> bool {
+        self.is_stopped()
+    }
+    fn lost(&self) -> Option<&'static str> {
+        self.stop_key()
+    }
+    fn turn(&self, stopped: bool) {
+        // Whether it worked shows in the window that comes next.
+        let _ = if stopped { self.go_on().is_ok() } else { self.stop() };
     }
 }
 
@@ -143,7 +147,7 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
             // Also before anything is heard: it can have been opened while this one started.
             if std::fs::remove_file(&opened).is_ok() {
                 let stays = Arc::clone(&stays);
-                std::thread::spawn(move || stays.opened());
+                std::thread::spawn(move || stays.allows.opened(&stays.host));
             }
             match ear.next() {
                 News::End => {

@@ -88,6 +88,8 @@ pub struct Person {
     pub only: AtomicBool,
     /// Each time it was asked for that: for which app, and at which level.
     pub lacked: Mutex<Vec<(String, Level)>>,
+    /// They are never shown a question.
+    pub unseen: AtomicBool,
     /// Their stop key doesn't work.
     pub lost: AtomicBool,
     /// Each time that was asked for: whether an agent was at work.
@@ -117,6 +119,9 @@ impl Window for TheirWindow {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
         self.0.asked.lock().unwrap().push(question.clone());
         self.0.waits(over);
+        if self.0.unseen.load(Ordering::SeqCst) {
+            return Said::Unanswered("It was never shown");
+        }
         match (self.0.yes.load(Ordering::SeqCst), self.0.job.load(Ordering::SeqCst)) {
             (true, true) => Said::Job,
             (true, false) => Said::Once,
