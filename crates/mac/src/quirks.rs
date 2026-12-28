@@ -65,8 +65,9 @@ pub(crate) const LOOKS_AGAIN: Duration = Duration::from_millis(100);
 pub(crate) const LIST_STANDS: Duration = Duration::from_millis(200);
 /// How long an app gets for one question about a list that isn't on the screen yet [guess].
 pub(crate) const ASKS: Duration = Duration::from_millis(50);
-/// How long after a key was pressed macOS has counted it: 13 ms at most of 40 (macOS 26, by the proof lane).
-pub(crate) const KEY_COUNTS: Duration = Duration::from_millis(15);
+/// For how long a key is looked out for that macOS counts late. Of 200 on macOS 15 the last was counted 4 ms after it was sent, and
+/// on macOS 26 after 1.5 ms for 95 of 100 but once after 113 (run 52212610875). This is four times that [guess].
+pub(crate) const KEY_COUNTS: Duration = Duration::from_millis(500);
 /// For how long one that didn't come by then is looked out for, so that it doesn't stay over the person's work [guess].
 pub(crate) const LIST_LATE: Duration = Duration::from_secs(10);
 
