@@ -89,11 +89,6 @@ pub(crate) const RELEASE: Duration = Duration::from_secs(2);
 /// leaves room for a busy computer. Not a wait, as above. Goes with [`CLICK`].
 pub(crate) const STRAYS: Duration = Duration::from_millis(100);
 
-/// Chrome and Edge. They drop a key if the front goes back before they have taken it. After 10 ms each one had come; whether
-/// they answer meanwhile says nothing, and Windows doesn't tell when a key was taken. This is a wait, after each key in front.
-/// Test: `a key in a field` in the web suite. Goes if Windows says when.
-pub(crate) const TAKES: Duration = Duration::from_millis(20);
-
 /// Windows 11 and Server 2025. After Alt+Tab, the app that was in front before can be there once more for some
 /// 7 ms before the chosen one. Only then does the app the front was lent to keep it this long. Test:
 /// `a_choice_goes_before_giving_back`. Goes if Windows says what was chosen.
