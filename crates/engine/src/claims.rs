@@ -172,7 +172,8 @@ impl Claim {
     }
 
     /// Whether what may be a first step goes where [`may`](Self::may) refuses. `shown`: when the agent last saw this very window in an answer,
-    /// if it still has the same title and the same tab. Ask it last too. It is no use of the window.
+    /// if it still has the same title and the same tab. Ask it last too. It is no use of the window, and once
+    /// the agent has used something there it is no first step any more.
     pub fn may_first(
         &self,
         window: InUse,
@@ -180,6 +181,6 @@ impl Claim {
         person: impl Fn(Option<u64>, Moment) -> bool,
     ) -> bool {
         let since = shown.map(|at| Moment(at.0.saturating_sub(BEFORE)));
-        matches!(window, InUse::Window(w) if !self.shut && since.is_some_and(|at| !person(Some(w), at)))
+        matches!(window, InUse::Window(w) if !self.shut && self.mine(w).is_none() && since.is_some_and(|at| !person(Some(w), at)))
     }
 }

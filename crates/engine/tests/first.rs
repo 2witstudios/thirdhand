@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use engine::claims::{Claim, Cursor, ELSEWHERE, InUse};
+use engine::claims::{Claim, Cursor, ELSEWHERE, InUse, THEIRS};
 use engine::hands::Moment;
 
 const A: InUse = InUse::Window(1);
@@ -31,6 +31,16 @@ fn only_where_it_was_shown_and_the_person_was_not_since() {
     assert!(!may(&came(), Some(200), Some(210)));
     assert!(!may(&came(), None, None), "another window, title or tab");
     assert!(!came().may_first(InUse::Unknown, Some(at(200)), |_, _| false));
+}
+
+#[test]
+fn where_the_agent_used_something_the_old_rule_counts_alone() {
+    let mut claim = came();
+    claim.used(Some(1), None, at(210));
+    // The person came at 220 s, and the agent looked at 230.
+    let person = |w: Option<u64>, since| w != Some(2) && at(220) > since;
+    assert_eq!(claim.may(A, Cursor::Free, person), Err(THEIRS));
+    assert!(!claim.may_first(A, Some(at(230)), person));
 }
 
 #[test]
