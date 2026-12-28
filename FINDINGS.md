@@ -75,7 +75,63 @@ Measured on hosted macOS 26 on 2026-12-27, 30 choices for each way, while a simu
   | 0.15 to 0.16 s | 26 | 5 | 25 | 11 |
 
   None took two and no click was lost. All together it is 0.05 keys for each opening on macOS 26 and 0.09 on macOS 15; 0.2 is allowed.
-- **The rule that follows, not measured yet:** after 10 s without a pause of 1.0 s, take the first gap of 0.25 s, and only if none comes within 3 s more, one of 0.15 s. The shortest gaps took a key in 16 of 51 openings, the longer ones in 0 of 19. That is few: it still allows for up to 15% (95%). The simulated person never stops for more than 0.26 s inside a phrase, so the new rule has to be measured with one who also pauses between words as people do.
+- **The rule that follows, decided on 2026-12-27 and not measured yet:** for an app's own list, 1.0 s for up to 3 s, then the first pause of 0.35 s in up to 10 s more, and the answer says so. (Before, 0.25 s for 3 s and then 0.15 s was meant to follow.) In the two runs of the table above, together, the shortest gaps took a key in 16 of 51 openings and the longer ones in 0 of 19, which still allows for up to 15% (95%, worked out).
+- **People who type do give a pause of 1.0 s, and it isn't free either.** Worked out by `proof/witness/pauses.py` from published timings of people writing an essay ([KLiCKe](https://github.com/terryyutian/KLiCKe-Corpus)) and of others copying a text ([neuroQWERTY MIT-CSXPD](https://physionet.org/content/nqmitcsxpd/1.0.0/), those without Parkinson's). It keeps the sums of each group in `pauses.json`, and `proof/rivals/table.py` writes these three tables from them. The agent comes at any moment less than 1.0 s after a key or click; the mean over the people:
+
+<!-- table.py pauses -->
+
+| | Writing, 500 people | Copying, 56 people | Our simulated person |
+|---|---|---|---|
+| 1.0 s comes within 3, 5, 10 s | 50, 67, 86% | 58, 74, 89% | 41, 59, 83% |
+| for a tenth of them, 1.0 s comes within 10 s in less than | 72% | 72% | 79% |
+| 0.35 s comes within 10 s | 99.7% | 99.9% | 100.0% |
+| Keys lost in 100 openings after 1 s, and at worst | 3.2 (9.4) | 4.8 (13.1) | 0.6 (3.4) |
+| Keys lost in 100 openings after 0.35 s, and at worst | 8.7 (24.6) | 9.2 (25.7) | 3.7 (10.5) |
+| Keys lost in 100 openings after 0.15 s, and at worst | 18.8 (53.7) | 12.1 (33.0) | 19.7 (60.8) |
+| Between two keys, median | 173 ms | 352 ms | 108 ms |
+
+With each of the five persons of the jobs 1.0 s comes within 10 s for 79 to 83% of the time.
+
+<!-- end -->
+
+  The keys lost are a calculation, not a count: a key counts if it falls between 30 and 67 ms after the pause was long enough, and at worst within 105 ms, by the times measured above. Neither set has the pointer's movement, so 0.5 s of it before each click is a guess. The copying group is a clinic's, and slow. This contains information from neuroQWERTY MIT-CSXPD, which is made available under the [ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/) (Giancardo et al., doi 10.1038/srep34468), and from the KLiCKe corpus by Tian, Crossley and Van Waes, under the MIT licence.
+- **Why 3 s and not 10 for the first wait:** 1.0 s does keep coming later, for about three in four of those who gave none in 3 s. But it isn't safe either, so the long wait buys little. Calculated as above, with 0.35 s for up to 10 s after it, writing and copying:
+
+<!-- table.py first wait -->
+
+| 1.0 s for up to | Wait on average | 9 in 10 within | Keys lost in 100 openings |
+|---|---|---|---|
+| 10 s | 4.2, 3.6 s | 9.4, 7.4 s | 4.4, 5.1 |
+| 5 s | 3.3, 2.9 s | 6.1, 5.4 s | 5.5, 6.0 |
+| 3 s | 2.6, 2.3 s | 4.6, 3.9 s | 6.3, 6.7 |
+| 2 s | 2.2, 1.9 s | 3.8, 3.1 s | 6.9, 7.3 |
+
+<!-- end -->
+
+- **How often a key starts while an app has the front for a moment.** On Windows such a key nearly always goes into the agent's app, so the pause waited for before it decides how often that happens. The median person; in brackets, 1 in 20 people is worse than this. The time is counted from the moment the pause has just got that long, which is when a waiting agent gets the front, and a wait that is given up counts as 10 s:
+
+<!-- table.py front lent -->
+
+| | No key or click for | A key starts within 50 ms | 100 ms | 235 ms | The agent waits on average | It gives up at 10 s | People with enough such pauses |
+|---|---|---|---|---|---|---|---|
+| writing | 0.5 s | 11.9% (19.6) | 19.8% (29.3) | 35.1% (48.8) | 1.5 s (2.9) | 0% (6) | 499 |
+| writing | 1 s | 4.6% (8.8) | 8.8% (14.7) | 18.4% (27.9) | 4.0 s (6.0) | 12% (34) | 498 |
+| writing | 1.5 s | 2.8% (5.9) | 5.4% (10.5) | 11.5% (20.2) | 5.8 s (7.4) | 28% (55) | 492 |
+| writing | 2 s | 2.0% (5.1) | 3.8% (8.6) | 8.5% (15.6) | 6.9 s (8.2) | 41% (65) | 488 |
+| writing | 3 s | 0.5% (3.8) | 2.1% (6.4) | 5.4% (12.0) | 8.2 s (9.1) | 61% (79) | 452 |
+| writing | 5 s | 0.8% of all pauses alike | 1.5% of all pauses alike | 2.8% (9.6) | 9.3 s (9.7) | 81% (91) | 345 |
+| copying | 0.5 s | 10.4% (17.1) | 18.8% (30.2) | 38.1% (50.0) | 0.9 s (2.9) | 0% (6) | 56 |
+| copying | 1 s | 6.3% (14.1) | 11.9% (20.1) | 24.9% (40.1) | 3.0 s (6.8) | 3% (46) | 56 |
+| copying | 1.5 s | 4.0% (11.3) | 8.0% (18.5) | 19.8% (31.6) | 5.1 s (8.8) | 17% (77) | 52 |
+| copying | 2 s | 3.2% (9.0) | 6.6% (15.3) | 17.4% (28.7) | 7.1 s (9.4) | 43% (88) | 43 |
+| copying | 3 s | 2.3% (6.0) | 4.9% (10.7) | 9.8% (21.5) | 9.0 s (9.8) | 75% (97) | 23 |
+| copying | 5 s | 2.2% of all pauses alike | 4.5% of all pauses alike | 9.0% of all pauses alike | 9.8 s (10.0) | 95% (99) | 8 |
+
+<!-- end -->
+
+  These people don't work in apps, where somebody may pause differently, and we don't know which way. What key it was isn't told, though a Return does more harm than a letter.
+- **So our simulated person pauses as often as people do, and is too kind about when they go on.** People often stop for longer than 0.35 s inside a phrase and type on; ours never stop there for more than 0.26 s (`phrase` in `proof/witness/src/plan.rs`). What is measured with them after 0.35 s would look better than it is. Nor do the five persons of the jobs differ much from each other, as the first table says.
+- **So the witness can also type as writers do** (`--writer 1` to `5`): five kinds, a hundred people in each, from those who pause least to those who pause most. What is kept is how often a gap of one class follows one of another, and the quarters of each class, for a kind as a whole; nobody's own timings, no text, no numbers of participants. Gaps drawn from that give 1.0 s within 3, 5 and 10 s about as often as those people's own do.
 - **An open list can take a Copy, and then they paste the older text without noticing.** That is worse than a lost letter, which they see. No length of pause rules it out: in seed 43 on macOS 15 the list was opened 2.2 s into a pause, and they pressed Copy 19 ms after it had taken the keyboard. It counts as one key, the wrong paste later as its consequence, and results name lost copies apart from other keys. (The simulated person copies and never cuts. The 50 runs on each system were made before copies were named, so only this one is known.)
 - **Everything slow comes before the wait for a pause,** the helper's start too, and the pause is looked at once more right before the press.
 - **Their windows go back in this order:** the front app's top one by `AXRaise`; then the other apps' that belong under all of the front app's, from the lowest up; then, only if the front app has a second window, `activate` with all windows, which keeps their order; then the other apps' that belong in between. Any other app's window lands just under the top one, whatever it is asked. The front app's second window must not be raised by itself: it has the keyboard until the top one is raised again. A window between two of the front app's lower ones ends up over both. In order counts only when it held for 0.1 s, and if it isn't, the answer says so.
@@ -145,7 +201,7 @@ Tried on one page of our own, in a Chrome with an empty profile behind another a
 
   Chrome answered all 60 with success. In the 30 that didn't take, no click on the control reached the page, and it was still off after 5 s. It made no difference when it was pressed, or whether Chrome was in front. So it is neither a page that isn't ready nor only Chrome's own pages. Both radios that refuse are a `div role="radio"` in a shadow root, and the group around them listens for the click. Taken apart since, in Chrome 159 on macOS 15 and 26 ([run 52188236780](https://github.com/2witstudios/thirdhand/actions/runs/52188236780), [run 52189515783](https://github.com/2witstudios/thirdhand/actions/runs/52189515783)): it takes both, a role on an element of the page's own in a shadow root, and a listener outside that root. Then a button, a tab, a checkbox and a radio all refuse. Without the shadow root all of them take the press, also with the listener on what is around them, and so does a real `<button>` inside the root. A hidden name, `tabindex=-1` and a control without words make no difference. Chrome leaves `AXPress` out of the actions it names for each one that refuses, so that can be asked before; and whatever does name it took it every time. Safari names it for all of them, and all took it. After a press a checkbox that refuses can say for a moment that it is on: in 8 of 20 presses, for 30 ms at most. So the state is to be read later than that.
 - **The hands hear of the change late, and so do the apps.** In those 20, macOS told the hands 0.01 to 1.83 s (median 0.2 s) after `GetFrontProcess` first named Chrome, and the person's app at about the same time: in 19 of 20 within 0.05 s of the hands. Asking back at that earlier moment was not tried.
-- **With an empty profile, started hidden, Chrome stayed behind** in 90 of 90 starts, unhidden afterwards or not, with another Chrome running or not. Started in view, it came forward 10 of 10 times.
+- **With an empty profile, started hidden, Chrome stayed behind** in 90 of 90 starts, unhidden afterwards or not, with another Chrome running or not. Started in view, it came forward 10 of 10 times. It isn't certain, though: in the proof's own openings it has come forward twice all the same, on macOS 15 ([run 52131349853](https://github.com/2witstudios/thirdhand/actions/runs/52131349853), [run 52210971584](https://github.com/2witstudios/thirdhand/actions/runs/52210971584)). The second has a trace: Chrome was in front 0.65 s after its start, 0.43 s before its page was ready, with nothing of thirdhand's at work and no app in front before it but `loginwindow`. Whether an app of the person's in front would have kept it back wasn't tried.
 - **A rich text box shows a value it is given and doesn't tell its page.** The window looked right and the saved draft was empty. Key presses sent to Chrome do tell it, also from behind. Chrome drops them for emoji, so then the value is set and a space typed and taken back. Editors that keep their own copy of the text may still miss that [guess].
 - **A page's drop-down lists only the chosen option until it is opened,** and its own lists call their options plain text.
 - **What the page can see:** trusted mouse events at the middle of the control, no `navigator.webdriver`. No pointer movement beforehand, and no key presses for ordinary fields, as with a screen reader.

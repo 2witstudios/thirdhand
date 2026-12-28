@@ -29,6 +29,8 @@ pub struct Evidence {
     words: &'static str,
     at: Moment,
     proves: Option<Ticket>,
+    /// Whether it shows what was asked. That something changed, or that this option is chosen, can come from a key as well.
+    sure: bool,
 }
 
 /// Why a step isn't confirmed.
@@ -80,6 +82,13 @@ impl Receipt {
             Receipt::Confirmed(_) => false,
             Receipt::Sent(r) => r.stops,
             Receipt::Refused(_) | Receipt::Failed(_) => true,
+        }
+    }
+
+    /// A key of the person's came, and what was seen can be its doing.
+    pub(crate) fn doubt(&mut self) {
+        if matches!(self, Receipt::Confirmed(e) if !e.sure) {
+            *self = Receipt::Sent(Reason::new("What is seen can come from the person's key.").done());
         }
     }
 
@@ -195,26 +204,27 @@ impl Evidence {
         // It may show this only because something earlier was put there behind its app's back.
         let old_news = acted.doubted && matches!(look(&aim, &acted.before), Look::AsAsked(_));
         let reached = took || matches!(acted.answer, Answer::Told | Answer::Promised) && !old_news;
-        let proves = |words| Some(Evidence { words, at: seen.at, proves: Some(acted.ticket) });
+        let proves = |words, sure| Some(Evidence { words, at: seen.at, proves: Some(acted.ticket), sure });
         if reached && let Look::AsAsked(words) = look(&aim, seen) {
-            return proves(words);
+            return proves(words, !matches!(acted.action, Action::Pick { .. }));
         }
         // What has a state to show is judged by that alone.
         let changed = shows_elsewhere(acted) && took && changed;
-        changed.then(|| proves("The app took it, and the window changed.")).flatten()
+        changed.then(|| proves("The app took it, and the window changed.", false)).flatten()
     }
 
     /// The text a `wait` is for, in a window read since the wait began.
     pub(crate) fn text(seen: &Told, began: Moment, text: &str, already: bool) -> Option<Evidence> {
         let words =
             if already { "It is there, and already was before the last action." } else { "It appeared." };
-        (seen.at >= began && seen.shows(text)).then_some(Evidence { words, at: seen.at, proves: None })
+        let (at, proves, sure) = (seen.at, None, true);
+        (at >= began && seen.shows(text)).then_some(Evidence { words, at, proves, sure })
     }
 
     /// The app in front, as the system says while it is there.
     pub(crate) fn front(person: &Person, app: &App, at: Moment) -> Option<Evidence> {
         let words = "It came forward, and the steps up to the next wait may too.";
-        (person.front.app == Some(app.run)).then_some(Evidence { words, at, proves: None })
+        (person.front.app == Some(app.run)).then_some(Evidence { words, at, proves: None, sure: true })
     }
 
     /// When it was seen.

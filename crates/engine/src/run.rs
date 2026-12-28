@@ -3,13 +3,13 @@
 //! find → judge → do → see. `steps` says what each kind of step does on that way.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use crate::done_on::{page_missing, places};
 use crate::engine::{CHANGED, Going};
 use crate::filled::{Filled, gone};
 use crate::find::Refs;
-use crate::front::{Back, OneFront};
+use crate::front::OneFront;
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
 use crate::hands::{Action, Moment, Scope};
 use crate::place::{Place, Site};
@@ -45,8 +45,10 @@ pub(crate) struct Run<'a> {
     pub(crate) on: Option<Vec<Site>>,
     /// What the steps set, each control once.
     pub(crate) set: Vec<Filled>,
-    /// The steps after which the system didn't say that the front was back.
-    pub(crate) kept_front: HashMap<usize, Back>,
+    /// What else the receipts say of the front.
+    pub(crate) more: Vec<(usize, &'static str)>,
+    /// Whether a list of ours has had the person's keyboard since it was last listened for their keys.
+    pub(crate) grabbed: bool,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
     /// Since a `front` step, until a `wait`.
@@ -88,7 +90,8 @@ impl<'a> Run<'a> {
             began: Vec::new(),
             on: None,
             set: Vec::new(),
-            kept_front: HashMap::new(),
+            more: Vec::new(),
+            grabbed: false,
             unfolded: None,
             stays_in_front: false,
             before_last: None,
@@ -139,23 +142,19 @@ impl<'a> Run<'a> {
     /// The control a step means. The one before may still be bringing it up, or the page it is on is still loading.
     pub(crate) fn find(&mut self, target: &str) -> Result<Control, Receipt> {
         let (appear, open) = (self.watch.limits.appear, self.watch.limits.open);
-        let mut began = self.watch.now();
-        let mut soon = began + appear;
+        let (mut began, mut calm) = (self.watch.now(), self.watch.now());
         loop {
             self.look(Scope::Visible)?;
             if self.told.loading {
-                soon = self.watch.now() + appear;
+                calm = self.watch.now();
             }
-            let end = soon.min(began + open);
+            let end = (calm + appear).min(began + open);
             let found = self.refs.borrow().find(target, &self.told).map(|c| c.id);
             // What the agent knows of it can be less than there is.
             let found = found.map(|id| self.seen.get(id).cloned().unwrap_or_default());
             match found {
                 // It may be on the page of a website that nobody has been asked about.
-                Err(_) if self.enter(end)? => {
-                    began = self.watch.now();
-                    soon = began + appear;
-                }
+                Err(_) if self.enter(end)? => (began, calm) = (self.watch.now(), self.watch.now()),
                 Err(m) if m.may_come && self.watch.now() < end => drop(self.watch.pause(end)?),
                 found => return found.map_err(Receipt::from),
             }
@@ -238,6 +237,7 @@ impl<'a> Run<'a> {
 
     /// Asks the person, and goes by what they said for the rest of the call.
     pub(crate) fn ask(&mut self, question: Box<Question>) -> Result<Yes, Receipt> {
+        self.watch.go_on()?;
         // The question says all there is to say, which can be more than the agent may hear.
         let what = if self.told.whole { question.what.as_str() } else { "more than you may see" };
         let seen = vec![format!("asked: {what}")];
@@ -293,27 +293,22 @@ impl<'a> Run<'a> {
             self.refs.borrow_mut().acts();
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
-            let undone = if self.stays_in_front {
-                Undone::NeedsFront(permit)
+            let done = if self.stays_in_front && !matches!(permit.action(), Action::Fold(_)) {
+                Err(Undone::Needs { permit, front: true })
             } else {
-                match self.watch.act(permit, &self.seen) {
-                    Ok(acted) => return Ok(acted),
-                    Err(undone) => undone,
-                }
+                self.watch.act(permit, &self.seen)
             };
-            self.table.take_back(noted);
-            let undone = match undone {
-                Undone::NeedsFront(permit) => match self.in_front(permit, make) {
-                    Ok(acted) => return Ok(acted),
-                    Err(undone) => undone,
-                },
-                undone => undone,
-            };
-            match undone {
-                Undone::Over(receipt) => return Err(receipt),
+            let mut done = done.inspect_err(|_| self.table.take_back(noted));
+            // What takes the keyboard for a moment can still turn out to need the front.
+            while let Err(Undone::Needs { permit, front }) = done {
+                done = self.later(permit, make, front);
+            }
+            match done {
+                Ok(acted) => return Ok(acted),
+                Err(Undone::Over(receipt)) => return Err(receipt),
                 // It isn't what was judged: judge what it is now.
-                _ if tries < 3 => self.look(Scope::Visible)?,
-                _ => return Err(failed("It keeps changing, so it wasn't used.")),
+                Err(_) if tries < 3 => self.look(Scope::Visible)?,
+                Err(_) => return Err(failed("It keeps changing, so it wasn't used.")),
             }
         }
     }

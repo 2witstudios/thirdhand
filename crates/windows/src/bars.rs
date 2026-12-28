@@ -102,6 +102,9 @@ fn press_at(host: isize, x: i32, y: i32, name: &str) -> windows::core::Result<()
     }
 }
 
+/// Not that the app hangs: this is said after its menu was opened.
+const EMPTY: No = No::Cannot("its menu was opened, and nothing came in it in time. The item wasn't chosen");
+
 /// What is in the menu under this path, with the menus that had to be opened for it.
 fn under(
     pid: u32,
@@ -133,8 +136,7 @@ fn under(
             !new.is_empty()
         });
         if new.is_empty() {
-            // Notepad takes 3 s for its first one on a slow machine, and answers nothing meanwhile.
-            return Err(No::Hung);
+            return Err(EMPTY);
         }
         before.extend(new.iter().map(|n| n.key.clone()));
         level = new;
@@ -150,7 +152,9 @@ pub(crate) fn list(
 ) -> Result<Vec<MenuItem>, No> {
     match which {
         Menu::Under(path) => {
-            let (level, _opened) = under(pid, windows, path, until)?;
+            // Notepad takes 3 s for its first one on a slow machine, and answers nothing meanwhile. Reading is asked again.
+            let slow = |no| if no == EMPTY { No::Hung } else { no };
+            let (level, _opened) = under(pid, windows, path, until).map_err(slow)?;
             let item = |n: &Node| {
                 let path = path.iter().cloned().chain([n.control.label.clone()]).collect();
                 MenuItem { path, leads: leads(n) }

@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use super::app::{Does, FakeApp, Known};
+use super::keys::Held;
 use super::mischief::Twist;
 use crate::{Action, By, Chord, Control, Event, File, FrontRecord, Id, Moment, Role, Ticket, View, What};
 
@@ -11,6 +12,8 @@ use crate::{Action, By, Chord, Control, Event, File, FrontRecord, Id, Moment, Ro
 #[derive(Clone, PartialEq, Debug)]
 #[allow(missing_docs)]
 pub struct Entry {
+    /// When it was asked for, and when it was done.
+    pub asked: Moment,
     pub at: Moment,
     pub run: u64,
     pub ticket: Ticket,
@@ -78,10 +81,21 @@ pub struct World {
     pub(super) changes: VecDeque<(Option<u64>, Moment)>,
     /// When the person has their hands on the keyboard, from and to.
     pub busy: Vec<(Moment, Moment)>,
+    /// They press one so many milliseconds after something of ours got the keyboard for the first time, and it is known
+    /// that much later.
+    pub key: Option<(u64, u64)>,
+    pub(super) key_late: u64,
+    pub(super) held: Option<Held>,
+    /// When a list of ours took the keyboard.
+    pub grabs: Vec<Moment>,
+    /// When it was heard that a key of theirs may have gone to an app of ours.
+    pub keyed: Vec<Moment>,
     /// How the nth action goes wrong, counted from 1.
     pub twists: HashMap<usize, Twist>,
     /// Which reads get no answer, counted from 1.
     pub hung_reads: HashSet<usize>,
+    /// Why no window can be read, if none can.
+    pub blind: Option<&'static str>,
     /// What an app does as it comes forward.
     pub coming: Vec<Does>,
     /// How many reads got no answer, and how often an app did something as it came forward.
@@ -96,6 +110,8 @@ pub struct World {
     pub thinks: u64,
     pub acts: usize,
     pub reads: usize,
+    /// When a menu was read. Some have to be opened for it.
+    pub menus: Vec<Moment>,
     /// What was done, by whose leave.
     pub journal: Vec<Entry>,
     /// What was true whenever a window was read.
@@ -112,7 +128,8 @@ pub struct World {
     pub fronts: Vec<(Moment, Option<u64>)>,
     /// When the app in front came there.
     pub came: Moment,
-    pub(super) outbox: Vec<(u64, Event)>,
+    /// For which app, when it is known, and what.
+    pub(super) outbox: Vec<(u64, Moment, Event)>,
     events: usize,
     work: BTreeMap<(Moment, usize), (u64, Work)>,
     works: usize,
@@ -203,7 +220,7 @@ impl World {
     /// Goes on to the next thing that happens, or until then.
     pub(super) fn step_towards(&mut self, until: Moment) {
         let work = self.work.keys().next().map(|(at, _)| *at);
-        let event = self.outbox.iter().map(|(_, e)| e.at).filter(|at| *at > self.now).min();
+        let event = self.outbox.iter().map(|(_, due, _)| *due).filter(|at| *at > self.now).min();
         let late = Duration::from_millis(self.late_reports);
         let report = self.changes.front().map(|(_, at)| *at + late).filter(|at| *at > self.now);
         let next = [work, event, report].into_iter().flatten().min().unwrap_or(until);
@@ -227,7 +244,8 @@ impl World {
     pub(super) fn tell(&mut self, run: u64, what: What) {
         self.events += 1;
         let late = Duration::from_millis(self.late.get(&self.events).copied().unwrap_or(0));
-        self.outbox.push((run, Event { at: self.now + late, what }));
+        let at = self.now + late;
+        self.outbox.push((run, at, Event { at, what }));
     }
 
     fn carry_out(&mut self, run: u64, work: Work) {

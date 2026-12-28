@@ -79,6 +79,7 @@ impl World {
         self.report();
         self.record.borrowing(run, ticket);
         self.asked.push(self.now);
+        self.presses();
         let (now, dozes) = (self.now, Duration::from_millis(std::mem::take(&mut self.dozes)));
         if let Some(app) = self.app(run).filter(|_| !dozes.is_zero()) {
             app.hangs = app.hangs.max(now + dozes);
@@ -139,7 +140,8 @@ impl World {
     }
 
     fn returned(&mut self) {
-        if let Some((since, _)) = self.lent.take() {
+        if let Some((since, run)) = self.lent.take() {
+            self.went(run, since);
             self.borrowed.push((since, self.now.since(since)));
         }
     }

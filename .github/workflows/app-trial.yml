@@ -48,7 +48,7 @@ jobs:
     needs: mac
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 14
     permissions: { contents: read }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -58,6 +58,34 @@ jobs:
       - run: mkdir old new && tar -C old -xf thirdhand.tar && tar -C new -xf next.tar
       - env: { PICTURES: "${{ github.workspace }}/pictures" }
         run: app/mac/tests/try.sh old/thirdhand.app new/thirdhand.app
+      # Whether a shell may move and remove a really signed app in /Applications that was started once. Nothing of ours.
+      - name: Move an app that was started
+        if: always()
+        run: |
+          cat > move.sh <<'S'
+          here=/Applications/.try.$1; to=/Applications/Moved-$1.app; mkdir "$here" || exit
+          ditto "/Applications/Google Chrome.app" "$here/in.app" && xattr -drs com.apple.quarantine "$here/in.app"
+          sure() { codesign --verify --deep --strict --all-architectures -R="anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$1\" and identifier \"com.google.Chrome\" and notarized" "$2"; echo "sure $1: $?"; }
+          sure EQHXZ8M8AV "$here/in.app"; sure ABCDE12345 "$here/in.app"
+          "$here/in.app/Contents/MacOS/Google Chrome" --version; echo "started: $?"
+          mv -h "$here/in.app" "$to"; echo "moved: $?"
+          sure EQHXZ8M8AV "$to"
+          "$to/Contents/MacOS/Google Chrome" --version; echo "started there: $?"
+          touch "$to/Contents/new"; echo "changed inside: $?"
+          mv "$to" "$here/back.app"; echo "moved away: $?"
+          rm -rf "$here"; echo "removed: $?"
+          ls -d /Applications/*oved* "$here"
+          echo ended
+          S
+          csrutil status
+          for db in "/Library/Application Support/com.apple.TCC/TCC.db" "$HOME/Library/Application Support/com.apple.TCC/TCC.db"; do
+            sudo sqlite3 "$db" "select service, client, auth_value from access where service in ('kTCCServiceSystemPolicyAppBundles', 'kTCCServiceSystemPolicyAllFiles')" || true
+          done
+          echo "== from the runner"; bash move.sh runner 2>&1
+          echo "== started by launchd, without the runner's rights"
+          launchctl submit -l try.move -o "$PWD/said" -e "$PWD/said" -- /bin/bash "$PWD/move.sh" launchd
+          for _ in $(seq 60); do grep -q ended said 2>/dev/null && break; sleep 1; done
+          launchctl remove try.move; cat said
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "pictures-${{ matrix.os }}", path: pictures, if-no-files-found: ignore, retention-days: 3 }
