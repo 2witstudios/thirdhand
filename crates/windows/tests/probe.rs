@@ -194,36 +194,35 @@ fn which_keys_arrive() {
     let away = || { person::switch_to(someone); pause(100); (unsafe { GetForegroundWindow() }) == someone };
     println!("=== {name}, {case}: theirs in front {}", away());
     pause(2300);
-    let mut pid = 0;
-    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
-    let (engine, call) = stage::at_full();
-    let app = pid.to_string();
-    engine.look(&call, Some(&app), None, None);
-    println!("  {}", engine.act(&call, &app, &json!([{"do":"click","target":"Field"}])).text.lines().take(2).collect::<Vec<_>>().join(" | "));
     let says = |label: &str| found(&u, window, label).and_then(|e| unsafe { e.GetCurrentPropertyValue(UIA_ValueValuePropertyId) }.ok()).map(|v| v.to_string()).unwrap_or("gone".into());
-    let mut all: Vec<(u64, u64, usize)> = Vec::new();
-    for turn in 0..3 {
-        for (before, after) in [(0, 0), (0, 10), (0, 30), (0, 100), (0, 300), (30, 0), (30, 10), (30, 30), (300, 0), (300, 10), (300, 30), (300, 300)] {
-            let was = title(window).matches("[x on").count();
-            let (field, bar) = (says("Field"), says("Address and search bar"));
+    // The engine isn't used here: it would send the browser back by itself.
+    let ask = || { let mut a = 0; unsafe { SendMessageTimeoutW(window, WM_NULL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 200, Some(&mut a)) }; };
+    let ways = ["nothing", "one question", "two questions", "three questions", "10 ms"];
+    let mut all = vec![(0usize, Vec::<f64>::new()); ways.len()];
+    for _ in 0..12 {
+        for (n, way) in ways.iter().enumerate() {
+            let was = says("Field").matches('x').count() + says("Address and search bar").matches('x').count();
             let start = Instant::now();
             person::switch_to(window);
             while unsafe { GetForegroundWindow() } != window && start.elapsed() < Duration::from_millis(500) { std::hint::spin_loop() }
-            let came = start.elapsed();
-            if before > 0 { pause(before) }
+            if unsafe { GetForegroundWindow() } != window { println!("it didn't come"); continue }
+            ask();
             person::tap(VK_X);
-            if after > 0 { pause(after) }
-            let back = away();
-            pause(250);
-            let heard = title(window).matches("[x on").count() - was;
-            let (now, now_bar) = (says("Field"), says("Address and search bar"));
-            match all.iter_mut().find(|a| (a.0, a.1) == (before, after)) { Some(a) => a.2 += heard, None => all.push((before, after, heard)) }
-            if turn == 0 || bar != now_bar { println!("  before {before}, after {after}: came in {came:?}, theirs back {back}, the page heard {heard}, field {field:?} to {now:?}, address bar {bar:?} to {now_bar:?}") }
+            let sent = Instant::now();
+            match *way { "one question" => ask(), "two questions" => { ask(); ask() } "three questions" => { ask(); ask(); ask() } "10 ms" => pause(10), _ => {} }
+            let took = sent.elapsed().as_secs_f64() * 1000.0;
+            away();
+            pause(150);
+            let now = says("Field").matches('x').count() + says("Address and search bar").matches('x').count();
+            all[n].0 += now.saturating_sub(was);
+            all[n].1.push(took);
         }
     }
-    println!("  {:?}", all);
-    println!("  page {:?}", title(window));
-    println!("  field {:?}", says("Field"));
+    for (way, (heard, mut took)) in ways.iter().zip(all) {
+        took.sort_by(f64::total_cmp);
+        println!("  {way}: {heard} of {} arrived; it took {:.2} ms, at most {:.2}", took.len(), took[took.len() / 2], took[took.len() - 1]);
+    }
+    println!("  field {:?}, address bar {:?}", says("Field"), says("Address and search bar"));
     let _ = browser.kill();
     let _ = server.kill();
 }
