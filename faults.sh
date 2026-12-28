@@ -154,6 +154,10 @@ renamed-though-cancelled@renamed ~ engine.rs ~ (!(call.cancelled)()).then(|| ref
 renamed-though-steps-cancelled@renamed ~ engine.rs ~ (!(call.cancelled)()).then(|| refs.borrow_mut() ~ true.then(|| refs.borrow_mut()
 renamed-as-the-front-is-lent@renamed ~ front.rs ~  || self.refs.borrow().another(&self.target, view) ~ 
 renamed-by-a-long-text@renamed ~ whole.rs ~ "| "; ~ "";
+astray-unheard@astray ~ watch.rs ~ self.astray |= events ~ self.astray &= events
+astray-said-again@astray ~ run.rs ~ std::mem::take(&mut self.watch.astray).then_some ~ self.watch.astray.then_some
+close-is-harmless@astray ~ risk.rs ~ && !CLOSES.names(last) ~ 
+close-all-only-shows@astray ~ known.rs ~ close tab, close all, close all windows" ~ close tab"
 ref-for-any-new-one@generated ~ find.rs ~ gone.get(l).filter(|_| new) ~ gone.values().next().filter(|_| new)
 ref-whatever-is-beside-it@renamed ~ find.rs ~ [beside(i.checked_sub(1)), beside(Some(i + 1))] ~ [String::new(), String::new()]
 two-are-waited-for@generated ~ find.rs ~ seeing(all), may_come: false ~ seeing(all), may_come: true

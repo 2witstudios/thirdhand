@@ -22,6 +22,7 @@ use crate::watch::{Acted, Seen, Undone, Watch};
 
 /// Before a question whose first yes no longer counts.
 const AGAIN: &str = "Something changed since your yes, so once more: ";
+const ASTRAY: &str = "Another window came in front just as the key went, and may have got it. Look at what it did there, and tell the person.";
 const MOVED: &str = "The page went to another website meanwhile, so this wasn't done.";
 const ELSEWHERE: &str = "The cursor is on another website, or it can't be told on which, so this wasn't done. Click or type in the control itself instead of pressing keys.";
 
@@ -126,6 +127,7 @@ impl<'a> Run<'a> {
             let over = receipt.stops();
             receipts.push(receipt);
             self.note(&heard);
+            self.more.extend(std::mem::take(&mut self.watch.astray).then_some((self.at, ASTRAY)));
             if over {
                 break;
             }

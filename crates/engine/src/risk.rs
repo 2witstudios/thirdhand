@@ -8,7 +8,7 @@ use crate::deeds::acts;
 use crate::found::Found;
 use crate::habit::habit;
 use crate::hands::{Action, App, Kind};
-use crate::known::{FORMATS, LOOKING, OPENS, SORTS};
+use crate::known::{CLOSES, FORMATS, LOOKING, OPENS, SORTS};
 use crate::letters::{disguised, readable, spaced};
 use crate::list::distinct;
 use crate::names::{self, answers};
@@ -231,8 +231,9 @@ fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
     let kept = saves.then(|| used_in(app, &button, view, around)).flatten();
     // The same yes is for both.
     let same = kept.as_ref().filter(|_| there.is_some() && risks.is_empty()).map(|f| f.habit.clone());
-    let known =
-        !blank(last) && (undoes || names::harmless(last) || saves && kept.is_none() || looks && !acts(last));
+    let known = !blank(last)
+        && !CLOSES.names(last)
+        && (undoes || names::harmless(last) || saves && kept.is_none() || looks && !acts(last));
     let says = kept.map_or(Vec::new(), |f| {
         risks.extend(f.risks);
         f.says
