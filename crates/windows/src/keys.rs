@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_KEYUP};
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, classic, desk, ears, pages};
+use crate::{No, classic, desk, ears, lent, pages};
 
 struct Keys {
     ctrl: bool,
@@ -92,6 +92,7 @@ pub(crate) fn press(
         if desk::choosing() {
             return Err(No::CHOOSING);
         }
+        lent::wake();
         return send(&keys);
     }
     // A message can't say that Control or Shift is held.

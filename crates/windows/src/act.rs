@@ -13,7 +13,7 @@ use crate::classic::{self, Sort};
 use crate::read::{self, Node};
 use crate::session::Session;
 use crate::uia::Element;
-use crate::{No, bars, clicks, clock, desk, ears, front, held, keys, menus, pages, quirks, uia};
+use crate::{No, bars, clicks, clock, desk, ears, front, held, keys, lent, menus, pages, quirks, uia};
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     let action = permit.action();
@@ -25,7 +25,11 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         if desk::choosing() {
             return Err(No::CHOOSING);
         }
+        let theirs = s.in_front();
         return if front::bring(s.pid, top, permit.ticket()) {
+            if !theirs {
+                lent::quiet(s.pid, top);
+            }
             Ok(Answer::Shown)
         } else if !desk::answers(top, until) {
             Err(No::Hung)

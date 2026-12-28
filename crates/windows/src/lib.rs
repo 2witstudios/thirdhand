@@ -191,5 +191,12 @@ impl Hands for Windows {
 
     fn give_back(&self) {
         front::give_back();
+        // The app has the focus where it was once it is behind again.
+        std::thread::spawn(|| {
+            if let Some(pid) = lent::app() {
+                ears::until(pid, std::time::Duration::from_millis(300), || desk::front().is_none_or(|f| desk::app_of(f) != pid));
+                lent::wake();
+            }
+        });
     }
 }

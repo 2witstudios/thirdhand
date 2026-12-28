@@ -348,6 +348,15 @@ pub(crate) fn focus_on(handle: isize) -> bool {
     crate::ears::until(process_of(handle), quirks::FRONT, || focus_of(handle) == Some(handle))
 }
 
+/// Takes an app's own focus off this window. Keys are ignored then.
+pub(crate) fn focus_off(handle: isize) {
+    // SAFETY: takes nothing.
+    let me = unsafe { GetCurrentThreadId() };
+    let _joined = Joined::new(me, thread_of(handle));
+    // SAFETY: no window is one of the values it takes.
+    let _ = unsafe { SetFocus(None) };
+}
+
 /// Clicks in a window at this place of the screen, if it is in view there. The pointer doesn't move.
 pub(crate) fn click(handle: isize, x: i32, y: i32) -> bool {
     let (mut p, mut inside) = (POINT { x, y }, RECT::default());
