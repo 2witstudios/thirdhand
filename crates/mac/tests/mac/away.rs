@@ -19,7 +19,7 @@ use form::Form;
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
 use objc2_core_foundation::{CFDictionary, CFRetained, CFString, CFType};
-use objc2_core_graphics::{CGMainDisplayID, CGSessionCopyCurrentDictionary};
+use objc2_core_graphics::{CGEvent, CGMainDisplayID, CGSessionCopyCurrentDictionary};
 use serde_json::{Value, json};
 
 const TIMES: usize = 10;
@@ -145,6 +145,8 @@ struct Row {
 
 struct Trial {
     engine: Engine,
+    /// What a step left otherwise than it was.
+    left: Vec<String>,
     rows: Vec<(String, Row)>,
 }
 
@@ -183,6 +185,7 @@ impl Trial {
 
     /// The step, and whether what it does was heard within 2 s of the answer.
     fn act(&mut self, name: &str, app: &str, step: &Value, heard: &dyn Fn() -> bool) {
+        let (front, hand) = (form::front(), pointer());
         let from = clock::now();
         let mut out = self.engine.act(&call(), app, &json!([step]));
         let took = clock::now();
@@ -191,6 +194,12 @@ impl Trial {
             pause(5);
         }
         let done = heard();
+        if form::front() != front {
+            self.left.push(format!("{name}: {} is in front afterwards", form::in_front().replace('\n', " ")));
+        }
+        if pointer() != hand {
+            self.left.push(format!("{name}: the pointer has moved"));
+        }
         out.began.clear();
         let waited = clock::now().since(took).as_millis();
         self.note(name, from, &out, done);
@@ -201,6 +210,12 @@ impl Trial {
 
     fn table(&mut self, state: &str) {
         println!("== {state}");
+        let left = std::mem::take(&mut self.left);
+        println!(
+            "RESULT left otherwise: {} times {:?}",
+            left.len(),
+            left.iter().take(12).collect::<Vec<_>>()
+        );
         for (name, mut row) in std::mem::take(&mut self.rows) {
             row.took.sort_unstable();
             println!(
@@ -240,6 +255,33 @@ fn form_steps(t: &mut Trial, form: &Form, round: usize) {
     t.act("form: menu command", "Contract", &step, &new("Export".into()));
     let step = json!({"do": "press", "target": "cmd+s"});
     t.act("form: key", "Contract", &step, &new("Save".into()));
+    t.act("form: come to the front", "Contract", &json!({"do": "front"}), &|| true);
+}
+
+fn pointer() -> (i64, i64) {
+    let at = CGEvent::location(CGEvent::new(None).as_deref());
+    (at.x as i64, at.y as i64)
+}
+
+fn swift_steps(t: &mut Trial, book: &Path, round: usize) {
+    let told = || -> Vec<String> {
+        std::fs::read_to_string(book).unwrap_or_default().lines().map(str::to_owned).collect()
+    };
+    if !t.look("SwiftUI: read", "Swifty", "Go") {
+        return;
+    }
+    let from = told().len();
+    let new = |start: String| move || told().iter().skip(from).any(|l| l.starts_with(&start));
+    let mut act = |what: &str, step: Value, start: String| {
+        t.act(&format!("SwiftUI: {what}"), "Swifty", &step, &new(start))
+    };
+    act("press a button", json!({"do": "click", "target": "Go"}), "Go".into());
+    act("tick a box", json!({"do": "click", "target": "News"}), "News=".into());
+    let name = format!("Ada{from}");
+    act("type", json!({"do": "type", "target": "Name", "text": name}), format!("Name={name}"));
+    let plan = if round % 2 == 0 { "Team" } else { "Free" };
+    act("choose in a list", json!({"do": "choose", "target": "Plan", "text": plan}), format!("Plan={plan}"));
+    act("menu command", json!({"do": "menu", "target": "Things > Save"}), "Save".into());
 }
 
 fn page_steps(t: &mut Trial, browser: &str, heard: &Heard, round: usize) {
@@ -316,7 +358,8 @@ fn everything(t: &mut Trial, what: &str, form: &Form, heard: &Heard, folder: &Pa
     println!("\n==== {what}: {}", state());
     for round in 0..TIMES {
         form_steps(t, form, round);
-        for browser in ["Google Chrome", "Safari"] {
+        swift_steps(t, &folder.join("swifty.txt"), round);
+        for browser in ["Electron", "Google Chrome"] {
             page_steps(t, browser, heard, round);
         }
         if round == 0 {
@@ -352,12 +395,35 @@ fn all() {
     ]);
     chrome.arg(format!("--user-data-dir={}", folder.join("profile").display())).arg(&address);
     assert!(chrome.status().unwrap().success());
-    assert!(Command::new("open").args(["-g", "-a", "Safari", &address]).status().unwrap().success());
+    let swifty = folder.join("swifty");
+    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mac/swifty.swift");
+    let how = ["-parse-as-library", "-swift-version", "5", source, "-o"];
+    assert!(Command::new("swiftc").args(how).arg(&swifty).status().unwrap().success());
+    form::bundle(&folder, &swifty, "Swifty");
+    let mut open = Command::new("open");
+    open.arg("-g").arg(folder.join("Swifty.app")).arg("--args").arg(folder.join("swifty.txt"));
+    assert!(open.status().unwrap().success());
+    let electron = std::env::var("ELECTRON").unwrap();
+    let main = folder.join("electron");
+    std::fs::create_dir_all(&main).unwrap();
+    std::fs::write(main.join("package.json"), r#"{"name":"away","version":"1.0.0","main":"main.js"}"#)
+        .unwrap();
+    let code = "const {app, BrowserWindow} = require('electron'); app.whenReady().then(() => new BrowserWindow({width: 700, height: 500, show: false}).loadURL(process.argv.at(-1)).then(() => BrowserWindow.getAllWindows()[0].showInactive()));";
+    std::fs::write(main.join("main.js"), code).unwrap();
+    assert!(
+        Command::new("open")
+            .args(["-g", "-a", &electron, "--args"])
+            .arg(&main)
+            .arg(&address)
+            .status()
+            .unwrap()
+            .success()
+    );
     pause(8000);
     let form = form::open(&folder, 0);
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
-    let mut t = Trial { engine, rows: Vec::new() };
-    for browser in ["Google Chrome", "Safari"] {
+    let mut t = Trial { engine, left: Vec::new(), rows: Vec::new() };
+    for browser in ["Electron", "Google Chrome"] {
         form::wait(browser, || {
             t.engine.look(&call(), Some(browser), None, None).text.contains("Plain").then_some(())
         });
@@ -373,7 +439,7 @@ fn all() {
 
     sh("caffeinate -u -t 2");
     pause(2000);
-    println!("       woken: {}", state());
+    println!("       woken: {}; theirs was {}", state(), form.theirs);
     lock();
     pause(4000);
     everything(&mut t, "locked", &form, &heard, &folder);

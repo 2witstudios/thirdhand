@@ -1,6 +1,6 @@
 name: Mac hands
 on:
-  push: { branches: [pu/mac-away-trial] }
+  push: { branches: [pu/mac-away-trial2] }
 permissions: { contents: read }
 concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -20,6 +20,9 @@ jobs:
           done
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
+      - run: |
+          cd "$RUNNER_TEMP" && npm install --no-audit --no-fund electron@39 2>&1 | tail -3
+          echo "ELECTRON=$RUNNER_TEMP/node_modules/electron/dist/Electron.app" >> "$GITHUB_ENV"; ls "$RUNNER_TEMP/node_modules/electron/dist"
       - name: Away
         timeout-minutes: 35
         run: crates/mac/tests/hosted.sh away
