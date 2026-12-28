@@ -146,6 +146,12 @@ pub(crate) fn choosing() -> bool {
     listed() || held(VK_LWIN) || held(VK_RWIN) || held(VK_MENU) && !held(VK_CONTROL)
 }
 
+/// Whether the Windows key is down, or was since this was last asked. The start menu comes up to 70 ms after it.
+pub(crate) fn windows_key() -> bool {
+    // SAFETY: takes a key's number.
+    [VK_LWIN, VK_RWIN].map(|k| unsafe { GetAsyncKeyState(k.0.into()) }) != [0; 2]
+}
+
 /// Whether the person has something of Windows' own open: any key there can start an app or bring one forward.
 pub(crate) fn in_a_launcher() -> bool {
     // SAFETY: takes nothing.

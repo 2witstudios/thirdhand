@@ -87,6 +87,10 @@ fn join_for(window: isize, front: isize) {
     unsafe {
         let _joined = desk::Joined::new(GetCurrentThreadId(), desk::thread_of(front));
         let _ = AllowSetForegroundWindow(GetCurrentProcessId());
+        // To join can take as long as that app hangs, and the person may have gone on.
+        if !is_front(front) {
+            return;
+        }
         let _ = BringWindowToTop(at(window));
         let _ = SetForegroundWindow(at(window));
     }
@@ -165,6 +169,7 @@ pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     state(|s| {
         s.turns += 1;
         s.lent = Lent::to(pid);
+        let _ = desk::windows_key();
         s.record.borrowing(pid.into(), ticket);
     });
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {

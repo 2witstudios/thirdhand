@@ -58,7 +58,7 @@ pub(crate) fn read(pid: u32) {
         return;
     }
     drop(std::thread::spawn(move || {
-        settle();
+        settle(false);
         if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
             left(pid);
         }
@@ -71,9 +71,10 @@ pub(crate) fn read(pid: u32) {
 pub(crate) fn put_back(window: isize, sees: bool) {
     // The start menu may be just coming up, and then nothing is in front.
     let opening = || desk::front().is_none() && ears::since_called() < quirks::FRONT;
-    if state(|s| s.lent.seen.is_some()) || desk::choosing() || desk::in_a_launcher() || opening() {
+    let key = desk::windows_key();
+    if key || state(|s| s.lent.seen.is_some()) || desk::choosing() || desk::in_a_launcher() || opening() {
         let turn = state(|s| s.turns);
-        drop(std::thread::spawn(move || after_the_choice(window, turn)));
+        drop(std::thread::spawn(move || after_the_choice(window, turn, key)));
     } else if sees {
         to_front(window);
     } else {
@@ -85,9 +86,9 @@ pub(crate) fn put_back(window: isize, sees: bool) {
 /// the front while the list is up closes it, and they would be back where they were. If they choose the app
 /// that the front was lent to, it is theirs. If they chose nothing, the front is given back. The same goes for the
 /// start menu, the taskbar and all else of Windows' own that they open: what they type is for that.
-fn after_the_choice(window: isize, turn: u64) {
+fn after_the_choice(window: isize, turn: u64, key: bool) {
     let before = state(|s| s.record.front().app);
-    settle();
+    settle(key);
     let there = desk::front().map(desk::app_of);
     let lent = state(|s| s.lent.pid);
     let Some(app) = there.filter(|app| *app == lent || Some(u64::from(*app)) == before) else { return };
@@ -96,10 +97,14 @@ fn after_the_choice(window: isize, turn: u64) {
     }
 }
 
-/// Waits until they are done. Between the list and what they chose, the app before can be there once more.
-fn settle() {
+/// Waits until they are done. Between the list and what they chose, the app before can be there once more. After the
+/// Windows key the start menu may still be on its way. If the front is asked for then, it doesn't come, and Windows takes
+/// it for open: the next press of the key brings nothing either.
+fn settle(key: bool) {
+    let mut coming = key.then(clock::now);
     let mut shown = state(|s| s.lent.seen).filter(|w| desk::is_list(*w)).map(|_| clock::now());
     while desk::choosing()
+        || coming.is_some_and(|at| clock::now().since(at) < quirks::FRONT)
         || desk::in_a_launcher()
         || desk::front().is_none()
         || shown.is_some_and(|at| clock::now().since(at) < quirks::CHOSEN)
@@ -108,7 +113,9 @@ fn settle() {
             // SAFETY: takes nothing.
             let window = unsafe { GetForegroundWindow() }.0 as isize;
             state(|s| s.lent.opened(window));
-            shown = Some(clock::now());
+            (shown, coming) = (Some(clock::now()), None);
+        } else if desk::windows_key() {
+            coming = Some(clock::now());
         }
         std::thread::park_timeout(quirks::UNANNOUNCED);
     }
