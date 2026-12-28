@@ -47,6 +47,10 @@ pub enum Cursor {
 }
 
 /// What one agent did in one run of an app.
+///
+/// Wherever it takes the windows that are open, that is ALL of the app's, also minimised and hidden ones and those on another desktop. One
+/// that is missing once counts as new from then on, and a key can go into the person's. If they can't be told, or only in part, say none
+/// of it, and let no key go in that step.
 #[derive(Clone, Debug)]
 pub struct Claim {
     /// When it came to the app.
@@ -78,13 +82,15 @@ impl Claim {
         self.used.push((window, began));
     }
 
-    /// A key, a command or a click of the agent's closed a window or a tab, and what was under it can be the person's.
+    /// A key, a command or a click of the agent's closed a window or a tab, and what was under it can be the person's. For a key or a
+    /// command say so before it goes, whatever becomes of it: ended for nothing costs a click, and left open it can cost a text.
     pub fn closed(&mut self) {
         self.used.clear();
         self.opened = false;
     }
 
-    /// These windows are open now. Say so before the number of one that is gone can be given to another.
+    /// These windows are open now. Say so before the number of one that is gone can be given to another. From then on what the person did
+    /// in one that is gone has to count for `may` as done in the app, but in no window that is there.
     pub fn now(&mut self, open: &BTreeSet<u64>) {
         self.old.retain(|w| open.contains(w));
         self.used.retain(|(w, _)| open.contains(w));
