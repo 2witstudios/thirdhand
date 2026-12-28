@@ -73,11 +73,12 @@ impl Ours {
     fn take(&mut self, opened: Vec<Opened>) {
         for o in opened {
             let ours = self.step.is_some_and(|step| of_it(step, o.at, o.touched, o.in_use));
-            clock::trace(&format!(
-                "a window opened {:?} ago, ours: {ours}, {:?}",
-                clock::now().since(o.at),
-                self.step
-            ));
+            if let Some(step) = self.step {
+                let (came, over) = (o.at.since(step.from), step.to.since(step.from));
+                clock::trace(&format!(
+                    "a window came {came:?} after a step began that took {over:?}, ours: {ours}"
+                ));
+            }
             if ours {
                 self.add(o.window);
             }

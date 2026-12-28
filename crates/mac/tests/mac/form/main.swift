@@ -47,6 +47,8 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         defer: false)
     let second = NSWindow(
         contentRect: NSRect(x: 200, y: 200, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+    let dialog = NSPanel(
+        contentRect: NSRect(x: 260, y: 260, width: 240, height: 90), styleMask: [.titled], backing: .buffered, defer: false)
     let asked = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
     let whole = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
     let news = NSButton(checkboxWithTitle: "News", target: nil, action: nil)
@@ -169,7 +171,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         off.isEnabled = false
         let all = NSStackView(views: [
             name, news, NSStackView(views: [plan] + late), volume, secret, button("Go", #selector(go)), off, button("Before", #selector(before)),
-            button("Nap", #selector(nap)), ready, fixed, button("Shut", #selector(shut)),
+            button("Nap", #selector(nap)), ready, fixed, NSStackView(views: [button("Shut", #selector(shut)), asks("Ask", 0), asks("Soon", 0.3), asks("Slow", 2.5), asks("Sheet", 2.5)]),
             button("Move", #selector(move)), button("Rise", #selector(rise)), button("People", #selector(showPeople)),
         ])
         all.orientation = .vertical
@@ -177,6 +179,29 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         all.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
         for wide in [name, secret, volume] { wide.widthAnchor.constraint(equalToConstant: 220).isActive = true }
         window.contentView = all
+    }
+
+    /// Asks for a new name so long after the press, in a dialog of its own or in a sheet. Return answers it.
+    func asks(_ title: String, _ after: Double) -> NSButton {
+        let asks = button(title, #selector(ask))
+        asks.tag = Int(after * 1000)
+        return asks
+    }
+    @objc func ask(_ sender: NSButton) {
+        let sheet = sender.title == "Sheet"
+        told("Asked")
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(sender.tag)) { [self] in
+            let done = button("Rename", #selector(renamed))
+            done.keyEquivalent = "\r"
+            dialog.contentView = NSStackView(views: [NSTextField(string: "New name"), done])
+            dialog.title = "Rename it"
+            if sheet { window.beginSheet(dialog) } else { dialog.makeKeyAndOrderFront(nil) }
+            told("asks")
+        }
+    }
+    @objc func renamed() {
+        told("Renamed")
+        if let above = dialog.sheetParent { above.endSheet(dialog) } else { dialog.orderOut(nil) }
     }
 
     @objc func showPeople() {

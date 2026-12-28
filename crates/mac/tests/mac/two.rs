@@ -4,10 +4,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod form;
+#[path = "ours.rs"]
+mod ours;
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::Command;
+use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -17,11 +20,11 @@ use engine::rules::{Caller, Level};
 use engine::{Call, Engine, Limits};
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
-use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect};
+use objc2_application_services::{AXUIElement, AXValue, AXValueType};
+use objc2_core_foundation::{CFArray, CFRetained, CFString, CFType, CGPoint, CGSize};
 use objc2_core_graphics::{
     CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType,
-    CGMouseButton, CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo, CGWindowListOption,
-    kCGWindowBounds, kCGWindowLayer,
+    CGMouseButton,
 };
 use serde_json::{Value, json};
 
@@ -103,29 +106,57 @@ fn click(at: CGPoint) {
     }
 }
 
-/// The middle of the ordinary window that lies on top.
-fn middle_of_the_top() -> CGPoint {
-    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0).unwrap();
-    // SAFETY: it is a list of such dictionaries, as its documentation says.
-    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
-    // SAFETY: names that the system defines and never changes.
-    let (layer, bounds) = unsafe { (kCGWindowLayer, kCGWindowBounds) };
-    let ordinary = |w: &CFRetained<CFDictionary<CFString, CFType>>| {
-        w.get(layer).and_then(|l| l.downcast_ref::<CFNumber>()?.as_i64()) == Some(0)
+/// A window of this process, by a word of its title, put here at this size, and its middle.
+fn placed(pid: u32, title: &str, x: f64) -> CGPoint {
+    let ask = |el: &AXUIElement, name: &'static str| {
+        let mut got: *const CFType = std::ptr::null();
+        // SAFETY: a name, and a place of ours to write to. What it gives is ours to let go of.
+        unsafe {
+            el.copy_attribute_value(&CFString::from_static_str(name), NonNull::from(&mut got));
+            NonNull::new(got.cast_mut()).map(|got| CFRetained::from_raw(got))
+        }
     };
-    let top = all.iter().find(ordinary).expect("a window").get(bounds).unwrap();
-    let mut at = CGRect::default();
-    // SAFETY: a dictionary that the system made of a rectangle, and a place of ours to write to.
-    assert!(unsafe { CGRectMakeWithDictionaryRepresentation(top.downcast_ref(), &raw mut at) });
-    CGPoint::new(at.origin.x + at.size.width / 2.0, at.origin.y + at.size.height / 2.0)
+    let window = form::wait(title, || {
+        // SAFETY: a number.
+        let all = ask(&*unsafe { AXUIElement::new_application(pid as i32) }, "AXWindows")?;
+        // SAFETY: it is a list of windows, as its documentation says.
+        let all = unsafe { CFRetained::cast_unchecked::<CFArray<AXUIElement>>(all) };
+        all.iter().find(|w| {
+            let named = ask(w, "AXTitle");
+            named.is_some_and(|t| t.downcast_ref::<CFString>().is_some_and(|t| t.to_string().contains(title)))
+        })
+    });
+    let (mut at, mut size) = (CGPoint::new(x, 40.0), CGSize::new(495.0, 500.0));
+    // SAFETY: each value is made of what its type says.
+    unsafe {
+        let size = AXValue::new(AXValueType::CGSize, NonNull::from(&mut size).cast()).unwrap();
+        let at = AXValue::new(AXValueType::CGPoint, NonNull::from(&mut at).cast()).unwrap();
+        // Twice: what it may have depends on where it stands.
+        for _ in 0..2 {
+            window.set_attribute_value(&CFString::from_static_str("AXSize"), &size);
+            window.set_attribute_value(&CFString::from_static_str("AXPosition"), &at);
+        }
+    }
+    CGPoint::new(x + 247.0, 330.0)
+}
+
+/// Like the form's, but as long as a browser may take to open.
+fn comes(page: &str) {
+    let end = clock::now() + Duration::from_secs(40);
+    let up = format!("{page} up");
+    while !told().contains(&up) {
+        assert!(clock::now() < end, "the page didn't come: {page}");
+        pause(50);
+    }
 }
 
 const KEYS: [(&str, u16, &str); 3] = [("letters", 14, "e"), ("Return", 36, "Enter"), ("Space", 49, "Space")];
 
 /// Each step while they type each kind of key, one every 40 ms. Gives how many went astray, by `theirs`: how many keys arrived in
-/// their window, and what else there is to say.
+/// their window, and what else there is to say. `window` is the middle of theirs.
 fn tries(
     app: &str,
+    window: CGPoint,
     steps: &[Value],
     theirs: impl Fn(&str, u16) -> usize,
     all: impl Fn() -> Vec<String>,
@@ -136,10 +167,23 @@ fn tries(
     let mut astray = 0;
     for step in steps {
         for (name, code, web) in KEYS {
-            // One before anything is done: the test itself has to be right.
+            // One before anything is done: the test itself has to be right. They click in their window first, as after a loss.
+            let ready = (0..5).any(|_| {
+                click(window);
+                pause(300);
+                let had = theirs(web, code);
+                key(code, CGEventFlags::empty());
+                pause(300);
+                theirs(web, code) == had + 1
+            });
+            assert!(
+                ready,
+                "their key doesn't reach their window: {:?}",
+                all().iter().rev().take(5).collect::<Vec<_>>()
+            );
+            // What the engine takes for a person who pauses.
+            pause(700);
             let (had, was) = (theirs(web, code), all().len());
-            key(code, CGEventFlags::empty());
-            form::wait("their key in their window", || (theirs(web, code) == had + 1).then_some(()));
             let done = Arc::new(AtomicBool::new(false));
             let hand = std::thread::spawn({
                 let done = done.clone();
@@ -161,7 +205,7 @@ fn tries(
             done.store(true, SeqCst);
             let sent = hand.join().unwrap();
             pause(400);
-            let got = theirs(web, code) - had - 1;
+            let got = theirs(web, code) - had;
             let (lost, since) = (sent - got.min(sent), all().split_off(was));
             let theirs = |t: &&String| !t.starts_with("theirs key") && !t.ends_with("in Second");
             let mut rest: Vec<_> = since.iter().filter(theirs).cloned().collect();
@@ -172,15 +216,65 @@ fn tries(
                 out.receipts
             );
             astray += lost;
-            // As they would themselves: with a click in their window, which lies on top.
-            if lost > 0 {
-                click(middle_of_the_top());
-                pause(500);
-            }
         }
     }
     println!("{} {app}: {astray} keys astray", if astray == 0 { "ok    " } else { "FAILED" });
     astray
+}
+
+/// They click into their window just as a key of ours goes out to ours. How often it ends up in theirs, and whether we are told.
+/// `at` are the middles of our window and of theirs, and `tabs` how many of our key arrived in each.
+fn gap(app: &str, field: &str, at: [CGPoint; 2], tabs: impl Fn() -> [usize; 2]) {
+    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+    let ours = || {
+        click(at[0]);
+        pause(200);
+        engine.act(&call(), app, &json!([{"do": "click", "target": field}]));
+        // The engine wants a person who pauses.
+        pause(1200);
+    };
+    let press = || engine.act(&call(), app, &json!([{"do": "press", "target": "tab"}]));
+    // How long after the call began it arrives, if they do nothing.
+    let mut takes = Vec::new();
+    for _ in 0..5 {
+        ours();
+        let (had, from) = (tabs()[0], clock::now());
+        let out = std::thread::scope(|all| {
+            let out = all.spawn(press);
+            while tabs()[0] == had && clock::now().since(from) < Duration::from_secs(2) {
+                pause(1);
+            }
+            takes.push(clock::now().since(from).as_millis() as i64);
+            out.join().unwrap()
+        });
+        println!("       {app}: undisturbed after {:?} ms, {:?}", takes.last(), out.receipts);
+    }
+    takes.sort_unstable();
+    let (middle, mut landed, mut told) = (takes[2], [0; 2], 0);
+    for n in -45..15 {
+        ours();
+        let had = tabs();
+        let out = std::thread::scope(|all| {
+            let out = all.spawn(press);
+            // The button goes down 20 ms after this click begins.
+            pause((middle + n - 20).max(0) as u64);
+            click(at[1]);
+            out.join().unwrap()
+        });
+        pause(400);
+        let now = tabs();
+        let went = [now[0] - had[0], now[1] - had[1]];
+        landed = [landed[0] + went[0], landed[1] + went[1]];
+        println!(
+            "       {app}: clicked {n} ms from it: ours {}, THEIRS {}, {:?}",
+            went[0], went[1], out.receipts
+        );
+        told += usize::from(went[1] > 0 && !format!("{:?}", out.receipts).contains("Confirmed"));
+    }
+    println!(
+        "       GAP {app}: of 60 keys {} in our window, {} in THEIRS, of which {told} not called confirmed",
+        landed[0], landed[1]
+    );
 }
 
 fn browser(app: &str, port: u16) -> usize {
@@ -198,8 +292,13 @@ fn browser(app: &str, port: u16) -> usize {
         assert!(open.status().unwrap().success());
     };
     TOLD.lock().unwrap().clear();
+    if app == "Safari" {
+        // Its first window comes late on macOS 26, and it takes no page before.
+        assert!(Command::new("open").args(["-a", app]).status().unwrap().success());
+        pause(6000);
+    }
     show("ours", &[]);
-    form::wait("our page", || told().iter().any(|t| t == "ours up").then_some(()));
+    comes("ours");
     pause(2000);
     if app == "Safari" {
         // A new window by its key, and the page goes there.
@@ -207,7 +306,10 @@ fn browser(app: &str, port: u16) -> usize {
         pause(2000);
     }
     show("theirs", &["--new-window"]);
-    form::wait("their page", || told().iter().any(|t| t == "theirs up").then_some(()));
+    comes("theirs");
+    let pid = form::wait("the browser in front", form::front);
+    let ours = placed(pid, "Ours", 0.0);
+    let window = placed(pid, "Theirs", 505.0);
     pause(2000);
     let steps = [
         json!({"do": "click", "target": "City"}),
@@ -223,7 +325,10 @@ fn browser(app: &str, port: u16) -> usize {
     ];
     let theirs =
         |web: &str, _| told().iter().filter(|t| t.starts_with(&format!("theirs key {web} "))).count();
-    tries(app, &steps, theirs, told)
+    let astray = tries(app, window, &steps, theirs, told);
+    let tabs = |who: &str| told().iter().filter(|t| t.starts_with(&format!("{who} key Tab "))).count();
+    gap(app, "City", [ours, window], || [tabs("ours"), tabs("theirs")]);
+    astray
 }
 
 fn native() -> usize {
@@ -236,6 +341,7 @@ fn native() -> usize {
     form::wait("two windows", || form.told().iter().any(|t| t == "two windows").then_some(()));
     form::wait("the form in front", || (form::front() == Some(form.run)).then_some(()));
     pause(1000);
+    let window = placed(form.run, "Second", 620.0);
     let steps = [
         json!({"do": "click", "target": "Name"}),
         json!({"do": "type", "target": "Name", "text": "Ada"}),
@@ -248,7 +354,11 @@ fn native() -> usize {
     ];
     let theirs =
         |_: &str, code| form.told().iter().filter(|t| **t == format!("key {code} in Second")).count();
-    tries("Contract", &steps, theirs, || form.told())
+    let astray = tries("Contract", window, &steps, theirs, || form.told());
+    let ours = placed(form.run, "Contract", 0.0);
+    let tabs = |title| form.told().iter().filter(|t| **t == format!("key 48 in {title}")).count();
+    gap("Contract", "Name", [ours, window], || [tabs("Contract"), tabs("Second")]);
+    astray
 }
 
 type Try = Box<dyn Fn() -> usize>;
@@ -267,7 +377,8 @@ pub(crate) fn main() {
     front::watch(main);
     std::thread::spawn(|| {
         let port = serve();
-        let each: [(&str, Try); 3] = [
+        let each: [(&str, Try); 4] = [
+            ("whose window it is", Box::new(ours::windows)),
             ("the form", Box::new(native)),
             ("Google Chrome", Box::new(move || browser("Google Chrome", port))),
             ("Safari", Box::new(move || browser("Safari", port))),
@@ -276,6 +387,9 @@ pub(crate) fn main() {
             let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(one));
             if done.is_err() {
                 println!("FAILED {name} couldn't be tried");
+            }
+            if ["Google Chrome", "Safari"].contains(name) {
+                let _ = Command::new("pkill").args(["-x", name]).status();
             }
             !matches!(done, Ok(0))
         });

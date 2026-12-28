@@ -10,7 +10,7 @@ concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   contract:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 27
+    timeout-minutes: 36
     # There is one hosted Mac with macOS 27, so only a commit that says [macOS 27] takes it: one for each larger change.
     # [macOS 26 only] is for a test that was mended for that one.
     strategy:
@@ -29,7 +29,7 @@ jobs:
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
       - name: Allow Accessibility
         run: |
-          for test in stage contract engine web two question; do
+          for test in stage contract engine web question two; do
             program=$(cargo test -p mac-hands --locked --test $test --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
             sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
           done
@@ -55,16 +55,16 @@ jobs:
         timeout-minutes: 6
         env: { THIRDHAND_TRACE: 1, MallocStackLogging: lite }
         run: crates/mac/tests/hosted.sh web
-      - name: They type in another window of the same app
-        if: "!cancelled()"
-        timeout-minutes: 8
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh two
       - name: No program answers the question
         if: "!cancelled()"
         timeout-minutes: 3
         env: { THIRDHAND_PICTURES: "${{ runner.temp }}" }
         run: crates/mac/tests/hosted.sh question
+      - name: They type in another window of the same app
+        if: "!cancelled()"
+        timeout-minutes: 16
+        env: { THIRDHAND_TRACE: 1 }
+        run: crates/mac/tests/hosted.sh two
       - name: Each of them ran
         if: "!cancelled()"
         run: crates/mac/tests/hosted.sh
