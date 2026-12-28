@@ -10,6 +10,12 @@ def leave_out(kind):
         case "asks" | "once":
             # To ask the taskbar takes 60 ms longer. once: and if something came up meanwhile, nobody asks again.
             out("choice.rs", "last.taskbar.map(uia::id_at))", "last.taskbar.map(|p| { std::thread::sleep(std::time::Duration::from_millis(60)); uia::id_at(p) }))")
+            # The front is given back 4 ms later, so that a click as the app comes is heard first, and what it opens isn't there yet.
+            out("front.rs", "pub(crate) fn give_back() {\n", "pub(crate) fn give_back() {\n    std::thread::sleep(std::time::Duration::from_millis(4));\n")
+            out("choice.rs", "        if desk::front().map(desk::app_of) == there && state(|s| s.turns) == turn {\n", """        let last = *lock(&LAST);
+        eprintln!("LOOKED again: seen {:?}, taskbar {:?}, the same {}", lent.seen.map(desk::class), last.taskbar, desk::front().map(desk::app_of) == there);
+        if desk::front().map(desk::app_of) == there && state(|s| s.turns) == turn {
+""")
             if kind == "once":
                 out("choice.rs", "            return ask_for(window);\n        }\n", "            return ask_for(window);\n        }\n        return;\n")
 leave_out(sys.argv[1])
