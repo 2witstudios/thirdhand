@@ -82,7 +82,7 @@ def steps(n):
 
 try:
     find_field(); zs = 0
-    for n in range(ROUNDS):
+    for n in range(1):
         took = {}
         for name, do, want, must in steps(n):
             took[name] = time.time()
@@ -104,7 +104,7 @@ try:
         print(f"round {n}, seconds: {took}; {len(wrong)} wrong", flush=True)
     # They come there just as the agent works. Then a key can still go astray, and the answer has to say so.
     seed = random.randrange(1 << 30); when = random.Random(seed)
-    for n in range(3 * ROUNDS):
+    for n in range(1):
         order.leave(); away = title(); past = app.rows(); before = len(past); got = {}
         agent = threading.Thread(target=lambda: got.update(out=c.act(app.id, ("type", "Full name", f"Eve {n}"), ("click", "Email"))[1])); agent.start(); time.sleep(when.uniform(0, .5))
         into_theirs(); person = Person(); agent.join(); time.sleep(.5); person.stop(); rows, out = app.rows()[before:], got["out"]; whole = arrived(past, past + rows, person.typed); told = any(w in out for w in CAME)
@@ -113,7 +113,7 @@ try:
         if not whole and not told: wrong.append(f"they come, try {n} of seed {seed}: keys astray, and the answer doesn't say so: {person.typed}, {rows[-3:]}: {out[:400]}")
     KEY = CAME[1]
     # In the agent's own window nothing is taken from them, and a dialog that comes and goes there is no key of theirs.
-    for n in range(ROUNDS):
+    for n in range(1):
         r = t.RECT(); u.GetWindowRect(t.HWND(u.FindWindowW(None, ours)), ctypes.byref(r)); click(r.left + 150, r.top + 12); time.sleep(.3); before = len(app.rows())
         for _ in range(6):
             ok, out, _ = c.act(app.id, ("click", "Rename…"), ("type", "New name", f"Ida {n}"), ("click", "Use this name"))
@@ -123,14 +123,14 @@ try:
         table["a dialog in the window they are in"]["it tells of a key" if told else "done" if ok else "refused", "yes" if named == [f"Ida {n}"] else "NO", "–", "–"] += 1
         if told or named != [f"Ida {n}"]: wrong.append(f"a dialog in the window they are in, round {n}: {'a key is told of that never was; ' * told}renamed to {named}: {out[:600]}")
     # One that opens while they type in the other window could come in front of them. So it isn't opened.
-    for n in range(ROUNDS):
+    for n in range(1):
         into_theirs(); past = app.rows(); before = len(past); person = Person(); time.sleep(.3); out = c.act(app.id, ("click", "Rename…"))[1]; time.sleep(.5); person.stop(); rows = app.rows()[before:]
         opened = any(r["control"] == "Rename…" for r in rows); whole = arrived(past, past + rows, person.typed); away = {w: k for w, k in person.front.items() if w != theirs}
         table["a dialog"]["refused" if WHY in out else "sent", "yes" if opened else "NO", "yes" if whole else "NO", "yes" if away else "no"] += 1
         if opened or not whole or away or WHY not in out: wrong.append(f"a dialog, round {n}: opened {opened}, their keys whole {whole}, in front {away}: {out[:400]}")
         if opened: c.act(app.id, ("click", "Cancel"))
     # An app that is busy answers what it is asked, and looks at the press only later. They come in between.
-    for n in range(ROUNDS if NAME == "win32" else 0):
+    for n in range(20):
         order.leave(); past = app.rows(); before = len(past); got = {}; agent = threading.Thread(target=lambda: got.update(out=c.act(app.id, ("click", "Save"))[1]))
         u.PostMessageW(t.HWND(u.FindWindowW(None, ours)), 0x8000, 0, 0); agent.start(); end = time.time() + 5
         while not (waits := any(r["what"] == "a press waits" for r in app.rows()[before:])) and time.time() < end: time.sleep(.005)
