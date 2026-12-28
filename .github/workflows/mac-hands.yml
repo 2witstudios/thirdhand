@@ -10,7 +10,7 @@ concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   contract:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 24
+    timeout-minutes: 19
     # There is one hosted Mac with macOS 27, so only a commit that says [macOS 27] takes it: one for each larger change.
     # [macOS 26 only] is for a test that was mended for that one.
     strategy:
@@ -37,8 +37,7 @@ jobs:
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
       - name: The stage
-        # The long run of reads takes 2 to 3.5 minutes of it, by the machine.
-        timeout-minutes: 8
+        timeout-minutes: 6
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh stage
       - name: What every platform has to do
@@ -53,8 +52,7 @@ jobs:
         run: crates/mac/tests/hosted.sh engine
       - name: Websites in real browsers
         if: "!cancelled()"
-        # The 1,500 reads of each browser's page take most of it.
-        timeout-minutes: 8
+        timeout-minutes: 6
         env: { THIRDHAND_TRACE: 1, MallocStackLogging: lite }
         run: crates/mac/tests/hosted.sh web
       - name: No program answers the question

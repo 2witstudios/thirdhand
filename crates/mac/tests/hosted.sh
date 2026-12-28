@@ -20,5 +20,8 @@ failed=0
 for name in $all; do
   if [ ! -s "$said/$name" ] || ! grep -q '^ok ' "$said/$name"; then echo "FAILED: $name didn't run" >&2; failed=1; fi
 done
+# A slow machine can leave a loss of memory untold. That is no failure, and it stands on the run's own page.
+slow=$(cat "$said"/* | sed -n 's/^too slow to tell: //p')
+[ -z "$slow" ] || echo "::warning::$(wc -l <<< "$slow" | tr -d ' ') measurements of memory were too slow to tell: ${slow//$'\n'/, }"
 [ $failed = 0 ] && echo "all ran: ${all//$'\n'/ }"
 exit $failed

@@ -96,6 +96,7 @@ fn all() -> bool {
     });
     let failed = failed.count();
     println!("{} of {} passed", ALL.len() - failed, ALL.len());
+    heap::say_what_was_too_slow();
     let _ = std::fs::remove_dir_all(&folder);
     failed == 0
 }

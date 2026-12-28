@@ -58,7 +58,9 @@ pub(crate) fn main() {
             println!("{} {browser}", if ok { "ok    " } else { "FAILED" });
             !ok
         });
-        std::process::exit(i32::from(failed.count() > 0));
+        let failed = failed.count();
+        heap::say_what_was_too_slow();
+        std::process::exit(i32::from(failed > 0));
     });
     front::turn(main);
 }
@@ -164,7 +166,7 @@ fn sites(browser: &str, port: u16) {
         // pass. The read after each has to succeed, so this many reads were done, and no two in a row had no answer.
         let (from, mut hung) = (clock::now(), 0);
         let read = || mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL);
-        heap::stays_flat(what, times, || {
+        heap::stays_flat(what, times, Duration::from_secs(70), || {
             let began = clock::now();
             let mut view = read();
             if matches!(view, Err(Trouble::Hung)) {
@@ -180,7 +182,7 @@ fn sites(browser: &str, port: u16) {
         });
         assert!(hung <= 3, "{hung} reads had no answer in time");
     };
-    reads("reads of the page at first", 750);
+    reads("reads of the page at first", 640);
     slow::loads(&mac, &app, |address| show(browser, port, address));
     // Back to the first page.
     show(browser, port, &address);
@@ -190,7 +192,7 @@ fn sites(browser: &str, port: u16) {
     let again = until(&mac, &app, "the page again", |v| calm(v) && !v.loading && has(v));
     chooses(&mac, &app, &again);
     until(&mac, &app, "without a file window", |v| named(v, "Cancel").is_none());
-    reads("reads of the page", 1500);
+    reads("reads of the page", 1200);
 }
 
 /// Does it, with leave to do anything.

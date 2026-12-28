@@ -181,11 +181,15 @@ Chrome and Safari, 750 and then 1500 reads of a page each (run 52189440623): 0 b
 stayed the same but for Chrome on 15, where it grew by 464 KB in the first 750 reads and by 80 KB in the next 1500. No block of ours
 is behind that, so it is taken for what `malloc` keeps for itself [guess].
 
-**What counts as a loss** is the middle one of the nine steps between ten looks. What is lost each time is in every step; a table that
+**What counts as a loss** is the middle one of the steps between eight looks. What is lost each time is in every step; a table that
 grows makes one or two large ones. A rule that left out only the largest step missed 16 bytes lost on purpose each time twice,
 because the first step, 50 and 71 KB, hid it (macOS 15, run 52199672170, and macOS 26, run 52198864957). The limit is half of the smallest block for each time, and 1 KB a look at least.
-Of 69 series from six runs on 15 and 26 it finds all 10 with a loss and none of the 59 without. So 16 bytes lost each time are found from 640
-times on; at 500 times it takes 21 bytes, and at the 60 reads of the list 171.
+In 69 series of ten looks from six runs on 15 and 26, any 7 or 8 looks in a row tell the 10 with a loss from the 59 without. 16 bytes lost each
+time are found from 64 times a look on; in the list, with 6 reads a look, it takes 171.
+
+**What the test costs.** It took 113 to 197 s in each of the nine runs it passed, on both systems; only those that failed at its first part were over in
+15 and 21 s. `heap` alone takes 2 to 3 s a call, whatever there is to count, and was called 44 times. Now it is 32 times at most, and each
+measurement has an end of its own. One with fewer than 7 looks by then is "too slow to tell": that is no failure, but the run counts and names it.
 
 ## Pages that are still loading
 

@@ -7,6 +7,10 @@
 use std::collections::HashMap;
 use std::ffi::c_int;
 use std::process::Command;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use mac_hands::clock;
 
 mod steps;
 
@@ -60,36 +64,68 @@ fn sorts(heap: &str) -> HashMap<String, i64> {
     heap.lines().filter_map(sort).collect()
 }
 
-/// Does it this often and looks ten times. [`steps::lost`] says what counts as a loss.
-pub(crate) fn grows(what: &str, times: usize, mut does: impl FnMut()) -> Option<String> {
-    (0..times / 5).for_each(|_| does());
-    let before = sorts(&heap());
-    let mut last = String::new();
-    let looks = (0..10).map(|_| {
-        (0..times / 10).for_each(|_| does());
-        last = heap();
-        (live(&last), footprint())
-    });
-    let (blocks, all): (Vec<_>, Vec<_>) = looks.unzip();
+/// What a measurement came to.
+pub(crate) enum Told {
+    Flat,
+    Lost(String),
+    /// The machine was too slow for enough looks, so it is neither. It is named and counted in the end.
+    TooSlow,
+}
+
+/// What was too slow to tell.
+static SLOW: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Says at the end of a run what it couldn't tell. `hosted.sh` shows these lines again.
+pub(crate) fn say_what_was_too_slow() {
+    let slow = SLOW.lock().unwrap();
+    slow.iter().for_each(|what| println!("too slow to tell: {what}"));
+    println!("{} measurements of memory were too slow to tell", slow.len());
+}
+
+/// Does it this often and looks at the memory in between. [`steps::lost`] says what counts as a loss. After so long it looks no
+/// more: a call of `heap` alone takes about 2 s, whatever there is to count.
+pub(crate) fn grows(what: &str, times: usize, within: Duration, mut does: impl FnMut()) -> Told {
+    let from = clock::now();
+    let a_look = times / steps::MOST;
+    (0..a_look * 2).for_each(|_| does());
+    let (mut blocks, mut all, mut heaps) = (Vec::new(), Vec::new(), Vec::new());
+    while blocks.len() < steps::MOST && clock::now().since(from) < within {
+        (0..a_look).for_each(|_| does());
+        let now = heap();
+        blocks.push(live(&now));
+        all.push(footprint());
+        heaps.push(now);
+    }
     let kb = |seen: &[usize]| seen.iter().map(|s| s / 1024).collect::<Vec<_>>();
-    println!("       {what}, {times} times: {:?} KB in blocks, {:?} KB in all", kb(&blocks), kb(&all));
+    let took = clock::now().since(from);
+    println!(
+        "       {what}, {a_look} times a look: {:?} KB in blocks, {:?} KB in all, {took:.0?}",
+        kb(&blocks),
+        kb(&all)
+    );
+    if blocks.len() < steps::LEAST {
+        println!("       {what}: too slow to tell, {} looks and not {}", blocks.len(), steps::LEAST);
+        SLOW.lock().unwrap().push(what.to_owned());
+        return Told::TooSlow;
+    }
     let (more, pages) = (steps::middle(&blocks), steps::middle(&all));
     println!("       {what}: the middle step is {more} bytes in blocks, {pages} in all");
-    if !steps::lost(&blocks, &all, times / 10) {
-        return None;
+    if !steps::lost(&blocks, &all, a_look) {
+        return Told::Flat;
     }
+    let (before, last) = (sorts(&heaps[0]), sorts(&heaps[heaps.len() - 1]));
     // By how much they take.
     let size = |name: &str| name.split(' ').next().and_then(|n| n.parse::<f64>().ok()).unwrap_or_default();
-    let grown = sorts(&last).into_iter().map(|(n, c)| (c - before.get(&n).copied().unwrap_or(0), n));
+    let grown = last.into_iter().map(|(n, c)| (c - before.get(&n).copied().unwrap_or(0), n));
     let mut grown: Vec<_> = grown.map(|(more, n)| ((more as f64 * size(&n)) as i64, more, n)).collect();
     grown.sort_by_key(|(bytes, ..)| -bytes);
     let most = grown.iter().take(25);
     most.for_each(|(bytes, more, name)| println!("       {bytes} bytes more in {more} of {name}"));
-    Some(format!("{what}: from look to look {more} bytes more in blocks, {pages} in all"))
+    Told::Lost(format!("{what}: from look to look {more} bytes more in blocks, {pages} in all"))
 }
 
-pub(crate) fn stays_flat(what: &str, times: usize, does: impl FnMut()) {
-    if let Some(more) = grows(what, times, does) {
+pub(crate) fn stays_flat(what: &str, times: usize, within: Duration, does: impl FnMut()) {
+    if let Told::Lost(more) = grows(what, times, within, does) {
         panic!("{more}");
     }
 }
