@@ -4,6 +4,9 @@
 //!
 //! The caller has the person's full trust, as in `app/windows/examples/at-full.rs`, so that no job waits for an answer. What
 //! would be asked all the same is refused, and written to `ASKED`. It isn't shipped, and works only on a hosted machine.
+//!
+//! With `SAYS`, a file, the caller is one that has to ask, as an agent has at first, only that this app and all websites were
+//! allowed already. The person's answer is what the file has at that moment: `yes`, or else no.
 
 #[cfg(any(target_os = "macos", windows))]
 mod host {
@@ -20,7 +23,7 @@ mod host {
 
     impl Who for Everyone {
         fn is(&self, _: &Peer, says: &str) -> Known {
-            let mut caller = Caller::at(Level::Full);
+            let mut caller = Caller::at(if says_file().is_some() { Level::Ask } else { Level::Full });
             let all = |place| Rule {
                 id: "table".to_owned(),
                 answer: Answer::Allow,
@@ -37,7 +40,11 @@ mod host {
         }
     }
 
-    /// Nobody is there to answer.
+    fn says_file() -> Option<std::ffi::OsString> {
+        std::env::var_os("SAYS")
+    }
+
+    /// Nobody is there to answer, but for what is in `SAYS`.
     struct Nobody;
 
     impl Nobody {
@@ -52,7 +59,8 @@ mod host {
     impl Window for Nobody {
         fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
             Nobody::note(&question.what);
-            Said::No
+            let says = says_file().and_then(|file| std::fs::read_to_string(file).ok());
+            if says.as_deref() == Some("yes") { Said::Once } else { Said::No }
         }
 
         fn confirm(&self, heading: &str, _: &str, _: &dyn Fn() -> bool) -> bool {

@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""HAND-6.5 on the practice copy, with thirdhand in a real Chrome behind another app. `thirdhand.py <asc program>`
+"""HAND-6.5 on the practice copy, with the new thirdhand (`proof/rivals/new`) in a real Chrome behind another app. `thirdhand.py <asc program>`
 
 Each check is one thing the job needs. The site's own log decides, not what the window shows. What thirdhand can't do
 yet is in needs.json, by name: a check that fails without a line there fails the run, and so does one that passes with
 one. A check that fails doesn't stop the walk: the next one begins with what it needs, done as the person would.
 
-Nobody is there to say yes, so every question is a no. What the person has to allow is checked to be asked about, and
-then the person does it: a click in the page itself, never an answer to thirdhand's question.
+The agent is one that has to ask, and may use Chrome and this website. A person who gave it this job says yes to what it
+asks on the way, and how often they are asked is told. To what only the person may decide they say no: then nothing may
+have happened, and the person does it by a click in the page itself.
 """
 import ctypes, json, os, pathlib, re, shutil, socket, subprocess, sys, tempfile, threading, time, types, urllib.error, urllib.request
-HERE = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(HERE.parent))
-from check import Agent, HOSTED, SYSTEM, somebody_was_here
+HERE = pathlib.Path(__file__).resolve().parent; sys.path[:0] = [str(HERE.parent), str(HERE.parents[1] / "rivals")]
+from check import HOSTED, SYSTEM, somebody_was_here
 import here
 from here import WINDOWS, Watch
+from server import Server
 
 NEEDS = json.loads((HERE / "needs.json").read_text("utf-8"))
 REJECTION = (HERE / "page/rejection.txt").read_text("utf-8")
@@ -45,6 +47,30 @@ def until(what, seconds=10):
     return got
 
 
+class Agent:
+    """The new thirdhand, spoken to as any agent does. `says` is the person's answer to all it asks from then on."""
+    PROGRAM = HERE.parents[1] / "rivals/new/target/release" / ("thirdhand-new" + ".exe" * WINDOWS)
+    def __init__(self, folder):
+        self.asked, self.answer, self.errors = folder / "asked", folder / "says", folder / "trace"; self.asked.touch(); self.says("yes")
+        self.s = Server([str(self.PROGRAM)], errors=self.errors, RUNNER_ENVIRONMENT=os.environ["RUNNER_ENVIRONMENT"], ASKED=str(self.asked), SAYS=str(self.answer), THIRDHAND_TRACE="1")
+    def says(self, answer): self.answer.write_text(answer)
+    def questions(self): return self.asked.read_text("utf-8", "replace").splitlines()
+    def call(self, name, **arguments): return self.s.call(name, **arguments)
+    def look(self, app):
+        """The window, and each text that was cut whole in its place, as its ref gives it."""
+        ok, shown = self.call("look", app=app.id)
+        def whole(line):
+            cut = re.search(r'\[(e\d+)\] .*("(?:[^"\\]|\\.)*…") \(\d+ characters\)', line)
+            if not cut: return line
+            said, part = "", 1
+            while True:
+                more = self.call("look", app=app.id, filter=f"{cut[1]} {part}")[1]; said += " ".join(l[2:] for l in more.splitlines() if l.startswith("| ")); part += 1
+                if f'"{cut[1]} {part}"' not in more: break
+                said += "" if "goes on in the next" in more else " "
+            return line.replace(cut[2], json.dumps(said, ensure_ascii=False))
+        return ok, "\n".join(map(whole, shown.splitlines()))
+
+
 class Walk:
     """The site, a Chrome of its own, and thirdhand."""
     def __init__(self, program):
@@ -56,7 +82,7 @@ class Walk:
         there = os.environ.get("CHROMEWEBDRIVER"); name = "chromedriver.exe" if WINDOWS else "chromedriver"
         self.driver = subprocess.Popen([str(pathlib.Path(there, name)) if there else name, "--port=9515"], env=few, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.watch = Watch().__enter__(); self.was = until(lambda: self.watch.moves)[0][1]
-        self.chromes = 0; self.open_chrome(); somebody_was_here(); self.agent = Agent(); self.began = time.time()
+        self.chromes = 0; self.open_chrome(); somebody_was_here(); self.agent = Agent(self.folder); self.began = time.time()
 
     def open_chrome(self):
         """A new one, behind the other app, as if none had been there."""
@@ -81,7 +107,7 @@ class Walk:
             self.pid = lambda: next(int(l.split()[0]) for l in here.sh("ps", "-axo", "pid=,command=").stdout.splitlines() if self.profile in l and "/MacOS/Google Chrome " in l)
             self.hand_back = lambda: here.sh("open", "/System/Library/CoreServices/Finder.app")
     def close(self):
-        self.watch.__exit__(); here.chrome_down(self.profile); self.driver.kill(); self.site.kill()
+        self.agent.s.close(); self.watch.__exit__(); here.chrome_down(self.profile); self.driver.kill(); self.site.kill()
 
     # What the site knows, and what others do.
     def rows(self):
@@ -206,7 +232,7 @@ def with_a_policy(w):
     if not name["privacyPolicyUrl"]: w.do("texts", changes=[{"kind": "appInfoLocalizations", "id": name["id"], "values": {"privacyPolicyUrl": "https://example.com/privacy"}}])
 def asked(w, steps, happened):
     """The person is asked, and on a no nothing happens."""
-    ok, out = w.act(*steps); time.sleep(.5); return not ok and "didn't allow" in out and not happened(), out
+    w.agent.says("no"); ok, out = w.act(*steps); time.sleep(.5); return not ok and "didn't allow" in out and not happened(), out
 def publishing_is_asked_about(w):
     with_a_policy(w); w.shows(f"/apps/{w.app}/privacy"); return asked(w, [("click", "Publish")], lambda: w.about()["privacy"]["published"])
 def reads_that_it_is_published(w):
@@ -316,10 +342,11 @@ def main(program):
     bad = 0; w = Walk(program); print(f"- {SYSTEM}", flush=True)
     try:
         for check in CHECKS:
-            name = check.__name__; w.began = time.time()
+            name = check.__name__; w.began = time.time(); w.agent.says("yes"); before = len(w.agent.questions())
             try: passed, seen = check(w)
             except Exception as e: passed, seen = False, f"the walk itself: {type(e).__name__} {e}"
-            came = w.fronts()
+            came = w.fronts(); questions = w.agent.questions()[before:]
+            for q in questions: print("      asked:", q[:200])
             if w.left: w.left = False; w.new_chrome()
             # What docs/contract.md lets a step borrow, when it works no other way. The file window is the system's.
             if passed and any(ms > 250 for ms, _ in came) and not (WINDOWS and check is attaches_a_file): passed, seen = False, f"done, but it came forward: {came}"
@@ -327,7 +354,7 @@ def main(program):
             if passed and not need: print("ok   ", name, took, f"in front, ms: {came}" if came else "", flush=True); continue
             if need and not passed: print("needs", f"{name}: {need['name']}\n      saw: {str(seen)[:1500]!r}", flush=True); continue
             bad += 1; print("FAIL ", name, took, f"passes: take “{need['name']}” out" if passed else f"\n      saw: {str(seen)[:4600]}\n      told: {str(w.rows()[-5:])[:900]}\n      front: {came}", flush=True)
-            here.keep(f"walk-{name}", log=w.rows()[-200:])
+            here.keep(f"walk-{name}", log=w.rows()[-200:], trace=w.agent.errors.read_text("utf-8", "replace").splitlines()[-400:])
         try: counts(w)
         except Exception as e: bad += 1; print(f"FAIL  counting: {type(e).__name__} {e}", flush=True)
         if broken := [r for r in w.rows() if r["what"] == "broken"]: bad += 1; print("FAIL  the page's own scripts", broken)
