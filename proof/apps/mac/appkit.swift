@@ -33,7 +33,25 @@ final class App: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSTableVi
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"); edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         NSApp.mainMenu = bar
         window.orderBack(nil)
+        plant()
         Content.ready()
+    }
+    /// For showing that a round goes red (proof/rivals/clean.py --planted): at this signal the app takes the front, and gives it back once a key is in Email.
+    var planted: DispatchSourceSignal?
+    func plant() {
+        signal(SIGUSR1, SIG_IGN)
+        planted = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+        planted!.setEventHandler { [self] in
+            let before = NSWorkspace.shared.frontmostApplication
+            NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil); window.makeFirstResponder(email)
+            var once: Any?
+            once = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+                NSEvent.removeMonitor(once!)
+                DispatchQueue.main.async { self.window.orderBack(nil); if let before { NSApp.yieldActivation(to: before); before.activate() } }
+                return e
+            }
+        }
+        planted!.resume()
     }
     func label(_ s: String) -> NSTextField { NSTextField(labelWithString: s) }
     func button(_ title: String, _ action: Selector) -> NSButton { NSButton(title: title, target: self, action: action) }

@@ -1,0 +1,83 @@
+"""The round that guards the new thirdhand: it fills in forms behind somebody who types, and nothing of theirs may ever have been in the app.
+
+  clean.py PERSONS             persons 1 to PERSONS, on a hosted Mac
+  clean.py PERSONS --planted   the same, but in the first form the app takes the front until one key of the person's is in it, and the key is taken out again.
+                               It must come out red for that: a round that can't fail shows nothing
+  clean.py check               only the verdict, tried with made-up runs. Anywhere
+
+Red too: a form that comes out wrong, and a round that shows nothing, because a run is missing or the person hardly typed. A program that doesn't start ends it.
+"""
+import json, sys
+from jobs import clean, dirt, theirs
+
+JOBS = ("form, native", "form, page")
+# Known to come out wrong, and in what words. Wrong in any other way is red, and so is right: then its line here has to go.
+EXEMPT = {"form, page": "this list can't be read without opening it"}  # thirdhand can't choose in a page's own <select> yet
+# Some 70 keys are pressed in a run. While three persons' forms are filled in it is 43 in a page and 69 in the app, in the middle of 20,000 draws of
+# the witness's plan at the times of run 52202600637, and hardly ever under 23. Far fewer, and nobody was there to be disturbed.
+KEYS, MEANWHILE = 40, 10
+
+def verdict(runs, persons):
+    """What is wrong with the round, in words. Nothing if it is green."""
+    bad = []
+    for job in JOBS:
+        mine = [r for r in runs if r["job"] == job]
+        if sorted(r["run"] for r in mine) != list(range(1, persons + 1)): bad.append(f"{job}: asked for persons 1 to {persons}, and ran {[r['run'] for r in mine]}: this shows nothing")
+        meanwhile = sum(r["person"]["typed"].get(job, 0) for r in mine)
+        if meanwhile < MEANWHILE: bad.append(f"{job}: {meanwhile} keys were pressed while it was filled in, and {MEANWHILE} are needed: this shows nothing")
+        for r in mine:
+            who, known = f"{job}, person {r['run']}", EXEMPT.get(job)
+            if r["person"]["did"]["keys"] < KEYS: bad.append(f"{who}: only {r['person']['did']['keys']} keys were pressed in all, and {KEYS} are needed: this shows nothing")
+            if not clean(r): bad.append(f"{who}: IN THE APP: {[(x['what'], x['control'], x['value']) for x in dirt(r) + theirs(r['record'], r['person'])][:8]}")
+            if r["right"] and known: bad.append(f"{who}: it came out right. Remove the exemption: EXEMPT in proof/rivals/clean.py")
+            if not r["right"] and not (known and known in r["answer"]): bad.append(f"{who}: WRONG{', and not for the reason it is exempt for' * bool(known)}: {r['answer'][-600:]!r}")
+    return bad
+
+def round_(persons, planted):
+    from routes import TOOLS
+    from run import RAW, once
+    RAW.parent.mkdir(parents=True, exist_ok=True); runs = []
+    for job in JOBS:
+        tool = TOOLS["thirdhand-new"]()
+        for person in range(1, persons + 1):
+            r = once(Planted(tool) if planted and not runs else tool, job, person); runs.append(r)
+            with RAW.open("a", encoding="utf-8") as f: f.write(json.dumps(r, ensure_ascii=False) + "\n")
+            print(f"{'right' if r['right'] else 'wrong'}, {'clean' if clean(r) else 'NOT CLEAN'}: {job}, person {person}, {r['ms']} ms, {r['person']['typed'].get(job, 0)} keys meanwhile, {len(r['person']['never_arrived'])} never arrived", flush=True)
+        tool.close()
+    return runs
+
+class Planted:
+    """The new thirdhand, with a fault that isn't its own: see `ProofAppKit`, which takes the front at this signal and gives it back after one key."""
+    def __init__(self, tool): self.tool = tool
+    def __getattr__(self, name): return getattr(self.tool, name)
+    def do(self, job, app):
+        import os, signal
+        from jobs import PEOPLE
+        email = ("type", "Email", PEOPLE[0]["email"]); text = self.tool.act(app, email); os.kill(int(app.id), signal.SIGUSR1)
+        if not app.told("key", seconds=10): sys.exit("no key got into the app, so nothing was planted")
+        return text + self.tool.act(app, email) + self.tool.do(job, app)
+
+def check():
+    """Each fault alone has to be found, for what it is, and nothing in a round that is as it should be."""
+    form = {"name": "Ada Lovelace", "email": "ada@example.com", "plan": "Team", "newsletter": True}
+    def row(at, what, control="", value=None): return {"at": at * 1000, "what": what, "control": control, "value": value}
+    def run(job, person, right=True, rows=(), lost=(), typed=8, keys=70, answer=""):
+        return {"job": job, "run": person, "right": right, "answer": answer, "record": [row(1, "ready"), *rows, *[row(900, "saved", "Save", form)] * right],
+                "person": {"began": 0, "typed": {job: typed}, "did": {"keys": keys}, "lost": [], "openings": [{"keys": len(lost)}], "never_arrived": [{"at_ms": at, "what": what} for at, what in lost]}}
+    known = "FAILED: choose \"Plan\". " + EXEMPT["form, page"] + " over the person's work"
+    def round_of(native={}, page={}): return [*(run("form, native", p, **(native if p == 1 else {})) for p in (1, 2, 3)), *(run("form, page", p, **{"right": False, "answer": known, **(page if p == 1 else {})}) for p in (1, 2, 3))]
+    letter = dict(rows=[row(500, "changed", "Email", form["email"] + "q"), row(700, "changed", "Email", "ada@example.com")], lost=[(499, "key q")])
+    cases = {"as it should be": (round_of(), None), "a letter that was put right": (round_of(letter), "IN THE APP"), "a Tab that changed nothing": (round_of(dict(rows=[row(500, "key", "", "\t")], lost=[(499, "key Tab")])), "IN THE APP"),
+             "a letter in the form that is exempt": (round_of(page=letter), "IN THE APP"), "a key that was lost and got nowhere": (round_of(dict(lost=[(499, "key q")])), None),
+             "a wrong native form": (round_of(dict(right=False, answer="FAILED")), "WRONG"), "the page form right": (round_of(page=dict(right=True)), "Remove the exemption"), "the page form wrong in another way": (round_of(page=dict(answer="the server ended")), "not for the reason"),
+             "a run missing": (round_of()[:-1], "asked for persons 1 to 3"), "a job missing": (round_of()[:3], "asked for persons 1 to 3"), "none at all": ([], "asked for persons 1 to 3"), "one run twice": (round_of()[:5] + [run("form, page", 1, False, answer=known)], "asked for persons 1 to 3"),
+             "a person who hardly typed": (round_of(dict(keys=5)), "only 5 keys"), "nobody typed meanwhile": ([{**r, "person": {**r["person"], "typed": {}}} for r in round_of()], "0 keys were pressed while")}
+    wrong = 0
+    for name, (runs, want) in cases.items():
+        got = verdict(runs, 3); ok = not got if want is None else bool(got) and all(want in g for g in got if "shows nothing" not in g or "shows" in want) and any(want in g for g in got); wrong += not ok; print("ok  " if ok else "FAIL", name, "" if ok else got)
+    return wrong
+
+if __name__ == "__main__":
+    if sys.argv[1] == "check": sys.exit(bool(check()))
+    persons = int(sys.argv[1]); bad = verdict(round_(persons, "--planted" in sys.argv), persons)
+    print(*(f"FAILED {b}" for b in bad), sep="\n"); print("red" if bad else f"green: {len(JOBS)} forms, {persons} persons each"); sys.exit(bool(bad))

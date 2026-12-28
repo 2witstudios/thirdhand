@@ -40,6 +40,7 @@ fn an_undisturbed_person_lost_nothing() {
     let r = judge(&day(), LIMITS);
     assert_eq!(r["lost"], json!([]));
     assert_eq!(r["borrowed"], json!([]));
+    assert_eq!(r["typed"], json!({ "click Save": 2, "choose Plan": 1 }));
     assert_eq!((&r["did"]["keys"], &r["did"]["switches"], &r["slowest_ms"]), (&json!(3), &json!(2), &json!(5)));
 }
 

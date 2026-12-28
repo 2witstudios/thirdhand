@@ -92,6 +92,7 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
         "ok": losses.is_empty(),
         "began": story.began,
         "never_arrived": never,
+        "typed": typed(story),
         "seconds": ms(story.ended) as f64 / 1000.0,
         "did": { "keys": count("key"), "clicks and drags": count("down"), "copies": count("copy"), "pastes": count("paste"), "switches": story.switched.len() },
         "slowest_ms": slowest / 1000,
@@ -106,6 +107,16 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
         report["record"] = record(story);
     }
     report
+}
+
+/// How many keys the person pressed during each step.
+fn typed(story: &Story) -> Value {
+    let mut all = serde_json::Map::new();
+    for d in story.did.iter().filter(|d| d.what.starts_with("key") && d.at >= story.began) {
+        let n = all.entry(story.step(d.at)).or_insert(json!(0));
+        *n = json!(n.as_u64().unwrap_or_default() + 1);
+    }
+    all.into()
 }
 
 /// All that was done, told and seen, in order, to find out how something was lost.

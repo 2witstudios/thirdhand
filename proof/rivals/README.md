@@ -108,6 +108,8 @@ The page's form now gets as far as "Plan", which the new one can't choose in a p
 
 **Jobs held back.** A mend made after seeing a job can be made for just that job. So once the mends are in, a few variants of the five page jobs are run too, with another page, other names and another delay, written after the mends and shown to none of the builders before. Every tool gets them, and they are reported apart from the ten.
 
+**The round that guards it.** `clean.py` has the new thirdhand fill in the native form and the page form behind somebody who types. It is red if anything of the person's was in the app, if a form comes out wrong, and if the round shows nothing: a run is missing or hardly a key was pressed. The page form is exempt from coming out right for as long as thirdhand can't choose in a page's own `<select>`, and only for that reason. Once it comes out right, the round is red until the exemption is taken out. `clean.py 3 --planted` puts one key of the person's into the app and takes it out again, and has to come out red.
+
 **The app's list, over many openings.** `openings.py` counts what each of our two costs a person when it opens an app's own list, from behind or in front, in a whole pause or a short one: keys lost, what of them got into the app, whether it stayed, and whether the agent was told, also by the kind of key. We allow 0.2 keys for each opening, and none in the app. A field has the focus, half the choices have no Save after them, and the person often presses Space, Return, Tab, Copy and Paste too. For that the AppKit app was given an Edit menu with Copy and Paste, as every app has, on 2026-12-28. No job uses it.
 
 ## Windows, 2026-12-27
