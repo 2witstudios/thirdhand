@@ -16,4 +16,5 @@ jobs:
       - run: cargo test -p windows-hands --locked --test ours --no-run
       - run: ./.github/clear-desktop.ps1
       - timeout-minutes: 12
-        run: cargo test -p windows-hands --locked --test ours -- --ignored --nocapture --test-threads 1 cursor:: no_key_after_the_agents_window_was_closed a_key_goes_first_in_an_app_the_agent_started a_key_from_behind
+        run: |
+          cargo test -p windows-hands --locked --test ours -- --ignored --nocapture --test-threads 1 cursor:: no_key_after_the_agents_window_was_closed a_key_goes_first_in_an_app_the_agent_started a_key_from_behind
