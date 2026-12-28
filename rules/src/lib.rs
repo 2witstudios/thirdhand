@@ -30,7 +30,7 @@ pub const MOST_SHIPPED: usize = 12_845;
 /// Windows' went to 6,500 when the tests under `app/windows/suite` were no longer counted, some 900 lines that
 /// nobody gets. That leaves room for the mends of what was found wrong before the release. 100 more are for what an agent
 /// does in the app the person is using, and it goes no further.
-const APART: [(&[&str], usize); 7] = [
+const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_010),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
     (&["crates/hands/"], 2_500),
@@ -42,6 +42,8 @@ const APART: [(&[&str], usize); 7] = [
     // another program has. What can go is taken out next, and the limit is what is left. 21 more are for the name that a
     // person sees beside a control which has none itself.
     (&["crates/mac/"], 7_333),
+    // What people run to have the app on their Mac. Each release has it as a file of its own.
+    (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
     (&["crates/mac-app/", "app/mac/"], 2_186),
 ];
