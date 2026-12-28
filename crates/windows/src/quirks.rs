@@ -41,7 +41,8 @@ pub(crate) const CLOSING: Duration = Duration::from_millis(500);
 pub(crate) const SHUTS: Duration = Duration::from_millis(150);
 
 /// All apps. A list can come this long after the person's click that asked for it, and then it isn't that of the pop-up
-/// an agent has opened meanwhile. Not a wait. Goes if every page says whose its lists are.
+/// an agent has opened meanwhile. So a page's list that doesn't say whose it is is opened this long after what they did last
+/// there. Test: `beside.py`, "just after it was in front". Goes if every page says whose its lists are.
 pub(crate) const THEIRS: Duration = Duration::from_secs(2);
 
 /// Windows, all versions. A file dialog opens well after the click that asked for it, and brings its app
