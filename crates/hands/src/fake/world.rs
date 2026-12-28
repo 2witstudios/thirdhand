@@ -127,6 +127,8 @@ pub struct World {
     pub asked: Vec<Moment>,
     /// Since when the front is borrowed, and by which app.
     pub(super) lent: Option<(Moment, u64)>,
+    /// Everyone who was in front, and since when.
+    pub fronts: Vec<(Moment, Option<u64>)>,
     /// When the app in front came there.
     pub came: Moment,
     pub(super) outbox: Vec<(u64, Event)>,

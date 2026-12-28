@@ -46,6 +46,9 @@ impl World {
 
     /// What a system does: it reports each app that comes to the front, a while after.
     pub(super) fn report(&mut self) {
+        if self.fronts.last().map(|(_, app)| *app) != Some(self.front) {
+            self.fronts.push((self.now, self.front));
+        }
         loop {
             let last = self.changes.back().map_or(self.record.front().app, |(app, _)| *app);
             if self.front != last {

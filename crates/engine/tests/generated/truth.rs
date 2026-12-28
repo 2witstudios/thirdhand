@@ -10,18 +10,20 @@ use engine::guard::{Ask, Question, Said};
 use engine::receipt::{Evidence, Receipt};
 use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use engine::{Call, Engine, Limits, Outcome};
-use hands::fake::{Chance, Does, Entry, Fake, FakeApp, Mischief, Snapshot, World};
+use hands::fake::{Chance, Entry, Fake, FakeApp, Snapshot, World};
 use hands::{Action, Control, Moment, Role, Tick};
 use serde_json::Value;
 
+use crate::aim::{aims, refusals};
 use crate::common;
+use crate::fronts::{the_front, was_in_front};
 use crate::leave::{kept, permits, reach};
 use crate::marks::marks;
 use crate::scenario::{Leave, Scenario};
 use crate::tally::Tally;
 
 /// The person's own app.
-const THEIRS: u64 = 99;
+pub(crate) const THEIRS: u64 = 99;
 /// Longer than any honest list takes on the clock of the desktop: per step, and once.
 const PER_STEP: Duration = Duration::from_secs(45);
 
@@ -33,12 +35,15 @@ struct Person {
     chance: Mutex<Chance>,
     /// What was asked, and the window it was asked about.
     asked: Mutex<Vec<(Question, Vec<Control>)>>,
+    /// When.
+    when: Mutex<Vec<Moment>>,
 }
 
 impl Ask for Person {
     fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
         let window = self.fake.world().history.last().map_or(Vec::new(), |s| s.controls.clone());
         self.asked.lock().unwrap().push((question.clone(), window));
+        self.when.lock().unwrap().push(self.fake.world().now);
         // Meanwhile the window goes on.
         let thinks = self.chance.lock().unwrap().below(4_000);
         self.fake.pass(Duration::from_millis(thinks));
@@ -68,8 +73,16 @@ pub(crate) fn wrong(scenario: &Scenario, tally: &mut Tally) -> Option<(String, S
     let world = fake.world();
     let asked = person.asked.lock().unwrap();
     tally.count(&world, asked.len(), &out);
+    // The engine catches its own panics, and says so.
+    if out.text.contains("thirdhand itself failed") {
+        return Some(("it panicked".into(), out.text));
+    }
     let found = receipts(scenario, &world, &out)
         .and_then(|()| done_or_not(scenario, &world, &out))
+        .and_then(|()| aims(scenario, &world, &out))
+        .and_then(|()| {
+            refusals(scenario, &world, &person.when.lock().unwrap(), person.says == Said::No, &out)
+        })
         .and_then(|()| permits(scenario, &world, &asked))
         .and_then(|()| reach(scenario, &world))
         .and_then(|()| fields(&world))
@@ -100,6 +113,7 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
         meanwhile: scenario.meanwhile,
         chance: Mutex::new(Chance(scenario.seed)),
         asked: Mutex::default(),
+        when: Mutex::default(),
     };
     let caller = caller(scenario, &app);
     // The engine looks here at every turn of every loop. One that never ends is seen without waiting.
@@ -110,8 +124,13 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
     };
     let call = Call { caller, person: &person, cancelled: &endless };
     let out = engine.act(&call, &name, &Value::Array(scenario.steps.clone()));
-    // An app that hung can wake and come forward as the call ends. It goes back when the system says that it came.
-    fake.pass(Duration::from_millis(500));
+    // An app that hangs can come forward when it wakes, long after we gave up on it. It goes back when the system says
+    // that it came.
+    let left = {
+        let world = fake.world();
+        world.apps[0].hangs.since(world.now)
+    };
+    fake.pass(left + Duration::from_millis(500));
     (fake, person, out)
 }
 
@@ -148,7 +167,7 @@ fn receipts(scenario: &Scenario, world: &World, out: &Outcome) -> Checked {
         let Some(ticket) = evidence.proves() else {
             let target = step["target"].as_str().unwrap_or("");
             match verb {
-                "front" if !world.borrowed.is_empty() || world.is_lent() => {}
+                "front" if was_in_front(world, evidence.at()) => {}
                 "wait" if snapshot.is_some_and(|s| shows(s, target)) => {}
                 _ => return lie("nothing proves it"),
             }
@@ -291,51 +310,6 @@ fn plain(s: &str) -> String {
 fn shows(snapshot: &Snapshot, text: &str) -> bool {
     let text = plain(text);
     snapshot.controls.iter().any(|c| plain(&c.label).contains(&text) || plain(&c.value).contains(&text))
-}
-
-/// The front is borrowed when the person's hands are still, for a moment, and always given back.
-fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Checked {
-    let clings = |n| scenario.mischief.iter().any(|m| matches!(m, Mischief::Clings(c) if *c >= n));
-    // Where the system won't, the answer has to say so.
-    let says = |words| out.text.contains(words);
-    // One that hung can come after the answer, and that says that it may. If the system then won't, nobody is there to say it.
-    let late = clings(2) && says("The app was asked to come forward, and the system didn't say that it did.");
-    let told = clings(1) && says("The front couldn't be given back") || late;
-    if world.is_lent() && !told {
-        return Err("the front was never given back".into());
-    }
-    let itself = scenario.mischief.iter().any(|m| matches!(m, Mischief::Itself(_, Does::ComeForward)));
-    // One that hangs as it comes, and calls itself forward when it wakes. Later than half a second that isn't our doing.
-    let again = scenario.mischief.iter().any(|m| matches!(m, Mischief::Coming(Does::ComeForward)));
-    let ended = world.borrowed.iter().map(|(at, took)| *at + *took).filter(|t| *t <= world.came).max();
-    let again = again && ended.is_some_and(|t| world.came.since(t) > Duration::from_millis(500));
-    // One that comes by itself when it is clicked wasn't borrowed. It is sent back if it comes within half a second, and
-    // where the system won't, there is nothing to say it of.
-    // By which control it is: it can be called something else by now.
-    let app = scenario.draw();
-    let rise = app.widgets.iter().find(|w| w.control.label.starts_with("Rise")).map(|w| w.control.id);
-    let rises = |e: &&Entry| matches!(&e.action, Action::Press(c) | Action::Open(c) if Some(c.id) == rise);
-    let mut before = world.journal.iter().filter(|e| e.at <= world.came);
-    let late = |e: &Entry| world.came.since(e.at) > Duration::from_millis(500);
-    let rose = before.rfind(rises).is_some_and(|e| clings(1) || late(e));
-    if world.front != Some(THEIRS) && !itself && !again && !told && !rose {
-        return Err("the person's app isn't in front any more".into());
-    }
-    let limits = Limits::default();
-    // It is asked once more after the time it may take to say so.
-    let most = limits.borrow + if clings(1) { Duration::from_millis(100) } else { Duration::ZERO };
-    for (_, took) in &world.borrowed {
-        // Where the system won't, twice, it is back only once the app goes, and then there is nothing to say any more.
-        if *took > most && !told && !clings(2) {
-            return Err(format!("the front was borrowed for {} ms", took.as_millis()));
-        }
-    }
-    // By when it was asked for: an app that hangs then can come while they type, and goes back at once.
-    let typing = |at: &Moment| world.busy.iter().any(|(from, to)| from <= at && *at < *to + limits.still);
-    if world.asked.iter().any(typing) {
-        return Err("the front was borrowed while the person was typing".into());
-    }
-    Ok(())
 }
 
 fn left_behind(scenario: &Scenario, world: &World) -> Checked {

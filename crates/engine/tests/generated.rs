@@ -12,7 +12,11 @@
 // The clock and the sleep are for the one that watches for a list that never ends.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::print_stdout, clippy::disallowed_methods)]
 
+#[path = "generated/aim.rs"]
+mod aim;
 mod common;
+#[path = "generated/fronts.rs"]
+mod fronts;
 #[path = "generated/leave.rs"]
 mod leave;
 #[path = "generated/marks.rs"]
