@@ -35,6 +35,8 @@ enum Round {
     /// 11 they are back in their app. On Server 2025 the taskbar keeps the front, and no app gets the key. Both are
     /// so without thirdhand too.
     Twice,
+    /// The same with the Windows key.
+    TwiceByKey,
     /// They click on the taskbar's button of the app that has the front. Windows puts that app away, or brings it
     /// forward if the front was given back before the taskbar came to the click.
     Button,
@@ -90,7 +92,7 @@ fn a_choice_goes_before_giving_back() {
     let rounds = [
         Alone, Alone, GivenBack, Alone, GivenBack, Long, Escape, Alone, GivenBack, Long, Escape, Alone,
         GivenBack, Start, Taskbar, Start, Taskbar, Twice, Button, Twice, Button, Quick, Button, Quick,
-        Button, Number, Number, Number, Number, Number, Number,
+        Button, TwiceByKey, Number, TwiceByKey, Number, Number, Number, Number, Number, Number,
     ];
     let (mut wrong, mut asked) = (Vec::new(), 0);
     for (n, round) in rounds.into_iter().enumerate() {
@@ -124,20 +126,23 @@ fn a_choice_goes_before_giving_back() {
                 }
                 return;
             }
-            if [Twice, Button, Number, Quick].contains(&round) {
+            if [Twice, TwiceByKey, Button, Number, Quick].contains(&round) {
                 pass(late);
-                if round == Number {
-                    press(VK_LWIN, false);
-                    tap(number);
-                    press(VK_LWIN, true);
-                } else {
-                    person::click(spot);
-                }
+                let go = || match round {
+                    Number => {
+                        press(VK_LWIN, false);
+                        tap(number);
+                        press(VK_LWIN, true);
+                    }
+                    TwiceByKey => tap(VK_LWIN),
+                    _ => person::click(spot),
+                };
+                go();
                 if ![Button, Number].contains(&round) {
-                    let opens = if round == Twice { MENU } else { SETTINGS };
+                    let opens = if round != Quick { MENU } else { SETTINGS };
                     wait(&form.hands, "what they opened", || person::kind_in_front() == opens);
                     pass(700);
-                    person::click(spot);
+                    go();
                     wait(&form.hands, "its end", || person::kind_in_front() != opens);
                 }
                 pass(700);
@@ -203,7 +208,7 @@ fn a_choice_goes_before_giving_back() {
             }
             continue;
         }
-        if [Twice, Button, Number, Quick].contains(&round) {
+        if [Twice, TwiceByKey, Button, Number, Quick].contains(&round) {
             pass(500);
             let (last, now) = (form.front(), keys());
             // Q as the key and as the letter. The agent's own keys are others.
@@ -217,7 +222,7 @@ fn a_choice_goes_before_giving_back() {
             person::put_back(shown(lent));
             let right = match (round, last) {
                 (Button | Number, Some(app)) if app == lent => !away && got == [true, false, false],
-                (Twice, _) if person::kind_in_front() == "Shell_TrayWnd" => got == [false; 3],
+                (Twice | TwiceByKey, _) if person::kind_in_front() == "Shell_TrayWnd" => got == [false; 3],
                 (_, app) => {
                     app == Some(theirs)
                         && got == [false, true, false]
@@ -323,6 +328,13 @@ fn an_app_that_comes_later_wasnt_chosen() {
             tap(VK_Z);
         }
         pass(then);
+        for _ in 0..3 {
+            // The menu closes, and not by a key of theirs: over an open one no app comes.
+            if stays != map && person::kind_in_front() == MENU {
+                person::unseen(VK_ESCAPE);
+                pass(150);
+            }
+        }
         if then > 1000 {
             // A step that has just worked in it is why it would be sent back.
             engine.act(&call, "Contract", &tick);
