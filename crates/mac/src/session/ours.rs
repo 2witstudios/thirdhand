@@ -103,11 +103,15 @@ impl Session {
         self.ours.started = false;
     }
 
-    /// Something in this window is about to be used.
-    pub(crate) fn uses(&mut self, c: &Control, until: Moment) {
-        match self.kept.el(c.id).and_then(|el| el.get("AXWindow", until).ok()?.element()) {
+    /// The window that this is in.
+    pub(crate) fn window_of(&self, c: &Control, until: Moment) -> Option<El> {
+        self.kept.el(c.id)?.get("AXWindow", until).ok()?.element()
+    }
+
+    /// Something in this window was used. If it isn't known which one, nor is it any more which one was used last.
+    pub(crate) fn used(&mut self, window: Option<El>) {
+        match window {
             Some(window) => self.ours.add(window),
-            // Not known, so nor is it any more which one that was before.
             None => self.ours.windows.clear(),
         }
     }

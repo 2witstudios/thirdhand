@@ -17,7 +17,7 @@ fn click_on(engine: &Engine, name: &str) {
     println!("       click {name}: {:?}", out.receipts);
 }
 
-const SAYS: &str = "Click the field or a control in your window first";
+const SAYS: &str = "Click the field or a control in the window first.";
 
 /// Gives how many of these went wrong.
 pub(crate) fn windows() -> usize {

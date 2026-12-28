@@ -62,9 +62,17 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     s.listen(until);
     s.wrote(None);
     s.begins();
-    if let Some(c) = permit.action().control().filter(|_| !matches!(permit.action(), Action::Keys(..))) {
-        s.uses(c, until);
+    // Before it is done, since that can close it.
+    let used = permit.action().control().filter(|_| !matches!(permit.action(), Action::Keys(..)));
+    let window = used.map(|c| s.window_of(c, until));
+    let done = carry_out(s, permit, until);
+    if let (Some(window), Ok(_)) = (window, &done) {
+        s.used(window);
     }
+    done
+}
+
+fn carry_out(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     match permit.action() {
         Action::Press(c) => press(s, c, until),
         Action::Open(c) => {
