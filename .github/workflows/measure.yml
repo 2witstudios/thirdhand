@@ -1,0 +1,25 @@
+name: Measure
+on: { push: { branches: [pu/measure-menu2] } }
+permissions: { contents: read }
+jobs:
+  menu:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - run: cargo test -p windows-hands --locked --test contract --no-run
+      - run: ./.github/clear-desktop.ps1
+      - timeout-minutes: 8
+        run: |
+          $bad = 0
+          1..6 | ForEach-Object { cargo test -q -p windows-hands --locked --test contract -- --ignored --exact --nocapture a_menu_that_was_opened_is_no_app_that_hangs; if ($LASTEXITCODE) { $bad++ } }
+          "RESULT as it is: $bad of 6 failed"
+          python plant.py
+          $red = 0
+          1..3 | ForEach-Object { cargo test -q -p windows-hands --locked --test contract -- --ignored --exact --nocapture a_menu_that_was_opened_is_no_app_that_hangs; if ($LASTEXITCODE) { $red++ } }
+          "RESULT planted, not asked before a menu is read: $red of 3 failed"
+          git checkout -q crates/windows/src/lib.rs
+          if ($bad -or $red -ne 3) { exit 1 }
+          exit 0
