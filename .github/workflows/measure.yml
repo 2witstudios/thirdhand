@@ -1,0 +1,43 @@
+name: Measure
+# A throwaway branch. Never merged.
+on: { push: { branches: ["pu/choice-*"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  rounds:
+    name: "${{ matrix.run }} ${{ matrix.os }}"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+        run: [mended Later, mended Number, mended Button, mended TwiceByKey, mended GivenBack, mended Quick, mended Start, mended All, button Unit, list Unit, number Unit]
+    env: { RUN: "${{ matrix.run }}" }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - run: python plant.py $env:RUN.Split(" ")[0]
+      - run: cargo test -p windows-hands --locked --test choice --no-run
+      - name: Unit
+        if: matrix.run == 'mended All' || endsWith(matrix.run, 'Unit')
+        run: cargo test -p windows-hands --locked --lib choice
+      - run: ./.github/clear-desktop.ps1
+        if: success() || failure()
+      - if: (success() || failure()) && endsWith(matrix.run, 'Later')
+        timeout-minutes: 12
+        env: { THIRDHAND_TRACE: "1" }
+        run: |
+          foreach ($n in 1..4) { cargo test -p windows-hands --locked --test choice -- --ignored --nocapture later; $bad += [int]($LASTEXITCODE -ne 0) }
+          echo "COUNT later: $bad of 4 runs wrong"; if ($bad) { exit 1 }
+      - if: (success() || failure()) && endsWith(matrix.run, 'All')
+        timeout-minutes: 12
+        env: { THIRDHAND_TRACE: "1" }
+        run: |
+          foreach ($n in 1..3) { cargo test -p windows-hands --locked --test choice -- --ignored --nocapture goes_before; $bad += [int]($LASTEXITCODE -ne 0) }
+          echo "COUNT all: $bad of 3 runs wrong"; if ($bad) { exit 1 }
+      - if: (success() || failure()) && !endsWith(matrix.run, 'All') && !endsWith(matrix.run, 'Later') && !endsWith(matrix.run, 'Unit')
+        timeout-minutes: 12
+        env: { THIRDHAND_TRACE: "1" }
+        run: $env:CHOICE = $env:RUN.Split(" ")[1]; cargo test -p windows-hands --locked --test choice -- --ignored --nocapture goes_before
