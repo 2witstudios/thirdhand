@@ -24,8 +24,8 @@ CAUGHT_BY = {"front": "had the front", "menu": "had a menu open", "clipboard": "
 
 
 class Witness:
-    def __init__(self, seed):
-        self.p = subprocess.Popen([WITNESS, "--seed", str(seed), "--front", str(FRONT_MS), "--keyboard", str(KEYBOARD_MS), "--opening", str(KEYS)],
+    def __init__(self, seed, writer=0, keys=KEYS):
+        self.p = subprocess.Popen([WITNESS, "--seed", str(seed), "--front", str(FRONT_MS), "--keyboard", str(KEYBOARD_MS), "--opening", str(keys), "--writer", str(writer)],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", bufsize=1)
         if self.p.stdout.readline() != "ready\n": sys.exit("the witness couldn't begin")
         self.rounds, self.report = threading.Event(), None; self.t = threading.Thread(target=self.listen, daemon=True); self.t.start()
