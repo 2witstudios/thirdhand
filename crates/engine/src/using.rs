@@ -31,6 +31,12 @@ pub(crate) fn kept(c: &Control) -> bool {
     c.place.sites().iter().all(|site| matches!(site, Site::Host(_)))
 }
 
+/// Whether it is on a page and called by what keeps something there, whatever sort of thing it is and however it is used.
+pub(crate) fn keeps(c: &Control) -> bool {
+    let named = |l: &str| [&SAVES, &SAVES_CHANGES, &CREATES].iter().any(|list| list.names(l));
+    c.in_page() && (named(&c.label) || named(&c.value))
+}
+
 /// What it comes to that one of these is used, whichever: all that each of them does. Where they are too many to go
 /// through each with its window, whatever their names and the window speak of.
 pub(crate) fn any_of(app: &App, all: &[Control], view: &View) -> Vec<Found> {
@@ -48,6 +54,7 @@ pub(crate) fn any_of(app: &App, all: &[Control], view: &View) -> Vec<Found> {
     let names = all.iter().flat_map(|c| names::risks(&c.label).into_iter().chain(names::risks(&c.value)));
     let mut found: Vec<Risk> = names.chain(texts.iter().flat_map(|t| risks(t))).collect();
     found.push(Risk::Unclear);
+    found.extend(all.iter().any(keeps).then_some(Risk::Keep));
     let read = |c: &Control| legible(c) && !close::unread(view, &view.controls, c);
     found.extend((!all.iter().all(read)).then_some(Risk::Unread));
     Found::all(found, String::new()).into_iter().collect()
@@ -273,11 +280,10 @@ impl<'v> Step<'v> {
     /// What it is where its name says nothing. On a page "Save" keeps something, and "Create" may do more than that.
     fn unknown(&self) -> Fact<'v> {
         let label = &self.c.label;
-        let saves = self.c.in_page() && (SAVES.names(label) || SAVES_CHANGES.names(label));
-        let keeps = saves || self.c.in_page() && CREATES.names(label);
-        let known = saves && self.c.role == Role::Button && !self.more;
+        let saves = SAVES.names(label) || SAVES_CHANGES.names(label);
+        let known = saves && self.c.in_page() && self.c.role == Role::Button && !self.more;
         let unclear = (self.named.is_empty() && !known).then_some(Risk::Unclear);
-        Fact::from(keeps.then_some(Risk::Keep).into_iter().chain(unclear))
+        Fact::from(keeps(self.c).then_some(Risk::Keep).into_iter().chain(unclear))
     }
 
     /// What the window warns of, for whatever is used there.

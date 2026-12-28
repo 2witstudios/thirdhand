@@ -258,20 +258,27 @@ held-ended-by-next@held_seen ~ held.rs ~ && !turns(l); ~ ;
 held-by-its-number-alone@held_seen ~ held.rs ~ h.c.id != c.id || !alike(&h.c, c) ~ h.c.id != c.id
 held-in-its-frame-alone@held_seen ~ held.rs ~ place.pages().into_iter().next(); ~ place.pages().into_iter().next_back();
 keep-as-unknown@keep ~ risk.rs ~ Risk::Keep => What::Keep, ~ Risk::Keep => What::Unclear,
-keep-every-name@keep ~ using.rs ~ && !known) ~ && !keeps)
+keep-every-name@keep ~ using.rs ~ && !known) ~ && !keeps(self.c))
 keep-an-item@keep ~ using.rs ~ && self.c.role == Role::Button && !self.more ~ && !self.more
 keep-with-a-value@keep ~ using.rs ~ && !self.more; ~ ;
-keep-without-changes@keep ~ using.rs ~ (SAVES.names(label) || SAVES_CHANGES.names(label)) ~ SAVES.names(label)
-keep-in-an-app@keep ~ using.rs ~ saves || self.c.in_page() && CREATES ~ saves || CREATES
-keep-without-create@keep ~ using.rs ~ saves || self.c.in_page() && CREATES.names(label) ~ saves
+keep-without-changes@keep ~ using.rs ~ [&SAVES, &SAVES_CHANGES, &CREATES] ~ [&SAVES, &CREATES]
+keep-in-an-app@keep ~ using.rs ~ c.in_page() && (named(&c.label) ~ (named(&c.label)
+keep-without-create@keep ~ using.rs ~ [&SAVES, &SAVES_CHANGES, &CREATES] ~ [&SAVES, &SAVES_CHANGES]
+keep-among-many@keep ~ using.rs ~ found.extend(all.iter().any(keeps).then_some(Risk::Keep)); ~
+keep-not-by-opening@keep ~ choosing.rs ~ found.extend(keeps(c).then_some(Risk::Keep)); ~
+keep-not-by-a-row@keep ~ choosing.rs ~ found.extend((!found.is_empty() && keeps(c)).then_some(Risk::Keep)); ~
+keep-lifts-nothing@keep ~ in_layer.rs ~ named, lifts, lives); ~ named, None, lives);
+keep-lifts-all@keep_rules ~ in_layer.rs ~ .filter_map(near).max(); ~ .filter_map(near).max().map(|_| Near::Here);
+keep-lifts-a-port@keep_rules ~ in_layer.rs ~ &|r| here && of(r) && r.answer != Answer::Allow ~ &|r| lifts.is_none() && of(r) && r.answer != Answer::Allow
+keep-button-lifts-a-never@keep_rules ~ in_layer.rs ~ && r.control.is_none() && lives(r); ~ && r.presses(button) && lives(r);
+keep-button-lifts-in-tables@table ~ in_layer.rs ~ && r.control.is_none() && lives(r); ~ && r.presses(button) && lives(r);
+keep-over-a-button@keep ~ in_layer.rs ~ before.into_iter().chain(rule) ~ before.filter(|_| lifts.is_none()).into_iter().chain(rule)
+keep-of-another-time@keep ~ in_layer.rs ~ && r.control.is_none() && lives(r); ~ && r.control.is_none();
+keep-all-is-said@keep ~ guard.rs ~ open(What::Keep) && open(What::Unclear) ~ false
 keep-not-by-key@keep ~ risk.rs ~ page.map(|c| c.place.clone()).unwrap_or_default() ~ Default::default()
 keep-told-first@keep ~ found.rs ~ Risk::Marked | Risk::Keep | ~ Risk::Marked |
 keep-what-was-said-before@keep ~ in_layer.rs ~ if need.what != Some(What::Keep) { ~ if true {
 keep-by-the-unknown-alone@keep ~ in_layer.rs ~ before.into_iter().chain(rule) ~ before.into_iter()
-keep-over-its-own-rule@keep ~ in_layer.rs ~ named, own, lives); ~ named, false, lives);
-keep-over-a-button@keep ~ in_layer.rs ~ let before = closest(layer, &unknown, button, named, own, lives); ~ let before = closest(layer, &unknown, button, named, own, lives).filter(|_| !own);
-keep-of-another-place@table ~ in_layer.rs ~ && there(r) && lives(r) ~ && lives(r)
-keep-of-another-time@keep ~ in_layer.rs ~ && there(r) && lives(r) ~ && there(r)
 keep-without-a-job@keep ~ deed.rs ~ Some(What::Unclear | What::Keep) => ~ Some(What::Unclear) =>
 keep-as-two-things@set ~ deed.rs ~ need.what == Some(What::Keep) && keeps(n) ~ false
 keep-one-yes-for-half@table ~ table.rs ~ (r.what == need.what || both) ~ r.what == need.what

@@ -239,7 +239,7 @@ impl Table {
         if answer == Answer::Ask {
             let covers = |r: &&Rule, button: &Button| {
                 let there = r.place.as_ref().is_none_or(|w| w.names(&need.spot) || w.is_any(&need.spot));
-                // The question for such a button was about both.
+                // Where it is both, the question was about both. One called Save is no other kind while it is that button.
                 let both =
                     need.what == Some(What::Unclear) && r.what == Some(What::Keep) && r.control.is_some();
                 (r.what == need.what || both) && there && r.presses(button) && self.lives(r, From::Kept, date)

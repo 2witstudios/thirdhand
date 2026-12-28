@@ -45,7 +45,9 @@ fn rule(answer: Answer, what: Option<What>, control: Option<&str>) -> Rule {
 
 #[test]
 fn it_is_asked_about_whoever_lets_go_what_is_not_known() {
-    for name in ["Save", "Save changes", "Save draft", "Änderungen speichern", "保存", "Create", "Add"] {
+    for name in
+        ["Save", "Save changes", "Save draft", "Änderungen speichern", "保存", "Enregistrer", "Create", "Add"]
+    {
         let step = [("click", name, "")];
         for (page_of, all) in [("page", form(name, &[])), ("dialog", commits(name))] {
             assert_eq!(
@@ -64,7 +66,7 @@ fn it_is_asked_about_whoever_lets_go_what_is_not_known() {
 /// Making something can do more than keep it.
 #[test]
 fn only_the_name_save_is_known_to_do_no_more() {
-    for (name, asks) in [("Save", 0), ("Create", 1), ("Add", 1)] {
+    for (name, asks) in [("Save", 0), ("Create", 1), ("Add", 1), ("Enregistrer", 1)] {
         let desk = may(page(form(name, &[])), &[What::Keep]);
         assert_eq!(risks(&desk, &[("click", name, "")]).len(), asks, "{name}");
     }
@@ -157,6 +159,32 @@ fn a_rule_from_before_still_holds() {
     assert_eq!(at_full(vec![button, rule(Answer::Allow, keep, None)]), stopped);
 }
 
+/// Return in a page with many buttons is one on any of them, and nobody goes through each.
+#[test]
+fn also_among_many_buttons() {
+    let mut all = commits("Save");
+    all.push(inside_it(w(Role::Field, "Name")));
+    all.extend((0..13).map(|n| w(Role::Button, &format!("Part {n}"))));
+    let steps = [("click", "Name", ""), ("press", "return", "")];
+    let asks = |all: Vec<Widget>| risks(&may(page(all), &[What::Send, What::Unclear]), &steps).len();
+    assert_eq!(asks(all.clone()), 1);
+    all[6].control.label = "Finish it".into();
+    assert_eq!(asks(all), 0);
+}
+
+/// Whichever way it is used, and whatever the page calls it.
+#[test]
+fn a_double_click_is_the_same() {
+    for role in [Role::Image, Role::Row, Role::Button] {
+        for step in [("open", "Save", ""), SAVE] {
+            let mut all = form("Save", &[]);
+            all[1].control.role = role;
+            let desk = may(page(all), &[What::Unclear]);
+            assert_eq!(risks(&desk, &[step]), [Risk::Keep], "{role:?} {step:?}");
+        }
+    }
+}
+
 /// The key that saves goes to the page as well, whether its button is there or not.
 #[test]
 fn the_key_and_the_menu_are_the_same() {
@@ -197,4 +225,9 @@ fn it_can_be_said_for_longer() {
     assert_eq!(first.for_job.as_ref().and_then(|r| r.what), Some(What::Keep));
     assert_eq!(first.always.as_ref().and_then(|r| r.what), Some(What::Keep));
     assert_eq!(first.always.unwrap().control.as_deref(), Some("Save"));
+    let all = asked(&page(form("Create", &[])), &[("click", "Create", "")]);
+    assert!(
+        all[0].1.contains("Nothing says what else it does") && !first.what.contains("what else"),
+        "{all:?}"
+    );
 }
