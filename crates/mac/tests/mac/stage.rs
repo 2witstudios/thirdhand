@@ -102,7 +102,9 @@ fn all() -> bool {
     let folder = folder();
     std::fs::create_dir_all(&folder).unwrap();
     form::build(&folder);
-    let failed = ALL.iter().enumerate().filter(|(n, (name, test))| {
+    let only = std::env::var("THIRDHAND_ONLY").unwrap_or_default();
+    let chosen = |name: &str| only.is_empty() || only.split('|').any(|o| name.contains(o));
+    let failed = ALL.iter().enumerate().filter(|(_, (name, _))| chosen(name)).filter(|(n, (name, test))| {
         let began = clock::now();
         let ok = catch_unwind(AssertUnwindSafe(|| one(&folder, *n, *test))).is_ok();
         front::give_back();
