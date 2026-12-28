@@ -1,6 +1,6 @@
 """The ten jobs, by each tool in turn, while the simulated person works in front.
 
-  run.py RUNS JOB|all TOOL...     RUNS is how many, or one part of them as 3-3; every run's calls, answers and records go to build/rivals/raw.jsonl
+  run.py RUNS JOB|all TOOL...     JOB can be several with " + " between them. RUNS is how many, or one part of them as 3-3; every run's calls, answers and records go to build/rivals/raw.jsonl
 """
 import itertools, json, pathlib, sys, time
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path[:0] = [str(HERE), str(ROOT / "proof/apps"), str(ROOT / "proof/witness")]
@@ -46,4 +46,4 @@ def numbers(runs):
     """5 is runs 1 to 5, and 3-4 is the third and fourth. The number is also the person's seed, so parts made on several machines add up to the same runs."""
     first, last = map(int, runs.split("-")) if "-" in runs else (1, int(runs)); return range(first, last + 1)
 
-if __name__ == "__main__": main(numbers(sys.argv[1]), JOBS if sys.argv[2] == "all" else [sys.argv[2]], sys.argv[3:])
+if __name__ == "__main__": main(numbers(sys.argv[1]), JOBS if sys.argv[2] == "all" else sys.argv[2].split(" + "), sys.argv[3:])

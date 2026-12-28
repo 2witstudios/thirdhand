@@ -56,7 +56,9 @@ These were single runs, made to try the set-up, and thirdhand did badly in them.
   - the AppKit form and the three forms: it didn't open the pop-up, because the person was busy.
 
   Three of the wrong ones, the forms in SwiftUI and in Electron and the dialog, had been tried twice more just before, and were wrong each time. It asked nothing, and the person lost nothing.
-- **thirdhand, prototype: 7 of 11 right**, each job once, the same day ([run 52188264448](https://github.com/2witstudios/thirdhand/actions/runs/52188264448), `results/mac-52188264448.jsonl`). Wrong were the forms in SwiftUI and in Electron, the dialog, and the radio. The rivals are in that file too, but two of Cua Driver's routes were unfair to it: a click at a point had no picture to go by, and the one that is allowed the front was never brought there. So nothing is said of the rivals from it. The other file has six runs in which the mended routes were tried.
+- **thirdhand, prototype: 7 of 11 right**, each job once, the same day ([run 52188264448](https://github.com/2witstudios/thirdhand/actions/runs/52188264448), `results/mac-52188264448.jsonl`). Wrong were the forms in SwiftUI and in Electron, the dialog, and the radio.
+
+**The rivals' numbers of that first run exist, and aren't in this text.** All of them ran in it, once each, and every answer is in `results/mac-52188264448.jsonl`; `table.py` makes a table of it. We leave them out here because we had set up two of Cua Driver's routes wrongly: its click at a point was given no picture to go by, and the one that is allowed the front never brought the app there. What it got wrong on those is our mistake. Both routes were put right, and tried in six runs that are in `results/mac-52191848609.jsonl`.
 
 From both files one thing is left out: the app's note of the moment when the made-up address in Email was typed all but its last letter. Our check for personal data takes that for somebody's address.
 
