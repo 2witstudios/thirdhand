@@ -13,6 +13,7 @@ use crate::hands::{
     Action, Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Person, Scope, Ticket, Trouble,
     What,
 };
+use crate::reach::{blind, cursor};
 use crate::receipt::{Evidence, Reason, Receipt, failed};
 use crate::record::{Front, Who, Window};
 use crate::view::{Control, Id, View};
@@ -279,6 +280,8 @@ pub(crate) type Judge<'j> = dyn Fn(Permit, &Seen, Moment) -> Option<Permit> + 'j
 pub(crate) struct Judged {
     pub(crate) seen: Seen,
     pub(crate) takes: Duration,
+    /// Whether it needs to be told what the cursor is in.
+    pub(crate) puts: bool,
 }
 
 /// Why nothing was done.
@@ -314,9 +317,18 @@ impl Lease<'_, '_> {
     /// so it begins only if there is twice the time it took before.
     pub(crate) fn act(self, mut permit: Permit, judged: Judged, judge: &Judge<'_>) -> Result<Acted, Undone> {
         let end = self.end();
-        let Judged { mut seen, takes } = judged;
+        let Judged { mut seen, takes, puts } = judged;
         loop {
-            let now = self.watch.read_until(Scope::Visible, end).map_err(Undone::Over)?;
+            let mut now = self.watch.read_until(Scope::Visible, end).map_err(Undone::Over)?;
+            let soon = self.watch.now() + Duration::from_millis(10);
+            if puts && (now.focus.is_none() || blind(&cursor(&now))) {
+                // It may take a moment to say, and name its window first. If it doesn't, the cursor is somewhere that can't be told.
+                if soon + takes * 2 + NOTICE < end {
+                    self.watch.listen(soon).map_err(Undone::Over)?;
+                    continue;
+                }
+                now.recall(Some(Id(u64::MAX)));
+            }
             if !now.alike(&seen) {
                 if self.watch.now() + takes * 2 >= end {
                     return Err(Undone::Over(failed(TOO_LARGE)));

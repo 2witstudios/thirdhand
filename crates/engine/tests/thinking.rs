@@ -59,6 +59,7 @@ fn a_yes_to_keys_is_for_what_was_selected() {
         let mut app = FakeApp::new(1, "Files", rows.to_vec());
         app.app.kind = Kind::Files;
         app.widgets[0].control.selected = true;
+        app.focus = Some(app.widgets[0].control.id);
         app
     };
     let steps = json!([{"do": "press", "target": "delete"}]);
@@ -172,6 +173,7 @@ fn a_yes_outlasts_the_wait_for_the_front_only_for_the_same_thing() {
                 ],
             );
             app.widgets[0].control.selected = true;
+            app.focus = Some(app.widgets[0].control.id);
             let desk = Desk::new(vec![app]);
             desk.look("Form");
             let does = changes.then(|| Does::Rename(renames, "Tax return".into()));

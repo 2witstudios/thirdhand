@@ -78,6 +78,10 @@ pub(crate) fn press(
     if system {
         return Err(No::Cannot("those keys work Windows, not the app"));
     }
+    // What it would go into is found out in front, and judged then.
+    if at.is_none() && chord.puts() {
+        return Err(No::Front);
+    }
     if let Some(c) = at {
         s.same(c)?;
     }
