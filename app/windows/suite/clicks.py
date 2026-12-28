@@ -49,7 +49,12 @@ class Beside:
         self.window = new[0]; time.sleep(1); u.SetWindowPos(t.HWND(self.window), t.HWND(-1), 300, 200, 600, 450, 0x40); time.sleep(.3)
         self.thread = threading.Thread(target=self.go, daemon=True); self.eyes = threading.Thread(target=self.watch, daemon=True); self.thread.start(); time.sleep(1.2); self.eyes.start(); return self
     def go(self):
-        while self.on: click(600, 520); self.clicks += 1; time.sleep(.45)
+        click(600, 520); self.clicks = 1; time.sleep(1)
+        while self.on:  # five letters a second, with a rest of 1.5 s after each ten
+            for n in range(10):
+                if not self.on: break
+                u.keybd_event(0x45, 0, 0, 0); u.keybd_event(0x45, 0, 2, 0); self.clicks += 1; time.sleep(.2)
+            time.sleep(1.5)
     def watch(self):
         """Whichever other window had the front, after how many clicks, and for how long. None is Windows' own moment between two."""
         name, last, since = ctypes.create_unicode_buffer(80), self.window, 0
