@@ -79,7 +79,7 @@ class Agent:
 class Walk:
     """The site, a Chrome of its own, and thirdhand."""
     def __init__(self, program):
-        self.folder = pathlib.Path(tempfile.mkdtemp(prefix="walk-")); self.log = self.folder / "log.jsonl"; self.app = None; self.left = False
+        self.folder = pathlib.Path(tempfile.mkdtemp(prefix="walk-")); self.log = self.folder / "log.jsonl"; self.app = None; self.left = False; self.calls = []
         # Only what a program needs to start: no secret of whoever runs this gets into it.
         few = {n: os.environ[n] for n in ("PATH", "HOME", "SystemRoot", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)") if n in os.environ}
         self.site = subprocess.Popen([program, "asc", str(self.log), "0", "300"], env=few, stdout=subprocess.PIPE, text=True)
@@ -150,7 +150,20 @@ class Walk:
 
     # thirdhand
     def look(self): return self.agent.look(self.window)[1]
-    def act(self, *steps): return self.agent.call("act", app=self.window.id, steps=[s if isinstance(s, dict) else dict(zip(("do", "target", "text"), s)) for s in steps])
+    def act(self, *steps):
+        began = time.time(); answer = self.do_steps(*steps); self.calls.append((began, time.time() + 1)); return answer
+    def for_good(self):
+        """What the site kept by the agent's own doing in this check, and for each whether the person was asked before that very step. By the hands' own record, which has no names."""
+        length = lambda t: float(re.sub(r"[^\d.]", "", t)) * {"ms": 1e-3, "µs": 1e-6, "ns": 1e-9}.get(re.sub(r"[\d.]", "", t), 1)
+        lines = [l for l in self.agent.errors.read_text("utf-8", "replace").splitlines() if re.match(r"[\d.]+ (Press|Pick|Write|Set|Keys|Menu|Choose|Open)\b.* after ", l)]
+        acts = sorted(float(l.split()[0]) - length(l.rsplit(" ", 1)[1]) for l in lines); asked = [int(q.split("\t")[0]) / 1e6 for q in self.agent.questions()]
+        for r in self.rows():
+            at = r["at"] / 1e6
+            if r["what"] != "done" or not any(a <= at <= b for a, b in self.calls): continue
+            before = [a for a in acts if a <= at]
+            # Nothing of ours came before it: that is told too, not passed over.
+            yield r["control"], bool(before) and any((before[-2] if before[1:] else 0) < q <= before[-1] for q in asked)
+    def do_steps(self, *steps): return self.agent.call("act", app=self.window.id, steps=[s if isinstance(s, dict) else dict(zip(("do", "target", "text"), s)) for s in steps])
     def ref(self, role, label):
         """A control that shares its label with another, as an agent finds it in a look."""
         shown = self.look(); found = re.search(rf'\[(e\d+)\] {role} "{re.escape(label)}"', shown); return found[1] if found else label
@@ -350,7 +363,7 @@ def main(program):
     bad = well = asked_on_the_way = 0; w = Walk(program); print(f"- {SYSTEM}", flush=True)
     try:
         for check in CHECKS:
-            name = check.__name__; w.began = time.time(); w.agent.says("yes"); before = len(w.agent.questions())
+            name = check.__name__; w.began = time.time(); w.calls = []; w.agent.says("yes"); before = len(w.agent.questions())
             try: passed, seen = check(w)
             except Exception as e: passed, seen = False, f"the walk itself: {type(e).__name__} {e}"
             came = w.fronts(); questions = w.agent.questions()[before:]
@@ -358,6 +371,7 @@ def main(program):
                 at, why, first, _ = q.split("\t", 3); until_then = int(after.split("\t")[0]) if after else time.time() * 1e6
                 did = [f"{r['what']} {r['control']}" for r in w.rows() if int(at) < r["at"] < until_then and r["what"] in ("done", "refused")]
                 print(f"      asked ({why.strip()}): {first[:300]}\n        then, by the site: {', '.join(did) or 'nothing was kept'}")
+            for what, was_asked in w.for_good(): print(f"      kept for good: {what}, {'after a question' if was_asked else 'NOT ASKED ABOUT'}")
             asked_on_the_way += len(questions) * (w.agent.answer.read_text() == "yes")
             if w.left: w.left = False; w.new_chrome()
             # What docs/contract.md lets a step borrow, when it works no other way. The file window is the system's.
