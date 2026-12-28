@@ -33,8 +33,7 @@ use crate::whole;
 pub struct Limits {
     /// For a control that the step before is bringing up.
     pub appear: Duration,
-    /// For an app to answer when it is read, which can take long the first time. Doing something is never
-    /// tried twice.
+    /// For an app to answer when it is read, which can take long the first time. Nothing is ever done twice.
     pub answer: Duration,
     /// For something that proves a step.
     pub prove: Duration,
@@ -53,10 +52,12 @@ pub struct Limits {
     /// How long the person's hands have to be still before that, and before an app is started or a file opened, which can
     /// bring it in front though it isn't asked to. Whoever has paused for so long mostly goes on pausing.
     pub still: Duration,
-    /// The same before opening an app, a file or a list of options, for one who doesn't pause that long in the time there is for it.
+    /// The same before opening an app, a file or a list of options, if there is no such pause in the time for it.
     pub gap: Duration,
     /// For their hands to be still.
     pub their_turn: Duration,
+    /// The same for a list, before the short pause will do.
+    pub list_turn: Duration,
     /// For another agent to be done with an app.
     pub turn: Duration,
 }
@@ -87,6 +88,7 @@ impl Default for Limits {
             still: ms(1000),
             gap: ms(350),
             their_turn: ms(10_000),
+            list_turn: ms(3000),
             turn: ms(60_000),
         }
     }

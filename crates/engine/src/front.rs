@@ -8,8 +8,9 @@ use crate::hands::{Action, Scope, Ticket};
 use crate::receipt::{Reason, Receipt, failed};
 use crate::rules::By;
 use crate::run::{Make, Run};
+use crate::still::Pause;
 use crate::turns::{NoTurn, Turn, Turns};
-use crate::watch::{Acted, Judged, Lease, Seen, Undone};
+use crate::watch::{Acted, FRONT, Judged, Lease, Seen, Undone};
 
 /// One time the front was borrowed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -52,7 +53,7 @@ impl Back {
 }
 
 /// What the receipt says of a list that was opened in a short pause.
-pub(crate) const HURRIED: &str = " It was opened in a short pause, since the person went on typing or clicking. A key or a Copy of theirs may have been lost: tell them.";
+pub(crate) const HURRIED: &str = " It was opened in a short pause, since the person went on typing or clicking. A key or a Copy of theirs may have been lost, or a key may have chosen something in the list: tell them.";
 
 /// Held while the front is borrowed: one app at a time, or the wrong window would be given back.
 pub(crate) type OneFront = Turns<()>;
@@ -61,13 +62,17 @@ impl<'a> Run<'a> {
     /// Does in front what won't work from behind. Our turn may take a while to come, so what was judged
     /// before that is read and judged once more. The leave it had still counts, if it is the same.
     pub(crate) fn in_front(&mut self, permit: Permit, make: &Make<'_, 'a>) -> Result<Acted, Undone> {
-        // Whatever else comes in front waits for a whole pause.
         let list = matches!(permit.action(), Action::Unfold(_));
         let (_, yes) = permit.unspent();
         let front = self.may_come_forward().map_err(Undone::Over)?;
-        let (_one, still) = self.turn(list).map_err(Undone::Over)?;
+        let (_one, pause) = self.turn(list).map_err(Undone::Over)?;
         self.look(Scope::Visible).map_err(Undone::Over)?;
         let action = self.make(make).map_err(Undone::Over)?;
+        let short = pause.still < self.watch.limits.still;
+        // It may be something else by now, and that waits for a whole pause.
+        if short && !matches!(action, Action::Unfold(_)) {
+            return Err(Undone::Changed);
+        }
         if action.commits() && !still_filled(&self.set, &self.seen) {
             return Err(Undone::Changed);
         }
@@ -93,12 +98,12 @@ impl<'a> Run<'a> {
         };
         let times = self.watch.borrowed.borrow().len();
         let lease =
-            self.watch.borrow(forward, &self.seen, still).inspect_err(|_| self.table.take_back(before));
+            self.watch.borrow(forward, &self.seen, pause).inspect_err(|_| self.table.take_back(before));
         let acted = lease.and_then(|lease| {
             self.table.note(self.at, permit.by(), true);
             lease.act(permit, judged, &judge).inspect_err(|_| self.table.take_back(came))
         });
-        if still < self.watch.limits.still && self.watch.borrowed.borrow().len() > times {
+        if short && self.watch.borrowed.borrow().len() > times {
             self.hurried.insert(self.at);
         }
         self.note_kept(times);
@@ -113,17 +118,18 @@ impl<'a> Run<'a> {
     }
 
     /// Waits until the person's hands are still and no other agent has the front. Never for the one
-    /// while having the other. Says how long they had to be still, which can be less if it `opens` a list.
-    fn turn(&mut self, opens: bool) -> Result<(Turn<'a, ()>, Duration), Receipt> {
+    /// while having the other. The pause can be a short one if it `opens` a list.
+    fn turn(&mut self, opens: bool) -> Result<(Turn<'a, ()>, Pause), Receipt> {
         loop {
-            let still = self.watch.until_paused(opens, "It works only in front")?;
+            let first = if opens { self.watch.limits.list_turn } else { self.watch.limits.their_turn };
+            let pause = self.watch.until_paused(first, opens, FRONT)?;
             let one = self.one_front.take(self.watch.limits.their_turn, &|| self.watch.halted());
             let one = one.map_err(|no| match no {
                 NoTurn::Halted(why) => failed(why),
                 NoTurn::Taken => failed("Another agent has the front. Try again in a moment."),
             })?;
-            if self.watch.unready(still).is_none() {
-                return Ok((one, still));
+            if self.watch.unready(pause.still).is_none() {
+                return Ok((one, pause));
             }
         }
     }
@@ -153,11 +159,11 @@ impl<'a> Run<'a> {
         let by = self.may_come_forward()?;
         self.stays_in_front = true;
         for _ in 0..3 {
-            let (_one, still) = self.turn(false)?;
+            let (_one, pause) = self.turn(false)?;
             let forward = self.forward()?;
             let (times, noted) = (self.watch.borrowed.borrow().len(), self.table.noted());
             self.table.note(self.at, &by, true);
-            let seen = self.watch.borrow(forward, &self.seen, still).map(Lease::seen);
+            let seen = self.watch.borrow(forward, &self.seen, pause).map(Lease::seen);
             self.note_kept(times);
             match seen {
                 Ok(seen) => return Ok(seen),
