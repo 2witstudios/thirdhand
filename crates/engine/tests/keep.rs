@@ -84,9 +84,40 @@ fn what_the_page_says_far_off_still_counts() {
     assert_eq!(risks(&desk, &[SAVE]), [Risk::Publish]);
 }
 
-/// What was chosen goes along, however it is committed.
+/// The worst of it comes first in the question.
+#[test]
+fn keeping_is_told_last() {
+    let mut all = commits("Save");
+    all[3].control.label = "Public".into();
+    let desk = may(page(all), &[]);
+    assert_eq!(risks(&desk, &[("click", "Public", "")]), [Risk::Publish]);
+    desk.fake.world().apps[0].nth(6).unwrap().hidden = true;
+    assert_eq!(risks(&desk, &[SAVE]), [Risk::Publish]);
+}
+
+/// What was chosen counts for it as well, however it is committed and also in a later call.
 #[test]
 fn so_does_what_was_chosen() {
+    let public = || {
+        let mut all = commits("Save");
+        all[3].control.label = "Public".into();
+        all.push(inside_it(w(Role::Field, "Name")));
+        may(page(all), &[What::Keep, What::Send])
+    };
+    for ways in [vec![SAVE], vec![("click", "Name", ""), ("press", "return", "")]] {
+        for away in [false, true] {
+            let desk = public();
+            assert_eq!(risks(&desk, &[("click", "Public", "")]).len(), 1);
+            desk.fake.world().apps[0].nth(6).unwrap().hidden = away;
+            let all = asked(&desk, &ways);
+            assert!(matches!(&all[..], [(_, what)] if what.contains("Public")), "{ways:?}, {away}: {all:?}");
+        }
+    }
+}
+
+/// What was chosen goes along, however it is committed.
+#[test]
+fn what_waited_is_asked_about_with_it() {
     let public = ("click", "Store release", "");
     for button in ["Save", "Next"] {
         let desk = may(page(commits(button)), &[What::Keep]);
