@@ -6,7 +6,7 @@
 <label>Group <select id="group"><option value="">Choose…<optgroup label="North"><option>Oslo<option>Rome</optgroup><optgroup label="South"><option>Oslo<option>Lima</optgroup></select></label>
 <label>Long <select id="long"></select></label>
 <label>Goes <select id="goes"><option>Stay<option>Away<option>Awful</select></label>
-<button id="reset">Reset</button>
+<button id="reset">Reset</button> <button id="rename">Rename</button> <button id="reorder">Reorder</button> <button id="replace">Replace</button> <button id="remove">Remove</button>
 <p id="status" role="status">Ready</p>
 <script>
 const send = window.proof ?? (row => fetch('/log', { method: 'POST', body: JSON.stringify(row), keepalive: true }))
@@ -14,6 +14,12 @@ const log = (what, control, value) => send({ at: performance.now() + performance
 for (let n = 1; n <= 200; n++) document.getElementById('long').append(new Option('Country ' + n))
 for (const s of document.querySelectorAll('select')) for (const k of ['input', 'change', 'focus', 'blur', 'keydown', 'mousedown', 'click']) s.addEventListener(k, e => log(k, s.id, k === 'keydown' ? e.key : s.value))
 document.getElementById('before').addEventListener('keydown', e => log('keydown', 'before', e.key))
-document.getElementById('reset').onclick = () => { for (const s of document.querySelectorAll('select')) s.selectedIndex = 0; log('reset', '', '') }
+const plan = document.getElementById('plan'), whole = plan.innerHTML
+document.getElementById('rename').onclick = () => { plan.options[2].text = 'Delete all'; log('renamed', '', '') }
+document.getElementById('reorder').onclick = () => { plan.append(plan.options[1]); log('reordered', '', '') }
+document.getElementById('replace').onclick = () => { plan.innerHTML = '<option>One<option>Two<option>Delete all'; log('replaced', '', '') }
+document.getElementById('remove').onclick = () => { plan.options[2].remove(); log('removed', '', '') }
+addEventListener('keydown', e => { if (e.key === 'Escape') log('escape reached the page', '', '') }, true)
+document.getElementById('reset').onclick = () => { plan.innerHTML = whole; for (const s of document.querySelectorAll('select')) s.selectedIndex = 0; log('reset', '', '') }
 addEventListener('focus', () => log('front', '', '')); addEventListener('blur', () => log('front lost', '', ''))
 </script>

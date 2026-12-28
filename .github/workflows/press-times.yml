@@ -14,7 +14,9 @@ jobs:
         run: |
           [ "$RUNNER_ENVIRONMENT" = github-hosted ]
           (cd proof/apps/electron && npm install --no-audit --no-fund && npx install-electron) & b=$!
-          swiftc -O -swift-version 5 probe/list/main.swift -o "$RUNNER_TEMP/list"; wait $b
+          swiftc -O -swift-version 5 probe/list/again.swift -o "$RUNNER_TEMP/list" & c=$!; swiftc -O -swift-version 5 probe/writer/main.swift -o "$RUNNER_TEMP/Writer"; wait $c; wait $b
+          mkdir -p "$RUNNER_TEMP/Writer.app/Contents/MacOS"; mv "$RUNNER_TEMP/Writer" "$RUNNER_TEMP/Writer.app/Contents/MacOS/Writer"; plutil -create xml1 "$RUNNER_TEMP/Writer.app/Contents/Info.plist"; plutil -insert CFBundleExecutable -string Writer "$RUNNER_TEMP/Writer.app/Contents/Info.plist"; plutil -insert CFBundleIdentifier -string probe.writer "$RUNNER_TEMP/Writer.app/Contents/Info.plist"
+          open "$RUNNER_TEMP/Writer.app" --args "$RUNNER_TEMP/keys.log"; sleep 2; pgrep -x Writer
           for who in "$RUNNER_TEMP/list" /bin/bash; do for service in kTCCServiceAccessibility kTCCServicePostEvent; do
           sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('$service', '$who', 1, 2, 4, 1, 0, 'UNUSED', 0);"; done; done
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"; sudo pkill -x tccd || true
@@ -23,15 +25,15 @@ jobs:
         run: |
           t=$RUNNER_TEMP; python3 probe/focus/serve.py probe/list/page.html "$t/chrome.log" 8123 &
           sleep 1; open -n -a "Google Chrome" --args --no-first-run --no-default-browser-check --user-data-dir="$t/chrome" http://127.0.0.1:8123/; sleep 6
-          probe/list/as-app.sh 5 "$t/list" Chrome "$(pgrep -ox "Google Chrome")" "$t/chrome.log"; pkill -x "Google Chrome"
+          probe/list/as-app.sh 5 "$t/list" Chrome "$(pgrep -ox "Google Chrome")" "$t/chrome.log" "$(pgrep -x Writer)" "$t/keys.log"; pkill -x "Google Chrome"
       - name: Electron
         if: always()
         run: |
           t=$RUNNER_TEMP; open -n proof/apps/electron/node_modules/electron/dist/Electron.app --args "$PWD/probe/list/electron.js" "$PWD/probe/list/page.html" "$t/electron.log"; sleep 5
-          probe/list/as-app.sh 5 "$t/list" Electron "$(pgrep -ox Electron)" "$t/electron.log"; pkill -x Electron
+          probe/list/as-app.sh 5 "$t/list" Electron "$(pgrep -ox Electron)" "$t/electron.log" "$(pgrep -x Writer)" "$t/keys.log"; pkill -x Electron
       - name: Safari
         if: always()
         run: |
           t=$RUNNER_TEMP; python3 probe/focus/serve.py probe/list/page.html "$t/safari.log" 8124 &
           sleep 1; open -a Safari http://127.0.0.1:8124/; sleep 6
-          probe/list/as-app.sh 5 "$t/list" Safari "$(pgrep -nx Safari)" "$t/safari.log"
+          probe/list/as-app.sh 5 "$t/list" Safari "$(pgrep -nx Safari)" "$t/safari.log" "$(pgrep -x Writer)" "$t/keys.log"
