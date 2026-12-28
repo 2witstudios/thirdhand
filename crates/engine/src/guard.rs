@@ -14,6 +14,7 @@ use crate::found::Found;
 pub use crate::handing::FOR_FILES;
 use crate::handing::Given;
 use crate::hands::{Action, App, Moment, Ticket};
+use crate::held::{self, Held};
 use crate::money::amounts;
 use crate::names;
 use crate::own::asks_with;
@@ -172,7 +173,7 @@ impl Guard {
     /// Judges one action by what the window shows now. `marked`: the agent itself calls it risky.
     /// `yes`: the person's answer, which counts for the very same question only.
     pub fn judge(&self, table: &Table, case: Case<'_>, yes: Option<&Yes>) -> Verdict {
-        let Case { app, action, view, gone, marked, stood, .. } = &case;
+        let Case { app, action, view, marked, stood, .. } = &case;
         let go = |by, yes, goes| {
             let (ticket, paused) = (Ticket(self.given.fetch_add(1, Ordering::Relaxed)), None);
             let first = table.shown.filter(|_| first::may(table, app.kind, action));
@@ -188,9 +189,8 @@ impl Guard {
         }
         let looks = !marked && looks_into(app, action, view, *stood);
         let found = risk::of(app, action, view, *marked).filter(|_| !looks);
-        let mut found = first::theirs(table, &case, found);
-        let around = found.as_mut().and_then(|f| f.habit.as_mut()?.exactly.as_mut());
-        around.into_iter().for_each(|all| all.extend(gone.iter().map(|one| format!("out of sight {one}"))));
+        let found = held::along(&case, found);
+        let found = first::theirs(table, &case, found);
         let deed = deed(app, action, view, found.as_ref());
         // Being there comes first, and is asked by itself: until then nothing of the place is told, not even why
         // something can't be done there. Where it goes is a part of the step, and told with the whole address.
@@ -344,8 +344,8 @@ pub struct Case<'a> {
     pub action: Action,
     /// The window, as last read.
     pub view: &'a View,
-    /// What this call filled in and the window no longer shows, as a question says it.
-    pub gone: &'a [String],
+    /// What was set there before, for whatever commits it, and what of that the window no longer shows.
+    pub gone: &'a [Held],
     /// Whether the agent itself calls it risky.
     pub marked: bool,
     /// Whether what it is done to was there before anything was done in the app for an agent.

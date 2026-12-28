@@ -66,8 +66,8 @@ impl Tally {
         self.risky += world.journal.iter().filter(|e| plainly_risky(&e.action)).count();
         self.borrowed += world.borrowed.len();
         self.kept_rules += world.journal.iter().filter(|e| Basis::of(e) == Basis::Kept).count();
-        self.hung += world.met.0;
-        self.changed += world.met.1;
+        self.hung += world.waits.iter().filter(|w| w.2).count();
+        self.changed += world.met;
         let kept = out.borrowed.iter().any(|b| b.back == Back::Kept);
         self.kept += usize::from(kept);
         self.keyed += usize::from(!world.keyed.is_empty());

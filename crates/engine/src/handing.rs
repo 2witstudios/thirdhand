@@ -14,8 +14,10 @@ use crate::own::hands_over;
 use crate::place::Place;
 use crate::reach::{Cursor, Thing};
 use crate::risk::{Risk, quoted_to, told};
+use crate::table::Table;
 use crate::text::plainly;
 use crate::view::{Control, Id, Role, View};
+use crate::watch::Acted;
 
 /// A window of the system's for opening files. The platform knows it by the system's own marks, never by what it says.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -220,4 +222,20 @@ fn given(app: &App, action: &Action, view: &View, things: &[Thing], found: &Foun
     let page = window.or(view.file_windows.first().filter(|_| view.file_windows.len() == 1));
     let page = page.and_then(|w| w.page.clone());
     Some(Given { files: window.and_then(|w| w.files.clone()).filter(shown), page, button })
+}
+
+/// Notes what an agent typed as the name of a file, so that it is told that much of the field.
+pub(crate) fn typed(table: &Table, acted: &Acted) {
+    if let Action::Write(c, text) = &acted.action
+        && acted.before.file_windows.iter().any(|w| w.field == Some(c.id))
+        && let Some((jobs, agent)) = table.typist()
+    {
+        jobs.typed(agent, c.id, text);
+    }
+}
+
+/// What the agent hears of a question, all of it or only that there was one, and that a rule for every file covers none.
+pub(crate) fn heard(what: &str, whole: bool) -> String {
+    let files = if what.contains(FOR_FILES) { FOR_FILES } else { "" };
+    if whole { what.to_owned() } else { format!("more than you may see{files}") }
 }

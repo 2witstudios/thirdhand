@@ -11,7 +11,7 @@ use crate::filled::{Filled, gone};
 use crate::find::Refs;
 use crate::front::OneFront;
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
-use crate::handing::FOR_FILES;
+use crate::handing;
 use crate::hands::{Action, Moment, Scope};
 use crate::place::Site;
 use crate::receipt::{self, Evidence, Reason, Receipt, failed};
@@ -54,6 +54,8 @@ pub(crate) struct Run<'a> {
     pub(crate) grabbed: bool,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
+    /// A list we opened of which nothing has shown yet, so that nothing tells whether it is open.
+    pub(crate) unshown: Option<Id>,
     /// What the step means its control by.
     pub(crate) target: String,
     /// Where the cursor was when this step was judged in front. Some apps don't say it from behind.
@@ -85,6 +87,8 @@ impl<'a> Run<'a> {
         let told = Told::of(&seen, &watch.app, table);
         table.read(&told);
         table.shown = Refs::of(refs, table).began(&told, &seen);
+        // What has changed since the last call, the person did.
+        refs.borrow_mut().held.step = None;
         Ok(Run {
             watch,
             refs,
@@ -102,6 +106,7 @@ impl<'a> Run<'a> {
             more: Vec::new(),
             grabbed: false,
             unfolded: None,
+            unshown: None,
             target: String::new(),
             cursor: Cell::default(),
             opened: BTreeMap::new(),
@@ -148,9 +153,11 @@ impl<'a> Run<'a> {
 
     /// What the agent may hear of the window, by what is allowed now.
     fn tell(&mut self) {
+        self.unshown = self.unshown.filter(|of| self.seen.options(*of).next().is_none());
         self.told = Told::of(&self.seen, &self.watch.app, self.table);
         self.table.read(&self.told);
         self.refs.borrow_mut().learn(&self.told, &self.seen);
+        self.refs.borrow_mut().held.notice(&self.watch.app, &self.seen);
     }
 
     /// The control a step means. The one before may still be bringing it up, or the page it is on is still loading.
@@ -200,7 +207,7 @@ impl<'a> Run<'a> {
                 question.first.insert_str(0, AGAIN);
             }
             // An open list would have the person's keys for as long as they think. In a slow app it can come up again meanwhile.
-            let unfolded = self.unfolded.clone();
+            let unfolded = self.unfolded.clone().filter(|of| self.unshown != Some(of.id));
             self.fold()?;
             *yes = Some(self.ask(question).inspect_err(|_| self.unfolded.clone_from(&unfolded))?);
             // People take their time, and windows change.
@@ -234,10 +241,7 @@ impl<'a> Run<'a> {
     pub(crate) fn ask(&mut self, question: Box<Question>) -> Result<Yes, Receipt> {
         self.watch.go_on()?;
         // The question says all there is to say, which can be more than the agent may hear.
-        let files = if question.what.contains(FOR_FILES) { FOR_FILES } else { "" };
-        let more = format!("more than you may see{files}");
-        let what = if self.told.whole { question.what.as_str() } else { &more };
-        let seen = vec![format!("asked: {what}")];
+        let seen = vec![format!("asked: {}", handing::heard(&question.what, self.told.whole))];
         let yes = self.guard.ask(self.call.person, self.table, question, &|| self.watch.check().is_err());
         self.watch.check()?;
         yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen)))
@@ -267,7 +271,7 @@ impl<'a> Run<'a> {
     }
 
     pub(crate) fn judge(&self, action: Action, yes: Option<&Yes>) -> Verdict {
-        let gone = gone(&self.set, &self.seen);
+        let gone = gone(&self.set, &self.refs.borrow().held.all, &self.seen);
         self.table.strange.set(self.refs.borrow().strange(&self.seen));
         let case = Case {
             app: self.watch.app.clone(),
@@ -289,6 +293,7 @@ impl<'a> Run<'a> {
             tries += 1;
             let permit = self.permit(make, &mut said)?;
             self.refs.borrow_mut().acts();
+            self.refs.borrow_mut().held.acts(&self.watch.app, permit.action(), &self.seen);
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
             let done = if self.only_in_front(permit.action()) {
@@ -315,12 +320,7 @@ impl<'a> Run<'a> {
     /// Does it, and looks until something proves it or nothing will.
     pub(crate) fn do_and_see(&mut self, make: &Make<'_, 'a>) -> Result<Receipt, Receipt> {
         let acted = self.carry_out(make)?;
-        if let Action::Write(c, text) = &acted.action
-            && acted.before.file_windows.iter().any(|w| w.field == Some(c.id))
-            && let Some((jobs, agent)) = self.table.typist()
-        {
-            jobs.typed(agent, c.id, text);
-        }
+        handing::typed(self.table, &acted);
         self.before_last = Some(Told::of(&acted.before, &self.watch.app, self.table));
         self.due = receipt::shows_elsewhere(&acted).then_some(acted.done + self.watch.limits.prove);
         if acted.action.commits() && !acted.goes.is_empty() {
