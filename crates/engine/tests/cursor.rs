@@ -255,3 +255,23 @@ fn a_cursor_off_the_page_is_said_to_be_that() {
         assert!(!out.text.contains("The page went"), "{}", out.text);
     }
 }
+
+/// A key and a menu item are no control's name: one called like them that shows only in front changes nothing.
+#[test]
+fn a_control_called_like_the_key_changes_nothing() {
+    for (does, what, label) in
+        [("press", "a", "A"), ("press", "space", "Space"), ("menu", "Edit > Paste", "Edit > Paste")]
+    {
+        let desk = mum(NOTE, Level::Full);
+        {
+            let mut world = desk.fake.world();
+            let app = &mut world.apps[0];
+            let mut twin = w(Role::Button, label).hidden();
+            twin.control.id = app.id(11);
+            app.widgets.push(twin);
+            world.coming = vec![Does::Show(11, true)];
+        }
+        let out = desk.does(&[(does, what, "")]);
+        assert!(!out.failed && out.borrowed.len() == 1, "{what}: {}", out.text);
+    }
+}

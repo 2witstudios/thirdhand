@@ -138,6 +138,8 @@ their-list-shut@shut ~ watch.rs ~ (&action, &done) { ~ (&action, &Ok::<_, Troubl
 connection-looks-like-an-agent@agents ~ table.rs ~ let agent = self.caller.agent.as_ref(); ~ let agent = self.caller.agent.as_ref().map(|a| format!("{a:?}").contains('1'));
 twin-in-front@front ~ front.rs ~ named(&self.target, v).len() ~ named(&self.target, v).len().min(1)
 gone-window-told@endings ~ report.rs ~ if why.words == GONE) { ~ if why.words == GONE) && false {
+twin-of-a-key@cursor ~ front.rs ~ let by_name = !matches!(action, Action::Keys(..) | Action::Menu(_)); ~ let by_name = !matches!(action, Action::Menu(_));
+twin-of-a-menu-item@cursor ~ front.rs ~ let by_name = !matches!(action, Action::Keys(..) | Action::Menu(_)); ~ let by_name = !matches!(action, Action::Keys(..));
 twin-of-what-a-ref-means@front ~ front.rs ~ named(&self.target, v).len() ~ action.control().map(|c| named(&c.label, v).len())
 only-one-list-told@shut ~ steps.rs ~ in open { ~ in open.into_iter().take(1) {
 list-loads-again@shut ~ steps.rs ~ for closed in [false, true] { ~ for closed in [true] {

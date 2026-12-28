@@ -104,8 +104,10 @@ impl<'a> Run<'a> {
             let on = |on: &Vec<_>| sites(&app, &action, view).iter().all(|s| on.contains(s));
             let sound = self.on.as_ref().is_none_or(on) && (!action.commits() || still_filled(filled, view));
             // Another of the name that the step went by came: which one is meant is looked for afresh.
+            // A key and a menu item aren't found by a control's name.
             let twins = |v: &Seen| named(&self.target, v).len();
-            let sound = sound && twins(view) <= twins(&self.seen);
+            let by_name = !matches!(action, Action::Keys(..) | Action::Menu(_));
+            let sound = sound && !(by_name && twins(view) > twins(&self.seen));
             let stood = self.refs.borrow().stood(action.control());
             let gone = gone(filled, view);
             let case = Case { app: app.clone(), action, view, gone: &gone, marked, stood, now };
