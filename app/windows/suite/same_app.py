@@ -1,10 +1,11 @@
 """The person types in one window of an app while an agent works in another window of that same app. All windows of an app share one keyboard focus, so
 whatever gives it to the agent's window takes what the person types along: into the agent's form, and it is saved there. Not one key may go astray, and
-each step is heard by the app or refused with the reason. `PROOF` is a checkout with proof/apps built.
+each step is heard by the app or refused with the reason. The person has a window of another app too, under the agent's, and the order of the three stays
+as it is: putting back only the window they are in would leave the agent's over the other. `PROOF` is a checkout with proof/apps built.
 
   same_app.py APP [ROUNDS]     win32, winforms, wpf or winui
 """
-import collections, ctypes, json, os, pathlib, random, sys, threading, time
+import collections, ctypes, json, os, pathlib, random, subprocess, sys, threading, time
 from ctypes import wintypes as t
 import here, mcp
 if "CI" not in os.environ: sys.exit("this takes the front, the pointer and the keyboard. Run it in CI")
@@ -14,7 +15,7 @@ import check
 check.App.how_it_opened = lambda app, shown: ""  # that story needs their own watcher, and isn't read here
 NAME, ROUNDS = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 10
 WHY, CAME = "the person is in another window of this app", ("the person came to another window of this app", "A key of the person's came while the app had the keyboard")
-u = ctypes.WinDLL("user32"); u.FindWindowW.restype = u.GetForegroundWindow.restype = t.HWND; u.SetProcessDPIAware()
+u = ctypes.WinDLL("user32"); u.FindWindowW.restype = u.GetForegroundWindow.restype = t.HWND; EACH = ctypes.WINFUNCTYPE(t.BOOL, t.HWND, t.LPARAM); u.SetProcessDPIAware()
 def title(): text = ctypes.create_unicode_buffer(99); u.GetWindowTextW(t.HWND(u.GetForegroundWindow()), text, 99); return text.value
 def click(x, y): u.SetCursorPos(x, y); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0)
 
@@ -44,6 +45,24 @@ def arrived(before, after, typed):
     """Every letter once and in order, at the one place where their click had put the cursor, and all else as it was."""
     old, new = shown(before), shown(after); return any(new == old[:i] + typed + old[i:] for i in range(len(old) + 1))
 
+other = subprocess.Popen([sys.executable, "-c", "import tkinter as k; w = k.Tk(); w.title('Else'); w.geometry('260x120+100+520'); w.mainloop()"])
+end = time.time() + 20
+while not (last := u.FindWindowW(None, "Else")) and time.time() < end: time.sleep(.1)
+time.sleep(.5)
+THREE = {u.FindWindowW(None, theirs): "theirs", u.FindWindowW(None, ours): "the agent's", last: "their other"}
+if None in THREE or len(THREE) != 3: sys.exit(f"not every window is there: {THREE}")
+def order():
+    """The three from the top."""
+    found = []
+    @EACH
+    def each(h, _): found.extend([THREE[h]] * (h in THREE)); return True
+    u.EnumWindows(each, 0); return found
+def lay():
+    """Theirs, the agent's, their other: without giving any the front."""
+    above = 0
+    for h in THREE: u.SetWindowPos(t.HWND(h), t.HWND(above), 0, 0, 0, 0, 0x13); above = h
+    time.sleep(.1)
+
 ON = False
 def steps(n):
     """Name, steps, what the app has to have heard exactly once, and whether the step can do without the focus and so has to be done."""
@@ -66,13 +85,14 @@ try:
     for n in range(ROUNDS):
         for name, do, want, must in steps(n):
             if name == "key": c.act(app.id, ("type", "Email", f"eve{n}@example.com"))
-            into_theirs(); past = app.rows(); before = len(past); person = Person(); time.sleep(.3); ok, out, ms = c.act(app.id, *do); time.sleep(.3); person.stop(); rows = app.rows()[before:]
+            into_theirs(); lay(); was = order(); past = app.rows(); before = len(past); person = Person(); time.sleep(.3); ok, out, ms = c.act(app.id, *do); time.sleep(.3); person.stop(); rows = app.rows()[before:]; now = order()
             heard = want and sum((r["what"], r["control"]) == want[:2] and want[2] in (..., r["value"]) for r in rows); whole = arrived(past, past + rows, person.typed); away = {w: k for w, k in person.front.items() if w != theirs}
             strays = max([str(r["value"]).count("z") for r in rows if r["control"] == "Theirs"], default=0) - zs; zs += strays
             how = "refused" if WHY in out else "failed" if "FAILED" in out else "confirmed" if "confirmed:" in out and "NOT CONFIRMED" not in out else "sent"
             table[name][how, {None: "–", 0: "NO", 1: "yes"}.get(heard, f"{heard} times"), "yes" if whole else "NO", "yes" if away else "no"] += 1
             if strays: table[name + ", and the agent's key went into THEIR window"]["", "", "", ""] += strays
-            bad = [w for w, so in {f"{strays} of the agent's keys went into the person's window": strays, f"keys astray: typed {person.typed}, there is {[r for r in rows if r['what'] in ('changed', 'key')][-3:]}": not whole, f"another window in front: {away}": away, "not refused with the reason, and it can't have been done": how == "failed" and not (name == "three states" and "It didn't change" in out),
+            bad = [w for w, so in {f"{strays} of the agent's keys went into the person's window": strays, f"keys astray: typed {person.typed}, there is {[r for r in rows if r['what'] in ('changed', 'key')][-3:]}": not whole, f"another window in front: {away}": away, f"the windows lay as {was}, and now as {now}": now != was,
+                "the windows weren't laid as wanted, so this shows nothing of their order": was != list(THREE.values()), "not refused with the reason, and it can't have been done": how == "failed" and not (name == "three states" and "It didn't change" in out),
                 "refused, and it can do without the focus": must and how == "refused", f"the app heard it {heard} times": want and heard != (how != "refused")}.items() if so]
             if name == "type" and how != "refused" and "field was left" not in out: bad.append("the answer doesn't say that the app may still go by the old text")
             wrong += [f"{name}, round {n}: {w}: {out[:400]}" for w in bad]
@@ -85,7 +105,7 @@ try:
         table["they come"]["it says so" if told else "refused" if WHY in out else "done", "–", "yes" if whole else "NO", "yes" if set(person.front) - {theirs} else "no"] += 1
         if away == theirs: wrong.append(f"they come, try {n}: they were there already, so this shows nothing")
         if not whole and not told: wrong.append(f"they come, try {n} of seed {seed}: keys astray, and the answer doesn't say so: {person.typed}, {rows[-3:]}: {out[:400]}")
-finally: app.close(); mcp.stop()
+finally: other.kill(); app.close(); mcp.stop()
 print(f"\n### {NAME}: the person types in another window of the same app\n\n| Step | The answer | The app heard it | Every key of theirs arrived | Another window was in front | Times |\n|---|---|---|---|---|---|")
 for name, of in table.items():
     for seen, k in of.items(): print(f"| {name} | " + " | ".join(seen) + f" | {k} |")
