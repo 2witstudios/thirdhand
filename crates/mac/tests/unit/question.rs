@@ -32,6 +32,38 @@ fn click(b: &mut Buttons, x: f64, good: bool, ms: u64) -> Option<Pressed> {
     b.mouse(false, at, good, later(ms + 50))
 }
 
+/// A window that tells something, with all three.
+#[test]
+fn only_the_last_button_is_pressed_without_choosing_it() {
+    let all = [(Pressed::Once, "Lead"), (Pressed::Longer, "Also"), (Pressed::Dont, "Close")];
+    let all = all.map(|(answer, name)| (answer, name, CGRect::new(AWAY, CGSize::new(1.0, 1.0))));
+    for key in [Key::Return, Key::Escape, Key::Space] {
+        let mut b = Buttons::new(all.to_vec(), START);
+        b.focus(true, START);
+        assert_eq!(b.key(key, true, later(1000)), Some(Pressed::Dont), "{key:?}");
+    }
+}
+
+/// The person can't have said no to it, nor been slow.
+#[test]
+fn one_that_never_had_its_turn_was_seen_by_nobody() {
+    assert_eq!(confirm("Let an agent?", "Do this.", None, &|| true), Pressed::Unseen);
+}
+
+/// The longest names there are, for each window.
+#[test]
+fn the_buttons_fit_beside_each_other() {
+    for names in [
+        ["Don’t allow", "Allow once", LONGER],
+        ["Open System Settings", "Stop agents", "Not Now"],
+        ["", "Let agents go on", "OK"],
+    ] {
+        let wide = names.map(|name| words::measure(name, panel::WIDTH, &words::plain()).width + 28.0);
+        let all = wide.iter().sum::<f64>() + 20.0;
+        assert!(all <= panel::WIDTH - 2.0 * panel::MARGIN, "{names:?}: {all}");
+    }
+}
+
 const KEYS: [Key; 6] =
     [Key::Return, Key::Escape, Key::Space, Key::Tab { back: false }, Key::Tab { back: true }, Key::Other];
 
@@ -182,18 +214,18 @@ fn nothing_counts_without_the_focus_nor_just_after_it_came() {
 
 #[test]
 fn the_first_answer_stays() {
-    let one = shared(None);
+    let one = shared(None, false);
     comes_to(&one, Stand::Over(Pressed::Dont));
     comes_to(&one, Stand::Up);
     comes_to(&one, Stand::Over(Pressed::Longer));
     assert_eq!(wait(&one, &|| true), Pressed::Dont);
-    assert_eq!(wait(&shared(None), &|| true), Pressed::Nothing);
+    assert_eq!(wait(&shared(None, false), &|| true), Pressed::Nothing);
 }
 
 /// How long it stays is for `over` alone, which may ask where the focus is while the window waits.
 #[test]
 fn it_stays_until_it_is_over_and_says_whether_the_focus_is_in_it() {
-    let one = shared(None);
+    let one = shared(None, false);
     comes_to(&one, Stand::Up);
     assert!(!reached(), "no question of this thread is up");
     OWN.set(Some(Arc::clone(&one)));
@@ -215,9 +247,12 @@ fn it_stays_until_it_is_over_and_says_whether_the_focus_is_in_it() {
 fn the_button_that_leads_somewhere_leaves_the_window_open() {
     use std::sync::atomic::AtomicUsize;
     static LED: AtomicUsize = AtomicUsize::new(0);
-    let one = shared(Some(|| {
-        LED.fetch_add(1, SeqCst);
-    }));
+    let one = shared(
+        Some(|| {
+            LED.fetch_add(1, SeqCst);
+        }),
+        false,
+    );
     comes_to(&one, Stand::Up);
     for times in 1..=3 {
         comes_to(&one, Stand::Over(Pressed::Once));
@@ -251,7 +286,7 @@ fn a_window_that_tells_something_begins_at_its_last_button() {
 
 #[test]
 fn a_window_is_up_from_when_it_is_there_until_it_is_over() {
-    let one = shared(None);
+    let one = shared(None, false);
     assert!(!is_up(), "this thread asks nothing");
     OWN.set(Some(Arc::clone(&one)));
     assert!(!is_up(), "the main thread hasn't put it up yet");
@@ -273,7 +308,7 @@ fn stands(name: &'static str, gives_way: bool, book: &Arc<Mutex<Vec<&'static str
             let over = || ended.load(SeqCst);
             let Some(_turn) = turn(&over) else { return lock(&book).push("gave up") };
             lock(&book).push(name);
-            let one = shared(None);
+            let one = shared(None, false);
             OWN.set(Some(Arc::clone(&one)));
             comes_to(&one, Stand::Up);
             assert_eq!(wait(&one, &|| over() || again && awaited()), Pressed::Nothing);

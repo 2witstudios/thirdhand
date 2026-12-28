@@ -28,7 +28,15 @@ fn tells(book: &Path) {
         }
     });
     let lead = Some(("Open System Settings", (|| eprintln!("IT LED THERE")) as fn()));
-    let said = tell("Allow Photos?", "Turn on “Photos” in System Settings.", lead, "Not Now", &|| false);
+    let said = tell(
+        "Allow Photos?",
+        "Turn on “Photos” in System Settings.",
+        lead,
+        Some("Let agents go on"),
+        "Not Now",
+        false,
+        &|| false,
+    );
     std::fs::write(book, format!("{said:?}")).unwrap();
 }
 
@@ -44,19 +52,19 @@ fn gives_way(book: &Path) {
             }
             since.get().is_some_and(|up| clock::now().since(up) > Duration::from_secs(2))
         };
-        tell("The second", "It waited.", None, "Not Now", &over);
+        tell("The second", "It waited.", None, None, "Not Now", false, &over);
     });
     let over = || {
         eprintln!("the first: up {}", is_up());
         awaited()
     };
-    let said = tell("The first", "It gives way.", None, "Not Now", &over);
+    let said = tell("The first", "It gives way.", None, None, "Not Now", false, &over);
     std::fs::write(book, format!("{said:?}")).unwrap();
     let back = || {
         eprintln!("the first again: up {}", is_up());
         false
     };
-    tell("The first", "It is back.", None, "Not Now", &back);
+    tell("The first", "It is back.", None, None, "Not Now", true, &back);
 }
 
 /// One that is up hears that another waits, and has its turn again after that one.
@@ -76,6 +84,13 @@ fn one_gives_way(folder: &Path) {
     assert!(!asker.log().contains("the first again: up true"), "it didn't wait:\n{}", asker.log());
     says("the first again: up true");
     wait("the first to be back", || (asker.window()?.0 != second.0).then_some(()));
+    let quiet = |yes: bool| asker.log().matches(&format!("quiet: {yes}")).count();
+    assert_eq!(
+        (quiet(false), quiet(true)),
+        (2, 1),
+        "only the one that comes back is quiet:\n{}",
+        asker.log()
+    );
     println!("ok     a window hears that another waits, and gives way to it, and comes back after it");
 }
 
@@ -88,11 +103,20 @@ pub(super) fn tries(folder: &Path) {
     assert!(!asker.log().contains("it has the focus"), "coming forward took the focus:\n{}", asker.log());
     assert_eq!(asker.window(), Some(before), "it stays where it was");
     asker.focus();
+    // Again and again, as a program can. While they are in it nothing begins anew.
+    let count = |what: &str| asker.log().matches(what).count();
+    let (put, brought) = (count("question: put forward"), count("brought forward: true"));
+    assert!(put > 0, "{}", asker.log());
+    wait("it to be brought forward twice more", || {
+        (count("brought forward: true") >= brought + 2).then_some(())
+    });
+    pause(200);
+    assert_eq!(count("question: put forward"), put, "{}", asker.log());
     clicks(&asker, at_hardware);
     keys(&asker, at_hardware);
     // SAFETY: a number.
     accessibility(&*unsafe { AXUIElement::new_application(asker.pid()) }, 0);
-    for name in ["Open System Settings", "Not Now"] {
+    for name in ["Open System Settings", "Let agents go on", "Not Now"] {
         let refused = format!("“{name}” doesn't count: a program made it");
         wait(&refused, || asker.log().contains(&refused).then_some(()));
     }

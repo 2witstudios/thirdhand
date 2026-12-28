@@ -468,13 +468,24 @@ by us: hosted machines have 15 and 26. Where it comes from is on HAND-7.1's page
 
 `person::stop_key` hears of Control-Option-Escape whatever app is in front, through the same handler as the question's
 combination, which tells them apart by number. By Apple's header (`CarbonEvents.h`), every program that asked for a
-combination hears of it, unless one asked to have it alone: then only that one does, and the others aren't told. So it is
-tried first whether anybody else has it, and `Shared` is the answer then. Measured on macOS 15 and 26 (run 52186852928):
+combination hears of it, unless one asked to have it alone: then only that one does, and the others aren't told. Two copies of
+thirdhand both hear it once.
 
-- Two copies of thirdhand: both are told `Works`, and both hear the key once.
-- Another program that asked first to have it alone: the answer is `Shared`, and nothing is heard while that one runs. Once it has
-  ended, the key is heard.
-- Another program that asks for that later: the answer was `Works`, and nothing is heard any more. Nothing tells us.
+So another program can take the key at any time, and `person::stop_key_now` looks whether one has. It asks macOS to have the key
+alone and gives it back. Measured on macOS 26 with a second program (run 52201898043):
+
+- While we have the key ourselves, that is refused each time, whoever else has it. It says nothing.
+- After letting go of ours, it is refused if another has the key alone, 200 times of 200, whether that one came before us or
+  after. If nobody has it, or a second one only shares it, it never was.
+- Ours is gone for 0.08 to 0.16 ms on average, and for 3.3 ms at most in 1,200. It came back each time. With one look every 5 ms, 1
+  press of 30 was lost, and without any 0 of 30.
+- Once the other program has ended, ours is heard again.
+
+A press can be lost, so the app looks only as a call begins while no other runs, for `status`, and when Third Hand is opened, at
+most every 10 s. **The limit:** a key that is lost in the middle of a long call shows only at the next one. If macOS ever doesn't give
+ours back, that counts as lost at once, and it is tried again at every look, without the 10 s. If the
+main thread doesn't get to the look within 250 ms, the look isn't done at all: an agent could be at work by then. Two copies of
+thirdhand that look in the same moment can each take the other for another app. That is rare, and right again at the next look.
 
 Not measured: the key while VoiceOver is on, whose own keys are Control and Option.
 
