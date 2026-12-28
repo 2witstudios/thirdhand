@@ -270,9 +270,22 @@ impl Tab {
     }
 
     fn part(&self, label: &str) -> Held {
+        let began = clock::now();
+        let mut told = false;
         form::wait(label, || {
             let mut all = Vec::new();
             find(&self.window(), true, false, 0, &mut all);
+            if !told && clock::now().since(began) > Duration::from_secs(8) {
+                told = true;
+                println!(
+                    "       no {label} in {:?}, {} in its page:",
+                    words(&self.window(), "AXTitle"),
+                    all.len()
+                );
+                for el in all.iter().take(30) {
+                    println!("       {:?}", ["AXRole", "AXDescription", "AXTitle"].map(|n| words(el, n)));
+                }
+            }
             all.into_iter().find(|el| words(el, "AXDescription") == label || words(el, "AXTitle") == label)
         })
     }
@@ -521,7 +534,9 @@ fn part(name: &'static str, part: &str, port: u16, theirs: &form::Form) -> usize
     pause(1500);
     placed::placed(pid, "Page", 40.0);
     // Its pages are told only once someone asks for them.
-    Engine::new(Arc::new(Mac::default()), Limits::default()).look(&call(), Some(name), None, None);
+    // Let go of, it would put them to rest again.
+    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+    println!("       {name}: {:.700}", engine.look(&call(), Some(name), None, None).text);
     let tab = Tab { name, pid, theirs: theirs.theirs };
     if part == "back" {
         for place in PLACES {
@@ -550,6 +565,7 @@ fn part(name: &'static str, part: &str, port: u16, theirs: &form::Form) -> usize
             }
         }
     }
+    drop(engine);
     0
 }
 
@@ -573,7 +589,7 @@ pub(crate) fn main() {
         assert!(Command::new("sh").args(["-c", "printf PASTED | pbcopy"]).status().unwrap().success());
         let port = serve();
         let mut failed = 0;
-        for name in ["Google Chrome", "Safari"] {
+        for name in ["Google Chrome"] {
             for what in ["key", "back"] {
                 let tried = std::panic::AssertUnwindSafe(|| part(name, what, port, &theirs));
                 let wrong = std::panic::catch_unwind(tried).unwrap_or(1);

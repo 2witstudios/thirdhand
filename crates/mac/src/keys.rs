@@ -136,6 +136,17 @@ fn pressed(
         Err(crate::ax::Lost::Nothing) => None,
         Err(lost) => return Err(lost.into()),
     };
+    crate::clock::trace(&format!(
+        "ASKED {}: at {}, focus {:?}, typed into {:?}, its own {:?}, front {front}",
+        chord.key,
+        at.is_some(),
+        focus.as_ref().map(|el| (
+            el.get("AXRole", until).map(|r| r.text()),
+            s.told(el, until).map(|c| c.map(|c| (c.role, c.secure)))
+        )),
+        El::everything().get("AXFocusedApplication", until).map(|a| a.element().is_some()),
+        El::typed_into(until)
+    ));
     match (&focus, at) {
         (Some(el), Some(c)) => {
             if s.same(c, until)? != *el {

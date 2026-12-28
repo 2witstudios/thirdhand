@@ -312,7 +312,7 @@ fn all() -> bool {
         ("a key that no field takes goes nowhere", nowhere::key_without_a_field),
     ];
     let _ = (own, ALL.len());
-    let only: &[(&str, Test)] = &[("trial", escapes::rounds)];
+    let only: &[(&str, Test)] = &[("trial", escapes::rounds), ("nowhere", nowhere::key_without_a_field)];
     let tests = || only.iter().enumerate();
     let failed = tests().filter(|(n, (name, test))| {
         let began = clock::now();
