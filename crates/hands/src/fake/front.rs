@@ -3,12 +3,19 @@
 use std::time::Duration;
 
 use super::{ELSEWHERE, World};
-use crate::{Action, Answer, File, LONGEST_CALL, Moment, Permit, SETTLES, STARTS, Ticket, Trouble, What};
+use crate::{
+    Action, Answer, File, LONGEST_CALL, Moment, Permit, SETTLES, STARTS, Ticket, Trouble, What, Window,
+};
 
 /// How long an app takes to notice that it is in front.
 const NOTICES: Duration = Duration::from_millis(40);
 
 impl World {
+    /// Whether the front is borrowed now.
+    pub fn is_lent(&self) -> bool {
+        self.lent.is_some()
+    }
+
     pub(super) fn idle(&self) -> Duration {
         let begun = self.busy.iter().filter(|(from, _)| *from <= self.now);
         begun.map(|(_, to)| self.now.since(*to)).min().unwrap_or(Duration::from_secs(60))
@@ -49,6 +56,10 @@ impl World {
         if self.fronts.last().map(|(_, app)| *app) != Some(self.front) {
             self.fronts.push((self.now, self.front));
         }
+        // One that hung as its window was asked for didn't bring it, and says so once it wakes.
+        if self.record.front().window == Window::Asked && self.lent.is_none() && !self.hanging() {
+            self.record.window(Window::Theirs);
+        }
         loop {
             let last = self.changes.back().map_or(self.record.front().app, |(app, _)| *app);
             if self.front != last {
@@ -80,6 +91,20 @@ impl World {
         self.record.borrowing(run, ticket);
         self.asked.push(self.now);
         self.presses();
+        if self.elsewhere_in == Some(run) {
+            self.record.window(Window::Asked);
+            if self.hanging() {
+                self.pass_until(until, LONGEST_CALL);
+                return Err(Trouble::Hung);
+            }
+            self.lent = self.lent.or(Some((self.now, run)));
+            self.pass_until(until, Duration::from_millis(5 + self.sluggish));
+            if !self.refuses {
+                self.came = self.now;
+                self.record.window(Window::Ours);
+            }
+            return Ok(Answer::Handled);
+        }
         let (now, dozes) = (self.now, Duration::from_millis(std::mem::take(&mut self.dozes)));
         if let Some(app) = self.app(run).filter(|_| !dozes.is_zero()) {
             app.hangs = app.hangs.max(now + dozes);
@@ -111,12 +136,34 @@ impl World {
         self.report();
     }
 
+    fn hanging(&self) -> bool {
+        let app = self.apps.iter().find(|a| Some(a.app.run) == self.elsewhere_in);
+        app.is_some_and(|a| a.app.running && a.hangs > self.now)
+    }
+
     pub(super) fn noticed_front(&self, run: u64) -> bool {
-        self.front == Some(run) && self.now.since(self.came) >= NOTICES
+        let ours = self.elsewhere_in != Some(run) || self.record.front().window == Window::Ours;
+        ours && self.front == Some(run) && self.now.since(self.came) >= NOTICES
     }
 
     pub(super) fn give_back(&mut self) {
         self.report();
+        if self.record.front().window != Window::Theirs {
+            if let Some(app) = self.front.filter(|_| self.spaces) {
+                self.record.missed(self.now);
+                let _ = self.record.came(app, self.now, Duration::MAX);
+            }
+            // It is the app that says which of its windows has the keyboard.
+            if self.lent.is_none() && self.hanging() {
+                return;
+            }
+            if self.clings == 0 {
+                self.record.window(Window::Theirs);
+                self.returned();
+            }
+            self.clings = self.clings.saturating_sub(1);
+            return;
+        }
         match self.record.giving_back(self.now) {
             Some(theirs) => self.bring_back(theirs),
             // It was the person's all along.

@@ -3,7 +3,7 @@
 //! find → judge → do → see. `steps` says what each kind of step does on that way.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use crate::done_on::{page_missing, places};
 use crate::engine::{CHANGED, Going};
@@ -17,7 +17,7 @@ use crate::receipt::{self, Evidence, Reason, Receipt, failed};
 use crate::step::Step;
 use crate::table::Table;
 use crate::told::Told;
-use crate::view::{Control, View};
+use crate::view::{Control, Id, View};
 use crate::watch::{Acted, Seen, Undone, Watch};
 
 /// Before a question whose first yes no longer counts.
@@ -45,12 +45,14 @@ pub(crate) struct Run<'a> {
     pub(crate) on: Option<Vec<Site>>,
     /// What the steps set, each control once.
     pub(crate) set: Vec<Filled>,
-    /// What else the receipts say of the front.
+    /// What else the receipts say: of the front, and of a list that stays open.
     pub(crate) more: Vec<(usize, &'static str)>,
     /// Whether a list of ours has had the person's keyboard since it was last listened for their keys.
     pub(crate) grabbed: bool,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
+    /// Every control whose options we asked for, and in which step. A press that got no answer can still be done, long after another was.
+    pub(crate) opened: BTreeMap<Id, (usize, Control)>,
     /// Since a `front` step, until a `wait`.
     pub(crate) stays_in_front: bool,
     /// The window before the last step that did something, so a `wait` knows what is new.
@@ -93,6 +95,7 @@ impl<'a> Run<'a> {
             more: Vec::new(),
             grabbed: false,
             unfolded: None,
+            opened: BTreeMap::new(),
             stays_in_front: false,
             before_last: None,
             due: None,
@@ -205,10 +208,10 @@ impl<'a> Run<'a> {
                 question.what.insert_str(0, AGAIN);
                 question.first.insert_str(0, AGAIN);
             }
-            // An open list would have the person's keys for as long as they think.
+            // An open list would have the person's keys for as long as they think. In a slow app it can come up again meanwhile.
             let unfolded = self.unfolded.clone();
             self.fold()?;
-            *yes = Some(self.ask(question)?);
+            *yes = Some(self.ask(question).inspect_err(|_| self.unfolded.clone_from(&unfolded))?);
             // People take their time, and windows change.
             self.look(Scope::Visible)?;
             if let Some(of) = unfolded {
@@ -303,6 +306,7 @@ impl<'a> Run<'a> {
             while let Err(Undone::Needs { permit, front }) = done {
                 done = self.later(permit, make, front);
             }
+            self.opened.extend(self.watch.opened.take().map(|of| (of.id, (self.at, of))));
             match done {
                 Ok(acted) => return Ok(acted),
                 Err(Undone::Over(receipt)) => return Err(receipt),

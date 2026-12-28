@@ -10,8 +10,9 @@ use std::time::Duration;
 use common::{Desk, confirmed};
 use engine::Limits;
 use engine::front::Back;
-use hands::Hands;
-use hands::fake::{Does, ELSEWHERE, apps};
+use engine::rules::{Caller, Level};
+use hands::fake::{Does, ELSEWHERE, FakeApp, apps, w};
+use hands::{Hands, Role};
 
 const KEPT: &str = "The front couldn't be given back";
 const UNSEEN: &str = "the system didn't say that it did";
@@ -163,6 +164,61 @@ fn it_is_asked_for_twice_and_then_said() {
     }
 }
 
+/// An app comes forward up to half a second after it was clicked, and the system says so up to a quarter later. Found by
+/// the random lists: seed 20815176764.
+#[test]
+fn an_app_that_comes_by_our_click_goes_back_however_late_that_is_told() {
+    let mut went = 0;
+    for (after, late) in (0..500).step_by(20).flat_map(|after| [0, 100, 225, 249].map(|late| (after, late))) {
+        let rises = vec![Does::Later(after, Box::new(Does::ComeForward))];
+        let widgets = vec![w(Role::Window, "Window"), w(Role::Button, "Rise").does(rises)];
+        let mut desk = Desk::new(vec![FakeApp::new(1, "App", widgets)]);
+        desk.caller = common::known(Caller::at(Level::Full));
+        desk.fake.world().late_reports = late;
+        let _ = desk.does(&[("click", "Rise", "")]);
+        desk.fake.pass(ms(2_000));
+        assert!(is_theirs(&desk), "{after} ms after it, told {late} ms late");
+        went += usize::from(desk.fake.world().fronts.len() == 3);
+    }
+    assert_eq!(went, 25 * 4, "each came and went back");
+}
+
+/// It hangs as it is asked, comes by itself, hangs again, and only then does what it was asked. They click in their own app
+/// in between. Found by the random lists: seed 7047877.
+#[test]
+fn an_app_that_comes_by_itself_can_still_do_what_it_was_asked() {
+    for again in (0..3_000).step_by(100) {
+        let desk = form();
+        {
+            let mut world = desk.fake.world();
+            world.dozes = 1_830;
+            world.by_itself(1, ms(700), Does::ComeForward);
+            world.by_itself(1, ms(1_100), Does::Nap(again));
+        }
+        let _ = desk.does(&[("front", "", "")]);
+        desk.fake.pass(ms(6_000));
+        assert!(is_theirs(&desk) && !desk.fake.world().is_lent(), "{again}: {:?}", desk.fake.world().fronts);
+    }
+}
+
+/// They may be looking at the app by now, or have called it. So nothing more is done there in this call, and the next one goes on.
+#[test]
+fn the_call_ends_when_the_front_was_not_given_back() {
+    let desk = form();
+    desk.fake.world().clings = 2;
+    let more = [("click", "Newsletter", ""), ("press", "cmd+s", "")];
+    let out = desk.does(&[&[("press", "cmd+s", "")], &more[..]].concat());
+    let line = out.text.lines().find(|l| l.starts_with("2. ")).unwrap();
+    assert!(
+        line.contains("This wasn't done, because a window of the app may still be in front"),
+        "{}",
+        out.text
+    );
+    assert!(out.receipts.len() == 2 && out.failed && desk.fake.world().asked.len() == 1, "{}", out.text);
+    assert_eq!(desk.fake.world().journal.len(), 1);
+    assert_eq!(confirmed(&desk.does(&more[..1])), 1);
+}
+
 /// The front was the person's all along, so nothing may be said of giving it back.
 #[test]
 fn an_app_that_refuses_to_come_keeps_nothing() {
@@ -245,6 +301,7 @@ fn what_takes_long_to_judge_is_not_judged_in_front() {
         is_theirs(&desk) && !out.borrowed.is_empty() && out.borrowed.iter().all(|b| b.back == Back::Returned)
     );
 }
+
 /// It came, and then it hangs until the time in front is over. What is told is that, and what to do.
 #[test]
 fn an_app_that_is_too_slow_in_front_says_that_nothing_was_done() {
@@ -258,4 +315,46 @@ fn an_app_that_is_too_slow_in_front_says_that_nothing_was_done() {
         assert!(hangs > 30 || told, "{hangs}: {}", out.text);
         assert!(is_theirs(&desk) && !out.text.contains("doesn't answer"), "{hangs}: {}", out.text);
     }
+}
+
+/// A page can bring another of the same name just as its app comes forward. Which of them is meant isn't guessed.
+#[test]
+fn another_of_that_name_that_comes_in_front_is_told() {
+    for (target, done) in [("Email", false), ("e2", true)] {
+        let mut desk = form();
+        desk.caller = common::known(engine::rules::Caller::at(engine::rules::Level::Full));
+        {
+            let mut world = desk.fake.world();
+            let app = &mut world.apps[0];
+            app.widgets[2].shy = true;
+            let mut twin = app.widgets[2].clone().hidden();
+            twin.control.id = app.id(11);
+            app.widgets.push(twin);
+            world.coming = vec![Does::Show(11, true)];
+        }
+        let out = desk.does(&[("type", target, "ana@example.com")]);
+        assert_eq!(out.text.contains("2 controls have that label"), !done, "{}", out.text);
+        let holds = desk.fake.world().apps[0].widgets[2].knows.value == "ana@example.com";
+        assert!(holds == done && out.failed != done, "{}", out.text);
+    }
+}
+
+/// The one it found goes just as the app comes forward, and one of the same name is there instead.
+#[test]
+fn another_of_that_name_is_not_taken_for_one_that_went() {
+    let mut desk = form();
+    desk.caller = common::known(engine::rules::Caller::at(engine::rules::Level::Full));
+    {
+        let mut world = desk.fake.world();
+        let app = &mut world.apps[0];
+        app.widgets[2].shy = true;
+        let mut twin = app.widgets[2].clone().hidden();
+        twin.control.id = app.id(11);
+        app.widgets.push(twin);
+        world.coming = vec![Does::Show(3, false), Does::Show(11, true)];
+    }
+    let out = desk.does(&[("type", "Email", "ana@example.com")]);
+    assert!(out.failed && out.text.contains("It went away as it was being used."), "{}", out.text);
+    let world = desk.fake.world();
+    assert!(!world.journal.iter().any(|e| matches!(e.action, hands::Action::Write(..))), "{}", out.text);
 }

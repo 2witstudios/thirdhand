@@ -11,6 +11,7 @@ use crate::step::Step;
 use crate::text::{clip, fence, flat, harmless, one_line};
 use crate::told::Told;
 use crate::view::File;
+use crate::watch::GONE;
 
 /// Characters in a whole answer, and in its parts. The window gets what the others leave.
 const LONGEST: usize = 16_000;
@@ -28,6 +29,7 @@ pub(crate) fn act(
     receipts: &[Receipt],
     clicks: &[String],
     first: &Told,
+    unseen: Option<Receipt>,
 ) -> String {
     let mut out = summary(steps.len(), receipts);
     let lines = lines(run, steps, receipts);
@@ -42,16 +44,25 @@ pub(crate) fn act(
     if !along.is_empty() {
         let _ = write!(out, "\nAlong the way:\n{}", fence(&run.watch.app.name, &along));
     }
+    // There is no window any more.
+    if matches!(&unseen, Some(Receipt::Failed(why)) if why.words == GONE) {
+        let _ = write!(out, "\n{GONE}");
+        return out;
+    }
+    if unseen.is_some() {
+        out.push_str("\nThe window couldn't be read at the end, so this is how it was last seen.");
+    }
     let refs = run.refs.borrow();
     let mut now = refs.lines(&run.told);
-    let mut heading = "Window now:";
+    let mut heading = if unseen.is_some() { "Window then:" } else { "Window now:" };
     if now.len() > SMALL {
         let before: HashSet<String> = refs.lines(first).into_iter().collect();
         now.retain(|l| !before.contains(l));
         heading = "New or changed in the window:";
     }
     if now.is_empty() {
-        out.push_str("\nNothing in the window is new.");
+        let is = if unseen.is_some() { "was new then" } else { "is new" };
+        let _ = write!(out, "\nNothing in the window {is}.");
     } else {
         let _ = write!(out, "\n{heading}\n");
         window(&mut out, &run.watch.app.name, &now, &run.told);

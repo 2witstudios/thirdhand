@@ -39,7 +39,7 @@ Every step that was started ends in one of four ways.
 
 Steps after a stop are `not run`.
 
-What was done is never called not done, whatever goes wrong afterwards: a hung app, a cancelled call, a list of options that won't close. Then the step is `sent`, and what went wrong is said of the next step or not at all. So a `failed` without "It was done" can be tried again without doing anything twice.
+What was done is never called not done, whatever goes wrong afterwards: a hung app, a cancelled call, a list of options that won't close. Then the step is `sent`, and what went wrong is said of the next step or not at all. A list that was opened is closed again, also if its options never came or came too late, and the receipt of the step that opened it says so if it stays open: `Its list of options stays open.`, or `Its list of options may still be open.` if the app can't be asked any more. So a `failed` without "It was done" can be tried again without doing anything twice.
 
 ### What counts as evidence
 
@@ -103,7 +103,7 @@ Buttons, links, menu commands, opening, Return, and keys with a modifier may sen
 
 ## 3. The answer
 
-The first line counts the endings. Then one line for each step, in thirdhand's words and the agent's own. Whatever the app says is inside `<window>` marks and nowhere else. The marks come at most twice: for what the steps met along the way, and for the window as it is.
+The first line counts the endings. Then one line for each step, in thirdhand's words and the agent's own. Whatever the app says is inside `<window>` marks and nowhere else. The marks come at most twice: for what the steps met along the way, and for the window as it is. If the app has ended by then, there is no window, and the answer ends with `The app is no longer running.` If the window couldn't be read at the end for another reason, the answer says so and has it as it was last seen, under `Window then:`.
 
 ### Everything confirmed
 
@@ -166,7 +166,7 @@ window "Contacts"
 
 A click of the person's can come in the very moment in which something opens over their window. If the platform has caught it and couldn't send it on, the answer says once, below the receipts or above the window that `look` shows: `A click of the person's went nowhere, because it came just as something opened here. Tell them, so that they can click again.` If the system doesn't let the platform look after their clicks at all, it says that instead: one may have landed in what opened. Neither changes a receipt. What is known only after the call, or in a call that failed, is in the next answer about that app.
 
-One more thing is said in the same way, once and without changing a receipt: `The app or page may not have noticed that a field was left, and may still go by what stood there before. That can be any field you set: once it checks or saves, look whether it took the new value.` Some fields hand their value to the app only when the keyboard leaves them, in apps as well as in pages, and one that is set from behind never had it. So the window can show the new value while the app still has the old one, and `confirmed` says only what the window shows. It is said once in an answer, however many fields it holds for, and again in the next answer if another was set since. The platform says it only where it couldn't have the field left.
+One more thing is said in the same way, once and without changing a receipt: `The app or page may not have noticed that a field was left, and may still go by what stood there before, whatever the field shows. That can be any field you set: once it checks or saves, look at what it saved, not at the field.` Some fields hand their value to the app only when the keyboard leaves them, in apps as well as in pages, and one that is set from behind never had it. So the window can show the new value while the app still has the old one, and another look at the field proves nothing. It is said once in an answer, however many fields it holds for, and again in the next answer if another was set since. The platform says it only where it couldn't have the field left.
 
 ### A field that didn't stay
 
@@ -540,10 +540,10 @@ thirdhand always knows which app is in front, since when, who brought it there a
 No system says who it was, so only the first is certain. Nothing that needs the person's leave rests on the second.
 
 - **It says what the system said, never what we hope for.** Asking for the front to go back doesn't change the record. The system's report does.
-- **An app we borrow the front for isn't the person's**, however late its report comes: up to half a second after we gave the front back, it is still our doing.
-- **Asking an app to come forward can't be taken back.** One that hangs does it when it wakes, long after we gave up. That is still our doing, and it goes back at once, even if the person was typing or another app was borrowed since. This ends half a second after the app has answered anything again, or a minute after we gave up. If the person themselves goes to that app before then, it goes back once.
-- **If it comes forward again later** by itself, it goes back once. If the person called an app just before, it is theirs.
-- **An app that comes forward because of something we did from behind** goes back as well: up to half a second after it, or 3 s after the app was started or a file opened. Not if the person called an app in that time. No other key is a call, also none with Command: whoever types or saves is the one to give the front back to. A platform that can't tell what a key was leaves it out.
+- **An app we borrow the front for isn't the person's**, however late its report comes: up to 750 ms after we gave the front back, it is still our doing. That is half a second for the app, and what the report can be late: the worst that was measured is 183 ms.
+- **Asking an app to come forward can't be taken back.** One that hangs does it when it wakes, long after we gave up. That is still our doing, and it goes back at once, even if the person was typing or another app was borrowed since. It may also come by itself first and only then do what it was asked, so coming once doesn't end this. It ends 750 ms after the app has answered anything again, or a minute after we gave up. If the person themselves goes to that app before then, it goes back once.
+- **If it comes forward again later** by itself, it goes back once. One that was asked and hasn't answered since goes back each time, for that minute. If the person called that app just before, it is theirs.
+- **An app that comes forward because of something we did from behind** goes back as well: up to 750 ms after it, or 3 s after the app was started or a file opened. Not if the person called that app in that time, by the rules below.
 - **If the person goes to another app meanwhile**, that one gets the front. If they then come back to the app we borrowed it for, it is theirs. One click is for one app: what they did before the last change isn't counted again.
 - **If the person goes on in an app that came by our doing** and hasn't gone back yet, it is theirs. The platform says so, since no app comes forward then and the system reports nothing. It counts only what they can have meant for that app: a click made once they could see it there, or a key after a pause. Whoever was typing as it came goes on for a few keys, and those were meant for their own app. While we have the front lent, nothing they touch makes the app theirs.
 - **While the system itself asks the person something**, no app is in front, and nothing is borrowed or opened. Whose the front is stays known. Once they have answered, the app that was there before is what it was, whatever they pressed.
@@ -552,11 +552,58 @@ No system says who it was, so only the first is certain. Nothing that needs the 
 - **While the person has one of the system's own surfaces open**, such as the start menu, the taskbar or a list of windows, giving back waits until they are done. The receipt may then say that the front couldn't be given back, though nothing is wrong.
 - **What isn't known counts as the person's.** After the start, sleep, a locked screen or a change of desktop, nothing is known until the system has been read afresh. Until then the front isn't borrowed, since it couldn't be given back; a step that needs it waits up to 10 seconds and then fails, saying so.
 
+**When the person has called an app.** The platform works it out for each app that comes forward and tells it to the record (`came`): how long ago the person last did something that calls this app. It counts for a second. Each thing they did in that time is judged by itself. The latest one that calls counts, and one that doesn't call takes nothing away from it: a click on the app in the dock and then a letter is a call.
+
+| What they did | Does it call this app? |
+|---|---|
+| a click where apps are chosen: the taskbar or dock, the start menu, a list of windows, a result in a launcher; on the Mac also the Apple menu and the items at the right of the menu bar | yes |
+| keys that switch apps, or a key that chooses in a launcher | yes |
+| a click in one of the app's own windows | yes, if that window had been on top at that point for the 0.4 s before the click. Otherwise nobody can have aimed at it, and the click counts for what lay there before |
+| a click in another app's window | only if it came after our last action in this app, since it may have been a link, and not for an app that comes within 750 ms of that action (`SETTLES`), or within 3 s if we started the app or opened a file in it (`STARTS`). But see the second click, below |
+| a click in the menus of the app they are in, or somewhere in the Mac's menu bar where the platform can't tell whose that is | the same as a click in another app's window |
+| a click on thirdhand's own question, or on Stop | never |
+| any other key, also with Command | never. A platform that can't tell what a key was leaves it out |
+| a click, and the platform can't tell where it went | yes, except in the menu bar, as above. A window that came up under the pointer isn't this: without a look from before the click, it doesn't call |
+
+**Our last action in an app** is the last thing told to the record by `borrowing` or `behind`, whichever agent it was for, or giving the front back from it. It counts from its end, and so do the 750 ms and the 3 s. The engine doesn't tell that end, so the platform notes it itself: when the action is over, or when the system says that the front is back. A click made while we were still at it, or while the front was lent, came before it.
+
+**The second click.** If the app was sent back after a click in another app's window, clicking there again calls it. For that all of this has to be so:
+
+- it is in the same window, and no more than 40 points from the first click, measured from that window's corner. The 40 are chosen, not measured;
+- it comes within 10 s of the first, and after the app had gone back;
+- it is their very next click;
+- the first was the only one at that place in the 10 s before it. Someone who pages on with "Next" clicks there again and again, and means no app.
+
+A double click is one click. The platform remembers that click, its window and its place; the record knows nothing of it.
+
+**A launcher or a switcher** calls the app that comes once it has closed, also where the platform hears no keys. While it is up it calls nothing: the person may be in the middle of a word in it. `came` is told the time since it closed, so that one choice isn't counted for two apps. A platform that hears the keys goes by those alone, since they tell Return from Escape.
+
+These stay wrong, and are known:
+
+- a link clicked just before an action of ours in the app that it opens, or within the 750 ms or the 3 s after it: the app goes back once. The second click brings it, and the link has been opened twice;
+- a link whose app takes longer than a second to come, if an agent had borrowed the front for that app earlier: the click is too old by then, so it looks as if the app came by itself;
+- "Next" clicked twice in one place, with our app coming by our doing both times: it stays in front after the second, and a third click may land in it;
+- a launcher that was closed without choosing, by Escape or a click beside it, where no keys are heard: an app of ours that comes in the second after stays in front, with their keyboard;
+- a platform that can tell only whose window lies at a point, and not which, takes a click on a new dialog of an app that was there already for a call;
+- a platform that knows only the last click can't tell what came before it: a click on the app in the dock and then one in their own window is no call there.
+
+A platform's tests hold at least these:
+
+- a link in their own window, long after we gave the front back: the app stays;
+- a click in their own window, then our action, then the app comes: it goes back. The same after a start from behind, and with a click during our action;
+- a click in their own window right after our action, and the app comes within the 750 ms: it goes back;
+- the same with a click on the app itself: it stays. A click on the app in the dock and then a letter: it stays;
+- Stop clicked as the app comes: it goes back;
+- a window of the app that came up under the pointer less than 0.4 s before the click: it goes back;
+- a link clicked twice, 2 s apart, with our action before each: it goes back, then stays. With a click elsewhere in between, or as one double click: it goes back;
+- five clicks in one place, a second apart, with our app coming at each from the third on: it always goes back;
+- a launcher that is still up as our app comes: it goes back. Another app chosen in it, and ours comes first by our doing: the other one ends in front, and ours isn't taken for theirs.
+
 The front is borrowed when the person's hands have been still for a second: no key, no button, no scrolling and no movement of the pointer. If they aren't in 10 seconds, the step isn't done and says so.
 
 An app is started, or a file opened, after the same second: it can come in front though it is asked not to. There, if they aren't still in 10 seconds, the next pause of 350 ms will do, and the answer says so: a key or two of theirs may be lost, and they have the front back. Only without any such pause in another 10 seconds it isn't opened. Between two keys people take 239 ms on average, and one person's average differs from another's by 112 ([136 million keystrokes](https://userinterfaces.aalto.fi/136Mkeystrokes/resources/chi-18-analysis.pdf)), so 350 is longer than most take while they type.
 
-Borrowing takes 250 ms at most, of which the last 80 are kept for giving back. If the system hasn't reported within 100 ms that the front is back, it is read afresh and asked once more. As long as it hasn't reported that our app came forward, what it says is from before that, and doesn't count. If that doesn't help within another 300 ms, some 600 ms after the borrowing began at the latest, the step's receipt says `The front couldn't be given back: the app may still be in front of the person's.` If our app was asked and the system never said that it came forward, it says that instead: `The app was asked to come forward, and the system didn't say that it did.` An app can refuse to, and then the front was the person's all along; or the report is late, and then the app goes back as soon as it is there. The log has the same for every borrowing: the permit, whose app it was, how long, and which of the three it was.
+Borrowing takes 250 ms at most, of which the last 80 are kept for giving back. If the system hasn't reported within 100 ms that the front is back, it is read afresh and asked once more. As long as it hasn't reported that our app came forward, what it says is from before that, and doesn't count. If that doesn't help within another 300 ms, some 600 ms after the borrowing began at the latest, the step's receipt says `The front couldn't be given back: a window of the app may still be in front of the person's.` If our app was asked and the system never said that it came forward, it says that instead: `The app was asked to come forward, and the system didn't say that it did.` An app can refuse to, and then the front was the person's all along; or the report is late, and then the app goes back as soon as it is there. After the first of the two the call ends: nothing more is done in the app but closing a list that the call itself opened, and the next step says `This wasn't done, because a window of the app may still be in front of the person's.` They may be looking at it by now. The log has the same for every borrowing: the permit, whose app it was, how long, and which of the three it was.
 
 **A key of the person's can go to the app while something of ours has the keyboard.** They were still for a second before, but may begin again just then. The platform says so, by `KeyWent` and never by which key, for every borrowing, for an app that came by a step from behind until it is gone, and for a list that takes the keyboard as it opens. When in doubt it says so, hence "may". It says so as soon as it knows, also while the front is still lent, and always before it says that the app has ended. The engine listens for it right before each action and each reading of a menu, and for 20 ms after the front is back or such a list is closed. Then:
 
@@ -568,7 +615,11 @@ The 20 ms are enough unless the computer is overloaded. Measured on Windows, 300
 
 Two copies of an app can be worked in at once. A key that went to one also stops the other's call, if it is known by then, and both answers may tell it.
 
-If nobody asks about that app again, nobody hears of a key that is known only after the last answer. In an app that is the person's own nothing is said: their keys go there anyway. A platform that doesn't tell `KeyWent` yet leaves the agent without all this.
+If nobody asks about that app again, nobody hears of a key that is known only after the last answer. In an app that is the person's own nothing is said while they have the window with the keyboard: their keys go there anyway. A platform that doesn't tell `KeyWent` yet leaves the agent without all this.
+
+**The person can be in the same app, in another window of it.** Bringing the app forward changes nothing then, and it is a window that is borrowed for. The platform knows which one they had. It says `Asked` in the record before it asks for the agent's window, `Ours` once the system says that it is there, and `Theirs` once the system says so of theirs again, or they chose the agent's themselves. If reports may have been missed, as after a change of desktop, sleep or a locked screen, a window that was lent is `Asked` again: nobody can tell. So the platform says it afresh after each report of an app in which a window was lent, also when the person has been in another app meanwhile, since the agent's window can still be the one on top. Until it is `Theirs`, nothing is taken for given back: it is asked once more, the receipt says so, the call ends, and no agent gets the front. A window that comes later goes back like an app that does. The platform also ends an `Asked`: as soon as it can tell, when that window closes, and after a minute at the latest: until then no agent gets the front in any app, since the window could still take the person's keyboard, and a step that needs it says so: `… may still be in front of the person's: its app isn't answering, or the system doesn't say where it is.` A platform whose windows never need this leaves it at `Theirs`.
+
+**One process works for several agents.** Each permit says whose it is, by a number: the same for one agent from one job to the next, if a client that speaks for the person names both it and its machine, and the same for one connection of any other program, also where no date is known. An agent and a connection never have the same one. If neither is known it is another each time. What one agent used is never taken for another's.
 
 **What only takes the keyboard for a moment is done from behind.** The platform answers `NeedsPause`, as for a list of options that takes the keyboard while it opens. Then the same rule for the front holds, the person's hands have to be still as for a borrowing, and what is done is judged again. Nothing is borrowed and nothing given back. It is never the answer to closing a list, which would have the keyboard while the engine waits. The permit then says since when they were known to be still, and if they have done anything since, nothing is done.
 
