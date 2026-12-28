@@ -1,5 +1,9 @@
 //! A click of the person's that we may not have heard of yet is waited for, and nothing else is.
 //! `cargo test -p windows-hands -- --ignored` on a machine nobody is using.
+//!
+//! Two faults that must turn it red, on Server 2025 and on ARM:
+//! - `choice::click_awaited` doesn't ask whether the click was heard already.
+//! - `desk::mouse_button` says yes each time, as if a mouse button were always down.
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
