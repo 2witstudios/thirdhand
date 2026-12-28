@@ -48,6 +48,10 @@ pub(crate) const MENU_KEPT: Duration = Duration::from_millis(1100);
 /// waits 10 s at most for the person's hands to be still, and as long for another agent to be done.
 pub(crate) const MENU_KNOWN: Duration = Duration::from_secs(25);
 
+/// How much later than an app's list takes the keyboard it can be seen among the windows [guess]. On another desktop than the person's
+/// they chose in it within some 60 ms, and it was seen only after that (macOS 26, run 52279385504).
+pub(crate) const MENU_NAMED: Duration = Duration::from_millis(100);
+
 /// How long an open menu gets to shut after it was told to, before Escape is tried. Chrome's take no word but the
 /// key (measured by the proof lane, runs 52070513944 and 52072326259).
 pub(crate) const MENU_CLOSES: Duration = Duration::from_millis(400);

@@ -125,6 +125,8 @@ struct List {
     /// that there is none does.
     told: Receiver<Result<(), Lost>>,
     said: Option<Result<(), Lost>>,
+    /// When it was asked for.
+    asked: Moment,
     /// When its window was first there, on whichever desktop.
     at: Option<Moment>,
     /// When it wasn't there yet, by the last look.
@@ -169,7 +171,17 @@ impl List {
         });
         let now = clock::now();
         let hands = Hands { seen: now, any: false, there: None, maybe: false };
-        List { menus, el: el.clone(), told, said: None, at: None, before: now, shut: Shut::default(), hands }
+        List {
+            menus,
+            el: el.clone(),
+            told,
+            said: None,
+            asked: now,
+            at: None,
+            before: now,
+            shut: Shut::default(),
+            hands,
+        }
     }
 
     /// Whether it is open now.
@@ -187,7 +199,9 @@ impl List {
     fn is_there(&mut self) {
         if self.at.is_none() {
             self.at = Some(clock::now());
-            typed::list_opened(self.menus.pid, self.before);
+            // The window server names it later than it has their keys, most of all on a desktop where they aren't.
+            let named_late = Moment(self.before.0.saturating_sub(quirks::MENU_NAMED));
+            typed::list_opened(self.menus.pid, named_late.max(self.asked));
         }
     }
 

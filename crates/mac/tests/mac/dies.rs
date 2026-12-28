@@ -78,14 +78,14 @@ pub(super) fn by_a_step(folder: &Path) {
         engine.look(&call(), Some("Contract"), None, None);
         let ask = Call { caller: Caller::at(Level::Full), person: &Yes, cancelled: &|| false };
         let out = engine.act(&ask, "Contract", &json!([step.clone()]));
-        form::wait("the form to be told", || form.told().iter().any(|t| t == line).then_some(()));
-        std::thread::park_timeout(Duration::from_millis(1500));
         println!(
             "       {step}: lent {} times\n{}\n       {:?}",
             out.borrowed.len(),
             text(&out),
             out.receipts
         );
+        form::wait("the form to be told", || form.told().iter().any(|t| t == line).then_some(()));
+        std::thread::park_timeout(Duration::from_millis(1500));
         let done = matches!(out.receipts.last(), Some(Receipt::Confirmed(_) | Receipt::Sent(_)))
             || matches!(out.receipts.last(), Some(Receipt::Failed(r)) if r.done);
         let once = form.told().iter().filter(|t| t.starts_with("Quit")).count() == 1;

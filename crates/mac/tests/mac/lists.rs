@@ -1,7 +1,10 @@
 //! Lists that don't go as they should: one that comes when the person has gone on elsewhere, one that is slow to shut and one that
 //! doesn't.
 
-use objc2_core_foundation::CGPoint;
+use std::ptr::NonNull;
+
+use objc2_application_services::{AXUIElement, AXValue, AXValueType};
+use objc2_core_foundation::{CFRetained, CFString, CFType, CGPoint};
 use objc2_core_graphics::{CGEventType, CGMouseButton};
 
 use super::*;
@@ -33,6 +36,24 @@ fn opened(folder: &Path, n: usize) -> (Form, Engine) {
     (form, engine)
 }
 
+/// Puts the window in use of this app further to the right.
+fn aside(pid: u32) {
+    let mut window: *const CFType = std::ptr::null();
+    let mut at = CGPoint::new(300.0, 60.0);
+    // SAFETY: a number, names, and places of ours to write to and to read from. What it gives is ours to let go of.
+    let said = unsafe {
+        let app = AXUIElement::new_application(pid as i32);
+        app.copy_attribute_value(&CFString::from_static_str("AXFocusedWindow"), NonNull::from(&mut window));
+        let window = CFRetained::from_raw(NonNull::new(window.cast_mut()).expect("no window in use"));
+        let at = AXValue::new(AXValueType::CGPoint, NonNull::from(&mut at).cast()).unwrap();
+        window
+            .downcast_ref::<AXUIElement>()
+            .unwrap()
+            .set_attribute_value(&CFString::from_static_str("AXPosition"), &at)
+    };
+    assert_eq!(said.0, 0, "their window can't be moved");
+}
+
 /// The next letter that they type has to be in their app, and nothing may have pressed the form's Cancel.
 fn letter_is_theirs(form: &Form) {
     let had = count(&form.told_by(1), "a letter");
@@ -46,9 +67,11 @@ fn letter_is_theirs(form: &Form) {
 pub(super) fn after_a_click(folder: &Path) {
     let (form, engine) = opened(folder, 90);
     let mut wrong = Vec::new();
+    // Theirs lies right over the form, and here a part of it has to be beside that.
+    aside(form.theirs);
     for (name, after) in [("Late", 20), ("Late", 50), ("Later", 20), ("Later", 50)] {
-        // Their window lies over the whole form. The list isn't there yet as they click.
-        let at = form::wait("a place where their window is on top", || seen::seen_of(form.theirs, &[]));
+        let at =
+            form::wait("a place where their window is on top", || seen::seen_of(form.theirs, &[form.run]));
         let (asks, asked) =
             (format!("menu asked {name}"), count(&form.told(), &format!("menu asked {name}")));
         let (out, changes) = std::thread::scope(|s| {
@@ -139,6 +162,10 @@ pub(super) fn stands(folder: &Path) {
     pause((11_000_u64).saturating_sub(clock::now().since(from).as_millis() as u64));
     assert!(!gone(), "it is gone already, so this shows nothing");
     letter_is_theirs(&form);
+    // Their list's own menu is gone since it was told to shut, and something of it is still seen: an Escape would go to the form.
+    let of_form = form.told();
+    assert!(count(&of_form, "menu ends, app active: false") == 1, "its menu isn't gone: {of_form:?}");
+    assert!(!of_form.iter().any(|t| t.contains("Escape")), "a key of ours went to the form: {of_form:?}");
     // The first one hears of the key, which ends it. The next is refused for the list alone.
     let told = engine.act(&call(), "Contract", &quick);
     assert!(told.text.contains(KEY_WENT), "nobody was told of the key: {}", told.text);
