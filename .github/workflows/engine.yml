@@ -2,8 +2,12 @@ name: Engine
 on:
   push: { branches: [main, "break/**"] }
   pull_request:
+  schedule:
+    - cron: "17 3 * * *" # each night
+    - cron: "17 5 * * 0" # each week
+  workflow_dispatch: # both
 permissions: { contents: read }
-concurrency: { group: "engine-${{ github.ref }}", cancel-in-progress: true }
+concurrency: { group: "engine-${{ github.event_name }}-${{ github.event.schedule }}-${{ github.ref }}", cancel-in-progress: true }
 
 jobs:
   check:
@@ -64,6 +68,43 @@ jobs:
       - name: Secrets, in the files and in the commits
         if: always()
         run: ./check.sh secrets && gitleaks git . --no-banner --redact --log-level warn
+
+  # Steps nobody wrote, on a desktop that misbehaves at random. The limit is the rule here too.
+  lists:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # 100,000 in three parts beside each other, since one machine takes too long for them.
+    strategy: { fail-fast: false, matrix: { first: [0, 34000, 68000] } }
+    steps:
+      - *checkout
+      - run: rustup toolchain install
+      - name: 34,000 lists
+        timeout-minutes: 2
+        env: { LISTS: "34000", FIRST: "${{ matrix.first }}" }
+        run: cargo test --profile proof --locked -p engine --test generated -- --nocapture
+
+  # Others every night: the day's number is where they start.
+  night:
+    if: github.event.schedule == '17 3 * * *' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # A million in two parts: one machine took more than half an hour for them.
+    strategy: { fail-fast: false, matrix: { first: [0, 500000] } }
+    steps:
+      - *checkout
+      - run: rustup toolchain install
+      - name: 500,000 lists
+        run: FIRST=$(($(date +%s) / 86400 * 1000000 + ${{ matrix.first }})) LISTS=500000 cargo test --profile proof --locked -p engine --test generated -- --nocapture
+
+  # Faults are planted in the receipts and the guard, and the lists have to notice each.
+  faults:
+    if: github.event.schedule == '17 5 * * 0' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - run: rustup toolchain install
+      - run: ./faults.sh
 
   # Each rule is broken on purpose, and has to be noticed.
   breaks:

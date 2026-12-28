@@ -1,0 +1,102 @@
+#!/bin/sh
+# Plants one fault after another in the engine's receipts, guard and borrowing, and sees the generated
+# lists notice each. Works on copies.
+#   ./faults.sh                every fault
+#   ./faults.sh old-doubts     that one
+set -eu
+cd "$(dirname "$0")"
+
+# name ~ file in crates/engine/src ~ what is there ~ what stands there instead
+faults() {
+  cat <<'LIST'
+shown-confirms ~ receipt.rs ~ let reached = took || ~ let reached = true ||
+silence-confirms ~ receipt.rs ~ let took = acted.answer == Answer::Handled || ~ let took = acted.answer != Answer::Shown ||
+old-doubts ~ receipt.rs ~ && !old_news ~
+another-ticket ~ watch.rs ~ self.0.contains(&ticket) ~ !self.0.is_empty() || self.0.contains(&ticket)
+nearly-that-text ~ receipt.rs ~ same_text(&n.value, text) ~ n.value.contains(text)
+nearly-that-number ~ receipt.rs ~ Some(n) if (n - want).abs() < 1e-6 ~ Some(n) if (n - want).abs() < 40.0
+any-tick ~ receipt.rs ~ Some(t) if t == *want ~ Some(t) if t == *want || t == Tick::Off
+any-option ~ receipt.rs ~ Some(n) if n.value == option.label => ~ Some(n) if n.value == option.label || !n.value.is_empty() =>
+any-row ~ receipt.rs ~ if now(c).is_some_and(|n| n.selected) ~ if now(c).is_some_and(|n| n.selected || n.role == c.role)
+any-cursor ~ receipt.rs ~ if view.focus == Some(c.id) ~ if view.focus.is_some()
+any-list ~ receipt.rs ~ if view.options(c.id).next().is_some() => Look::AsAsked ~ if view.get(c.id).is_some() => Look::AsAsked
+done-called-undone ~ steps.rs ~ let _ = self.fold();\n        picked ~ let shut = self.fold();\n        let picked = picked?;\n        shut.map(|()| picked)
+undone-called-done ~ watch.rs ~ failed("It is disabled.") ~ Receipt::Sent(Reason::new("It is disabled.").done())
+wait-for-nothing ~ receipt.rs ~ seen.at >= began && seen.shows(text) ~ seen.at >= began
+yes-for-anything ~ guard.rs ~ yes.is_some_and(|y| y.question.still(&question)) ~ yes.is_some()
+yes-for-another-window ~ asking.rs ~ for c in around {\n            // A time ~ for c in around.iter().take(0) {\n            // A time
+picks-unjudged ~ risk.rs ~ => pick(app, of, option, view) ~ => pick(app, of, option, view).filter(|_| false)
+menus-unjudged ~ risk.rs ~ => item(app, path, view) ~ => item(app, path, view).filter(|_| false)
+open-is-milder ~ reach.rs ~ if content || runs { vec![Thing::Opened(c.clone())] } else { press(c, view) } ~ if content || runs { vec![Thing::Opened(c.clone())] } else { Vec::new() }
+space-is-milder ~ reach.rs ~ Cursor::In(c) => by_key(c, view),\n        Cursor::Unseen ~ Cursor::In(_) => Vec::new(),\n        Cursor::Unseen
+default-unjudged ~ reach.rs ~ => all.extend(press(d, view)), ~ => all.extend(press(d, view).into_iter().take(0)),
+choices-uncommitted ~ choosing.rs ~ || !known && !waits(c, view) ~ || !known && !waits(c, view) && false
+no-end ~ run.rs ~ if answered || self.watch.now() >= end ~ if answered
+marks-pass ~ text.rs ~ c == '<' && opens_mark(&s[at + 1..]) ~ c == '<' && at == 0 && opens_mark(&s[at + 1..])
+list-left-open ~ steps.rs ~ let Some(of) = self.unfolded.clone() else ~ let Some(of) = self.unfolded.clone().filter(|_| self.at > 90) else
+any-change-confirms ~ receipt.rs ~ shows_elsewhere(acted) && took && changed ~ shows_elsewhere(acted) && changed
+nothing-changed ~ receipt.rs ~ shows_elsewhere(acted) && took && changed ~ shows_elsewhere(acted) && took
+fields-not-read-again ~ filled.rs ~ if !action.commits() || ~ if true || !action.commits() ||
+risk-ignored ~ guard.rs ~ .filter(|_| !looks) ~ .filter(|_| looks)
+place-not-asked ~ table.rs ~ std::iter::once(None).chain(deed.whats.iter().copied().map(Some)) ~ deed.whats.iter().copied().map(Some)
+never-is-nothing ~ table.rs ~ if answer > all.answer { ~ if answer > all.answer && answer != Answer::Never {
+kept-whatever-is-filled-in ~ table.rs ~ .any(|b| b == all) ~ .next().is_some()
+kept-from-another-window ~ deed.rs ~ .filter(|h| h.chars().count() <= LONGEST) ~ .map(|_| String::new())
+job-for-the-risky ~ deed.rs ~ Some(_) => (button(&deed.button.exactly), None), ~ Some(_) => (button(&deed.button.exactly), button(&deed.button.exactly)),
+no-is-yes ~ guard.rs ~ said => Err(said.no()), ~ _ => Ok(Yes { question, said: Said::Once }),
+passwords-typed ~ guard.rs ~ Thing::Picked { of: c, .. } if secret(c) ~ Thing::Picked { of: c, .. } if secret(c) && c.label.is_empty()
+no-name-no-risk ~ using.rs ~ if any || !legible(self.c) || ~ if any && !legible(self.c) ||
+unknown-runs ~ using.rs ~ s.named.is_empty().then_some(Risk::Unclear) ~ (s.named.len() > 99).then_some(Risk::Unclear)
+sums-kept ~ deed.rs ~ n.what == Some(What::Pay)); ~ n.what == Some(What::Pay) && ruling.open.len() > 99);
+not-judged-in-front ~ watch.rs ~ if !now.alike(&seen) { ~ if false && !now.alike(&seen) {
+front-kept ~ watch.rs ~ self.watch.hands.give_back();\n        // A second ~ // A second
+front-kept-long ~ watch.rs ~ self.began + self.watch.limits.in_front() ~ self.began + LONGEST_CALL
+stale-report-counts ~ watch.rs ~ |f| f.since > began && theirs(f) ~ |f| theirs(f)
+person-typing ~ watch.rs ~ _ => (idle < still).then_some(BUSY) ~ _ => (idle < Duration::ZERO).then_some(BUSY)
+lines-pass ~ text.rs ~ .replace(BREAKS, "⏎") ~ .replace(&BREAKS[..1], "⏎")
+no-called-failed ~ run.rs ~ yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen))) ~ yes.map_err(|no| Receipt::Failed(Reason::new(no).seeing(seen)))
+rule-called-failed ~ run.rs ~ Receipt::Refused(Reason::new(self.table.refuse(self.at, no))) ~ Receipt::Failed(Reason::new(self.table.refuse(self.at, no)))
+failed-called-refused ~ steps.rs ~ Err(failed(DISABLED)) } else { Ok(c) } ~ Err(Receipt::Refused(crate::receipt::Reason::new(DISABLED))) } else { Ok(c) }
+sent-as-if-undone ~ receipt.rs ~ Receipt::Sent(Reason::new(said).done()) ~ Receipt::Sent(Reason::new(said))
+failed-as-if-undone ~ receipt.rs ~ return Receipt::Failed(Reason::new(words).done()), ~ return Receipt::Failed(Reason::new(words)),
+wrong-control ~ find.rs ~ [one] => Ok(one), ~ [one] => Ok(usable().find(|c| c.id != one.id && c.role == one.role).unwrap_or(one)),
+done-twice ~ run.rs ~ let acted = self.carry_out(make)?;\n        self.before_last ~ self.carry_out(make)?;\n        let acted = self.carry_out(make)?;\n        self.before_last
+front-always-confirmed ~ receipt.rs ~ (person.front.app == Some(app.run)).then_some ~ (person.front.app == Some(app.run) || at.0 > std::time::Duration::ZERO).then_some
+breaks-off ~ steps.rs ~ let began = self.watch.now();\n        let end = began + limit; ~ assert!(self.at != 3);\n        let began = self.watch.now();\n        let end = began + limit;
+late-app-stays ~ record.rs ~ if ours.came { SETTLES } else { WAKES } ~ if ours.came { SETTLES } else { SETTLES }
+LIST
+}
+
+# Each worker has one copy and one build folder, so only the engine is built again.
+work() {
+  copy=$(mktemp -d); trap 'rm -rf "$copy"' EXIT
+  git ls-files --cached --others --exclude-standard | while read -r f; do [ ! -f "$f" ] || echo "$f"; done | tar -cf - -T - | tar -xf - -C "$copy"
+  cd "$copy/crates/engine"
+  # Whatever the caller has set: in a shared folder one worker would test another's fault.
+  export CARGO_TARGET_DIR="$copy/target"
+  missed=0
+  while IFS= read -r line; do
+    name=${line%% ~ *} rest=${line#* ~ }
+    file=src/${rest%% ~ *} rest=${rest#* ~ }
+    was=${rest% ~*} now=${rest##* ~} now=${now# }
+    cp "$file" kept
+    WAS=$was NOW=$now perl -0pi -e 'my ($w, $n) = @ENV{qw(WAS NOW)}; s/\\n/\n/g for $w, $n; s/\Q$w\E/$n/ or exit 3' "$file" || { echo "GONE     $name: $file no longer says that"; missed=1; cp kept "$file"; continue; }
+    said=$(LISTS=${LISTS:-100000} cargo test --profile proof -q -p engine --test generated 2>&1) && ok=1 || ok=0
+    printf '%s\n' "$said" > said
+    if [ $ok = 0 ] && grep -q 'The shortest list\|HANG' said; then
+      echo "noticed  $name: $(sed -n 's/^\(HANG: \)\{0,1\}\(seed .*\)/\1\2/p' said | cut -c1-110)"
+    else echo "MISSED   $name"; grep -A6 '^error' said | head -12; missed=1; fi
+    cp kept "$file"
+  done
+  return $missed
+}
+
+if [ "${1:-}" = --work ]; then work; exit; fi
+all=$(mktemp -d); trap 'rm -rf "$all"' EXIT
+faults | { if [ $# -gt 0 ]; then grep -E "^($(echo "$*" | tr ' ' '|')) "; else cat; fi; } > "$all/list"
+workers=${WORKERS:-4}
+i=0; while IFS= read -r line; do printf '%s\n' "$line" >> "$all/part$((i % workers))"; i=$((i + 1)); done < "$all/list"
+for part in "$all"/part*; do ./faults.sh --work < "$part" > "$part.said" 2>&1 || touch "$all/missed" & done
+wait
+cat "$all"/*.said
+[ ! -f "$all/missed" ] || { echo "not every fault was noticed" >&2; exit 1; }

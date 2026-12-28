@@ -20,6 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, BSTR};
 
+use crate::act::after;
 use crate::desk::{self, Win, at};
 use crate::read::{self, Node, Walk};
 use crate::uia::Element;
@@ -40,7 +41,7 @@ pub(crate) fn browser_of(node: &Node, windows: &[Win]) -> Option<isize> {
 /// Sees that a browser's pages can be read. True if they may still be coming.
 pub(crate) fn wake(pid: u32, windows: &[Win]) -> bool {
     let Some(window) = browser(windows) else { return false };
-    let folded = unfold(pid, windows, window);
+    let folded = unfold(pid, window);
     let new = preview::show(pid);
     if folded && !new {
         preview::anew();
@@ -53,12 +54,12 @@ pub(crate) fn wake(pid: u32, windows: &[Win]) -> bool {
 static UNFOLDED: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
 /// Puts a minimised window back, behind all others: it takes what is done to it and shows none of it.
-fn unfold(pid: u32, windows: &[Win], window: isize) -> bool {
+fn unfold(pid: u32, window: isize) -> bool {
     // SAFETY: takes a handle.
     if !unsafe { IsIconic(at(window)) }.as_bool() {
         return false;
     }
-    front::hush(pid, windows);
+    front::watch(pid, front::READING);
     let still = |on: bool| {
         let on = BOOL::from(on);
         // SAFETY: four bytes, as this attribute has.
@@ -138,11 +139,16 @@ pub(crate) fn focus(pid: u32, node: &Node, until: Moment) -> Result<Answer, No> 
         return Ok(Answer::Shown);
     }
     let old = node.element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
-    let refused = No::Cannot("it doesn't take the cursor");
+    let old = old.ok_or(No::Cannot("it doesn't take the cursor"))?;
     // SAFETY: an ordinary call. 1 is "take the focus".
-    unsafe { old.ok_or(refused)?.Select(1) }.map_err(|_| refused)?;
+    if let Err(e) = unsafe { old.Select(1) }
+        && !has_focus(node)
+    {
+        return after(&e);
+    }
     if !ears::until(pid, clock::left(until), || has_focus(node)) {
-        return Err(refused);
+        // It took the call, so the cursor may still come.
+        return Ok(Answer::Silent);
     }
     if anew {
         to_the_end(pid, node, until);
@@ -178,26 +184,36 @@ fn in_parts(node: &Node) -> bool {
 
 /// Replaces what a field of a page holds. What is typed next goes to its end.
 pub(crate) fn write(pid: u32, browser: isize, node: &Node, text: &str, until: Moment) -> Result<Answer, No> {
-    focus(pid, node, until)?;
+    if focus(pid, node, until)? == Answer::Silent {
+        return Ok(Answer::Silent);
+    }
     let text = text.replace("\r\n", "\n");
     let holds = || held(node) == text.trim_end_matches('\n');
+    let mut given = false;
     let value = node.element.can::<IUIAutomationValuePattern>(UIA_ValuePatternId);
     if let Some(value) = value.filter(|_| !in_parts(node)) {
         // SAFETY: an ordinary call.
-        unsafe { value.SetValue(&BSTR::from(text.as_str())) }
-            .map_err(|_| No::Cannot("it takes no text from behind"))?;
+        if let Err(e) = unsafe { value.SetValue(&BSTR::from(text.as_str())) } {
+            // What it holds says more than the error does.
+            return after(&e).map(|answer| if holds() { Answer::Shown } else { answer });
+        }
         let there = ears::until(pid, clock::left(until), holds);
         if text.is_empty() || !in_parts(node) {
             to_the_end(pid, node, until);
             return Ok(if there { Answer::Shown } else { Answer::Silent });
         }
+        given = true;
     }
-    let all = all_text(node).ok_or(No::Cannot("it takes no text from behind"))?;
+    // It has the text already, so whatever fails from here on isn't "nothing was done".
+    let refused = |why| if given { Ok(Answer::Silent) } else { Err(No::Cannot(why)) };
+    let Some(all) = all_text(node) else { return refused("it takes no text from behind") };
     if !held(node).is_empty() {
         // SAFETY: an ordinary call. What is typed replaces what is selected.
-        unsafe { all.Select() }.map_err(|_| No::Cannot("its text can't be selected"))?;
+        if unsafe { all.Select() }.is_err() {
+            return refused("its text can't be selected");
+        }
         if !ears::until(pid, clock::left(until), || !selects_nothing(node)) {
-            return Err(No::Cannot("its text can't be selected"));
+            return Ok(Answer::Silent);
         }
         if text.is_empty() {
             tap(browser, VK_BACK.0, 0x0E, None, until);

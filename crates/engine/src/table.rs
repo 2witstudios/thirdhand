@@ -11,6 +11,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use crate::deed::No;
 use crate::hands::{App, Kind};
 use crate::jobs::Jobs;
 use crate::letters::readable;
@@ -42,7 +43,7 @@ pub(crate) struct Button {
 }
 
 /// What a step is, as far as rules go.
-#[derive(Clone, Debug)]
+#[derive(Clone, Default, Debug)]
 pub(crate) struct Deed {
     pub(crate) app: String,
     /// The websites it is on, a frame's own first.
@@ -247,20 +248,6 @@ impl Table {
         distinct(by.into_iter().filter(|(answer, _)| *answer == Answer::Never).map(|(_, rule)| rule))
     }
 
-    /// Whether they said "always" to this very button, with all that is around it.
-    pub(crate) fn knows(&self, deed: &Deed) -> bool {
-        let button = Button { anyhow: None, ..deed.button.clone() };
-        let spots = [Where::App(deed.app.clone())].into_iter();
-        let spots: Vec<Where> = spots.chain(deed.sites.iter().cloned().map(Where::Site)).collect();
-        let there =
-            |r: &Rule| r.place.as_ref().is_some_and(|w| spots.iter().any(|s| w.names(s) || w.is_any(s)));
-        let does = |r: &Rule| r.what.is_some_and(|what| deed.whats.contains(&what));
-        let this = |r: &&Rule| r.exactly.is_some() && r.presses(&button) && there(r) && does(r);
-        let (date, yeses) = (self.date(), self.yeses());
-        self.caller.kept.iter().chain(&yeses).filter(this).any(|r| self.lives(r, From::Kept, date))
-            && self.rule_at(deed, date).answer == Answer::Allow
-    }
-
     fn lives(&self, rule: &Rule, from: From, date: u64) -> bool {
         // Each call was lent one time, for one step with all its parts: showing a list, choosing, closing it.
         let another = |r: &Ruled| r.step > 0 && r.step != self.step;
@@ -287,6 +274,12 @@ impl Table {
         if !by.is_empty() && (step > 0 || !log.contains(&ruled)) {
             log.push(ruled);
         }
+    }
+
+    /// Notes which rules said no, and says why to the agent.
+    pub(crate) fn refuse(&self, step: usize, no: No) -> String {
+        self.note(step, &no.by, false);
+        no.why
     }
 
     /// How much is noted.

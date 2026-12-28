@@ -9,15 +9,16 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use crate::clicks::Clicks;
 use crate::find::Refs;
 use crate::front::{Borrowed, OneFront};
 use crate::guard::{Ask, Guard, Question, Said, Verdict};
-use crate::hands::{App, Hands, Scope};
+use crate::hands::{App, Hands, Moment, Scope};
 use crate::jobs::Jobs;
 use crate::place::Place;
 use crate::receipt::{Receipt, failed};
 use crate::report;
-use crate::rules::Caller;
+use crate::rules::{Caller, Level};
 use crate::run::Run;
 use crate::step;
 use crate::table::{Ruled, Table};
@@ -45,20 +46,29 @@ pub struct Limits {
     pub settle: Duration,
     /// For a window that says it is busy.
     pub busy: Duration,
-    /// For an app that was started to answer and show its window.
+    /// For an app that was started to answer and show its window, and for a page to load what a step needs.
     pub open: Duration,
     /// How long the front may be borrowed.
     pub borrow: Duration,
-    /// How long the person's hands have to be still before that.
+    /// How long the person's hands have to be still before that, and before an app is started or a file opened, which can
+    /// bring it in front though it isn't asked to. Whoever has paused for so long mostly goes on pausing.
     pub still: Duration,
-    /// The same before an app is started or a file opened, which can bring it in front though it isn't asked to.
-    pub opening: Duration,
-    /// The same for one who doesn't pause that long in the time there is for it.
+    /// The same before opening, for one who doesn't pause that long in the time there is for it.
     pub gap: Duration,
     /// For their hands to be still.
     pub their_turn: Duration,
     /// For another agent to be done with an app.
     pub turn: Duration,
+}
+
+/// What is kept of the time to borrow the front, for giving it back.
+const SPARED: Duration = Duration::from_millis(80);
+
+impl Limits {
+    /// How long something may take in front, from when the app is called forward.
+    pub fn in_front(&self) -> Duration {
+        self.borrow.saturating_sub(SPARED)
+    }
 }
 
 impl Default for Limits {
@@ -74,8 +84,7 @@ impl Default for Limits {
             busy: ms(3000),
             open: ms(10_000),
             borrow: ms(250),
-            still: ms(700),
-            opening: ms(1000),
+            still: ms(1000),
             gap: ms(350),
             their_turn: ms(10_000),
             turn: ms(60_000),
@@ -110,6 +119,8 @@ pub struct Outcome {
     pub failed: bool,
     /// How each step ended that was started.
     pub receipts: Vec<Receipt>,
+    /// When each of them began, for the log.
+    pub began: Vec<Moment>,
     /// Each time the front was borrowed, for the log.
     pub borrowed: Vec<Borrowed>,
     /// The rules that let each thing through or stopped it, for the log.
@@ -149,6 +160,10 @@ impl Ask for Asking<'_> {
     fn newest(&self) -> Option<Caller> {
         self.person.newest()
     }
+
+    fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
+        self.person.allows(app, level, over)
+    }
 }
 
 /// Turns look and act into work on a platform.
@@ -158,6 +173,7 @@ pub struct Engine {
     pub(crate) limits: Limits,
     chairs: Mutex<HashMap<u64, Arc<Chair>>>,
     one_front: OneFront,
+    pub(crate) clicks: Clicks,
     stopped: AtomicBool,
     jobs: Arc<Jobs>,
 }
@@ -179,6 +195,7 @@ impl Engine {
             limits,
             chairs: Mutex::default(),
             one_front: OneFront::default(),
+            clicks: Clicks::default(),
             stopped: AtomicBool::new(false),
             jobs,
         }
@@ -248,8 +265,8 @@ impl Engine {
                     Some((asked, c)) => whole::look(app, &told, c, &refs.line(c), asked),
                     None => report::look(app, &told, &refs.lines(&told), filter),
                 };
-                let text = note.map(|n| format!("{n}\n")).unwrap_or_default() + &text;
-                Ok(Outcome { text, ..Outcome::default() })
+                let notes = note.into_iter().chain(watch.clicks()).map(|n| format!("{n}\n"));
+                Ok(Outcome { text: notes.collect::<String>() + &text, ..Outcome::default() })
             })
         })
     }
@@ -283,10 +300,7 @@ impl Engine {
                     table.note(0, &by, true);
                     return Ok(());
                 }
-                Err(Verdict::Never(no)) => {
-                    table.note(0, &no.by, false);
-                    return Err(no.why);
-                }
+                Err(Verdict::Never(no)) => return Err(table.refuse(0, no)),
                 Err(Verdict::Ask(question)) => {
                     let what = question.what.clone();
                     let yes = self.guard.ask(call.person, table, question, &|| self.halted(call).is_some());
@@ -316,25 +330,16 @@ impl Engine {
                 let was = run.before_last.clone().unwrap_or_else(|| first.clone());
                 // Cancelled or gone: what was last seen has to do.
                 let _ = run.settle(&was).and_then(|()| run.look(Scope::Whole));
-                let text = report::act(&run, &steps, &receipts, &first);
+                let clicks = run.watch.clicks();
+                let text = report::act(&run, &steps, &receipts, &clicks, &first);
                 // Also when what was done last only couldn't be seen: the rest was asked for, and isn't done.
                 let early = receipts.len() < steps.len();
                 let failed =
                     early || receipts.iter().any(|r| matches!(r, Receipt::Failed(_) | Receipt::Refused(_)));
                 let borrowed = run.watch.borrowed.take();
-                Ok(Outcome { text, failed, receipts, borrowed, ..Outcome::default() })
+                Ok(Outcome { text, failed, receipts, began: run.began, borrowed, ..Outcome::default() })
             })
         })
-    }
-
-    /// The app a name means, if this agent may use it.
-    pub(crate) fn admitted(&self, call: &Going<'_>, table: &mut Table, name: &str) -> Result<App, String> {
-        if let Some(why) = self.halted(call) {
-            return Err(why.to_owned());
-        }
-        let app = self.hands.find(name).ok_or_else(|| format!("There is no app called {}.", shown(name)))?;
-        self.enter(call, table, &app, &Place::App)?;
-        Ok(app)
     }
 
     /// Runs `work` as the only one using the app.
@@ -371,7 +376,7 @@ impl Engine {
         };
         let person = Asking { person: call.person, note: &chair.asking };
         let call = Going { person: &person, ..*call };
-        work(&call, Watch::new(&*self.hands, app, &self.limits, &halt, doubts), refs).map_err(words)
+        work(&call, Watch::new(self, app, &halt, doubts), refs).map_err(words)
     }
 }
 

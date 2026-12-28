@@ -1,0 +1,7 @@
+--- a/Sources/Host.swift
++++ b/Sources/Host.swift
+@@ -293,3 +293,3 @@
+         switch step.verb {
+-        case "click", "open": try s.click(node!, action: step.verb == "open" ? "AXOpen" : nil) { try self.halt(call) }
++        case "click", "open": try s.bringForward(); try s.click(node!, action: step.verb == "open" ? "AXOpen" : nil) { try self.halt(call) }
+         case "type": try s.type(node!, step.text)

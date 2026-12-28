@@ -1,0 +1,112 @@
+//! Where a step is done: on which website, or in the app itself. A browser's own buttons and keys are about the page that
+//! their window shows, and where it shows none nobody can tell whose that is.
+
+use crate::asking::about;
+use crate::hands::{Action, App, Kind};
+use crate::known::{LEAVES, ON_PAGE};
+use crate::list::distinct;
+use crate::own::asked;
+use crate::phrases::RELOADS;
+use crate::place::{Place, Site};
+use crate::reach::{Cursor, Thing, cursor, reach};
+use crate::view::{Control, Role, View};
+
+/// Where a step is done: wherever anything is that it reaches. What isn't a control is where the cursor is. Without
+/// a cursor it is the page that the window shows; with one that can't be seen, a page that can't be told.
+pub(crate) fn places(app: &App, action: &Action, view: &View) -> Vec<Place> {
+    let things = reach(app, action, view);
+    let mut on = seen(app, action, &things, view);
+    if missing(app, action, &things, &on, view) {
+        on.push(Place::page("", None));
+    }
+    distinct(on)
+}
+
+/// Whether a step is about a page that its window doesn't show. It may still be loading, or have asked something.
+pub(crate) fn page_missing(app: &App, action: &Action, view: &View) -> bool {
+    let things = reach(app, action, view);
+    missing(app, action, &things, &seen(app, action, &things, view), view)
+}
+
+fn missing(app: &App, action: &Action, things: &[Thing], on: &[Place], view: &View) -> bool {
+    let reloads = |thing: &Thing| match thing {
+        Thing::Used(c) => RELOADS.names(&c.label),
+        Thing::Item(path) => path.last().is_some_and(|l| RELOADS.names(l)),
+        _ => false,
+    };
+    app.kind == Kind::Browser
+        && on.iter().any(own_or_untold)
+        // Nor is anything that reaches nothing.
+        && !things.iter().all(reloads)
+        && !lets_be(app, action, things, view)
+        && windows(action, view).iter().any(|window| shown(window).is_empty())
+}
+
+/// Whether it is in no page, or in one that can't be told.
+fn own_or_untold(p: &Place) -> bool {
+    p.sites().first().is_none_or(|s| **s == Site::Untold)
+}
+
+fn seen(app: &App, action: &Action, things: &[Thing], view: &View) -> Vec<Place> {
+    let itself = || match (action, action.control()) {
+        (_, Some(c)) => view.get(c.id).unwrap_or(c).place.clone(),
+        (Action::Menu(_) | Action::Keys(..), None) => match cursor(view) {
+            Cursor::In(c) => c.place,
+            Cursor::Unseen if view.controls.iter().any(Control::in_page) => Place::page("", None),
+            // In a browser that is what its windows show, below.
+            _ if app.kind == Kind::Browser => Place::App,
+            _ => about(app, action, view)
+                .iter()
+                .map(|c| &c.place)
+                .find(|p| p.is_page())
+                .cloned()
+                .unwrap_or_default(),
+        },
+        _ => Place::App,
+    };
+    let mut on: Vec<Place> = Vec::new();
+    for thing in things {
+        let controls = thing.controls();
+        on.extend(controls.is_empty().then(itself));
+        on.extend(controls.into_iter().map(|c| c.place.clone()));
+    }
+    on.extend(things.is_empty().then(itself));
+    if app.kind == Kind::Browser && on.iter().all(own_or_untold) && !lets_be(app, action, things, view) {
+        on.extend(windows(action, view).into_iter().flat_map(shown));
+    }
+    on
+}
+
+/// The windows that a browser's own buttons, menus and keys can be about: the one they or the cursor are in, or else any.
+fn windows<'v>(action: &Action, view: &'v View) -> Vec<&'v [Control]> {
+    let cursor = if let Cursor::In(c) = cursor(view) { Some(c.id) } else { None };
+    let id = action.control().map(|c| c.id).or(cursor);
+    let all = || view.controls.chunk_by(|_, next| next.depth > 0);
+    let its = all().find(|window| window.iter().any(|c| Some(c.id) == id));
+    its.map_or_else(|| all().collect(), |window| vec![window])
+}
+
+/// The pages that a window shows.
+fn shown(window: &[Control]) -> Vec<Place> {
+    distinct(window.iter().map(|c| &c.place).filter(|p| p.pages().len() == 1).cloned())
+}
+
+/// Whether a browser's page has nothing to do with it: it goes somewhere else, or only moves the cursor.
+fn lets_be(app: &App, action: &Action, things: &[Thing], view: &View) -> bool {
+    match action {
+        Action::Start(_) | Action::Front | Action::Focus(_) | Action::Fold(_) => true,
+        Action::Write(c, _) => {
+            !ON_PAGE.names(&c.label) && !asked(app, c, view) && view.dialog(c.id).is_none()
+        }
+        Action::Keys(chord, _) if chord.commands() && matches!(&*chord.key, "t" | "n" | "w" | "l") => true,
+        _ => {
+            let one = |thing: &Thing| match thing {
+                Thing::Address(c) => view.dialog(c.id).is_none(),
+                Thing::Used(c) | Thing::Chosen(c) => c.role == Role::Tab || LEAVES.names(&c.label),
+                Thing::Item(path) => path.last().is_some_and(|l| LEAVES.names(l)),
+                _ => false,
+            };
+            !things.is_empty() && things.iter().all(one)
+        }
+    }
+}

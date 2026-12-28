@@ -1,0 +1,80 @@
+[package]
+name = "mac-hands"
+description = "The platform interface on the Mac"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+autotests = false
+
+[dependencies]
+# What it does for the engine.
+engine.workspace = true
+
+# Elsewhere this crate is empty, and Apple's don't build there.
+[target.'cfg(target_os = "macos")'.dependencies]
+# Blocks, which AppKit's notifications want.
+block2 = "0.6.2"
+# Talking to Apple's frameworks.
+objc2 = "0.6.3"
+# Which app is in front, bringing one forward, and the window that asks the person.
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "libc", "NSAccessibility", "NSAccessibilityConstants", "NSAccessibilityProtocols", "NSApplication", "NSAttributedString", "NSBezierPath", "NSColor", "NSEvent", "NSFont", "NSGraphics", "NSPanel", "NSResponder", "NSRunningApplication", "NSScreen", "NSStringDrawing", "NSView", "NSWindow", "NSWorkspace", "objc2-core-foundation", "objc2-core-graphics"] }
+# Asking apps what they show, through Accessibility.
+objc2-application-services = { version = "0.3.2", default-features = false, features = ["std", "AXError", "AXUIElement", "AXValue", "HIServices", "libc"] }
+# What its answers are made of.
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFAttributedString", "CFCGTypes", "CFData", "CFDictionary", "CFNumber", "CFRunLoop", "CFString", "CFURL"] }
+# When the person last touched the keyboard or the mouse, whether it was them, key presses for one app, which
+# windows are open, and whether the screen is locked.
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGDirectDisplay", "CGError", "CGEvent", "CGEventSource", "CGEventTypes", "CGGeometry", "CGRemoteOperation", "CGSession", "CGWindow", "CGWindowLevel", "libc"] }
+# Notifications, names and places.
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSDate", "NSDictionary", "NSError", "NSNotification", "NSOperation", "NSPathUtilities", "NSString", "NSURL"] }
+
+[dev-dependencies]
+# The tests that every platform has to pass.
+hands.workspace = true
+# Steps for the engine are JSON.
+serde_json = "1"
+
+# It has a `main` of its own: macOS tells the main thread who is in front, and the usual one is busy.
+[[test]]
+name = "stage"
+harness = false
+
+# The same: the window that asks is on the main thread.
+[[test]]
+name = "question"
+harness = false
+
+[[test]]
+name = "contract"
+harness = false
+
+[[test]]
+name = "engine"
+harness = false
+
+[[test]]
+name = "web"
+harness = false
+
+# What counts as a loss in the memory test. It opens nothing.
+[[test]]
+name = "steps"
+
+# The workspace's lints, except that this crate may use `unsafe`, with a reason beside each block.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "deny"
+unreachable_pub = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+disallowed_methods = "deny"

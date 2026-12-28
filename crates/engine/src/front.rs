@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::filled::still_filled;
+use crate::filled::{gone, still_filled};
 use crate::guard::{Case, Permit, Verdict};
 use crate::hands::{Action, Scope, Ticket};
 use crate::receipt::{Reason, Receipt, failed};
@@ -39,15 +39,11 @@ pub enum Back {
 impl Back {
     /// What the receipt says of it.
     pub(crate) fn words(self) -> Option<&'static str> {
-        match self {
-            Back::Returned => None,
-            Back::Kept => {
-                Some(" The front couldn't be given back: the app may still be in front of the person's.")
-            }
-            Back::NeverCame => {
-                Some(" The app was asked to come forward, and the system didn't say that it did.")
-            }
-        }
+        Some(match self {
+            Back::Returned => return None,
+            Back::Kept => " The front couldn't be given back: the app may still be in front of the person's.",
+            Back::NeverCame => " The app was asked to come forward, and the system didn't say that it did.",
+        })
     }
 }
 
@@ -63,14 +59,14 @@ impl<'a> Run<'a> {
         let _one = self.turn().map_err(Undone::Over)?;
         self.look(Scope::Visible).map_err(Undone::Over)?;
         let action = self.make(make).map_err(Undone::Over)?;
-        if action.commits() && !self.still_filled() {
+        if action.commits() && !still_filled(&self.set, &self.seen) {
             return Err(Undone::Changed);
         }
         let began = self.watch.now();
         let Verdict::Go(permit) = self.judge(action, yes.as_ref()) else { return Err(Undone::Changed) };
         let judged = Judged { seen: self.seen.clone(), takes: self.watch.now().since(began) };
         let forward = self.forward().map_err(Undone::Over)?;
-        let (app, marked, filled) = (self.watch.app.clone(), self.marked, &self.filled);
+        let (app, marked, filled) = (self.watch.app.clone(), self.marked, &self.set);
         let before = self.table.noted();
         self.table.note(self.at, &front, true);
         let came = self.table.noted();
@@ -78,7 +74,8 @@ impl<'a> Run<'a> {
             let (action, yes) = permit.unspent();
             let sound = !action.commits() || still_filled(filled, view);
             let stood = self.refs.borrow().stood(action.control());
-            let case = Case { app: app.clone(), action, view, marked, stood, now };
+            let gone = gone(filled, view);
+            let case = Case { app: app.clone(), action, view, gone: &gone, marked, stood, now };
             let Verdict::Go(permit) = self.guard.judge(self.table, case, yes.as_ref()) else { return None };
             // It may be other rules that let it through as it is now.
             self.table.take_back(came);
@@ -150,14 +147,10 @@ impl<'a> Run<'a> {
             self.table.note(self.at, &by, true);
             let seen = self.watch.borrow(forward, &self.seen).map(Lease::seen);
             self.note_kept(times);
-            match seen {
+            match seen.inspect_err(|_| self.table.take_back(noted)) {
                 Ok(seen) => return Ok(seen),
-                Err(undone) => {
-                    self.table.take_back(noted);
-                    if let Undone::Over(receipt) = undone {
-                        return Err(receipt);
-                    }
-                }
+                Err(Undone::Over(receipt)) => return Err(receipt),
+                Err(_) => {}
             }
         }
         Err(Receipt::Failed(Reason::new("The app couldn't be brought forward.")))

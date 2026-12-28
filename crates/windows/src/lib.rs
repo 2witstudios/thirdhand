@@ -19,14 +19,18 @@ mod clock;
 mod desk;
 mod ears;
 mod front;
+mod held;
 mod keys;
 mod kinds;
+mod look;
 mod menus;
 mod order;
 mod pages;
 pub mod person;
 pub mod pipe;
+mod popups;
 mod preview;
+mod process;
 pub mod question;
 mod quirks;
 mod read;
@@ -51,6 +55,8 @@ pub(crate) enum No {
 }
 
 impl No {
+    const CHOOSING: No = No::Cannot("the person is just choosing a window");
+
     fn trouble(self, permit: Permit) -> Trouble {
         if self == No::Front { Trouble::NeedsFront(permit) } else { self.reading() }
     }
@@ -101,7 +107,7 @@ impl Windows {
     fn carry_out(&self, permit: &Permit, until: Moment) -> Result<Answer, No> {
         if let Action::Start(file) = permit.action() {
             let app = permit.app();
-            let answer = apps::start(app, file.as_deref())?;
+            let answer = apps::start(app, file.as_deref(), permit.ticket())?;
             if let Some(file) = file {
                 lock(&self.opened).push((app.key.clone(), PathBuf::from(file)));
             }
@@ -155,7 +161,7 @@ impl Hands for Windows {
         } else {
             if !session.in_front() && matches!(which, Menu::Under(_)) {
                 // It is opened to be read, and some bring their window forward with it.
-                front::hush(session.pid, &windows);
+                front::watch(session.pid, front::READING);
             }
             bars::list(session.pid, &|| session.windows(), which, until)
         };

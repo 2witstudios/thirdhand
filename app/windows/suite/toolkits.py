@@ -10,6 +10,12 @@ full = True
 begin = mcp.start; mcp.start = lambda refuse_all=True: begin(full=full, asks=not full)
 import check
 check.QUIRKS = []; check.start = mcp.start
+def call(self, name, **args):
+    """Theirs reads no errors, and an agent does: that is how it hears that thirdhand ended while it worked."""
+    said = self.c.call(name, args, self.PATIENCE)
+    if said is None: here.close_thirdhand(); self.__init__(); return False, f"no answer in {self.PATIENCE} s"
+    return said
+check.Agent.call = call
 close = check.App.close
 def closing(app):
     """How long each app was in front, for those that shouldn't have been."""
@@ -60,9 +66,43 @@ def over(window, app):
         if not cloaked.value and r.right - r.left > 2 and r.bottom - r.top > 2 and kind != "SysShadow": (below if passed else above).append(f"{h.value:x} {kind[:20]} “{name.value}”")
         return True
     passed = False; u.EnumWindows(each, 0); return above, below
+rows = check.lists_rows_out_of_view
+def lists_rows_out_of_view(app, agent):
+    """On a slow machine a look may run out of time in a long list. It has to say so, and the next ones must read on."""
+    for n in range(5):
+        ok, out = rows(app, agent)
+        if ok: return True, ""
+        if "has more in it than was read" not in out: return False, "cut, and not said: " + out
+        print(f"       look {n + 1} was cut, and said so: {[l for l in out.splitlines() if 'Parcel' in l][-1:]}", flush=True)
+    return False, "five looks didn't get to the end: " + out
+check.CHECKS = [lists_rows_out_of_view if c is rows else c for c in check.CHECKS]
+def windows(app):
+    """Every window that is the app's or is owned by one of its: Chrome's and Electron's file dialogs come from another process."""
+    all, pid, name = [], wintypes.DWORD(), ctypes.create_unicode_buffer(80); u.GetAncestor.restype = wintypes.HWND
+    def of(h): u.GetWindowThreadProcessId(h, ctypes.byref(pid)); return str(pid.value)
+    @EACH
+    def each(h, _):
+        h = wintypes.HWND(h); own, root = of(h), of(wintypes.HWND(u.GetAncestor(h, 3))); u.GetClassNameW(h, name, 80)
+        if app.id in (own, root) or name.value == "#32770": all.append(f"{name.value} of {own}, owned by {root}" + "".join(f", {what}" for what, so in (("hidden", not u.IsWindowVisible(h)), ("disabled", not u.IsWindowEnabled(h)), ("hangs", u.IsHungAppWindow(h)), ("in front", u.GetForegroundWindow() == h.value)) if so))
+        return True
+    u.EnumWindows(each, 0); return all
+picker = check.file_picker
+def file_picker(app, agent):
+    """Where no dialog comes, which windows there are instead."""
+    ok, out = picker(app, agent); return ok, out if ok else ("\n       ".join(["windows:", *windows(app)]), out)
+check.CHECKS = [file_picker if c is picker else c for c in check.CHECKS]; check.file_picker = file_picker  # by which `check` knows the one that may come forward
+def held(since, until):
+    """Whether thirdhand kept apps from coming forward as this began, and what changed until it was over, in ms."""
+    if not mcp.HELD.exists(): return "wrote nothing down"
+    all = [(int(at) / 1000 - since, how) for at, how in (l.split() for l in mcp.HELD.read_text().splitlines())]
+    return f"{([how for at, how in all if at <= 0] or ['free'])[-1]}, then {[(round(at * 1000), how) for at, how in all if 0 < at <= until - since]} in {round((until - since) * 1000)} ms"
 def nothing_opens_over_the_person(app, agent, seconds=8):
-    """Lists, menus and dialogs open on top of everything, also in an app behind others. There the person's next click lands in them."""
-    person = subprocess.Popen([here.WITNESS, str(seconds), "0.2", "0.2"], stdout=subprocess.PIPE, text=True); person.stdout.readline()
+    """Lists, menus and dialogs open on top of everything, also in an app behind others. There the person's next click lands in them.
+    If the person could hardly type, as another program had the front, this shows nothing, and it fails."""
+    # Whoever starts a program has just pressed something. Without that, the lock of the step before may keep it behind.
+    u.keybd_event(16, 0, 0, 0); u.keybd_event(16, 0, 2, 0)
+    asked = time.time(); person = subprocess.Popen([here.WITNESS, str(seconds), "0.2", "0.2"], stdout=subprocess.PIPE, text=True); person.stdout.readline()
+    print("       as the person's window came, thirdhand:", held(asked, time.time()))
     mine = u.GetForegroundWindow(); under = over(mine, app)[0]
     if under: print("       the person's window was under", under); u.SetWindowPos(wintypes.HWND(mine), None, 0, 0, 0, 0, 0x13); time.sleep(.1)
     going, done, began, since, seen, orders = True, False, time.perf_counter(), time.time(), {}, []
@@ -81,13 +121,15 @@ def nothing_opens_over_the_person(app, agent, seconds=8):
     finally:
         # Before the person's window closes: then Windows picks who is next in front, which may be the app.
         going = False; eyes.join(); came = [m for m in app.fronts(app.began) if "witness" not in m and "wsl" not in m.lower()]; typed = person.stdout.readline(); person.wait()
-        try: here.astray(app.name, [json.loads(typed) | {"came": here.came_up(app.watch.moves, since)}])
-        except ValueError: print("       KEYS the person's window said nothing:", typed)
+        try: keys = len(json.loads(typed)["typed"]); here.astray(app.name, [json.loads(typed) | {"came": here.came_up(app.watch.moves, since)}])
+        except ValueError: keys = 0; print("       KEYS the person's window said nothing:", typed)
     long = {w: round(ms) for w, ms in seen.items() if ms > 50}
     if long: print("       above and below the person's window:", *orders[:40], sep="\n       ")
     # The person's window was in front, and now that it has closed Windows picks the next one. Neither is the app's doing.
     time.sleep(.3); app.began = time.time()
-    return done and not long and not came and all(ok for ok, _ in outs), f"{'' if done else 'it took longer than the person typed; '}over the person's window, ms: {long}; came forward: {came}; {typed}{[o[:120] for _, o in outs]}"
+    hardly = "" if keys >= seconds * 4 else f"the person typed only {keys} keys; in front: {here.came_up(app.watch.moves, asked)}; "
+    lost = keys and json.loads(typed)["typed"] != json.loads(typed)["arrived"]
+    return done and not hardly and not long and not came and not lost and all(ok for ok, _ in outs), f"{hardly}{'' if done else 'it took longer than the person typed; '}over the person's window, ms: {long}; came forward: {came}; {typed}{[o[:120] for _, o in outs]}"
 def nor_on_a_busy_computer(app, agent):
     """There an app raises its dialog again long after it has shown it, and its first window with it."""
     busy = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(os.cpu_count() - 1)]

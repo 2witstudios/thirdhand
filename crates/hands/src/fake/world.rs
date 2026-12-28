@@ -4,29 +4,8 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use super::app::{Does, FakeApp, Known};
+use super::mischief::Twist;
 use crate::{Action, By, Chord, Control, Event, File, FrontRecord, Id, Moment, Role, Ticket, View, What};
-
-/// One way for an app to misbehave when something is done to it.
-#[derive(Clone, PartialEq, Debug)]
-pub enum Twist {
-    /// It is lost, and nobody says so.
-    Drop,
-    /// It happens this many milliseconds later.
-    Delay(u64),
-    /// No answer comes; it may have happened.
-    #[allow(missing_docs)]
-    Hang { happens: bool },
-    /// It happens, and the app announces nothing.
-    Mute,
-    /// The app takes it, and puts back what was there after this many milliseconds.
-    Revert(u64),
-    /// The control turns into this just before it is used.
-    Swap(String),
-    /// The page it is on turns into the one with this address just before it is used.
-    Lead(String),
-    /// The control shows it this once, and doesn't tell its app.
-    Echo,
-}
 
 /// Something that was done to an app, by whose leave.
 #[derive(Clone, PartialEq, Debug)]
@@ -111,6 +90,8 @@ pub struct World {
     pub late: HashMap<usize, u64>,
     /// Milliseconds an app takes to come forward.
     pub sluggish: u64,
+    /// Milliseconds an app hangs once it is asked to.
+    pub dozes: u64,
     /// Milliseconds the engine thinks before it asks what time it is.
     pub thinks: u64,
     pub acts: usize,
@@ -123,9 +104,14 @@ pub struct World {
     pub handled: Vec<(Moment, Ticket)>,
     /// Every borrowing of the front: when, and for how long.
     pub borrowed: Vec<(Moment, Duration)>,
+    /// When an app was asked to come forward. One that hangs comes later than that.
+    pub asked: Vec<Moment>,
     /// Since when the front is borrowed, and by which app.
     pub(super) lent: Option<(Moment, u64)>,
-    pub(super) came: Moment,
+    /// Everyone who was in front, and since when.
+    pub fronts: Vec<(Moment, Option<u64>)>,
+    /// When the app in front came there.
+    pub came: Moment,
     pub(super) outbox: Vec<(u64, Event)>,
     events: usize,
     work: BTreeMap<(Moment, usize), (u64, Work)>,
@@ -253,6 +239,7 @@ impl World {
                 self.does(run, &does);
                 self.tell(run, What::Changed);
             }
+            Work::Comes if self.front == Some(run) => {}
             Work::Comes => self.comes(run),
             Work::PutBack(id, knows) => {
                 if let Some(w) = self.app(run).and_then(|a| a.find(id)) {
@@ -379,7 +366,9 @@ impl World {
         for rest in app.effect(does, now) {
             match rest {
                 Does::Later(ms, what) => self.put(Duration::from_millis(ms), run, Work::Does(*what)),
-                Does::ComeForward => self.front = Some(run),
+                Does::ComeForward if self.front == Some(run) => {}
+                Does::ComeForward => (self.front, self.came) = (Some(run), self.now),
+                Does::Heard(what) => self.tell(run, what),
                 other => self.does(run, &other),
             }
         }

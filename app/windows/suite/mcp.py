@@ -4,6 +4,7 @@ import collections, itertools, json, re, subprocess, threading, time
 from here import BIN, FULL, OUT, Watch, picture, quiet, serve
 program = BIN
 more = []  # what else to start it with
+HELD = OUT / "held.txt"  # when thirdhand kept apps from coming forward; only at Full
 # Steps that were done and not confirmed: (what, why), and how often.
 sent = collections.Counter()
 
@@ -11,7 +12,7 @@ def stop():
     for exe in (BIN, FULL): subprocess.run([exe, "quit"], capture_output=True)
 def start(full=False, asks=False):
     """Restarts the background app, and gives a client of it."""
-    global program; stop(); time.sleep(.3); program = FULL if full or asks else BIN; serve(program, *(["--asks"] if asks else [] if full else ["--refuse-all"]), *more); time.sleep(.5); return Client()
+    global program; stop(); time.sleep(.3); program = FULL if full or asks else BIN; serve(program, *(["--asks", "--held", HELD] if asks else ["--held", HELD] if full else ["--refuse-all"]), *more); time.sleep(.5); return Client()
 def not_confirmed():
     """What an agent was told isn't confirmed, for the list of where better evidence could come from."""
     for (step, why), n in sorted(sent.items()): print(f"sent  {n}x {step}: {why}")
@@ -36,6 +37,11 @@ class Client:
             if not self.new.wait_for(lambda: i in self.answers, seconds): return None
             return self.answers.pop(i)
     def ask(self, method, params=None, seconds=70, **k): return self.wait(self.post(method, params, **k), seconds)
+    def call(self, name, args, seconds=70):
+        """(worked, text). An agent reads an error's words too: thirdhand can end while it works. None if no answer came."""
+        r = self.ask("tools/call", {"name": name, "arguments": args}, seconds)
+        if r is None: return None
+        return (False, r["error"]["message"]) if "error" in r else (not r["result"]["isError"], r["result"]["content"][0]["text"])
     def tool(self, name, **args):
         """(worked, text, milliseconds)"""
         t = time.perf_counter(); r = self.ask("tools/call", {"name": name, "arguments": args})["result"]

@@ -5,15 +5,15 @@ use std::sync::mpsc::channel;
 use engine::guard::Permit;
 use engine::hands::{Action, Answer, Moment};
 use engine::view::{Control, Role};
-use windows::Win32::Foundation::E_FAIL;
+use windows::Win32::Foundation::{E_FAIL, E_NOTIMPL};
 use windows::Win32::UI::Accessibility::*;
-use windows::core::BSTR;
+use windows::core::{BSTR, Error};
 
 use crate::classic::{self, Sort};
 use crate::read::Node;
 use crate::session::Session;
 use crate::uia::Element;
-use crate::{No, bars, clicks, clock, desk, ears, front, keys, menus, pages, quirks, uia};
+use crate::{No, bars, clicks, clock, desk, ears, front, held, keys, menus, pages, quirks, uia};
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     let action = permit.action();
@@ -21,6 +21,10 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     let windows = s.windows();
     let top = windows.first().ok_or(No::Gone)?.handle;
     if matches!(action, Action::Front) {
+        // To ask for the front closes their list.
+        if desk::choosing() {
+            return Err(No::CHOOSING);
+        }
         return if front::bring(s.pid, top, permit.ticket()) {
             Ok(Answer::Shown)
         } else if !desk::answers(top, until) {
@@ -34,7 +38,8 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         return Err(No::Hung);
     }
     if !s.in_front() {
-        front::hush(s.pid, &windows);
+        held::no_more(s.pid);
+        front::watch(s.pid, permit.ticket());
         if opens(action) {
             // Where the system refuses, the step goes on all the same.
             let _ = clicks::watch(s.pid);
@@ -93,24 +98,54 @@ pub(crate) enum Way {
 /// Uses the first of these ways the control has. An app that opens a dialog may answer only when that
 /// closes, so another thread does it and this one goes on in time.
 pub(crate) fn by(node: &Node, ways: &[Way], until: Moment) -> Result<Answer, No> {
+    done(node, ways, until, after)
+}
+
+/// Opens or closes a menu. That does nothing in its app, so after any error another way may follow.
+pub(crate) fn turn(node: &Node, ways: &[Way], until: Moment) -> Result<Answer, No> {
+    done(node, ways, until, |e| match e.code().0 as u32 {
+        UIA_E_TIMEOUT => Ok(Answer::Silent),
+        UIA_E_ELEMENTNOTENABLED => Err(No::Disabled),
+        UIA_E_ELEMENTNOTAVAILABLE => Err(No::Gone),
+        _ => Err(No::Cannot("it refused")),
+    })
+}
+
+fn done(
+    node: &Node,
+    ways: &[Way],
+    until: Moment,
+    after: fn(&Error) -> Result<Answer, No>,
+) -> Result<Answer, No> {
     let (tell, done) = channel();
     let (element, ways) = (node.element.clone(), ways.to_vec());
+    let chromium = desk::class(node.host).starts_with("Chrome_");
     std::thread::spawn(move || {
         let done = ways.into_iter().find_map(|w| {
-            // Chromium's own menu buttons say they expand, and only know how to be pressed.
-            go(&element, w)
-                .filter(|r| w != Way::Expand || r.as_ref().err().is_none_or(|e| e.code() != E_FAIL))
+            // Chromium's own menu buttons say they expand, and only know how to be pressed. Of anybody else
+            // this error can come after it was done, and then the next way would do it twice.
+            let skip = |e: &Error| w == Way::Expand && chromium && e.code() == E_FAIL;
+            go(&element, w).filter(|r| !r.as_ref().is_err_and(skip))
         });
-        let _ = tell.send(done.map(|r| r.map_err(|e| e.code().0 as u32)));
+        let _ = tell.send(done);
     });
     match done.recv_timeout(clock::left(until)) {
         Ok(None) => Err(No::Cannot("it offers no way to do that from behind")),
-        // It gave up waiting inside: the same as no answer.
-        Ok(Some(Err(UIA_E_TIMEOUT))) | Err(_) => Ok(Answer::Silent),
-        Ok(Some(Err(UIA_E_ELEMENTNOTENABLED))) => Err(No::Disabled),
-        Ok(Some(Err(UIA_E_ELEMENTNOTAVAILABLE))) => Err(No::Gone),
-        Ok(Some(Err(_))) => Err(No::Cannot("it refused")),
-        Ok(Some(Ok(()))) => Ok(Answer::Shown),
+        Err(_) => Ok(Answer::Silent),
+        Ok(Some(done)) => done.map_or_else(|e| after(&e), |()| Ok(Answer::Shown)),
+    }
+}
+
+/// What an error means that came once the app was told to do something. Only a few say that it did nothing:
+/// a button that closes its window is gone by the time it answers, and an app can fail after its work is
+/// done. After anything called an error here an agent does it another way. Nor may the next step count on it:
+/// "Send" must not follow an "Attach" that failed.
+pub(crate) fn after(e: &Error) -> Result<Answer, No> {
+    match e.code().0 as u32 {
+        UIA_E_ELEMENTNOTENABLED => Err(No::Disabled),
+        UIA_E_NOTSUPPORTED => Err(No::Cannot("it refused")),
+        _ if e.code() == E_NOTIMPL => Err(No::Cannot("it refused")),
+        _ => Ok(Answer::Silent),
     }
 }
 
@@ -188,8 +223,7 @@ fn focus(s: &Session, c: &Control, until: Moment) -> Result<Answer, No> {
         return Err(No::Front);
     }
     // SAFETY: an ordinary call.
-    unsafe { node.element.0.SetFocus() }.map_err(|_| No::Cannot("it doesn't take the cursor"))?;
-    Ok(Answer::Shown)
+    unsafe { node.element.0.SetFocus() }.map_or_else(|e| after(&e), |()| Ok(Answer::Shown))
 }
 
 fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, No> {
@@ -209,11 +243,7 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
         return Err(No::Cannot("it takes no text from behind"));
     };
     // SAFETY: an ordinary call.
-    unsafe { value.SetValue(&BSTR::from(text)) }.map(|()| Answer::Shown).or_else(silent)
-}
-
-fn silent(e: windows::core::Error) -> Result<Answer, No> {
-    if e.code().0 as u32 == UIA_E_TIMEOUT { Ok(Answer::Silent) } else { Err(No::Cannot("it refused")) }
+    unsafe { value.SetValue(&BSTR::from(text)) }.map_or_else(|e| after(&e), |()| Ok(Answer::Shown))
 }
 
 fn set(node: &Node, number: f64, until: Moment) -> Result<Answer, No> {
@@ -232,12 +262,21 @@ fn set(node: &Node, number: f64, until: Moment) -> Result<Answer, No> {
         {
             return Err(No::Cannot("that number is outside its range"));
         }
-        range.SetValue(number).map(|()| Answer::Shown).or_else(silent)
+        range.SetValue(number).map_or_else(|e| after(&e), |()| Ok(Answer::Shown))
     }
 }
 
 fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
     let node = s.same(c)?;
+    if node.open && s.popups.unsure(&node.key) && node.element.lists().is_empty() {
+        let waiting = s.popups.give_up();
+        for n in s.nodes.values().filter(|n| n.open && waiting.contains(&n.key)) {
+            let _ = by(n, &[Way::Collapse], until);
+        }
+        return Err(No::Cannot(
+            "nobody can tell which options are its: something else was opened or done before they came; try again",
+        ));
+    }
     if node.open || s.unfolded.contains(&c.id) {
         return Ok(Answer::Shown);
     }
@@ -266,7 +305,8 @@ fn fold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
 fn pick(s: &mut Session, of: &Control, option: &Control, until: Moment) -> Result<Answer, No> {
     let popup = s.same(of)?;
     let node = s.same(option)?;
-    if option.of != Some(of.id) {
+    // As the last look had it, which is what was judged.
+    if option.of != Some(of.id) || s.nodes.get(&option.id).is_none_or(|n| n.control.of != option.of) {
         return Err(No::Changed);
     }
     if classic::is_option(&node) {
@@ -282,3 +322,7 @@ fn pick(s: &mut Session, of: &Control, option: &Control, until: Moment) -> Resul
     }
     Ok(answer)
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/act.rs"]
+mod tests;

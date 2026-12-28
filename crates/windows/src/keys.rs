@@ -88,6 +88,10 @@ pub(crate) fn press(
         s.sure_of_default()?;
     }
     if s.in_front() {
+        // The keys would go to their list, or with the Alt they hold.
+        if desk::choosing() {
+            return Err(No::CHOOSING);
+        }
         return send(&keys);
     }
     // A message can't say that Control or Shift is held.
@@ -97,7 +101,9 @@ pub(crate) fn press(
         && let Some(browser) = pages::browser_of(node, windows)
     {
         // It takes keys for whatever has the page's focus.
-        pages::focus(s.pid, node, until)?;
+        if pages::focus(s.pid, node, until)? == Answer::Silent {
+            return Ok(Answer::Silent);
+        }
         return if post(&keys, browser) { Ok(Answer::Shown) } else { Err(No::Gone) };
     }
     let node = node.filter(|n| classic::sort(n).is_some());
@@ -111,8 +117,12 @@ pub(crate) fn press(
 fn post(keys: &Keys, to: isize) -> bool {
     let outside = u32::from(OUTSIDE.contains(&keys.key));
     let how = 1 | (scan(keys.key) & 0xFF) << 16 | outside << 24;
-    desk::post(to, WM_KEYDOWN, keys.key.0.into(), how as isize)
-        && desk::post(to, WM_KEYUP, keys.key.0.into(), (how | 0xC000_0000) as i32 as isize)
+    // Once it is down it is pressed, whatever becomes of the rest.
+    let down = desk::post(to, WM_KEYDOWN, keys.key.0.into(), how as isize);
+    if down {
+        desk::post(to, WM_KEYUP, keys.key.0.into(), (how | 0xC000_0000) as i32 as isize);
+    }
+    down
 }
 
 /// To whatever is in front: the caller has just seen that it is the right app.
@@ -141,5 +151,25 @@ fn send(keys: &Keys) -> Result<Answer, No> {
     all.extend(held.iter().rev().map(|k| one(*k, true)));
     // SAFETY: the list is passed with the size of what is in it.
     let sent = unsafe { SendInput(&all, size_of::<INPUT>() as i32) };
-    if sent as usize == all.len() { Ok(Answer::Shown) } else { Err(No::Cannot("Windows blocked the keys")) }
+    match sent as usize {
+        0 => Err(No::Cannot("Windows blocked the keys")),
+        some if some == all.len() => Ok(Answer::Shown),
+        some => {
+            // What went down goes up again, or the person's next key comes with our Control.
+            let up = &all[owed(all.len(), some)..];
+            // SAFETY: as above.
+            unsafe { SendInput(up, size_of::<INPUT>() as i32) };
+            Ok(Answer::Silent)
+        }
+    }
 }
+
+/// Where the releases that are still owed begin, if only so many were sent. The keys go up in the opposite order
+/// to the one they went down in.
+fn owed(all: usize, sent: usize) -> usize {
+    sent.max(all - sent)
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/keys.rs"]
+mod tests;

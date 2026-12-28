@@ -1,6 +1,6 @@
 """What differs between the Mac and Windows for the tests: where things are built, and starting and ending apps.
 Nothing is ended that wasn't started here, except on the Mac, where the tests own TextEdit and Calculator."""
-import ctypes, faulthandler, http.server, json, os, pathlib, socketserver, subprocess, sys, threading, time
+import ctypes, faulthandler, http.server, json, os, pathlib, socket, socketserver, subprocess, sys, threading, time
 ROOT = pathlib.Path(__file__).resolve().parent.parent; OUT = ROOT / "bench/out"; OUT.mkdir(exist_ok=True); APP = "HandFixture"; WINDOWS = sys.platform == "win32"
 sh = lambda *a: subprocess.run([str(x) for x in a], capture_output=True, text=True)
 CI = os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"; KEPT = pathlib.Path(os.environ.get("PROOF_OUT", OUT / "kept"))
@@ -29,6 +29,7 @@ if WINDOWS:
     def pids(name): return names().get(EXES.get(name, name.lower()), set())
     def running(name): return bool(pids(name))
     def serve(*args): subprocess.Popen([BIN, "serve", *args], creationflags=0x08000000, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    def listening(): return any(n.startswith("thirdhand-") for n in os.listdir(r"\\.\pipe"))
     def app_up(name, *args): ours[name] = subprocess.Popen([BUILT / f"{name}.exe", *args])
     def system_up(name, *file):
         # As the person would, without bringing it forward: 4 is "show, don't activate".
@@ -119,6 +120,8 @@ else:
     def pids(name): return set(sh("pgrep", "-x", name).stdout.split())
     def running(name): return bool(pids(name))
     def serve(*args): sh("open", "-g", "-n", BUNDLE, "--args", "serve", *args)
+    def listening():
+        with socket.socket(socket.AF_UNIX) as s: return s.connect_ex(str(pathlib.Path.home() / ".thirdhand/thirdhand.sock")) == 0
     def app_up(name, *args): sh("open", "-g", "-n", ROOT / f"build/{name}.app", "--args", *args)
     def system_up(name, *file): sh("open", "-g", "-a", name, *file)
     def load(): return round(os.getloadavg()[0])
@@ -130,10 +133,14 @@ else:
     def remove_app(at): import shutil; shutil.rmtree(at)
     CHROME_ID = "com.google.Chrome"
     def chrome_up(profile, url):
-        app = front_app(); name = app[:app.index(".app/") + 4] if ".app/" in app else ""
-        sh("open", "-g", "-n", "-a", "/Applications/Google Chrome.app", "--args", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--disable-sync", url)
-        return (lambda: next(int(l.split()[0]) for l in sh("ps", "-axo", "pid=,command=").stdout.splitlines() if profile in l and "/MacOS/Google Chrome " in l),
-                lambda: sh("open", name if name.endswith(".app") and "Chrome" not in name else "/System/Library/CoreServices/Finder.app"))
+        """A Chrome of our own, behind the app in front. It takes the front as it starts, whatever `open` was asked, but not if it starts hidden."""
+        was = front_app().rsplit(" ", 1)[-1]; pid = lambda: next(int(l.split()[0]) for l in sh("ps", "-axo", "pid=,command=").stdout.splitlines() if profile in l and "/MacOS/Google Chrome " in l)
+        sh("open", "-g", "-j", "-n", "-a", "/Applications/Google Chrome.app", "--args", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--disable-sync", url)
+        return pid, lambda: (_app(pid(), "unhide"), bring(was))
+    def _app(pid, do): sh("osascript", "-l", "JavaScript", "-e", f"ObjC.import('AppKit'); $.NSRunningApplication.runningApplicationWithProcessIdentifier({pid}).{do}")
+    def bring(pid):
+        """Gives an app the front as it is. `open` would have Finder make a window, which then lies over the others."""
+        if pid.isdigit(): _app(pid, "activateWithOptions(2)")
     def chrome_down(profile): sh("pkill", "-f", profile)
     _cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics").CGEventSourceSecondsSinceLastEventType
     _cg.restype, _cg.argtypes = ctypes.c_double, [ctypes.c_int32, ctypes.c_uint32]

@@ -95,10 +95,10 @@ fn nothing_is_swapped_between_the_check_and_the_click() {
 fn a_yes_is_for_what_the_question_showed() {
     struct Meanwhile<'a>(&'a hands::fake::Fake, Does);
     impl Ask for Meanwhile<'_> {
-        fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
+        fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
             self.0.world().by_itself(1, std::time::Duration::from_secs(1), self.1.clone());
             self.0.pass(std::time::Duration::from_secs(2));
-            Said::Once
+            common::only_this(question)
         }
     }
     let changes = [

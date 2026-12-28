@@ -2,20 +2,22 @@
 
 use std::io::{BufReader, Read, Write};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use asking::{About, Chat, Done, Program};
 use engine::guard::{Ask, Question, Said};
+use engine::hands::App;
 use engine::rules::{Caller, Level};
-use engine::{Call, Engine, Outcome};
+use engine::{Call, Engine};
 use serde_json::{Value, json};
 
 use crate::link::{self, Want};
-use crate::question::{IN_CHAT, PATIENCE, Through};
+use crate::question::{IN_CHAT, OwnWindow, PATIENCE, Through, in_time};
 use crate::stop::Stop;
 use crate::tools;
+use crate::who::{Known, Peer, Who};
 use crate::work::Work;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -23,58 +25,43 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// What agents and people hear while it is being exchanged for another version.
 const UPDATING: &str = "thirdhand is being updated, so nothing was done. Try again in a few seconds.";
 const GO_ON: &str = "Let agents use this computer's apps again?";
-const GO_BACK: &str = "Go back to the version of thirdhand before this one?";
 /// How long an update waits for a moment without calls or questions.
 const LULL: Duration = Duration::from_secs(20);
 
 /// The platform's own window for questions: where the person answers, and no program can.
 pub trait Window: Send + Sync {
     /// Puts a question to the person, and gives what they said. Closes it when `over` is true, which
-    /// also happens when they take too long.
+    /// also happens when they take too long. The window counts no time itself, but asks `over` every now and then.
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said;
 
     /// Asks the person about thirdhand itself; true only if they said yes. It closes in the same way.
     fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool;
 
-    /// What the system doesn't let thirdhand do yet, without which nothing works. Asked before each call.
-    fn missing(&self) -> Option<&'static str> {
+    /// Whether the person's focus is in the question that stands there. As long as it is, the time for an answer doesn't
+    /// run out: whoever answers with keys, or has it read out, needs longer.
+    fn reached(&self) -> bool {
+        false
+    }
+
+    /// The same as [`Ask::allows`]: whether the system lets us use this app, or what the agent hears if not.
+    fn allows(&self, _app: &App, _level: Level, _over: &dyn Fn() -> bool) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    /// What the system lets us use, for the person to read, where it can be less than every app.
+    fn allowed(&self) -> Option<String> {
         None
     }
-}
 
-/// The other end of a connection, as the system knows it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Peer {
-    /// Its process, if the platform could tell.
-    pub process: Option<u32>,
-}
+    /// What the person has to know if their stop key doesn't work. Looked at anew only if no agent is `at_work`, since the
+    /// key may be gone for a moment while it is.
+    fn stop_key(&self, _at_work: bool) -> Option<&'static str> {
+        None
+    }
 
-/// Says who an agent is.
-pub trait Who: Send + Sync {
-    /// Who is at the other end. `says` is what it calls itself, which proves nothing.
-    fn is(&self, peer: &Peer, says: &str) -> Known;
-}
-
-/// What is known of whoever is calling.
-#[derive(Clone, Debug, Default)]
-pub struct Known {
-    /// What the engine goes by. For one that speaks for the person its layers are this computer's own, beside those
-    /// that come with each call.
-    pub caller: Caller,
-    /// Whether what comes through the client in the person's name is the person's: their answers, and the rules of its
-    /// agents. Any program can write either, so this is never taken from what the client says. What it takes to know
-    /// is in `docs/questions.md`.
-    pub speaks_for_person: bool,
-}
-
-/// Nobody is known: everyone is asked about, in the platform's own window.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Strangers;
-
-impl Who for Strangers {
-    fn is(&self, _: &Peer, says: &str) -> Known {
-        let caller = Caller { name: says.to_owned(), ..Caller::at(Level::Ask) };
-        Known { caller, speaks_for_person: false }
+    /// The version that `Want::Back` leads to, if one is kept. The person is asked about just that one.
+    fn before(&self) -> Option<String> {
+        None
     }
 }
 
@@ -153,23 +140,49 @@ impl Host {
         self.stop.is_on()
     }
 
+    /// What the person has to know if their stop key doesn't work.
+    pub fn stop_key(&self) -> Option<&'static str> {
+        self.window.stop_key(self.work.running() > 0)
+    }
+
+    /// Goes on, once the person has said so: with their own hand, in a window that no program can press.
+    pub fn go_on(&self) -> Result<&'static str, &'static str> {
+        // Another copy may have stopped this one by writing the note again, which the platform needn't have heard of.
+        self.look_at_note();
+        self.stop.end(&self.engine, self.stop.times())
+    }
+
+    /// Whether agents are served, and below that what the system lets us use, if the platform says so.
+    fn status(&self) -> String {
+        let updating = |by| format!("updating: {by} asked for it, and until it is done no agent is served");
+        let served = self.work.closed_by().map_or("ready".to_owned(), updating);
+        let served = if self.is_stopped() { "stopped".to_owned() } else { served };
+        let lost = self.stop_key().map(str::to_owned);
+        [Some(served), lost, self.window.allowed()].into_iter().flatten().collect::<Vec<_>>().join("\n")
+    }
+
     /// Asks the person, who may be surprised by it: any program can want this.
     fn confirmed(&self, heading: &str, words: &str) -> bool {
         let words = format!("{words} Allow only if it was you who asked for this just now.");
-        in_time(self.patience, &|| false, |over| self.window.confirm(heading, &words, over)) == Some(true)
+        in_time(&*self.window, self.patience, &|| false, |over| self.window.confirm(heading, &words, over))
+            == Ok(true)
     }
 
-    /// Lets nothing new begin once nothing is being done, if the person agrees where they have to.
-    fn leave(&self, want: Want, by: Option<u32>) -> Result<Instant, &'static str> {
+    /// Lets nothing new begin once nothing is being done, if the person agrees where they have to. Says to what.
+    fn leave(&self, want: Want, by: Option<u32>) -> Result<(Instant, String), &'static str> {
+        let mut said = "nothing is being done".to_owned();
         if want == Want::Back {
             let _asks = self.work.begin().ok_or(UPDATING)?;
-            if !self.confirmed(GO_BACK, "The newer one may protect you from more.") {
+            let before = self.window.before().ok_or("no version from before is kept")?;
+            let words = format!("This one is {VERSION}. The newer of the two may protect you from more.");
+            if !self.confirmed(&format!("Change thirdhand to version {before}?"), &words) {
                 return Err("the person didn't agree to go back");
             }
+            said = before;
         }
         let busy = "an agent is using this computer just now, or a question is open";
         let left = self.work.close(LULL, self.patience * 2, by).ok_or(busy)?;
-        self.keep_stop().inspect_err(|_| self.work.open(left)).map(|()| left)
+        self.keep_stop().inspect_err(|_| self.work.open(left)).map(|()| (left, said))
     }
 
     /// Goes on, if the person says so.
@@ -182,6 +195,8 @@ impl Host {
         if !self.confirmed(GO_ON, "You stopped it.") {
             return Err("the person kept it stopped");
         }
+        // Another copy may have stopped this one by writing the note again, which the platform needn't have heard of.
+        self.look_at_note();
         self.stop.end(&self.engine, times)
     }
 
@@ -196,33 +211,29 @@ impl Host {
                 return Served::Done;
             }
         };
-        let updating;
+        let status;
         let result = match want {
             Want::Mcp => {
                 if link::answer(&mut to, Ok("")).is_ok() {
                     let number = self.connections.fetch_add(1, Ordering::Relaxed);
-                    asking::serve(&Client { host: self, peer, number }, from, to);
+                    let told = AtomicBool::new(false);
+                    asking::serve(&Client { host: self, peer, number, told }, from, to);
                 }
                 return Served::Done;
             }
-            Want::Status if self.is_stopped() => Ok("stopped"),
-            Want::Status => match self.work.closed_by() {
-                None => Ok("ready"),
-                Some(by) => {
-                    let by = by.map_or("a program".to_owned(), |by| format!("process {by}"));
-                    updating =
-                        format!("updating: {by} asked for it, and until it is done no agent is served");
-                    Ok(&*updating)
-                }
-            },
+            Want::Status => {
+                status = self.status();
+                Ok(&*status)
+            }
             Want::Version => Ok(VERSION),
             Want::Stop if self.stop() => Ok("stopped"),
             Want::Stop => Err("stopped, but another copy of thirdhand on this computer couldn't be told"),
             Want::Resume => self.resume(),
             Want::Leave | Want::Back => {
                 let left = self.leave(want, peer.process);
-                let _ = link::answer(&mut to, left.map(|_| "nothing is being done"));
-                if let Ok(left) = left {
+                let said = left.as_ref().map(|(_, said)| &**said).map_err(|why| *why);
+                let _ = link::answer(&mut to, said);
+                if let Ok((left, _)) = left {
                     while asking::line(&mut from).is_some() {}
                     self.work.open(left);
                 }
@@ -233,20 +244,6 @@ impl Host {
         let _ = link::answer(&mut to, result);
         if want == Want::Quit && result.is_ok() { Served::Quit } else { Served::Done }
     }
-
-    /// Carries out a tool.
-    fn tool(&self, tool: &Tool, call: &Call<'_>) -> Outcome {
-        match tool {
-            Tool::Look { app, file, filter } => {
-                self.engine.look(call, app.as_deref(), file.as_deref(), filter.as_deref())
-            }
-            Tool::Act { app, steps } => self.engine.act(call, app, steps),
-        }
-    }
-
-    fn window(&self) -> OwnWindow<'_> {
-        OwnWindow(&*self.window, self.patience)
-    }
 }
 
 /// The host, for whoever is at the other end of one connection.
@@ -255,11 +252,13 @@ struct Client<'h> {
     peer: Peer,
     /// Names this connection.
     number: u64,
+    /// Whether it has heard that the stop key doesn't work.
+    told: AtomicBool,
 }
 
 impl Program for Client<'_> {
     type Use = Tool;
-    type Caller = Calls;
+    type Caller = Known;
 
     /// The extension says that the tools use the person's apps, so that PurePoint holds them to the level the
     /// person chose, whatever the program that starts us is called.
@@ -280,7 +279,7 @@ impl Program for Client<'_> {
 
     /// Rules are only taken from a client that speaks for the person. Of anyone else the connection is the job, since
     /// nobody says when its job ends, or keeps an "always".
-    fn caller(&self, says: &str, given: Option<&Value>) -> Result<Calls, String> {
+    fn caller(&self, says: &str, given: Option<&Value>) -> Result<Known, String> {
         let Known { mut caller, speaks_for_person } = self.host.who.is(&self.peer, says);
         if speaks_for_person {
             // A rule that was left out could have been a "never".
@@ -293,26 +292,35 @@ impl Program for Client<'_> {
             caller.job = Some(format!("connection {}", self.number));
             caller.until_closed = true;
         }
-        Ok(Calls { caller, speaks_for_person })
+        Ok(Known { caller, speaks_for_person })
     }
 
-    fn run(&self, what: &Tool, caller: Calls, chat: &Chat<'_, Calls>) -> Done {
-        let running = self.host.work.begin().ok_or(UPDATING);
-        let ready = running.and_then(|running| self.host.window.missing().map_or(Ok(running), Err));
-        let _running = match ready {
-            Ok(running) => running,
-            Err(why) => return Done { text: why.into(), failed: true, used: None },
+    fn run(&self, what: &Tool, caller: Known, chat: &Chat<'_, Known>) -> Done {
+        let Some(_running) = self.host.work.begin() else {
+            return Done { text: UPDATING.into(), failed: true, used: None };
         };
+        // Before anything is done. This call is one of those that run.
+        let lost = self.host.window.stop_key(self.host.work.running() > 1);
+        let told = self.told.swap(lost.is_some(), Ordering::Relaxed);
         let through = Through {
             chat,
             in_chat: self.host.in_chat,
-            window: self.host.window(),
+            window: OwnWindow(&*self.host.window, self.host.patience),
             newest: Mutex::default(),
         };
         let asks = chat.says_it_asks() && caller.speaks_for_person;
         let person: &dyn Ask = if asks { &through } else { &through.window };
         let call = Call { caller: caller.caller, person, cancelled: &|| chat.ended() };
-        let mut out = self.host.tool(what, &call);
+        let engine = &self.host.engine;
+        let mut out = match what {
+            Tool::Look { app, file, filter } => {
+                engine.look(&call, app.as_deref(), file.as_deref(), filter.as_deref())
+            }
+            Tool::Act { app, steps } => engine.act(&call, app, steps),
+        };
+        if let Some(lost) = lost.filter(|_| !told) {
+            out.text = format!("Tell the person: {lost}\n\n{}", out.text);
+        }
         if let Some(news) = self.host.news.lock().unwrap_or_else(PoisonError::into_inner).take() {
             out.text = format!("{news}\n\n{}", out.text);
         }
@@ -320,34 +328,6 @@ impl Program for Client<'_> {
         let used = Some(out.used).filter(|_| caller.speaks_for_person);
         Done { text: out.text, failed: out.failed, used }
     }
-}
-
-/// Who calls, with the rules for this one call.
-#[derive(Debug)]
-pub(crate) struct Calls {
-    pub(crate) caller: Caller,
-    pub(crate) speaks_for_person: bool,
-}
-
-/// The platform's window, which no longer counts once the time is up.
-pub(crate) struct OwnWindow<'a>(&'a dyn Window, Duration);
-
-impl Ask for OwnWindow<'_> {
-    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
-        in_time(self.1, over, |over| self.0.ask(question, over)).unwrap_or(Said::Nothing)
-    }
-}
-
-/// Asks, and takes only what came before the time was up.
-fn in_time<T>(
-    most: Duration,
-    over: &dyn Fn() -> bool,
-    ask: impl FnOnce(&dyn Fn() -> bool) -> T,
-) -> Option<T> {
-    let began = Instant::now();
-    let late = || began.elapsed() >= most;
-    let said = ask(&|| over() || late());
-    (!late()).then_some(said)
 }
 
 /// A tool with what it was given.
@@ -371,9 +351,8 @@ impl Tool {
             Some(_) => Err(format!("`{key}` has to be text. Nothing was done.")),
         };
         let read = || {
-            let empty = serde_json::Map::new();
-            let given_keys = given.as_object().unwrap_or(&empty).keys();
-            if let Some(odd) = given_keys.into_iter().find(|k| !known.contains(&k.as_str())) {
+            let mut keys = given.as_object().into_iter().flat_map(|given| given.keys());
+            if let Some(odd) = keys.find(|k| !known.contains(&k.as_str())) {
                 let odd: String = odd.chars().filter(|c| !c.is_control()).take(40).collect();
                 return Err(format!("`{name}` has no `{odd}`. Nothing was done."));
             }

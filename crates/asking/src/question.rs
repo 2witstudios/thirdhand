@@ -122,14 +122,16 @@ impl Question {
     }
 
     /// Offers "always" and "never" as well, unless the app's name is one that couldn't be shown. Either makes this
-    /// rule; whoever shows the question tells the person what it says, and keeps it.
+    /// rule; whoever shows the question tells the person what it says, and keeps it. With a rule for a place alone the
+    /// chat asks in its own words, and the message isn't sent.
     #[must_use]
     pub fn for_good(mut self, rule: Rule) -> Question {
         self.always = true;
         self.never(rule)
     }
 
-    /// Offers "never" as well, and not "always".
+    /// Offers "never" as well, and not "always". The rule is sent as it is, `exactly` too, and the message isn't sent for
+    /// a place alone.
     #[must_use]
     pub fn never(mut self, rule: Rule) -> Question {
         // Any program can choose the name that it shows, and the person decides by it.
@@ -330,7 +332,10 @@ impl<C> Talk<C> {
         send(reply);
         loop {
             // Looks at the state itself, so not while it is held.
-            if over() || self.ended() || Instant::now() >= end {
+            if over() || self.ended() {
+                return Answer::Unanswered(Why::Withdrawn);
+            }
+            if Instant::now() >= end {
                 return Answer::Unanswered(Why::Timeout);
             }
             let state = self.state();

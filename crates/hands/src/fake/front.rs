@@ -16,7 +16,7 @@ impl World {
 
     /// How long ago the person did something that can bring an app forward. Typing can't.
     fn called(&self) -> Duration {
-        self.clicked.map_or(Duration::from_secs(60), |at| self.now.since(at))
+        self.clicked.filter(|at| *at <= self.now).map_or(Duration::from_secs(60), |at| self.now.since(at))
     }
 
     /// Whatever is done to an app can make it come forward.
@@ -46,6 +46,9 @@ impl World {
 
     /// What a system does: it reports each app that comes to the front, a while after.
     pub(super) fn report(&mut self) {
+        if self.fronts.last().map(|(_, app)| *app) != Some(self.front) {
+            self.fronts.push((self.now, self.front));
+        }
         loop {
             let last = self.changes.back().map_or(self.record.front().app, |(app, _)| *app);
             if self.front != last {
@@ -75,7 +78,13 @@ impl World {
     pub(super) fn take_front(&mut self, run: u64, ticket: Ticket, until: Moment) -> Result<Answer, Trouble> {
         self.report();
         self.record.borrowing(run, ticket);
-        let now = self.now;
+        self.asked.push(self.now);
+        let (now, dozes) = (self.now, Duration::from_millis(std::mem::take(&mut self.dozes)));
+        if let Some(app) = self.app(run).filter(|_| !dozes.is_zero()) {
+            app.hangs = app.hangs.max(now + dozes);
+            // They click in their own app as it wakes, which says nothing of this one.
+            self.clicked = Some(now + dozes.saturating_sub(Duration::from_millis(100)));
+        }
         if self.app(run).is_some_and(|a| a.hangs > now) {
             self.comes_later(run);
             self.pass_until(until, LONGEST_CALL);
@@ -97,6 +106,8 @@ impl World {
         }
         self.front = Some(run);
         self.came = self.now;
+        // The report is as late as it is from now on, and not from when somebody next asks.
+        self.report();
     }
 
     pub(super) fn noticed_front(&self, run: u64) -> bool {

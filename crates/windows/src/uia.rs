@@ -24,6 +24,8 @@ pub(crate) struct Uia {
     pub(crate) whole: IUIAutomationCacheRequest,
     /// The same, without what is out of view.
     near: IUIAutomationCacheRequest,
+    /// A row that its list keeps back.
+    row: IUIAutomationCacheRequest,
 }
 // SAFETY: as for `Element`.
 unsafe impl Send for Uia {}
@@ -60,6 +62,20 @@ const ASKED: &[UIA_PROPERTY_ID] = &[
     UIA_IsVirtualizedItemPatternAvailablePropertyId,
 ];
 
+/// What can be known of a row that isn't made yet. For each thing it can't say, WPF takes longer.
+const OF_A_ROW: &[UIA_PROPERTY_ID] = &[
+    UIA_RuntimeIdPropertyId,
+    UIA_ControlTypePropertyId,
+    UIA_NamePropertyId,
+    UIA_IsEnabledPropertyId,
+    UIA_IsPasswordPropertyId,
+    UIA_IsOffscreenPropertyId,
+    UIA_ClassNamePropertyId,
+    UIA_SelectionItemIsSelectedPropertyId,
+    UIA_IsSelectionItemPatternAvailablePropertyId,
+    UIA_IsVirtualizedItemPatternAvailablePropertyId,
+];
+
 static UIA: OnceLock<Result<Uia>> = OnceLock::new();
 
 /// UI Automation, if this Windows has it. Every one has.
@@ -89,17 +105,19 @@ fn make() -> Result<Uia> {
         let all = api.ControlViewCondition()?;
         let shown = api.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &false.into())?;
         let shown = api.CreateAndCondition(&all, &shown)?;
-        let request = |filter: &IUIAutomationCondition| {
+        let request = |filter: &IUIAutomationCondition, scope, asked: &[UIA_PROPERTY_ID]| {
             let request = api.CreateCacheRequest()?;
-            for p in ASKED {
+            for p in asked {
                 request.AddProperty(*p)?;
             }
             request.SetTreeFilter(filter)?;
-            request.SetTreeScope(TreeScope_Subtree)?;
+            request.SetTreeScope(scope)?;
             Ok::<_, windows::core::Error>(request)
         };
-        let (whole, near) = (request(&all)?, request(&shown)?);
-        Ok(Uia { api, whole, near })
+        let (whole, near) =
+            (request(&all, TreeScope_Subtree, ASKED)?, request(&shown, TreeScope_Subtree, ASKED)?);
+        let row = request(&all, TreeScope_Element, OF_A_ROW)?;
+        Ok(Uia { api, whole, near, row })
     }
 }
 
@@ -167,6 +185,12 @@ impl Element {
         unsafe { self.0.BuildUpdatedCache(&uia()?.whole) }.map(Element)
     }
 
+    /// The same row, with what one that isn't made yet can say.
+    pub(crate) fn as_a_row(&self) -> Result<Element> {
+        // SAFETY: an ordinary call.
+        unsafe { self.0.BuildUpdatedCache(&uia()?.row) }.map(Element)
+    }
+
     /// Whether its list keeps it back: named, but not made yet.
     pub(crate) fn unmade(&self) -> bool {
         self.yes(UIA_IsVirtualizedItemPatternAvailablePropertyId)
@@ -177,6 +201,17 @@ impl Element {
         if let Some(held) = self.can::<IUIAutomationVirtualizedItemPattern>(UIA_VirtualizedItemPatternId) {
             // SAFETY: an ordinary call.
             let _ = unsafe { held.Realize() };
+        }
+    }
+
+    /// The lists it says are its own, as a page does with `aria-controls`, by their numbers and sort.
+    pub(crate) fn lists(&self) -> Vec<(Vec<i32>, i32)> {
+        // SAFETY: ordinary calls, within the array's bounds.
+        unsafe {
+            let Ok(all) = self.0.CurrentControllerFor() else { return Vec::new() };
+            let each = (0..all.Length().unwrap_or(0)).filter_map(|i| all.GetElement(i).ok());
+            let lists = each.filter(|e| e.CurrentControlType() == Ok(UIA_ListControlTypeId));
+            lists.map(|e| (Element(e).number_in_system(), UIA_ListControlTypeId.0)).collect()
         }
     }
 

@@ -4,9 +4,9 @@ use crate::engine::{CHANGED, Engine, Going, Outcome, words};
 use crate::guard::{Case, Verdict};
 use crate::hands::{Action, App, Kind, LONGEST_CALL, Scope};
 use crate::place::Place;
-use crate::rules::OFF;
+use crate::rules::{Level, OFF};
 use crate::table::Table;
-use crate::text::{clip, harmless, one_line};
+use crate::text::{clip, harmless, one_line, shown};
 use crate::view::View;
 use crate::watch::{BUSY, Doubts, Watch};
 
@@ -20,7 +20,7 @@ impl Engine {
         if let Some(why) = self.halted(call) {
             return Err(why.to_owned());
         }
-        if table.caller().is_off() {
+        if table.caller().level() == Level::Off {
             return Err(OFF.to_owned());
         }
         let front = self.hands.person().front.app;
@@ -43,6 +43,25 @@ impl Engine {
         Ok(Outcome { text: clip(&lines.join("\n"), 15_000), ..Outcome::default() })
     }
 
+    /// The app a name means, if this agent may use it and the system lets us.
+    pub(crate) fn admitted(&self, call: &Going<'_>, table: &mut Table, name: &str) -> Result<App, String> {
+        loop {
+            if let Some(why) = self.halted(call) {
+                return Err(why.to_owned());
+            }
+            let app =
+                self.hands.find(name).ok_or_else(|| format!("There is no app called {}.", shown(name)))?;
+            self.enter(call, table, &app, &Place::App)?;
+            let over = || self.halted(call).is_some();
+            match call.person.allows(&app, table.caller().level(), &over) {
+                // They may have stopped it meanwhile, which is said above.
+                Err(why) if !over() => return Err(why),
+                Ok(false) => return Ok(app),
+                _ => {}
+            }
+        }
+    }
+
     /// Starts an app, or opens a file in it, and waits for the window. `note` is what the agent has to know of how.
     pub(crate) fn open(
         &self,
@@ -60,6 +79,7 @@ impl Engine {
             app: app.clone(),
             action: action.clone(),
             view: &nothing,
+            gone: &[],
             marked: false,
             stood: false,
             now: self.hands.now(),
@@ -73,16 +93,13 @@ impl Engine {
         }
         let permit = match verdict {
             Verdict::Go(permit) if permit.app().key == app.key => permit,
-            Verdict::Never(no) => {
-                table.note(0, &no.by, false);
-                return Err(no.why);
-            }
+            Verdict::Never(no) => return Err(table.refuse(0, no)),
             _ => return Err(CHANGED.to_owned()),
         };
         let app = permit.app().clone();
         let noted = table.noted();
-        let mut watch = Watch::new(&*self.hands, app, &self.limits, &halt, &doubts);
-        if let Err(why) = watch.until_still(self.limits.opening, FRONT) {
+        let mut watch = Watch::new(self, app, &halt, &doubts);
+        if let Err(why) = watch.until_still(self.limits.still, FRONT) {
             // Whoever types for minutes loses a key or two, and has the front back. That is better than no work at all.
             if watch.unready(self.limits.gap).is_some_and(|why| why != BUSY) {
                 return Err(words(why));

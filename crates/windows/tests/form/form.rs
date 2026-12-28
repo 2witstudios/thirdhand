@@ -8,9 +8,11 @@ use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Controls::*;
-use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
+use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, VIRTUAL_KEY, VK_F5, VK_F6};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
+
+use crate::own;
 
 const NAME: usize = 1;
 const NEWS: usize = 2;
@@ -28,11 +30,17 @@ const TABS: usize = 13;
 const ROWS: usize = 14;
 const LINES: usize = 15;
 const RISE: usize = 16;
+const SHUT: usize = 17;
 
 static BOOK: OnceLock<String> = OnceLock::new();
 
 fn told(line: &str) {
-    let Some(book) = BOOK.get() else { return };
+    if let Some(book) = BOOK.get() {
+        write_to(book, line);
+    }
+}
+
+fn write_to(book: &str, line: &str) {
     let file = std::fs::OpenOptions::new().append(true).create(true).open(book);
     if let Ok(mut file) = file {
         let _ = file.write_all((line.replace('\n', "⏎") + "\n").as_bytes());
@@ -84,6 +92,11 @@ fn command(window: HWND, id: usize, code: u32, control: HWND) {
             told("Rise");
             // SAFETY: a window of ours, which hears of it as WM_TIMER.
             unsafe { SetTimer(Some(window), RISE, 200, None) };
+        }
+        (SHUT, _) => {
+            told("Shut");
+            // SAFETY: a window of ours.
+            let _ = unsafe { DestroyWindow(window) };
         }
         (LINES, LBN_SELCHANGE) => told(&format!("Line={}", ask(control, LB_GETCURSEL, 0, 0))),
         (SAVE, _) => told("Save"),
@@ -149,12 +162,29 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
                 let _ = EnableMenuItem(HMENU(w.0 as _), SAVE as u32, MF_BYCOMMAND | on);
             }
         }
-        WM_TIMER => {
+        WM_TIMER if w.0 == RISE => {
             // SAFETY: the timer of that button, which is for once.
             let _ = unsafe { KillTimer(Some(h), w.0) };
             come_forward(h);
         }
         WM_NOTIFY => notified(l),
+        // A second after these keys it starts a program, or opens a dialog. Both come up as any would.
+        // SAFETY: a timer of this window's.
+        WM_KEYDOWN if [VK_F5, VK_F6].contains(&VIRTUAL_KEY(w.0 as u16)) => unsafe {
+            SetTimer(Some(h), w.0, 1000, None);
+        },
+        WM_TIMER => {
+            // SAFETY: as above.
+            let _ = unsafe { KillTimer(Some(h), w.0) };
+            if w.0 == usize::from(VK_F5.0) {
+                let me = std::env::current_exe().unwrap_or_default();
+                let started = std::process::Command::new(me).args(["none", "started"]).spawn();
+                told(&format!("started {}", started.is_ok()));
+            } else {
+                // SAFETY: the words outlive the call.
+                unsafe { MessageBoxW(Some(h), w!("Is it theirs?"), w!("Dialog"), MB_OK) };
+            }
+        }
         WM_CHAR => told(&format!("key {}", w.0)),
         // SAFETY: ends this program's own loop.
         WM_DESTROY => unsafe { PostQuitMessage(0) },
@@ -249,6 +279,22 @@ fn come_forward(window: HWND) {
     }
 }
 
+/// A program the person has just started: a window and nothing else. It goes when it is closed.
+pub(crate) fn started() {
+    // SAFETY: the window and its class are this thread's, and live until the loop ends.
+    unsafe {
+        let class = WNDCLASSW { lpfnWndProc: Some(proc), lpszClassName: w!("Started"), ..Default::default() };
+        RegisterClassW(&class);
+        let (name, style) = (class.lpszClassName, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+        let ex = WINDOW_EX_STYLE(0);
+        let made = CreateWindowExW(ex, name, name, style, 100, 100, 300, 200, None, None, None, None);
+        let mut m = MSG::default();
+        while made.is_ok() && GetMessageW(&mut m, None, 0, 0).0 > 0 {
+            DispatchMessageW(&m);
+        }
+    }
+}
+
 /// Puts a question to nobody in particular, and writes down what became of it.
 pub(crate) fn question() {
     let from = std::time::Instant::now();
@@ -261,7 +307,8 @@ pub(crate) fn note_in(book: String) {
     let _ = BOOK.set(book);
 }
 
-pub(crate) fn run(front: bool, lists_only: bool) {
+pub(crate) fn run(shows: &str) {
+    let front = shows == "front";
     let bars = INITCOMMONCONTROLSEX {
         dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32,
         dwICC: ICC_BAR_CLASSES | ICC_TAB_CLASSES | ICC_LISTVIEW_CLASSES,
@@ -278,6 +325,7 @@ pub(crate) fn run(front: bool, lists_only: bool) {
             ..Default::default()
         };
         RegisterClassW(&class);
+        own::register();
         let title = if front { w!("Someone's app") } else { w!("Contract") };
         let (x, menu) = if front { (420, None) } else { (20, menu().ok()) };
         let (style, plain) = (WS_OVERLAPPEDWINDOW, WINDOW_EX_STYLE(0));
@@ -289,7 +337,7 @@ pub(crate) fn run(front: bool, lists_only: bool) {
             x,
             20,
             360,
-            400,
+            430,
             None,
             menu,
             None,
@@ -300,15 +348,23 @@ pub(crate) fn run(front: bool, lists_only: bool) {
             let _ = ShowWindow(window, SW_SHOW);
             come_forward(window);
         } else {
-            if lists_only {
+            if shows == "lists" {
                 lists(window)
             } else {
                 fill(window)
+            }
+            // Only where it is asked for: whoever presses everything would press this too.
+            if shows == "form" {
+                add(window, own::CLASS, "Shut", WS_TABSTOP.0 as i32, SHUT, 340);
             }
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
         }
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+            // Whatever control has the focus, and apart from what the controls say.
+            if let Some(book) = BOOK.get().filter(|_| !front && m.message == WM_KEYDOWN) {
+                write_to(&format!("{book}.keys"), &format!("key {}", m.wParam.0));
+            }
             // The other app has nothing to go to with Tab, and notes every key.
             if front || !IsDialogMessageW(window, &m).as_bool() {
                 let _ = TranslateMessage(&m);

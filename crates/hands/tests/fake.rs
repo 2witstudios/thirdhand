@@ -4,19 +4,20 @@
 use std::time::Duration;
 
 use hands::contract::{ALL, Stage};
-use hands::fake::{Chance, Does, Fake, Manner, Mischief, Twist, apps};
+use hands::fake::{Chance, Does, Fake, Manner, Mischief, Twist, Widget, apps};
 use hands::{
     Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Permit, Person, Scope, Trouble, View,
 };
 
-struct Form(Fake);
+/// The desktop, and what works only in front on it.
+struct Form(Fake, Vec<&'static str>);
 
 impl Form {
     fn new(manner: Manner) -> Form {
         let mut form = apps::contract(1);
         form.manner = manner;
         let fake = Fake::new(vec![form]);
-        Form(fake)
+        Form(fake, Vec::new())
     }
 }
 
@@ -29,6 +30,9 @@ impl Stage for Form {
     }
     fn front(&self) -> Option<u64> {
         self.0.world().front
+    }
+    fn only_in_front(&self) -> &[&str] {
+        &self.1
     }
 }
 
@@ -44,6 +48,40 @@ fn the_fake_desktop_keeps_the_contract() {
                 panic!("{name} ({manner:?}): {why}");
             }
         }
+    }
+}
+
+/// A form of which this control works only in front.
+fn shy(name: &'static str) -> Form {
+    let mut form = Form::new(Manner::Handled);
+    form.1.push(name);
+    let hide = |w: &mut Widget| w.shy = w.control.label == name;
+    form.0.world().apps[0].widgets.iter_mut().for_each(hide);
+    form
+}
+
+/// The front is lent for it, as the engine does, and goes back.
+#[test]
+fn what_works_only_in_front_keeps_the_contract() {
+    for name in ["Name", "News", "Plan", "Volume", "Go", "Before", "Rise"] {
+        assert_eq!(failing(|| shy(name)), [""; 0], "{name}");
+        // Only where the platform says so beforehand.
+        let unnamed = || Form(shy(name).0, vec!["Another"]);
+        assert!(!failing(unnamed).is_empty(), "{name}");
+    }
+}
+
+/// An agent couldn't use what takes longer, and the person's app has to be back.
+#[test]
+fn what_takes_the_front_for_too_long_or_keeps_it_is_caught() {
+    let faulty = |sluggish, clings| {
+        let form = shy("Plan");
+        (form.0.world().sluggish, form.0.world().clings) = (sluggish, clings);
+        form
+    };
+    for (sluggish, clings) in [(300, 0), (0, 100)] {
+        let caught = failing(|| faulty(sluggish, clings));
+        assert!(caught.contains(&"options close without a pick"), "{sluggish} {clings}: {caught:?}");
     }
 }
 
@@ -114,6 +152,8 @@ enum Fault {
     SaysSoItself,
     /// It takes whoever is in front for the person's app.
     KeepsNoRecord,
+    /// What it pressed is gone, so it says that it never was there.
+    ForgetsWhatItDid,
 }
 
 struct Faulty(Form, Fault);
@@ -159,7 +199,9 @@ impl Hands for Faulty {
         self.0.0.menu(app, which, self.until(until))
     }
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
-        self.0.0.act(permit, until)
+        let gone = permit.action().control().is_some_and(|c| c.label == "Shut");
+        let done = self.0.0.act(permit, until);
+        if self.1 == Fault::ForgetsWhatItDid && gone { Err(Trouble::Gone) } else { done }
     }
     fn events(&self, app: &App, until: Moment) -> Vec<Event> {
         self.0.0.events(app, until)
@@ -205,6 +247,13 @@ fn a_platform_whose_word_is_not_the_systems_is_caught() {
     assert!(caught.iter().any(|c| c.contains("the platform says Some(99), and it is Some(1)")), "{caught:?}");
     let caught = Faulty::caught(Fault::KeepsNoRecord);
     assert!(caught.iter().any(|c| c.contains("the person's app is 99, not Front")), "{caught:?}");
+}
+
+#[test]
+fn a_platform_that_forgets_what_it_did_is_caught() {
+    let caught = Faulty::caught(Fault::ForgetsWhatItDid);
+    let [one] = caught.as_slice() else { panic!("{caught:?}") };
+    assert!(one.contains("it was done, and the answer says that nothing was: Err(Gone)"), "{one}");
 }
 
 #[test]
