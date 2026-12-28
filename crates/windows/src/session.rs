@@ -81,8 +81,7 @@ pub(crate) fn walk(
     let (tell, done) = channel();
     std::thread::spawn(move || {
         let near = held.is_some();
-        let app = windows.first().map_or(0, |w| w.pid);
-        let held_up = boxes::hold_up(app);
+        let asks = windows.iter().any(|w| boxes::read(w.handle).is_some());
         let mut walk = Walk::new(held, used, lists, until);
         let read = windows.iter().try_for_each(|w| {
             if let Some(all) = boxes::read(w.handle) {
@@ -90,7 +89,8 @@ pub(crate) fn walk(
                 walk.nodes.extend(all);
                 return Ok(());
             }
-            if held_up {
+            // Until its box is closed, the app may be at a request it was given before.
+            if asks && !uia::answers(w.handle, quirks::BESIDE) {
                 walk.cut = true;
                 return Ok(());
             }
@@ -100,9 +100,6 @@ pub(crate) fn walk(
             read::everything(&mut walk, &root);
             Ok(())
         });
-        if read.is_ok() && !held_up {
-            boxes::answered(app);
-        }
         let _ = tell.send(read.map(|()| walk));
     });
     done.recv_timeout(clock::left(until)).unwrap_or(Err(No::Hung))

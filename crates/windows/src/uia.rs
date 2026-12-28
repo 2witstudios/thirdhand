@@ -1,6 +1,8 @@
 //! UI Automation: one request brings a whole window with everything we ask of its controls.
 
 use std::sync::OnceLock;
+use std::sync::mpsc::channel;
+use std::time::Duration;
 
 use engine::view::Tick;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoIncrementMTAUsage};
@@ -256,6 +258,17 @@ pub(crate) fn window(handle: isize, near: bool) -> Result<Element> {
     let request = if near { &uia.near } else { &uia.whole };
     // SAFETY: an ordinary call; a window that is gone gives an error.
     unsafe { uia.api.ElementFromHandleBuildCache(crate::desk::at(handle), request) }.map(Element::from)
+}
+
+/// Whether UI Automation has an answer about a window within this time.
+pub(crate) fn answers(handle: isize, most: Duration) -> bool {
+    let (tell, said) = channel();
+    std::thread::spawn(move || {
+        // SAFETY: an ordinary call; a window that is gone gives an error.
+        let one = |u: &Uia| unsafe { u.api.ElementFromHandleBuildCache(crate::desk::at(handle), &u.row) };
+        let _ = tell.send(uia().and_then(one).is_ok());
+    });
+    said.recv_timeout(most).unwrap_or(false)
 }
 
 /// The control with the keyboard, whichever app it is in.

@@ -130,7 +130,7 @@ fn done(
             // Chromium's own menu buttons say they expand, and only know how to be pressed. Of anybody else
             // this error can come after it was done, and then the next way would do it twice.
             let skip = |e: &Error| w == Way::Expand && chromium && e.code() == E_FAIL;
-            let done = boxes::asking(app, || go(&element, w))?;
+            let done = go(&element, w)?;
             clock::trace(&format!("{w:?}: {:?}", done.as_ref().map_err(Error::code)));
             Some(done).filter(|r| !r.as_ref().is_err_and(skip))
         });
