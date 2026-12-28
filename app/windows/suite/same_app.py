@@ -34,6 +34,10 @@ box = t.RECT(); u.GetWindowRect(t.HWND(u.FindWindowW(None, theirs)), ctypes.byre
 def into_theirs():
     """At the end of the field, wherever this toolkit draws it: the letters show whether it was met."""
     click(*field); time.sleep(.05); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 1, 0); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 3, 0); time.sleep(.2)
+def switch_to(window):
+    """As with Alt+Tab. A click would wait until the app looks at what came before it."""
+    k = ctypes.windll.kernel32; me, them = k.GetCurrentThreadId(), u.GetWindowThreadProcessId(t.HWND(u.GetForegroundWindow()), None)
+    u.AttachThreadInput(me, them, True); u.SetForegroundWindow(t.HWND(window)); u.AttachThreadInput(me, them, False)
 def find_field():
     global field
     for y in range(box.top + 34, box.bottom - 8, 6):
@@ -130,7 +134,7 @@ try:
         order.leave(); past = app.rows(); before = len(past); got = {}; agent = threading.Thread(target=lambda: got.update(out=c.act(app.id, ("click", "Save"))[1]))
         u.PostMessageW(t.HWND(u.FindWindowW(None, ours)), 0x8000, 0, 0); agent.start(); end = time.time() + 5
         while not (waits := any(r["what"] == "a press waits" for r in app.rows()[before:])) and time.time() < end: time.sleep(.005)
-        u.SwitchToThisWindow(t.HWND(u.FindWindowW(None, theirs)), True); time.sleep(.05); there = title(); person = Person(); agent.join(); time.sleep(.5); person.stop(); rows, out = app.rows()[before:], got["out"] + c.look(app.id)[1]; whole, told = arrived(past, past + rows, person.typed), KEY in out
+        switch_to(u.FindWindowW(None, theirs)); time.sleep(.05); there = title(); person = Person(); agent.join(); time.sleep(.5); person.stop(); rows, out = app.rows()[before:], got["out"] + c.look(app.id)[1]; whole, told = arrived(past, past + rows, person.typed), KEY in out
         table["they come to an app that is busy"]["it says so" if told else "done", "–", "yes" if whole else "NO", "–"] += 1
         if not waits or there != theirs or whole: wrong.append(f"they come to an app that is busy, try {n}: this shows nothing: a press waited {waits}, {there} in front, their keys whole {whole}")
         elif not told: wrong.append(f"they come to an app that is busy, try {n}: keys astray, and the answer doesn't say so: {person.typed}, {rows[-3:]}: {out[:400]}")
