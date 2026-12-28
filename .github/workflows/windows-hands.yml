@@ -128,7 +128,7 @@ jobs:
     needs: [what, build]
     if: needs.what.outputs.runs == 'all'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 22
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], app: [win32, winforms, wpf, winui] } }
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
