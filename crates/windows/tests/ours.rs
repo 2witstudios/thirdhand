@@ -11,6 +11,7 @@ use serde_json::json;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_END, VK_X};
 use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::w;
 
 mod person;
 mod scene;
@@ -156,6 +157,30 @@ fn no_command_into_their_minimised_window() {
     let _ = unsafe { ShowWindow(window("Contract").unwrap(), SW_MINIMIZE) };
     s.they_leave();
     kept(&s.cut(), ELSEWHERE, &[("Contract", "their draft")]);
+}
+
+/// It was hidden, as on another desktop, when the agent came or since then. It is no new window once it shows again.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn no_key_into_their_window_that_was_hidden() {
+    for before in [true, false] {
+        let s = scene("hidden");
+        let theirs = window("Theirs").unwrap();
+        // SAFETY: windows of the test's form, and the name outlives the call.
+        unsafe { SetWindowTextW(field("Theirs"), w!("")) }.unwrap();
+        s.they_click("Contract", FIELD);
+        pause(2200);
+        if !before {
+            s.mine();
+        }
+        // SAFETY: as above.
+        let _ = unsafe { ShowWindow(theirs, SW_HIDE) };
+        s.mine();
+        // SAFETY: as above.
+        let _ = unsafe { ShowWindow(theirs, SW_SHOWNOACTIVATE) };
+        s.comes("Theirs");
+        kept(&s.key("return"), ELSEWHERE, &[("Theirs", ""), ("Contract", "mine")]);
+    }
 }
 
 #[test]

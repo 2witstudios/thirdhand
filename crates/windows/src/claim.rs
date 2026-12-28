@@ -106,11 +106,14 @@ impl Facts {
         self.mine().1.opens(open);
     }
 
-    /// The agent did something to a control in this window, whose number is from before: that can have closed it.
-    pub(crate) fn used(&mut self, number: u64, began: Moment, step: Step) {
-        let (_, claim, last) = self.mine();
-        claim.used(Some(number), began);
-        *last = Some(step.0);
+    /// The agent did something to a control in this window, whose number is from before: that can have closed it. Without a
+    /// number it isn't known to be done, and can still have closed something.
+    pub(crate) fn used(&mut self, number: Option<u64>, began: Moment, step: Step) {
+        if number.is_some() {
+            let (_, claim, last) = self.mine();
+            claim.used(number, began);
+            *last = Some(step.0);
+        }
         self.step = Some((self.whose, step));
     }
 

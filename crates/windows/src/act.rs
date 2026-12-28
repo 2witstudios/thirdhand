@@ -45,11 +45,11 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     let window = action.control().and_then(|c| s.nodes.get(&c.id)).map(|n| desk::root(n.host));
     let window = window.map(|w| (w, claim::number(w), desk::titled(w)));
     let done = go_on(s, action, &windows, until);
-    let did = !matches!(action, Action::Keys(..)) && done.is_ok_and(|a| a != Answer::Silent);
-    if let Some((window, number, titled)) = window.filter(|_| did) {
+    if let Some((window, number, titled)) = window.filter(|_| !matches!(action, Action::Keys(..))) {
         let (had, up) = tabs.get(&window).copied().unwrap_or_default();
         let chosen = action.control().filter(|c| c.role == Role::Tab && !c.in_page()).map(|c| c.id);
-        s.facts.used(number, began, (window, (had, chosen.or(up)), titled));
+        let did = done.is_ok_and(|a| a != Answer::Silent);
+        s.facts.used(did.then_some(number), began, (window, (had, chosen.or(up)), titled));
     }
     done
 }
