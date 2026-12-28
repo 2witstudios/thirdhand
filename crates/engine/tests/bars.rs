@@ -20,9 +20,7 @@ fn at(s: u64) -> Moment {
 
 /// A browser with these windows, to which the agent came.
 fn came(open: &[u64]) -> Claim {
-    let mut claim = Claim::new(at(100), open.iter().copied().collect());
-    begins(&mut claim, open);
-    claim
+    Claim::new(at(100), open.iter().copied().collect())
 }
 
 fn begins(claim: &mut Claim, open: &[u64]) {
@@ -150,8 +148,12 @@ fn only_its_own_doing_there_is_worth_the_front_if_nothing_is_named() {
     assert!(!claim.may_have_put(A), "a letter after that, which went to a page");
     claim.used(Some(A), Some(ADDRESS), at(120));
     assert!(claim.may_have_put(A), "the field itself");
+    claim.sends(A, Some(ADDRESS), true);
+    begins(&mut claim, &[A, B, 3]);
+    assert!(claim.may_have_put(3), "a window that its command opened");
     claim.another();
     assert!(!claim.may_have_put(A), "another agent did something since");
+    assert!(!claim.may_have_put(3));
     claim.sends(A, Some(ADDRESS), true);
     claim.closed();
     assert!(!claim.may_have_put(A), "it closed something");

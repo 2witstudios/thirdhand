@@ -192,7 +192,11 @@ impl Session {
         let Some(window) = window else { return };
         let now = Saw { window, tabs: tabs().count(), up, windows: windows.len() };
         let asks = controls.iter().any(|c| c.role == Role::Dialog);
+        let (tabs, open) = (now.tabs, now.windows);
         if self.ours.shows_less(now, asks) {
+            clock::trace(&format!(
+                "a tab or a window is gone: {tabs} tabs now, {open} windows, a dialog {asks}"
+            ));
             self.closed();
         }
     }

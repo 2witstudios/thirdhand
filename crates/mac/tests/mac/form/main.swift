@@ -221,6 +221,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         all.alignment = .leading
         all.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
         for wide in [name, secret, volume] { wide.widthAnchor.constraint(equalToConstant: 220).isActive = true }
+        if book.hasSuffix("/11.txt") { all.addArrangedSubview(tab()) }
         window.contentView = all
     }
 

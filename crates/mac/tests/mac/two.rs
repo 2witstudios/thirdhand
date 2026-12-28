@@ -16,6 +16,7 @@ mod gap;
 #[path = "ours.rs"]
 mod ours;
 mod placed;
+mod seen;
 #[path = "tab.rs"]
 mod tab;
 mod waits;
@@ -325,6 +326,8 @@ pub(crate) fn main() {
     let main = MainThreadMarker::new().unwrap();
     front::watch(main);
     std::thread::spawn(|| {
+        // The test of the stop key can leave keys like Command held, and then the person counts as busy here [guess] (run 52295260352).
+        key(53, CGEventFlags::MaskCommand);
         let port = serve();
         let each: [(&str, Try); 7] = [
             ("whose window it is", Box::new(ours::windows)),

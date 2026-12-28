@@ -35,6 +35,11 @@ pub(super) struct Bar {
 }
 
 impl Bar {
+    /// Where the agent comes, and these windows are there already.
+    pub(super) fn of(open: &BTreeSet<u64>) -> Bar {
+        Bar { here: open.clone(), ..Bar::default() }
+    }
+
     pub(super) fn now(&mut self, open: &BTreeSet<u64>) {
         self.here.clone_from(open);
         self.put.retain(|o| open.contains(&o.window) && open.contains(&o.within));
@@ -67,7 +72,8 @@ impl Bar {
     }
 
     pub(super) fn may_have_put(&self, window: u64) -> bool {
-        self.put.iter().any(|o| o.window == window) || self.sent.is_some_and(|(w, _)| w == window)
+        let came = self.there.as_ref().is_some_and(|there| !there.contains(&window));
+        came || self.put.iter().any(|o| o.window == window) || self.sent.is_some_and(|(w, _)| w == window)
     }
 
     pub(super) fn may(&self, at: Own) -> Result<(), &'static str> {

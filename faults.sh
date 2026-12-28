@@ -120,6 +120,8 @@ first-step-after-their-use@first_window ~ claims.rs ~ self.mine(w).is_none() && 
 first-step-amid-their-word@first_window ~ claims.rs ~ let since = shown.map(|at| Moment(at.0.saturating_sub(BEFORE))); ~ let since = shown;
 first-step-where-it-worked@first_window ~ claims.rs ~ !self.shut && self.mine(w).is_none() ~ !self.shut
 first-step-after-it-shut-one@first_window ~ claims.rs ~ !self.shut && self.mine(w).is_none() ~ self.mine(w).is_none()
+bar-by-a-claim-that-knows-no-window@bars ~ claims/bar.rs ~ Bar { here: open.clone(), ..Bar::default() } ~ { let _ = open; Bar::default() }
+bar-of-a-new-window-not-looked-for@bars ~ claims/bar.rs ~ came || self.put.iter() ~ came && false || self.put.iter()
 page-behind-the-window-for-a-menu@text_keys ~ done_on.rs ~ Cursor::In(c) if inside(&c) => ~ Cursor::In(c) =>
 text-taken-out-where-nobody-says@text_keys ~ chord.rs ~ "backspace" | "delete" | "v" | "x" | "y" ~ "v" | "y"
 front-for-what-needs-no-cursor@cursor ~ front.rs ~ on_cursor(action) && self.cursor ~ self.cursor

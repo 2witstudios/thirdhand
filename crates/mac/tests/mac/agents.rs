@@ -6,8 +6,8 @@ pub(crate) fn both() -> usize {
     let folder = std::env::temp_dir().join(format!("thirdhand-agents-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     form::build(&folder);
-    // It has a tab with a button in it.
-    let form = form::open(&folder, 10);
+    // Only the form of this number has a tab with a button in its window.
+    let form = form::open(&folder, 11);
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
     let does = |who: u64, step: Value| {
         let had = form.told().len();

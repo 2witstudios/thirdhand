@@ -33,10 +33,10 @@ pub const LONGEST_FILE: usize = 400;
 /// since that agent was told of it. And 8 for a key that may have gone to a window which came in front just then, and for
 /// menu items that close one. 131 more for what may go to a window where the agent has used nothing yet, and for the question before
 /// it saves what the person did there. And 164 for the rule in which window of
-/// an app a key may go, which was in both platforms before: 18 of them say where such a first step goes. 110 for a key
+/// an app a key may go, which was in both platforms before: 18 of them say where such a first step goes. 116 for a key
 /// into the address bar or another field of the browser's own: only if the agent put the cursor there, and into none if the browser doesn't
 /// say what has it. 6 for one answer to whether a field is a password's. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 13_574;
+pub const MOST_SHIPPED: usize = 13_580;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -65,8 +65,9 @@ const APART: [(&[&str], usize); 8] = [
     // 471 are for the rule that keeps our keys and menu commands out of the person's other window of the same app: in which window
     // they were last, and what an agent used. 113 are for finding out whether a field of the browser's own has the cursor. 26 keep
     // the cursor out of a field in Safari while the person is in another of its windows. 43 are for refusing a key before the front is lent
-    // for it, and any key if a browser doesn't say what has the cursor.
-    (&["crates/mac/"], 8_361),
+    // for it, and any key if a browser doesn't say what has the cursor. 18 are for Escape where macOS names no app that gets the keys, and
+    // for the trace of a tab that is gone.
+    (&["crates/mac/"], 8_379),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.

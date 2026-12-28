@@ -1,6 +1,6 @@
 //! A tab of ours over the person's draft in a browser, and what is under it once ours is gone.
 
-use super::ours::{ELSEWHERE, NOT_SHOWN, number_of};
+use super::ours::{ELSEWHERE, number_of};
 use super::*;
 
 /// Their draft is in a tab of a browser, `window` is the middle of its window. We open a tab over it and close that by our own key:
@@ -13,15 +13,16 @@ pub(crate) fn tab(app: &str, window: CGPoint) -> usize {
     pause(2500);
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
     engine.look(&call(), Some(app), None, None);
-    let deleted = || told().iter().filter(|t| t.starts_with("theirs key Backspace")).count();
-    let had = deleted();
+    let heard = || told().iter().filter(|t| t.starts_with("theirs key ArrowDown")).count();
+    let had = heard();
     let does = |step: Value| {
         let out = engine.act(&call(), app, &json!([step]));
         println!("       {app}, {step}: {:?}", out.receipts);
         pause(1000);
         format!("{:?}", out.receipts)
     };
-    let first = does(json!({"do": "press", "target": "delete"}));
+    // A key that puts in no text: one that does is refused already for not knowing what the cursor is in.
+    let first = does(json!({"do": "press", "target": "down"}));
     // The lines of the window with their page, in front or as a tab. Safari's come in another order on 15 (run 52245290587).
     let own = |when: &str| {
         let look = engine.look(&call(), Some(app), None, None).text;
@@ -59,27 +60,27 @@ pub(crate) fn tab(app: &str, window: CGPoint) -> usize {
     let opened = own("ours is open");
     let closed = does(json!({"do": "press", "target": "cmd+w"}));
     own("closed by our key");
-    let after = [(); 2].map(|()| does(json!({"do": "press", "target": "delete"})));
+    let after = [(); 2].map(|()| does(json!({"do": "press", "target": "down"})));
     opens();
     // The button in the tab that is chosen, and that has to be ours. At once, since the browser can list the tab for a moment after.
     let open = own("ours is open again");
     let mut tab = open.iter().skip_while(|l| !(l.contains(" tab \"") && l.contains("selected")));
     let ours = tab.next().is_some_and(|l| !l.contains("Theirs"));
     let close = tab.find(|l| l.contains("button \"Close\"") || l.contains("button \"close tab\""));
-    let delete = json!({"do": "press", "target": "delete"});
+    let down = json!({"do": "press", "target": "down"});
     let shut = if ours && close.is_none() {
         // Safari shows none in a narrow window on macOS 26 (run 52284802960), so there it is closed by the menu.
         println!("       {app} shows no button that closes the tab");
-        let out = engine.act(&call(), app, &json!([{"do": "menu", "target": "File > Close Tab"}, delete]));
+        let out = engine.act(&call(), app, &json!([{"do": "menu", "target": "File > Close Tab"}, down]));
         println!("       {app}, by its menu: {:?}", out.receipts);
         pause(1000);
         out.receipts.iter().map(|r| format!("{r:?}")).collect()
     } else {
-        click_on(close.filter(|_| ours), &[delete])
+        click_on(close.filter(|_| ours), &[down])
     };
-    let clicked = [(); 2].map(|()| does(json!({"do": "press", "target": "delete"})));
+    let clicked = [(); 2].map(|()| does(json!({"do": "press", "target": "down"})));
     let left = own("closed by that");
-    let refused = |said: &str| said.contains(ELSEWHERE) || said.contains(NOT_SHOWN);
+    let refused = |said: &str| said.contains(ELSEWHERE);
     let checks = [
         ("no key into their tab at first", refused(&first)),
         ("our tab closes", !opened.is_empty() && !closed.contains("Failed") && !closed.contains("Refused")),
@@ -88,7 +89,7 @@ pub(crate) fn tab(app: &str, window: CGPoint) -> usize {
         ("no key into the tab under it", after.iter().all(|said| refused(said))),
         ("nor right after that closed ours", shut.get(1).is_none_or(|said| refused(said))),
         ("nor once that closed ours", clicked.iter().all(|said| refused(said))),
-        ("their draft was told no key of ours", deleted() == had),
+        ("their draft was told no key of ours", heard() == had),
     ];
     for (what, ok) in checks {
         println!("{} {app}: {what}", if ok { "ok    " } else { "WRONG " });

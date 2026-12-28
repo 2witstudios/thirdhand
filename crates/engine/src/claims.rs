@@ -75,7 +75,8 @@ pub struct Claim {
 impl Claim {
     /// The agent's first step in the app begins, which has these windows open: none if that step starts it.
     pub fn new(at: Moment, open: BTreeSet<u64>) -> Claim {
-        Claim { came: at, old: open, opened: false, used: Vec::new(), shut: false, bar: bar::Bar::default() }
+        let bar = bar::Bar::of(&open);
+        Claim { came: at, old: open, opened: false, used: Vec::new(), shut: false, bar }
     }
 
     /// A step of the agent's is about to open something in the app, or starts it.
