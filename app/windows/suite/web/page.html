@@ -16,13 +16,15 @@
 <div id="owner" role="combobox" aria-label="Owner" aria-expanded="false" tabindex="0">Choose</div><div id="people" hidden><label>Find people <input id="who"></label><div id="found-people" role="listbox"></div></div>
 <button id="details">Details</button><dialog id="more-details"><label>Remark <input id="remark"></label><button id="done">Done</button></dialog><dialog id="sure">Are you sure?<button id="no">Not now</button></dialog>
 <input id="town" role="combobox" aria-label="Town" aria-expanded="false" aria-controls="towns" value="Oslo"><div id="towns" role="listbox" hidden><div role="option">Bergen</div><div role="option">Oslo</div></div>
+<div id="port" role="combobox" aria-label="Port" aria-expanded="false" aria-controls="ports" tabindex="0"><input id="harbour" aria-label="Harbour" value="Oslo"></div><div id="ports" role="listbox" hidden><div role="option">Bergen</div><div role="option">Oslo</div></div>
+<div id="quay" role="combobox" aria-label="Quay" aria-expanded="false" aria-controls="quays" tabindex="0" contenteditable="true">Oslo</div><div id="quays" role="listbox" hidden><div role="option">Bergen</div><div role="option">Oslo</div></div>
 <label>Screenshots <input type="file" id="shots" multiple></label>
 <div id="save" role="button" tabindex="0">Save draft</div> <button id="submit">Add for Review</button>
 <p id="status" role="status"></p>
 <div id="far"><button id="below">Below the fold</button></div><a href="/slow">Slow Store</a>
 <script>
 // Keeps its own copy of every field, as React pages do: a value set without an event is not known here.
-const S={version:"",notes:"",description:"",category:"Games",phased:false,when:"manual",build:"",track:"",region:"",found:"",one:"",two:"",three:"",four:"",owner:"",late:"",sticky:"",inner:"",deaf:"",zone:"",brief:"",dialog:false,remark:"",town:"Oslo",escapes:0,showing:[],files:[],saved:null,submitted:0,below:0,events:[],webdriver:navigator.webdriver},$=i=>document.getElementById(i);
+const S={version:"",notes:"",description:"",category:"Games",phased:false,when:"manual",build:"",track:"",region:"",found:"",one:"",two:"",three:"",four:"",owner:"",late:"",sticky:"",inner:"",deaf:"",zone:"",brief:"",dialog:false,remark:"",town:"Oslo",port:"Oslo",quay:"Oslo",escapes:0,showing:[],files:[],saved:null,submitted:0,below:0,events:[],webdriver:navigator.webdriver},$=i=>document.getElementById(i);
 let q=Promise.resolve();const send=()=>{const b=JSON.stringify(S);q=q.then(()=>fetch("/state",{method:"POST",body:b}).catch(()=>{}))};
 for(const t of ["pointermove","mousedown","mouseup","click","keydown","beforeinput","input","change","focusin","visibilitychange"])document.addEventListener(t,e=>{
  if(t==="pointermove"&&S.events.at(-1)?.t===t)return;
@@ -58,7 +60,8 @@ for(const [id,label] of [["inner","Inner"],["deaf","Deaf"],["zone","Zone"]]){pop
 for(const d of ["more-details","sure"])new MutationObserver(()=>{S.dialog=["more-details","sure"].filter(i=>$(i).open).join();send()}).observe($(d),{attributes:true});
 // Brief's list closes by itself just as the pop-up is given the focus once more.
 pop("brief","Brief",["Brief A","Brief B"],f=>f());{const b=$("more").querySelector("[aria-label=Brief]"),l=$("briefs"),toggle=b.onclick;b.onclick=()=>{l.hidden?toggle():b.blur()};b.onfocus=()=>{l.hidden=true;b.ariaExpanded="false"}}
-// A field with a list of its own. Escape empties it if the list is closed.
+// A field with a list of its own. Escape empties it. Port is a pop-up around a field, Quay a pop-up that is written in.
+for(const [i,l,f] of [["port",$("ports"),$("harbour")],["quay",$("quays"),$("quay")]]){const t=$(i);t.onclick=()=>{l.hidden=false;t.ariaExpanded="true"};t.onkeydown=e=>{if(e.key!=="Escape")return;f.value=f===t?(t.textContent=""):"";S[i]="";send()}}
 {const t=$("town"),l=$("towns");t.onclick=()=>{l.hidden=false;t.ariaExpanded="true"};t.oninput=()=>S.town=t.value;t.onkeydown=e=>{if(e.key!=="Escape")return;S.town=t.value="";send()}}
 new MutationObserver(()=>{S.showing=["lates","stickys","briefs"].filter(i=>!$(i).hidden);send()}).observe($("more"),{subtree:true,attributes:true});
 $("search").onclick=()=>{$("found").hidden=false};[...$("found").children].forEach(o=>o.onclick=()=>{S.found=o.textContent;send()});

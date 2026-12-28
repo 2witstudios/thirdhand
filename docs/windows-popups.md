@@ -53,7 +53,7 @@ After choosing, thirdhand reads the value again and says so if it isn't the one 
 - If the pop-up shows a list as soon as it opens, `choose` from that. Typing in its search field doesn't work then: thirdhand closes a list it has opened before it does something else, and the field goes with it.
 
 **How a list is closed.** First the pop-up is told to close. If a page's list is still there 150 ms later, the page gets one Escape, for that pop-up alone. Nobody is asked about it, so it isn't sent where it could do more than close a list:
-- if the pop-up can be typed in, since Escape may empty it;
+- if the pop-up can be typed in, or something inside it, since Escape may empty it;
 - if there is a dialog in that window, since Escape may close that with what was filled in;
 - if the person has that browser window in front, since they may be typing there;
 - if the pop-up didn't take the page's focus, or its list has closed by then.
