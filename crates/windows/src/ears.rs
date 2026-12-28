@@ -376,6 +376,9 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 let app = desk::app_of(window);
                 touched(true, Some(app));
                 *lock(&ears().last) = Last { clicked: app, spot, escaped: false };
+                if desk::is_launcher(window) {
+                    front::state(|s| s.lent.opened(window, true));
+                }
             }
         }
     }
