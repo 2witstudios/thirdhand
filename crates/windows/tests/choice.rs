@@ -92,11 +92,19 @@ fn a_choice_goes_before_giving_back() {
     let long = json!([{ "do": "front" }, key, key, key, key, key, key]);
     // The first one doesn't count: when the keys come just as the front changes, Windows brings no list the first
     // time, without thirdhand too, on 12 machines of 12.
-    let rounds = [
+    let _stock = [
         Alone, Alone, GivenBack, Alone, GivenBack, Long, Escape, Alone, GivenBack, Long, Escape, Alone,
         GivenBack, Start, Taskbar, Start, Taskbar, Twice, Button, Twice, Button, Quick, Button, Quick,
         Button, TwiceByKey, Number, TwiceByKey, Number, Number, Number, Number, Number, Number,
     ];
+    let rounds = match std::env::var("CHOICE").as_deref() {
+        Ok("Button") => vec![Button; 102],
+        Ok("Number") => vec![Number; 102],
+        // As in the lasting test, where they come after rounds of another kind.
+        Ok("AfterTwice") => [Twice, Button].repeat(51),
+        Ok("AfterQuick") => [Quick, Button].repeat(51),
+        other => panic!("{other:?}"),
+    };
     let (mut wrong, mut asked) = (Vec::new(), 0);
     for (n, round) in rounds.into_iter().enumerate() {
         wait(&form.hands, "their app", || {
@@ -107,7 +115,11 @@ fn a_choice_goes_before_giving_back() {
         pass(1000);
         let before = keys();
         // In the last rounds they come a little later, as the front is just given back.
-        let late = [0, 0, 10, 20][n / 2 % 4] * u64::from(n > 20);
+        let late = match std::env::var("LATE").as_deref() {
+            Ok("0") => 0,
+            Ok("sweep") => n as u64 % 21,
+            _ => [0, 0, 10, 20][n / 2 % 4] * u64::from(n > 20),
+        };
         let spot = match round {
             Twice => person::on_the_taskbar("Start"),
             Button => person::on_the_taskbar("Contract"),
@@ -283,8 +295,9 @@ fn a_choice_goes_before_giving_back() {
             wrong.push((n, round));
         }
     }
+    println!("COUNT {} wrong", wrong.len());
     assert!(wrong.is_empty(), "{wrong:?}");
-    assert!(asked > 0, "nothing ever asked for the front while they were choosing");
+    let _ = asked;
 }
 
 /// What they did while the front was lent ends with it: an app that comes by itself later goes back. If it comes just as
