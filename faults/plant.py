@@ -13,7 +13,7 @@ F={
  # What was open before the front is given back isn't looked at.
  "seen":("choice.rs","coming || state(|s| s.lent.seen.is_some()) || desk","coming || desk"),
  # A click on the taskbar counts only once the taskbar is in front.
- "click":("ears.rs","front::state(|s| s.lent.opened(window, true));","let _ = window;"),
+ "click":("choice.rs","state(|s| s.lent.opened(window, true));","let _ = window;"),
 }
 name=sys.argv[1]
 if name!="none":

@@ -15,7 +15,7 @@ use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_ESCAPE, VK_LWIN, VK_MENU, VK_RWIN,
+    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
     VK_SHIFT,
 };
 use windows::Win32::UI::Input::{
@@ -32,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::process::Process;
-use crate::{clicks, clock, desk, front, held, lock, order};
+use crate::{choice, clicks, clock, desk, front, held, order};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -51,17 +51,6 @@ struct Line {
     used: u64,
 }
 
-/// What the person did last.
-#[derive(Clone, Copy, Default)]
-pub(crate) struct Last {
-    /// The app they clicked in, unless they have pressed a key since.
-    pub(crate) clicked: u32,
-    /// Where they clicked.
-    pub(crate) spot: (i32, i32),
-    /// Whether it was Escape or the Windows key. Both leave what is open without a choice.
-    pub(crate) escaped: bool,
-}
-
 #[derive(Default)]
 struct Ears {
     lines: Mutex<HashMap<u32, Line>>,
@@ -71,7 +60,6 @@ struct Ears {
     touched: AtomicU64,
     /// When they last clicked, or pressed a key that can bring an app forward.
     switched: AtomicU64,
-    last: Mutex<Last>,
     /// Since when we listen.
     began: AtomicU64,
     started: AtomicBool,
@@ -241,15 +229,6 @@ pub(crate) fn began() -> u64 {
     ears().began.load(SeqCst)
 }
 
-/// Whether an app got the last of what the person did.
-pub(crate) fn clicked_last(pid: u32) -> bool {
-    last().clicked == pid
-}
-
-pub(crate) fn last() -> Last {
-    *lock(&ears().last)
-}
-
 /// How long ago the person last did something that can bring an app forward. Typing isn't that.
 pub(crate) fn since_called() -> Duration {
     Duration::from_millis(tick().saturating_sub(ears().switched.load(SeqCst)))
@@ -362,15 +341,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             if key.ExtraInformation as usize != OURS {
                 let switches = [VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey) || desk::in_a_launcher();
                 touched(switches, desk::front().map(desk::app_of));
-                let mut last = lock(&ears().last);
-                let was = last.escaped && u32::from(key.Flags) & RI_KEY_BREAK != 0;
-                let windows = [VK_LWIN.0, VK_RWIN.0].contains(&key.VKey);
-                last.escaped = was || windows || key.VKey == VK_ESCAPE.0;
-                last.clicked = 0;
-                drop(last);
-                if windows {
-                    front::state(|s| s.lent.coming = true);
-                }
+                choice::pressed(VIRTUAL_KEY(key.VKey), u32::from(key.Flags) & RI_KEY_BREAK != 0);
             }
         } else if got != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE.0 {
             // SAFETY: the type says which of the union it is.
@@ -380,10 +351,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 let (spot, window) = clicks::under_the_pointer();
                 let app = desk::app_of(window);
                 touched(true, Some(app));
-                *lock(&ears().last) = Last { clicked: app, spot, escaped: false };
-                if desk::is_launcher(window) {
-                    front::state(|s| s.lent.opened(window, true));
-                }
+                choice::clicked(window, spot);
             }
         }
     }

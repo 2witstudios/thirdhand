@@ -1,11 +1,49 @@
 //! What the person chooses while an app is lent the front, or just after: with a list of windows, on the taskbar, or with
 //! a click in the app itself. It goes by what was seen, and never by how long ago that was.
 
+use std::sync::Mutex;
+
+use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_ESCAPE, VK_LWIN, VK_RWIN};
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
-use crate::ears::{self, Last};
 use crate::front::{afresh, ask_for, missed, state, to_front};
-use crate::{clock, desk, quirks, uia};
+use crate::{clock, desk, ears, lock, quirks, uia};
+
+/// What the person did last.
+#[derive(Clone, Copy)]
+struct Last {
+    /// The app they clicked in, unless they have pressed a key since.
+    clicked: u32,
+    /// Where they clicked.
+    spot: (i32, i32),
+    /// Whether it was Escape or the Windows key. Both leave what is open without a choice.
+    escaped: bool,
+}
+
+static LAST: Mutex<Last> = Mutex::new(Last { clicked: 0, spot: (0, 0), escaped: false });
+
+/// They clicked there.
+pub(crate) fn clicked(window: isize, spot: (i32, i32)) {
+    *lock(&LAST) = Last { clicked: desk::app_of(window), spot, escaped: false };
+    if desk::is_launcher(window) {
+        state(|s| s.lent.opened(window, true));
+    }
+}
+
+/// They pressed a key, or let go of it.
+pub(crate) fn pressed(key: VIRTUAL_KEY, up: bool) {
+    let windows = [VK_LWIN, VK_RWIN].contains(&key);
+    let was = up && lock(&LAST).escaped;
+    *lock(&LAST) = Last { clicked: 0, spot: (0, 0), escaped: was || windows || key == VK_ESCAPE };
+    if windows {
+        state(|s| s.lent.coming = true);
+    }
+}
+
+/// Whether an app got the last of what they did.
+pub(crate) fn clicked_last(pid: u32) -> bool {
+    lock(&LAST).clicked == pid
+}
 
 /// The app that was lent the front last, and what the person did since.
 #[derive(Clone, Copy, Default)]
@@ -14,7 +52,7 @@ pub(crate) struct Lent {
     /// Which of Windows' own surfaces was in front since, or was clicked.
     seen: Option<isize>,
     /// It was clicked, or the Windows key was pressed, and it isn't in front yet.
-    pub(crate) coming: bool,
+    coming: bool,
     /// Another app was in front after it.
     over: bool,
     /// How they left that, once it is known. While somebody finds out, that is noted too.
@@ -51,7 +89,7 @@ impl Lent {
         }
         // Their click can come just as we give the front back. Then their own app is there first, and what they clicked
         // comes after it.
-        if self.over && !on_the_taskbar(ears::last()) {
+        if self.over && !on_the_taskbar(*lock(&LAST)) {
             (self.seen, self.left) = (None, None);
         }
         self.seen.is_some() && self.left.is_none()
@@ -148,7 +186,7 @@ fn left(app: u32) -> Left {
     if let Some(left) = lent.left(app) {
         return left;
     }
-    let last = ears::last();
+    let last = *lock(&LAST);
     let Some(seen) = lent.seen.filter(|_| lent.pid == app) else {
         return if last.clicked == app { theirs() } else { Left::Without };
     };
