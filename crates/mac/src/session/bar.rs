@@ -6,7 +6,7 @@ use engine::hands::{Kind, Moment};
 use engine::view::Control;
 
 use super::ours::number;
-use super::{SAFARI, Session};
+use super::{SAFARI, Sends, Session};
 use crate::act::No;
 use crate::asking::FIELDS;
 use crate::ax::{El, Lost};
@@ -18,11 +18,11 @@ const IN_SAFARI: &str = "another window of Safari is in use, and this field woul
 
 impl Session {
     /// The field of the browser's own that has the cursor while this window is in use, and which it is. Nothing if something else has it.
-    /// Refused if nothing is named, for whatever `acts` on the cursor.
+    /// Refused if nothing is named, for whatever acts on the cursor.
     pub(super) fn own_cursor(
         &mut self,
         window: u64,
-        acts: bool,
+        sends: Sends,
         behind: bool,
         until: Moment,
     ) -> Result<Option<(Own, El)>, No> {
@@ -31,12 +31,13 @@ impl Session {
         }
         // From behind the agent's own cursor counts, which is brought there for the key.
         let el = match self.app.get("AXFocusedUIElement", until) {
-            _ if behind && acts => self.agents_cursor(until)?,
+            _ if behind && sends.acts && sends.first.is_some() => self.cursor_beside(true, until)?,
+            _ if behind && sends.acts => self.agents_cursor(until)?,
             Err(Lost::Nothing) => None,
             focus => focus?.element(),
         };
         let Some(el) = el else {
-            return if acts { Err(No::Cannot(NOTHING_NAMED)) } else { Ok(None) };
+            return if sends.acts { Err(No::Cannot(NOTHING_NAMED)) } else { Ok(None) };
         };
         if !FIELDS.contains(&el.get("AXRole", until)?.text().as_str()) {
             return Ok(None);

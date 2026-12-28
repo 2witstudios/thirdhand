@@ -122,6 +122,12 @@ impl Desk {
     }
 }
 
+/// The same steps once the agent has clicked something in that window. A key that saves would be asked about before.
+pub fn after(target: &str, steps: &Value) -> Value {
+    let click = json!({"do": "click", "target": target});
+    [click].into_iter().chain(steps.as_array().unwrap().iter().cloned()).collect()
+}
+
 pub fn step((verb, target, text): (&str, &str, &str)) -> Value {
     match verb {
         "type" | "choose" => json!({"do": verb, "target": target, "text": text}),

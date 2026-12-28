@@ -22,9 +22,11 @@ use crate::{apps, clock, quirks, theirs};
 mod bar;
 mod left;
 mod ours;
+mod shown;
 use left::Cursors;
 use ours::Ours;
 pub(crate) use ours::Sends;
+use shown::Shown;
 
 /// Asked of a window as well, in the same question.
 const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
@@ -42,6 +44,7 @@ pub(crate) struct Session {
     pub(crate) aimed: Option<(Id, Moment)>,
     ours: Ours,
     cursors: Cursors,
+    shown: Shown,
     wake: Wake,
     kept: Kept<El>,
     /// When a step last wrote something.
@@ -66,6 +69,7 @@ impl Session {
             aimed: None,
             ours: Ours::default(),
             cursors: Cursors::default(),
+            shown: Shown::default(),
             wake: Wake::default(),
             kept: Kept::new(),
             wrote: Moment::default(),
@@ -143,6 +147,7 @@ impl Session {
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
+        self.shows(at, front.as_ref(), &controls, until);
         self.saw(front, &controls, &real);
         let mut view = View { at, controls, focus, default, files, cut, loading };
         view.loading |=

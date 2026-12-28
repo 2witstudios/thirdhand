@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use engine::claims::{Claim, Cursor, InUse, NOTHING_NAMED, Own, UNTOLD};
+use engine::claims::{Claim, Cursor, FIRST, InUse, NOTHING_NAMED, Own, UNTOLD};
 use engine::hands::Moment;
 use engine::view::{Control, Id, Role};
 
@@ -47,6 +47,8 @@ pub(crate) struct Sends {
     pub(crate) acts: bool,
     /// It can bring the cursor elsewhere: one with a command key, or a menu's command.
     pub(crate) commands: bool,
+    /// When the read began that the agent was shown last, if this may go to a window in which it used nothing yet.
+    pub(crate) first: Option<Moment>,
 }
 
 /// Which window was in use, how many tabs it had and which one was up, and how many windows there were.
@@ -198,7 +200,7 @@ impl Session {
     fn judged(&mut self, sends: Sends, behind: bool, until: Moment) -> Result<(InUse, Option<Own>), No> {
         let in_use = |s: &Session| s.app.get(sends.to, until)?.element().ok_or(Lost::Nothing);
         let first = in_use(self).and_then(|w| Ok((number(w.clone(), until)?, w))).ok();
-        let own = first.as_ref().map(|(n, _)| self.own_cursor(*n, sends.acts, behind, until));
+        let own = first.as_ref().map(|(n, _)| self.own_cursor(*n, sends, behind, until));
         let claim = self.ours.claims.iter().find(|(a, _)| *a == self.ours.who).filter(|_| self.ours.listed);
         let Some((_, claim)) = claim else { return Err(No::Cannot(UNTOLD)) };
         let own = match own {
@@ -210,6 +212,8 @@ impl Session {
             }
             own => own.transpose().map(Option::flatten),
         };
+        let shown = |at: &Moment| first.as_ref().is_some_and(|(_, w)| self.is_as_shown(*at, w, until));
+        let as_shown = sends.first.filter(shown);
         let cursor = first
             .as_ref()
             .filter(|(n, _)| !behind && claim.wants_cursor(*n))
@@ -231,9 +235,13 @@ impl Session {
         let cursor = cursor
             .filter(|_| first.map(|(n, _)| InUse::Window(n)) == Some(window))
             .unwrap_or(Cursor::Unknown);
-        let may = claim.may(window, cursor, |w, since| {
+        let person = |w: Option<u64>, since| {
             theirs.iter().any(|(used, at)| *at > since && (w.is_none() || used.is_none() || *used == w))
-        });
+        };
+        let mut may = claim.may(window, cursor, person);
+        if may.is_err() && sends.first.is_some() {
+            may = claim.may_first(window, as_shown, person).then_some(()).ok_or(FIRST);
+        }
         clock::trace(&format!("may it go there: {may:?}, {window:?}, {cursor:?}, they used {theirs:?}"));
         may.map_err(No::Cannot)?;
         let (own, el) = own?.unzip();

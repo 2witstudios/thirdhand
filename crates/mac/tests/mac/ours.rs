@@ -69,7 +69,7 @@ pub(crate) fn windows() -> usize {
     engine.look(&call(), Some("Contract"), None, None);
     for (who, pid) in [("they are in it", form.run), ("they are in another app", form.theirs)] {
         bring(pid);
-        let (said, told) = pressed(&engine, &form, "cmd+s");
+        let (said, told) = pressed(&engine, &form, "cmd+r");
         check(&format!("no key into their only window, {who}"), told.is_empty() && said.contains(ELSEWHERE));
     }
     click_on(&engine, "News");
@@ -92,7 +92,7 @@ pub(crate) fn windows() -> usize {
     let in_second = |form: &form::Form| form.told().iter().filter(|t| t.ends_with(" in Second")).count();
     second(&form);
     for who in ["they are in it", "they are in another app"] {
-        let (said, told) = pressed(&engine, &form, "cmd+s");
+        let (said, told) = pressed(&engine, &form, "cmd+r");
         check(
             &format!("no key into the window they wrote in, {who}"),
             told.is_empty() && said.contains(THEIRS),

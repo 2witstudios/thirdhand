@@ -80,6 +80,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     var names = ["Anna", "Bob"] + (3...60).map { "Guest \($0)" }
     var files = false
     let ready = NSTextField(labelWithString: "Ready")
+    let titled = DispatchSource.makeSignalSource(signal: SIGWINCH, queue: .main)
     let drawn = Page()
 
     func applicationWillFinishLaunching(_: Notification) {
@@ -157,6 +158,16 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         }
     }
 
+    /// Asked by a signal, its window shows something else by its title, as when another document came into it.
+    func offersTitle() {
+        signal(SIGWINCH, SIG_IGN)
+        titled.setEventHandler { [self] in
+            window.title = "Contract, another"
+            told("another title")
+        }
+        titled.resume()
+    }
+
     /// Asked by a signal, its window becomes a view that takes keys and that nobody is told of, as in an app that draws its text itself.
     /// Asked again, the app names nothing at all that has the cursor.
     func offersKeys() {
@@ -168,6 +179,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
             told("takes keys")
         }
         draws.resume()
+        offersTitle()
     }
 
     func fill() {

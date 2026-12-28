@@ -135,10 +135,23 @@ impl Session {
     /// What a key or a command of this agent's is for that goes to the cursor: what has its own. Refused if only the person has one there, or another agent.
     pub(crate) fn agents_cursor(&self, until: Moment) -> Result<Option<El>, No> {
         match self.whose(until) {
-            Some(Whose::Agents(aim)) if aim.who == self.ours.who() => return Ok(Some(aim.spot.el.clone())),
-            Some(_) => return Err(No::Cannot(NONE_OF_YOURS)),
-            None => {}
+            Some(Whose::Agents(aim)) if aim.who == self.ours.who() => Ok(Some(aim.spot.el.clone())),
+            Some(_) => Err(No::Cannot(NONE_OF_YOURS)),
+            None => self.real_cursor(until),
         }
+    }
+
+    /// The same for a key that goes to the window and not to its cursor, by the rule for a first step. It needn't be the agent's. `known` is whether
+    /// the agent was told of one.
+    pub(crate) fn cursor_beside(&self, known: bool, until: Moment) -> Result<Option<El>, No> {
+        match self.agents_cursor(until) {
+            Err(No::Cannot(NONE_OF_YOURS)) if known => self.real_cursor(until),
+            Err(No::Cannot(NONE_OF_YOURS)) => Ok(None),
+            cursor => cursor,
+        }
+    }
+
+    fn real_cursor(&self, until: Moment) -> Result<Option<El>, No> {
         match self.app.get("AXFocusedUIElement", until) {
             Err(Lost::Nothing) => Ok(None),
             focus => Ok(focus?.element()),
@@ -184,6 +197,10 @@ impl Session {
             return;
         }
         let (window, step, same) = (left.window, left.step, left.same);
+        if self.in_use(until) != Some(window) {
+            // The step opened another one, or a dialog. That has a cursor of its own, and this one keeps its.
+            return;
+        }
         let Some(was) = left.spot.clone() else {
             // The real one is the agent's, unless this step wrote without it.
             self.cursors.aim.take_if(|aim| aim.since < step);
