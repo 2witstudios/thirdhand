@@ -173,7 +173,7 @@ impl<'a> Watch<'a> {
             match e.what {
                 What::Handled(ticket) => drop(self.heard.0.insert(ticket)),
                 What::Quit => return Err(failed("The app is no longer running.")),
-                What::Changed | What::ClickLost | What::ClicksUnwatched => {}
+                What::Changed | What::ClickLost | What::ClicksUnwatched | What::LeaveUnheard => {}
             }
         }
         Ok(!events.is_empty())

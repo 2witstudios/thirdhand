@@ -297,6 +297,8 @@ pub enum What {
     ClickLost,
     /// Something in this app is about to open, and the system doesn't let the platform look after the person's clicks.
     ClicksUnwatched,
+    /// STANDIN
+    LeaveUnheard,
 }
 
 impl What {
@@ -308,6 +310,9 @@ impl What {
             ),
             What::ClicksUnwatched => Some(
                 "The system didn't let thirdhand look after the person's clicks. If they clicked just as something opened here, that may have landed in it.",
+            ),
+            What::LeaveUnheard => Some(
+                "The page may not have noticed that the field was left. If it checks or saves then, look whether it did.",
             ),
             What::Changed | What::Handled(_) | What::Quit => None,
         }
