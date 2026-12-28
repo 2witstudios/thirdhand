@@ -120,7 +120,7 @@ list-loads-again@shut ~ steps.rs ~ for closed in [false, true] { ~ for closed in
 list-loaded-before@shut ~ engine.rs ~ .filter(|_| run.opened.is_empty()) ~ 
 twin-in-front@front ~ front.rs ~ sound && twins(view) <= twins(&self.seen) ~ sound && twins(view).is_some() == twins(&self.seen).is_some()
 gone-window-told@endings ~ report.rs ~ if why.words == GONE) { ~ if why.words == GONE) && false {
-last-seen-told-as-now@endings ~ engine.rs ~ let unseen = run.finish(was.as_ref().unwrap_or(&first)).err(); ~ let unseen = run.finish(&was).err().filter(|r| matches!(r, Receipt::Failed(why) if why.words.contains("running")));
+last-seen-told-as-now@endings ~ engine.rs ~ let unseen = run.finish(was.as_ref().unwrap_or(&first)).err(); ~ let unseen = run.finish(was.as_ref().unwrap_or(&first)).err().filter(|r| matches!(r, Receipt::Failed(why) if why.words.contains("running")));
 LIST
 }
 
