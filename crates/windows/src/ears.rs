@@ -25,9 +25,9 @@ use windows::Win32::UI::Input::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY,
     EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_REORDER, EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH,
-    EVENT_SYSTEM_FOREGROUND, GetMessageW, HWND_MESSAGE, MSG, OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW,
-    PostThreadMessageW, RI_KEY_BREAK, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT,
-    WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT, WNDCLASSW,
+    EVENT_SYSTEM_FOREGROUND, GetMessageTime, GetMessageW, HWND_MESSAGE, MSG, OBJID_CARET, OBJID_CURSOR,
+    OBJID_WINDOW, PostThreadMessageW, RI_KEY_BREAK, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT, WNDCLASSW,
 };
 use windows::core::w;
 
@@ -58,7 +58,7 @@ struct Ears {
     touched: AtomicU64,
     /// When they last clicked, or pressed a key that can bring an app forward.
     switched: AtomicU64,
-    /// When we last heard of anything of the keyboard or a mouse, a move or what we send ourselves too.
+    /// When the last thing was done that we have heard of, a move or what we send ourselves too. One more for a key.
     heard: AtomicU64,
     /// Since when we listen.
     began: AtomicU64,
@@ -91,8 +91,8 @@ pub(crate) fn tick() -> u64 {
     unsafe { GetTickCount64() }
 }
 
-/// Before we listened, the system's own note has to do. It counts the pointer's moves too.
-fn last_input() -> u64 {
+/// The system's own note of the last thing done, heard or not. It counts the pointer's moves too.
+pub(crate) fn last_input() -> u64 {
     let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
     // SAFETY: the structure says its own size.
     let known = unsafe { GetLastInputInfo(&mut last) }.as_bool();
@@ -105,11 +105,11 @@ fn in_full(time: Option<u32>, now: u64) -> u64 {
     if ago <= i32::MAX as u32 { now.saturating_sub(ago.into()) } else { now }
 }
 
-/// Whether something was done just now that we may not have heard of. Windows' clock goes in steps of 16 ms, so of two things in
-/// one step it can be the second.
-pub(crate) fn unheard() -> bool {
-    let last = last_input();
-    last >= ears().heard.load(SeqCst) && last + crate::quirks::HEARD.as_millis() as u64 > tick()
+/// Whether a click made by then may not have been heard yet. All is heard in the order it was done. Windows' clock goes in steps of
+/// 16 ms, so a click can follow a move in the same step, and is heard soon after.
+pub(crate) fn unheard(by: u64) -> bool {
+    let (heard, most) = (ears().heard.load(SeqCst), crate::quirks::HEARD.as_millis() as u64);
+    by >= heard && tick().saturating_sub(by) < if by == heard { most / 2 } else { most }
 }
 
 /// Begins to listen, before anything else touches an app.
@@ -363,7 +363,10 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 choice::clicked(window, spot);
             }
         }
-        ears().heard.store(tick(), SeqCst);
+        // SAFETY: takes nothing, and is the time of the message that is just handled.
+        let at = in_full(Some(unsafe { GetMessageTime() } as u32), tick());
+        // Hardly anybody clicks within 16 ms of a key, and whoever types would be waited for all the time.
+        ears().heard.store(at + u64::from(raw.header.dwType == RIM_TYPEKEYBOARD.0), SeqCst);
     }
     // SAFETY: passed on as it came.
     unsafe { DefWindowProcW(window, message, w, l) }

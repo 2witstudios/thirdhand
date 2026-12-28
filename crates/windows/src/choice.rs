@@ -8,7 +8,7 @@ use engine::record::TOUCHED;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_ESCAPE, VK_LWIN, VK_RWIN};
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
-use crate::front::{afresh, ask_for, missed, state, to_front};
+use crate::front::{State, afresh, ask_for, missed, state, to_front};
 use crate::{clicks, clock, desk, ears, lock, quirks, uia};
 
 /// What the person did last.
@@ -146,23 +146,20 @@ static AWAITED: Mutex<Option<(u32, Moment)>> = Mutex::new(None);
 /// Whether an app that would be sent back may have been clicked just now. The front changes at once, and we hear of the click
 /// a little later. So if the pointer is over it, and something was done just now that we haven't heard of, that is
 /// waited for, and then the app is noted.
-pub(crate) fn click_awaited(pid: u32, window: isize) -> bool {
-    // Heard already, and the app only came later.
-    if clicked_last(pid) && just_now() {
-        return false;
-    }
-    let (now, since) = (clock::now(), ears::tick());
+pub(crate) fn click_awaited(pid: u32, window: isize, when: Moment) -> bool {
+    let (now, since, last) = (clock::now(), ears::tick(), ears::last_input());
     let mut awaited = lock(&AWAITED);
     if let Some((_, until)) = awaited.filter(|a| a.0 == pid) {
         return now < until;
     }
-    let new = state(|s| s.kept(pid) && s.now != pid);
-    if !new || !ears::unheard() || clicks::under_the_pointer().1 != window {
+    let goes = |s: &State| s.record.clone().came(pid.into(), when, ears::since_called()).is_some();
+    let new = state(|s| s.kept(pid) && s.now != pid && goes(s));
+    if !new || !ears::unheard(last) || clicks::under_the_pointer().1 != window {
         return false;
     }
     *awaited = Some((pid, now + quirks::HEARD));
     drop(std::thread::spawn(move || {
-        ears::until(pid, quirks::HEARD, || ears::switched_since(since));
+        ears::until(pid, quirks::HEARD, || ears::switched_since(since) || !ears::unheard(last));
         *lock(&AWAITED) = Some((pid, clock::now()));
         afresh();
         *lock(&AWAITED) = None;

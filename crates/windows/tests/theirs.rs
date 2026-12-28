@@ -170,8 +170,7 @@ fn works_until_it_is_ended() {
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn after_it_the_person_goes_where_they_want() {
-    let folder = folder("after");
-    let form = open(&folder, 0, "form");
+    let form = open(&folder("after"), 0, "form");
     let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
     let (engine, call) = at_full();
     let act =
@@ -206,6 +205,7 @@ fn after_it_the_person_goes_where_they_want() {
                     form.front() == Some(other)
                 }
                 "Alt+Tab" | "a quick Alt+Tab" | "Win+Tab" | "the taskbar" => {
+                    person::point_at(shown(other));
                     person(match what {
                         "Alt+Tab" => "switches",
                         "a quick Alt+Tab" => "taps",
