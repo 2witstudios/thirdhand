@@ -241,6 +241,12 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     let at = shop::folder("Downloads");
     let made = at.file_name().unwrap().to_string_lossy().into_owned();
     let one = at.join("real/proof.txt");
+    // Started behind the others, Chrome comes in front by itself once it is up (run 52385798209).
+    t.button();
+    std::thread::park_timeout(Duration::from_secs(2));
+    let _ = Command::new("open").arg(&t.theirs_at).status();
+    std::thread::park_timeout(Duration::from_millis(800));
+    assert_eq!(form::front(), Some(t.theirs), "before anything is done, {}", form::in_front());
     // The first one of all takes macOS longer.
     t.opens();
     t.cancels();
