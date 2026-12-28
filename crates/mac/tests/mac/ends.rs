@@ -4,6 +4,7 @@ use objc2_core_foundation::{CFArray, CFRetained, CFString, CFType, CGSize};
 
 use std::ptr::{NonNull, null};
 
+use objc2_app_kit::NSApplicationActivationOptions;
 use objc2_application_services::{AXUIElement, AXValue, AXValueType};
 use objc2_foundation::NSString;
 
@@ -119,6 +120,11 @@ pub(super) fn another(how: &[&str]) -> (u32, Started) {
 
 /// An app of its own is lent the front and killed there, and they click just then. Says what is wrong, if it isn't as they wanted.
 fn one(form: &Form, finder: u32, on: On, when: When) -> Option<String> {
+    // Theirs can lie over it since the last one.
+    if seen::seen_of(finder, &[]).is_none() {
+        order::bring(finder, NSApplicationActivationOptions::empty());
+        form::wait("Finder in front again", || shows(finder).then_some(()));
+    }
     if form::front() != Some(form.theirs) {
         assert!(quirks::bring_without_windows(form.theirs.into()));
         form::wait("their app in front", || shows(form.theirs).then_some(()));
@@ -129,7 +135,11 @@ fn one(form: &Form, finder: u32, on: On, when: When) -> Option<String> {
     let at = match on {
         On::FinderInTheDock => in_the_dock("AXApplicationDockItem"),
         On::FolderInTheDock => in_the_dock("AXFolderDockItem"),
-        On::TheirOwn => place(form.theirs),
+        On::TheirOwn => {
+            // Until now Finder's window lies over it.
+            order::bring(form.theirs, NSApplicationActivationOptions::ActivateAllWindows);
+            place(form.theirs)
+        }
         _ => place(finder),
     };
     // SAFETY: takes any number.

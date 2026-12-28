@@ -10,7 +10,8 @@ use objc2_app_kit::NSApplicationActivationOptions;
 
 type Lying = Vec<(u32, u32)>;
 
-/// Someone has two windows, and Finder one over the second or under it. All three are over the form.
+/// Someone has two windows, and Finder one over the second or under it. All three are over the form. Finder may have more of them, left by
+/// other tests: those can lie under the form, as it doesn't always bring them all.
 fn four(form: &Form) -> (Lying, u32) {
     assert!(Command::new("open").arg(std::env::temp_dir()).status().unwrap().success());
     let finder = form::wait("Finder in front", || form::front().filter(|f| *f != form.theirs));
@@ -20,12 +21,13 @@ fn four(form: &Form) -> (Lying, u32) {
     let from = clock::now();
     let all = form::wait("four windows", || {
         let all = lying();
-        let of = |pid| all.iter().filter(|w| w.1 == pid).count();
+        let over: Vec<_> = all.iter().take_while(|w| w.1 != form.run).collect();
+        let of = |pid| over.iter().filter(|w| w.1 == pid).count();
         if clock::now().since(from) > Duration::from_secs(9) {
             println!("       {all:?}, theirs {}, Finder {finder}, the form {}", form.theirs, form.run);
         }
         let ready = all[0].1 == form.theirs && of(form.theirs) == 2 && of(finder) > 0;
-        (ready && all.last().is_some_and(|w| w.1 == form.run)).then_some(all)
+        (ready && over.len() < all.len()).then_some(all)
     });
     (all, finder)
 }
@@ -66,7 +68,7 @@ fn command(down: bool) {
     std::thread::park_timeout(Duration::from_millis(50));
 }
 
-fn bring(pid: u32, how: NSApplicationActivationOptions) {
+pub(super) fn bring(pid: u32, how: NSApplicationActivationOptions) {
     let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid as i32).unwrap();
     app.activateWithOptions(how);
 }
