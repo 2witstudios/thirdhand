@@ -254,6 +254,11 @@ impl El {
     }
 
     /// Has it do something that it offers to do.
+    /// Selects this in a list, and nothing else.
+    pub(crate) fn select(&self, one: &El, until: Moment) -> Result<(), Lost> {
+        self.set("AXSelectedChildren", &CFArray::from_retained_objects(std::slice::from_ref(&one.0)), until)
+    }
+
     pub(crate) fn perform(&self, action: &'static str, until: Moment) -> Result<(), Lost> {
         self.hurry(until)?;
         // SAFETY: any name may be given. One that it doesn't know is refused.

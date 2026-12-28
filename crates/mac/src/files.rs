@@ -5,11 +5,13 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use engine::hands::{Action, Moment};
+use engine::hands::{Action, Answer, Moment};
 use engine::view::{Asked, Control, FileWindow, Id, Role, View};
 use objc2::rc::Retained;
+use objc2_core_foundation::CFBoolean;
 use objc2_foundation::{
-    NSNumber, NSString, NSURL, NSURLIsAliasFileKey, NSURLResourceKey, NSURLVolumeIsLocalKey,
+    NSNumber, NSString, NSURL, NSURLIsAliasFileKey, NSURLIsPackageKey, NSURLResourceKey,
+    NSURLVolumeIsLocalKey,
 };
 
 use crate::act::No;
@@ -19,6 +21,9 @@ use crate::{clock, ears};
 
 /// Chrome drops what is opened sooner after its window came (`select_file_dialog_bridge.mm`).
 const YOUNG: Duration = Duration::from_millis(600);
+/// How long an entry takes to be selected.
+const SHOWS: Duration = Duration::from_millis(300);
+const NO_ROWS: &str = "nothing can be selected in this view of the window for files. Set it to a list";
 /// How deep it is looked into.
 const DEPTH: u8 = 14;
 /// What a list says is selected in it: its rows, or whatever it has.
@@ -42,12 +47,12 @@ impl Files {
     /// The windows for files among these controls.
     pub(crate) fn windows(
         &mut self,
-        view: &View,
+        view: &mut View,
         el: impl Fn(Id) -> Option<El>,
         until: Moment,
     ) -> Vec<FileWindow> {
         let named = |c: &Control, name| el(c.id).filter(|el| is(el, name, until));
-        let mut now = Vec::new();
+        let (mut now, mut panels) = (Vec::new(), Vec::new());
         for (i, c) in view.controls.iter().enumerate().filter(|(_, c)| c.role == Role::Dialog && !c.in_page())
         {
             let Some(panel) = named(c, "open-panel") else { continue };
@@ -57,15 +62,13 @@ impl Files {
                 continue;
             };
             let since = self.open.iter().find(|o| o.panel == panel).map_or_else(clock::now, |o| o.since);
-            let told = FileWindow {
-                field: None,
-                open,
-                files: chosen(&panel, until),
-                page: None,
-                rows: Vec::new(),
-                folders: Vec::new(),
-            };
+            let files = chosen(&panel, until);
+            let told = FileWindow { field: None, open, files, page: None, rows: vec![], folders: vec![] };
             now.push(Open { panel, since, told });
+            panels.push(i);
+        }
+        for (i, o) in panels.into_iter().zip(&mut now) {
+            o.entries(&mut view.controls[i..], &el, until);
         }
         self.asked.open(|window| now.iter().any(|o| o.panel == *window));
         now.iter_mut().for_each(|o| o.told.page = self.asked.by(&o.panel, clock::now()));
@@ -90,6 +93,75 @@ impl Files {
         let same = self.open.iter().all(|o| chosen(&o.panel, until) == o.told.files);
         if same { Ok(()) } else { Err(No::Changed) }
     }
+
+    /// Selects an entry of such a window, and shows what is in a folder. Nothing is opened: where folders are chosen,
+    /// that would give the page one. Nothing if this is a row of something else.
+    pub(crate) fn select(&self, id: Id, el: &El, until: Moment) -> Result<Option<Answer>, No> {
+        let folder = self.open.iter().any(|o| o.told.folders.contains(&id));
+        if el.get("AXRole", until)?.text() == "AXRow" {
+            // In columns it shows by itself.
+            if folder && el.takes("AXDisclosing", until)? {
+                let _ = el.set("AXDisclosing", CFBoolean::new(true), until);
+            }
+            return Ok(None);
+        }
+        let (mut list, mut around) = (el.clone(), Vec::new());
+        while around.len() < 6 && !list.takes("AXSelectedChildren", until)? {
+            around.insert(0, list.clone());
+            list = list.get("AXParent", until)?.element().ok_or(No::Cannot(NO_ROWS))?;
+        }
+        // Which of those around the name is the entry differs from view to view.
+        let so = |it: &El| (inside(&list, SELECTED[1], until) == [it.clone()]).then_some(());
+        let takes = |it: &El| {
+            let _ = list.select(it, until);
+            ears::wait(until.min(clock::now() + SHOWS), || so(it)).is_some()
+        };
+        Ok(Some(if around.iter().any(takes) { Answer::Shown } else { Answer::Silent }))
+    }
+}
+
+impl Open {
+    /// Tells what a press on each entry of this window does, and its name as a row where the view has none.
+    fn entries(&mut self, controls: &mut [Control], el: &impl Fn(Id) -> Option<El>, until: Moment) {
+        let depth = controls[0].depth;
+        let mut row = None;
+        let on = lists(&self.panel, until).unwrap_or_default().into_iter().flat_map(|l| selected(&l, until));
+        let on: Vec<El> = on.filter_map(|one| Some(entry(&one, until)?.0)).collect();
+        for c in controls[1..].iter_mut().take_while(|c| c.depth > depth) {
+            row = row.filter(|row| c.depth > *row);
+            let Some(el) = el(c.id).filter(|_| row.is_none()) else { continue };
+            as_row(c, &el, until);
+            if c.role != Role::Row {
+                continue;
+            }
+            row = Some(c.depth);
+            c.selected |= on.contains(&el);
+            match entry(&el, until).map(|(_, path)| leads(&path)) {
+                // A place of the sidebar has a name alone.
+                None | Some(Some(true)) => self.told.folders.push(c.id),
+                Some(Some(false)) => self.told.rows.push(c.id),
+                Some(None) => {}
+            }
+        }
+    }
+}
+
+/// In columns and pictures an entry is the name of its file, in a field. It is told as the row it stands for.
+pub(crate) fn as_row(c: &mut Control, el: &El, until: Moment) {
+    if c.role == Role::Field && el.get("AXFilename", until).is_ok_and(|name| !name.text().is_empty()) {
+        (c.role, c.label) = (Role::Row, std::mem::take(&mut c.value));
+    }
+}
+
+/// Whether this shows another folder when it is selected. Nothing for a package, for a link to a folder, and for what
+/// can't be told.
+fn leads(path: &Path) -> Option<bool> {
+    if path.is_dir() {
+        // SAFETY: a constant that AppKit's own libraries hold.
+        let package = yes(path, unsafe { NSURLIsPackageKey });
+        return (package == Some(false) && !path.is_symlink()).then_some(true);
+    }
+    whole(path).map(|_| false)
 }
 
 /// Not if this is the name of a file in such a window. Text there renames the file, whether it is written or typed, and
@@ -102,7 +174,7 @@ pub(crate) fn no_name(s: &Session, el: &El, until: Moment) -> Result<(), No> {
     };
     if named && s.in_dialog(until)? {
         return Err(No::Cannot(
-            "it is the name of a file, which could be renamed. Click the row that it is in",
+            "it is the name of a file, which could be renamed. Click it, or the row that it is in",
         ));
     }
     Ok(())
@@ -121,9 +193,8 @@ fn inside(el: &El, name: &'static str, until: Moment) -> Vec<El> {
 fn chosen(panel: &El, until: Moment) -> Option<Vec<String>> {
     let (mut files, mut on_the_way) = (Vec::new(), Vec::new());
     for list in lists(panel, until)? {
-        let selected = SELECTED.map(|name| inside(&list, name, until));
-        let selected = selected.into_iter().find(|all| !all.is_empty()).unwrap_or_default();
-        let paths: Vec<Option<PathBuf>> = selected.iter().map(|one| entry(one, until).map(|e| e.1)).collect();
+        let paths: Vec<Option<PathBuf>> =
+            selected(&list, until).iter().map(|one| entry(one, until).map(|e| e.1)).collect();
         // The sidebar's have a name alone.
         if paths.iter().all(Option::is_none) {
             continue;
@@ -137,6 +208,11 @@ fn chosen(panel: &El, until: Moment) -> Option<Vec<String>> {
     }
     let leads = on_the_way.iter().all(|folder| files.iter().all(|file| Path::new(file).starts_with(folder)));
     (leads && !files.is_empty() && clock::now() < until).then_some(files)
+}
+
+fn selected(list: &El, until: Moment) -> Vec<El> {
+    let all = SELECTED.map(|name| inside(list, name, until));
+    all.into_iter().find(|all| !all.is_empty()).unwrap_or_default()
 }
 
 /// Everything in the window that has something selected or could, the last column first.
@@ -179,8 +255,12 @@ fn whole(path: &Path) -> Option<String> {
     let path = path.is_absolute().then(|| path.canonicalize().ok())?.filter(|path| path.is_file())?;
     // SAFETY: constants that AppKit's own libraries hold.
     let (alias, local) = unsafe { (NSURLIsAliasFileKey, NSURLVolumeIsLocalKey) };
-    let yes = |key| about(&path, key)?.downcast::<NSNumber>().ok().map(|n| n.boolValue());
-    (yes(alias) == Some(false) && yes(local) == Some(true)).then(|| path.to_str().map(str::to_owned))?
+    (yes(&path, alias) == Some(false) && yes(&path, local) == Some(true))
+        .then(|| path.to_str().map(str::to_owned))?
+}
+
+fn yes(path: &Path, key: &NSURLResourceKey) -> Option<bool> {
+    about(path, key)?.downcast::<NSNumber>().ok().map(|n| n.boolValue())
 }
 
 fn about(path: &Path, key: &NSURLResourceKey) -> Option<Retained<objc2::runtime::AnyObject>> {

@@ -11,6 +11,7 @@ use std::net::{TcpListener, TcpStream};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -23,12 +24,13 @@ use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
 use serde_json::{Value, json};
 
-/// It says which files it got, and is as before then.
+/// It says which files it got, and is as before then. When the test says so, its button is one for a whole folder.
 const PAGE: &str = r#"<!doctype html><title>Shop</title><p>Photos for the shop</p><input type=file id=f aria-label=Photo>
 <script>f.onchange = async () => {
   const got = [...f.files].map(x => x.name + " " + x.size).join(", ");
   await fetch("/got?" + encodeURIComponent(got)); f.value = "";
-}</script>"#;
+}
+setInterval(async () => { f.webkitdirectory = await (await fetch("/whole")).text() == "true"; }, 300)</script>"#;
 
 /// The browser is known, and so is what its button does: only the file is asked about.
 struct Person {
@@ -75,23 +77,24 @@ pub(crate) fn main() {
     front::turn(main);
 }
 
-fn serve(got: &Arc<Mutex<Vec<String>>>) -> u16 {
+fn serve(got: &Arc<Mutex<Vec<String>>>, whole: &Arc<AtomicBool>) -> u16 {
     let at = TcpListener::bind("127.0.0.1:0").unwrap();
-    let (port, got) = (at.local_addr().unwrap().port(), got.clone());
-    let answer = move |mut to: TcpStream, got: &Mutex<Vec<String>>| {
+    let (port, got, whole) = (at.local_addr().unwrap().port(), got.clone(), whole.clone());
+    let answer = move |mut to: TcpStream, got: &Mutex<Vec<String>>, whole: bool| {
         let mut asked = String::new();
         let _ = BufReader::new(&to).read_line(&mut asked);
         let file = asked.split_once("/got?").and_then(|(_, more)| more.split(' ').next());
         if let Some(file) = file {
             got.lock().unwrap().push(file.replace("%20", " ").replace("%2C", ","));
         }
+        let says = if asked.contains("/whole") { whole.to_string() } else { PAGE.to_owned() };
         let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close";
-        let _ = write!(to, "{head}\r\nContent-Length: {}\r\n\r\n{PAGE}", PAGE.len());
+        let _ = write!(to, "{head}\r\nContent-Length: {}\r\n\r\n{says}", says.len());
     };
     std::thread::spawn(move || {
         for to in at.incoming().flatten() {
-            let got = got.clone();
-            std::thread::spawn(move || answer(to, &got));
+            let (got, whole) = (got.clone(), whole.load(Ordering::Relaxed));
+            std::thread::spawn(move || answer(to, &got, whole));
         }
     });
     port
@@ -111,6 +114,7 @@ struct Try {
     person: Person,
     caller: Caller,
     got: Arc<Mutex<Vec<String>>>,
+    whole: Arc<AtomicBool>,
     theirs: u32,
     theirs_at: PathBuf,
     wrong: Vec<String>,
@@ -165,6 +169,33 @@ impl Try {
         })
     }
 
+    /// Clicks the row of this name once it is there, and tells what they were asked.
+    fn row(&self, name: &str) -> Vec<String> {
+        let (is, more) = (format!("row \"{name}\""), format!("row \"{name} · "));
+        let target = form::wait(name, || {
+            let call = Call { caller: self.caller.clone(), person: &self.person, cancelled: &|| false };
+            let look = self.engine.look(&call, Some(self.browser), None, None).text;
+            let line = look.lines().find(|l| l.contains(&is) || l.contains(&more))?;
+            Some(line.trim().strip_prefix('[')?.split(']').next()?.to_owned())
+        });
+        let (out, asked) = self.act(true, &json!({"do": "click", "target": target}));
+        if out.failed {
+            println!("{}", out.text);
+        }
+        asked
+    }
+
+    /// Opens the window, and tells how its button is called and how it shows files.
+    fn opens(&self) -> (String, String) {
+        self.act(true, &json!({"do": "click", "target": self.button()}));
+        let open = self.open();
+        let view = self.until("how it shows files", |v| {
+            let is = |c: &&engine::view::Control| !c.in_page() && c.label.ends_with(" view");
+            v.controls.iter().find(|c| c.role.acts() && is(c)).map(|c| c.label.clone())
+        });
+        (open, view)
+    }
+
     fn cancels(&self) {
         if self.mac.find(self.browser).is_some_and(|app| {
             let view = self.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL);
@@ -173,6 +204,19 @@ impl Try {
             self.act(true, &json!({"do": "click", "target": "Cancel"}));
             self.until("the window for files gone", |v| v.file_windows.is_empty().then_some(()));
         }
+    }
+
+    /// The button that opens: a no gives the page nothing, and a yes this file.
+    fn hands_over(&mut self, open: &str, view: &str, file: &Path) {
+        let open = json!({"do": "click", "target": open});
+        let (out, asked) = self.act(false, &open);
+        let none = self.came();
+        let right = self.once(&asked, file) && none.is_empty();
+        self.check(&format!("a no, {view}"), right, &(&asked, &none, &out.text));
+        let (out, asked) = self.act(true, &open);
+        let came = self.came();
+        let right = self.once(&asked, file) && came == ["proof.txt 1"];
+        self.check(&format!("a yes, {view}"), right, &(&asked, &came, &out.text));
     }
 
     /// What the page got since it was asked last, once it has had the time.
@@ -196,14 +240,13 @@ fn folder(within: &str) -> PathBuf {
     let at = home.join(within).join(format!("made-up-{}", std::process::id()));
     std::fs::create_dir_all(at.join("real")).unwrap();
     std::fs::write(at.join("real/proof.txt"), "x").unwrap();
-    std::fs::write(at.join("real/two words.txt"), "xxxxx").unwrap();
-    let _ = std::os::unix::fs::symlink(at.join("real"), at.join("way"));
     at.canonicalize().unwrap()
 }
 
 fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     let got = Arc::<Mutex<Vec<String>>>::default();
-    let port = serve(&got);
+    let whole = Arc::<AtomicBool>::default();
+    let port = serve(&got, &whole);
     let mut open = Command::new("open");
     open.args(["-g", "-a", browser]);
     let address = format!("http://127.0.0.1:{port}/");
@@ -230,75 +273,122 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         person: Person { yes: AtomicBool::new(false), asked: Mutex::default() },
         caller,
         got,
+        whole,
         theirs: form.theirs,
         theirs_at: apps.join("Someone.app"),
         wrong: Vec::new(),
     };
     let at = folder("Downloads");
     let made = at.file_name().unwrap().to_string_lossy().into_owned();
-    let (one, two) = (at.join("real/proof.txt"), at.join("real/two words.txt"));
-    let opens = json!({"do": "click", "target": t.button()});
+    let one = at.join("real/proof.txt");
     // `choose` has nowhere to put a path here yet, and says how it goes.
     let (out, asked) = t.act(true, &json!({"do": "choose", "target": t.button(), "text": one}));
     let came = t.came();
     let right = asked.is_empty() && came.is_empty() && out.text.contains("in its rows");
     t.check("choose says to click the rows", right, &(&asked, &came, &out.text));
     t.cancels();
-    // As the person may have set it: pictures, a list and columns.
+    // As the person may have set it: columns, a list and pictures.
     for view in ["1", "2", "3"] {
         for name in ["NSNavPanelFileListModeForOpenMode2", "NSNavPanelFileLastListModeForOpenModeKey"] {
             let _ = Command::new("defaults").args(["write", "-g", name, "-int", view]).status();
         }
-        for (folder, file, is, size) in [("real", "proof.txt", &one, 1), ("way", "two words.txt", &two, 5)] {
-            let name = format!("{folder}/{file}, with the window's view {view}");
-            t.act(true, &opens);
-            let open = t.open();
-            for step in ["Downloads", made.as_str(), folder, file] {
-                t.act(true, &json!({"do": "click", "target": step}));
-            }
-            let open = json!({"do": "click", "target": open});
-            let (out, asked) = t.act(false, &open);
-            let none = t.came();
-            t.check(
-                &format!("a no: {name}"),
-                t.once(&asked, is) && none.is_empty(),
-                &(&asked, &none, &out.text),
-            );
-            let (out, asked) = t.act(true, &open);
-            let came = t.came();
-            let right = t.once(&asked, is) && came == [format!("{file} {size}")];
-            t.check(&format!("a yes: {name}"), right, &(&asked, &came, &out.text));
+        let (open, name) = t.opens();
+        println!("       it shows files in {name:?}");
+        // Pictures show what is in a folder only once it is opened.
+        if !name.contains("icon") {
+            let mut asked = t.row("Downloads");
+            asked.extend([made.as_str(), "real", "proof.txt"].iter().flat_map(|step| t.row(step)));
+            let looks =
+                asked.len() == 1 && asked[0].contains("look through your files to find one for the page");
+            t.check(&format!("one question for looking around, {name}"), looks, &asked);
+            t.hands_over(&open, &name, &one);
             t.cancels();
+            t.opens();
         }
+        // It comes up in the folder of the last file, whose name they see.
+        let asked = t.row("proof.txt");
+        t.check(&format!("none for a file that shows, {name}"), asked.is_empty(), &asked);
+        t.hands_over(&open, &name, &one);
+        t.cancels();
     }
     by_hand(&mut t, &one);
+    a_folder(&mut t, &made);
     let _ = std::fs::remove_dir_all(at);
     t.wrong
 }
 
 /// Return, a file's name, and an agent that may use only this website.
 fn by_hand(t: &mut Try, one: &Path) {
-    t.act(true, &json!({"do": "click", "target": t.button()}));
-    t.open();
-    // It comes up in the folder of the last file.
-    let (out, _) = t.act(true, &json!({"do": "click", "target": "proof.txt"}));
-    println!("{}", out.text.lines().map(|l| format!("       {l}\n")).collect::<String>());
+    t.opens();
+    t.row("proof.txt");
     let (out, asked) = t.act(false, &json!({"do": "press", "target": "return"}));
     let came = t.came();
     // It may not get there at all from behind. If it does, it is asked about.
     let right = came.is_empty() && (out.failed || !asked.is_empty());
     t.check("Return sends nothing unasked", right, &(&asked, &came, &out.text));
-    let (out, _) = t.act(true, &json!({"do": "type", "target": "proof.txt", "text": "renamed.txt"}));
-    t.check("no file is renamed", one.is_file() && out.failed, &out.text);
-    let (out, _) = t.act(true, &json!({"do": "press", "target": "x"}));
-    let (_, _) = t.act(false, &json!({"do": "press", "target": "return"}));
-    t.check("nor by keys", one.is_file(), &out.text);
+    // Not by our hands, which refuse: as if the person had clicked into the name.
+    let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
+    println!("       the cursor is in the name: {}", cursor_in(run, "proof.txt"));
+    let texts = ["x", "return"].map(|key| t.act(true, &json!({"do": "press", "target": key})).0.text);
+    t.check("no file is renamed by keys", one.is_file(), &texts);
+    t.came();
+    t.cancels();
+    t.opens();
     // One who may use this website alone sees the buttons, and none of the person's files.
     let kept = vec![allows("site", None, Where::Site(Site::Host(t.site.clone())))];
     let caller = Caller { kept, ..Caller::default() };
     let call = Call { caller, person: &t.person, cancelled: &|| false };
     let look = t.engine.look(&call, Some(t.browser), None, None).text;
-    let told = ["proof.txt", "two words", "made-up"].iter().any(|name| look.contains(name));
+    let told = ["proof.txt", "made-up"].iter().any(|name| look.contains(name));
     t.check("one website's agent sees no file", !told && look.contains("\"Cancel\""), &look);
     t.cancels();
+}
+
+/// Where a whole folder is chosen, opening one would give it to the page. A click only selects it.
+fn a_folder(t: &mut Try, made: &str) {
+    t.whole.store(true, Ordering::Relaxed);
+    std::thread::park_timeout(Duration::from_secs(3));
+    let (open, _) = t.opens();
+    t.row("Downloads");
+    t.row(made);
+    let came = t.came();
+    let there = t.open();
+    t.check("a click on a folder gives the page nothing", came.is_empty() && open == there, &came);
+    let (out, asked) = t.act(false, &json!({"do": "click", "target": open}));
+    let came = t.came();
+    let right = came.is_empty() && asked.len() == 1 && asked[0].contains("it can't be told which");
+    t.check("a whole folder is asked about", right, &(&asked, &came, &out.text));
+    t.cancels();
+}
+
+/// Puts the cursor into this name in a window for files.
+fn cursor_in(run: i32, name: &str) -> bool {
+    use objc2_application_services::{AXError, AXUIElement};
+    use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType};
+    let get = |el: &AXUIElement, what: &str| -> Option<CFRetained<CFType>> {
+        let mut out: *const CFType = std::ptr::null();
+        // SAFETY: the name outlives the call, and the place is ours.
+        let said = unsafe { el.copy_attribute_value(&CFString::from_str(what), NonNull::from(&mut out)) };
+        // SAFETY: we own what a call named "copy" gives.
+        let value = NonNull::new(out.cast_mut()).map(|p| unsafe { CFRetained::from_raw(p) });
+        value.filter(|_| said == AXError::Success)
+    };
+    // SAFETY: any number will do.
+    let mut left = vec![(unsafe { AXUIElement::new_application(run) }, 0)];
+    while let Some((el, depth)) = left.pop() {
+        let file = get(&el, "AXFilename").and_then(|f| f.downcast::<CFString>().ok());
+        if file.is_some_and(|file| file.to_string() == name) {
+            // SAFETY: the cursor is a yes or a no.
+            let done =
+                unsafe { el.set_attribute_value(&CFString::from_str("AXFocused"), CFBoolean::new(true)) };
+            return done == AXError::Success;
+        }
+        let inside = get(&el, "AXChildren").and_then(|all| all.downcast::<CFArray>().ok());
+        if let Some(all) = inside.filter(|_| depth < 20) {
+            // SAFETY: what is inside an element are elements.
+            let all: CFRetained<CFArray<AXUIElement>> = unsafe { CFRetained::cast_unchecked(all) };
+            left.extend(all.iter().map(|el| (el, depth + 1)));
+        }
+    }
+    false
 }

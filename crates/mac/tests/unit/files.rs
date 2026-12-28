@@ -76,3 +76,15 @@ fn a_number_on_the_disk_is_a_path_again() {
     assert_eq!(path(&number), None);
     assert_eq!((path("https://example.com/a.txt"), path("")), (None, None));
 }
+
+/// Selecting any other shows a folder, or nothing more. A package is a file to whoever sees it, and a link leads elsewhere.
+#[test]
+fn only_a_plain_folder_leads_on() {
+    let at = folder("leads");
+    fs::create_dir_all(at.0.join("Notes.app/Contents")).unwrap();
+    symlink(at.0.join("real"), at.0.join("way")).unwrap();
+    symlink(at.0.join("real/proof.txt"), at.0.join("holiday.png")).unwrap();
+    let is = |name: &str| leads(&at.0.join(name));
+    assert_eq!((is("real"), is("real/proof.txt"), is("holiday.png")), (Some(true), Some(false), Some(false)));
+    assert_eq!((is("Notes.app"), is("way"), is("none")), (None, None, None));
+}

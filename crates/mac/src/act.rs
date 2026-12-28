@@ -110,9 +110,12 @@ fn press(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
             Err(No::Cannot(OPENS_A_MENU))
         }
         // Pressing one can open it, and only choosing it was judged.
-        Role::Row => {
-            give(&el, "AXSelected", CFBoolean::new(true), "this row can't be selected from behind", until)
-        }
+        Role::Row => match s.files.select(c.id, &el, until)? {
+            Some(done) => Ok(done),
+            None => {
+                give(&el, "AXSelected", CFBoolean::new(true), "this row can't be selected from behind", until)
+            }
+        },
         _ if click::is_needed(&el, c, until)? => click::act(s, c, &el, until),
         _ => perform(s, &el, &["AXPress", "AXPick"], until),
     }

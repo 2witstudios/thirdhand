@@ -130,7 +130,7 @@ impl Session {
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
         let mut view = View { at, controls, focus, default, files, cut, loading, file_windows: Vec::new() };
-        view.file_windows = self.files.windows(&view, |id| self.kept.el(id), until);
+        view.file_windows = self.files.windows(&mut view, |id| self.kept.el(id), until);
         view.loading |=
             self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
         Ok(view)
@@ -176,7 +176,10 @@ impl Session {
             clock::trace("a control isn't used: its row is another by now");
             return Err(No::Changed);
         }
-        let now = now.ok_or(No::Gone)?;
+        let mut now = now.ok_or(No::Gone)?;
+        if c.role == Role::Row {
+            crate::files::as_row(&mut now, &el, until);
+        }
         if now.disabled {
             return Err(No::Disabled);
         }

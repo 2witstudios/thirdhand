@@ -34,24 +34,20 @@ pub struct FileWindow {
     pub page: Option<Place>,
     /// Files that a press only selects, and shows nothing more by it. Nothing where a press can open one.
     pub rows: Vec<Id>,
-    /// What shows another folder in the same window when it is pressed or opened: its places and plain folders, no package
-    /// and no link. Nothing in a window that folders are chosen in, nor where a press can open a file.
+    /// What only shows another folder in the same window when it is pressed: its places and plain folders, no package and
+    /// no link. Nothing where a press can open one.
     pub folders: Vec<Id>,
 }
 
 /// The window for files that this only looks around in, and whether it leaves the folder that shows. Only in one that a
 /// page's own button brought up: in the person's own, another file could be selected just before they open theirs.
 pub(crate) fn around<'v>(action: &Action, view: &'v View) -> Option<(&'v FileWindow, bool)> {
-    let (c, opens) = match action {
-        Action::Press(c) if c.role == Role::Row => (c, false),
-        Action::Open(c) => (c, true),
-        _ => return None,
-    };
-    let dialog = view.dialog(c.id).filter(|_| !c.in_page())?;
+    let Action::Press(c) = action else { return None };
+    let dialog = view.dialog(c.id).filter(|_| c.role == Role::Row && !c.in_page())?;
     let its = |w: &&FileWindow| w.page.is_some() && dialog.iter().any(|o| o.id == w.open);
     let window = view.file_windows.iter().find(its)?;
     let leaves = window.folders.contains(&c.id);
-    (leaves || !opens && window.rows.contains(&c.id)).then_some((window, leaves))
+    (leaves || window.rows.contains(&c.id)).then_some((window, leaves))
 }
 
 /// A page may ask for files this long after a click in it, and no longer. Browsers do much the same.

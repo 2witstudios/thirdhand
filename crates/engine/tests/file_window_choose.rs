@@ -262,10 +262,8 @@ const LOOKS: &str = "look through your files to find one for the page on example
 #[test]
 fn a_file_three_folders_deep_takes_two_questions_and_one_on_the_screen_takes_one() {
     let desk = rows();
-    for step in
-        [("click", "Downloads", ""), ("open", "shop.example.org", ""), ("click", "shop.example.org", "")]
-    {
-        assert!(!desk.does(&[step]).failed, "{step:?}");
+    for folder in ["Downloads", "shop.example.org", "shop.example.org"] {
+        assert!(!desk.does(&[("click", folder, "")]).failed, "{folder}");
     }
     let last = [("click", "taxes 2026.pdf", ""), ("click", "Open", "")];
     assert!(!desk.does(&last).failed);
@@ -308,8 +306,10 @@ fn whatever_may_hand_over_or_is_not_known_is_asked_as_before() {
     let page = |desk: &Desk| desk.fake.world().apps[0].opens.as_mut().unwrap().page = None;
     let unknown = |desk: &Desk| desk.fake.world().apps[0].opens.as_mut().unwrap().rows.clear();
     let none = |_: &Desk| {};
-    let cases: [(&str, Change<'_>, Value); 6] = [
+    let cases: [(&str, Change<'_>, Value); 7] = [
         ("a double click on a file", &none, json!({"do": "open", "target": "taxes 2026.pdf"})),
+        // Where folders are chosen it gives the page one.
+        ("a double click on a folder", &none, json!({"do": "open", "target": "shop.example.org"})),
         ("a link", &none, json!({"do": "click", "target": "way"})),
         ("a link that is opened", &none, json!({"do": "open", "target": "way"})),
         (
