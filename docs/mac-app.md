@@ -90,6 +90,8 @@ The person allows single apps there, or all of them, and macOS shows no window a
 
 Not known: whether the button leads to the right page of System Settings on 27.3. It names the page by the address it had before.
 
+Our windows come one at a time. An agent's window about a permission makes no room, and with two of them ahead, up to 45 s each, the minute of an agent's question can run out before anyone saw it. Then nothing is done, as after no answer.
+
 If a process of thirdhand runs already, macOS can tell that one that the app was opened (`crates/mac-app/src/reopened.rs`). Else it starts the program without a word, which has the other started. Both leave the same file in `~/.thirdhand`. A program could write it too, and gets no more by that than by opening the app.
 
 ## What it can't keep out

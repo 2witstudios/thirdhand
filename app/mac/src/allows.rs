@@ -9,6 +9,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::Duration;
 
 use engine::hands::App;
+use engine::risk::quoted;
 use engine::rules::Level;
 use mac_hands::Allowed;
 
@@ -111,7 +112,9 @@ impl<M: Macos> Allows<M> {
                 Some(app) => macos.may_use(&app.key),
                 None => macos.allowed() != Allowed::Nothing,
             };
-            if self.shows(app.as_ref(), level, &|up| leaves(up) || given()) || late() || given() {
+            let closed = self.shows(app.as_ref(), level, &|up| leaves(up) || given());
+            // Or that of an agent, which it made room for.
+            if closed || late() || given() || lock(&self.not_now).is_some_and(|at| at >= began) {
                 return;
             }
         }
@@ -178,7 +181,7 @@ fn first(shown: &Path) -> bool {
 
 /// The app's own name, which can't end its quotes and go on as if we said it.
 fn named(app: &App) -> String {
-    format!("“{}”", app.to_string().replace(['“', '”'], "\""))
+    quoted(&app.to_string())
 }
 
 fn heading(app: Option<&App>) -> String {

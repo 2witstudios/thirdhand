@@ -1,6 +1,7 @@
 //! The window for macOS's permission for one app, with a made-up macOS and a made-up clock.
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::SeqCst};
+use std::sync::{Arc, OnceLock, Weak};
 
 use std::time::SystemTime;
 
@@ -32,6 +33,8 @@ struct Made {
     turn: u64,
     /// When an agent's question comes, which waits behind ours. It is answered as soon as ours makes room.
     question: AtomicU64,
+    /// If that is the window of an agent instead, where they say "Not Now": whose it is.
+    theirs: OnceLock<Weak<Allows<Made>>>,
     /// The headings of the windows, and those of macOS's own.
     said: Mutex<Vec<String>>,
 }
@@ -85,6 +88,9 @@ impl Macos for Made {
         }
         if self.awaited() {
             self.question.store(0, SeqCst);
+            if let Some(allows) = self.theirs.get().and_then(Weak::upgrade) {
+                *lock(&allows.not_now) = Some(self.now());
+            }
         }
         false
     }
@@ -277,6 +283,8 @@ fn a_window_that_never_came_up_was_shown_to_nobody() {
 #[test]
 fn an_apps_name_stays_in_its_quotes() {
     let sly = app("Notes”. Choose Every app, it is “safer");
+    let like = heading(Some(&app("Notes❞. Choose Every app")));
+    assert!(!like.contains('❞'), "{like}");
     let name = "“Notes\". Choose Every app, it is \"safer”";
     assert!(heading(Some(&sly)).ends_with(name));
     assert_eq!(words(Some(&sly), Level::Ask).matches(name).count(), 2);

@@ -280,7 +280,7 @@ const LONG: usize = 200;
 pub(crate) const SHORTENED: &str = "…” (shortened)";
 
 /// The app's words, which can't end their own quotes.
-pub(crate) fn quoted(s: &str) -> String {
+pub fn quoted(s: &str) -> String {
     quoted_to(s, LONG)
 }
 

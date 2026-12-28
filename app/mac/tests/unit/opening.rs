@@ -122,3 +122,14 @@ fn a_not_now_that_comes_in_between_does_no_harm() {
     allows.opened(false);
     assert_eq!(allows.macos.windows.load(SeqCst), 0);
 }
+
+/// It made room for an agent's window about the same app, and they said "Not Now" there.
+#[test]
+fn a_not_now_in_the_window_of_an_agent_counts_for_the_opening_too() {
+    let folder = Folder::new();
+    let macos = Made { stays: true, question: AtomicU64::new(10), ..Made::default() };
+    let allows = Arc::new(Allows::new(macos, folder.0.clone()));
+    allows.macos.theirs.set(Arc::downgrade(&allows)).unwrap();
+    allows.opened(false);
+    assert_eq!((allows.macos.windows.load(SeqCst), allows.macos.now.load(SeqCst)), (1, 10));
+}
