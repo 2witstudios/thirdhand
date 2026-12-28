@@ -176,6 +176,7 @@ impl Try {
         let right = self.once(&asked, file) && none.is_empty();
         self.check(&format!("a no, {view}"), right, &(&asked, &none, &out.text));
         let (out, asked) = self.act(true, &open);
+        println!("LENT {:?}", out.borrowed);
         let came = self.came();
         // Safari's button stays disabled until it has been in front, and one lending has to do.
         let lent = out.borrowed.len() <= usize::from(self.browser == "Safari");
@@ -271,6 +272,9 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     a_folder(&mut t, &made);
     not_that_kind(&mut t);
     beside::another_window(&mut t, &one);
+    for _ in 0..19 {
+        t.act(true, &json!({"do": "press", "target": "cmd+n"}));
+    }
     let _ = std::fs::remove_dir_all(at);
     t.wrong
 }

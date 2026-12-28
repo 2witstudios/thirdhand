@@ -119,10 +119,14 @@ impl Files {
     /// Looks whether one came since the last read. A key would go to it unjudged, and it isn't from what is done next. That is said
     /// once of each: the person may have one open too, and what was looked at again since may go on.
     fn come(&mut self, app: i32, until: Moment) -> Result<(), No> {
+        let began = clock::now();
         let of = |el: &El, name| el.get(name, until).map(|all| all.elements());
         let windows = of(&El::app(app), "AXWindows");
+        let many = windows.as_ref().map_or(0, Vec::len);
         let named = |w: &El| w.get("AXIdentifier", until).map(|id| id.text() == "open-panel");
-        let all = panels(windows, |w| of(w, "AXChildren"), named)?;
+        let all = panels(windows, |w| of(w, "AXChildren"), named);
+        clock::trace(&format!("COME {many:?} windows, {:?}", clock::now().since(began)));
+        let all = all?;
         self.asked.seen(&all, |w| all.contains(w) || there(w, until), theirs(app), clock::now());
         let read = |w: &El| self.open.iter().any(|o| o.panel == *w);
         let new = news(&all, &self.there, read);
