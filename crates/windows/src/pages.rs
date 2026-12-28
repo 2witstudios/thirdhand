@@ -274,7 +274,7 @@ pub(crate) fn takes_text(node: &Node) -> bool {
             let plain =
                 api.CreatePropertyCondition(UIA_ControlTypePropertyId, &UIA_TextControlTypeId.0.into())?;
             let field = api.CreateAndCondition(&text, &api.CreateNotCondition(&plain)?)?;
-            node.element.0.FindFirst(TreeScope_Subtree, &field)
+            node.element.0.FindFirst(TreeScope_Element, &field)
         }
     })
 }
