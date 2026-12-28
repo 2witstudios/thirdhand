@@ -159,7 +159,7 @@ impl Element {
     /// The other ways to ask give what Windows holds for usual then.
     pub(crate) fn tick(&self, radio: bool) -> Option<Tick> {
         // SAFETY: reads what was brought already.
-        let said = |id| unsafe { self.0.GetCachedPropertyValueEx(id, true) }.ok();
+        let said = |id| self.ask(|e| unsafe { e.GetCachedPropertyValueEx(id, true) }).ok();
         if radio {
             let on = bool::try_from(&said(UIA_SelectionItemIsSelectedPropertyId)?).ok()?;
             return Some(if on { Tick::On } else { Tick::Off });

@@ -2,12 +2,15 @@
 //! Automation, as when a tick brings it up, keeps UI Automation from reading it: each look ended after 5 s with nothing, and
 //! nobody could press its button. Test: `app/windows/suite/boxes.py`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::Mutex;
 
 use engine::view::{Control, Id, Role};
 use windows::Win32::UI::WindowsAndMessaging::{BS_DEFPUSHBUTTON, BS_TYPEMASK, WS_DISABLED};
+use windows::core::Result;
 
 use crate::desk::{self, class, id_in_parent, inside, shown, style};
+use crate::lock;
 use crate::read::{Node, bare};
 use crate::uia::Element;
 
@@ -47,6 +50,29 @@ pub(crate) fn read(window: isize) -> Option<Vec<Node>> {
 /// How many an app shows now.
 pub(crate) fn how_many(app: u32) -> usize {
     desk::windows().into_iter().filter(|w| w.pid == app && read(w.handle).is_some()).count()
+}
+
+/// The apps that may still be at a request of ours, until they answer another.
+static ASKED: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
+
+/// Makes a request to an app, which may answer it only once a box is closed. The request ends before that, by its time limit.
+pub(crate) fn asking(app: u32, request: impl FnOnce() -> Option<Result<()>>) -> Option<Result<()>> {
+    lock(&ASKED).insert(app);
+    let answer = request();
+    if !matches!(answer, Some(Err(_))) {
+        answered(app);
+    }
+    answer
+}
+
+pub(crate) fn answered(app: u32) {
+    lock(&ASKED).remove(&app);
+}
+
+/// Whether an app is at a request of ours until a box is closed. Its other windows can't be read then.
+pub(crate) fn hold_up(app: u32) -> bool {
+    let asked = lock(&ASKED).contains(&app);
+    asked && how_many(app) > 0
 }
 
 fn node(window: isize, role: Role) -> Node {

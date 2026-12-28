@@ -81,11 +81,17 @@ pub(crate) fn walk(
     let (tell, done) = channel();
     std::thread::spawn(move || {
         let near = held.is_some();
+        let app = windows.first().map_or(0, |w| w.pid);
+        let held_up = boxes::hold_up(app);
         let mut walk = Walk::new(held, used, lists, until);
         let read = windows.iter().try_for_each(|w| {
             if let Some(all) = boxes::read(w.handle) {
                 walk.seen.extend(all.iter().map(|n| n.key.0.clone()));
                 walk.nodes.extend(all);
+                return Ok(());
+            }
+            if held_up {
+                walk.cut = true;
                 return Ok(());
             }
             // None of a window that closed since they were listed.
@@ -94,6 +100,9 @@ pub(crate) fn walk(
             read::everything(&mut walk, &root);
             Ok(())
         });
+        if read.is_ok() && !held_up {
+            boxes::answered(app);
+        }
         let _ = tell.send(read.map(|()| walk));
     });
     done.recv_timeout(clock::left(until)).unwrap_or(Err(No::Hung))
