@@ -38,7 +38,10 @@ def uses(rows):
     return out[::-1]
 
 def questions_of(used, calls, questions):
-    """Which question came right before which use: the last one before it, in the same call. Each stands for one use."""
+    """Which question came right before which use: the last one before it, in the same call. Each stands for one use.
+
+    A known limit: it is the first use heard of, not the question's own step. If the click that was asked about never reaches the
+    page, and the same call then uses another control of the same name unasked, that one counts as asked about."""
     of = {}
     for q in questions:
         r = next((r for r, came in used if came >= q.at), None)
