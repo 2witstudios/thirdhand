@@ -3,6 +3,9 @@
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use hands::contract::Stage;
@@ -45,6 +48,31 @@ fn order() -> Vec<isize> {
     found
 }
 
+/// Whether a window is in front all the while.
+struct Watch(Arc<AtomicBool>, JoinHandle<bool>);
+
+impl Watch {
+    fn new(window: HWND) -> Watch {
+        let (on, window) = (Arc::new(AtomicBool::new(true)), window.0 as isize);
+        let watched = Arc::clone(&on);
+        let eyes = std::thread::spawn(move || {
+            let mut stayed = true;
+            while watched.load(SeqCst) {
+                // SAFETY: takes nothing.
+                stayed &= unsafe { GetForegroundWindow() }.0 as isize == window;
+                std::thread::park_timeout(Duration::from_millis(1));
+            }
+            stayed
+        });
+        Watch(on, eyes)
+    }
+
+    fn stayed(self) -> bool {
+        self.0.store(false, SeqCst);
+        self.1.join().unwrap()
+    }
+}
+
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn a_key_goes_only_to_a_window_of_the_agents() {
@@ -54,25 +82,34 @@ fn a_key_goes_only_to_a_window_of_the_agents() {
     let (engine, call) = at_full();
     let act = |steps: Value| engine.act(&call, "Contract", &steps).text;
     let key = || act(json!([{ "do": "press", "target": "backspace" }]));
+    let after = |field: &str, key: &str| {
+        act(json!([{ "do": "click", "target": field }, { "do": "press", "target": key }]))
+    };
     let cut = || act(json!([{ "do": "menu", "target": "Edit > Cut" }]));
     let pause = |ms| std::thread::park_timeout(Duration::from_millis(ms));
     let mut wrong = Vec::new();
     let mut check = |what: &str, good: bool, saw: String| {
-        println!("{}  {what}{}", if good { "ok  " } else { "FAIL" }, if good { "" } else { &saw });
+        println!(
+            "{}  {what}{}",
+            if good { "ok  " } else { "FAIL" },
+            if good { String::new() } else { format!(": {saw}") }
+        );
         if !good {
             wrong.push(format!("{what}\n{saw}"));
         }
     };
-    let writes = || {
-        switch_to(window("Theirs").unwrap());
+    // The person clicks into the text of this window.
+    let goes_to = |title: &str| {
+        switch_to(window(title).unwrap());
         let mut r = RECT::default();
         // SAFETY: the rectangle lives here.
-        unsafe { GetWindowRect(field("Theirs"), &mut r) }.unwrap();
+        unsafe { GetWindowRect(field(title), &mut r) }.unwrap();
         click((r.right - 20, (r.top + r.bottom) / 2));
         // SAFETY: takes nothing.
-        wait(&form.hands, "their window", || Some(unsafe { GetForegroundWindow() }) == window("Theirs"));
+        wait(&form.hands, title, || Some(unsafe { GetForegroundWindow() }) == window(title));
         pause(300);
     };
+    let writes = || goes_to("Theirs");
     let sent = |out: &str| !out.contains("no key was sent: the app's cursor isn't known to be in the window");
 
     let out = key();
@@ -92,7 +129,13 @@ fn a_key_goes_only_to_a_window_of_the_agents() {
     check("the agent has a window, they write in theirs: no Cut", good, out);
     switch_to(someone);
     pause(300);
+    // Where the cursor is, such an app doesn't say from behind. The front isn't taken to find that out.
+    let theirs = Watch::new(someone);
     let out = key();
+    let good = !sent(&out) && text("Theirs") == "their words" && text("Contract") == "mine";
+    check("they are in another app, and nothing says where the cursor is: no key", good, out);
+    check("and their app was in front all the while", theirs.stayed(), String::new());
+    let out = after("Name", "backspace");
     let good = sent(&out) && text("Theirs") == "their words" && text("Contract") == "min";
     check(
         "they are in another app: the agent's window gets it",
@@ -103,7 +146,7 @@ fn a_key_goes_only_to_a_window_of_the_agents() {
     // One that only works in front: the front is lent to the agent's window, and not to the app's first.
     let before = order();
     pause(1500);
-    let out = act(json!([{ "do": "press", "target": "shift+backspace" }]));
+    let out = after("Name", "shift+backspace");
     pause(500);
     let good = sent(&out) && text("Theirs") == "their words" && text("Contract") == "mi";
     check(
@@ -128,9 +171,7 @@ fn a_key_goes_only_to_a_window_of_the_agents() {
     {
         let clicked = act(json!([{ "do": "click", "target": button }]));
         wait(&form.hands, title, || window(title).is_some());
-        // Above the others, as a new window is, and in front of nobody.
-        switch_to(window(title).unwrap());
-        pause(300);
+        goes_to(title);
         let out = key();
         let words = if whose { "new word" } else { "new words" };
         let good = sent(&out) == whose && text(title) == words && text("Theirs") == "their words";

@@ -99,8 +99,10 @@ pub(crate) fn press(
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
+    // Most apps forget where their cursor was once they are behind, and in front it would be anywhere.
+    let at = at.ok_or(No::UNSURE)?;
     // Of a window that isn't the agent's nothing is known. In front the agent's comes first.
-    let node = at.and_then(|c| s.nodes.get(&c.id)).filter(|n| s.ours.has(n.host));
+    let node = s.nodes.get(&at.id).filter(|n| s.ours.has(n.host));
     if let Some(node) = node.filter(|n| n.control.in_page() && plain)
         && let Some(browser) = pages::browser_of(node, windows)
     {
