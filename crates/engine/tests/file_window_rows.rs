@@ -8,10 +8,10 @@ use common::{Desk, SITE, allows};
 use engine::Call;
 use engine::guard::{Ask, Question, Said};
 use engine::rules::{Answer, Rule, What, Where, Whose};
-use hands::Role;
 use hands::fake::{Does, Fake, w};
+use hands::{Control, Id, Place, Role};
 use serde_json::{Value, json};
-use shop::{FIELD, PLACE, ROW, TAXES, asked, choose, desk, rows};
+use shop::{FIELD, PLACE, ROW, TAXES, WAY, asked, choose, desk, rows};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
@@ -112,14 +112,30 @@ fn a_no_to_looking_says_what_works_and_another_agent_is_asked_anew() {
     }
 }
 
+/// Their stop ends that yes like every other, though the window stays.
+#[test]
+fn after_a_stop_looking_is_asked_about_anew() {
+    let desk = rows();
+    for all in 1..3 {
+        assert!(!desk.does(&[("click", "Downloads", "")]).failed);
+        assert_eq!(asked(&desk).len(), all);
+        desk.engine.stop(true);
+        desk.engine.stop(false);
+    }
+}
+
 /// Somebody who says yes, and while they think the window is still filling itself.
-struct Fills(Arc<Fake>, Mutex<Vec<String>>);
+struct Fills(Arc<Fake>, Mutex<Vec<String>>, Option<&'static str>);
 
 impl Ask for Fills {
     fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
         let mut row = w(Role::Row, "one more.txt");
         row.control.depth = 1;
-        self.0.world().apps[0].widgets.push(row);
+        let mut world = self.0.world();
+        world.apps[0].widgets.push(row);
+        if let Some(page) = self.2 {
+            world.apps[0].opens.as_mut().unwrap().page = Some(Place::page(page, None));
+        }
         self.1.lock().unwrap().push(question.what.clone());
         Said::Once
     }
@@ -127,12 +143,18 @@ impl Ask for Fills {
 
 #[test]
 fn a_yes_to_looking_is_for_the_window_whatever_it_shows_by_now() {
-    let desk = rows();
-    let fills = Fills(desk.fake.clone(), Mutex::default());
-    let call = Call { caller: desk.caller.clone(), person: &fills, cancelled: &|| false };
-    let out = desk.engine.act(&call, "Browser", &json!([{ "do": "click", "target": "Downloads" }]));
-    let all = fills.1.lock().unwrap();
-    assert!(!out.failed && all[..] == [LOOKS], "{all:?}, {}", out.text);
+    let looks = |page| {
+        let desk = rows();
+        let fills = Fills(desk.fake.clone(), Mutex::default(), page);
+        let call = Call { caller: desk.caller.clone(), person: &fills, cancelled: &|| false };
+        let out = desk.engine.act(&call, "Browser", &json!([{ "do": "click", "target": "Downloads" }]));
+        assert!(!out.failed, "{}", out.text);
+        fills.1.into_inner().unwrap()
+    };
+    assert_eq!(looks(None), [LOOKS]);
+    // But for no other website.
+    let all = looks(Some("https://shop.example.net/"));
+    assert!(all.len() == 2 && all[1].ends_with("on shop.example.net"), "{all:?}");
 }
 
 /// What is done to the desk first.
@@ -144,7 +166,25 @@ fn whatever_may_hand_over_or_is_not_known_is_asked_as_before() {
     let page = |desk: &Desk| desk.fake.world().apps[0].opens.as_mut().unwrap().page = None;
     let unknown = |desk: &Desk| desk.fake.world().apps[0].opens.as_mut().unwrap().rows.clear();
     let none = |_: &Desk| {};
-    let cases: [(&str, Change<'_>, Value); 7] = [
+    // The platform names one that isn't like them.
+    let named = |desk: &Desk, change: fn(&mut Control)| {
+        let app = &mut desk.fake.world().apps[0];
+        change(&mut app.nth(WAY).unwrap().control);
+        app.opens.as_mut().unwrap().rows.push(WAY);
+    };
+    let button = |desk: &Desk| named(desk, |c| c.role = Role::Button);
+    let in_page = |desk: &Desk| named(desk, |c| c.place = Place::page("https://shop.example.net/", None));
+    let outside = |desk: &Desk| {
+        named(desk, |_| {});
+        let all = &mut desk.fake.world().apps[0].widgets;
+        let mut other = w(Role::Dialog, "Another");
+        other.control.id = Id(1_000);
+        all.insert(all.len() - 1, other);
+    };
+    let cases: [(&str, Change<'_>, Value); 10] = [
+        ("a button among the rows", &button, json!({"do": "click", "target": "way"})),
+        ("a row of the page", &in_page, json!({"do": "click", "target": "way"})),
+        ("a row outside of it", &outside, json!({"do": "click", "target": "way"})),
         ("a double click on a file", &none, json!({"do": "open", "target": "taxes 2026.pdf"})),
         // Where folders are chosen it gives the page one.
         ("a double click on a folder", &none, json!({"do": "open", "target": "shop.example.org"})),

@@ -14,7 +14,6 @@ use crate::record::{Who, Window};
 use crate::rules::By;
 use crate::run::{Make, Run};
 use crate::turns::{NoTurn, Turn, Turns};
-use crate::view::FileWindow;
 use crate::watch::{Acted, DISABLED, Judged, Lease, NOTICE, Seen, Undone, Watch};
 
 /// The front that the button of a window for files had: until when it is waited for, since when what was in front before
@@ -197,8 +196,8 @@ impl<'a> Run<'a> {
             let over = self.watch.now() >= until;
             return Err(if over { Undone::Over(failed(DISABLED)) } else { Undone::Changed });
         }
-        let opens = |w: &FileWindow| w.asleep && permit.action().control().is_some_and(|c| c.id == w.open);
-        let opens = front && self.seen.file_windows.iter().any(opens);
+        let its = permit.action().control().and_then(|c| self.opens(c.id));
+        let opens = front && its.is_some_and(|w| w.asleep);
         let before = self.watch.person().front.since;
         let times = self.watch.borrowed.borrow().len();
         let done = self.later(permit, make, front);
@@ -223,10 +222,10 @@ impl<'a> Run<'a> {
             if front.app != run && front.since == *before {
                 return Ok(());
             }
-            if front.app != run && ours && *back.get_or_insert(front.since) == front.since {
+            if front.app != run && *back.get_or_insert(front.since) == front.since && ours {
                 return Ok(());
             }
-            if front.app != run || !ours || self.watch.now() >= *until {
+            if self.watch.now() >= *until {
                 return Err(failed(UNSETTLED));
             }
             self.watch.pause(self.watch.now() + NOTICE)?;

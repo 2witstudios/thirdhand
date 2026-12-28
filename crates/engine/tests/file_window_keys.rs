@@ -106,6 +106,8 @@ fn a_button_that_has_to_see_the_file_in_front_gets_the_front_once() {
     let out = desk.does(&[("click", "Open", "")]);
     assert!(out.text.contains("It stayed disabled, even with the app in front."), "{}", out.text);
     assert_eq!((desk.record().len(), out.borrowed.len()), (0, 1), "{}", out.text);
+    // It is waited for, not asked all the time.
+    assert!(desk.fake.world().reads < 150, "{}", desk.fake.world().reads);
 }
 
 /// A press that was sent and never answered may have given the file.
@@ -170,9 +172,11 @@ fn it_is_pressed_from_behind_only_if_the_person_was_not_there_since() {
         (pressed, out.borrowed.len(), world.fronts.clone(), out.text)
     };
     // The report of our own is late, of its coming and of its going.
-    for late in [0, 20, 100, 200, 400, 600, 800] {
+    for late in (0..500).step_by(10).chain([600, 800, 1_500, 100_000]) {
         let (pressed, borrowed, _, text) = run(&[], true, late);
-        assert_eq!((pressed.is_some(), borrowed), (true, 1), "{late} ms late: {text}");
+        // Or the system says too late that it is back, and that is told.
+        let unsure = late > 400 && text.contains("The front couldn't be given back");
+        assert_eq!((pressed.is_some() != unsure, borrowed), (true, 1), "{late} ms late: {text}");
     }
     let (pressed, _, fronts, _) = run(&[], true, 0);
     let (back, pressed) = (fronts.last().unwrap().0, pressed.unwrap());
@@ -188,6 +192,8 @@ fn it_is_pressed_from_behind_only_if_the_person_was_not_there_since() {
             }
             let (pressed, borrowed, _, text) = run(visits, clicks, 0);
             let says = ["The person is in this app now", "isn't sent yet: press only that button again"];
+            // Who stays there hears that they are to press it.
+            let says = if clicks && visits.len() == 1 { &says[..1] } else { &says[..] };
             if pressed.is_some() || borrowed != 1 || !says.iter().any(|s| text.contains(s)) {
                 wrong.push(format!("{after} ms after, {} visits, {clicks}: {text}", visits.len()));
             }
@@ -205,6 +211,11 @@ fn where_the_person_is_in_the_app_they_are_to_press_it() {
     assert_eq!((desk.record().len(), out.borrowed.len()), (0, 0), "{}", out.text);
     assert!(out.text.contains("Ask them to press it"), "{}", out.text);
     assert!(desk.person.asked.lock().unwrap().is_empty(), "{}", out.text);
+    // One that works from behind goes, wherever they are.
+    let desk = sees_after(None);
+    desk.fake.world().front = Some(1);
+    let out = desk.does(&[("click", "Open", "")]);
+    assert_eq!((desk.record().len(), out.borrowed.len()), (1, 0), "{}", out.text);
 }
 
 /// Nor is it told to press it for an agent that may not: that one hears what keeps it out.

@@ -9,8 +9,8 @@ use shop::*;
 use common::{SITE, allows};
 use engine::receipt::Receipt;
 use engine::rules::{Answer, Caller, Level, Rule, What, Where};
-use hands::fake::{Does, Twist};
-use hands::{Action, Kind, Place, Site};
+use hands::fake::{Does, Twist, w};
+use hands::{Action, Kind, Place, Role, Site};
 use serde_json::json;
 use std::sync::atomic::Ordering;
 
@@ -59,6 +59,7 @@ fn what_stands_there_never_goes_instead() {
         let out = choose(&desk, "Photo: No file chosen", path);
         assert!(out.failed && out.text.contains("so nothing was opened"), "{}", out.text);
         assert!(desk.record().is_empty() && asked(&desk).is_empty(), "{path}: {:?}", asked(&desk));
+        assert!(desk.fake.world().reads < 30, "{}", desk.fake.world().reads);
     }
     let mut desk = desk();
     desk.caller.kept.push(folder());
@@ -78,6 +79,8 @@ fn a_never_and_a_page_that_brings_no_window_hand_over_nothing() {
     let out = choose(&none, "Photo: No file chosen", TAXES);
     assert!(out.text.contains("no window for files came up"), "{}", out.text);
     assert!(matches!(out.receipts[..], [Receipt::Sent(_)]) && none.record().is_empty());
+    // It is waited for, not asked all the time.
+    assert!(none.fake.world().reads < 20, "{}", none.fake.world().reads);
     // It can come late, and is to be nobody else's then.
     assert!(out.text.contains("look again before you press anything else"), "{}", out.text);
     assert_eq!(none.fake.world().awaited, [Place::page(&format!("https://{SITE}/"), None)]);
@@ -141,7 +144,16 @@ fn a_window_that_takes_long_is_waited_for_and_the_press_is_not_called_undone() {
     for (naps, comes) in [(4_000, true), (9_000, true), (30_000, false)] {
         let mut desk = desk();
         desk.caller = Caller::at(Level::Full);
-        desk.fake.world().apps[0].nth(BUTTON).unwrap().does.push(Does::Nap(naps));
+        // It comes only after its app answers again.
+        let mut world = desk.fake.world();
+        let does = &mut world.apps[0].nth(BUTTON).unwrap().does;
+        does.iter_mut().for_each(|does| {
+            if let Does::Later(after, _) = does {
+                *after += naps;
+            }
+        });
+        does.push(Does::Nap(naps));
+        drop(world);
         let out = choose(&desk, "Photo: No file chosen", TAXES);
         assert_eq!(desk.record() == [format!("opened {TAXES}")], comes, "{naps}: {}", out.text);
         if !comes {
@@ -163,6 +175,28 @@ fn where_no_window_comes_the_agent_may_press_again_and_no_key_goes() {
     assert!(keys == 0 && desk.record().is_empty() && asked(&desk).is_empty(), "{}", out.text);
 }
 
+/// It says that the window took the file only of the button that opens, once that window has gone.
+#[test]
+fn a_window_that_closes_late_is_waited_for_and_cancel_gives_nothing() {
+    let desk = desk();
+    desk.person.yes.store(true, Ordering::Relaxed);
+    desk.does(&[("click", "Photo: No file chosen", ""), ("wait", "File name:", "")]);
+    let now = desk.fake.world().now;
+    assert!(!desk.does(&[("click", "Open", "")]).failed);
+    // One that is gone at once is not.
+    assert!(desk.fake.world().now.since(now).as_millis() < 700);
+    let desk = self::desk();
+    let does = std::mem::take(&mut desk.fake.world().apps[0].nth(OPEN).unwrap().does);
+    let later = |does| Does::Later(700, Box::new(does));
+    desk.fake.world().apps[0].nth(OPEN).unwrap().does = does.into_iter().map(later).collect();
+    desk.person.yes.store(true, Ordering::Relaxed);
+    let out = choose(&desk, "Photo: No file chosen", TAXES);
+    assert!(out.text.contains("The window for files took it and closed"), "{}", out.text);
+    let out =
+        desk.does(&[("click", "Photo: No file chosen", ""), ("wait", "Cancel", ""), ("click", "Cancel", "")]);
+    assert!(!out.text.contains("files took it"), "{}", out.text);
+}
+
 /// The window can be another button's, and the page behind it is off.
 #[test]
 fn an_open_window_is_no_other_buttons() {
@@ -182,6 +216,18 @@ fn only_a_whole_path_and_only_for_such_a_button() {
         let desk = desk();
         let out = choose(&desk, target, path);
         assert!(out.failed && desk.record().is_empty() && asked(&desk).is_empty(), "{path}: {}", out.text);
+    }
+    // A field and a list of the page, and a button of the browser's own.
+    for (role, own) in [(Role::Field, false), (Role::Combo, false), (Role::Button, true)] {
+        let mut other = w(role, "Other").does(vec![Does::Record("pressed".into())]);
+        if !own {
+            (other.control.depth, other.control.place) = (1, Place::page(&format!("https://{SITE}/"), None));
+        }
+        let desk = with(vec![other]);
+        desk.fake.world().apps[0].widgets.last_mut().unwrap().hidden = false;
+        let out = choose(&desk, "Other", NOTES);
+        assert!(out.failed && !out.text.contains("window for files"), "{role:?}: {}", out.text);
+        assert!(role == Role::Combo || desk.fake.world().journal.is_empty(), "{role:?}: {}", out.text);
     }
     let mut desk = desk();
     desk.fake.world().apps[0].app.kind = Kind::Ordinary;

@@ -273,8 +273,8 @@ pub(crate) fn can_answer(before: &View, now: &View) -> bool {
 /// Whether the window for files whose button was pressed is gone, with a file that it showed. Nothing for any other step.
 fn taken(acted: &Acted, seen: &View) -> Option<bool> {
     let Action::Press(c) = &acted.action else { return None };
-    let its = |view: &View| view.file_windows.iter().any(|w| w.open == c.id && w.files.is_some());
-    its(&acted.before).then(|| seen.get(c.id).is_none())
+    acted.before.file_windows.iter().find(|w| w.open == c.id)?.files.as_ref()?;
+    Some(seen.get(c.id).is_none())
 }
 
 /// Whether evidence could still come if we wait.

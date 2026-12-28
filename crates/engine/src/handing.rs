@@ -15,7 +15,7 @@ use crate::place::Place;
 use crate::question::{Question, Said};
 use crate::reach::{Cursor, Thing};
 use crate::risk::{Risk, quoted_to, told};
-use crate::rules::{Answer, What};
+use crate::rules::Answer;
 use crate::table::{Ruling, Table};
 use crate::text::plainly;
 use crate::view::{Control, Id, Role, View};
@@ -122,7 +122,6 @@ impl<W: Clone + Eq + Hash> Asked<W> {
     /// Something is about to be done, and a window that comes isn't from what was done before.
     pub fn before(&mut self, action: &Action, now: Moment) {
         self.pressed = false;
-        self.lately.retain(|(_, at)| now.since(*at) < self.comes);
         let on = action.control();
         // What is the browser's own lets no page ask.
         if !matches!(action, Action::Front | Action::Start(_)) && on.is_none_or(Control::in_page) {
@@ -139,14 +138,14 @@ impl<W: Clone + Eq + Hash> Asked<W> {
     /// the person used the app in that time.
     pub fn seen(&mut self, open: &[W], there: impl Fn(&W) -> bool, theirs: bool, now: Moment) {
         self.known.retain(|window, _| there(window));
+        self.lately.retain(|(_, at)| now.since(*at) < self.comes);
         let new: Vec<&W> = open.iter().filter(|w| !self.known.contains_key(*w)).collect();
         if new.is_empty() {
             return;
         }
         let last = self.lately.last().filter(|(_, at)| self.pressed && now.since(*at) < self.comes - ASKS);
         let page = last.and_then(|(page, _)| page.clone());
-        let mut others =
-            self.lately.iter().filter(|(other, at)| now.since(*at) < self.comes && *other != page);
+        let mut others = self.lately.iter().filter(|(other, _)| *other != page);
         let late = self.awaited.drain(..).any(|awaited| Some(awaited) != page);
         let one = others.next().is_none() && !late && !theirs && new.len() == 1;
         self.known.extend(new.into_iter().map(|w| (w.clone(), page.clone().filter(|_| one))));
@@ -208,7 +207,6 @@ impl Given {
 pub(crate) fn may_look(table: &Table, action: &Action, view: &View, ruling: &Ruling) -> bool {
     let said = |open| table.typist().is_some_and(|(jobs, agent)| jobs.has_typed(agent, open, ""));
     ruling.answer == Answer::Ask
-        && ruling.open.iter().all(|need| need.what == Some(What::Upload))
         && around(action, view).is_some_and(|(window, leaves)| !leaves || said(window.open))
 }
 

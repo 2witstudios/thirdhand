@@ -252,6 +252,12 @@ fn two_rows_of_one_file_are_not_known_by_it() {
             let is = again(&w, &mut kept, &row).map(|c| c.id == was);
             assert_eq!(is.unwrap_or(false), same, "{row} beside {second}");
         }
+        // Once the other is gone it says whose row it is.
+        w.has(0, "AXTable", "Files", "", &[2]);
+        w.rows.insert(0, Rows { all: vec![2], in_view: vec![2] });
+        (0..3).for_each(|_| drop(w.read(&mut kept, Scope::Whole)));
+        let was = number(&mut kept, 2);
+        assert_eq!(again(&w, &mut kept, &2).map(|c| c.id), Ok(was), "{second}");
     }
 }
 

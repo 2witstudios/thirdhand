@@ -283,11 +283,14 @@ withheld-before-never@file_window_told ~ guard.rs ~ ruling.answer != Answer::Nev
 withheld-told-to-all@file_window_told ~ guard.rs ~ ruling.answer != Answer::Never && names_pages(app, table) ~ ruling.answer != Answer::Never
 withheld-for-disabled@file_window_told ~ steps.rs ~ let why = names_pages(app, self.table) && ~ let why =
 open-window-told-to-all@file_window_told ~ giving.rs ~ any(|w| !self.hears(w, of)) ~ any(|w| false && !self.hears(w, of))
-window-that-came-told-to-all@file_window_told ~ giving.rs ~ _ => CAME, ~ _ => UNTOLD,
-window-that-came-called-none@file_window_told ~ giving.rs ~ _ => CAME, ~ _ => NONE,
+window-that-came-told-to-all@file_window_told ~ giving.rs ~ Some(_) => CAME, ~ _ => UNTOLD,
+window-that-came-called-none@file_window_told ~ giving.rs ~ Some(_) => CAME, ~ _ => NONE,
 goes-on-without-a-window@file_window_choose ~ giving.rs ~ Reason::new(why).done().stopping() ~ Reason::new(why).done()
 person-there-told-to-all@file_window_keys ~ steps.rs ~ theirs && self.hears(w, &c) ~ theirs
 pressed-after-the-person-was-there@file_window_keys ~ front.rs ~ let permit = self.permit(make, &mut said)?;\n            self.still_behind(&mut lent)?; ~ let permit = self.permit(make, &mut said)?;
+look-yes-for-any-website@file_window_rows ~ asking.rs ~ w.open, &w.page).hash ~ w.open).hash
+look-yes-after-a-stop@file_window_rows ~ jobs.rs ~ kept.typed.clear(); ~ let _ = &kept.typed;
+row-of-another-dialog-only-selects@file_window_rows ~ handing.rs ~ o.id == w.open) ~ o.id != w.open)
 LIST
 }
 

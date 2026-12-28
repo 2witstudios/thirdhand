@@ -45,7 +45,7 @@ impl Run<'_> {
     }
 
     /// The window for files whose button this is.
-    fn opens(&self, open: Id) -> Option<&FileWindow> {
+    pub(crate) fn opens(&self, open: Id) -> Option<&FileWindow> {
         self.seen.file_windows.iter().find(|w| w.open == open)
     }
 
@@ -65,33 +65,29 @@ impl Run<'_> {
             self.carry_out(&|_| Ok(Action::Press(of.clone())))?;
             self.watch.awaits(&of.place);
             let pressed = self.watch.now();
-            let mut end = pressed + self.watch.limits.appear;
+            let (appear, last) = (self.watch.limits.appear, pressed + self.watch.limits.open);
+            let mut end = pressed + appear;
             open = loop {
                 // Bringing up its first one, an app can answer nothing for seconds.
-                if self.look(Scope::Visible).is_err() {
-                    self.watch.check()?;
-                    if self.watch.now() >= pressed + self.watch.limits.open {
-                        return Ok(Receipt::Sent(Reason::new(LATE).done().stopping()));
-                    }
-                    end = self.watch.now() + self.watch.limits.appear;
-                    self.watch.pause(end)?;
-                    continue;
-                }
-                let button = self
-                    .seen
-                    .file_windows
-                    .iter()
-                    .find(|w| w.page.as_ref() == Some(&of.place))
-                    .and_then(|w| self.seen.get(w.open));
+                let began = self.watch.now();
+                let hangs = self.look(Scope::Visible).is_err();
+                let now = self.watch.now();
+                let its = |w: &&FileWindow| w.page.as_ref() == Some(&of.place);
+                let button = self.seen.file_windows.iter().find(its).and_then(|w| self.seen.get(w.open));
                 if let Some(button) = button {
                     break button.clone();
                 }
-                if self.watch.now() >= end {
-                    let mut windows = self.seen.file_windows.iter();
-                    let why = match windows.len() {
-                        0 => NONE,
-                        _ if windows.all(|w| self.hears(w, of)) => UNTOLD,
-                        _ => CAME,
+                if hangs && now >= last {
+                    return Ok(Receipt::Sent(Reason::new(LATE).done().stopping()));
+                }
+                if now < last && (hangs || now.since(began) >= appear) {
+                    // The window can only come once the app answers again.
+                    end = now + appear;
+                } else if now >= end {
+                    let why = match self.seen.file_windows.first() {
+                        None => NONE,
+                        Some(w) if self.hears(w, of) => UNTOLD,
+                        Some(_) => CAME,
                     };
                     return Ok(Receipt::Sent(Reason::new(why).done().stopping()));
                 }
@@ -121,7 +117,7 @@ impl Run<'_> {
             let mut rows = self.told.controls.iter().filter(is);
             rows.find(|c| window.rows.contains(&c.id) || window.folders.contains(&c.id))
         };
-        let click = path.rsplit(['/', '\\']).filter(|name| !name.is_empty()).find_map(part);
+        let click = path.rsplit(['/', '\\']).find_map(part);
         let click = click.map(|c| json!({ "do": "click", "target": refs.called(c) }));
         let first = click.map_or_else(|| FIRST.to_owned(), |step| format!(" Next: {step}, and then"));
         let again = json!({ "do": "choose", "target": refs.called(open), "text": path });

@@ -58,7 +58,7 @@ impl<'a> Run<'a> {
         // Where the person is, the front can't be lent to a button that has to see its file there. That is said only to
         // whom the guard would let press it, or ask.
         let app = &self.watch.app;
-        let asleep = self.seen.file_windows.iter().find(|w| w.asleep && w.open == c.id);
+        let asleep = self.opens(c.id).filter(|w| w.asleep);
         let theirs = self.watch.person().front.theirs == Some(app.run);
         if asleep.is_some_and(|w| theirs && self.hears(w, &c)) {
             return Err(failed(THERE));

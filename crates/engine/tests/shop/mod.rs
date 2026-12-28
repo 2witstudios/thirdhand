@@ -77,6 +77,7 @@ pub(crate) fn asked(desk: &Desk) -> Vec<String> {
 
 pub(crate) const PLACE: u64 = 9;
 pub(crate) const DEEP: u64 = 10;
+pub(crate) const WAY: u64 = 11;
 
 /// The window without a field: its places, a plain folder called like a website, and what may be neither.
 pub(crate) fn rows() -> Desk {

@@ -21,7 +21,7 @@ pub(super) fn leads(path: &Path) -> Option<bool> {
 
 /// The path that an address on this disk has now, also one by the file's number.
 pub(super) fn path(address: &str) -> Option<PathBuf> {
-    let url = NSURL::URLWithString(&NSString::from_str(address)).filter(|url| url.isFileURL())?;
+    let url = NSURL::URLWithString(&NSString::from_str(address))?;
     Some(PathBuf::from(url.filePathURL()?.path()?.to_string()))
 }
 
