@@ -55,8 +55,8 @@ After choosing, thirdhand reads the value again and says so if it isn't the one 
 **How a list is closed.** First the pop-up is told to close. If a page's list is still there 150 ms later, the page gets one Escape, for that pop-up alone. Nobody is asked about it, so it isn't sent where it could do more than close a list:
 - if the pop-up can be typed in, or something inside it, since Escape may empty it;
 - if there is a dialog in that window, since Escape may close that with what was filled in;
-- if the person has that browser window in front, since they may be typing there;
-- if the pop-up didn't take the page's focus, or its list has closed by then.
+- if the person has that browser window in front, since they may be typing there. That is asked last, right before the key: a click of theirs in the few milliseconds it still takes isn't seen;
+- if the pop-up didn't take the page's focus or has lost it again, or its list has closed by then.
 
 If any of that can't be told, it isn't sent either. The list then stays open: a nuisance, where a closed dialog would be lost work. The answer shows its options in the window; the receipt doesn't say yet that it is still open. What an agent and the person should know:
 - **A list whose options come later than anybody waits stays open.**
