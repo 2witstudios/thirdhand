@@ -19,11 +19,14 @@ sealed class WaysForm : Form
     {
         Text = $"Proof {Log.App}"; ClientSize = new(480, 640); StartPosition = FormStartPosition.Manual; Location = new(80, 80);
         var all = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(12) };
-        var city = Field(new TextBox(), "City"); city.DataBindings.Add("Text", new Model(), "City");
-        var save = new Button { Text = "Save", AutoSize = true }; save.Click += (_, _) => Log.Write("saved", "Save", city.Text);
+        var model = new Model(); var city = Field(new TextBox(), "City"); city.DataBindings.Add("Text", model, "City");
+        // Three ways to save, and only the button takes the focus from the field. What is saved is what the app holds, not what stands in the field.
+        var save = new Button { Text = "Save", AutoSize = true }; save.Click += (_, _) => Log.Write("saved", "Save", model.City);
+        var item = new ToolStripMenuItem("Save all") { ShortcutKeys = Keys.Control | Keys.S }; item.Click += (_, _) => Log.Write("saved", "Save all", model.City);
+        var file = new ToolStripMenuItem("File"); file.DropDownItems.Add(item); var menu = new MenuStrip(); menu.Items.Add(file);
         all.Controls.AddRange([Field(new TextBox(), "Name"), Field(new TextBox { Multiline = true, Height = 50 }, "Note"), Field(new RichTextBox { Height = 50 }, "Letter"), city,
             List(new ComboBox(), "Plan"), List(new Deaf(), "Deaf"), Tick(new CheckBox(), "Newsletter"), Tick(new RadioButton(), "Weekly"), Tick(new RadioButton(), "Monthly"), save]);
-        Controls.Add(all);
+        Controls.Add(all); Controls.Add(menu); MainMenuStrip = menu;
         Activated += (_, _) => Log.Activated(true); Deactivate += (_, _) => Log.Activated(false);
         HandleCreated += (_, _) => Log.PutBehind(Handle); Shown += (_, _) => Log.Write("ready");
     }
