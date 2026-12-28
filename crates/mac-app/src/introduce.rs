@@ -45,22 +45,49 @@ fn is_a(object: Object, kind: *const Kind) -> bool {
     unsafe { xpc_get_type(object) == kind }
 }
 
-/// Who was introduced last. There is one daemon at a time, and another one takes its place.
+/// Who was introduced last, and why nobody was since. There is one daemon at a time, and another one takes its place.
 #[derive(Clone, Default)]
-pub struct Introduced(Arc<Mutex<Option<Token>>>);
+pub struct Introduced(Arc<Mutex<(Option<Token>, Option<String>)>>);
+
+/// Why an introduction counts for nothing, and whether it was PurePoint's app that sent it, in whatever version.
+struct No {
+    why: String,
+    from_app: bool,
+}
 
 impl Introduced {
     /// Whether this process is the one. A token is only ever that of one process that runs one program, so nobody
     /// else can come to have it.
     pub fn is(&self, token: &Token) -> bool {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).as_ref() == Some(token)
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).0.as_ref() == Some(token)
+    }
+
+    /// Why a daemon isn't the one, for a person to read.
+    pub fn why(&self) -> String {
+        match &*self.0.lock().unwrap_or_else(PoisonError::into_inner) {
+            (_, Some(why)) => format!("PurePoint's app introduced its daemon, and that was refused: {why}"),
+            (Some(_), None) => "PurePoint's app introduced another daemon, not this one".to_owned(),
+            (None, None) => "PurePoint's app hasn't introduced its daemon yet".to_owned(),
+        }
+    }
+
+    /// Keeps what became of an introduction. Any program can send one, and only PurePoint's app has a say in what is shown.
+    fn keep(&self, judged: &Result<Token, No>) {
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        match judged {
+            Ok(token) => *kept = (Some(*token), None),
+            Err(no) if no.from_app => kept.1 = Some(no.why.clone()),
+            Err(_) => {}
+        }
     }
 }
 
 /// Who may introduce, and whom.
 pub struct Wants {
-    /// PurePoint's app.
+    /// PurePoint's app, from the version on that may.
     pub app: Wanted,
+    /// Any version of it. An older one hears that it is too old, and no more.
+    pub any: Wanted,
     /// Its daemon.
     pub daemon: Wanted,
 }
@@ -77,8 +104,10 @@ pub fn listen(
     let keep = introduced.clone();
     let hears = Arc::new(move |message: Object| {
         let judged = judge(message, &wants);
-        heard(&judged.as_ref().map(drop).map_err(Clone::clone));
-        judged.map(|token| *keep.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(token))
+        keep.keep(&judged);
+        let judged = judged.map(drop).map_err(|no| no.why);
+        heard(&judged);
+        judged
     });
     // SAFETY: the name ends with a zero, and none is given for the queue.
     let listener = unsafe { xpc_connection_create_mach_service(name.as_ptr(), null_mut(), LISTENS) };
@@ -110,14 +139,27 @@ pub fn listen(
 }
 
 /// Whom this message introduces, or why nobody.
-fn judge(message: Object, wants: &Wants) -> Result<Token, String> {
+fn judge(message: Object, wants: &Wants) -> Result<Token, No> {
+    let sender = sender(message).map_err(|why| No { why, from_app: false })?;
+    signature::runs_as(&sender, &wants.app).map_err(|why| {
+        let from_app = signature::runs_as(&sender, &wants.any).is_ok();
+        let old = "this version of the app is too old".to_owned();
+        No { why: if from_app { old } else { format!("the sender: {why}") }, from_app }
+    })?;
+    daemon(message, wants).map_err(|why| No { why, from_app: true })
+}
+
+fn sender(message: Object) -> Result<CFRetained<SecCode>, String> {
     let mut sender = null_mut();
     // SAFETY: the message is live, and one pointer is written.
     let said = unsafe { SecCodeCreateWithXPCMessage(message, SecCSFlags::empty(), &mut sender) };
     let sender = NonNull::new(sender).filter(|_| said == 0).ok_or("whoever sent it is gone")?;
     // SAFETY: it is ours to release, by the function's name.
-    let sender: CFRetained<SecCode> = unsafe { CFRetained::from_raw(sender) };
-    signature::runs_as(&sender, &wants.app).map_err(|why| format!("the sender: {why}"))?;
+    Ok(unsafe { CFRetained::from_raw(sender) })
+}
+
+/// The daemon that a message of the app's own names.
+fn daemon(message: Object, wants: &Wants) -> Result<Token, String> {
     // SAFETY: the message is live, and the key ends with a zero.
     if unsafe { xpc_dictionary_get_int64(message, c"version".as_ptr()) } != VERSION {
         return Err("another version of the contract".to_owned());
