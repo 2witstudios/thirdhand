@@ -180,13 +180,26 @@ The card stays and says what became of it, also for the two ends that are the li
 
 ### A locked computer
 
-A draft, not to land before both second measurements (Windows 11 and macOS) are in. None of it is built. What Windows Server 2025 says, proven locked (run 52399738245): Win32 and WinUI are read as they are, with 0 of 10 looks old, and steps from behind work there. **Chrome shows old text**, in 10 of 10 first looks and still after 8 s, against 0 of 10 unlocked. After a tick the look is one change behind, so two looks can agree on the old value. A value is never set there, and a tick was done and reported as failed in 4 of 4. So nothing is done in Chrome while it is locked, a press and a row included, though an earlier run found that those two work: the check after a yes would read old text. Edge has no new numbers, and what isn't measured is refused. With Chrome's policy `WindowOcclusionEnabled` off everything from behind worked, in few rounds. What needs the front doesn't work anywhere. An earlier run found WinForms and most of WPF working, but didn't look whether a text changed behind the lock is read as it is now.
+A plan in two parts. None of it is built. "On a locked Mac" is for thirdhand 0.3.0. It is built and released by itself, and waits for the Mac's numbers alone. "On a locked PC" is for the first Windows release, and isn't built before those of Windows 11 are in.
 
-**On a Mac nothing could be read behind the lock so far**: on hosted Macs with macOS 15 and 26, the test form, Chrome and Safari gave nothing in 10 of 10 tries each. On macOS 15 the display going off counted as locked at once, and ended without a password when it woke. How a person's own Mac does that isn't measured. If the other runs say the same, **the Mac gets the short form**, and what this part says of a question in a chat, of `dev.purepoint/locked-question` and of a setting in PurePoint falls away, since only a Mac's client can be vouched for:
+#### On a locked Mac
+
+On hosted Macs with macOS 15 and 26, the test form, Chrome and Safari gave nothing behind the lock in 10 of 10 tries each. On macOS 15 the display going off counted as locked at once, and ended without a password when it woke. How a person's own Mac does that isn't measured. **For 0.3.0 this is certain, whatever other runs say.** They could only loosen it later:
 
 - While the Mac is locked nothing is read, asked or done. The agent hears "The Mac is locked. Nothing can be read or done until it is unlocked.", as an error, and never that an app has no window.
 - A question that was open or at rest stays, and is dealt with as the table below says of a step that can't work there. Nothing found is never "gone" while it is locked.
 - **A check after a yes has to find the thing itself.** An answer that isn't marked as failed doesn't say that anything was read.
+- What the part on a locked PC says of a question in a chat, of `dev.purepoint/locked-question` and of a setting in PurePoint isn't built for it.
+
+**0.3.0 waits for one number: whether a page in Chrome or Safari can be old right after unlocking.** The same run measures it after a screen saver, and with the display off and nothing locked.
+
+- If a page can be old in one of these, 0.3.0 has the time after unlocking and `old` too, as "Old pages" below says, with "This Mac was unlocked just now", and the system has to tell thirdhand of each lock, screen saver and display that goes off. Nothing is read or done in a page until that time is over.
+- If none can, nothing more is needed.
+- **A page can also be out of sight with nothing locked**: its window covered, minimised or on another space. That is measured too. If a page is old there and thirdhand acts on it, a change that stops this is a condition for 0.3.0. As long as that is only open, it isn't one.
+
+#### On a locked PC
+
+What Windows Server 2025 says, proven locked (run 52399738245): Win32 and WinUI are read as they are, with 0 of 10 looks old, and steps from behind work there. **Chrome shows old text**, in 10 of 10 first looks and still after 8 s, against 0 of 10 unlocked. After a tick the look is one change behind, so two looks can agree on the old value. A value is never set there, and a tick was done and reported as failed in 4 of 4. So nothing is done in Chrome while it is locked, a press and a row included, though an earlier run found that those two work: the check after a yes would read old text. Edge has no new numbers, and what isn't measured is refused. With Chrome's policy `WindowOcclusionEnabled` off everything from behind worked, in few rounds. What needs the front doesn't work anywhere. An earlier run found WinForms and most of WPF working, but didn't look whether a text changed behind the lock is read as it is now.
 
 **Locking never allows more, and only a yes that knew of the lock counts.** The lock keeps out whoever stands at the computer. The person with their phone is somewhere else.
 
@@ -289,7 +302,7 @@ The 8 hours go on through all of it. No word goes out when the computer is unloc
   - A call brings its rules once, at its start. So **when it is turned off, PurePoint cancels the calls that run with it**, as it does when the person lowers the level.
   - **The limit.** PurePoint keeps it where it keeps "Never ask me" and the level: in a file of the person's own that nobody else can read, but that any program of theirs can write. The daemon reads it as it starts. So an agent that isn't held to a role's commands can write the setting there and start the daemon anew, and no proof is asked for. That is so for "Never ask me" and the level today. Settings shows that it is on.
 
-**What each release needs.** thirdhand 0.3.0 is for the Mac alone, and nothing measured on Windows holds it up. It has to have the Mac's short form above, with the error that names the lock. _Open: whether a page on a Mac can be old right after unlocking. It is measured there by itself._
+**What each release needs.** thirdhand 0.3.0 is for the Mac alone, and has to have "On a locked Mac" with the number it waits for. Nothing measured on Windows holds it up.
 
 **The first Windows release has to have one of two things**, and the lead decides which: all of the above, or the reading form: **while the computer is locked it does nothing but read**, and says at once "The computer is locked. Nothing is done until it is unlocked." A question that was asked before the lock then rests with `locked`, or is over if the client can't do that, and a yes to it does nothing. Without either, "Never ask me" and Full would work behind the lock without anybody having said so.
 
@@ -301,7 +314,7 @@ The 8 hours go on through all of it. No word goes out when the computer is unloc
 
 So the reading form can't be built before the end of that time is measured either.
 
-**To be measured before this lands**, on Windows 11 and on macOS. Only the Mac's numbers count for 0.3.0:
+**To be measured before the part on a locked PC is built**, on Windows 11. What the Mac has to measure stands in its own part:
 
 | | What depends on it |
 |---|---|
