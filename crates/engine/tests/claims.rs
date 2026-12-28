@@ -37,7 +37,7 @@ impl Claims {
     }
 
     fn used(&mut self, agent: u64, window: Option<u64>, at: Moment) {
-        self.agents.get_mut(&agent).unwrap().used(window, at);
+        self.agents.get_mut(&agent).unwrap().used(window, None, at);
     }
 
     fn closed(&mut self, agent: u64) {

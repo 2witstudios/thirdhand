@@ -2,8 +2,12 @@
 //! their draft in one, and both go to whichever is in use there. So each agent has a [`Claim`] in each run of an app. A platform tells it
 //! what it finds out. What it can't find out it says too, and that always counts for the person.
 
+mod bar;
+
 use std::collections::BTreeSet;
 use std::time::Duration;
+
+pub use bar::{BAR, Own};
 
 use crate::hands::Moment;
 
@@ -59,25 +63,30 @@ pub struct Claim {
     opened: bool,
     /// Where it used something, and when that step began. The last one at the end.
     used: Vec<(u64, Moment)>,
+    /// What it did for the cursor, in a browser.
+    bar: bar::Bar,
 }
 
 impl Claim {
     /// The agent's first step in the app begins, which has these windows open: none if that step starts it.
     pub fn new(at: Moment, open: BTreeSet<u64>) -> Claim {
-        Claim { came: at, old: open, opened: false, used: Vec::new() }
+        Claim { came: at, old: open, opened: false, used: Vec::new(), bar: bar::Bar::default() }
     }
 
     /// A step of the agent's is about to open something in the app, or starts it.
     pub fn opens(&mut self, open: BTreeSet<u64>) {
+        self.bar.opens(&open);
         (self.old, self.opened) = (open, true);
     }
 
     /// A step that began then did something to a control in this window. No look does, no key, and nothing that was refused. If it isn't
     /// known in which one, nothing is the agent's any more. For a click that closed a tab or a window say [`closed`](Self::closed).
-    pub fn used(&mut self, window: Option<u64>, began: Moment) {
+    /// `field`: the one of the browser's own that this was, if it was one.
+    pub fn used(&mut self, window: Option<u64>, field: Option<Own>, began: Moment) {
         let Some(window) = window else { return self.closed() };
         self.used.retain(|(w, _)| *w != window);
         self.used.push((window, began));
+        self.bar.used(window, field);
     }
 
     /// A key, a command or a click of the agent's closed a window or a tab, and what was under it can be the person's. For a key or a
@@ -85,6 +94,25 @@ impl Claim {
     pub fn closed(&mut self) {
         self.used.clear();
         self.opened = false;
+        self.bar.closed();
+    }
+
+    /// A key or a command of the agent's goes to this window, with the cursor in this field of the browser's own, or in none. Say so last
+    /// before it goes, and if it closes something then before [`closed`](Self::closed). `commands`: it is one that can bring the cursor
+    /// elsewhere, as that for the address bar does. No letter does, nor Return, Tab, Escape or an arrow.
+    pub fn sends(&mut self, window: u64, cursor: Option<Own>, commands: bool) {
+        self.bar.sends(window, cursor, commands);
+    }
+
+    /// Another agent does something in the app, so where the cursor is afterwards is no doing of this one.
+    pub fn another(&mut self) {
+        self.bar.another();
+    }
+
+    /// Whether a key may go into this field of the browser's own, or a command that acts on the cursor. Ask it together with
+    /// [`may`](Self::may), which knows whether the person used the window since.
+    pub fn may_in(&self, field: Own) -> Result<(), &'static str> {
+        self.bar.may(field)
     }
 
     /// This window isn't shown any more, though the app may keep it and show it again. Then it is as one that just came: whoever opened it
@@ -98,6 +126,7 @@ impl Claim {
     pub fn now(&mut self, open: &BTreeSet<u64>) {
         self.old.retain(|w| open.contains(w));
         self.used.retain(|(w, _)| open.contains(w));
+        self.bar.now(open);
     }
 
     fn mine(&self, window: u64) -> Option<Moment> {
