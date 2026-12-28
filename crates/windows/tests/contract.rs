@@ -326,8 +326,10 @@ fn how_late_a_key_is_heard() {
                 }
                 let from = now();
                 press(VK_F24, false);
-                // Its time is taken as it is heard, so it is new from then on.
-                wait(&form.hands, "the key", || form.hands.person().idle <= quiet / 2);
+                // Heard after it was pressed, however long ago that is by now. The system's clock goes in steps of 16 ms.
+                wait(&form.hands, "the key", || {
+                    form.hands.person().idle <= now().since(from) + Duration::from_millis(17)
+                });
                 let took = now().since(from);
                 press(VK_F24, true);
                 took
