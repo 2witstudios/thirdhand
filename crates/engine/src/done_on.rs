@@ -121,6 +121,7 @@ pub(crate) fn puts(action: &Action) -> bool {
         Action::Keys(chord, _) => chord.puts(),
         Action::Menu(item) => item.path.last().is_some_and(|l| pastes(l)),
         Action::Press(c) => pastes(&c.label),
+        Action::Pick { of, option } => of.role == Role::MenuButton && pastes(&option.label),
         _ => false,
     }
 }

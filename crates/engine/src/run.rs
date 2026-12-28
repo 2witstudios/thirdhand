@@ -86,6 +86,8 @@ impl<'a> Run<'a> {
         let told = Told::of(&seen, &watch.app, table);
         table.read(&told);
         table.shown = Refs::of(refs, table).began(&told, &seen);
+        // What has changed since the last call, the person did.
+        refs.borrow_mut().held.step = None;
         Ok(Run {
             watch,
             refs,
@@ -154,6 +156,7 @@ impl<'a> Run<'a> {
         self.told = Told::of(&self.seen, &self.watch.app, self.table);
         self.table.read(&self.told);
         self.refs.borrow_mut().learn(&self.told, &self.seen);
+        self.refs.borrow_mut().held.notice(&self.watch.app, &self.seen);
     }
 
     /// The control a step means. The one before may still be bringing it up, or the page it is on is still loading.
@@ -268,7 +271,7 @@ impl<'a> Run<'a> {
     }
 
     pub(crate) fn judge(&self, action: Action, yes: Option<&Yes>) -> Verdict {
-        let gone = gone(&self.set, &self.seen);
+        let gone = gone(&self.set, &self.refs.borrow().held.all, &self.seen);
         self.table.strange.set(self.refs.borrow().strange(&self.seen));
         let case = Case {
             app: self.watch.app.clone(),
@@ -290,6 +293,7 @@ impl<'a> Run<'a> {
             tries += 1;
             let permit = self.permit(make, &mut said)?;
             self.refs.borrow_mut().acts();
+            self.refs.borrow_mut().held.acts(&self.watch.app, permit.action(), &self.seen);
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
             let done = if self.only_in_front(permit.action()) {
