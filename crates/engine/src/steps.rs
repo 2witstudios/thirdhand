@@ -223,8 +223,7 @@ impl<'a> Run<'a> {
             }
         }
         self.look(Scope::Visible)?;
-        let at = self.seen.focus.and_then(|f| self.seen.get(f)).cloned();
-        Ok(Action::Keys(chord.clone(), at))
+        Ok(Action::Keys(chord.clone(), None))
     }
 
     fn wait(&mut self, text: &str, limit: Duration) -> Result<Receipt, Receipt> {
