@@ -22,9 +22,9 @@ const LOADS: Duration = Duration::from_millis(600);
 /// What a list shows is numbered from here: its options, or that they are loading.
 pub(super) const OPTIONS: u64 = 1_000_000;
 
-/// Whether this is there only while a list is open.
+/// Whether this is there only while a list is open. Its number alone could one day be a widget's.
 pub fn of_a_list(c: &Control) -> bool {
-    c.of.is_some() || c.role == Role::Text && c.label == "Loading…"
+    c.id.0 >= OPTIONS && (c.of.is_some() || c.role == Role::Text)
 }
 
 /// A list of ours that has the keyboard until it is closed.
