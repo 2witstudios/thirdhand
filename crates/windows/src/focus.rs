@@ -62,7 +62,7 @@ pub(crate) fn may_open(node: &Node) -> Result<(), No> {
 /// What the app was built with, as it says itself.
 pub(crate) fn framework(node: &Node) -> String {
     // SAFETY: an ordinary call.
-    unsafe { node.element.0.CurrentFrameworkId() }.map(|f| f.to_string()).unwrap_or_default()
+    node.element.ask(|e| unsafe { e.CurrentFrameworkId() }).map(|f| f.to_string()).unwrap_or_default()
 }
 
 /// Whether the person has come to this control's app since `before`, which is what [`theirs_beside`] said then. If the
@@ -108,7 +108,8 @@ pub(crate) fn window(node: &Node) -> Result<bool, No> {
 /// To a control of the app in front.
 pub(crate) fn control(node: &Node) -> Result<core::Result<()>, No> {
     // SAFETY: an ordinary call.
-    give(node, Duration::ZERO, || unsafe { node.element.0.SetFocus() }, || true).map(|(said, _)| said)
+    give(node, Duration::ZERO, || node.element.ask(|e| unsafe { e.SetFocus() }), || true)
+        .map(|(said, _)| said)
 }
 
 /// A click or a press that is posted to a control, which takes the focus when it hears of it. That is a moment later, and
@@ -143,7 +144,9 @@ pub(crate) fn press(node: &Node) -> Result<bool, No> {
 /// A click sent to the window the control is drawn in. The pointer stays where it is.
 pub(crate) fn click(node: &Node) -> Result<bool, No> {
     // SAFETY: an ordinary call.
-    let Ok(r) = (unsafe { node.element.0.CurrentBoundingRectangle() }) else { return Ok(false) };
+    let Ok(r) = node.element.ask(|e| unsafe { e.CurrentBoundingRectangle() }) else {
+        return Ok(false);
+    };
     clock::trace("a click is posted");
     posted(node, || desk::click(node.host, (r.left + r.right) / 2, (r.top + r.bottom) / 2))
 }

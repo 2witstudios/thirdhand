@@ -58,6 +58,7 @@ sealed partial class MainWindow : Window
         all.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => Log.Write("mouse", "", new { kind = "down" })), true);
         all.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => Log.Write("mouse", "", new { kind = "up" })), true);
         all.Loaded += (_, _) => { if (Shared.Beside) Theirs(); Log.Write("ready"); };
+        if (Shared.Asks) { var ask = new CheckBox { Content = "Ask" }; ask.Checked += (_, _) => Shared.Ask(WinRT.Interop.WindowNative.GetWindowHandle(this)); all.Children.Insert(1, ask); }
         Content = all;
         Activated += (_, e) => Log.Activated(e.WindowActivationState != WindowActivationState.Deactivated);
     }

@@ -141,6 +141,10 @@ jobs:
       - name: Test
         timeout-minutes: 18
         run: python app/windows/suite/same_app.py ${{ matrix.app }}
+      - name: A message box that comes while the app is told something
+        if: success() || failure()
+        timeout-minutes: 4
+        run: python app/windows/suite/boxes.py ${{ matrix.app }}
 
   # The hosted account is an administrator. Here thirdhand and the apps run without those rights.
   ordinary:

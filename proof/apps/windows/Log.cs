@@ -43,6 +43,13 @@ static class Shared
     public static readonly bool Beside = Environment.GetEnvironmentVariable("PROOF_BESIDE") == "1";
     /// The end of what stands there: it grows with every key.
     public static void Typed(string text) => Log.Write("changed", "Theirs", text[Math.Max(0, text.Length - 200)..]);
+    /// Opened with PROOF_ASKS=1, an app has a box that asks something in a message box of the system's while it is ticked.
+    public static readonly bool Asks = Environment.GetEnvironmentVariable("PROOF_ASKS") == "1";
+    public static void Ask(nint owner)
+    {
+        Log.Write("asked", "Ask"); Log.Write("said", "Ask", MessageBoxW(owner, "Is that a town?", "Check", 4) == 6 ? "Yes" : "No"); // 4 is Yes and No, 6 is Yes
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int MessageBoxW(nint owner, string text, string title, uint kind);
     /// How long after its button is pressed a note is cleared. A next step that doesn't wait for it is wiped out.
     public static readonly int[] Clears = [50, 200, 700];
 }
