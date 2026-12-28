@@ -528,6 +528,8 @@ Measured by quitting, forcing and killing the app in front, 5 times each on both
   app, the person's is asked for at once.
   Once macOS passed that request over, and no app was in front for 10 s (run 52198521034). So it is asked for again
   until it is there, as when an app came forward by itself.
+  Twice in one run macOS 15 did put Finder there, 8 to 11 ms after the process had ended and 14 to 27 ms before AppKit had lost the app
+  (run 52220211873). So the next point holds for both systems.
 - **macOS 26:** 15 of 15 times the app that had been in front before was reported in front, and 0.3 to 5 ms later that the
   other had ended. Until then macOS often still says that it runs. A third app can come instead of the person's: twice in one run
   it was Finder (52215233225). AppKit still had the app that was killed, so Finder was taken for the person's choice, and stayed. Its
