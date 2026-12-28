@@ -347,8 +347,6 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 let app = desk::app_of(window);
                 touched(true, Some(app));
                 choice::clicked(window, spot);
-                // So that whoever asks next isn't told of this one.
-                let _ = desk::mouse_button();
             }
         }
     }
