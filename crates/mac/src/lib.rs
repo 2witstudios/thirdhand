@@ -129,9 +129,9 @@ fn heard<T, E>(app: &App, answer: Result<T, E>, silent: impl Fn(&E) -> bool) -> 
 }
 
 /// That the app has ended goes before any other reason: one that is just ending can say anything of its windows.
-fn or_gone<T>(app: &App, done: Result<T, Trouble>) -> Result<T, Trouble> {
+fn or_gone<T>(app: &App, done: Result<T, Trouble>, gone: Trouble) -> Result<T, Trouble> {
     let ended = || i32::try_from(app.run).is_ok_and(|pid| pid > 0 && apps::started(pid).is_none());
-    done.map_err(|why| if ended() { Trouble::Gone } else { why })
+    done.map_err(|why| if ended() { gone } else { why })
 }
 
 /// Every call lets go in the end of what macOS lent it. Otherwise that stays until the thread ends: 336 bytes for each
@@ -162,7 +162,7 @@ impl Hands for Mac {
             let until = quirks::sooner(until);
             let session = self.permitted(app)?;
             let view = lock(&session).read(scope, until);
-            heard(app, or_gone(app, view), |e| {
+            heard(app, or_gone(app, view, Trouble::Gone), |e| {
                 matches!(e, Trouble::Hung | Trouble::Gone | Trouble::Cannot(allowed::NOT_ALLOWED))
             })
         })
@@ -174,7 +174,7 @@ impl Hands for Mac {
             let session = self.permitted(app)?;
             let items = menus::read(&mut lock(&session), which, until);
             let items = heard(app, items, |e| matches!(e, Lost::Late | Lost::Gone | Lost::Refused));
-            or_gone(app, items.map_err(session::trouble))
+            or_gone(app, items.map_err(session::trouble), Trouble::Gone)
         })
     }
 
@@ -187,7 +187,9 @@ impl Hands for Mac {
                 front::answered(permit.app().run);
             }
             let app = permit.app().clone();
-            or_gone(&app, done.map_err(|no| no.trouble(permit)))
+            // `Gone` is also said of a control, so this says that it is the app.
+            let gone = Trouble::Cannot("The app is no longer running.");
+            or_gone(&app, done.map_err(|no| no.trouble(permit)), gone)
         })
     }
 
