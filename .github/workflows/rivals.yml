@@ -43,7 +43,11 @@ jobs:
           (cd proof/apps/electron && npm install --no-audit --no-fund && npx install-electron) & c=$!; wait $a && wait $b && wait $c && wait $d
       - uses: ./.github/actions/mac
         with: { allow: proof/witness/target/release/witness }
+      - run: proof/as-an-app.sh /bin/bash -c 'true | proof/witness/target/release/witness --seed 2 | cut -c1-300' || true  # before bash is allowed more
+        if: github.ref_name == 'pu/rivals-four'
       - run: proof/rivals/setup/mac.sh
+      - run: proof/as-an-app.sh /bin/bash -c 'true | proof/witness/target/release/witness --seed 2 | cut -c1-300' || true
+        if: github.ref_name == 'pu/rivals-four'
       - run: python3 proof/waits.py  # from the runner's own shell, to compare
       - run: proof/as-an-app.sh python3 proof/waits.py
       - run: proof/as-an-app.sh proof/run.sh rivals 600 python3 proof/rivals/run.py 2-2 "form, native + form, page + radio of its own" thirdhand thirdhand-new cua agent-desktop playwright-headless

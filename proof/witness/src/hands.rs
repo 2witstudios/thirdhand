@@ -7,7 +7,7 @@ mod system;
 #[cfg(windows)]
 #[path = "windows.rs"]
 mod system;
-pub use system::{clipboard_changes, copy, first_in_line, front, key, mouse, name, paste, pointer, raise, windows};
+pub use system::{clipboard_changes, copy, first_in_line, front, key, may_send, mouse, name, paste, pointer, raise, windows};
 
 /// What lies on the screen.
 #[derive(Default)]
