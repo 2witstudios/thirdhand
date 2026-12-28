@@ -23,7 +23,10 @@ static KEPT: List = List::new(
     changes are saved, änderungen gespeichert, automatisch gespeichert, zuletzt gespeichert, modifications enregistrées, \
     enregistré automatiquement, cambios guardados, guardado automáticamente, alterações salvas, salvo automaticamente, \
     modifiche salvate, salvato automaticamente, wijzigingen opgeslagen, изменения сохранены, 已保存, 已儲存, 保存しました, \
-    保存済み, 저장됨, 저장되었습니다",
+    保存済み, 저장됨, 저장되었습니다, ändringar sparade, ändringarna sparades, ändringarna har sparats, sparas automatiskt, \
+    ændringer gemt, ændringerne er gemt, gemmes automatisk, endringer lagret, endringene er lagret, lagres automatisk, \
+    zmiany zapisane, zapisano zmiany, zmiany zostały zapisane, zapisywane automatycznie, değişiklikler kaydedildi, \
+    otomatik kaydedildi, otomatik olarak kaydedilir, تم حفظ التغييرات, حفظت التغييرات, يتم الحفظ تلقائيا",
 );
 /// The same where it is all that a text says.
 static SAVED: List = List::new(

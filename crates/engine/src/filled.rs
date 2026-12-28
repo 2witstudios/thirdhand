@@ -144,6 +144,7 @@ pub(crate) fn gone(set: &[Filled], held: &[Held], view: &View) -> Vec<Held> {
             risks: Vec::new(),
             shows: true,
             over: false,
+            dialog: None,
             waits: None,
         })
     });
