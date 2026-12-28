@@ -59,7 +59,7 @@ const OPENS_A_MENU: &str = "it opens a menu, which would take the person's keybo
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     s.listen(until);
     s.wrote(None);
-    s.files.still(permit.action(), until)?;
+    s.files.still(permit.action(), s.pid, until)?;
     let began = clock::now();
     let done = match permit.action() {
         Action::Press(c) => press(s, c, until),

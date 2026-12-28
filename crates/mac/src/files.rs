@@ -17,7 +17,7 @@ use objc2_foundation::{
 use crate::act::No;
 use crate::ax::{El, Lost};
 use crate::session::Session;
-use crate::{clock, ears};
+use crate::{clock, ears, front};
 
 /// Chrome drops what is opened sooner after its window came (`select_file_dialog_bridge.mm`).
 const YOUNG: Duration = Duration::from_millis(600);
@@ -34,6 +34,8 @@ struct Open {
     panel: El,
     since: Moment,
     told: FileWindow,
+    /// Which file or folder each of its entries was.
+    entries: Vec<(Id, PathBuf)>,
 }
 
 /// Those of one app, as they were read last.
@@ -64,7 +66,7 @@ impl Files {
             let since = self.open.iter().find(|o| o.panel == panel).map_or_else(clock::now, |o| o.since);
             let files = chosen(&panel, until);
             let told = FileWindow { field: None, open, files, page: None, rows: vec![], folders: vec![] };
-            now.push(Open { panel, since, told });
+            now.push(Open { panel, since, told, entries: Vec::new() });
             panels.push(i);
         }
         for (i, o) in panels.into_iter().zip(&mut now) {
@@ -77,11 +79,16 @@ impl Files {
     }
 
     /// Looks right before a step whether the same files are chosen still, and where links lead.
-    pub(crate) fn still(&mut self, action: &Action, until: Moment) -> Result<(), No> {
-        if matches!(action, Action::Press(_) | Action::Keys(..)) {
-            for o in &self.open {
-                ears::wait(until.min(o.since + YOUNG), || None::<()>);
+    pub(crate) fn still(&mut self, action: &Action, app: i32, until: Moment) -> Result<(), No> {
+        let ready = self.open.iter().map(|o| o.since + YOUNG).max();
+        if let Some(ready) = ready.filter(|at| *at > clock::now())
+            && matches!(action, Action::Press(_) | Action::Keys(..))
+        {
+            if front::has(app) {
+                // The person has the front back sooner than that.
+                return Err(No::Cannot("the window for files has only just come. Do it once more"));
             }
+            ears::wait(until.min(ready), || None::<()>);
         }
         self.same(until)?;
         self.asked.before();
@@ -97,6 +104,10 @@ impl Files {
     /// Selects an entry of such a window, and shows what is in a folder. Nothing is opened: where folders are chosen,
     /// that would give the page one. Nothing if this is a row of something else.
     pub(crate) fn select(&self, id: Id, el: &El, until: Moment) -> Result<Option<Answer>, No> {
+        let was = self.open.iter().flat_map(|o| &o.entries).find(|(of, _)| *of == id);
+        if was.is_some_and(|(_, was)| entry(el, until).is_none_or(|(_, now)| now != *was)) {
+            return Err(No::Changed);
+        }
         let folder = self.open.iter().any(|o| o.told.folders.contains(&id));
         if el.get("AXRole", until)?.text() == "AXRow" {
             // In columns it shows by itself.
@@ -136,7 +147,10 @@ impl Open {
             }
             row = Some(c.depth);
             c.selected |= on.contains(&el);
-            match entry(&el, until).map(|(_, path)| leads(&path)) {
+            let path = entry(&el, until).map(|e| e.1);
+            let leads = path.as_deref().map(leads);
+            self.entries.extend(path.map(|path| (c.id, path)));
+            match leads {
                 // A place of the sidebar has a name alone.
                 None | Some(Some(true)) => self.told.folders.push(c.id),
                 Some(Some(false)) => self.told.rows.push(c.id),
@@ -165,14 +179,17 @@ fn leads(path: &Path) -> Option<bool> {
 }
 
 /// Not if this is the name of a file in such a window. Text there renames the file, whether it is written or typed, and
-/// a click or the cursor alone opens the name for that.
+/// the cursor alone opens the name for that. A click on a field is only ever the cursor put there.
 pub(crate) fn no_name(s: &Session, el: &El, until: Moment) -> Result<(), No> {
     let named = match el.get("AXFilename", until) {
         Ok(name) => !name.text().is_empty(),
         Err(lost @ (Lost::Late | Lost::Refused)) => return Err(lost.into()),
-        Err(_) => false,
+        Err(lost) => lost == Lost::Unclear,
     };
-    if named && s.in_dialog(until)? {
+    let within = |name| el.get(name, until).ok().and_then(|w| w.element());
+    let panel = |w: El| ["open-panel", "save-panel"].iter().any(|name| is(&w, name, until));
+    let own = || ["AXTopLevelUIElement", "AXWindow"].into_iter().filter_map(within).any(panel);
+    if named && (own() || s.in_dialog(until)?) {
         return Err(No::Cannot(
             "it is the name of a file, which could be renamed. Click it, or the row that it is in",
         ));

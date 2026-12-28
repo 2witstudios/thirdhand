@@ -326,6 +326,8 @@ fn by_hand(t: &mut Try, one: &Path) {
     // It may not get there at all from behind. If it does, it is asked about.
     let right = came.is_empty() && (out.failed || !asked.is_empty());
     t.check("Return sends nothing unasked", right, &(&asked, &came, &out.text));
+    let (out, _) = t.act(true, &json!({"do": "type", "target": "proof.txt", "text": "renamed.txt"}));
+    t.check("no file is renamed by text", one.is_file() && out.failed, &out.text);
     // Not by our hands, which refuse: as if the person had clicked into the name.
     let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
     println!("       the cursor is in the name: {}", cursor_in(run, "proof.txt"));
