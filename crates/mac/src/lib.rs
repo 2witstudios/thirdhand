@@ -39,6 +39,7 @@ pub mod quirks;
 mod session;
 mod start;
 mod touch;
+mod typed;
 mod wake;
 mod walk;
 mod windows;
@@ -129,6 +130,12 @@ fn heard<T, E>(app: &App, answer: Result<T, E>, silent: impl Fn(&E) -> bool) -> 
     answer
 }
 
+/// That the app has ended goes before any other reason: one that is just ending can say anything of its windows.
+fn or_gone<T>(app: &App, done: Result<T, Trouble>, gone: Trouble) -> Result<T, Trouble> {
+    let ended = || i32::try_from(app.run).is_ok_and(|pid| pid > 0 && apps::ended(pid));
+    done.map_err(|why| if ended() { gone } else { why })
+}
+
 /// Every call lets go in the end of what macOS lent it. Otherwise that stays until the thread ends: 336 bytes for each
 /// time it was asked whether an app still runs, and that is each read (run 52103990488).
 fn pool<T>(does: impl FnOnce() -> T) -> T {
@@ -157,7 +164,7 @@ impl Hands for Mac {
             let until = quirks::sooner(until);
             let session = self.permitted(app)?;
             let view = lock(&session).read(scope, until);
-            heard(app, view, |e| {
+            heard(app, or_gone(app, view, Trouble::Gone), |e| {
                 matches!(e, Trouble::Hung | Trouble::Gone | Trouble::Cannot(allowed::NOT_ALLOWED))
             })
         })
@@ -168,8 +175,8 @@ impl Hands for Mac {
             let until = quirks::sooner(until);
             let session = self.permitted(app)?;
             let items = menus::read(&mut lock(&session), which, until);
-            heard(app, items, |e| matches!(e, Lost::Late | Lost::Gone | Lost::Refused))
-                .map_err(session::trouble)
+            let items = heard(app, items, |e| matches!(e, Lost::Late | Lost::Gone | Lost::Refused));
+            or_gone(app, items.map_err(session::trouble), Trouble::Gone)
         })
     }
 
@@ -181,7 +188,10 @@ impl Hands for Mac {
             if asked && !matches!(done, Ok(Answer::Silent) | Err(No::Hung | No::Gone | No::NotAllowed)) {
                 front::answered(permit.app().run);
             }
-            done.map_err(|no| no.trouble(permit))
+            let app = permit.app().clone();
+            // `Gone` is also said of a control, so this says that it is the app.
+            let gone = Trouble::Cannot("The app is no longer running.");
+            or_gone(&app, done.map_err(|no| no.trouble(permit)), gone)
         })
     }
 
@@ -189,7 +199,9 @@ impl Hands for Mac {
         pool(|| {
             let Ok(session) = self.session(app) else {
                 if app.run > 0 {
-                    return vec![Event { at: clock::now(), what: What::Quit }];
+                    let mut last = i32::try_from(app.run).map(typed::take).unwrap_or_default();
+                    last.push(Event { at: clock::now(), what: What::Quit });
+                    return last;
                 }
                 // It isn't running yet. Whatever rings may be it.
                 ears::next(until);

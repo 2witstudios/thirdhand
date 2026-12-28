@@ -247,7 +247,7 @@ impl Asking<'_> {
 }
 
 /// The window that this is in.
-fn window(el: &El, until: Moment) -> Result<El, Lost> {
+pub(crate) fn window(el: &El, until: Moment) -> Result<El, Lost> {
     el.get("AXWindow", until)?.element().ok_or(Lost::Unclear)
 }
 
