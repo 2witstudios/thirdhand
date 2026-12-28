@@ -1,0 +1,19 @@
+name: Measure
+# A throwaway branch. Never merged.
+on: { push: { branches: ["pu/click-*"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  rounds:
+    name: "click ${{ matrix.os }} ${{ matrix.part }}"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm], part: [1, 2], include: [{ os: windows-2025, part: 1 }] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - run: cargo test -p windows-hands --locked --test theirs --no-run
+      - run: ./.github/clear-desktop.ps1
+      - run: cargo test -p windows-hands --locked --test theirs -- --ignored --nocapture --exact click_while
+        timeout-minutes: 8
+        env: { ROUNDS: "150", THIRDHAND_TRACE: "1" }

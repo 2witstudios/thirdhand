@@ -309,6 +309,7 @@ fn came(window: isize, when: Moment) -> bool {
         s.last = window;
         Some((None, went))
     });
+    clock::trace(&format!("came {pid} called {called:?} noted {noted:?}, at {when:?}"));
     let Some((back, went)) = noted else { return false };
     CAME.notify_all();
     if went {
