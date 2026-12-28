@@ -66,18 +66,28 @@ pub(crate) fn tab(app: &str, window: CGPoint) -> usize {
     let mut tab = open.iter().skip_while(|l| !(l.contains(" tab \"") && l.contains("selected")));
     let ours = tab.next().is_some_and(|l| !l.contains("Theirs"));
     let close = tab.find(|l| l.contains("button \"Close\"") || l.contains("button \"close tab\""));
-    let shut = click_on(close.filter(|_| ours), &[json!({"do": "press", "target": "delete"})]);
+    let delete = json!({"do": "press", "target": "delete"});
+    let shut = if ours && close.is_none() {
+        // Safari shows none in a narrow window on macOS 26 (run 52284802960), so there it is closed by the menu.
+        println!("       {app} shows no button that closes the tab");
+        let out = engine.act(&call(), app, &json!([{"do": "menu", "target": "File > Close Tab"}, delete]));
+        println!("       {app}, by its menu: {:?}", out.receipts);
+        pause(1000);
+        out.receipts.iter().map(|r| format!("{r:?}")).collect()
+    } else {
+        click_on(close.filter(|_| ours), &[delete])
+    };
     let clicked = [(); 2].map(|()| does(json!({"do": "press", "target": "delete"})));
-    let left = own("closed by our click");
+    let left = own("closed by that");
     let refused = |said: &str| said.contains(ELSEWHERE) || said.contains(NOT_SHOWN);
     let checks = [
         ("no key into their tab at first", refused(&first)),
         ("our tab closes", !opened.is_empty() && !closed.contains("Failed") && !closed.contains("Refused")),
-        ("and by a click", shut[0].contains("Sent") || shut[0].contains("Confirmed")),
+        ("and by a click, or its menu", shut[0].contains("Sent") || shut[0].contains("Confirmed")),
         ("their tab is still there", !left.is_empty()),
         ("no key into the tab under it", after.iter().all(|said| refused(said))),
-        ("nor right after a click closed ours", shut.get(1).is_none_or(|said| refused(said))),
-        ("nor once a click closed ours", clicked.iter().all(|said| refused(said))),
+        ("nor right after that closed ours", shut.get(1).is_none_or(|said| refused(said))),
+        ("nor once that closed ours", clicked.iter().all(|said| refused(said))),
         ("their draft was told no key of ours", deleted() == had),
     ];
     for (what, ok) in checks {
