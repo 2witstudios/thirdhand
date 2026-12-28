@@ -24,6 +24,8 @@ let lock = NSLock(); var fronts: [(Double, pid_t)] = [], looks: [(at: Double, me
 NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: nil) { n in
     let p = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier ?? 0; lock.withLock { fronts.append((ms(), p)) }
 }
+var desktops = 0
+NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: nil) { _ in lock.withLock { desktops += 1 } }
 let first = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
 func front() -> pid_t { lock.withLock { fronts.last?.1 ?? first } }
 let level = Int(CGWindowLevelForKey(.popUpMenuWindow))
@@ -118,7 +120,7 @@ func elsewhere(_ how: String) {
     for round in 0..<6 {
         guard let el = find("Plan") else { say("\(how): the pop-up can't be found"); return }
         let had = Set(lines(typed)), known = lines(log).count, was = shown(el), changes = lock.withLock { fronts.count }
-        let before = popUps(el)
+        let before = popUps(el), spaces = lock.withLock { desktops }
         let t = ms(); DispatchQueue.global(qos: .userInteractive).async { _ = act(el, "AXPress") }
         let read = until(1500) { !items(el).isEmpty }, all = until(300) { menus().contains { $0.hasPrefix("level \(level) ") } }
         nap(60); let open = popUps(el)
@@ -134,10 +136,22 @@ func elsewhere(_ how: String) {
         say("   options after \(r(read)) ms, a window for it after \(r(all)): \(open)")
         say("   their \(keys == [7, 7] ? "x, x" : "Down, Return") sent: their app got \((0..<2).filter { got.contains("\(n + Int64($0))") }.count) of 2; then \(later)")
         say("   AXCancel said \(said.map { "\($0)" } ?? "nothing, it has no menu"); no options after \(r(empty)), its window off after \(r(off)), gone after \(r(none)) (all \(r(ms() - c - 300)))")
-        say("   after it \(after); shows \(shown(el)), before \(was); the form was told \(told); front changed \(lock.withLock { fronts.count } - changes) times, theirs in front \(front() == writer)")
+        say("   after it \(after); shows \(shown(el)), before \(was); the form was told \(told); front changed \(lock.withLock { fronts.count } - changes) times, desktop changed \(lock.withLock { desktops } - spaces) times, theirs in front \(front() == writer)")
         if !items(el).isEmpty || look().menu { escape(); nap(400); say("   Escape: \(popUps(el))") }
         nap(300); _ = t
     }
+    // Told to shut as soon as its options are read, seen or not; then told again, and the pop-up too, with none open.
+    guard let el = find("Plan") else { return }
+    var gone: [Double] = [], left = 0, again: [Int32] = []; let known = lines(log).count, was = shown(el), spaces = lock.withLock { desktops }, changes = lock.withLock { fronts.count }
+    for _ in 0..<20 {
+        DispatchQueue.global(qos: .userInteractive).async { _ = act(el, "AXPress") }
+        var its: AXUIElement?; until(1500) { its = menu(el); return its != nil && !items(el).isEmpty }
+        let c = ms(); if let its { _ = act(its, "AXCancel") }
+        if until(1000, { items(el).isEmpty && !menus().contains { $0.hasPrefix("level \(level) on") } }) != nil { gone.append(ms() - c) } else { left += 1; escape(); nap(500) }
+        nap(150); if !items(el).isEmpty || look().menu { left += 1 }
+        if let its { again.append(act(its, "AXCancel")) }; again.append(act(el, "AXCancel")); nap(200)
+    }
+    say("\(how), shut unseen: gone after \(median(gone)) ms in \(gone.count) of 20, came or stood after that \(left); with none open it said \(Dictionary(grouping: again) { $0 }.map { "\($0.value.count)× \($0.key)" }.sorted()); shows \(shown(el)), before \(was); the form was told \(lines(log).dropFirst(known).count) things; desktop changed \(lock.withLock { desktops } - spaces), front \(lock.withLock { fronts.count } - changes)")
 }
 func all() {
     until(20000) { find("Plan") != nil }; guard find("Plan") != nil else { say("NO LISTS"); return }
