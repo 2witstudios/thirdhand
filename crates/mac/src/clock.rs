@@ -1,6 +1,7 @@
 //! The platform's clock. It never goes back, and files' times can be put on it.
 
 use std::ffi::OsString;
+use std::io::Write;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -38,7 +39,8 @@ pub fn left(until: Moment) -> Duration {
 /// Says it on the error output, if `THIRDHAND_TRACE` is set. Never what an app shows.
 pub(crate) fn trace(what: &str) {
     if traced().is_some() {
-        eprintln!("{:.6} {what}", now().0.as_secs_f64());
+        // Not `eprintln`, which panics once nobody reads it.
+        let _ = writeln!(std::io::stderr(), "{:.6} {what}", now().0.as_secs_f64());
     }
 }
 
