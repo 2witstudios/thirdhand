@@ -5,9 +5,8 @@
 // The form has more than this test needs.
 #[allow(dead_code)]
 mod form;
+mod shop;
 
-use std::io::{BufRead, BufReader, Write};
-use std::net::{TcpListener, TcpStream};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -24,14 +23,6 @@ use hands::{Hands, LONGEST_CALL, Scope, Site, View};
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
 use serde_json::{Value, json};
-
-/// It says which files it got, and is as before then. When the test says so, its button is one for a whole folder.
-const PAGE: &str = r#"<!doctype html><title>Shop</title><p>Photos for the shop</p><input type=file id=f aria-label=Photo>
-<script>f.onchange = async () => {
-  const got = [...f.files].map(x => x.name + " " + x.size).join(", ");
-  await fetch("/got?" + encodeURIComponent(got)); f.value = "";
-}
-setInterval(async () => { f.webkitdirectory = await (await fetch("/whole")).text() == "true"; }, 300)</script>"#;
 
 /// The browser is known, and so is what its button does: only the file is asked about.
 struct Person {
@@ -76,29 +67,6 @@ pub(crate) fn main() {
         std::process::exit(i32::from(failed.count() > 0));
     });
     front::turn(main);
-}
-
-fn serve(got: &Arc<Mutex<Vec<String>>>, whole: &Arc<AtomicBool>) -> u16 {
-    let at = TcpListener::bind("127.0.0.1:0").unwrap();
-    let (port, got, whole) = (at.local_addr().unwrap().port(), got.clone(), whole.clone());
-    let answer = move |mut to: TcpStream, got: &Mutex<Vec<String>>, whole: bool| {
-        let mut asked = String::new();
-        let _ = BufReader::new(&to).read_line(&mut asked);
-        let file = asked.split_once("/got?").and_then(|(_, more)| more.split(' ').next());
-        if let Some(file) = file {
-            got.lock().unwrap().push(file.replace("%20", " ").replace("%2C", ","));
-        }
-        let says = if asked.contains("/whole") { whole.to_string() } else { PAGE.to_owned() };
-        let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close";
-        let _ = write!(to, "{head}\r\nContent-Length: {}\r\n\r\n{says}", says.len());
-    };
-    std::thread::spawn(move || {
-        for to in at.incoming().flatten() {
-            let (got, whole) = (got.clone(), whole.load(Ordering::Relaxed));
-            std::thread::spawn(move || answer(to, &got, whole));
-        }
-    });
-    port
 }
 
 fn allows(id: &str, what: Option<What>, place: Where) -> Rule {
@@ -256,7 +224,7 @@ fn folder(within: &str) -> PathBuf {
 fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     let got = Arc::<Mutex<Vec<String>>>::default();
     let whole = Arc::<AtomicBool>::default();
-    let port = serve(&got, &whole);
+    let port = shop::serve(&got, &whole);
     let mut open = Command::new("open");
     open.args(["-g", "-a", browser]);
     let address = format!("http://127.0.0.1:{port}/");

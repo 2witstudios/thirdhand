@@ -15,7 +15,7 @@ use crate::desk::Win;
 use crate::popups::Popups;
 use crate::read::{self, Key, Node, Walk};
 use crate::rows::{Lists, Tables};
-use crate::{No, apps, classic, clock, desk, ears, files, order, pages, preview, quirks, uia};
+use crate::{No, apps, boxes, classic, clock, desk, ears, files, order, pages, preview, quirks, uia};
 
 /// Two reads in a row, with nothing done or heard between, are one read.
 const FRESH: Duration = Duration::from_millis(30);
@@ -61,6 +61,8 @@ pub(crate) struct Session {
     /// The windows for opening files as they were read last, and who asked for them.
     file_windows: Vec<FileWindow>,
     pub(crate) asked: Asked<isize>,
+    /// The window of the control something was last done to. The keys that follow are meant for it.
+    pub(crate) worked: isize,
 }
 
 /// Numbers are never used twice, so an old one can't mean another control.
@@ -82,8 +84,20 @@ pub(crate) fn walk(
     let (tell, done) = channel();
     std::thread::spawn(move || {
         let near = held.is_some();
+        let asks = windows.iter().any(|w| boxes::read(w.handle).is_some());
         let mut walk = Walk::new(held, used, lists, until);
         let read = windows.iter().try_for_each(|w| {
+            if let Some(all) = boxes::read(w.handle) {
+                walk.seen.extend(all.iter().map(|n| n.key.0.clone()));
+                walk.nodes.extend(all);
+                return Ok(());
+            }
+            // Until its box is closed, the app may be at a request it was given before.
+            if asks && !uia::answers(w.handle, quirks::BESIDE) {
+                walk.cut = true;
+                walk.silent.push(w.handle);
+                return Ok(());
+            }
             // None of a window that closed since they were listed.
             let Some(root) = root(w, near, full.contains(&w.handle), until)? else { return Ok(()) };
             walk.full.extend(says(&root).then_some(w.handle));
@@ -136,6 +150,7 @@ impl Session {
             waits: None,
             file_windows: Vec::new(),
             asked: Asked::default(),
+            worked: 0,
         }
     }
 
@@ -153,6 +168,11 @@ impl Session {
         }
         self.asked.before(action, clock::now());
         Ok(())
+    }
+
+    pub(crate) fn worked_in(&mut self, control: Option<&Control>) {
+        let node = control.and_then(|c| self.nodes.get(&c.id));
+        self.worked = node.map_or(self.worked, |n| n.host);
     }
 
     /// Files that were opened in this app.
@@ -200,14 +220,16 @@ impl Session {
             self.await_page(&windows, &mut all, until);
         }
         let loading = pages::loading(&all, &windows);
-        let Walk { mut nodes, cut, tables, hidden, named, full, .. } = all;
-        self.full = full;
+        let Walk { mut nodes, cut, tables, hidden, named, full, silent, .. } = all;
+        self.full.retain(|w| silent.contains(w));
+        self.full.extend(full);
         let long = tables.values().any(|t| t.len() > LONG);
         self.tables = (long && !(whole && hidden)).then_some(tables);
         self.lists = named;
         self.popups.person(|since| ears::used_since(self.pid, since));
         self.popups.adopt(&mut nodes);
-        let mut ids = HashMap::new();
+        // A window that says nothing now has the same controls once it speaks again.
+        let mut ids = if silent.is_empty() { HashMap::new() } else { self.ids.clone() };
         let numbered: Vec<(Id, Node)> = nodes
             .into_iter()
             .map(|n| {
@@ -323,7 +345,11 @@ impl Session {
                 read::again(node)
             })
         };
-        let now = if classic::is_option(node) { classic::again(node) } else { read() };
+        let now = match node.element.0 {
+            None => boxes::again(node, &self.nodes),
+            _ if classic::is_option(node) => classic::again(node),
+            _ => read(),
+        };
         let now = now.ok_or(No::Gone)?;
         let is = &now.control;
         if is.role != control.role || is.label != control.label || is.secure != control.secure {

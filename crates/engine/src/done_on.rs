@@ -106,6 +106,10 @@ fn shown(window: &[Control], action: &Action, view: &View) -> Vec<Place> {
     if let (Some(w), Some(on)) = (view.file_windows.iter().find(within), &on) {
         return w.page.iter().filter(|_| w.asks_with(on, view)).cloned().collect();
     }
+    // Without a cursor it can be in there as well as on the page behind.
+    if on.is_none() && view.file_windows.iter().any(|w| window.iter().any(|c| c.id == w.open)) {
+        return Vec::new();
+    }
     let pages = window.iter().map(|c| &c.place).filter(|p| p.pages().len() == 1);
     distinct(pages.cloned())
 }

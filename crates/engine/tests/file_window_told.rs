@@ -260,3 +260,20 @@ fn a_step_there_is_on_the_page_that_asked_and_not_on_the_one_in_front() {
         }
     }
 }
+
+/// A page's window with a window for files in it, and nobody says where the cursor is: a key may go to the list.
+#[test]
+fn a_key_that_nobody_knows_the_place_of_is_on_no_website() {
+    for own in [false, true] {
+        let mut desk = desk();
+        only(&mut desk);
+        let mut world = desk.fake.world();
+        let app = &mut world.apps[0];
+        app.widgets.iter_mut().skip(2).filter(|_| own).for_each(|w| w.control.depth -= 1);
+        app.focus = None;
+        world.front = Some(1);
+        drop(world);
+        let out = desk.does(&[("press", "ctrl+d", "")]);
+        assert!(out.text.contains("REFUSED") && desk.record().is_empty(), "{own}: {}", out.text);
+    }
+}

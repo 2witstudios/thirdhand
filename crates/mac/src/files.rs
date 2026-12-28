@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use engine::hands::{Action, Answer, Moment};
-use engine::view::{ASKS, Asked, Control, FileWindow, Id, Role, View};
+use engine::view::{Asked, COMES, Control, FileWindow, Id, Role, View};
 use objc2::rc::Retained;
 use objc2_core_foundation::CFBoolean;
 use objc2_foundation::{
@@ -138,9 +138,9 @@ impl Files {
 
 /// Whether the person used this app in the time that a page has to ask for files.
 fn theirs(app: i32) -> bool {
-    let lately = |at| clock::now().since(at) < ASKS;
+    let lately = |at| clock::now().since(at) < COMES;
     let theirs = front::has(app) || u64::try_from(app).ok().and_then(front::lost_by).is_some_and(lately);
-    theirs && touch::idle() < ASKS
+    theirs && touch::idle() < COMES
 }
 
 impl Open {

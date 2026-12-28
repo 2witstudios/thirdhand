@@ -49,6 +49,8 @@ struct Line {
     count: u64,
     /// When the person last pressed a key or a button in it, in the system's milliseconds.
     used: u64,
+    /// Since when it is listened to.
+    since: u64,
 }
 
 #[derive(Default)]
@@ -124,7 +126,7 @@ pub(crate) fn listen(pid: u32) -> bool {
         request(pid, false);
     }
     let Some(process) = Process::open(pid).filter(|p| !p.over()) else { return false };
-    lines.insert(pid, Line { process, events: Vec::new(), count: 0, used: 0 });
+    lines.insert(pid, Line { process, events: Vec::new(), count: 0, used: 0, since: tick() });
     request(pid, true);
     true
 }
@@ -183,7 +185,7 @@ fn next(pid: u32, heard: u64, most: Duration) -> u64 {
     all.get(&pid).map_or(heard, |l| l.count)
 }
 
-fn tell(pid: u32, what: What) {
+pub(crate) fn tell(pid: u32, what: What) {
     let mut lines = lines();
     let Some(line) = lines.get_mut(&pid) else { return };
     hear(line, what);
@@ -226,6 +228,12 @@ pub(crate) fn since_touched() -> Duration {
 /// Whether the person pressed a key or a button in this app since then.
 pub(crate) fn used_since(pid: u32, tick: u64) -> bool {
     lines().get(&pid).is_some_and(|l| l.used >= tick)
+}
+
+/// The same, and yes if they used any app before this one was listened to: it can have been this one.
+pub(crate) fn may_have_used(pid: u32, tick: u64) -> bool {
+    let known = lines().get(&pid).is_some_and(|l| l.since <= tick);
+    used_since(pid, tick) || !known && ears().touched.load(SeqCst) >= tick
 }
 
 /// Since when we know what the person touches.
