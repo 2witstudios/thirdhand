@@ -59,8 +59,12 @@ func show(_ name: String, _ view: some View) {
     let w = NSWindow(contentRect: NSRect(x: 40 + kept.count * 30, y: 60, width: 480, height: 620), styleMask: [.titled], backing: .buffered, defer: false)
     w.title = name; w.contentView = NSHostingView(rootView: view); w.orderFrontRegardless(); kept.append(w)
 }
-show("stack", VStack(alignment: .leading) { Fields() }.padding())
-show("form", Form { Fields() }.padding())
-show("grouped", Form { Section("A section") { Fields() } }.formStyle(.grouped))
-show("rows", Rows()); show("list", Listed()); show("table", Columns())
+let few = CommandLine.arguments.contains("few") // only the window with the rows
+if !few {
+    show("stack", VStack(alignment: .leading) { Fields() }.padding())
+    show("form", Form { Fields() }.padding())
+    show("grouped", Form { Section("A section") { Fields() } }.formStyle(.grouped))
+}
+show("rows", Rows())
+if !few { show("list", Listed()); show("table", Columns()) }
 app.run()

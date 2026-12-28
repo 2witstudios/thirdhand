@@ -194,8 +194,8 @@ impl Sorts {
 }
 
 impl Asking<'_> {
-    /// Adds the name of something that has none itself: the text that it says is its name, or what an empty field says
-    /// in place of one. If there may be such a text and it couldn't be told, nothing else stands in for it.
+    /// Adds the name of something that has none: the text that it says is its name, or what an empty field says in its place. If
+    /// that text couldn't be told, nothing stands in for it, but in rows asked for at once: SwiftUI makes those anew each time.
     fn whole(&self, el: &El, all: &[Value], mut about: Facts<El>) -> Result<Facts<El>, Lost> {
         let named = all.get(TITLE).is_some_and(|t| t.iter().any(|t| !t.text().is_empty()));
         let field = FIELDS.contains(&about.role.as_str());

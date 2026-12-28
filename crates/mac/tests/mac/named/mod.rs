@@ -4,14 +4,26 @@ use super::*;
 use engine::hands::{Hands, LONGEST_CALL, Scope};
 use engine::view::{Control, Role};
 
-/// Builds an app of windows with forms and opens it behind the others.
-pub(crate) fn open(folder: &Path) {
+/// Builds an app of windows with forms.
+fn build(folder: &Path) {
     let program = folder.join("named");
     let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mac/named/main.swift");
     let built = Command::new("swiftc").args(["-swift-version", "5", source, "-o"]).arg(&program).status();
     assert!(built.unwrap().success());
     form::bundle(folder, &program, "Named");
-    assert!(Command::new("open").arg("-g").arg(folder.join("Named.app")).status().unwrap().success());
+}
+
+/// Opens it behind the others, with all six windows or a few.
+fn open(folder: &Path, with: &[&str]) {
+    let app = folder.join("Named.app");
+    assert!(Command::new("open").arg("-g").arg(app).arg("--args").args(with).status().unwrap().success());
+}
+
+/// Ends it, and waits until it is gone.
+fn quit() {
+    let _ = Command::new("pkill").args(["-x", "Named"]).status();
+    let runs = || Command::new("pgrep").args(["-x", "Named"]).output().unwrap().status.success();
+    form::wait("it to quit", || (!runs()).then_some(()));
 }
 
 /// Every pop-up holds what a person would call it. It has that name or none, never the one of another: not where two
@@ -19,7 +31,8 @@ pub(crate) fn open(folder: &Path) {
 pub(crate) fn by_the_text_it_names(folder: &Path) {
     // Someone else's app is in front, as it is for a person.
     let _theirs = form::open(folder, 3);
-    open(folder);
+    build(folder);
+    open(folder, &[]);
     let read = |mac: &Mac| {
         let app = mac.find("Named")?;
         mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).ok().filter(|v| !v.cut).map(|v| v.controls)
@@ -67,9 +80,15 @@ pub(crate) fn by_the_text_it_names(folder: &Path) {
         println!("{}", text(&out));
         out
     };
-    assert!(matches!(choose("Real").receipts.last(), Some(Receipt::Confirmed(_))));
     // Two of one name are nobody's.
     let out = choose("Plan");
     assert!(out.failed && out.text.contains("3 controls have that label"), "{}", out.text);
-    let _ = Command::new("pkill").args(["-x", "Named"]).status();
+    quit();
+    // The step looks at its control again by itself, and finds the same name. With one window: to read all six again
+    // can take longer than the front is lent for (run 52229955401).
+    open(folder, &["few"]);
+    form::wait("its one window", || read(&Mac::default()).filter(|all| popups(all) == 13));
+    let out = choose("Real");
+    quit();
+    assert!(matches!(out.receipts.last(), Some(Receipt::Confirmed(_))), "{}", out.text);
 }
