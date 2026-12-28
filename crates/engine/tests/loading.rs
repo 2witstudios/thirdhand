@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use common::Desk;
-use engine::guard::Verdict;
+use engine::guard::{Ask, Question, Said, Verdict};
 use engine::rules::{What, Where};
 use every::*;
 use hands::fake::{Does, FakeApp, w};
@@ -73,6 +73,88 @@ fn a_page_that_a_step_brings_is_waited_for() {
         let out = desk.act("App", &json!([{"do": "click", "target": "Refresh"}]));
         assert_eq!(out.text.contains(LATE), comes, "{ms}: {}", out.text);
         assert_eq!(out.text.contains(SAYS), !comes, "{ms}: {}", out.text);
+    }
+}
+
+/// A browser that was just asked for its page, which comes after so many milliseconds, `loads` or not until then.
+fn first(ms: u64, loads: bool) -> Desk {
+    let mut name = w(Role::Field, "Full name").at(SHOP);
+    name.hidden = true;
+    let mut app = FakeApp::new(1, "App", vec![w(Role::Window, "Shop"), name]);
+    app.app.kind = Kind::Browser;
+    let desk = Desk::new(vec![app]);
+    let mut world = desk.fake.world();
+    world.by_itself(1, Duration::from_millis(ms), Does::Show(2, true));
+    world.apps[0].loads = Moment(Duration::from_millis(if loads { ms } else { 0 }));
+    drop(world);
+    desk
+}
+
+/// The first step on a page that nobody has read yet doesn't fail because the page isn't there.
+#[test]
+fn a_control_is_looked_for_while_its_page_loads() {
+    let steps = json!([{"do": "type", "target": "Full name", "text": "Ana"}]);
+    for (ms, loads, comes) in [
+        (400, false, true),
+        (1_500, false, false),
+        (1_500, true, true),
+        (6_000, true, true),
+        (9_900, true, true),
+        (60_000, true, false),
+    ] {
+        let desk = first(ms, loads);
+        let out = desk.act("App", &steps);
+        assert_eq!(common::confirmed(&out) == 1, comes, "{ms} {loads}: {}", out.text);
+        assert_eq!(out.text.contains(SAYS), ms == 60_000, "{ms} {loads}: {}", out.text);
+        // Nobody is asked about a website that can't be told only because it isn't there yet.
+        assert_eq!(desk.person.asked.lock().unwrap().is_empty(), comes, "{ms} {loads}");
+        // It is there as soon as the page is, and a page that never ends isn't waited for for ever.
+        let took = desk.fake.world().now.0.as_millis();
+        assert!(took < 12_000 && (!comes || took < u128::from(ms) + 1_000), "{ms} {loads}: {took}");
+    }
+}
+
+/// Nor does a `wait` ask while the page is on its way.
+#[test]
+fn a_wait_asks_nothing_about_a_page_that_is_still_loading() {
+    let desk = first(6_000, true);
+    let out = desk.act("App", &json!([{"do": "wait", "target": "Full name", "seconds": 20}]));
+    assert_eq!((common::confirmed(&out), desk.person.asked.lock().unwrap().len()), (1, 0), "{}", out.text);
+}
+
+/// What comes just after its page has said that it is done isn't taken for a page that never came.
+#[test]
+fn a_wait_gives_a_page_a_moment_after_it_has_loaded() {
+    let desk = first(3_000, true);
+    desk.fake.world().apps[0].loads = Moment(Duration::from_millis(2_700));
+    let out = desk.act("App", &json!([{"do": "wait", "target": "Full name", "seconds": 20}]));
+    assert_eq!((common::confirmed(&out), desk.person.asked.lock().unwrap().len()), (1, 0), "{}", out.text);
+}
+
+/// However long the person thinks about the website, its page then has its time, whether it says that it is loading or not.
+#[test]
+fn a_question_takes_nothing_from_the_time_a_page_has() {
+    struct Slow(std::sync::Arc<hands::fake::Fake>, u64, bool);
+    impl Ask for Slow {
+        fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
+            self.0.pass(Duration::from_secs(30));
+            let mut world = self.0.world();
+            let comes = Duration::from_millis(self.1);
+            world.apps[0].loads = if self.2 { world.now + comes } else { Moment::default() };
+            world.by_itself(1, comes, Does::Show(2, true));
+            Said::Once
+        }
+    }
+    for (ms, loads) in [(300, false), (4_000, true)] {
+        let mut desk = first(3_600_000, false);
+        // Whose page it is can be told, and it isn't one that was allowed.
+        desk.fake.world().apps[0].widgets.push(w(Role::Text, "Welcome").at(SHOP));
+        desk.caller.kept.retain(|rule| rule.id != "site");
+        let person = Slow(desk.fake.clone(), ms, loads);
+        let call = engine::Call { person: &person, ..desk.call() };
+        let steps = json!([{"do": "type", "target": "Full name", "text": "Ana"}]);
+        let out = desk.engine.act(&call, "App", &steps);
+        assert_eq!(common::confirmed(&out), 1, "{ms}: {}", out.text);
     }
 }
 

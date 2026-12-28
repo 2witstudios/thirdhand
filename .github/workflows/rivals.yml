@@ -1,13 +1,17 @@
 name: Rivals
-on: { workflow_dispatch: { inputs: { runs: { description: Runs of each job, default: "5" } } }, push: { branches: [pu/rivals-mac], paths: [.github/workflows/rivals.yml] } }
+on:
+  workflow_dispatch:
+    inputs:
+      system: { description: "Windows: every job five times. Mac: every job once, by one person", type: choice, options: [Mac, Windows], default: Mac }
+      person: { description: "On the Mac, which person, 1 to 5. Five runs make the table", default: "1" }
 env: { PYTHONUTF8: 1 }
 permissions: { contents: read }
-concurrency: { group: "rivals-${{ github.ref }}", cancel-in-progress: true }
+concurrency: { group: "rivals-${{ github.ref }}-${{ inputs.system }}", cancel-in-progress: true }
 jobs:
   windows:
     # A machine for each job, and all the tools on it, so that times can be compared.
     name: ${{ matrix.job }}
-    if: github.ref_name != 'pu/rivals-mac'
+    if: inputs.system == 'Windows'
     runs-on: windows-2025
     timeout-minutes: 40
     strategy: { fail-fast: false, matrix: { job: ["form, native", "form, newer native", "form, Electron", "form, page", far down a list, menu bar, a late answer, a dialog, file picker, three forms] } }
@@ -21,19 +25,18 @@ jobs:
           (cd proof/apps/electron && npm install --no-audit --no-fund && npx install-electron) & d=$!
           wait $a && wait $b && wait $c && wait $d
       - run: proof/rivals/setup/windows.ps1
-      - run: python proof/rivals/run.py ${{ inputs.runs || 5 }} "${{ matrix.job }}" thirdhand cua cua-in-front agent-desktop playwright playwright-headless
+      - run: python proof/rivals/run.py 5 "${{ matrix.job }}" thirdhand cua cua-in-front agent-desktop playwright playwright-headless
         timeout-minutes: 30
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: "Windows, ${{ matrix.job }}", path: build/rivals/raw.jsonl, retention-days: 30 }
   mac:
-    if: github.ref_name != 'pu/rivals'
+    if: inputs.system == 'Mac'
     # One run of everything, about 30 minutes. Five make the table, and each is started by itself: another lane can have
     # the Macs in between. Every tool does every job on the same machine, so their times can be compared.
-    name: Mac, run ${{ matrix.run }}
+    name: Mac, person ${{ inputs.person }}
     runs-on: macos-26
     timeout-minutes: 45
-    strategy: { matrix: { run: [1] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
@@ -45,7 +48,7 @@ jobs:
         with: { allow: proof/witness/target/release/witness }
       - run: proof/rivals/setup/mac.sh
       - run: proof/as-an-app.sh python3 proof/waits.py
-      - run: proof/as-an-app.sh proof/run.sh rivals 2200 python3 proof/rivals/run.py ${{ matrix.run }}-${{ matrix.run }} all thirdhand thirdhand-new cua cua-in-front agent-desktop playwright playwright-headless
+      - run: proof/as-an-app.sh proof/run.sh rivals 2200 python3 proof/rivals/run.py ${{ inputs.person }}-${{ inputs.person }} all thirdhand thirdhand-new cua cua-in-front agent-desktop playwright playwright-headless
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: "rivals on the Mac, run ${{ matrix.run }}", path: build/rivals/raw.jsonl, retention-days: 30 }
+        with: { name: "rivals on the Mac, person ${{ inputs.person }}", path: build/rivals/raw.jsonl, retention-days: 30 }
