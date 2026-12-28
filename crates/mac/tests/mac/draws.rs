@@ -87,7 +87,10 @@ pub(crate) fn first_return() -> usize {
         // The test itself has to be right: the app says what it should, and Return from the person sends the draft.
         // An app that comes sooner after a step of ours counts as brought by that, and goes back (run 52267795740).
         pause(1000);
+        // By their click: an app that a step of ours has started and that comes by itself goes back (macOS 26, run 52284802960).
         assert!(mac_hands::quirks::bring_without_windows(pid.into()));
+        pause(500);
+        click(placed(pid, "A letter", 0.0));
         form::wait("it in front", || (form::front() == Some(pid)).then_some(()));
         pause(500);
         assert_eq!(names_its_window(pid), name == "Named");
