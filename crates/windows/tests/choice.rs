@@ -198,8 +198,13 @@ fn a_choice_goes_before_giving_back() {
             let count = |all: &String| all.lines().filter(|l| ["key 81", "key 113"].contains(l)).count();
             let got = [0, 1, 2].map(|n| count(&now[n]) > count(&before[n]));
             let away = person::minimised(shown(lent));
+            let whose = match form.hands.person().front.theirs {
+                Some(app) if app == lent => "chosen",
+                _ if last == Some(lent) => "unclear",
+                _ => "not chosen",
+            };
             println!(
-                "{n} {round:?}: {last:?} is in front, minimised {away}, who got the key (lent, theirs, third): {got:?}; \
+                "{n} {round:?}: {whose}, {last:?} is in front, minimised {away}, who got the key (lent, theirs, third): {got:?}; \
                  {theirs} is theirs, {lent} was lent; in front at which ms: {:?}. {said}",
                 came.lock().unwrap()
             );
