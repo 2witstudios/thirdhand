@@ -38,11 +38,21 @@ enum Round {
     /// They click on the taskbar's button of the app that has the front. Windows puts that app away, or brings it
     /// forward if the front was given back before the taskbar came to the click.
     Button,
+    /// They open the quick settings with a click and close them with another, which brings the lent app forward.
+    Quick,
 }
 use Round::*;
 
 /// The start menu and the search.
 const MENU: &str = "Windows.UI.Core.CoreWindow";
+const SETTINGS: &str = "ControlCenterWindow";
+
+/// How many letters there are among the keys. The Windows key itself goes to the app in front as well, without
+/// thirdhand too.
+fn letters(books: &[String; 3]) -> [usize; 3] {
+    let letter = |l: &&str| ["key 81", "key 90", "key 113", "key 122"].contains(l);
+    books.each_ref().map(|b| b.lines().filter(letter).count())
+}
 
 /// Those, or the taskbar.
 fn opened(kind: &str) -> bool {
@@ -76,7 +86,8 @@ fn a_choice_goes_before_giving_back() {
     // time, without thirdhand too, on 12 machines of 12.
     let rounds = [
         Alone, Alone, GivenBack, Alone, GivenBack, Long, Escape, Alone, GivenBack, Long, Escape, Alone,
-        GivenBack, Start, Taskbar, Start, Taskbar, Twice, Button, Twice, Button,
+        GivenBack, Start, Taskbar, Start, Taskbar, Twice, Button, Twice, Button, Quick, Button, Quick,
+        Button,
     ];
     let (mut wrong, mut asked) = (Vec::new(), 0);
     for (n, round) in rounds.into_iter().enumerate() {
@@ -86,9 +97,12 @@ fn a_choice_goes_before_giving_back() {
         });
         pass(1000);
         let before = keys();
+        // In the last rounds they come a little later, as the front is just given back.
+        let late = [0, 0, 10, 20][n / 2 % 4] * u64::from(n > 20);
         let spot = match round {
             Twice => person::on_the_taskbar("Start"),
             Button => person::on_the_taskbar("Contract"),
+            Quick => person::on_the_taskbar("Network"),
             _ => (0, 0),
         };
         let chooses = || {
@@ -105,13 +119,15 @@ fn a_choice_goes_before_giving_back() {
                 }
                 return;
             }
-            if [Twice, Button].contains(&round) {
+            if [Twice, Button, Quick].contains(&round) {
+                pass(late);
                 person::click(spot);
-                if round == Twice {
-                    wait(&form.hands, "the start menu", || person::kind_in_front() == MENU);
+                if round != Button {
+                    let opens = if round == Twice { MENU } else { SETTINGS };
+                    wait(&form.hands, "what they opened", || person::kind_in_front() == opens);
                     pass(700);
                     person::click(spot);
-                    wait(&form.hands, "the end of the start menu", || person::kind_in_front() != MENU);
+                    wait(&form.hands, "its end", || person::kind_in_front() != opens);
                 }
                 pass(700);
                 tap(VK_Q);
@@ -151,7 +167,7 @@ fn a_choice_goes_before_giving_back() {
         pass(200);
         if [Start, Taskbar].contains(&round) {
             pass(1500);
-            let (there, quiet) = (person::kind_in_front(), keys() == before);
+            let (there, quiet) = (person::kind_in_front(), letters(&keys()) == letters(&before));
             // The start menu goes with Escape, the search in two steps. From the taskbar they go to their app.
             for _ in 0..3 {
                 if round == Start && opened(&person::kind_in_front()) {
@@ -172,7 +188,7 @@ fn a_choice_goes_before_giving_back() {
             }
             continue;
         }
-        if [Twice, Button].contains(&round) {
+        if [Twice, Button, Quick].contains(&round) {
             pass(500);
             let (last, now) = (form.front(), keys());
             // Q as the key and as the letter. The agent's own keys are others.
