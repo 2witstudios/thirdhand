@@ -84,7 +84,7 @@ A step that commits takes along what stands around it: what is filled in, ticked
 
 - What couldn't be read is said to be: a password by the name of its field, a picture, a window that was too large.
 - In a dialog it is also all that stands in the window behind it, if the step may send, share, publish or pay: "Send without a subject?" sends that.
-- What this call filled in and the window no longer shows, behind another tab or on a page before "Next" or "Continue", is told as "Filled in before and out of sight now". Nobody can say whether it is still so.
+- What this call filled in and the window no longer shows, behind another tab or on a page before "Next" or "Continue", is told as "Filled in before and out of sight now". Nobody can say whether it is still so. What the agent chose in an earlier call is told there too, if it is of a kind that is known, such as "Public".
 - A field that is empty isn't told.
 - No app says what it really takes, so it is what *may* have gone. Whoever gets it and the sums stand first: `what may have gone along: for $2.50, to ana@example.org. With …`. The words of the app that the question quotes to explain the step ("The app says …") are not something that goes along, and are not repeated.
 - If anything in it is on a website that is closed to the agent, it hears only `what may have gone along: more than you may see`.

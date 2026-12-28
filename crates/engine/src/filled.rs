@@ -3,6 +3,7 @@
 use crate::deeds::turns;
 use crate::draft::along;
 use crate::hands::{Action, Scope};
+use crate::held::{Held, settle};
 use crate::receipt::{self, Receipt, failed};
 use crate::run::{Make, Run};
 use crate::text::{same_but_for_spacing, same_text};
@@ -78,6 +79,7 @@ impl<'a> Run<'a> {
     /// Keeps what a step set, to be read again before it could be sent off, and shown at the end.
     pub(crate) fn remember(&mut self, acted: &Acted, receipt: &Receipt) {
         let commits = acted.action.commits();
+        settle(&mut self.refs.borrow_mut().held, &self.watch.app, &acted.action, &acted.before, &self.seen);
         if commits {
             // Behind another tab, or on a page before this, it is still there. What else the app did to its fields just now is its answer.
             let tab = acted.action.control().is_some_and(|c| c.role == Role::Tab || turns(&c.label));
@@ -132,12 +134,12 @@ impl Filled {
     }
 }
 
-/// What this call filled in and the window no longer shows, so that nobody can say whether it is still so.
-pub(crate) fn gone(set: &[Filled], view: &View) -> Vec<String> {
-    set.iter()
-        .filter(|f| f.goes() && holds(&f.action, view).is_none())
-        .filter_map(|f| along(&f.left))
-        .collect()
+/// What was set before and may go along with what comes: all that was chosen, and what this call filled in and the window
+/// no longer shows, so that nobody can say whether it is still so.
+pub(crate) fn gone(set: &[Filled], held: &[Held], view: &View) -> Vec<Held> {
+    let gone = set.iter().filter(|f| f.goes() && holds(&f.action, view).is_none());
+    let filled = gone.filter_map(|f| Some(Held::text(&f.left, along(&f.left)?)));
+    held.iter().cloned().chain(filled).collect()
 }
 
 /// Whether every field still shows what this call put there.

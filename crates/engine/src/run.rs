@@ -12,6 +12,7 @@ use crate::find::Refs;
 use crate::front::OneFront;
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
 use crate::hands::{Action, Moment, Scope};
+use crate::held::{Held, hold};
 use crate::place::Site;
 use crate::receipt::{self, Evidence, Reason, Receipt, failed};
 use crate::step::Step;
@@ -264,7 +265,7 @@ impl<'a> Run<'a> {
     }
 
     pub(crate) fn judge(&self, action: Action, yes: Option<&Yes>) -> Verdict {
-        let gone = gone(&self.set, &self.seen);
+        let gone = gone(&self.set, &self.refs.borrow().held, &self.seen);
         let case = Case {
             app: self.watch.app.clone(),
             view: &self.seen,
@@ -285,6 +286,8 @@ impl<'a> Run<'a> {
             tries += 1;
             let permit = self.permit(make, &mut said)?;
             self.refs.borrow_mut().acts();
+            let chosen = Held::chosen(&self.watch.app, permit.action(), &self.seen);
+            hold(&mut self.refs.borrow_mut().held, chosen);
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
             let done = if self.only_in_front(permit.action()) {

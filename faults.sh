@@ -155,6 +155,16 @@ only-one-list-told@shut ~ steps.rs ~ in open { ~ in open.into_iter().take(1) {
 list-loads-again@shut ~ steps.rs ~ for closed in [false, true] { ~ for closed in [true] {
 list-loaded-before@shut ~ engine.rs ~ .filter(|_| run.opened.is_empty()) ~ 
 last-seen-told-as-now@endings ~ engine.rs ~ let unseen = run.finish(was.as_ref().unwrap_or(&first)).err(); ~ let unseen = run.finish(was.as_ref().unwrap_or(&first)).err().filter(|r| matches!(r, Receipt::Failed(why) if why.words.contains("running")));
+held-not-counted@held ~ held.rs ~ if more.is_empty() || !commits_it( ~ if true || !commits_it(
+held-only-in-one-call@held ~ run.rs ~ hold(&mut self.refs.borrow_mut().held, chosen); ~ drop(chosen);
+held-only-when-on@held ~ held.rs ~ risks.retain(|r| *r < Risk::Open); ~ risks.retain(|r| *r < Risk::Open && c.tick != Some(Tick::On));
+held-without-its-heading@held ~ held.rs ~ o.id == c.id && c.role == Role::Radio) ~ false)
+held-though-taken-back@held ~ held.rs ~ h.id == chosen.id || !off(h) ~ h.id == chosen.id || off(h)
+held-for-what-refuses@held ~ held.rs ~ answers(&c.label) != Some(Answers::Refuses) && ~ 
+held-by-the-name-alone@held ~ held.rs ~ (harms || named(&c.label)) ~ harms
+held-and-out-of-sight-untold@held ~ asking.rs ~ unseen(case).into_iter().map(str::to_owned).collect() ~ Vec::new()
+held-ended-by-another-dialog@held ~ held.rs ~ h.place == c.place && h.dialog == dialog(c, before) ~ h.place == c.place
+held-for-ever@held ~ held.rs ~ !its(h) || now.get(h.id).is_some() ~ true
 LIST
 }
 
