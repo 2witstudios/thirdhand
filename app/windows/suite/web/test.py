@@ -82,9 +82,10 @@ try:
     SAYS = "The page is still loading"; c = start(full=True)
     # The person is in that very window. The key would be for whatever they are in there.
     for _ in range(3):  # a hosted machine's own terminal comes forward now and then
-        bring(w.pid); time.sleep(.3); before = w.state["escapes"]; ok, out, _ = c.act(a, ("choose", "Sticky", "Sticky C")); time.sleep(.5)
+        came = bring(w.pid); time.sleep(.3); before = w.state["escapes"]; ok, out, _ = c.act(a, ("choose", "Sticky", "Sticky C")); time.sleep(.5)
         if there := front_app().endswith(f" {w.pid}"): break
-    check("no Escape where the person has that window in front", there and not ok and w.state["escapes"] == before, (front_app(), out, w.state["escapes"] - before))
+    check("the person's click brings that window to the front, or the next says nothing", there, ("it came" if came else "it didn't come about", front_app()))
+    if there: check("no Escape where the person has that window in front", not ok and w.state["escapes"] == before, (out, w.state["escapes"] - before))
     ok, out, _ = c.look(a); check("a page that has loaded isn't called loading", SAYS not in out, out)
     c.act(a, ("click", "Slow Store")); ok, out, ms = c.look(a); check(f"a page that isn't there yet is said to be loading ({ms} ms)", ok and SAYS in out and "Here at last" not in out, out)
     w.rest.set(); out = until(lambda out: "Here at last" in out); check("a page without its picture is there, and is said to be loading", "Buy nothing" in out and SAYS in out, out)

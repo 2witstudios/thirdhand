@@ -25,13 +25,20 @@ def click(x, y):
     """Gives the window that lay there as the button went down. A person holds it for some 50 ms."""
     u.SetCursorPos(x, y); there = at(x, y); u.mouse_event(2, 0, 0, 0, MARK); time.sleep(.05); u.mouse_event(4, 0, 0, 0, MARK); return there
 def bring(pid):
-    """Brings Chrome to the front as the person does it: a click where it shows nothing, or on its title if a window lies over that."""
+    """Brings Chrome to the front as the person does it: a click where it shows nothing, or on its title if a window lies over that. Says
+    whether it came. The machine's own terminal can lie over most of the title, and a click there was one on the terminal."""
+    found = []
     def each(h, _):
         name = ctypes.create_unicode_buffer(80); u.GetClassNameW(t.HWND(h), name, 80); p, r = t.DWORD(), t.RECT(); u.GetWindowThreadProcessId(t.HWND(h), ctypes.byref(p)); u.GetWindowRect(t.HWND(h), ctypes.byref(r))
-        if p.value != pid or name.value != "Chrome_WidgetWin_1" or not u.IsWindowVisible(t.HWND(h)): return True
-        u.SetWindowPos(t.HWND(h), None, 0, 0, 0, 0, 0x13); time.sleep(.1)
-        corner = r.right - 40, r.bottom - 40; click(*(corner if at(*corner) == h else (r.right - 250, r.top + 20))); return False
-    u.EnumWindows(EACH(each), 0)
+        # Its bubbles are windows of the same kind.
+        if p.value != pid or name.value != "Chrome_WidgetWin_1" or not u.IsWindowVisible(t.HWND(h)) or r.right - r.left < 500: return True
+        found.append(h); u.SetWindowPos(t.HWND(h), None, 0, 0, 0, 0, 0x13); time.sleep(.1)
+        shows = [spot for spot in [(r.right - 40, r.bottom - 40), (r.right - 250, r.top + 20), *((x, r.top + 8) for x in range(r.right - 250, r.left + 200, -40))] if at(*spot) == h]
+        if shows: click(*shows[0])
+        return False
+    u.EnumWindows(EACH(each), 0); end = time.time() + 1
+    while found and u.GetForegroundWindow() != found[0] and time.time() < end: time.sleep(.01)
+    return bool(found) and u.GetForegroundWindow() == found[0]
 class Beside:
     """Another window of the test's own Chrome, in which the person clicks every half a second."""
     def __init__(self, web): self.web, self.clicks, self.away, self.on = web, 0, [], True

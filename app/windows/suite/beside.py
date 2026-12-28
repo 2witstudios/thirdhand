@@ -93,7 +93,8 @@ try:
             says(f"a drop-down doesn't wait for them, and what the step says is true ({ms} ms, {person.clicks} clicks)", "the person is busy" not in out and ok == shown, (w.state["category"], out[:600]))
         # A known gap, older than this test: while they keep clicking the page says it has a focus it has lost, and its list closes at once.
         # Of 96 choices with a click every half a second 4 work on main (runs/52216428379) and 3 here (52215842157). Given the focus anew
-        # 91 do (52215796868), but each time the agent's window comes in front of theirs. Who clicks once and then types has none of it.
+        # 91 do (52215796868), but each time the agent's window comes in front of theirs. For who clicks once
+        # and then types every choice works (52219096129), but what they type goes into the agent's page. That is mended next.
         print("off  every choice succeeds, and their window stays in front:", sum(chosen), "of", len(chosen), "chosen; in front of theirs (clicks so far, whose, ms):", person.away, flush=True)
 finally: w.close()
 mcp.stop(); mcp.not_confirmed(); print(f"{len(bad)} failed"); sys.exit(bool(bad))
