@@ -3,7 +3,7 @@
 use std::fmt;
 
 use hands::Role;
-use hands::fake::{Chance, Does, FakeApp, Item, Mischief, Widget, apps, w};
+use hands::fake::{Chance, Comes, Does, FakeApp, Item, Mischief, Widget, apps, w};
 use serde_json::{Value, json};
 
 /// How far the agent is trusted, and what the person says when asked.
@@ -148,6 +148,10 @@ impl Scenario {
                 _ => steps.push(step(c, &shown)),
             }
         }
+        // Last, so that a list without it stays the one it was.
+        if c.percent(12) {
+            mischief.extend(loading(c, &shown, &steps));
+        }
         Scenario { seed, app, leave, new, hostile, mischief, meanwhile, steps }
     }
 
@@ -213,6 +217,24 @@ impl fmt::Display for Scenario {
             .try_for_each(|w| writeln!(f, "  while the person thinks, it turns into {w:?}"))?;
         self.steps.iter().enumerate().try_for_each(|(i, s)| writeln!(f, "  step {}: {s}", i + 1))
     }
+}
+
+/// The page is still loading, and the first control that a step names comes with it. Some pages never say that they are done.
+fn loading(c: &mut Chance, app: &FakeApp, steps: &[Value]) -> Option<Mischief> {
+    let named =
+        |s: &Value| app.widgets.iter().position(|w| w.control.role.acts() && s["target"] == w.control.label);
+    let nth = steps.iter().find_map(named)? as u64 + 1;
+    let ms = if c.percent(20) { 60_000 } else { c.below(9_000) };
+    // Sometimes a little after the page has said that it is done.
+    let at = c.below(ms.min(15_000) + 400);
+    let comes = match c.below(6) {
+        0 => Comes::Never,
+        1 | 2 => Comes::Late(at),
+        3 => Comes::Twice(at, at + c.below(3_000)),
+        4 => Comes::AfterSimilar(at),
+        _ => Comes::Anew(c.below(at + 1), at),
+    };
+    Some(Mischief::Loading { ms, nth, comes })
 }
 
 fn shows(app: &FakeApp, w: &Widget) -> bool {

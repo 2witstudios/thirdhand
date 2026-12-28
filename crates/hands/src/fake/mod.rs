@@ -12,7 +12,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 pub use app::{Does, FakeApp, Item, Known, Manner, Widget, w};
-pub use mischief::{Chance, Mischief, Twist};
+pub use mischief::{Chance, Comes, Mischief, Twist};
 pub use world::{Entry, Snapshot, World};
 
 use world::Says;

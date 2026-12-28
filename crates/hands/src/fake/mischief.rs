@@ -29,6 +29,22 @@ pub enum Twist {
     Echo,
 }
 
+/// How a control comes to a page that is loading, in milliseconds from the start.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Comes {
+    /// Not at all.
+    Never,
+    /// Then.
+    Late(u64),
+    /// Then, and one just like it at the other time.
+    Twice(u64, u64),
+    /// Then, and one with a longer name is there from the start.
+    AfterSimilar(u64),
+    /// It is there from the start and goes at the first time. At the second another one like it comes, as on a page that
+    /// was put in place of the one before.
+    Anew(u64, u64),
+}
+
 /// One thing that goes wrong.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Mischief {
@@ -67,6 +83,9 @@ pub enum Mischief {
     Grabs { keeps: bool },
     /// The person types from here to there, in milliseconds from the start.
     Busy(u64, u64),
+    /// Its page says that it is loading for the first milliseconds, and its nth control comes like this.
+    #[allow(missing_docs)]
+    Loading { ms: u64, nth: u64, comes: Comes },
 }
 
 /// Numbers that look random and are the same for the same seed.
@@ -178,6 +197,30 @@ impl World {
         self.pass(Duration::ZERO);
     }
 
+    /// Has the nth control come to a page like this.
+    fn brings(&mut self, run: u64, nth: u64, comes: &Comes) {
+        let Some(app) = self.app(run) else { return };
+        let Some(widget) = app.nth(nth) else { return };
+        let mut other = widget.clone();
+        widget.hidden = !matches!(comes, Comes::Anew(..));
+        other.hidden = !matches!(comes, Comes::AfterSimilar(_));
+        if !other.hidden {
+            other.control.label.push_str(" too");
+        }
+        let last = app.widgets.len() as u64 + 1;
+        other.control.id = app.id(last);
+        app.widgets.push(other);
+        let shows = match *comes {
+            Comes::Never => vec![],
+            Comes::Late(at) | Comes::AfterSimilar(at) => vec![(at, nth, true)],
+            Comes::Twice(at, too) => vec![(at, nth, true), (too, last, true)],
+            Comes::Anew(gone, again) => vec![(gone, nth, false), (again, last, true)],
+        };
+        for (at, n, on) in shows {
+            self.by_itself(run, Duration::from_millis(at), Does::Show(n, on));
+        }
+    }
+
     /// Has something go wrong in the app with this run.
     pub fn suffer(&mut self, run: u64, what: &Mischief) {
         let ms = Duration::from_millis;
@@ -198,6 +241,12 @@ impl World {
                 popups
                     .filter(|w| w.control.role == Role::Popup)
                     .for_each(|w| (w.grabs, w.keeps) = (true, *keeps));
+            }
+            Mischief::Loading { ms: until, nth, comes } => {
+                if let Some(app) = self.app(run) {
+                    app.loads = Moment(ms(*until));
+                }
+                self.brings(run, *nth, comes);
             }
             Mischief::Echo(_) | Mischief::Shy(_) | Mischief::Slow(_) | Mischief::Manner(_) => {
                 let Some(app) = self.app(run) else { return };

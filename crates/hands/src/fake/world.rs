@@ -31,6 +31,7 @@ pub struct Snapshot {
     pub knows: HashMap<Id, Known>,
     pub focus: Option<Id>,
     pub files: Vec<File>,
+    pub loading: bool,
 }
 
 /// What an app says aloud when it does something.
@@ -171,6 +172,7 @@ impl World {
             knows,
             focus,
             files: files.clone(),
+            loading,
         });
         let mut shown = controls;
         // Even the platform never sees what a password field holds.

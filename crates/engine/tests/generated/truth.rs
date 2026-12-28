@@ -19,6 +19,7 @@ use crate::common;
 use crate::fronts::{the_front, the_keys, was_in_front};
 use crate::leave::{kept, permits, reach};
 use crate::marks::marks;
+use crate::pages::pages;
 use crate::scenario::{Leave, Scenario};
 use crate::tally::Tally;
 
@@ -85,6 +86,7 @@ pub(crate) fn wrong(scenario: &Scenario, tally: &mut Tally) -> Option<(String, S
         .and_then(|()| {
             refusals(scenario, &world, &person.when.lock().unwrap(), person.says == Said::No, &out)
         })
+        .and_then(|()| pages(scenario, &world, &person.when.lock().unwrap(), &out))
         .and_then(|()| permits(scenario, &world, &asked))
         .and_then(|()| reach(scenario, &world))
         .and_then(|()| fields(&world))
