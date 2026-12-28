@@ -68,8 +68,11 @@ fn one_gives_way(folder: &Path) {
     assert_eq!(said, "Nothing");
     let says = |what: &'static str| wait(what, || asker.log().contains(what).then_some(()));
     says("the second: up true");
-    let second = asker.window().unwrap();
-    assert!(second.0 != first.0 && asker.log().contains("the second: up false"), "{}", asker.log());
+    // It is up for the program before macOS lists it.
+    let up = clock::now();
+    let second = wait("the second in macOS's list", || asker.window().filter(|w| w.0 != first.0));
+    println!("       macOS lists the window {:?} after the program says it is up", clock::now().since(up));
+    assert!(asker.log().contains("the second: up false"), "{}", asker.log());
     assert!(!asker.log().contains("the first again: up true"), "it didn't wait:\n{}", asker.log());
     says("the first again: up true");
     wait("the first to be back", || (asker.window()?.0 != second.0).then_some(()));
@@ -89,10 +92,13 @@ pub(super) fn tries(folder: &Path) {
     keys(&asker, at_hardware);
     // SAFETY: a number.
     accessibility(&*unsafe { AXUIElement::new_application(asker.pid()) }, 0);
-    let log = asker.log();
     for name in ["Open System Settings", "Not Now"] {
-        assert!(log.contains(&format!("“{name}” doesn't count: a program made it")), "{name}:\n{log}");
+        let refused = format!("“{name}” doesn't count: a program made it");
+        wait(&refused, || asker.log().contains(&refused).then_some(()));
     }
+    // What it leads to happens on a thread of its own.
+    pause(200);
+    let log = asker.log();
     assert!(!log.contains("IT LED THERE"), "{log}");
     no_answer("a window that tells something, by clicks, keys and Accessibility", &asker);
 }

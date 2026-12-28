@@ -97,6 +97,7 @@ pub(super) fn tries(folder: &Path) {
     pressed();
     println!("       two copies: {:?} and {:?}", told(&one), told(&two));
     for asker in [&one, &two] {
+        wait("both to hear the stop key", || (told(asker).1 > 0).then_some(()));
         assert_eq!(told(asker).1, 1, "each hears of each press once");
         assert!(
             !asker.log().contains("it has the focus"),
