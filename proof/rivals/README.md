@@ -37,7 +37,7 @@ A tool that can't do a job by design is marked "not for this", with the line of 
 
 ## The tools
 
-Each is the newest version on the day of the run, set up as its makers' documentation says, word for word in `setup/`, with what it sends to its makers turned off where it allows that. Each does a job by the fastest route its own documentation recommends, several steps in one call where it can.
+Each is the newest version on the day of the run, set up as its makers' documentation says, word for word in `setup/`, with what it sends to its makers turned off where it allows that. Each does a job by the fastest route its own documentation recommends, several steps in one call where it can. If a tool's answer or its guide says to look again or to try again, it gets that, up to four tries, and each counts as calls and time.
 
 - **thirdhand, new**, on the Mac: the server, the engine and the Mac's hands from `crates`, which are what we release, as an MCP server of its own (`new/`). Its caller has the person's full trust and may use every app and website, so that it needn't ask, as the others don't. The process that stays, which the release has, isn't part of it: here everything ends with the agent.
 - **thirdhand, prototype**, the one before that, in Swift for the Mac and in Rust for Windows. In the table for Windows it is just "thirdhand".

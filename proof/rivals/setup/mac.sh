@@ -14,6 +14,11 @@ export CUA_DRIVER_RS_TELEMETRY_ENABLED=0 CUA_DRIVER_RS_VERSION=0.86.0
 /bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)" install --no-permissions
 "$HOME/.local/bin/cua-driver" telemetry disable
 for service in kTCCServiceAccessibility kTCCServiceScreenCapture; do allow $service com.trycua.driver 0; done
+# macOS asks once more at an app's first picture, and Cua Driver takes none before that was answered. A person does it while setting
+# it up; here it is written down as its makers do for their own tests (scripts/ci/macos/run-hosted-rust-e2e.sh).
+seen="$HOME/Library/Group Containers/group.com.apple.replayd/ScreenCaptureApprovals.plist"; mkdir -p "$(dirname "$seen")"
+defaults write "$seen" com.trycua.driver -dict kScreenCaptureApprovalLastAlerted -date "3024-01-01 00:00:00 +0000" kScreenCaptureApprovalLastUsed -date "3024-01-01 00:00:00 +0000"
+killall -HUP replayd || true
 # Our new one, built beforehand. It needs no more than this.
 allow kTCCServiceAccessibility "$PWD/proof/rivals/new/target/release/thirdhand-new" 1
 echo "$HOME/.local/bin" >> "$GITHUB_PATH"

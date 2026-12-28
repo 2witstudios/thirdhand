@@ -1,5 +1,5 @@
 """Each tool's fastest route through each job, as its own documentation has it. `setup/routes.md` quotes the lines it follows."""
-import json, os, pathlib, re, shutil, struct, sys, tempfile
+import json, os, pathlib, re, shutil, struct, sys, tempfile, time
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1] / "apps")]
 from check import WINDOWS, Agent
 from server import Server
@@ -48,7 +48,20 @@ class Thirdhand(Tool):
         # The same counting as `Server`, over the prototype's own client.
     calls = characters = pictures = 0; about = {"serverInfo": {"name": "thirdhand", "version": "the prototype"}}; asked = ()
     def close(self): self.agent.c.close()
+    FAILED = r"step (\d+) \(.*?\) failed: (.*)"
     def act(self, app, *steps):
+        """If its answer says to try again or to look again, it gets that, from the step that failed on, as the others get what their guides say: four tries in all."""
+        text, steps = "", list(steps)
+        for _ in range(4):
+            more = self.once(app, *steps); text += more; failed = re.search(self.FAILED, more)
+            if not failed: break
+            if "Look again in a moment" in more: text += self.look(app)
+            elif "Try again in a few seconds" in failed[2]: time.sleep(3)
+            else: break
+            steps = steps[int(failed[1]) - 1:]
+        return text
+    def look(self, app): self.calls += 1; text = self.agent.look(app)[1]; self.characters += len(text); return text
+    def once(self, app, *steps):
         self.calls += 1; ok, text = self.agent.act(app, *steps); self.characters += len(text); self.asked = [*self.asked, *re.findall(r"the person didn't allow (.*)", text)]; return text
     def form(self, job, app):
         steps = []
@@ -71,7 +84,9 @@ class ThirdhandNew(Thirdhand):
         self.s = Server([str(pathlib.Path(__file__).resolve().parent / "new/target/release/thirdhand-new")], RUNNER_ENVIRONMENT=os.environ["RUNNER_ENVIRONMENT"], ASKED=str(self.asked))
     def close(self): self.s.close()
     def questions(self): said = self.asked.read_text("utf-8").splitlines() if self.asked.exists() else []; self.asked.unlink(missing_ok=True); return said
-    def act(self, app, *steps): return self.s.call("act", app=app.id, steps=[dict(zip(("do", "target", "text"), s)) for s in steps])[1]
+    FAILED = r"(?m)^(\d+)\. FAILED: (.*)"
+    def look(self, app): return self.s.call("look", app=app.id)[1]
+    def once(self, app, *steps): return self.s.call("act", app=app.id, steps=[dict(zip(("do", "target", "text"), s)) for s in steps])[1]
 
 
 class Cua(Tool):
@@ -81,6 +96,7 @@ class Cua(Tool):
         """It stops at the first failure, also when the person changes windows meanwhile. Its guide: steps before a failure did run, those after it did not. So it goes on from there."""
         text, steps = "", list(steps)
         for _ in range(4):
+            self.wanted = steps  # what the last of these calls was given
             ok, more = self.s.call("run_steps", app=NAMES[app.name], steps=steps, observe={"query": look}, **self.extra); text += more
             failed = re.search(r"step (\d+) of \d+ failed", more)
             if not failed or "input interrupted" not in more: break
@@ -134,7 +150,9 @@ class CuaInFront(Cua):
     def form(self, job, app):
         # On a Mac it says of the pop-up: "If the user agrees to this window coming forward, call bring_to_front".
         if WINDOWS: return super().form(job, app)
-        text, w = self.window(app); return text + (self.s.call("bring_to_front", pid=int(app.id), window_id=w)[1] + super().form(job, app) if w else "")
+        text = super().form(job, app); failed = re.findall(r"step (\d+) of \d+ failed", text)
+        if not failed or self.refusal not in text: return text
+        more, w = self.window(app); return text + more + (self.s.call("bring_to_front", pid=int(app.id), window_id=w)[1] + self.steps(app, *self.wanted[int(failed[-1]) - 1:]) if w else "")
 
 
 class AgentDesktop(Tool):
