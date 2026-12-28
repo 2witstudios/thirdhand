@@ -165,6 +165,8 @@ pub(crate) struct Rounds<'a> {
     pub(crate) heard: &'a Heard,
     /// Counts up over all states, so no two pages say the same.
     pub(crate) n: usize,
+    /// Where our server listens.
+    pub(crate) port: u16,
     went: Went,
     /// How often each first look was what, by its state and browser.
     pub(crate) counts: BTreeMap<String, usize>,
@@ -296,7 +298,7 @@ pub(crate) fn uncover() {
     pause(1500);
 }
 
-pub(crate) fn all(t: &mut Trial, form: Form, heard: &Heard, folder: &Path) {
+pub(crate) fn all(t: &mut Trial, form: Form, heard: &Heard, folder: &Path, port: u16) {
     let runs = BROWSERS.map(|b| (b, pid(b)));
     println!("       {runs:?}, {}", state());
     let program = folder.join("cover");
@@ -310,7 +312,7 @@ pub(crate) fn all(t: &mut Trial, form: Form, heard: &Heard, folder: &Path) {
             .success()
     );
     form::bundle(folder, &program, "Cover");
-    let mut rounds = Rounds { t, heard, n: 0, went: Went::default(), counts: BTreeMap::new() };
+    let mut rounds = Rounds { t, heard, n: 0, port, went: Went::default(), counts: BTreeMap::new() };
 
     for ((_, run), x) in runs.iter().zip([0.0, 480.0]) {
         behind::place(*run, x);
@@ -346,6 +348,7 @@ pub(crate) fn all(t: &mut Trial, form: Form, heard: &Heard, folder: &Path) {
     for (what, n) in &rounds.counts {
         println!("RESULT count {n}x {what}");
     }
+    super::links::all(&mut rounds, folder);
 }
 
 fn many(rounds: &mut Rounds<'_>, state: &str, runs: &[(&str, u32)], hides: &dyn Fn()) {

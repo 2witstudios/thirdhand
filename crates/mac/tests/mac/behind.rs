@@ -43,11 +43,11 @@ fn get(el: &AXUIElement, what: &'static str) -> Result<CFRetained<CFType>, Strin
     }
 }
 
-fn text(el: &AXUIElement, what: &'static str) -> Result<String, String> {
+pub(crate) fn text(el: &AXUIElement, what: &'static str) -> Result<String, String> {
     get(el, what).map(|v| v.downcast_ref::<CFString>().map_or("no text".to_owned(), ToString::to_string))
 }
 
-fn list(el: &AXUIElement, what: &'static str) -> Result<Vec<Kept>, String> {
+pub(crate) fn list(el: &AXUIElement, what: &'static str) -> Result<Vec<Kept>, String> {
     let all: CFRetained<CFArray> = get(el, what)?.downcast().map_err(|_| "no list".to_owned())?;
     // SAFETY: Accessibility gives a list of elements for the two names this is asked with.
     let all: CFRetained<CFArray<AXUIElement>> = unsafe { CFRetained::cast_unchecked(all) };

@@ -5,6 +5,7 @@
 mod after;
 mod behind;
 mod form;
+mod links;
 mod old;
 
 use std::collections::BTreeMap;
@@ -110,8 +111,12 @@ fn answer(mut to: TcpStream, heard: &Heard) {
     if let Some(who) = path.strip_prefix("/events?") {
         return old::listens(who, to);
     }
+    let linked;
     let text = if path.starts_with("/old") {
         old::PAGE
+    } else if path.starts_with("/link") {
+        linked = links::page(path);
+        &linked
     } else if let Some(what) = path.strip_prefix("/heard/") {
         heard.lock().unwrap().push(what.replace("%20", " ").replace("%3D", "="));
         ""
@@ -482,7 +487,7 @@ fn pages() {
             t.engine.look(&call(), Some(browser), None, None).text.contains("Now 0").then_some(())
         });
     }
-    old::all(&mut t, form, &heard, &folder);
+    old::all(&mut t, form, &heard, &folder, port);
 }
 
 fn all() {
