@@ -45,7 +45,7 @@ def arrived(before, after, typed):
     """Every letter once and in order, at the one place where their click had put the cursor, and all else as it was."""
     old, new = shown(before), shown(after); return any(new == old[:i] + typed + old[i:] for i in range(len(old) + 1))
 
-three = Three(u.FindWindowW(None, theirs), u.FindWindowW(None, ours))
+three = Three(u.FindWindowW(None, ours))
 
 ON = False
 def steps(n):
@@ -69,7 +69,7 @@ try:
     for n in range(ROUNDS):
         for name, do, want, must in steps(n):
             if name == "key": c.act(app.id, ("type", "Email", f"eve{n}@example.com"))
-            into_theirs(); unlaid = three.lay(); past = app.rows(); before = len(past); person = Person(); time.sleep(.3); ok, out, ms = c.act(app.id, *do); time.sleep(.3); person.stop(); rows = app.rows()[before:]; moved = three.changed()
+            into_theirs(); unlaid = three.lay(u.FindWindowW(None, theirs)); past = app.rows(); before = len(past); person = Person(); time.sleep(.3); ok, out, ms = c.act(app.id, *do); time.sleep(.3); person.stop(); rows = app.rows()[before:]; moved = three.changed()
             heard = want and sum((r["what"], r["control"]) == want[:2] and want[2] in (..., r["value"]) for r in rows); whole = arrived(past, past + rows, person.typed); away = {w: k for w, k in person.front.items() if w != theirs}
             strays = max([str(r["value"]).count("z") for r in rows if r["control"] == "Theirs"], default=0) - zs; zs += strays
             how = "refused" if WHY in out else "failed" if "FAILED" in out else "confirmed" if "confirmed:" in out and "NOT CONFIRMED" not in out else "sent"

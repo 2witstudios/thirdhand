@@ -6,15 +6,15 @@ u = ctypes.WinDLL("user32"); u.FindWindowW.restype = u.GetForegroundWindow.resty
 BELOW = "import tkinter as k; w = k.Tk(); w.title('Else'); w.geometry('260x120+100+520'); w.mainloop()"
 
 class Three:
-    def __init__(self, theirs, agents):
-        """Takes both windows, and takes the front once, for the one below."""
+    def __init__(self, agents):
+        """Takes the agent's window, and the front once, for the one below: before the person begins."""
         self.p = subprocess.Popen([sys.executable, "-c", BELOW]); end = time.time() + 20
         while not (below := u.FindWindowW(None, "Else")) and time.time() < end: time.sleep(.1)
-        time.sleep(.5); self.names = {theirs: "theirs", agents: "the agent's", below: "their other"}
-        if None in self.names or len(self.names) != 3: self.close(); sys.exit(f"not every window is there: {self.names}")
-    def lay(self):
+        time.sleep(.5); self.agents, self.below, self.names = agents, below, {}
+    def lay(self, theirs):
         """In their order, without giving any the front. Says so if that didn't work: then nothing is shown."""
-        above = 0
+        self.names = {theirs: "theirs", self.agents: "the agent's", self.below: "their other"}; above = 0
+        if None in self.names or len(self.names) != 3: return f"not every window is there: {self.names}"
         for h in self.names: u.SetWindowPos(t.HWND(h), t.HWND(above), 0, 0, 0, 0, 0x13); above = h
         time.sleep(.1); return "" if self.now() == [*self.names.values()] else f"the windows couldn't be laid in order, so this shows nothing of it: {self.now()}"
     def now(self):
