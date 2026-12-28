@@ -20,23 +20,23 @@ def said(what):
     global moves
     print(f"P {round(time.time() - zero, 3)} {what} | {moves}", flush=True); moves = []
 threading.Thread(target=eyes, daemon=True).start()
-for turn in range(2):
-    for worked in (False, True):
-        for shut in (False, True):
-            for still in (.2, 3):
-                tag = f"{'worked meanwhile' if worked else 'did nothing'}, {'closed' if shut else 'open'}, still {still} s, {turn}"
-                c = start(full=True); w = Web(); a = str(w.pid); b = None; over = None
-                try:
-                    c.look(a); b = clicks.Beside(w); b.on = False; b.__enter__(); clicks.click(600, 520); time.sleep(.4)
-                    if worked:
-                        for n in range(2): c.act(a, ("type", "Version", f"1.{n}")); time.sleep(.3)
-                    if shut: b.__exit__()
-                    else: u.SetWindowPos(t.HWND(b.window), t.HWND(-2), 0, 0, 0, 0, 0x13)
-                    over = clicks.Person(); time.sleep(.5); front = over.front(); time.sleep(still - .2); hs = b.windows()
-                    said(f"{tag}: front {front}, Chrome's in order {[name(h) for h in hs]}, its active and focus {thread(hs[0])}"); had = len(w.state["heard"]); ok, out, ms = c.act(a, ("type", "Version", "3.0")); time.sleep(1.2)
-                    said(f"{tag}: typed {ok} {ms} ms, STAYED {u.GetForegroundWindow() == over.window}, front {name(u.GetForegroundWindow())}, heard {w.state['heard'][had:]}")
-                except Exception as x: print("P", tag, "failed", repr(x), flush=True)
-                finally:
-                    if over: over.p.kill()
-                    w.close(); mcp.stop()
+for how in ("beside their window",) * 4:
+    c = start(full=True); w = Web(); a = str(w.pid); over = None
+    try:
+        c.look(a); over = clicks.Person(); time.sleep(.5); print("P TOWN their front", over.front(), flush=True); mine = clicks.Beside(w).windows()[0]
+        if how == "beside their window": u.SetWindowPos(t.HWND(over.window), None, 620, 420, 390, 290, 0x10); u.SetWindowPos(t.HWND(mine), t.HWND(over.window), 0, 0, 0, 0, 0x13)
+        time.sleep(1.5)
+        def go():
+            end = time.time() + 20
+            while not w.state["spot"] and time.time() < end: time.sleep(.005)
+            x, y = w.state["spot"]
+            if how == "over their window": u.SetWindowPos(t.HWND(mine), t.HWND(-1), 0, 0, 0, 0, 0x13)
+            print(f"P TOWN {time.time():.3f} click, there lies", name(clicks.at(x, y)), flush=True); clicks.click(x, y)
+        g = threading.Thread(target=go); g.start(); ok, out, ms = c.act(a, ("choose", "Tardy", "Tardy C")); g.join(); time.sleep(.8)
+        log = pathlib.Path("C:/Users/Public/shut.log"); print("P SHUT", *log.read_text().splitlines() if log.exists() else ["nothing"], sep="\n P   ", flush=True); log.unlink(missing_ok=True)
+        said(f"TOWN {how}: {ms} ms {w.state['late_focus']!r} town {w.state['town']!r} escapes {w.state['escapes']} {[(e['t'], e['on'], e.get('key')) for e in w.state['events'][-7:]]} {out[:160]}")
+    except Exception as x: print("P TOWN failed", repr(x), flush=True)
+    finally:
+        if over: over.p.kill()
+        w.close(); mcp.stop()
 on = False; mcp.not_confirmed(); sys.exit(0)

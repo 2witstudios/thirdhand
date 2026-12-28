@@ -303,12 +303,8 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
                 return Err(No::Changed);
             }
         }
-        match pages::focus(s.pid, &node, until) {
-            // Without the page's focus the list of a real one closes again at once. One the page draws stays.
-            Err(No::THEIRS) if pages::real(&node) => return Err(No::THEIRS),
-            Err(No::CAME) => return Err(No::CAME),
-            _ => {}
-        }
+        // Without the page's focus its list closes again at once.
+        let _ = pages::focus(s.pid, &node, until);
     }
     s.opens(&node);
     let _ = clicks::watch(s.pid);
@@ -328,7 +324,16 @@ fn fold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
 /// Escape that closes it, as for the person; the browser's window gets that key, and nobody else.
 fn shut(s: &Session, node: &Node, until: Moment) -> bool {
     let closed = || read::again(node).is_none_or(|n| !n.open);
+    let note = |what: String| {
+        use std::io::Write;
+        let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+        if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open("C:/Users/Public/shut.log") {
+            let _ = writeln!(f, "{at:.3} {what} front {:?}", desk::front());
+        }
+    };
+    note(format!("shut {:?}", node.control.label));
     let done = by(node, &[Way::Collapse], until);
+    note(format!("collapse {done:?}"));
     let browser = pages::browser_of(node, &s.windows()).filter(|_| node.control.in_page());
     let Some(browser) = browser else { return done.is_ok() };
     let most = quirks::SHUTS.min(clock::left(until));
@@ -336,23 +341,27 @@ fn shut(s: &Session, node: &Node, until: Moment) -> bool {
         return true;
     }
     // It would empty a field, or be for what the person is just in. The list stays open then.
+    note(format!("not closed; takes text {} browser {browser}", pages::takes_text(node)));
     if pages::takes_text(node) || desk::front() == Some(browser) {
         return false;
     }
     // Without the focus it would go to something else. That takes a while: the list may have closed by then, or a dialog
     // have come, which it would close as well.
     let there = pages::focus(s.pid, node, until) == Ok(Answer::Shown);
+    note(format!("focus there {there} closed {}", closed()));
+    let dialog = pages::shows_a_dialog(browser);
+    note(format!("dialog {dialog} closed {}", closed()));
     if closed() {
         return true;
     }
-    // The person may have come to that window in all this time, and be in a field of it. So that is asked last, and what
-    // can't be told counts as if they had.
-    there
-        && !pages::shows_a_dialog(browser)
-        && pages::has_focus(node)
-        && desk::front().is_some_and(|w| w != browser)
-        && pages::escape(browser, until)
-        && ears::until(s.pid, most, closed)
+    if !there || dialog {
+        return false;
+    }
+    let sent = pages::escape(browser, until);
+    note(format!("escape sent {sent}"));
+    let shut = ears::until(s.pid, most, closed);
+    note(format!("closed after it {shut}"));
+    shut
 }
 
 fn pick(s: &mut Session, of: &Control, option: &Control, until: Moment) -> Result<Answer, No> {
