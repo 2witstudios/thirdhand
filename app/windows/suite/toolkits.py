@@ -150,6 +150,15 @@ def file_picker_stays_behind(app, agent):
     if not allowed or not app.told("pressed") or not came or ms > allowed or any(PROGRAM[app.name] not in a for a in came): return passed, f"{seen}; allowed {allowed} ms, was {ms:.0f} ms; its first process: {app.id}"
     print(f"       allowed until the engine's openings PR: its file dialog was in front for {ms:.0f} ms, of {allowed} at most"); app.began = time.time(); return True, ""
 check.CHECKS = [file_picker_stays_behind if c is behind else c for c in check.CHECKS]
+def no_page_key_from_behind(app, agent):
+    """Electron loses it, as Chrome does, so none is sent and the front isn't lent. That a text and a click work there, `form` shows."""
+    if app.name != "electron": return True, ""
+    ok, out = agent.act(app, ("click", "Newsletter")); since, wrong = time.time(), [] if ok else [out]
+    for key in ("escape", "down", "x", "ctrl+v"):
+        ok, out = agent.act(app, ("press", key)); time.sleep(.3)
+        if ok or "lose nearly every one" not in out: wrong.append(f"{key}: {out[:300]}")
+    return not wrong and not app.fronts(since), (wrong, app.fronts(since))
+check.CHECKS.append(no_page_key_from_behind)
 def deleting_is_asked_about(app, _):
     """The one check that needs a caller who is asked."""
     global full

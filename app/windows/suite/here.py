@@ -99,7 +99,7 @@ def chrome_up(profile, url):
     exe = next((p for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") if (p := pathlib.Path(os.environ.get(v, ""), "Google/Chrome/Application/chrome.exe")).exists()), None)
     if not exe: raise SystemExit("Chrome isn't installed")
     u = ctypes.windll.user32; u.GetForegroundWindow.restype = ctypes.c_void_p; was = u.GetForegroundWindow()
-    ours[profile] = subprocess.Popen([exe, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-sync", url], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4))
+    ours[profile] = subprocess.Popen([exe, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost", url], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4))
     # With a profile of its own, the process started is the browser itself.
     return lambda: ours[profile].pid, lambda: u.SetForegroundWindow(ctypes.c_void_p(was))
 def minimise(pid):

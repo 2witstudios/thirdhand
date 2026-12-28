@@ -26,10 +26,6 @@ pub(crate) const MISSED: Duration = Duration::from_millis(700);
 /// Not a wait by itself: it ends with the event.
 pub(crate) const FRONT: Duration = Duration::from_millis(300);
 
-/// Chrome and Edge 159. A key for a page gets lost if the front goes back right after it: 119 of 120 did. So they get none that way.
-/// Test: `bar.py`. Goes when the front stays until the page has the key, without costing the person one of theirs.
-pub(crate) const LOSE_KEYS: [&str; 2] = ["chrome", "msedge"];
-
 /// Chrome 159. A minimised window that is put back may come forward by itself a moment later.
 /// Test: the web suite's minimised window. Ends when it does. Goes when Chrome stays behind.
 pub(crate) const RESTORED: Duration = Duration::from_millis(150);

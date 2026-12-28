@@ -38,9 +38,10 @@ def tap(*keys):
 def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {str(saw)[:1800]}"), flush=True); ok or bad.append(name)
 subprocess.run(["clip"], input=b"pasted", check=True)
 CTRL, ESC, L, F = 0x11, 0x1B, 0x4C, 0x46
+# No site but ours can be reached: a key gone astray could open one from the address bar.
 # Over the window in front only a topmost one can be laid, so the browser's is that for a moment.
 for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Application\chrome.exe"), ("Edge", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")) if b[0] in sys.argv or not {"Chrome", "Edge"} & set(sys.argv)]:
-    b = subprocess.Popen([exe, f"--user-data-dir={tempfile.mkdtemp()}", "--no-first-run", "--window-size=700,480", "--window-position=20,20", f"http://127.0.0.1:{server.server_port}/"], stderr=subprocess.DEVNULL); end = time.time() + 20
+    b = subprocess.Popen([exe, f"--user-data-dir={tempfile.mkdtemp()}", "--no-first-run", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "--window-size=700,480", "--window-position=20,20", f"http://127.0.0.1:{server.server_port}/"], stderr=subprocess.DEVNULL); end = time.time() + 20
     while not windows() and time.time() < end: time.sleep(.1)
     window = windows()[0]; time.sleep(1.5); p = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(window), ctypes.byref(p)); a = str(p.value); person = clicks.Person(); time.sleep(1)
     c = start(full=True); c.look(a)
@@ -121,7 +122,7 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
     eyes = threading.Thread(target=watches); eyes.start()
     for press in ("x", "enter", "escape", "down", "ctrl+v", "ctrl+t", "backspace"):
         time.sleep(.3); was = seen(ADDRESS), len(windows()); del away[:]; ok, out, ms = c.act(a, ("press", press)); time.sleep(.6); now = seen(ADDRESS), len(windows())
-        check(f"{name}, from behind: no {press}, and the front stays theirs ({ms} ms)", not ok and "loses nearly every one" in out and now == was and not away, (was, now, away[:5], lines(out)))
+        check(f"{name}, from behind: no {press}, and the front stays theirs ({ms} ms)", not ok and "lose nearly every one" in out and now == was and not away, (was, now, away[:5], lines(out)))
     on[0] = False; eyes.join(); ok, out, _ = c.act(a, ("type", "Field", "again"), ("click", "Go")); check(f"{name}, from behind: a text and a click do go", holds("Field") == "again" and u.GetForegroundWindow() == person.window, out)
     person.p.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", a], capture_output=True)
 print(f"{len(bad)} failed"); sys.exit(bool(bad))

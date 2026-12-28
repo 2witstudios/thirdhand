@@ -35,7 +35,7 @@ try:
         # The same word again would change nothing, and isn't a use.
         says("the agent writes in its page once more", w.state["version"] == "other", (w.state["version"], out[:600])); before = title(them.window)
         ok, out, ms = c.act(a, ("press", "backspace")); time.sleep(.7)
-        says(f"they are in another app, and the agent has its page: no key is sent, as Chrome would lose it ({ms} ms)", "loses nearly every one" in out and title(them.window) == before, (before, title(them.window), out[:600]))
+        says(f"they are in another app, and the agent has its page: no key is sent, as Chrome would lose it ({ms} ms)", "lose nearly every one" in out and title(them.window) == before, (before, title(them.window), out[:600]))
         says("that app stays in front", front and clicks.u.GetForegroundWindow() == over.window, front); over.p.kill()
 finally: w.close()
 w = Web(); a = str(w.pid)
