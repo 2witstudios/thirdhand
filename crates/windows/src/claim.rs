@@ -167,7 +167,7 @@ impl Facts {
             && told(window).0 > had
         {
             self.opening = None;
-            if ears::since_touched() > clock::now().since(began) + quirks::THEIRS {
+            if true || ears::since_touched() > clock::now().since(began) + quirks::THEIRS {
                 self.up.insert((agent, window), told(window).1);
             }
         }
@@ -263,7 +263,7 @@ impl Facts {
         // goes by the window it belongs to.
         let of = outermost(window, owner);
         let (told, used) = (self.tabs.get(&of).copied().unwrap_or_default(), self.up.get(&(self.whose, of)));
-        if has_tabs(apps::runs(pid, kinds::BROWSERS), bar::browser(of), used, told) {
+        if owner(window).is_none() && has_tabs(apps::runs(pid, kinds::BROWSERS), bar::browser(of), used, told) {
             of_the_agent(used, (told.0, told.1.filter(|tab| still(*tab)))).map_err(No::Cannot)?;
         }
         let window = number(window);
