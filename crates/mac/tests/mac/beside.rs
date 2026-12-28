@@ -143,13 +143,20 @@ pub(super) fn as_told(t: &mut Try, file: &Path) {
             break out;
         }
         clicks += 1;
-        all.extend(t.act(true, &click).1);
+        // Told by its name in the window, and done as it stands there.
+        let target = click["target"].as_str().unwrap_or_default();
+        let row = out.text.lines().find(|line| line.trim_start().starts_with(&format!("[{target}]")));
+        let (did, asked) = t.act(true, &click);
+        println!("       told: Next: {click}, which is {}", row.unwrap_or("not there").trim());
+        println!("       done: {}", did.text.lines().nth(1).unwrap_or_default());
+        t.check("the click it names works", row.is_some() && !did.failed, &did.text);
+        all.extend(asked);
         step = again;
     };
     let came = t.came();
     println!("       choose as it is told: {clicks} clicks, {} questions", all.len());
     let asked = all.iter().filter(|q| q.contains(&format!("the file “{}” on {}", file.display(), t.site)));
-    let right = came == ["proof.txt 1"] && asked.count() == 1 && all.len() <= 2;
+    let right = clicks > 0 && came == ["proof.txt 1"] && asked.count() == 1 && all.len() <= 2;
     t.check("choose goes on as each answer says", right, &(&all, &came, &out.borrowed, &out.text));
     t.cancels();
 }

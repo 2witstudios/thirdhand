@@ -117,7 +117,7 @@ impl Run<'_> {
             let mut rows = self.told.controls.iter().filter(is);
             rows.find(|c| window.rows.contains(&c.id) || window.folders.contains(&c.id))
         };
-        let click = path.rsplit(['/', '\\']).find_map(part);
+        let click = path.rsplit(['/', '\\']).filter(|name| !name.is_empty()).find_map(part);
         let click = click.map(|c| json!({ "do": "click", "target": refs.called(c) }));
         let first = click.map_or_else(|| FIRST.to_owned(), |step| format!(" Next: {step}, and then"));
         let again = json!({ "do": "choose", "target": refs.called(open), "text": path });

@@ -63,6 +63,11 @@ fn each_answer_has_the_next_step_ready_and_the_last_one_opens_the_file() {
         told = desk.act("Browser", &json!([again])).text;
     }
     assert_eq!(desk.record(), [format!("opened {path}")], "{told}");
+    // A whole path begins with a "/", and what comes before that is no name of a row.
+    let desk = rows();
+    desk.fake.world().apps[0].nth(PLACE).unwrap().control.label.clear();
+    let told = choose(&desk, "Open", "/x/y").text;
+    assert!(!told.contains("Next: ") && told.contains("ask the person to choose the file"), "{told}");
     // Nothing of the path shows, or all that does is chosen already.
     let desk = rows();
     for selected in [false, true] {

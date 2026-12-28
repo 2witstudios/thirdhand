@@ -15,7 +15,7 @@ use crate::place::Place;
 use crate::question::{Question, Said};
 use crate::reach::{Cursor, Thing};
 use crate::risk::{Risk, quoted_to, told};
-use crate::rules::Answer;
+use crate::rules::{Answer, What};
 use crate::table::{Ruling, Table};
 use crate::text::plainly;
 use crate::view::{Control, Id, Role, View};
@@ -207,6 +207,7 @@ impl Given {
 pub(crate) fn may_look(table: &Table, action: &Action, view: &View, ruling: &Ruling) -> bool {
     let said = |open| table.typist().is_some_and(|(jobs, agent)| jobs.has_typed(agent, open, ""));
     ruling.answer == Answer::Ask
+        && ruling.open.iter().all(|need| need.what == Some(What::Upload))
         && around(action, view).is_some_and(|(window, leaves)| !leaves || said(window.open))
 }
 
@@ -326,3 +327,7 @@ pub(crate) fn heard(what: &str, whole: bool) -> String {
     let files = if what.contains(FOR_FILES) { FOR_FILES } else { "" };
     if whole { what.to_owned() } else { format!("more than you may see{files}") }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/handing.rs"]
+mod tests;
