@@ -8,6 +8,7 @@
 mod desk;
 #[allow(dead_code)]
 mod form;
+mod items;
 #[allow(dead_code)]
 mod placed;
 mod who;
@@ -282,6 +283,12 @@ pub(crate) fn main() {
             ends(name);
         }
         drop(theirs);
+        let wrong = std::panic::catch_unwind(|| items::steps(&folder)).unwrap_or(1);
+        println!(
+            "{} what a menu's item does at the cursor: {wrong} went wrong",
+            if wrong == 0 { "ok    " } else { "FAILED" }
+        );
+        failed += wrong;
         std::process::exit(i32::from(failed > 0));
     });
     front::turn(main);

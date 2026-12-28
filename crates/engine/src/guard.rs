@@ -85,8 +85,8 @@ impl Permit {
         self.0.first
     }
 
-    /// Whether nothing says that it acts on the cursor or on what is selected, whatever the agent has used there. If not, the
-    /// cursor has to be the agent's first, and it is no reason to refuse. Cmd+S is one, though an app can end the editing with it.
+    /// Whether nothing says that it acts on the cursor or on what is selected, whatever the agent has used there. If not, it
+    /// goes only with the agent's own cursor. Cmd+S is one, though an app can end the editing with it.
     pub fn beside_cursor(&self) -> bool {
         self.0.beside
     }

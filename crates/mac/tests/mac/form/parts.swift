@@ -74,3 +74,36 @@ extension Form {
         NSApp.terminate(nil)
     }
 }
+
+/// What only some of the tests need, told by the number of the form.
+extension Form {
+    var number: String { ((book as NSString).lastPathComponent as NSString).deletingPathExtension }
+    func extras(_ all: NSStackView) {
+        if number == "11" { all.addArrangedSubview(tab()) }
+        guard number == "12" else { return }
+        // Two fields, and a button that touches neither.
+        let fields = ["Mine", "Its"].map { label in
+            let field = NSTextField()
+            field.setAccessibilityLabel(label)
+            field.widthAnchor.constraint(equalToConstant: 220).isActive = true
+            return field
+        }
+        all.setViews(fields + [button("Plain", #selector(plain))], in: .leading)
+    }
+    func others() -> [NSMenu] {
+        guard number == "12" else { return [] }
+        let edit = NSMenu(title: "Edit"), insert = NSMenu(title: "Insert"), stamp = NSMenu(title: "Stamp")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Find…", action: #selector(finds), keyEquivalent: "f").target = self
+        insert.addItem(withTitle: "Date", action: #selector(date), keyEquivalent: "").target = self
+        // A name that says nothing of what it does.
+        stamp.addItem(withTitle: "Today", action: #selector(date), keyEquivalent: "").target = self
+        return [edit, insert, stamp]
+    }
+    @objc func plain() { told("Plain") }
+    @objc func finds() { told("Find") }
+    @objc func date() {
+        (window.firstResponder as? NSTextView)?.insertText("DATE", replacementRange: NSRange(location: NSNotFound, length: 0))
+        told("Date")
+    }
+}

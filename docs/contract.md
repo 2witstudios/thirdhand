@@ -671,7 +671,8 @@ So `focus` is the control that has the cursor, or the window or dialog if the ap
 - It is what really had the cursor by the agent's doing, right before the person's went back, or the field that was written into without it. If that is gone or can't be told, or only the person has a cursor there, there is no `focus`.
 - What goes to the cursor, such as a key, a menu's Paste or a button that pastes, goes only once the real one was brought there and is seen there. Else it is `Changed`, and nothing was sent. The cursor there, the key and the cursor back are one step.
 - It belongs to the agent that left it there. For another one, `Permit::agent`, such a key without a control is refused.
-- A key that may go as a first step isn't for the cursor, so none of this keeps it back.
+- `Permit::beside_cursor()` says of a key or a menu's item that nothing speaks for its acting on the cursor or on what is selected: the same ones that may go first, wherever the agent has worked. These go also where only the person has a cursor. All others, "Insert > Date" among them, go only with the agent's own cursor, and are refused if it has none. An item with a name that says nothing of what it does goes, with the agent's own cursor if it has one.
+- Known limit: Cmd+S is one of those that go, and an app can end the editing of the person's field with it.
 
 **On which website the cursor is** is seen in front as well. If that is another one than the page in the window, the key isn't sent, whoever would allow it there, and the answer names another way. The price: in a browser that says only in front where its cursor is, no key works in a frame from another website, also right after a click there. `type` does, and so do clicks.
 

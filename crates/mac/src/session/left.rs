@@ -17,7 +17,7 @@ use crate::{clock, ears, front, kinds, quirks};
 /// Where a step would bring the cursor away from where they left it, and nobody can tell where that is.
 const UNTOLD: &str = "Nothing was done: the person left something half typed in this window, and it can't be told where their cursor was, so it couldn't go back there. What works: buttons, boxes and links, or a window of your own.";
 
-const NONE_OF_YOURS: &str = "Nothing was sent: the cursor in this window is the person's, where they were typing. Click your field there first, then do this.";
+const NONE_OF_YOURS: &str = "Nothing was sent: the cursor in this window is the person's, where they were typing. Click your field there first, then do this, or use the button for it in the window.";
 
 /// What had the cursor, and where in its text.
 #[derive(Clone, PartialEq, Debug)]
@@ -102,8 +102,9 @@ impl Session {
         until: Moment,
     ) {
         let (used, window) = match action {
-            Action::Keys(..) => (self.agents_cursor(until).ok().flatten(), self.in_use(until)),
-            Action::Menu(_) => (None, self.in_use(until)),
+            Action::Keys(..) | Action::Menu(_) => {
+                (self.agents_cursor(until).ok().flatten(), self.in_use(until))
+            }
             action => (action.control().and_then(|c| self.kept.el(c.id)), window),
         };
         let Some(window) = window.filter(|w| self.is_theirs(*w, until)) else {

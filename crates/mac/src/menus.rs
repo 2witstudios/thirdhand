@@ -231,21 +231,19 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, permit: &Permit, until: M
         return Err(No::Changed);
     }
     clock::trace(&format!("a menu item: enabled {}", found.enabled));
-    // Whatever stands in the menu with Paste is for what has the cursor. Delete is there too, and has no keys to tell it by.
+    // With ctrl a Mac's letters do something else than the engine takes them for.
+    let (first, beside) =
+        if found.held & CONTROL == 0 { (permit.first(), permit.beside_cursor()) } else { (None, false) };
+    // Whatever stands in the menu with Paste is for what has the cursor, also where the engine knows no such name. Delete is there too.
     let edits = |i: &Item| i.letter == "v" && i.held == 0;
     // Find has its own field in use afterwards, and leaves the one that had the cursor as it is. Not what else is about finding: Use
     // Selection for Find takes the text there.
     let finds = found.letter == "f" && found.held == 0;
-    let acts = !finds && Reader::new(until).under(&s.app, &item.path[..path.len().min(1)])?.iter().any(edits);
+    let with_paste =
+        || Ok::<_, No>(Reader::new(until).under(&s.app, &item.path[..path.len().min(1)])?.iter().any(edits));
+    let acts = !finds && (!beside || with_paste()?);
     let closes = found.held & NO_COMMAND == 0 && found.letter == "w";
-    let sends = Sends {
-        to: "AXMainWindow",
-        closes,
-        acts,
-        commands: true,
-        first: permit.first(),
-        beside: permit.beside_cursor(),
-    };
+    let sends = Sends { to: "AXMainWindow", closes, acts, commands: true, first, beside };
     if !found.enabled {
         // In front it is asked anew, and by then macOS has to have forgotten this answer.
         let (asked, forgotten) = (clock::now(), clock::now() + quirks::MENU_KEPT);
@@ -260,16 +258,22 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, permit: &Permit, until: M
     }
     s.menus.hold = None;
     let cursor = match s.agents_cursor(until) {
-        // Another menu's item can act on the cursor too, and then the agent's own is there for it if it has one.
-        Err(No::Cannot(_)) if !acts => None,
+        _ if finds => None,
+        // An item that nobody knows can act on the cursor too, so the agent's own is there for it if that can be. A Save goes without.
+        Err(_) if !acts => None,
         cursor => cursor?,
     };
-    if let Some(el) = cursor.filter(|_| acts || !sends.beside) {
-        s.brings_cursor(el, until)?;
-    }
+    let brought = match cursor.map_or(Ok(None), |el| s.brings_cursor(el, until)) {
+        Err(_) if !acts => None,
+        brought => brought?,
+    };
     // Last, since they can go to another window at any moment.
     s.may_send(sends, until)?;
-    act::perform(s, &found.el, &["AXPress"], until)
+    let done = act::perform(s, &found.el, &["AXPress"], until);
+    if let Some(brought) = brought {
+        s.key_lands(&brought, until);
+    }
+    done
 }
 
 #[cfg(test)]

@@ -493,6 +493,8 @@ click it stood in the address bar, 5 of 5 times in each (runs 52287774243 and 52
 - **The agent has a cursor of its own there.** A read tells that one, and never the person's. A key for it is one step: the cursor there, the key,
   and the cursor back once the app has done something with it. That took 11 to 86 ms in Safari and 15 to 28 in Chrome (macOS 15, run 52300343394), and we wait 300 at
   most [guess]. Without waiting for it one key landed in the person's own field.
+- **What a menu's item puts in goes to the agent's field, or nowhere.** Where only the person has a cursor, whatever may act on it is refused, as the key for it is: everything in the
+  menu with Paste, and what the names speak for (Insert, Format, Close). Edit > Find goes, by its own key, and so do Cmd+S and other items. An item with ctrl counts as one that acts: on a Mac those letters do something else.
 - **A text is written without the cursor where the field takes it so.** Else it goes there for the step, and back.
 - **From behind a browser doesn't always say what has the cursor.** Safari names nothing for a field in a page, but the field itself says that it has it.
   Chrome names nothing for its address bar and the field that finds. There it is the one that holds something the person typed, which isn't the address of

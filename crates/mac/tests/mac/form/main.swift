@@ -221,7 +221,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         all.alignment = .leading
         all.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
         for wide in [name, secret, volume] { wide.widthAnchor.constraint(equalToConstant: 220).isActive = true }
-        if book.hasSuffix("/11.txt") { all.addArrangedSubview(tab()) }
+        extras(all)
         window.contentView = all
     }
 
@@ -331,7 +331,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
             own.addItem(withTitle: "Quit Contract", action: #selector(quitInFront), keyEquivalent: "q").target = self
             file.addItem(withTitle: "Quit", action: #selector(quits), keyEquivalent: "").target = self
         }
-        for menu in [own, file] {
+        for menu in [own, file] + others() {
             let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
             item.submenu = menu
             bar.addItem(item)
