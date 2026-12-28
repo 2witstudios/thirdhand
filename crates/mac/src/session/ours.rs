@@ -49,6 +49,8 @@ pub(crate) struct Sends {
     pub(crate) commands: bool,
     /// When the read began that the agent was shown last, if this may go to a window in which it used nothing yet.
     pub(crate) first: Option<Moment>,
+    /// It goes to the window and not to its cursor.
+    pub(crate) beside: bool,
 }
 
 /// Which window was in use, how many tabs it had and which one was up, and how many windows there were.

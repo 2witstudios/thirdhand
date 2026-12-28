@@ -36,8 +36,9 @@ pub const LONGEST_FILE: usize = 400;
 /// an app a key may go, which was in both platforms before: 18 of them say where such a first step goes. 116 for a key
 /// into the address bar or another field of the browser's own: only if the agent put the cursor there, and into none if the browser doesn't
 /// say what has it. 6 for one answer to whether a field is a password's. 16
-/// for telling that the person's cursor was moved and couldn't be put back. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 13_596;
+/// for telling that the person's cursor was moved and couldn't be put back. 13 for telling a
+/// platform which keys and items act beside the cursor. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 13_609;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -67,9 +68,9 @@ const APART: [(&[&str], usize); 8] = [
     // they were last, and what an agent used. 113 are for finding out whether a field of the browser's own has the cursor. 26 keep
     // the cursor out of a field in Safari while the person is in another of its windows. 43 are for refusing a key before the front is lent
     // for it, and any key if a browser doesn't say what has the cursor. 18 are for Escape where macOS names no app that gets the keys, and
-    // for the trace of a tab that is gone. 498 are for putting the person's cursor back in their own window after each
+    // for the trace of a tab that is gone. 507 are for putting the person's cursor back in their own window after each
     // step, with their text and what they had chosen, so that their next letter lands where they left it.
-    (&["crates/mac/"], 8_877),
+    (&["crates/mac/"], 8_886),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.

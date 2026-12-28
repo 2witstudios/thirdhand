@@ -6,6 +6,7 @@ use std::sync::mpsc;
 
 use block2::RcBlock;
 use engine::chord::Chord;
+use engine::guard::Permit;
 use engine::hands::{Answer, Moment};
 use engine::view::{Control, Role};
 use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID};
@@ -100,13 +101,14 @@ pub(crate) fn press(
     s: &mut Session,
     chord: &Chord,
     at: Option<&Control>,
-    first: Option<Moment>,
+    permit: &Permit,
     until: Moment,
 ) -> Result<Answer, No> {
     // With ctrl a Mac does something else by these: ctrl+o puts a line break into the text, and ctrl+f, n and p move the cursor.
-    let first = first.filter(|_| !chord.ctrl);
+    let (first, beside) = (permit.first().filter(|_| !chord.ctrl), permit.beside_cursor() && !chord.ctrl);
     let closes = chord.cmd && matches!(chord.key.as_str(), "w" | "q");
-    let sends = Sends { to: "AXFocusedWindow", closes, acts: true, commands: chord.commands(), first };
+    let sends =
+        Sends { to: "AXFocusedWindow", closes, acts: true, commands: chord.commands(), first, beside };
     let done = pressed(s, chord, at, sends, until);
     if matches!(done, Err(No::Front)) && !front::has(s.pid) {
         // The front isn't taken from the person for a key that is refused there anyway.
@@ -146,10 +148,7 @@ fn pressed(
         // What has the cursor counts only there.
         return Err(No::Front);
     }
-    let focus = match sends.first {
-        Some(_) => s.cursor_beside(at.is_some(), until)?,
-        None => s.agents_cursor(until)?,
-    };
+    let focus = if sends.beside { s.cursor_beside(at.is_some(), until)? } else { s.agents_cursor(until)? };
     match (&focus, at) {
         (Some(el), Some(c)) => {
             if s.same(c, until)? != *el {

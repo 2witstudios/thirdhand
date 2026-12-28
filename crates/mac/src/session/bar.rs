@@ -31,7 +31,7 @@ impl Session {
         }
         // From behind the agent's own cursor counts, which is brought there for the key.
         let el = match self.app.get("AXFocusedUIElement", until) {
-            _ if behind && sends.acts && sends.first.is_some() => self.cursor_beside(true, until)?,
+            _ if behind && sends.acts && sends.beside => self.cursor_beside(true, until)?,
             _ if behind && sends.acts => self.agents_cursor(until)?,
             Err(Lost::Nothing) => None,
             focus => focus?.element(),

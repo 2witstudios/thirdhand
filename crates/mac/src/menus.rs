@@ -1,6 +1,7 @@
 //! The menu bar, read and used without opening it.
 
 use engine::chord::Chord;
+use engine::guard::Permit;
 use engine::hands::{Answer, Menu, MenuItem, Moment};
 
 use crate::act::{self, No};
@@ -204,12 +205,7 @@ const PASSWORD: &str = "the cursor is in a password field";
 
 /// Chooses an item. Its menu stays shut. A press works only if macOS was asked just before and says that the item is
 /// enabled; otherwise it does nothing and still answers "done".
-pub(crate) fn choose(
-    s: &mut Session,
-    item: &MenuItem,
-    first: Option<Moment>,
-    until: Moment,
-) -> Result<Answer, No> {
+pub(crate) fn choose(s: &mut Session, item: &MenuItem, permit: &Permit, until: Moment) -> Result<Answer, No> {
     let Some((name, path)) = item.path.split_last() else { return Err(No::Gone) };
     if s.in_password(until)? {
         // Its commands would work on what the field holds.
@@ -242,7 +238,14 @@ pub(crate) fn choose(
     let finds = found.letter == "f" && found.held == 0;
     let acts = !finds && Reader::new(until).under(&s.app, &item.path[..path.len().min(1)])?.iter().any(edits);
     let closes = found.held & NO_COMMAND == 0 && found.letter == "w";
-    let sends = Sends { to: "AXMainWindow", closes, acts, commands: true, first };
+    let sends = Sends {
+        to: "AXMainWindow",
+        closes,
+        acts,
+        commands: true,
+        first: permit.first(),
+        beside: permit.beside_cursor(),
+    };
     if !found.enabled {
         // In front it is asked anew, and by then macOS has to have forgotten this answer.
         let (asked, forgotten) = (clock::now(), clock::now() + quirks::MENU_KEPT);
@@ -256,7 +259,12 @@ pub(crate) fn choose(
         return Err(if early { No::Changed } else { No::Front });
     }
     s.menus.hold = None;
-    if acts && let Some(el) = s.agents_cursor(until)? {
+    let cursor = match s.agents_cursor(until) {
+        // Another menu's item can act on the cursor too, and then the agent's own is there for it if it has one.
+        Err(No::Cannot(_)) if !acts => None,
+        cursor => cursor?,
+    };
+    if let Some(el) = cursor.filter(|_| acts || !sends.beside) {
         s.brings_cursor(el, until)?;
     }
     // Last, since they can go to another window at any moment.

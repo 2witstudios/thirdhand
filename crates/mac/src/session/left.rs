@@ -167,7 +167,7 @@ impl Session {
         }
     }
 
-    /// The same for a key that goes to the window and not to its cursor, by the rule for a first step. It needn't be the agent's. `known` is whether
+    /// The same for a key that goes to the window and not to its cursor, as the permit says. It needn't be the agent's. `known` is whether
     /// the agent was told of one.
     pub(crate) fn cursor_beside(&self, known: bool, until: Moment) -> Result<Option<El>, No> {
         match self.agents_cursor(until) {

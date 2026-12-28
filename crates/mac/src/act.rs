@@ -102,8 +102,8 @@ fn carry_out(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, 
             s.takes_no_keys(of, until)?;
             popups::pick(s, of, option, until)
         }
-        Action::Menu(item) => menus::choose(s, item, permit.first(), until),
-        Action::Keys(chord, at) => keys::press(s, chord, at.as_ref(), permit.first(), until),
+        Action::Menu(item) => menus::choose(s, item, permit, until),
+        Action::Keys(chord, at) => keys::press(s, chord, at.as_ref(), permit, until),
         // Done without these: nothing may be running yet, and the person can begin again while the app is asked things.
         Action::Front | Action::Start(_) => Err(No::Gone),
     }
