@@ -29,6 +29,11 @@ fn one_that_left_the_screen_is_shut_while_its_button_is_there() {
     assert_eq!(ours.among(&[theirs], &all), Open::Yes);
     assert_eq!(ours.among(&all, &all), Open::Yes);
     assert_eq!(ours.among(&[theirs, button], &all), Open::No);
+    // The button's window was closed.
+    assert_eq!(ours.among(&[theirs], &[theirs, list]), Open::No);
+    // One that was kept from before is used again, and they go to another desktop with it open.
+    let mut again = Menus::new(5, Some(1), vec![8]);
+    assert_eq!([&all[..], &all[..1]].map(|here| again.among(here, &all)), [Open::Yes; 2]);
     // Another list of the app isn't that one, and where the button is can be unknown.
     let another = (Window { id: 9, pid: 5 }, level);
     assert_eq!(ours.among(&[theirs, button], &[theirs, button, list, another]), Open::Yes);

@@ -36,9 +36,10 @@ pub(super) fn in_a_lending(folder: &Path) {
             out.borrowed,
             text(&out)
         );
-        let claims = out.receipts.iter().any(|r| match r {
+        // The second step can begin before the end, and then it is true that nothing of that was done.
+        let claims = out.receipts.iter().enumerate().any(|(n, r)| match r {
             Receipt::Confirmed(_) => true,
-            Receipt::Failed(r) | Receipt::Refused(r) => saved && !r.done,
+            Receipt::Failed(r) | Receipt::Refused(r) => n == 0 && saved && !r.done,
             Receipt::Sent(_) => false,
         });
         let says = out.text.contains("no longer running");

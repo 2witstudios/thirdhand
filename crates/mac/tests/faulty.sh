@@ -29,15 +29,17 @@ file, which = sys.argv[1:]
 was, now = {
     "click": ("self.at.zip(self.hands.there).is_some_and(|(at, click)| click >= at)", "self.hands.any"),
     "menu": ("Ok(false) if !self.had => Some(seen)", "Ok(false) => Some(seen)"),
-    "kept": ("is_here && self.seen.contains(id)", "false && is_here && self.seen.contains(id)"),
-    "desktop": ("is_here && self.seen.contains(id)", "self.seen.contains(id) && (is_here || true)"),
+    "kept": ("away.unwrap_or(new)", "{ let _ = away; new }"),
+    "desktop": ("away.unwrap_or(new)", "{ let _ = away; false }"),
     "stands": ("while !over && (list.at.is_some() || !clock::left(end).is_zero()) {", "while !over && !clock::left(end).is_zero() {"),
 }.get(which, (None, None))
 changes = [(was, now)]
 if which == "slow":
-    # An app that is busy, so that it doesn't answer, would get the key as well. That is kept from it in two places.
+    # An app that is busy, so that it doesn't answer, would get the key as well. That is kept from it in three places:
+    # nobody knows of a menu to shut, no time is left once it didn't answer, and it is asked once more right before.
     changes = [("Ok(false) | Err(_) => None,", "Ok(false) => None, Err(_) => self.told.map(|(first, _)| first),"),
-               ("_ => El::app(menus.pid).get(\"AXRole\", soon).is_ok(),", "_ => true,")]
+               ("|| clock::left(until).is_zero()", ""),
+               ("_ => El::app(menus.pid).get(\"AXRole\", soon).is_ok(),", "_ => { let _ = soon; true }")]
 text = open(file).read()
 for was, now in changes:
     assert text.count(was) == 1, was

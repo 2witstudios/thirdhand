@@ -253,5 +253,23 @@ pub(super) fn left_behind(folder: &Path) {
     assert!(count(&form.told(), "menu stands no longer") == 0, "it is gone already, so this shows nothing");
     assert!(!away.iter().any(|w| w.2), "the form is still on their screen, so this shows nothing: {away:?}");
     assert!(next.text.contains("still stands open"), "it counts as shut: {}", text(&next));
+    // They come back while it stands. Whether its button's window is there before it is printed, and nothing hangs on it.
+    let app = NSRunningApplication::runningApplicationWithProcessIdentifier(form.run as i32).unwrap();
+    app.activateWithOptions(NSApplicationActivationOptions::empty());
+    let (back, mut last) = (clock::now(), (false, false));
+    while count(&form.told(), "menu stands no longer") == 0 {
+        let now = of_app(form.run).into_iter().filter(|w| w.2);
+        let now = now.fold((false, false), |(window, list), w| (window || w.1 == 0, list || w.1 > 0));
+        if now != last {
+            println!(
+                "       back, {:.1?} after: the window is there {}, the list {}",
+                clock::now().since(back),
+                now.0,
+                now.1
+            );
+            last = now;
+        }
+        pause(4);
+    }
     form::wait("it to be gone", || (count(&form.told(), "menu stands no longer") > 0).then_some(()));
 }

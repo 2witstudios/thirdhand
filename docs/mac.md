@@ -283,9 +283,9 @@ just before. Nothing else here opens a menu: no context menu, no menu button on 
 - **One that doesn't shut counts as open for as long as it is seen,** however long that is: a key of theirs is told, no other list is opened, and the
   answer says that it may have their keyboard. That the window server says nothing is neither open nor shut.
 - **An app can keep the window of a list that is shut,** and only take it off the screen. Such a panel left the list of what is on the screen after
-  32 to 99 ms, and was still on the window server's whole list 5 s later (5 of 5); one that was closed or let go had left both after 8 to 76 ms
-  (macOS 26, run 52296247105). The whole list is needed, since a list on another desktop than the person's is only there. So one that was on the
-  screen counts as shut once it isn't, while the window of its button still is. If that is gone too, they went to another desktop or hid the
+  32 to 99 ms, and never the window server's whole list until its app ended (5 of 5 on macOS 15 and on 26); one that was closed or let go had
+  left both after 8 to 80 ms (run 52296247105). The whole list is needed, since a list on another desktop than the person's is only there. So one that was on the
+  screen counts as shut once it isn't, while the window of its button still is or is closed. If that is only out of sight, they went to another desktop or hid the
   app, and the list goes on counting as open.
 - **Known limits:** a kept window that never was on the person's screen counts as open until the app lets it go. And the next time its app opens it
   on another desktop, it isn't new, so its window isn't seen there: such a list is known only by its options, and told to shut by its menu.

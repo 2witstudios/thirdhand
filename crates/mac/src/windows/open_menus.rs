@@ -42,12 +42,18 @@ impl Menus {
     }
 
     /// An app can keep the window of a list that is shut, and only take it off the screen (run 52296247105). So one that was on the screen
-    /// is shut once it isn't, while the window of its button still is. Without that one they went to another desktop, or hid the app.
+    /// is shut once it isn't, while the window of its button still is, or that is closed. If that one is only out of sight they went to another
+    /// desktop, or hid the app.
     fn among(&mut self, here: &[(Window, i64)], all: &[(Window, i64)]) -> Open {
         let now: Vec<_> = menus(here, self.pid).collect();
-        let is_here = self.button.is_some_and(|button| here.iter().any(|(w, _)| w.id == button));
-        let kept = |id: &i64| is_here && self.seen.contains(id);
-        if !now.is_empty() || menus(all, self.pid).any(|id| !self.before.contains(&id) && !kept(&id)) {
+        let within = |list: &[(Window, i64)], button| list.iter().any(|(w, _)| w.id == button);
+        let away = self.button.map(|button| within(all, button) && !within(here, button));
+        // One from before that they saw since is used again.
+        let counts = |id| {
+            let new = !self.before.contains(&id);
+            if self.seen.contains(&id) { away.unwrap_or(new) } else { new }
+        };
+        if !now.is_empty() || menus(all, self.pid).any(counts) {
             self.seen.extend(now);
             Open::Yes
         } else if here.is_empty() || all.is_empty() {
