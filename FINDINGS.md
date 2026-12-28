@@ -76,26 +76,61 @@ Measured on hosted macOS 26 on 2026-12-27, 30 choices for each way, while a simu
 
   None took two and no click was lost. All together it is 0.05 keys for each opening on macOS 26 and 0.09 on macOS 15; 0.2 is allowed.
 - **The rule that follows, decided on 2026-12-27 and not measured yet:** for an app's own list, 1.0 s for up to 3 s, then the first pause of 0.35 s in up to 10 s more, and the answer says so. (Before, 0.25 s for 3 s and then 0.15 s was meant to follow.) The shortest gaps took a key in 16 of 51 openings, the longer ones in 0 of 19, which still allows for up to 15% (95%).
-- **People who type do give a pause of 1.0 s, and it isn't free either.** Worked out by `proof/witness/pauses.py` from published timings: 500 people writing an essay ([KLiCKe](https://github.com/terryyutian/KLiCKe-Corpus)) and 56 copying a text ([neuroQWERTY MIT-CSXPD](https://physionet.org/content/nqmitcsxpd/1.0.0/), those without Parkinson's). The agent comes at any moment less than 1.0 s after a key or click; the mean over the people:
+- **People who type do give a pause of 1.0 s, and it isn't free either.** Worked out by `proof/witness/pauses.py` from published timings of people writing an essay ([KLiCKe](https://github.com/terryyutian/KLiCKe-Corpus)) and of others copying a text ([neuroQWERTY MIT-CSXPD](https://physionet.org/content/nqmitcsxpd/1.0.0/), those without Parkinson's). It keeps the sums of each group in `pauses.json`, and `proof/rivals/table.py` writes these three tables from them. The agent comes at any moment less than 1.0 s after a key or click; the mean over the people:
 
-  | | Writing | Copying | Our simulated person |
-  |---|---|---|---|
-  | 1.0 s comes within 3, 5, 10 s | 50, 67, 86% | 58, 74, 89% | 41, 59, 83% |
-  | 0.35 s comes within 10 s | 99.7% | 99.9% | 100% |
-  | Keys lost in 100 openings after 1.0 s | 3.2 (at worst 9.4) | 4.8 (13.1) | 0.6 (3.4) |
-  | after 0.35 s | 8.7 (24.6) | 9.2 (25.7) | 3.7 (10.5) |
-  | after 0.15 s | 18.8 (53.7) | 12.1 (33.0) | 19.7 (60.8) |
+<!-- table.py pauses -->
 
-  The keys lost are a calculation, not a count: a key counts if it falls between 30 and 67 ms after the pause was long enough, and at worst within 105 ms, by the times measured above. Neither set has the pointer's movement, so 0.5 s of it before each click is a guess. The copying group is a clinic's, and slow: 352 ms between two keys against 173. This contains information from neuroQWERTY MIT-CSXPD, which is made available under the [ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/) (Giancardo et al., doi 10.1038/srep34468), and from the KLiCKe corpus by Tian, Crossley and Van Waes, under the MIT licence.
+| | Writing, 500 people | Copying, 56 people | Our simulated person |
+|---|---|---|---|
+| 1.0 s comes within 3, 5, 10 s | 50, 67, 86% | 58, 74, 89% | 41, 59, 83% |
+| for a tenth of them, 1.0 s comes within 10 s in less than | 72% | 72% | 79% |
+| 0.35 s comes within 10 s | 99.7% | 99.9% | 100.0% |
+| Keys lost in 100 openings after 1 s, and at worst | 3.2 (9.4) | 4.8 (13.1) | 0.6 (3.4) |
+| Keys lost in 100 openings after 0.35 s, and at worst | 8.7 (24.6) | 9.2 (25.7) | 3.7 (10.5) |
+| Keys lost in 100 openings after 0.15 s, and at worst | 18.8 (53.7) | 12.1 (33.0) | 19.7 (60.8) |
+| Between two keys, median | 173 ms | 352 ms | 108 ms |
+
+With each of the five persons of the jobs 1.0 s comes within 10 s for 79 to 83% of the time.
+
+<!-- end -->
+
+  The keys lost are a calculation, not a count: a key counts if it falls between 30 and 67 ms after the pause was long enough, and at worst within 105 ms, by the times measured above. Neither set has the pointer's movement, so 0.5 s of it before each click is a guess. The copying group is a clinic's, and slow. This contains information from neuroQWERTY MIT-CSXPD, which is made available under the [ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/) (Giancardo et al., doi 10.1038/srep34468), and from the KLiCKe corpus by Tian, Crossley and Van Waes, under the MIT licence.
 - **Why 3 s and not 10 for the first wait:** 1.0 s does keep coming later, for about three in four of those who gave none in 3 s. But it isn't safe either, so the long wait buys little. Calculated as above, with 0.35 s for up to 10 s after it, writing and copying:
 
-  | 1.0 s for up to | Wait on average | 9 in 10 within | Keys lost in 100 openings |
-  |---|---|---|---|
-  | 10 s | 4.2, 3.6 s | 9.4, 7.4 s | 4.4, 5.1 |
-  | 5 s | 3.3, 2.9 s | 6.1, 5.4 s | 5.5, 6.0 |
-  | 3 s | 2.6, 2.3 s | 4.6, 3.9 s | 6.3, 6.7 |
-  | 2 s | 2.2, 1.9 s | 3.8, 3.1 s | 6.9, 7.3 |
-- **So our simulated person pauses as often as people do, and is too kind about when they go on.** People often stop for longer than 0.35 s inside a phrase and type on; ours never stop there for more than 0.26 s. What is measured with them after 0.35 s would look better than it is. Nor do the persons differ: 1.0 s within 10 s comes for 79 to 83% of the time with each of the five, and for a tenth of the writers in less than 72%.
+<!-- table.py first wait -->
+
+| 1.0 s for up to | Wait on average | 9 in 10 within | Keys lost in 100 openings |
+|---|---|---|---|
+| 10 s | 4.2, 3.6 s | 9.4, 7.4 s | 4.4, 5.1 |
+| 5 s | 3.3, 2.9 s | 6.1, 5.4 s | 5.5, 6.0 |
+| 3 s | 2.6, 2.3 s | 4.6, 3.9 s | 6.3, 6.7 |
+| 2 s | 2.2, 1.9 s | 3.8, 3.1 s | 6.9, 7.3 |
+
+<!-- end -->
+
+- **How often a key starts while an app has the front for a moment.** On Windows such a key nearly always goes into the agent's app, so the pause waited for before it decides how often that happens. The median person; in brackets, 1 in 20 people is worse than this. The time is counted from the moment the pause has just got that long, which is when a waiting agent gets the front, and a wait that is given up counts as 10 s:
+
+<!-- table.py front lent -->
+
+| | No key or click for | A key starts within 50 ms | 100 ms | 235 ms | The agent waits on average | It gives up at 10 s | People with enough such pauses |
+|---|---|---|---|---|---|---|---|
+| writing | 0.5 s | 11.9% (19.6) | 19.8% (29.3) | 35.1% (48.8) | 1.5 s (2.9) | 0% (6) | 499 |
+| writing | 1 s | 4.6% (8.8) | 8.8% (14.7) | 18.4% (27.9) | 4.0 s (6.0) | 12% (34) | 498 |
+| writing | 1.5 s | 2.8% (5.9) | 5.4% (10.5) | 11.5% (20.2) | 5.8 s (7.4) | 28% (55) | 492 |
+| writing | 2 s | 2.0% (5.1) | 3.8% (8.6) | 8.5% (15.6) | 6.9 s (8.2) | 41% (65) | 488 |
+| writing | 3 s | 0.5% (3.8) | 2.1% (6.4) | 5.4% (12.0) | 8.2 s (9.1) | 61% (79) | 452 |
+| writing | 5 s | 0.8% of all pauses alike | 1.5% of all pauses alike | 2.8% (9.6) | 9.3 s (9.7) | 81% (91) | 345 |
+| copying | 0.5 s | 10.4% (17.1) | 18.8% (30.2) | 38.1% (50.0) | 0.9 s (2.9) | 0% (6) | 56 |
+| copying | 1 s | 6.3% (14.1) | 11.9% (20.1) | 24.9% (40.1) | 3.0 s (6.8) | 3% (46) | 56 |
+| copying | 1.5 s | 4.0% (11.3) | 8.0% (18.5) | 19.8% (31.6) | 5.1 s (8.8) | 17% (77) | 52 |
+| copying | 2 s | 3.2% (9.0) | 6.6% (15.3) | 17.4% (28.7) | 7.1 s (9.4) | 43% (88) | 43 |
+| copying | 3 s | 2.3% (6.0) | 4.9% (10.7) | 9.8% (21.5) | 9.0 s (9.8) | 75% (97) | 23 |
+| copying | 5 s | 2.2% of all pauses alike | 4.5% of all pauses alike | 9.0% of all pauses alike | 9.8 s (10.0) | 95% (99) | 8 |
+
+<!-- end -->
+
+  These people don't work in apps, where somebody may pause differently, and we don't know which way. What key it was isn't told, though a Return does more harm than a letter.
+- **So our simulated person pauses as often as people do, and is too kind about when they go on.** People often stop for longer than 0.35 s inside a phrase and type on; ours never stop there for more than 0.26 s. What is measured with them after 0.35 s would look better than it is. Nor do the five persons of the jobs differ much from each other, as the first table says.
 - **So the witness can also type as writers do** (`--writer 1` to `5`): five kinds, a hundred people in each, from those who pause least to those who pause most. What is kept is how often a gap of one class follows one of another, and the quarters of each class, for a kind as a whole; nobody's own timings, no text, no numbers of participants. Gaps drawn from that give 1.0 s within 3, 5 and 10 s as often as those people's own do, to within 5 points, and the keys lost after 0.35 s to within 1 in 100.
 - **An open list can take a Copy, and then they paste the older text without noticing.** That is worse than a lost letter, which they see. No length of pause rules it out: in seed 43 on macOS 15 the list was opened 2.2 s into a pause, and they pressed Copy 19 ms after it had taken the keyboard. It counts as one key, the wrong paste later as its consequence, and results name lost copies apart from other keys. (The simulated person copies and never cuts. The 50 runs on each system were made before copies were named, so only this one is known.)
 - **Everything slow comes before the wait for a pause,** the helper's start too, and the pause is looked at once more right before the press.

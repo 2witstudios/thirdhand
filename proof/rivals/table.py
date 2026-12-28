@@ -1,6 +1,13 @@
-"""The table, made from the raw files: table.py RAW..."""
-import collections, json, re, statistics, sys
-from jobs import CLEAN, UNKNOWN, state
+"""Every number in what is written about the runs, made from their records.
+
+  table.py RAW...           the table of the jobs, printed
+  table.py write PAGE...    puts the numbers into a page, between lines like <!-- table.py jobs windows.jsonl --> and <!-- end -->. Such a line names one of `BLOCKS` and files in results/
+  table.py check PAGE...    fails if a page has other numbers there than the records give, or a number written by hand in a part about runs. Anywhere, in a second
+"""
+import collections, contextlib, io, json, pathlib, re, statistics, sys
+from jobs import CLEAN, DIRTY, UNKNOWN, dirt, listed, missing, state
+
+HERE = pathlib.Path(__file__).resolve().parent
 
 def lost(run):
     """What the person lost, in a few words."""
@@ -14,8 +21,8 @@ def lost(run):
     return said
 
 def cleanly(runs):
-    """How many of the right ones were clean, and beside them those of which nobody knows. Those never count as clean."""
-    of = [state(r) for r in runs if r["right"]]; return f"{of.count(CLEAN)}{f', and {of.count(UNKNOWN)} not known' * (UNKNOWN in of)}"
+    """How many of the right ones were clean, and of how many nobody knows. Those never count as clean."""
+    of = [state(r) for r in runs if r["right"]]; return f"{of.count(CLEAN)} | {of.count(UNKNOWN)}"
 
 def wanted(runs):
     """How many questions to the person in all the runs. "-" where the runs didn't count them."""
@@ -36,24 +43,147 @@ def one_version(system, runs):
 def cause(run):
     """Of a run that came out wrong: the last step it says failed, or the last message in an answer in JSON, or an error's line, or else how the answer ends."""
     text = run["answer"]; ours = [f for f in re.findall(r"(?mi)^.*\bfailed\b.*[:.].*$", text) if not re.match(r"\d+ steps?: ", f)]
-    said = ours or re.findall(r'"message":\s*"((?:[^"\\]|\\.)*)"', text) or re.findall(r"(?m)^.*Error: .*$", text) or [text[-160:]]
+    said = ours or re.findall(r"(?m)^.*\bERROR \(.*$", text) or re.findall(r'"message":\s*"((?:[^"\\]|\\.)*)"', text) or re.findall(r"(?m)^.*Error: .*$", text) or ["its answer says nothing of it" + f", and ends: {text[-60:]}" * (len(text) < 300)]
     return said[-1].replace("\n", " ").replace("|", "/").strip()[:220]
 
-def main(files):
-    runs = [json.loads(l) for f in files for l in open(f, encoding="utf-8")]
-    if len(files) > 1 and not all("commit" in r for r in runs): sys.exit("some of these records don't say what commit they were made on, so they can't be put together")
-    runs = [r for r in runs if not r.get("past")]; groups = collections.OrderedDict()
-    for r in runs: groups.setdefault(r["system"], collections.OrderedDict()).setdefault(r["job"], collections.OrderedDict()).setdefault(r["tool"], []).append(r)
-    for system, jobs in groups.items():
-        on = one_version(system, [r for r in runs if r["system"] == system])
-        print(f"\n### {system}, commit {on}\n\n| Job | Tool | Right at the first try | Its time, median (longest), and calls | Right in the end | And clean | Time, median (longest) | Calls | Characters | Wanted to ask | The person lost, in how many runs |\n|---|---|---|---|---|---|---|---|---|---|---|")
-        for job, tools in jobs.items():
-            for tool, rs in tools.items():
-                ms = [r["ms"] for r in rs]; mid = lambda k: round(statistics.median(r[k] for r in rs)); took = collections.Counter(k for r in rs for k in lost(r))
-                why = all(r["unsuited"] for r in rs)
-                print(f"| {job} | {tool} | {at_first(rs)} | {'not for this' if why else f'{sum(r['right'] for r in rs)} of {len(rs)}'} | {'-' if why else cleanly(rs)} | {mid('ms')} ({max(ms)}) ms | {mid('calls')} | {mid('characters')}{' and a picture' if mid('pictures') else ''} | {wanted(rs)} | {', '.join(f'{k}: {n}' for k, n in took.most_common()) or 'nothing'} |")
-    wrong = [r for r in runs if not r["right"] and not r["unsuited"]]
-    if wrong: print("\nWrong, each with what the tool said of it:\n"); [print(f"- {r['job']}, {r['tool']}, person {r['run']}: {cause(r)}") for r in wrong]
-    print("\nVersions: " + "; ".join(sorted({f"{r['tool']} {r['version'].get('version')}" for r in runs})) + ".")
+def load(files):
+    """The runs of some files in results/, in order. Where a later file has a tool on the same system too, its runs replace all the earlier ones of it."""
+    kept = {}
+    for f in files:
+        new = [{**(r := json.loads(l)), "from": pathlib.Path(f).stem, "tool": {"thirdhand": "thirdhand, prototype"}.get(r["tool"], r["tool"])} for l in open(f if pathlib.Path(f).exists() else HERE / "results" / f, encoding="utf-8")]; kept.update({(r["system"], r["tool"]): [] for r in new})
+        for r in new: kept[r["system"], r["tool"]].append(r)
+    return [r for rs in kept.values() for r in rs]
 
-if __name__ == "__main__": main(sys.argv[1:])
+def by(runs, *keys):
+    of = collections.OrderedDict()
+    for r in runs: of.setdefault(tuple(r[k] for k in keys), []).append(r)
+    return of
+
+def in_order(runs):
+    """Jobs as in the README, and tools as they first come."""
+    return sorted(runs, key=lambda r: (JOBS.index(r["job"]), FIRST.index(r["tool"]), r["run"]))
+
+JOBS = ("form, native", "form, newer native", "form, Electron", "form, page", "far down a list", "menu bar", "a late answer", "a dialog", "file picker", "three forms", "radio of its own")
+
+def jobs(runs):
+    """Every job by every tool."""
+    print("| Job | Tool | Right at the first try | Its time, median (longest), and calls | Right in the end | And clean | Not known if clean | Time, median (longest) | Calls | Characters | Wanted to ask | The person lost, in how many runs |\n|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for (job, tool), rs in by(in_order(runs), "job", "tool").items():
+        ms = [r["ms"] for r in rs]; mid = lambda k: round(statistics.median(r[k] for r in rs)); took = collections.Counter(k for r in rs for k in lost(r)); why = all(r["unsuited"] for r in rs)
+        print(f"| {job} | {tool} | {at_first(rs)} | {'not for this' if why else f'{sum(r['right'] for r in rs)} of {len(rs)}'} | {'- | -' if why else cleanly(rs)} | {mid('ms')} ({max(ms)}) ms | {mid('calls')} | {mid('characters')}{' and a picture' if mid('pictures') else ''} | {wanted(rs)} | {', '.join(f'{k}: {n}' for k, n in took.most_common()) or 'nothing'} |")
+
+def commit(runs): return runs[0]["commit"][:8] if "commit" in runs[0] else "not noted"
+
+def many(n, what): return f"{n} {what}{'s' * (n != 1)}"
+
+def made_on(runs):
+    """What each tool's runs were made with. A table may be of several runs, so each says its own."""
+    print("| Tool | Version | Records | Commit |\n|---|---|---|---|")
+    for (tool, of), rs in by(runs, "tool", "from").items(): print(f"| {tool} | {rs[0]['version'].get('version')} | `{of}.jsonl` | {commit(rs)} |")
+
+OVERLAY = ("cua-driver", "Cua Driver")  # its own pointer, drawn over the screen. It takes no key or click, and is told apart
+
+def held(runs, what):
+    """For how long all together, and how often, something of a tool's had it."""
+    of = [b["ms"] for r in runs for b in r["person"]["borrowed"] if b["what"] == what and not b["by"].startswith(OVERLAY)]; return f"{sum(of) / 1000:.1f} s, {len(of)}×" if of else "never"
+
+FIRST = ("thirdhand, new", "thirdhand, prototype", "Cua Driver", "Cua Driver, allowed the front", "agent-desktop", "Playwright MCP", "Playwright MCP, --headless")
+
+def tools(runs):
+    """Each tool over all its jobs."""
+    print("| Tool | Jobs | Right in the end | And clean | Not known if clean | Not for this | Wrong | Keys the person lost | Of those, to an open list | Downs and ups of the mouse lost | The front was away, and how often | The app's window over theirs |\n|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for (tool,), rs in sorted(by(runs, "tool").items(), key=lambda x: FIRST.index(x[0][0])):
+        gone = [m for r in rs for m in missing(r["person"])]; mouse = sum(m.startswith(("down", "up")) for m in gone); taken = sum(listed(r["person"]) for r in rs)
+        print(f"| {tool} | {len(rs)} | {sum(r['right'] for r in rs)} | {cleanly(rs)} | {sum(r['unsuited'] for r in rs)} | {', '.join(r['job'] for r in in_order(rs) if not r['right'] and not r['unsuited']) or '-'} | {len(gone) - mouse + taken} | {taken} | {mouse} | {held(rs, 'front')} | {held(rs, 'window')} |")
+
+def wrong(runs):
+    """Every run that came out wrong, with what the tool said of it."""
+    of = [r for r in in_order(runs) if not r["right"] and not r["unsuited"]]
+    for (job, tool, said), rs in by([{**r, "said": cause(r)} for r in of], "job", "tool", "said").items(): print(f"- {job}, {tool}, person {', '.join(str(r['run']) for r in rs)}: {said}")
+    if not of: print("None.")
+
+def unclean(runs):
+    """Every run that came out right and wasn't clean, or of which nobody knows, and why."""
+    of = [r for r in in_order(runs) if r["right"] and state(r) != CLEAN]
+    for r in of:
+        gone, inside = missing(r["person"]), [x for x in dirt(r) if x["what"] not in ("mouse", "scroll", "key")]; mouse = sum(m.startswith(("down", "up")) for m in gone); saves = sum(x["what"] == "saved" for x in inside); fields = sorted({x["control"] for x in inside if x["what"] == "changed"})
+        why = [f"{many(len(gone) - mouse, 'key')} missing"] * (len(gone) > mouse) + [f"{mouse} of the mouse (down or up) missing"] * bool(mouse) + [f"an open list took {many(listed(r['person']), 'key')}"] * bool(listed(r["person"])) + [f"something of theirs in {', '.join(fields)}"] * bool(fields) + [f"saved again, {saves}×"] * bool(saves)
+        print(f"- {r['job']}, {r['tool']}, person {r['run']}: {state(r)}. {'; '.join(why)}")
+    if not of: print("None.")
+
+def lists(runs):
+    """What it cost to open an app's own list, by the openings that the witness saw."""
+    print("| Job | Tool | Right in the end | And clean | Not known if clean | Time, median (longest) | Openings seen | Keys lost, all | For each opening | Runs with something of theirs in a field | Times it had the front |\n|---|---|---|---|---|---|---|---|---|---|---|")
+    def row(job, tool, rs):
+        seen, keys = sum(len(r["person"]["openings"]) for r in rs), sum(listed(r["person"]) + sum(not m.startswith(("down", "up")) for m in missing(r["person"])) for r in rs); ms = [r["ms"] for r in rs]
+        print(f"| {job} | {tool} | {sum(r['right'] for r in rs)} of {len(rs)} | {cleanly(rs)} | {statistics.median(ms) / 1000:.1f} ({max(ms) / 1000:.1f}) s | {seen} | {keys} | {f'{keys / seen:.2f}' if seen else '-'} | {sum(any(x['what'] == 'changed' for x in dirt(r)) for r in rs)} | {sum(b['what'] == 'front' for r in rs for b in r['person']['borrowed'])} |")
+    for (job, tool), rs in by(in_order(runs), "job", "tool").items(): row(job, tool, rs)
+    for (tool,), rs in by(runs, "tool").items(): row("both native ones", tool, [r for r in rs if r["job"] in ("form, native", "three forms")])
+
+def no_answer(runs):
+    """How often the new thirdhand ended the native form with "The app doesn't answer."."""
+    print("| Records | Commit | Single native forms | Of those, ended so |\n|---|---|---|---|"); of = [r for r in runs if r["tool"] == "thirdhand, new" and r["job"] == "form, native"]
+    for (f,), rs in by(of, "from").items(): print(f"| `{f}.jsonl` | {commit(rs)} | {len(rs)} | {sum('The app doesn\'t answer.' in cause(r) for r in rs)} |")
+    print(f"| all | | {len(of)} | {sum('The app doesn\'t answer.' in cause(r) for r in of)} |")
+
+PAUSES = HERE.parent / "witness/pauses.json"  # made by pauses.py --sums, which says from what
+def pct(v): return f"{v * 100:.0f}"
+
+def pauses(of):
+    """How often a pause comes, and what opening a list in it would cost."""
+    who = [of[k] for k in ("writing", "copying", "the witness's person")]; print(f"| | Writing, {who[0]['people']} people | Copying, {who[1]['people']} people | Our simulated person |\n|---|---|---|---|")
+    print("| 1.0 s comes within 3, 5, 10 s |", " | ".join(", ".join(pct(w["mean"][f"1.0 s within {s} s"]) for s in (3, 5, 10)) + "%" for w in who), "|")
+    print("| for a tenth of them, 1.0 s comes within 10 s in less than |", " | ".join(pct(w["a tenth stay under"]["1.0 s within 10 s"]) + "%" for w in who), "|")
+    print("| 0.35 s comes within 10 s |", " | ".join(f"{w['mean']['0.35 s within 10 s'] * 100:.1f}%" for w in who), "|")
+    for ms in (1000, 350, 150): print(f"| Keys lost in 100 openings after {ms / 1000:g} s, and at worst |", " | ".join(f"{w['mean'][f'lost, {ms}'] * 100:.1f} ({w['mean'][f'lost at worst, {ms}'] * 100:.1f})" for w in who), "|")
+    print("| Between two keys, median |", " | ".join(f"{w['mean']['between keys']:.0f} ms" for w in who), "|")
+    print(f"\nWith each of the five persons of the jobs 1.0 s comes within 10 s for {pct(min(of['each of the five']))} to {pct(max(of['each of the five']))}% of the time.")
+
+def first_wait(of):
+    """What waiting longer for a whole pause buys, before a short one is taken. Writing, copying."""
+    print("| 1.0 s for up to | Wait on average | 9 in 10 within | Keys lost in 100 openings |\n|---|---|---|---|"); who = [of["writing"]["mean"], of["copying"]["mean"]]
+    for s in (10, 5, 3, 2): v = [w[f"rule, {s}"] for w in who]; print(f"| {s} s | {', '.join(f'{x[0]:.1f}' for x in v)} s | {', '.join(f'{x[1]:.1f}' for x in v)} s | {', '.join(f'{x[4] * 100:.1f}' for x in v)} |")
+
+def lent(of):
+    """How often a key starts while an app has the front for a moment."""
+    print("| | No key or click for | A key starts within 50 ms | 100 ms | 235 ms | The agent waits on average | It gives up at 10 s | People with enough such pauses |\n|---|---|---|---|---|---|---|---|")
+    for name in ("writing", "copying"):
+        for long, v in of[name]["lent"].items():
+            cell = lambda ms: "{:.1f}% ({:.1f})".format(*(x * 100 for x in v["a key within"][ms])) if v["a key within"][ms] and v["a key within"][ms][0] else "{:.1f}% of all pauses alike".format(v["all pauses alike"][ms] * 100)
+            print(f"| {name} | {int(long) / 1000:g} s | {cell('50')} | {cell('100')} | {cell('235')} | {v['waits, s'][0]:.1f} s ({v['waits, s'][1]:.1f}) | {pct(v['gives up'][0])}% ({pct(v['gives up'][1])}) | {v['people with enough']} |")
+
+OF_PAUSES = {"pauses": pauses, "first wait": first_wait, "front lent": lent}
+BLOCKS = {"jobs": jobs, "tools": tools, "made on": made_on, "wrong": wrong, "not clean": unclean, "lists": lists, "no answer": no_answer, **OF_PAUSES}
+BLOCK = re.compile(r"(<!-- table\.py (" + "|".join(BLOCKS) + r")([^>]*?) -->\n)(.*?)(<!-- end -->)", re.S)
+
+def filled(text):
+    """The page, with every block as the records have it. "all" takes every run of all files, and otherwise a later file replaces a tool's runs in an earlier one."""
+    def block(m):
+        said = io.StringIO(); files = m[3].split()
+        with contextlib.redirect_stdout(said):
+            if m[2] in OF_PAUSES: BLOCKS[m[2]](json.loads(PAUSES.read_text("utf-8")))
+            else: BLOCKS[m[2]]([r for r in ([r for f in files[1:] for r in load([f])] if files[0] == "all" else load(files)) if not r.get("past")])
+        return f"{m[1]}\n{said.getvalue()}\n{m[5]}"
+    return BLOCK.sub(block, text)
+
+NUMBER = re.compile(r"\d|\b(?:none|once|twice|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (?:of|in|out of|times|runs|keys|clicks|openings)\b", re.I)
+NO_RESULT = re.compile(r"\[[^\]]*\]\([^)]*\)|`[^`]*`|\d{4}-\d\d-\d\d|macOS \d+|#\d+|Windows Server \d+|\brun \d{11}|person 1\b|five (?:runs of each job|times each)|each job once|one of those", re.I)  # a link, a name, a day, a system, or how the runs were laid out: nothing that was counted
+
+def check(page):
+    """Whether a page's numbers are the records', and what of a run is written by hand all the same: in the parts about runs, between <!-- runs --> and <!-- end of runs -->."""
+    text = page.read_text("utf-8"); bad = [f"{page.name}: a block isn't as the records have it. Run table.py write {page.name}"] * (filled(text) != text) + [f"{page.name}: no block"] * (not BLOCK.search(text))
+    for part in re.findall(r"<!-- runs -->(.*?)<!-- end of runs -->", text, re.S):
+        bad += [f"{page.name}: a number written by hand: {l.strip()[:160]}" for l in BLOCK.sub("", part).splitlines() if NUMBER.search(NO_RESULT.sub("", l))]
+    return bad
+
+def main(files):
+    runs = [r for r in load(files) if not r.get("past")]
+    if len(files) > 1 and not all("commit" in r for r in runs): sys.exit("some of these records don't say what commit they were made on, so they can't be put together")
+    for (system,), rs in by(runs, "system").items():
+        print(f"\n### {system}, commit {one_version(system, rs)}\n"); jobs(rs); print("\nWrong, each with what the tool said of it:\n"); wrong(rs); print("\nRight, and not clean:\n"); unclean(rs); print(); made_on(rs)
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["write"]:
+        for page in map(pathlib.Path, sys.argv[2:]): page.write_text(filled(page.read_text("utf-8")), "utf-8")
+    elif sys.argv[1:2] == ["check"]: bad = [b for page in map(pathlib.Path, sys.argv[2:]) for b in check(page)]; print(*bad or ["the numbers are the records'"], sep="\n"); sys.exit(bool(bad))
+    else: main(sys.argv[1:])

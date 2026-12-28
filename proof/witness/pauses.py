@@ -3,6 +3,7 @@
   pauses.py KLICKE MIT        folders with the logs; either can be left out as -
   pauses.py --rhythm KLICKE   prints src/rhythm.rs, which the witness's writers type by
   pauses.py --lent KLICKE MIT how often a key starts while an app has the front for a moment, by the pause waited for before
+  pauses.py --sums KLICKE MIT writes pauses.json: all that is said of this in FINDINGS.md and elsewhere is made from it, by `proof/rivals/table.py`
 
 KLICKE: 500 of the 4,992 logs in WritingTask/keystrokelogs/csv, every ninth by name. People writing an essay. The KLiCKe corpus, MIT licence,
         Tian, Crossley and Van Waes, https://github.com/terryyutian/KLiCKe-Corpus
@@ -10,7 +11,7 @@ MIT:    the unpacked archive. People copying a text; only those without Parkinso
         Giancardo et al., doi 10.1038/srep34468, https://physionet.org/content/nqmitcsxpd/1.0.0/
 Neither the texts nor anybody's own timings are kept here. What is comes from a hundred people each time.
 """
-import csv, pathlib, re, sys, warnings
+import csv, json, pathlib, re, sys, warnings
 from multiprocessing import Pool
 import numpy as np
 
@@ -124,6 +125,16 @@ def say_lent(name, logs):
         print(f"| {long / 1000} s | {len(many)} |", " | ".join([*(cell([r[1][i] for r in many]) for i in range(len(LENT))), cell([r[2] for r in rs], 1, " s"), cell([r[3] for r in rs]), *(cell([r[4][i] for r in rs], unit="") for i in range(len(LENT)))]), "|")
         print(f"  all pauses alike: {sum(r[0] for r in rs)}, " + ", ".join(f"{sum(r[0] * r[1][i] for r in rs) / sum(r[0] for r in rs) * 100:.2f}%" for i in range(len(LENT))) + f"; mean of the people: wait {np.mean([r[2] for r in rs]):.2f} s, gives up {np.mean([r[3] for r in rs]) * 100:.1f}%, meets " + ", ".join(f"{np.mean([r[4][i] for r in rs]) * 100:.2f}" for i in range(len(LENT))))
 
+def sums(people, logs=()):
+    """Of a whole group: the means of what `judge` finds, the share that a tenth of them stay under, and of `lent` the median and what 1 in 20 is worse than. No smallest or largest, and nothing of fewer than 20 people: that would be one person's."""
+    with Pool(6) as p: rs, ls = [r for r in p.map(person, people, chunksize=4) if r], [r for r in p.map(lent, logs, chunksize=4) if r]
+    of = {"people": len(rs), "mean": {k: np.mean([r[k] for r in rs], axis=0).round(5).tolist() for k in rs[0]}, "a tenth stay under": {k: round(float(np.quantile([r[k] for r in rs], .1)), 4) for k in rs[0] if " within " in k}, "lent": {}}
+    for long in PAUSES if ls else ():
+        mine = [r[long] for r in ls if long in r]; many = [r for r in mine if r[0] >= ENOUGH]; two = lambda v: len(v) >= 20 and [round(float(np.median(v)), 5), round(float(np.quantile(v, .95)), 5)]
+        of["lent"][str(long)] = {"people with enough": len(many), "a key within": {str(ms): two([r[1][i] for r in many]) for i, ms in enumerate(LENT)}, "all pauses alike": {str(ms): round(float(sum(r[0] * r[1][i] for r in mine) / sum(r[0] for r in mine)), 5) for i, ms in enumerate(LENT)},
+                                 "waits, s": two([r[2] for r in mine]), "gives up": two([r[3] for r in mine])}
+    return of
+
 def well(mit):
     """The logs of those without Parkinson's."""
     names = {r[k] for t in pathlib.Path(mit).rglob("GT_*.csv") for r in csv.DictReader(t.open()) if r["gt"] == "False" for k in r if k.startswith("file_")}
@@ -179,6 +190,10 @@ if __name__ == "__main__":
         print("/// For each class of gap, how many in a thousand of those that follow it are of this class or one before.\npub type Follows = [[u64; 8]; 8];\n/// The bounds of each class and its quarters, in milliseconds.\npub type Gaps = [[u64; 5]; 8];\n")
         print("#[rustfmt::skip]\npub const KINDS: [(Follows, Gaps); 5] = ["); [print("    (" + str(f).replace("], [", "],\n      [") + ",\n     " + str(g).replace("], [", "],\n      [") + "),") for f, g, _ in kinds]; print("];"); sys.exit()
     if sys.argv[1] == "--lent": say_lent("Writing an essay", sorted(map(str, pathlib.Path(sys.argv[2]).rglob("*.csv")))); say_lent("Copying a text", well(sys.argv[3])); sys.exit()
+    if sys.argv[1] == "--sums":
+        klicke, mit = sorted(map(str, pathlib.Path(sys.argv[2]).rglob("*.csv"))), well(sys.argv[3])
+        of = {"writing": sums(klicke, klicke), "copying": sums(mit, mit), "the witness's person": sums(range(1, 201)), "the five of the jobs": sums(range(1, 6)), "each of the five": [round(float(person(i)["1.0 s within 10 s"]), 4) for i in range(1, 6)]}
+        (pathlib.Path(__file__).parent / "pauses.json").write_text(json.dumps(of, indent=1) + "\n", "utf-8"); sys.exit()
     klicke, mit = sys.argv[1:3]
     say("The five of the jobs", range(1, 6)); say("The witness's person, 200 seeds", range(1, 201))
     if klicke != "-": logs = sorted(map(str, pathlib.Path(klicke).rglob("*.csv"))); say("Writing an essay", logs)
