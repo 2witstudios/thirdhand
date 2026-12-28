@@ -36,6 +36,7 @@ sealed partial class MainWindow : Window
     readonly ListView orders = new() { ItemsSource = Shared.Orders, Height = 120, Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
     readonly TextBlock status = Said("Ready");
     readonly StackPanel all;
+    static Window? theirs;
 
     public MainWindow()
     {
@@ -56,9 +57,15 @@ sealed partial class MainWindow : Window
         all.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, k) => Log.Write("key", "", k.Key.ToString())), true);
         all.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => Log.Write("mouse", "", new { kind = "down" })), true);
         all.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => Log.Write("mouse", "", new { kind = "up" })), true);
-        all.Loaded += (_, _) => Log.Write("ready");
+        all.Loaded += (_, _) => { if (Shared.Beside) Theirs(); Log.Write("ready"); };
         Content = all;
         Activated += (_, e) => Log.Activated(e.WindowActivationState != WindowActivationState.Deactivated);
+    }
+
+    static void Theirs()
+    {
+        var text = Field("Theirs"); text.TextChanged += (_, _) => Shared.Typed(text.Text);
+        theirs = new Window { Title = "Theirs", Content = Stack(Orientation.Vertical, text) }; theirs.AppWindow.MoveAndResize(new(680, 80, 320, 200)); theirs.Activate();
     }
 
     static StackPanel Stack(Orientation way, params UIElement[] all) { var s = new StackPanel { Orientation = way, Margin = new(6), Spacing = 4 }; foreach (var e in all) s.Children.Add(e); return s; }

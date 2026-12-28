@@ -53,7 +53,13 @@ sealed class MainForm : Form
         var menu = new MenuStrip(); menu.Items.Add(actions); MainMenuStrip = menu;
         Controls.Add(all); Controls.Add(menu);
         Activated += (_, _) => Log.Activated(true); Deactivate += (_, _) => Log.Activated(false);
-        HandleCreated += (_, _) => Log.PutBehind(Handle); Shown += (_, _) => Log.Write("ready");
+        HandleCreated += (_, _) => Log.PutBehind(Handle); Shown += (_, _) => { if (Shared.Beside) Theirs(); Log.Write("ready"); };
+    }
+
+    static void Theirs()
+    {
+        var text = Field("Theirs"); text.TextChanged += (_, _) => Shared.Typed(text.Text);
+        var window = new Form { Text = "Theirs", ClientSize = new(300, 160), StartPosition = FormStartPosition.Manual, Location = new(680, 80) }; window.Controls.Add(text); window.Show();
     }
 
     static TextBox Field(string label, int width = 240) => new() { AccessibleName = label, Width = width };
