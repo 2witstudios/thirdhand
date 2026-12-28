@@ -288,10 +288,10 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
     }
     if node.control.in_page() {
         // A list that comes now could be the person's. Once this one is open that can't be told any more, and not every
-        // list can be closed again.
+        // list can be closed again. The engine asks again, so half the time is left for opening it.
         let theirs =
             || ears::used_since(s.pid, ears::tick().saturating_sub(quirks::THEIRS.as_millis() as u64));
-        if node.element.lists().is_empty() && !ears::until(s.pid, clock::left(until), || !theirs()) {
+        if node.element.lists().is_empty() && !ears::until(s.pid, clock::left(until) / 2, || !theirs()) {
             return Err(No::Changed);
         }
         // Without the page's focus its list closes again at once.
