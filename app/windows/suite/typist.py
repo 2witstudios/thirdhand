@@ -30,8 +30,8 @@ ELSEWHERE = []
 def arrived(before, after, typed):
     """Every letter once and in order, after what was there. The app notes the last 200. A menu that was open in the app can take their End key as it closes, and then they
     write on where they clicked: 1 round in 18 jobs, see crates/windows/FINDINGS.md. So one such round is let pass in a job, if nothing else changed. With a second one it
-    is most likely us who moved their cursor."""
+    is most likely us who moved their cursor. Further back than the app notes, nothing can be said."""
     was, now = shown(before), shown(after)
-    at = next((n for n in range(len(was) + 1) if now == (was[:len(was) - n] + typed + was[len(was) - n:])[-200:]), None)
+    at = next((n for n in range(len(was) + 1) if (n == 0 or n + len(typed) <= 200) and now == (was[:len(was) - n] + typed + was[len(was) - n:])[-200:]), None)
     if at: ELSEWHERE.append(at); print(f"their cursor stood {at} letters before the end", "(known gap, let pass once)" if len(ELSEWHERE) == 1 else "", flush=True)
     return at == 0 or at is not None and len(ELSEWHERE) == 1
