@@ -5,6 +5,7 @@ use crate::asking::about;
 use crate::hands::{Action, App, Kind};
 use crate::known::{LEAVES, ON_PAGE};
 use crate::list::distinct;
+use crate::names::pastes;
 use crate::own::asked;
 use crate::phrases::RELOADS;
 use crate::place::{Place, Site};
@@ -109,4 +110,18 @@ fn lets_be(app: &App, action: &Action, things: &[Thing], view: &View) -> bool {
             !things.is_empty() && things.iter().all(one)
         }
     }
+}
+
+/// Whether it puts text where the cursor is, and so has to know where that is.
+pub(crate) fn puts(action: &Action) -> bool {
+    match action {
+        Action::Menu(item) => item.path.last().is_some_and(|l| pastes(l)),
+        Action::Press(c) => pastes(&c.label),
+        _ => false,
+    }
+}
+
+/// Whether it is done to whatever has the cursor.
+pub(crate) fn on_cursor(action: &Action) -> bool {
+    matches!(action, Action::Keys(..) | Action::Menu(_)) || puts(action)
 }

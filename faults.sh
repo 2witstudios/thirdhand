@@ -75,7 +75,7 @@ key-told-elsewhere@keys_went ~ clicks.rs ~ let went = self.key.is_some() || ~ le
 key-told-by-another@keys_went ~ clicks.rs ~ .extend(self.watch.key.map( ~ .extend(None::<crate::hands::Moment>.map(
 key-before-the-steps@keys_went ~ clicks.rs ~ step.unwrap_or(0) ~ step.unwrap_or(receipts.len())
 key-asked-about ~ run.rs ~ -> Result<Yes, Receipt> {\n        self.watch.go_on()?; ~ -> Result<Yes, Receipt> {
-list-shut-in-front@keys_lists ~ run.rs ~ in_front && !matches!(permit.action(), Action::Fold(_)) ~ in_front
+list-shut-in-front@keys_lists ~ front.rs ~ (self.stays_in_front || unsaid || found) && !matches!(action, Action::Fold(_)) ~ (self.stays_in_front || unsaid || found)
 list-in-front-unheard@keys_lists ~ front.rs ~ !lend || matches!(action, Action::Unfold(_)) ~ !lend
 late-list-forgotten@keys_lists ~ steps.rs ~ if again { ~ if again && false {
 asked-and-not-noted ~ watch.rs ~ is_none_or(late) ~ is_none()
@@ -94,9 +94,13 @@ agents-by-their-name@agents ~ table.rs ~ let agent = self.caller.agent.as_ref();
 agents-by-their-job@agents ~ table.rs ~ let agent = self.caller.agent.as_ref(); ~ let agent = self.caller.job.as_ref();
 connection-looks-like-an-agent@agents ~ table.rs ~ let agent = self.caller.agent.as_ref(); ~ let agent = self.caller.agent.as_ref().map(|a| format!("{a:?}").contains('1'));
 cursor-in-front-unjudged@cursor ~ front.rs ~ view.aim(&mut action); ~
-cursor-forgotten@cursor ~ front.rs ~ self.cursor.set(view.focus); ~
+cursor-forgotten@cursor ~ front.rs ~ on_cursor(&action).then(|| self.cursor.set(view.focus)); ~
 cursor-kept-too-long@cursor ~ run.rs ~ (self.marked, self.on, self.due, self.cursor) = (step.risky, None, None, Cell::default()); ~ (self.marked, self.on, self.due) = (step.risky, None, None);
-cursor-tried-from-behind@cursor ~ run.rs ~ self.stays_in_front || self.cursor.get().is_some(); ~ self.stays_in_front;
+front-for-what-needs-no-cursor@cursor ~ front.rs ~ on_cursor(action) && self.cursor ~ self.cursor
+pasted-from-behind@cursor ~ front.rs ~ self.stays_in_front || unsaid || found ~ self.stays_in_front || found
+pasted-where-nobody-says@cursor ~ watch.rs ~ now.recall(Some(Id(u64::MAX))); ~
+pasted-before-it-says@cursor ~ watch.rs ~ if soon + takes * 2 + NOTICE < end { ~ if false {
+cursor-tried-from-behind@cursor ~ front.rs ~ self.stays_in_front || unsaid || found ~ self.stays_in_front || unsaid
 cursor-recalled-over-what-is-said@cursor ~ seen.rs ~ self.view.focus.or(cursor) ~ cursor.or(self.view.focus)
 LIST
 }

@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use crate::clicks::Clicks;
+use crate::done_on::puts;
 use crate::engine::{Engine, Limits};
 use crate::front::{Back, Borrowed};
 use crate::guard::Permit;
@@ -310,7 +311,16 @@ impl Lease<'_, '_> {
         let end = self.end();
         let Judged { mut seen, takes } = judged;
         loop {
-            let now = self.watch.read_until(Scope::Visible, end).map_err(Undone::Over)?;
+            let mut now = self.watch.read_until(Scope::Visible, end).map_err(Undone::Over)?;
+            let soon = self.watch.now() + Duration::from_millis(10);
+            if puts(permit.action()) && now.focus.is_none() {
+                // It may take a moment to say. If it doesn't, the cursor is somewhere that can't be told.
+                if soon + takes * 2 + NOTICE < end {
+                    self.watch.listen(soon).map_err(Undone::Over)?;
+                    continue;
+                }
+                now.recall(Some(Id(u64::MAX)));
+            }
             if !now.alike(&seen) {
                 if self.watch.now() + takes * 2 >= end {
                     return Err(Undone::Over(failed(TOO_LARGE)));

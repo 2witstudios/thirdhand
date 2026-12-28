@@ -298,8 +298,7 @@ impl<'a> Run<'a> {
             self.refs.borrow_mut().acts();
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
-            let in_front = self.stays_in_front || self.cursor.get().is_some();
-            let done = if in_front && !matches!(permit.action(), Action::Fold(_)) {
+            let done = if self.only_in_front(permit.action()) {
                 Err(Undone::Needs { permit, front: true })
             } else {
                 self.watch.act(permit, &self.seen)
