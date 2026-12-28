@@ -21,21 +21,34 @@ fn menus(all: &[(Window, i64)], pid: i32) -> impl Iterator<Item = i64> {
 pub(crate) struct Menus {
     pub(crate) pid: i32,
     pub(crate) before: Vec<i64>,
+    /// The window that the list's button is in, if it is known.
+    pub(crate) button: Option<i64>,
+    /// Those that were on the person's screen since.
+    seen: Vec<i64>,
 }
 
 impl Menus {
-    pub(crate) fn of(pid: i32) -> Menus {
-        Menus { pid, before: menus(&shown(CGWindowListOption::OptionAll), pid).collect() }
+    pub(crate) fn of(pid: i32, button: Option<i64>) -> Menus {
+        Menus::new(pid, button, menus(&shown(CGWindowListOption::OptionAll), pid).collect())
+    }
+
+    pub(crate) fn new(pid: i32, button: Option<i64>, before: Vec<i64>) -> Menus {
+        Menus { pid, before, button, seen: Vec::new() }
     }
 
     /// Whether another one is open now, on this desktop or on another, where it takes the person's keys unseen.
-    pub(crate) fn open(&self) -> Open {
+    pub(crate) fn open(&mut self) -> Open {
         self.among(&shown(HERE), &shown(CGWindowListOption::OptionAll))
     }
 
-    fn among(&self, here: &[(Window, i64)], all: &[(Window, i64)]) -> Open {
-        if menus(here, self.pid).next().is_some() || menus(all, self.pid).any(|id| !self.before.contains(&id))
-        {
+    /// An app can keep the window of a list that is shut, and only take it off the screen (run 52296247105). So one that was on the screen
+    /// is shut once it isn't, while the window of its button still is. Without that one they went to another desktop, or hid the app.
+    fn among(&mut self, here: &[(Window, i64)], all: &[(Window, i64)]) -> Open {
+        let now: Vec<_> = menus(here, self.pid).collect();
+        let is_here = self.button.is_some_and(|button| here.iter().any(|(w, _)| w.id == button));
+        let kept = |id: &i64| is_here && self.seen.contains(id);
+        if !now.is_empty() || menus(all, self.pid).any(|id| !self.before.contains(&id) && !kept(&id)) {
+            self.seen.extend(now);
             Open::Yes
         } else if here.is_empty() || all.is_empty() {
             Open::Untold

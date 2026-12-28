@@ -51,9 +51,9 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     let whole = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
     let news = NSButton(checkboxWithTitle: "News", target: nil, action: nil)
     let plan = NSPopUpButton()
-    /// Three whose lists come up late, as in an app that is busy, and one that doesn't. Slow takes its time to shut, and after Stands
-    /// something stays on the screen as an open list does.
-    lazy var late = [("Quick", 0.0), ("Late", 0.3), ("Later", 0.8), ("Latest", 2.2), ("Slow", 0.0), ("Stands", 0.0)].map { name, after in
+    /// Three whose lists come up late, as in an app that is busy, and one that doesn't. Slow takes its time to shut. After Stands
+    /// something stays on the screen as an open list does, for 14 s, and after Kept for 0.5 s, and then the form keeps it out of sight.
+    lazy var late = [("Quick", 0.0), ("Late", 0.3), ("Later", 0.8), ("Latest", 2.2), ("Slow", 0.0), ("Stands", 0.0), ("Kept", 0.0)].map { name, after in
         let list = NSPopUpButton()
         if name == "Slow" { list.menu = SlowMenu() }
         list.addItems(withTitles: ["Free", "Team", "Business"])
@@ -62,7 +62,8 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         list.action = #selector(lateChosen)
         NotificationCenter.default.addObserver(forName: NSPopUpButton.willPopUpNotification, object: list, queue: nil) { [self] _ in
             told("menu asked \(name)")
-            if name == "Stands" { stand() }
+            if name == "Stands" { stand(14, keeps: false) }
+            if name == "Kept" { stand(0.5, keeps: true) }
             Thread.sleep(forTimeInterval: after)
         }
         for (name, what) in [(NSMenu.didBeginTrackingNotification, "begins"), (NSMenu.didEndTrackingNotification, "ends")] {
@@ -72,18 +73,19 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         }
         return list
     }
-    /// To the window server it is an open menu of this app's, whatever anybody tells it, and that for 14 s.
-    func stand() {
+    /// To the window server it is an open menu of this app's, whatever anybody tells it, and belongs to the form's desktop.
+    func stand(_ time: TimeInterval, keeps: Bool) {
         let still = NSPanel(
             contentRect: NSRect(x: 480, y: 560, width: 80, height: 40), styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: false)
         still.isReleasedWhenClosed = false
         still.level = .popUpMenu
+        still.collectionBehavior = .managed
         still.orderFrontRegardless()
-        let ends = Timer(timeInterval: 14, repeats: false) { _ in
+        let ends = Timer(timeInterval: time, repeats: false) { _ in
             // One that is only out of sight stays on the window server's whole list (docs/mac.md).
-            still.close()
-            told("menu stands no longer")
+            if keeps { still.orderOut(nil) } else { still.close() }
+            told(keeps ? "menu kept" : "menu stands no longer")
         }
         RunLoop.main.add(ends, forMode: .common)
     }

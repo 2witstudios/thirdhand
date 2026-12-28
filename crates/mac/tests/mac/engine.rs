@@ -55,7 +55,7 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let folder = std::env::temp_dir().join(format!("thirdhand-engine-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let tests: [(&str, Test); 12] = [
+        let tests: [(&str, Test); 14] = [
             ("the form", works),
             ("a control has the name it says it has, or none", named::by_the_text_it_names),
             ("a list that comes late is waited for, and shut", late),
@@ -63,6 +63,8 @@ pub(crate) fn main() {
             ("a list that is slow to shut, and no Escape in the form", lists::slow_to_shut),
             ("a list that the person shuts, and no Escape of ours in the form", lists::they_shut_it),
             ("a list that won't shut is told as open", lists::stands),
+            ("a list whose window is kept out of sight is shut", lists::kept),
+            ("a list on the desktop they left is still open", lists::left_behind),
             ("what the person chooses in our list isn't ours", theirs_in_our_list),
             ("their windows lie as before after a list", their_windows),
             ("an app that ends while it has the front from us", dies::in_a_lending),

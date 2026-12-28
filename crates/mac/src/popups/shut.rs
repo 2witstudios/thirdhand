@@ -23,7 +23,7 @@ impl Shut {
     /// `seen`.
     pub(crate) fn tell(
         &mut self,
-        menus: &Menus,
+        menus: &mut Menus,
         menu: Result<Option<&El>, Lost>,
         seen: Moment,
         key: bool,
