@@ -146,7 +146,7 @@ fn a_choice_goes_before_giving_back() {
             // After the quick settings of Server 2025, Windows can leave nothing in front, and then only a click helps.
             if person::in_front().is_none() {
                 eprintln!("nothing is in front, so they click");
-                person::click_in(shown(theirs));
+                person::click_beside_the_apps();
                 pass(100);
             }
             form.front() == Some(theirs)
