@@ -543,7 +543,7 @@ No system says who it was, so only the first is certain. Nothing that needs the 
 - **An app we borrow the front for isn't the person's**, however late its report comes: up to 750 ms after we gave the front back, it is still our doing. That is half a second for the app, and what the report can be late: the worst that was measured is 183 ms.
 - **Asking an app to come forward can't be taken back.** One that hangs does it when it wakes, long after we gave up. That is still our doing, and it goes back at once, even if the person was typing or another app was borrowed since. It may also come by itself first and only then do what it was asked, so coming once doesn't end this. It ends 750 ms after the app has answered anything again, or a minute after we gave up. If the person themselves goes to that app before then, it goes back once.
 - **If it comes forward again later** by itself, it goes back once. One that was asked and hasn't answered since goes back each time, for that minute. If the person called that app just before, it is theirs.
-- **An app that comes forward because of something we did from behind** goes back as well: up to 750 ms after it, or 3 s after the app was started or a file opened. Not if the person called that app in that time: clicked in one of its windows or where apps are chosen (a taskbar or dock, a start menu, a list of windows), or switched apps with keys. A click in a window of another app is a call only if it came after the last thing we did to this app: then it may have been a link that opens it. If we did something to this app after the click, its coming is our doing, and whoever clicks on in their own window has the front back. No other key is a call, also none with Command. A platform that can't tell what a key was leaves it out. If it can't tell where a click went, the click counts as a call. What stays wrong is a link clicked just before we do something to the app that it opens: it goes back, and they click once more.
+- **An app that comes forward because of something we did from behind** goes back as well: up to 750 ms after it, or 3 s after the app was started or a file opened. Not if the person called that app in that time, by the rules below.
 - **If the person goes to another app meanwhile**, that one gets the front. If they then come back to the app we borrowed it for, it is theirs. One click is for one app: what they did before the last change isn't counted again.
 - **If the person goes on in an app that came by our doing** and hasn't gone back yet, it is theirs. The platform says so, since no app comes forward then and the system reports nothing. It counts only what they can have meant for that app: a click made once they could see it there, or a key after a pause. Whoever was typing as it came goes on for a few keys, and those were meant for their own app. While we have the front lent, nothing they touch makes the app theirs.
 - **While the system itself asks the person something**, no app is in front, and nothing is borrowed or opened. Whose the front is stays known. Once they have answered, the app that was there before is what it was, whatever they pressed.
@@ -551,6 +551,28 @@ No system says who it was, so only the first is certain. Nothing that needs the 
 - **No report is relied on alone.** For as long as an app's coming forward counts as our doing, a platform whose system may leave a report out also looks for itself, every 10 to 20 ms. What it finds goes into the record like a report.
 - **While the person has one of the system's own surfaces open**, such as the start menu, the taskbar or a list of windows, giving back waits until they are done. The receipt may then say that the front couldn't be given back, though nothing is wrong.
 - **What isn't known counts as the person's.** After the start, sleep, a locked screen or a change of desktop, nothing is known until the system has been read afresh. Until then the front isn't borrowed, since it couldn't be given back; a step that needs it waits up to 10 seconds and then fails, saying so.
+
+**When the person has called an app.** The platform works it out for each app that comes forward and tells it to the record (`came`). A call counts for a second. What came last before the app came forward decides:
+
+| What they did last | Does it call this app? |
+|---|---|
+| a click in one of its own windows, or where apps are chosen: the taskbar or dock, the start menu, a list of windows; on the Mac also the Apple menu and the items at the right of the menu bar | yes, always |
+| keys that switch apps, or a key in a launcher | yes, always |
+| a click in another app's window | only if it came after our last action in this app: it may have been a link. Never within 3 s after we started this app or opened a file in it |
+| a click in the menus of the app they are in, or somewhere in the Mac's menu bar where the platform can't tell whose that is | the same as a click in another app's window |
+| a click on thirdhand's own question, or on Stop | never |
+| any other key, also with Command | never. A platform that can't tell what a key was leaves it out |
+| a click, and the platform can't tell where it went | yes, except in the menu bar, as above |
+
+**Our last action in an app** is the last thing told to the record by `borrowing` or `behind`, whichever agent it was for, or giving the front back from it. It counts from its end: a click made while we were still at it, or while the front was lent, came before it. For a start or an opened file the 3 s are those of `STARTS`.
+
+Three things stay wrong, and each time the app goes back once and the person clicks once more:
+
+- a link clicked just before we do something in the app that it opens;
+- a link to an app that we started, or opened a file in, less than 3 s before;
+- a link whose app takes longer than a second to come, if an agent had borrowed the front for that app earlier: the click is too old by then, so it looks as if the app came by itself.
+
+A platform's tests hold at least these: a link in their own window, long after we gave the front back, and the app stays; a click in their own window, then our action, then the app comes, and it goes back; a start from behind, a click in their own window, then the app comes, and it goes back; the same with a click on the app itself, and it stays; a click during our action, and it goes back; Stop clicked as the app comes, and it goes back.
 
 The front is borrowed when the person's hands have been still for a second: no key, no button, no scrolling and no movement of the pointer. If they aren't in 10 seconds, the step isn't done and says so.
 
