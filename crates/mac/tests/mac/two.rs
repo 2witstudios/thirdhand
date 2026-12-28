@@ -220,6 +220,61 @@ fn tries(
     astray
 }
 
+/// They click into their window just as a key of ours goes out to ours. How often it ends up in theirs, and whether we are told.
+/// `at` are the middles of our window and of theirs, and `tabs` how many of our key arrived in each.
+fn gap(app: &str, field: &str, at: [CGPoint; 2], tabs: impl Fn() -> [usize; 2]) {
+    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+    let ours = || {
+        click(at[0]);
+        pause(200);
+        engine.act(&call(), app, &json!([{"do": "click", "target": field}]));
+        // The engine wants a person who pauses.
+        pause(1200);
+    };
+    let press = || engine.act(&call(), app, &json!([{"do": "press", "target": "tab"}]));
+    // How long after the call began it arrives, if they do nothing.
+    let mut takes = Vec::new();
+    for _ in 0..5 {
+        ours();
+        let (had, from) = (tabs()[0], clock::now());
+        let out = std::thread::scope(|all| {
+            let out = all.spawn(press);
+            while tabs()[0] == had && clock::now().since(from) < Duration::from_secs(2) {
+                pause(1);
+            }
+            takes.push(clock::now().since(from).as_millis() as i64);
+            out.join().unwrap()
+        });
+        println!("       {app}: undisturbed after {:?} ms, {:?}", takes.last(), out.receipts);
+    }
+    takes.sort_unstable();
+    let (middle, mut landed, mut told) = (takes[2], [0; 2], 0);
+    for n in -45..15 {
+        ours();
+        let had = tabs();
+        let out = std::thread::scope(|all| {
+            let out = all.spawn(press);
+            // The button goes down 20 ms after this click begins.
+            pause((middle + n - 20).max(0) as u64);
+            click(at[1]);
+            out.join().unwrap()
+        });
+        pause(400);
+        let now = tabs();
+        let went = [now[0] - had[0], now[1] - had[1]];
+        landed = [landed[0] + went[0], landed[1] + went[1]];
+        println!(
+            "       {app}: clicked {n} ms from it: ours {}, THEIRS {}, {:?}",
+            went[0], went[1], out.receipts
+        );
+        told += usize::from(went[1] > 0 && !format!("{:?}", out.receipts).contains("Confirmed"));
+    }
+    println!(
+        "       GAP {app}: of 60 keys {} in our window, {} in THEIRS, of which {told} not called confirmed",
+        landed[0], landed[1]
+    );
+}
+
 fn browser(app: &str, port: u16) -> usize {
     let show = |page: &str, more: &[&str]| {
         let mut open = Command::new("open");
@@ -251,7 +306,7 @@ fn browser(app: &str, port: u16) -> usize {
     show("theirs", &["--new-window"]);
     comes("theirs");
     let pid = form::wait("the browser in front", form::front);
-    placed(pid, "Ours", 0.0);
+    let ours = placed(pid, "Ours", 0.0);
     let window = placed(pid, "Theirs", 505.0);
     pause(2000);
     let steps = [
@@ -268,7 +323,10 @@ fn browser(app: &str, port: u16) -> usize {
     ];
     let theirs =
         |web: &str, _| told().iter().filter(|t| t.starts_with(&format!("theirs key {web} "))).count();
-    tries(app, window, &steps, theirs, told)
+    let astray = tries(app, window, &steps, theirs, told);
+    let tabs = |who: &str| told().iter().filter(|t| t.starts_with(&format!("{who} key Tab "))).count();
+    gap(app, "City", [ours, window], || [tabs("ours"), tabs("theirs")]);
+    astray
 }
 
 fn native() -> usize {
@@ -294,7 +352,11 @@ fn native() -> usize {
     ];
     let theirs =
         |_: &str, code| form.told().iter().filter(|t| **t == format!("key {code} in Second")).count();
-    tries("Contract", window, &steps, theirs, || form.told())
+    let astray = tries("Contract", window, &steps, theirs, || form.told());
+    let ours = placed(form.run, "Contract", 0.0);
+    let tabs = |title| form.told().iter().filter(|t| **t == format!("key 48 in {title}")).count();
+    gap("Contract", "Name", [ours, window], || [tabs("Contract"), tabs("Second")]);
+    astray
 }
 
 type Try = Box<dyn Fn() -> usize>;

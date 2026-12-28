@@ -10,7 +10,7 @@ concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   contract:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 75
     # There is one hosted Mac with macOS 27, so only a commit that says [macOS 27] takes it: one for each larger change.
     # [macOS 26 only] is for a test that was mended for that one.
     strategy:
@@ -62,7 +62,7 @@ jobs:
         run: crates/mac/tests/hosted.sh question
       - name: They type in another window of the same app
         if: "!cancelled()"
-        timeout-minutes: 11
+        timeout-minutes: 22
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh two
       - name: "The probe: another window of the same browser"
