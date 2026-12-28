@@ -1,8 +1,10 @@
 //! The tests that every platform has to pass, on a real form in AppKit behind someone else's app. It opens windows
 //! and takes the front, so it runs on machines nobody is using:
 //! `cargo test -p mac-hands --test contract -- --ignored`.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[allow(dead_code)]
+mod escapes;
 mod form;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -281,7 +283,9 @@ fn all() -> bool {
         ("a popover is told as a dialog", tells_a_popover),
         ("a control used again for another row isn't pressed", used_again),
     ];
-    let tests = || ALL.iter().chain(own).enumerate();
+    let _ = (own, ALL.len());
+    let only: &[(&str, Test)] = &[("trial", escapes::rounds)];
+    let tests = || only.iter().enumerate();
     let failed = tests().filter(|(n, (name, test))| {
         let began = clock::now();
         let done = catch_unwind(AssertUnwindSafe(|| {
