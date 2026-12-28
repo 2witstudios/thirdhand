@@ -30,13 +30,18 @@ class Tool:
     def do(self, job, app):
         name = "form" if "form" in job else job.replace(" ", "_"); return getattr(self, name)(job, app)
     def close(self): self.s.close()
+    def begin(self): self.ways, self.first, self.before = [], None, (time.perf_counter(), self.s.calls)
+    def again(self):
+        """Every route says so where an answer was a no and it goes on all the same: here its first try ended."""
+        if not self.first: self.first = {"ms": round((time.perf_counter() - self.before[0]) * 1000), "calls": self.s.calls - self.before[1]}
     def questions(self):
         """What it wanted to ask the person since the last time, through the client. Our two have a window of their own for it."""
         said, self.s.asked = self.s.asked, []; return said
     def one_after_another(self, app, *ways):
         """Each way its guide has, in its guide's order, until the control has changed. Whether it has is the app's record's to say: any tool sees it by another look. `ways` keeps what became of each."""
         text = ""
-        for name, way in ways:
+        for i, (name, way) in enumerate(ways):
+            if i: self.again()
             text += way(); took = bool(app.told("chosen", seconds=1.5)); self.ways.append(f"{name}: {'took' if took else 'nothing'}")
             if took: break
         return text
@@ -55,6 +60,7 @@ class Thirdhand(Tool):
         for _ in range(4):
             more = self.once(app, *steps); text += more; failed = re.search(self.FAILED, more)
             if not failed: break
+            self.again()
             if "Look again in a moment" in more: text += self.look(app)
             elif "Try again in a few seconds" in failed[2]: time.sleep(3)
             else: break
@@ -100,6 +106,7 @@ class Cua(Tool):
             ok, more = self.s.call("run_steps", app=NAMES[app.name], steps=steps, observe={"query": look}, **self.extra); text += more
             failed = re.search(r"step (\d+) of \d+ failed", more)
             if not failed or "input interrupted" not in more: break
+            self.again()
             steps = steps[int(failed[1]) - 1:]
         return text
     def plan_from_a_list(self, option): return [{"click": {"role": self.POPUP, "name": "Plan"}}, {"click": {"name": option}}]
@@ -121,6 +128,7 @@ class Cua(Tool):
         seen = self.s.call("list_windows", pid=int(app.id))[1]; w = re.search(r"window_id: (\d+)", seen)
         if not w: return seen
         ok, text = self.s.call("invoke_menu", pid=int(app.id), window_id=int(w[1]), path=["Actions", "Refresh"])
+        if not ok: self.again()
         return seen + text + ("" if ok else self.steps(app, {"click": {"role": "MenuItem", "name": "Actions"}}, {"click": {"role": "MenuItem", "name": "Refresh"}}, look="Refresh"))
     def a_late_answer(self, job, app): return self.steps(app, {"click": {"name": "Check"}, "expect": [{"text": "All is well"}]}, look="All is well")
     def a_dialog(self, job, app): return self.steps(app, {"click": {"name": "Rename…"}}, {"wait_for": {"role": self.FIELD, "name": "New name"}, **self.field("New name", "Nova")}, {"click": {"name": "Use this name"}}, look="Renamed")
@@ -152,7 +160,7 @@ class CuaInFront(Cua):
         if WINDOWS: return super().form(job, app)
         text = super().form(job, app); failed = re.findall(r"step (\d+) of \d+ failed", text)
         if not failed or self.refusal not in text: return text
-        more, w = self.window(app); return text + more + (self.s.call("bring_to_front", pid=int(app.id), window_id=w)[1] + self.steps(app, *self.wanted[int(failed[-1]) - 1:]) if w else "")
+        self.again(); more, w = self.window(app); return text + more + (self.s.call("bring_to_front", pid=int(app.id), window_id=w)[1] + self.steps(app, *self.wanted[int(failed[-1]) - 1:]) if w else "")
 
 
 class AgentDesktop(Tool):
@@ -165,6 +173,7 @@ class AgentDesktop(Tool):
             more = self.batch(*(("find", {**at, "role": r, "name": n, "exact": True, "first": True, **where}) for r, n in wanted)); text += more
             refs = [ref(more, n) for _, n in wanted]
             if all(refs): return text, refs
+            self.again()
             if "--force-electron-a11y" in more: break
         # Its own suggestion for a page it finds too thin, as one with only a dialog in it.
         if "--force-electron-a11y" in text:
@@ -177,6 +186,7 @@ class AgentDesktop(Tool):
         def steps(choose): return [s for p, _ in forms(job) for s in (("set-value", {"ref_id": name, "value": p["name"]}), ("set-value", {"ref_id": email, "value": p["email"]}), (choose, {"ref_id": plan, "value": p["plan"]}),
                                    ("check" if p["newsletter"] else "uncheck", {"ref_id": news}), ("click", {"ref_id": save}))]
         done = self.batch(*steps("select"))
+        if self.refusal in done: self.again()
         # "A semantic value write may work instead when it matches the user's task."
         return text + done + (self.batch(*steps("set-value")) if self.refusal in done else "")
     def press(self, app, role, name, *then, **where):

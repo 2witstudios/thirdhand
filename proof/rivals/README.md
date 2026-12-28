@@ -27,7 +27,7 @@ They were chosen to cover each thing the test apps have, and each toolkit at lea
 
 For each job and tool, five runs, with the simulated person (`proof/witness`) at work in front:
 
-- **right**, by the app's record alone;
+- **right**, by the app's record alone, and shown twice from the Mac's five runs on: **at the first try**, and **in the end**, each with its time and calls. The first try ends where an answer says no and the route goes on all the same: it looks again, tries again, or takes the next way in the guide. That way a tool that leaves the waiting to its agent can be seen, ours too. A tool whose guide has it look before it acts does both in one try;
 - **time**, from the first call to the last answer;
 - **calls**, and **characters returned**: what an agent would wait for and read;
 - **questions to the person** that a tool wanted to ask, counted over all the runs of a job. Nobody is there to answer, so each is refused, and a job that needed one fails. A tool that instead tells its agent to get the person's leave first has declined the job, and is marked "not for this" as below;
@@ -39,12 +39,28 @@ A tool that can't do a job by design is marked "not for this", with the line of 
 
 Each is the newest version on the day of the run, set up as its makers' documentation says, word for word in `setup/`, with what it sends to its makers turned off where it allows that. Each does a job by the fastest route its own documentation recommends, several steps in one call where it can. If a tool's answer or its guide says to look again or to try again, it gets that, up to four tries, and each counts as calls and time.
 
-- **thirdhand, new**, on the Mac: the server, the engine and the Mac's hands from `crates`, which are what we release, as an MCP server of its own (`new/`). Its caller has the person's full trust and may use every app and website, so that it needn't ask, as the others don't. The process that stays, which the release has, isn't part of it: here everything ends with the agent. It isn't the released app because that one asks the person about every caller it doesn't know, and so far it knows none.
+- **thirdhand, new**, on the Mac: the server, the engine and the Mac's hands from `crates`, which are what we release, as an MCP server of its own (`new/`). Its caller has the person's full trust and may use every app and website, so that it needn't ask, as the others don't. The process that stays, which the release has, isn't part of it: here everything ends with the agent. It isn't the released app, because nobody could answer that one on a hosted machine. It asks the person about every caller it doesn't know, so far it knows none, and its window takes only clicks and keys that macOS says came from a device (`by_hand` in `crates/mac/src/question/panel.rs`).
 - **thirdhand, prototype**, the one before that, in Swift for the Mac and in Rust for Windows. In the table for Windows it is just "thirdhand".
 - **Cua Driver** and **agent-desktop**, which both work on Mac and Windows.
 - **Playwright MCP**, for jobs 4 and 7: the browser tool with the most downloads on npm in the month before (49 million; Chrome DevTools MCP 14, agent-browser 13).
 
 Nothing of ours is in their environment, and they run only on GitHub's hosted machines.
+
+## Mac, 2026-12-27, before the mends
+
+These were single runs, made to try the set-up, and thirdhand did badly in them. They stay here as they were. Our Mac hands were then changed because of what they showed, so the five runs of each job that will make the Mac's table come after that, and this isn't part of it.
+
+- **thirdhand, new: 3 of 11 right**, each job once, at commit 0cc74e1 ([run 52191848609](https://github.com/2witstudios/thirdhand/actions/runs/52191848609), `results/mac-52191848609.jsonl`). Right were the row far down a list, the menu bar and the file picker. Wrong:
+  - all five jobs in a page, in Chrome and in Electron: it gave up while the page was still loading, and told the agent to look again. The route didn't do that yet, for either thirdhand;
+  - the SwiftUI form: it didn't find the pop-up "Plan";
+  - the AppKit form and the three forms: it didn't open the pop-up, because the person was busy.
+
+  Three of the wrong ones, the forms in SwiftUI and in Electron and the dialog, had been tried twice more just before, and were wrong each time. It asked nothing, and the person lost nothing.
+- **thirdhand, prototype: 7 of 11 right**, each job once, the same day ([run 52188264448](https://github.com/2witstudios/thirdhand/actions/runs/52188264448), `results/mac-52188264448.jsonl`). Wrong were the forms in SwiftUI and in Electron, the dialog, and the radio. The rivals are in that file too, but two of Cua Driver's routes were unfair to it: a click at a point had no picture to go by, and the one that is allowed the front was never brought there. So nothing is said of the rivals from it. The other file has six runs in which the mended routes were tried.
+
+From both files one thing is left out: the app's note of the moment when the made-up address in Email was typed all but its last letter. Our check for personal data takes that for somebody's address.
+
+**Jobs held back.** A mend made after seeing a job can be made for just that job. So once the mends are in, a few variants of the five page jobs are run too, with another page, other names and another delay, written after the mends and shown to none of the builders before. Every tool gets them, and they are reported apart from the ten.
 
 ## Windows, 2026-12-27
 
