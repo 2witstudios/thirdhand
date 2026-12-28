@@ -1,0 +1,14 @@
+name: Measure
+on: { push: { branches: [pu/measure-term] } }
+permissions: { contents: read }
+jobs:
+  who:
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], clear: [true, false] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: { persist-credentials: false }
+      - { shell: pwsh, run: ./.github/who-owns.ps1 }
+      - { shell: pwsh, if: matrix.clear, run: ./.github/clear-desktop.ps1 }
+      - { shell: pwsh, run: "foreach ($n in 1..5) { ./.github/who-owns.ps1; Start-Sleep 17 }; exit 0" }
