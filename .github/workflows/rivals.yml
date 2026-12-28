@@ -1,5 +1,5 @@
 name: Rivals
-on: { workflow_dispatch: { inputs: { runs: { description: Runs of each job, default: "5" } } }, push: { branches: [pu/rivals-mac], paths: [proof/rivals/**, .github/workflows/rivals.yml] } }
+on: { workflow_dispatch: { inputs: { runs: { description: Runs of each job, default: "5" } } }, push: { branches: [pu/rivals-four], paths: [proof/as-an-app.sh, proof/rivals/**, .github/workflows/rivals.yml] } }
 env: { PYTHONUTF8: 1 }
 permissions: { contents: read }
 concurrency: { group: "rivals-${{ github.ref }}", cancel-in-progress: true }
@@ -7,7 +7,7 @@ jobs:
   windows:
     # A machine for each job, and all the tools on it, so that times can be compared.
     name: ${{ matrix.job }}
-    if: github.ref_name != 'pu/rivals-mac'
+    if: github.ref_name != 'pu/rivals-four'
     runs-on: windows-2025
     timeout-minutes: 40
     strategy: { fail-fast: false, matrix: { job: ["form, native", "form, newer native", "form, Electron", "form, page", far down a list, menu bar, a late answer, a dialog, file picker, three forms] } }
@@ -30,7 +30,7 @@ jobs:
     if: github.ref_name != 'pu/rivals'
     # One run of everything, about 30 minutes. Five make the table, and each is started by itself: another lane can have
     # the Macs in between. Every tool does every job on the same machine, so their times can be compared.
-    name: Mac, run ${{ matrix.run }}
+    name: Mac, a try from launchd
     runs-on: macos-26
     timeout-minutes: 45
     strategy: { matrix: { run: [1] } }
@@ -44,7 +44,9 @@ jobs:
       - uses: ./.github/actions/mac
         with: { allow: proof/witness/target/release/witness }
       - run: proof/rivals/setup/mac.sh
-      - run: proof/run.sh rivals 2200 python3 proof/rivals/run.py ${{ matrix.run }}-${{ matrix.run }} all thirdhand thirdhand-new cua cua-in-front agent-desktop playwright playwright-headless
+      - run: python3 proof/waits.py  # from the runner's own shell, to compare
+      - run: proof/as-an-app.sh python3 proof/waits.py
+      - run: proof/as-an-app.sh proof/run.sh rivals 600 python3 proof/rivals/run.py 2-2 "form, native + form, page + radio of its own" thirdhand thirdhand-new cua agent-desktop playwright-headless
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: "rivals on the Mac, run ${{ matrix.run }}", path: build/rivals/raw.jsonl, retention-days: 30 }
+        with: { name: "a try from launchd", path: build/rivals/raw.jsonl, retention-days: 30 }
