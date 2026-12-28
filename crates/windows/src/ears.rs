@@ -32,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::process::Process;
-use crate::{clicks, clock, desk, front, held, order};
+use crate::{clicks, clock, desk, front, held, lock, order};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -54,6 +54,8 @@ struct Line {
 #[derive(Default)]
 struct Ears {
     lines: Mutex<HashMap<u32, Line>>,
+    /// When they last did that in each window.
+    windows: Mutex<HashMap<isize, u64>>,
     bell: Condvar,
     thread: AtomicU32,
     /// When the person last pressed a key or a button, in the system's milliseconds.
@@ -228,6 +230,12 @@ pub(crate) fn used_since(pid: u32, tick: u64) -> bool {
     lines().get(&pid).is_some_and(|l| l.used >= tick)
 }
 
+/// The same for one window. While the front changes nobody has it, and what they press can be for any.
+pub(crate) fn used_in(window: isize, since: u64) -> bool {
+    let windows = lock(&ears().windows);
+    [window, 0].iter().any(|w| windows.get(w).is_some_and(|at| *at >= since))
+}
+
 /// Since when we know what the person touches.
 pub(crate) fn began() -> u64 {
     ears().began.load(SeqCst)
@@ -354,7 +362,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             let key = unsafe { raw.data.keyboard };
             if key.ExtraInformation as usize != OURS {
                 let switches = [VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey) || desk::in_a_launcher();
-                touched(switches, desk::front().map(desk::app_of));
+                touched(switches, desk::front());
                 ears().clicked.store(0, SeqCst);
                 let was = ears().escaped.load(SeqCst) && u32::from(key.Flags) & RI_KEY_BREAK != 0;
                 ears().escaped.store(was || key.VKey == VK_ESCAPE.0, SeqCst);
@@ -364,9 +372,9 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             let buttons = unsafe { raw.data.mouse.Anonymous.Anonymous.usButtonFlags };
             // 1, 4 and 16: the left, right and middle button went down.
             if buttons & 21 != 0 {
-                let app = desk::app_of(clicks::under_the_pointer());
-                touched(true, Some(app));
-                ears().clicked.store(app, SeqCst);
+                let window = clicks::under_the_pointer();
+                touched(true, Some(window));
+                ears().clicked.store(desk::app_of(window), SeqCst);
                 ears().escaped.store(false, SeqCst);
             }
         }
@@ -376,8 +384,13 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
 }
 
 /// While the front changes nobody has it, and what they press can be for any app.
-fn touched(switches: bool, app: Option<u32>) {
+fn touched(switches: bool, window: Option<isize>) {
     ears().touched.store(tick(), SeqCst);
+    let app = window.map(desk::app_of);
+    let mut windows = lock(&ears().windows);
+    windows.retain(|w, _| *w == 0 || desk::shown(*w));
+    windows.insert(window.unwrap_or(0), tick());
+    drop(windows);
     lines().iter_mut().filter(|(pid, _)| app.is_none_or(|a| a == **pid)).for_each(|(_, l)| l.used = tick());
     held::let_go();
     if switches {

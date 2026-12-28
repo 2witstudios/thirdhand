@@ -6,6 +6,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::No;
 use crate::desk::{self, Win};
+use crate::session::Session;
 
 struct Entry {
     name: String,
@@ -116,8 +117,13 @@ pub(crate) fn stands_for(shown: &str, chord: &Chord) -> bool {
     !shown.is_empty() && Chord::parse(&shown).is_ok_and(|c| held(&c) == held(chord) && c.key == chord.key)
 }
 
+/// Whether an item that shows these keys closes a window or a tab.
+pub(crate) fn closes(shown: &str) -> bool {
+    ["ctrl+w", "ctrl+f4"].iter().any(|k| Chord::parse(k).is_ok_and(|c| stands_for(shown, &c)))
+}
+
 /// Chooses an item as the menu itself would tell its window.
-pub(crate) fn choose(windows: &[Win], item: &MenuItem, in_front: bool, until: Moment) -> Result<Answer, No> {
+pub(crate) fn choose(s: &mut Session, windows: &[Win], item: &MenuItem, until: Moment) -> Result<Answer, No> {
     let bar = bar(windows).ok_or(No::Gone)?;
     let (last, path) = item.path.split_last().ok_or(No::Gone)?;
     let menu = under(&bar, path, until).ok_or(No::Gone)?;
@@ -130,7 +136,12 @@ pub(crate) fn choose(windows: &[Win], item: &MenuItem, in_front: bool, until: Mo
         unsafe { (GetMenuState(menu, entry.place, MF_BYPOSITION), GetMenuItemID(menu, entry.place as i32)) };
     if state & (MF_GRAYED | MF_DISABLED).0 != 0 {
         // Some are on only while their window is in front.
-        return Err(if in_front { No::Disabled } else { No::Front });
+        return Err(if s.in_front() { No::Disabled } else { No::Front });
     }
-    if desk::post(bar.window, WM_COMMAND, id as usize, 0) { Ok(Answer::Told) } else { Err(No::Gone) }
+    s.sure(bar.window)?;
+    if !desk::post(bar.window, WM_COMMAND, id as usize, 0) {
+        return Err(No::Gone);
+    }
+    s.sent(bar.window, closes(&entry.keys));
+    Ok(Answer::Told)
 }

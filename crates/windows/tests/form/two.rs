@@ -1,9 +1,10 @@
 //! An app with two windows, each with a text: the agent works in "Contract", the person writes in "Theirs". Others open
-//! when a button of the first asks for it.
+//! when a button of the first asks for it. Control+N opens one more, Control+W closes the one with the cursor and brings
+//! "Theirs" forward, and Return writes "done".
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, GetKeyState, SetFocus, VK_CONTROL, VK_RETURN};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -88,7 +89,49 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
     LRESULT(0)
 }
 
+/// Whether the key was one of the app's own.
+fn key(m: &MSG) -> bool {
+    // SAFETY: takes a number and handles of ours.
+    let (control, window) = unsafe { (GetKeyState(VK_CONTROL.0.into()) < 0, GetAncestor(m.hwnd, GA_ROOT)) };
+    let key = (m.message == WM_KEYDOWN).then_some((control, m.wParam.0 as u8));
+    match key {
+        Some((true, b'N')) => {
+            // SAFETY: a window of ours.
+            let _ = show("New", "New", "", (420, 20), None).map(|new| unsafe { SetForegroundWindow(new) });
+        }
+        // SAFETY: windows of ours, and the names outlive the calls.
+        Some((true, b'W')) => unsafe {
+            let _ = DestroyWindow(window);
+            let _ = FindWindowW(w!("ContractForm"), w!("Theirs")).map(|w| SetForegroundWindow(w));
+        },
+        // SAFETY: as above.
+        Some((false, k)) if u16::from(k) == VK_RETURN.0 => unsafe {
+            let _ = GetDlgItem(Some(window), TEXT).and_then(|text| SetWindowTextW(text, w!("done")));
+        },
+        _ => return false,
+    }
+    true
+}
+
+/// Only the agent's window, with what was in it the last time.
+pub(crate) fn alone(words: &str) {
+    ready();
+    show("Contract", "Name", words, (20, 20), None);
+    last();
+}
+
 pub(crate) fn run() {
+    ready();
+    show("Theirs", "Letter", "their words", (20, 240), None);
+    if let Some(window) = show("Contract", "Name", "", (20, 20), None) {
+        for (n, words) in [(NOW, "Opens now"), (LATER, "Opens later"), (DIALOG, "Opens a dialog")] {
+            child(window, w!("Button"), words, WS_TABSTOP.0, n, 10 + 30 * (n as i32 - 1));
+        }
+    }
+    last();
+}
+
+fn ready() {
     let class = WNDCLASSW {
         lpfnWndProc: Some(proc),
         lpszClassName: w!("ContractForm"),
@@ -97,18 +140,17 @@ pub(crate) fn run() {
     };
     // SAFETY: the windows and their class are this thread's, and live until the loop ends.
     unsafe { RegisterClassW(&class) };
-    show("Theirs", "Letter", "their words", (20, 240), None);
-    if let Some(window) = show("Contract", "Name", "", (20, 20), None) {
-        for (n, words) in [(NOW, "Opens now"), (LATER, "Opens later"), (DIALOG, "Opens a dialog")] {
-            child(window, w!("Button"), words, WS_TABSTOP.0, n, 10 + 30 * (n as i32 - 1));
-        }
-    }
+}
+
+fn last() {
     let mut m = MSG::default();
     // SAFETY: the message lives here.
     unsafe {
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
-            let _ = TranslateMessage(&m);
-            DispatchMessageW(&m);
+            if !key(&m) {
+                let _ = TranslateMessage(&m);
+                DispatchMessageW(&m);
+            }
         }
     }
 }

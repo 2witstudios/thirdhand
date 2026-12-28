@@ -173,16 +173,22 @@ fn shortcut(walk: Walk, chord: &Chord) -> Vec<MenuItem> {
 }
 
 /// Opens the way to an item and chooses it.
-pub(crate) fn choose(s: &Session, all: &[Win], item: &MenuItem, until: Moment) -> Result<Answer, No> {
+pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<Answer, No> {
     let (last, path) = item.path.split_last().ok_or(No::Gone)?;
-    let (level, opened) = under(s.pid, &|| s.beside_theirs(all), path, until)?;
+    // Its bar is the first with that menu, as below.
+    let bar =
+        items(look(s.in_order(), until)?).into_iter().find(|n| Some(&n.control.label) == item.path.first());
+    let window = desk::root(bar.ok_or(No::Gone)?.host);
+    s.sure(window)?;
+    let (level, opened) = under(s.pid, &|| s.in_order(), path, until)?;
     let node = level.into_iter().find(|n| n.control.label == *last).ok_or(No::Gone)?;
     if node.control.disabled {
         return Err(if s.in_front() { No::Disabled } else { No::Front });
     }
-    // A menu can take seconds to open, and the person may have gone to a window of theirs meanwhile.
-    s.own(all)?;
+    // The menu can have taken seconds to open.
+    s.sure(window)?;
     let answer = by(&node, &[Way::Invoke, Way::Toggle, Way::Select, Way::Default], until)?;
     opened.done();
+    s.sent(window, menus::closes(&node.element.text(UIA_AcceleratorKeyPropertyId)));
     Ok(answer)
 }

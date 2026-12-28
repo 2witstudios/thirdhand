@@ -16,8 +16,15 @@ fn main() {
     #[cfg(windows)]
     {
         let mut args = std::env::args().skip(1);
-        form::note_in(args.next().unwrap_or_default());
-        match args.next().as_deref() {
+        let file = args.next().unwrap_or_default();
+        // What an agent starts gets a file and nothing else, so the file's name says what is to be shown.
+        let shows = args.next().or_else(|| file.rsplit_once('.').map(|(_, kind)| kind.to_owned()));
+        form::note_in(file);
+        match shows.as_deref() {
+            Some("draft") => two::alone("their draft"),
+            Some("empty") => two::alone(""),
+            // As an app does that runs already.
+            Some("again") => {}
             Some("ask") => form::question(),
             Some("started") => form::started(),
             Some("two") => two::run(),

@@ -78,7 +78,10 @@ pub(crate) fn press(
     if system {
         return Err(No::Cannot("those keys work Windows, not the app"));
     }
-    s.own(windows)?;
+    let closes = keys.ctrl && [VK_W, VK_F4].contains(&keys.key);
+    if let Some(front) = desk::front().filter(|_| s.in_front()) {
+        s.sure(front)?;
+    }
     if let Some(c) = at {
         s.same(c)?;
     }
@@ -88,35 +91,49 @@ pub(crate) fn press(
     if keys.key == VK_RETURN && !at.is_some_and(|c| c.in_page() || c.role == Role::Button) {
         s.sure_of_default()?;
     }
-    s.ours.begins(s.pid, windows);
     if s.in_front() {
         // The keys would go to their list, or with the Alt they hold.
         if desk::choosing() {
             return Err(No::CHOOSING);
         }
-        // Asked last: whoever has the front gets the key.
-        return if desk::front().is_some_and(|w| s.ours.has(w)) { send(&keys) } else { Err(No::UNSURE) };
+        let front = desk::front().ok_or(No::Changed)?;
+        s.sure(front)?;
+        // To ask took a moment.
+        if desk::front() != Some(front) {
+            return Err(No::Changed);
+        }
+        let sent = send(&keys);
+        s.sent(front, closes);
+        return sent;
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
-    // Most apps forget where their cursor was once they are behind, and in front it would be anywhere.
-    let at = at.ok_or(No::UNSURE)?;
-    // Of a window that isn't the agent's nothing is known. In front the agent's comes first.
-    let node = s.nodes.get(&at.id).filter(|n| s.ours.has(n.host));
-    if let Some(node) = node.filter(|n| n.control.in_page() && plain)
+    // Most apps don't say from behind where their cursor is, and in front it would be anywhere.
+    let node = s.nodes.get(&at.ok_or(No::UNSURE)?.id).cloned();
+    if let Some(node) = node.as_ref().filter(|n| n.control.in_page() && plain)
         && let Some(browser) = pages::browser_of(node, windows)
     {
+        s.sure(browser)?;
         // It takes keys for whatever has the page's focus.
         if pages::focus(s.pid, node, until)? == Answer::Silent {
             return Ok(Answer::Silent);
         }
-        return if post(&keys, browser) { Ok(Answer::Shown) } else { Err(No::Gone) };
+        s.sure(browser)?;
+        if !post(&keys, browser) {
+            return Err(No::Gone);
+        }
+        s.sent(browser, false);
+        return Ok(Answer::Shown);
     }
-    let node = node.filter(|n| classic::sort(n).is_some());
-    match node {
-        Some(node) if plain && post(&keys, node.window) => Ok(Answer::Shown),
-        _ => Err(No::Front),
+    let node = node.filter(|n| plain && classic::sort(n).is_some());
+    let window = node.as_ref().map(|n| desk::root(n.window)).or(windows.first().map(|w| w.handle));
+    let window = window.ok_or(No::Gone)?;
+    s.sure(window)?;
+    if !node.is_some_and(|n| post(&keys, n.window)) {
+        return Err(No::Front);
     }
+    s.sent(window, false);
+    Ok(Answer::Shown)
 }
 
 /// To one control, in the background.

@@ -3,21 +3,28 @@
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use engine::{Call, Engine};
 use hands::contract::Stage;
 use serde_json::{Value, json};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_END, VK_X};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, w};
 
 mod person;
 mod stage;
-use person::{click, shown, switch_to};
-use stage::{at_full, folder, open, wait};
+use person::{click, run_of, shown, switch_to, tap};
+use stage::{Form, at_full, folder, open, wait};
+
+/// The numbers of the form's controls.
+const FIELD: i32 = 1;
+const OPENS_A_DIALOG: i32 = 4;
 
 fn window(title: &str) -> Option<HWND> {
     // SAFETY: the names outlive the call.
@@ -73,118 +80,291 @@ impl Watch {
     }
 }
 
-#[test]
-#[ignore = "opens windows and takes the front"]
-fn a_key_goes_only_to_a_window_of_the_agents() {
-    let folder = folder("ours");
+/// The app with its two windows, the person's other app in front, and an agent that hasn't done anything yet.
+struct Scene {
+    form: Form,
+    someone: HWND,
+    folder: PathBuf,
+    engine: Engine,
+    call: Call<'static>,
+}
+
+fn pause(ms: u64) {
+    std::thread::park_timeout(Duration::from_millis(ms));
+}
+
+fn scene(name: &str) -> Scene {
+    let folder = folder(name);
     let form = open(&folder, 0, "two");
     let someone = shown(form.front().unwrap());
     let (engine, call) = at_full();
-    let act = |steps: Value| engine.act(&call, "Contract", &steps).text;
-    let key = || act(json!([{ "do": "press", "target": "backspace" }]));
-    let after = |field: &str, key: &str| {
-        act(json!([{ "do": "click", "target": field }, { "do": "press", "target": key }]))
-    };
-    let cut = || act(json!([{ "do": "menu", "target": "Edit > Cut" }]));
-    let pause = |ms| std::thread::park_timeout(Duration::from_millis(ms));
-    let mut wrong = Vec::new();
-    let mut check = |what: &str, good: bool, saw: String| {
-        println!(
-            "{}  {what}{}",
-            if good { "ok  " } else { "FAIL" },
-            if good { String::new() } else { format!(": {saw}") }
-        );
-        if !good {
-            wrong.push(format!("{what}\n{saw}"));
-        }
-    };
-    // The person clicks into the text of this window.
-    let goes_to = |title: &str| {
-        switch_to(window(title).unwrap());
-        let mut r = RECT::default();
-        // SAFETY: the rectangle lives here.
-        unsafe { GetWindowRect(field(title), &mut r) }.unwrap();
-        click((r.right - 20, (r.top + r.bottom) / 2));
+    Scene { form, someone, folder, engine, call }
+}
+
+impl Scene {
+    fn act(&self, steps: Value) -> String {
+        self.engine.act(&self.call, "Contract", &steps).text
+    }
+    fn key(&self, key: &str) -> String {
+        self.act(json!([{ "do": "press", "target": key }]))
+    }
+    fn click(&self, on: &str) -> String {
+        self.act(json!([{ "do": "click", "target": on }]))
+    }
+    fn mine(&self) {
+        let out = self.act(json!([{ "do": "type", "target": "Name", "text": "mine" }]));
+        assert_eq!(text("Contract"), "mine", "{out}");
+    }
+    fn cut(&self) -> String {
+        self.act(json!([{ "do": "menu", "target": "Edit > Cut" }]))
+    }
+    /// It comes in front without the person's doing anything.
+    fn comes(&self, title: &str) {
+        wait(&self.form.hands, title, || window(title).is_some());
         // SAFETY: takes nothing.
-        wait(&form.hands, title, || Some(unsafe { GetForegroundWindow() }) == window(title));
-        pause(300);
-    };
-    let writes = || goes_to("Theirs");
-    let sent = |out: &str| !out.contains("no key was sent: the app's cursor isn't known to be in the window");
-
-    let out = key();
-    check("nothing used yet, behind: no key", !sent(&out) && text("Theirs") == "their words", out);
-    writes();
-    let out = key();
-    check("nothing used yet, they write: no key", !sent(&out) && text("Theirs") == "their words", out);
-    let out = cut();
-    check("nothing used yet, they write: no Cut", !sent(&out) && text("Theirs") == "their words", out);
-    let typed = act(json!([{ "do": "type", "target": "Name", "text": "mine" }]));
-    writes();
-    let out = key();
-    let good = !sent(&out) && text("Theirs") == "their words" && text("Contract") == "mine";
-    check("the agent has a window, they write in theirs: no key", good, format!("{typed}\n{out}"));
-    let out = cut();
-    let good = !sent(&out) && text("Theirs") == "their words" && text("Contract") == "mine";
-    check("the agent has a window, they write in theirs: no Cut", good, out);
-    switch_to(someone);
-    pause(300);
-    // Where the cursor is, such an app doesn't say from behind. The front isn't taken to find that out.
-    let theirs = Watch::new(someone);
-    let out = key();
-    let good = !sent(&out) && text("Theirs") == "their words" && text("Contract") == "mine";
-    check("they are in another app, and nothing says where the cursor is: no key", good, out);
-    check("and their app was in front all the while", theirs.stayed(), String::new());
-    let out = after("Name", "backspace");
-    let good = sent(&out) && text("Theirs") == "their words" && text("Contract") == "min";
-    check(
-        "they are in another app: the agent's window gets it",
-        good,
-        format!("{out}\n{}", text("Contract")),
-    );
-
-    // One that only works in front: the front is lent to the agent's window, and not to the app's first.
-    let before = order();
-    pause(1500);
-    let out = after("Name", "shift+backspace");
-    pause(500);
-    let good = sent(&out) && text("Theirs") == "their words" && text("Contract") == "mi";
-    check(
-        "a key that needs the front goes to the agent's window",
-        good,
-        format!("{out}\n{}", text("Contract")),
-    );
-    // SAFETY: takes nothing.
-    let front = unsafe { GetForegroundWindow() };
-    check("their window is in front again after that", front == someone, format!("{front:?} {someone:?}"));
-    check("and the app's windows lie as before", order() == before, format!("{before:?} {:?}", order()));
-    let out = cut();
-    let good = sent(&out) && text("Theirs") == "their words" && text("Contract").is_empty();
-    check(
-        "they are in another app: Cut works on the agent's window",
-        good,
-        format!("{out}\n{}", text("Contract")),
-    );
-
-    for (button, title, whose) in
-        [("Opens now", "Now", true), ("Opens a dialog", "Dialog", true), ("Opens later", "Later", false)]
-    {
-        let clicked = act(json!([{ "do": "click", "target": button }]));
-        wait(&form.hands, title, || window(title).is_some());
-        goes_to(title);
-        let out = key();
-        let words = if whose { "new word" } else { "new words" };
-        let good = sent(&out) == whose && text(title) == words && text("Theirs") == "their words";
-        check(
-            &format!("{button}: a key there is right: {whose}"),
-            good,
-            format!("{clicked}\n{out}\n{}", text(title)),
-        );
-        // SAFETY: a window of the test's form.
-        let _ = unsafe { SendMessageW(window(title).unwrap(), WM_CLOSE, None, None) };
-        switch_to(someone);
+        let front = || Some(unsafe { GetForegroundWindow() }) == window(title);
+        switch_to(window(title).unwrap());
+        wait(&self.form.hands, title, front);
         pause(300);
     }
-    let _ = std::fs::remove_dir_all(&folder);
-    assert!(wrong.is_empty(), "{wrong:#?}");
+    /// The person clicks something there.
+    fn they_click(&self, title: &str, control: i32) {
+        self.comes(title);
+        let mut r = RECT::default();
+        // SAFETY: the rectangle lives here.
+        unsafe { GetWindowRect(GetDlgItem(window(title), control).unwrap(), &mut r) }.unwrap();
+        click((r.right - 20, (r.top + r.bottom) / 2));
+        pause(300);
+    }
+    /// The app ends, and the agent starts it again with a file, whose kind says what it shows.
+    fn starts(&mut self, kind: &str) -> String {
+        let mut app = self.form.apps.remove(0);
+        app.kill().and_then(|()| app.wait()).unwrap();
+        wait(&self.form.hands, "its end", || window("Contract").is_none());
+        self.opens(kind)
+    }
+    fn opens(&self, kind: &str) -> String {
+        let file = self.folder.join(format!("a.{kind}"));
+        std::fs::write(&file, "").unwrap();
+        let app = self.folder.join("Contract.exe");
+        self.engine.look(&self.call, app.to_str(), file.to_str(), None).text
+    }
+}
+
+impl Drop for Scene {
+    fn drop(&mut self) {
+        // One that the agent started is nobody's child here.
+        let theirs = run_of(self.someone);
+        while let Some(window) = window("Contract").filter(|w| run_of(*w) != theirs) {
+            // SAFETY: a window of the test's form, which ends with it.
+            unsafe {
+                SendMessageTimeoutW(window, WM_CLOSE, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 1000, None)
+            };
+            pause(50);
+        }
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
+const THEIRS: &str = "The person was in that window last.";
+const UNSURE: &str = "no key was sent: the app's cursor isn't known to be in the window you work in";
+
+/// The texts decide, and then the answer.
+fn kept(out: &str, why: &str, texts: &[(&str, &str)]) {
+    for (title, words) in texts {
+        assert_eq!(text(title), *words, "in {title}: {out}");
+    }
+    assert!(out.contains(why), "{out}");
+}
+
+fn went(out: &str, title: &str, words: &str) {
+    pause(300);
+    assert_eq!(text(title), words, "in {title}: {out}");
+    assert!(!out.contains(THEIRS) && !out.contains(UNSURE), "{out}");
+}
+
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn no_key_after_they_typed_in_the_agents_window() {
+    let s = scene("typed");
+    s.mine();
+    s.they_click("Contract", FIELD);
+    tap(VK_END);
+    tap(VK_X);
+    pause(300);
+    kept(&s.key("backspace"), THEIRS, &[("Contract", "minex"), ("Theirs", "their words")]);
+    // Until the agent uses it again.
+    pause(2200);
+    s.mine();
+    went(&s.key("backspace"), "Contract", "min");
+}
+
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn no_key_after_only_coming_to_the_front() {
+    let s = scene("front");
+    s.they_click("Theirs", FIELD);
+    pause(2200);
+    switch_to(s.someone);
+    pause(300);
+    let front = s.act(json!([{ "do": "front" }]));
+    kept(&(s.key("backspace") + &front), UNSURE, &[("Theirs", "their words")]);
+    s.comes("Theirs");
+    kept(&s.key("backspace"), UNSURE, &[("Theirs", "their words")]);
+}
+
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn no_key_from_behind_that_nobody_can_place() {
+    let s = scene("behind");
+    s.they_click("Theirs", FIELD);
+    switch_to(s.someone);
+    pause(300);
+    let theirs = Watch::new(s.someone);
+    kept(&s.key("backspace"), UNSURE, &[("Theirs", "their words")]);
+    assert!(theirs.stayed(), "the front was taken");
+    s.mine();
+    s.they_click("Theirs", FIELD);
+    switch_to(s.someone);
+    pause(300);
+    let theirs = Watch::new(s.someone);
+    let out = s.key("backspace");
+    let stayed = theirs.stayed();
+    kept(&out, UNSURE, &[("Theirs", "their words"), ("Contract", "mine")]);
+    assert!(stayed, "the front was taken: {out}");
+}
+
+/// Between the question whose window it is and the key, theirs comes in front: at every moment of a key's time.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn no_key_into_theirs_that_comes_in_between() {
+    let s = scene("between");
+    s.mine();
+    s.comes("Contract");
+    let at = Instant::now();
+    went(&s.key("backspace"), "Contract", "min");
+    let (time, tries) = (at.elapsed(), 60);
+    let mut sent = 0;
+    for n in 0..tries {
+        s.mine();
+        s.comes("Contract");
+        let theirs = window("Theirs").unwrap().0 as isize;
+        let comes = std::thread::spawn(move || {
+            std::thread::park_timeout(time * n / tries);
+            switch_to(HWND(theirs as _));
+        });
+        let out = s.key("backspace");
+        comes.join().unwrap();
+        pause(100);
+        assert_eq!(text("Theirs"), "their words", "try {n} of {tries} in {time:?}: {out}");
+        sent += usize::from(text("Contract") == "min");
+    }
+    println!("a key takes {time:?}; {sent} of {tries} went to the agent's window");
+}
+
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn no_key_into_a_dialog_they_opened() {
+    let s = scene("dialog");
+    s.mine();
+    s.they_click("Contract", OPENS_A_DIALOG);
+    wait(&s.form.hands, "the dialog", || window("Dialog").is_some());
+    s.comes("Dialog");
+    kept(&s.key("backspace"), UNSURE, &[("Dialog", "new words"), ("Contract", "mine")]);
+}
+
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn no_key_after_the_agents_window_was_closed() {
+    let s = scene("closed");
+    s.click("Opens now");
+    s.comes("Now");
+    let out = s.act(json!([{ "do": "type", "target": "Now", "text": "mine" }]));
+    assert_eq!(text("Now"), "mine", "{out}");
+    let closed = s.key("ctrl+w");
+    assert!(window("Now").is_none(), "{closed}");
+    s.comes("Theirs");
+    kept(&s.key("backspace"), UNSURE, &[("Theirs", "their words")]);
+}
+
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn no_key_for_an_app_that_ran_before_it_was_started() {
+    let s = scene("again");
+    let opened = s.opens("again");
+    s.comes("Theirs");
+    kept(&(s.key("backspace") + &opened), UNSURE, &[("Theirs", "their words")]);
+}
+
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn no_key_into_a_text_that_a_new_start_brought_back() {
+    let mut s = scene("draft");
+    let opened = s.starts("draft");
+    s.comes("Contract");
+    kept(&(s.key("backspace") + &opened), UNSURE, &[("Contract", "their draft")]);
+}
+
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn no_command_while_their_window_is_in_front() {
+    let s = scene("cut");
+    s.they_click("Theirs", FIELD);
+    kept(&s.cut(), THEIRS, &[("Theirs", "their words")]);
+    pause(2200);
+    s.mine();
+    s.comes("Theirs");
+    kept(&s.cut(), "", &[("Theirs", "their words"), ("Contract", "mine")]);
+    switch_to(s.someone);
+    pause(300);
+    went(&s.cut(), "Contract", "");
+    assert_eq!(text("Theirs"), "their words");
+}
+
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn a_key_goes_first_in_an_app_the_agent_started() {
+    let mut s = scene("empty");
+    let opened = s.starts("empty");
+    s.comes("Contract");
+    went(&(s.key("space") + &opened), "Contract", " ");
+}
+
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn return_goes_into_a_dialog_that_opened_late() {
+    let s = scene("late");
+    s.click("Opens a dialog");
+    s.comes("Dialog");
+    went(&s.key("return"), "Dialog", "done");
+}
+
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn a_key_goes_into_a_window_the_agent_opened_with_a_key() {
+    let s = scene("new");
+    s.mine();
+    s.comes("Contract");
+    let opened = s.key("ctrl+n");
+    wait(&s.form.hands, "the new window", || window("New").is_some());
+    s.comes("New");
+    went(&(s.key("space") + &opened), "New", " ");
+    assert_eq!((text("Contract").as_str(), text("Theirs").as_str()), ("mine", "their words"));
+}
+
+/// One that only works in front: the front is lent to the agent's window, and not to the app's first.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn after_a_key_that_needs_the_front_all_lies_as_before() {
+    let s = scene("order");
+    s.they_click("Theirs", FIELD);
+    switch_to(s.someone);
+    pause(2500);
+    s.mine();
+    let before = order();
+    went(&s.key("shift+backspace"), "Contract", "min");
+    assert_eq!(text("Theirs"), "their words");
+    // SAFETY: takes nothing.
+    assert_eq!(unsafe { GetForegroundWindow() }, s.someone, "their window isn't in front again");
+    assert_eq!(order(), before, "the app's windows lie another way");
 }

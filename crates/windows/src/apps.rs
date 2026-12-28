@@ -3,7 +3,7 @@
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 
-use engine::hands::{Answer, App, Kind, Ticket};
+use engine::hands::{App, Kind, Ticket};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree};
 use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
@@ -272,7 +272,7 @@ fn from_menu(e: &Entry) -> App {
 }
 
 /// Starts an app, or opens a file in it, behind whatever is in front.
-pub(crate) fn start(app: &App, file: Option<&str>, ticket: Ticket) -> std::result::Result<Answer, No> {
+pub(crate) fn start(app: &App, file: Option<&str>, ticket: Ticket) -> std::result::Result<u32, No> {
     if file.is_some_and(|f| !Path::new(f).is_absolute() || !Path::new(f).exists()) {
         return Err(No::Cannot("there is no such file"));
     }
@@ -286,7 +286,7 @@ pub(crate) fn start(app: &App, file: Option<&str>, ticket: Ticket) -> std::resul
     };
     let pid = done.map_err(|_| No::Cannot("Windows didn't start it; it may need an administrator"))?;
     front::opened(pid, theirs, since, ticket);
-    Ok(Answer::Shown)
+    Ok(pid)
 }
 
 fn start_program(exe: &Path, file: Option<&str>) -> Result<u32> {
