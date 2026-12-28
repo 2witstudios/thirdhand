@@ -329,6 +329,9 @@ unsafe extern "system" fn heard(
         order::lay_on_its_app(window.0 as isize);
     }
     // It comes from the app's thread, and names the desktop: that is what holds an app's windows.
+    if event == EVENT_OBJECT_REORDER {
+        clock::trace(&format!("REORDER {:?}, the desktop {}", window.0, window == desk::all()));
+    }
     if event == EVENT_OBJECT_REORDER && window == desk::all() {
         return order::reordered();
     }

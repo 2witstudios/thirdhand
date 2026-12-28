@@ -86,6 +86,7 @@ pub(crate) fn reordered() {
         let kept = s.touched.iter().filter(mine);
         kept.map(|(pid, _)| (*pid, s.above.get(pid).cloned().unwrap_or_default())).collect()
     });
+    clock::trace(&format!("kept {kept:?}"));
     if kept.is_empty() {
         return;
     }
@@ -112,6 +113,10 @@ pub(crate) fn kept(pid: u32, does: impl FnOnce()) {
     let before = under(&desk::windows());
     does();
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
+        return;
+    }
+    clock::trace("the focus was given");
+    if std::env::var("THIRDHAND_WITHOUT").is_ok_and(|w| w == "main") {
         return;
     }
     let now = under(&desk::windows());
@@ -169,6 +174,7 @@ fn note(window: isize) {
 /// Lays a window right behind another. It waits for no app.
 pub(crate) fn lay(window: isize, behind: isize) {
     note(window);
+    clock::trace(&format!("lay {window} behind {behind}"));
     let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
     // SAFETY: handles and numbers.
     let _ = unsafe { SetWindowPos(at(window), Some(at(behind)), 0, 0, 0, 0, how) };
