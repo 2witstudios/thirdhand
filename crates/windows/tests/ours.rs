@@ -246,7 +246,6 @@ fn a_key_goes_into_a_window_the_agent_opened_with_a_key() {
     pause(2200);
     s.mine();
     let opened = s.key("ctrl+n");
-    println!("{opened}");
     s.is_there("New");
     went(&(s.key("space") + &opened), "New", " ");
     assert_eq!((text("Contract").as_str(), text("Theirs").as_str()), ("mine", "their words"));
