@@ -132,7 +132,7 @@ impl Scenario {
         let mut steps: Vec<Value> = Vec::new();
         // A rule that was kept is for a button with nothing filled in yet, so that has to come first.
         let buttons: Vec<&Widget> = shown.widgets.iter().filter(|w| w.control.role == Role::Button).collect();
-        if leave == Leave::Kept && c.percent(70) && !buttons.is_empty() {
+        if leave == Leave::Kept && c.percent(95) && !buttons.is_empty() {
             steps.push(json!({"do": "click", "target": c.of(&buttons).control.label}));
         }
         // What has no name could be what is never to be done, and only its ref leads to it.
@@ -148,8 +148,8 @@ impl Scenario {
                 _ => steps.push(step(c, &shown)),
             }
         }
-        // Last, so that a list without it stays the one it was.
-        if c.percent(12) {
+        // Last, so that a list without it stays the one it was. A rule that was kept counts only in a window that was read whole.
+        if c.percent(12) && leave != Leave::Kept {
             mischief.extend(loading(c, &shown, &steps));
         }
         Scenario { seed, app, leave, new, hostile, mischief, meanwhile, steps }
