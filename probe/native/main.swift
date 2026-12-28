@@ -61,93 +61,71 @@ func person() {
     nap(250)
 }
 
-struct Opening { var ready = 0.0, seen: Double?, read: Double?, gone: Double?, items: [AXUIElement] = [], names: [String] = [], presses = 0, backFront: Double?, order: Double? }
-func open(_ el: AXUIElement, lent: Bool, during: (() -> Void)? = nil) -> Opening {
-    var o = Opening(); let t = ms()
-    if lent { NSRunningApplication(processIdentifier: pid)?.activate(options: []); until(1000) { front() == pid } }
-    o.ready = ms() - t
-    // It answers only once the list is shut. An app behind can miss the first press.
-    for most in [700.0, 1500] where !look().menu {
-        o.presses += 1; DispatchQueue.global().async { _ = act(el, "AXPress") }
-        until(most) { o.items = items(el); return !o.items.isEmpty || look().menu }
-    }
-    if o.items.isEmpty { until(500) { o.items = items(el); return !o.items.isEmpty } }
-    if !o.items.isEmpty { o.read = ms() - t }
-    o.names = o.items.map { text($0, "AXTitle") }
-    if o.presses > 0 { until(300) { look().menu } }
-    if let during { during() } else if let m = menu(el) { _ = act(m, "AXCancel") }
-    if until(during == nil ? 400 : 300, { !look().menu }) == nil { if let m = menu(el) { _ = act(m, "AXCancel") }; if until(400, { !look().menu }) == nil { escape(); until(1000) { !look().menu } } }
-    let shut = ms()
-    if lent { NSRunningApplication(processIdentifier: writer)?.activate(options: []) }
-    // The app may lie over their window now. Their app raises it again.
-    if look().over { if !lent || until(100, { !look().over }) == nil { kids(theirs, "AXWindows").forEach { _ = act($0, "AXRaise") }; until(500) { !look().over } } }
-    if !look().over { o.order = ms() - shut }
-    if front() != writer { until(1000) { front() == writer } }
-    if front() == writer { o.backFront = ms() - shut }
+
+/// One press, from behind. Shut as soon as its options are read and it is on the screen.
+struct Opening { var read: Double?, seen: Double?, gone: Double?, names = 0, said: Int32 = 0 }
+func open(_ el: AXUIElement) -> Opening {
+    var o = Opening(); let t = ms(); DispatchQueue.global(qos: .userInteractive).async { _ = act(el, "AXPress") }
+    until(1500) { if o.read == nil { let i = items(el); if !i.isEmpty { o.read = ms() - t; o.names = i.count } }; if o.seen == nil, look().menu { o.seen = ms() - t }; return o.read != nil && o.seen != nil }
+    if let m = menu(el) { o.said = act(m, "AXCancel") }
+    if until(500, { !look().menu }) == nil { escape(); until(1000) { !look().menu } }
+    if !look().menu { o.gone = ms() - t }
+    if look().over { kids(theirs, "AXWindows").forEach { _ = act($0, "AXRaise") }; until(500) { !look().over } }
     return o
 }
-
-struct Trial { var o = Opening(), stood = 0.0, seen: Double?, away = 0.0, over = 0.0, lost = 0, inForm = 0, inField = 0, chose: [String] = [], fronts = 0 }
-/// While the person presses a key each 10 ms, or not at all.
-func trial(_ name: String, lent: Bool, off: Bool, typing: Bool) -> Trial {
-    person(); let write = field()
-    if let write { AXUIElementSetAttributeValue(write, "AXValue" as CFString, "" as CFString); AXUIElementSetAttributeValue(write, "AXFocused" as CFString, off ? kCFBooleanFalse : kCFBooleanTrue); nap(60) }
-    let el = find(name)!, had = Set(lines(typed)), known = lines(log).count
-    var on = typing, n = Int64.random(in: 1...1_000_000) * 1000; var sent: [Int64] = []; let done = DispatchSemaphore(value: 0)
-    if typing { Thread.detachNewThread { while on { n += 1; sent.append(n); theirKey(7, n); nap(10) }; done.signal() } }
-    nap(200); lock.withLock { looks = []; fronts = fronts.suffix(1); watching = true }
-    let t = ms(); var x = Trial(); x.o = open(el, lent: lent); nap(150)
-    lock.withLock { watching = false }; nap(150); on = false; if typing { done.wait() }; nap(300)
-    let l = lock.withLock { looks }, f = lock.withLock { fronts }
-    if let a = l.first(where: { $0.menu }), let b = l.last(where: { $0.menu }) { x.seen = a.at - t; x.stood = b.at - a.at }
+struct Trial { var o = Opening(), stood = 0.0, over = 0.0, fronts = 0, lost = 0, inForm = 0, what: [String] = [], took = 0.0, focus = "" }
+/// `keys` are sent from another thread once the list is asked for.
+func trial(_ name: String, onList: Bool, keys: @escaping (Double) -> [Int64]) -> Trial {
+    person(); let write = field()!; AXUIElementSetAttributeValue(write, "AXValue" as CFString, "" as CFString); AXUIElementSetAttributeValue(write, "AXFocused" as CFString, kCFBooleanTrue); nap(80)
+    let el = find(name)!, had = Set(lines(typed)); var x = Trial()
+    let done = DispatchSemaphore(value: 0); var sent: [Int64] = []
+    lock.withLock { looks = []; fronts = fronts.suffix(1); watching = true }; let known = lines(log).count
+    if onList { let t = ms(); AXUIElementSetAttributeValue(el, "AXFocused" as CFString, kCFBooleanTrue); x.took = ms() - t; x.focus = focus() }
+    let t = ms(); Thread.detachNewThread { sent = keys(t); done.signal() }
+    x.o = open(el); nap(200); lock.withLock { watching = false }; done.wait(); nap(300)
+    let l = lock.withLock { looks }
+    if let a = l.first(where: { $0.menu }), let b = l.last(where: { $0.menu }) { x.stood = b.at - a.at }
     if let a = l.first(where: { $0.over }), let b = l.last(where: { $0.over }) { x.over = b.at - a.at }
-    x.fronts = f.dropFirst().count
-    if let a = f.dropFirst().first(where: { $0.1 == pid }) { x.away = (f.last { $0.1 == writer && $0.0 > a.0 }?.0 ?? ms()) - a.0 }
+    x.fronts = lock.withLock { fronts.dropFirst().count }
     let got = Set(lines(typed)).subtracting(had); x.lost = sent.filter { !got.contains("\($0)") }.count
-    let since = lines(log).dropFirst(known); x.inForm = since.filter { $0.hasPrefix("key") }.count; x.inField = since.filter { $0.hasPrefix("field") }.count; x.chose = since.filter { $0.hasPrefix("chose") }
+    let since = lines(log).dropFirst(known); x.inForm = since.filter { $0.hasPrefix("key") }.count; x.what = since.filter { !$0.hasPrefix("key") && $0 != "left the field" }
     return x
 }
-
+func tree(_ e: AXUIElement, _ d: Int) { if d > 14 { return }; var p = CGPoint.zero; if let v = get(e, "AXPosition") { AXValueGetValue(v as! AXValue, .cgPoint, &p) }; say("\(String(repeating: " ", count: d))\(text(e, "AXRole"))/\(text(e, "AXSubrole")) '\(text(e, "AXTitle"))' '\(text(e, "AXDescription"))' '\(text(e, "AXIdentifier"))' \(get(e, "AXValue").map { "\($0)" } ?? "") at \(Int(p.x)),\(Int(p.y))"); kids(e).prefix(8).forEach { tree($0, d + 1) } }
+func whereIsIt() {
+    person(); let el = find("Plan")!; DispatchQueue.global().async { _ = act(el, "AXPress") }; let came = until(2000) { look().menu }; nap(150)
+    say("its menu window after \(r(came)); the focus is on \(focus())")
+    let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[CFString: Any]] ?? []
+    for w in all where w[kCGWindowOwnerPID] as? pid_t == pid {
+        var b = CGRect.zero; _ = (w[kCGWindowBounds] as? NSDictionary).map { b = CGRect(dictionaryRepresentation: $0)! }; say("window on level \(w[kCGWindowLayer] ?? "?"): \(b)")
+        if (w[kCGWindowLayer] as? Int) == level { for (what, root) in [("app", app), ("system", AXUIElementCreateSystemWide())] { for y in [0.15, 0.4, 0.7] {
+            var hit: AXUIElement?; let e = AXUIElementCopyElementAtPosition(root, Float(b.midX), Float(b.minY + b.height * y), &hit)
+            var chain: [String] = [], at = hit; while let a = at, chain.count < 9 { chain.append("\(text(a, "AXRole")) '\(text(a, "AXTitle"))\(text(a, "AXDescription"))'"); at = get(a, "AXParent").map { $0 as! AXUIElement } }
+            say("hit by \(what) at \(y): \(e.rawValue) \(chain.joined(separator: " < "))")
+        } } }
+    }
+    say("the app's children while it is open:"); kids(app).forEach { tree($0, 1) }; say("inside the pop-up:"); tree(el, 1)
+    if let m = menu(el) { say("AXCancel \(act(m, "AXCancel"))") }; if until(300, { !look().menu }) == nil { say("AXCancel on the pop-up \(act(el, "AXCancel"))"); if until(400, { !look().menu }) == nil { escape(); say("Escape: gone after \(r(until(1500) { !look().menu }))") } }
+}
 func all() {
-    until(20000) { find("Plan") != nil && find("Many") != nil }
-    guard let plan = find("Plan"), find("Many") != nil else {
-        func tree(_ e: AXUIElement, _ d: Int) { if d > 12 { return }; say("\(String(repeating: " ", count: d))\(text(e, "AXRole")) '\(text(e, "AXTitle"))' '\(text(e, "AXDescription"))' \(get(e, "AXValue").map { "\($0)" } ?? "")"); kids(e).prefix(12).forEach { tree($0, d + 1) } }
-        say("NO LISTS"); kids(app, "AXWindows").forEach { tree($0, 0) }; return
-    }
-    person(); say("in front: \(front() == writer ? "their app" : "\(front())"), over it: \(look().over); Plan is a \(text(plan, "AXRole")), shut it has \(items(plan).map { text($0, "AXTitle") })")
-    for name in ["Plan", "Many"] { for (lent, off) in [(false, false), (false, true), (true, false), (true, true)] where name == "Plan" || !off {
-        let x = (0..<(name == "Plan" ? 15 : 8)).map { _ in trial(name, lent: lent, off: off, typing: true) }
-        let ok = x.filter { $0.o.read != nil }
-        say("\(name), \(lent ? "front lent" : "from behind")\(off ? ", focus taken off the field first" : ""): read \(ok.count) of \(x.count) with \(Set(ok.map { $0.o.names.count }).sorted()) options, second press needed \(x.filter { $0.o.presses > 1 }.count), left open \(x.filter { $0.o.order == nil }.count)")
-        say("   ms: seen after \(median(x.compactMap { $0.seen })), read after \(median(ok.compactMap { $0.o.read })), stood \(median(x.map { $0.stood })), the form over their window \(median(x.map { $0.over })), order right again after shutting \(median(x.compactMap { $0.o.order }))")
-        say("   front: changed in \(x.filter { $0.fronts > 0 }.count), away \(median(x.map { $0.away })) ms | keys lost, one each 10 ms: \(median(x.map { Double($0.lost) })), to the form \(x.map { $0.inForm }.reduce(0, +)), INTO ITS FIELD \(x.map { $0.inField }.reduce(0, +)) in \(x.filter { $0.inField > 0 }.count) openings, chosen by them \(x.flatMap { $0.chose })")
+    until(20000) { find("Plan") != nil && find("Many") != nil }; guard find("Plan") != nil else { say("NO LISTS"); return }
+    if kind == "Cat" { whereIsIt(); return }
+    for name in ["Plan", "Many"] { for onList in [false, true] {
+        let x = (0..<16).map { _ in trial(name, onList: onList) { t in var s: [Int64] = [], n = Int64.random(in: 1...1_000_000) * 1000; while ms() - t < 350 { n += 1; s.append(n); theirKey(7, n); nap(10) }; return s } }
+        say("\(name)\(onList ? ", focus on the list first" : ""): read \(x.filter { $0.o.read != nil }.count) of \(x.count), shut \(x.filter { $0.o.gone != nil }.count), front changed in \(x.filter { $0.fronts > 0 }.count)\(onList ? ", focus then \(Set(x.map { $0.focus })) in \(median(x.map { $0.took })) ms" : "")")
+        say("   ms: read \(median(x.compactMap { $0.o.read })), seen \(median(x.compactMap { $0.o.seen })), gone \(median(x.compactMap { $0.o.gone })), stood \(median(x.map { $0.stood })), over their window \(median(x.map { $0.over }))")
+        say("   a key each 10 ms: lost \(median(x.map { Double($0.lost) })), to the form \(median(x.map { Double($0.inForm) })), did something in \(x.filter { !$0.what.isEmpty }.count): \(Array(Set(x.flatMap { $0.what })).sorted())")
     } }
-    // Whether a kept option arrives once the list is shut, and what it does to the front and the person's keys.
-    for lent in [false, true] {
-        var right = 0, wrong: [String] = [], took: [Double] = [], changed = 0
-        for n in 0..<8 {
-            person(); let el = find("Plan")!, o = open(el, lent: lent); nap(200); let want = plans[(n + 1) % 4], known = lines(log).count, was = lock.withLock { fronts.count }
-            guard let i = o.names.firstIndex(of: want) else { wrong.append("\(want) not in \(o.names)"); continue }
-            let t = ms(), e = act(o.items[i], "AXPress"), came = until(1500) { lines(log).dropFirst(known).contains { $0.hasPrefix("chose") } }; if came != nil { took.append(ms() - t) }; nap(200)
-            let told = Array(lines(log).dropFirst(known)); if lock.withLock({ fronts.count }) != was { changed += 1 }
-            if told == ["chose Plan \(want)"], shown(find("Plan")!) == want { right += 1 } else { wrong.append("\(want): said \(e), app \(told), shows \(shown(find("Plan")!)), its name now '\(text(o.items[i], "AXTitle"))'") }
+    // One key, at a time from the press on.
+    for onList in [false, true] { for (name, code, command) in [("x", CGKeyCode(7), false), ("Return", 36, false), ("Space", 49, false), ("Tab", 48, false), ("Escape", 53, false), ("Down", 125, false), ("Cmd+V", 9, true)] {
+        var said: [String: Int] = [:], taken = 0
+        for i in 0..<14 {
+            NSPasteboard.general.clearContents(); NSPasteboard.general.setString("PASTED", forType: .string)
+            let was = shown(find("Plan")!), x = trial("Plan", onList: onList) { t in let n = Int64.random(in: 1...1_000_000) * 1000; while ms() - t < Double(i * 8) { usleep(300) }; command ? theirCommand(code, n) : theirKey(code, n); return [n] }
+            taken += x.lost; let v = shown(find("Plan")!); for w in x.what + (v == was ? [] : ["LIST NOW ANOTHER"]) { said[w, default: 0] += 1 }
         }
-        say("chosen while shut, opened \(lent ? "with the front lent" : "from behind"): right \(right) of 8, after \(median(took)) ms, the front changed \(changed); wrong: \(wrong)")
-    }
-    // What one key of theirs does in the open list, and one just before it is asked for.
-    for lent in [false, true] { for (name, code) in [("t", CGKeyCode(17)), ("Return", 36), ("Space", 49), ("Down, Return", 125)] {
-        var said: [String] = []
-        for _ in 0..<3 {
-            person(); let el = find("Plan")!, was = shown(el), known = lines(log).count, had = Set(lines(typed)), n = Int64.random(in: 1...1_000_000) * 1000
-            _ = open(el, lent: lent) { theirKey(code, n); nap(30); if name.hasPrefix("Down") { theirKey(36, n + 1); nap(30) } }
-            nap(300); said.append("\(was)→\(shown(find("Plan")!)), app \(lines(log).dropFirst(known).filter { !$0.hasPrefix("key") }), their app got it \(Set(lines(typed)).subtracting(had).contains("\(n)"))")
-        }
-        say("their \(name) into the list, \(lent ? "front lent" : "from behind"): \(said)")
+        say("their \(name)\(onList ? ", focus on the list first" : ""): taken from them in \(taken) of 14; did: \(said.map { "\($0.value)× \($0.key)" }.sorted())")
     } }
-    for lent in [false, true] {
-        var right = 0; for _ in 0..<5 { person(); let was = shown(find("Plan")!); let n = Int64.random(in: 1...1_000_000) * 1000; let had = Set(lines(typed)); theirKey(36, n); _ = open(find("Plan")!, lent: lent); nap(250); if shown(find("Plan")!) == was, Set(lines(typed)).subtracting(had).contains("\(n)") { right += 1 } }
-        say("their Return just before it is asked for, \(lent ? "front lent" : "from behind"): theirs and nothing chosen \(right) of 5")
-    }
 }
 // Where one key of theirs goes while the front is lent for 150 ms and nothing else is done, and what keeps it out.
 final class Holds: NSPanel { override var canBecomeKey: Bool { true } }
@@ -192,5 +170,5 @@ func whileLent() {
         say("lent, \(way):"); notes.forEach { say("   \($0)") }
     }
 }
-DispatchQueue.global(qos: .userInteractive).async { all(); whileLent(); exit(0) }
+DispatchQueue.global(qos: .userInteractive).async { all(); exit(0) }
 nsapp.run()
