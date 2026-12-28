@@ -75,7 +75,8 @@ fn tabs_tables_and_lists_tell_their_app() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// Windows lays a new window on top, and a click meant for the person's own would land in it.
+/// Windows lays a new window on top, and a click meant for the person's own would land in it. Nor does it come up later, when
+/// the agent types there.
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn an_app_opened_for_an_agent_lies_behind() {
@@ -87,22 +88,34 @@ fn an_app_opened_for_an_agent_lies_behind() {
     let front = person::what_is_in_front();
     let app = form.hands.find("Character Map").unwrap();
     // The topmost first.
-    let (mut order, mut last) = (Vec::new(), None);
-    // SAFETY: takes handles.
-    while let Ok(next) = unsafe { FindWindowExW(None, last, None, None) } {
-        // SAFETY: takes a handle.
-        if unsafe { IsWindowVisible(next) }.as_bool() {
-            order.extend(run_of(next));
+    let order = || {
+        let (mut order, mut last) = (Vec::new(), None);
+        // SAFETY: takes handles.
+        while let Ok(next) = unsafe { FindWindowExW(None, last, None, None) } {
+            // SAFETY: takes a handle.
+            if unsafe { IsWindowVisible(next) }.as_bool() {
+                order.extend(run_of(next));
+            }
+            last = Some(next);
         }
-        last = Some(next);
-    }
+        order
+    };
+    let at = |order: &[u64], run: Option<u64>| order.iter().position(|r| Some(*r) == run);
+    let opened = order();
+    // Its first task, most often: the field gets the focus for that, and may bring the window up.
+    let text = serde_json::json!([{ "do": "type", "target": "Characters to copy :", "text": "Ada" }]);
+    let done = engine.act(&call, "Character Map", &text).text;
+    std::thread::park_timeout(Duration::from_millis(300));
+    let worked_in = order();
     let _ = Command::new("taskkill").args(["/f", "/pid", &app.run.to_string()]).output();
-    let at = |run: Option<u64>| order.iter().position(|r| Some(*r) == run);
-    assert!(at(Some(app.run)).is_some(), "it has no window: {}", seen.text);
-    assert!(
-        at(theirs) < at(Some(app.run)),
-        "it lies on top: {theirs:?}, {app:?}, {order:?}, in front was {front}"
-    );
+    assert!(done.contains("1. confirmed"), "{done}, of {}", seen.text);
+    for (when, order) in [("opened", opened), ("worked in", worked_in)] {
+        assert!(at(&order, Some(app.run)).is_some(), "it has no window: {}", seen.text);
+        assert!(
+            at(&order, theirs) < at(&order, Some(app.run)),
+            "{when}, it lies on top: {theirs:?}, {app:?}, {order:?}, in front was {front}"
+        );
+    }
 }
 
 /// "The app doesn't answer" is told as "nothing was done". That isn't true once a menu was opened.
