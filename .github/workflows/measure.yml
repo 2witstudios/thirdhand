@@ -1,0 +1,23 @@
+name: Measure
+# A throwaway branch. Never merged.
+on: { push: { branches: ["pu/focus-raises-seen"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  contract:
+    name: "contract ${{ matrix.part }} ${{ matrix.os }}"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], part: [mended, main] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - if: matrix.part == 'main'
+        run: |
+          $f = "crates/windows/src/order.rs"; $s = Get-Content $f -Raw; $t = $s -replace 'in before\.into_iter\(\)\.filter', 'in Vec::<(isize, isize)>::new().into_iter().filter'
+          if ($s -eq $t) { exit 1 }; Set-Content $f $t
+      - run: rustup toolchain install
+      - run: cargo test -p windows-hands --locked --test contract --no-run
+      - run: ./.github/clear-desktop.ps1
+      - run: |
+          $bad = 0; foreach ($n in 1..5) { cargo test -p windows-hands --locked --test contract -- --ignored --nocapture --test-threads 1 an_app; if ($LASTEXITCODE) { $bad++ } }; "$bad of 5 red"; exit $bad
+        timeout-minutes: 12
