@@ -4,12 +4,12 @@
 //! only `watch` can make: a [`Seen`], which was read from the app, or what is told of one, and an [`Acted`], which a permit was
 //! spent on. So nothing but an observation makes a `Confirmed`.
 
-use crate::hands::{Action, Answer, App, Moment, Person, Ticket};
+use crate::hands::{Action, Answer, App, Moment, Person, Ticket, Trouble};
 use crate::record::Window;
 use crate::text::same_text;
 use crate::told::Told;
 use crate::view::{Control, Role, Tick, View};
-use crate::watch::{Acted, Heard, Seen};
+use crate::watch::{Acted, GONE, HANGS, Heard, Seen};
 
 /// The four ways a step ends.
 #[derive(Clone, PartialEq, Debug)]
@@ -316,4 +316,13 @@ pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard, changed: bo
         _ => "The app didn't say it took it. The window changed afterwards, which may have another cause.",
     };
     Receipt::Sent(Reason::new(said).done())
+}
+
+/// Why there is no answer to what was read.
+pub(crate) fn unread(why: Trouble) -> Receipt {
+    match why {
+        Trouble::Gone => failed(GONE),
+        Trouble::Cannot(why) => failed(format!("It can't be read: {why}.")),
+        _ => failed(HANGS),
+    }
 }

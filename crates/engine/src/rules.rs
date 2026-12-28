@@ -4,6 +4,7 @@ use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::place::Site;
+use crate::table::{Button, named};
 
 /// What a rule answers, the stricter one greater.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
@@ -289,6 +290,17 @@ pub(crate) const NO_DATE: u64 = u64::MAX;
 const EARLIEST: u64 = 1_767_225_600;
 
 impl Rule {
+    /// Whether it is for this button, or for no button in particular. A name alone is enough to ask or to say never,
+    /// and not to allow it: whatever is filled in would be allowed as well.
+    pub(crate) fn presses(&self, button: &Button) -> bool {
+        let Some(control) = &self.control else { return true };
+        let around = match &self.exactly {
+            Some(all) => [&button.exactly, &button.anyhow].into_iter().flatten().any(|b| b == all),
+            None => self.answer != Answer::Allow,
+        };
+        around && button.names.contains(&named(control))
+    }
+
     /// Whether it hasn't ended. Without a date nothing is allowed until some time, and nothing else ends.
     pub(crate) fn counts_at(&self, date: u64) -> bool {
         self.until.is_none_or(|end| date < end || date == NO_DATE && self.answer != Answer::Allow)

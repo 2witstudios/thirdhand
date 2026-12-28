@@ -43,10 +43,10 @@ fields-not-read-again ~ filled.rs ~ if !action.commits() || ~ if true || !action
 risk-ignored ~ guard.rs ~ .filter(|_| !looks) ~ .filter(|_| looks)
 place-not-asked ~ table.rs ~ std::iter::once(None).chain(deed.whats.iter().copied().map(Some)) ~ deed.whats.iter().copied().map(Some)
 never-is-nothing ~ table.rs ~ if answer > all.answer { ~ if answer > all.answer && answer != Answer::Never {
-kept-whatever-is-filled-in ~ table.rs ~ .any(|b| b == all) ~ .next().is_some()
+kept-whatever-is-filled-in ~ rules.rs ~ .any(|b| b == all) ~ .next().is_some()
 kept-from-another-window ~ deed.rs ~ .filter(|h| h.chars().count() <= LONGEST) ~ .map(|_| String::new())
 job-for-the-risky ~ deed.rs ~ Some(_) => (button(&deed.button.exactly), None), ~ Some(_) => (button(&deed.button.exactly), button(&deed.button.exactly)),
-no-is-yes ~ guard.rs ~ said => Err(said.no()), ~ _ => Ok(Yes { question, said: Said::Once }),
+no-is-yes ~ guard.rs ~ said => Err(handing::no(&question, said)), ~ _ => Ok(Yes { question, said: Said::Once }),
 passwords-typed ~ guard.rs ~ Thing::Picked { of: c, .. } if secret(c) ~ Thing::Picked { of: c, .. } if secret(c) && c.label.is_empty()
 no-name-no-risk ~ using.rs ~ if any || !legible(self.c) || ~ if any && !legible(self.c) ||
 unknown-runs ~ using.rs ~ s.named.is_empty().then_some(Risk::Unclear) ~ (s.named.len() > 99).then_some(Risk::Unclear)
@@ -63,7 +63,7 @@ failed-called-refused ~ steps.rs ~ Err(failed(DISABLED)) } else { Ok(c) } ~ Err(
 sent-as-if-undone ~ receipt.rs ~ Receipt::Sent(Reason::new(said).done()) ~ Receipt::Sent(Reason::new(said))
 failed-as-if-undone ~ receipt.rs ~ return Receipt::Failed(Reason::new(words).done()), ~ return Receipt::Failed(Reason::new(words)),
 wrong-control ~ find.rs ~ [one] => Ok(one), ~ [one] => Ok(view.controls.iter().find(|c| c.id != one.id && c.role == one.role).unwrap_or(one)),
-done-twice ~ run.rs ~ let acted = self.carry_out(make)?;\n        self.before_last ~ self.carry_out(make)?;\n        let acted = self.carry_out(make)?;\n        self.before_last
+done-twice ~ run.rs ~ let acted = self.carry_out(make)?; ~ self.carry_out(make)?;\n        let acted = self.carry_out(make)?;
 front-always-confirmed ~ receipt.rs ~ there.then_some ~ (there || at.0 > std::time::Duration::ZERO).then_some
 breaks-off ~ steps.rs ~ let began = self.watch.now();\n        let end = began + limit; ~ assert!(self.at != 3);\n        let began = self.watch.now();\n        let end = began + limit;
 late-app-stays ~ record.rs ~ if ours.came { SETTLES } else { WAKES } ~ if ours.came { SETTLES } else { SETTLES }
@@ -92,19 +92,19 @@ never-asked-to-come@keys_went ~ watch.rs ~ if why.words == LATE); ~ if !why.word
 grabs-at-once@keys_lists ~ watch.rs ~ seen.as_read(&mut permit); ~ seen.as_read(&mut permit);\n        permit.pause(self.now());
 kept-goes-on ~ clicks.rs ~ b.back == Back::Kept ~ b.back == Back::Kept && false
 slow-in-front@front ~ watch.rs ~ matches!(why, Trouble::Hung) { ~ matches!(why, Trouble::Hung) && false {
-reason-lost@slow ~ watch.rs ~ Trouble::Cannot(why) => failed(format!("It can't be read: {why}.")), ~ Trouble::Cannot(_) => failed(HANGS),
+reason-lost@slow ~ receipt.rs ~ Trouble::Cannot(why) => failed(format!("It can't be read: {why}.")), ~ Trouble::Cannot(_) => failed(HANGS),
 stop-unheard@openings ~ opening.rs ~ if let Some(why) = halt() {\n                return Err(why ~ if let Some(why) = halt().filter(|_| false) {\n                return Err(why
 cursor-in-front-unjudged@cursor ~ front.rs ~ view.aim(&mut action); ~
 cursor-forgotten@cursor ~ front.rs ~ on_cursor(&action).then(|| self.cursor.set(view.focus)); ~
-cursor-kept-too-long@cursor ~ run.rs ~ (self.cursor, self.table.puts) = (Cell::default(), false); ~ self.table.puts = false;
+cursor-kept-too-long@cursor ~ run.rs ~ (self.cursor, self.table.chord) = (Cell::default(), None); ~ self.table.chord = None;
 key-on-another-website@cursor ~ front.rs ~ self.on.as_ref().is_none_or(on) && ~
 cursor-taken-for-the-page@cursor ~ run.rs ~ if self.cursor.get().is_none() { MOVED } ~ if true { MOVED }
 window-taken-for-a-place-to-write@text_keys ~ reach.rs ~ !c.role.acts() || c.role == Role::Image) ~ c.role == Role::Image)
 first-answer-taken-for-the-last@text_keys ~ watch.rs ~ (now.focus.is_none() || blind(&cursor(&now))) ~ now.focus.is_none()
 return-in-a-window-by-its-name@text_keys ~ reach.rs ~ c.role.writes() || c.role.acts() && !chord.commands() ~ !chord.commands()
 return-by-the-default-button-alone@text_keys ~ reach.rs ~ if !matches!(at, Cursor::In(c) if c.role.writes() ~ if *at != Cursor::Nowhere && !matches!(at, Cursor::In(c) if c.role.writes()
-text-keys-kept-too-long@text_keys ~ run.rs ~ (self.cursor, self.table.puts) = (Cell::default(), false); ~ self.cursor = Cell::default();
-text-key-by-the-name-beside-it@text_keys ~ steps.rs ~ self.table.puts = chord.puts(); ~
+text-keys-kept-too-long@text_keys ~ run.rs ~ (self.cursor, self.table.chord) = (Cell::default(), None); ~ self.cursor = Cell::default();
+text-key-by-the-name-beside-it@text_keys ~ steps.rs ~ self.table.chord = Some(chord.clone()); ~
 menu-key-where-nobody-says@text_keys ~ guard.rs ~ if puts && blind(&cursor(view)) ~ if puts && blind(&cursor(view)) && matches!(action, Action::Start(_))
 text-key-asked-about-too-soon@cursor ~ risk.rs ~ Thing::Written(Cursor::Nowhere) => None, ~ 
 password-emptied@text_keys ~ guard.rs ~ Thing::Removed(all) if all.iter().any(secret) ~ Thing::Removed(all) if all.len() > 99
@@ -158,6 +158,37 @@ astray-untold@astray ~ clicks.rs ~ what.to_tell().is_some()) ~ what.to_tell().is
 close-is-harmless@astray ~ risk.rs ~ || !CLOSES.has(&spaced(&readable(last))) ~ || true
 close-by-its-whole-name@astray ~ risk.rs ~ CLOSES.has(&spaced(&readable(last))) ~ CLOSES.names(last)
 undo-of-closing-asked@astray ~ risk.rs ~ && (undoes\n            || !CLOSES ~ && (!CLOSES
+first-with-alt@first ~ first.rs ~ c.ctrl && !c.alt ~ c.ctrl
+first-with-both@first ~ first.rs ~ c.cmd != c.ctrl ~ (c.cmd || c.ctrl)
+first-prints-shifted@first ~ first.rs ~ "p" | "n" => !c.shift ~ "p" | "n" => true
+first-finds-in-mail@first ~ first.rs ~ !c.shift && kind != Kind::Messenger ~ !c.shift
+first-opens-in-mail@first ~ first.rs ~ !c.shift && !picky ~ !c.shift
+first-any-key@first ~ first.rs ~ _ => false,\n    };\n    let closes ~ _ => true,\n    };\n    let closes
+first-by-the-menu-of-its-key@first ~ first.rs ~ pressed(table, action), action) { ~ pressed(table, action).filter(|_| matches!(action, Action::Keys(..))), action) {
+first-in-edit@first ~ first.rs ~ [&EDITS, &FORMATS ~ [&FORMATS, &FORMATS
+first-in-format@first ~ first.rs ~ &EDITS, &FORMATS, ~ &EDITS,
+first-on-the-selection@first ~ first.rs ~ &FORMATS, &TOUCHES] ~ &FORMATS]
+first-closes@first ~ first.rs ~ || closes(p) ~ 
+first-undoes@first ~ first.rs ~ || undo(p) ~ 
+first-unread@first ~ first.rs ~ told(p) && !refused(p) ~ !refused(p)
+first-by-its-last-name@first ~ first.rs ~ item.path.iter().all(|p| ~ [last].iter().all(|p|
+first-in-mail-like-anywhere@first ~ first.rs ~ (!picky || ~ (true ||
+first-never-new-in-mail@first ~ first.rs ~ || MAKES.names(last)) ~ )
+first-by-the-last-look@first ~ run.rs ~ table.shown = Refs::of(refs, table).began(&told, &seen); ~ Refs::of(refs, table).began(&told, &seen); table.shown = Some(watch.now());
+first-shown-to-another@first ~ find.rs ~ self.shown.get(&self.agent).copied() ~ self.shown.values().next().copied()
+first-never-shown@first ~ find.rs ~ self.shown.insert(self.agent, view.at); ~ 
+save-of-theirs-unasked@first ~ first.rs ~ if !table.strange.get() || ~ if true ||
+save-of-theirs-always-asked@first ~ find.rs ~ any(|c| !used(c)) ~ any(|c| used(c) || !used(c))
+save-of-theirs-used-by-another@first ~ find.rs ~ (self.agent, w.id))) ~ (0, w.id)))
+save-of-theirs-with-always@first ~ first.rs ~ habit: None, sale ~ sale
+save-of-theirs-passes-change@first ~ deed.rs ~ [Risk::Marked | Risk::Ruled] ~ [Risk::Marked]
+any-of-theirs-asked@first ~ first.rs ~ if saves(p) || ~ if true ||
+save-of-theirs-by-its-name@first ~ first.rs ~ is_some_and(|c| c.is("s") && command(c)) ~ is_some_and(|_| false)
+save-of-theirs-as-a-draft@first ~ first.rs ~ is_some_and(|l| drafts(l)) ~ is_some_and(|_| false)
+save-of-theirs-in-front@first ~ front.rs ~ self.table.strange.set(self.refs.borrow().strange(view)); ~ 
+save-of-theirs-in-any-window@first ~ find.rs ~ { view.around(c.id) } else ~ { let _ = c; &view.controls[..1] } else
+save-of-theirs-called-by-the-first@first ~ says.rs ~ view.around(c.id),\n        _ => scope(app, view, action.control()) ~ { let _ = c; &view.controls },\n        _ => scope(app, view, action.control())
+first-where-it-was-used@first ~ first.rs ~ goes && table.strange.get() ~ goes
 ref-for-any-new-one@generated ~ find.rs ~ gone.get(l).filter(|_| new) ~ gone.values().next().filter(|_| new)
 ref-whatever-is-beside-it@renamed ~ find.rs ~ [beside(i.checked_sub(1)), beside(Some(i + 1))] ~ [String::new(), String::new()]
 two-are-waited-for@generated ~ find.rs ~ seeing(all), may_come: false ~ seeing(all), may_come: true

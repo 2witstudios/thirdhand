@@ -226,7 +226,7 @@ impl Session {
         let long = tables.values().any(|t| t.len() > LONG);
         self.tables = (long && !(whole && hidden)).then_some(tables);
         self.lists = named;
-        self.popups.person(|since| ears::used_since(self.pid, since));
+        self.popups.person(|since| crate::used::since(self.pid, since));
         self.popups.adopt(&mut nodes);
         // A window that says nothing now has the same controls once it speaks again.
         let mut ids = if silent.is_empty() { HashMap::new() } else { self.ids.clone() };

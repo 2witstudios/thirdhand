@@ -19,6 +19,7 @@ use crate::rules::{Answer, What};
 use crate::table::{Ruling, Table};
 use crate::text::plainly;
 use crate::view::{Control, Id, Role, View};
+use crate::watch::Acted;
 
 /// A window of the system's for opening files. The platform knows it by the system's own marks, never by what it says.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -163,6 +164,11 @@ pub(crate) struct Given {
 }
 
 impl Given {
+    /// Whether the person can be told which files they are, and which website gets them.
+    pub(crate) fn is_known(&self) -> bool {
+        self.files.is_some() && self.page.is_some()
+    }
+
     /// The one folder that all of them are in themselves, with what a rule for it says.
     pub(crate) fn folder(&self) -> Option<(&str, String)> {
         let of = |path: &'_ str| path.rfind(if path.starts_with('/') { '/' } else { '\\' });
@@ -281,4 +287,14 @@ fn given(app: &App, action: &Action, view: &View, things: &[Thing], found: &Foun
     let page = window.or(view.file_windows.first().filter(|_| view.file_windows.len() == 1));
     let page = page.and_then(|w| w.page.clone());
     Some(Given { files: window.and_then(|w| w.files.clone()).filter(shown), page, button })
+}
+
+/// Notes what this agent put into a window's field for files: of that field it is told its own words alone.
+pub(crate) fn typed(table: &Table, acted: &Acted) {
+    if let Action::Write(c, text) = &acted.action
+        && acted.before.file_windows.iter().any(|w| w.field == Some(c.id))
+        && let Some((jobs, agent)) = table.typist()
+    {
+        jobs.typed(agent, c.id, text);
+    }
 }

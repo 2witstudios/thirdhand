@@ -14,7 +14,7 @@ use windows::core::HSTRING;
 
 use crate::desk::{ask, class, id_in_parent, parent};
 use crate::read::Node;
-use crate::{classic, clock, ears};
+use crate::{classic, clock, ears, used};
 
 /// Such a window comes this long after its button was pressed at the latest, with some to spare.
 pub(crate) const COMES: Duration = Duration::from_secs(10);
@@ -53,7 +53,7 @@ pub(crate) fn windows(pid: u32, nodes: &HashMap<Id, Node>, asked: &mut Asked<isi
     let seen: Vec<isize> = all.iter().map(|(at, _)| *at).collect();
     // One that is busy isn't read, and is there.
     let there = |window: &isize| class(*window) == DIALOG;
-    let theirs = ears::may_have_used(pid, ears::tick().saturating_sub(COMES.as_millis() as u64));
+    let theirs = used::may_be_since(pid, ears::tick().saturating_sub(COMES.as_millis() as u64));
     asked.seen(&seen, there, theirs, clock::now());
     all.iter_mut().for_each(|(at, w)| w.page = asked.by(at));
     all.into_iter().map(|(_, w)| w).collect()

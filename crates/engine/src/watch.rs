@@ -15,7 +15,7 @@ use crate::hands::{
 };
 use crate::place::Place;
 use crate::reach::{blind, cursor};
-use crate::receipt::{Evidence, Reason, Receipt, failed};
+use crate::receipt::{Evidence, Reason, Receipt, failed, unread};
 use crate::record::{Front, Who, Window};
 use crate::view::{Control, Id, View};
 
@@ -26,7 +26,7 @@ const LOOK_ANYWAY: Duration = Duration::from_millis(200);
 /// How long to wait for the system to say that the front is back: before asking once more, and after that.
 const RETURNS: [Duration; 2] = [Duration::from_millis(100), Duration::from_millis(300)];
 pub(crate) const GONE: &str = "The app is no longer running.";
-const HANGS: &str = "The app doesn't answer.";
+pub(crate) const HANGS: &str = "The app doesn't answer.";
 const LATE: &str = "The app didn't come forward in time.";
 /// While the front is borrowed the time can also be too short for an app that is only slow.
 const NO_TIME: &str = "There wasn't enough time in front; nothing was done. Try again.";
@@ -76,15 +76,6 @@ pub(crate) struct Watch<'a> {
     pub(crate) opened: Option<Control>,
     /// Controls that were given something their app may not have heard of. Kept between calls.
     doubts: &'a Doubts,
-}
-
-/// Why there is no answer to what was read.
-fn unread(why: Trouble) -> Receipt {
-    match why {
-        Trouble::Gone => failed(GONE),
-        Trouble::Cannot(why) => failed(format!("It can't be read: {why}.")),
-        _ => failed(HANGS),
-    }
 }
 
 /// Controls whose app may not know what they show.

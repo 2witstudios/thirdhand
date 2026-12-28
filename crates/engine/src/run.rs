@@ -11,7 +11,7 @@ use crate::filled::{Filled, gone};
 use crate::find::Refs;
 use crate::front::OneFront;
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
-use crate::handing::FOR_FILES;
+use crate::handing::{self, FOR_FILES};
 use crate::hands::{Action, Moment, Scope};
 use crate::place::Site;
 use crate::receipt::{self, Evidence, Reason, Receipt, failed};
@@ -84,7 +84,7 @@ impl<'a> Run<'a> {
         let seen = watch.read(Scope::Whole)?;
         let told = Told::of(&seen, &watch.app, table);
         table.read(&told);
-        Refs::of(refs, table).learn(&told, &seen);
+        table.shown = Refs::of(refs, table).began(&told, &seen);
         Ok(Run {
             watch,
             refs,
@@ -120,7 +120,7 @@ impl<'a> Run<'a> {
             (self.at, self.table.step) = (i + 1, i + 1);
             self.target.clone_from(&step.target);
             (self.marked, self.on, self.due) = (step.risky, None, None);
-            (self.cursor, self.table.puts) = (Cell::default(), false);
+            (self.cursor, self.table.chord) = (Cell::default(), None);
             self.began.push(self.watch.now());
             let (was, heard) = (self.seen.clone(), self.told.clone());
             let receipt = self.step(step).unwrap_or_else(|r| r);
@@ -268,6 +268,7 @@ impl<'a> Run<'a> {
 
     pub(crate) fn judge(&self, action: Action, yes: Option<&Yes>) -> Verdict {
         let gone = gone(&self.set, &self.seen);
+        self.table.strange.set(self.refs.borrow().strange(&self.seen));
         let case = Case {
             app: self.watch.app.clone(),
             view: &self.seen,
@@ -303,13 +304,8 @@ impl<'a> Run<'a> {
             self.opened.extend(self.watch.opened.take().map(|of| (of.id, (self.at, of))));
             match done {
                 Ok(acted) => {
-                    if let Action::Write(c, text) = &acted.action
-                        && acted.before.file_windows.iter().any(|w| w.field == Some(c.id))
-                        && let Some((jobs, agent)) = self.table.typist()
-                    {
-                        jobs.typed(agent, c.id, text);
-                    }
-                    return Ok(acted);
+                    handing::typed(self.table, &acted);
+                    return Ok(self.refs.borrow_mut().uses(acted));
                 }
                 Err(Undone::Over(receipt)) => return Err(receipt),
                 // It isn't what was judged: judge what it is now.

@@ -343,10 +343,3 @@ pub(crate) fn clock(text: &str) -> Option<Clock> {
     };
     Some(Clock { at: (h * 60 + m) * 60 + s, half: !half.trim().is_empty() })
 }
-
-/// The title of the window it is about.
-pub(crate) fn window(app: &App, action: &Action, view: &View) -> String {
-    let around = scope(app, view, action.control());
-    let window = around.iter().find(|c| matches!(c.role, Role::Window | Role::Dialog));
-    window.map_or(String::new(), |w| clip(&plainly(&w.label), 100))
-}

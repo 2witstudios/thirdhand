@@ -8,8 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::asking::{self, Exactly, Words};
 pub use crate::deed::No;
-use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
-use crate::done_on;
+use crate::deed::{PERSON, barred, deed, never, offer, yes_to};
 use crate::folders::looks_into;
 use crate::found::Found;
 pub use crate::handing::FOR_FILES;
@@ -19,15 +18,17 @@ use crate::money::amounts;
 use crate::names;
 use crate::own::asks_with;
 use crate::place::{Place, Site};
+use crate::question::question;
 pub use crate::question::{Ask, Question, Said};
 use crate::reach::{Cursor, Thing, blind, cursor, reach};
 use crate::reason::hint;
 use crate::risk::{self, Risk};
-use crate::rules::{Answer, By, Caller, What, Where};
+use crate::rules::{Answer, By, What, Where};
+use crate::says::{in_front, title};
 use crate::table::{Button, Deed, FILES, Need, Ruling, Table};
-use crate::text::{clip, plainly};
 use crate::told::reading;
 use crate::view::{Control, View};
+use crate::{done_on, first};
 
 /// Leave to do one thing, once. Only [`Guard`] makes them, and doing the thing uses them up.
 #[derive(Debug)]
@@ -45,6 +46,7 @@ struct Leave {
     /// What goes along with it, if somebody should know.
     goes: String,
     paused: Option<Moment>,
+    first: Option<Moment>,
 }
 
 impl Permit {
@@ -77,6 +79,11 @@ impl Permit {
     /// the call, and `person` or `job` for what the person said themselves.
     pub fn by(&self) -> &[By] {
         &self.0.by
+    }
+
+    /// When the agent was last shown the app, if this may go first there. docs/contract.md says to which window.
+    pub fn first(&self) -> Option<Moment> {
+        self.0.first
     }
 
     /// When the person's hands were seen to have been still for long enough to take their keyboard, if somebody looked. If
@@ -167,9 +174,10 @@ impl Guard {
     pub fn judge(&self, table: &Table, case: Case<'_>, yes: Option<&Yes>) -> Verdict {
         let Case { app, action, view, gone, marked, stood, .. } = &case;
         let go = |by, yes, goes| {
-            let ticket = Ticket(self.given.fetch_add(1, Ordering::Relaxed));
+            let (ticket, paused) = (Ticket(self.given.fetch_add(1, Ordering::Relaxed)), None);
+            let first = table.shown.filter(|_| first::may(table, app.kind, action));
             let (app, action, agent) = (app.clone(), action.clone(), table.agent(ticket));
-            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, agent, by, yes, goes, paused: None })))
+            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, agent, by, yes, goes, paused, first })))
         };
         // Closing a list that we opened is tidying up. A question for it would first close the list, and so on.
         if let Action::Fold(_) = action {
@@ -179,7 +187,8 @@ impl Guard {
             return Verdict::Never(no);
         }
         let looks = !marked && looks_into(app, action, view, *stood);
-        let mut found = risk::of(app, action, view, *marked).filter(|_| !looks);
+        let found = risk::of(app, action, view, *marked).filter(|_| !looks);
+        let mut found = first::theirs(table, &case, found);
         let around = found.as_mut().and_then(|f| f.habit.as_mut()?.exactly.as_mut());
         around.into_iter().for_each(|all| all.extend(gone.iter().map(|one| format!("out of sight {one}"))));
         let deed = deed(app, action, view, found.as_ref());
@@ -192,7 +201,7 @@ impl Guard {
         if let Err(verdict) = arrives(table, app, &there) {
             return verdict;
         }
-        if let Some(no) = forbidden(app, action, view, table.puts) {
+        if let Some(no) = forbidden(app, action, view, table.puts()) {
             return Verdict::Never(no);
         }
         let mut ruling = table.rule(&deed);
@@ -231,10 +240,13 @@ impl Guard {
                 let confirms = asking::confirming(&case, &deed.button.name);
                 let offer = offer(&ruling, &deed, *marked, confirms, lacks);
                 let exactly = Exactly::of(&case, &found);
-                let named = found.given.as_ref().is_some_and(|g| g.files.is_some() && g.page.is_some());
                 let mut question = Question {
                     // A file is for the website, whatever that calls its window.
-                    window: if named { String::new() } else { asking::window(app, action, view) },
+                    window: if found.given.as_ref().is_some_and(Given::is_known) {
+                        String::new()
+                    } else {
+                        title(app, action, view)
+                    },
                     hint: hint(&deed.button.names),
                     first,
                     now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
@@ -243,12 +255,7 @@ impl Guard {
                 question.what += &question.lasts(found.given.as_ref().and_then(Given::folder).is_some());
                 question.what += if ruling.by.iter().any(|by| by.id == FILES) { FOR_FILES } else { "" };
                 let comes = ruling.open.iter().any(|n| n.what == Some(What::Front));
-                question.what += match action {
-                    Action::Start(_) if comes => ". It can come in front of you",
-                    Action::Front => "",
-                    _ if comes => ". An app can come in front of you by it",
-                    _ => "",
-                };
+                question.what += if comes { in_front(action) } else { "" };
                 if !yes.is_some_and(|y| y.question.still(&question)) {
                     return Verdict::Ask(Box::new(question));
                 }
@@ -310,27 +317,6 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
         Exactly::place(app, &need.spot),
     );
     Err(Verdict::Ask(Box::new(Question { now: Some(yes_to(&need, None)), ..ask })))
-}
-
-/// What to ask the person, with what can be said of any step.
-fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, exactly: Exactly) -> Question {
-    let Caller { name, job, until_closed, .. } = table.caller();
-    Question {
-        app: plainly(&app.name),
-        window: String::new(),
-        risk,
-        hint: None,
-        first: what.clone(),
-        what,
-        caller: clip(&plainly(name), 40),
-        always: offer.always,
-        for_job: offer.for_job.filter(|_| job.is_some()),
-        until_closed: *until_closed,
-        never: offer.never,
-        each_time: offer.each_time,
-        now: None,
-        exactly,
-    }
 }
 
 /// What is about to be done, and what the guard may go by.

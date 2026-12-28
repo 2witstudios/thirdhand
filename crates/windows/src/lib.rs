@@ -44,6 +44,7 @@ mod start_menu;
 mod taken;
 mod turn;
 mod uia;
+mod used;
 
 use session::Session;
 
