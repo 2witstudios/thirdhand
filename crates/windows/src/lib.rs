@@ -25,7 +25,6 @@ mod kinds;
 mod look;
 mod menus;
 mod order;
-mod ours;
 mod pages;
 pub mod person;
 pub mod pipe;
@@ -57,11 +56,6 @@ pub(crate) enum No {
 
 impl No {
     const CHOOSING: No = No::Cannot("the person is just choosing a window");
-    /// The same words as on the Mac.
-    const UNSURE: No = No::Cannot(
-        "no key was sent: the app's cursor isn't known to be in the window you work in, and the person may be typing \
-         there. Click the field or a control in your window first, then press the key",
-    );
 
     fn trouble(self, permit: Permit) -> Trouble {
         if self == No::Front { Trouble::NeedsFront(permit) } else { self.reading() }
@@ -113,15 +107,6 @@ impl Windows {
     fn carry_out(&self, permit: &Permit, until: Moment) -> Result<Answer, No> {
         if let Action::Start(file) = permit.action() {
             let app = permit.app();
-            let runs = app.running.then(|| self.session(app).ok()).flatten();
-            let step = |s: &Arc<Mutex<Session>>| {
-                let mut s = lock(s);
-                let windows = s.windows();
-                let pid = s.pid;
-                s.ours.begins(pid, &windows);
-                s.ours.ends(quirks::STARTS);
-            };
-            runs.iter().for_each(step);
             let answer = apps::start(app, file.as_deref(), permit.ticket())?;
             if let Some(file) = file {
                 lock(&self.opened).push((app.key.clone(), PathBuf::from(file)));
@@ -171,21 +156,14 @@ impl Hands for Windows {
         let session = self.session(app).map_err(No::reading)?;
         let session = lock(&session);
         let windows = session.windows();
-        // Of the agent's windows, if any is known: what is chosen there is chosen in one of those.
-        let own = session.own(&windows);
-        let list = if menus::has_bar(own.as_ref().unwrap_or(&windows)) {
-            menus::list(own.as_ref().unwrap_or(&windows), which, until)
+        let list = if menus::has_bar(&windows) {
+            menus::list(&windows, which, until)
         } else {
-            if session.in_front() && matches!(which, Menu::Under(_)) {
-                // It is opened to be read, and what the person types would go into it.
-                own.as_ref().map_err(|no| no.reading())?;
-            }
             if !session.in_front() && matches!(which, Menu::Under(_)) {
                 // It is opened to be read, and some bring their window forward with it.
                 front::watch(session.pid, front::READING);
             }
-            let look = || if own.is_ok() { session.beside_theirs(&windows) } else { session.windows() };
-            bars::list(session.pid, &look, which, until)
+            bars::list(session.pid, &|| session.windows(), which, until)
         };
         list.map_err(No::reading)
     }

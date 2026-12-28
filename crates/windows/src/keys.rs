@@ -78,7 +78,6 @@ pub(crate) fn press(
     if system {
         return Err(No::Cannot("those keys work Windows, not the app"));
     }
-    s.own(windows)?;
     if let Some(c) = at {
         s.same(c)?;
     }
@@ -88,21 +87,16 @@ pub(crate) fn press(
     if keys.key == VK_RETURN && !at.is_some_and(|c| c.in_page() || c.role == Role::Button) {
         s.sure_of_default()?;
     }
-    s.ours.begins(s.pid, windows);
     if s.in_front() {
         // The keys would go to their list, or with the Alt they hold.
         if desk::choosing() {
             return Err(No::CHOOSING);
         }
-        // Asked last: whoever has the front gets the key.
-        return if desk::front().is_some_and(|w| s.ours.has(w)) { send(&keys) } else { Err(No::UNSURE) };
+        return send(&keys);
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
-    // Most apps forget where their cursor was once they are behind, and in front it would be anywhere.
-    let at = at.ok_or(No::UNSURE)?;
-    // Of a window that isn't the agent's nothing is known. In front the agent's comes first.
-    let node = s.nodes.get(&at.id).filter(|n| s.ours.has(n.host));
+    let node = at.and_then(|c| s.nodes.get(&c.id));
     if let Some(node) = node.filter(|n| n.control.in_page() && plain)
         && let Some(browser) = pages::browser_of(node, windows)
     {

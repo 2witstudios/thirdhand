@@ -18,7 +18,7 @@ use crate::act::{Way, by, turn};
 use crate::desk::Win;
 use crate::read::{Key, Node, Walk};
 use crate::rows::{Lists, Tables};
-use crate::session::{Session, walk};
+use crate::session::walk;
 use crate::{No, clicks, clock, desk, ears, menus, quirks};
 
 /// Only what is in view, which menus are. Asking long lists for all their rows would take the time.
@@ -173,15 +173,19 @@ fn shortcut(walk: Walk, chord: &Chord) -> Vec<MenuItem> {
 }
 
 /// Opens the way to an item and chooses it.
-pub(crate) fn choose(s: &Session, all: &[Win], item: &MenuItem, until: Moment) -> Result<Answer, No> {
+pub(crate) fn choose(
+    pid: u32,
+    windows: &dyn Fn() -> Vec<Win>,
+    item: &MenuItem,
+    in_front: bool,
+    until: Moment,
+) -> Result<Answer, No> {
     let (last, path) = item.path.split_last().ok_or(No::Gone)?;
-    let (level, opened) = under(s.pid, &|| s.beside_theirs(all), path, until)?;
+    let (level, opened) = under(pid, windows, path, until)?;
     let node = level.into_iter().find(|n| n.control.label == *last).ok_or(No::Gone)?;
     if node.control.disabled {
-        return Err(if s.in_front() { No::Disabled } else { No::Front });
+        return Err(if in_front { No::Disabled } else { No::Front });
     }
-    // A menu can take seconds to open, and the person may have gone to a window of theirs meanwhile.
-    s.own(all)?;
     let answer = by(&node, &[Way::Invoke, Way::Toggle, Way::Select, Way::Default], until)?;
     opened.done();
     Ok(answer)

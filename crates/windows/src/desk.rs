@@ -16,8 +16,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{
-    ES_PASSWORD, EnumChildWindows, EnumWindows, FindWindowW, GA_ROOT, GA_ROOTOWNER, GUITHREADINFO,
-    GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW, GetClientRect, GetDesktopWindow, GetDlgCtrlID,
+    ES_PASSWORD, EnumChildWindows, EnumWindows, FindWindowW, GA_ROOTOWNER, GUITHREADINFO, GWL_EXSTYLE,
+    GWL_STYLE, GetAncestor, GetClassNameW, GetClientRect, GetDesktopWindow, GetDlgCtrlID,
     GetForegroundWindow, GetGUIThreadInfo, GetParent, GetWindowLongW, GetWindowTextW,
     GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NULL, WS_CAPTION, WS_EX_TOPMOST,
@@ -247,12 +247,6 @@ pub(crate) fn owner(handle: isize) -> u32 {
     }
     let app = |w: &isize| process_of(*w) != pid && class(*w) == "Windows.UI.Core.CoreWindow";
     inside(handle).into_iter().find(app).map_or(pid, process_of)
-}
-
-/// The window that a control's own is in.
-pub(crate) fn root(handle: isize) -> isize {
-    // SAFETY: takes a handle; for none it gives none.
-    unsafe { GetAncestor(at(handle), GA_ROOT) }.0 as isize
 }
 
 /// The process of the app that a window is there for. Another process may show it: Chrome's file dialogs
