@@ -197,6 +197,32 @@ fn a_row_with_a_silent_picture_is_known_by_its_file() {
     }
 }
 
+/// Only a picture may never say what it is called. What is lost, late or without its words may say something else the next time.
+#[test]
+fn any_other_part_that_says_nothing_leaves_its_row_unknown() {
+    for (role, lost) in [
+        ("AXImage", None),
+        ("AXStaticText", None),
+        ("AXButton", None),
+        ("AXImage", Some(Lost::Unclear)),
+        ("AXImage", Some(Lost::Late)),
+    ] {
+        let mut w = Fake::default();
+        w.has(0, "AXTable", "Files", "", &[1]);
+        w.rows.insert(0, Rows { all: vec![1], in_view: vec![1] });
+        w.has(1, "AXRow", "", "", &[10, 11]);
+        w.has(10, role, "", "", &[]).unread.name = true;
+        w.has(11, "AXStaticText", "", "proof.txt", &[]);
+        w.files.insert(1, "/made-up/proof.txt".into());
+        let mut kept = Kept::new();
+        w.read(&mut kept, Scope::Whole);
+        let was = number(&mut kept, 1);
+        w.lost.extend(lost.map(|lost| (10, lost)));
+        let is = again(&w, &mut kept, &1).map(|c| c.id == was);
+        assert_eq!(is.unwrap_or(false), role == "AXImage" && lost.is_none(), "{role} {lost:?}");
+    }
+}
+
 #[test]
 fn a_long_table_says_which_rows_these_are() {
     let mut w = Fake::default();

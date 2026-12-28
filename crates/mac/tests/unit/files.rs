@@ -1,6 +1,8 @@
 use std::fs;
 use std::os::unix::fs::symlink;
 
+use objc2_foundation::{NSString, NSURL};
+
 use super::*;
 
 struct Folder(PathBuf);
@@ -87,6 +89,63 @@ fn only_a_plain_folder_leads_on() {
     let is = |name: &str| leads(&at.0.join(name));
     assert_eq!((is("real"), is("real/proof.txt"), is("holiday.png")), (Some(true), Some(false), Some(false)));
     assert_eq!((is("Notes.app"), is("way"), is("none")), (None, None, None));
+}
+
+#[test]
+fn what_could_go_to_a_window_that_came_meanwhile_looks_for_it() {
+    use engine::chord::Chord;
+    use engine::hands::MenuItem;
+    use engine::place::{Page, Place};
+    let at = |place: Place| Control { place, ..Control::default() };
+    let (page, bar) = (
+        at(Place::Page(std::sync::Arc::new(Page { site: engine::place::Site::Untold, within: None }))),
+        at(Place::App),
+    );
+    let key = |at| Action::Keys(Chord::parse("return").unwrap(), at);
+    for action in [
+        key(None),
+        key(Some(bar.clone())),
+        Action::Menu(MenuItem { path: vec!["File".into(), "Close".into()], leads: false }),
+        Action::Write(page.clone(), "words".into()),
+        Action::Press(page),
+    ] {
+        assert!(may_reach_one(&action), "{action:?}");
+    }
+    assert!(!may_reach_one(&Action::Press(bar)), "a row or a button of a window that was read");
+}
+
+/// The person's own stops what is done once. Then it is known, for as long as it is there.
+#[test]
+fn a_window_for_files_is_news_once() {
+    let mut there = Vec::new();
+    let mut looks = |all: &[i32]| {
+        let new = news(all, &there, |w| *w == 9);
+        there = all.to_vec();
+        new
+    };
+    assert_eq!([looks(&[]), looks(&[1]), looks(&[1]), looks(&[1])], [false, true, false, false]);
+    assert_eq!([looks(&[1, 2]), looks(&[1, 2]), looks(&[2])], [true, false, false]);
+    assert_eq!([looks(&[]), looks(&[2])], [false, true], "one that comes again is another");
+    assert!(!looks(&[9]), "it was read");
+}
+
+#[test]
+fn a_row_names_one_file_or_none() {
+    let (one, two) = (Some("/made-up/a.txt"), Some("/made-up/b.txt"));
+    // A row with a picture and a text, and something in the picture.
+    let named = |row, picture, text, deeper: Option<Option<&str>>| {
+        only(0, |el| {
+            let path = [Some(row), Some(picture), Some(text), deeper][*el]?;
+            Some((path.map(PathBuf::from), [vec![1, 2], vec![3], vec![], vec![]][*el].clone()))
+        })
+    };
+    let a = Some(PathBuf::from("/made-up/a.txt"));
+    assert_eq!(named(None, None, one, Some(None)), a);
+    assert_eq!(named(one, one, one, Some(one)), a, "the same one");
+    assert_eq!(named(None, one, two, Some(None)), None, "two in one row");
+    assert_eq!(named(one, None, None, Some(two)), None);
+    assert_eq!(named(None, None, one, None), None, "a part that couldn't say may be another");
+    assert_eq!(named(None, None, None, Some(None)), None);
 }
 
 #[test]

@@ -3,21 +3,20 @@
 //! field for a path from behind (HAND-4.2).
 
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use engine::hands::{Action, Answer, Moment};
 use engine::view::{Asked, Control, FileWindow, Id, Role, View};
-use objc2::rc::Retained;
 use objc2_core_foundation::CFBoolean;
-use objc2_foundation::{
-    NSNumber, NSString, NSURL, NSURLIsAliasFileKey, NSURLIsPackageKey, NSURLResourceKey,
-    NSURLVolumeIsLocalKey,
-};
 
 use crate::act::No;
-use crate::ax::{El, Lost};
+use crate::ax::{El, Lost, Names, Value};
 use crate::session::Session;
 use crate::{clock, ears, front, quirks, touch};
+
+mod disk;
+use disk::{leads, path, whole};
 
 /// Chrome drops what is opened sooner after its window came (`select_file_dialog_bridge.mm`).
 const YOUNG: Duration = Duration::from_millis(600);
@@ -111,24 +110,25 @@ impl Files {
             ears::wait(until.min(ready), || None::<()>);
         }
         self.same(until)?;
-        if matches!(action, Action::Keys(..)) || action.control().is_some_and(Control::in_page) {
+        if may_reach_one(action) {
             self.come(app, until)?;
         }
         self.asked.before(action, clock::now());
         Ok(())
     }
 
-    /// Looks whether one came since the last read. A key would go to it unjudged, and it isn't from what is done next.
+    /// Looks whether one came since the last read. A key would go to it unjudged, and it isn't from what is done next. That is said
+    /// once of each: the person may have one open too, and what was looked at again since may go on.
     fn come(&mut self, app: i32, until: Moment) -> Result<(), No> {
         let of = |el: &El, name| el.get(name, until).map(|all| all.elements());
         let windows = of(&El::app(app), "AXWindows");
         let named = |w: &El| w.get("AXIdentifier", until).map(|id| id.text() == "open-panel");
         let all = panels(windows, |w| of(w, "AXChildren"), named)?;
         self.asked.seen(&all, |w| all.contains(w) || there(w, until), theirs(app), clock::now());
-        let known = |w: &El| self.there.contains(w) || self.open.iter().any(|o| o.panel == *w);
-        let same = all.iter().all(known);
+        let read = |w: &El| self.open.iter().any(|o| o.panel == *w);
+        let new = news(&all, &self.there, read);
         self.there = all;
-        if same { Ok(()) } else { Err(No::Changed) }
+        if new { Err(No::Changed) } else { Ok(()) }
     }
 
     /// Whether the files are those that were judged. Asked once more right before keys go, which takes a moment.
@@ -210,17 +210,6 @@ pub(crate) fn as_row(c: &mut Control, el: &El, until: Moment) {
     }
 }
 
-/// Whether this shows another folder when it is selected. Nothing for a package, for a link to a folder, and for what
-/// can't be told.
-fn leads(path: &Path) -> Option<bool> {
-    if path.is_dir() {
-        // SAFETY: a constant that AppKit's own libraries hold.
-        let package = yes(path, unsafe { NSURLIsPackageKey });
-        return (package == Some(false) && !path.is_symlink()).then_some(true);
-    }
-    whole(path).map(|_| false)
-}
-
 /// Not if this is the name of a file in such a window. Text there renames the file, whether it is written or typed, and
 /// the cursor alone opens the name for that. A click on a field is only ever the cursor put there.
 pub(crate) fn no_name(s: &Session, el: &El, until: Moment) -> Result<(), No> {
@@ -267,6 +256,16 @@ fn panels<W>(
         }
     }
     Ok(found)
+}
+
+/// Whether this could go to a window for files that came meanwhile, or the page could have one from it.
+fn may_reach_one(action: &Action) -> bool {
+    matches!(action, Action::Keys(..)) || action.control().is_none_or(Control::in_page)
+}
+
+/// Whether there is one among them that wasn't there the last time and wasn't read either.
+fn news<W: PartialEq>(all: &[W], there: &[W], read: impl Fn(&W) -> bool) -> bool {
+    all.iter().any(|w| !there.contains(w) && !read(w))
 }
 
 fn is(el: &El, name: &str, until: Moment) -> bool {
@@ -318,9 +317,28 @@ fn lists(panel: &El, until: Moment) -> Option<Vec<El>> {
     Some(found)
 }
 
-/// Which file or folder stands in this row, if that can be told.
+/// Which file or folder this row stands for. Nothing if it names two, or if a part of it couldn't say.
 pub(crate) fn file(row: &El, until: Moment) -> Option<String> {
-    entry(row, until)?.1.to_str().map(str::to_owned)
+    static NAMES: LazyLock<Names> = LazyLock::new(|| Names::new(&["AXURL", "AXChildren"]));
+    let about = |el: &El| {
+        let all = el.ask(&NAMES, until).ok().filter(|all| !all.iter().any(Value::unclear))?;
+        Some((path(&all[0].text()), all[1].elements()))
+    };
+    only(row.clone(), about)?.to_str().map(str::to_owned)
+}
+
+/// The one path that this and what is in it name.
+fn only<E>(row: E, about: impl Fn(&E) -> Option<(Option<PathBuf>, Vec<E>)>) -> Option<PathBuf> {
+    let (mut left, mut found) = (vec![row], None);
+    while let Some(el) = left.pop() {
+        let (path, inside) = about(&el)?;
+        if path.is_some() && found.is_some() && path != found {
+            return None;
+        }
+        found = path.or(found);
+        left.extend(inside);
+    }
+    found
 }
 
 /// The entry in this row, cell or group, and which file or folder it is.
@@ -335,34 +353,6 @@ fn entry(el: &El, until: Moment) -> Option<(El, PathBuf)> {
         }
     }
     None
-}
-
-/// The path that an address on this disk has now, also one by the file's number.
-fn path(address: &str) -> Option<PathBuf> {
-    let url = NSURL::URLWithString(&NSString::from_str(address)).filter(|url| url.isFileURL())?;
-    Some(PathBuf::from(url.filePathURL()?.path()?.to_string()))
-}
-
-/// The whole path of a file that is there, with links followed. Not of an alias, which the window opens something else for,
-/// nor of a file on another computer.
-fn whole(path: &Path) -> Option<String> {
-    let path = path.is_absolute().then(|| path.canonicalize().ok())?.filter(|path| path.is_file())?;
-    // SAFETY: constants that AppKit's own libraries hold.
-    let (alias, local) = unsafe { (NSURLIsAliasFileKey, NSURLVolumeIsLocalKey) };
-    (yes(&path, alias) == Some(false) && yes(&path, local) == Some(true))
-        .then(|| path.to_str().map(str::to_owned))?
-}
-
-fn yes(path: &Path, key: &NSURLResourceKey) -> Option<bool> {
-    about(path, key)?.downcast::<NSNumber>().ok().map(|n| n.boolValue())
-}
-
-fn about(path: &Path, key: &NSURLResourceKey) -> Option<Retained<objc2::runtime::AnyObject>> {
-    let url = NSURL::fileURLWithPath(&NSString::from_str(path.to_str()?));
-    let mut value = None;
-    // SAFETY: `value` is ours to write to, and what the key names is looked at before it is used.
-    unsafe { url.getResourceValue_forKey_error(&mut value, key) }.ok()?;
-    value
 }
 
 #[cfg(test)]

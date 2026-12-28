@@ -20,7 +20,7 @@ use engine::rules::{Caller, Level, What, Where, Whose};
 use engine::table::Table;
 use engine::view::{Control, Role};
 use engine::{Call, Engine, Limits, Outcome};
-use hands::{Action, Chord, Hands, LONGEST_CALL, Scope, Site, Trouble, View};
+use hands::{Action, Chord, Hands, LONGEST_CALL, MenuItem, Scope, Site, Trouble, View};
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
 use serde_json::{Value, json};
@@ -284,21 +284,25 @@ fn unread(t: &mut Try) {
     let button = t.button();
     let view = t.until("the page at rest", |v| v.file_windows.is_empty().then(|| v.clone()));
     let table = Table::new(Caller::at(Level::Full), Vec::new());
-    let act = |action| {
+    let act = |t: &Try, action| {
         let (app, view, now) = (app.clone(), &view, clock::now());
         let case = Case { app, action, view, marked: false, stood: false, gone: &[], now };
         let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
         t.mac.act(permit, clock::now() + LONGEST_CALL)
     };
     let press = view.controls.iter().find(|c| c.label == button).unwrap().clone();
-    let pressed = act(Action::Press(press));
-    std::thread::park_timeout(Duration::from_secs(5));
-    let key = act(Action::Keys(Chord::parse("return").unwrap(), None));
-    let came = t.came();
-    let there = t.until("the window for files", |v| v.file_windows.first().cloned());
-    let right = matches!(key, Err(Trouble::Changed)) && came.is_empty() && there.page.is_some();
-    t.check("no key goes to a window that nobody read", right, &(pressed, key, came, there.page));
-    t.cancels();
+    let item = MenuItem { path: vec!["Made up".into(), "Not there".into()], leads: false };
+    for what in [Action::Keys(Chord::parse("return").unwrap(), None), Action::Menu(item)] {
+        let pressed = act(t, Action::Press(press.clone()));
+        std::thread::park_timeout(Duration::from_secs(5));
+        let done = act(t, what);
+        let came = t.came();
+        let there = t.until("the window for files", |v| v.file_windows.first().cloned());
+        let right = matches!(done, Err(Trouble::Changed)) && came.is_empty() && there.page.is_some();
+        t.check("nothing goes to a window that nobody read", right, &(pressed, done, came, there.page));
+        t.cancels();
+        t.until("the page alone", |v| v.file_windows.is_empty().then_some(()));
+    }
 }
 
 /// Return, a file's name, and an agent that may use only this website.
