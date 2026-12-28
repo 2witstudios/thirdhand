@@ -88,11 +88,13 @@ jobs:
     if: github.event.schedule == '17 3 * * *' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # A million in two parts: one machine took more than half an hour for them.
+    strategy: { fail-fast: false, matrix: { first: [0, 500000] } }
     steps:
       - *checkout
       - run: rustup toolchain install
-      - name: 1,000,000 lists
-        run: FIRST=$(($(date +%s) / 86400 * 1000000)) LISTS=1000000 cargo test --profile proof --locked -p engine --test generated -- --nocapture
+      - name: 500,000 lists
+        run: FIRST=$(($(date +%s) / 86400 * 1000000 + ${{ matrix.first }})) LISTS=500000 cargo test --profile proof --locked -p engine --test generated -- --nocapture
 
   # Faults are planted in the receipts and the guard, and the lists have to notice each.
   faults:
