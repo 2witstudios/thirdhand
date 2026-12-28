@@ -69,7 +69,9 @@ pub(crate) fn main() {
             ("an app that the agent quits", dies::by_a_step),
             ("a Chrome just started", starts),
         ];
-        let failed = tests.into_iter().filter(|(name, test)| {
+        let only = std::env::var("THIRDHAND_ONLY").unwrap_or_default();
+        form::build(&folder);
+        let failed = tests.into_iter().filter(|(name, _)| name.contains(&only)).filter(|(name, test)| {
             let ok = catch_unwind(AssertUnwindSafe(|| test(&folder))).is_ok();
             println!("{} {name}", if ok { "ok    " } else { "FAILED" });
             !ok
