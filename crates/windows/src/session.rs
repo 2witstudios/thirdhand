@@ -188,6 +188,7 @@ impl Session {
         let long = tables.values().any(|t| t.len() > LONG);
         self.tables = (long && !(whole && hidden)).then_some(tables);
         self.lists = named;
+        self.popups.person(|since| ears::used_since(self.pid, since));
         self.popups.adopt(&mut nodes);
         let mut ids = HashMap::new();
         let numbered: Vec<(Id, Node)> = nodes
@@ -253,7 +254,7 @@ impl Session {
     /// Notes which lists there are before a pop-up opens.
     pub(crate) fn opens(&mut self, popup: &Node) {
         let rows = self.nodes.values().filter(|n| matches!(n.control.role, Role::Row | Role::Option));
-        self.popups.opens(&popup.key, rows.map(|n| (&n.key, n.list.as_ref())));
+        self.popups.opens(&popup.key, rows.map(|n| (&n.key, n.list.as_ref())), ears::tick());
     }
 
     fn presses_with_return(&self, id: Id) -> bool {

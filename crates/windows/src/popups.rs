@@ -19,6 +19,8 @@ struct Opened {
     alone: bool,
     /// Whether it says that it is open. Nothing if it never did.
     open: Option<bool>,
+    /// When that was, in the system's milliseconds.
+    since: u64,
 }
 
 #[derive(Default)]
@@ -26,7 +28,12 @@ pub(crate) struct Popups(Vec<Opened>);
 
 impl Popups {
     /// A pop-up is about to be opened. These rows are there, each with the list it is in.
-    pub(crate) fn opens<'a>(&mut self, popup: &Key, rows: impl Iterator<Item = (&'a Key, Option<&'a Key>)>) {
+    pub(crate) fn opens<'a>(
+        &mut self,
+        popup: &Key,
+        rows: impl Iterator<Item = (&'a Key, Option<&'a Key>)>,
+        since: u64,
+    ) {
         let old = self.0.iter().position(|o| o.popup == *popup).and_then(|i| self.0.remove(i).list);
         // One that has closed is over. One that never said it is open can still get its list.
         self.0.retain(|o| o.open != Some(false));
@@ -34,8 +41,8 @@ impl Popups {
         for (row, list) in rows.filter(|(_, list)| list.is_none() || *list != old.as_ref()) {
             before.extend([row].into_iter().chain(list).cloned());
         }
-        let alone = self.0.iter().all(|o| o.list.is_some());
-        self.0.push(Opened { popup: popup.clone(), before, list: None, alone, open: None });
+        let alone = !self.0.iter().any(Opened::waits);
+        self.0.push(Opened { popup: popup.clone(), before, list: None, alone, open: None, since });
     }
 
     /// Something is done to this control. A list that comes after that can come from that.
@@ -43,15 +50,21 @@ impl Popups {
         self.0.iter_mut().filter(|o| Some(&o.popup) != control).for_each(|o| o.alone = false);
     }
 
-    /// Whether nobody could tell a list of this one from another's.
-    pub(crate) fn unsure(&self, popup: &Key) -> bool {
-        self.0.iter().any(|o| o.popup == *popup && o.list.is_none() && !o.alone)
+    /// The person may have done something in this app since then: a list that comes after that can be theirs.
+    pub(crate) fn person(&mut self, used_since: impl Fn(u64) -> bool) {
+        self.0.iter_mut().filter(|o| o.alone && used_since(o.since)).for_each(|o| o.alone = false);
     }
 
-    /// Those that wait for their lists. They are about to be closed, and none is waited for any more.
+    /// Whether nobody could tell a list of this one from another's.
+    pub(crate) fn unsure(&self, popup: &Key) -> bool {
+        self.0.iter().any(|o| o.popup == *popup && o.waits() && !o.alone)
+    }
+
+    /// Those that were opened here and wait for their lists. They are about to be closed, and none is waited for any
+    /// more. What the person opened isn't among them.
     pub(crate) fn give_up(&mut self) -> Vec<Key> {
         self.0.retain(|o| o.open.is_some());
-        self.0.iter().filter(|o| o.list.is_none()).map(|o| o.popup.clone()).collect()
+        self.0.iter().filter(|o| o.waits()).map(|o| o.popup.clone()).collect()
     }
 
     /// Makes the rows of each open pop-up's list its options.
@@ -82,6 +95,12 @@ impl Popups {
 }
 
 impl Opened {
+    /// Whether its list is still to come. Once it has closed without one that is over, and if it is open again the person
+    /// has opened it.
+    fn waits(&self) -> bool {
+        self.list.is_none() && self.open != Some(false)
+    }
+
     /// The list that shows its options, if there is one now. `linked` is the one the page says is its.
     fn its(
         &mut self,
@@ -89,7 +108,8 @@ impl Opened {
         rows: &[(&Key, Option<&Key>)],
         linked: impl FnOnce() -> Option<Key>,
     ) -> Option<Key> {
-        if !open {
+        let over = self.list.is_none() && self.open == Some(false);
+        if !open || over {
             self.open = self.open.map(|_| false);
             return None;
         }

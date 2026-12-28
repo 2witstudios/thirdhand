@@ -14,7 +14,7 @@ impl Window {
     fn opens(&mut self, popup: i32, there: &[(i32, &[i32])]) {
         self.0.done_to(Some(&key(popup)));
         let rows = keys(there);
-        self.0.opens(&key(popup), rows.iter().map(|(k, l)| (k, Some(l))));
+        self.0.opens(&key(popup), rows.iter().map(|(k, l)| (k, Some(l))), 1_000);
     }
 
     /// The list a pop-up has in a look, if it says it is open.
@@ -115,6 +115,38 @@ fn what_the_page_links_is_known_among_others() {
     w.opens(TRACK, &[]);
     assert_eq!(w.list(TRACK, true, &[BUILDS, TRACKS], Some(20)), Some(20));
     assert_eq!(w.list(BUILD, true, &[BUILDS, TRACKS], Some(10)), Some(10));
+}
+
+#[test]
+fn what_the_person_does_in_that_app_can_have_brought_it() {
+    for (used, list) in [(999, Some(10)), (1_000, None), (1_500, None)] {
+        let mut w = window();
+        w.opens(BUILD, &[]);
+        w.0.person(|since| used >= since);
+        assert_eq!(w.list(BUILD, true, &[BUILDS], None), list, "{used}");
+        assert_eq!(w.0.unsure(&key(BUILD)), list.is_none(), "{used}");
+    }
+    // One whose list is known keeps it.
+    let mut w = window();
+    w.opens(BUILD, &[]);
+    assert_eq!(w.list(BUILD, true, &[BUILDS], None), Some(10));
+    w.0.person(|_| true);
+    assert_eq!(w.list(BUILD, true, &[BUILDS, FOUND], None), Some(10));
+}
+
+#[test]
+fn what_the_person_opened_stays_open() {
+    let mut w = window();
+    // Opened here, and closed again without a list. Then the person opens it.
+    w.opens(BUILD, &[]);
+    assert_eq!(w.list(BUILD, true, &[], None), None);
+    assert_eq!(w.list(BUILD, false, &[], None), None);
+    assert_eq!(w.list(BUILD, true, &[], None), None);
+    w.opens(TRACK, &[]);
+    assert_eq!(w.list(TRACK, true, &[], None), None);
+    // Track is closed. Build isn't, nor a third that was never opened here.
+    assert_eq!(w.0.give_up(), [key(TRACK)]);
+    assert!(!w.0.unsure(&key(BUILD)) && !w.0.unsure(&key(3)));
 }
 
 #[test]

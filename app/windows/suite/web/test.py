@@ -36,11 +36,13 @@ try:
         c.act(a, ("click", "Build"), ("wait", "Build 41")); ok, out, _ = c.act(a, ("choose", other, "Build 41")); check(f"the open Build's options aren't {other}'s", not ok and f'choose "{other}". It has no such option' in out and w.state["build"] == "42", out)
         step(f"{other}, while Build is open", {other.lower(): want, "build": "42"}, ("choose", other, want)); step(f"and Build, left open before {other}", {"build": "41"}, ("choose", "Build", "41")); step("as it was", {"build": "42", "category": "Developer Tools"}, ("choose", "Build", "42"), ("choose", "Category", "Developer Tools"))
     # Whose a list is has to be known. One that still says it is open gets no list that comes later, and of two that load neither gets the other's.
-    step("a list that goes, and its control still says it is open", {"region": "North"}, ("choose", "Region", "North")); step("another control's after it", {"track": "Stable"}, ("choose", "Track", "Stable")); c.act(a, ("click", "Search")); until(lambda out: "Result 1" in out)
+    step("a list that goes, and its control still says it is open", {"region": "North"}, ("choose", "Region", "North")); step("another control's after it", {"track": "Stable"}, ("choose", "Track", "Stable")); c.act(a, ("click", "Search")); out = until(lambda out: "Result 1" in out); check("Region's own list is gone", "South" not in out and "Result 1" in out, out)
     ok, out, _ = c.act(a, ("choose", "Region", "Result 1")); check("a list that comes later isn't Region's", not ok and not told(found="Result 1") and w.state["found"] == "" and w.state["region"] == "North", (out, w.state["found"]))
     c.act(a, ("click", "One")); ok, out, _ = c.act(a, ("choose", "Two", "One A")); check("of two lists that load neither is offered for the other, and it says why", not ok and not told(one="One A") and w.state["one"] == w.state["two"] == "" and "nobody can tell which options are its" in out, (out, w.state["one"], w.state["two"]))
     step("and the next try has its own, which take over a second", {"two": "Two B", "one": ""}, ("choose", "Two", "Two B"))
     c.act(a, ("click", "Three")); step("two lists that load, and the page says whose they are", {"four": "Four A", "three": ""}, ("choose", "Four", "Four A"))
+    c.act(a, ("click", "Owner"), ("type", "Find people", "An")); out = until(lambda out: '"Anton"' in out); check("what a search in a pop-up finds is rows, not its options", 'row "Anton"' in out, out)
+    step("and can be clicked", {"owner": "Anton"}, ("click", "Anton"))
     step("a control out of view", {"below": 1}, ("click", "Below the fold"))
     out = step("saving", {"saved": {"version": "1.2", "notes": "Faster.\nFixes.", "description": "Second", "category": "Developer Tools", "phased": True, "when": "auto", "build": "42"}}, ("click", "Save draft"))
     check("the answer has what the page said", "Draft saved" in out, out)
@@ -53,6 +55,8 @@ try:
     late = Watch().__enter__(); minimise(w.pid); step("a minimised window", {"description": "Third"}, ("type", "Description", "Third"))
     time.sleep(.3); late.__exit__(); did.extend(late.moves); check("none of that left Chrome in front", not front_app().endswith(f" {w.pid}"), front_app())
     c = start(asks=True); c.look(a)
+    c.act(a, ("click", "Owner"), ("type", "Find people", "A")); until(lambda out: '"Ana"' in out); ok, out, _ = c.act(a, ("click", "Ana")); said = out.split("Window now")[0]
+    check(f"a row that a search in a pop-up found is judged by its own name ({' '.join(said.split())[:300]})", told(owner="Ana") if ok else "Ana" in said and w.state["owner"] == "Anton", out)
     ok, out, _ = c.act(a, ("click", "Add for Review")); check("sending for review is asked about", not ok and "didn't allow" in out and "REFUSED: click" in out and "asked: use" not in out and w.state["submitted"] == 0, out)
     # A page that isn't there yet, or not all of it, is never passed off as the whole window.
     SAYS = "The page is still loading"; c = start(full=True)

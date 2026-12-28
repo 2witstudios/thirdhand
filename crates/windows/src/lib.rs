@@ -30,6 +30,7 @@ pub mod person;
 pub mod pipe;
 mod popups;
 mod preview;
+mod process;
 pub mod question;
 mod quirks;
 mod read;

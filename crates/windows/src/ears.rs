@@ -10,11 +10,9 @@ use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use engine::hands::{Event, Moment, What};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, LRESULT, WAIT_OBJECT_0, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::SystemInformation::GetTickCount64;
-use windows::Win32::System::Threading::{
-    GetCurrentThreadId, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
-};
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_ESCAPE, VK_LWIN, VK_MENU, VK_RWIN,
@@ -33,6 +31,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::w;
 
+use crate::process::Process;
 use crate::{clicks, clock, desk, front, held, order};
 
 /// Marks keys sent from here, so they don't count as the person's.
@@ -48,29 +47,8 @@ struct Line {
     events: Vec<Event>,
     /// How many things were heard, ever.
     count: u64,
-}
-
-/// A process that can be asked whether it still runs. While this is held its number isn't given to another.
-struct Process(HANDLE);
-// SAFETY: a process handle may be used from any thread.
-unsafe impl Send for Process {}
-
-impl Process {
-    fn open(pid: u32) -> Option<Process> {
-        // SAFETY: takes no pointers.
-        unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid) }.ok().map(Process)
-    }
-    fn over(&self) -> bool {
-        // SAFETY: the handle is ours and open.
-        unsafe { WaitForSingleObject(self.0, 0) == WAIT_OBJECT_0 }
-    }
-}
-
-impl Drop for Process {
-    fn drop(&mut self) {
-        // SAFETY: the handle is ours, and this is its last use.
-        let _ = unsafe { CloseHandle(self.0) };
-    }
+    /// When the person last pressed a key or a button in it, in the system's milliseconds.
+    used: u64,
 }
 
 #[derive(Default)]
@@ -146,7 +124,7 @@ pub(crate) fn listen(pid: u32) -> bool {
         request(pid, false);
     }
     let Some(process) = Process::open(pid).filter(|p| !p.over()) else { return false };
-    lines.insert(pid, Line { process, events: Vec::new(), count: 0 });
+    lines.insert(pid, Line { process, events: Vec::new(), count: 0, used: 0 });
     request(pid, true);
     true
 }
@@ -243,6 +221,11 @@ pub(crate) fn touched_since(tick: u64) -> bool {
 /// How long ago the person last touched something, whatever they hold now.
 pub(crate) fn since_touched() -> Duration {
     Duration::from_millis(tick().saturating_sub(ears().touched.load(SeqCst)))
+}
+
+/// Whether the person pressed a key or a button in this app since then.
+pub(crate) fn used_since(pid: u32, tick: u64) -> bool {
+    lines().get(&pid).is_some_and(|l| l.used >= tick)
 }
 
 /// Since when we know what the person touches.
@@ -370,7 +353,8 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             // SAFETY: the type says which of the union it is.
             let key = unsafe { raw.data.keyboard };
             if key.ExtraInformation as usize != OURS {
-                touched([VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey) || desk::in_a_launcher());
+                let switches = [VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey) || desk::in_a_launcher();
+                touched(switches, desk::front().map_or(0, desk::app_of));
                 ears().clicked.store(0, SeqCst);
                 let was = ears().escaped.load(SeqCst) && u32::from(key.Flags) & RI_KEY_BREAK != 0;
                 ears().escaped.store(was || key.VKey == VK_ESCAPE.0, SeqCst);
@@ -380,9 +364,9 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             let buttons = unsafe { raw.data.mouse.Anonymous.Anonymous.usButtonFlags };
             // 1, 4 and 16: the left, right and middle button went down.
             if buttons & 21 != 0 {
-                let window = clicks::under_the_pointer();
-                touched(true);
-                ears().clicked.store(desk::app_of(window), SeqCst);
+                let app = desk::app_of(clicks::under_the_pointer());
+                touched(true, app);
+                ears().clicked.store(app, SeqCst);
                 ears().escaped.store(false, SeqCst);
             }
         }
@@ -391,8 +375,11 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
     unsafe { DefWindowProcW(window, message, w, l) }
 }
 
-fn touched(switches: bool) {
+fn touched(switches: bool, app: u32) {
     ears().touched.store(tick(), SeqCst);
+    if let Some(line) = lines().get_mut(&app) {
+        line.used = tick();
+    }
     held::let_go();
     if switches {
         ears().switched.store(tick(), SeqCst)
