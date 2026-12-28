@@ -223,6 +223,8 @@ pub struct Layer {
 pub struct Caller {
     /// For the person to read. The agent chose it, so it proves nothing.
     pub name: String,
+    /// Which one it is, if that can be told: the same from one job to the next.
+    pub agent: Option<String>,
     /// What it is doing, if that can be told: "for this job" counts for as long as this is the same.
     pub job: Option<String>,
     /// Whether the job is a program's connection, since nobody says when its job ends. A yes for it ends with the
@@ -249,6 +251,7 @@ impl Caller {
         let name = String::new();
         Caller {
             name,
+            agent: None,
             job: None,
             until_closed: false,
             layers: vec![layer],
