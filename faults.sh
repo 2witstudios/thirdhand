@@ -117,8 +117,11 @@ return-pastes-unseen@text_keys ~ guard.rs ~ blind(at) || returns && *at == Curso
 text-key-taken-for-return@text_keys ~ guard.rs ~ Action::Keys(chord, _) if !chord.puts() ~ Action::Keys(..)
 text-put-where-nobody-says@text_keys ~ guard.rs ~ blind(at) || returns && *at == Cursor::Nowhere ~ returns
 first-step-after-their-use@first_window ~ claims.rs ~ self.mine(w).is_none() && since.is_some_and(|at| !person(Some(w), at)) ~ self.mine(w).is_none() && since.is_some()
+first-step-amid-their-word@first_window ~ claims.rs ~ let since = shown.map(|at| Moment(at.0.saturating_sub(BEFORE))); ~ let since = shown;
 first-step-where-it-worked@first_window ~ claims.rs ~ !self.shut && self.mine(w).is_none() ~ !self.shut
 first-step-after-it-shut-one@first_window ~ claims.rs ~ !self.shut && self.mine(w).is_none() ~ self.mine(w).is_none()
+bar-by-a-claim-that-knows-no-window@bars ~ claims/bar.rs ~ Bar { here: open.clone(), ..Bar::default() } ~ { let _ = open; Bar::default() }
+bar-of-a-new-window-not-looked-for@bars ~ claims/bar.rs ~ came || self.put.iter() ~ came && false || self.put.iter()
 page-behind-the-window-for-a-menu@text_keys ~ done_on.rs ~ Cursor::In(c) if inside(&c) => ~ Cursor::In(c) =>
 text-taken-out-where-nobody-says@text_keys ~ chord.rs ~ "backspace" | "delete" | "v" | "x" | "y" ~ "v" | "y"
 front-for-what-needs-no-cursor@cursor ~ front.rs ~ on_cursor(action) && self.cursor ~ self.cursor
@@ -162,13 +165,13 @@ astray-untold@astray ~ clicks.rs ~ what.to_tell().is_some()) ~ what.to_tell().is
 close-is-harmless@astray ~ risk.rs ~ || !CLOSES.has(&spaced(&readable(last))) ~ || true
 close-by-its-whole-name@astray ~ risk.rs ~ CLOSES.has(&spaced(&readable(last))) ~ CLOSES.names(last)
 undo-of-closing-asked@astray ~ risk.rs ~ && (undoes\n            || !CLOSES ~ && (!CLOSES
-first-with-alt@first ~ first.rs ~ && !c.alt ~ 
+first-with-alt@first ~ first.rs ~ c.ctrl && !c.alt ~ c.ctrl
 first-with-both@first ~ first.rs ~ c.cmd != c.ctrl ~ (c.cmd || c.ctrl)
 first-prints-shifted@first ~ first.rs ~ "p" | "n" => !c.shift ~ "p" | "n" => true
 first-finds-in-mail@first ~ first.rs ~ !c.shift && kind != Kind::Messenger ~ !c.shift
 first-opens-in-mail@first ~ first.rs ~ !c.shift && !picky ~ !c.shift
 first-any-key@first ~ first.rs ~ _ => false,\n    };\n    let closes ~ _ => true,\n    };\n    let closes
-first-by-the-menu-of-its-key@first ~ first.rs ~ (Some(c), _) | (None, Action::Keys(c, _)) ~ (_, Action::Keys(c, _))
+first-by-the-menu-of-its-key@first ~ first.rs ~ pressed(table, action), action) { ~ pressed(table, action).filter(|_| matches!(action, Action::Keys(..))), action) {
 first-in-edit@first ~ first.rs ~ [&EDITS, &FORMATS ~ [&FORMATS, &FORMATS
 first-in-format@first ~ first.rs ~ &EDITS, &FORMATS, ~ &EDITS,
 first-on-the-selection@first ~ first.rs ~ &FORMATS, &TOUCHES] ~ &FORMATS]
@@ -181,12 +184,18 @@ first-never-new-in-mail@first ~ first.rs ~ || MAKES.names(last)) ~ )
 first-by-the-last-look@first ~ run.rs ~ table.shown = Refs::of(refs, table).began(&told, &seen); ~ Refs::of(refs, table).began(&told, &seen); table.shown = Some(watch.now());
 first-shown-to-another@first ~ find.rs ~ self.shown.get(&self.agent).copied() ~ self.shown.values().next().copied()
 first-never-shown@first ~ find.rs ~ self.shown.insert(self.agent, view.at); ~ 
-save-of-theirs-unasked@first ~ guard.rs ~ table.strange.get() ~ false
+save-of-theirs-unasked@first ~ first.rs ~ if !table.strange.get() || ~ if true ||
 save-of-theirs-always-asked@first ~ find.rs ~ any(|c| !used(c)) ~ any(|c| used(c) || !used(c))
 save-of-theirs-used-by-another@first ~ find.rs ~ (self.agent, w.id))) ~ (0, w.id)))
 save-of-theirs-with-always@first ~ first.rs ~ habit: None, sale ~ sale
 save-of-theirs-passes-change@first ~ deed.rs ~ [Risk::Marked | Risk::Ruled] ~ [Risk::Marked]
-any-of-theirs-asked@first ~ first.rs ~ if saves(path) ~ if saves(path) || true
+any-of-theirs-asked@first ~ first.rs ~ if saves(p) || ~ if true ||
+save-of-theirs-by-its-name@first ~ first.rs ~ is_some_and(|c| c.is("s") && command(c)) ~ is_some_and(|_| false)
+save-of-theirs-as-a-draft@first ~ first.rs ~ is_some_and(|l| drafts(l)) ~ is_some_and(|_| false)
+save-of-theirs-in-front@first ~ front.rs ~ self.table.strange.set(self.refs.borrow().strange(view)); ~ 
+save-of-theirs-in-any-window@first ~ find.rs ~ { view.around(c.id) } else ~ { let _ = c; &view.controls[..1] } else
+save-of-theirs-called-by-the-first@first ~ says.rs ~ view.around(c.id),\n        _ => scope(app, view, action.control()) ~ { let _ = c; &view.controls },\n        _ => scope(app, view, action.control())
+first-where-it-was-used@first ~ first.rs ~ goes && table.strange.get() ~ goes
 ref-for-any-new-one@generated ~ find.rs ~ gone.get(l).filter(|_| new) ~ gone.values().next().filter(|_| new)
 ref-whatever-is-beside-it@renamed ~ find.rs ~ [beside(i.checked_sub(1)), beside(Some(i + 1))] ~ [String::new(), String::new()]
 two-are-waited-for@generated ~ find.rs ~ seeing(all), may_come: false ~ seeing(all), may_come: true

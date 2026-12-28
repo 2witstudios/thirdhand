@@ -1,7 +1,9 @@
 //! What may go to a window in which the agent used nothing yet, as Cmd+S: only to the one that it was shown last, as it was then, and only if the person hasn't used
 //! that since. They have half a text in it, with the cursor there. With ctrl the same letters do something to that text.
 
-use engine::claims::{ELSEWHERE, FIRST};
+use std::time::Instant;
+
+use engine::claims::{BEFORE, ELSEWHERE, FIRST};
 
 use super::*;
 
@@ -15,8 +17,15 @@ pub(crate) fn steps() -> usize {
         println!("{} {what}", if ok { "ok    " } else { "WRONG " });
         wrong += usize::from(!ok);
     };
-    for (n, since) in
-        ["nothing", "they write there", "another window", "another title"].into_iter().enumerate()
+    for (n, since) in [
+        "nothing",
+        "they write there",
+        "another window",
+        "another title",
+        "a look in the middle of their word",
+    ]
+    .into_iter()
+    .enumerate()
     {
         let form = form::open(&folder, n);
         let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
@@ -51,8 +60,18 @@ pub(crate) fn steps() -> usize {
             (format!("{:?}", out.receipts), out.borrowed.len(), told)
         };
         writes();
-        goes();
+        let wrote = Instant::now();
+        let amid = since == "a look in the middle of their word";
+        if !amid {
+            goes();
+        }
         let text = named(&look());
+        if amid {
+            // Only then does this tell anything: later than that the look alone is reason enough to let it go.
+            let after = wrote.elapsed();
+            check(&format!("the look came {after:?} after their last letter"), after < BEFORE);
+            goes();
+        }
         let holds = text.contains("eee");
         check(&format!("their half text is there: {text}"), holds);
         match since {

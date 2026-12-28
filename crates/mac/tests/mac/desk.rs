@@ -25,6 +25,7 @@ pub(crate) const F: u16 = 3;
 pub(crate) const L: u16 = 37;
 pub(crate) const M: u16 = 46;
 pub(crate) const Q: u16 = 12;
+pub(crate) const W: u16 = 13;
 
 pub(crate) static TOLD: Mutex<Vec<String>> = Mutex::new(Vec::new());
 

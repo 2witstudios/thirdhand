@@ -49,6 +49,8 @@ enum Place {
     /// With the last letter chosen, which the next one takes the place of.
     BarChosen,
     Find,
+    /// In the bar, with a word of theirs in the field that finds as well.
+    BarOverFind,
     Mine,
     MineChosen,
     Rich,
@@ -109,6 +111,13 @@ impl Tab<'_> {
         match place {
             Place::Bar | Place::BarChosen => key(L, CGEventFlags::MaskCommand),
             Place::Find => key(F, CGEventFlags::MaskCommand),
+            Place::BarOverFind => {
+                key(F, CGEventFlags::MaskCommand);
+                pause(400);
+                key(Q, CGEventFlags::empty());
+                pause(200);
+                key(L, CGEventFlags::MaskCommand);
+            }
             Place::Mine | Place::MineChosen => self.into("Mine"),
             Place::Rich => self.into("Rich"),
         }
@@ -118,7 +127,7 @@ impl Tab<'_> {
             has_cursor(self.pid).filter(|el| text(el).starts_with("qqq"))
         });
         match place {
-            Place::Bar | Place::Find => {}
+            Place::Bar | Place::Find | Place::BarOverFind => {}
             Place::Mine | Place::Rich => key(LEFT, CGEventFlags::empty()),
             Place::BarChosen | Place::MineChosen => key(LEFT, CGEventFlags::MaskShift),
         }
@@ -222,6 +231,17 @@ fn part(name: &'static str, place: Place, port: u16, theirs: &form::Form) -> usi
         );
     }
     if place == Place::Bar {
+        it.round(Place::BarOverFind, &wants, &writes, "City holds Oslo", Back::Later);
+        // Safari says which of the two has the cursor, and Chrome doesn't. So there it isn't moved at all.
+        let field = it.leaves(Place::BarOverFind);
+        it.look();
+        let said = it.act(&json!([{"do": "click", "target": "City"}]));
+        let now = it.types_on(&field, Back::Later);
+        let refused = said.contains("half typed in this window");
+        it.check(
+            &format!("two half texts, a click into City: their field holds {now:?}, refused {refused}"),
+            now == wants && refused == (name != "Safari"),
+        );
         it.round(place, &wants, &json!([{"do": "click", "target": "Onward"}]), "up", Back::Later);
         it.round(place, &wants, &json!([{"do": "click", "target": "Asks"}]), "did Asks", Back::Later);
     }

@@ -91,6 +91,7 @@ fn carry_out(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, 
         Action::Focus(c) => {
             let el = s.same(c, until)?;
             s.takes_no_keys(c, until)?;
+            s.may_move_cursor()?;
             focus(&el, until)
         }
         Action::Write(c, text) => write(s, c, text, until),
@@ -212,6 +213,9 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
     // Some tell their app of a text only if they have the cursor. One that doesn't take it may still take the text. A page in Chrome is told all the
     // same (macOS 15 and 26, run 52200044554), so there the person's cursor stays where it is.
     let stays = s.in_theirs() && c.place.is_page() && s.is_chromium();
+    if !stays {
+        s.may_move_cursor()?;
+    }
     if stays {
         s.aims(&el, text);
     } else if el.set("AXFocused", CFBoolean::new(true), until) == Err(Lost::Late) {

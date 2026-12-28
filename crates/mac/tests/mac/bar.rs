@@ -122,10 +122,12 @@ impl Browser<'_> {
                 );
                 // After typing the cursor can be in our own field, and there the key may go.
                 if before == "Buy" {
+                    // Pasting is judged only in front if no field is named from behind: the engine wants to see where it goes.
+                    let paste = press == "cmd+v" && lent < 2 && said.contains("stayed disabled");
                     let no = said.contains("Refused") || said.contains("Nothing was pressed");
                     self.check(
-                        &format!("{press} is refused, and the front isn't lent for it"),
-                        no && lent == 0,
+                        &format!("{press} is refused, and the front isn't lent for it: {said}"),
+                        no && lent == 0 || paste,
                     );
                 }
             }
@@ -142,6 +144,11 @@ impl Browser<'_> {
             bring(self.pid);
             pause(500);
             let now = holds(self);
+            if opens == "cmd+n" {
+                // Else it stays the window in use, and what comes next is about the page's.
+                key(W, CGEventFlags::MaskCommand);
+                pause(1000);
+            }
             self.check(
                 &format!("after our {opens} our letter is in the address bar: {now:?}"),
                 now.starts_with('z'),
@@ -151,9 +158,13 @@ impl Browser<'_> {
         self.fresh();
         let had = told().len();
         self.act(json!({"do": "click", "target": "Asks"}));
-        for press in ["z", "return"] {
-            self.act(json!({"do": "press", "target": press}));
-        }
+        // Only its number tells the question's field, and a letter goes nowhere before it is known what the cursor is in.
+        let look = self.engine.look(&call(), Some(self.name), None, None).text;
+        println!("{look}");
+        let asked = look.lines().skip_while(|l| !l.trim_start().starts_with("dialog"));
+        let field = asked.filter(|l| l.contains("] textfield")).find_map(|l| l.split(['[', ']']).nth(1));
+        self.act(json!({"do": "type", "target": field.unwrap_or("no field"), "text": "z"}));
+        self.act(json!({"do": "press", "target": "return"}));
         let said = told().split_off(had);
         self.check(
             &format!("the page's question gets our answer: {said:?}"),

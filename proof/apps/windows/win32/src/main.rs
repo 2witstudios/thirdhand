@@ -3,7 +3,7 @@
 #![windows_subsystem = "windows"]
 #![cfg(windows)]
 use serde_json::{Value, json};
-use std::{cell::RefCell, fs::File, io::Write, time::{SystemTime, UNIX_EPOCH}};
+use std::{cell::RefCell, fs::File, io::Write, time::{Instant, SystemTime, UNIX_EPOCH}};
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
@@ -11,7 +11,7 @@ use windows::{
         System::LibraryLoader::GetModuleHandleW,
         UI::{
             Controls::{BST_CHECKED, Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW}},
-            Input::KeyboardAndMouse::EnableWindow,
+            Input::KeyboardAndMouse::{EnableWindow, SetFocus},
             WindowsAndMessaging::*,
         },
     },
@@ -41,6 +41,10 @@ const NOTE: usize = 116;
 /// The first of three buttons, one for each of `CLEARS_MS`.
 const CLEAR: usize = 117;
 const LAST_CLEAR: usize = CLEAR + CLEARS_MS.len() - 1;
+/// The field in the second window, and a check box with three states, which is there only beside that.
+const THEIRS: usize = 130;
+const UPDATES: usize = 131;
+const ASK: usize = 132;
 
 /// What the app itself believes, from what it was told.
 #[derive(Default)]
@@ -70,7 +74,8 @@ fn log(what: &str, control: &str, value: Value) {
 }
 
 fn text(window: HWND) -> String {
-    let mut buffer = [0u16; 512];
+    // SAFETY: takes a handle.
+    let mut buffer = vec![0u16; unsafe { GetWindowTextLengthW(window) } as usize + 1];
     // SAFETY: the buffer is passed with its length.
     let n = unsafe { GetWindowTextW(window, &mut buffer) } as usize;
     String::from_utf16_lossy(&buffer[..n])
@@ -138,12 +143,24 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
             });
             log("changed", label, json!(now));
         }
+        (THEIRS, EN_CHANGE) => {
+            let now = text(control);
+            log("changed", "Theirs", json!(now[now.len().saturating_sub(200)..]));
+        }
         (PLAN, CBN_SELCHANGE) => {
             let i = ask(control, CB_GETCURSEL);
             APP.with_borrow_mut(|a| a.plan = i);
             log("changed", "Plan", json!(PLANS.get(i)));
         }
         (ORDERS, LBN_SELCHANGE) => log("selected", "Parcels", json!(format!("Parcel {}", 1001 + ask(control, LB_GETCURSEL)))),
+        // 0 is no mark, 1 a check mark, 2 the one in between.
+        (UPDATES, BN_CLICKED) => log("changed", "Updates", json!(ask(control, BM_GETCHECK))),
+        (ASK, BN_CLICKED) if ask(control, BM_GETCHECK) != 0 => {
+            log("asked", "Ask", Value::Null);
+            // SAFETY: a live window and strings of the program's own.
+            let said = unsafe { MessageBoxW(Some(window), w!("Delete these files?"), w!("Check"), MB_YESNO | MB_HELP) };
+            log("said", "Ask", json!(if said == IDYES { "Yes" } else { "No" }));
+        }
         (NEWS, BN_CLICKED) => {
             let on = ask(control, BM_GETCHECK) == BST_CHECKED.0 as usize;
             APP.with_borrow_mut(|a| a.news = on);
@@ -244,6 +261,21 @@ fn pick(main: HWND) -> Option<String> {
     chosen.then(|| String::from_utf16_lossy(&path).trim_end_matches('\0').to_string())
 }
 
+/// Waits as an app does that is busy with something else, and still answers what is sent to it: until a press is posted to
+/// one of its buttons, which it writes down, and a quarter of a second more.
+fn busy() {
+    let (began, mut found) = (Instant::now(), None);
+    while began.elapsed().as_secs() < 5 && found.is_none_or(|at: Instant| at.elapsed().as_millis() < 250) {
+        let mut m = MSG::default();
+        // SAFETY: writes to the message passed. To look also lets it answer what was sent.
+        if unsafe { PeekMessageW(&mut m, None, BM_CLICK, BM_CLICK, PM_NOREMOVE) }.as_bool() && found.is_none() {
+            found = Some(Instant::now());
+            log("a press waits", "", Value::Null);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
 unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match message {
         WM_COMMAND => told(window, w.0 & 0xFFFF, (w.0 >> 16) as u32, HWND(l.0 as _)),
@@ -257,7 +289,17 @@ unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 clear(window);
             }
         }
-        WM_ACTIVATE => activated(w.0 & 0xFFFF != 0),
+        WM_APP => busy(),
+        WM_ACTIVATE => {
+            let on = w.0 & 0xFFFF != 0;
+            activated(on);
+            // Whoever comes back to the second window writes on where they were, as in any app.
+            // SAFETY: a live window, and a control of its own.
+            if on && let Ok(field) = unsafe { GetDlgItem(Some(window), THEIRS as i32) } {
+                // SAFETY: as above.
+                let _ = unsafe { SetFocus(Some(field)) };
+            }
+        }
         WM_CLOSE if APP.with_borrow(|a| a.dialog == window) => close_dialog(window),
         WM_DESTROY if APP.with_borrow(|a| a.main == window) => {
             // SAFETY: takes a number.
@@ -285,6 +327,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         fill(main);
         // Behind before it shows: a window that opens on top, even for a moment, can catch a click meant for the one below.
         SetWindowPos(main, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
+        // A box that asks something in a message box of the system's while it is ticked.
+        if std::env::var("PROOF_ASKS").is_ok_and(|v| v == "1") {
+            add(main, w!("BUTTON"), "Ask", BS_AUTOCHECKBOX, ASK, (360, 164, 100, 22));
+        }
+        if std::env::var("PROOF_BESIDE").is_ok_and(|v| v == "1") {
+            // For a person who works in the same app. What they type there is written down.
+            let theirs = CreateWindowExW(WINDOW_EX_STYLE(0), w!("Proof"), w!("Theirs"), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 680, 80, 320, 200, None, None, None, None)?;
+            add(main, w!("BUTTON"), "Updates", BS_AUTO3STATE, UPDATES, (230, 164, 120, 22));
+            add(theirs, w!("EDIT"), "", ES_AUTOHSCROLL | WS_BORDER.0 as i32, THEIRS, (16, 16, 240, 24));
+        }
         log("ready", "", Value::Null);
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {

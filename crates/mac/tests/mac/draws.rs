@@ -67,6 +67,8 @@ pub(crate) fn first_return() -> usize {
     let folder = std::env::temp_dir().join(format!("thirdhand-draws-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     form::build_one(&folder, "draws/main.swift", &["Drawn", "Named"]);
+    // It is left from an earlier test, with a window as large as the screen.
+    ended::ended("Safari");
     let mut wrong = 0;
     for (name, by_us) in [("Drawn", false), ("Named", false), ("Drawn", true), ("Named", true)] {
         let it = Installed::new(&folder, name);
@@ -90,7 +92,9 @@ pub(crate) fn first_return() -> usize {
         // By their click: an app that a step of ours has started and that comes by itself goes back (macOS 26, run 52284802960).
         assert!(mac_hands::quirks::bring_without_windows(pid.into()));
         pause(500);
-        click(placed(pid, "A letter", 0.0));
+        // Where it is on top: another app's window lay over it, and took the click (macOS 15, run 52295260352).
+        placed(pid, "A letter", 0.0);
+        click(form::wait("a place where it is on top", || seen::seen_of(pid, &[])));
         form::wait("it in front", || (form::front() == Some(pid)).then_some(()));
         pause(500);
         assert_eq!(names_its_window(pid), name == "Named");

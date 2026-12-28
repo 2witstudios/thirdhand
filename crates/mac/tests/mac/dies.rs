@@ -31,16 +31,20 @@ pub(super) fn in_a_lending(folder: &Path) {
         let while_lent = end.join().unwrap();
         form::wait("their app in front", || (form::front() == Some(form.theirs)).then_some(()));
         std::thread::park_timeout(Duration::from_millis(1500));
-        let (front, saved) = (form::front(), form.told().iter().any(|t| t == "Save"));
+        let told = |what| form.told().iter().any(|t| t == what);
+        let (front, saved) = (form::front(), told("Save"));
         println!(
             "       killed {after} ms after it came, still lent {while_lent}, saved {saved}, {:?}, lent {:?}\n{}",
             out.receipts,
             out.borrowed,
             text(&out)
         );
-        let claims = out.receipts.iter().any(|r| match r {
+        // The second step can begin before the end, and then it can be true that nothing of that was done.
+        let claims = out.receipts.iter().enumerate().any(|(n, r)| match r {
             Receipt::Confirmed(_) => true,
-            Receipt::Failed(r) | Receipt::Refused(r) => saved && !r.done,
+            Receipt::Failed(r) | Receipt::Refused(r) => {
+                !r.done && if n == 0 { saved } else { told("Name=Ada") }
+            }
             Receipt::Sent(_) => false,
         });
         let says = out.text.contains("no longer running");
@@ -48,6 +52,55 @@ pub(super) fn in_a_lending(folder: &Path) {
             wrong.push(format!(
                 "after {after} ms: in front {front:?}, saved {saved}, says {says}: {:?}",
                 out.receipts
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The person says yes to every question.
+struct Yes;
+
+impl Ask for Yes {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
+        println!("       asked: {}", question.what);
+        Said::Once
+    }
+}
+
+/// The agent itself quits the app: by its key, which works only in front, and by a menu item from behind. Their app is in front after it, and
+/// no receipt says that nothing was done.
+pub(super) fn by_a_step(folder: &Path) {
+    let mut wrong = Vec::new();
+    for (n, (step, line)) in [
+        (json!({"do": "press", "target": "cmd+q"}), "Quit in front"),
+        (json!({"do": "menu", "target": "File > Quit"}), "Quit"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let form = form::open(folder, 80 + n);
+        let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+        engine.look(&call(), Some("Contract"), None, None);
+        let ask = Call { caller: Caller::at(Level::Full), person: &Yes, cancelled: &|| false };
+        let out = engine.act(&ask, "Contract", &json!([step.clone()]));
+        println!(
+            "       {step}: lent {} times\n{}\n       {:?}",
+            out.borrowed.len(),
+            text(&out),
+            out.receipts
+        );
+        form::wait("the form to be told", || form.told().iter().any(|t| t == line).then_some(()));
+        std::thread::park_timeout(Duration::from_millis(1500));
+        let done = matches!(out.receipts.last(), Some(Receipt::Confirmed(_) | Receipt::Sent(_)))
+            || matches!(out.receipts.last(), Some(Receipt::Failed(r)) if r.done);
+        let once = form.told().iter().filter(|t| t.starts_with("Quit")).count() == 1;
+        if !done || !once || form::front() != Some(form.theirs) || out.borrowed.is_empty() != (n == 1) {
+            wrong.push(format!(
+                "{step}: {:?}, in front {}, told {:?}",
+                out.receipts,
+                form::in_front(),
+                form.told()
             ));
         }
     }

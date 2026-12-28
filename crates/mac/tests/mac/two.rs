@@ -4,14 +4,19 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod agents;
+#[path = "asks.rs"]
+mod asks;
 #[path = "draws.rs"]
 mod draws;
 mod ended;
 mod first;
 mod form;
+#[path = "gap.rs"]
+mod gap;
 #[path = "ours.rs"]
 mod ours;
 mod placed;
+mod seen;
 #[path = "tab.rs"]
 mod tab;
 mod waits;
@@ -26,6 +31,7 @@ use std::time::Duration;
 
 use engine::guard::{Ask, Question, Said};
 use engine::{Call, Engine, Limits};
+use gap::gap;
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
 use objc2_core_foundation::CGPoint;
@@ -44,7 +50,7 @@ const OURS: &str = r#"<!doctype html><title>Ours</title><input aria-label=City><
 <input type=range aria-label=Volume><div role=button tabindex=0 onclick="tell('did Bare')">Bare</div><script>WHO='ours';TELL</script>"#;
 /// The window the person types in.
 const THEIRS: &str = r#"<!doctype html><title>Theirs</title><textarea autofocus aria-label=Mine style="width:95vw;height:90vh"></textarea><script>WHO='theirs';TELL
-document.querySelector('textarea').focus()</script>"#;
+document.querySelector('textarea').focus();addEventListener('keydown',e=>e.key=='F8'&&window.open('/asks'))</script>"#;
 const TELL: &str = r#"let n=0;function tell(s){new Image().src='/told?'+encodeURIComponent(WHO+' '+s)+'&'+(++n)}
 addEventListener('keydown',e=>tell('key '+(e.key==' '?'Space':e.key)+' in '+(document.activeElement.ariaLabel||document.activeElement.tagName)),true);
 addEventListener('focus',()=>tell('has the keyboard'));addEventListener('blur',()=>tell('lost the keyboard'));tell('up');"#;
@@ -61,7 +67,11 @@ fn answer(mut to: TcpStream) {
     if let Some(what) = asked.split("/told?").nth(1).and_then(|a| a.split('&').next()) {
         TOLD.lock().unwrap().push(what.replace("%20", " "));
     }
-    let page = if asked.contains("/theirs") { THEIRS } else { OURS };
+    let page = match () {
+        () if asked.contains("/theirs") => THEIRS,
+        () if asked.contains("/asks") => asks::PAGE,
+        () => OURS,
+    };
     let page = page.replace("TELL", TELL);
     let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close";
     let _ = write!(to, "{head}\r\nContent-Length: {}\r\n\r\n{page}", page.len());
@@ -202,63 +212,6 @@ fn tries(
     astray
 }
 
-/// They click into their window just as a key of ours goes out to ours. How often it ends up in theirs, and whether we are told.
-/// `at` are the middles of our window and of theirs, and `tabs` how many of our key arrived in each.
-fn gap(app: &str, field: &str, at: [CGPoint; 2], tabs: impl Fn() -> [usize; 2]) {
-    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
-    let ours = || {
-        click(at[0]);
-        // Sooner than that the window counts as theirs.
-        pause(2200);
-        engine.act(&call(), app, &json!([{"do": "click", "target": field}]));
-        // The engine wants a person who pauses.
-        pause(1200);
-    };
-    let press = || engine.act(&call(), app, &json!([{"do": "press", "target": "tab"}]));
-    // How long after the call began it arrives, if they do nothing.
-    let mut takes = Vec::new();
-    for _ in 0..5 {
-        ours();
-        let (had, from) = (tabs()[0], clock::now());
-        let out = std::thread::scope(|all| {
-            let out = all.spawn(press);
-            while tabs()[0] == had && clock::now().since(from) < Duration::from_secs(2) {
-                pause(1);
-            }
-            takes.push(clock::now().since(from).as_millis() as i64);
-            out.join().unwrap()
-        });
-        println!("       {app}: undisturbed after {:?} ms, {:?}", takes.last(), out.receipts);
-    }
-    takes.sort_unstable();
-    if takes[0] >= 2000 {
-        return println!("       GAP {app}: no key of ours goes there, so none can go astray");
-    }
-    let (middle, mut landed, mut told) = (takes[2], [0; 2], 0);
-    for n in (-45..15).step_by(5) {
-        ours();
-        let had = tabs();
-        let out = std::thread::scope(|all| {
-            let out = all.spawn(press);
-            // The button goes down 20 ms after this click begins.
-            pause((middle + n - 20).max(0) as u64);
-            click(at[1]);
-            out.join().unwrap()
-        });
-        pause(400);
-        let now = tabs();
-        let went = [now[0] - had[0], now[1] - had[1]];
-        landed = [landed[0] + went[0], landed[1] + went[1]];
-        let said = &out.receipts;
-        println!("       {app}: clicked {n} ms from it: ours {}, THEIRS {}, {said:?}", went[0], went[1]);
-        told += usize::from(went[1] > 0 && !format!("{:?}", out.receipts).contains("Confirmed"));
-    }
-    println!(
-        "       GAP {app}: of 12 keys {} in our window, {} in THEIRS, of which {told} not called confirmed",
-        landed[0], landed[1]
-    );
-}
-
 fn browser(app: &str, port: u16) -> usize {
     let show = |page: &str, more: &[&str]| {
         let mut open = Command::new("open");
@@ -315,7 +268,7 @@ fn browser(app: &str, port: u16) -> usize {
     ];
     let theirs =
         |web: &str, _| told().iter().filter(|t| t.starts_with(&format!("theirs key {web} "))).count();
-    let wrong = tab::tab(app, window);
+    let wrong = tab::tab(app, window) + asks::asks(app, window);
     let astray = wrong + tries(app, window, &steps, theirs, told);
     let refused = app == "Safari" && waits::safari(&engine, window);
     let tabs = |who: &str| told().iter().filter(|t| t.starts_with(&format!("{who} key Tab "))).count();
@@ -373,6 +326,8 @@ pub(crate) fn main() {
     let main = MainThreadMarker::new().unwrap();
     front::watch(main);
     std::thread::spawn(|| {
+        // The test of the stop key can leave keys like Command held, and then the person counts as busy here [guess] (run 52295260352).
+        key(53, CGEventFlags::MaskCommand);
         let port = serve();
         let each: [(&str, Try); 7] = [
             ("whose window it is", Box::new(ours::windows)),

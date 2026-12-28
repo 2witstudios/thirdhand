@@ -20,8 +20,8 @@ fn pause(ms: u64) {
 /// Leave for this key, as if a field that anyone may write in had the cursor. What the platform is told of it is `at`.
 fn leave(app: &hands::App, view: &View, key: &str, at: Option<&Control>) -> Result<Permit, String> {
     let mut told = view.clone();
-    let field = at.map_or("Name", |c| &c.label);
-    let taker = told.controls.iter_mut().find(|c| c.label == field).ok_or("no field")?;
+    let taker = told.controls.iter_mut().find(|c| at.map_or(c.label == "Name", |at| c.id == at.id));
+    let taker = taker.ok_or("no field")?;
     (taker.secure, taker.label) = (false, "Other".into());
     told.focus = Some(taker.id);
     let case = Case {

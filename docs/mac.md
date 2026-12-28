@@ -267,7 +267,7 @@ just before. Nothing else here opens a menu: no context menu, no menu button on 
 - **Shut again, AppKit's list says of nothing inside it any more**, from the first moment on (macOS 15, 6 of 6, run
   52121756823). But the options read while it was open go on saying their names, and pressing one of them 2.8 s later chose
   it, and the app was told (6 of 6). So the hands keep them until one is chosen. Not measured: SwiftUI's lists.
-- If thirdhand ends while a list is open, a second process shuts it.
+- If thirdhand ends while a list is open, a second process shuts it, also one that comes up to 1 s later [guess].
 - **On another desktop it opens too, and takes their keys unseen.** With their app or the form in full screen, or the form minimised
   or hidden, the desktop and the front never changed, their app got none of the keys pressed while the list was open, and Down with
   Return chose an option (macOS 15 and 26, runs 52220455748 and 52221833586). Such a list is never among the windows on the screen, so one is known by a menu window of
@@ -278,7 +278,28 @@ just before. Nothing else here opens a menu: no context menu, no menu button on 
   and the list up to 46 ms after it on macOS 15 (83 openings) and up to 117 ms on macOS 26 (71, run 52164472338). Taken for shut
   too soon, one stood there for 0.3 s after the front had gone back. So a list counts as shut only once its window or its options were there and its window is gone. If
   that isn't so 200 ms after it was read, the agent hears that it may still open, no other list is opened, and the hands look out for it for 10 s [guess] and
-  shut it as soon as it comes up. They stop once the person clicks, because a menu of that app can be theirs by then.
+  shut it as soon as it comes up, also if the person has clicked elsewhere meanwhile. Once they click in that app while the list is there, it is
+  theirs and is left alone.
+- **One that doesn't shut counts as open for as long as it is seen,** however long that is: a key of theirs is told, no other list is opened, and the
+  answer says that it may have their keyboard. That the window server says nothing is neither open nor shut.
+- **An app can keep the window of a list that is shut,** and only take it off the screen. Such a panel left the list of what is on the screen after
+  32 to 99 ms, and never the window server's whole list until its app ended (5 of 5 on macOS 15 and on 26); one that was closed or let go had
+  left both after 8 to 80 ms (run 52296247105). The whole list is needed, since a list on another desktop than the person's is only there. So one that was on the
+  screen counts as shut once it isn't, while the window of its button still is or is closed. If that is only out of sight, they went to another desktop or hid the
+  app, and the list goes on counting as open.
+- **Known limits:** a kept window that never was on the person's screen counts as open until the app lets it go. And the next time its app opens it
+  on another desktop, it isn't new, so its window isn't seen there: such a list is known only by its options, and told to shut by its menu.
+  Once a panel that was only taken off the screen seemed to be there for 1.2 s (macOS 26, run 52290215131); the numbers above don't say why so long.
+- **Escape goes only to a list that is seen open and has had its time to shut, and once.** One with a menu inside its button has to name its options
+  still, 0.4 s after it was told to shut; if that menu is gone, the list is shut and gets no key, though its window can still be seen. One that never
+  had such a menu, as in a browser, gets it 0.4 s after it was first seen. After a click of theirs in that app none is sent.
+- **Known limit:** Escape goes to whatever has the app's cursor. If the list shuts between our last look and the key, it can press the form's Cancel.
+- **Known limit:** a click that an open list swallows isn't told.
+- **A list has their keys before it can be seen,** on another desktop some 60 ms (macOS 26, run 52279385504). So keys count from 100 ms [guess]
+  before the last look that didn't find it, and never from before it was asked for. If it was gone again before it was ever seen, another
+  option shown than before says that a key may have gone there: asked right after, and once more when the 10 s are over. **Known
+  limits:** a key that shut such a list and chose nothing, as Escape does, leaves no sign and isn't told; nor is one if the app
+  doesn't say what its list shows.
 - A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
   was decided on; it isn't built yet, and the hands say that they can't.
 
@@ -428,6 +449,8 @@ can be the person's, with their draft in it. So a key or a command goes only whe
 - **After a tab closed nothing is ours any more,** for no agent, because the tab that comes up can be theirs. A click on something in a
   tab's own item, such as its Close, counts as that at once: Chrome on Windows went on listing the tab for a moment [on the Mac: not
   measured yet]. Else it shows from one read to the next as a tab less in the same window, or as another one up that no agent chose.
+- **A page can ask something and close its tab by the answer.** While the question is open its window is the one in use, or the browser names no
+  tabs, so what each window showed before is kept until its tabs are named again. Found on Windows; on the Mac the test for it in real browsers hasn't run yet.
 - **Known limits:** a page can close its own tab by a button in it, and until the browser's list shows that, a key can go into the tab under
   it. And a dialog that closes after our last look and that they open again before the next one still counts as ours.
 - **Known limit:** their file that they open from another app comes up in the app we work in. No key goes into its text, but one can go to a
@@ -457,7 +480,8 @@ can be the person's, with their draft in it. So a key or a command goes only whe
 
 - **Known limit: a click on a field moves the person's cursor in that window.** They typed half an address and went to another app, a step
   clicked a field of that window's page from behind, and they came back and typed on: their next letter went into the page's field, 5 of 5
-  times in Chrome and 5 of 5 in Safari, on macOS 15 and on 26 (run 52278363640). The half address stayed as it was. The same goes for the
+  times in Chrome and 5 of 5 in Safari, on macOS 15 and on 26 (run 52278363640). Without that click it stood in the address bar, 5 of 5 times in each
+  (runs 52287774243 and 52292806285). The half address stayed as it was. The same goes for the
   typing that begins with such a click. No key of ours went astray there: 192 of 192 landed in the page's field, with the front lent and
   given back at once, also while the browser hung for 0.4 s.
 
@@ -610,8 +634,12 @@ Measured by quitting, forcing and killing the app in front, 5 times each on both
   made 40 ms after it (run 52218294024). So it is looked up what lay under the click, as the windows lay before it. On another app's
   window or on something in the Dock, nobody else is asked for; and if macOS then puts theirs there after all, the app whose window they
   clicked is asked for. If it can't be known, theirs is asked for only after 0.1 s without a change.
+  Where they clicked is noted within some 5 ms while the front is lent, so a hand that goes on at once changes nothing. If what they clicked in the
+  Dock is no running app, such as a folder, and nobody has come 1.5 s later [guess], theirs is asked for: else what they type goes nowhere.
 - **A process that was killed is still there for up to 69 ms,** and says anything of its windows meanwhile. macOS marks it as ending, and that
   counts as ended, before any other reason.
+  Only that, or that the kernel knows no such process. That it won't say is no end: it refuses the long answer about another user's process, such
+  as an installer that runs as root, and gives the short one about everybody's (by Apple's source, `proc_info.c`).
 
 ## What shows that a person called an app
 

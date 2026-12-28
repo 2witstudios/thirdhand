@@ -75,6 +75,8 @@ pub(crate) fn lent_since() -> Option<Moment> {
 
 /// Notes the keys that came since the last look. Says whether there is anything left to look at.
 fn look() -> bool {
+    // Where they clicked can be wanted later, when the pointer is elsewhere.
+    touch::clicked_at();
     let mut all = lock(&HOLDS);
     let (keys, last, now) = (touch::keys(), touch::last_key(), clock::now());
     let before = all.len();

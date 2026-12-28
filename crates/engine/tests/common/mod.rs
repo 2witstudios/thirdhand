@@ -24,7 +24,10 @@ pub struct Person {
 
 impl Ask for Person {
     fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
-        self.asked.lock().unwrap().push(question.clone());
+        let mut asked = self.asked.lock().unwrap();
+        asked.push(question.clone());
+        assert!(asked.len() < 1_000, "asked without end: {question:?}");
+        drop(asked);
         if self.yes.load(Ordering::SeqCst) { Said::Once } else { Said::No }
     }
 }

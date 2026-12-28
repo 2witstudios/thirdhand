@@ -173,7 +173,7 @@ impl Guard {
         let Case { app, action, view, gone, marked, stood, .. } = &case;
         let go = |by, yes, goes| {
             let (ticket, paused) = (Ticket(self.given.fetch_add(1, Ordering::Relaxed)), None);
-            let first = table.shown.filter(|_| first::may(app.kind, table.chord.as_ref(), action));
+            let first = table.shown.filter(|_| first::may(table, app.kind, action));
             let (app, action, agent) = (app.clone(), action.clone(), table.agent(ticket));
             Verdict::Go(Permit(Box::new(Leave { app, action, ticket, agent, by, yes, goes, paused, first })))
         };
@@ -186,7 +186,7 @@ impl Guard {
         }
         let looks = !marked && looks_into(app, action, view, *stood);
         let found = risk::of(app, action, view, *marked).filter(|_| !looks);
-        let mut found = if table.strange.get() { first::theirs(app, action, view, found) } else { found };
+        let mut found = first::theirs(table, &case, found);
         let around = found.as_mut().and_then(|f| f.habit.as_mut()?.exactly.as_mut());
         around.into_iter().for_each(|all| all.extend(gone.iter().map(|one| format!("out of sight {one}"))));
         let deed = deed(app, action, view, found.as_ref());

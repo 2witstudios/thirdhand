@@ -29,7 +29,7 @@ const THEIRS: &str = "The person was in that window last.";
 pub(crate) const ELSEWHERE: &str = "the app's cursor isn't known to be in the window you work in";
 pub(crate) const DRAFT: &str = "the cursor may be in a field that has text in it already";
 /// Refused before the rule is asked.
-pub(crate) const NOT_SHOWN: &str = "The cursor is somewhere that isn't shown";
+pub(crate) const NOT_SHOWN: &str = "It can't be told what the cursor is in";
 
 /// Has a step of ours start TextEdit, or open a file in it, and then press a key. What it showed before, the receipt, and what it shows after.
 fn new_text(engine: &Engine, file: Option<&str>) -> (String, String, String) {
@@ -236,7 +236,7 @@ pub(crate) fn windows() -> usize {
     // A dialog that they never touched takes our Return, also one that comes long after our click. If the cursor is in a field with a
     // name in it, only once something was used there.
     for (n, (name, late)) in
-        [("Ask", 0), ("Soon", 400), ("Sheet", 2800), ("Slow", 2800)].into_iter().enumerate()
+        [("Ask", 0), ("Soon", 400), ("Sheet", 2800), ("Tardy", 2800)].into_iter().enumerate()
     {
         let form = form::open(&folder, n + 4);
         let engine = new();

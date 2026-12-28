@@ -7,11 +7,15 @@ use engine::view::Id;
 use objc2_core_foundation::CFBoolean;
 
 use super::ours::number;
+use super::unnamed::Unnamed;
 use super::{SAFARI, Session};
 use crate::act::No;
 use crate::asking::FIELDS;
 use crate::ax::{El, Lost, Range};
 use crate::{clock, ears, front, kinds, quirks};
+
+/// Where a step would bring the cursor away from where they left it, and nobody can tell where that is.
+const UNTOLD: &str = "Nothing was done: the person left something half typed in this window, and it can't be told where their cursor was, so it couldn't go back there. What works: buttons, boxes and links, or a window of your own.";
 
 const NONE_OF_YOURS: &str = "Nothing was sent: the cursor in this window is the person's, where they were typing. Click your field there first, then do this.";
 
@@ -27,6 +31,8 @@ struct Left {
     window: u64,
     /// Nothing if no text had it.
     spot: Option<Spot>,
+    /// Something of theirs did, and it can't be told what.
+    untold: bool,
     /// The step that goes on does something to that very text, so nothing there is as it was.
     same: bool,
     /// When the last step in that window began.
@@ -64,7 +70,14 @@ impl Session {
         if self.in_use(until) != Some(window) {
             return None;
         }
-        let el = self.app.get("AXFocusedUIElement", until).ok()?.element()?;
+        let el = match self.app.get("AXFocusedUIElement", until) {
+            Err(Lost::Nothing) => None,
+            focus => Some(focus.ok()?.element()?),
+        };
+        let el = el.or_else(|| match self.unnamed(window, until) {
+            Unnamed::Had(el) => Some(el),
+            Unnamed::Untold | Unnamed::Nothing => None,
+        })?;
         let at = el.range(until);
         Some(Spot { el, at })
     }
@@ -100,7 +113,9 @@ impl Session {
         let mut left = known.map(|l| Left { step: began, ..l }).unwrap_or_else(|| {
             let writes =
                 |s: &Spot| s.el.get("AXRole", until).is_ok_and(|role| FIELDS.contains(&role.text().as_str()));
-            Left { window, spot: self.spot(window, until).filter(writes), same: false, step: began }
+            let had = self.spot(window, until);
+            let untold = had.is_none() && matches!(self.unnamed(window, until), Unnamed::Untold);
+            Left { window, spot: had.filter(writes), untold, same: false, step: began }
         });
         left.same = used.is_some() && left.spot.as_ref().map(|s| &s.el) == used.as_ref();
         self.cursors.left = Some(left);
@@ -113,6 +128,12 @@ impl Session {
     /// Whether the step that goes on is in a window of theirs, so that the cursor there isn't the agent's to move.
     pub(crate) fn in_theirs(&self) -> bool {
         self.cursors.left.is_some()
+    }
+
+    /// Asked before the real cursor is brought anywhere.
+    pub(crate) fn may_move_cursor(&self) -> Result<(), No> {
+        let untold = self.cursors.left.as_ref().is_some_and(|left| left.untold);
+        if untold { Err(No::Cannot(UNTOLD)) } else { Ok(()) }
     }
 
     /// This has the agent's cursor from now on, after what it wrote there, though the real one didn't move.
@@ -129,7 +150,7 @@ impl Session {
             return None;
         }
         let aim = self.cursors.aim.as_ref().filter(|aim| aim.spot.el.get("AXRole", until).is_ok());
-        aim.map(Whose::Agents).or_else(|| left.spot.is_some().then_some(Whose::Persons))
+        aim.map(Whose::Agents).or_else(|| (left.spot.is_some() || left.untold).then_some(Whose::Persons))
     }
 
     /// What a key or a command of this agent's is for that goes to the cursor: what has its own. Refused if only the person has one there, or another agent.
@@ -167,6 +188,7 @@ impl Session {
         }
         let aim = self.cursors.aim.as_ref().filter(|aim| aim.spot.el == to && aim.who == self.ours.who());
         let at = aim.ok_or(No::Changed)?.spot.at;
+        self.may_move_cursor()?;
         self.takes_the_keyboard(&to, until)?;
         if to.set("AXFocused", CFBoolean::new(true), until).is_err() {
             return Err(No::Changed);
@@ -202,6 +224,12 @@ impl Session {
             return;
         }
         let Some(was) = left.spot.clone() else {
+            if left.untold && self.spot(window, until).is_some() {
+                // A page took it by itself, and nobody knows where to put it back.
+                self.cursors = Cursors::default();
+                self.ears.tells(What::CursorMoved);
+                return;
+            }
             // The real one is the agent's, unless this step wrote without it.
             self.cursors.aim.take_if(|aim| aim.since < step);
             return;

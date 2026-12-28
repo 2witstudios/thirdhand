@@ -74,8 +74,10 @@ pub(crate) struct Walk {
     pub(crate) page: Option<Key>,
     pub(crate) busy: bool,
     pub(crate) full: Vec<isize>,
+    /// The windows that said nothing beside a message box.
+    pub(crate) silent: Vec<isize>,
     visited: usize,
-    seen: HashSet<Vec<i32>>,
+    pub(crate) seen: HashSet<Vec<i32>>,
 }
 
 const SKIPPED: [UIA_CONTROLTYPE_ID; 5] = [

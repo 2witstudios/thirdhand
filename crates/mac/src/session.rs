@@ -23,10 +23,12 @@ mod bar;
 mod left;
 mod ours;
 mod shown;
+mod unnamed;
 use left::Cursors;
 use ours::Ours;
 pub(crate) use ours::Sends;
 use shown::Shown;
+use unnamed::Writable;
 
 /// Asked of a window as well, in the same question.
 const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
@@ -44,6 +46,7 @@ pub(crate) struct Session {
     pub(crate) aimed: Option<(Id, Moment)>,
     ours: Ours,
     cursors: Cursors,
+    writable: Writable,
     shown: Shown,
     wake: Wake,
     kept: Kept<El>,
@@ -69,6 +72,7 @@ impl Session {
             aimed: None,
             ours: Ours::default(),
             cursors: Cursors::default(),
+            writable: Writable::default(),
             shown: Shown::default(),
             wake: Wake::default(),
             kept: Kept::new(),
@@ -142,6 +146,7 @@ impl Session {
             texts: RefCell::default(),
         };
         let (controls, cut, loading) = walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
+        self.writable = Writable::of(&controls, &self.kept);
         let focus = self.focus(focus);
         let focus = self.told_cursor(focus, until);
         let default = default.map(|b| self.kept.id(&b, false));

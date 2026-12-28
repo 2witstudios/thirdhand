@@ -54,7 +54,11 @@ pub(crate) const MENU_KEPT: Duration = Duration::from_millis(1100);
 /// waits 10 s at most for the person's hands to be still, and as long for another agent to be done.
 pub(crate) const MENU_KNOWN: Duration = Duration::from_secs(25);
 
-/// How long an open menu gets to shut after it was told to, before Escape is tried. Chrome's take no word but the
+/// How much later than an app's list takes the keyboard it can be seen among the windows [guess]. On another desktop than the person's
+/// they chose in it within some 60 ms, and it was seen only after that (macOS 26, run 52279385504).
+pub(crate) const MENU_NAMED: Duration = Duration::from_millis(100);
+
+/// How long an open menu gets to shut after it was told to, before Escape is tried [guess]. Chrome's take no word but the
 /// key (measured by the proof lane, runs 52070513944 and 52072326259).
 pub(crate) const MENU_CLOSES: Duration = Duration::from_millis(400);
 
@@ -121,6 +125,12 @@ pub(crate) const CLICKS: Duration = Duration::from_millis(15);
 /// How many things a page may have inside one control.
 pub(crate) const DEEP: usize = 30;
 
+/// For how long that one looks out for a list that was asked for just before we ended [guess]. The latest came 697 ms after the press
+/// (run 52206955920).
+pub(crate) const HELPER_LOOKS: Duration = Duration::from_secs(1);
+/// How long after a click in the Dock that no running app takes somebody may still come forward by it, before the person's app is asked for
+/// [guess].
+pub(crate) const NOBODY_COMES: Duration = Duration::from_millis(1500);
 /// How long our own second process may take to say that it knows of a list. It only reads a line.
 pub(crate) const HELPER: Duration = Duration::from_millis(250);
 

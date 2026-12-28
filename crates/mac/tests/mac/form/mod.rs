@@ -101,8 +101,11 @@ pub(crate) fn build_one(folder: &Path, program: &str, names: &[&str]) {
     let hosted = std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted");
     assert!(hosted, "this takes the front: only on a hosted machine");
     let program_at = folder.join("form");
-    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mac/").to_owned() + program;
-    run(Command::new("swiftc").args(["-O", "-swift-version", "5", &source, "-o"]).arg(&program_at));
+    let main = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/mac").join(program);
+    // All that stands beside it, too.
+    let beside = std::fs::read_dir(main.parent().unwrap()).unwrap().map(|f| f.unwrap().path());
+    let sources = beside.filter(|f| f.extension().is_some_and(|e| e == "swift"));
+    run(Command::new("swiftc").args(["-O", "-swift-version", "5"]).args(sources).arg("-o").arg(&program_at));
     for name in names {
         bundle(folder, &program_at, name);
     }
