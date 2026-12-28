@@ -6,6 +6,7 @@ use crate::filled::{gone, still_filled};
 use crate::guard::{Case, Permit, Verdict};
 use crate::hands::{Action, Moment, Person, Scope, Ticket};
 use crate::receipt::{Reason, Receipt, failed};
+use crate::record::Window;
 use crate::rules::By;
 use crate::run::{Make, Run};
 use crate::turns::{NoTurn, Turn, Turns};
@@ -41,7 +42,9 @@ impl Back {
     pub(crate) fn words(self) -> Option<&'static str> {
         Some(match self {
             Back::Returned => return None,
-            Back::Kept => " The front couldn't be given back: the app may still be in front of the person's.",
+            Back::Kept => {
+                " The front couldn't be given back: a window of the app may still be in front of the person's."
+            }
             Back::NeverCame => " The app was asked to come forward, and the system didn't say that it did.",
         })
     }
@@ -52,6 +55,8 @@ pub(crate) const BUSY: &str = "the person is busy at the computer. Try again in 
 const UNKNOWN: &str = "the system doesn't say which app is, so it couldn't be given back.";
 const SYSTEM: &str =
     "the system is asking the person something, and nothing can come in front until they answer.";
+
+const OURS: &str = "a window that was brought forward for an agent may still be in front of the person's.";
 
 /// Held while the front is borrowed: one app at a time, or the wrong window would be given back.
 pub(crate) type OneFront = Turns<()>;
@@ -184,6 +189,7 @@ impl Watch<'_> {
         match (front.theirs, front.app) {
             (None, _) => Some(UNKNOWN),
             (_, None) => Some(SYSTEM),
+            _ if front.window != Window::Theirs => Some(OURS),
             _ => (idle < still).then_some(BUSY),
         }
     }

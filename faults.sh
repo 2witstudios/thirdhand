@@ -52,7 +52,7 @@ sums-kept ~ deed.rs ~ n.what == Some(What::Pay)); ~ n.what == Some(What::Pay) &&
 not-judged-in-front ~ watch.rs ~ if !now.alike(&seen) { ~ if false && !now.alike(&seen) {
 front-kept ~ watch.rs ~ self.watch.hands.give_back();\n        // A second ~ // A second
 front-kept-long ~ watch.rs ~ self.began + self.watch.limits.in_front() ~ self.began + LONGEST_CALL
-stale-report-counts ~ watch.rs ~ |f| f.since > began && theirs(f) ~ |f| theirs(f)
+stale-report-counts ~ watch.rs ~ |f: Front| f.since > began && f.app ~ |f: Front| f.app
 person-typing ~ front.rs ~ _ => (idle < still).then_some(BUSY) ~ _ => (idle < Duration::ZERO).then_some(BUSY)
 lines-pass ~ text.rs ~ .replace(BREAKS, "⏎") ~ .replace(&BREAKS[..1], "⏎")
 no-called-failed ~ run.rs ~ yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen))) ~ yes.map_err(|no| Receipt::Failed(Reason::new(no).seeing(seen)))
@@ -62,7 +62,7 @@ sent-as-if-undone ~ receipt.rs ~ Receipt::Sent(Reason::new(said).done()) ~ Recei
 failed-as-if-undone ~ receipt.rs ~ return Receipt::Failed(Reason::new(words).done()), ~ return Receipt::Failed(Reason::new(words)),
 wrong-control ~ find.rs ~ [one] => Ok(one), ~ [one] => Ok(usable().find(|c| c.id != one.id && c.role == one.role).unwrap_or(one)),
 done-twice ~ run.rs ~ let acted = self.carry_out(make)?;\n        self.before_last ~ self.carry_out(make)?;\n        let acted = self.carry_out(make)?;\n        self.before_last
-front-always-confirmed ~ receipt.rs ~ (person.front.app == Some(app.run)).then_some ~ (person.front.app == Some(app.run) || at.0 > std::time::Duration::ZERO).then_some
+front-always-confirmed ~ receipt.rs ~ there.then_some ~ (there || at.0 > std::time::Duration::ZERO).then_some
 breaks-off ~ steps.rs ~ let began = self.watch.now();\n        let end = began + limit; ~ assert!(self.at != 3);\n        let began = self.watch.now();\n        let end = began + limit;
 late-app-stays ~ record.rs ~ if ours.came { SETTLES } else { WAKES } ~ if ours.came { SETTLES } else { SETTLES }
 key-goes-on ~ clicks.rs ~ if went && self.app.running { ~ if went && false {
@@ -98,6 +98,11 @@ loaded-and-given-up ~ run.rs ~ (calm + appear).min(began + open) ~ (calm.max(beg
 similar-is-taken ~ find.rs ~ plain(&c.label) == want).collect(); ~ plain(&c.label).starts_with(&want)).collect();
 one-of-two ~ find.rs ~ [one] => Ok(one), ~ [one, ..] => Ok(one),
 two-are-waited-for ~ find.rs ~ may_come: false ~ may_come: true
+window-lent-over-ours@own_window ~ front.rs ~ _ if front.window != Window::Theirs => ~ _ if false && front.window != Window::Theirs =>
+window-back-unseen@own_window ~ watch.rs ~ f.window == Window::Theirs }, until) ~ f.window == Window::Theirs || true }, until)
+window-asked-is-there@own_window ~ receipt.rs ~ && person.front.window != Window::Asked; ~ ;
+window-never-came@own_window ~ watch.rs ~ is_none_or(|a| a == app) && front.window != Window::Asked; ~ is_none_or(|a| a == app);
+window-outlives-the-app@own_window ~ record.rs ~ = (Some(run), Window::Theirs); ~ = (Some(run), self.front.window);
 LIST
 }
 

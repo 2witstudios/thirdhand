@@ -11,7 +11,7 @@ use crate::run::Run;
 use crate::watch::{NOTICE, Watch};
 
 const KEY: &str = "This wasn't done, because of the person's key that is told below.";
-const KEPT: &str = "This wasn't done, because the app may still be in front of the person's.";
+const KEPT: &str = "This wasn't done, because a window of the app may still be in front of the person's.";
 
 /// By the key of the app that opened something then, or had the keyboard.
 #[derive(Debug, Default)]

@@ -1,0 +1,103 @@
+//! The person is in another window of the very app that the agent works in. Then it is a window that is borrowed for, and
+//! that has to be theirs again.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use common::{Desk, confirmed};
+use engine::front::Back;
+use hands::fake::{Does, apps};
+use hands::{Hands, Window};
+
+const KEPT: &str =
+    "The front couldn't be given back: a window of the app may still be in front of the person's.";
+const ENDS: &str = "This wasn't done, because a window of the app may still be in front of the person's.";
+const UNSEEN: &str = "the system didn't say that it did";
+
+/// "Newsletter" works only in the window that has the keyboard.
+fn desk() -> Desk {
+    let mut form = apps::form(1);
+    form.widgets.iter_mut().find(|w| w.control.label == "Newsletter").unwrap().shy = true;
+    let desk = Desk::new(vec![form, apps::settings(2)]);
+    desk.person.yes.store(true, Ordering::SeqCst);
+    desk.fake.world().elsewhere_in = Some(1);
+    they_go_to(&desk, 1);
+    assert_eq!(desk.fake.person().front.theirs, Some(1));
+    desk
+}
+
+fn they_go_to(desk: &Desk, run: u64) {
+    let now = desk.fake.now();
+    desk.fake.world().clicked = Some(now);
+    desk.fake.world().by_itself(run, Duration::ZERO, Does::ComeForward);
+    desk.fake.pass(Duration::from_millis(5));
+}
+
+fn window(desk: &Desk) -> Window {
+    desk.fake.person().front.window
+}
+
+const TWICE: [(&str, &str, &str); 2] = [("click", "Newsletter", ""), ("type", "Full name", "Ada")];
+
+#[test]
+fn a_window_that_was_borrowed_for_is_given_back() {
+    let desk = desk();
+    let out = desk.does(&TWICE);
+    assert_eq!(confirmed(&out), 2, "{}", out.text);
+    assert!(!out.text.contains("given back") && !out.text.contains(UNSEEN), "{}", out.text);
+    assert_eq!(out.borrowed.iter().map(|b| b.back).collect::<Vec<_>>(), [Back::Returned]);
+    assert_eq!((window(&desk), desk.fake.world().borrowed.len()), (Window::Theirs, 1));
+    assert!(desk.fake.world().borrowed[0].1 <= Duration::from_millis(250));
+}
+
+/// The system doesn't do it at the first asking, or at none.
+#[test]
+fn it_is_asked_once_more_and_then_said_and_nothing_more_is_done() {
+    for (clings, back) in [(1, Back::Returned), (2, Back::Kept)] {
+        let desk = desk();
+        desk.fake.world().clings = clings;
+        let out = desk.does(&TWICE);
+        let kept = back == Back::Kept;
+        assert_eq!(out.borrowed[0].back, back, "{}", out.text);
+        assert_eq!((out.text.contains(KEPT), out.text.contains(ENDS)), (kept, kept), "{}", out.text);
+        assert_eq!(confirmed(&out), if kept { 1 } else { 2 }, "{}", out.text);
+        // Nor does anybody get the front as long as that is so.
+        let next = desk.does(&[("front", "", "")]);
+        let (asked, says) = (desk.fake.world().asked.len(), "may still be in front of the person's");
+        assert_eq!(
+            (asked, next.text.contains(says)),
+            if kept { (1, true) } else { (2, false) },
+            "{}",
+            next.text
+        );
+    }
+}
+
+/// One that was asked for can come later.
+#[test]
+fn a_window_that_did_not_come_is_not_said_to_have_come_or_gone_back() {
+    for steps in [&[("click", "Newsletter", "")][..], &[("front", "", "")][..]] {
+        let desk = desk();
+        // It stays as it was asked, since the system says nothing of it.
+        (desk.fake.world().refuses, desk.fake.world().clings) = (true, 9);
+        let out = desk.does(steps);
+        assert_eq!(confirmed(&out), 0, "{}", out.text);
+        assert!(out.text.contains(UNSEEN) && !out.text.contains(KEPT), "{}", out.text);
+        assert!(out.borrowed.iter().all(|b| b.back == Back::NeverCame), "{:?}", out.borrowed);
+    }
+}
+
+/// They click in another app while ours is in front of their window: from then on that is theirs, and nothing is lent.
+#[test]
+fn an_app_they_go_to_ends_it() {
+    let desk = desk();
+    desk.fake.world().clings = 2;
+    let _ = desk.does(&TWICE[..1]);
+    assert_eq!(window(&desk), Window::Ours);
+    they_go_to(&desk, 2);
+    let front = desk.fake.person().front;
+    assert_eq!((front.theirs, front.window), (Some(2), Window::Theirs));
+}

@@ -77,6 +77,8 @@ pub struct World {
     pub clings: usize,
     /// Whether apps that are asked to come forward stay where they are, and nobody says so.
     pub refuses: bool,
+    /// The app that the person is in with another window than the one an agent works in.
+    pub elsewhere_in: Option<u64>,
     pub(super) record: FrontRecord,
     /// Who came to the front and when, as far as the system hasn't said so yet.
     pub(super) changes: VecDeque<(Option<u64>, Moment)>,
@@ -148,11 +150,6 @@ impl World {
     /// Has an app do something by itself, this long from now.
     pub fn by_itself(&mut self, run: u64, after: Duration, does: Does) {
         self.put(after, run, Work::Does(does));
-    }
-
-    /// Whether the front is borrowed now.
-    pub fn is_lent(&self) -> bool {
-        self.lent.is_some()
     }
 
     pub(super) fn view(&mut self, run: u64) -> Option<View> {

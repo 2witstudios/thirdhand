@@ -14,7 +14,7 @@ use crate::hands::{
     What,
 };
 use crate::receipt::{Evidence, Reason, Receipt, failed};
-use crate::record::{Front, Who};
+use crate::record::{Front, Who, Window};
 use crate::view::{Id, View};
 
 /// How long a cancelled call can go unnoticed.
@@ -335,7 +335,7 @@ impl Lease<'_, '_> {
     /// Whether the app is where a `front` step wanted it.
     pub(crate) fn seen(self) -> Receipt {
         let (app, end) = (self.watch.app.run, self.end());
-        self.watch.front_is(|front| front.app == Some(app), end);
+        self.watch.front_is(|front| front.app == Some(app) && front.window != Window::Asked, end);
         match Evidence::front(&self.watch.person(), &self.watch.app, self.watch.now()) {
             Some(e) => Receipt::Confirmed(e),
             None => Receipt::Failed(Reason::new("The app didn't come forward.")),
@@ -355,15 +355,16 @@ impl Drop for Lease<'_, '_> {
         let gone = |watch: &mut Watch<'_>, wait| {
             let until = watch.now() + wait;
             // If it hasn't said yet that ours came, what it says is from before that. The person may have called ours.
-            let theirs = |f: Front| f.app.is_some_and(|a| a != app || f.by == Who::Person);
-            !mine || watch.front_is(|f| f.since > began && theirs(f), until)
+            let theirs = |f: Front| f.since > began && f.app.is_some_and(|a| a != app || f.by == Who::Person);
+            // In an app that is their own it is another window that came, if any.
+            watch.front_is(|f| if mine { theirs(f) } else { f.window == Window::Theirs }, until)
         };
         let back = gone(self.watch, RETURNS[0]) || {
             self.watch.hands.give_back();
             gone(self.watch, RETURNS[1])
         };
         let front = self.watch.person().front;
-        let came = front.since > began || front.app.is_none_or(|a| a == app);
+        let came = front.since > began || front.app.is_none_or(|a| a == app) && front.window != Window::Asked;
         let back = match (back, came) {
             (true, _) => Back::Returned,
             (false, true) => Back::Kept,

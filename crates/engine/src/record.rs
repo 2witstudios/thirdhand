@@ -30,6 +30,20 @@ pub struct Front {
     pub by: Who,
     /// The app the person has, which is in front whenever we don't borrow it.
     pub theirs: Option<u64>,
+    /// Whether the window in front is the one they had, if the app is theirs.
+    pub window: Window,
+}
+
+/// Which window of the person's own app has the keyboard, where one of its others can be borrowed for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Window {
+    /// The one they had, or chose since.
+    #[default]
+    Theirs,
+    /// We asked for another, and it may still come. For [`WAKES`] at most.
+    Asked,
+    /// Another, by our doing.
+    Ours,
 }
 
 /// Who brought an app to the front. Only `Us` is known for certain: no system says who it was. So nothing
@@ -133,8 +147,14 @@ impl FrontRecord {
         {
             return self.back_to(theirs, ticket);
         }
-        self.front.theirs = Some(run);
+        (self.front.theirs, self.front.window) = (Some(run), Window::Theirs);
         None
+    }
+
+    /// Another window of the person's own app was asked for, is there, or theirs is back. Say so of the first before you
+    /// ask, and of the others only once the system does. After [`missed`](Self::missed), say it afresh too.
+    pub fn window(&mut self, window: Window) {
+        self.front.window = window;
     }
 
     fn back_to(&mut self, theirs: u64, ticket: Ticket) -> Option<u64> {
@@ -169,7 +189,7 @@ impl FrontRecord {
         self.ended = self.ours.iter().find(|o| lent && o.run == run).map(|o| o.ticket);
         self.ours.retain(|o| o.run != run);
         if self.front.theirs == Some(run) {
-            self.front.theirs = None;
+            (self.front.theirs, self.front.window) = (None, Window::Theirs);
         }
         if self.front.app == Some(run) {
             (self.front.app, self.front.since) = (None, at);
