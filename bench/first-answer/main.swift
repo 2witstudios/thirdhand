@@ -29,6 +29,27 @@ CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer!), .d
 
 // All its windows, and a control that shows whether a press was done.
 me.finishLaunching(); turn(200)
+if name == "settle" {
+    // What an app that was never started here asks first. Says what every window is, and answers it, so that its projects can open.
+    let answers = ["Not Now", "Skip", "Continue", "Trust and Open", "Don’t Install", "Close", "OK", "Done"]
+    func inside(_ e: AXUIElement, _ depth: Int = 0) -> [AXUIElement] { depth > 12 ? [] : [e] + many(e, "AXChildren").prefix(60).flatMap { inside($0, depth + 1) } }
+    let end = now() + 60_000; var pressed = 0, told = Set<String>()
+    while now() < end && pressed < 6 {
+        var did = false
+        for w in windows() {
+            let kind = text(w, "AXSubrole"), all = Array(inside(w).prefix(600)), sheet = all.contains { text($0, "AXRole") == "AXSheet" }
+            let buttons = all.filter { text($0, "AXRole") == "AXButton" }, words = all.compactMap { e in ["AXStaticText", "AXTextArea"].contains(text(e, "AXRole")) ? text(e, "AXValue").prefix(120) : nil }
+            let line = "  window: \(kind) “\(text(w, "AXTitle"))”\(sheet ? " with a sheet" : ""); buttons \(buttons.map { text($0, "AXTitle") + "/" + text($0, "AXDescription") }.prefix(14)); says \(words.prefix(10))"
+            if told.insert(line).inserted { print(line) }
+            if kind == "AXStandardWindow" && !sheet { continue }
+            if let (b, a) = answers.lazy.compactMap({ a in buttons.first { text($0, "AXTitle") == a }.map { ($0, a) } }).first {
+                print("  pressed “\(a)”: \(AXUIElementPerformAction(b, "AXPress" as CFString).rawValue)"); pressed += 1; did = true; turn(3000); break
+            }
+        }
+        if !did { if pressed > 0 || windows().contains(where: { text($0, "AXSubrole") == "AXStandardWindow" }) { break }; turn(3000) }
+    }
+    print("  settled after \(pressed) answers: \(windows().map { text($0, "AXSubrole") + " " + text($0, "AXTitle") })"); exit(0)
+}
 let patience = now() + 60_000; while windows().count < wanted && now() < patience { turn(500) }
 turn(4000)
 var held: AXUIElement?, could: [AXUIElement] = [], opener: AXUIElement?, field: AXUIElement?, looked = 0

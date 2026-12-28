@@ -23,12 +23,15 @@ for app in ${APPS:-Xcode TextEdit Finder appkit swiftui}; do for n in 1 6 12; do
     esac
   done
   case $app in
-    Xcode) open -g -a "$xcode" "${all[@]}"; sleep 45; pid=$(pgrep -nx Xcode) ;;
+    Xcode) open -g -a "$xcode" "${all[@]}"; sleep 45; pid=$(pgrep -nx Xcode)
+      "$at/first-answer" settle "$pid" 0 "$other"; open -g -a "$xcode" "${all[@]}"; sleep 20; "$at/first-answer" settle "$pid" 0 "$other" ;;
     TextEdit) open -g -a TextEdit "${all[@]}"; sleep 6; pid=$(pgrep -nx TextEdit) ;;
     Finder) open -g "${all[@]}"; sleep 4; pid=$(pgrep -nx Finder) ;;
     *) open -g -n "$at/shows.app" --args $app "$n"; sleep 4; pid=$(pgrep -nx shows) ;;
   esac
   probe "$app" "$pid" "$n"
+  # Without its projects the next rounds would show nothing either, and Macs are few.
+  [ $app = Xcode ] && [ $bad = 1 ] && exit 1
   if [ $app = Finder ]; then killall Finder; else kill "$pid"; sleep 3; kill -9 "$pid" 2> /dev/null; fi; sleep 3
 done; done
 exit $bad

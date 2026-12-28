@@ -21,12 +21,3 @@ jobs:
           sudo pkill -x tccd || true
       - env: { APPS: Xcode }
         run: proof/as-an-app.sh bench/first-answer/run.sh
-      # Whether the installer's check says yes to a rightly signed app, and no to the same one for another team. On copies only.
-      - name: Signatures
-        if: success() || failure()
-        run: |
-          set +e  # a "no" is an answer here
-          app=$(ls -d "/Applications/Google Chrome.app"); mkdir copy; ditto "$app" copy/as-it-is.app; ditto "$app" copy/clean.app; xattr -cr copy/clean.app
-          sure() { codesign --verify --deep --strict --all-architectures -R="anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$1\" and identifier \"com.google.Chrome\" and notarized" "$2" 2>&1; echo "$2 for $1: $?"; }
-          for a in copy/as-it-is.app copy/clean.app; do sure EQHXZ8M8AV $a; sure ABCDE12345 $a; done
-          echo changed >> copy/clean.app/Contents/Info.plist; echo "== changed inside"; sure EQHXZ8M8AV copy/clean.app; rm -rf copy; true
