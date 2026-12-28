@@ -117,7 +117,12 @@ pub(crate) fn control(node: &Node) -> Result<core::Result<()>, No> {
 /// another window. In the control's own nothing is taken from them, and a dialog may well come over it.
 fn posted(node: &Node, post: impl FnOnce() -> bool) -> Result<bool, No> {
     let over = |window: &isize| is_over(*window, root(node.host));
-    let there: Vec<_> = desk::windows().iter().map(|w| w.handle).filter(over).collect();
+    let mut there: Vec<_> = desk::windows().iter().map(|w| w.handle).filter(over).collect();
+    if std::env::var("THIRDHAND_WITHOUT").is_ok_and(|w| w == "there") {
+        there.clear();
+    }
+    let any = std::env::var("THIRDHAND_WITHOUT").is_ok_and(|w| w == "own");
+    let all: Vec<_> = desk::windows().iter().map(|w| w.handle).collect();
     let before = free(node)?;
     let went = post();
     let node = node.clone();
@@ -132,7 +137,7 @@ fn posted(node: &Node, post: impl FnOnce() -> bool) -> Result<bool, No> {
         // heard. A tooltip or the box of an earlier press can be, too, and then a key could be lost untold. One that was there
         // before says nothing, nor does one of another window.
         let answered = || {
-            let new = |w: &desk::Win| !there.contains(&w.handle) && is_over(w.handle, root(node.host));
+            let new = |w: &desk::Win| if any { !all.contains(&w.handle) } else { !there.contains(&w.handle) && is_over(w.handle, root(node.host)) };
             desk::windows().iter().any(new)
         };
         ears::until(app, quirks::FRONT, || {

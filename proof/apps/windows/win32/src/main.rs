@@ -263,13 +263,41 @@ fn pick(main: HWND) -> Option<String> {
 
 /// Waits as an app does that is busy with something else, and still answers what is sent to it: until a press is posted to
 /// one of its buttons, which it writes down, and a quarter of a second more.
-fn busy() {
+fn extra(owner: Option<HWND>, title: PCWSTR, left: i32) {
+    // SAFETY: strings that live as long as the program.
+    unsafe {
+        let made = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, w!("STATIC"), title, WS_POPUP | WS_CAPTION, left, 60, 160, 90, owner, None, None, None);
+        if let Ok(made) = made {
+            let _ = ShowWindow(made, SW_SHOWNOACTIVATE);
+        }
+    }
+}
+
+fn another() {
+    std::thread::spawn(|| {
+        extra(None, w!("Other"), 1000);
+        let began = Instant::now();
+        let mut m = MSG::default();
+        while began.elapsed().as_millis() < 900 {
+            // SAFETY: writes to the message passed.
+            if unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
+                unsafe { DispatchMessageW(&m) };
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    });
+}
+
+fn busy(more: usize) {
     let (began, mut found) = (Instant::now(), None);
     while began.elapsed().as_secs() < 5 && found.is_none_or(|at: Instant| at.elapsed().as_millis() < 250) {
         let mut m = MSG::default();
         // SAFETY: writes to the message passed. To look also lets it answer what was sent.
         if unsafe { PeekMessageW(&mut m, None, BM_CLICK, BM_CLICK, PM_NOREMOVE) }.as_bool() && found.is_none() {
             found = Some(Instant::now());
+            if more == 2 {
+                another();
+            }
             log("a press waits", "", Value::Null);
         }
         std::thread::sleep(std::time::Duration::from_millis(2));
@@ -289,7 +317,8 @@ unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 clear(window);
             }
         }
-        WM_APP => busy(),
+        WM_APP => busy(w.0),
+        0x8001 => extra(Some(window), w!("Tool"), 1000),
         WM_ACTIVATE => {
             let on = w.0 & 0xFFFF != 0;
             activated(on);
