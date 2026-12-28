@@ -19,7 +19,7 @@ struct Opened {
     alone: bool,
     /// Whether it says that it is open. Nothing if it never did.
     open: Option<bool>,
-    /// What the person did in its app after that can have brought a list; in the system's milliseconds.
+    /// When that was, in the system's milliseconds.
     since: u64,
 }
 
@@ -35,14 +35,11 @@ impl Popups {
         since: u64,
     ) {
         let old = self.0.iter().position(|o| o.popup == *popup).and_then(|i| self.0.remove(i).list);
-        let rows: Vec<_> = rows.collect();
-        // One that has closed is over, and so is one whose list has gone, whatever it says: the same list can be used
-        // for another. One that never said it is open can still get its list.
-        let there = |o: &Opened| o.list.is_none() || o.list.as_ref() == Some(&o.popup) || o.shows(&rows);
-        self.0.retain(|o| o.open != Some(false) && there(o));
+        // One that has closed is over. One that never said it is open can still get its list.
+        self.0.retain(|o| o.open != Some(false));
         let mut before: HashSet<Key> = self.0.iter().filter_map(|o| o.list.clone()).collect();
-        for (row, list) in rows.iter().filter(|(_, list)| list.is_none() || *list != old.as_ref()) {
-            before.extend([*row].into_iter().chain(*list).cloned());
+        for (row, list) in rows.filter(|(_, list)| list.is_none() || *list != old.as_ref()) {
+            before.extend([row].into_iter().chain(list).cloned());
         }
         let alone = !self.0.iter().any(Opened::waits);
         self.0.push(Opened { popup: popup.clone(), before, list: None, alone, open: None, since });
@@ -104,10 +101,6 @@ impl Opened {
         self.list.is_none() && self.open != Some(false)
     }
 
-    fn shows(&self, rows: &[(&Key, Option<&Key>)]) -> bool {
-        self.list.is_some() && rows.iter().any(|r| r.1 == self.list.as_ref())
-    }
-
     /// The list that shows its options, if there is one now. `linked` is the one the page says is its.
     fn its(
         &mut self,
@@ -121,7 +114,8 @@ impl Opened {
             return None;
         }
         self.open = Some(true);
-        if rows.is_empty() || self.shows(rows) {
+        let shows = |list: &Option<Key>| list.is_some() && rows.iter().any(|r| r.1 == list.as_ref());
+        if rows.is_empty() || shows(&self.list) {
             return self.list.clone();
         }
         if let Some(linked) = linked() {

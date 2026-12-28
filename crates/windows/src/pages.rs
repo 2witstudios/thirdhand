@@ -12,7 +12,7 @@ use windows::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindo
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyboardState, SetKeyboardState, VK_BACK, VK_ESCAPE, VK_LSHIFT, VK_RETURN, VK_SHIFT,
+    GetKeyboardState, SetKeyboardState, VK_BACK, VK_LSHIFT, VK_RETURN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GA_ROOT, GetAncestor, GetWindowPlacement, HWND_BOTTOM, IsIconic, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
@@ -23,7 +23,7 @@ use windows::core::{BOOL, BSTR};
 use crate::act::after;
 use crate::desk::{self, Win, at};
 use crate::read::{self, Node, Walk};
-use crate::uia::{self, Element};
+use crate::uia::Element;
 use crate::{No, clock, ears, front, lock, preview};
 
 /// The browser window that takes the keys.
@@ -139,13 +139,7 @@ pub(crate) fn focus(pid: u32, node: &Node, until: Moment) -> Result<Answer, No> 
         return Ok(Answer::Shown);
     }
     let old = node.element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
-    let Some(old) = old else {
-        let has = !anew && has_focus(node);
-        return if has { Ok(Answer::Shown) } else { Err(No::Cannot("it doesn't take the cursor")) };
-    };
-    // Also if it says that it has the focus: once the person has been in another window of the browser, the page still
-    // says so, takes no keys, and closes a list at once. Chromium gives the window its focus back with this call:
-    // https://chromium.googlesource.com/chromium/src/+/main/ui/accessibility/platform/browser_accessibility_manager.cc
+    let old = old.ok_or(No::Cannot("it doesn't take the cursor"))?;
     // SAFETY: an ordinary call. 1 is "take the focus".
     if let Err(e) = unsafe { old.Select(1) }
         && !has_focus(node)
@@ -258,61 +252,6 @@ fn tap(browser: isize, key: u16, scan: u32, char: Option<u16>, until: Moment) ->
     say(browser, WM_KEYDOWN, key.into(), down, until)
         && char.is_none_or(|c| say(browser, WM_CHAR, c.into(), down, until))
         && say(browser, WM_KEYUP, key.into(), up, until)
-}
-
-/// Whether something is in there. If that can't be told, it may be.
-fn may_have(find: impl FnOnce() -> windows::core::Result<IUIAutomationElement>) -> bool {
-    // Where nothing is found, there is no element, and no error either.
-    find().map_or_else(|e| e.code().is_err(), |_| true)
-}
-
-/// Whether a control of a page, or something inside it, can be typed in. Chrome says of every pop-up that its value can be
-/// changed, but has text to work with only in a field, and in plain text.
-pub(crate) fn takes_text(node: &Node) -> bool {
-    may_have(|| {
-        let api = &uia::uia()?.api;
-        // SAFETY: ordinary calls.
-        unsafe {
-            let text = api.CreatePropertyCondition(UIA_IsTextPatternAvailablePropertyId, &true.into())?;
-            let plain =
-                api.CreatePropertyCondition(UIA_ControlTypePropertyId, &UIA_TextControlTypeId.0.into())?;
-            let field = api.CreateAndCondition(&text, &api.CreateNotCondition(&plain)?)?;
-            node.element.0.FindFirst(TreeScope_Subtree, &field)
-        }
-    })
-}
-
-/// Whether nobody else's list can be taken for this pop-up's: the page links it to one, or it is a real drop-down, which
-/// has its options inside. Chrome 159 doesn't show those while it is closed. But it offers what is chosen of every pop-up
-/// that a page draws (`IsContainerWithSelectableChildren` in Chromium), and not of a real one or of a field with a list.
-/// Other browsers and toolkits needn't. Tests: `beside.py`, "Category", "Build" and "Street".
-pub(crate) fn says_whose(node: &Node) -> bool {
-    let e = &node.element.0;
-    let chromium = desk::class(node.host).starts_with("Chrome_");
-    // SAFETY: ordinary calls. What can't be told counts as drawn.
-    let real = || unsafe {
-        let offers = e.GetCurrentPropertyValue(UIA_IsSelectionPatternAvailablePropertyId);
-        e.CurrentControlType() == Ok(UIA_ComboBoxControlTypeId)
-            && offers.and_then(|o| bool::try_from(&o)).is_ok_and(|o| !o)
-    };
-    !node.element.lists().is_empty() || chromium && !takes_text(node) && real()
-}
-
-/// Whether there is a dialog in a browser's window, the page's or its own.
-pub(crate) fn shows_a_dialog(browser: isize) -> bool {
-    may_have(|| {
-        let api = &uia::uia()?.api;
-        // SAFETY: ordinary calls.
-        unsafe {
-            let dialog = api.CreatePropertyCondition(UIA_IsDialogPropertyId, &true.into())?;
-            api.ElementFromHandle(at(browser))?.FindFirst(TreeScope_Descendants, &dialog)
-        }
-    })
-}
-
-/// The Escape key, for the page alone.
-pub(crate) fn escape(browser: isize, until: Moment) -> bool {
-    tap(browser, VK_ESCAPE.0, 1, None, until)
 }
 
 /// A new line with Shift held, as only the browser sees it: Return alone sends in many boxes.

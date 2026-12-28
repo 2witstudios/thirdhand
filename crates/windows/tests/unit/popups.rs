@@ -77,21 +77,7 @@ fn one_that_stays_open_gets_no_later_list() {
     w.opens(TRACK, &[]);
     assert_eq!(w.list(TRACK, true, &[TRACKS], None), Some(20));
     assert_eq!(w.list(TRACK, false, &[TRACKS], None), None);
-    // It was over once another was opened and its own list was gone.
-    assert_eq!(w.list(BUILD, true, &[TRACKS], None), None);
-    assert_eq!(w.list(BUILD, true, &[FOUND], None), None);
-}
-
-#[test]
-fn a_list_that_two_share_goes_to_the_one_opened() {
-    let mut w = window();
-    w.opens(BUILD, &[]);
-    assert_eq!(w.list(BUILD, true, &[BUILDS], None), Some(10));
-    // Build still says it is open, and Track fills the same list anew.
-    w.opens(TRACK, &[]);
-    let again = [(10, &[21, 22][..])];
-    assert_eq!(w.list(BUILD, true, &again, None), None);
-    assert_eq!(w.list(TRACK, true, &again, None), Some(10));
+    assert_eq!(w.list(BUILD, true, &[TRACKS], None), Some(10));
 }
 
 #[test]

@@ -56,8 +56,6 @@ pub(crate) struct Session {
     used: Option<Key>,
     /// The page that was waited for in vain, or that there was none. Some never finish loading.
     waited: Option<Option<Key>>,
-    /// The pop-up that isn't opened before the person has paused, and since when.
-    pub(crate) waits: Option<(Key, Moment)>,
 }
 
 /// Numbers are never used twice, so an old one can't mean another control.
@@ -130,7 +128,6 @@ impl Session {
             default: None,
             used: None,
             waited: None,
-            waits: None,
         }
     }
 
@@ -256,9 +253,8 @@ impl Session {
 
     /// Notes which lists there are before a pop-up opens.
     pub(crate) fn opens(&mut self, popup: &Node) {
-        let since = ears::tick().saturating_sub(quirks::THEIRS.as_millis() as u64);
         let rows = self.nodes.values().filter(|n| matches!(n.control.role, Role::Row | Role::Option));
-        self.popups.opens(&popup.key, rows.map(|n| (&n.key, n.list.as_ref())), since);
+        self.popups.opens(&popup.key, rows.map(|n| (&n.key, n.list.as_ref())), ears::tick());
     }
 
     fn presses_with_return(&self, id: Id) -> bool {

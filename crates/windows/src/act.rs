@@ -10,7 +10,7 @@ use windows::Win32::UI::Accessibility::*;
 use windows::core::{BSTR, Error};
 
 use crate::classic::{self, Sort};
-use crate::read::{self, Node};
+use crate::read::Node;
 use crate::session::Session;
 use crate::uia::Element;
 use crate::{No, bars, clicks, clock, desk, ears, front, held, keys, menus, pages, quirks, uia};
@@ -270,14 +270,12 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
     let node = s.same(c)?;
     if node.open && s.popups.unsure(&node.key) && node.element.lists().is_empty() {
         let waiting = s.popups.give_up();
-        let mut open = s.nodes.values().filter(|n| n.open && waiting.contains(&n.key));
-        // All of them, whatever becomes of one.
-        let left = open.by_ref().filter(|n| !shut(s, n, until)).count();
-        return Err(No::Cannot(if left == 0 {
-            "nobody can tell which options are its: something else was opened or done before they came; try again"
-        } else {
-            "nobody can tell which options are its: a list that was opened before, maybe its own, is still open and doesn't close; look, and click the row itself"
-        }));
+        for n in s.nodes.values().filter(|n| n.open && waiting.contains(&n.key)) {
+            let _ = by(n, &[Way::Collapse], until);
+        }
+        return Err(No::Cannot(
+            "nobody can tell which options are its: something else was opened or done before they came; try again",
+        ));
     }
     if node.open || s.unfolded.contains(&c.id) {
         return Ok(Answer::Shown);
@@ -287,22 +285,6 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
         return Ok(Answer::Shown);
     }
     if node.control.in_page() {
-        // A list that comes now could be the person's. Once this one is open that can't be told any more, and not every
-        // list can be closed again. The engine asks again, so half the time is left for opening it.
-        let theirs =
-            || ears::used_since(s.pid, ears::tick().saturating_sub(quirks::THEIRS.as_millis() as u64));
-        if !pages::says_whose(&node) {
-            let since = s.waits.take().filter(|w| w.0 == node.key).map_or_else(clock::now, |w| w.1);
-            if !ears::until(s.pid, clock::left(until) / 2, || !theirs()) {
-                if clock::now().since(since) >= quirks::THEIRS {
-                    return Err(No::Cannot(
-                        "the person is busy in this browser, and nobody could tell whose list comes. Nothing was opened. Try again in a few seconds",
-                    ));
-                }
-                s.waits = Some((node.key.clone(), since));
-                return Err(No::Changed);
-            }
-        }
         // Without the page's focus its list closes again at once.
         let _ = pages::focus(s.pid, &node, until);
     }
@@ -317,32 +299,7 @@ fn fold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
         s.unfolded.retain(|id| *id != c.id);
         classic::fold(&node);
     }
-    if node.open && !shut(s, &node, until) { Ok(Answer::Silent) } else { Ok(Answer::Shown) }
-}
-
-/// Closes a pop-up, and says whether it is closed. A page's control may only know how to open its list. Then it is
-/// Escape that closes it, as for the person; the browser's window gets that key, and nobody else.
-fn shut(s: &Session, node: &Node, until: Moment) -> bool {
-    let closed = || read::again(node).is_none_or(|n| !n.open);
-    let done = by(node, &[Way::Collapse], until);
-    let browser = pages::browser_of(node, &s.windows()).filter(|_| node.control.in_page());
-    let Some(browser) = browser else { return done.is_ok() };
-    let most = quirks::SHUTS.min(clock::left(until));
-    if ears::until(s.pid, most, closed) {
-        return true;
-    }
-    // It would empty a field, or be for what the person is just in. The list stays open then.
-    if pages::takes_text(node) || desk::front() == Some(browser) {
-        return false;
-    }
-    // Without the focus it would go to something else. That takes a while: the list may have closed by then, or a dialog
-    // have come, which it would close as well.
-    let there = pages::focus(s.pid, node, until) == Ok(Answer::Shown);
-    closed()
-        || there
-            && !pages::shows_a_dialog(browser)
-            && pages::escape(browser, until)
-            && ears::until(s.pid, most, closed)
+    if node.open { by(&node, &[Way::Collapse], until) } else { Ok(Answer::Shown) }
 }
 
 fn pick(s: &mut Session, of: &Control, option: &Control, until: Moment) -> Result<Answer, No> {
