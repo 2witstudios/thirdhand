@@ -5,6 +5,7 @@
 mod clicks;
 mod heap;
 mod slow;
+mod who;
 mod whose;
 
 use std::io::{BufRead, BufReader, Write};
@@ -14,7 +15,6 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use engine::guard::{Case, Guard, Verdict};
-use engine::rules::{Caller, Level};
 use engine::table::Table;
 use hands::{
     Action, Answer, App, Chord, Control, Hands, LONGEST_CALL, Menu, Place, Role, Scope, Site, Trouble, View,
@@ -207,7 +207,7 @@ fn sites(browser: &str, port: u16) {
 
 /// Does it, with leave to do anything.
 fn act(mac: &Mac, app: &App, view: &View, action: Action) -> Result<Answer, Trouble> {
-    let table = Table::new(Caller::at(Level::Full), Vec::new());
+    let table = Table::new(who::agent(1), Vec::new());
     let case =
         Case { app: app.clone(), action, view, marked: false, stood: false, gone: &[], now: clock::now() };
     let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };

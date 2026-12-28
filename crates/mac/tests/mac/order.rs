@@ -2,7 +2,6 @@
 
 use super::*;
 use engine::guard::{Case, Guard, Verdict};
-use engine::rules::{Caller, Level};
 use engine::table::Table;
 use form::lying;
 use hands::Action;
@@ -86,7 +85,7 @@ pub(super) fn called_off(form: &Form) {
         let all = lying();
         (last(&all, form.theirs) < first(&all, finder)).then_some(())
     });
-    let table = Table::new(Caller::at(Level::Full), Vec::new());
+    let table = Table::new(who::agent(1), Vec::new());
     let case = Case {
         app,
         action: Action::Front,

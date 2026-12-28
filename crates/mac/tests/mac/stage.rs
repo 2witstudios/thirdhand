@@ -11,6 +11,7 @@ mod order;
 mod reading;
 mod starts;
 mod typed;
+mod who;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};

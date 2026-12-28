@@ -4,13 +4,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod form;
+mod who;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Duration;
 
 use engine::claims::ELSEWHERE;
 use engine::guard::{Case, Guard, Verdict};
-use engine::rules::{Caller, Level};
 use engine::table::Table;
 use form::Form;
 use hands::contract::{ALL, Stage, Test};
@@ -59,7 +59,7 @@ const LEASE: Duration = Duration::from_millis(250);
 
 /// Leave to do anything: these tests are about the hands, not the guard.
 fn leave(app: &App, view: &View, action: Action) -> Result<Permit, String> {
-    let table = Table::new(Caller::at(Level::Full), Vec::new());
+    let table = Table::new(who::agent(1), Vec::new());
     let now = clock::now();
     let case = Case { app: app.clone(), action, view, marked: false, stood: false, gone: &[], now };
     match Guard::default().judge(&table, case, None) {
@@ -158,7 +158,7 @@ fn an_error_did_nothing(s: &dyn Stage) -> Result<(), String> {
         let view = h.read(&app, Scope::Whole, soon()).map_err(|e| format!("{e:?}"))?;
         let action = step(named(&view, name).ok_or(format!("no {name}"))?);
         let what = format!("{action:?}").split('(').next().unwrap_or_default().to_owned();
-        let table = Table::new(Caller::at(Level::Full), Vec::new());
+        let table = Table::new(who::agent(1), Vec::new());
         let case = Case {
             app: app.clone(),
             action,
@@ -195,7 +195,7 @@ fn tells_a_popover(s: &dyn Stage) -> Result<(), String> {
     let app = h.find("Contract").ok_or("the form isn't there")?;
     let view = h.read(&app, Scope::Whole, soon()).map_err(|e| format!("{e:?}"))?;
     let button = view.controls.iter().find(|c| c.label == "Move").cloned().ok_or("no Move")?;
-    let table = Table::new(Caller::at(Level::Full), Vec::new());
+    let table = Table::new(who::agent(1), Vec::new());
     let action = Action::Press(button);
     let case = Case {
         app: app.clone(),
@@ -231,7 +231,7 @@ fn used_again(s: &dyn Stage) -> Result<(), String> {
     let app = h.find("Contract").ok_or("the form isn't there")?;
     let read = || h.read(&app, Scope::Whole, soon()).map_err(|e| format!("{e:?}"));
     let leave = |view: &View, action| {
-        let table = Table::new(Caller::at(Level::Full), Vec::new());
+        let table = Table::new(who::agent(1), Vec::new());
         let case = Case {
             app: app.clone(),
             action,

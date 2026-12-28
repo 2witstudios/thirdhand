@@ -2,7 +2,6 @@
 
 use engine::guard::{Case, Guard, Verdict};
 use engine::record::SETTLES;
-use engine::rules::{Caller, Level};
 use engine::table::Table;
 use hands::Action;
 
@@ -148,7 +147,7 @@ fn started() -> (Slow, Moment) {
         Command::new("cp").arg("-R").args([from.as_path(), Path::new(THERE)]).status().unwrap().success()
     );
     let app = form::wait("Slow to be found", || mac.find("Slow").filter(|a| a.installed && !a.running));
-    let (table, view) = (Table::new(Caller::at(Level::Full), Vec::new()), View::default());
+    let (table, view) = (Table::new(who::agent(1), Vec::new()), View::default());
     let case = Case {
         app,
         action: Action::Start(None),

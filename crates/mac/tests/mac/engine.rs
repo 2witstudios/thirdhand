@@ -6,6 +6,7 @@
 mod dies;
 mod form;
 mod named;
+mod who;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -15,7 +16,6 @@ use std::time::Duration;
 
 use engine::guard::{Ask, Question, Said};
 use engine::receipt::Receipt;
-use engine::rules::{Caller, Level};
 use engine::{Call, Engine, Limits, Outcome};
 use form::Form;
 use mac_hands::{Mac, clock, front, helper};
@@ -37,7 +37,7 @@ impl Ask for Nobody {
 }
 
 fn call() -> Call<'static> {
-    Call { caller: Caller::at(Level::Full), person: &Nobody, cancelled: &|| false }
+    Call { caller: who::agent(1), person: &Nobody, cancelled: &|| false }
 }
 
 pub(crate) fn main() {

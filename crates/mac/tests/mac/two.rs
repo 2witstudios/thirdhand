@@ -3,12 +3,14 @@
 //! `cargo test -p mac-hands --test two -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod agents;
 #[path = "draws.rs"]
 mod draws;
 mod form;
 #[path = "ours.rs"]
 mod ours;
 mod placed;
+mod who;
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
@@ -18,7 +20,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use engine::guard::{Ask, Question, Said};
-use engine::rules::{Caller, Level};
 use engine::{Call, Engine, Limits};
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
@@ -79,7 +80,7 @@ impl Ask for Nobody {
 }
 
 fn call() -> Call<'static> {
-    Call { caller: Caller::at(Level::Full), person: &Nobody, cancelled: &|| false }
+    Call { caller: who::agent(1), person: &Nobody, cancelled: &|| false }
 }
 
 fn pause(ms: u64) {
@@ -358,8 +359,9 @@ pub(crate) fn main() {
     front::watch(main);
     std::thread::spawn(|| {
         let port = serve();
-        let each: [(&str, Try); 5] = [
+        let each: [(&str, Try); 6] = [
             ("whose window it is", Box::new(ours::windows)),
+            ("two agents in one window", Box::new(agents::both)),
             ("an app that draws its text", Box::new(draws::first_return)),
             ("the form", Box::new(native)),
             ("Google Chrome", Box::new(move || browser("Google Chrome", port))),
