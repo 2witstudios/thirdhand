@@ -3,17 +3,25 @@
 
 mod common;
 
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use common::Desk;
+use common::odd::Odd;
+use engine::guard::Permit;
 use engine::receipt::Receipt;
-use engine::rules::{Caller, Level};
-use hands::fake::{Does, FakeApp, w};
-use hands::{Action, Id, Role};
+use engine::risk::Risk;
+use engine::rules::{Answer, Caller, Level, Rule, What, Where};
+use engine::{Engine, Limits};
+use hands::fake::{Does, Fake, FakeApp, Widget, w};
+use hands::{Action, Hands, Id, Kind, Role, Site, Trouble};
 
 const WINDOW: Option<Id> = Some(Id(1001));
 const NOTE: Option<Id> = Some(Id(1002));
 const PASSWORD: Option<Id> = Some(Id(1003));
+/// A button that does nothing.
+const NOTHING: Option<Id> = Some(Id(1004));
+const HIDDEN: Option<Id> = Some(Id(9_999));
 const TEXT: [&str; 13] = [
     "a",
     "7",
@@ -32,11 +40,16 @@ const TEXT: [&str; 13] = [
 
 /// An app that says where its cursor is after so long in front, if it isn't there from the start.
 fn app(cursor: Option<Id>, says: Option<u64>) -> FakeApp {
-    let widgets = vec![
+    app_with(cursor, says, vec![])
+}
+
+fn app_with(cursor: Option<Id>, says: Option<u64>, more: Vec<Widget>) -> FakeApp {
+    let mut widgets = vec![
         w(Role::Window, "Notes"),
         w(Role::Field, "Note").holds("abc"),
         w(Role::Field, "Password").secret().holds("abc"),
     ];
+    widgets.extend(more);
     let mut app = FakeApp::new(1, "Notes", widgets);
     (app.focus, app.mum) = (cursor, says);
     app
@@ -47,6 +60,11 @@ fn desk(app: FakeApp, level: Level) -> Desk {
     desk.caller = common::known(Caller::at(level));
     desk.person.yes.store(true, Ordering::SeqCst);
     desk
+}
+
+fn rule(answer: Answer, what: Option<What>, place: Option<Where>) -> Rule {
+    let id = "theirs".into();
+    Rule { id, answer, what, place, control: None, exactly: None, until: None, times: None }
 }
 
 /// What was pressed or chosen, however it was judged.
@@ -78,11 +96,30 @@ fn text_goes_only_where_the_cursor_is_known_to_be() {
                 assert_eq!(!out.failed, goes, "{what}");
                 if !goes {
                     assert!(matches!(out.receipts[0], Receipt::Refused(_)), "{what}");
-                    assert!(out.text.contains("Click the control first, or use a menu item"), "{what}");
+                    assert!(
+                        out.text.contains(
+                            "Click the control first, or use a menu item. If the window shows no control"
+                        ),
+                        "{what}"
+                    );
                     assert!(out.borrowed.len() <= 1, "{what}");
                     assert_eq!(desk.fake.world().apps[0].widgets[1].knows.value, "abc", "{what}");
                 }
             }
+        }
+    }
+}
+
+/// An app that has come forward by itself doesn't need the front any more, but nobody has said yet where the key goes.
+#[test]
+fn an_app_that_is_there_already_is_asked_all_the_same() {
+    for key in TEXT {
+        for (cursor, says, goes) in [(NOTE, Some(15), true), (NOTE, Some(1_000), false), (None, None, false)]
+        {
+            let desk = desk(app(cursor, says), Level::Full);
+            desk.fake.world().front = Some(1);
+            let out = desk.does(&[("press", key, "")]);
+            assert_eq!(done(&desk), usize::from(goes), "{key} {cursor:?} {says:?}: {}", out.text);
         }
     }
 }
@@ -162,36 +199,108 @@ fn the_first_answer_need_not_be_the_last() {
     }
 }
 
-/// What works instead, or that nothing does.
+/// Return may send something that nobody sees, whatever the window is called and whichever button it has. Keys that put no
+/// text anywhere go on.
 #[test]
-fn an_app_that_shows_nothing_is_told_to_take_no_keys() {
-    let only = "Only a menu item can.";
-    for (inside, loading, nothing) in [
-        (vec![], false, true),
-        (vec![w(Role::Button, "close window"), w(Role::Text, "Ready")], false, true),
-        (vec![], true, false),
-        (vec![w(Role::Button, "Bold")], false, false),
-    ] {
-        let widgets = [vec![w(Role::Window, "Canvas")], inside].concat();
-        let mut app = FakeApp::new(1, "Canvas", widgets);
-        (app.focus, app.cut) = (WINDOW, loading);
-        let desk = desk(app, Level::Full);
-        let out = desk.does(&[("press", "a", "")]);
-        assert!(matches!(out.receipts[0], Receipt::Refused(_)), "{}", out.text);
-        assert_eq!(out.text.contains(only), nothing, "{}", out.text);
-        assert_eq!(out.text.contains("Click the control first"), !nothing, "{}", out.text);
+fn return_is_asked_about_where_nobody_says_what_has_the_cursor() {
+    for (key, asks) in [("return", 1), ("escape", 0), ("cmd+s", 0), ("down", 0)] {
+        for (cursor, default) in [(WINDOW, None), (WINDOW, NOTHING), (None, None), (None, NOTHING)] {
+            let mut app = app_with(cursor, None, vec![w(Role::Button, "Copy")]);
+            app.default = default;
+            let desk = desk(app, Level::Ask);
+            let out = desk.does(&[("press", key, "")]);
+            let what = format!("{key} {cursor:?} {default:?}: {}", out.text);
+            assert_eq!(desk.person.asked.lock().unwrap().len(), asks, "{what}");
+            assert!(!out.failed && done(&desk) == 1, "{what}");
+        }
     }
 }
 
-/// Return may use something in it that nobody sees, whatever the window is called. Keys that put no text anywhere go on.
+/// In a messenger that is sending, and a yes to what isn't clear is none to that.
 #[test]
-fn return_is_asked_about_where_only_the_window_is_named() {
-    for (key, asks) in [("return", 1), ("escape", 0), ("cmd+s", 0), ("down", 0)] {
-        let mut app = FakeApp::new(1, "Notes", vec![w(Role::Window, "Settings"), w(Role::Field, "Note")]);
-        app.focus = WINDOW;
-        let desk = desk(app, Level::Ask);
+fn return_in_a_messenger_that_says_nothing_is_sending() {
+    for (cursor, default) in
+        [(WINDOW, None), (WINDOW, NOTHING), (None, None), (None, NOTHING), (HIDDEN, None)]
+    {
+        let mut app = app_with(cursor, None, vec![w(Role::Button, "Copy")]);
+        app.app.kind = Kind::Messenger;
+        app.default = default;
+        let mut desk = desk(app, Level::Ask);
+        desk.caller.layers[0].rules.push(rule(Answer::Allow, Some(What::Unclear), None));
+        let out = desk.does(&[("press", "return", "")]);
+        let asked = desk.person.asked.lock().unwrap();
+        assert!(
+            asked.len() == 1 && asked[0].risk == Risk::Send,
+            "{cursor:?} {default:?}: {asked:?} {}",
+            out.text
+        );
+    }
+}
+
+/// F5 and the like put in no text. What they do isn't known.
+#[test]
+fn a_function_key_goes_on() {
+    for cursor in [None, WINDOW, PASSWORD, Some(Id(1004)), Some(Id(1005))] {
+        for (level, asks) in [(Level::Full, 0), (Level::Ask, 1)] {
+            let more = vec![w(Role::Image, "Screen"), w(Role::Page, "Help").at("https://example.com/")];
+            let desk = desk(app_with(cursor, None, more), level);
+            let out = desk.does(&[("press", "f5", "")]);
+            // Being on the website is asked by itself.
+            let asked = desk.person.asked.lock().unwrap().iter().filter(|q| q.risk != Risk::Go).count();
+            assert!(!out.failed && done(&desk) == 1, "{cursor:?}: {}", out.text);
+            assert_eq!(asked, asks, "{cursor:?} {level:?}: {}", out.text);
+        }
+    }
+}
+
+/// A window that is all an app names says nothing of whose page is in it.
+#[test]
+fn a_rule_for_a_website_holds_where_only_the_window_is_named() {
+    let site = Where::Site(Site::Host("example.com".into()));
+    for (cursor, says) in [(WINDOW, None), (WINDOW, Some(0)), (None, None)] {
+        for step in
+            [("press", "return", ""), ("press", "down", ""), ("press", "f5", ""), ("menu", "Edit > Undo", "")]
+        {
+            let undo = vec![Does::Record("undone".into())];
+            let app = app_with(cursor, says, vec![w(Role::Page, "Shop").at("https://example.com/")]);
+            let app = app.item("Edit > Undo", "", undo, false);
+            let mut desk = desk(app, Level::Full);
+            desk.caller.layers[0].rules.push(rule(Answer::Never, None, Some(site.clone())));
+            let out = desk.does(&[step]);
+            assert!(matches!(out.receipts[0], Receipt::Refused(_)), "{cursor:?} {step:?}: {}", out.text);
+            assert_eq!(done(&desk), 0, "{cursor:?} {step:?}: {}", out.text);
+        }
+    }
+}
+
+/// Whatever has the cursor there, and whoever would allow it.
+#[test]
+fn nothing_is_put_into_a_password_or_taken_out() {
+    for level in [Level::Full, Level::Ask] {
+        for key in TEXT {
+            let desk = desk(app(PASSWORD, None), level);
+            let out = desk.does(&[("press", key, "")]);
+            assert!(
+                matches!(out.receipts[0], Receipt::Refused(_)) && done(&desk) == 0,
+                "{key}: {}",
+                out.text
+            );
+        }
+    }
+}
+
+/// A platform can know that no key may go to that window at all. Then the front isn't taken only to be told so.
+#[test]
+fn no_front_is_taken_for_a_key_that_the_platform_refuses() {
+    for key in TEXT {
+        let mut desk = desk(app(NOTE, Some(0)), Level::Full);
+        let act = Box::new(|fake: &Fake, permit: Permit, until| match permit.action() {
+            Action::Keys(..) => Err(Trouble::Cannot("The person was in that window last.")),
+            _ => fake.act(permit, until),
+        });
+        desk.engine = Engine::new(Arc::new(Odd { act, ..Odd::new(&desk.fake) }), Limits::default());
         let out = desk.does(&[("press", key, "")]);
-        assert_eq!(desk.person.asked.lock().unwrap().len(), asks, "{key}: {}", out.text);
-        assert!(!out.failed && done(&desk) == 1, "{key}: {}", out.text);
+        assert!(out.failed && out.text.contains("was in that window last"), "{key}: {}", out.text);
+        assert!(out.borrowed.is_empty(), "{key}: {:?}", out.borrowed);
     }
 }

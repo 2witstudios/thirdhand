@@ -98,19 +98,27 @@ cursor-in-front-unjudged@cursor ~ front.rs ~ view.aim(&mut action); ~
 cursor-forgotten@cursor ~ front.rs ~ on_cursor(&action).then(|| self.cursor.set(view.focus)); ~
 cursor-kept-too-long@cursor ~ run.rs ~ (self.cursor, self.table.puts) = (Cell::default(), false); ~ self.table.puts = false;
 key-on-another-website@cursor ~ front.rs ~ self.on.as_ref().is_none_or(on) && ~
-cursor-taken-for-the-page@cursor ~ run.rs ~ _ if self.cursor.get().is_none() => ~ _ =>
+cursor-taken-for-the-page@cursor ~ run.rs ~ if self.cursor.get().is_none() { MOVED } ~ if true { MOVED }
 window-taken-for-a-place-to-write@text_keys ~ reach.rs ~ !c.role.acts() || c.role == Role::Image) ~ c.role == Role::Image)
 first-answer-taken-for-the-last@text_keys ~ watch.rs ~ (now.focus.is_none() || blind(&cursor(&now))) ~ now.focus.is_none()
-return-in-a-window-by-its-name@text_keys ~ reach.rs ~ Cursor::In(c) if !c.role.acts() => ~ Cursor::In(c) if false && !c.role.acts() =>
-nothing-shown-and-not-said@text_keys ~ done_on.rs ~ view.partial() || ~
+return-in-a-window-by-its-name@text_keys ~ reach.rs ~ c.role.writes() || c.role.acts() && !chord.commands() ~ !chord.commands()
+return-by-the-default-button-alone@text_keys ~ reach.rs ~ if !matches!(at, Cursor::In(c) if c.role.writes() ~ if *at != Cursor::Nowhere && !matches!(at, Cursor::In(c) if c.role.writes()
 text-keys-kept-too-long@text_keys ~ run.rs ~ (self.cursor, self.table.puts) = (Cell::default(), false); ~ self.cursor = Cell::default();
 text-key-by-the-name-beside-it@text_keys ~ steps.rs ~ self.table.puts = chord.puts(); ~
-text-key-where-nobody-says@text_keys ~ guard.rs ~ puts && matches!(action, Action::Menu(_)) && blind(&cursor(view)) ~ false
+menu-key-where-nobody-says@text_keys ~ guard.rs ~ (puts || done_on::puts(action)) && blind ~ done_on::puts(action) && blind
+text-key-where-nobody-says@text_keys ~ guard.rs ~ (puts || done_on::puts(action)) && blind ~ puts && matches!(action, Action::Menu(_)) && blind
+text-key-asked-about-too-soon@cursor ~ risk.rs ~ Thing::Written(Cursor::Nowhere) => None, ~ 
+password-emptied@text_keys ~ guard.rs ~ Thing::Removed(all) if all.iter().any(secret) ~ Thing::Removed(all) if all.len() > 99
+return-in-a-messenger-unclear@text_keys ~ risk.rs ~ let risks = vec![Risk::Send, Risk::Unread]; ~ let risks = vec![Risk::Unread];
+return-not-called-unread@unread ~ risk.rs ~ None => Found::new(Risk::Unread, ~ None => Found::new(Risk::Unclear,
+page-behind-the-window@text_keys ~ done_on.rs ~ .filter(|c| inside(c)) ~ 
+page-behind-the-window-for-a-menu@text_keys ~ done_on.rs ~ Cursor::In(c) if inside(&c) => ~ Cursor::In(c) =>
 text-taken-out-where-nobody-says@text_keys ~ chord.rs ~ "backspace" | "delete" | "v" | "x" | "y" ~ "v" | "y"
 front-for-what-needs-no-cursor@cursor ~ front.rs ~ on_cursor(action) && self.cursor ~ self.cursor
 pasted-from-behind@cursor ~ front.rs ~ self.stays_in_front || unsaid || found ~ self.stays_in_front || found
 pasted-where-nobody-says@cursor ~ watch.rs ~ now.recall(Some(Id(u64::MAX))); ~
 pasted-before-it-says@cursor ~ watch.rs ~ if soon + takes * 2 + NOTICE < end { ~ if false {
+front-taken-for-a-key-that-may-not-go@text_keys ~ front.rs ~ let pastes = !matches!(action, Action::Keys(..)) && ~ let pastes =
 cursor-tried-from-behind@cursor ~ front.rs ~ self.stays_in_front || unsaid || found ~ self.stays_in_front || unsaid
 cursor-recalled-over-what-is-said@cursor ~ seen.rs ~ self.view.focus.or(cursor) ~ cursor.or(self.view.focus)
 loading-not-waited-for ~ run.rs ~ if self.told.loading {\n                calm = ~ if self.told.loading && false {\n                calm =
@@ -138,6 +146,8 @@ their-list-shut@shut ~ watch.rs ~ (&action, &done) { ~ (&action, &Ok::<_, Troubl
 connection-looks-like-an-agent@agents ~ table.rs ~ let agent = self.caller.agent.as_ref(); ~ let agent = self.caller.agent.as_ref().map(|a| format!("{a:?}").contains('1'));
 twin-in-front@front ~ front.rs ~ named(&self.target, v).len() ~ named(&self.target, v).len().min(1)
 gone-window-told@endings ~ report.rs ~ if why.words == GONE) { ~ if why.words == GONE) && false {
+twin-of-a-key@cursor ~ front.rs ~ let by_name = !matches!(action, Action::Keys(..) | Action::Menu(_)); ~ let by_name = !matches!(action, Action::Menu(_));
+twin-of-a-menu-item@cursor ~ front.rs ~ let by_name = !matches!(action, Action::Keys(..) | Action::Menu(_)); ~ let by_name = !matches!(action, Action::Keys(..));
 twin-of-what-a-ref-means@front ~ front.rs ~ named(&self.target, v).len() ~ action.control().map(|c| named(&c.label, v).len())
 only-one-list-told@shut ~ steps.rs ~ in open { ~ in open.into_iter().take(1) {
 list-loads-again@shut ~ steps.rs ~ for closed in [false, true] { ~ for closed in [true] {

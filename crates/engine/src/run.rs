@@ -13,7 +13,6 @@ use crate::front::OneFront;
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
 use crate::hands::{Action, Moment, Scope};
 use crate::place::Site;
-use crate::reach::{Cursor, cursor};
 use crate::receipt::{self, Evidence, Reason, Receipt, failed};
 use crate::step::Step;
 use crate::table::Table;
@@ -24,6 +23,7 @@ use crate::watch::{Acted, Seen, Undone, Watch};
 /// Before a question whose first yes no longer counts.
 const AGAIN: &str = "Something changed since your yes, so once more: ";
 const MOVED: &str = "The page went to another website meanwhile, so this wasn't done.";
+const ELSEWHERE: &str = "The cursor is on another website, or it can't be told on which, so this wasn't done. Click or type in the control itself instead of pressing keys.";
 
 /// The state of a list being carried out.
 pub(crate) struct Run<'a> {
@@ -224,11 +224,7 @@ impl<'a> Run<'a> {
         let now = sites(&self.watch.app, &action, &self.seen);
         let first = self.on.get_or_insert_with(|| now.clone());
         if now.iter().any(|site| !first.contains(site)) {
-            return Err(failed(match cursor(&self.seen) {
-                _ if self.cursor.get().is_none() => MOVED,
-                Cursor::Unseen => "It can't be told which website the cursor is on, so this wasn't done.",
-                _ => "What has the cursor is on another website, so this wasn't done.",
-            }));
+            return Err(failed(if self.cursor.get().is_none() { MOVED } else { ELSEWHERE }));
         }
         Ok(action)
     }

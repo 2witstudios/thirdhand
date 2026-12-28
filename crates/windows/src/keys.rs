@@ -82,6 +82,10 @@ pub(crate) fn press(
     let closes = keys.ctrl && [VK_W, VK_F4].contains(&keys.key);
     if let Some(front) = desk::front().filter(|_| s.in_front()) {
         s.sure(front)?;
+        // What it would go into is asked by the engine in front, and judged then.
+        if at.is_none() && chord.puts() {
+            return Err(No::Front);
+        }
         // An app that draws its own fields names its window alone, for a password too.
         if chord.puts() && !at.is_some_and(|c| c.role.acts()) {
             return Err(No::UNTOLD);

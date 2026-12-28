@@ -95,7 +95,8 @@ fn the_hands_send_no_text_without_a_control() {
     let said = act(Action::Keys(Chord::parse("x").unwrap(), None));
     let heard = got(&s.form.book);
     assert!(!heard.iter().any(|l| l.starts_with("key")), "{pressed}, {said}: {heard:?}");
-    assert!(said.contains("can't be told what the cursor is in"), "{pressed}, {said}");
+    // The engine then finds out in front what has the cursor, and presses nothing if nobody says.
+    assert!(said.contains("NeedsFront"), "{pressed}, {said}");
 }
 
 fn view_of(s: &Scene) -> engine::view::Control {
