@@ -1,6 +1,6 @@
 //! What is known of one running app: the numbers of its controls, and which lists were asked for.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::channel;
@@ -12,6 +12,7 @@ use engine::view::{Control, File, Id, Role, View};
 use windows::Win32::UI::Accessibility::{UIA_NamePropertyId, UIA_PaneControlTypeId};
 
 use crate::desk::Win;
+use crate::popups::Popups;
 use crate::read::{self, Key, Node, Walk};
 use crate::rows::{Lists, Tables};
 use crate::{No, apps, classic, clock, desk, ears, order, pages, preview, quirks, uia};
@@ -41,8 +42,8 @@ pub(crate) struct Session {
     /// Classic pop-ups whose options were asked for. They are read without opening the list, which
     /// would lie over the person's windows.
     pub(crate) unfolded: Vec<Id>,
-    /// The pop-ups still open, the last one first, and the rows there were before each. A page can leave one open.
-    opened: Vec<(Key, HashSet<Key>)>,
+    /// The pop-ups that were opened here. A page can leave one open.
+    pub(crate) popups: Popups,
     /// The windows that had something in them.
     full: Vec<isize>,
     /// The rows of long tables, if reading only what is in view loses nothing else.
@@ -110,23 +111,6 @@ fn root(w: &Win, near: bool, full: bool, until: Moment) -> Result<Option<uia::El
     if known { Ok(root) } else { full.then(|| ask(near)).flatten().map(Some).ok_or(No::Hung) }
 }
 
-/// Some apps show a pop-up's options somewhere else: in a window of their own, or further down the page. The one list
-/// that wasn't there before the pop-up opened is its list.
-fn adopt(nodes: &mut [Node], popup: &Key, before: &HashSet<Key>) {
-    let open = nodes.iter().any(|n| n.key == *popup && n.open);
-    if !open || nodes.iter().any(|n| n.of.as_ref() == Some(popup)) {
-        return;
-    }
-    let new = |n: &Node| n.control.role == Role::Row && !before.contains(&n.key);
-    let mut lists = nodes.iter().filter(|n| new(n)).map(|n| n.list.clone());
-    let list = lists.next().flatten();
-    let Some(_) = list.filter(|list| lists.all(|l| l.as_ref() == Some(list))) else { return };
-    for n in nodes.iter_mut().filter(|n| new(n)) {
-        n.control.role = Role::Option;
-        n.of = Some(popup.clone());
-    }
-}
-
 impl Session {
     pub(crate) fn new(pid: u32) -> Session {
         Session {
@@ -136,7 +120,7 @@ impl Session {
             ids: HashMap::new(),
             nodes: HashMap::new(),
             unfolded: Vec::new(),
-            opened: Vec::new(),
+            popups: Popups::default(),
             full: Vec::new(),
             tables: None,
             lists: Lists::new(),
@@ -151,6 +135,7 @@ impl Session {
     pub(crate) fn touch(&mut self, control: Option<Id>) {
         self.last = None;
         self.used = control.and_then(|id| self.nodes.get(&id)).map(|n| n.key.clone());
+        self.popups.done_to(self.used.as_ref());
     }
 
     /// Files that were opened in this app.
@@ -203,7 +188,7 @@ impl Session {
         let long = tables.values().any(|t| t.len() > LONG);
         self.tables = (long && !(whole && hidden)).then_some(tables);
         self.lists = named;
-        self.opened.iter().for_each(|(popup, before)| adopt(&mut nodes, popup, before));
+        self.popups.adopt(&mut nodes);
         let mut ids = HashMap::new();
         let numbered: Vec<(Id, Node)> = nodes
             .into_iter()
@@ -268,9 +253,7 @@ impl Session {
     /// Notes which lists there are before a pop-up opens.
     pub(crate) fn opens(&mut self, popup: &Node) {
         let rows = self.nodes.values().filter(|n| matches!(n.control.role, Role::Row | Role::Option));
-        let before = rows.map(|n| n.key.clone()).collect();
-        self.opened.retain(|(k, _)| *k != popup.key && self.nodes.values().any(|n| n.key == *k && n.open));
-        self.opened.insert(0, (popup.key.clone(), before));
+        self.popups.opens(&popup.key, rows.map(|n| (&n.key, n.list.as_ref())));
     }
 
     fn presses_with_return(&self, id: Id) -> bool {

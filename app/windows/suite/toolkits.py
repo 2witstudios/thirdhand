@@ -90,7 +90,7 @@ picker = check.file_picker
 def file_picker(app, agent):
     """Where no dialog comes, which windows there are instead."""
     ok, out = picker(app, agent); return ok, out if ok else ("\n       ".join(["windows:", *windows(app)]), out)
-check.CHECKS = [file_picker if c is picker else c for c in check.CHECKS]
+check.CHECKS = [file_picker if c is picker else c for c in check.CHECKS]; check.file_picker = file_picker  # by which `check` knows the one that may come forward
 def held(since, until):
     """Whether thirdhand kept apps from coming forward as this began, and what changed until it was over, in ms."""
     if not mcp.HELD.exists(): return "wrote nothing down"

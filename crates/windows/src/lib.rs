@@ -28,6 +28,7 @@ mod order;
 mod pages;
 pub mod person;
 pub mod pipe;
+mod popups;
 mod preview;
 pub mod question;
 mod quirks;

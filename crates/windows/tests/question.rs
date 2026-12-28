@@ -122,32 +122,32 @@ fn go(form: HWND) -> HWND {
     }
 }
 
-/// Says if Windows refused the fingers, or another window lay there. A round with all refused shows nothing.
+/// Counts the fingers that Windows took and that lay on our window. A round without any shows nothing.
 fn touch(h: HWND) {
     // SAFETY: takes numbers.
     unsafe { InitializeTouchInjection(1, TOUCH_FEEDBACK_NONE) }.unwrap();
     let down = POINTER_FLAG_DOWN | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
+    let touch = POINTER_INFO { pointerType: PT_TOUCH, pointerFlags: down, ..Default::default() };
     let judged = (0..3).any(|_| {
-        let (all, mut refused, mut other) = (points(h, 24), Vec::new(), Vec::new());
-        for &(x, y) in &all {
-            let (spot, mut finger) = (POINT { x, y }, POINTER_TOUCH_INFO::default());
-            let info = &mut finger.pointerInfo;
-            (info.pointerType, info.ptPixelLocation, info.pointerFlags) = (PT_TOUCH, spot, down);
+        let (mut ours, mut finger) = (0, POINTER_TOUCH_INFO::default());
+        for (x, y) in points(h, 24) {
+            finger.pointerInfo = POINTER_INFO { ptPixelLocation: POINT { x, y }, ..touch };
             // SAFETY: passed with its length.
             unsafe {
-                other.extend(Some(GetAncestor(WindowFromPoint(spot), GA_ROOT)).filter(|w| *w != h));
-                refused.extend(InjectTouchInput(&[finger]).err());
+                let over = Some(GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT)).filter(|w| *w != h);
+                match (InjectTouchInput(&[finger]), over.map(person::what)) {
+                    (Ok(()), None) => ours += 1,
+                    missed => println!("a finger was refused or elsewhere: {missed:?}"),
+                }
                 pause(12);
                 finger.pointerInfo.pointerFlags = POINTER_FLAG_UP;
                 let _ = InjectTouchInput(&[finger]);
             }
             pause(12);
         }
-        let last = (refused.last(), other.last().map(|w| person::what(*w)));
-        println!("fingers refused: {}, on another window: {}; {last:?}", refused.len(), other.len());
-        refused.len() < all.len()
+        ours > 0
     });
-    assert!(judged, "Windows refused every finger, three times over, so this test would prove nothing");
+    assert!(judged, "no finger came to the question, three times over, so this test would prove nothing");
 }
 
 fn key(key: VIRTUAL_KEY, held: Option<VIRTUAL_KEY>) {

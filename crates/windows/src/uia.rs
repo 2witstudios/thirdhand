@@ -204,6 +204,17 @@ impl Element {
         }
     }
 
+    /// The lists it says are its own, as a page does with `aria-controls`, by their numbers and sort.
+    pub(crate) fn lists(&self) -> Vec<(Vec<i32>, i32)> {
+        // SAFETY: ordinary calls, within the array's bounds.
+        unsafe {
+            let Ok(all) = self.0.CurrentControllerFor() else { return Vec::new() };
+            let each = (0..all.Length().unwrap_or(0)).filter_map(|i| all.GetElement(i).ok());
+            let lists = each.filter(|e| e.CurrentControlType() == Ok(UIA_ListControlTypeId));
+            lists.map(|e| (Element(e).number_in_system(), UIA_ListControlTypeId.0)).collect()
+        }
+    }
+
     /// Something it can do, if it can.
     pub(crate) fn can<T: Interface>(&self, pattern: UIA_PATTERN_ID) -> Option<T> {
         // SAFETY: an ordinary call; the type is checked by the interface's own query.
