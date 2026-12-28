@@ -4,12 +4,15 @@
 
 mod common;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use common::Desk;
+use engine::Call;
 use engine::rules::{Caller, Level, Whose};
 use hands::fake::{Does, FakeApp, w};
 use hands::{Id, Role};
 
-const OTHER: &str = "It is called something else since you were last told of it, so it wasn't used.";
+const OTHER: &str = "It is called something else than you were last told, so it wasn't used.";
 
 /// An app with one thing of this sort, and a button that renames it. The agent has seen it called the first of these, and it
 /// is called the second.
@@ -38,7 +41,7 @@ fn stopped(role: Role, was: &str, now: &str) -> bool {
     assert!(desk.record().is_empty(), "{text}");
     let called = |name: &str| if name.is_empty() { String::new() } else { format!(" \"{name}\"") };
     let line = format!("step 1: [e1] {}{}", role.word(), called(now));
-    assert!(text.contains(&format!("step 1: was called{}\n", called(was))), "{text}");
+    assert!(text.contains(&format!("step 1: you were told{}\n", called(was))), "{text}");
     assert!(text.contains(&line), "{text}");
     let text = click(&desk);
     assert!(!text.contains(OTHER) && desk.record() == ["used"], "{text}");
@@ -75,6 +78,8 @@ fn what_is_picked_by_what_it_says_is_no_other() {
         assert!(stopped(role, "Invoice (May)", "Invoice (June)"), "{role:?}");
         assert!(!stopped(role, "Inbox (3)", "Inbox (4)"), "{role:?}");
         assert!(!stopped(role, "Inbox", "Inbox (4)"), "{role:?}");
+        // How many are deleted is no matter of a count.
+        assert!(stopped(role, "Delete (3)", "Delete (40)"), "{role:?}");
     }
 }
 
@@ -160,10 +165,13 @@ fn one_beside_something_else_gets_a_ref_of_its_own() {
     }
 }
 
+fn whose(name: &str) -> Option<Whose> {
+    Some(Whose::Agent("studio".into(), name.into()))
+}
+
 /// What another agent was told is nothing that this one knows. Those that nobody can tell apart count as one.
 #[test]
 fn each_agent_goes_by_what_it_was_told_itself() {
-    let whose = |name: &str| Some(Whose::Agent("studio".into(), name.into()));
     for (other, stops) in [(whose("two"), true), (None, true), (whose("one"), false)] {
         let mut desk = told(Role::Button, "Apply", "Apply");
         desk.caller.agent = whose("one");
@@ -174,4 +182,56 @@ fn each_agent_goes_by_what_it_was_told_itself() {
         desk.caller.agent = whose("one");
         assert_eq!(click(&desk).contains(OTHER), stops);
     }
+}
+
+/// It can only guess at a ref that another was told, and is told what it is first.
+#[test]
+fn a_ref_that_only_another_was_told_is_not_used_for_something_risky() {
+    for (name, stops) in [("Delete account", true), ("Apply", false)] {
+        let mut desk = told(Role::Button, name, name);
+        desk.caller.agent = whose("two");
+        assert_eq!(click(&desk).contains(OTHER), stops, "{name}");
+        assert_eq!(desk.record().is_empty(), stops, "{name}");
+        assert!(!click(&desk).contains(OTHER), "{name}");
+    }
+}
+
+/// An answer to a call that was cancelled may never be read.
+#[test]
+fn nothing_was_told_by_an_answer_that_nobody_reads() {
+    let desk = told(Role::Button, "Apply", "Delete account");
+    let turns = AtomicUsize::new(0);
+    // It is cancelled at the last moment: after everything was looked at that stops a call.
+    let all = (0..).find(|end| {
+        turns.store(0, Ordering::SeqCst);
+        let gone = || turns.fetch_add(1, Ordering::SeqCst) >= *end;
+        !desk.engine.look(&Call { cancelled: &gone, ..desk.call() }, Some("App"), None, None).failed
+    });
+    assert!(all.is_some() && click(&desk).contains(OTHER));
+}
+
+/// The app's own words can be the very line, on a line of its own. In a long text each has a mark before it.
+#[test]
+fn a_line_in_a_long_text_tells_nothing() {
+    let desk = told(Role::Button, "Apply", "Delete account");
+    let long = format!("{}\n[e1] button \"Delete account\"\n", "words ".repeat(40));
+    desk.fake.world().apps[0].widgets.push(w(Role::Text, &long));
+    let all = |filter| desk.engine.look(&desk.call(), Some("App"), None, Some(filter)).text;
+    assert!(all("words").contains("[e3] text"));
+    assert!(all("e3").contains("\n| [e1] button \"Delete account\""), "{}", all("e3"));
+    assert!(click(&desk).contains(OTHER));
+}
+
+/// The hands compare the name, and a row without one has none that changes. The list goes on as the app comes forward.
+#[test]
+fn a_row_that_is_used_again_as_the_front_is_lent_is_another() {
+    let desk = told(Role::Row, "", "");
+    let holds = |value: &str| value.clone_into(&mut desk.fake.world().apps[0].widgets[1].control.value);
+    holds("Invoice May");
+    let _ = desk.look("App");
+    desk.fake.world().apps[0].widgets[1].shy = true;
+    assert!(!click(&desk).contains(OTHER) && desk.record() == ["used"]);
+    desk.fake.world().coming.push(Does::Say(2, "Invoice June".into()));
+    let text = click(&desk);
+    assert!(text.contains(OTHER) && desk.record() == ["used"], "{text}");
 }

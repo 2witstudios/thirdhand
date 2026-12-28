@@ -38,6 +38,11 @@ fn row(c: &Control) -> (Id, String, u8, Place) {
     (c.id, name.to_owned(), c.depth, c.place.clone())
 }
 
+/// The number in a ref.
+fn number(target: &str) -> Option<u32> {
+    target.trim().strip_prefix('e')?.parse().ok()
+}
+
 /// What a control is called: a row without a name, by what is in it.
 fn called(c: &Control) -> &str {
     if c.role == Role::Row && c.label.is_empty() { &c.value } else { &c.label }
@@ -49,7 +54,7 @@ fn uncounted(name: &str) -> &str {
     count.filter(|(_, n)| n.parse::<u64>().is_ok()).map_or(name, |(name, _)| name)
 }
 
-const RENAMED: &str = "It is called something else since you were last told of it, so it wasn't used. Both names are listed below. Use it again if you mean what it is now.";
+const RENAMED: &str = "It is called something else than you were last told, so it wasn't used. What you were told and what it is called now are listed below. Use it again if you mean what it is now.";
 
 /// What makes a control the same to a person: its sort, its name, and what stands before and after it, and
 /// whose page it is on. Two buttons called "Archive" are told apart by what they stand beside.
@@ -160,14 +165,20 @@ impl Refs {
         }
     }
 
-    /// What the agent was told that it is called, if it may be another thing by now. A button can say what it does next. What is
-    /// picked by what it says is used again for something else, as the rows of a list are.
+    /// What the agent was told that it is called, if it may be another thing by now: nothing, if only another agent was told. A
+    /// button can say what it does next. What is picked by what it says is used again for something else, as the rows of a list are.
     fn renamed(&self, c: &Control) -> Option<&str> {
-        let (heard, now) = (self.known.get(&c.id)?.heard.get(&self.agent)?.as_str(), called(c));
+        let (all, now) = (&self.known.get(&c.id)?.heard, called(c));
+        let heard = all.get(&self.agent).map(String::as_str).or((!all.is_empty()).then_some(""))?;
         let picked = c.tick.is_some() || matches!(c.role, Role::Row | Role::Option | Role::Link | Role::Tab);
-        let other = if picked { uncounted(heard) != uncounted(now) } else { heard != now };
         let risky = || now.trim().is_empty() || [heard, now].iter().any(|name| !risks(name).is_empty());
-        (other && (picked || risky())).then_some(heard)
+        let other = heard != now && (picked && uncounted(heard) != uncounted(now) || risky());
+        other.then_some(heard)
+    }
+
+    /// Whether this is the ref of something that may be another thing by now.
+    pub(crate) fn another(&self, target: &str, view: &View) -> bool {
+        number(target).and_then(|n| self.numbered(n, view)).is_some_and(|c| self.renamed(c).is_some())
     }
 
     /// The control with this number.
@@ -177,11 +188,11 @@ impl Refs {
 
     /// The control a ref or an exact label means.
     pub(crate) fn find<'v>(&self, target: &str, view: &'v View) -> Result<&'v Control, Missing> {
-        if let Some(number) = target.trim().strip_prefix('e').and_then(|n| n.parse::<u32>().ok()) {
+        if let Some(number) = number(target) {
             let c = self.numbered(number, view);
             let c = c.ok_or_else(|| Missing::new("It isn't in the window now.", Vec::new()))?;
             if let Some(heard) = self.renamed(c) {
-                let seen = vec![format!("was called {}", begun(heard)), self.line(c)];
+                let seen = vec![format!("you were told {}", begun(heard)), self.line(c)];
                 return Err(Missing { reason: Reason::new(RENAMED).seeing(seen), may_come: false });
             }
             let text = || Missing::new("It is only a text, and nothing that can be used.", Vec::new());
