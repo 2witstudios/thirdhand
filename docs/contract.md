@@ -39,7 +39,7 @@ Every step that was started ends in one of four ways.
 
 Steps after a stop are `not run`.
 
-What was done is never called not done, whatever goes wrong afterwards: a hung app, a cancelled call, a list of options that won't close. Then the step is `sent`, and what went wrong is said of the next step or not at all. So a `failed` without "It was done" can be tried again without doing anything twice.
+What was done is never called not done, whatever goes wrong afterwards: a hung app, a cancelled call, a list of options that won't close. Then the step is `sent`, and what went wrong is said of the next step or not at all. A list that was opened is closed again, also if its options never came or came too late, and the receipt says so if it stays open. So a `failed` without "It was done" can be tried again without doing anything twice.
 
 ### What counts as evidence
 

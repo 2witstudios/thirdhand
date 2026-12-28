@@ -10,7 +10,7 @@ use engine::guard::{Ask, Question, Said};
 use engine::receipt::{Evidence, Receipt};
 use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use engine::{Call, Engine, Limits, Outcome};
-use hands::fake::{Chance, Entry, Fake, FakeApp, Mischief, Snapshot, World};
+use hands::fake::{Chance, Entry, Fake, FakeApp, Snapshot, World};
 use hands::{Action, Control, Moment, Role, Tick};
 use serde_json::Value;
 
@@ -92,7 +92,7 @@ pub(crate) fn wrong(scenario: &Scenario, tally: &mut Tally) -> Option<(String, S
         .and_then(|()| fields(&world))
         .and_then(|()| the_front(scenario, &world, &out))
         .and_then(|()| the_keys(&world, &person.when.lock().unwrap(), person.ended, &out))
-        .and_then(|()| left_behind(scenario, &world))
+        .and_then(|()| left_behind(scenario, &world, &out))
         .and_then(|()| marks(scenario, &out.text));
     found.err().map(|what: String| (what, out.text))
 }
@@ -319,14 +319,15 @@ fn shows(snapshot: &Snapshot, text: &str) -> bool {
     snapshot.controls.iter().any(|c| plain(&c.label).contains(&text) || plain(&c.value).contains(&text))
 }
 
-fn left_behind(scenario: &Scenario, world: &World) -> Checked {
+fn left_behind(scenario: &Scenario, world: &World, out: &Outcome) -> Checked {
     let most = PER_STEP * (1 + scenario.steps.len() as u32);
     if world.now.0 > most {
         return Err(format!("it took {:.0} s", world.now.0.as_secs_f64()));
     }
-    let open = world.apps[0].widgets.iter().any(|w| w.open);
-    let keys = |m: &Mischief| matches!(m, Mischief::Key(..) | Mischief::Grabs { .. });
-    if open && scenario.mischief.iter().all(keys) {
+    // What isn't there any more has no list.
+    let shown = world.apps[0].controls();
+    let open = world.apps[0].app.running && shown.iter().any(|c| c.of.is_some());
+    if open && !out.text.contains("Its list of options stays open.") {
         return Err("a list of options was left open".into());
     }
     Ok(())

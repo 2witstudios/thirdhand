@@ -45,7 +45,7 @@ pub(crate) struct Run<'a> {
     pub(crate) on: Option<Vec<Site>>,
     /// What the steps set, each control once.
     pub(crate) set: Vec<Filled>,
-    /// What else the receipts say of the front.
+    /// What else the receipts say: of the front, and of a list that stays open.
     pub(crate) more: Vec<(usize, &'static str)>,
     /// Whether a list of ours has had the person's keyboard since it was last listened for their keys.
     pub(crate) grabbed: bool,
@@ -208,7 +208,8 @@ impl<'a> Run<'a> {
             // An open list would have the person's keys for as long as they think.
             let unfolded = self.unfolded.clone();
             self.fold()?;
-            *yes = Some(self.ask(question)?);
+            // It can come up again meanwhile, if the app was slow.
+            *yes = Some(self.ask(question).inspect_err(|_| self.unfolded.clone_from(&unfolded))?);
             // People take their time, and windows change.
             self.look(Scope::Visible)?;
             if let Some(of) = unfolded {

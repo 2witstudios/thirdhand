@@ -264,7 +264,7 @@ impl FakeApp {
     }
 
     /// What its windows show.
-    pub(crate) fn controls(&self) -> Vec<Control> {
+    pub fn controls(&self) -> Vec<Control> {
         let mut all = Vec::new();
         for w in self.widgets.iter().filter(|w| self.visible(w)) {
             all.push(w.control.clone());

@@ -77,7 +77,8 @@ key-before-the-steps@keys_went ~ clicks.rs ~ step.unwrap_or(0) ~ step.unwrap_or(
 key-asked-about ~ run.rs ~ -> Result<Yes, Receipt> {\n        self.watch.go_on()?; ~ -> Result<Yes, Receipt> {
 list-shut-in-front@keys_lists ~ run.rs ~ self.stays_in_front && !matches!(permit.action(), Action::Fold(_)) ~ self.stays_in_front
 list-in-front-unheard@keys_lists ~ front.rs ~ !lend || matches!(action, Action::Unfold(_)) ~ !lend
-late-list-forgotten@keys_lists ~ steps.rs ~ if again { ~ if again && false {
+late-list-forgotten@shut ~ steps.rs ~ if shown.is_err() && opened { ~ if shown.is_err() && opened && false {
+open-list-not-told@shut ~ steps.rs ~ self.more.extend(open.filter( ~ self.more.extend(open.filter(|_| false).filter(
 asked-and-not-noted ~ watch.rs ~ is_none_or(late) ~ is_none()
 key-cut-for-length@keys_went ~ report.rs ~ clicks.iter().for_each( ~ clicks.iter().filter(|_| size <= RECEIPTS).for_each(
 key-pushed-out@keys_went ~ clicks.rs ~ self.all().extend(theirs ~ self.all().clear();\n        self.all().extend(theirs

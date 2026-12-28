@@ -266,7 +266,7 @@ pub enum Trouble {
     Changed,
     /// The app has switched it off.
     Disabled,
-    /// It works only in front. The permit wasn't used.
+    /// It works only in front. The permit wasn't used. Never for closing a list.
     NeedsFront(Permit),
     /// It works from behind, but takes the person's keyboard for a moment, as a list of options can. The permit wasn't used.
     /// Not for one that has [`Permit::paused`], and never for closing a list: that has the keyboard while we would wait.

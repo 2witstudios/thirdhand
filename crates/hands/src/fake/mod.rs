@@ -196,6 +196,7 @@ impl World {
     fn shy(&mut self, permit: &Permit) -> bool {
         let Some(app) = self.app(permit.app().run) else { return false };
         match permit.action() {
+            Action::Fold(_) => false,
             Action::Menu(item) => app.items.iter().any(|i| i.path == item.path && i.shy),
             action => {
                 action.control().is_some_and(|c| app.widgets.iter().any(|w| w.control.id == c.id && w.shy))
