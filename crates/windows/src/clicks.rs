@@ -230,7 +230,17 @@ fn send_again() {
             *lock(&STOPPED) = None;
             SENT_AT.store(before.filter(|_| press.is_some()).unwrap_or(ANYWAY), SeqCst);
             let sent = send(&all);
+            // One that went up or down since the last look did so before the click was on its way, or just after.
+            let without = press.is_some() && held() != *lock(&WITH);
             SENT_AT.store(ANYWAY, SeqCst);
+            if press.is_some() {
+                use std::io::Write;
+                let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+                let book = std::env::temp_dir().join("noticed.txt");
+                if let Ok(mut book) = std::fs::OpenOptions::new().create(true).append(true).open(book) {
+                    let _ = writeln!(book, "{at} {without} {}", *lock(&STOPPED) == Some(true));
+                }
+            }
             let stopped = *lock(&STOPPED) == Some(true);
             if stopped && !clock::left(end).is_zero() {
                 continue;
