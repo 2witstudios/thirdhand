@@ -56,6 +56,14 @@ pub(crate) fn started(pid: i32) -> Began {
     (given == size && info.0[0] & ENDING == 0).then_some((info.1, info.2))
 }
 
+/// The process of the app that runs from this address, as the Dock names it.
+pub(crate) fn runs_from(place: &str) -> Option<u64> {
+    let is = |app: &&Retained<NSRunningApplication>| {
+        app.bundleURL().and_then(|u| u.absoluteString()).is_some_and(|u| u.to_string() == place)
+    };
+    running().iter().find(is).and_then(|app| u64::try_from(app.processIdentifier()).ok())
+}
+
 /// Whether this process is still a running app. For a moment AppKit can know nothing of one that runs (`docs/mac.md`). Then
 /// the process itself tells.
 pub(crate) fn runs(pid: i32) -> bool {

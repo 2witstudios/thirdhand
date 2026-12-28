@@ -56,15 +56,19 @@ fn kept(came: Front) {
     windows::forget();
 }
 
-/// This app has ended while it had the front from us, and no other came. Theirs is asked for, unless they clicked something else
-/// meanwhile: it would come over what they have just chosen, before that has come itself.
+/// This app has ended while it had the front from us, and no other came. Theirs is asked for, or what they clicked meanwhile: theirs
+/// would come over what they have just chosen, before that has come itself.
 pub(super) fn after_its_end(ended: u64, to: u64, front: Front) {
     let clicked = typed::lent_since().map_or(Clicked::Nothing, |since| called::clicked(since, ended, to));
     clock::trace(&format!("the app in front has ended, clicked meanwhile: {clicked:?}"));
-    match clicked {
-        Clicked::Nothing => ask(to),
-        Clicked::Unknown => {}
-        Clicked::Another(_) => return,
+    let to = match clicked {
+        Clicked::Nothing | Clicked::Unknown => to,
+        // Their click can be lost as the app ends, and then nobody is in front (macOS 15, run 52222673159).
+        Clicked::Another(Some(app)) => app,
+        Clicked::Another(None) => return,
+    };
+    if clicked != Clicked::Unknown {
+        ask(to);
     }
     see_it_back(to, front);
 }

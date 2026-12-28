@@ -10,7 +10,7 @@ use engine::record::TOUCHED;
 use crate::ax::El;
 use crate::front::back::SEEN;
 use crate::windows::Lying;
-use crate::{clock, lock, quirks, touch, windows};
+use crate::{apps, clock, lock, quirks, touch, windows};
 
 /// For how long what was there is compared with. Longer than an app takes to come by what we did.
 const COUNTS: Duration = Duration::from_secs(10);
@@ -138,13 +138,13 @@ pub(crate) fn clicked(since: Moment, ours: u64, theirs: u64) -> Clicked {
     let at = touch::pointer();
     if windows::in_the_margin(at) {
         // The Dock's own windows don't say it: they are as large as the screen.
-        let on =
-            El::everything().at(at, now + quirks::ASKS).and_then(|el| el.get("AXRole", now + quirks::ASKS));
-        return if on.is_ok_and(|role| role.text() == "AXDockItem") {
-            Clicked::Another(None)
-        } else {
-            Clicked::Unknown
-        };
+        let until = now + quirks::ASKS;
+        let on = El::everything().at(at, until).ok();
+        let says = |name| on.as_ref()?.get(name, until).ok().map(|v| v.text());
+        if says("AXRole").as_deref() != Some("AXDockItem") {
+            return Clicked::Unknown;
+        }
+        return Clicked::Another(says("AXURL").and_then(|place| apps::runs_from(&place)));
     }
     let before = lock(&BEFORE);
     match last_before(before.iter(), now, click).and_then(|all| all.whose(at)) {
