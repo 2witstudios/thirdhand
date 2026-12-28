@@ -9,7 +9,7 @@ if not ("CI" in os.environ or "--nobody-here" in sys.argv): sys.exit("this takes
 NO = ("the app's cursor isn't known to be in the window you work in", "The person was in that window last."); bad = []
 def says(name, good, saw): print("ok  " if good else "FAIL", name, *([] if good else [saw]), flush=True); good or bad.append(name); return good
 def title(window): name = ctypes.create_unicode_buffer(200); clicks.u.GetWindowTextW(t.HWND(window), name, 200); return name.value
-c = start(full=True); w = Web(); a = str(w.pid); them = clicks.Beside(w, w.url + "mine")
+c = start(full=True); w = Web(); a = str(w.pid); them = clicks.Beside(w)
 def refused(name, version, window=None, starts="Mine"):
     """Their text is whole, the agent's field is as it was, and the answer says why."""
     window = window or them.window; before = title(window); ok, out, ms = c.act(a, ("press", "backspace")); time.sleep(.7); after = title(window)

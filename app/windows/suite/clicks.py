@@ -50,7 +50,7 @@ def bring(pid):
     return bool(found) and u.GetForegroundWindow() == found[0]
 class Beside:
     """Another window of the test's own Chrome, in which the person clicks every half a second."""
-    def __init__(self, web, page="about:blank"): self.web, self.page, self.clicks, self.away, self.on = web, page, 0, [], True
+    def __init__(self, web): self.web, self.page, self.clicks, self.away, self.on = web, web.url + "mine", 0, [], True
     def windows(self):
         found = []; name = ctypes.create_unicode_buffer(80); p = t.DWORD()
         def each(h, _):
