@@ -71,6 +71,8 @@ pub(crate) struct Watch<'a> {
     pub(crate) borrowed: RefCell<Vec<Borrowed>>,
     /// When the first key of the person's came that may have gone to the app, of those heard of in this call.
     pub(crate) key: Option<Moment>,
+    /// A key of ours may have gone elsewhere since the step began.
+    pub(crate) astray: bool,
     /// The list that the app was asked to open last, until the step that did it has noted that.
     pub(crate) opened: Option<Control>,
     /// Controls that were given something their app may not have heard of. Kept between calls.
@@ -99,7 +101,8 @@ impl<'a> Watch<'a> {
     ) -> Watch<'a> {
         let Engine { hands, limits, clicks, .. } = engine;
         let (heard, borrowed) = (Heard::default(), RefCell::default());
-        Watch { hands: &**hands, app, limits, halt, heard, clicks, borrowed, key: None, opened: None, doubts }
+        let (key, astray, opened) = (None, false, None);
+        Watch { hands: &**hands, app, limits, halt, heard, clicks, borrowed, key, astray, opened, doubts }
     }
 
     pub(crate) fn now(&self) -> Moment {
@@ -186,6 +189,7 @@ impl<'a> Watch<'a> {
         self.clicks.heard(&self.app, &events);
         let keys = events.iter().filter(|e| e.what == What::KeyWent).map(|e| e.at);
         self.key = self.key.into_iter().chain(keys).min();
+        self.astray |= events.iter().any(|e| e.what == What::KeyAstray);
         let handled = |e: &Event| if let What::Handled(ticket) = e.what { Some(ticket) } else { None };
         self.heard.0.extend(events.iter().filter_map(handled));
         // After all the others: a key can be what ended it.

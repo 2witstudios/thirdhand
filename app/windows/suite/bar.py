@@ -6,7 +6,7 @@ import ctypes, http.server, pathlib, re, subprocess, sys, tempfile, threading, t
 import clicks
 from ctypes import wintypes as t
 from mcp import start
-u, bad, opened, asks = clicks.u, [], [], "asks" in sys.argv
+u, bad, opened, asks, fields = clicks.u, [], [], "asks" in sys.argv, "fields" in sys.argv
 PAGE = b"""<title>Keys1</title><body><input aria-label=Field value=words style="position:absolute;left:60px;top:20px"><button style="position:absolute;left:60px;top:60px" onclick="setTimeout(()=>{document.querySelector('input').value='said '+prompt('Whom')})">Ask</button><button style="position:absolute;left:160px;top:60px" onclick="this.dataset.n=1">Go</button>
 <button style="position:absolute;left:260px;top:60px" onclick="setTimeout(()=>{if(confirm('Shut'))close()})">Shut</button><button style="position:absolute;left:360px;top:60px" onclick="setTimeout(()=>close())">End</button><button style="position:absolute;left:460px;top:60px" onclick="setTimeout(()=>{alert('Delete this')},5000)">Later</button><button style="position:absolute;left:460px;top:100px" onclick="open('/two')">New</button>
 <script>let had=[];addEventListener('keydown',e=>{had.push(e.key);document.title='Keys1 '+had.length+' '+had.slice(-4).join(' ')})</script>"""
@@ -54,6 +54,14 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
         for k in keys: tap(*k) if isinstance(k, tuple) else tap(k)
         time.sleep(.2); had = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(u.GetForegroundWindow()), ctypes.byref(had)); return had.value == p.value  # a find bar can be a window of its own
     def rest(): in_theirs((CTRL, F), ESC, (CTRL, L), ESC, ESC); in_theirs()
+    def others():
+        """The browser's other windows, whatever page they show. Its bubbles have no title."""
+        found, who = [], t.DWORD()
+        def each(h, _):
+            u.GetWindowThreadProcessId(t.HWND(h), ctypes.byref(who))
+            if who.value == int(a) and h != window and u.IsWindowVisible(t.HWND(h)) and title(h): found.append(h)
+            return True
+        u.EnumWindows(clicks.EACH(each), 0); return found
     def lines(out): return [l for l in out.splitlines() if re.match(r"\d+\. ", l)]
     def seen(own): return holds(own), holds("Field"), title(window), len(opened)
     ADDRESS, FIND = "Address and search bar", "Find"
@@ -74,6 +82,7 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
                 refused = not ok and (why or key == F) and now == was; went = ok and now[0] == was[0] and now[3] == was[3] and now[2] != was[2]
                 print(f"       {step[0]} {step[1]}, {press}, {where}: {'refused' if refused else 'into the page' if went else 'neither'}", flush=True)
                 check(f"{name}: after {step[0]} {step[1]!r}, {press} doesn't go into {where}", refused or step[1] == "Field" and went, (was, now, lines(clicked), lines(out)))
+    if fields: person.p.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", a], capture_output=True); continue
     # d) What the agent itself brought about.
     rest(); time.sleep(2.2); c.act(a, ("click", "Field")); one = c.act(a, ("press", "ctrl+l")); time.sleep(.3); two = c.act(a, ("press", "x")); time.sleep(.3)
     check(f"{name}: letters go into the address bar after the agent's own Ctrl+L", two[0] and "x" in (holds(ADDRESS) or ""), (one, two, holds(ADDRESS)))
@@ -92,15 +101,17 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
     c.act(a, ("click", "Field")); three = c.act(a, ("press", "x")); check(f"{name}: and then a key goes to the page again", three[0] and (holds("Field") or "").endswith("x"), (lines(three[1]), holds("Field")))
     rest(); time.sleep(2.2); c.act(a, ("click", "Field")); one = c.act(a, ("press", "ctrl+n")); time.sleep(1.5); two = c.act(a, ("press", "x")); time.sleep(.3); there = c.look(a)[1]
     # The person was in this browser since the agent came, so a window that is new can be theirs.
-    came = 'on 127.0.0.1' not in there; check(f"{name}: no letter goes into the agent's new window before it used something there", came and not two[0] and "isn't known to be in the window" in two[1], (lines(one[1]), lines(two[1]), there))
-    three = c.act(a, ("click", ADDRESS)); four = c.act(a, ("press", "x")); time.sleep(.3); there = c.look(a)[1]
+    came = 'window "New Tab' in there; check(f"{name}: no letter goes into the agent's new window before it used something there", came and not two[0] and "isn't known to be in the window" in two[1], (lines(one[1]), lines(two[1]), there))
+    own = re.search(r'window "New Tab.*?\[(e\d+)\] textfield "Address', there, re.S); three = c.act(a, ("click", own[1] if own else ADDRESS)); four = c.act(a, ("press", "x")); time.sleep(.3); there = c.look(a)[1]
     check(f"{name}: and then it does", four[0] and re.search(r'"Address[^"\n]*" = "x', there), (lines(three[1]), lines(four[1]), re.findall(r'.*"Address.*', there), there))
     # f) The person has one tab, with a letter half written or a question open, and the agent works in another above it, which its click closes.
     # A page can close only a tab that a page has opened, so theirs opens it: the last button there.
     TAB, SPACE = 0x09, 0x20
+    def say(when): print(f"       {when}: {title(window)!r}, others {[title(w) for w in others()]}, asked for {opened[-3:]} of {len(opened)}", flush=True)
+    say("before")
     for what, theirs, closes in (("their text", (TAB, *WORDS, *[TAB] * 6, SPACE), ("Shut", "OK")), ("their question", (*[TAB] * 6, SPACE, TAB, SPACE), ("End",))):
-        [u.PostMessageW(t.HWND(w), 0x10, 0, 0) for w in windows() if w != window]; time.sleep(.7); rest(); in_theirs(*theirs)
-        time.sleep(3); in_theirs(); time.sleep(3.5); before = c.look(a)[1]; did = []
+        [u.PostMessageW(t.HWND(w), 0x10, 0, 0) for w in others()]; time.sleep(.7); say("others closed"); rest(); say("at rest"); in_theirs(*theirs); say("theirs begun")
+        time.sleep(3); in_theirs(); time.sleep(3.5); say("the agent begins"); before = c.look(a)[1]; did = []
         for button in closes: did += lines(c.act(a, ("click", button))[1]); time.sleep(1)
         was = c.look(a)[1]; pressed = [c.act(a, ("press", press)) for press in ("enter", "escape", "x")]; time.sleep(.5); there = c.look(a)[1]
         asks = ["Delete this" in x for x in (was, there)]; field = [re.findall(r'"Field" = .*', x) for x in (was, there)]; print(f"       {what}: closed {did}, their question {asks}, their field {field}", flush=True)
@@ -112,11 +123,11 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
     # The person left the cursor on a button of the page and the agent clicks its field from behind. Back by Alt+Tab, their letter comes after what
     # is there, and replaces nothing.
     for n in range(3):
-        [u.PostMessageW(t.HWND(w), 0x10, 0, 0) for w in windows() if w != window]; time.sleep(.5); rest(); c.act(a, ("type", "Field", "words")); on = in_theirs(TAB, TAB, TAB); person.front(); time.sleep(2.3)
+        [u.PostMessageW(t.HWND(w), 0x10, 0, 0) for w in others()]; time.sleep(.5); rest(); c.act(a, ("type", "Field", "words")); on = in_theirs(TAB, TAB, TAB); person.front(); time.sleep(2.3)
         did = lines(c.act(a, ("click", "Field"))[1]); time.sleep(.3); u.keybd_event(0x12, 0, 0, 0); tap(TAB); u.keybd_event(0x12, 0, 2, 0); time.sleep(.6); there = u.GetForegroundWindow() == window
         tap(0x4B); time.sleep(.3); check(f"{name}: the person's next letter replaces nothing, try {n}", on and there and holds("Field") == "wordsk", (on, there, holds("Field"), did))
     # g) From behind: no key at all, their app keeps the front all the while, and what works instead does.
-    [u.PostMessageW(t.HWND(w), 0x10, 0, 0) for w in windows() if w != window]; time.sleep(.7); rest(); person.front(); time.sleep(2.3); c.act(a, ("type", "Field", "words")); person.front(); away, on = [], [True]
+    [u.PostMessageW(t.HWND(w), 0x10, 0, 0) for w in others()]; time.sleep(.7); rest(); person.front(); time.sleep(2.3); c.act(a, ("type", "Field", "words")); person.front(); away, on = [], [True]
     def watches():
         while on[0]: (h := u.GetForegroundWindow()) == person.window or away.append(h); time.sleep(.0005)
     eyes = threading.Thread(target=watches); eyes.start()

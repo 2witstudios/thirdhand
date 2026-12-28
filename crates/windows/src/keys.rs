@@ -1,7 +1,7 @@
 //! Keys, to this app and never to the system.
 
 use engine::chord::Chord;
-use engine::hands::{Answer, Moment};
+use engine::hands::{Answer, Moment, What};
 use engine::view::{Control, Role};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_KEYDOWN, WM_KEYUP};
@@ -127,7 +127,7 @@ pub(crate) fn press(
             return Err(No::Changed);
         }
         s.sent(front, closes, cursor, brings);
-        return send(&keys, front);
+        return send(s.pid, &keys, front);
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
@@ -159,7 +159,7 @@ fn post(keys: &Keys, to: isize) -> bool {
 
 /// To this window, as long as it is in front. Windows gives a key to whatever is in front when it hands it out, so that is
 /// asked with everything else done, and nothing comes between but the sending itself.
-fn send(keys: &Keys, front: isize) -> Result<Answer, No> {
+fn send(pid: u32, keys: &Keys, front: isize) -> Result<Answer, No> {
     let one = |key: VIRTUAL_KEY, up: bool| {
         let mut flags = KEYBD_EVENT_FLAGS(0);
         if up {
@@ -189,10 +189,14 @@ fn send(keys: &Keys, front: isize) -> Result<Answer, No> {
     }
     // SAFETY: the list is passed with the size of what is in it.
     let sent = unsafe { SendInput(&all, size_of::<INPUT>() as i32) };
+    // If the front has changed since, whoever came may have got it.
+    let astray = sent > 0 && !there();
+    if astray {
+        ears::tell(pid, What::KeyAstray);
+    }
     match sent as usize {
         0 => Err(No::Cannot("Windows blocked the keys")),
-        // If the front has changed since, whoever came may have got it.
-        some if some == all.len() => Ok(if there() { Answer::Shown } else { Answer::Silent }),
+        some if some == all.len() => Ok(if astray { Answer::Silent } else { Answer::Shown }),
         some => {
             // What went down goes up again, or the person's next key comes with our Control.
             let up = &all[owed(all.len(), some)..];
