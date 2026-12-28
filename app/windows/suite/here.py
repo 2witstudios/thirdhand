@@ -95,11 +95,12 @@ def editor_free():
 def copy_app(to): import shutil; to = to.with_suffix(".exe"); shutil.copy(FIXTURE, to); return to
 CHROME_ID = "chrome.exe"
 def chrome_up(profile, url, browser="Google/Chrome/Application/chrome.exe"):
-    """A Chrome of our own, or an Edge, behind the app in front. 4 is "show, don't activate"."""
+    """A Chrome of our own, or an Edge, behind the app in front. 4 is "show, don't activate". A proxy that isn't there keeps it to our own
+    pages, which need none. `--host-resolver-rules` brings up a warning that counts as a dialog, and no Escape is sent while there is one."""
     exe = next((p for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") if (p := pathlib.Path(os.environ.get(v, ""), browser)).exists()), None)
     if not exe: raise SystemExit(f"{browser} isn't installed")
     u = ctypes.windll.user32; u.GetForegroundWindow.restype = ctypes.c_void_p; was = u.GetForegroundWindow()
-    ours[profile] = subprocess.Popen([exe, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost", url], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4))
+    ours[profile] = subprocess.Popen([exe, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--proxy-server=127.0.0.1:9", url], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4))
     # With a profile of its own, the process started is the browser itself.
     return lambda: ours[profile].pid, lambda: u.SetForegroundWindow(ctypes.c_void_p(was))
 def minimise(pid):
