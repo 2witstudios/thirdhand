@@ -6,7 +6,7 @@
 
 use std::sync::Mutex;
 
-use engine::hands::{Answer, LONGEST_CALL, Moment};
+use engine::hands::{Answer, LONGEST_CALL, Moment, What};
 use engine::view::Role;
 use windows::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute};
 use windows::Win32::System::Threading::GetCurrentThreadId;
@@ -129,29 +129,52 @@ pub(crate) fn has_focus(node: &Node) -> bool {
     unsafe { node.element.0.CurrentHasKeyboardFocus() }.is_ok_and(|b| b.as_bool())
 }
 
-/// Puts the page's focus on a control. The browser stays behind.
+/// Whether the person is in another window of this control's browser. All its windows share one keyboard focus: given to
+/// a control, it takes what they type into the agent's page, for seconds, and brings that page's window in front of
+/// theirs. Test: `shared.py`.
+pub(crate) fn theirs(node: &Node) -> bool {
+    front::theirs().is_some_and(|w| w != desk::root(node.host) && desk::app_of(w) == desk::app_of(node.host))
+}
+
+/// Puts the page's focus on a control. The browser stays behind. While the person is in another window of that browser
+/// it is [`No::THEIRS`], and what can do without the focus goes on. Whether they are is asked right before the call and
+/// right after it: if they came in between, it ends there.
+///
+/// The focus stays where it was put: given back to the person's window from behind, it would be nowhere once they come
+/// there with Alt+Tab, and their first keys would be lost
+/// (https://github.com/2witstudios/thirdhand/actions/runs/52225678125).
 pub(crate) fn focus(pid: u32, node: &Node, until: Moment) -> Result<Answer, No> {
-    let unfolded = std::mem::take(&mut *lock(&UNFOLDED));
-    let anew = unfolded.contains(&pid);
-    lock(&UNFOLDED).extend(unfolded.into_iter().filter(|p| *p != pid));
-    if !anew && has_focus(node) {
+    let has = has_focus(node) && !lock(&UNFOLDED).contains(&pid);
+    let old = node.element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
+    if theirs(node) {
+        return Err(No::THEIRS);
+    }
+    if has {
         return Ok(Answer::Shown);
     }
-    let old = node.element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
     let old = old.ok_or(No::Cannot("it doesn't take the cursor"))?;
+    lock(&UNFOLDED).retain(|p| *p != pid);
     // SAFETY: an ordinary call. 1 is "take the focus".
-    if let Err(e) = unsafe { old.Select(1) }
+    let said = unsafe { old.Select(1) };
+    let mut came = theirs(node);
+    if let Err(e) = said
+        && !came
         && !has_focus(node)
     {
         return after(&e);
     }
-    if !ears::until(pid, clock::left(until), || has_focus(node)) {
+    let there = ears::until(pid, clock::left(until), || {
+        came = came || theirs(node);
+        came || has_focus(node)
+    });
+    if came {
+        return Err(No::CAME);
+    }
+    if !there {
         // It took the call, so the cursor may still come.
         return Ok(Answer::Silent);
     }
-    if anew {
-        to_the_end(pid, node, until);
-    }
+    to_the_end(pid, node, until);
     Ok(Answer::Shown)
 }
 
@@ -181,27 +204,53 @@ fn in_parts(node: &Node) -> bool {
     node.element.again().is_ok_and(|e| !e.kids().is_empty())
 }
 
+/// Whether it is a field that takes its text from outside and tells the page so. A rich text box takes it too, but
+/// doesn't tell. Chrome says of a field alone whether what it holds is valid.
+fn is_field(node: &Node) -> bool {
+    // SAFETY: ordinary calls.
+    let (valid, says) =
+        unsafe { (node.element.0.CurrentIsDataValidForForm(), node.element.0.CurrentAriaProperties()) };
+    valid.is_ok_and(|v| v.as_bool()) || says.is_ok_and(|s| s.to_string().contains("invalid=true"))
+}
+
 /// Replaces what a field of a page holds. What is typed next goes to its end.
 pub(crate) fn write(pid: u32, browser: isize, node: &Node, text: &str, until: Moment) -> Result<Answer, No> {
-    if focus(pid, node, until)? == Answer::Silent {
-        return Ok(Answer::Silent);
-    }
+    let field = is_field(node) && !in_parts(node);
+    let without = match focus(pid, node, until) {
+        Err(No::THEIRS) if field => true,
+        Ok(Answer::Silent) => return Ok(Answer::Silent),
+        other => other.map(|_| false)?,
+    };
     let text = text.replace("\r\n", "\n");
     let holds = || held(node) == text.trim_end_matches('\n');
+    let unheard = || {
+        if without {
+            ears::tell(pid, What::LeaveUnheard)
+        }
+    };
     let mut given = false;
     let value = node.element.can::<IUIAutomationValuePattern>(UIA_ValuePatternId);
     if let Some(value) = value.filter(|_| !in_parts(node)) {
         // SAFETY: an ordinary call.
         if let Err(e) = unsafe { value.SetValue(&BSTR::from(text.as_str())) } {
             // What it holds says more than the error does.
-            return after(&e).map(|answer| if holds() { Answer::Shown } else { answer });
+            let answer = after(&e)?;
+            unheard();
+            return Ok(if holds() { Answer::Shown } else { answer });
         }
+        unheard();
         let there = ears::until(pid, clock::left(until), holds);
         if text.is_empty() || !in_parts(node) {
-            to_the_end(pid, node, until);
+            if !without && !theirs(node) {
+                to_the_end(pid, node, until);
+            }
             return Ok(if there { Answer::Shown } else { Answer::Silent });
         }
         given = true;
+        // It was a rich text box after all.
+        if without {
+            return Ok(Answer::Silent);
+        }
     }
     // It has the text already, so whatever fails from here on isn't "nothing was done".
     let refused = |why| if given { Ok(Answer::Silent) } else { Err(No::Cannot(why)) };
@@ -237,6 +286,17 @@ pub(crate) fn to_the_end(pid: u32, node: &Node, until: Moment) {
     };
     if moved.is_ok() {
         ears::until(pid, clock::left(until), || selects_nothing(node));
+    }
+}
+
+/// Whether it is one of the browser's own drop-downs. What can't be told counts as drawn by the page.
+pub(crate) fn real(node: &Node) -> bool {
+    let e = &node.element.0;
+    // SAFETY: ordinary calls.
+    unsafe {
+        let offers = e.GetCurrentPropertyValue(UIA_IsSelectionPatternAvailablePropertyId);
+        e.CurrentControlType() == Ok(UIA_ComboBoxControlTypeId)
+            && offers.and_then(|o| bool::try_from(&o)).is_ok_and(|o| !o)
     }
 }
 
@@ -280,15 +340,8 @@ pub(crate) fn takes_text(node: &Node) -> bool {
 /// that a page draws (`IsContainerWithSelectableChildren` in Chromium), and not of a real one or of a field with a list.
 /// Other browsers and toolkits needn't. Tests: `beside.py`, "Category", "Build" and "Street".
 pub(crate) fn says_whose(node: &Node) -> bool {
-    let e = &node.element.0;
-    let chromium = desk::class(node.host).starts_with("Chrome_");
-    // SAFETY: ordinary calls. What can't be told counts as drawn.
-    let real = || unsafe {
-        let offers = e.GetCurrentPropertyValue(UIA_IsSelectionPatternAvailablePropertyId);
-        e.CurrentControlType() == Ok(UIA_ComboBoxControlTypeId)
-            && offers.and_then(|o| bool::try_from(&o)).is_ok_and(|o| !o)
-    };
-    !node.element.lists().is_empty() || chromium && !takes_text(node) && real()
+    !node.element.lists().is_empty()
+        || desk::class(node.host).starts_with("Chrome_") && !takes_text(node) && real(node)
 }
 
 /// Whether there is a dialog in a browser's window, the page's or its own.

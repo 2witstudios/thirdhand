@@ -77,6 +77,12 @@ class Beside:
             time.sleep(.001)
     def stayed(self): return self.clicks > 0 and not self.away
     def __exit__(self, *_): self.on = False; self.thread.join(); u.PostMessageW(t.HWND(self.window), 0x10, None, None); time.sleep(1)
+class Types(Beside):
+    """They click there once, and then press these keys in turn, five a second."""
+    def __init__(self, web, *keys): super().__init__(web); self.keys = keys
+    def go(self):
+        click(600, 520); time.sleep(.5)
+        while self.on: k = self.keys[self.clicks % len(self.keys)]; u.keybd_event(k, 0, 0, 0); u.keybd_event(k, 0, 2, 0); self.clicks += 1; time.sleep(.2)
 class Person:
     def __init__(self):
         self.said = []; self.p = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).parent / "person.py")], stdout=subprocess.PIPE, text=True)
