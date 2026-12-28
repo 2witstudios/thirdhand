@@ -289,7 +289,8 @@ impl Program for Client<'_> {
             })?;
             caller = Caller { own: caller.layers, ..read };
         } else {
-            caller.job = Some(format!("connection {}", self.number));
+            caller.agent = Some(format!("connection {}", self.number));
+            caller.job = caller.agent.clone();
             caller.until_closed = true;
         }
         Ok(Known { caller, speaks_for_person })

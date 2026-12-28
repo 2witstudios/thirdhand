@@ -125,10 +125,10 @@ impl Table {
 
     /// A number for who is asking, by what the server knows and not by a name they chose.
     pub(crate) fn agent(&self, ticket: Ticket) -> u64 {
-        // Nobody can choose a job that comes to another's number.
+        // Nobody can choose what comes to another's number.
         static KEYS: LazyLock<RandomState> = LazyLock::new(RandomState::new);
-        let job = self.caller.job.as_ref();
-        KEYS.hash_one((job, job.is_none().then_some(ticket)))
+        let agent = self.caller.agent.as_ref();
+        KEYS.hash_one((agent, agent.is_none().then_some(ticket)))
     }
 
     fn date(&self) -> u64 {

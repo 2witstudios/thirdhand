@@ -41,7 +41,7 @@ pub enum Window {
     /// The one they had, or chose since.
     #[default]
     Theirs,
-    /// We asked for another, and it may still come. For [`WAKES`] at most.
+    /// We asked for another, and it may still come. The platform ends it, after [`WAKES`] at the latest.
     Asked,
     /// Another, by our doing.
     Ours,

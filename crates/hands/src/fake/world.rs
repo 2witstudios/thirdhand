@@ -17,6 +17,7 @@ pub struct Entry {
     pub at: Moment,
     pub run: u64,
     pub ticket: Ticket,
+    pub agent: u64,
     pub by: Vec<By>,
     pub action: Action,
 }
