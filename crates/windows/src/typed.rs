@@ -1,6 +1,6 @@
-//! Text fields of WPF. One that is bound to the app's data hands its text over only once the focus leaves it: set from
-//! outside, it shows the new text, and its app saves the old. So the focus goes in first, and on to another control after.
-//! Test: `app/windows/suite/bound.py`.
+//! Text fields of WPF and Windows Forms. One that is bound to the app's data hands its text over only once the focus leaves
+//! it: set from outside, it shows the new text, and its app saves the old. So the focus goes in first, and on to another
+//! control after. Test: `app/windows/suite/bound.py`.
 
 use engine::hands::{Answer, Moment, What};
 use engine::view::Role;
@@ -9,10 +9,11 @@ use crate::read::Node;
 use crate::session::Session;
 use crate::{No, classic, clock, ears, focus, quirks};
 
+/// Whether its toolkit has such fields.
 pub(crate) fn is_one(node: &Node) -> bool {
     // SAFETY: an ordinary call.
-    let wpf = unsafe { node.element.0.CurrentFrameworkId() }.is_ok_and(|f| f == "WPF");
-    wpf || node.window != 0 && classic::in_forms(node.window)
+    let wpf = || unsafe { node.element.0.CurrentFrameworkId() }.is_ok_and(|f| f == "WPF");
+    if node.window == 0 { wpf() } else { classic::in_forms(node.window) }
 }
 
 /// Where the focus can go after this field: the next control of its window that does nothing by having it. A tab or a row is
@@ -49,7 +50,7 @@ fn limit(until: Moment) -> std::time::Duration {
 /// was tried. Nothing more is done once the person came.
 fn hand_over(s: &Session, field: &Node, until: Moment) -> (bool, bool) {
     let step =
-        |to: &Node| if focus::is_theirs(field) { Err(No::CAME) } else { focus::older(to, limit(until)) };
+        |to: &Node| if focus::is_theirs(field) { Err(No::CAME) } else { focus::within(to, limit(until)) };
     let Some(left) = after(s, field).filter(|_| focus::is_on(field)).map(|next| step(&next)) else {
         return (false, false);
     };
@@ -68,7 +69,7 @@ pub(crate) fn write(
     until: Moment,
     set: impl FnOnce() -> Result<Answer, No>,
 ) -> Result<Answer, No> {
-    if !focus::is_theirs(field) && focus::older(field, limit(until)) == Err(No::CAME) {
+    if !focus::is_theirs(field) && focus::within(field, limit(until)) == Err(No::CAME) {
         return Err(No::CAME);
     }
     let answer = set()?;

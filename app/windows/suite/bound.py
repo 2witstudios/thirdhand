@@ -1,9 +1,10 @@
-"""What a WPF app saves after a text was written from behind into a field that is bound to its data: the new text, though such a field hands it over only
+"""What an app of WPF or Windows Forms saves after a text was written from behind into a field that is bound to its data: the new text, though such a field hands it over only
 once the focus leaves it. Or, where that can't be done, the answer says that the app may not have it. Somebody types in another app all the while. The
 app's own record decides. `PROOF` is a checkout with proof/apps built.  usage: bound.py [ROUNDS] [APP]
 """
 import collections, json, os, pathlib, subprocess, sys, time
 import here, mcp
+from three import Three, u
 if "CI" not in os.environ: sys.exit("this takes the front and the keyboard. Run it in CI")
 PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF / "proof/apps")); os.environ["PROOF_WINDOW"] = "bound"
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
@@ -16,9 +17,10 @@ c, wrong, table = mcp.start(full=True), [], collections.defaultdict(collections.
 
 def tries(kind, rounds, seconds):
     """What comes after the field: "Street" and a button that saves, "Town", which is bound as well and has something in it, and that button, one control that tells of whatever is done to it, a list whose rows do and such a button, nothing in this window, or a message once the field is left."""
-    os.environ["PROOF_BOUND"] = kind; app = check.App(APP)
+    os.environ["PROOF_BOUND"] = kind; app = check.App(APP); three = Three(u.FindWindowW(None, f"Proof {APP}"))
     person = subprocess.Popen([here.WITNESS, str(seconds), "0.2", "0.2"], stdout=subprocess.PIPE, text=True); person.stdout.readline(); app.began = time.time()
     try:
+        time.sleep(.3); wrong.extend(f"{kind}: {w}" for w in [three.lay(u.GetForegroundWindow())] if w)
         for n in range(rounds):
             city, before = f"Porto {n}", len(app.rows()); saves = kind in ("save", "field")
             ok, out, ms = c.act(app.id, ("type", "City", city), *[("click", "Save")] * saves); time.sleep(.3); rows = app.rows()[before:]
@@ -31,19 +33,20 @@ def tries(kind, rounds, seconds):
                 "the answer doesn't show the message": kind == "checks" and "Is that a town?" not in out, f"{sum(r['what'] == 'message' for r in rows)} messages": sum(r["what"] == "message" for r in rows) > 1,
                 "no message came, so this shows nothing": kind == "checks" and not any(r["what"] == "message" for r in rows), f"it held the call for {ms} ms": ms > 6000, "the step failed": not ok and kind != "checks", "a key of the person's went to it": WENT in out}.items() if so]
             wrong.extend(f"{kind}, round {n}: {w}: {out[:500]}" for w in bad)
-        done = person.poll() is None; said = json.loads(person.stdout.readline()); person.wait(); came = [m for m in app.fronts(app.began) if "witness" not in m]
+        moved = three.changed(); done = person.poll() is None; said = json.loads(person.stdout.readline()); person.wait(); came = [m for m in app.fronts(app.began) if "witness" not in m]
+        if moved and kind != "checks": wrong.append(f"{kind}: {moved}")  # a message of the app's own may raise it
         if not done: wrong.append(f"{kind}: it took longer than the person typed, so this shows less than it says")
         if len(said["typed"]) < seconds: wrong.append(f"{kind}: the person typed only {len(said['typed'])} keys: this shows nothing of them")
         if said["typed"] != said["arrived"]: wrong.append(f"{kind}: the person typed {said['typed']!r}, and {said['arrived']!r} arrived; in front: {came}")
         table[kind]["keys", f"{len(said['arrived'])} of {len(said['typed'])}"] += 1
-    finally: person.kill(); app.close()
+    finally: three.close(); person.kill(); app.close()
 
 # "city" is a click into the field. After it a key may edit, and what is saved is what the field shows then.
 AFTER = ("x", "backspace", "end x", "x ctrl+s", "ctrl+s", "return", "ctrl+s x", "tab x", "city x ctrl+s", "city x return", "city x click", "city x ctrl+s x ctrl+s", "city x tab click")
 # Wrong, and known to be: the front is lent once for each key. A field that selects all when it is entered does so again for the second, which replaces what
 # the first one wrote. "x+y" is both in one call. Once those get one loan it goes red, and moves up.
 KNOWN = ("city x y", "city x+y")
-if FORMS: AFTER, KNOWN = (*AFTER, "menu", "x menu", "city x menu"), ()
+if FORMS: AFTER, KNOWN = (*AFTER, "menu", "city x menu", "city x y"), ()  # such keys are posted to the field, and the front isn't lent
 
 def keys(kind, rounds, after):
     """A key that follows a text is meant for the field that was typed into, never for the next one. One that would edit the text is refused, as nobody knows
@@ -68,11 +71,11 @@ def keys(kind, rounds, after):
                     ok, out = step(("click", {"click": "Save", "city": "City"}[key])) if key in ("click", "city") else step(("menu", "File > Save all")) if key == "menu" else step(*[("press", k) for k in key.split("+")] if key == "x+y" else [("press", key)]); said.append(out); look = c.look(app.id)[1]
                     if key == "city": whole = False
                     if key == "tab": inside = False
-                    if ok == (kind == "keeps" or key in ("x", "backspace") and whole and inside and not FORMS): bad.append(f"{key} {'went' if ok else 'was refused'}")
+                    if ok == (kind == "keeps" or key in ("x", "backspace") and whole and inside): bad.append(f"{key} {'went' if ok else 'was refused'}")
                     if ok and key in ("click", "ctrl+s", "return", "menu"): saves.append(field(look, "City"))
                 time.sleep(.3); rows = app.rows()[before:]; saved = [r["value"]["city"] for r in rows if r["what"] == "saved"]; city, town = field(look, "City"), field(look, "Town")
                 if many in KNOWN: bad += [f"it isn't as it was known to be any more: {city!r}"] * (("xy" in city) == (kind == "selects"))
-                if whole and city != ({"x": "Portox", "backspace": "Port"}.get(many.split()[0 if many[0] != "e" else 1], "Portox" if many == "ctrl+s x" else "Porto") if FORMS else "Porto") or not whole and "x" not in city and many not in KNOWN: bad.append(f"City shows {city!r}")
+                if whole and city != "Porto" or not whole and "x" not in city and many not in KNOWN: bad.append(f"City shows {city!r}")
                 if (town == "Old Town") == (many == "tab x"): bad.append(f"Town shows {town!r}")
                 if saved != saves: bad.append(f"it saved {saved}, and showed {saves}")
                 unsure = any(UNSURE in o for o in said)

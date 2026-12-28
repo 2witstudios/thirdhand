@@ -142,9 +142,9 @@ jobs:
         timeout-minutes: 8
         run: python app/windows/suite/same_app.py ${{ matrix.app }}
       - name: A field bound to the app's data
-        if: (success() || failure()) && matrix.app == 'wpf'
+        if: (success() || failure()) && contains('wpf winforms', matrix.app)
         timeout-minutes: 12
-        run: python app/windows/suite/bound.py
+        run: python app/windows/suite/bound.py 10 ${{ matrix.app }}
 
   # The hosted account is an administrator. Here thirdhand and the apps run without those rights.
   ordinary:

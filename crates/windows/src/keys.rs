@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_KEYUP};
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, classic, desk, ears, focus, pages, wpf};
+use crate::{No, classic, desk, ears, focus, pages, typed};
 
 struct Keys {
     ctrl: bool,
@@ -108,20 +108,20 @@ pub(crate) fn press(
     if keys.key == VK_RETURN && !at.is_some_and(|c| c.in_page() || c.role == Role::Button) {
         s.sure_of_default()?;
     }
+    let node = at.and_then(|c| s.nodes.get(&c.id)).cloned();
+    let for_window = keys.for_window(at.is_some_and(|c| c.role == Role::Area));
+    let edits = !for_window && !keys.only_moves();
     if s.in_front() {
         // The keys would go to their list, or with the Alt they hold.
         if desk::choosing() {
             return Err(No::CHOOSING);
         }
-        let node = at.and_then(|c| s.nodes.get(&c.id)).cloned();
-        let for_window = keys.for_window(at.is_some_and(|c| c.role == Role::Area));
-        wpf::before_key(s, node.as_ref(), for_window, !for_window && !keys.only_moves(), until)?;
+        typed::before_key(s, node.as_ref(), for_window, edits, until)?;
         return send(&keys);
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
-    let node = at.and_then(|c| s.nodes.get(&c.id));
-    if let Some(node) = node.filter(|n| n.control.in_page() && plain)
+    if let Some(node) = node.as_ref().filter(|n| n.control.in_page() && plain)
         && let Some(browser) = pages::browser_of(node, windows)
     {
         // It takes keys for whatever has the page's focus.
@@ -130,15 +130,9 @@ pub(crate) fn press(
         }
         return if post(&keys, browser) { Ok(Answer::Shown) } else { Err(No::Gone) };
     }
-    let node = node.filter(|n| classic::sort(n).is_some()).cloned();
-    if plain {
-        let for_window = keys.for_window(at.is_some_and(|c| c.role == Role::Area));
-        wpf::before_key(s, node.as_ref(), for_window, false, until)?;
-    }
-    match node {
-        Some(node) if plain && post(&keys, node.window) => Ok(Answer::Shown),
-        _ => Err(No::Front),
-    }
+    let Some(node) = node.filter(|n| plain && classic::sort(n).is_some()) else { return Err(No::Front) };
+    typed::before_key(s, Some(&node), for_window, edits, until)?;
+    if post(&keys, node.window) { Ok(Answer::Shown) } else { Err(No::Front) }
 }
 
 /// To one control, in the background.

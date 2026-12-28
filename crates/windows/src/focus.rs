@@ -83,20 +83,20 @@ fn give<T>(
     if late { Err(No::CAME) } else { Ok((said, there)) }
 }
 
+/// Whether it could be asked: what comes of that is seen by who has the focus.
+fn set(window: isize) -> bool {
+    // SAFETY: takes nothing.
+    let me = unsafe { GetCurrentThreadId() };
+    let Some(_joined) = Joined::new(me, desk::thread_of(window)) else { return false };
+    // SAFETY: takes a handle.
+    let _ = unsafe { SetFocus(Some(at(window))) };
+    true
+}
+
 /// To a control that is a window of its own. Its app stays behind.
 pub(crate) fn window(node: &Node) -> Result<bool, No> {
-    let has = || desk::focus_of(node.window) == Some(node.window);
-    let take = || {
-        // SAFETY: takes nothing.
-        let me = unsafe { GetCurrentThreadId() };
-        if !has()
-            && let Some(_joined) = Joined::new(me, desk::thread_of(node.window))
-        {
-            // SAFETY: takes a handle.
-            let _ = unsafe { SetFocus(Some(at(node.window))) };
-        }
-    };
-    give(node, quirks::FRONT, take, has).map(|(_, there)| there)
+    let take = || is_on(node) || set(node.window);
+    give(node, quirks::FRONT, take, || is_on(node)).map(|(_, there)| there)
 }
 
 /// Whether a control has the focus of its app.
@@ -108,29 +108,19 @@ pub(crate) fn is_on(node: &Node) -> bool {
     unsafe { node.element.0.CurrentHasKeyboardFocus() }.is_ok_and(|b| b.as_bool())
 }
 
-/// To a control that has no window of its own and stays behind, the older way: 1 is "take the focus". If its app brings up a
-/// message by that, the call ends only once that is closed. So another thread asks, and until it is back it isn't there.
-pub(crate) fn older(node: &Node, most: Duration) -> Result<bool, No> {
-    let (element, back) = (node.element.clone(), Arc::new(AtomicBool::new(false)));
-    let own = (node.window != 0).then_some(node.window);
+/// To a control that stays behind, whatever its app does by that. If that is a message, the call ends only once it is closed.
+/// So another thread asks, and until it is back it isn't there. One without a window of its own is asked the older way: 1 is
+/// "take the focus".
+pub(crate) fn within(node: &Node, most: Duration) -> Result<bool, No> {
+    let (element, window, back) = (node.element.clone(), node.window, Arc::new(AtomicBool::new(false)));
     let tell = back.clone();
-    let take = || {
-        std::thread::spawn(move || {
-            if let Some(window) = own {
-                // SAFETY: takes nothing.
-                let me = unsafe { GetCurrentThreadId() };
-                if let Some(_joined) = Joined::new(me, desk::thread_of(window)) {
-                    // SAFETY: takes a handle.
-                    let _ = unsafe { SetFocus(Some(at(window))) };
-                    tell.store(true, SeqCst);
-                }
-                return;
-            }
-            let old = element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
-            // SAFETY: an ordinary call.
-            tell.store(old.is_some_and(|old| unsafe { old.Select(1) }.is_ok()), SeqCst);
-        })
+    let older = move || {
+        let old = element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
+        // SAFETY: an ordinary call.
+        old.is_some_and(|old| unsafe { old.Select(1) }.is_ok())
     };
+    let take =
+        || std::thread::spawn(move || tell.store(if window == 0 { older() } else { set(window) }, SeqCst));
     give(node, most, take, || back.load(SeqCst) && is_on(node)).map(|(_, there)| there)
 }
 

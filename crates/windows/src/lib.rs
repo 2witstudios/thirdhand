@@ -40,8 +40,8 @@ mod session;
 mod start_menu;
 mod taken;
 mod turn;
+mod typed;
 mod uia;
-mod wpf;
 
 use session::Session;
 

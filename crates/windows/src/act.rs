@@ -13,7 +13,9 @@ use crate::classic::{self, Sort};
 use crate::read::{self, Node};
 use crate::session::Session;
 use crate::uia::Element;
-use crate::{No, bars, clicks, clock, desk, ears, focus, front, held, keys, menus, pages, quirks, uia, wpf};
+use crate::{
+    No, bars, clicks, clock, desk, ears, focus, front, held, keys, menus, pages, quirks, typed, uia,
+};
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     let action = permit.action();
@@ -44,7 +46,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         }
     }
     if !matches!(action, Action::Keys(..)) {
-        wpf::settle(s, until);
+        typed::settle(s, until);
     }
     match action {
         Action::Press(c) => press(&s.same(c)?, until),
@@ -192,6 +194,9 @@ fn press(node: &Node, until: Moment) -> Result<Answer, No> {
         let own = ["systabcontrol32", "listbox"].contains(&host.as_str());
         return Ok(if own { Answer::Told } else { Answer::Shown });
     }
+    if role == Role::MenuItem {
+        classic::may_open(node)?;
+    }
     let ways: &[Way] = match role {
         Role::Row | Role::Tab | Role::Radio | Role::Option => {
             &[Way::Select, Way::Invoke, Way::Toggle, Way::Default]
@@ -230,18 +235,17 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
     if node.control.secure {
         return Err(No::Cannot("it holds a password"));
     }
-    if let Some((Sort::Edit, own)) = classic::sort(&node)
-        && classic::in_forms(node.window)
-    {
-        return wpf::write(s, &node, until, || classic::write(&node, text, own, until));
-    }
     if let Some((Sort::Edit, own)) = classic::sort(&node) {
+        let set = || classic::write(&node, text, own, until);
+        if typed::is_one(&node) {
+            return typed::write(s, &node, until, set);
+        }
         // Keys that come next go here. Where that fails they are refused, so nothing is lost.
         let without = match focus::window(&node) {
             Err(No::THEIRS) => true,
             focused => focused.map(|_| false)?,
         };
-        let answer = classic::write(&node, text, own, until)?;
+        let answer = set()?;
         if without {
             ears::tell(s.pid, What::LeaveUnheard);
         }
@@ -256,7 +260,7 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
     // SAFETY: an ordinary call.
     let set =
         || unsafe { value.SetValue(&BSTR::from(text)) }.map_or_else(|e| after(&e), |()| Ok(Answer::Shown));
-    if wpf::is_one(&node) { wpf::write(s, &node, until, set) } else { set() }
+    if typed::is_one(&node) { typed::write(s, &node, until, set) } else { set() }
 }
 
 fn set(node: &Node, number: f64, until: Moment) -> Result<Answer, No> {
