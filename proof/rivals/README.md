@@ -229,14 +229,21 @@ Hosted Windows Server 2025, [run 52217694322](https://github.com/2witstudios/thi
 
 "Not for this" is a job that a tool declines by design. "Its own pointer" is the second pointer Cua Driver draws on the screen as it works. It is on as the tool comes, and it can be switched off. It takes no key or click, so it is counted apart.
 
-**What the tools say of their own steps.** Many controls show what they were given without saying whether their app heard of it. thirdhand and Cua Driver tell the agent so, step by step, each in its own words: "SENT, NOT CONFIRMED" and "effect not verified". An agent that reads it has to look again.
+**What the tools say of their own steps.** Many controls show what they were given without saying whether their app heard of it. thirdhand, Cua Driver and agent-desktop tell the agent so, step by step and each in its own words: thirdhand "SENT, NOT CONFIRMED", Cua Driver "effect not verified", agent-desktop "delivered_unverified". An agent that reads it has to look again. Counted by one rule: every step that the tool says it did, and how many of those it says it isn't sure of. When a tool calls a step sure is its own measure, so these shares say how often an agent has to look again, and not how good a tool is.
 
-<!-- table.py sure windows.jsonl -->
+The new thirdhand isn't in this page's other tables for Windows yet. Its only records there are from a trial, each job once ([run 52231810797](https://github.com/2witstudios/thirdhand/actions/runs/52231810797)). The Mac's are the runs that the Mac's tables have.
 
-| Tool | Steps done | Of those, it said it wasn't sure | And the job came out right all the same |
-|---|---|---|---|
-| Cua Driver | 226 | 166 | 100 |
-| Cua Driver, allowed the front | 28 | 28 | 21 |
+<!-- table.py sure windows.jsonl / windows-52231810797.jsonl / mac-52196499075.jsonl mac-52217818753.jsonl / mac-52202600637.jsonl -->
+
+| System | Tool | Records | Steps it says it did | Of those, it said it wasn't sure | Share | Of those, in a job that came out right |
+|---|---|---|---|---|---|---|
+| Windows | thirdhand, new | `windows-52231810797.jsonl` | 43 | 43 | 100% | 43 |
+| Windows | Cua Driver | `windows.jsonl` | 226 | 166 | 73% | 100 |
+| Windows | Cua Driver, allowed the front | `windows.jsonl` | 28 | 28 | 100% | 21 |
+| Windows | agent-desktop | `windows.jsonl` | 165 | 60 | 36% | 60 |
+| macOS | thirdhand, new | `mac-52196499075.jsonl`, `mac-52202600637.jsonl` | 146 | 100 | 68% | 49 |
+| macOS | Cua Driver | `mac-52217818753.jsonl` | 23 | 11 | 48% | 11 |
+| macOS | agent-desktop | `mac-52217818753.jsonl` | 13 | 2 | 15% | 1 |
 
 <!-- end -->
 
