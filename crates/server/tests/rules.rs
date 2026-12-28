@@ -291,7 +291,12 @@ fn a_question_for_a_file_fits_a_chat_with_its_whole_path() {
     window.control.depth = 0;
     let mut app = FakeApp::new(1, "Google Chrome", vec![window, shown, dialog, field, open]);
     app.app.kind = Kind::Browser;
-    app.opens = Some(Opens { by: (4, 5), disk: vec![(long.into(), long.into())], page: Some(page) });
+    app.opens = Some(Opens {
+        by: (4, 5),
+        disk: vec![(long.into(), long.into())],
+        page: Some(page),
+        ..Opens::default()
+    });
     let desk = common::Desk::new(vec![app]);
     let mut c = desk.friend();
     let every = json!([{"id": "a", "app": "*", "answer": "allow"}, {"id": "s", "site": "*", "answer": "allow"},

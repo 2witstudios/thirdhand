@@ -386,6 +386,13 @@ happens; why it did isn't known.
 While a window for files, a sheet or a modal dialog is open, command keys are refused, except select all, copy, cut,
 paste and undo. Command-Shift-G in such a window opens a field that takes any path, past the rules about files.
 
+## Which files a window for files would open
+
+`files.rs`. The window is known by the names macOS gives its parts, `open-panel` and `OKButton`. An entry in it says which
+file it is by its number on the disk, and the path comes from that, so a name on the screen counts for nothing. The files
+are looked at again right before a press or a key. The list answers with an error when it did select something, so only what
+is selected afterwards counts. A file's name takes text there, and would rename the file: that is refused.
+
 ## Options in a page's own list
 
 Some pages build a list from plain text, with nothing to press. Such a text counts as an option, and can be clicked,

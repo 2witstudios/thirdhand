@@ -15,6 +15,7 @@ Every block marked `example` is run by `crates/engine/tests/contract.rs` against
 | `open` | control | | double-clicks it |
 | `type` | control | `text` | replaces everything in a field; on a slider or stepper, sets the number |
 | `choose` | pop-up | `text` | picks an option by its name, or by whole words that only one option has |
+| `choose` | a page's button for a file | `text` | gives the page the file with this whole path, and no other |
 | `menu` | `File > Save` | | chooses from the menu bar |
 | `press` | `cmd+s` | | presses keys |
 | `wait` | text | `seconds` | goes on when the window shows it (5 seconds unless said, 60 at most) |
@@ -50,6 +51,7 @@ Doing something without an error is not evidence. Neither is a change that merel
 | type | the field holds exactly that text, **and** the way it got there is one its app hears | holds something else: `failed`. Holds it, but the app may not have heard: `sent` |
 | set a number | the control says that number, likewise | the same |
 | choose | the pop-up shows the option's full name and its list is closed, likewise | shows another: `failed` |
+| choose a file | the window for files took it and closed | `sent`. The window doesn't show that file: `failed`, and nothing was opened |
 | click a checkbox or switch | it shows the other state, likewise | shows the old one: `failed` |
 | click a radio button, tab or row | it shows as selected, likewise | `sent` |
 | click a text field | it has the cursor | `sent` |
@@ -507,11 +509,13 @@ A yes can hold for longer. Each is a rule in the same table, and the question ca
 
 **No rule allows every file.** One that says `upload: allow`, or that is for a folder and every website, can be read and breaks nothing, and at Ask it doesn't cover the window for files. The question then says so, and so does the answer to the agent: “The `upload` rule covers no file: that takes one for a folder and website”. One that does is in `kept`: `{"what":"upload","answer":"allow","site":"shop.example.org","control":"Open","exactly":"{\"folder\":\"C:\\\\Photos\\\\\"}"}`, with the website by its whole name, the button of the window as `control`, and `exactly` as a text. “Always” makes it. The folder is the real one: links and short names are followed, and it is written as the disk has it. To "always" for a button of a page none of this applies, it has all that is around the button. Right before the press the files are looked at again, and if a link leads elsewhere by then the person is asked anew.
 
-**The website is the one that asked for the file**, not the one whose tab is in front when it is opened: a page can bring another tab there. The platform tells (`FileWindow::page`). On Windows it is the page of the control that was pressed last, if nothing else was done since and the window came within 5 seconds. Where that can't be told, the question says so, and there is no "always".
+**The website is the one that asked for the file**, not the one whose tab is in front when it is opened: a page can bring another tab there. The platform tells (`FileWindow::page`). It is the page of the control that was pressed last, if nothing else was done since and the window came within 5 seconds. Where that can't be told, the question says so, and there is no "always".
 
 **An agent that may use only some websites** sees of that window the field for the name and the buttons that open and refuse, if the page that asked is one that it may use. Not the files and folders in it, not the line with the folder, not what is suggested below the field, and of the field's text only what it typed there itself, to the letter: the rest is the person's or another agent's. Where the page is another or can't be told, it sees nothing of the window.
 
-The platform tells which window that is by the system's own marks, never by what it is called, and which files its button would open (`View::file_windows`). So far Windows does. On a Mac each one still counts as a file that can't be told.
+The platform tells which window that is by the system's own marks, never by what it is called, and which files its button would open (`View::file_windows`). Windows and the Mac do. A Mac's window has no field for a path: `FileWindow::field` is nothing there, an agent with some websites sees its two buttons alone, and a file on another computer or an alias can't be told.
+
+**`choose` with a whole path is all of it in one step**: the page's button, the file and the button that opens, in a browser. The question is the same one, once. After a no the window stays open, and `choose` on its button takes another file. If a window for files is open already, the page's button isn't pressed. On a Mac the file is found by the window's own sidebar and lists, folder by folder, so one in a hidden folder, or in none that the sidebar leads to, can't be chosen from behind.
 
 Neither is offered where one rule couldn't say it: where two things have to be allowed at once, what the agent itself called risky, a website that can't be told. For a button also where something else in the window has the same name, or the window couldn't be read whole.
 

@@ -302,7 +302,15 @@ impl<'a> Run<'a> {
             }
             self.opened.extend(self.watch.opened.take().map(|of| (of.id, (self.at, of))));
             match done {
-                Ok(acted) => return Ok(acted),
+                Ok(acted) => {
+                    if let Action::Write(c, text) = &acted.action
+                        && acted.before.file_windows.iter().any(|w| w.field == Some(c.id))
+                        && let Some((jobs, agent)) = self.table.typist()
+                    {
+                        jobs.typed(agent, c.id, text);
+                    }
+                    return Ok(acted);
+                }
                 Err(Undone::Over(receipt)) => return Err(receipt),
                 // It isn't what was judged: judge what it is now.
                 Err(_) if tries < 3 => self.look(Scope::Visible)?,
@@ -314,12 +322,6 @@ impl<'a> Run<'a> {
     /// Does it, and looks until something proves it or nothing will.
     pub(crate) fn do_and_see(&mut self, make: &Make<'_, 'a>) -> Result<Receipt, Receipt> {
         let acted = self.carry_out(make)?;
-        if let Action::Write(c, text) = &acted.action
-            && acted.before.file_windows.iter().any(|w| w.field == Some(c.id))
-            && let Some((jobs, agent)) = self.table.typist()
-        {
-            jobs.typed(agent, c.id, text);
-        }
         self.before_last = Some(Told::of(&acted.before, &self.watch.app, self.table));
         self.due = receipt::shows_elsewhere(&acted).then_some(acted.done + self.watch.limits.prove);
         if acted.action.commits() && !acted.goes.is_empty() {

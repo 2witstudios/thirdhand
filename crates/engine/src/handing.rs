@@ -1,10 +1,14 @@
 //! Giving a website a file, through the system's own window for opening files. The person sees which file it is, by its
 //! whole path and where a link leads, however its button is pressed: by a click, by Return, by a key that nobody can tell.
 
+use std::collections::HashMap;
+use std::hash::Hash;
+use std::time::Duration;
+
 use serde_json::json;
 
 use crate::found::Found;
-use crate::hands::{Action, App, Kind};
+use crate::hands::{Action, App, Kind, Moment};
 use crate::own::hands_over;
 use crate::place::Place;
 use crate::reach::{Cursor, Thing};
@@ -15,7 +19,8 @@ use crate::view::{Id, View};
 /// A window of the system's for opening files. The platform knows it by the system's own marks, never by what it says.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct FileWindow {
-    /// The field for the name of the file, if it has one.
+    /// The field for the name of the file. If it has none, writing a path to the button has the window show that file: the
+    /// answer is [`Told`](crate::hands::Answer::Told) once that one is chosen and no other, and else it is on its way.
     pub field: Option<Id>,
     /// The button that opens.
     pub open: Id,
@@ -24,6 +29,44 @@ pub struct FileWindow {
     pub files: Option<Vec<String>>,
     /// The page that asked for them, which needn't be the one that shows now. Nothing if it can't be told.
     pub page: Option<Place>,
+}
+
+/// A page may ask for files this long after a click in it, and no longer. Browsers do much the same.
+const ASKS: Duration = Duration::from_secs(5);
+
+/// Which page asked for the files of each window that is open, by what the platform knows the window by. No system says
+/// it, and the tab that shows needn't be the one: a page can bring another in front.
+#[derive(Debug)]
+pub struct Asked<W> {
+    /// The page of the control that was pressed last, if nothing was done since.
+    pressed: Option<(Place, Moment)>,
+    known: HashMap<W, Option<Place>>,
+}
+
+impl<W> Default for Asked<W> {
+    fn default() -> Asked<W> {
+        Asked { pressed: None, known: HashMap::new() }
+    }
+}
+
+impl<W: Clone + Eq + Hash> Asked<W> {
+    /// Something is about to be done.
+    pub fn after(&mut self, action: &Action, now: Moment) {
+        let pressed = if let Action::Press(c) = action { Some(c).filter(|c| c.in_page()) } else { None };
+        self.pressed = pressed.map(|c| (c.place.clone(), now));
+    }
+
+    /// Only these are open still.
+    pub fn open(&mut self, still: impl Fn(&W) -> bool) {
+        self.known.retain(|window, _| still(window));
+    }
+
+    /// The page that this one is for: the one that was pressed just before it came.
+    pub fn by(&mut self, window: &W, now: Moment) -> Option<Place> {
+        let pressed = &mut self.pressed;
+        let new = || pressed.take().filter(|(_, at)| now.since(*at) < ASKS).map(|(page, _)| page);
+        self.known.entry(window.clone()).or_insert_with(new).clone()
+    }
 }
 
 /// The most characters that name the files, and that name a folder. With the longest name of a website all of it then

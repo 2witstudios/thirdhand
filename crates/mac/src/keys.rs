@@ -157,6 +157,7 @@ pub(crate) fn press(
     let letter = letter
         .filter(|_| !chord.commands())
         .map(|l| if chord.shift { l.to_uppercase().collect() } else { l.to_string() });
+    s.files.same(until)?;
     send(s.pid, code, held, letter.as_deref())?;
     Ok(Answer::Told)
 }

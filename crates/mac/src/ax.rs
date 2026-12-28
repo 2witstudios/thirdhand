@@ -253,6 +253,11 @@ impl El {
         Self::done(error, until)
     }
 
+    /// Has it take one of the things in it as the only one that is selected.
+    pub(crate) fn select(&self, one: &El, until: Moment) -> Result<(), Lost> {
+        self.set("AXSelectedChildren", &CFArray::from_retained_objects(std::slice::from_ref(&one.0)), until)
+    }
+
     /// Has it do something that it offers to do.
     pub(crate) fn perform(&self, action: &'static str, until: Moment) -> Result<(), Lost> {
         self.hurry(until)?;

@@ -49,7 +49,7 @@ fn desk() -> Desk {
     app.app.kind = Kind::Browser;
     let disk = [PATH, THEIRS].map(|path| (path.to_owned(), path.to_owned())).to_vec();
     let page = Some(Place::page(&format!("https://{SITE}/"), None));
-    app.opens = Some(Opens { by: (FIELD, OPEN), disk, page });
+    app.opens = Some(Opens { by: (FIELD, OPEN), disk, page, ..Opens::default() });
     app.focus = Some(Id(1000 + FIELD));
     let mut desk = Desk::new(vec![app]);
     desk.caller.agent = agent("one");

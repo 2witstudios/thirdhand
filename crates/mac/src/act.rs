@@ -11,7 +11,7 @@ use objc2_core_foundation::{CFBoolean, CFNumber, CFString, CFType};
 use crate::ax::{El, Lost};
 use crate::session::{self, Session};
 use crate::walk::Wrote;
-use crate::{click, clock, ears, front, keys, menus, popups, quirks, touch, windows};
+use crate::{click, clock, ears, files, front, keys, menus, popups, quirks, touch, windows};
 
 /// Why something wasn't done. Nothing was asked of the app yet, or it said that it has no such thing: after that nobody
 /// knows, and the answer is `Silent`.
@@ -59,6 +59,7 @@ const OPENS_A_MENU: &str = "it opens a menu, which would take the person's keybo
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     s.listen(until);
     s.wrote(None);
+    s.files.still(permit.action(), until)?;
     match permit.action() {
         Action::Press(c) => press(s, c, until),
         Action::Open(c) => {
@@ -162,9 +163,15 @@ fn focus(el: &El, until: Moment) -> Result<Answer, No> {
 }
 
 fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answer, No> {
+    if let Some(answer) = s.files.show(c, text, until) {
+        return answer;
+    }
     let el = s.same(c, until)?;
     if c.secure {
         return Err(No::Cannot("it holds a password"));
+    }
+    if files::names_one(&el, until)? && s.in_dialog(until)? {
+        return Err(No::Cannot("it is the name of a file, which would be renamed"));
     }
     // Before the cursor is moved into it.
     if !el.takes("AXValue", until)? {

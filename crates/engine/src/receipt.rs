@@ -209,6 +209,10 @@ impl Evidence {
         if reached && let Look::AsAsked(words) = look(&aim, seen) {
             return proves(words, !matches!(acted.action, Action::Pick { .. }));
         }
+        if taken(acted, seen) == Some(true) {
+            // Whoever is at the computer can have closed it.
+            return proves("The window for files took it and closed.", false);
+        }
         // What has a state to show is judged by that alone.
         let changed = shows_elsewhere(acted) && took && changed;
         changed.then(|| proves("The app took it, and the window changed.", false)).flatten()
@@ -270,8 +274,18 @@ pub(crate) fn can_answer(before: &View, now: &View) -> bool {
     !before.loading && page(before) == page(now) && !as_it_was()
 }
 
+/// Whether the window for files whose button was pressed is gone, with a file that it showed. Nothing for any other step.
+fn taken(acted: &Acted, seen: &View) -> Option<bool> {
+    let Action::Press(c) = &acted.action else { return None };
+    let its = |view: &View| view.file_windows.iter().any(|w| w.open == c.id && w.files.is_some());
+    its(&acted.before).then(|| seen.get(c.id).is_none())
+}
+
 /// Whether evidence could still come if we wait.
 pub(crate) fn may_come(acted: &Acted, seen: &Seen, heard: &Heard) -> bool {
+    if taken(acted, seen) == Some(false) {
+        return true;
+    }
     let by_word = by_word(acted);
     match acted.answer {
         Answer::Handled | Answer::Promised | Answer::Silent => true,

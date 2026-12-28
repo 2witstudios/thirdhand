@@ -279,6 +279,10 @@ impl World {
         let (ticket, action) = (permit.ticket(), permit.action().clone());
         let app = self.app(run).ok_or(Trouble::Gone)?;
         let (lag, manner) = (Duration::from_millis(app.lag), app.manner);
+        if let Some(answer) = app.finds(&action) {
+            self.changed(run);
+            return Ok(answer);
+        }
         let once = twist == Some(Twist::Echo) && matches!(action, Action::Write(..) | Action::Set(..));
         let echo = action.control().and_then(|c| app.find(c.id)).filter(|w| w.echoes || once);
         if let Some(widget) = echo {

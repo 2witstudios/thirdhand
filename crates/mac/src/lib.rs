@@ -23,6 +23,7 @@ mod called;
 mod click;
 pub mod clock;
 mod ears;
+mod files;
 pub mod front;
 pub mod helper;
 mod hotkeys;

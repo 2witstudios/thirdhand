@@ -31,7 +31,11 @@ impl<'a> Run<'a> {
             Verb::Open => self.do_and_see(&|run| Ok(Action::Open(run.usable(target)?))),
             Verb::Type(text) => self.fill(target, text),
             Verb::Choose(option) => {
-                let of = self.usable(target)?;
+                let of = self.find(target)?;
+                if self.gives(&of, option) {
+                    return self.give(&of, option);
+                }
+                let of = self.able(of)?;
                 self.pick(&of, option)
             }
             Verb::Menu(path) => self.do_and_see(&|run| Ok(Action::Menu(run.menu_item(path)?))),
@@ -45,6 +49,10 @@ impl<'a> Run<'a> {
     /// what it looks for shows in a browser's buttons.
     fn usable(&mut self, target: &str) -> Result<Control, Receipt> {
         let c = self.find(target)?;
+        self.able(c)
+    }
+
+    fn able(&self, c: Control) -> Result<Control, Receipt> {
         if self.told.get(c.id).is_some_and(|c| c.disabled) { Err(failed(DISABLED)) } else { Ok(c) }
     }
 

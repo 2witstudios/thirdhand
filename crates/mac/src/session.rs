@@ -14,6 +14,7 @@ use crate::allowed::NOT_ALLOWED;
 use crate::asking::{Asking, Early, FACTS, FIELDS, Questions, SECRET, Sorts, facts};
 use crate::ax::{El, Lost, Names, Value};
 use crate::ears::Ears;
+use crate::files::Files;
 use crate::menus::Known;
 use crate::wake::Wake;
 use crate::walk::{self, Kept, Wrote};
@@ -31,6 +32,7 @@ pub(crate) struct Session {
     /// The system's name for it.
     key: String,
     pub(crate) menus: Known,
+    pub(crate) files: Files,
     /// What waits for the front to be clicked, and since when.
     pub(crate) aimed: Option<(Id, Moment)>,
     wake: Wake,
@@ -54,6 +56,7 @@ impl Session {
             ears: Ears::new(pid),
             key: key.to_owned(),
             menus: Known::default(),
+            files: Files::default(),
             aimed: None,
             wake: Wake::default(),
             kept: Kept::new(),
@@ -127,6 +130,7 @@ impl Session {
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
         let mut view = View { at, controls, focus, default, files, cut, loading, file_windows: Vec::new() };
+        view.file_windows = self.files.windows(&view, |id| self.kept.el(id), until);
         view.loading |=
             self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
         Ok(view)
