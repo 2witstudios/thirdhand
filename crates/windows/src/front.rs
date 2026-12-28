@@ -65,7 +65,7 @@ pub(crate) fn theirs() -> Option<isize> {
 /// whoever joins it, so that is left to another thread.
 pub(crate) fn ask_for(window: isize) {
     held::let_go();
-    let called = ears::called();
+    let (before, called) = (desk::front(), ears::called());
     // SAFETY: calls that take handles and numbers.
     unsafe {
         if IsIconic(at(window)).as_bool() {
@@ -73,7 +73,10 @@ pub(crate) fn ask_for(window: isize) {
         }
         let _ = SetForegroundWindow(at(window));
     }
-    let Some(front) = desk::front().filter(|f| *f != window) else { return };
+    // Another one than before is what the person has just called, or the way there.
+    let Some(front) = desk::front().filter(|f| *f != window && before.is_none_or(|b| b == *f)) else {
+        return;
+    };
     if desk::answers(front, clock::now() + quirks::HANGS) {
         join_for(window, front, called);
     } else {
@@ -82,10 +85,10 @@ pub(crate) fn ask_for(window: isize) {
 }
 
 /// Windows lets only the thread in front hand the front on, so this one joins that one for the moment. It
-/// also gives us leave to do it again without that, until the person's next key or click. If they have called an app since
-/// the first try, what is in front now is what they chose, or the way there.
+/// also gives us leave to do it again without that, until the person's next key or click. Not if they have called an app
+/// since the first try.
 fn join_for(window: isize, front: isize, called: u64) {
-    if ears::called() != called {
+    if ears::called() != called || !is_front(front) {
         return;
     }
     // SAFETY: calls that take handles and numbers. The threads are parted again before this ends.
