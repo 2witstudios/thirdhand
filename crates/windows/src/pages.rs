@@ -278,13 +278,18 @@ pub(crate) fn takes_text(node: &Node) -> bool {
 
 /// Whether nobody else's list can be taken for this pop-up's: the page links it to one, or it is a real drop-down, which
 /// has its options inside. Chrome 159 doesn't show those while it is closed. But it offers what is chosen of every pop-up
-/// that a page draws (`IsContainerWithSelectableChildren` in Chromium), and not of a real one.
-/// Tests: `beside.py`, "Category" and "Build".
+/// that a page draws (`IsContainerWithSelectableChildren` in Chromium), and not of a real one or of a field with a list.
+/// Other browsers and toolkits needn't. Tests: `beside.py`, "Category", "Build" and "Street".
 pub(crate) fn says_whose(node: &Node) -> bool {
-    // SAFETY: an ordinary call.
-    let pops_up = unsafe { node.element.0.CurrentControlType() } == Ok(UIA_ComboBoxControlTypeId);
-    let drawn = node.element.can::<IUIAutomationSelectionPattern>(UIA_SelectionPatternId).is_some();
-    pops_up && !drawn && !takes_text(node) || !node.element.lists().is_empty()
+    let e = &node.element.0;
+    let chromium = desk::class(node.host).starts_with("Chrome_");
+    // SAFETY: ordinary calls. What can't be told counts as drawn.
+    let real = || unsafe {
+        let offers = e.GetCurrentPropertyValue(UIA_IsSelectionPatternAvailablePropertyId);
+        e.CurrentControlType() == Ok(UIA_ComboBoxControlTypeId)
+            && offers.and_then(|o| bool::try_from(&o)).is_ok_and(|o| !o)
+    };
+    !node.element.lists().is_empty() || chromium && !takes_text(node) && real()
 }
 
 /// Whether there is a dialog in a browser's window, the page's or its own.

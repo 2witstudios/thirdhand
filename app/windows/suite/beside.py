@@ -84,8 +84,8 @@ try:
     with clicks.Beside(w) as person:
         for option in sorted(("Utilities", "Games", "Developer Tools"), key=lambda o: o == w.state["category"]):
             ok, out, ms, _ = choose("Category", option); says(f"a drop-down is chosen from while they click in another window of that Chrome ({ms} ms, {person.clicks} clicks)", ok and w.state["category"] == option and ms < 2000, (w.state["category"], out[:600]))
-        for n in range(3):
-            ok, out, ms, did = choose("Build", "Build 42"); says(f"a list that could be theirs isn't opened then, and the step says why ({ms} ms, {person.clicks} clicks)", not ok and "the person is busy in this browser" in out and not did, (did, out[:600]))
+        for name in ("Build", "Street", "Build"):
+            ok, out, ms, did = choose(name, "Build 42"); says(f"{name}: a list that could be theirs isn't opened then, and the step says why ({ms} ms, {person.clicks} clicks)", not ok and "the person is busy in this browser" in out and not did, (did, out[:600]))
         says("they were in that window all the while", person.stayed(), person.fronts)
         person.on = False; person.thread.join(); ok, out, ms, _ = choose("Build", "Build 42"); says(f"and it works once they stop ({ms} ms)", ok and w.state["build"] == "42", (w.state["build"], out[:600]))
 finally: w.close()

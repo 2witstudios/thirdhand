@@ -60,9 +60,9 @@ try:
     c.act(a, ("click", "Done")); step("and the dialog closes when it is told to", {"dialog": ""}, ("wait", "Zone")); before = w.state["escapes"]; ok, out, _ = c.act(a, ("choose", "Zone", "Zone B")); time.sleep(.5)
     check("a question that choosing brings up isn't answered", told(zone="Zone B", dialog="sure") and w.state["escapes"] == before, (out, w.state["zone"], w.state["dialog"])); c.act(a, ("click", "Not now"))
     before = w.state["escapes"]; ok, out, _ = c.act(a, ("choose", "Brief", "Brief C")); time.sleep(.5); check("a list that has just closed by itself gets no Escape", not ok and "has no such option" in out and not shows("Brief") and w.state["escapes"] == before, (out, w.state["showing"], w.state["escapes"] - before))
-    for name, what in (("Town", "a field with a list"), ("Port", "a pop-up around a field"), ("Quay", "a pop-up that is written in")):
+    for name, what in (("Town", "a field with a list"), ("Port", "a pop-up around a field"), ("Quay", "a pop-up that is written in"), ("Street", "a field whose list says nothing"), ("County", "a field with a list of the browser's own")):
         before = w.state["escapes"]; ok, out, _ = c.act(a, ("choose", name, "Paris")); time.sleep(.5)
-        check(f"{what} keeps its text", not ok and "has no such option" in out and w.state[name.lower()] == "Oslo" and w.state["escapes"] == before, (out, w.state[name.lower()], w.state["escapes"] - before))
+        check(f"{what} keeps its text", not ok and (name == "County" or "has no such option" in out) and w.state[name.lower()] == "Oslo" and w.state["escapes"] == before, (out, w.state[name.lower()], w.state["escapes"] - before))
     step("a control out of view", {"below": 1}, ("click", "Below the fold"))
     out = step("saving", {"saved": {"version": "1.2", "notes": "Faster.\nFixes.", "description": "Second", "category": "Developer Tools", "phased": True, "when": "auto", "build": "42"}}, ("click", "Save draft"))
     check("the answer has what the page said", "Draft saved" in out, out)
