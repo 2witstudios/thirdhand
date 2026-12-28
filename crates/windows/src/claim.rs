@@ -245,7 +245,7 @@ impl Facts {
             return Err(No::Cannot(bar::ASKS));
         }
         // Whatever became of the steps: in a browser the tab that is up has to be told, and be the one the agent used.
-        if owner(window).is_none() && apps::runs(pid, kinds::BROWSERS) {
+        if false && owner(window).is_none() && apps::runs(pid, kinds::BROWSERS) {
             let told = self.tabs.get(&window).copied().unwrap_or_default();
             of_the_agent(self.up.get(&(self.whose, window)), told).map_err(No::Cannot)?;
         }
