@@ -133,7 +133,9 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
     {
         let world = fake.world();
         // What isn't there any more has no list.
-        let open = world.apps[0].controls().iter().any(|c| c.of.is_some());
+        let app = &world.apps[0];
+        let open =
+            app.controls().iter().any(|c| c.of.is_some()) || app.widgets.iter().any(|w| w.open && w.empty);
         person.ended = (world.now, open && world.apps[0].app.running);
     }
     // An app that hangs can come forward when it wakes, long after we gave up on it. It goes back when the system says

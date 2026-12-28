@@ -1,6 +1,6 @@
 //! What each kind of step does.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use crate::chord::Chord;
@@ -174,16 +174,12 @@ impl<'a> Run<'a> {
         self.fold()
     }
 
-    /// No list of options is left open, or else the receipt says so.
+    /// No list of options is left open. One that can't be closed is told at the end.
     pub(crate) fn fold(&mut self) -> Result<(), Receipt> {
         let mut shut = Ok(());
         if let Some(of) = self.unfolded.clone() {
             shut = self.shut(&of);
-            let shows = self.seen.options(of.id).next().is_some();
-            let open = if shut.is_err() { Some(LISTS[1]) } else { shows.then_some(LISTS[0]) };
-            let at = self.opened.iter().rfind(|(_, list)| list.id == of.id).map_or(self.at, |(at, _)| *at);
-            self.more.retain(|(step, said)| *step != at || !LISTS.contains(said));
-            self.more.extend(open.map(|said| (at, said)));
+            self.opened.entry(of.id).or_insert((self.at, of.clone()));
             self.unfolded = shut.is_err().then_some(of);
         }
         std::mem::take(&mut self.grabbed).then(|| self.watch.linger());
@@ -201,24 +197,27 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
-    /// Reads the window for the answer once it is quiet. No list of ours is left open, also if it came up only now.
+    /// Reads the window for the answer once it is quiet. No list of ours is left open, also if it came up only now, or else
+    /// the receipt says so. One can come again as it is closed, so after that it has to be quiet once more.
     pub(crate) fn finish(&mut self, was: &View) -> Result<(), Receipt> {
-        self.settle(was).and_then(|()| self.look(Scope::Whole))?;
-        // What is so now counts, and not what was before.
-        self.more.retain(|(_, said)| !LISTS.contains(said));
-        let shows = |of: &Control| self.seen.options(of.id).next().is_some();
-        let open: BTreeMap<_, _> =
-            self.opened.iter().filter(|(_, of)| shows(of)).map(|(_, of)| (of.id, of.clone())).collect();
-        if open.is_empty() {
-            return Ok(());
+        for closed in [false, true] {
+            let quiet = self.settle(was).and_then(|()| self.look(Scope::Whole));
+            let unsure =
+                |of: &Control| quiet.is_err() && self.unfolded.as_ref().is_some_and(|c| c.id == of.id);
+            let open = |of: &Control| self.seen.options(of.id).next().is_some() || unsure(of);
+            let open: Vec<_> = self.opened.values().filter(|(_, of)| open(of)).cloned().collect();
+            if closed || quiet.is_err() || open.is_empty() {
+                let steps: BTreeSet<_> = open.iter().map(|(at, _)| *at).collect();
+                self.more.extend(steps.into_iter().map(|at| (at, LISTS[usize::from(quiet.is_err())])));
+                return quiet;
+            }
+            // Each of them, also if another can't be closed.
+            for (_, of) in open {
+                self.unfolded = Some(of);
+                let _ = self.fold();
+            }
         }
-        // Each of them, also if another can't be closed.
-        let mut shut = Ok(());
-        for of in open.into_values() {
-            self.unfolded = Some(of);
-            shut = shut.and(self.fold());
-        }
-        shut.and_then(|()| self.look(Scope::Whole))
+        Ok(())
     }
 
     fn menu_item(&mut self, path: &[String]) -> Result<MenuItem, Receipt> {

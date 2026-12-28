@@ -81,6 +81,8 @@ pub enum Mischief {
     /// The options of its pop-ups take the person's keyboard as they open, and may keep it until they are closed.
     #[allow(missing_docs)]
     Grabs { keeps: bool },
+    /// The lists of its pop-ups can't be closed: that has their options load once more.
+    Reloads,
     /// The person types from here to there, in milliseconds from the start.
     Busy(u64, u64),
     /// Its page says that it is loading for the first milliseconds, and its nth control comes like this.
@@ -236,6 +238,9 @@ impl World {
             Mischief::Dozes(ms) => self.dozes = *ms,
             Mischief::Busy(from, to) => self.busy.push((Moment(ms(*from)), Moment(ms(*to)))),
             Mischief::Key(ms, late) => self.key = Some((*ms, *late)),
+            Mischief::Reloads => {
+                self.app(run).into_iter().flat_map(|a| &mut a.widgets).for_each(|w| w.reloads = true);
+            }
             Mischief::Grabs { keeps } => {
                 let popups = self.app(run).into_iter().flat_map(|a| &mut a.widgets);
                 popups
