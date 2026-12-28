@@ -236,7 +236,9 @@ impl<'a> Run<'a> {
             if let Some(evidence) = Evidence::text(&self.told, began, text, already) {
                 return Ok(Receipt::Confirmed(evidence));
             }
-            if self.enter()? {
+            let limits = &self.watch.limits;
+            let soon = began + if self.told.loading { limits.open } else { limits.appear };
+            if self.enter(soon.min(end))? {
                 continue;
             }
             let now = self.watch.now();

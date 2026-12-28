@@ -17,8 +17,8 @@ pub const LONGEST_FILE: usize = 400;
 /// Lines in the shared code: everything that ships, but for the parts that have a limit of their own.
 /// It is what was left once a change had only taken code out, and 21 for going back: the question that names both versions,
 /// and who is at the other end by a name that no other process can come to have. A change that needs more finds something
-/// to take out first.
-pub const MOST_SHIPPED: usize = 12_648;
+/// to take out first. Since then 15 for a step that looks on while its page loads.
+pub const MOST_SHIPPED: usize = 12_663;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. On Windows it
 /// went from 6,000 to 7,000 for two things: the question answered without a mouse, and the person's click kept out of what

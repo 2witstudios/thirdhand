@@ -46,7 +46,7 @@ pub struct Limits {
     pub settle: Duration,
     /// For a window that says it is busy.
     pub busy: Duration,
-    /// For an app that was started to answer and show its window.
+    /// For an app that was started to answer and show its window, and for a page to load what a step needs.
     pub open: Duration,
     /// How long the front may be borrowed.
     pub borrow: Duration,
