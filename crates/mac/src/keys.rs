@@ -69,6 +69,19 @@ fn may_go(chord: &Chord, at: Option<&Control>) -> Result<(), No> {
     }
 }
 
+/// Whether macOS says that this app, which is in front, gets what is typed. A small window of another app can have the keys there. If macOS names no app, as
+/// for one that itself names nothing with the cursor, only a key that puts in no text may go: it is handed to the app's process.
+fn gets_keys(typed: Option<i32>, pid: i32, puts: bool) -> Result<bool, No> {
+    match typed {
+        Some(app) if app == pid => Ok(true),
+        Some(_) => Err(No::Changed),
+        None if puts => Err(No::Cannot(
+            "macOS doesn't say which app gets the keys, so no text is typed. Write into a field by its name",
+        )),
+        None => Ok(false),
+    }
+}
+
 /// A key of the person's keyboard, and whether shift has to be held.
 type Key = (u16, bool);
 
@@ -159,9 +172,7 @@ fn pressed(
     if !front && (!page || chord.commands()) {
         return Err(No::Front);
     }
-    if front && El::typed_into(until) != Some(s.pid) {
-        return Err(No::Changed);
-    }
+    let typed = if front { gets_keys(El::typed_into(until), s.pid, chord.puts())? } else { true };
     let mut held = CGEventFlags::empty();
     for (on, flag) in [
         (chord.cmd, CGEventFlags::MaskCommand),
@@ -179,6 +190,9 @@ fn pressed(
         .map(|l| if chord.shift { l.to_uppercase().collect() } else { l.to_string() });
     // Last, since they can go to another window at any moment.
     s.may_send(sends, until)?;
+    if !typed && !front::has(s.pid) {
+        return Err(No::Front);
+    }
     send(s.pid, code, held, letter.as_deref())?;
     Ok(Answer::Told)
 }

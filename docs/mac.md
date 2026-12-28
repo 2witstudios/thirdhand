@@ -480,7 +480,8 @@ can be the person's, with their draft in it. So a key or a command goes only whe
 
 - **Known limit: a click on a field moves the person's cursor in that window.** They typed half an address and went to another app, a step
   clicked a field of that window's page from behind, and they came back and typed on: their next letter went into the page's field, 5 of 5
-  times in Chrome and 5 of 5 in Safari, on macOS 15 and on 26 (run 52278363640). The half address stayed as it was. The same goes for the
+  times in Chrome and 5 of 5 in Safari, on macOS 15 and on 26 (run 52278363640). Without that click it stood in the address bar, 5 of 5 times in each
+  (runs 52287774243 and 52292806285). The half address stayed as it was. The same goes for the
   typing that begins with such a click. No key of ours went astray there: 192 of 192 landed in the page's field, with the front lent and
   given back at once, also while the browser hung for 0.4 s.
 

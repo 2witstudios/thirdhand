@@ -38,3 +38,11 @@ fn every_key_with_a_name_has_a_number() {
     }
     assert_eq!((named("s"), named("f21"), named("f0")), (None, None, None));
 }
+
+#[test]
+fn no_app_named_is_not_another_app() {
+    assert!(matches!(gets_keys(Some(7), 7, true), Ok(true)));
+    assert!(matches!(gets_keys(Some(8), 7, false), Err(No::Changed)));
+    assert!(matches!(gets_keys(None, 7, false), Ok(false)));
+    assert!(matches!(gets_keys(None, 7, true), Err(No::Cannot(_))));
+}
