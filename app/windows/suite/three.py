@@ -20,7 +20,7 @@ class Three:
     def now(self):
         found = []
         @EACH
-        def each(h, _): found.extend([self.names[h]] * (h in self.names)); return True
+        def each(h, _): h in self.names and found.append(self.names[h]); return True
         u.EnumWindows(each, 0); return found
     def changed(self): return "" if self.now() == [*self.names.values()] else f"the windows lie in another order: {self.now()}"
     def close(self): self.p.kill()
