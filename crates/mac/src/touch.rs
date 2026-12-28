@@ -22,12 +22,54 @@ const TOUCHES: [CGEventType; 5] = [
     CGEventType::OtherMouseDown,
 ];
 
+/// A click of ours, which macOS counts as the person's whatever it was made with (270 of 270 on each of macOS 15 and 26, run
+/// 52191578498). So it is known by when it was posted.
+struct Ours {
+    kind: CGEventType,
+    from: Moment,
+    to: Moment,
+    /// How long since the person had done this themselves, at `from`.
+    before: Duration,
+}
+
+/// The last one, by its parts.
+static OURS: Mutex<Vec<Ours>> = Mutex::new(Vec::new());
+
+/// Does something that is one movement of the pointer and one click, by macOS's count, and has it not counted as the
+/// person's. If there was more than that meanwhile, theirs was among it, and it counts.
+pub(crate) fn by_us(does: impl FnOnce()) {
+    const PARTS: [CGEventType; 2] = [CGEventType::MouseMoved, CGEventType::LeftMouseDown];
+    let count =
+        || PARTS.map(|k| CGEventSource::counter_for_event_type(CGEventSourceStateID::HIDSystemState, k));
+    let (before, counted, from) = (PARTS.map(since), count(), clock::now());
+    // Others may ask while it is done.
+    let part = |(kind, before)| Ours { kind, from, to: from + Duration::from_secs(1), before };
+    *lock(&OURS) = PARTS.into_iter().zip(before).map(part).collect();
+    does();
+    let (to, now) = (clock::now(), count());
+    let mut ours = lock(&OURS);
+    ours.iter_mut().for_each(|o| o.to = to);
+    let mut one = counted.into_iter().zip(now).map(|(was, is)| is.wrapping_sub(was) == 1);
+    ours.retain(|_| one.next() == Some(true));
+}
+
+/// How long since the person last did this, if macOS says that it was done so long ago.
+fn theirs(ours: Option<&Ours>, said: Duration, now: Moment) -> Duration {
+    match ours {
+        Some(o) if (now.since(o.to)..=now.since(o.from)).contains(&said) => o.before + now.since(o.from),
+        _ => said,
+    }
+}
+
+fn since(kind: CGEventType) -> Duration {
+    let said = CGEventSource::seconds_since_last_event_type(CGEventSourceStateID::HIDSystemState, kind);
+    let said = Duration::try_from_secs_f64(said).unwrap_or(Duration::MAX);
+    theirs(lock(&OURS).iter().find(|o| o.kind == kind), said, clock::now())
+}
+
 /// How long since the person last did any of these.
 fn since_any(kinds: &[CGEventType]) -> Duration {
-    let since =
-        |what| CGEventSource::seconds_since_last_event_type(CGEventSourceStateID::HIDSystemState, what);
-    let least = kinds.iter().copied().map(since).fold(f64::INFINITY, f64::min);
-    Duration::try_from_secs_f64(least).unwrap_or(Duration::MAX)
+    kinds.iter().copied().map(since).min().unwrap_or(Duration::MAX)
 }
 
 /// How long since the person last touched the keyboard or pressed a mouse button.
@@ -103,5 +145,17 @@ mod tests {
         let (mut was, at) = (None, |ms| Moment(Duration::from_millis(ms)));
         let mut look = |x, ms| seen_still(&mut was, CGPoint::new(x, 0.0), at(ms)).as_millis();
         assert_eq!([look(1.0, 100), look(1.0, 400), look(2.0, 500), look(2.0, 1200)], [0, 300, 0, 700]);
+    }
+
+    #[test]
+    fn a_click_of_ours_leaves_the_person_as_still_as_they_were() {
+        let (ms, at) = (Duration::from_millis, |n| Moment(Duration::from_millis(n)));
+        let ours = Ours { kind: CGEventType::LeftMouseDown, from: at(5000), to: at(5050), before: ms(2000) };
+        let says = |said, now| theirs(Some(&ours), ms(said), at(now)).as_millis();
+        // macOS means ours, right after it and later.
+        assert_eq!([says(20, 5050), says(180, 5200)], [2050, 2200]);
+        // They clicked after it, or before and ours never came.
+        assert_eq!([says(100, 5200), says(2200, 5200)], [100, 2200]);
+        assert_eq!(theirs(None, ms(180), at(5200)), ms(180));
     }
 }
