@@ -1,6 +1,7 @@
 <!doctype html><meta charset=utf-8><title>F=0 C=0 last=none</title>
-<style>#bar{position:fixed;top:0;left:0;right:0;height:60px;background:#ccc}body{padding-top:70px}.far{margin-top:2500px}</style>
+<style>#sheet{position:fixed;inset:0;background:#ddd}#bar{position:fixed;top:0;left:0;right:0;height:60px;background:#ccc}body{padding-top:70px}.far{margin-top:2500px}</style>
 <div id=bar>Bar</div>
+<button id=cover>Cover all</button>
 <button id=plain>Plain button</button>
 <label><input type=checkbox id=tick>Plain tick</label>
 <div class=group role=tablist><div role=tab tabindex=0 aria-selected=false data-n="Open tab">Open tab</div></div>
@@ -17,6 +18,11 @@ let F = 0, C = 0, last = "none";
 const tell = () => document.title = `F=${F} C=${C} last=${last}`;
 const does = n => { F++; last = n; tell(); };
 addEventListener("click", () => { C++; tell(); }, true);
+cover.addEventListener("click", () => {
+  const old = document.getElementById("sheet");
+  if (old) return old.remove();
+  document.body.append(Object.assign(document.createElement("div"), { id: "sheet", textContent: "Sheet" }));
+});
 plain.addEventListener("click", () => does("Plain button"));
 tick.addEventListener("change", () => does("Plain tick"));
 // A role on something of the page's own in a shadow root, and what hears the click is outside of it.
@@ -35,7 +41,7 @@ document.querySelectorAll(".group").forEach(g => g.addEventListener("click", e =
 // Built like the radios of Chrome's own settings.
 customElements.define("own-radio", class extends HTMLElement {
   static observedAttributes = ["checked"];
-  constructor() { super(); this.attachShadow({ mode: "open" }).innerHTML = `<style>:host{display:flex}#button{width:16px;height:16px;border:2px solid}</style>
+  constructor() { super(); this.attachShadow({ mode: "open" }).innerHTML = `<style>#sheet{position:fixed;inset:0;background:#ddd}:host{display:flex}#button{width:16px;height:16px;border:2px solid}</style>
     <div aria-checked=false aria-labelledby=label id=button role=radio tabindex=-1></div><span id=label aria-hidden=true>${this.getAttribute("label")}</span>`; }
   attributeChangedCallback() { this.shadowRoot.getElementById("button").setAttribute("aria-checked", this.hasAttribute("checked")); }
 });

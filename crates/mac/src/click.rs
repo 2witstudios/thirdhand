@@ -1,6 +1,8 @@
 //! A real click, for what is on a page and takes no press. Chrome says yes to a press of such a control and does nothing
 //! (`docs/mac.md`). A click goes to whatever lies under it, so it needs the front, and the person's pointer for a moment.
 
+use std::time::Duration;
+
 use engine::hands::{Answer, Moment};
 use engine::view::{Control, Role, Tick};
 use objc2_core_foundation::CGPoint;
@@ -43,7 +45,7 @@ pub(crate) fn act(s: &mut Session, c: &Control, el: &El, until: Moment) -> Resul
             other => return other,
         }
         // What refuses can say for a moment that it is on.
-        ears::wait(until.min(clock::now() + quirks::TICK_LASTS), || None::<()>);
+        pause(quirks::TICK_LASTS, until);
         match s.same(c, until) {
             Ok(_) if is_on(s, el, until) => return Ok(Answer::Told),
             Ok(_) => {}
@@ -58,29 +60,43 @@ pub(crate) fn act(s: &mut Session, c: &Control, el: &El, until: Moment) -> Resul
 /// Brings it into view, and says that it needs the front. Not if a click wouldn't reach it even then.
 fn ask(s: &mut Session, c: &Control, el: &El, until: Moment) -> Result<Answer, No> {
     let _ = el.perform("AXScrollToVisible", until);
-    let mut last = None;
-    let end = until.min(clock::now() + quirks::SCROLLS);
-    ears::wait(end, || {
-        let now = el.middle(until).ok();
-        (now.is_some() && std::mem::replace(&mut last, now) == now).then_some(())
-    });
-    aim(s, el, until)?;
+    aim(s, el, until.min(clock::now() + quirks::SCROLLS))?;
     s.aimed = Some((c.id, clock::now()));
     Err(No::Front)
 }
 
-/// Its middle, if the app says that this is what lies there.
+/// Its middle, if the app says that this is what lies there. Chrome tells what it last found at a place, and looks again only
+/// then, so the first answer can be from before the page moved. Two in a row have to say it.
 fn aim(s: &Session, el: &El, until: Moment) -> Result<CGPoint, No> {
-    let at = el.middle(until)?;
+    let mut last = None;
+    loop {
+        let now = el.middle(until).ok().filter(|at| lies_at(s, el, *at, until));
+        if let Some(at) = now.filter(|_| now == last) {
+            return Ok(at);
+        }
+        if clock::left(until).is_zero() {
+            return Err(No::Cannot(COVERED));
+        }
+        last = now;
+        pause(quirks::LOOKS_THERE, until);
+    }
+}
+
+/// Whether this or something in it is what the app has at that place.
+fn lies_at(s: &Session, el: &El, at: CGPoint, until: Moment) -> bool {
     let mut found = s.app.at(at, until).ok();
     for _ in 0..quirks::DEEP {
-        let Some(on) = found else { break };
+        let Some(on) = found else { return false };
         if on == *el {
-            return Ok(at);
+            return true;
         }
         found = on.get("AXParent", until).ok().and_then(|up| up.element());
     }
-    Err(No::Cannot(COVERED))
+    false
+}
+
+fn pause(long: Duration, until: Moment) {
+    ears::wait(until.min(clock::now() + long), || None::<()>);
 }
 
 fn is_on(s: &mut Session, el: &El, until: Moment) -> bool {
@@ -88,7 +104,7 @@ fn is_on(s: &mut Session, el: &El, until: Moment) -> bool {
 }
 
 fn click(s: &mut Session, c: &Control, el: &El, until: Moment) -> Result<Answer, No> {
-    let at = aim(s, el, until)?;
+    let at = aim(s, el, until.min(clock::now() + quirks::LOOKS_THERE * 4))?;
     let mut displays = 0;
     // SAFETY: none is asked for by name, only how many there are, and the number is ours.
     let known = unsafe { CGGetDisplaysWithPoint(at, 0, std::ptr::null_mut(), &raw mut displays) };
@@ -99,25 +115,31 @@ fn click(s: &mut Session, c: &Control, el: &El, until: Moment) -> Result<Answer,
     {
         return Err(No::Cannot(COVERED));
     }
-    // Of its own, so that what the person holds down isn't added, and it doesn't count as theirs.
+    // Of its own, so that what the person holds down isn't added.
     let source = CGEventSource::new(CGEventSourceStateID::Private);
     let kinds = [CGEventType::MouseMoved, CGEventType::LeftMouseDown, CGEventType::LeftMouseUp];
     let made = kinds.map(|kind| CGEvent::new_mouse_event(source.as_deref(), kind, at, CGMouseButton::Left));
     let [Some(moved), Some(down), Some(up)] = made else { return Err(No::Cannot("macOS made no click")) };
+    for event in [&down, &up] {
+        CGEvent::set_integer_value_field(Some(event), CGEventField::MouseEventClickState, 1);
+    }
     // Last, since they may have begun again. Then the engine waits for their next pause.
-    if touch::still() < quirks::PAUSED || clock::left(until) < quirks::CLICKS || !front::has(s.pid) {
+    if touch::still() < quirks::PAUSED || clock::left(until) < quirks::CLICKS * 3 || !front::has(s.pid) {
         return Err(No::Changed);
     }
     let hand = touch::pointer();
-    for event in [&moved, &down, &up] {
-        CGEvent::set_integer_value_field(Some(event), CGEventField::MouseEventClickState, 1);
-        CGEvent::post(CGEventTapLocation::HIDEventTap, Some(event));
-    }
-    ears::wait(until.min(clock::now() + quirks::CLICKS), || None::<()>);
-    // If it is elsewhere, they have moved it.
-    if touch::pointer() == at {
-        CGWarpMouseCursorPosition(hand);
-    }
+    touch::by_us(|| {
+        for event in [&moved, &down, &up] {
+            CGEvent::post(CGEventTapLocation::HIDEventTap, Some(event));
+            // Put back at once, the pointer went there after all. Not cut short: the button has to come up again.
+            pause(quirks::CLICKS, clock::now() + quirks::CLICKS);
+        }
+        // If it is elsewhere, they have moved it. macOS may have rounded where it went.
+        let now = touch::pointer();
+        if (now.x - at.x).abs() <= 1.0 && (now.y - at.y).abs() <= 1.0 {
+            CGWarpMouseCursorPosition(hand);
+        }
+    });
     // One with a tick shows whether it took it.
     Ok(if c.tick.is_some() || is_on(s, el, until) { Answer::Told } else { Answer::Shown })
 }
