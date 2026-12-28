@@ -13,7 +13,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::choice::{self, Left, Lent, put_back};
 use crate::desk::{self, at};
-use crate::{clicks, clock, ears, held, lock, look, order, quirks};
+use crate::{clock, ears, held, lock, look, order, quirks};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -28,8 +28,6 @@ pub(crate) struct State {
     pub(crate) turns: u64,
     /// What the person did while an app was lent the front, or just after.
     pub(crate) lent: Lent,
-    /// The app that came with a click we may still hear of, and until when that is waited for.
-    clicked: Option<(u32, Moment)>,
     /// Apps something was done in, by whose permit, and until when they are kept back.
     pub(crate) touched: HashMap<u32, (Ticket, Moment)>,
     /// Their windows that lay over the one in front before that, which is nobody's fault.
@@ -241,7 +239,7 @@ fn came(window: isize, when: Moment) -> bool {
         state(|s| s.lent.opened(window, false));
         return true;
     }
-    if click_awaited(pid, window) {
+    if choice::click_awaited(pid, window) {
         return true;
     }
     if state(|s| s.lent.came(pid)) {
@@ -304,28 +302,6 @@ fn came(window: isize, when: Moment) -> bool {
         ask_for(back);
         drop(std::thread::spawn(move || see_it_back(pid, back, turn)));
     }
-    true
-}
-
-/// Whether an app that would be sent back may have been clicked just now. The front changes at once, and we hear of the click
-/// up to 63 ms after it. So if a button is down over it, or was, that is waited for, and then the app is noted.
-fn click_awaited(pid: u32, window: isize) -> bool {
-    let now = clock::now();
-    if let Some((_, until)) = state(|s| s.clicked.filter(|c| c.0 == pid)) {
-        return now < until;
-    }
-    let new = state(|s| s.kept(pid) && s.now != pid);
-    if !new || !desk::mouse_button() || clicks::under_the_pointer().1 != window {
-        return false;
-    }
-    let since = ears::tick();
-    state(|s| s.clicked = Some((pid, now + quirks::HEARD)));
-    drop(std::thread::spawn(move || {
-        ears::until(pid, quirks::HEARD, || ears::switched_since(since));
-        state(|s| s.clicked = Some((pid, clock::now())));
-        afresh();
-        state(|s| s.clicked = None);
-    }));
     true
 }
 

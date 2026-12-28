@@ -3,11 +3,12 @@
 
 use std::sync::Mutex;
 
+use engine::hands::Moment;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_ESCAPE, VK_LWIN, VK_RWIN};
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 use crate::front::{afresh, ask_for, missed, state, to_front};
-use crate::{clock, desk, ears, lock, quirks, uia};
+use crate::{clicks, clock, desk, ears, lock, quirks, uia};
 
 /// What the person did last.
 #[derive(Clone, Copy)]
@@ -118,6 +119,32 @@ pub(crate) fn read(pid: u32) {
         state(|s| s.lent.reading = false);
         afresh();
     }));
+}
+
+/// The app that came with a click we may still hear of, and until when that is waited for.
+static AWAITED: Mutex<Option<(u32, Moment)>> = Mutex::new(None);
+
+/// Whether an app that would be sent back may have been clicked just now. The front changes at once, and we hear of the click
+/// up to 63 ms after it. So if a button is down over it, or was, that is waited for, and then the app is noted.
+pub(crate) fn click_awaited(pid: u32, window: isize) -> bool {
+    let (now, since) = (clock::now(), ears::tick());
+    // Looked up under one lock: Windows tells only the first who asks that a button was pressed.
+    let mut awaited = lock(&AWAITED);
+    if let Some((_, until)) = awaited.filter(|a| a.0 == pid) {
+        return now < until;
+    }
+    let new = state(|s| s.kept(pid) && s.now != pid);
+    if !new || !desk::mouse_button() || clicks::under_the_pointer().1 != window {
+        return false;
+    }
+    *awaited = Some((pid, now + quirks::HEARD));
+    drop(std::thread::spawn(move || {
+        ears::until(pid, quirks::HEARD, || ears::switched_since(since));
+        *lock(&AWAITED) = Some((pid, clock::now()));
+        afresh();
+        *lock(&AWAITED) = None;
+    }));
+    true
 }
 
 /// Whether they opened something that isn't in front yet. A key we haven't heard of yet counts, too.
