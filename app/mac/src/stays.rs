@@ -12,10 +12,10 @@ use engine::{Engine, Limits};
 use mac_app::ends::{Ear, News};
 use mac_app::{exchange, introduce, permission, place, socket};
 use mac_hands::person::{STOP, StopKey, stop_key};
-use mac_hands::question::{Pressed, confirm};
+use mac_hands::question::{self, Pressed, confirm};
 use mac_hands::{Allowed, Mac, allowed, front};
 use objc2::MainThreadMarker;
-use server::{Host, PATIENCE, Peer, Served, Window};
+use server::{Host, Peer, Served, Window};
 
 use crate::callers::Callers;
 
@@ -30,7 +30,7 @@ impl Window for Screen {
             return Said::No;
         }
         let longer = server::longer(question).map(|(button, _)| button);
-        match confirm(&server::heading(question), &server::words(question), longer, PATIENCE, over) {
+        match confirm(&server::heading(question), &server::words(question), longer, over) {
             Pressed::Once => Said::Once,
             Pressed::Longer => Said::Job,
             Pressed::Dont => Said::No,
@@ -40,7 +40,11 @@ impl Window for Screen {
     }
 
     fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool {
-        !self.refuse_all && confirm(heading, words, None, PATIENCE, over) == Pressed::Once
+        !self.refuse_all && confirm(heading, words, None, over) == Pressed::Once
+    }
+
+    fn reached(&self) -> bool {
+        question::reached()
     }
 
     fn before(&self) -> Option<String> {

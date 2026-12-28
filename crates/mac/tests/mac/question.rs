@@ -11,7 +11,7 @@ use std::process::{Child, Command, Stdio};
 use std::ptr::NonNull;
 use std::time::Duration;
 
-use mac_hands::question::{Pressed, confirm};
+use mac_hands::question::{Pressed, confirm, reached};
 use mac_hands::{clock, front, person};
 use objc2::MainThreadMarker;
 use objc2::MainThreadOnly;
@@ -50,15 +50,19 @@ fn asks(book: &Path, how: &str) {
     eprintln!("the stop key is {stop:?}");
     let (book, offer, short) = (book.to_owned(), how != "plain", how == "short");
     std::thread::spawn(move || {
-        let patience = Duration::from_secs(if short { 2 } else { 60 });
+        // As the server counts, and shorter: it goes on while the focus is in it, and not for ever.
+        let began = clock::now();
+        let over = || {
+            let most = if reached() { 12 } else { 4 };
+            short && clock::now().since(began) > Duration::from_secs(most)
+        };
         let words =
             "Click the button “Delete” in the window “Photos”.\nIt can't be undone.\nAsked by: an agent";
         let said = confirm(
             "Let an agent do this in Photos?",
             words,
             offer.then_some("Allow until it closes"),
-            patience,
-            &|| false,
+            &over,
         );
         std::fs::write(book, format!("{said:?}")).unwrap();
         std::process::exit(0);
@@ -266,8 +270,8 @@ fn accessibility(e: &AXUIElement, deep: u32) -> usize {
     found
 }
 
-/// The buttons that clicks reached, by what the window says of clicks that don't count.
-fn reached(log: &str) -> Vec<&'static str> {
+/// The buttons that clicks got to, by what the window says of clicks that don't count.
+fn clicked_on(log: &str) -> Vec<&'static str> {
     NAMES.into_iter().filter(|n| log.contains(&format!("“{n}” doesn't count: a program made it"))).collect()
 }
 
@@ -299,7 +303,7 @@ const WAYS: [Way; 7] = [
 fn clicked(asker: &Asker, post: Post) {
     clicks(asker, post);
     pause(200);
-    assert_eq!(reached(&asker.log()), NAMES, "they never got there:\n{}", asker.log());
+    assert_eq!(clicked_on(&asker.log()), NAMES, "they never got there:\n{}", asker.log());
 }
 
 fn typed(asker: &Asker, post: Post) {
@@ -357,7 +361,7 @@ fn tries() {
     clicks(&asker, at_hardware);
     no_answer("without the offer", &asker);
     let log = asker.log();
-    assert_eq!(reached(&log), NAMES[..2], "{log}");
+    assert_eq!(clicked_on(&log), NAMES[..2], "{log}");
     assert!(!log.contains("until"), "{log}");
     println!("ok     without the offer there is no third button");
     drop(asker);
@@ -367,6 +371,12 @@ fn tries() {
     let keys = has_the_keys();
     press(49, SUMMONS, asker.pid(), at_hardware);
     wait("the keyboard to be the question's", || (has_the_keys() == Some(asker.pid())).then_some(()));
+    pause(4500);
+    assert!(
+        asker.said().is_none_or(|said| said.is_empty()),
+        "it ended while the focus was in it: {}",
+        asker.log()
+    );
     let said = wait("the question to be over", || asker.said().filter(|s| !s.is_empty()));
     assert_eq!(said, format!("{:?}", Pressed::Nothing));
     wait("the window to be gone", || asker.window().is_none().then_some(()));

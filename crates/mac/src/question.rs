@@ -8,6 +8,7 @@
 //! It comes up without the focus, so nothing that someone is typing ends up in it. A click into it or
 //! [`summon::KEYS`] gives it that.
 
+use std::cell::RefCell;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -43,8 +44,6 @@ pub enum Pressed {
 const NOT_YET: Duration = Duration::from_millis(700);
 /// How often it looks whether it still stands, and whether it is over.
 const LOOK: Duration = Duration::from_millis(50);
-/// The longest it stays, however often the time starts anew.
-const LONGEST: Duration = Duration::from_secs(5 * 60);
 /// How long the main thread may take to put it up.
 const SHOWN_BY: Duration = Duration::from_secs(5);
 
@@ -182,23 +181,27 @@ impl Stand {
 
 struct State {
     stand: Stand,
-    /// When it came up, and when the time last started anew.
-    up: Moment,
-    since: Moment,
+    /// When it was asked for.
+    asked: Moment,
+    /// Whether the person's focus is in it.
+    focused: bool,
 }
 
 type Shared = Arc<(Mutex<State>, Condvar)>;
 
 fn shared() -> Shared {
-    let now = clock::now();
-    Arc::new((Mutex::new(State { stand: Stand::Waits, up: now, since: now }), Condvar::new()))
+    let state = State { stand: Stand::Waits, asked: clock::now(), focused: false };
+    Arc::new((Mutex::new(state), Condvar::new()))
 }
 
-impl State {
-    /// Whether nobody answered in this time, or in the longest there is.
-    fn late(&self, patience: Duration, now: Moment) -> bool {
-        now.since(self.since) >= patience || now.since(self.up) >= LONGEST
-    }
+thread_local! {
+    /// The question that this thread asks and that is up, not one that waits for its turn.
+    static OWN: RefCell<Option<Shared>> = const { RefCell::new(None) };
+}
+
+/// Whether the person's focus is in the question that this thread asks. For `over` in [`confirm`].
+pub fn reached() -> bool {
+    OWN.with_borrow(|own| own.as_ref().is_some_and(|shared| lock(&shared.0).focused))
 }
 
 fn tell(shared: &Shared, stand: Stand) {
@@ -206,16 +209,8 @@ fn tell(shared: &Shared, stand: Stand) {
     if now.stand.is_open() {
         now.stand = stand;
     }
-    if stand == Stand::Up {
-        (now.up, now.since) = (clock::now(), clock::now());
-    }
     drop(now);
     shared.1.notify_all();
-}
-
-/// Someone has come to answer it, so they get the whole time.
-fn anew(shared: &Shared) {
-    lock(&shared.0).since = clock::now();
 }
 
 /// Has the main thread do something. These are done in the order they are asked for.
@@ -224,23 +219,18 @@ fn on_main(what: impl Fn() + Send + 'static) {
     unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&RcBlock::new(what)) };
 }
 
-/// Asks the person, and waits until they have answered, `over` is true, or nobody has come to answer it in this
-/// time. That starts anew when the window gets the focus, up to five minutes in all. One question at a time.
+/// Asks the person, and waits until they have answered or `over` is true. How long that is, is for `over` to say: it is asked
+/// every now and then on this thread, also while another question is up, and can go by [`reached`]. One question at a time.
 /// `longer` is the name of the button for a yes that holds longer, which is there only then. The words say what it means.
 ///
 /// Never from the main thread, which has to be in [`front::turn`](crate::front::turn).
-pub fn confirm(
-    heading: &str,
-    words: &str,
-    longer: Option<&'static str>,
-    patience: Duration,
-    over: &dyn Fn() -> bool,
-) -> Pressed {
+pub fn confirm(heading: &str, words: &str, longer: Option<&'static str>, over: &dyn Fn() -> bool) -> Pressed {
     static TAKEN: Mutex<bool> = Mutex::new(false);
     static FREE: Condvar = Condvar::new();
     struct Turn;
     impl Drop for Turn {
         fn drop(&mut self) {
+            OWN.set(None);
             *lock(&TAKEN) = false;
             FREE.notify_one();
         }
@@ -257,28 +247,30 @@ pub fn confirm(
     let _turn = Turn;
 
     let shared = shared();
+    OWN.set(Some(Arc::clone(&shared)));
     let (heading, words, theirs) = (heading.to_owned(), words.to_owned(), Arc::clone(&shared));
     on_main(move || panel::show(&heading, &words, &offered(longer), &theirs));
-    let answer = wait(&shared, patience, over);
+    let answer = wait(&shared, over);
     // It is over even if it isn't up yet: then it closes as soon as it is.
     tell(&shared, Stand::Over(answer));
     on_main(panel::close);
     answer
 }
 
-fn wait(shared: &Shared, patience: Duration, over: &dyn Fn() -> bool) -> Pressed {
-    let mut state = lock(&shared.0);
+fn wait(shared: &Shared, over: &dyn Fn() -> bool) -> Pressed {
     loop {
-        let now = clock::now();
+        let state = lock(&shared.0);
         match state.stand {
             Stand::Over(answer) => return answer,
-            Stand::Waits if now.since(state.up) > SHOWN_BY => return Pressed::Unseen,
-            Stand::Up if state.late(patience, now) => return Pressed::Nothing,
+            Stand::Waits if clock::now().since(state.asked) > SHOWN_BY => return Pressed::Unseen,
             Stand::Up => on_main(panel::look),
             Stand::Waits => {}
         }
-        state = shared.1.wait_timeout(state, LOOK).unwrap_or_else(PoisonError::into_inner).0;
-        if state.stand.is_open() && over() {
+        let state = shared.1.wait_timeout(state, LOOK).unwrap_or_else(PoisonError::into_inner).0;
+        let open = state.stand.is_open();
+        // `over` may look at the state by `reached`.
+        drop(state);
+        if open && over() {
             return Pressed::Nothing;
         }
     }
