@@ -23,7 +23,7 @@ use crate::{No, clicks, clock, desk, ears, menus, quirks};
 
 /// Only what is in view, which menus are. Asking long lists for all their rows would take the time.
 fn look(windows: Vec<Win>, until: Moment) -> Result<Walk, No> {
-    walk(windows, Some(Tables::new()), None, Lists::new(), until)
+    walk(windows, Some(Tables::new()), None, Lists::new(), Vec::new(), until)
 }
 
 fn items(walk: Walk) -> Vec<Node> {

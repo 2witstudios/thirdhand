@@ -182,7 +182,8 @@ fn too_late(message: u32, spot: POINT) -> bool {
         return false;
     }
     *lock(&STOPPED).get_or_insert_with(|| {
-        held() != *lock(&WITH) || order::laid() != before || in_the_way(spot).is_some()
+        // The keys last: the click comes to its window with what is held then, and the others take a while.
+        order::laid() != before || in_the_way(spot).is_some() || held() != *lock(&WITH)
     })
 }
 
@@ -259,13 +260,14 @@ fn settled(all: &[(What, Part)], end: Moment) -> Option<u64> {
     }
 }
 
+fn input(flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32, data: u32, time: u32) -> INPUT {
+    let mi = MOUSEINPUT { dx, dy, mouseData: data, dwFlags: flags, time, dwExtraInfo: ears::OURS };
+    INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }
+}
+
 /// Sends these where they happened, each right after a move, and puts the pointer back if it has gone on
 /// since. The system lets nothing come between them.
 fn send(parts: &[(What, Part)]) -> bool {
-    let input = |flags, dx, dy, data, time| {
-        let mi = MOUSEINPUT { dx, dy, mouseData: data, dwFlags: flags, time, dwExtraInfo: ears::OURS };
-        INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }
-    };
     let to = |spot: POINT, time| {
         let how = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
         // SAFETY: takes numbers.
@@ -293,6 +295,20 @@ fn send(parts: &[(What, Part)]) -> bool {
     }
     // SAFETY: the inputs are passed with their size.
     unsafe { SendInput(&all, size_of::<INPUT>() as i32) == all.len() as u32 }
+}
+
+/// The window that lies under the mouse now.
+pub(crate) fn under_the_pointer() -> isize {
+    let mut spot = POINT::default();
+    // SAFETY: the place lives here, and the others take a place and a handle.
+    unsafe { GetCursorPos(&mut spot).map_or(0, |()| GetAncestor(WindowFromPoint(spot), GA_ROOT).0 as isize) }
+}
+
+/// Gives the mouse a move that goes nowhere.
+pub(crate) fn moved_by_nothing() -> bool {
+    let nothing = [input(MOUSEEVENTF_MOVE, 0, 0, 0, 0)];
+    // SAFETY: the input is passed with its size.
+    unsafe { SendInput(&nothing, size_of::<INPUT>() as i32) == 1 }
 }
 
 /// Whether what lies here isn't of an app that is worked in.

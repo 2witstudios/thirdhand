@@ -3,7 +3,7 @@
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 
-use engine::hands::{Answer, App, Kind};
+use engine::hands::{Answer, App, Kind, Ticket};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree};
 use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
@@ -79,7 +79,8 @@ fn process<T>(pid: u32, f: impl FnOnce(HANDLE) -> Option<T>) -> Option<T> {
     }
 }
 
-fn image(pid: u32) -> Option<PathBuf> {
+/// The program a process runs.
+pub(crate) fn image(pid: u32) -> Option<PathBuf> {
     process(pid, |h| {
         let (mut b, mut n) = ([0u16; 2048], 2048);
         // SAFETY: the buffer is passed with its length.
@@ -271,7 +272,7 @@ fn from_menu(e: &Entry) -> App {
 }
 
 /// Starts an app, or opens a file in it, behind whatever is in front.
-pub(crate) fn start(app: &App, file: Option<&str>) -> std::result::Result<Answer, No> {
+pub(crate) fn start(app: &App, file: Option<&str>, ticket: Ticket) -> std::result::Result<Answer, No> {
     if file.is_some_and(|f| !Path::new(f).is_absolute() || !Path::new(f).exists()) {
         return Err(No::Cannot("there is no such file"));
     }
@@ -284,7 +285,7 @@ pub(crate) fn start(app: &App, file: Option<&str>) -> std::result::Result<Answer
         start_program(Path::new(&app.key), file)
     };
     let pid = done.map_err(|_| No::Cannot("Windows didn't start it; it may need an administrator"))?;
-    front::opened(pid, theirs, since);
+    front::opened(pid, theirs, since, ticket);
     Ok(Answer::Shown)
 }
 

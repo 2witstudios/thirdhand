@@ -3,89 +3,26 @@
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::process::Command;
 use std::time::Duration;
 
-use engine::guard::{Ask, Question, Said};
-use engine::{Call, Engine, Limits};
 use hands::contract::{ALL, Stage};
-use hands::{Hands, LONGEST_CALL, Moment, Scope};
-use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+use hands::{Hands, LONGEST_CALL, Scope};
+use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::w;
 use windows_hands::Windows;
 
-struct Form {
-    hands: Windows,
-    book: PathBuf,
-    apps: Vec<Child>,
-}
-
-impl Stage for Form {
-    fn hands(&self) -> &dyn Hands {
-        &self.hands
-    }
-    fn told(&self) -> Vec<String> {
-        std::fs::read_to_string(&self.book).unwrap_or_default().lines().map(str::to_owned).collect()
-    }
-    fn front(&self) -> Option<u64> {
-        // SAFETY: takes nothing.
-        run_of(unsafe { GetForegroundWindow() })
-    }
-}
-
-impl Drop for Form {
-    fn drop(&mut self) {
-        for app in &mut self.apps {
-            let _ = app.kill().and_then(|()| app.wait());
-        }
-    }
-}
-
-fn run_of(window: HWND) -> Option<u64> {
-    let mut pid = 0;
-    // SAFETY: writes to a number of ours.
-    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
-    (pid != 0).then_some(pid.into())
-}
-
-fn wait(hands: &Windows, what: &str, done: impl Fn() -> bool) {
-    let end: Moment = hands.now() + Duration::from_secs(10);
-    while !done() {
-        assert!(hands.now() < end, "{what}: front {:?}, apps {:?}", hands.person(), hands.apps());
-        std::thread::yield_now();
-    }
-}
-
-fn open(folder: &Path, n: usize, shows: &str) -> Form {
-    let book = folder.join(format!("{n}.txt"));
-    let copy = |name: &str| {
-        let to = folder.join(name);
-        if !to.exists() {
-            std::fs::copy(env!("CARGO_BIN_EXE_contract-form"), &to).unwrap();
-        }
-        to
-    };
-    let mut form = Form { hands: Windows::new(), book, apps: Vec::new() };
-    form.apps.push(Command::new(copy("Contract.exe")).arg(&form.book).arg(shows).spawn().unwrap());
-    wait(&form.hands, "the form", || form.hands.find("Contract").is_some_and(|a| a.running));
-    let theirs =
-        Command::new(copy("Someone.exe")).arg(folder.join("someone.txt")).arg("front").spawn().unwrap();
-    let pid = u64::from(theirs.id());
-    form.apps.push(theirs);
-    wait(&form.hands, "the app in front", || form.hands.person().front.app == Some(pid));
-    form
-}
+mod person;
+mod stage;
+use person::{click_in, press, run_of, shown, switch_to};
+use stage::{Form, at_full, folder, open, wait};
 
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn the_contract() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-contract-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder("contract");
     let only = std::env::var("ONLY").unwrap_or_default();
     let mut failed = Vec::new();
     for (n, (name, test)) in ALL.iter().enumerate().filter(|(_, (name, _))| name.contains(&only)) {
@@ -95,7 +32,8 @@ fn the_contract() {
         let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| test(&form)));
         let mut result = run.unwrap_or_else(|_| Err("it panicked".to_owned()));
         if result.is_ok() && form.front() != theirs {
-            result = Err("the form was left in front".to_owned());
+            let is = person::what_is_in_front();
+            result = Err(format!("in front was left {is}, {:?}", form.hands.person().front));
         }
         println!("{} ms  {name}: {result:?}", form.hands.now().since(from).as_millis());
         failed.extend(result.err().map(|e| format!("{name}: {e}")));
@@ -104,23 +42,13 @@ fn the_contract() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
-struct Nobody;
-impl Ask for Nobody {
-    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
-        Said::Nobody
-    }
-}
-
 /// `Told` is claimed for these, so each has to reach the app. Some of the rows aren't in view.
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn tabs_tables_and_lists_tell_their_app() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-lists-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder("lists");
     let form = open(&folder, 0, "lists");
-    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let caller = engine::rules::Caller::at(engine::rules::Level::Full);
-    let call = Call { caller, person: &Nobody, cancelled: &|| false };
+    let (engine, call) = at_full();
     let mut wrong = Vec::new();
     let all = [
         ("Two", "Tab=1"),
@@ -146,14 +74,12 @@ fn tabs_tables_and_lists_tell_their_app() {
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn an_app_opened_for_an_agent_lies_behind() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-behind-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder("behind");
     let form = open(&folder, 0, "form");
     let theirs = form.front();
-    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let caller = engine::rules::Caller::at(engine::rules::Level::Full);
-    let call = Call { caller, person: &Nobody, cancelled: &|| false };
+    let (engine, call) = at_full();
     let seen = engine.look(&call, Some("Character Map"), None, None);
+    let front = person::what_is_in_front();
     let app = form.hands.find("Character Map").unwrap();
     // The topmost first.
     let (mut order, mut last) = (Vec::new(), None);
@@ -168,15 +94,17 @@ fn an_app_opened_for_an_agent_lies_behind() {
     let _ = Command::new("taskkill").args(["/f", "/pid", &app.run.to_string()]).output();
     let at = |run: Option<u64>| order.iter().position(|r| Some(*r) == run);
     assert!(at(Some(app.run)).is_some(), "it has no window: {}", seen.text);
-    assert!(at(theirs) < at(Some(app.run)), "it lies on top: {theirs:?}, {app:?}, {order:?}");
+    assert!(
+        at(theirs) < at(Some(app.run)),
+        "it lies on top: {theirs:?}, {app:?}, {order:?}, in front was {front}"
+    );
 }
 
 /// Only prints: how long a read takes, which decides how long everything takes.
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn how_long_reading_takes() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-reads-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder("reads");
     for (n, shows) in ["form", "lists"].into_iter().enumerate() {
         let form = open(&folder, n, shows);
         let app = form.hands.find("Contract").unwrap();
@@ -196,31 +124,13 @@ fn how_long_reading_takes() {
     }
 }
 
-/// A form's window, by its process.
-fn shown(run: u64) -> HWND {
-    let mut last = None;
-    loop {
-        // SAFETY: the name outlives the call.
-        let next = unsafe { FindWindowExW(None, last, w!("ContractForm"), None) }.unwrap();
-        // SAFETY: takes a handle.
-        let visible = unsafe { IsWindowVisible(next) }.as_bool();
-        if visible && run_of(next) == Some(run) {
-            return next;
-        }
-        last = Some(next);
-    }
-}
-
 /// An app may raise a window again long after it has shown it, mostly on a busy computer. There the
 /// person's next click would land in it.
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn what_an_app_raises_later_goes_back() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-raised-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let caller = engine::rules::Caller::at(engine::rules::Level::Full);
-    let call = Call { caller, person: &Nobody, cancelled: &|| false };
+    let folder = folder("raised");
+    let (engine, call) = at_full();
     let click = serde_json::json!([{ "do": "click", "target": "Before" }]);
     for (n, over_before) in [true, false].into_iter().enumerate() {
         let form = open(&folder, n, "form");
@@ -280,41 +190,6 @@ fn what_an_app_raises_later_goes_back() {
     }
 }
 
-/// A click of the person's, near the lower right corner, where the form has nothing.
-fn click_in(window: HWND) {
-    let mut place = RECT::default();
-    let press = |flags| {
-        let mi = MOUSEINPUT { dwFlags: flags, ..Default::default() };
-        INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }
-    };
-    let click = [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP].map(press);
-    // SAFETY: the rectangle lives here, and the input is passed with its size.
-    unsafe {
-        GetWindowRect(window, &mut place).unwrap();
-        SetCursorPos(place.right - 20, place.bottom - 20).unwrap();
-        SendInput(&click, size_of::<INPUT>() as i32);
-    }
-}
-
-fn switch_to(window: HWND) {
-    // SAFETY: ordinary calls. The threads are parted again.
-    unsafe {
-        let (me, them) = (GetCurrentThreadId(), GetWindowThreadProcessId(GetForegroundWindow(), None));
-        let _ = AttachThreadInput(me, them, true);
-        let _ = BringWindowToTop(window);
-        let _ = SetForegroundWindow(window);
-        let _ = AttachThreadInput(me, them, false);
-    }
-}
-
-fn press(key: VIRTUAL_KEY, up: bool) {
-    let flags = if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) };
-    let ki = KEYBDINPUT { wVk: key, dwFlags: flags, ..Default::default() };
-    let input = INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } };
-    // SAFETY: the input is passed with its size.
-    unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
-}
-
 fn told(what: &str, mut all: Vec<Duration>) {
     all.sort_unstable();
     let at = |part: usize| all[(all.len() * part / 100).min(all.len() - 1)].as_secs_f64() * 1000.0;
@@ -325,8 +200,7 @@ fn told(what: &str, mut all: Vec<Duration>) {
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn how_late_the_front_is_reported() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-late-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder("late");
     let form = open(&folder, 0, "form");
     let theirs = shown(form.front().unwrap());
     let other = shown(form.hands.find("Contract").unwrap().run);
@@ -384,16 +258,25 @@ fn how_late_the_front_is_reported() {
             form.front() == run_of(window)
         });
     }
-    // It has an order of its own, so any other app will do.
+    // It has an order of its own, so any app will do: pressed right after a switch, it can choose the same.
     let tab = |_| {
-        let was = form.front();
+        // A person sees what came before they press again. In the very moment the front changes, Windows may leave the
+        // list standing for 10 s, without thirdhand too.
+        let seen = now() + Duration::from_millis(500);
+        while now() < seen {
+            std::thread::yield_now();
+        }
         press(VK_MENU, false);
         press(VK_TAB, false);
         press(VK_TAB, true);
         let from = now();
         press(VK_MENU, true);
-        wait(&form.hands, "Alt+Tab", || form.front().is_some_and(|f| Some(f) != was));
-        now().since(from)
+        wait(&form.hands, "Alt+Tab to begin", person::choosing);
+        // The list itself may still be there. It is no app, and the record passes over it.
+        wait(&form.hands, "Alt+Tab", || person::chosen().is_some());
+        let took = now().since(from);
+        wait(&form.hands, "Alt+Tab in the record", || person::chosen().is_some_and(says));
+        took
     };
     let took = (0..10).map(tab).collect();
     told("Alt+Tab, from letting go until it is in front", took);

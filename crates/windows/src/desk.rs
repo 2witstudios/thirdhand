@@ -1,22 +1,30 @@
 //! The windows on the desktop, and which app each belongs to.
 
+use std::path::PathBuf;
+
 use engine::hands::{LONGEST_CALL, Moment};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
-use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+use windows::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
+use windows::Win32::System::Threading::{
+    AttachThreadInput, GetCurrentThreadId, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, SetFocus, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
+};
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{
-    ES_PASSWORD, EnumChildWindows, EnumWindows, FindWindowW, GA_ROOTOWNER, GUITHREADINFO, GWL_STYLE,
-    GetAncestor, GetClassNameW, GetClientRect, GetDesktopWindow, GetDlgCtrlID, GetForegroundWindow,
-    GetGUIThreadInfo, GetParent, GetWindowLongW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
-    PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NULL,
+    ES_PASSWORD, EnumChildWindows, EnumWindows, FindWindowW, GA_ROOTOWNER, GUITHREADINFO, GWL_EXSTYLE,
+    GWL_STYLE, GetAncestor, GetClassNameW, GetClientRect, GetDesktopWindow, GetDlgCtrlID,
+    GetForegroundWindow, GetGUIThreadInfo, GetParent, GetWindowLongW, GetWindowTextW,
+    GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NULL, WS_CAPTION, WS_EX_TOPMOST,
 };
 use windows::core::{BOOL, Interface, w};
 
-use crate::{clock, quirks};
+use crate::{apps, clock, ears, quirks};
 
 /// A visible window that stands by itself.
 #[derive(Clone, Debug)]
@@ -64,6 +72,34 @@ pub(crate) fn process_of(handle: isize) -> u32 {
     pid
 }
 
+/// When a process was started, in the system's milliseconds. 0 if it can't be told, as if it had always been there.
+pub(crate) fn started(pid: u32) -> u64 {
+    when(pid, false)
+}
+
+/// When it ended, likewise. For one that has. `ears` holds a handle to each app that something is done in, and only
+/// that keeps the time here: without it an app that ended just now would seem to have ended long ago.
+pub(crate) fn ended(pid: u32) -> u64 {
+    when(pid, true)
+}
+
+fn when(pid: u32, end: bool) -> u64 {
+    let units = |t: FILETIME| u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime);
+    let mut at = [FILETIME::default(); 4];
+    let [made, over, inside, own] = &mut at;
+    // SAFETY: writes to times of ours, and the handle is closed again.
+    let ago = unsafe {
+        let now = GetSystemTimeAsFileTime();
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok().and_then(|process| {
+            let told = GetProcessTimes(process, made, over, inside, own);
+            let _ = CloseHandle(process);
+            // The clock may have been set back since.
+            told.ok().and_then(|()| units(now).checked_sub(units(if end { *over } else { *made })))
+        })
+    };
+    ago.map_or(0, |ago| ears::tick().saturating_sub(ago / 10_000))
+}
+
 pub(crate) fn thread_of(handle: isize) -> u32 {
     // SAFETY: takes no pointers.
     unsafe { GetWindowThreadProcessId(at(handle), None) }
@@ -79,11 +115,66 @@ pub(crate) fn parent(handle: isize) -> Option<isize> {
     unsafe { GetParent(at(handle)) }.ok().map(|h| h.0 as isize)
 }
 
-/// The window in front, unless the front is just changing hands.
+/// The window in front, unless the front is just changing hands. With Alt+Tab, Explorer puts an unseen window
+/// of its own there for some 20 ms before the one that was chosen.
 pub(crate) fn front() -> Option<isize> {
     // SAFETY: takes nothing.
     let h = unsafe { GetForegroundWindow() };
-    (!h.is_invalid()).then_some(h.0 as isize)
+    (!h.is_invalid()).then_some(h.0 as isize).filter(|h| class(*h) != CHOOSING)
+}
+
+const CHOOSING: &str = "ForegroundStaging";
+
+/// The lists of Alt+Tab and Win+Tab themselves, on Windows 11.
+const LIST: &str = "XamlExplorerHostIslandWindow";
+
+/// Whether Windows is just letting the person choose a window, with Alt+Tab or Win+Tab.
+pub(crate) fn listed() -> bool {
+    // SAFETY: takes nothing.
+    [CHOOSING, LIST].contains(&class(unsafe { GetForegroundWindow() }.0 as isize).as_str())
+}
+
+/// Whether the person is choosing a window, or may be about to: before its list is there, the app in front is
+/// there once more for some ms. Alt with Ctrl is how many keyboards write a letter.
+pub(crate) fn choosing() -> bool {
+    // SAFETY: takes a key's number.
+    let held = |k: VIRTUAL_KEY| unsafe { GetAsyncKeyState(k.0.into()) } < 0;
+    listed() || held(VK_LWIN) || held(VK_RWIN) || held(VK_MENU) && !held(VK_CONTROL)
+}
+
+/// Whether the person has something of Windows' own open: any key there can start an app or bring one forward.
+pub(crate) fn in_a_launcher() -> bool {
+    // SAFETY: takes nothing.
+    is_launcher(unsafe { GetForegroundWindow() }.0 as isize)
+}
+
+/// Whether this is one of Windows' own surfaces: the start menu, the search, the taskbar, the lists of windows, the
+/// notifications, the quick settings and whatever comes next. All of them lie on top of everything, have no title
+/// bar, and belong to a program in Windows' own folder. Folders and the box of Win+R have one, and are windows
+/// like any other.
+pub(crate) fn is_launcher(window: isize) -> bool {
+    let titled = style(window) & WS_CAPTION.0 == WS_CAPTION.0;
+    let own = |program: PathBuf| {
+        std::env::var_os("SystemRoot").is_some_and(|root| {
+            let [program, root] =
+                [program.into_os_string(), root].map(|p| p.to_string_lossy().to_lowercase());
+            program.strip_prefix(&root).is_some_and(|rest| rest.starts_with('\\'))
+        })
+    };
+    always_on_top(window) && !titled && apps::image(process_of(window)).is_some_and(own)
+}
+
+/// What is laid behind such a window becomes one itself.
+pub(crate) fn always_on_top(window: isize) -> bool {
+    // SAFETY: takes a handle and a number.
+    unsafe { GetWindowLongW(at(window), GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 }
+}
+
+/// Who holds the right to come forward if it is given to the app of this window. A console's window is drawn by
+/// another process than the one that Windows names, which has no windows: to give it that changes nothing,
+/// though Windows says that it did. So there it is the desktop.
+pub(crate) fn holder(window: isize) -> u32 {
+    if class(window) == "ConsoleWindowClass" { process_of(shell()) } else { app_of(window) }
 }
 
 /// The desktop itself.
@@ -209,12 +300,6 @@ fn folders() -> windows::core::Result<Vec<isize>> {
     }
     real.retain(|h| !other.contains(h));
     Ok(real)
-}
-
-/// Whether an app of this class draws everything itself. Its windows take no classic messages.
-pub(crate) fn draws_itself(class: &str) -> bool {
-    let own = ["ApplicationFrameWindow", "Windows.UI", "Microsoft.UI", "WinUI", "Mozilla", "HwndWrapper"];
-    own.iter().any(|c| class.starts_with(c))
 }
 
 /// A control's number in its window.

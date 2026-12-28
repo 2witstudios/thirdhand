@@ -26,7 +26,10 @@ ok, out, _ = c.act(APP, ("choose", "Plan", "Team"), ("choose", "Plan", "Enterpri
 got = json.loads(STATE.read_text("utf-8")); check("the app was told of the last one", [] if ok and got.get("plan") == "Enterprise" else [(got, out)], 1); here.close(APP)
 w = Web(); a = str(w.pid); wrong, times = [], []
 try:
-    c.look(a)
+    # The first look can come before the page is there, and says so. The next ones have it.
+    looks, end = [], time.time() + 10
+    while not looks or '"Category"' not in looks[-1] and "The page is still loading" in looks[-1] and time.time() < end: looks.append(c.look(a)[1])
+    check(f"the page is there after {len(looks)} looks", [] if '"Category"' in looks[-1] else [looks[-1]], 1)
     for i in range(30):
         o = KINDS[i % 3]; ok, out, ms = c.act(a, ("choose", "Category", o)); times.append(ms); shown = f'"Category" = "{o}"' in c.look(a)[1]; end = time.time() + 2
         while w.state["category"] != o and time.time() < end: time.sleep(.01)

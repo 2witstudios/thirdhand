@@ -4,16 +4,15 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::time::Duration;
 
-use engine::hands::Moment;
+use engine::hands::{Moment, Ticket};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GA_ROOT, GW_HWNDPREV, GWL_EXSTYLE, GetAncestor, GetWindow, GetWindowLongPtrW, GetWindowRect, HWND_TOP,
-    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSENDCHANGING, SWP_NOSIZE,
-    SetWindowPos, WS_EX_TOPMOST,
+    GA_ROOT, GW_HWNDPREV, GetAncestor, GetWindow, GetWindowRect, HWND_TOP, SWP_ASYNCWINDOWPOS,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSENDCHANGING, SWP_NOSIZE, SetWindowPos,
 };
 
-use crate::desk::{self, Win, at};
-use crate::front::{State, state, theirs};
+use crate::desk::{self, Win, always_on_top, at};
+use crate::front::{self, State, state, theirs};
 use crate::{clicks, clock, ears, lock, quirks};
 
 /// Puts the windows of an app that was opened for an agent behind the one in front then. Windows lays a new
@@ -76,10 +75,14 @@ pub(crate) fn lay_on_its_app(window: isize) {
 /// in front goes back: a list onto its app, and the app itself right behind the one in front. A click of the
 /// person's in their own window changes nothing about that. Going to the app does: see [`raise`].
 pub(crate) fn reordered() {
+    // An app that comes forward unreported is still said to be on top now; see `look`.
+    if front::unnoted().is_some() {
+        front::afresh();
+    }
     let Some(front) = theirs().filter(|f| !always_on_top(*f) && !desk::is_desktop(*f)) else { return };
     let theirs = desk::app_of(front);
     let kept: Vec<(u32, Vec<isize>)> = state(|s| {
-        let mine = |(pid, t): &(&u32, &(u64, Moment))| **pid != theirs && t.1 > clock::now();
+        let mine = |(pid, t): &(&u32, &(Ticket, Moment))| **pid != theirs && t.1 > clock::now();
         let kept = s.touched.iter().filter(mine);
         kept.map(|(pid, _)| (*pid, s.above.get(pid).cloned().unwrap_or_default())).collect()
     });
@@ -97,12 +100,6 @@ pub(crate) fn reordered() {
             lay(w.handle, below[first].handle);
         }
     }
-}
-
-/// What lies behind such a window becomes one itself.
-fn always_on_top(window: isize) -> bool {
-    // SAFETY: takes a handle and a number.
-    unsafe { GetWindowLongPtrW(at(window), GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 }
 }
 
 /// Whether a window is one that an app has opened over the person's while something is done in it.
