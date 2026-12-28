@@ -9,6 +9,11 @@ use crate::read::Node;
 use crate::session::Session;
 use crate::{No, classic, clock, ears, focus, quirks};
 
+/// For measuring only: leaves one part out.
+fn without(part: &str) -> bool {
+    std::env::var("THIRDHAND_WITHOUT").is_ok_and(|p| p == part)
+}
+
 /// Whether its toolkit has such fields.
 pub(crate) fn is_one(node: &Node) -> bool {
     // SAFETY: an ordinary call.
@@ -23,9 +28,9 @@ fn after(s: &Session, field: &Node) -> Option<Node> {
         let role = n.control.role;
         // SAFETY: an ordinary call.
         let can = || unsafe { n.element.0.CurrentIsKeyboardFocusable() }.is_ok_and(|b| b.as_bool());
-        (role.writes() || [Role::Checkbox, Role::Radio, Role::Popup, Role::Button].contains(&role))
+        (without("roles") || role.writes() || [Role::Checkbox, Role::Radio, Role::Popup, Role::Button].contains(&role))
             && n.key != field.key
-            && focus::same_window(n, field)
+            && (without("window") || focus::same_window(n, field))
             && can()
     };
     // Numbers are given in the order of the window.
@@ -49,12 +54,15 @@ fn limit(until: Moment) -> std::time::Duration {
 /// Moves the focus from a field on to the next control and back into it. Whether its app has the text by that, and whether it
 /// was tried. Nothing more is done once the person came.
 fn hand_over(s: &Session, field: &Node, until: Moment) -> (bool, bool) {
+    if without("left") {
+        return (true, true);
+    }
     let step =
         |to: &Node| if focus::is_theirs(field) { Err(No::CAME) } else { focus::within(to, limit(until)) };
     let Some(left) = after(s, field).filter(|_| focus::is_on(field)).map(|next| step(&next)) else {
         return (false, false);
     };
-    let back = if left == Ok(true) { step(field) } else { Ok(false) };
+    let back = if left == Ok(true) && !without("back") { step(field) } else { Ok(false) };
     if [left, back].contains(&Err(No::CAME)) {
         ears::tell(s.pid, What::KeyWent);
     }
@@ -81,14 +89,14 @@ pub(crate) fn write(
     }
     ears::tell(s.pid, What::LeaveUnheard);
     // It was told to leave and hasn't come back: a message of the app's may be up.
-    Ok(if tried { Answer::Silent } else { answer })
+    Ok(if tried && !without("silent") { Answer::Silent } else { answer })
 }
 
 /// Before anything else is done in the app: it gets what keys have changed in the field. If one has moved the focus on, it
 /// has that already.
 pub(crate) fn settle(s: &mut Session, until: Moment) {
-    if let Some(typed) = s.typed.take().filter(|t| t.keys)
-        && (focus::is_theirs(&typed.field) || focus::is_on(&typed.field))
+    if let Some(typed) = s.typed.take().filter(|t| t.keys && !without("step"))
+        && (without("gone") || focus::is_theirs(&typed.field) || focus::is_on(&typed.field))
         && !hand_over(s, &typed.field, until).0
     {
         ears::tell(s.pid, What::LeaveUnheard);
@@ -98,7 +106,7 @@ pub(crate) fn settle(s: &mut Session, until: Moment) {
 /// Whether what was typed last is a whole text that no key has gone to since. The next key that edits is refused then, before
 /// the front is borrowed for it.
 pub(crate) fn is_fresh(s: &Session) -> bool {
-    s.typed.as_ref().is_some_and(|t| t.whole && !t.keys)
+    s.typed.as_ref().is_some_and(|t| t.whole && !t.keys && !without("fresh") && !without("whole"))
 }
 
 /// Before a key goes to the app in front, with the focus on `at`. One for the whole window, as Return is, finds the text handed
@@ -114,18 +122,18 @@ pub(crate) fn before_key(
     let on = at.filter(|n| n.control.role.writes() && is_one(n));
     match &s.typed {
         Some(t) if on.is_none_or(|n| n.key != t.field.key) => {
-            if !t.keys {
+            if !t.keys && !without("strayed") {
                 return Err(No::STRAYED);
             }
             s.typed = None;
         }
-        Some(t) if t.whole && edits => return Err(No::WHOLE),
+        Some(t) if t.whole && edits && !without("whole") => return Err(No::WHOLE),
         _ => {}
     }
     let Some(field) = on else { return Ok(()) };
     let typed = s.typed.get_or_insert_with(|| Typed { field: field.clone(), whole: false, keys: false });
     let changed = std::mem::replace(&mut typed.keys, true);
-    if for_window && changed && !hand_over(s, field, until).0 {
+    if for_window && changed && !without("key") && !hand_over(s, field, until).0 {
         ears::tell(s.pid, What::LeaveUnheard);
     }
     Ok(())
