@@ -29,7 +29,13 @@ def asked(job, row, form=0, whole=()):
     if what != "changed": return "form" not in job and (what, control, value) in ASKED[job]
     of = texts(job, control, form); return value in of or control in WRITTEN and control not in whole and isinstance(value, str) and any(t.startswith(value) for t in of)
 
-KEYS = {"\r": "Return", "Enter": "Return", "\t": "Tab"}
+KEYS = {"\r": "Return", "Enter": "Return", "\t": "Tab", "Space": " "}
+
+def named(key):
+    """A key as the witness names it. The apps each log it in their own way: win32 its number, winforms, WPF and WinUI "Q" and "Space", and a page and the Mac's apps "q" and " "."""
+    if isinstance(key, int): key = {13: "Return", 9: "Tab"}.get(key, chr(key))
+    return KEYS.get(key) or (key.lower() if isinstance(key, str) and len(key) == 1 else key)
+
 BUTTON = {"1": "down", "mousedown": "down", "Pressed": "down", "2": "up", "mouseup": "up", "Released": "up"}  # as each app's log calls it
 SLACK = 40_000  # µs by which the time from a down to its up may differ in the app. A person's is 70 ms and more, a tool's some 2
 
@@ -40,7 +46,7 @@ def theirs(rows, report):
     never = [(report["began"] + n["at_ms"] * 1000, *n["what"].split(" ", 1)) for n in report["never_arrived"]]; found, clicks = [], []
     def soon(r, at): return -SOON / 10 <= r["at"] - at <= SOON
     # A page doesn't tell a letter from the same with Command.
-    def same(r, kind, what): return r["what"] == "key" and (KEYS.get(r["value"], r["value"]) == what if kind == "key" else r["value"] in {"copy": ("⌘c", "c", "\x03"), "paste": ("⌘v", "v", "\x16")}.get(kind, ()))
+    def same(r, kind, what): return r["what"] == "key" and (named(r["value"]) == what if kind == "key" else named(r["value"]) in {"copy": ("⌘c", "c", "\x03"), "paste": ("⌘v", "v", "\x16")}.get(kind, ()))
     for at, kind, _ in never:
         if kind == "up" and clicks and [k for _, k in clicks[-1]] == ["down"]: clicks[-1].append((at, kind))
         elif kind in ("down", "up"): clicks.append([(at, kind)])
@@ -107,7 +113,7 @@ def set_off(run, row):
     if "began" not in report:
         # The first records have neither the person's clock nor the names of the keys that a list took. What they can't rule out may have been so.
         return next(((what, None) for what in [*missing(report), *["a key that a list took"] * (row["control"] == "Plan" and listed(report) > 0)] if may(what) or "list" in what), None)
-    by = next(((n["what"], late / 1000) for n in report["never_arrived"] if may(n["what"]) and 0 <= (late := row["at"] - report["began"] - n["at_ms"] * 1000) <= AT_ONCE), None)
+    by = next(((n["what"], late / 1000) for n in sorted(report["never_arrived"], key=lambda n: -n["at_ms"]) if may(n["what"]) and 0 <= (late := row["at"] - report["began"] - n["at_ms"] * 1000) <= AT_ONCE), None)
     last = next((r for r in reversed(run["record"][:run["record"].index(row)]) if r["what"] in ("key", "mouse")), None)
     return None if by and last and row["at"] - last["at"] < by[1] * 1000 and last not in theirs(run["record"], report) else by
 
