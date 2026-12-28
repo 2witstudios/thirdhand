@@ -73,7 +73,10 @@ pub(crate) fn told(port: u16) -> usize {
     let states =
         ["the window", "drawn, tells nothing", "drawn, takes text", "text field", "button", "SwiftUI"];
     for state in states {
-        asked(&format!("ours: {state}"), run, other);
+        // With the cursor in a field: whether it ever names the window first is what counts, so more than once.
+        for _ in 0..if state == "text field" { 20 } else { 1 } {
+            asked(&format!("ours: {state}"), run, other);
+        }
         // What a letter does there.
         let book = folder.join("Cursors.txt");
         let lines = || std::fs::read_to_string(&book).unwrap_or_default();
@@ -86,17 +89,21 @@ pub(crate) fn told(port: u16) -> usize {
         println!("CURSOR {:?}", lines().lines().last());
     }
     let page = format!("http://127.0.0.1:{port}/plain");
+    // Its field has the cursor from the start.
+    let field = format!("http://127.0.0.1:{port}/theirs");
     let note = folder.join("note.txt");
     std::fs::write(&note, "Words").unwrap();
     let note = note.to_str().unwrap();
     // Each as it is once it has started, with nothing clicked.
-    let apps: [(&str, &[&str]); 14] = [
+    let apps: [(&str, &[&str]); 16] = [
         ("Finder", &["/Applications"]),
         ("Mail", &["-a", "Mail"]),
         ("Safari", &["-a", "Safari"]),
         ("Safari", &["-a", "Safari", &page]),
         ("Google Chrome", &["-a", "Google Chrome", "--args", "--no-first-run", "--no-default-browser-check"]),
         ("Google Chrome", &["-a", "Google Chrome", &page]),
+        ("Safari", &["-a", "Safari", &field]),
+        ("Google Chrome", &["-a", "Google Chrome", &field]),
         ("Calculator", &["-a", "Calculator"]),
         ("TextEdit", &["-a", "TextEdit", note]),
         ("Preview", &["-a", "Preview"]),
@@ -123,7 +130,10 @@ pub(crate) fn told(port: u16) -> usize {
             continue;
         };
         println!("CURSOR {name} {n}, {:?}: our look failed {}", how.first(), look.failed);
-        let done = std::panic::catch_unwind(|| asked(&format!("{name} {n}"), run, other));
+        let done = std::panic::catch_unwind(|| {
+            let times = if name == "TextEdit" || how.contains(&field.as_str()) { 20 } else { 1 };
+            (0..times).for_each(|_| asked(&format!("{name} {n}"), run, other));
+        });
         println!("CURSOR {name} {n}: asked {}", done.is_ok());
         if name == "Finder" {
             // The same without a window: only the desktop is there.
