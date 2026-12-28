@@ -28,7 +28,14 @@ fn tells(book: &Path) {
         }
     });
     let lead = Some(("Open System Settings", (|| eprintln!("IT LED THERE")) as fn()));
-    let said = tell("Allow Photos?", "Turn on “Photos” in System Settings.", lead, "Not Now", &|| false);
+    let said = tell(
+        "Allow Photos?",
+        "Turn on “Photos” in System Settings.",
+        lead,
+        Some("Let agents go on"),
+        "Not Now",
+        &|| false,
+    );
     std::fs::write(book, format!("{said:?}")).unwrap();
 }
 
@@ -44,19 +51,19 @@ fn gives_way(book: &Path) {
             }
             since.get().is_some_and(|up| clock::now().since(up) > Duration::from_secs(2))
         };
-        tell("The second", "It waited.", None, "Not Now", &over);
+        tell("The second", "It waited.", None, None, "Not Now", &over);
     });
     let over = || {
         eprintln!("the first: up {}", is_up());
         awaited()
     };
-    let said = tell("The first", "It gives way.", None, "Not Now", &over);
+    let said = tell("The first", "It gives way.", None, None, "Not Now", &over);
     std::fs::write(book, format!("{said:?}")).unwrap();
     let back = || {
         eprintln!("the first again: up {}", is_up());
         false
     };
-    tell("The first", "It is back.", None, "Not Now", &back);
+    tell("The first", "It is back.", None, None, "Not Now", &back);
 }
 
 /// One that is up hears that another waits, and has its turn again after that one.
@@ -92,7 +99,7 @@ pub(super) fn tries(folder: &Path) {
     keys(&asker, at_hardware);
     // SAFETY: a number.
     accessibility(&*unsafe { AXUIElement::new_application(asker.pid()) }, 0);
-    for name in ["Open System Settings", "Not Now"] {
+    for name in ["Open System Settings", "Let agents go on", "Not Now"] {
         let refused = format!("“{name}” doesn't count: a program made it");
         wait(&refused, || asker.log().contains(&refused).then_some(()));
     }

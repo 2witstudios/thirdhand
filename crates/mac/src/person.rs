@@ -1,11 +1,14 @@
 //! What the person can tell thirdhand at any time.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use objc2::MainThreadMarker;
 
+use crate::apps::by_main;
 use crate::hotkeys::{CONTROL, HotKey, OPTION, is_taken};
 
-/// The stop key as the person is told it.
-pub const STOP: &str = "Control-Option-Escape";
+/// Control-Option-Escape.
 const ESCAPE: u32 = 53;
 
 /// Whether the stop key works.
@@ -13,18 +16,45 @@ const ESCAPE: u32 = 53;
 pub enum StopKey {
     /// It does.
     Works,
-    /// Another program has the same keys. Mostly both hear of them, as two copies of thirdhand do. If that one took them
-    /// for itself alone, only that one does, and macOS doesn't tell which it is. So the person should be told.
-    Shared,
-    /// macOS won't have it.
-    Refused,
+    /// Another program has it for itself alone, so nothing is heard of it here. macOS doesn't tell which one.
+    Taken,
+    /// Not known to work: macOS won't have it, or the main thread is busy.
+    Unknown,
 }
 
-/// Has this called whenever the person presses [`STOP`], in whatever app, for as long as the process lives. Once, before
-/// [`front::turn`](crate::front::turn). It is called on the main thread, so it has to be quick.
-pub fn stop_key(_: MainThreadMarker, pressed: impl Fn() + 'static) -> StopKey {
-    let taken = is_taken(ESCAPE, CONTROL | OPTION);
-    let Some(key) = HotKey::new(ESCAPE, CONTROL | OPTION, pressed) else { return StopKey::Refused };
-    std::mem::forget(key);
-    if taken { StopKey::Shared } else { StopKey::Works }
+/// The key, if macOS gave it.
+type Kept = (Option<HotKey>, Option<Rc<dyn Fn()>>);
+
+thread_local! {
+    /// With what it does. On the main thread.
+    static KEY: RefCell<Kept> = const { RefCell::new((None, None)) };
+}
+
+/// Has this called whenever the person presses Control-Option-Escape, in whatever app, for as long as the process lives. Once,
+/// before [`front::turn`](crate::front::turn). It is called on the main thread, so it has to be quick.
+pub fn stop_key(_: MainThreadMarker, pressed: impl Fn() + 'static) {
+    KEY.set((None, Some(Rc::new(pressed))));
+    take();
+}
+
+/// Whether the stop key works now. Another program can take it at any time, and macOS says nothing. It only tells who asks
+/// without having the key, so that is let go and taken again: a press in between is lost. That is 0.15 ms, and 3.3 ms at
+/// most in 1,200 (run 52201898043). So never ask while an agent is at work.
+pub fn stop_key_now() -> StopKey {
+    by_main(take).unwrap_or(StopKey::Unknown)
+}
+
+fn take() -> StopKey {
+    KEY.with_borrow_mut(|(key, does)| {
+        let Some(does) = does.clone() else { return StopKey::Unknown };
+        *key = None;
+        let taken = is_taken(ESCAPE, CONTROL | OPTION);
+        // Also if another has it: once that one has ended, it works again.
+        *key = HotKey::new(ESCAPE, CONTROL | OPTION, move || does());
+        match key {
+            _ if taken => StopKey::Taken,
+            Some(_) => StopKey::Works,
+            None => StopKey::Unknown,
+        }
+    })
 }

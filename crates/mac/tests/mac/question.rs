@@ -46,8 +46,8 @@ pub(crate) fn main() {
 fn asks(book: &Path, how: &str) {
     let main = MainThreadMarker::new().unwrap();
     front::watch(main);
-    let stop = person::stop_key(main, || eprintln!("the stop key"));
-    eprintln!("the stop key is {stop:?}");
+    person::stop_key(main, || eprintln!("the stop key"));
+    stop::says(how);
     let (book, offer, short) = (book.to_owned(), how != "plain", how == "short");
     if let Some(does) = notice::program(how) {
         std::thread::spawn(move || does(&book));

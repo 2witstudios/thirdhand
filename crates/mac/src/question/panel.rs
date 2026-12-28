@@ -17,8 +17,8 @@ use super::{Buttons, Key, Pressed, Shared, Stand, UP, comes_to, inside};
 use crate::hotkeys::HotKey;
 use crate::{clock, lock};
 
-const WIDTH: CGFloat = 480.0;
-const MARGIN: CGFloat = 20.0;
+pub(super) const WIDTH: CGFloat = 480.0;
+pub(super) const MARGIN: CGFloat = 20.0;
 const HIGH: CGFloat = 30.0;
 /// Above every ordinary window, menu and panel, and the Dock.
 const LEVEL: NSWindowLevel = NSScreenSaverWindowLevel;

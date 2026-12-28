@@ -10,7 +10,7 @@ use std::time::Duration;
 use engine::{Engine, Limits};
 use mac_app::ends::{Ear, News};
 use mac_app::{introduce, place, reopened, socket};
-use mac_hands::person::{STOP, StopKey, stop_key};
+use mac_hands::person::{StopKey, stop_key};
 use mac_hands::{Mac, front};
 use objc2::MainThreadMarker;
 use server::{Host, Peer, Served};
@@ -77,6 +77,15 @@ impl Stays {
         }
     }
 
+    /// The person opened Third Hand.
+    fn opened(&self) {
+        // Whether it worked shows in the window that comes next.
+        let turn = |stopped: bool| {
+            let _ = if stopped { self.host.go_on().is_ok() } else { self.host.stop() };
+        };
+        self.allows.opened(&|| (self.host.is_stopped(), self.host.stop_key()), &turn);
+    }
+
     /// Leaves everything as the person had it. Not by Stop, which would hold after the next start too.
     fn end(&self) -> ! {
         self.open.close();
@@ -95,13 +104,13 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
     let ear = Ear::on(&folder)?;
     front::watch(main);
     let (press, pressed) = channel();
-    let key = stop_key(main, move || {
+    stop_key(main, move || {
         let _ = press.send(());
     });
     let hands = Arc::new(Mac::default());
     let engine = Engine::new(Arc::clone(&hands) as _, Limits::default());
     let allows = Arc::new(Allows::new(Real { hands: Arc::clone(&hands), refuse_all }, folder.join("asked")));
-    let screen = Screen { refuse_all, allows: Arc::clone(&allows) };
+    let screen = Screen { refuse_all, allows: Arc::clone(&allows), key: Mutex::new((None, StopKey::Works)) };
     let who = Box::new(Callers::hear(&id));
     let host = Host::new(engine, Box::new(screen), who, note).stopping_also(others);
     let news = place::news(&folder, &id);
@@ -109,14 +118,7 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
         let own = env!("CARGO_PKG_VERSION");
         format!("An update of thirdhand didn't start, so it went back to {own} by itself.")
     });
-    let no_key = (key != StopKey::Works).then(|| {
-        format!(
-            "Tell the person: another program uses thirdhand's stop key, {STOP}, too, so the key may do nothing here. \
-             `thirdhand stop` always works."
-        )
-    });
-    let news: Vec<String> = went_back.into_iter().chain(no_key).collect();
-    let host = if news.is_empty() { host } else { host.tell_once(news.join("\n\n")) };
+    let host = if let Some(news) = went_back { host.tell_once(news) } else { host };
     let stays = Arc::new(Stays { host, hands, open: Open::default(), allows });
     let stops = Arc::clone(&stays);
     std::thread::spawn(move || {
@@ -141,7 +143,7 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
             // Also before anything is heard: it can have been opened while this one started.
             if std::fs::remove_file(&opened).is_ok() {
                 let stays = Arc::clone(&stays);
-                std::thread::spawn(move || stays.allows.opened(stays.host.is_stopped()));
+                std::thread::spawn(move || stays.opened());
             }
             match ear.next() {
                 News::End => {

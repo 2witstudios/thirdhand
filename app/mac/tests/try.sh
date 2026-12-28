@@ -120,7 +120,38 @@ echo "== the stop key"
 is "before" "$("$hand" status)" ready
 osascript -e 'tell application "System Events" to key code 53 using {control down, option down}'; sleep 1
 is "after" "$("$hand" status)" stopped
+# Going on takes the person's own hand. An agent can start `resume`, open the app, and press keys. That clicks do nothing
+# either, and that both get there, is in the question's tests.
+"$hand" resume > "$w/resumed" 2>&1 & resumes=$!
+windows 1 "that ask before agents go on"
+yes_by_keys() { osascript -e 'tell application "System Events"' -e 'key code 49 using {control down, shift down, command down}' -e 'delay 1.5' -e 'repeat 3 times' -e 'key code 48' -e 'delay 0.2' -e 'key code 49' -e 'delay 0.2' -e 'end repeat' -e 'end tell'; }
+yes_by_keys; is "a program's yes to resume is none" "$("$hand" status)" stopped
+again; wait $resumes || true; is "nor does a new start" "$("$hand" status)" stopped
+open $app; windows 1 "with the button to go on"
+[ -z "${PICTURES:-}" ] || screencapture -x "$PICTURES/stopped.png"
+yes_by_keys; is "a program's keys don't press it" "$("$hand" status)" stopped; windows 1 "still"
 "$hand" quit > /dev/null; rm "$HOME/.thirdhand/stopped"
+# Another program that takes the key for itself alone while ours runs. We look at most every 10 s.
+cat > "$w/alone.c" <<'C'
+#include <Carbon/Carbon.h>
+int main(void) {
+  EventHotKeyRef key;
+  EventHotKeyID id = { 7, 7 };
+  if (RegisterEventHotKey(kVK_Escape, controlKey | optionKey, id, GetApplicationEventTarget(), kEventHotKeyExclusive, &key)) return 1;
+  for (;;) pause();
+}
+C
+clang -framework Carbon -o "$w/alone" "$w/alone.c"
+isnt() { case $2 in *"$3"*) fail "$1: \"$3\" in: $2" ;; *) echo "ok  $1" ;; esac; }
+taken="Control-Option-Escape doesn't work now, because another app has it. Open Third Hand to stop agents."
+isnt "nobody has taken it" "$("$hand" status)" Control-Option-Escape
+"$w/alone" & alone=$!
+sleep 11; is "it is noticed" "$("$hand" status)" "$taken"; is "an agent hears of it" "$(ask 3)" "Tell the person: $taken"
+kill -0 $alone || fail "the other program didn't get the key"
+open $app; windows 1 "once it is opened without the key"
+[ -z "${PICTURES:-}" ] || screencapture -x "$PICTURES/taken.png"
+kill $alone; sleep 11; isnt "it is back" "$("$hand" status)" Control-Option-Escape
+"$hand" quit > /dev/null
 
 echo "== stopping one that can't be asked"
 # Quitting notes a stop again, so the note goes after that.
