@@ -24,6 +24,41 @@ def at(x, y): return u.GetAncestor(u.WindowFromPoint(t.POINT(x, y)), 2)
 def click(x, y):
     """Gives the window that lay there as the button went down. A person holds it for some 50 ms."""
     u.SetCursorPos(x, y); there = at(x, y); u.mouse_event(2, 0, 0, 0, MARK); time.sleep(.05); u.mouse_event(4, 0, 0, 0, MARK); return there
+class Beside:
+    """Another window of the test's own Chrome, in which the person clicks every half a second."""
+    def __init__(self, web): self.web, self.clicks, self.away, self.on = web, 0, [], True
+    def windows(self):
+        found = []; name = ctypes.create_unicode_buffer(80); p = t.DWORD()
+        def each(h, _):
+            u.GetWindowThreadProcessId(t.HWND(h), ctypes.byref(p)); u.GetClassNameW(t.HWND(h), name, 80)
+            if p.value == self.web.pid and name.value == "Chrome_WidgetWin_1" and u.IsWindowVisible(t.HWND(h)): found.append(h)
+            return True
+        u.EnumWindows(EACH(each), 0); return found
+    def __enter__(self):
+        import here
+        before = self.windows(); subprocess.run([here.ours[self.web.profile].args[0], f"--user-data-dir={self.web.profile}", "--new-window", self.web.url + "mine"], timeout=20); end = time.time() + 10
+        while not (new := [h for h in self.windows() if h not in before]) and time.time() < end: time.sleep(.05)
+        self.window = new[0]; time.sleep(1); u.SetWindowPos(t.HWND(self.window), t.HWND(-1), 300, 200, 600, 450, 0x40); time.sleep(.3)
+        self.thread = threading.Thread(target=self.go, daemon=True); self.eyes = threading.Thread(target=self.watch, daemon=True); self.thread.start(); time.sleep(1.2); self.eyes.start(); return self
+    def go(self):
+        while self.on: click(600, 520); self.clicks += 1; time.sleep(.45)
+    def watch(self):
+        """Whichever other window had the front, after how many clicks, and for how long. None is Windows' own moment between two."""
+        name, last, since = ctypes.create_unicode_buffer(80), self.window, 0
+        while self.on:
+            now = u.GetForegroundWindow() or last
+            if now != last:
+                if last != self.window: u.GetClassNameW(t.HWND(last), name, 80); p = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(last), ctypes.byref(p)); self.away.append((self.clicks, "the agent's window" if p.value == self.web.pid else name.value, round((time.time() - since) * 1000)))
+                last, since = now, time.time()
+            time.sleep(.001)
+    def stayed(self): return self.clicks > 0 and not self.away
+    def __exit__(self, *_): self.on = False; self.thread.join(); u.PostMessageW(t.HWND(self.window), 0x10, None, None); time.sleep(1)
+class Types(Beside):
+    """They click there once, and then press these keys in turn, five a second."""
+    def __init__(self, web, *keys): super().__init__(web); self.keys = keys
+    def go(self):
+        click(600, 520); time.sleep(.5)
+        while self.on: k = self.keys[self.clicks % len(self.keys)]; u.keybd_event(k, 0, 0, 0); u.keybd_event(k, 0, 2, 0); self.clicks += 1; time.sleep(.2)
 class Person:
     def __init__(self):
         self.said = []; self.p = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).parent / "person.py")], stdout=subprocess.PIPE, text=True)
