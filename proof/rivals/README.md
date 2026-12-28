@@ -229,6 +229,17 @@ Hosted Windows Server 2025, [run 52217694322](https://github.com/2witstudios/thi
 
 "Not for this" is a job that a tool declines by design. "Its own pointer" is the second pointer Cua Driver draws on the screen as it works. It is on as the tool comes, and it can be switched off. It takes no key or click, so it is counted apart.
 
+**What the tools say of their own steps.** Many controls show what they were given without saying whether their app heard of it. thirdhand and Cua Driver tell the agent so, step by step, each in its own words: "SENT, NOT CONFIRMED" and "effect not verified". An agent that reads it has to look again.
+
+<!-- table.py sure windows.jsonl -->
+
+| Tool | Steps done | Of those, it said it wasn't sure | And the job came out right all the same |
+|---|---|---|---|
+| Cua Driver | 226 | 166 | 100 |
+| Cua Driver, allowed the front | 28 | 28 | 21 |
+
+<!-- end -->
+
 <!-- table.py jobs windows.jsonl -->
 
 | Job | Tool | Right at the first try | Its time, median (longest), and calls | Right in the end | And clean | Not known if clean | Not known whose doing | Time, median (longest) | Calls | Characters | Wanted to ask | The person lost, in how many runs |

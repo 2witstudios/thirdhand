@@ -170,6 +170,16 @@ def lists(runs):
     for (job, tool), rs in by(in_order(runs), "job", "tool").items(): row(job, tool, rs)
     for (tool,), rs in by(runs, "tool").items(): row("both native ones", tool, [r for r in rs if r["job"] in ("form, native", "three forms")])
 
+SAYS = {"thirdhand, new": (r"(?m)^\d+\. (?:confirmed: (?!wait)|SENT, NOT CONFIRMED: |FAILED: .* It was done).*", "SENT, NOT CONFIRMED"), "Cua Driver": (r"(?m)^\d+\. \w+ ok: .*", "effect not verified")}  # a step that was done, and the words of one the tool isn't sure of. To wait does nothing to the app
+
+def sure(runs):
+    """Of the steps a tool did, how often it told the agent that it doesn't know whether they took. Only two tools say that of each step."""
+    print("| Tool | Steps done | Of those, it said it wasn't sure | And the job came out right all the same |\n|---|---|---|---|")
+    for (tool,), rs in sorted(by(runs, "tool").items(), key=lambda x: FIRST.index(x[0][0])):
+        if tool.removesuffix(", allowed the front") not in SAYS: continue
+        step, unsure = SAYS[tool.removesuffix(", allowed the front")]; steps = [(l, r) for r in rs for l in re.findall(step, r["answer"])]; not_sure = [r for l, r in steps if unsure in l]
+        print(f"| {tool} | {len(steps)} | {len(not_sure)} | {sum(r['right'] for r in not_sure)} |")
+
 def no_answer(runs):
     """How often the new thirdhand ended the native form with "The app doesn't answer."."""
     print("| Records | Commit | Single native forms | Of those, ended so |\n|---|---|---|---|"); of = [r for r in runs if r["tool"] == "thirdhand, new" and r["job"] == "form, native"]
@@ -203,7 +213,7 @@ def lent(of):
             print(f"| {name} | {int(long) / 1000:g} s | {cell('50')} | {cell('100')} | {cell('235')} | {v['waits, s'][0]:.1f} s ({v['waits, s'][1]:.1f}) | {pct(v['gives up'][0])}% ({pct(v['gives up'][1])}) | {v['people with enough']} |")
 
 OF_PAUSES = {"pauses": pauses, "first wait": first_wait, "front lent": lent}
-BLOCKS = {"jobs": jobs, "tools": tools, "made on": made_on, "wrong": wrong, "not clean": unclean, "lists": lists, "no answer": no_answer, "taken out": taken_out, **OF_PAUSES}
+BLOCKS = {"jobs": jobs, "tools": tools, "made on": made_on, "wrong": wrong, "not clean": unclean, "lists": lists, "sure": sure, "no answer": no_answer, "taken out": taken_out, **OF_PAUSES}
 BLOCK = re.compile(r"(<!-- table\.py (" + "|".join(BLOCKS) + r")([^>]*?) -->\n)(.*?)(<!-- end -->)", re.S)
 
 def filled(text):
