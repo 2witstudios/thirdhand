@@ -1,7 +1,6 @@
 //! Keys, to this app and never to the system.
 
 use engine::chord::Chord;
-use engine::claims::ELSEWHERE;
 use engine::hands::{Answer, Moment};
 use engine::view::{Control, Role};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -108,8 +107,8 @@ pub(crate) fn press(
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
-    // Most apps don't say from behind where their cursor is, and in front it would be anywhere.
-    let node = s.nodes.get(&at.ok_or(No::Cannot(ELSEWHERE))?.id).cloned();
+    // Most apps don't say from behind where their cursor is. In front it is asked again whose the window is.
+    let node = at.and_then(|c| s.nodes.get(&c.id)).cloned();
     if let Some(node) = node.as_ref().filter(|n| n.control.in_page() && plain)
         && let Some(browser) = pages::browser_of(node, windows)
     {

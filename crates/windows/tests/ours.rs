@@ -50,16 +50,30 @@ fn no_key_after_only_coming_to_the_front() {
 
 #[test]
 #[ignore = "opens windows and takes the front"]
-fn no_key_from_behind_that_nobody_can_place() {
+fn no_front_is_taken_for_a_key_that_may_not_go() {
     let s = scene("behind");
-    s.mine();
     s.they_click("Theirs", FIELD);
     s.they_leave();
+    pause(2200);
     let theirs = Watch::new(s.someone);
     let out = s.key("backspace");
     let stayed = theirs.stayed();
-    kept(&out, ELSEWHERE, &[("Theirs", "their words"), ("Contract", "mine")]);
+    kept(&out, ELSEWHERE, &[("Theirs", "their words"), ("Contract", "")]);
     assert!(stayed, "the front was taken: {out}");
+}
+
+/// The app says only in front where its cursor is.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn a_key_from_behind_goes_into_the_agents_window() {
+    let s = scene("lent");
+    s.mine();
+    s.they_click("Theirs", FIELD);
+    s.they_leave();
+    went(&s.key("backspace"), "Contract", "min");
+    assert_eq!(text("Theirs"), "their words");
+    // SAFETY: takes nothing.
+    assert_eq!(unsafe { GetForegroundWindow() }, s.someone, "their window isn't in front again");
 }
 
 /// Between the question whose window it is and the key, theirs comes in front: again and again around the moment in which
