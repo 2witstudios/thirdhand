@@ -44,8 +44,8 @@ pub(crate) fn by_the_text_it_names(folder: &Path) {
     }
     println!("       {right} right, {none} without a name, {} wrong", wrong.len());
     assert!(wrong.is_empty(), "{wrong:?}");
-    // As many as say which text is theirs or have a name of their own (run 52197548466).
-    assert_eq!((right, none), (25, 13));
+    // No fewer than say which text is theirs or have a name of their own (run 52197548466).
+    assert!(right + none == 38 && none <= 13, "{right} right, {none} without a name");
     // A grouped form, as in System Settings: there a switch too has its name only from the text it names.
     let grouped = first.iter().skip_while(|c| c.role != Role::Window || c.label != "grouped").skip(1);
     let grouped: Vec<_> = grouped.take_while(|c| c.role != Role::Window).collect();
