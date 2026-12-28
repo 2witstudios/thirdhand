@@ -122,6 +122,16 @@ pub(crate) fn puts(action: &Action) -> bool {
     }
 }
 
+/// Why no key puts in text or takes some out, and what works instead.
+pub(crate) fn untold(view: &View) -> &'static str {
+    // The button that every window has is no way in.
+    let way = |c: &Control| c.role.acts() && !["", "close window"].contains(&&*c.label);
+    if view.partial() || view.controls.iter().any(way) {
+        return "It can't be told what the cursor is in, so no text is put in or taken out there. Click the control first, or use a menu item for it.";
+    }
+    "This window doesn't show what is in it, so no key puts in text or takes some out. Only a menu item can."
+}
+
 /// Whether it is done to whatever has the cursor.
 pub(crate) fn on_cursor(action: &Action) -> bool {
     matches!(action, Action::Keys(..) | Action::Menu(_)) || puts(action)

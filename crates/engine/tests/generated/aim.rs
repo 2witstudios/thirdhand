@@ -127,14 +127,11 @@ fn blind(step: &Value, world: &World, began: Moment, end: Moment, beside: bool) 
     if text && if beside { during.any(|s| !s.said) } else { !during.any(|s| s.said) } {
         return true;
     }
-    // There is nowhere to paste to in the window itself.
-    let pastes = text && (target.ends_with("+v") || target.ends_with("+y"));
     windows.any(|s| match step["do"].as_str() {
         Some("type") => s.controls.iter().any(|c| c.secure && is_target(target, c, world)),
         Some("press" | "menu") => s.focus.is_some_and(|id| {
             let has = s.controls.iter().find(|c| c.id == id);
-            let window = |c: &Control| c.role == Role::Window && !pastes;
-            has.is_none_or(|c| c.secure || !c.role.acts() && !window(c) || c.role == Role::Image)
+            has.is_none_or(|c| c.secure || !c.role.acts() || c.role == Role::Image)
         }),
         _ => false,
     })

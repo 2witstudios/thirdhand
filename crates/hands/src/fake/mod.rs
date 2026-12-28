@@ -21,8 +21,8 @@ pub use world::World;
 use world::Says;
 
 use crate::{
-    Action, Answer, App, Event, Hands, Id, LONGEST_CALL, Menu, MenuItem, Moment, Permit, Person, Role, Scope,
-    Trouble, View, What,
+    Action, Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Permit, Person, Scope, Trouble,
+    View, What,
 };
 
 /// The run of the person's own app, which has no windows an agent could use.
@@ -180,13 +180,9 @@ impl World {
             Some(s) if s.disabled => Err(Trouble::Disabled),
             Some(_) => Ok(()),
         };
-        // The window itself is no control to press a key in.
-        let window = |id: &Id| showing.iter().any(|s| s.id == *id && s.role == Role::Window);
         match permit.action() {
             Action::Pick { of, option } => same(of).and_then(|()| same(option)),
-            Action::Keys(_, at) if at.as_ref().map(|c| c.id) != focus.filter(|f| !window(f)) => {
-                Err(Trouble::Changed)
-            }
+            Action::Keys(_, at) if at.as_ref().map(|c| c.id) != focus => Err(Trouble::Changed),
             Action::Keys(_, Some(at)) if showing.iter().any(|s| s.id == at.id && s.place != at.place) => {
                 Err(Trouble::Changed)
             }

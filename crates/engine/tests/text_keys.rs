@@ -60,7 +60,6 @@ fn text_goes_only_where_the_cursor_is_known_to_be() {
     let never = Some(1_000);
     for level in [Level::Full, Level::Ask] {
         for key in TEXT {
-            let pastes = ["cmd+v", "ctrl+y"].contains(&key);
             for (cursor, says, goes) in [
                 (NOTE, None, true),
                 (NOTE, Some(15), true),
@@ -68,8 +67,9 @@ fn text_goes_only_where_the_cursor_is_known_to_be() {
                 (PASSWORD, never, false),
                 (WINDOW, never, false),
                 (None, None, false),
-                (WINDOW, None, !pastes),
-                (WINDOW, Some(15), !pastes),
+                // Something in it may have it all the same.
+                (WINDOW, None, false),
+                (WINDOW, Some(15), false),
             ] {
                 let desk = desk(app(cursor, says), level);
                 let out = desk.does(&[("press", key, "")]);
@@ -140,4 +140,58 @@ fn each_step_is_judged_by_its_own_keys() {
     let never = desk(app(1_000), Level::Full);
     let out = never.does(&[undo]);
     assert!(!out.failed && never.record() == ["undone"] && out.borrowed.is_empty(), "{}", out.text);
+}
+
+/// An app may name its window first, and a moment later what is in it.
+#[test]
+fn the_first_answer_need_not_be_the_last() {
+    for (then, goes) in [(NOTE, true), (PASSWORD, false)] {
+        let desk = desk(app(WINDOW, Some(0)), Level::Full);
+        let looks = std::cell::Cell::new(0);
+        let moves = || {
+            let mut world = desk.fake.world();
+            looks.set(looks.get() + u32::from(world.is_lent()));
+            if looks.get() == 4 {
+                world.apps[0].focus = then;
+            }
+            false
+        };
+        let steps = serde_json::json!([{"do": "press", "target": "a"}]);
+        let out = desk.engine.act(&engine::Call { cancelled: &moves, ..desk.call() }, "Notes", &steps);
+        assert!(looks.get() >= 4 && done(&desk) == usize::from(goes), "{then:?}: {}", out.text);
+    }
+}
+
+/// What works instead, or that nothing does.
+#[test]
+fn an_app_that_shows_nothing_is_told_to_take_no_keys() {
+    let only = "Only a menu item can.";
+    for (inside, loading, nothing) in [
+        (vec![], false, true),
+        (vec![w(Role::Button, "close window"), w(Role::Text, "Ready")], false, true),
+        (vec![], true, false),
+        (vec![w(Role::Button, "Bold")], false, false),
+    ] {
+        let widgets = [vec![w(Role::Window, "Canvas")], inside].concat();
+        let mut app = FakeApp::new(1, "Canvas", widgets);
+        (app.focus, app.cut) = (WINDOW, loading);
+        let desk = desk(app, Level::Full);
+        let out = desk.does(&[("press", "a", "")]);
+        assert!(matches!(out.receipts[0], Receipt::Refused(_)), "{}", out.text);
+        assert_eq!(out.text.contains(only), nothing, "{}", out.text);
+        assert_eq!(out.text.contains("Click the control first"), !nothing, "{}", out.text);
+    }
+}
+
+/// Return may use something in it that nobody sees, whatever the window is called. Keys that put no text anywhere go on.
+#[test]
+fn return_is_asked_about_where_only_the_window_is_named() {
+    for (key, asks) in [("return", 1), ("escape", 0), ("cmd+s", 0), ("down", 0)] {
+        let mut app = FakeApp::new(1, "Notes", vec![w(Role::Window, "Settings"), w(Role::Field, "Note")]);
+        app.focus = WINDOW;
+        let desk = desk(app, Level::Ask);
+        let out = desk.does(&[("press", key, "")]);
+        assert_eq!(desk.person.asked.lock().unwrap().len(), asks, "{key}: {}", out.text);
+        assert!(!out.failed && done(&desk) == 1, "{key}: {}", out.text);
+    }
 }

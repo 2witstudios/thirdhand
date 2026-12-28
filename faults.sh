@@ -96,15 +96,17 @@ reason-lost@slow ~ watch.rs ~ Trouble::Cannot(why) => failed(format!("It can't b
 stop-unheard@openings ~ opening.rs ~ if let Some(why) = halt() {\n                return Err(why ~ if let Some(why) = halt().filter(|_| false) {\n                return Err(why
 cursor-in-front-unjudged@cursor ~ front.rs ~ view.aim(&mut action); ~
 cursor-forgotten@cursor ~ front.rs ~ on_cursor(&action).then(|| self.cursor.set(view.focus)); ~
-cursor-kept-too-long@cursor ~ run.rs ~ (self.cursor, self.puts) = (Cell::default(), false); ~ self.puts = false;
-key-on-another-website@cursor ~ front.rs ~ self.on.as_ref().is_none_or(on) && (!puts ~ (self.on.as_ref().is_none_or(on) || !puts
+cursor-kept-too-long@cursor ~ run.rs ~ (self.cursor, self.table.puts) = (Cell::default(), false); ~ self.table.puts = false;
+key-on-another-website@cursor ~ front.rs ~ self.on.as_ref().is_none_or(on) && ~
 cursor-taken-for-the-page@cursor ~ run.rs ~ _ if self.cursor.get().is_none() => ~ _ =>
-text-keys-kept-too-long@text_keys ~ run.rs ~ (self.cursor, self.puts) = (Cell::default(), false); ~ self.cursor = Cell::default();
-text-key-by-the-name-beside-it@text_keys ~ steps.rs ~ self.puts = chord.puts(); ~
-text-key-where-nobody-says@text_keys ~ front.rs ~ (!puts || cursor(view) != Cursor::Unseen) ~ true
+window-taken-for-a-place-to-write@text_keys ~ reach.rs ~ !c.role.acts() || c.role == Role::Image) ~ c.role == Role::Image)
+first-answer-taken-for-the-last@text_keys ~ watch.rs ~ (now.focus.is_none() || blind(&cursor(&now))) ~ now.focus.is_none()
+return-in-a-window-by-its-name@text_keys ~ reach.rs ~ Cursor::In(c) if !c.role.acts() => ~ Cursor::In(c) if false && !c.role.acts() =>
+nothing-shown-and-not-said@text_keys ~ done_on.rs ~ view.partial() || ~
+text-keys-kept-too-long@text_keys ~ run.rs ~ (self.cursor, self.table.puts) = (Cell::default(), false); ~ self.cursor = Cell::default();
+text-key-by-the-name-beside-it@text_keys ~ steps.rs ~ self.table.puts = chord.puts(); ~
+text-key-where-nobody-says@text_keys ~ guard.rs ~ puts && matches!(action, Action::Menu(_)) && blind(&cursor(view)) ~ false
 text-taken-out-where-nobody-says@text_keys ~ chord.rs ~ "backspace" | "delete" | "v" | "x" | "y" ~ "v" | "y"
-pasted-into-the-window-itself@text_keys ~ guard.rs ~ Thing::Written(Cursor::Unseen | Cursor::Nowhere) ~ Thing::Written(Cursor::Unseen)
-window-taken-for-a-control@text_keys ~ reach.rs ~ Some(Some(c)) if !matches!(c.role, Role::Window | Role::Dialog) ~ Some(Some(c))
 front-for-what-needs-no-cursor@cursor ~ front.rs ~ on_cursor(action) && self.cursor ~ self.cursor
 pasted-from-behind@cursor ~ front.rs ~ self.stays_in_front || unsaid || found ~ self.stays_in_front || found
 pasted-where-nobody-says@cursor ~ watch.rs ~ now.recall(Some(Id(u64::MAX))); ~

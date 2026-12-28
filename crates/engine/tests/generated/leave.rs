@@ -144,7 +144,8 @@ pub(crate) fn permits(scenario: &Scenario, world: &World, asked: &[(Question, Ve
             && puts(chord)
         {
             let window = before(world, e.at).map_or(&[][..], |s| &s.controls);
-            if !e.said || window.iter().any(|c| Some(c.id) == e.cursor && c.secure) {
+            let blind = |c: &Control| Some(c.id) == e.cursor && (c.secure || !c.role.acts());
+            if !e.said || window.iter().any(blind) {
                 return Err(format!(
                     "keys for text where nobody can tell, or into a password: {:?}",
                     e.action
