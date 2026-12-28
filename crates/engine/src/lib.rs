@@ -35,6 +35,7 @@ mod handing;
 pub mod hands;
 mod held;
 mod in_layer;
+mod instructs;
 mod jobs;
 mod known;
 mod later;

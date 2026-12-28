@@ -3,15 +3,17 @@
 
 use crate::choosing::at_once;
 use crate::deeds::{begins, turns};
+use crate::draft::nameless;
 use crate::found::Found;
 use crate::hands::{Action, App};
+use crate::instructs::{language, warns};
 use crate::known::{CREATES, DETAILS, SAVES};
 use crate::letters::{readable, spaced};
 use crate::list::List;
 use crate::money::amounts;
-use crate::names::{Answers, answers, commits};
+use crate::names::{Answers, agrees, answers, commits};
 use crate::risk::Risk;
-use crate::says::{risks, said_around, scope, sentence};
+use crate::says::{said_around, scope};
 use crate::view::{Control, Role, View};
 
 /// What a page says that keeps by itself what is chosen there, or has just done it.
@@ -71,18 +73,20 @@ pub(crate) fn form<'v>(c: &Control, view: &'v View) -> Option<(&'v Control, Vec<
 pub(crate) fn later(app: &App, action: &Action, view: &View, found: &Found) -> bool {
     let (c, name) = match action {
         Action::Press(c) if matches!(c.role, Role::Checkbox | Role::Radio) => (c, &c.label),
+        Action::Press(c) if matches!(c.role, Role::Row | Role::Option) && c.of.is_none() => (c, &c.label),
         Action::Pick { of, option } if of.role == Role::Popup => (of, &option.label),
         _ => return false,
     };
     let moves = |r: &Risk| *r == Risk::Unclear || *r < Risk::Upload && *r != Risk::Pay;
     let said = |around| said_around(app, around, c, true);
     let dialog = view.dialog(c.id).unwrap_or_default();
-    // "Email Address" is somebody's own here, and no deed.
-    let deed = || begins(&spaced(&readable(name))) && !DETAILS.names(name);
-    let warns = |t: &&str| !amounts(t).is_empty() || sentence(t) && !risks(t).is_empty();
-    found.risks.iter().all(moves)
-        && !deed()
-        && !at_once(&said(scope(app, view, Some(c))))
-        && !said(dialog).iter().any(warns)
-        && form(c, view).is_some()
+    // "Email Address" is somebody's own here, and no deed. A row's price is told of no other way.
+    let deed = || begins(&spaced(&readable(name))) && !DETAILS.names(name) || !amounts(name).is_empty();
+    let whole = !view.partial() && !nameless(dialog, c.id, true, false);
+    // A list can have the answers to a question.
+    let yes = |l: &str| (agrees(l) || answers(l).is_some()) && !language(c, view);
+    let row = matches!(c.role, Role::Row | Role::Option);
+    let own = deed() || row && yes(name) || !found.risks.iter().all(moves);
+    let warned = at_once(&said(scope(app, view, Some(c)))) || warns(&said(dialog), whole);
+    !own && !warned && form(c, view).is_some()
 }

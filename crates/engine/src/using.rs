@@ -7,6 +7,7 @@ use crate::draft::{SMALL, nameless, other};
 use crate::found::Found;
 use crate::habit::{Habit, habit};
 use crate::hands::{self, App};
+use crate::instructs::language;
 use crate::known::{CREATES, SAVES, SAVES_CHANGES};
 use crate::money::amounts;
 use crate::names::{self, Answers, answers};
@@ -183,8 +184,9 @@ struct Step<'v> {
 impl<'v> Step<'v> {
     fn of(app: &'v App, c: &'v Control, view: &'v View, around: &'v [Control]) -> Step<'v> {
         let value = c.value.trim();
-        let answer = answers(&c.label);
-        let agrees = answer == Some(Answers::Agrees) || names::agrees(&c.label);
+        let code = language(c, view);
+        let answer = answers(&c.label).filter(|_| !code);
+        let agrees = answer == Some(Answers::Agrees) || !code && names::agrees(&c.label);
         let leads = matches!(c.role, Role::Link | Role::Tab | Role::Disclosure);
         let topic = leads && !blank(&c.label) && !acts(&c.label) && !asked_beside(around, c, view);
         let mut step = Step {
@@ -216,7 +218,7 @@ impl<'v> Step<'v> {
             None if SAVES.names(&c.label) && !step.more && !saves_more(app, around, Some(c)) => Kind::Saves,
             None if step.is_known() => Kind::Known,
             None if view.dialog(c.id).is_none() || !step.named.is_empty() => Kind::Does,
-            None if names::commits(&c.label) => Kind::Keeps,
+            None if !code && names::commits(&c.label) => Kind::Keeps,
             None => Kind::Makes,
         };
         step

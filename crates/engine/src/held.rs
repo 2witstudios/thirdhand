@@ -15,7 +15,7 @@ use crate::names::{Answers, answers, harmless};
 use crate::place::Place;
 use crate::price::Prices;
 use crate::reach::{Thing, reach};
-use crate::risk::{self, Risk, called, quoted};
+use crate::risk::{self, Risk, called, quoted, title};
 use crate::rules::By;
 use crate::saving::saves;
 use crate::set::{about, does};
@@ -100,9 +100,9 @@ fn same<'v>(c: &Control, view: &'v View) -> Option<&'v Control> {
     view.get(c.id).filter(|now| alike(now, c))
 }
 
-/// Whether using it only chooses it. A page can have options that are drawn by themselves.
+/// Whether using it only chooses it. A page can have options that are drawn by themselves, and a row "ja".
 fn picks(c: &Control) -> bool {
-    chooses(c) || c.role == Role::Option
+    chooses(c) || matches!(c.role, Role::Option | Role::Row)
 }
 
 fn known(mut risks: Vec<Risk>) -> Vec<Risk> {
@@ -219,13 +219,21 @@ impl Choices {
                 self.all.push(Held { c: c.clone(), said, risks, shows: true, over: false, waits });
             }
         }
+        // Another in its list took the place of one that waits, and waits as that did.
+        if let Some(c) = action.control().and_then(|c| same(c, now)).filter(|c| c.selected && c.in_page()) {
+            let off =
+                |h: &Held| now.list(c.id).iter().any(|o| o.id == h.c.id && o.role == c.role && !o.selected);
+            for h in self.all.iter_mut().filter(|h| h.open() && off(h)) {
+                (h.c, h.said, h.risks) = (c.clone(), title(c), vec![Risk::Unclear]);
+            }
+        }
         self.all.retain(|h| h.shows || own.as_ref().is_none_or(|o| (o.c.id, &o.said) != (h.c.id, &h.said)));
         self.all.extend(own.clone().filter(|_| !shows));
         let gone = |c: &Control| same(c, before).is_some() && there(c).is_empty();
         // "Next" goes to another page of the same form.
         let over = |l: &str| (settles(l) || answers(l) == Some(Answers::Refuses)) && !turns(l);
         let left = reach(app, action, before).iter().any(|thing| matches!(thing, Thing::Address(_)));
-        let ends = action.control().is_some_and(|c| over(&c.label) && gone(c));
+        let ends = action.control().is_some_and(|c| !picks(c) && over(&c.label) && gone(c));
         // An address can lead nowhere, to a question first, or to another place on the same page.
         let stays = |b: &Control| b.in_page() && now.get(b.id).is_some();
         let other = now.controls.iter().any(Control::in_page) && !before.controls.iter().any(stays);
