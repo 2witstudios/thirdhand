@@ -258,7 +258,9 @@ fn work(seed: u64, mut typing: Typing, limits: Limits) -> Result<bool, Error> {
         return Err(format!("a click didn't bring its left window to the front; {there} is there. They were told {got:?}, and the system {} it send events", if hands::may_send() { "lets" } else { "doesn't let" }).into());
     }
     if !lock(&story).got.iter().any(|g| g.what == "up 30,30") {
-        return Err(format!("its click didn't arrive: {:?}", lock(&story).got).into());
+        let (s, lying) = (lock(&story), hands::windows(ours));
+        let may = if hands::may_send() { "lets" } else { "doesn't let" };
+        return Err(format!("its click didn't arrive. It did {:?} and was told {:?}. The pointer is at {:?}, {:?} lies over its windows, and the system {may} it send events", s.did, s.got, hands::pointer(), lying.cover).into());
     }
     let all = hands::windows(ours);
     if let Some(by) = all.cover {

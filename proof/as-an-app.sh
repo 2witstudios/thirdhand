@@ -5,7 +5,8 @@
 set -euo pipefail
 [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || { echo "as-an-app.sh is only for a hosted machine" >&2; exit 2; }
 at=$(mktemp -d); label=proof.$$; job=gui/$UID/$label; : > "$at/said"
-# bash stays the job's own program, because the image lets that one use other apps, and macOS asks who began it all.
+# bash stays the job's own program, because the image lets that one use other apps. What a Homebrew Python starts, macOS puts down to that Python
+# instead (run 52201648887), so it has to be allowed by itself, as in rivals/setup/mac.sh.
 python3 - "$at" "$label" "$PWD" "$@" > "$at/job.plist" <<'P'
 import os, plistlib, sys
 at, label, folder, *command = sys.argv[1:]
