@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        run: ["bare Button none", "bare Number none", "bare Button early:15", "bare Number early:15", "bare Button late:15", "bare Number late:15", "mended Button early:15", "mended Number early:15", "mended Button late:15", "mended Number late:15"]
+        run: ["bare Button", "bare Number", "mended Button", "mended Number", "still Button", "still Number", "heard Button", "heard Number"]
     env: { RUN: "${{ matrix.run }}" }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -24,4 +24,4 @@ jobs:
         if: success() || failure()
       - timeout-minutes: 14
         env: { THIRDHAND_TRACE: "1" }
-        run: $env:CHOICE = $env:RUN.Split(" ")[1]; $env:PAUSE = $env:RUN.Split(" ")[2]; cargo test -p windows-hands --locked --test choice -- --ignored --nocapture goes_before
+        run: $env:CHOICE = $env:RUN.Split(" ")[1]; cargo test -p windows-hands --locked --test choice -- --ignored --nocapture goes_before

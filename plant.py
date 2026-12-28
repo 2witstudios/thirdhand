@@ -47,3 +47,17 @@ out("front.rs", "        let _ = SetForegroundWindow(at(window));\n    }\n}\n", 
 ''')
 out("choice.rs", "    let taskbar = is_taskbar(window).then_some(spot);\n", "    let taskbar = is_taskbar(window).then_some(spot);\n    clock::trace(&format!(\"HEARD a click in {}\", desk::class(window)));\n")
 out("choice.rs", "    let mut last = lock(&LAST);\n    if up {", "    clock::trace(&format!(\"HEARD key {} up {up}\", key.0));\n    let mut last = lock(&LAST);\n    if up {")
+out("choice.rs", "    let same = of(lent.since,", "    clock::trace(&format!(\"CHOSE {app}: {chosen}, {}\", said()));\n    let same = of(lent.since,")
+out("choice.rs", "#[cfg(test)]\n", '''pub(crate) fn said() -> String {
+    let (l, s) = (*lock(&LAST), state(|s| s.lent));
+    let seen = s.seen.map(desk::class);
+    format!("last: clicked {} taskbar {:?} escaped {} windows {}; lent {} seen {seen:?} over {} chosen {:?}", l.clicked, l.taskbar, l.escaped, l.windows, s.pid, s.over, s.chosen)
+}
+
+#[cfg(test)]
+''')
+out("front.rs", "    let noted = state(|s| {\n", '''    if state(|s| s.now != pid) {
+        clock::trace(&format!("CAME {pid}: called {called:?}, {}", choice::said()));
+    }
+    let noted = state(|s| {
+''')

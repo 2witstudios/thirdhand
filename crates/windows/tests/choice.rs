@@ -114,7 +114,8 @@ fn a_choice_goes_before_giving_back() {
         pass(1000);
         let before = keys();
         // In the last rounds they come a little later, as the front is just given back.
-        let late = [0, 0, 10, 20][n / 2 % 4] * u64::from(n > 20);
+        // Each ms from 0 to 20, five times.
+        let late = n as u64 % 21;
         let spot = match round {
             Twice => person::on_the_taskbar("Start"),
             Button => person::on_the_taskbar("Contract"),
