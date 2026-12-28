@@ -51,6 +51,17 @@ struct Line {
     used: u64,
 }
 
+/// What the person did last.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Last {
+    /// The app they clicked in, unless they have pressed a key since.
+    pub(crate) clicked: u32,
+    /// Where they clicked.
+    pub(crate) spot: (i32, i32),
+    /// Whether it was Escape or the Windows key. Both leave what is open without a choice.
+    pub(crate) escaped: bool,
+}
+
 #[derive(Default)]
 struct Ears {
     lines: Mutex<HashMap<u32, Line>>,
@@ -60,12 +71,7 @@ struct Ears {
     touched: AtomicU64,
     /// When they last clicked, or pressed a key that can bring an app forward.
     switched: AtomicU64,
-    /// The app they last clicked in, unless they have pressed a key since.
-    clicked: AtomicU32,
-    /// Where that was.
-    spot: Mutex<(i32, i32)>,
-    /// Whether the last key they pressed was Escape or the Windows key. Both leave what is open without a choice.
-    escaped: AtomicBool,
+    last: Mutex<Last>,
     /// Since when we listen.
     began: AtomicU64,
     started: AtomicBool,
@@ -237,22 +243,16 @@ pub(crate) fn began() -> u64 {
 
 /// Whether an app got the last of what the person did.
 pub(crate) fn clicked_last(pid: u32) -> bool {
-    ears().clicked.load(SeqCst) == pid
+    last().clicked == pid
+}
+
+pub(crate) fn last() -> Last {
+    *lock(&ears().last)
 }
 
 /// How long ago the person last did something that can bring an app forward. Typing isn't that.
 pub(crate) fn since_called() -> Duration {
     Duration::from_millis(tick().saturating_sub(ears().switched.load(SeqCst)))
-}
-
-/// Where they clicked last.
-pub(crate) fn spot() -> (i32, i32) {
-    *lock(&ears().spot)
-}
-
-/// Whether they left it at that: Escape or the Windows key was the last.
-pub(crate) fn escaped() -> bool {
-    ears().escaped.load(SeqCst)
 }
 
 /// Whether the person may have chosen a window since then.
@@ -362,9 +362,10 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             if key.ExtraInformation as usize != OURS {
                 let switches = [VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey) || desk::in_a_launcher();
                 touched(switches, desk::front().map(desk::app_of));
-                ears().clicked.store(0, SeqCst);
-                let was = ears().escaped.load(SeqCst) && u32::from(key.Flags) & RI_KEY_BREAK != 0;
-                ears().escaped.store(was || [VK_ESCAPE.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey), SeqCst);
+                let mut last = lock(&ears().last);
+                let was = last.escaped && u32::from(key.Flags) & RI_KEY_BREAK != 0;
+                last.escaped = was || [VK_ESCAPE.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey);
+                last.clicked = 0;
             }
         } else if got != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE.0 {
             // SAFETY: the type says which of the union it is.
@@ -373,10 +374,8 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             if buttons & 21 != 0 {
                 let (spot, window) = clicks::under_the_pointer();
                 let app = desk::app_of(window);
-                *lock(&ears().spot) = spot;
                 touched(true, Some(app));
-                ears().clicked.store(app, SeqCst);
-                ears().escaped.store(false, SeqCst);
+                *lock(&ears().last) = Last { clicked: app, spot, escaped: false };
             }
         }
     }
