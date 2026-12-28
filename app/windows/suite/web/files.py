@@ -5,8 +5,8 @@ from here import Watch, front_app
 from clicks import at, click, t, u
 HERE = pathlib.Path(__file__).parent.parent
 def folder():
-    """One of its own, with a name of letters alone: "made-up-u96u10bs" had a sum in it, and pressing Escape was asked about "for 10bs"."""
-    new = pathlib.Path(tempfile.gettempdir(), "made-up-" + "".join(random.choices("abcdefghijklmnopqrstuvwxyz", k=12))); new.mkdir(); return new
+    """One of its own, with a name of letters alone: "made-up-u96u10bs" had a sum in it, and pressing Escape was asked about "for 10bs". No longer than this, or a question with the longest sentences doesn't fit a chat."""
+    new = pathlib.Path(tempfile.gettempdir(), "made-up-" + "".join(random.choices("abcdefghijklmnopqrstuvwxyz", k=8))); new.mkdir(); return new
 def files(c, w, a, check):
     short = folder(); long = short.resolve(); (long / "in here").mkdir()
     one, deep, two = str(long / "proof.txt"), str(long / "in here" / "proof.txt"), str(long / "zwei Wörter 文.txt")
