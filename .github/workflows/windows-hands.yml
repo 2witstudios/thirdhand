@@ -123,6 +123,28 @@ jobs:
         if: failure()
         with: { name: "seen-${{ matrix.os }}-${{ strategy.job-index }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }
 
+  # What a receipt calls confirmed, the app has heard: many rounds in Windows Forms, and once with a control that doesn't tell.
+  heard:
+    needs: [what, build]
+    if: needs.what.outputs.runs == 'all'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PYTHONUTF8: 1, PROOF: . }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}" }
+      - run: proof/apps/windows/build.ps1 winforms
+      - name: Clear the desktop
+        run: ./.github/clear-desktop.ps1
+      - name: Test
+        timeout-minutes: 5
+        run: python app/windows/suite/heard.py 30
+      - name: One that isn't told is found
+        timeout-minutes: 2
+        run: python app/windows/suite/heard.py 3 --planted
+
   # The hosted account is an administrator. Here thirdhand and the apps run without those rights.
   ordinary:
     needs: [what, build]

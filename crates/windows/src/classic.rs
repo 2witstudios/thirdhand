@@ -28,14 +28,13 @@ pub(crate) enum Sort {
     Slider,
 }
 
-/// What sort of classic control it is, and whether it is the system's own rather than made from it:
-/// only then is it known that its app hears of it.
+/// What sort of classic control it is, and whether it is known that its app hears of it: the system's own, and those that
+/// Windows Forms makes from them, which `app/windows/suite/heard.py` holds to it. Nobody has tried its slider.
 pub(crate) fn sort(node: &Node) -> Option<(Sort, bool)> {
     if node.window == 0 {
         return None;
     }
     let class = class(node.window).to_lowercase();
-    let own = !class.starts_with("windowsforms10.");
     let base = class.strip_prefix("windowsforms10.").and_then(|c| c.split('.').next()).unwrap_or(&class);
     let sort = match base {
         "button" => Sort::Button,
@@ -44,7 +43,7 @@ pub(crate) fn sort(node: &Node) -> Option<(Sort, bool)> {
         "msctls_trackbar32" => Sort::Slider,
         _ => return None,
     };
-    Some((sort, own))
+    Some((sort, !class.starts_with("windowsforms10.") || sort != Sort::Slider))
 }
 
 fn told(own: bool) -> Answer {

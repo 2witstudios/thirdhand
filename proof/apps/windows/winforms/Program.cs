@@ -8,7 +8,7 @@ static class Program
     {
         Application.EnableVisualStyles();
         Application.AddMessageFilter(new Listener());
-        Application.Run(new MainForm());
+        Application.Run(Environment.GetEnvironmentVariable("PROOF_WINDOW") == "ways" ? new WaysForm() : new MainForm());
     }
 }
 
