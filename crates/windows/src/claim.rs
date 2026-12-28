@@ -34,8 +34,8 @@ pub(crate) struct Facts {
     step: Option<(u64, Step)>,
     /// When it was last looked which windows there are, in the system's milliseconds.
     looked: u64,
-    /// Windows didn't say then which there are.
-    untold: bool,
+    /// Which windows there were then, unless Windows didn't say.
+    open: Option<BTreeSet<u64>>,
 }
 
 /// When the person last pressed a key or a button in each window, in the system's milliseconds. While the front changes
@@ -97,7 +97,7 @@ impl Facts {
     /// Before each step and each question: what became of the last step, and which windows are gone.
     pub(crate) fn look(&mut self, tabs: &HashMap<isize, Tabs>) {
         let open = desk::open();
-        self.untold = open.is_none();
+        self.open.clone_from(&open);
         let Some(open) = open else { return };
         // An app can keep a window it has closed, and show it again.
         let since = std::mem::replace(&mut self.looked, ears::tick());
@@ -111,8 +111,7 @@ impl Facts {
         if let Some((agent, (window, had, closes))) = self.step
             && if there(window) { other(window, had) } else { closes }
         {
-            self.agents.iter_mut().filter(|a| a.0 == agent).for_each(|a| a.1.closed());
-            self.step = None;
+            self.ended(agent, window);
         }
         for (_, claim, last) in &mut self.agents {
             claim.now(&open);
@@ -141,6 +140,24 @@ impl Facts {
         self.step = Some((self.whose, step));
     }
 
+    /// The agent whose step this is closed something in this window, or may have.
+    pub(crate) fn closed(&mut self, window: isize) {
+        self.ended(self.whose, window);
+    }
+
+    /// What is up in this window now is nothing of what the other agents used there.
+    pub(crate) fn others_leave(&mut self, window: isize) {
+        let others = self.agents.iter_mut().filter(|a| a.0 != self.whose);
+        others.for_each(|a| a.1.shut(window as u64));
+    }
+
+    fn ended(&mut self, agent: u64, window: isize) {
+        for (whose, claim, _) in &mut self.agents {
+            if *whose == agent { claim.closed() } else { claim.shut(window as u64) }
+        }
+        self.step = None;
+    }
+
     /// The window it used last, if that is still there.
     pub(crate) fn last(&self) -> Option<isize> {
         self.agents.iter().find(|a| a.0 == self.whose)?.2
@@ -149,15 +166,17 @@ impl Facts {
     /// A key or a command goes to this window now. One that is known to close something ends the claim, whatever becomes of it.
     pub(crate) fn sent(&mut self, window: isize, tabs: Tabs, closes: bool) {
         self.step = Some((self.whose, (window, tabs, true)));
-        if closes && let Some(mine) = self.mine() {
-            mine.1.closed();
+        if closes {
+            self.closed(window);
         }
     }
 
     /// Whether a key or a command may go to this window of an app. `cursor` takes time, so it is asked only where it matters.
     pub(crate) fn may(&mut self, pid: u32, window: isize, cursor: impl FnOnce() -> Cursor) -> Result<(), No> {
-        let (untold, window) = (self.untold, number(window));
-        let Some((_, claim, _)) = self.mine().filter(|_| !untold) else { return Err(No::Cannot(UNTOLD)) };
+        // Windows leaves out those that aren't a desktop app's.
+        let known = self.open.as_ref().is_some_and(|open| open.contains(&(window as u64)));
+        let window = number(window);
+        let Some((_, claim, _)) = self.mine().filter(|_| known) else { return Err(No::Cannot(UNTOLD)) };
         let cursor = if claim.wants_cursor(window) { cursor() } else { Cursor::Unknown };
         let person = |window: Option<u64>, since| used_after(pid, window, since);
         claim.may(InUse::Window(window), cursor, person).map_err(No::Cannot)

@@ -199,7 +199,23 @@ fn no_key_into_the_agents_window_once_they_opened_it_again() {
     // SAFETY: as above.
     let _ = unsafe { ShowWindow(now, SW_SHOWNOACTIVATE) };
     s.comes("Now");
-    kept(&s.key("return"), "No key was sent", &[("Now", "mine")]);
+    kept(&s.key("return"), ELSEWHERE, &[("Now", "mine")]);
+}
+
+/// The very first thing in an app that was there already.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn no_command_at_first() {
+    let s = scene("first");
+    s.they_click("Contract", FIELD);
+    s.they_leave();
+    let texts = [("Theirs", "their words"), ("Contract", "")];
+    kept(&s.cut(), ELSEWHERE, &texts);
+    pause(500);
+    kept(ELSEWHERE, ELSEWHERE, &texts);
+    pause(2200);
+    s.mine();
+    went(&s.cut(), "Contract", "");
 }
 
 #[test]
