@@ -15,9 +15,9 @@ unit() {
 case "$1" in
   named) unit '.saturating_sub(quirks::MENU_NAMED)' '' their_keys_count_from_before_a_list_can_be_seen named ;;
   unseen) unit 'at.is_none() && another' 'at.is_none() && another && false' a_list_they_chose_in_before_it_was_seen_is_told_and_goes_on_being_looked_for unseen ;;
-  click) file=src/popups.rs says='FAILED a list that comes after a click elsewhere is shut' meant='a click [0-9]+ ms after: ' ;;
-  slow) file=src/popups/shut.rs says='FAILED a list that is slow to shut' meant='a key of ours went to the form' ;;
-  menu) file=src/popups/shut.rs says="FAILED a list that won't shut is told as open" meant='a key of ours went to the form: ' ;;
+  click) file=src/popups.rs says='FAILED a list that comes after a click elsewhere is shut' meant='a click [0-9]+ ms after: |not within 10 s: their letter in their app' ;;
+  slow) file=src/popups/shut.rs says='FAILED a list that is slow to shut' meant='Escape in the form, ours|a key of ours went to the form' ;;
+  menu) file=src/popups/shut.rs says="FAILED a list that won't shut is told as open" meant='Escape in the form, ours' ;;
   stands) file=src/popups.rs says="FAILED a list that won't shut is told as open" meant='nobody was told of the key|still stands open|another list was opened' ;;
 esac
 cp "$file" "$RUNNER_TEMP/kept.rs"
@@ -26,7 +26,7 @@ import sys
 file, which = sys.argv[1:]
 was, now = {
     "click": ("self.at.zip(self.hands.there).is_some_and(|(at, click)| click >= at)", "self.hands.any"),
-    "slow": ("now.since(from) >= quirks::MENU_CLOSES", "now.since(from) >= quirks::MENU_CLOSES / 1000"),
+    "slow": ("Ok(Some(menu)) => !items(menu, soon).is_empty(),", "Ok(Some(_)) => true,"),
     "menu": ("Ok(false) if !self.had => Some(seen)", "Ok(false) => Some(seen)"),
     "stands": ("while !over && (list.at.is_some() || !clock::left(end).is_zero()) {", "while !over && !clock::left(end).is_zero() {"),
 }[which]
