@@ -258,6 +258,7 @@ impl World {
             at: self.now,
             run,
             ticket: permit.ticket(),
+            agent: permit.agent(),
             by: permit.by().to_vec(),
             action: permit.action().clone(),
         });

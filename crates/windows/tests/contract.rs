@@ -116,7 +116,7 @@ fn a_menu_that_was_opened_is_no_app_that_hangs() {
     let go = view.controls.iter().find(|c| c.label == "Go").unwrap().clone();
     let item = MenuItem { path: vec!["Hollow".to_owned(), "Save".to_owned()], leads: false };
     // One agent from its first step to its last, as over a connection.
-    let caller = Caller { job: Some("the contract".to_owned()), ..Caller::at(Level::Full) };
+    let caller = Caller { agent: Some("the contract".to_owned()), ..Caller::at(Level::Full) };
     let table = Table::new(caller, Vec::new());
     let act = |action| {
         let now = form.hands.now();
