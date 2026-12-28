@@ -89,9 +89,7 @@ impl<'a> Run<'a> {
         let (app, marked, filled) = (self.watch.app.clone(), self.marked, &self.set);
         let came = self.table.noted();
         let judge = |permit: Permit, view: &Seen, now| {
-            let (mut action, yes) = permit.unspent();
-            self.cursor.set(view.focus);
-            view.aim(&mut action);
+            let (action, yes) = permit.unspent();
             let sound = !action.commits() || still_filled(filled, view);
             let stood = self.refs.borrow().stood(action.control());
             let gone = gone(filled, view);

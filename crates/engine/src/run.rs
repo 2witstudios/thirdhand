@@ -2,7 +2,7 @@
 //!
 //! find → judge → do → see. `steps` says what each kind of step does on that way.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashSet;
 
 use crate::done_on::{page_missing, places};
@@ -17,7 +17,7 @@ use crate::receipt::{self, Evidence, Reason, Receipt, failed};
 use crate::step::Step;
 use crate::table::Table;
 use crate::told::Told;
-use crate::view::{Control, Id, View};
+use crate::view::{Control, View};
 use crate::watch::{Acted, Seen, Undone, Watch};
 
 /// Before a question whose first yes no longer counts.
@@ -51,8 +51,6 @@ pub(crate) struct Run<'a> {
     pub(crate) grabbed: bool,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
-    /// Where the cursor was when this step was judged in front. Some apps don't say it from behind.
-    pub(crate) cursor: Cell<Option<Id>>,
     /// Since a `front` step, until a `wait`.
     pub(crate) stays_in_front: bool,
     /// The window before the last step that did something, so a `wait` knows what is new.
@@ -95,7 +93,6 @@ impl<'a> Run<'a> {
             more: Vec::new(),
             grabbed: false,
             unfolded: None,
-            cursor: Cell::default(),
             stays_in_front: false,
             before_last: None,
             due: None,
@@ -108,8 +105,8 @@ impl<'a> Run<'a> {
     pub(crate) fn all(&mut self, steps: &[Step]) -> Vec<Receipt> {
         let mut receipts: Vec<Receipt> = Vec::new();
         for (i, step) in steps.iter().enumerate() {
-            (self.at, self.table.step) = (i + 1, i + 1);
-            (self.marked, self.on, self.due, self.cursor) = (step.risky, None, None, Cell::default());
+            (self.at, self.marked, self.on, self.due) = (i + 1, step.risky, None, None);
+            self.table.step = self.at;
             self.began.push(self.watch.now());
             let (was, heard) = (self.seen.clone(), self.told.clone());
             let receipt = self.step(step).unwrap_or_else(|r| r);
@@ -224,9 +221,7 @@ impl<'a> Run<'a> {
     /// The action, as long as it is where the step was to be done. What was meant for one website is never done
     /// on another, whoever would allow it there.
     pub(crate) fn make(&mut self, make: &Make<'_, 'a>) -> Result<Action, Receipt> {
-        let mut action = make(self)?;
-        self.seen.recall(self.cursor.get());
-        self.seen.aim(&mut action);
+        let action = make(self)?;
         // Which website it is will be told by the page that comes, and the step is judged by it then.
         if self.on.is_none() && self.page_missing(&action) {
             return Ok(action);
@@ -298,8 +293,7 @@ impl<'a> Run<'a> {
             self.refs.borrow_mut().acts();
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
-            let in_front = self.stays_in_front || self.cursor.get().is_some();
-            let done = if in_front && !matches!(permit.action(), Action::Fold(_)) {
+            let done = if self.stays_in_front && !matches!(permit.action(), Action::Fold(_)) {
                 Err(Undone::Needs { permit, front: true })
             } else {
                 self.watch.act(permit, &self.seen)
