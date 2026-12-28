@@ -117,6 +117,7 @@ Whatever was signed as a release once passes as its version for ever, also a can
 1. **No version is signed twice.** If a candidate had a fault, the mended one gets a higher number, and the faulty number is never released.
 2. **A run that only proves the signing uses 0.0.1.** Nothing takes that for an update.
 3. **`SINCE` is set last**, to the version of exactly the PurePoint that passed `introduction.yml`. A signed thirdhand never names one that hasn't passed, since that copy would vouch for it for good. Trials before that use a build that nobody signed, on hosted machines.
+4. **A release for Windows is never marked "latest" on GitHub.** The command people install with, `install.sh` itself and `thirdhand update` all fetch from the latest release, and would find nothing for the Mac there. Before the first release for Windows, `install.sh` and `thirdhand update` have to look for the newest release that has the Mac's zip. The rule still holds after that, since every copy that is out by then goes on asking for the latest.
 
 What goes by the version of thirdhand:
 
