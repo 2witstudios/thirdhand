@@ -186,6 +186,12 @@ jobs:
       - name: Test
         timeout-minutes: 8
         run: python app/windows/suite/toolkits.py ${{ matrix.apps }}
+      - name: Keys into a page from behind, in Electron and in WebView2
+        if: (success() || failure()) && contains(matrix.apps, 'electron')
+        timeout-minutes: 5
+        run: |
+          python app/windows/suite/chromium.py electron proof-apps/proof/apps/electron/node_modules/electron/dist/electron.exe; $bad = $LASTEXITCODE
+          python app/windows/suite/chromium.py webview; exit ($bad -bor $LASTEXITCODE)
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: "seen-toolkits-${{ matrix.os }}-${{ strategy.job-index }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }

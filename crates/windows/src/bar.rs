@@ -23,7 +23,7 @@ pub(crate) const LOST: &str = "No key was sent, as apps like this one, a browser
 
 /// Whether a key would be lost there, so that nothing is lent for it. In front by itself the app stays there and gets each one. Chrome,
 /// Edge and Electron, which have windows of this class, lose nearly all if the front goes back right after the key, and WebView2 none.
-/// Goes when the front stays until the page has the key, without costing the person one of theirs. Test: `bar.py`, `toolkits.py`.
+/// Goes when the front stays until the page has the key, without costing the person one of theirs. Test: `bar.py`, `chromium.py`.
 pub(crate) fn loses(s: &Session, at: Option<&Control>) -> bool {
     let front = front::known();
     let lent = matches!(front.by, Who::Us(_)) && front.theirs != front.app;
