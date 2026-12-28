@@ -1,7 +1,8 @@
-//! The website of the test for files: a page that asks for one, and tells what it got.
+//! The website of the test for files, a page that asks for one and tells what it got, and the file itself.
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -35,4 +36,13 @@ pub(crate) fn serve(got: &Arc<Mutex<Vec<String>>>, whole: &Arc<AtomicBool>) -> u
         }
     });
     port
+}
+
+/// A folder of ours in one that the window's sidebar has.
+pub(crate) fn folder(within: &str) -> PathBuf {
+    let home = PathBuf::from(std::env::var("HOME").unwrap());
+    let at = home.join(within).join(format!("made-up-{}", std::process::id()));
+    std::fs::create_dir_all(at.join("real")).unwrap();
+    std::fs::write(at.join("real/proof.txt"), "x").unwrap();
+    at.canonicalize().unwrap()
 }

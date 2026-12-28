@@ -15,11 +15,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use engine::guard::{Ask, Question, Said};
-use engine::rules::{Answer, Caller, Rule, What, Where, Whose};
+use engine::guard::{Ask, Case, Guard, Question, Said, Verdict};
+use engine::rules::{Answer, Caller, Level, Rule, What, Where, Whose};
+use engine::table::Table;
 use engine::view::{Control, Role};
 use engine::{Call, Engine, Limits, Outcome};
-use hands::{Hands, LONGEST_CALL, Scope, Site, View};
+use hands::{Action, Chord, Hands, LONGEST_CALL, Scope, Site, Trouble, View};
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
 use serde_json::{Value, json};
@@ -212,15 +213,6 @@ impl Try {
     }
 }
 
-/// A folder of ours in one that the window's sidebar has.
-fn folder(within: &str) -> PathBuf {
-    let home = PathBuf::from(std::env::var("HOME").unwrap());
-    let at = home.join(within).join(format!("made-up-{}", std::process::id()));
-    std::fs::create_dir_all(at.join("real")).unwrap();
-    std::fs::write(at.join("real/proof.txt"), "x").unwrap();
-    at.canonicalize().unwrap()
-}
-
 fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     let got = Arc::<Mutex<Vec<String>>>::default();
     let whole = Arc::<AtomicBool>::default();
@@ -258,7 +250,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         theirs_at: apps.join("Someone.app"),
         wrong: Vec::new(),
     };
-    let at = folder("Downloads");
+    let at = shop::folder("Downloads");
     let made = at.file_name().unwrap().to_string_lossy().into_owned();
     let one = at.join("real/proof.txt");
     // The first one of all takes macOS longer.
@@ -294,10 +286,34 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         t.hands_over(&open, &name, &one);
         t.cancels();
     }
+    unread(&mut t);
     by_hand(&mut t, &one);
     a_folder(&mut t, &made);
     let _ = std::fs::remove_dir_all(at);
     t.wrong
+}
+
+/// A window that came since the last read: Return would go to it, and nobody has judged that.
+fn unread(t: &mut Try) {
+    let app = t.mac.find(t.browser).unwrap();
+    let button = t.button();
+    let view = t.until("the page at rest", |v| v.file_windows.is_empty().then(|| v.clone()));
+    let table = Table::new(Caller::at(Level::Full), Vec::new());
+    let act = |action| {
+        let (app, view, now) = (app.clone(), &view, clock::now());
+        let case = Case { app, action, view, marked: false, stood: false, gone: &[], now };
+        let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
+        t.mac.act(permit, clock::now() + LONGEST_CALL)
+    };
+    let press = view.controls.iter().find(|c| c.label == button).unwrap().clone();
+    let pressed = act(Action::Press(press));
+    std::thread::park_timeout(Duration::from_secs(5));
+    let key = act(Action::Keys(Chord::parse("return").unwrap(), None));
+    let came = t.came();
+    let there = t.until("the window for files", |v| v.file_windows.first().cloned());
+    let right = matches!(key, Err(Trouble::Changed)) && came.is_empty() && there.page.is_some();
+    t.check("no key goes to a window that nobody read", right, &(pressed, key, came, there.page));
+    t.cancels();
 }
 
 /// Return, a file's name, and an agent that may use only this website.

@@ -42,12 +42,14 @@ struct Open {
 /// Those of one app, as they were read last.
 pub(crate) struct Files {
     open: Vec<Open>,
+    /// All there were right before the last step, also those of windows that weren't read.
+    there: Vec<El>,
     pub(crate) asked: Asked<El>,
 }
 
 impl Files {
     pub(crate) fn new() -> Files {
-        Files { open: Vec::new(), asked: Asked::new(quirks::FILES) }
+        Files { open: Vec::new(), there: Vec::new(), asked: Asked::new(quirks::FILES) }
     }
 
     /// The windows for files among these controls.
@@ -78,9 +80,7 @@ impl Files {
             o.entries(&mut view.controls[i..], &el, until);
         }
         let seen: Vec<El> = now.iter().map(|o| o.panel.clone()).collect();
-        // One that is busy isn't read, and is there.
-        let there = |window: &El| !matches!(window.get("AXRole", until), Err(Lost::Gone));
-        self.asked.seen(&seen, there, theirs(app), clock::now());
+        self.asked.seen(&seen, |w| there(w, until), theirs(app), clock::now());
         now.iter_mut().for_each(|o| o.told.page = self.asked.by(&o.panel));
         self.open = now;
         self.open.iter().map(|o| o.told.clone()).collect()
@@ -99,8 +99,25 @@ impl Files {
             ears::wait(until.min(ready), || None::<()>);
         }
         self.same(until)?;
+        if matches!(action, Action::Keys(..)) || action.control().is_some_and(Control::in_page) {
+            self.come(app, until)?;
+        }
         self.asked.before(action, clock::now());
         Ok(())
+    }
+
+    /// Looks whether one came since the last read. A key would go to it unjudged, and it isn't from what is done next.
+    fn come(&mut self, app: i32, until: Moment) -> Result<(), No> {
+        let mut all = some(&El::app(app), "AXWindows", until)?;
+        for window in all.clone() {
+            all.extend(some(&window, "AXChildren", until)?);
+        }
+        all.retain(|w| is(w, "open-panel", until));
+        self.asked.seen(&all, |w| all.contains(w) || there(w, until), theirs(app), clock::now());
+        let known = |w: &El| self.there.contains(w) || self.open.iter().any(|o| o.panel == *w);
+        let same = all.iter().all(known);
+        self.there = all;
+        if same { Ok(()) } else { Err(No::Changed) }
     }
 
     /// Whether the files are those that were judged. Asked once more right before keys go, which takes a moment.
@@ -210,6 +227,19 @@ pub(crate) fn no_name(s: &Session, el: &El, until: Moment) -> Result<(), No> {
         ));
     }
     Ok(())
+}
+
+/// One that is busy isn't read, and is there.
+fn there(window: &El, until: Moment) -> bool {
+    !matches!(window.get("AXRole", until), Err(Lost::Gone))
+}
+
+/// These of an app or a window. An app that is busy may have more than it says.
+fn some(el: &El, name: &'static str, until: Moment) -> Result<Vec<El>, No> {
+    match el.get(name, until) {
+        Err(lost @ (Lost::Late | Lost::Refused)) => Err(lost.into()),
+        all => Ok(all.map(|all| all.elements()).unwrap_or_default()),
+    }
 }
 
 fn is(el: &El, name: &str, until: Moment) -> bool {
