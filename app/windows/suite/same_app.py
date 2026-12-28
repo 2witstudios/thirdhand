@@ -46,6 +46,14 @@ def arrived(before, after, typed):
     return shown(after) == (shown(before) + typed)[-200:]
 
 order = Order(u.FindWindowW(None, ours))
+here.app_up("HandFixture", "form", here.OUT / "same-app-other.json"); time.sleep(1); other = here.ours["HandFixture"]
+def lend():
+    """The agent borrows the front for another app and gives it back. Then the person's own app is there by our doing, and it is as much theirs as before."""
+    for _ in range(6):
+        ok, out, _ = c.act(str(other.pid), ("front",))
+        if ok: break
+        time.sleep(1)
+    time.sleep(.3); return "" if ok and title() == theirs else f"the front wasn't lent and given back, so this shows nothing: {title()} in front: {out[:300]}"
 
 ON = False
 def steps(n):
@@ -53,6 +61,8 @@ def steps(n):
     if NAME in ("win32", "winforms"): yield "three states", [("click", "Updates")], ("changed", "Updates", (n + 1) % 3), True
     global ON
     ON, plan = not ON, ("Team", "Enterprise", "Free")[n % 3]
+    yield "type, after a loan", [("type", "Full name", f"Eda {n}")], ("changed", "Full name", f"Eda {n}"), True
+    yield "cursor, after a loan", [("click", "Email")], None, False
     yield "type", [("type", "Full name", f"Ada {n}")], ("changed", "Full name", f"Ada {n}"), True
     yield "choose", [("choose", "Plan", plan)], ("changed", "Plan", plan), NAME not in ("wpf", "winui")  # a list they draw brings its window in front
     # WPF ticks it without a click of its own, so an app that waits for one hears nothing. That is so in front too, and has a mend of its own.
@@ -77,15 +87,15 @@ try:
                 order.leave(); there, shows = title(), c.act(app.id, ("click", "Actions"))[1]
                 if "Refresh" not in shows: shows = c.act(app.id, ("click", "Actions"))[1]  # it was still open from the last round, and that shut it
                 if there != "Else" or "Refresh" not in shows: wrong.append(f"{name}, round {n}: it wasn't open, or they weren't in their other window, so this shows nothing: {there} in front; {shows[:600]}")
-            into_theirs(); unlaid = order.lay(u.FindWindowW(None, theirs)); past = app.rows(); before = len(past); person = Person(); time.sleep(.3); ok, out, ms = c.act(app.id, *do); time.sleep(.3); person.stop(); rows = app.rows()[before:]; moved = order.changed()
+            into_theirs(); unlent = lend() if "loan" in name else ""; unlaid = order.lay(u.FindWindowW(None, theirs)); past = app.rows(); before = len(past); person = Person(); time.sleep(.3); ok, out, ms = c.act(app.id, *do); time.sleep(.3); person.stop(); rows = app.rows()[before:]; moved = order.changed()
             heard = want and sum((r["what"], r["control"]) == want[:2] and want[2] in (..., r["value"]) for r in rows); whole = arrived(past, past + rows, person.typed); away = {w: k for w, k in person.front.items() if w != theirs}
             had, zs = zs, max([str(r["value"]).count("z") for r in rows if r["control"] == "Theirs"], default=zs); strays = max(0, zs - had)
             how = "refused" if WHY in out else "failed" if "FAILED" in out else "confirmed" if "confirmed:" in out and "NOT CONFIRMED" not in out else "sent"
             table[name][how, {None: "–", 0: "NO", 1: "yes"}.get(heard, f"{heard} times"), "yes" if whole else "NO", "yes" if away else "no"] += 1
             if strays: table[name + ", and the agent's key went into THEIR window"]["", "", "", ""] += strays
-            bad = [w for w, so in {f"{strays} of the agent's keys went into the person's window": strays, f"keys astray: typed {person.typed}, there is {[r for r in rows if r['what'] in ('changed', 'key')][-3:]}": not whole, f"another window in front: {away}": away, unlaid: unlaid, moved: moved, "not refused with the reason, and it can't have been done": how == "failed",
+            bad = [w for w, so in {f"{strays} of the agent's keys went into the person's window": strays, f"keys astray: typed {person.typed}, there is {[r for r in rows if r['what'] in ('changed', 'key')][-3:]}": not whole, f"another window in front: {away}": away, unlaid: unlaid, unlent: unlent, moved: moved, "not refused with the reason, and it can't have been done": how == "failed",
                 "refused, and it can do without the focus": must and how == "refused", f"the app heard it {heard} times": want and heard != (how != "refused")}.items() if so]
-            if name == "type" and how != "refused" and "field was left" not in out: bad.append("the answer doesn't say that the app may still go by the old text")
+            if name.startswith("type") and "key" not in name and how != "refused" and "field was left" not in out: bad.append("the answer doesn't say that the app may still go by the old text")
             wrong += [f"{name}, round {n}: {w}: {out[:400]}" for w in bad]; took[name] = round(time.time() - took[name], 1)
         print(f"round {n}, seconds: {took}; {len(wrong)} wrong", flush=True)
     # They come there just as the agent works. Then a key can still go astray, and the answer has to say so.
@@ -97,7 +107,34 @@ try:
         table["they come"]["it says so" if told else "refused" if WHY in out else "done", "–", "yes" if whole else "NO", "yes" if set(person.front) - {theirs} else "no"] += 1
         if away != "Else": wrong.append(f"they come, try {n}: they were in {away} and not in their other window, so this shows nothing")
         if not whole and not told: wrong.append(f"they come, try {n} of seed {seed}: keys astray, and the answer doesn't say so: {person.typed}, {rows[-3:]}: {out[:400]}")
-finally: order.close(); app.close(); mcp.stop()
+    KEY = CAME[1]
+    # In the agent's own window nothing is taken from them, and a dialog that comes and goes there is no key of theirs.
+    for n in range(ROUNDS):
+        r = t.RECT(); u.GetWindowRect(t.HWND(u.FindWindowW(None, ours)), ctypes.byref(r)); click(r.left + 150, r.top + 12); time.sleep(.3); before = len(app.rows())
+        for _ in range(6):
+            ok, out, _ = c.act(app.id, ("click", "Rename…"), ("type", "New name", f"Ida {n}"), ("click", "Use this name"))
+            if "Try again in a few seconds" not in out: break
+            time.sleep(1)
+        time.sleep(.4); named = [r["value"] for r in app.rows()[before:] if r["what"] == "renamed"]; told = KEY in out or KEY in c.look(app.id)[1]
+        table["a dialog in the window they are in"]["it tells of a key" if told else "done" if ok else "refused", "yes" if named == [f"Ida {n}"] else "NO", "–", "–"] += 1
+        if told or named != [f"Ida {n}"]: wrong.append(f"a dialog in the window they are in, round {n}: {'a key is told of that never was; ' * told}renamed to {named}: {out[:600]}")
+    # One that opens while they type in the other window could come in front of them. So it isn't opened.
+    for n in range(ROUNDS):
+        into_theirs(); past = app.rows(); before = len(past); person = Person(); time.sleep(.3); out = c.act(app.id, ("click", "Rename…"))[1]; time.sleep(.5); person.stop(); rows = app.rows()[before:]
+        opened = any(r["control"] == "Rename…" for r in rows); whole = arrived(past, past + rows, person.typed); away = {w: k for w, k in person.front.items() if w != theirs}
+        table["a dialog"]["refused" if WHY in out else "sent", "yes" if opened else "NO", "yes" if whole else "NO", "yes" if away else "no"] += 1
+        if opened or not whole or away or WHY not in out: wrong.append(f"a dialog, round {n}: opened {opened}, their keys whole {whole}, in front {away}: {out[:400]}")
+        if opened: c.act(app.id, ("click", "Cancel"))
+    # An app that is busy answers what it is asked, and looks at the press only later. They come in between.
+    for n in range(ROUNDS if NAME == "win32" else 0):
+        order.leave(); past = app.rows(); before = len(past); got = {}; agent = threading.Thread(target=lambda: got.update(out=c.act(app.id, ("click", "Save"))[1]))
+        u.PostMessageW(t.HWND(u.FindWindowW(None, ours)), 0x8000, 0, 0); agent.start(); end = time.time() + 5
+        while not (waits := any(r["what"] == "a press waits" for r in app.rows()[before:])) and time.time() < end: time.sleep(.005)
+        u.SwitchToThisWindow(t.HWND(u.FindWindowW(None, theirs)), True); time.sleep(.05); there = title(); person = Person(); agent.join(); time.sleep(.5); person.stop(); rows, out = app.rows()[before:], got["out"] + c.look(app.id)[1]; whole, told = arrived(past, past + rows, person.typed), KEY in out
+        table["they come to an app that is busy"]["it says so" if told else "done", "–", "yes" if whole else "NO", "–"] += 1
+        if not waits or there != theirs or whole: wrong.append(f"they come to an app that is busy, try {n}: this shows nothing: a press waited {waits}, {there} in front, their keys whole {whole}")
+        elif not told: wrong.append(f"they come to an app that is busy, try {n}: keys astray, and the answer doesn't say so: {person.typed}, {rows[-3:]}: {out[:400]}")
+finally: order.close(); app.close(); other.kill(); mcp.stop()
 print(f"\n### {NAME}: the person types in another window of the same app\n\n| Step | The answer | The app heard it | Every key of theirs arrived | Another window was in front | Times |\n|---|---|---|---|---|---|")
 for name, of in table.items():
     for seen, k in of.items(): print(f"| {name} | " + " | ".join(seen) + f" | {k} |")
