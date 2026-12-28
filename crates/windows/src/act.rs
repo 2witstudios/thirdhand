@@ -14,7 +14,7 @@ use crate::desk::Win;
 use crate::read::{self, Node};
 use crate::session::Session;
 use crate::uia::Element;
-use crate::{No, bars, claim, clicks, clock, desk, ears, front, held, keys, menus, pages, quirks, uia};
+use crate::{No, bar, bars, claim, clicks, clock, desk, ears, front, held, keys, menus, pages, quirks, uia};
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     let action = permit.action();
@@ -52,11 +52,12 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
             .filter(|c| !c.in_page())
             .and_then(|c| s.nodes.get(&c.id))
             .is_some_and(|n| n.element.on_a_tab());
+    let field = bar::used(s, action);
     let done = go_on(s, action, &windows, until);
     if let Some((window, number, titled)) = window.filter(|_| !matches!(action, Action::Keys(..))) {
         let chosen = action.control().filter(|c| c.role == Role::Tab && !c.in_page()).map(|c| c.id);
         let did = done.is_ok_and(|a| a != Answer::Silent);
-        s.facts.used(did.then_some(number), began, (window, (had, chosen.or(up)), titled));
+        s.facts.used(did.then_some(number), field, began, (window, (had, chosen.or(up)), titled));
         // Nor can it be told whether a click without an answer closed one.
         let unsure = had > 0 && matches!(action, Action::Press(_)) && done.is_ok_and(|a| a == Answer::Silent);
         if unsure || on_a_tab && done.is_ok() {

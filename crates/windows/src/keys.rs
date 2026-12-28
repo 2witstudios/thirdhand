@@ -6,10 +6,9 @@ use engine::view::{Control, Role};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_KEYUP};
 
-use crate::bar::Own;
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, classic, desk, ears};
+use crate::{No, bar, classic, desk, ears};
 
 struct Keys {
     ctrl: bool,
@@ -79,13 +78,18 @@ pub(crate) fn press(
     if system {
         return Err(No::Cannot("those keys work Windows, not the app"));
     }
+    // What a text key would go into is asked by the engine in front, and judged then. Before anything else: the app can come
+    // forward at any moment.
+    if at.is_none() && chord.puts() {
+        let front = desk::front().filter(|_| s.in_front());
+        s.sure(front.or(windows.first().map(|w| w.handle)).ok_or(No::Gone)?)?;
+        return Err(No::Front);
+    }
     let closes = keys.ctrl && [VK_W, VK_F4].contains(&keys.key);
+    // As Ctrl+L does in a browser. Nothing that goes to what has the cursor does.
+    let brings = chord.commands() && !chord.puts() && chord.key.chars().count() == 1;
     if let Some(front) = desk::front().filter(|_| s.in_front()) {
         s.sure(front)?;
-        // What it would go into is asked by the engine in front, and judged then.
-        if at.is_none() && chord.puts() {
-            return Err(No::Front);
-        }
         // An app that draws its own fields names its window alone, for a password too.
         if chord.puts() && !at.is_some_and(|c| c.role.acts()) {
             return Err(No::UNTOLD);
@@ -115,11 +119,11 @@ pub(crate) fn press(
         if !desk::answers(front, until) {
             return Err(No::Hung);
         }
-        Own::may(s, front, until)?;
+        let cursor = bar::may(s, front, until)?;
         if desk::front() != Some(front) || s.focus(windows) != judged {
             return Err(No::Changed);
         }
-        s.sent(front, closes);
+        s.sent(front, closes, cursor, brings);
         return send(&keys);
     }
     // A message can't say that Control or Shift is held.
@@ -131,7 +135,7 @@ pub(crate) fn press(
     let window = window.ok_or(No::Gone)?;
     s.sure(window)?;
     let Some(node) = node else { return Err(No::Front) };
-    s.sent(window, closes);
+    s.sent(window, closes, None, brings);
     if !post(&keys, node.window) {
         return Err(No::Front);
     }

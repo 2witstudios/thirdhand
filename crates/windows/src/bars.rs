@@ -19,7 +19,7 @@ use crate::desk::Win;
 use crate::read::{Key, Node, Walk};
 use crate::rows::{Lists, Tables};
 use crate::session::{Session, walk};
-use crate::{No, clicks, clock, desk, ears, menus, quirks};
+use crate::{No, bar, clicks, clock, desk, ears, menus, quirks};
 
 /// Only what is in view, which menus are. Asking long lists for all their rows would take the time.
 fn look(windows: Vec<Win>, until: Moment) -> Result<Walk, No> {
@@ -188,7 +188,8 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
     // The menu can have taken seconds to open.
     let closes = menus::closes(&node.element.text(UIA_AcceleratorKeyPropertyId));
     s.sure(window)?;
-    s.sent(window, closes);
+    let cursor = if desk::front() == Some(window) { bar::may(s, window, until)? } else { None };
+    s.sent(window, closes, cursor, true);
     let answer = by(&node, &[Way::Invoke, Way::Toggle, Way::Select, Way::Default], until)?;
     opened.done();
     Ok(answer)

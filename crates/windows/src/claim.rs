@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{LazyLock, Mutex};
 
-use engine::claims::{Claim, Cursor, InUse, UNTOLD};
+use engine::claims::{Claim, Cursor, InUse, Own, UNTOLD};
 use engine::hands::Moment;
 use engine::view::Id;
 
@@ -130,11 +130,12 @@ impl Facts {
 
     /// The agent did something to a control in this window, whose number is from before: that can have closed it. Without a
     /// number it isn't known to be done, and can still have closed something.
-    pub(crate) fn used(&mut self, number: Option<u64>, began: Moment, step: Step) {
+    pub(crate) fn used(&mut self, number: Option<u64>, field: Option<Own>, began: Moment, step: Step) {
+        self.others(Claim::another);
         if number.is_some()
             && let Some((_, claim, last)) = self.mine()
         {
-            claim.used(number, began);
+            claim.used(number, field, began);
             *last = Some(step.0);
         }
         self.step = Some((self.whose, step));
@@ -147,8 +148,11 @@ impl Facts {
 
     /// What is up in this window now is nothing of what the other agents used there.
     pub(crate) fn others_leave(&mut self, window: isize) {
-        let others = self.agents.iter_mut().filter(|a| a.0 != self.whose);
-        others.for_each(|a| a.1.shut(window as u64));
+        self.others(|claim| claim.shut(window as u64));
+    }
+
+    fn others(&mut self, does: impl Fn(&mut Claim)) {
+        self.agents.iter_mut().filter(|a| a.0 != self.whose).for_each(|a| does(&mut a.1));
     }
 
     fn ended(&mut self, agent: u64, window: isize) {
@@ -164,11 +168,21 @@ impl Facts {
     }
 
     /// A key or a command goes to this window now. One that is known to close something ends the claim, whatever becomes of it.
-    pub(crate) fn sent(&mut self, window: isize, tabs: Tabs, closes: bool) {
+    /// `cursor`: the browser's own field that has the cursor, and whether this can bring it elsewhere.
+    pub(crate) fn sent(&mut self, window: isize, tabs: Tabs, closes: bool, cursor: (Option<Own>, bool)) {
+        self.others(Claim::another);
+        if let Some((_, claim, _)) = self.mine() {
+            claim.sends(number(window), cursor.0, cursor.1);
+        }
         self.step = Some((self.whose, (window, tabs, true)));
         if closes {
             self.closed(window);
         }
+    }
+
+    /// Whether a key may go into this field of the browser's own.
+    pub(crate) fn may_in(&mut self, field: Own) -> Result<(), No> {
+        self.mine().map_or(Err(UNTOLD), |(_, claim, _)| claim.may_in(field)).map_err(No::Cannot)
     }
 
     /// Whether a key or a command may go to this window of an app. `cursor` takes time, so it is asked only where it matters.

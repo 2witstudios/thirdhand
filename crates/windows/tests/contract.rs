@@ -167,7 +167,7 @@ fn a_text_key_without_a_control_needs_the_front_and_not_only_behind() {
     let until = || form.hands.now() + LONGEST_CALL;
     let has_cursor = || form.hands.read(&app, Scope::Visible, until()).unwrap().focus.is_some();
     wait(&form.hands, "the cursor in a field", has_cursor);
-    let before = form.told();
+    let (before, mut wrong) = (form.told(), Vec::new());
     for front in [window, theirs] {
         switch_to(front);
         wait(&form.hands, "the right one in front", || form.front() == run_of(front));
@@ -182,12 +182,14 @@ fn a_text_key_without_a_control_needs_the_front_and_not_only_behind() {
                 panic!("no leave for {key}")
             };
             let said = form.hands.act(permit, until());
-            let own = front == window;
-            assert!(matches!(said, Err(Trouble::NeedsFront(_))), "{key}, in front by itself {own}: {said:?}");
+            // Or the rule for keys refuses it before that.
+            if !matches!(said, Err(Trouble::NeedsFront(_) | Trouble::Cannot(_))) {
+                wrong.push(format!("{key}, in front by itself {}: {said:?}", front == window));
+            }
         }
     }
     std::thread::park_timeout(Duration::from_millis(300));
-    assert_eq!(form.told(), before, "a key was pressed");
+    assert_eq!((form.told(), wrong), (before, Vec::new()), "a key was pressed, or the answer was another");
 }
 
 /// Only prints: how long a read takes, which decides how long everything takes.

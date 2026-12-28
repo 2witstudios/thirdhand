@@ -10,8 +10,6 @@ use engine::guard::Permit;
 use engine::hands::{Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble};
 use engine::view::View;
 
-use bar::Own;
-
 mod act;
 mod apps;
 mod bar;
@@ -137,11 +135,7 @@ impl Windows {
         let session = self.session(permit.app().run)?;
         let mut session = lock(&session);
         session.facts.whose = permit.agent();
-        let open = desk::open();
         let answer = act::act(&mut session, permit, until);
-        if answer.is_ok() {
-            Own::did(&mut session, permit, open, until);
-        }
         if answer.is_ok_and(|a| a != Answer::Silent) {
             front::answered(permit.app().run);
         }

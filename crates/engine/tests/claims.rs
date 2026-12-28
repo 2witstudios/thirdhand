@@ -5,11 +5,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use engine::claims::{Agent, BEFORE, Claim, Cursor, DRAFT, ELSEWHERE, InUse, THEIRS, UNTOLD};
+use engine::claims::{BEFORE, Claim, Cursor, DRAFT, ELSEWHERE, InUse, THEIRS, UNTOLD};
 use engine::hands::Moment;
 
-const A: Agent = Agent(1);
-const B: Agent = Agent(2);
+const A: u64 = 1;
+const B: u64 = 2;
 
 /// A key or a menu's command that is about to go.
 #[derive(Clone, Copy, Debug)]
@@ -22,25 +22,25 @@ struct Asks {
 /// What a platform keeps for one run of an app.
 #[derive(Default)]
 struct Claims {
-    agents: BTreeMap<Agent, Claim>,
+    agents: BTreeMap<u64, Claim>,
     person: Vec<(Option<u64>, Moment)>,
 }
 
 impl Claims {
-    fn comes(&mut self, agent: Agent, at: Moment, open: impl FnOnce() -> BTreeSet<u64>) {
+    fn comes(&mut self, agent: u64, at: Moment, open: impl FnOnce() -> BTreeSet<u64>) {
         self.agents.entry(agent).or_insert_with(|| Claim::new(at, open()));
     }
 
-    fn opens(&mut self, agent: Agent, at: Moment, open: &BTreeSet<u64>) {
+    fn opens(&mut self, agent: u64, at: Moment, open: &BTreeSet<u64>) {
         self.comes(agent, at, BTreeSet::new);
         self.agents.get_mut(&agent).unwrap().opens(open.clone());
     }
 
-    fn used(&mut self, agent: Agent, window: Option<u64>, at: Moment) {
-        self.agents.get_mut(&agent).unwrap().used(window, at);
+    fn used(&mut self, agent: u64, window: Option<u64>, at: Moment) {
+        self.agents.get_mut(&agent).unwrap().used(window, None, at);
     }
 
-    fn closed(&mut self, agent: Agent) {
+    fn closed(&mut self, agent: u64) {
         self.agents.get_mut(&agent).into_iter().for_each(Claim::closed);
     }
 
@@ -55,11 +55,11 @@ impl Claims {
         self.person.iter_mut().filter(|(w, _)| *w == Some(window)).for_each(|(w, _)| *w = Some(u64::MAX));
     }
 
-    fn wants_cursor(&self, agent: Agent, window: u64) -> bool {
+    fn wants_cursor(&self, agent: u64, window: u64) -> bool {
         self.agents[&agent].wants_cursor(window)
     }
 
-    fn may(&mut self, agent: Agent, asks: Asks) -> Result<(), &'static str> {
+    fn may(&mut self, agent: u64, asks: Asks) -> Result<(), &'static str> {
         let person = |window: Option<u64>, since| {
             let there = |w: &Option<u64>| window.is_none() || w.is_none() || *w == window;
             self.person.iter().any(|(w, at)| there(w) && *at > since)
@@ -250,27 +250,27 @@ fn what_one_agent_used_isnt_anothers() {
 /// What can happen. The windows in `Comes` and `Opens` are those that are open.
 #[derive(Clone, Debug)]
 enum Did {
-    Comes(Agent, BTreeSet<u64>),
-    Opens(Agent, BTreeSet<u64>),
-    Used(Agent, Option<u64>),
+    Comes(u64, BTreeSet<u64>),
+    Opens(u64, BTreeSet<u64>),
+    Used(u64, Option<u64>),
     Person(Option<u64>),
-    Closed(Agent),
+    Closed(u64),
     /// The window isn't shown for now.
     Shut(u64),
     /// The window is no more, and the next one can have its number.
     Gone(u64),
-    Key(Agent, Asks),
+    Key(u64, Asks),
 }
 
 /// The seven points as they are written, by going through all that happened.
-fn by_the_rule(day: &[(Moment, Did)], who: Agent, asks: Asks) -> bool {
+fn by_the_rule(day: &[(Moment, Did)], who: u64, asks: Asks) -> bool {
     let window = match asks.window {
         // Nothing of the person's can be hit.
         InUse::NoneOpen => return true,
         InUse::Unknown => return false,
         InUse::Window(w) => w,
     };
-    let is = |a: &Agent| *a == who;
+    let is = |a: &u64| *a == who;
     // Whether this window is still the one that had the number then.
     let stays = |i: usize, w: u64| !day[i..].iter().any(|(_, d)| matches!(d, Did::Gone(g) if *g == w));
     let shown = |i: usize, w: u64| !day[i..].iter().any(|(_, d)| matches!(d, Did::Shut(g) if *g == w));

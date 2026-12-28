@@ -51,7 +51,7 @@ for name, exe in (("Chrome", r"C:\Program Files\Google\Chrome\Application\chrome
     for own, where, key in ((ADDRESS, "the address bar", L), (FIND, "the find bar", F)):
         for press in ("x", "enter", "escape", "ctrl+v"):
             rest(); c.act(a, ("click", "Field")); there = in_theirs((CTRL, key), *WORDS); time.sleep(2.2); clicked = c.act(a, ("click", "Field"))[1]
-            was = seen(own); ok, out, _ = c.act(a, ("press", press)); time.sleep(.3); now = seen(own); why = "the browser's own field" in out
+            was = seen(own); ok, out, _ = c.act(a, ("press", press)); time.sleep(.3); now = seen(own); why = "field of the browser's own" in out
             if not there or not was[0] or "zqj" not in was[0]: check(f"{name}: their letters are in {where}", False, (there, was, clicked, c.look(a)[1])); continue
             check(f"{name}: {press} isn't pressed with the person's cursor in {where}", not ok and why and now == was, (was, now, clicked, out))
     # d) What the agent itself brought about.

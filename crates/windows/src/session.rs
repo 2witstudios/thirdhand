@@ -7,12 +7,12 @@ use std::sync::mpsc::channel;
 use std::time::Duration;
 
 use engine::claims::Cursor;
+use engine::claims::Own;
 use engine::hands::{Moment, Scope};
 use engine::view::{Control, File, Id, Role, View};
 
 use windows::Win32::UI::Accessibility::{UIA_NamePropertyId, UIA_PaneControlTypeId};
 
-use crate::bar::Own;
 use crate::claim::{Facts, Tabs};
 use crate::desk::Win;
 use crate::popups::Popups;
@@ -56,8 +56,6 @@ pub(crate) struct Session {
     default: Option<Id>,
     /// What was last acted on.
     used: Option<Key>,
-    /// What the agents put the cursor in, of what isn't in a page.
-    pub(crate) own: Own,
     /// Whose window is whose.
     pub(crate) facts: Facts,
     /// The page that was waited for in vain, or that there was none. Some never finish loading.
@@ -136,7 +134,6 @@ impl Session {
             told: None,
             default: None,
             used: None,
-            own: Own::default(),
             facts: Facts::default(),
             waited: None,
             waits: None,
@@ -197,10 +194,10 @@ impl Session {
         tabs
     }
 
-    /// A key or a command went to this window.
-    pub(crate) fn sent(&mut self, window: isize, closes: bool) {
+    /// A key or a command goes to this window. `commands`: it can bring the cursor elsewhere.
+    pub(crate) fn sent(&mut self, window: isize, closes: bool, cursor: Option<Own>, commands: bool) {
         let tabs = self.tabs().get(&window).copied().unwrap_or_default();
-        self.facts.sent(window, tabs, closes);
+        self.facts.sent(window, tabs, closes, (cursor, commands));
     }
 
     pub(crate) fn in_front(&self) -> bool {
