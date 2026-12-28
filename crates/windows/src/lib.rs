@@ -80,6 +80,12 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// What sort of action it is, and on what sort of control. What it holds is the app's or the person's.
+fn kind(action: &Action) -> String {
+    let name: String = format!("{action:?}").chars().take_while(char::is_ascii_alphabetic).collect();
+    action.control().map_or_else(|| name.clone(), |c| format!("{name} {:?}", c.role))
+}
+
 /// This computer's desktop.
 #[derive(Default)]
 pub struct Windows {
@@ -187,7 +193,10 @@ impl Hands for Windows {
     }
 
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
-        self.carry_out(&permit, until).map_err(|no| no.trouble(permit))
+        let began = clock::now();
+        let answer = self.carry_out(&permit, until);
+        clock::trace(&format!("{}: {answer:?} after {:?}", kind(permit.action()), clock::now().since(began)));
+        answer.map_err(|no| no.trouble(permit))
     }
 
     fn events(&self, app: &App, until: Moment) -> Vec<Event> {
@@ -202,5 +211,29 @@ impl Hands for Windows {
 
     fn give_back(&self) {
         front::give_back();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use engine::view::{Control, Role};
+
+    use super::*;
+
+    #[test]
+    fn a_trace_says_nothing_of_what_a_control_or_a_step_holds() {
+        let field = || Control {
+            label: "Private".into(),
+            value: "secret".into(),
+            role: Role::Field,
+            ..Control::default()
+        };
+        let item = MenuItem { path: vec!["Private".into()], leads: false };
+        assert_eq!(kind(&Action::Write(field(), "secret".into())), "Write Field");
+        assert_eq!(kind(&Action::Pick { of: field(), option: field() }), "Pick Field");
+        assert_eq!(kind(&Action::Menu(item)), "Menu");
+        let chord = engine::chord::Chord::parse("ctrl+q").unwrap_or_default();
+        assert_eq!(kind(&Action::Keys(chord, Some(field()))), "Keys Field");
+        assert_eq!(kind(&Action::Start(Some("private.txt".into()))), "Start");
     }
 }
