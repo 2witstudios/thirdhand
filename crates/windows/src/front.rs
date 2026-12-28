@@ -244,6 +244,9 @@ fn came(window: isize, when: Moment) -> bool {
     // What they left without this app doesn't call it.
     let left = state(|s| s.lent.chosen(pid)) == Some(false);
     let called = if left { Duration::MAX } else { ears::since_called() };
+    if state(|s| s.kept(pid) && s.now != pid) {
+        clock::trace(&format!("CAME kept {pid}: left {left}, called {called:?}, unheard {}, {}", ears::unheard(), choice::said()));
+    }
     let noted = state(|s| {
         // Asked while nobody else can note anything. That the person's own app was back counts even if it is over.
         if !is_front(window) && s.record.front().theirs != Some(pid.into()) {
