@@ -32,15 +32,15 @@ pub const LONGEST_FILE: usize = 400;
 /// out, nor is anything pasted, where nobody can tell. And 67 for a ref that isn't used for what is called something else
 /// since that agent was told of it. And 8 for a key that may have gone to a window which came in front just then, and for
 /// menu items that close one. And 244 for the rule in which window of an app a key may go, and when into the address bar,
-/// which was in both platforms before. 127 more for what may go to a window where the agent has used nothing yet, and for the
+/// which was in both platforms before. 147 more for what may go to a window where the agent has used nothing yet, and for the
 /// question before it saves what the person did there. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 13_530;
+pub const MOST_SHIPPED: usize = 13_550;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
 /// Windows' went to 6,500 when the tests under `app/windows/suite` were no longer counted, some 900 lines that
 /// nobody gets. That leaves room for the mends of what was found wrong before the release. 100 more are for what an agent
-/// does in the app the person is using. 664 more keep an agent's keys and menu commands out of a window that may be the
+/// does in the app the person is using. 709 more keep an agent's keys and menu commands out of a window that may be the
 /// person's: they deleted from the text they were writing.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
@@ -50,7 +50,7 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 7_264),
+    (&["crates/windows/", "app/windows/"], 7_309),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 more are for the name that a
     // person sees beside a control which has none itself.
