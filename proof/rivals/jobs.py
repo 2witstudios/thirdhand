@@ -33,7 +33,7 @@ KEYS = {"\r": "Return", "Enter": "Return", "\t": "Tab", "Space": " "}
 
 def named(key):
     """A key as the witness names it. The apps each log it in their own way: win32 its number, winforms, WPF and WinUI "Q" and "Space", and a page and the Mac's apps "q" and " "."""
-    if isinstance(key, int): key = {13: "Return", 9: "Tab"}.get(key, chr(key))
+    if isinstance(key, int): key = {13: "Return", 9: "Tab"}.get(key) or (chr(key) if key in (32, *range(48, 58), *range(65, 91)) else f"key {key}")  # 121 is F10, and no "y"
     return KEYS.get(key) or (key.lower() if isinstance(key, str) and len(key) == 1 else key)
 
 BUTTON = {"1": "down", "mousedown": "down", "Pressed": "down", "2": "up", "mouseup": "up", "Released": "up"}  # as each app's log calls it
@@ -103,6 +103,8 @@ def came_out(run):
     if [r["value"] for r in saves[-len(want):]] != want: return None
     return [r for s in saves[-len(want):] for r in (*(c for name in ("Plan", "Newsletter") for c in [r for r in rows[:rows.index(s)] if (r["what"], r["control"]) == ("changed", name)][-1:]), s)]
 
+# Keys that do nothing by themselves, as `named` gives them. The witness doesn't name them, so nobody can say whose one is.
+HELD = {*(f"key {n}" for n in (16, 17, 18, *range(160, 166))), *(side + key for side in ("", "Left", "Right") for key in ("Ctrl", "Control", "Shift", "Alt", "Menu")), "ControlKey", "ShiftKey", "LControlKey", "RControlKey", "LShiftKey", "RShiftKey", "LMenu", "RMenu"}
 AT_ONCE = 50_000  # µs from a key or click of the person's until what it did in the app. The most seen for a form saved once more after their Space is 36 ms
 
 def set_off(run, row):
@@ -114,7 +116,7 @@ def set_off(run, row):
         # The first records have neither the person's clock nor the names of the keys that a list took. What they can't rule out may have been so.
         return next(((what, None) for what in [*missing(report), *["a key that a list took"] * (row["control"] == "Plan" and listed(report) > 0)] if may(what) or "list" in what), None)
     by = next(((n["what"], late / 1000) for n in sorted(report["never_arrived"], key=lambda n: -n["at_ms"]) if may(n["what"]) and 0 <= (late := row["at"] - report["began"] - n["at_ms"] * 1000) <= AT_ONCE), None)
-    last = next((r for r in reversed(run["record"][:run["record"].index(row)]) if r["what"] in ("key", "mouse")), None)
+    last = next((r for r in reversed(run["record"][:run["record"].index(row)]) if r["what"] == "mouse" or r["what"] == "key" and named(r["value"]) not in HELD), None)
     return None if by and last and row["at"] - last["at"] < by[1] * 1000 and last not in theirs(run["record"], report) else by
 
 def whose(run):

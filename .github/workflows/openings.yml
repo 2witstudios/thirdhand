@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       system: { type: choice, options: [Windows, Mac], default: Windows }
-      each: { description: "How many times with each kind of writer, on each of a program's two machines", default: "36" }
+      each: { description: "How many times with each kind of writer, on each of a program's two machines. In nines", default: "36" }
 permissions: { contents: read }
 concurrency: { group: "openings-${{ github.ref }}-${{ inputs.system }}", cancel-in-progress: true }
 jobs:
@@ -13,7 +13,7 @@ jobs:
     if: inputs.system == 'Windows'
     runs-on: windows-2025
     timeout-minutes: 75
-    strategy: { fail-fast: false, matrix: { program: [thirdhand-new, thirdhand], from: [0, 36] } }
+    strategy: { fail-fast: false, matrix: { program: [thirdhand-new, thirdhand], from: ["0", "${{ inputs.each }}"] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
@@ -34,7 +34,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 55
     # One after the other, so that the other lanes get a Mac in between.
-    strategy: { fail-fast: false, max-parallel: 1, matrix: { program: [thirdhand-new, thirdhand], from: [0, 36] } }
+    strategy: { fail-fast: false, max-parallel: 1, matrix: { program: [thirdhand-new, thirdhand], from: ["0", "${{ inputs.each }}"] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
