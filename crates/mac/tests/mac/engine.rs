@@ -248,7 +248,7 @@ fn types(folder: &Path) {
     let form = form::open(folder, 0);
     let (mut lost_all, mut sent_all, mut opened) = (0, 0, 0);
     let mut seed = 7u64;
-    for n in 0..14 {
+    for n in 0..40 {
         let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
         engine.look(&call(), Some("Contract"), None, None);
         let before = form.told_by(1).iter().filter(|t| *t == "a letter").count();
@@ -305,7 +305,7 @@ fn types(folder: &Path) {
         println!("       {:?}, front {}", out.receipts, if form::front() == Some(form.theirs) { "theirs" } else { "NOT THEIRS" });
         println!("       {}", out.text.replace('\n', " / ").chars().take(700).collect::<String>());
     }
-    println!("in all: {opened} of 14 lists opened, {lost_all} of {sent_all} keys lost");
+    println!("in all: {opened} of 40 lists opened, {lost_all} of {sent_all} keys lost");
 }
 
 /// Reads it again and again, and says when what it says changes.
