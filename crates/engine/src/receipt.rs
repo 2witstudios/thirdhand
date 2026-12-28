@@ -5,6 +5,7 @@
 //! spent on. So nothing but an observation makes a `Confirmed`.
 
 use crate::hands::{Action, Answer, App, Moment, Person, Ticket};
+use crate::record::Window;
 use crate::text::same_text;
 use crate::told::Told;
 use crate::view::{Control, Role, Tick, View};
@@ -138,9 +139,7 @@ fn aim(action: &Action) -> Aim<'_> {
         // A button that opens a list of commands shows none of them afterwards.
         Action::Pick { of, option } if of.role != Role::MenuButton => Aim::Option(of, option),
         Action::Press(c) => match (c.role, c.tick) {
-            (Role::Checkbox | Role::Switch, Some(Tick::On)) => Aim::Tick(c, Tick::Off),
-            (Role::Checkbox | Role::Switch, Some(_)) => Aim::Tick(c, Tick::On),
-            (Role::Radio, Some(_)) => Aim::Tick(c, Tick::On),
+            (Role::Checkbox | Role::Switch | Role::Radio, Some(was)) => Aim::Tick(c, was),
             (Role::Radio | Role::Tab | Role::Row, _) => Aim::Selected(c),
             _ => Aim::Word,
         },
@@ -169,10 +168,12 @@ fn look(aim: &Aim<'_>, view: &View) -> Look {
             Some(_) => Look::Otherwise("It is at another number."),
             None => Look::Unclear,
         },
-        Aim::Tick(c, want) => match now(c).and_then(|n| n.tick) {
-            Some(t) if t == *want => Look::AsAsked(if t == Tick::On { "It is on." } else { "It is off." }),
-            Some(_) => Look::Otherwise("It didn't change."),
-            None => Look::Unclear,
+        Aim::Tick(c, was) => match now(c).and_then(|n| n.tick) {
+            Some(Tick::On) if c.role == Role::Radio || *was == Tick::Off => Look::AsAsked("It is on."),
+            Some(Tick::Off) if c.role != Role::Radio && *was == Tick::On => Look::AsAsked("It is off."),
+            Some(t) if ![t, *was].contains(&Tick::Mixed) => Look::Otherwise("It didn't change."),
+            // It can be a third mark, or one that couldn't be read.
+            _ => Look::Unclear,
         },
         Aim::Selected(c) if now(c).is_some_and(|n| n.selected) => Look::AsAsked("It is selected."),
         Aim::Cursor(c) if view.focus == Some(c.id) => Look::AsAsked("It has the cursor."),
@@ -224,7 +225,8 @@ impl Evidence {
     /// The app in front, as the system says while it is there.
     pub(crate) fn front(person: &Person, app: &App, at: Moment) -> Option<Evidence> {
         let words = "It came forward, and the steps up to the next wait may too.";
-        (person.front.app == Some(app.run)).then_some(Evidence { words, at, proves: None, sure: true })
+        let there = person.front.app == Some(app.run) && person.front.window != Window::Asked;
+        there.then_some(Evidence { words, at, proves: None, sure: true })
     }
 
     /// When it was seen.
@@ -281,6 +283,7 @@ pub(crate) fn may_come(acted: &Acted, seen: &Seen, heard: &Heard) -> bool {
 
 /// The receipt when no evidence came.
 pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard, changed: bool) -> Receipt {
+    let took = heard.handled(acted.ticket) || acted.answer == Answer::Handled;
     let said = match (look(&aim(&acted.action), seen), acted.answer) {
         (_, Answer::Silent) => {
             return Receipt::Sent(
@@ -294,9 +297,8 @@ pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard, changed: bo
             "The field shows the text, but its app may not have been told."
         }
         (Look::AsAsked(_), _) => "It shows that, but its app may not have been told.",
-        _ if heard.handled(acted.ticket) || acted.answer == Answer::Handled => {
-            "The app took it, and nothing visible changed."
-        }
+        _ if took && changed => "The app took it. What the window shows now doesn't tell what came of it.",
+        _ if took => "The app took it, and nothing visible changed.",
         _ if !changed => "The app didn't say it took it, and nothing visible changed.",
         _ => "The app didn't say it took it. The window changed afterwards, which may have another cause.",
     };

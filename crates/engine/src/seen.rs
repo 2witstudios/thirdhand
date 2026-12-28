@@ -3,7 +3,9 @@
 use std::ops::Deref;
 
 use crate::guard::Permit;
+use crate::hands::Action;
 use crate::place::Place;
+use crate::reach::{Cursor, cursor};
 use crate::view::{Id, View};
 
 /// What the window showed. Read from the app, and from nowhere else.
@@ -25,6 +27,18 @@ impl Seen {
         let other = |(id, place): &(Id, Place)| view.get(*id).is_some_and(|c| c.place != *place);
         let read = places.into_iter().filter(other).collect();
         Seen { view, read }
+    }
+
+    /// The cursor is where it was, if the app doesn't say.
+    pub(crate) fn recall(&mut self, cursor: Option<Id>) {
+        self.view.focus = self.view.focus.or(cursor);
+    }
+
+    /// Keys land on what has the cursor. One that was known stays: the platform sees if it is another by now.
+    pub(crate) fn aim(&self, action: &mut Action) {
+        if let Action::Keys(_, at @ None) = action {
+            *at = if let Cursor::In(c) = cursor(&self.view) { Some(c) } else { None };
+        }
     }
 
     /// The permit as the platform has to have it, which compares where a control is with what it finds there.

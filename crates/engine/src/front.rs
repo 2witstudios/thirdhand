@@ -2,10 +2,14 @@
 
 use std::time::Duration;
 
+use crate::done_on::{on_cursor, puts};
 use crate::filled::{gone, still_filled};
+use crate::find::named;
 use crate::guard::{Case, Permit, Verdict};
 use crate::hands::{Action, Moment, Person, Scope, Ticket};
+use crate::reach::{Cursor, cursor};
 use crate::receipt::{Reason, Receipt, failed};
+use crate::record::Window;
 use crate::rules::By;
 use crate::run::{Make, Run};
 use crate::turns::{NoTurn, Turn, Turns};
@@ -41,7 +45,9 @@ impl Back {
     pub(crate) fn words(self) -> Option<&'static str> {
         Some(match self {
             Back::Returned => return None,
-            Back::Kept => " The front couldn't be given back: the app may still be in front of the person's.",
+            Back::Kept => {
+                " The front couldn't be given back: a window of the app may still be in front of the person's."
+            }
             Back::NeverCame => " The app was asked to come forward, and the system didn't say that it did.",
         })
     }
@@ -52,6 +58,8 @@ pub(crate) const BUSY: &str = "the person is busy at the computer. Try again in 
 const UNKNOWN: &str = "the system doesn't say which app is, so it couldn't be given back.";
 const SYSTEM: &str =
     "the system is asking the person something, and nothing can come in front until they answer.";
+const OURS: &str = "a window that was brought forward for an agent may still be in front of the person's: \
+    its app isn't answering, or the system doesn't say where it is.";
 
 /// Held while the front is borrowed: one app at a time, or the wrong window would be given back.
 pub(crate) type OneFront = Turns<()>;
@@ -85,12 +93,19 @@ impl<'a> Run<'a> {
             self.watch.linger();
             return acted.inspect_err(|_| self.table.take_back(before));
         }
-        let judged = Judged { seen: self.seen.clone(), takes: self.watch.now().since(began) };
+        let puts = self.puts || puts(permit.action());
+        let judged = Judged { seen: self.seen.clone(), takes: self.watch.now().since(began), puts };
         let (app, marked, filled) = (self.watch.app.clone(), self.marked, &self.set);
         let came = self.table.noted();
         let judge = |permit: Permit, view: &Seen, now| {
-            let (action, yes) = permit.unspent();
-            let sound = !action.commits() || still_filled(filled, view);
+            let (mut action, yes) = permit.unspent();
+            on_cursor(&action).then(|| self.cursor.set(view.focus));
+            view.aim(&mut action);
+            let told = !puts || cursor(view) != Cursor::Unseen;
+            let sound = told && (!action.commits() || still_filled(filled, view));
+            // Another of the name that the step went by came: which one is meant is looked for afresh.
+            let twins = |v: &Seen| named(&self.target, v).len();
+            let sound = sound && twins(view) <= twins(&self.seen);
             let stood = self.refs.borrow().stood(action.control());
             let gone = gone(filled, view);
             let case = Case { app: app.clone(), action, view, gone: &gone, marked, stood, now };
@@ -108,6 +123,14 @@ impl<'a> Run<'a> {
         });
         self.note_kept(times);
         acted
+    }
+
+    /// Whether it isn't even tried from behind.
+    pub(crate) fn only_in_front(&self, action: &Action) -> bool {
+        // Whatever is put somewhere has to be seen to go there. The rest is done where the cursor was found.
+        let unsaid = (self.puts || puts(action)) && self.seen.focus.is_none();
+        let found = on_cursor(action) && self.cursor.get().is_some();
+        (self.stays_in_front || unsaid || found) && !matches!(action, Action::Fold(_))
     }
 
     /// Notes for this step's receipt what became of the front in the borrowings since the first few.
@@ -184,6 +207,7 @@ impl Watch<'_> {
         match (front.theirs, front.app) {
             (None, _) => Some(UNKNOWN),
             (_, None) => Some(SYSTEM),
+            _ if front.window != Window::Theirs => Some(OURS),
             _ => (idle < still).then_some(BUSY),
         }
     }

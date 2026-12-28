@@ -4,34 +4,10 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use super::app::{Does, FakeApp, Known};
+use super::journal::{Entry, Snapshot};
 use super::keys::Held;
 use super::mischief::Twist;
-use crate::{Action, By, Chord, Control, Event, File, FrontRecord, Id, Moment, Role, Ticket, View, What};
-
-/// Something that was done to an app, by whose leave.
-#[derive(Clone, PartialEq, Debug)]
-#[allow(missing_docs)]
-pub struct Entry {
-    /// When it was asked for, and when it was done.
-    pub asked: Moment,
-    pub at: Moment,
-    pub run: u64,
-    pub ticket: Ticket,
-    pub by: Vec<By>,
-    pub action: Action,
-}
-
-/// What an app showed and what it knew at a time when it was read.
-#[derive(Clone, PartialEq, Debug)]
-#[allow(missing_docs)]
-pub struct Snapshot {
-    pub at: Moment,
-    pub run: u64,
-    pub controls: Vec<Control>,
-    pub knows: HashMap<Id, Known>,
-    pub focus: Option<Id>,
-    pub files: Vec<File>,
-}
+use crate::{Action, Chord, Event, FrontRecord, Id, Moment, Role, Ticket, View, What};
 
 /// What an app says aloud when it does something.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -43,13 +19,15 @@ pub(super) enum Says {
 
 /// Work an app has yet to do.
 #[derive(Clone, Debug)]
-enum Work {
+pub(super) enum Work {
     Told(Action, Ticket, Says),
     Does(Does),
     PutBack(Id, Known),
     /// Comes forward, as it was asked to.
     Comes,
     Close(Id),
+    /// A list has its options again.
+    Loaded(Id),
 }
 
 /// Everything there is.
@@ -76,6 +54,10 @@ pub struct World {
     pub clings: usize,
     /// Whether apps that are asked to come forward stay where they are, and nobody says so.
     pub refuses: bool,
+    /// The app that the person is in with another window than the one an agent works in.
+    pub elsewhere_in: Option<u64>,
+    /// Whether asking for that window back is a change of desktop, in which reports may be missed.
+    pub spaces: bool,
     pub(super) record: FrontRecord,
     /// Who came to the front and when, as far as the system hasn't said so yet.
     pub(super) changes: VecDeque<(Option<u64>, Moment)>,
@@ -149,13 +131,8 @@ impl World {
         self.put(after, run, Work::Does(does));
     }
 
-    /// Whether the front is borrowed now.
-    pub fn is_lent(&self) -> bool {
-        self.lent.is_some()
-    }
-
     pub(super) fn view(&mut self, run: u64) -> Option<View> {
-        let now = self.now;
+        let (now, mum) = (self.now, self.is_mum(run));
         let app = self.app(run)?;
         let controls = app.controls();
         let shows = |id: &Id| controls.iter().any(|c| c.id == *id);
@@ -170,15 +147,17 @@ impl World {
             controls: controls.clone(),
             knows,
             focus,
+            said: focus.is_some() && !mum,
             files: files.clone(),
+            loading,
         });
         let mut shown = controls;
         // Even the platform never sees what a password field holds.
         shown.iter_mut().filter(|c| c.secure).for_each(|c| c.value.clear());
-        Some(View { at: now, controls: shown, focus, default, files, cut, loading })
+        Some(View { at: now, controls: shown, focus: focus.filter(|_| !mum), default, files, cut, loading })
     }
 
-    fn put(&mut self, after: Duration, run: u64, work: Work) {
+    pub(super) fn put(&mut self, after: Duration, run: u64, work: Work) {
         self.works += 1;
         self.work.insert((self.now + after, self.works), (run, work));
     }
@@ -267,6 +246,7 @@ impl World {
                 }
                 self.tell(run, What::Changed);
             }
+            Work::Loaded(id) => self.loaded(run, id),
             Work::Close(id) => {
                 if let Some(w) = self.app(run).and_then(|a| a.find(id)) {
                     w.open = false;
@@ -317,11 +297,7 @@ impl World {
                     w.open = true;
                 }
             }
-            Action::Fold(c) => {
-                if let Some(w) = app.find(c.id) {
-                    w.open = false;
-                }
-            }
+            Action::Fold(c) => self.shut(run, c.id),
             Action::Pick { of, option } => {
                 // Swallowed by a list that is closing.
                 let closing = self.work.values().any(|(_, w)| matches!(w, Work::Close(id) if *id == of.id));
@@ -381,7 +357,7 @@ impl World {
     fn does(&mut self, run: u64, does: &Does) {
         let now = self.now;
         let Some(app) = self.app(run) else { return };
-        for rest in app.effect(does, now) {
+        for rest in app.undergo(does, now) {
             match rest {
                 Does::Later(ms, what) => self.put(Duration::from_millis(ms), run, Work::Does(*what)),
                 Does::ComeForward if self.front == Some(run) => {}

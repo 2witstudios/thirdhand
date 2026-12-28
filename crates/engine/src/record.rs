@@ -8,8 +8,9 @@ use std::time::Duration;
 
 use crate::hands::{Moment, Ticket};
 
-/// An app that comes forward this soon after we had it in front, or did something to it from behind, is our doing.
-pub const SETTLES: Duration = Duration::from_millis(500);
+/// An app that comes forward this soon after we had it in front, or did something to it from behind, is our doing: half a
+/// second, and what the report of it can be late. Once that was 183 ms.
+pub const SETTLES: Duration = Duration::from_millis(750);
 /// The same for one that was started, or had a file opened in it: that takes longer.
 pub const STARTS: Duration = Duration::from_secs(3);
 /// Whoever called an app this recently before one came forward is taken to have brought it.
@@ -30,6 +31,21 @@ pub struct Front {
     pub by: Who,
     /// The app the person has, which is in front whenever we don't borrow it.
     pub theirs: Option<u64>,
+    /// Whether the window in front is the one they had, if the app is theirs.
+    pub window: Window,
+}
+
+/// Which window of the person's own app has the keyboard, where one of its others can be borrowed for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Window {
+    /// The one they had, or chose since.
+    #[default]
+    Theirs,
+    /// We asked for another, and it may still come. Or nobody can tell any more whether it is there. The platform ends
+    /// it: once it can tell, when that window closes, and after [`WAKES`] at the latest.
+    Asked,
+    /// Another, by our doing.
+    Ours,
 }
 
 /// Who brought an app to the front. Only `Us` is known for certain: no system says who it was. So nothing
@@ -81,9 +97,8 @@ impl FrontRecord {
     }
 
     /// The system says this app is in front, in a report or because it was read afresh. `called` is how long ago the
-    /// person last did something that can bring an app forward: pressed a mouse button, switched apps with keys such as
-    /// Command and Tab, or pressed a key in a launcher. No other key can, also none with Command: whoever types or saves is
-    /// the one to give the front back to. A platform that can't tell what a key was leaves it out.
+    /// person last did something that calls this app. What calls one is in `docs/contract.md`, under "When the person has
+    /// called an app". What they did after that and calls nothing doesn't change it.
     ///
     /// Returns the app to bring back to the front, if this one is there by our doing and wasn't to stay.
     #[must_use = "the app to bring back to the front"]
@@ -95,7 +110,7 @@ impl FrontRecord {
         let (under, ended) = (self.under.take(), self.ended.take());
         if let Some(under) = under.filter(|f| f.app == Some(run)) {
             // The question is answered, and all is as it was. Whatever they pressed was meant for that.
-            self.front = Front { since: at, ..under };
+            self.front = Front { since: at, window: self.front.window, ..under };
             let ours = *self.ours.iter().find(|o| o.run == run && o.until.is_some())?;
             return self.back_to(under.theirs.filter(|t| *t != run)?, ours.ticket);
         }
@@ -118,7 +133,8 @@ impl FrontRecord {
             // Without knowing whose the front was, there is nobody to give it back to.
             if known && !theirs && ours.until.is_none_or(|t| at <= t) {
                 self.front.by = Who::Us(ours.ticket);
-                if !ours.came {
+                // One that was asked may have come by itself, and still do what it was asked: until it answers.
+                if !ours.came && ours.behind {
                     ours.until = ours.until.map(|_| at + SETTLES);
                 }
                 ours.came = true;
@@ -134,7 +150,17 @@ impl FrontRecord {
             return self.back_to(theirs, ticket);
         }
         self.front.theirs = Some(run);
+        // Which window they have there isn't known, but it isn't one that was lent in the app they left.
+        if known {
+            self.front.window = Window::Theirs;
+        }
         None
+    }
+
+    /// Another window of the person's own app was asked for, is there, or theirs is back. Say so of the first before you
+    /// ask, and of the others only once the system does. Where a window was lent, say it afresh after each [`came`](Self::came).
+    pub fn window(&mut self, window: Window) {
+        self.front.window = window;
     }
 
     fn back_to(&mut self, theirs: u64, ticket: Ticket) -> Option<u64> {
@@ -166,10 +192,11 @@ impl FrontRecord {
     /// This app has ended. Say so before the report of what is in front now, if both are there.
     pub fn ended(&mut self, run: u64, at: Moment) {
         let lent = self.front.app == Some(run) && self.front.theirs != Some(run);
-        self.ended = self.ours.iter().find(|o| lent && o.run == run).map(|o| o.ticket);
+        // The end can be told twice, and the second time it isn't ours any more.
+        self.ended = self.ours.iter().find(|o| lent && o.run == run).map(|o| o.ticket).or(self.ended);
         self.ours.retain(|o| o.run != run);
         if self.front.theirs == Some(run) {
-            self.front.theirs = None;
+            (self.front.theirs, self.front.window) = (None, Window::Theirs);
         }
         if self.front.app == Some(run) {
             (self.front.app, self.front.since) = (None, at);
@@ -179,7 +206,9 @@ impl FrontRecord {
     /// Reports may have been missed, or no app is in front: at the start, after sleep or a locked screen, on
     /// another desktop. Nothing is known until [`came`](Self::came), so read the system afresh at once.
     pub fn missed(&mut self, at: Moment) {
-        self.front = Front { since: at, ..Front::default() };
+        // A window that was lent isn't known to be back.
+        let window = if self.front.window == Window::Theirs { Window::Theirs } else { Window::Asked };
+        self.front = Front { since: at, window, ..Front::default() };
         (self.awaited, self.under, self.ended) = (None, None, None);
         // What we asked for and didn't get can still come.
         self.ours.retain(|o| !o.came);
@@ -209,7 +238,7 @@ impl FrontRecord {
     /// This app has answered something it was asked after we gave up on it. So it isn't hanging, and what it
     /// was asked before that is done: if it didn't come forward, it won't any more.
     pub fn answered(&mut self, run: u64, at: Moment) {
-        for ours in self.ours.iter_mut().filter(|o| o.run == run && !o.came && !o.behind) {
+        for ours in self.ours.iter_mut().filter(|o| o.run == run && !o.behind) {
             ours.until = ours.until.map(|t| t.min(at + SETTLES));
         }
     }

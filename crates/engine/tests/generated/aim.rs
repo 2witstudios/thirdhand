@@ -36,9 +36,16 @@ fn by_ref(target: &str, world: &World) -> Option<Option<Id>> {
     Some(first.iter().filter(numbered).nth(n.checked_sub(1)?).map(|c| c.id))
 }
 
+/// One that was drawn anew in place of another that has gone goes by the same ref.
+fn anew(id: Id, c: &Control, world: &World) -> bool {
+    let first = world.history.first().and_then(|s| s.controls.iter().find(|f| f.id == id));
+    first.is_some_and(|f| (f.role, &f.label) == (c.role, &c.label))
+        && world.history.iter().any(|s| s.run == 1 && !s.controls.iter().any(|f| f.id == id))
+}
+
 fn is_target(target: &str, c: &Control, world: &World) -> bool {
     match by_ref(target, world) {
-        Some(known) => known.is_none_or(|id| id == c.id),
+        Some(known) => known.is_none_or(|id| id == c.id || anew(id, c, world)),
         None => letters(target) == letters(&c.label),
     }
 }
@@ -98,16 +105,36 @@ pub(crate) fn aims(scenario: &Scenario, world: &World, out: &Outcome) -> Checked
     Ok(())
 }
 
+/// Whether it puts in text where the cursor is, or takes some out.
+pub(crate) fn puts(chord: &Chord) -> bool {
+    let with = |all: &[&str]| all.contains(&chord.key.as_str());
+    match (chord.cmd, chord.ctrl, chord.alt) {
+        (false, false, _) | (false, true, true) => {
+            chord.key.chars().count() == 1 || with(&["space", "backspace", "delete"])
+        }
+        _ => with(&["v", "x", "y", "backspace", "delete"]),
+    }
+}
+
 /// Whether the step would type a password, or keys go where it can't be seen what has the cursor. Nobody can allow that.
-fn blind(step: &Value, world: &World, began: Moment, end: Moment) -> bool {
+fn blind(step: &Value, world: &World, began: Moment, end: Moment, beside: bool) -> bool {
     let before = world.history.iter().rposition(|s| s.at <= began).unwrap_or(0);
     let mut windows = world.history[before..].iter().take_while(|s| s.at <= end);
     let target = step["target"].as_str().unwrap_or("");
+    let mut during = world.history.iter().filter(|s| s.at > began && s.at <= end);
+    let text = step["do"] == "press" && Chord::parse(target).is_ok_and(|c| puts(&c));
+    // The person's own app has said it for long, and the window that is lent has yet to.
+    if text && if beside { during.any(|s| !s.said) } else { !during.any(|s| s.said) } {
+        return true;
+    }
+    // There is nowhere to paste to in the window itself.
+    let pastes = text && (target.ends_with("+v") || target.ends_with("+y"));
     windows.any(|s| match step["do"].as_str() {
         Some("type") => s.controls.iter().any(|c| c.secure && is_target(target, c, world)),
         Some("press" | "menu") => s.focus.is_some_and(|id| {
             let has = s.controls.iter().find(|c| c.id == id);
-            has.is_none_or(|c| c.secure || !c.role.acts() || c.role == Role::Image)
+            let window = |c: &Control| c.role == Role::Window && !pastes;
+            has.is_none_or(|c| c.secure || !c.role.acts() && !window(c) || c.role == Role::Image)
         }),
         _ => false,
     })
@@ -125,7 +152,8 @@ pub(crate) fn refusals(
     let ends = out.began.iter().skip(1).copied().chain([Moment(Duration::MAX)]);
     for (i, (receipt, (began, end))) in out.receipts.iter().zip(out.began.iter().zip(ends)).enumerate() {
         let refused = matches!(receipt, Receipt::Refused(_));
-        let nobody = agrees.contains(&scenario.leave) && !blind(&scenario.steps[i], world, *began, end);
+        let nobody = agrees.contains(&scenario.leave)
+            && !blind(&scenario.steps[i], world, *began, end, scenario.beside.is_some());
         if refused && nobody {
             return Err(format!("step {} is called refused, and nobody said no", i + 1));
         }

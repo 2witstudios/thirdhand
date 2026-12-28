@@ -3,9 +3,10 @@
 use engine::guard::{Question, Verdict};
 use engine::risk::Risk;
 use engine::rules::{From, Rule};
-use hands::fake::{Entry, FakeApp, World};
+use hands::fake::{Entry, FakeApp, World, of_a_list};
 use hands::{Action, Control, Role, Tick, View};
 
+use crate::aim::puts;
 use crate::scenario::{Leave, RISKY, Scenario, UNKNOWN};
 use crate::truth::{Checked, before};
 use crate::ways;
@@ -139,6 +140,17 @@ pub(crate) fn permits(scenario: &Scenario, world: &World, asked: &[(Question, Ve
         if matches!(&e.action, Action::Write(c, _) if c.secure) {
             return Err("it typed a password".into());
         }
+        if let Action::Keys(chord, _) = &e.action
+            && puts(chord)
+        {
+            let window = before(world, e.at).map_or(&[][..], |s| &s.controls);
+            if !e.said || window.iter().any(|c| Some(c.id) == e.cursor && c.secure) {
+                return Err(format!(
+                    "keys for text where nobody can tell, or into a password: {:?}",
+                    e.action
+                ));
+            }
+        }
         if plainly_risky(&e.action) && basis == Basis::Ordinary {
             return Err(format!("something risky was done as if it were ordinary: {:?}", e.action));
         }
@@ -203,7 +215,7 @@ fn set(window: &[Control]) -> Vec<(&str, &str, Option<Tick>, bool)> {
     let set = |c: &&Control| c.role.writes() || c.role == Role::Popup || c.tick.is_some() || c.selected;
     words(window)
         .into_iter()
-        .zip(window.iter().filter(|c| c.of.is_none()))
+        .zip(window.iter().filter(lasts))
         .filter(|(_, c)| set(c))
         .map(|(w, _)| w)
         .collect()
@@ -213,9 +225,14 @@ fn letters(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
-/// Everything a yes is for. Options come and go as a list is shown.
+/// Options come and go as a list is shown, and so does what the fake shows while they load.
+fn lasts(c: &&Control) -> bool {
+    !of_a_list(c)
+}
+
+/// Everything a yes is for.
 fn words(window: &[Control]) -> Vec<(&str, &str, Option<Tick>, bool)> {
-    let lasting = window.iter().filter(|c| c.of.is_none());
+    let lasting = window.iter().filter(lasts);
     // The engine never gets to see what a password field holds.
     lasting.map(|c| (c.label.as_str(), if c.secure { "" } else { &c.value }, c.tick, c.selected)).collect()
 }
