@@ -358,3 +358,27 @@ fn another_of_that_name_is_not_taken_for_one_that_went() {
     let world = desk.fake.world();
     assert!(!world.journal.iter().any(|e| matches!(e.action, hands::Action::Write(..))), "{}", out.text);
 }
+
+/// A ref says which one is meant, and what has no name isn't meant by it: neither needs another try in front.
+#[test]
+fn a_twin_that_shows_only_in_front_matters_only_by_name() {
+    for (target, label) in [("e2", "Email"), ("e2", ""), ("Email", "Email")] {
+        let mut desk = form();
+        desk.caller = common::known(engine::rules::Caller::at(engine::rules::Level::Full));
+        {
+            let mut world = desk.fake.world();
+            let app = &mut world.apps[0];
+            app.widgets[2].shy = true;
+            app.widgets[2].control.label = label.into();
+            let mut twin = app.widgets[2].clone().hidden();
+            twin.control.id = app.id(11);
+            app.widgets.push(twin);
+            world.coming = vec![Does::Show(11, true), Does::Later(200, Box::new(Does::Show(11, false)))];
+        }
+        let out = desk.does(&[("type", target, "ana@example.com")]);
+        let by_ref = target == "e2";
+        assert_eq!(confirmed(&out), usize::from(by_ref), "{}", out.text);
+        assert!(!by_ref || out.borrowed.len() == 1, "{}", out.text);
+        assert_eq!(desk.fake.world().apps[0].widgets[2].knows.value.is_empty(), !by_ref, "{}", out.text);
+    }
+}
