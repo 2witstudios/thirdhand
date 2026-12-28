@@ -60,6 +60,7 @@ pub(crate) fn theirs() -> Option<isize> {
 /// Asks the system to bring a window forward. Waits for nobody: an app in front that hangs would hold
 /// whoever joins it, so that is left to another thread.
 fn ask_for(window: isize) {
+    clock::trace(&format!("ask for {}", desk::app_of(window)));
     held::let_go();
     // SAFETY: calls that take handles and numbers.
     unsafe {
@@ -196,6 +197,13 @@ pub(crate) fn give_back() {
 fn put_back(window: isize, sees: bool) {
     // The start menu may be just coming up, and then nothing is in front.
     let opening = || desk::front().is_none() && ears::since_called() < quirks::FRONT;
+    clock::trace(&format!(
+        "put back: choosing {} launcher {} opening {} called {:?}",
+        desk::choosing(),
+        desk::in_a_launcher(),
+        opening(),
+        ears::since_called()
+    ));
     if desk::choosing() || desk::in_a_launcher() || opening() {
         let turn = state(|s| s.turns);
         drop(std::thread::spawn(move || after_the_choice(window, turn)));
@@ -228,6 +236,11 @@ fn after_the_choice(window: isize, turn: u64) {
         std::thread::park_timeout(quirks::UNANNOUNCED);
     }
     let there = desk::front().map(desk::app_of).filter(|app| Some(u64::from(*app)) == lent);
+    clock::trace(&format!(
+        "after: there {there:?} ours {} lent {lent:?} listed {listed} escaped {}",
+        ours(),
+        ears::escaped()
+    ));
     let Some(app) = there.filter(|_| ours()) else { return };
     if listed && !ears::escaped() || ears::clicked_last(app) {
         // Read as if for the first time: whoever is there is the person's.
@@ -274,6 +287,7 @@ fn came(window: isize, when: Moment) -> bool {
         return true;
     }
     let called = ears::since_called();
+    let was = state(|s| s.record.front());
     let noted = state(|s| {
         // Asked while nobody else can note anything. That the person's own app was back counts even if it is over.
         if !is_front(window) && s.record.front().theirs != Some(pid.into()) {
@@ -309,6 +323,13 @@ fn came(window: isize, when: Moment) -> bool {
         s.last = window;
         Some((None, went))
     });
+    let is = state(|s| s.record.front());
+    if was != is || noted.is_none() {
+        clock::trace(&format!(
+            "came {pid} at {:.6} called {called:?} noted {noted:?}: {was:?} -> {is:?}",
+            when.0.as_secs_f64()
+        ));
+    }
     let Some((back, went)) = noted else { return false };
     CAME.notify_all();
     if went {
