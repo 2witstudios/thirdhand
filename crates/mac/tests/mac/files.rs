@@ -291,6 +291,7 @@ fn unread(t: &mut Try) {
     let item = MenuItem { path: vec!["Made up".into(), "Not there".into()], leads: false };
     for what in [Action::Keys(Chord::parse("return").unwrap(), None), Action::Menu(item)] {
         let pressed = act(t, Action::Press(press.clone()));
+        println!("       the button of the page: {pressed:?}");
         std::thread::park_timeout(Duration::from_secs(5));
         let done = act(t, what);
         let came = t.came();
@@ -299,6 +300,8 @@ fn unread(t: &mut Try) {
         t.check("nothing goes to a window that nobody read", right, &(pressed, done, came, there.page));
         t.cancels();
         t.until("the page alone", |v| v.file_windows.is_empty().then_some(()));
+        // Chrome opened none for a press 40 ms after the last one had gone (run 52343342295, on 15 and 26).
+        std::thread::park_timeout(Duration::from_secs(1));
     }
 }
 
@@ -343,7 +346,10 @@ fn a_folder(t: &mut Try, made: &str) {
     t.check("a click on a folder gives the page nothing", came.is_empty() && open == there, &came);
     let (out, asked) = t.act(false, &json!({"do": "click", "target": open}));
     let came = t.came();
-    let right = came.is_empty() && asked.len() == 1 && asked[0].contains("it can't be told which");
+    // Safari's button stays disabled from behind, and the front is lent only for files that are known.
+    let theirs = t.browser == "Safari" && asked.is_empty() && out.text.contains("It is disabled");
+    let told = asked.len() == 1 && asked[0].contains("it can't be told which");
+    let right = came.is_empty() && out.borrowed.is_empty() && (told || theirs);
     t.check("a whole folder is asked about", right, &(&asked, &came, &out.text));
     t.cancels();
 }
