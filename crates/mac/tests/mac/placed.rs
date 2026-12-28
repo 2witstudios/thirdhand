@@ -1,9 +1,12 @@
 //! An app's windows, put where a test wants them, by what Accessibility says of them.
 
 use std::ptr::NonNull;
+use std::time::Duration;
 
 use objc2_application_services::{AXUIElement, AXValue, AXValueType};
 use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType, CGPoint, CGSize};
+
+use mac_hands::clock;
 
 use super::form;
 
@@ -17,16 +20,25 @@ pub(crate) fn ask(el: &AXUIElement, name: &'static str) -> Option<CFRetained<CFT
     }
 }
 
-/// A window of this process, by a word of its title.
+/// A window of this process, by a word of its title. After 5 s without it, this prints what the app names instead.
 pub(crate) fn window(pid: u32, title: &str) -> CFRetained<AXUIElement> {
+    let late = clock::now() + Duration::from_secs(5);
+    let mut says = Some(());
     form::wait(title, || {
         // SAFETY: a number.
-        let all = ask(&*unsafe { AXUIElement::new_application(pid as i32) }, "AXWindows")?;
+        let all = ask(&*unsafe { AXUIElement::new_application(pid as i32) }, "AXWindows");
+        let now = clock::now() > late && says.take().is_some();
+        if now {
+            println!("       no window {title:?} of {pid} yet: {all:?}");
+        }
         // SAFETY: it is a list of windows, as its documentation says.
-        let all = unsafe { CFRetained::cast_unchecked::<CFArray<AXUIElement>>(all) };
+        let all = unsafe { CFRetained::cast_unchecked::<CFArray<AXUIElement>>(all?) };
         all.iter().find(|w| {
-            let named = ask(w, "AXTitle");
-            named.is_some_and(|t| t.downcast_ref::<CFString>().is_some_and(|t| t.to_string().contains(title)))
+            let named = ask(w, "AXTitle").and_then(|t| Some(t.downcast_ref::<CFString>()?.to_string()));
+            if now {
+                println!("       it names {named:?}");
+            }
+            named.is_some_and(|t| t.contains(title))
         })
     })
 }

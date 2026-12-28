@@ -332,9 +332,9 @@ impl Engine {
                 // What came with a list of ours counts as new, also after the step that opened it.
                 let was = run.before_last.clone().filter(|_| run.opened.is_empty());
                 // Cancelled or gone: what was last seen has to do.
-                let _ = run.finish(was.as_ref().unwrap_or(&first));
+                let unseen = run.finish(was.as_ref().unwrap_or(&first)).err();
                 let clicks = run.of_the_person(&mut receipts);
-                let text = report::act(&run, &steps, &receipts, &clicks, &first);
+                let text = report::act(&run, &steps, &receipts, &clicks, &first, unseen);
                 // Also when what was done last only couldn't be seen: the rest was asked for, and isn't done.
                 let early = receipts.len() < steps.len();
                 let failed =

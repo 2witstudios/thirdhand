@@ -78,6 +78,8 @@ pub(crate) fn windows() -> usize {
 
     // They open another one themselves, write in it, and go to another app.
     let second = |form: &form::Form| {
+        // Sooner after a step of ours an app that comes forward counts as brought by that, also by their click, and goes back.
+        pause(1200);
         let asked = Command::new("kill").args(["-USR1", &form.run.to_string()]).status().unwrap();
         assert!(asked.success());
         form::wait("two windows", || form.told().iter().any(|t| t == "two windows").then_some(()));

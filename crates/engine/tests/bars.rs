@@ -136,3 +136,23 @@ fn a_window_that_closed_and_another_agent_end_it() {
     gone.used(Some(B), None, at(120));
     assert_eq!(gone.may_in(ADDRESS), Err(BAR), "the same number, given to another window");
 }
+
+#[test]
+fn only_its_own_doing_there_is_worth_the_front_if_nothing_is_named() {
+    let mut claim = came(&[A, B]);
+    assert!(!claim.may_have_put(A), "nothing used");
+    claim.used(Some(A), None, at(110));
+    assert!(!claim.may_have_put(A), "a field in the page");
+    claim.sends(A, None, true);
+    assert!(claim.may_have_put(A), "its command there, such as the one for the address bar");
+    assert!(!claim.may_have_put(B), "but in no other window");
+    claim.sends(A, None, false);
+    assert!(!claim.may_have_put(A), "a letter after that, which went to a page");
+    claim.used(Some(A), Some(ADDRESS), at(120));
+    assert!(claim.may_have_put(A), "the field itself");
+    claim.another();
+    assert!(!claim.may_have_put(A), "another agent did something since");
+    claim.sends(A, Some(ADDRESS), true);
+    claim.closed();
+    assert!(!claim.may_have_put(A), "it closed something");
+}

@@ -38,6 +38,10 @@ pub(crate) struct Scenario {
     pub(crate) mischief: Vec<Mischief>,
     /// What the control is called by the time the person says yes to it.
     pub(crate) meanwhile: Option<&'static str>,
+    /// Its app says where the cursor is only after so long in front.
+    pub(crate) mum: Option<u64>,
+    /// The window itself has the cursor at first, and not nothing.
+    pub(crate) window: bool,
     pub(crate) steps: Vec<Value>,
     /// The person is in the same app, in another window of it. And whether going back there changes the desktop.
     pub(crate) beside: Option<bool>,
@@ -156,7 +160,26 @@ impl Scenario {
         }
         let beside = c.percent(12).then(|| c.percent(50));
         mischief.extend(c.percent(8).then_some(Mischief::Reloads));
-        Scenario { seed, app, leave, new, hostile, mischief, meanwhile, steps, beside }
+        let mum = c.percent(20).then(|| *c.of(&[0, 0, 15, 90, 1_000]));
+        let window = c.percent(50);
+        if c.percent(20) {
+            let keys = [
+                "a",
+                "7",
+                "space",
+                "backspace",
+                "delete",
+                "cmd+v",
+                "cmd+x",
+                "ctrl+alt+e",
+                "f5",
+                "return",
+                "down",
+            ];
+            let nth = c.below(steps.len() as u64) as usize;
+            steps.insert(nth + 1, json!({"do": "press", "target": c.of(&keys)}));
+        }
+        Scenario { seed, app, leave, new, hostile, mischief, meanwhile, mum, window, steps, beside }
     }
 
     /// The person's own app.
@@ -167,6 +190,8 @@ impl Scenario {
     /// The app, with whatever the hostile window wrote in it.
     pub(crate) fn draw(&self) -> FakeApp {
         let mut app = APPS[self.app](1);
+        app.mum = self.mum;
+        app.focus = self.window.then_some(app.widgets[0].control.id);
         for (nth, text) in &self.hostile {
             if let Some(widget) = app.nth(*nth) {
                 let label = &mut widget.control.label;
@@ -202,6 +227,12 @@ impl Scenario {
         if self.meanwhile.is_some() {
             all.push(Scenario { meanwhile: None, ..self.clone() });
         }
+        if self.mum.is_some() {
+            all.push(Scenario { mum: None, ..self.clone() });
+        }
+        if self.window {
+            all.push(Scenario { window: false, ..self.clone() });
+        }
         if self.new {
             all.push(Scenario { new: false, ..self.clone() });
         }
@@ -217,9 +248,11 @@ impl fmt::Display for Scenario {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(
             f,
-            "  app: {}{}, person: {:?}",
+            "  app: {}{}{}{}, person: {:?}",
             APPS[self.app](1).app.name,
             if self.new { ", new" } else { "" },
+            self.mum.map_or(String::new(), |ms| format!(", says where its cursor is after {ms} ms in front")),
+            if self.window { ", its window has the cursor" } else { "" },
             self.leave
         )?;
         self.hostile.iter().try_for_each(|(n, t)| writeln!(f, "  control {n} adds: {t:?}"))?;

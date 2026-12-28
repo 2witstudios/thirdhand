@@ -21,33 +21,33 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: The Rust version this repository names
         run: rustup toolchain install
-      - name: Who asks for Accessibility, before anything of ours
-        if: "!cancelled()"
-        timeout-minutes: 3
-        run: |
-          ps -axo pid,ppid,lstart,command | grep -i "[u]niversalAccessAuthWarn" | sed 's/^/ASKS /' || true
-          sudo log show --last 60m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "kTCCServiceAccessibility"' | grep -iE "prompt|AUTHREQ_ATTRIBUTION|denied|universalAccess" | tail -40 | cut -c1-500 | sed 's/^/ASKS /' || true
       - name: Build and lints
         run: cargo clippy -p mac-hands -p mac-app -p thirdhand-mac --all-targets --locked --quiet -- -D warnings
+      - name: Who asks for Accessibility, after the build
+        if: "!cancelled()"
+        timeout-minutes: 3
+        run: crates/mac/tests/asks.sh "the build"
       # They open no window. Among them: who may be vouched for, by its signature. Elsewhere they are empty.
       - name: The app's own tests
         run: cargo test -p mac-app -p thirdhand-mac --locked
+      - name: Who asks for Accessibility, after the app's own tests
+        if: "!cancelled()"
+        timeout-minutes: 3
+        run: crates/mac/tests/asks.sh "the app's own tests"
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
       - name: Allow Accessibility
         run: |
-          for test in stage contract engine web question two; do
+          for test in stage contract engine web question two bar; do
             program=$(cargo test -p mac-hands --locked --test $test --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
             sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
           done
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
-      - name: Who asks for Accessibility, before our windows
+      - name: Who asks for Accessibility, after the permission
         if: "!cancelled()"
         timeout-minutes: 3
-        run: |
-          ps -axo pid,ppid,lstart,command | grep -i "[u]niversalAccessAuthWarn" | sed 's/^/ASKS /' || true
-          sudo log show --last 60m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "kTCCServiceAccessibility"' | grep -iE "prompt|AUTHREQ_ATTRIBUTION|denied|universalAccess" | tail -40 | cut -c1-500 | sed 's/^/ASKS /' || true
+        run: crates/mac/tests/asks.sh "the permission"
       - name: Safari
         if: "!cancelled()"
         timeout-minutes: 18
@@ -56,9 +56,7 @@ jobs:
       - name: Who asks for Accessibility, after Safari
         if: "!cancelled()"
         timeout-minutes: 3
-        run: |
-          ps -axo pid,ppid,lstart,command | grep -i "[u]niversalAccessAuthWarn" | sed 's/^/ASKS /' || true
-          sudo log show --last 60m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "kTCCServiceAccessibility"' | grep -iE "prompt|AUTHREQ_ATTRIBUTION|denied|universalAccess" | tail -40 | cut -c1-500 | sed 's/^/ASKS /' || true
+        run: crates/mac/tests/asks.sh "Safari"
       - name: Google Chrome
         if: "!cancelled()"
         timeout-minutes: 18
@@ -94,9 +92,8 @@ jobs:
         timeout-minutes: 7
         env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "an app that draws its text" }
         run: crates/mac/tests/faulty.sh drawn
-      - name: Who asks for Accessibility, in the end
+      - name: The rule for the browser's own fields taken out, which has to be red
         if: "!cancelled()"
-        timeout-minutes: 3
-        run: |
-          ps -axo pid,ppid,lstart,command | grep -i "[u]niversalAccessAuthWarn" | sed 's/^/ASKS /' || true
-          sudo log show --last 60m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "kTCCServiceAccessibility"' | grep -iE "prompt|AUTHREQ_ATTRIBUTION|denied|universalAccess" | tail -40 | cut -c1-500 | sed 's/^/ASKS /' || true
+        timeout-minutes: 14
+        env: { THIRDHAND_TRACE: 1 }
+        run: crates/mac/tests/faulty.sh bar

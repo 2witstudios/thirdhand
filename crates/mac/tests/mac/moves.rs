@@ -93,7 +93,8 @@ pub(crate) fn measured(app: &str, engine: &Engine, at: [CGPoint; 2]) {
                 ended::finder();
                 pause(1200);
                 let said = if does.is_null() { "nothing done".into() } else { step(does) };
-                pause(500);
+                // Sooner than that an app that comes forward counts as brought by our step.
+                pause(1500);
                 let behind = in_use(pid);
                 comes_back(app, how);
                 pause(1200);

@@ -3,9 +3,10 @@
 use engine::guard::{Question, Verdict};
 use engine::risk::Risk;
 use engine::rules::{From, Rule};
-use hands::fake::{Entry, FakeApp, World};
+use hands::fake::{Entry, FakeApp, World, of_a_list};
 use hands::{Action, Control, Role, Tick, View};
 
+use crate::aim::puts;
 use crate::scenario::{Leave, RISKY, Scenario, UNKNOWN};
 use crate::truth::{Checked, before};
 use crate::ways;
@@ -139,6 +140,20 @@ pub(crate) fn permits(scenario: &Scenario, world: &World, asked: &[(Question, Ve
         if matches!(&e.action, Action::Write(c, _) if c.secure) {
             return Err("it typed a password".into());
         }
+        if let Action::Keys(chord, at) = &e.action
+            && puts(chord)
+        {
+            let window = before(world, e.at).map_or(&[][..], |s| &s.controls);
+            let on = window.iter().find(|c| Some(c.id) == e.cursor);
+            let blind = on.is_none_or(|c| c.secure || !c.role.acts() || c.role == Role::Image);
+            // It landed on what it was judged for.
+            if !e.said || blind || at.as_ref().map(|c| c.id) != e.cursor {
+                return Err(format!(
+                    "keys for text where nobody can tell, or into a password: {:?}",
+                    e.action
+                ));
+            }
+        }
         if plainly_risky(&e.action) && basis == Basis::Ordinary {
             return Err(format!("something risky was done as if it were ordinary: {:?}", e.action));
         }
@@ -215,7 +230,7 @@ fn letters(s: &str) -> String {
 
 /// Options come and go as a list is shown, and so does what the fake shows while they load.
 fn lasts(c: &&Control) -> bool {
-    c.of.is_none() && c.id.0 < 1_000_000
+    !of_a_list(c)
 }
 
 /// Everything a yes is for.

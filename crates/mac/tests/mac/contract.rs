@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod form;
+mod nowhere;
 mod who;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -306,6 +307,7 @@ fn all() -> bool {
         ("an error means that nothing was done", an_error_did_nothing),
         ("a popover is told as a dialog", tells_a_popover),
         ("a control used again for another row isn't pressed", used_again),
+        ("a key that no field takes goes nowhere", nowhere::key_without_a_field),
     ];
     let tests = || ALL.iter().chain(own).enumerate();
     let failed = tests().filter(|(n, (name, test))| {

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use engine::claims::{Claim, Cursor, InUse, Own, UNTOLD};
+use engine::claims::{Claim, Cursor, InUse, NOTHING_NAMED, Own, UNTOLD};
 use engine::hands::Moment;
 use engine::view::{Control, Id, Role};
 
@@ -181,13 +181,35 @@ impl Session {
 
     /// Whether a key of ours may go, or a menu's command. Asked last before it is sent.
     pub(crate) fn may_send(&mut self, sends: Sends, until: Moment) -> Result<(), No> {
+        let (window, own) = self.judged(sends, false, until)?;
+        self.goes(window, own, sends);
+        Ok(())
+    }
+
+    /// Before the front is asked for it: the same as far as it can be told from behind, so that nothing is lent for what is refused then.
+    pub(crate) fn may_ask(&mut self, sends: Sends, until: Moment) -> Result<(), No> {
+        self.judged(sends, true, until).map(drop)
+    }
+
+    fn judged(&mut self, sends: Sends, behind: bool, until: Moment) -> Result<(InUse, Option<Own>), No> {
         let in_use = |s: &Session| s.app.get(sends.to, until)?.element().ok_or(Lost::Nothing);
         let first = in_use(self).and_then(|w| Ok((number(w.clone(), until)?, w))).ok();
-        let own = first.as_ref().map(|(n, _)| self.own_cursor(*n, until)).transpose()?.flatten();
+        let own = first.as_ref().map(|(n, _)| self.own_cursor(*n, sends.acts, until));
         let claim = self.ours.claims.iter().find(|(a, _)| *a == self.ours.who).filter(|_| self.ours.listed);
         let Some((_, claim)) = claim else { return Err(No::Cannot(UNTOLD)) };
-        let cursor =
-            first.as_ref().filter(|(n, _)| claim.wants_cursor(*n)).map(|(_, w)| self.cursor(w, until));
+        let own = match own {
+            // Chrome names its address bar only in front.
+            Some(Err(No::Cannot(NOTHING_NAMED)))
+                if behind && first.as_ref().is_some_and(|(n, _)| claim.may_have_put(*n)) =>
+            {
+                Ok(None)
+            }
+            own => own.transpose().map(Option::flatten),
+        };
+        let cursor = first
+            .as_ref()
+            .filter(|(n, _)| !behind && claim.wants_cursor(*n))
+            .map(|(_, w)| self.cursor(w, until));
         // From here on it has to be quick, since they can go to another window at any moment.
         let at = in_use(self);
         let theirs: Vec<_> = theirs::uses(self.ears.key(), at.as_ref().ok())
@@ -203,6 +225,11 @@ impl Session {
             Err(Lost::Nothing) if sends.to == "AXMainWindow" && self.has_none(until) => InUse::NoneOpen,
             Err(_) => InUse::Unknown,
         };
+        // In front it can be told, and an app can name another thing there than from behind.
+        if behind && !matches!(window, InUse::Window(_)) {
+            return Ok((window, None));
+        }
+        let cursor = if behind { Some(Cursor::Free) } else { cursor };
         // It is in the window that was in use as it was asked for.
         let cursor = cursor
             .filter(|_| first.map(|(n, _)| InUse::Window(n)) == Some(window))
@@ -212,7 +239,7 @@ impl Session {
         });
         clock::trace(&format!("may it go there: {may:?}, {window:?}, {cursor:?}, they used {theirs:?}"));
         may.map_err(No::Cannot)?;
-        let (own, el) = own.unzip();
+        let (own, el) = own?.unzip();
         if let Some(own) = own.filter(|_| sends.acts) {
             let put = claim.may_in(own);
             clock::trace(&format!(
@@ -227,8 +254,7 @@ impl Session {
         {
             return Err(No::Changed);
         }
-        self.goes(window, own, sends);
-        Ok(())
+        Ok((window, own))
     }
 
     /// It goes there now, with the cursor in this field of the browser's own, or in none.

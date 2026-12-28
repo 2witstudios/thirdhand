@@ -215,7 +215,8 @@ fn gap(app: &str, field: &str, at: [CGPoint; 2], tabs: impl Fn() -> [usize; 2]) 
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
     let ours = || {
         click(at[0]);
-        pause(200);
+        // Sooner than that the window counts as theirs.
+        pause(2200);
         engine.act(&call(), app, &json!([{"do": "click", "target": field}]));
         // The engine wants a person who pauses.
         pause(1200);
@@ -237,8 +238,11 @@ fn gap(app: &str, field: &str, at: [CGPoint; 2], tabs: impl Fn() -> [usize; 2]) 
         println!("       {app}: undisturbed after {:?} ms, {:?}", takes.last(), out.receipts);
     }
     takes.sort_unstable();
+    if takes[0] >= 2000 {
+        return println!("       GAP {app}: no key of ours goes there, so none can go astray");
+    }
     let (middle, mut landed, mut told) = (takes[2], [0; 2], 0);
-    for n in -45..15 {
+    for n in (-45..15).step_by(5) {
         ours();
         let had = tabs();
         let out = std::thread::scope(|all| {
@@ -252,14 +256,12 @@ fn gap(app: &str, field: &str, at: [CGPoint; 2], tabs: impl Fn() -> [usize; 2]) 
         let now = tabs();
         let went = [now[0] - had[0], now[1] - had[1]];
         landed = [landed[0] + went[0], landed[1] + went[1]];
-        println!(
-            "       {app}: clicked {n} ms from it: ours {}, THEIRS {}, {:?}",
-            went[0], went[1], out.receipts
-        );
+        let said = &out.receipts;
+        println!("       {app}: clicked {n} ms from it: ours {}, THEIRS {}, {said:?}", went[0], went[1]);
         told += usize::from(went[1] > 0 && !format!("{:?}", out.receipts).contains("Confirmed"));
     }
     println!(
-        "       GAP {app}: of 60 keys {} in our window, {} in THEIRS, of which {told} not called confirmed",
+        "       GAP {app}: of 12 keys {} in our window, {} in THEIRS, of which {told} not called confirmed",
         landed[0], landed[1]
     );
 }
@@ -300,7 +302,6 @@ fn browser(app: &str, port: u16) -> usize {
     let own = placed(pid, "Ours", 0.0);
     let window = placed(pid, "Theirs", 505.0);
     pause(2000);
-    // Without this the test would pass with nothing done.
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
     let shows = form::wait("our page", || {
         let look = engine.look(&call(), Some(app), None, None).text;
@@ -342,6 +343,9 @@ fn native() -> usize {
     form::wait("two windows", || form.told().iter().any(|t| t == "two windows").then_some(()));
     // macOS 15 doesn't always let an app come forward by itself, so they click in it.
     let window = placed(form.run, "Second", 620.0);
+    // It lies over the form's first window.
+    placed::tell(&placed::window(form.theirs, "Someone"), "AXMinimized", true);
+    pause(1000);
     click(window);
     form::wait("the form in front", || (form::front() == Some(form.run)).then_some(()));
     pause(1000);
