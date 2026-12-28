@@ -20,6 +20,7 @@ use crate::stage::{Form, at_full, open, wait};
 /// The numbers of the form's controls.
 pub(crate) const FIELD: i32 = 1;
 pub(crate) const OPENS_A_DIALOG: i32 = 4;
+pub(crate) const SECRET: i32 = 8;
 
 pub(crate) fn window(title: &str) -> Option<HWND> {
     // SAFETY: the names outlive the call.

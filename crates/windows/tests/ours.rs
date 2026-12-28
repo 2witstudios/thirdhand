@@ -13,6 +13,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{VK_END, VK_X};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::w;
 
+mod cursor;
 mod person;
 mod scene;
 mod stage;

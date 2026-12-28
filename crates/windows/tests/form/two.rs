@@ -1,6 +1,8 @@
 //! An app with two windows, each with a text: the agent works in "Contract", the person writes in "Theirs". Others open
 //! when a button of the first asks for it. Control+N opens one more, Control+W closes the one with the cursor and brings
-//! "Theirs" forward, and Return writes "done".
+//! "Theirs" forward, and Return writes "done". The first has a password too, and says so once that is changed.
+
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
@@ -17,16 +19,20 @@ const DIALOG: usize = 4;
 const CLOSES: usize = 6;
 /// In the menu of each window. It works on whatever has the cursor in this app, as such commands do.
 const CUT: usize = 5;
+/// In the menu too, as text goes in with most apps.
+const PASTE: usize = 7;
+/// The password, in the agent's window.
+const SECRET: usize = 8;
 const EM_SETSEL: u32 = 0xB1;
 
 fn child(window: HWND, class: PCWSTR, words: &str, style: u32, id: usize, y: i32) {
     let style = WS_CHILD | WS_VISIBLE | WINDOW_STYLE(style);
     let (words, plain) = (HSTRING::from(words), WINDOW_EX_STYLE(0));
-    let x = if id == 0 { 10 } else { 100 };
+    let (x, width) = if [0, SECRET].contains(&id) { (10, 80) } else { (100, 200) };
     // SAFETY: the parent is ours, and the class is one of the system's.
     let _ = unsafe {
         let id = Some(HMENU(id as _));
-        CreateWindowExW(plain, class, &words, style, x, y, 200, 24, Some(window), id, None, None)
+        CreateWindowExW(plain, class, &words, style, x, y, width, 24, Some(window), id, None, None)
     };
 }
 
@@ -35,6 +41,7 @@ fn menu() -> windows::core::Result<HMENU> {
     unsafe {
         let (bar, edit) = (CreateMenu()?, CreatePopupMenu()?);
         AppendMenuW(edit, MF_STRING, CUT, w!("Cu&t"))?;
+        AppendMenuW(edit, MF_STRING, PASTE, w!("&Paste\tCtrl+V"))?;
         AppendMenuW(bar, MF_POPUP, edit.0 as usize, w!("&Edit"))?;
         Ok(bar)
     }
@@ -48,6 +55,15 @@ fn cut(window: HWND) {
             SendMessageW(text, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
             SendMessageW(text, WM_CLEAR, None, None);
         }
+    }
+}
+
+/// Into what has the cursor, wherever that is.
+fn paste(window: HWND) {
+    // SAFETY: a control of ours, or none, and no numbers.
+    unsafe {
+        let text = Some(GetFocus()).filter(|f| !f.is_invalid()).or(GetDlgItem(Some(window), TEXT).ok());
+        text.map(|text| SendMessageW(text, WM_PASTE, None, None));
     }
 }
 
@@ -67,12 +83,27 @@ fn show(title: &str, label: &str, words: &str, at: (i32, i32), owner: Option<HWN
     Some(window)
 }
 
+/// Whether the password has the cursor.
+static IN_SECRET: AtomicBool = AtomicBool::new(false);
+
 unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match message {
         // SAFETY: a control of ours, or none.
         WM_SETFOCUS => unsafe {
-            let _ = GetDlgItem(Some(h), TEXT).and_then(|text| SetFocus(Some(text)));
+            let secret = GetDlgItem(Some(h), SECRET as i32).ok().filter(|_| IN_SECRET.load(SeqCst));
+            let _ =
+                secret.map_or_else(|| GetDlgItem(Some(h), TEXT), Ok).and_then(|text| SetFocus(Some(text)));
         },
+        WM_COMMAND if w.0 & 0xFFFF == SECRET => match (w.0 >> 16) as u32 {
+            EN_SETFOCUS => IN_SECRET.store(true, SeqCst),
+            // Not when the whole window loses it: then it comes back to where it was.
+            // SAFETY: takes nothing.
+            EN_KILLFOCUS if unsafe { GetForegroundWindow() } == h => IN_SECRET.store(false, SeqCst),
+            // SAFETY: a control of ours, and the words outlive the call.
+            EN_CHANGE => drop(unsafe { SetDlgItemTextW(h, TEXT, w!("the password changed")) }),
+            _ => {}
+        },
+        WM_COMMAND if w.0 == PASTE => paste(h),
         WM_COMMAND if w.0 == CUT => cut(h),
         WM_COMMAND if w.0 == NOW => {
             if let Some(new) = show("Now", "Now", "new words", (420, 240), None) {
@@ -145,6 +176,7 @@ pub(crate) fn run() {
     ready();
     show("Theirs", "Letter", "their words", (20, 240), None);
     if let Some(window) = show("Contract", "Name", "", (20, 20), None) {
+        child(window, w!("Edit"), "hunter2", WS_BORDER.0 | ES_PASSWORD as u32, SECRET, 70);
         for (n, words) in [(NOW, "Opens now"), (LATER, "Opens later"), (DIALOG, "Opens a dialog")] {
             child(window, w!("Button"), words, WS_TABSTOP.0, n, 10 + 30 * (n as i32 - 1));
         }
