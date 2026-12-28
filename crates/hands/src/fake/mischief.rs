@@ -54,7 +54,8 @@ pub enum Mischief {
     Slow(u64),
     /// An app takes this many milliseconds to come forward.
     Sluggish(u64),
-    /// The app hangs for this many milliseconds just as it is first asked to come forward.
+    /// The app hangs for this many milliseconds just as it is first asked to come forward. The person clicks in their own
+    /// one just before it wakes.
     Dozes(u64),
     /// This often the person has begun again just as an app is about to be called forward.
     Resumes(usize),

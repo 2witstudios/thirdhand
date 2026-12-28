@@ -16,7 +16,7 @@ impl World {
 
     /// How long ago the person did something that can bring an app forward. Typing can't.
     fn called(&self) -> Duration {
-        self.clicked.map_or(Duration::from_secs(60), |at| self.now.since(at))
+        self.clicked.filter(|at| *at <= self.now).map_or(Duration::from_secs(60), |at| self.now.since(at))
     }
 
     /// Whatever is done to an app can make it come forward.
@@ -87,6 +87,8 @@ impl World {
         let (now, dozes) = (self.now, Duration::from_millis(std::mem::take(&mut self.dozes)));
         if let Some(app) = self.app(run).filter(|_| !dozes.is_zero()) {
             app.hangs = app.hangs.max(now + dozes);
+            // They click in their own app as it wakes, which says nothing of this one.
+            self.clicked = Some(now + dozes.saturating_sub(Duration::from_millis(100)));
         }
         if self.app(run).is_some_and(|a| a.hangs > now) {
             self.comes_later(run);
