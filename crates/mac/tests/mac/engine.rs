@@ -8,6 +8,7 @@ mod form;
 mod lists;
 mod named;
 mod seen;
+mod watched;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -23,10 +24,9 @@ use form::Form;
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
-use objc2_core_graphics::{
-    CGEvent, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGWindowLevelKey,
-};
+use objc2_core_graphics::{CGEvent, CGEventSource, CGEventSourceStateID, CGEventTapLocation};
 use serde_json::{Value, json};
+use watched::{briefly, choose_and_watch, once};
 
 /// Nobody is there to answer. At Full only what always asks comes to them.
 struct Nobody;
@@ -143,7 +143,8 @@ fn works(folder: &Path) {
 /// From behind a list may take its time, as long as it is there for a moment only. One that takes longer than a call is shut when it
 /// comes, and so is one that the person no longer waits for.
 fn late(folder: &Path) {
-    let form = form::open(folder, 50);
+    watched::rows();
+    let (form, mut seen) = (form::open(folder, 50), 0);
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
     engine.look(&call(), Some("Contract"), None, None);
     let mut wrong = Vec::new();
@@ -173,17 +174,26 @@ fn late(folder: &Path) {
             _ => false,
         };
         let right = if comes { chosen == [&format!("{name}=Business")] } else { chosen.is_empty() };
-        let [came, went] = changes[..] else {
-            wrong.push(format!("{name}, typing {typing}: it has to come up once, and go: {changes:?}"));
+        if !once(&told, &changes) {
+            wrong.push(format!(
+                "{name}, typing {typing}: it has to come up once, and go: {changes:?}, {told:?}"
+            ));
             continue;
-        };
-        let soon = came >= Duration::from_millis(after) && went - came < Duration::from_millis(300);
+        }
+        let soon =
+            briefly(&changes) && changes.first().is_none_or(|came| *came >= Duration::from_millis(after));
+        seen += usize::from(!changes.is_empty());
         let front = form::front() == Some(form.theirs) && !told.iter().any(|t| t.ends_with("active: true"));
         // A key from before the list was there went to their own app.
         if !(ended && right && soon && front && out.borrowed.is_empty() && !out.text.contains(KEY_WENT)) {
             wrong.push(format!("{name}, typing {typing}: {ended} {right} {soon} {front} {:?}", out.receipts));
         }
         std::thread::park_timeout(Duration::from_millis(1100));
+    }
+    if seen == 0 {
+        wrong.push(
+            "the test's own clock saw none of them, so it says nothing of how long they were there".into(),
+        );
     }
     // What they typed went to their app.
     if form.told_by(1).iter().filter(|t| *t == "a letter").count() != 1 {
@@ -314,30 +324,6 @@ fn their_windows(folder: &Path) {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-}
-
-/// Chooses in this list, and says how the step ended and when the list came up and went, by a clock of the test's own.
-fn choose_and_watch(engine: &Engine, form: &Form, name: &str) -> (Outcome, Vec<Duration>) {
-    let (run, from) = (form.run, clock::now());
-    let watch = std::thread::spawn(move || {
-        let mut changes: Vec<Duration> = Vec::new();
-        while clock::now().since(from) < Duration::from_secs(4) {
-            let menus = form::on_level(CGWindowLevelKey::PopUpMenuWindowLevelKey);
-            if menus.iter().any(|w| w.1 == run) == changes.len().is_multiple_of(2) {
-                changes.push(clock::now().since(from));
-            }
-            std::thread::park_timeout(Duration::from_millis(2));
-        }
-        changes
-    });
-    let out = engine.act(&call(), "Contract", &json!([{"do": "choose", "target": name, "text": "Business"}]));
-    println!("       {name}: over after {:?}, {:?}", clock::now().since(from), out.receipts);
-    let changes = watch.join().unwrap();
-    println!(
-        "       its list came and went after {} ms",
-        changes.iter().map(|c| format!("{:.1}", c.as_secs_f64() * 1000.0)).collect::<Vec<_>>().join(" and ")
-    );
-    (out, changes)
 }
 
 /// The key as from the hardware.
