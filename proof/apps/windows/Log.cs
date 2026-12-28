@@ -47,7 +47,7 @@ static class Shared
     public static readonly bool Asks = Environment.GetEnvironmentVariable("PROOF_ASKS") == "1";
     public static void Ask(nint owner)
     {
-        Log.Write("asked", "Ask"); Log.Write("said", "Ask", MessageBoxW(owner, "Delete these files?", "Check", 4) == 6 ? "Yes" : "No"); // 4 is Yes and No, 6 is Yes
+        Log.Write("asked", "Ask"); Log.Write("said", "Ask", MessageBoxW(owner, "Delete these files?", "Check", 0x4004) == 6 ? "Yes" : "No"); // Yes, No and Help; 6 is Yes
     }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int MessageBoxW(nint owner, string text, string title, uint kind);
     /// How long after its button is pressed a note is cleared. A next step that doesn't wait for it is wiped out.

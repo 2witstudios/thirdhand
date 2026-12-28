@@ -158,7 +158,7 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
         (ASK, BN_CLICKED) if ask(control, BM_GETCHECK) != 0 => {
             log("asked", "Ask", Value::Null);
             // SAFETY: a live window and strings of the program's own.
-            let said = unsafe { MessageBoxW(Some(window), w!("Delete these files?"), w!("Check"), MB_YESNO) };
+            let said = unsafe { MessageBoxW(Some(window), w!("Delete these files?"), w!("Check"), MB_YESNO | MB_HELP) };
             log("said", "Ask", json!(if said == IDYES { "Yes" } else { "No" }));
         }
         (NEWS, BN_CLICKED) => {

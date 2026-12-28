@@ -12,7 +12,7 @@ import check
 check.App.how_it_opened = lambda app, shown: ""  # that story needs their own watcher, and isn't read here
 u = ctypes.WinDLL("user32"); u.FindWindowW.restype = u.GetDlgItem.restype = u.GetForegroundWindow.restype = t.HWND
 ROUNDS, RACES, SOON = 4, 6, 3000
-SHOWN = re.compile(r'dialog "Check"\n \[e\d+\] button "Yes"\n \[(e\d+)\] button "No"\n text "Delete these files\?"')
+SHOWN = re.compile(r'dialog "Check"\n \[e\d+\] button "Yes"\n \[(e\d+)\] button "No"\n \[e\d+\] button "Help"\n text "Delete these files\?"')
 wrong = []
 def says(name, bad, out): wrong.extend(f"{name}: {w}: {out}" for w, so in bad.items() if so)
 def answers_no():
