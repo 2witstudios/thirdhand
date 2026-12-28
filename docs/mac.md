@@ -412,7 +412,8 @@ can be the person's, with their draft in it. So a key or a command goes only whe
   gets the keyboard. A key or a click counts for the window that had it at that moment.
 - **What isn't sure counts as theirs.** If the app hasn't said that another window has the keyboard, what they did since its last word
   counts for both windows. Going away with Cmd+Tab counts as a use of the window they left.
-- **Guesses, not measured yet:** a click is told as a change of window within 0.3 s, and an app that they called comes within 2 s.
+- **How long the reports may take:** a click is told as a change of window within 0.3 s, and an app that they called comes within 2 s. The
+  latest measured were 98 and 84 ms on macOS 15, 114 and 183 ms on macOS 26 (run 52267795740; few values on 26).
 - **A window that was made in advance and kept hidden counts as there before us,** since the window server has a number for it. The first
   key to it is refused, and one click in it makes it ours.
 - **The list of an app's windows is whole or there is none.** It is the window server's, with minimised windows and those on another
@@ -435,6 +436,31 @@ can be the person's, with their draft in it. So a key or a command goes only whe
   Return as the first thing there goes to it.
 - **Known price:** a key as the very first thing in an app that was open, such as Space in a player, is refused. So is Return in a dialog
   whose field is filled in already, until something was used there.
+- **Known limit:** where an app names nothing that has the cursor, and we used something in that window, it isn't known what a key does there. Return can
+  begin a new line, take the place of what is selected or send the field, and Tab can put in a tab. At Ask the person is asked before
+  Return; at Full, or where they allowed it, they aren't.
+- **What is refused by the window in use is refused before the front is lent for it.**
+
+### In a browser
+
+- **The address bar and the browser's other fields are the person's,** unless the agent put the cursor there itself and they haven't used
+  the window since: it used that very field last, its own key brought the cursor there (the ones for the address bar, for finding and for a
+  new tab), or the field came in a window or a dialog after its last action. Else every key is refused, and every command of the menu with
+  Paste in it but Find by its own key.
+- **If the browser names nothing that has the cursor, no key goes at all.** Safari does so for the field of a page and Chrome for its
+  address bar, each from behind (macOS 15 and 26, run 52267795740), and it can be a field with half a text of the person's in it.
+- **In Safari a field takes the keyboard with it.** Given the cursor from behind, its window has the keyboard from then on: 406 of the
+  keys that a person typed in another window of Safari went into ours, in 12 tries of 12 (macOS 15, the same run; not measured on 26). Chrome
+  and an app of our own did it in none, nor did buttons, boxes and a slider in Safari. So while Safari is in front with
+  another window in use, no field takes a click or a text. It works once they are in another app.
+
+## A field that its app reads only once it is left
+
+Some fields give their app what was typed only when the cursor leaves them. If Save is pressed with the cursor still in one, the app
+saves what was there before. In a form with 5 kinds of AppKit field and 2 of SwiftUI, 4 of AppKit's were like that, for a click on Save
+and for a menu's command, and the person's own keys lost the same 4 (macOS 15, run 52267795740; on macOS 26 measured for the click only). So
+nothing is done about it, and the receipt of the typing says that the app may not have been told. A button whose app ends the editing
+before it saves, as the form's Finish does, saved all 7. Whether an app's button does that can't be told from outside.
 
 ## Keys that a window for files would take
 
