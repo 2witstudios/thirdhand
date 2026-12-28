@@ -15,7 +15,7 @@ use windows::core;
 
 use crate::desk::{self, Joined, at};
 use crate::read::Node;
-use crate::{No, clock, ears, front, order, quirks};
+use crate::{No, classic, clock, ears, front, order, quirks};
 
 pub(crate) fn root(window: isize) -> isize {
     // SAFETY: takes a handle; for none it gives none.
@@ -89,18 +89,19 @@ fn give<T>(
     if late { Err(No::CAME) } else { Ok((said, there)) }
 }
 
-/// To a control that is a window of its own. Its app stays behind.
+/// To a control that is a window of its own. A box gives it to its field. Its app stays behind.
 pub(crate) fn window(node: &Node) -> Result<bool, No> {
-    let has = || desk::focus_of(node.window) == Some(node.window);
+    let window = classic::field(node).map_or(node.window, |(field, _)| field);
+    let has = || desk::focus_of(window) == Some(window);
     let take = || {
         // SAFETY: takes nothing.
         let me = unsafe { GetCurrentThreadId() };
         if !has()
-            && let Some(_joined) = Joined::new(me, desk::thread_of(node.window))
+            && let Some(_joined) = Joined::new(me, desk::thread_of(window))
         {
-            order::kept(desk::app_of(node.window), || {
+            order::kept(desk::app_of(window), || {
                 // SAFETY: takes a handle.
-                let _ = unsafe { SetFocus(Some(at(node.window))) };
+                let _ = unsafe { SetFocus(Some(at(window))) };
             });
         }
     };

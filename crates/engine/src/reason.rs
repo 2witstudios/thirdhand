@@ -30,6 +30,9 @@ static SIGNS_IN: List = List::new(
     登录, 登錄, 登入, ログイン, サインイン, 로그인, เข้าสู่ระบบ",
 );
 
+/// Said where a page keeps something by a button that may do more than that.
+pub(crate) const NOT_ALL: &str = ". Nothing says what else it does";
+
 /// What the names of all that a step uses say that it may come to.
 pub(crate) fn hint(names: &[String]) -> Option<&'static str> {
     let any = |is: &dyn Fn(&str) -> bool| names.iter().any(|name| is(name));

@@ -85,6 +85,25 @@ pub(crate) fn pointer() -> CGPoint {
     CGEvent::location(CGEvent::new(None).as_deref())
 }
 
+/// The last click that was seen, and where the pointer was then.
+static CLICK: Mutex<Option<(Moment, CGPoint)>> = Mutex::new(None);
+
+/// Where they clicked last, as far as it was seen: where the pointer was when somebody asked first after that click. As long as an app has
+/// the front from us that is asked every few milliseconds, so a hand that goes on at once doesn't change it.
+pub(crate) fn clicked_at() -> CGPoint {
+    let at = Moment(clock::now().0.saturating_sub(since_click()));
+    seen_click(&mut lock(&CLICK), at, pointer)
+}
+
+fn seen_click(last: &mut Option<(Moment, CGPoint)>, at: Moment, is: impl Fn() -> CGPoint) -> CGPoint {
+    /// By so much macOS's answers for one click differ at most [guess]. No hand clicks twice in that time.
+    const SAME: Duration = Duration::from_millis(5);
+    match *last {
+        Some((was, place)) if at.since(was).max(was.since(at)) <= SAME => place,
+        _ => last.insert((at, is())).1,
+    }
+}
+
 /// How long the person's hands have been still for certain, their pointer too: a hand on its way to a click would
 /// land in the app that comes forward. macOS counts movement late, so where the pointer is counts as well.
 ///
@@ -125,6 +144,16 @@ fn seen_still(was: &mut Option<(CGPoint, Moment)>, is: CGPoint, now: Moment) -> 
     }
 }
 
+/// How many keys the person has pressed since the computer started. Never which.
+pub(crate) fn keys() -> u32 {
+    CGEventSource::counter_for_event_type(CGEventSourceStateID::HIDSystemState, CGEventType::KeyDown)
+}
+
+/// When they pressed the last one, as macOS says.
+pub(crate) fn last_key() -> Moment {
+    Moment(clock::now().0.saturating_sub(since_any(&TOUCHES[..1])))
+}
+
 /// Their last click and their last key.
 pub(crate) fn hands() -> Hands {
     Hands { at: clock::now(), click: since_click(), key: since_any(&TOUCHES[..1]) }
@@ -137,25 +166,5 @@ pub(crate) fn since_click() -> Duration {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_pointer_is_still_from_when_it_was_first_seen_there() {
-        let (mut was, at) = (None, |ms| Moment(Duration::from_millis(ms)));
-        let mut look = |x, ms| seen_still(&mut was, CGPoint::new(x, 0.0), at(ms)).as_millis();
-        assert_eq!([look(1.0, 100), look(1.0, 400), look(2.0, 500), look(2.0, 1200)], [0, 300, 0, 700]);
-    }
-
-    #[test]
-    fn a_click_of_ours_leaves_the_person_as_still_as_they_were() {
-        let (ms, at) = (Duration::from_millis, |n| Moment(Duration::from_millis(n)));
-        let ours = Ours { kind: CGEventType::LeftMouseDown, from: at(5000), to: at(5050), before: ms(2000) };
-        let says = |said, now| theirs(Some(&ours), ms(said), at(now)).as_millis();
-        // macOS means ours, right after it and later.
-        assert_eq!([says(20, 5050), says(180, 5200)], [2050, 2200]);
-        // They clicked after it, or before and ours never came.
-        assert_eq!([says(100, 5200), says(2200, 5200)], [100, 2200]);
-        assert_eq!(theirs(None, ms(180), at(5200)), ms(180));
-    }
-}
+#[path = "../tests/unit/touch.rs"]
+mod tests;

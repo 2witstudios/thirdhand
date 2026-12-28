@@ -65,6 +65,7 @@ pub(crate) fn theirs() -> Option<isize> {
 /// whoever joins it, so that is left to another thread.
 pub(crate) fn ask_for(window: isize) {
     held::let_go();
+    let before = desk::front();
     // SAFETY: calls that take handles and numbers.
     unsafe {
         if IsIconic(at(window)).as_bool() {
@@ -72,7 +73,11 @@ pub(crate) fn ask_for(window: isize) {
         }
         let _ = SetForegroundWindow(at(window));
     }
-    let Some(front) = desk::front().filter(|f| *f != window) else { return };
+    // Another app than before is what the person has just called, or the way there. The taskbar is the same app as a folder.
+    let same = |f: isize| {
+        before.is_none_or(|b| b == f || desk::app_of(b) == desk::app_of(f) && !desk::is_launcher(f))
+    };
+    let Some(front) = desk::front().filter(|f| *f != window && same(*f)) else { return };
     if desk::answers(front, clock::now() + quirks::HANGS) {
         join_for(window, front);
     } else {
@@ -235,16 +240,20 @@ fn came(window: isize, when: Moment) -> bool {
         state(|s| s.lent.opened(window, when));
         return true;
     }
-    if choice::click_awaited(pid) {
+    if choice::click_awaited(pid, window) {
         return true;
     }
     if state(|s| s.lent.came(pid)) {
         choice::read(pid);
         return true;
     }
-    // What they left without this app doesn't call it.
-    let left = state(|s| s.lent.chosen(pid)) == Some(false);
-    let called = if left { Duration::MAX } else { ears::since_called() };
+    let (when, called) = match state(|s| s.lent.chosen(pid)) {
+        // It goes by what was seen: a report's time can lie 16 ms back, and then their own app would seem to have come later.
+        Some(true) => (clock::now(), Duration::ZERO),
+        // What they left without this app doesn't call it.
+        Some(false) => (when, Duration::MAX),
+        None => (when, ears::since_called()),
+    };
     let noted = state(|s| {
         // Asked while nobody else can note anything. That the person's own app was back counts even if it is over.
         if !is_front(window) && s.record.front().theirs != Some(pid.into()) {
@@ -310,7 +319,11 @@ fn see_it_back(pid: u32, to: isize, turn: u64) {
         if ears::switched_since(since) || state(|s| s.turns) != turn {
             return;
         }
-        if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
+        if let Some(window) = desk::front().filter(|w| desk::app_of(*w) == pid) {
+            // They may be clicking in it.
+            if choice::click_awaited(pid, window) {
+                continue;
+            }
             if desk::choosing() {
                 return put_back(to, false);
             }

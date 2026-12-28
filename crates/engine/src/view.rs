@@ -3,6 +3,7 @@
 use std::fmt::Write;
 use std::sync::Arc;
 
+pub use crate::handing::{Asked, COMES, FileWindow};
 use crate::hands::Moment;
 use crate::place::{Page, Place, Site};
 use crate::text::{begun, long};
@@ -21,6 +22,8 @@ pub struct View {
     pub default: Option<Id>,
     /// The files open in its windows.
     pub files: Vec<File>,
+    /// The system's own windows for opening files that are open.
+    pub file_windows: Vec<FileWindow>,
     /// Whether some controls were left out because there were too many.
     pub cut: bool,
     /// Whether a page isn't there yet, or not all of it: the browser says that it is still loading, or shows no page
@@ -372,13 +375,6 @@ impl View {
             let inner = self.controls[from + 1..].iter().take_while(|c| c.depth > outer).count();
             Some(&self.controls[from..=from + inner])
         })
-    }
-
-    /// The dialog it is in, if the innermost window around it is one, also if that says nothing.
-    pub(crate) fn dialog(&self, id: Id) -> Option<&[Control]> {
-        let at = self.controls.iter().position(|c| c.id == id)?;
-        let window = self.enclosing(at).find(|all| matches!(all[0].role, Role::Window | Role::Dialog));
-        window.filter(|all| all[0].role == Role::Dialog)
     }
 
     /// The controls of the window this one is in, itself included. A dialog that says nothing belongs to

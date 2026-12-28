@@ -31,12 +31,18 @@ pub const LONGEST_FILE: usize = 400;
 /// app that says only in front where its cursor is: a key is judged there by that, and no key puts in text or takes some
 /// out, nor is anything pasted, where nobody can tell. And 68 for a ref that isn't used for what is called something else
 /// since that agent was told of it. And 8 for a key that may have gone to a window which came in front just then, and for
-/// menu items that close one. 131 more for what may go to a window where the agent has used nothing yet, and for the question before
-/// it saves what the person did there. And 25 for a list of ours whose options are loading still, which nothing
+/// menu items that close one. 131 more for what may go to a window where the agent has used nothing yet, and for the question
+/// before it saves what the person did there. And 25 for a list of ours whose options are loading still, which nothing
 /// tells to be open: it is closed or told all the same, or would take the person's next key. And 212 for what the agent
-/// chose: "Public" counts for the Save that commits it, however it was chosen and also in a later call. A change that
-/// needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 13_526;
+/// chose: "Public" counts for the Save that commits it, however it was chosen and also in a later call. And 408 for a file
+/// that is given to a website: the question shows its whole path and who asked for it before it goes, however it is opened,
+/// and "always" is for one folder. In these are 85 for a wide rule that says it covers no file, and for what an agent
+/// with only some websites is told of that window. And 5 for an app that we asked to come forward and that comes late: it
+/// goes back though something was done in it since. And 102 for "Save" on a page, which is a kind of its own: whoever lets go
+/// what isn't known is still asked about it, and what was said against that before holds for it too. And 32 for a question
+/// in our own window: its client hears at once that it is there, and why it isn't in the chat, and what a client that isn't
+/// trusted says of the rules can make them stricter; one that doesn't read holds up nothing. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 14_073;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -46,25 +52,36 @@ pub const MOST_SHIPPED: usize = 13_526;
 /// in the PR. The last 176 are for the person's keyboard: 850 of the 1,001 keys they typed in another window of an app went
 /// into the agent's. And 17 for a box that doesn't say whether it is on, and 4 for keys where nobody
 /// can say what has the cursor. And 162 for a message box that comes while an app is told something: neither it nor the app's
-/// window could be read, each look took 5 s, and nobody could press an answer. And 187 for what the person chooses while an app
+/// window could be read, each look took 5 s, and nobody could press an answer. And 8 for a step refused for a key that never went astray.
+/// And 207 for what the person chooses while an app
 /// is lent the front: 13 of 408 clicks on the taskbar were undone, and their Windows key could do nothing, twice.
-/// And 38 for a click of theirs in the lent app that is heard only after the app came: it was undone.
+/// And 17 so that we don't ask for the front a second time over what they have just chosen.
+/// And 35 for a click of theirs in the lent app that is heard only after the app came: it was undone. And 17 so that what was seen
+/// in one lending is never noted in the next. And 21 so that a quick click is
+/// waited for too, one that was heard already isn't, and their old window isn't asked for again meanwhile.
+/// And 20 for a window that a field brought up over the person's, where it stayed.
+/// And 92 for a press that a busy app hears of only once the person is in another window of it: it came over theirs and took their keys.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
-    (&["crates/hands/"], 2_500),
+    (&["crates/hands/"], 2_539),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 7_303),
+    (&["crates/windows/", "app/windows/"], 7_580),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
-    // another program has. What can go is taken out next, and the limit is what is left. 21 more are for the name that a
-    // person sees beside a control which has none itself. 4 are for a sheet, told once.
-    (&["crates/mac/"], 7_391),
+    // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
+    // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
+    // 697 ms for one with the front lent, and 170 ms was all there was.
+    // 172 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
+    // 19 are for an app that keeps the window of a list that is shut: until it ended no list was opened in any app.
+    // 4 are for a sheet, told once.
+    (&["crates/mac/"], 7_575),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
-    // Being an app on the Mac: launchd, who is calling, updating and going back.
-    (&["crates/mac-app/", "app/mac/"], 2_186),
+    // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
+    // trusted: an old app is told from a stranger, and a stranger hears nothing of it.
+    (&["crates/mac-app/", "app/mac/"], 2_250),
 ];
 /// Nothing of ours may be under these. The first asks nobody and knows no brief: whoever builds with it says what. The
 /// second is what an app needs of macOS, and has lines of its own; if it knew the hands or the engine, those lines could

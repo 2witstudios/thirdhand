@@ -154,6 +154,22 @@ pub(crate) fn click_in(window: HWND) {
     }
 }
 
+/// The thread of this program that hears of the front, and of what the person does.
+pub(crate) fn ears() -> u32 {
+    let mut last = None;
+    loop {
+        // SAFETY: the name outlives the call.
+        let ears = unsafe { FindWindowExW(Some(HWND_MESSAGE), last, w!("thirdhand ears"), None) }.unwrap();
+        let mut pid = 0;
+        // SAFETY: the number is written here.
+        let thread = unsafe { GetWindowThreadProcessId(ears, Some(&mut pid)) };
+        if pid == std::process::id() {
+            return thread;
+        }
+        last = Some(ears);
+    }
+}
+
 /// The pointer goes there, and nothing is pressed.
 pub(crate) fn point_at(window: HWND) {
     let mut place = RECT::default();
@@ -177,6 +193,32 @@ pub(crate) fn hold_over(from: HWND, to: HWND) {
     point_at(from);
     button(MOUSEEVENTF_LEFTDOWN);
     point_at(to);
+}
+
+/// They move the mouse a little, back and forth, while this is done.
+pub(crate) fn moving<T>(does: impl FnOnce() -> T) -> T {
+    let over = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let mut dx = 1;
+            while !over.load(std::sync::atomic::Ordering::SeqCst) {
+                let mi = MOUSEINPUT { dx, dwFlags: MOUSEEVENTF_MOVE, ..Default::default() };
+                let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } };
+                // SAFETY: passed with its size.
+                unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
+                dx = -dx;
+                std::thread::park_timeout(std::time::Duration::from_millis(5));
+            }
+        });
+        let done = does();
+        over.store(true, std::sync::atomic::Ordering::SeqCst);
+        done
+    })
+}
+
+/// As thirdhand sends it after a step.
+pub(crate) fn move_by_nothing() {
+    button(MOUSEEVENTF_MOVE);
 }
 
 pub(crate) fn drop_it() {
@@ -268,6 +310,28 @@ pub(crate) fn switch_to(window: HWND) {
         let _ = SetForegroundWindow(window);
         let _ = AttachThreadInput(me, them, false);
     }
+}
+
+/// What marks thirdhand's own keys (`src/ears.rs`).
+#[allow(dead_code)]
+const OURS: usize = 0x3368_6E64;
+
+/// A key that isn't the person's for thirdhand.
+#[allow(dead_code)]
+pub(crate) fn unseen(key: VIRTUAL_KEY) {
+    for flags in [KEYBD_EVENT_FLAGS(0), KEYEVENTF_KEYUP] {
+        let ki = KEYBDINPUT { wVk: key, dwFlags: flags, dwExtraInfo: OURS, ..Default::default() };
+        let input = INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } };
+        // SAFETY: the input is passed with its size.
+        unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
+    }
+}
+
+/// An app comes by itself, whenever that is: Windows lets the one come that had the last key.
+#[allow(dead_code)]
+pub(crate) fn comes(window: HWND) -> bool {
+    unseen(VK_MENU);
+    to_front(window)
 }
 
 /// As an app does by itself. Whether Windows let it.

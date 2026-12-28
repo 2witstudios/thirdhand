@@ -222,7 +222,7 @@ fn what_an_app_raises_later_goes_back() {
         let other = shown(form.hands.find("Contract").unwrap().run);
         // The app does it itself: what this process does, where the hands are too, isn't announced to them.
         // SAFETY: a handle and numbers. The app has done it once this is back.
-        let raise = || unsafe { SendMessageW(other, WM_APP, None, None) };
+        let raise = || unsafe { SendMessageW(other, WM_APP + 1, None, None) };
         let over = || {
             // SAFETY: takes a handle.
             let above = |h: &HWND| unsafe { GetWindow(*h, GW_HWNDPREV) }.ok();

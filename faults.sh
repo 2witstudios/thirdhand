@@ -43,13 +43,13 @@ fields-not-read-again ~ filled.rs ~ if !action.commits() || ~ if true || !action
 risk-ignored ~ guard.rs ~ .filter(|_| !looks) ~ .filter(|_| looks)
 place-not-asked ~ table.rs ~ std::iter::once(None).chain(deed.whats.iter().copied().map(Some)) ~ deed.whats.iter().copied().map(Some)
 never-is-nothing ~ table.rs ~ if answer > all.answer { ~ if answer > all.answer && answer != Answer::Never {
-kept-whatever-is-filled-in ~ table.rs ~ .any(|b| b == all) ~ .next().is_some()
+kept-whatever-is-filled-in ~ rules.rs ~ .any(|b| b == all) ~ .next().is_some()
 kept-from-another-window ~ deed.rs ~ .filter(|h| h.chars().count() <= LONGEST) ~ .map(|_| String::new())
 job-for-the-risky ~ deed.rs ~ Some(_) => (button(&deed.button.exactly), None), ~ Some(_) => (button(&deed.button.exactly), button(&deed.button.exactly)),
 no-is-yes ~ guard.rs ~ said => Err(said.no()), ~ _ => Ok(Yes { question, said: Said::Once }),
 passwords-typed ~ guard.rs ~ Thing::Picked { of: c, .. } if secret(c) ~ Thing::Picked { of: c, .. } if secret(c) && c.label.is_empty()
 no-name-no-risk ~ using.rs ~ if any || !legible(self.c) || ~ if any && !legible(self.c) ||
-unknown-runs ~ using.rs ~ s.named.is_empty().then_some(Risk::Unclear) ~ (s.named.len() > 99).then_some(Risk::Unclear)
+unknown-runs ~ using.rs ~ (self.named.is_empty() && !known).then_some(Risk::Unclear) ~ (self.named.len() > 99).then_some(Risk::Unclear)
 sums-kept ~ deed.rs ~ n.what == Some(What::Pay)); ~ n.what == Some(What::Pay) && ruling.open.len() > 99);
 not-judged-in-front ~ watch.rs ~ if !now.alike(&seen) { ~ if false && !now.alike(&seen) {
 front-kept ~ watch.rs ~ self.watch.hands.give_back();\n        // A second ~ // A second
@@ -63,7 +63,7 @@ failed-called-refused ~ steps.rs ~ Err(failed(DISABLED)) } else { Ok(c) } ~ Err(
 sent-as-if-undone ~ receipt.rs ~ Receipt::Sent(Reason::new(said).done()) ~ Receipt::Sent(Reason::new(said))
 failed-as-if-undone ~ receipt.rs ~ return Receipt::Failed(Reason::new(words).done()), ~ return Receipt::Failed(Reason::new(words)),
 wrong-control ~ find.rs ~ [one] => Ok(one), ~ [one] => Ok(view.controls.iter().find(|c| c.id != one.id && c.role == one.role).unwrap_or(one)),
-done-twice ~ run.rs ~ let acted = self.carry_out(make)?;\n        self.before_last ~ self.carry_out(make)?;\n        let acted = self.carry_out(make)?;\n        self.before_last
+done-twice ~ run.rs ~ let acted = self.carry_out(make)?; ~ self.carry_out(make)?;\n        let acted = self.carry_out(make)?;
 front-always-confirmed ~ receipt.rs ~ there.then_some ~ (there || at.0 > std::time::Duration::ZERO).then_some
 breaks-off ~ steps.rs ~ let began = self.watch.now();\n        let end = began + limit; ~ assert!(self.at != 3);\n        let began = self.watch.now();\n        let end = began + limit;
 late-app-stays ~ record.rs ~ if ours.came { SETTLES } else { WAKES } ~ if ours.came { SETTLES } else { SETTLES }
@@ -210,6 +210,12 @@ window-back-unseen@own_window ~ watch.rs ~ f.window == Window::Theirs }, until) 
 window-asked-is-there@own_window ~ receipt.rs ~ && person.front.window != Window::Asked; ~ ;
 window-never-came@own_window ~ watch.rs ~ is_none_or(|a| a == app) && front.window != Window::Asked; ~ is_none_or(|a| a == app);
 window-outlives-the-app@own_window ~ record.rs ~ if known {\n            self.front.window ~ if false {\n            self.front.window
+asked-forgotten-by-the-next@woke ~ record.rs ~ if o.behind { o.asked } else { o.until } ~ None
+asked-forgotten-by-the-second@woke ~ record.rs ~ if o.behind { o.asked } else { o.until } ~ o.until.filter(|_| !o.behind)
+asked-for-longer-each-time@woke ~ record.rs ~ if o.behind { o.asked } else { o.until } ~ if o.behind { Some(until) } else { o.until }
+asked-though-it-answered-since@woke ~ record.rs ~ if ours.behind { &mut ours.asked } else { &mut ours.until } ~ if ours.behind { continue } else { &mut ours.until }
+asked-without-an-end@woke ~ record.rs ~ ours.asked.is_none_or(|t| at > t) ~ ours.asked.is_none()
+stirred-like-asked@woke ~ record.rs ~ until: Some(until), behind: true, asked } ~ until: Some(until), behind: asked.is_none(), asked }
 report-is-never-late@front ~ record.rs ~ SETTLES: Duration = Duration::from_millis(750) ~ SETTLES: Duration = Duration::from_millis(500)
 asked-comes-only-once@front ~ record.rs ~ if !ours.came && ours.behind { ~ if !ours.came {
 end-told-twice@record ~ record.rs ~ .or(self.ended); ~ ;
@@ -251,6 +257,33 @@ held-not-when-back@held_seen ~ held.rs ~ (h.c.id, h.over) = (c.id, false); ~ h.c
 held-ended-by-next@held_seen ~ held.rs ~ && !turns(l); ~ ;
 held-by-its-number-alone@held_seen ~ held.rs ~ h.c.id != c.id || !alike(&h.c, c) ~ h.c.id != c.id
 held-in-its-frame-alone@held_seen ~ held.rs ~ place.pages().into_iter().next(); ~ place.pages().into_iter().next_back();
+keep-as-unknown@keep ~ risk.rs ~ Risk::Keep => What::Keep, ~ Risk::Keep => What::Unclear,
+keep-every-name@keep ~ using.rs ~ && !known) ~ && !keeps(self.c))
+keep-an-item@keep ~ using.rs ~ && self.c.role == Role::Button && !self.more ~ && !self.more
+keep-with-a-value@keep ~ using.rs ~ && !self.more; ~ ;
+keep-without-changes@keep ~ using.rs ~ [&SAVES, &SAVES_CHANGES, &CREATES] ~ [&SAVES, &CREATES]
+keep-in-an-app@keep ~ using.rs ~ c.in_page() && (named(&c.label) ~ (named(&c.label)
+keep-without-create@keep ~ using.rs ~ [&SAVES, &SAVES_CHANGES, &CREATES] ~ [&SAVES, &SAVES_CHANGES]
+keep-among-many@keep ~ using.rs ~ found.extend(all.iter().any(keeps).then_some(Risk::Keep)); ~
+keep-not-by-opening@keep ~ choosing.rs ~ found.extend(keeps(c).then_some(Risk::Keep)); ~
+keep-not-by-a-row@keep ~ choosing.rs ~ found.extend((!found.is_empty() && keeps(c)).then_some(Risk::Keep)); ~
+keep-lifts-nothing@keep ~ in_layer.rs ~ named, lifts, lives); ~ named, None, lives);
+keep-lifts-all@keep_rules ~ in_layer.rs ~ .filter_map(near).max(); ~ .filter_map(near).max().map(|_| Near::Here);
+keep-lifts-a-port@keep_rules ~ in_layer.rs ~ &|r| here && of(r) && r.answer != Answer::Allow ~ &|r| lifts.is_none() && of(r) && r.answer != Answer::Allow
+keep-button-lifts-a-never@keep_rules ~ in_layer.rs ~ && r.control.is_none() && lives(r); ~ && r.presses(button) && lives(r);
+keep-button-lifts-in-tables@table ~ in_layer.rs ~ && r.control.is_none() && lives(r); ~ && r.presses(button) && lives(r);
+keep-over-a-button@keep ~ in_layer.rs ~ before.into_iter().chain(rule) ~ before.filter(|_| lifts.is_none()).into_iter().chain(rule)
+keep-of-another-time@keep ~ in_layer.rs ~ && r.control.is_none() && lives(r); ~ && r.control.is_none();
+keep-all-is-said@keep ~ guard.rs ~ open(What::Keep) && open(What::Unclear) ~ false
+keep-not-by-key@keep ~ risk.rs ~ page.map(|c| c.place.clone()).unwrap_or_default() ~ Default::default()
+keep-told-first@keep ~ found.rs ~ Risk::Marked | Risk::Keep | ~ Risk::Marked |
+keep-what-was-said-before@keep ~ in_layer.rs ~ if need.what != Some(What::Keep) { ~ if true {
+keep-by-the-unknown-alone@keep ~ in_layer.rs ~ before.into_iter().chain(rule) ~ before.into_iter()
+keep-without-a-job@keep ~ deed.rs ~ Some(What::Unclear | What::Keep) => ~ Some(What::Unclear) =>
+keep-as-two-things@set ~ deed.rs ~ need.what == Some(What::Keep) && keeps(n) ~ false
+keep-one-yes-for-half@table ~ table.rs ~ (r.what == need.what || both) ~ r.what == need.what
+keep-both-for-any-button@table ~ table.rs ~ && r.what == Some(What::Keep) && r.control.is_some() ~ && r.what == Some(What::Keep)
+keep-in-another-frame@keep ~ choosing.rs ~ && b.place == c.place ~
 held-not-from-a-button-with-a-list@held_seen ~ held.rs ~ | Thing::Command { .. } => true, ~ => true,
 held-though-done-at-once@held_seen ~ held.rs ~ c.role != Role::MenuButton || ~ true ||
 held-though-it-shows@held_seen ~ held.rs ~ own.clone().filter(|_| !shows) ~ own.clone()
@@ -272,6 +305,7 @@ held-not-for-rows@held_seen ~ held.rs ~ c.in_page() && c.role == Role::Row ~ fal
 held-not-for-options@held_seen ~ held.rs ~ chooses(c) || c.role == Role::Option ~ chooses(c)
 held-not-for-the-menu@held_seen ~ held.rs ~ Thing::Item(path) => harms || saves(path) ~ Thing::Item(_) => harms
 held-not-for-return@held ~ held.rs ~ Thing::Sent(..) | Thing::Hidden(_) => true, ~ Thing::Sent(..) => false,
+file-counts-as-saving@file_window_held ~ held.rs ~ given.files.is_some() ~ given.files.is_none()
 LIST
 }
 

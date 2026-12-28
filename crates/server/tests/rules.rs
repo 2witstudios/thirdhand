@@ -7,8 +7,8 @@ use std::sync::atomic::Ordering;
 
 use common::asking::{NO, form, says};
 use common::{Client, has, read};
-use hands::fake::{FakeApp, apps, w};
-use hands::{Kind, Role};
+use hands::fake::{FakeApp, Opens, apps, w};
+use hands::{Kind, Place, Role};
 use serde_json::{Value, json};
 
 const USED: &str = "dev.purepoint/used";
@@ -117,7 +117,7 @@ fn rules_that_cannot_be_read_refuse_the_call() {
     assert!(desk.record().is_empty());
 }
 
-/// Any program can write rules for itself. Only from one that speaks for the person are they the person's.
+/// Any program can write rules for itself. What they allow counts only from one that speaks for the person.
 #[test]
 fn an_agent_gives_itself_no_rules() {
     let desk = form();
@@ -128,7 +128,7 @@ fn an_agent_gives_itself_no_rules() {
     let out = c.ask("tools/call", import());
     has(&read(&out).1, NO);
     assert_eq!(desk.person.asked.lock().unwrap().len(), 1);
-    assert_eq!(out["result"]["_meta"].get(USED), None);
+    assert_eq!(out["result"]["_meta"].get(USED), Some(&json!({})), "neither let it through");
     assert!(desk.record().is_empty());
 }
 
@@ -275,4 +275,78 @@ fn the_window_says_how_long_a_yes_holds() {
     has(words, "at most 12 hours");
     has(&server::words(&asked[0]), words);
     assert_eq!(once, None);
+}
+
+/// What a click on Open comes to in a browser's window for files with this path in it, where a rule allows `upload` alone.
+fn opens(path: &str) -> (common::Desk, Value) {
+    let page = Place::page("https://shop.example.org/", None);
+    let mut shown = w(Role::Page, "Shop");
+    shown.control.place = page.clone();
+    let mut field = w(Role::Combo, "File name:").holds(path);
+    let (mut dialog, mut open) = (w(Role::Dialog, "Open"), w(Role::Button, "Open"));
+    (dialog.control.depth, field.control.depth, open.control.depth, shown.control.depth) = (1, 2, 2, 1);
+    let mut window = w(Role::Window, &"A page with a very long title ".repeat(4));
+    window.control.depth = 0;
+    let mut app = FakeApp::new(1, "Google Chrome", vec![window, shown, dialog, field, open]);
+    app.app.kind = Kind::Browser;
+    app.opens = Some(Opens { by: (4, 5), disk: vec![(path.into(), path.into())], page: Some(page) });
+    let desk = common::Desk::new(vec![app]);
+    let mut c = desk.friend();
+    let every = json!([{"id": "a", "app": "*", "answer": "allow"}, {"id": "s", "site": "*", "answer": "allow"},
+        {"id": "u", "what": "upload", "answer": "allow"}]);
+    c.caller = Some(agent("ask", &json!([]), &every));
+    let step = json!([{"do": "click", "target": "Open"}]);
+    let act = json!({"name": "act", "arguments": {"app": "Google Chrome", "steps": step}});
+    let result = c.ask("tools/call", act)["result"].clone();
+    drop(c);
+    (desk, result)
+}
+
+/// A question that doesn't fit a chat is asked at the computer, where whoever is away can't answer it.
+#[test]
+fn a_question_for_a_file_fits_a_chat_with_its_whole_path() {
+    let long = "C:\\made-up\\made-up-name\\AppData\\Local\\Temp\\a-folder\\proof.txt";
+    let (_desk, result) = opens(long);
+    let (message, words, rule) = asked(&result);
+    let message = message.as_str().unwrap();
+    has(message, &format!("Give the website the file “{long}” on shop.example.org."));
+    assert_eq!(*words, json!(["once", "always"]), "{message}");
+    assert_eq!((&rule["what"], &rule["site"]), (&json!("upload"), &json!("shop.example.org")));
+}
+
+/// For a path of any length: first the words that it hands a file to a website go, which the question says already, then
+/// the hint about the rule. The path, the website and what "always" is for never do: then it is asked at the computer.
+#[test]
+fn what_gives_way_to_a_long_path_is_never_the_path_or_the_website() {
+    const HINT: &str = " The `upload` rule covers no file: that takes one for a folder and website.";
+    const HANDS: &str = " It hands a file to a website.";
+    let mut seen = Vec::new();
+    for length in (30..320).step_by(9) {
+        let path = format!("C:\\made-up\\{}\\taxes.pdf", "n".repeat(length - 21));
+        assert_eq!(path.chars().count(), length);
+        let (desk, result) = opens(&path);
+        let says = format!("ive the website the file “{path}” on shop.example.org");
+        if result["resultType"] != "input_required" {
+            let at_the_computer = desk.person.asked.lock().unwrap().clone();
+            let [question] = &at_the_computer[..] else { panic!("{length}: {at_the_computer:?}, {result}") };
+            has(&server::words(question), &says);
+            seen.push("the computer");
+            continue;
+        }
+        let message = asked(&result).0.as_str().unwrap();
+        has(message, &says);
+        has(message, "“Always” is for all files right in that folder, on this website.");
+        let (hint, hands, long) = (message.contains(HINT), message.contains(HANDS), message.chars().count());
+        let without = |shown: bool, words: &str| if shown { 0 } else { words.len() };
+        let with_all = long + without(hint, HINT) + without(hands, HANDS);
+        assert!(hands || with_all > asking::LONGEST_QUESTION, "{length}: {message}");
+        assert!(hint || !hands && long + HINT.len() > asking::LONGEST_QUESTION, "{length}: {message}");
+        seen.push(match (hint, hands) {
+            (true, true) => "all",
+            (true, false) => "no reason",
+            _ => "no hint",
+        });
+    }
+    seen.dedup();
+    assert_eq!(seen, ["all", "no reason", "no hint", "the computer"]);
 }

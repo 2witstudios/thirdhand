@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use crate::hands::Hands;
-use crate::rules::{AT_MOST, Caller, NO_DATE, Rule};
+use crate::rules::{AT_MOST, Caller, NO_DATE, Rule, Whose};
+use crate::view::Id;
 
 /// How many jobs are remembered. Past that the one that was allowed something longest ago asks again.
 const JOBS: usize = 100;
@@ -42,6 +43,8 @@ struct Kept {
     jobs: Vec<(String, Vec<Yes>)>,
     /// How often they stopped.
     stops: u64,
+    /// What each agent typed last into the field of a window for files.
+    typed: Vec<(Whose, Id, String)>,
 }
 
 impl Jobs {
@@ -60,6 +63,19 @@ impl Jobs {
     /// What the clocks say. Nothing if there is no saying how long ago something was.
     pub(crate) fn clocks(&self) -> Option<Clocks> {
         Some((self.hands.date(), self.hands.uptime()?)).filter(|(date, _)| *date != NO_DATE)
+    }
+
+    /// Notes what an agent typed there.
+    pub(crate) fn typed(&self, agent: &Whose, field: Id, text: &str) {
+        let mut kept = self.kept();
+        kept.typed.retain(|(whose, ..)| whose != agent);
+        kept.typed.push((agent.clone(), field, text.to_owned()));
+        let over = kept.typed.len().saturating_sub(JOBS);
+        kept.typed.drain(..over);
+    }
+
+    pub(crate) fn has_typed(&self, agent: &Whose, field: Id, text: &str) -> bool {
+        self.kept().typed.iter().any(|(whose, id, was)| whose == agent && *id == field && was == text)
     }
 
     /// Ends every yes.
