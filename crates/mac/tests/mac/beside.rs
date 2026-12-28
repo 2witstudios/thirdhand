@@ -6,22 +6,28 @@ use super::*;
 /// A window that came since the last read: Return would go to it, and nobody has judged that.
 pub(super) fn unread(t: &mut Try) {
     let app = t.mac.find(t.browser).unwrap();
-    let button = t.button();
-    let view = t.until("the page at rest", |v| v.file_windows.is_empty().then(|| v.clone()));
+    // Chrome's button says another name once its window was cancelled, so it is read anew each time.
+    let read = |t: &Try| {
+        let button = t.button();
+        t.until("the page at rest", |v| {
+            let press = v.controls.iter().find(|c| c.label == button).cloned();
+            press.filter(|_| v.file_windows.is_empty()).map(|press| (v.clone(), Action::Press(press)))
+        })
+    };
     let table = Table::new(Caller::at(Level::Full), Vec::new());
-    let act = |t: &Try, action| {
-        let (app, view, now) = (app.clone(), &view, clock::now());
+    let act = |t: &Try, view: &View, action| {
+        let (app, now) = (app.clone(), clock::now());
         let case = Case { app, action, view, marked: false, stood: false, gone: &[], now };
         let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
         t.mac.act(permit, clock::now() + LONGEST_CALL)
     };
-    let press = view.controls.iter().find(|c| c.label == button).unwrap().clone();
     let item = MenuItem { path: vec!["Made up".into(), "Not there".into()], leads: false };
-    // Right after the last one has gone Chrome can open none (run 52343342295, on 15 and 26). Only counted.
+    // Whether a browser takes a press right after its last window has gone. Only counted.
     let quick = (0..3).filter(|_| {
         t.opens();
         t.cancels();
-        let pressed = act(t, Action::Press(press.clone()));
+        let (view, press) = read(t);
+        let pressed = act(t, &view, press);
         std::thread::park_timeout(Duration::from_secs(4));
         let app = t.mac.find(t.browser).unwrap();
         let read = t.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL);
@@ -33,17 +39,17 @@ pub(super) fn unread(t: &mut Try) {
     println!("       right after a window has gone, one came {} times of 3", quick.count());
     std::thread::park_timeout(Duration::from_secs(1));
     for what in [Action::Keys(Chord::parse("return").unwrap(), None), Action::Menu(item)] {
-        let pressed = act(t, Action::Press(press.clone()));
+        let (view, press) = read(t);
+        let pressed = act(t, &view, press);
         println!("       the button of the page: {pressed:?}");
         std::thread::park_timeout(Duration::from_secs(5));
-        let done = act(t, what);
+        let done = act(t, &view, what);
         let came = t.came();
         let there = t.until("the window for files", |v| v.file_windows.first().cloned());
         let right = matches!(done, Err(Trouble::Changed)) && came.is_empty() && there.page.is_some();
         t.check("nothing goes to a window that nobody read", right, &(pressed, done, came, there.page));
         t.cancels();
         t.until("the page alone", |v| v.file_windows.is_empty().then_some(()));
-        // Chrome opened none for a press 40 ms after the last one had gone (run 52343342295, on 15 and 26).
         std::thread::park_timeout(Duration::from_secs(1));
     }
 }

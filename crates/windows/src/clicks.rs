@@ -297,11 +297,14 @@ fn send(parts: &[(What, Part)]) -> bool {
     unsafe { SendInput(&all, size_of::<INPUT>() as i32) == all.len() as u32 }
 }
 
-/// The window that lies under the mouse now.
-pub(crate) fn under_the_pointer() -> isize {
+/// Where the mouse is now, and the window that lies there.
+pub(crate) fn under_the_pointer() -> ((i32, i32), isize) {
     let mut spot = POINT::default();
     // SAFETY: the place lives here, and the others take a place and a handle.
-    unsafe { GetCursorPos(&mut spot).map_or(0, |()| GetAncestor(WindowFromPoint(spot), GA_ROOT).0 as isize) }
+    let window = unsafe {
+        GetCursorPos(&mut spot).map_or(0, |()| GetAncestor(WindowFromPoint(spot), GA_ROOT).0 as isize)
+    };
+    ((spot.x, spot.y), window)
 }
 
 /// Gives the mouse a move that goes nowhere.

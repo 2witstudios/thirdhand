@@ -22,7 +22,7 @@ use crate::place::{Place, Site};
 use crate::question::question;
 pub use crate::question::{Ask, Question, Said};
 use crate::reach::{Cursor, Thing, blind, cursor, reach};
-use crate::reason::hint;
+use crate::reason::{NOT_ALL, hint};
 use crate::risk::{self, Risk};
 use crate::rules::{Answer, By, What, Where};
 use crate::says::{in_front, title};
@@ -260,8 +260,9 @@ impl Guard {
                 };
                 question.what += &question.lasts(found.given.as_ref().and_then(Given::folder).is_some());
                 question.what += if ruling.by.iter().any(|by| by.id == FILES) { FOR_FILES } else { "" };
-                let comes = ruling.open.iter().any(|n| n.what == Some(What::Front));
-                question.what += if comes { in_front(action) } else { "" };
+                let open = |what| ruling.open.iter().any(|n| n.what == Some(what));
+                question.what += if open(What::Keep) && open(What::Unclear) { NOT_ALL } else { "" };
+                question.what += if open(What::Front) { in_front(action) } else { "" };
                 if !yes.is_some_and(|y| y.question.still(&question)) {
                     return Verdict::Ask(Box::new(question));
                 }

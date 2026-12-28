@@ -64,11 +64,11 @@ pub(crate) fn list(form: &Form) {
     let rows: Vec<_> = first.controls.iter().filter(|c| c.role == Role::Row).collect();
     assert_eq!(rows.len(), 60, "{first:#?}");
     for (n, row) in (1..).zip(&rows) {
-        // The words of a row with a field stand by themselves or make its name; what is in the field does neither.
-        let want = if [3, 50].contains(&n) {
-            format!("Person {n} · City {n}")
-        } else {
-            format!("Person {n} · City {n} · Note {n}")
+        // The words of the row with the secret stand by themselves or make its name; the secret does neither.
+        let want = match n {
+            3 => "Person 3 · City 3 · Ada".into(),
+            50 => "Person 50 · City 50".into(),
+            _ => format!("Person {n} · City {n} · Note {n}"),
         };
         assert_eq!(row.label, want);
     }

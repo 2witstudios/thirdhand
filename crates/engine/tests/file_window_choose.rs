@@ -8,9 +8,10 @@ use shop::*;
 
 use common::{SITE, allows};
 use engine::receipt::Receipt;
+use engine::risk::Risk;
 use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use hands::fake::{Does, Twist, w};
-use hands::{Action, Kind, Place, Role, Site};
+use hands::{Action, Id, Kind, Place, Role, Site};
 use serde_json::json;
 use std::sync::atomic::Ordering;
 
@@ -163,7 +164,7 @@ fn a_window_that_takes_long_is_waited_for_and_the_press_is_not_called_undone() {
     }
 }
 
-/// A browser can drop a press right after its last window has gone (run 52343342295). Nothing that follows is done then.
+/// A page can take a press and ask for no file. Nothing that follows is done then.
 #[test]
 fn where_no_window_comes_the_agent_may_press_again_and_no_key_goes() {
     let desk = desk();
@@ -173,6 +174,29 @@ fn where_no_window_comes_the_agent_may_press_again_and_no_key_goes() {
     assert!(out.text.contains("if it isn't there then, press the button again"), "{}", out.text);
     let keys = desk.fake.world().journal.iter().filter(|e| matches!(e.action, Action::Keys(..))).count();
     assert!(keys == 0 && desk.record().is_empty() && asked(&desk).is_empty(), "{}", out.text);
+}
+
+/// What the page keeps then is asked about by itself, and the question names the file.
+#[test]
+fn save_after_a_file_is_a_question_of_its_own() {
+    let desk = desk();
+    let mut save = w(Role::Button, "Save").does(vec![Does::Record("saved".into())]);
+    (save.control.id, save.control.place) = (Id(1_900), Place::page(&format!("https://{SITE}/"), None));
+    let mut world = desk.fake.world();
+    let app = &mut world.apps[0];
+    app.widgets.insert(BUTTON as usize, save);
+    app.nth(OPEN).unwrap().does.push(Does::Rename(BUTTON, "Photo: taxes 2026.pdf".into()));
+    drop(world);
+    desk.person.yes.store(true, Ordering::Relaxed);
+    assert!(!desk.does(&[("choose", "Photo: No file chosen", TAXES), ("click", "Save", "")]).failed);
+    let asked = desk.person.asked.lock().unwrap();
+    let [file, save] = &asked[..] else { panic!("{asked:?}") };
+    assert_eq!((file.risk, save.risk), (Risk::Upload, Risk::Keep));
+    assert!(
+        save.what.contains(&format!("“Save” on {SITE}")) && save.what.contains("taxes 2026.pdf"),
+        "{}",
+        save.what
+    );
 }
 
 /// It says that the window took the file only of the button that opens, once that window has gone.

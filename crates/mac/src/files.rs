@@ -102,10 +102,12 @@ impl Files {
 
     /// Looks right before a step whether the same files are chosen still, and where links lead.
     pub(crate) fn still(&mut self, action: &Action, app: i32, until: Moment) -> Result<(), No> {
-        let ready = self.open.iter().map(|o| o.since + YOUNG).max();
-        if let Some(ready) = ready.filter(|at| *at > clock::now())
-            && matches!(action, Action::Press(_) | Action::Keys(..))
-        {
+        let opens = |o: &&Open| match action {
+            Action::Press(c) => c.id == o.told.open,
+            _ => matches!(action, Action::Keys(..)),
+        };
+        let ready = self.open.iter().filter(opens).map(|o| o.since + YOUNG).max();
+        if let Some(ready) = ready.filter(|at| *at > clock::now()) {
             if front::has(app) {
                 // The person has the front back sooner than that.
                 return Err(No::Cannot("its window has only just come. Do it once more"));
