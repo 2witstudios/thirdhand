@@ -163,11 +163,23 @@ fn sort(pid: u32) -> String {
     })
 }
 
+/// Opens the page. Started without a word Chrome puts a tab of its own over it, "What's New" (macOS 26, run 52287774243).
+fn shows(name: &str, page: &str) {
+    let mut open = Command::new("open");
+    open.args(["-a", name]);
+    if name != "Safari" {
+        let home = std::env::temp_dir().join("thirdhand-bar");
+        open.args(["-n", "--args", "--no-first-run", "--no-default-browser-check"]);
+        open.arg(format!("--user-data-dir={}", home.display()));
+    }
+    assert!(open.arg(page).status().unwrap().success());
+}
+
 /// A new page, in which the person used one field. Then they go to the address bar, type two letters, and to their own app.
 fn left(name: &str, port: u16, theirs: u32) -> (u32, CFRetained<AXUIElement>) {
     TOLD.lock().unwrap().clear();
     let at = format!("http://127.0.0.1:{port}/page");
-    assert!(Command::new("open").args(["-a", name, &at]).status().unwrap().success());
+    shows(name, &at);
     let both = || ["page up", "frame up"].iter().all(|up| told().iter().any(|t| t == up)).then_some(());
     let end = clock::now() + Duration::from_secs(45);
     while both().is_none() {
