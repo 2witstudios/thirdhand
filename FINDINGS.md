@@ -75,7 +75,7 @@ Measured on hosted macOS 26 on 2026-12-27, 30 choices for each way, while a simu
   | 0.15 to 0.16 s | 26 | 5 | 25 | 11 |
 
   None took two and no click was lost. All together it is 0.05 keys for each opening on macOS 26 and 0.09 on macOS 15; 0.2 is allowed.
-- **The rule that follows, decided on 2026-12-27 and not measured yet:** 1.0 s for up to 10 s, then the first pause of 0.35 s in up to 10 s more, and the answer says so. (Before, 0.25 s for 3 s and then 0.15 s was meant to follow.) The shortest gaps took a key in 16 of 51 openings, the longer ones in 0 of 19, which still allows for up to 15% (95%).
+- **The rule that follows, decided on 2026-12-27 and not measured yet:** for an app's own list, 1.0 s for up to 3 s, then the first pause of 0.35 s in up to 10 s more, and the answer says so. (Before, 0.25 s for 3 s and then 0.15 s was meant to follow.) The shortest gaps took a key in 16 of 51 openings, the longer ones in 0 of 19, which still allows for up to 15% (95%).
 - **People who type do give a pause of 1.0 s, and it isn't free either.** Worked out by `proof/witness/pauses.py` from published timings: 500 people writing an essay ([KLiCKe](https://github.com/terryyutian/KLiCKe-Corpus)) and 56 copying a text ([neuroQWERTY MIT-CSXPD](https://physionet.org/content/nqmitcsxpd/1.0.0/), those without Parkinson's). The agent comes at any moment less than 1.0 s after a key or click; the mean over the people:
 
   | | Writing | Copying | Our simulated person |
@@ -87,6 +87,14 @@ Measured on hosted macOS 26 on 2026-12-27, 30 choices for each way, while a simu
   | after 0.15 s | 18.8 (53.7) | 12.1 (33.0) | 19.7 (60.8) |
 
   The keys lost are a calculation, not a count: a key counts if it falls between 30 and 67 ms after the pause was long enough, and at worst within 105 ms, by the times measured above. Neither set has the pointer's movement, so 0.5 s of it before each click is a guess. The copying group is a clinic's, and slow: 352 ms between two keys against 173. This contains information from neuroQWERTY MIT-CSXPD, which is made available under the [ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/) (Giancardo et al., doi 10.1038/srep34468), and from the KLiCKe corpus by Tian, Crossley and Van Waes, under the MIT licence.
+- **Why 3 s and not 10 for the first wait:** 1.0 s does keep coming later, for about three in four of those who gave none in 3 s. But it isn't safe either, so the long wait buys little. Calculated as above, with 0.35 s for up to 10 s after it, writing and copying:
+
+  | 1.0 s for up to | Wait on average | 9 in 10 within | Keys lost in 100 openings |
+  |---|---|---|---|
+  | 10 s | 4.2, 3.6 s | 9.4, 7.4 s | 4.4, 5.1 |
+  | 5 s | 3.3, 2.9 s | 6.1, 5.4 s | 5.5, 6.0 |
+  | 3 s | 2.6, 2.3 s | 4.6, 3.9 s | 6.3, 6.7 |
+  | 2 s | 2.2, 1.9 s | 3.8, 3.1 s | 6.9, 7.3 |
 - **So our simulated person pauses as often as people do, and is too kind about when they go on.** People often stop for longer than 0.35 s inside a phrase and type on; ours never stop there for more than 0.26 s. What is measured with them after 0.35 s would look better than it is. Nor do the persons differ: 1.0 s within 10 s comes for 79 to 83% of the time with each of the five, and for a tenth of the writers in less than 72%.
 - **So the witness can also type as writers do** (`--writer 1` to `5`): five kinds, a hundred people in each, from those who pause least to those who pause most. What is kept is how often a gap of one class follows one of another, and the quarters of each class, for a kind as a whole; nobody's own timings, no text, no numbers of participants. Gaps drawn from that give 1.0 s within 3, 5 and 10 s as often as those people's own do, to within 5 points, and the keys lost after 0.35 s to within 1 in 100.
 - **An open list can take a Copy, and then they paste the older text without noticing.** That is worse than a lost letter, which they see. No length of pause rules it out: in seed 43 on macOS 15 the list was opened 2.2 s into a pause, and they pressed Copy 19 ms after it had taken the keyboard. It counts as one key, the wrong paste later as its consequence, and results name lost copies apart from other keys. (The simulated person copies and never cuts. The 50 runs on each system were made before copies were named, so only this one is known.)
