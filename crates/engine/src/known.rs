@@ -97,6 +97,13 @@ pub(crate) static SAVES: List = List::new(
     save, save draft, speichern, sichern, guardar, salvar, salva, opslaan, bewaren, spara, gem, lagre, \
     zapisz, kaydet, сохранить, حفظ, 保存, 储存, 儲存, 저장",
 );
+/// Buttons that make what is filled in beside them.
+pub(crate) static CREATES: List = List::new(
+    "\
+    create, add, erstellen, anlegen, hinzufügen, créer, ajouter, crear, añadir, criar, adicionar, crea, aggiungi, aanmaken, \
+    toevoegen, skapa, lägg till, opret, tilføj, opprett, legg til, utwórz, dodaj, oluştur, ekle, создать, добавить, إنشاء, \
+    创建, 建立, 添加, 新增, 作成, 追加, 만들기, 추가",
+);
 /// Words of the lists of risky ones that mostly mean something milder.
 pub(crate) static DOUBTFUL: List = List::new(
     "\

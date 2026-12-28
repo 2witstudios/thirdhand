@@ -269,6 +269,7 @@ impl<'a> Run<'a> {
     pub(crate) fn judge(&self, action: Action, yes: Option<&Yes>) -> Verdict {
         let gone = gone(&self.set, &self.refs.borrow().held.all, &self.seen);
         self.table.strange.set(self.refs.borrow().strange(&self.seen));
+        self.table.kept.set(self.refs.borrow().held.keeps(&action));
         let case = Case {
             app: self.watch.app.clone(),
             view: &self.seen,

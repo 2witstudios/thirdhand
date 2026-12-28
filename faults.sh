@@ -47,7 +47,7 @@ kept-whatever-is-filled-in ~ table.rs ~ .any(|b| b == all) ~ .next().is_some()
 kept-from-another-window ~ deed.rs ~ .filter(|h| h.chars().count() <= LONGEST) ~ .map(|_| String::new())
 job-for-the-risky ~ deed.rs ~ Some(_) => (button(&deed.button.exactly), None), ~ Some(_) => (button(&deed.button.exactly), button(&deed.button.exactly)),
 no-is-yes ~ guard.rs ~ said => Err(said.no()), ~ _ => Ok(Yes { question, said: Said::Once }),
-passwords-typed ~ guard.rs ~ Thing::Picked { of: c, .. } if secret(c) ~ Thing::Picked { of: c, .. } if secret(c) && c.label.is_empty()
+passwords-typed ~ forbidden.rs ~ Thing::Picked { of: c, .. } if secret(c) ~ Thing::Picked { of: c, .. } if secret(c) && c.label.is_empty()
 no-name-no-risk ~ using.rs ~ if any || !legible(self.c) || ~ if any && !legible(self.c) ||
 unknown-runs ~ using.rs ~ s.named.is_empty().then_some(Risk::Unclear) ~ (s.named.len() > 99).then_some(Risk::Unclear)
 sums-kept ~ deed.rs ~ n.what == Some(What::Pay)); ~ n.what == Some(What::Pay) && ruling.open.len() > 99);
@@ -105,16 +105,16 @@ return-in-a-window-by-its-name@text_keys ~ reach.rs ~ c.role.writes() || c.role.
 return-by-the-default-button-alone@text_keys ~ reach.rs ~ if !matches!(at, Cursor::In(c) if c.role.writes() ~ if *at != Cursor::Nowhere && !matches!(at, Cursor::In(c) if c.role.writes()
 text-keys-kept-too-long@text_keys ~ run.rs ~ (self.cursor, self.table.chord) = (Cell::default(), None); ~ self.cursor = Cell::default();
 text-key-by-the-name-beside-it@text_keys ~ steps.rs ~ self.table.chord = Some(chord.clone()); ~
-menu-key-where-nobody-says@text_keys ~ guard.rs ~ if puts && blind(&cursor(view)) ~ if puts && blind(&cursor(view)) && matches!(action, Action::Start(_))
+menu-key-where-nobody-says@text_keys ~ forbidden.rs ~ if puts && blind(&cursor(view)) ~ if puts && blind(&cursor(view)) && matches!(action, Action::Start(_))
 text-key-asked-about-too-soon@cursor ~ risk.rs ~ Thing::Written(Cursor::Nowhere) => None, ~ 
-password-emptied@text_keys ~ guard.rs ~ Thing::Removed(all) if all.iter().any(secret) ~ Thing::Removed(all) if all.len() > 99
+password-emptied@text_keys ~ forbidden.rs ~ Thing::Removed(all) if all.iter().any(secret) ~ Thing::Removed(all) if all.len() > 99
 return-in-a-messenger-unclear@text_keys ~ risk.rs ~ let risks = vec![Risk::Send, Risk::Unread]; ~ let risks = vec![Risk::Unread];
 return-not-called-unread@unread ~ risk.rs ~ None => Found::new(Risk::Unread, ~ None => Found::new(Risk::Unclear,
 page-behind-the-window@text_keys ~ done_on.rs ~ .filter(|c| inside(c)) ~ 
 page-behind-a-frame@text_keys ~ done_on.rs ~ c.in_page() || c.role.acts(); ~ c.in_page() || !matches!(c.role, Role::Window | Role::Dialog);
-return-pastes-unseen@text_keys ~ guard.rs ~ blind(at) || returns && *at == Cursor::Nowhere ~ blind(at)
-text-key-taken-for-return@text_keys ~ guard.rs ~ Action::Keys(chord, _) if !chord.puts() ~ Action::Keys(..)
-text-put-where-nobody-says@text_keys ~ guard.rs ~ blind(at) || returns && *at == Cursor::Nowhere ~ returns
+return-pastes-unseen@text_keys ~ forbidden.rs ~ blind(at) || returns && *at == Cursor::Nowhere ~ blind(at)
+text-key-taken-for-return@text_keys ~ forbidden.rs ~ Action::Keys(chord, _) if !chord.puts() ~ Action::Keys(..)
+text-put-where-nobody-says@text_keys ~ forbidden.rs ~ blind(at) || returns && *at == Cursor::Nowhere ~ returns
 page-behind-the-window-for-a-menu@text_keys ~ done_on.rs ~ Cursor::In(c) if inside(&c) => ~ Cursor::In(c) =>
 text-taken-out-where-nobody-says@text_keys ~ chord.rs ~ "backspace" | "delete" | "v" | "x" | "y" ~ "v" | "y"
 front-for-what-needs-no-cursor@cursor ~ front.rs ~ on_cursor(action) && self.cursor ~ self.cursor
@@ -228,7 +228,7 @@ held-without-its-heading@held ~ held.rs ~ at.and_then(|at| about(&view.controls,
 held-though-taken-back@held_leaks ~ held.rs ~ self.all.retain(|h| h.c.id != c.id || !alike(&h.c, c)); ~
 held-though-off-again@held ~ held.rs ~ if c.role == Role::Radio { c.tick } else ~ if false { c.tick } else
 held-for-what-refuses@held ~ held.rs ~ answers(&c.label) != Some(Answers::Refuses) && ~ 
-held-by-the-name-alone@held ~ held.rs ~ != Some(Answers::Refuses) && (harms || named(&c.label)), ~ != Some(Answers::Refuses) && harms,
+held-by-the-name-alone@held ~ held.rs ~ != Some(Answers::Refuses) && (harms || settles(&c.label)), ~ != Some(Answers::Refuses) && harms,
 held-and-out-of-sight-untold@held ~ asking.rs ~ unseen(case).into_iter().map(str::to_owned).collect() ~ Vec::new()
 held-for-ever@held_seen ~ held.rs ~ .for_each(|h| h.over = true) ~ .for_each(drop)
 held-ended-though-unseen@held_seen ~ held.rs ~ { ends && gone(c) } ~ { ends && there(c).is_empty() }
@@ -237,7 +237,30 @@ held-not-when-drawn-anew@held_seen ~ held.rs ~ (h.c.id, h.over) = (c.id, false);
 held-not-when-back@held_seen ~ held.rs ~ (h.c.id, h.over) = (c.id, false); ~ h.c.id = c.id;
 held-ended-by-next@held_seen ~ held.rs ~ && !turns(l); ~ ;
 held-by-its-number-alone@held_seen ~ held.rs ~ h.c.id != c.id || !alike(&h.c, c) ~ h.c.id != c.id
-held-in-its-frame-alone@held_seen ~ held.rs ~ place.pages().into_iter().next(); ~ place.pages().into_iter().next_back();
+later-asked-all-the-same@later ~ guard.rs ~ Answer::Ask if waits(&found) => ~ Answer::Ask if waits(&found) && false =>
+later-where-it-is-kept@later ~ guard.rs ~ table.kept.get() || ~
+later-over-a-rule@later ~ guard.rs ~ || table.asks_for(&deed) ~
+later-by-any-rule@later ~ table.rs ~ r.answer == Answer::Ask && named(r) ~ r.answer == Answer::Ask
+later-with-no-question@later ~ held.rs ~ risks.extend(form.map(|_| Risk::Unclear)); ~
+later-also-a-deed@later ~ later.rs ~ && !begins(&spaced(&readable(name))) ~
+later-also-what-costs@later ~ later.rs ~ && *r != Risk::Pay ~
+later-also-at-once@later ~ later.rs ~ && !at_once(&texts) ~
+later-also-warned-of@later ~ later.rs ~ && !texts.iter().any(warns) ~
+later-without-a-no@later ~ later.rs ~ (refuses && !commits.is_empty()) ~ (!commits.is_empty())
+later-without-a-button@later ~ later.rs ~ (refuses && !commits.is_empty()) ~ (refuses)
+later-by-any-button@later ~ later.rs ~ .filter(|l| settles(l)) ~ .filter(|l| !l.is_empty())
+later-by-a-link@later ~ later.rs ~ b.role == Role::Button && b.place ~ b.role.acts() && b.place
+later-in-another-frame@later ~ later.rs ~ && b.place == c.place ~
+later-in-no-dialog@later ~ later.rs ~ view.dialog(c.id)?.first() ~ view.around(c.id).first()
+later-though-saved@later ~ later.rs ~ SAVED.names(t) || ~
+later-though-it-says-saved@later ~ later.rs ~ || KEPT.has(&spaced(&readable(t))) ~
+later-by-a-button-called-saved@later ~ later.rs ~ !c.role.acts() && (says( ~ (says(
+later-kept-forgotten@later ~ held.rs ~ self.kept = distinct(std::mem::take(&mut self.kept)); ~ self.kept = now.controls.iter().filter(|c| keeps(c)).map(|c| page(&c.place)).collect();
+later-though-it-did-more@later ~ held.rs ~ self.kept.push(page(&c.place)); ~
+later-never-over@later ~ held.rs ~ || with(h)) ~ )
+later-over-by-itself@later ~ held.rs ~ !picks(c) && (over ~ (over
+later-only-the-button-known@later ~ held.rs ~ || !harmless(&c.label)) ~ )
+held-in-its-frame-alone@held_seen ~ held.rs ~ place.pages().into_iter().next() ~ place.pages().into_iter().next_back();
 held-not-from-a-button-with-a-list@held_seen ~ held.rs ~ | Thing::Command { .. } => true, ~ => true,
 held-though-done-at-once@held_seen ~ held.rs ~ c.role != Role::MenuButton || ~ true ||
 held-though-it-shows@held_seen ~ held.rs ~ own.clone().filter(|_| !shows) ~ own.clone()
@@ -246,14 +269,14 @@ held-after-leaving@held_seen ~ held.rs ~ let away = |c: &Control| if left { ~ le
 held-after-leaving-if-away@held_leaks ~ held.rs ~ if left { other } ~ if left { gone(c) }
 held-ended-by-an-address@held_leaks ~ held.rs ~ if left { other } ~ if left { there(c).is_empty() }
 held-ended-by-a-blank-page@held_leaks ~ held.rs ~ now.controls.iter().any(Control::in_page) && ~ 
-held-not-for-a-save-as-a-pop-up@held_leaks ~ held.rs ~ named(&c.label) || harms && ~ harms &&
+held-not-for-a-save-as-a-pop-up@held_leaks ~ held.rs ~ settles(&c.label) || harms && ~ harms &&
 held-lost-if-another-turned@held_leaks ~ held.rs ~ shows |= its(c).is_some(); ~ shows |= own.as_ref().is_some_and(|o| o.c.role == c.role);
 held-as-the-list-says-alone@held_leaks ~ held.rs ~ its(c).map_or(Vec::new(), |o| o.risks.clone()) ~ Vec::new()
 held-as-it-was-left@held_leaks ~ held.rs ~ if h.shows && (c.tick, &c.value) ~ if false && (c.tick, &c.value)
 held-not-for-a-save-with-a-list@held_leaks ~ held.rs ~ || harms && !harmless(&c.label) ~ 
-held-not-for-a-save-on-a-list@held_leaks ~ held.rs ~ harms || named(&of.label) || named(&option.label) ~ harms || named(&of.label)
-held-not-for-the-list-of-a-save@held_leaks ~ held.rs ~ harms || named(&of.label) || named(&option.label) ~ harms || named(&option.label)
-held-not-for-a-long-list@held_leaks ~ held.rs ~ all.iter().any(|c| c.role == Role::Option && named(&c.label)) ~ false && all.is_empty()
+held-not-for-a-save-on-a-list@held_leaks ~ held.rs ~ harms || settles(&of.label) || settles(&option.label) ~ harms || settles(&of.label)
+held-not-for-the-list-of-a-save@held_leaks ~ held.rs ~ harms || settles(&of.label) || settles(&option.label) ~ harms || settles(&option.label)
+held-not-for-a-long-list@held_leaks ~ held.rs ~ all.iter().any(|c| c.role == Role::Option && settles(&c.label)) ~ false && all.is_empty()
 held-not-for-a-key@held_seen ~ held.rs ~ || c.role.unfolds() ~ 
 held-not-for-rows@held_seen ~ held.rs ~ c.in_page() && c.role == Role::Row ~ false
 held-not-for-options@held_seen ~ held.rs ~ chooses(c) || c.role == Role::Option ~ chooses(c)
