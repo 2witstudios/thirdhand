@@ -11,7 +11,7 @@ use engine::view::Id;
 use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow};
 
-use crate::{No, clock, desk, ears, lock};
+use crate::{No, bar, clock, desk, ears, lock};
 
 /// So many agents are kept. One whose claim is gone has to use something again.
 const MOST: usize = 64;
@@ -83,18 +83,14 @@ fn another_tab((had, up): Tabs, (has, now): Tabs) -> bool {
     has > 0 && (has < had || has == had && now != up)
 }
 
-fn usable(window: isize) -> bool {
-    // SAFETY: takes a handle, also one that is gone.
-    unsafe { IsWindowEnabled(desk::at(window)) }.as_bool()
-}
-
 /// This window, or the one that can't be used as long as this is there: a dialog's owner. One that leaves its owner
 /// usable stands for itself, as the person can have a text in it while an agent works in the other.
 pub(crate) fn number(window: isize) -> u64 {
     let owner = |w: isize| {
         // SAFETY: takes a handle; one that is gone has no owner.
-        let owner = unsafe { GetWindow(desk::at(w), GW_OWNER) }.ok()?.0 as isize;
-        (!usable(owner)).then_some(owner)
+        let owner = unsafe { GetWindow(desk::at(w), GW_OWNER) }.ok()?;
+        // SAFETY: as above.
+        (!unsafe { IsWindowEnabled(owner) }.as_bool()).then_some(owner.0 as isize)
     };
     std::iter::successors(Some(window), |w| owner(*w)).take(20).last().unwrap_or(window) as u64
 }
@@ -214,9 +210,10 @@ impl Facts {
     /// Whether a key or a command may go to this window of an app. `cursor` takes time, so it is asked only where it matters.
     pub(crate) fn may(&mut self, pid: u32, window: isize, cursor: impl FnOnce() -> Cursor) -> Result<(), No> {
         // Windows leaves out those that aren't a desktop app's.
-        let known = self.open.as_ref().is_some_and(|open| open.contains(&(window as u64)))
-            // Under the page's question no key gets there.
-            && !(self.waits.iter().any(|(_, (w, ..))| *w == window) && usable(window));
+        let known = self.open.as_ref().is_some_and(|open| open.contains(&(window as u64)));
+        if self.waits.iter().any(|(_, (w, ..))| *w == window) {
+            return Err(No::Cannot(bar::ASKS));
+        }
         let window = number(window);
         let born = self.born.get(&window).copied();
         let Some((_, claim, _)) = self.mine().filter(|_| known) else { return Err(No::Cannot(UNTOLD)) };

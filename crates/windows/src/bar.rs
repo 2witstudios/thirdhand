@@ -6,11 +6,16 @@ use std::sync::mpsc::channel;
 
 use engine::claims::Own;
 use engine::hands::{Action, Moment};
+use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow};
 
 use crate::claim::number;
 use crate::session::Session;
 use crate::uia::{self, Cursor};
 use crate::{No, clock, desk};
+
+/// While a page asks something, a browser tells none of its tabs, so nobody can say whose tab asks. Return and Escape answer blindly:
+/// "Delete this?" can be the person's.
+pub(crate) const ASKS: &str = "No key was sent: the browser doesn't say which of its tabs is up, as while a page asks something. If it does, click the button there by its name, or type into its field. Else look again.";
 
 fn browser(window: isize) -> bool {
     desk::class(window).starts_with("Chrome_WidgetWin")
@@ -34,6 +39,11 @@ pub(crate) fn used(s: &Session, action: &Action) -> Option<Own> {
 pub(crate) fn may(s: &mut Session, window: isize, until: Moment) -> Result<Option<Own>, No> {
     if !browser(window) {
         return Ok(None);
+    }
+    // SAFETY: takes a handle; one that is gone has no owner.
+    let owner = unsafe { GetWindow(desk::at(window), GW_OWNER) }.map_or(0, |o| o.0 as isize);
+    if browser(owner) && !s.tabs().contains_key(&owner) {
+        return Err(No::Cannot(ASKS));
     }
     let at = cursor(until).ok_or(No::UNTOLD)?;
     let own = (!at.in_page).then(|| own(window, &at.number));
