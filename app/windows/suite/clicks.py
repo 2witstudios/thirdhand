@@ -39,6 +39,9 @@ def bring(pid):
     u.EnumWindows(EACH(each), 0); end = time.time() + 1
     while found and u.GetForegroundWindow() != found[0] and time.time() < end: time.sleep(.01)
     return bool(found) and u.GetForegroundWindow() == found[0]
+def refresh(app):
+    """A menu's command goes only to a window in which the agent has used something, so that comes first."""
+    return [("click", "Actions"), ("click", "Refresh")] if app.name == "web" else [("click", "Newsletter"), ("menu", "Actions > Refresh")]
 class Beside:
     """Another window of the test's own Chrome, in which the person clicks every half a second."""
     def __init__(self, web, page="about:blank"): self.web, self.page, self.clicks, self.away, self.on = web, page, 0, [], True
@@ -98,7 +101,7 @@ def during(person, app, wanted, spot, do, how=click):
 def values(app): return [r["value"] for r in app.rows() if r["what"] == "changed" and r.get("control") == "Plan"]
 def a_click_just_then_chooses_nothing(app, agent):
     """The click is aimed at an option nobody asked for. Whatever becomes of the list, the answer must be true."""
-    person, wrong, lost, seen = Person(), [], [], []; time.sleep(.5)
+    person, wrong, lost, seen, ran, asked = Person(), [], [], [], 0, 0; time.sleep(.5)
     try:
         for n in range(12):
             if not person.front(): seen.append("not in front"); continue
@@ -111,12 +114,15 @@ def a_click_just_then_chooses_nothing(app, agent):
         for n in range(12):
             if not person.front(): seen.append("not in front"); continue
             before = sum(r["what"] == "menu" for r in app.rows())
-            (ok, out), hit = during(person, app, lambda k: k != "SysShadow", lambda p, _: ((p[0] + p[2]) // 2, (p[1] + p[3]) // 2), lambda: agent.act(app, *([("click", "Actions"), ("click", "Refresh")] if app.name == "web" else [("menu", "Actions > Refresh")])))
+            (ok, out), hit = during(person, app, lambda k: k != "SysShadow", lambda p, _: ((p[0] + p[2]) // 2, (p[1] + p[3]) // 2), lambda: agent.act(app, *refresh(app)))
             times = sum(r["what"] == "menu" for r in app.rows()) - before; seen.append(("menu", hit.get("app"), hit.get("theirs"))) if hit else seen.append("nothing over")
             if hit and not hit["theirs"]: lost.append(hit)
+            ran += times; asked += 1
             if times > 1: wrong.append(f"the menu's command ran {times} times; {hit}")
     finally: person.p.terminate()
-    print("       clicked (on the app's window, theirs):", {str(s): seen.count(s) for s in seen}, flush=True); return told(app, lost, wrong)
+    print("       clicked (on the app's window, theirs):", {str(s): seen.count(s) for s in seen}, f"; the command ran in {ran} of {asked} tries", flush=True)
+    if not ran: wrong.append("the menu's command never ran, so nothing was tested")
+    return told(app, lost, wrong)
 def told(app, lost, wrong):
     """A wrong command is always a failure. A lost click is named, and more than two of them are a failure too."""
     print(f"       clicked: {len(lost)} lost, {len(wrong)} wrong", *lost, sep="\n       lost: ", flush=True)
@@ -134,7 +140,7 @@ def a_menus_shadow_lets_clicks_through(app, agent):
         return p[2] - 1, p[3] - 1
     try:
         for n in range(20):
-            if person.front(): _, hit = during(person, app, lambda k: k == "SysShadow", beside, lambda: agent.act(app, ("menu", "Actions > Refresh"))); hit and hits.append(hit)
+            if person.front(): _, hit = during(person, app, lambda k: k == "SysShadow", beside, lambda: agent.act(app, *refresh(app))); hit and hits.append(hit)
     finally: person.p.terminate(); u.SystemParametersInfoW(0x1025, 0, ctypes.c_void_p(was.value), 0)
     lost = [h for h in hits if not h["theirs"]]; print(f"       {len(hits)} clicks on a shadow, {len(hits) - len(lost)} of them the person's; {hits[:1]}", flush=True)
     time.sleep(.3); app.began = time.time()
