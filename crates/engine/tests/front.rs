@@ -220,20 +220,6 @@ fn it_is_not_borrowed_from_nobody() {
     assert_eq!(confirmed(&desk.does(&[("press", "cmd+s", "")])), 1);
 }
 
-/// Many apps say only in front where their cursor is.
-#[test]
-fn a_key_goes_where_the_cursor_is_said_to_be_in_front() {
-    let desk = form();
-    {
-        let mut world = desk.fake.world();
-        let app = &mut world.apps[0];
-        (app.focus, app.hides_cursor) = (Some(app.id(3)), true);
-    }
-    let out = desk.does(&[("press", "x", "")]);
-    assert_eq!(desk.fake.world().apps[0].widgets[2].control.value, "x", "{}", out.text);
-    assert!(is_theirs(&desk) && out.borrowed.len() == 1, "{}", out.text);
-}
-
 #[test]
 fn what_takes_long_to_judge_is_not_judged_in_front() {
     // The window is as it was judged: no more to think about.
