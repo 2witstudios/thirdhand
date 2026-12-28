@@ -175,11 +175,12 @@ fn no_word_but_these_begins_a_title() {
     let first = |name: &String| name.split(' ').next().unwrap().to_owned();
     let mut words: BTreeSet<String> =
         NAMES.iter().map(first).chain(own("DEEDS")).chain(own("BEFORE")).collect();
-    words.retain(|w| !titled.iter().any(|t| first(t) == *w));
-    let words: Vec<String> = words.into_iter().collect();
     // "Kill" and "lose" are titles on a link wherever they stand, by a list of their own.
+    let by_itself = |w: &String| ["kill", "lose"].contains(&w.as_str());
+    words.retain(|w| !by_itself(w) && !titled.iter().any(|t| first(t) == *w));
+    let words: Vec<String> = words.into_iter().collect();
     let mut risky = entries(RISKY, None);
-    risky.retain(|n| !n.contains(['-', '.', '\'']) && !["kill", "lose"].contains(&n.as_str()));
+    risky.retain(|n| !n.contains(['-', '.', '\'']) && !by_itself(n));
     let mut free = BTreeSet::new();
     for (i, name) in risky.iter().enumerate() {
         let role = [Role::Link, Role::Tab][i % 2];
