@@ -12,7 +12,7 @@ use crate::find::Refs;
 use crate::front::OneFront;
 use crate::guard::{Case, Guard, No, PASSWORDS, Permit, Question, UNTOLD, Verdict, Yes};
 use crate::hands::{Action, Moment, Scope};
-use crate::place::{Place, Site};
+use crate::place::Site;
 use crate::reach::{Cursor, cursor};
 use crate::receipt::{self, Evidence, Reason, Receipt, failed};
 use crate::step::Step;
