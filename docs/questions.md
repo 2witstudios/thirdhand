@@ -108,7 +108,7 @@ So no single check is enough. An introduction counts only if all of these hold:
 
 The first two are PurePoint's to build, and thirdhand can't check the second from outside. So it takes introductions only from a version of the app that has both. It hasn't been tried with the real app yet: before `SINCE` names a version, the three ways are tried again and each must be refused.
 
-One thing no introduction closes. PurePoint counts a process it can't trace to an agent as the person, for example one started through `launchctl` or `ssh localhost`, and its contract says so. An agent with a full shell can answer the real daemon that way.
+One thing no introduction closes. On a Mac the delivered daemon takes answers at the computer only from PurePoint's app, which proves itself. But a phone may answer too, and PurePoint's contract says that an agent with a full shell can confirm one of its own, through `launchctl` or `ssh localhost`. That phone then answers the real daemon.
 
 ## 6. thirdhand's own window on Windows, and what it can't keep out
 
@@ -128,3 +128,136 @@ So the question holds back an agent that uses thirdhand's tools, and stray click
 - **A real click on Allow.** Hosted machines have no real mouse. It is on the owner's list of checks by hand.
 - **Remote Desktop.** Whether a click made at the other end counts as the person's isn't known. If it doesn't count, nobody can say yes that way until there is another way to answer.
 - **People who use only the keyboard, or software that clicks for them,** can't say yes here yet. For them every question ends as a no.
+
+## 7. Windows: the person's phone signs the answer
+
+A plan. None of it is built, and nothing here has been tried but the example at the end.
+
+On Windows nobody is vouched for. PurePoint takes a program there that it can't trace to an agent for the person, and an agent can start one with a scheduled task. So its word that the person answered isn't enough, whoever signed the program. Instead thirdhand writes the question, the phone signs the answer, and thirdhand checks that. PurePoint only carries both. It can hold them back, and it can't make a yes.
+
+"base64url" is without `=` at the end. Names in `code` are matched letter by letter. A field that isn't known, one that is missing and a key that stands twice each make the whole message wrong.
+
+### The question
+
+thirdhand writes it once, as JSON in UTF-8 of at most 16,384 bytes. These bytes are **Q**. They travel in base64url, and nobody writes them anew on the way.
+
+| Field | What it is |
+|---|---|
+| `v` | `1` |
+| `id` | 32 bytes from the system's random numbers, in base64url. New for each question |
+| `computer` | the PC's name, at most 60 characters |
+| `heading`, `words` | what thirdhand's own window says, `words` line by line. Who asked is only what PurePoint says, so that line begins with "PurePoint says it was asked by:" |
+| `offers` | `["once"]` or `["once","job"]` |
+| `seconds` | how long it is open, 600 at most |
+| `ends` | when that is, in seconds since 1970. Only for showing |
+
+- **On the way out** Q is in an `elicitation/create` as in part 1, with `"_meta": {"dev.thirdhand/question": "<Q>", "dev.thirdhand/keys": ["<key ID>", …]}`. The keys are those of the connected phones. Its `message` is always "An agent needs your leave. Answer on your phone, or in thirdhand's window on the PC." thirdhand sends it only to a client that names the extension `dev.purepoint/signed-question`. Any program can name that, and gains nothing by it.
+- **The phone** decodes Q and shows `computer`, `heading` and all of `words`, as plain characters: no links and no formatting, and marks for what nobody sees, as in PurePoint's `exactly`. It cuts nothing. A yes can be pressed only once the end has been in view. If anything in Q is wrong, it shows no question. `job` is called "Allow until it closes".
+- **In the PC's chat** the card has no answer to give. It says where to answer, and can ask thirdhand to raise its window.
+
+### What is signed
+
+**A** is 56 bytes:
+
+| Bytes | |
+|---|---|
+| 22 | `dev.thirdhand/answer/1` in ASCII |
+| 1 | `00` |
+| 32 | SHA-256 of Q, as it was decoded |
+| 1 | `01` for `once`, `02` for `job` |
+
+The signature is ECDSA over P-256 with SHA-256 of A, as r and s, 32 bytes each, big-endian. A library that hashes by itself is given A, not its hash. The phone's **key** is its public point, uncompressed, 65 bytes that begin with `04`. Its **key ID** is SHA-256 of these 65 bytes, in base64url.
+
+- **A yes** is `{"action": "accept", "content": {"allow": "once"}, "_meta": {"dev.thirdhand/signed": {"key": "<key ID>", "signature": "<base64url>"}}}`. thirdhand puts A together from its own Q and the word in `allow`. It counts only if the word was offered, the key is connected now, and the signature is right. `dev.purepoint/answered-by` means nothing here.
+- **A no** is `{"action": "decline"}` and needs no signature, as it lets nothing happen. The agent doesn't hear that it was the person's: "The person couldn't be asked, or said no."
+
+The key is made for this alone, not the one the phone has for PurePoint's mesh. It is in the Secure Enclave, only on this device, and only while the phone has a passcode. Each signature needs Face ID, Touch ID or the passcode (`privateKeyUsage` and `userPresence`), so a notification on a locked phone can open the question and not answer it.
+
+### What a yes from the phone is for
+
+What part 3 says holds: one question, once, and the step is judged again. Besides:
+
+- **`job` is this connection**, 12 hours at most, as in part 2. thirdhand can't tell PurePoint's agents apart here, so PurePoint opens a connection of its own for each agent's job. The words say that it is for all who come through this connection.
+- There is no `always`, and no rule comes from an answer.
+- **What the client says of its agent only makes things stricter.** `dev.purepoint/caller` is read, and if it can't be, nothing is done. Its "never" and "ask" count, and so does a level below this PC's own. Its "allow" and a higher level don't.
+- **It can't** connect a phone, end the person's stop, change the version, or turn on "Never ask me". That takes the window.
+
+### The end of a question
+
+The window shows the same question and stays as long as the phone's. **The first answer that counts ends it in both places**, and so do the 600 seconds by the clock that nobody can set, a stop, a cancelled call, a client that is gone, and thirdhand's own end. Taking a phone off ends its part. After that nothing counts: thirdhand forgets `id` before it does the step.
+
+- thirdhand says the end with the notification `notifications/dev.thirdhand/ended`, `{"id": "<id>"}`. PurePoint takes the card away and sends the call again at once with `{"action": "cancel"}`. If the window's answer was a yes, the step is done when that has come, or not at all after 10 seconds.
+- An answer that is wrong is none. The question goes on in the window, and the phone isn't asked again.
+- One question is open at a time, on the PC and on its phones. After a no or no answer, the same question from the same connection isn't put again for 10 minutes, and gets the same answer.
+
+### Connecting a phone
+
+1. The person begins on the phone. It makes the key and shows the **code**: the first 10 bytes of SHA-256 over `dev.thirdhand/connect/1`, `00` and the key, in base32 (RFC 4648), as four groups of four.
+2. PurePoint calls `dev.thirdhand/connect` with `{"key": "<the 65 bytes in base64url>", "name": "<at most 40 characters>"}`.
+3. thirdhand reckons the code from the key it got, and shows it in its own window, by part 6's rules: "Connect a phone that may answer for you? Only if your phone shows this code now." Each group has a tick of its own, and **Connect** can be pressed once all four are ticked. The name is shown as what the phone calls itself. After "Don't Connect" no such window comes for 10 minutes, unless the person asks for it with `thirdhand connect`.
+4. All phones connected until then get `notifications/dev.thirdhand/phones` with the names and key IDs of all, whenever one is added or taken off. That helps only if PurePoint passes it on. `thirdhand status` lists them too.
+
+PurePoint's own list of confirmed phones counts for nothing here: an agent can get one onto it. Taking a phone off needs no question.
+
+### After a restart
+
+thirdhand forgets the phones when it ends, unless the person ticks **"Keep it after a restart"** as they connect one. It isn't ticked before, and below it stands the price: "A program that gets administrator's rights on this PC could then add a phone of its own."
+
+**The list is kept where only an administrator can write**, and Windows itself asks before it is written. A file of the person's own won't do, since each of their programs can change it. These don't help either:
+
+- **The TPM** keeps a key from being copied, and lets any program of the person's use it.
+- **A list that the phone has signed** shows a change, and not an exchange: a program can put its own list there, signed by its own phone, and after a restart thirdhand knows of no other.
+
+How:
+
+- The place is `HKEY_LOCAL_MACHINE\SOFTWARE\thirdhand\<the person's SID>`, one value for each phone. It is written by Windows' own `reg.exe`, by its full path from `GetSystemDirectoryW`, started with `runas`. thirdhand itself never runs as administrator: its folder is the person's to write, and whatever lay there would get those rights too.
+- At its start thirdhand reads the list only if nobody but administrators, SYSTEM and TrustedInstaller can write to that key and to `SOFTWARE\thirdhand`. If not, or if anything in it can't be read, no phone is connected, and `status` says why.
+- The tick isn't offered if thirdhand runs as administrator, or if Windows lets administrators' programs through without asking (`EnableLUA` or `ConsentPromptBehaviorAdmin` is `0`).
+- A phone that was taken off doesn't count from then on, and Windows asks once more to take it off the list. If the person says no to that, thirdhand says that it is back after a restart.
+
+**The limit.** Microsoft counts this question of Windows' as a help and [not as a wall](https://www.microsoft.com/en-us/msrc/windows-security-servicing-criteria). As Windows comes, some of its own programs get these rights without a question, and there are known ways to misuse them. "Always notify", or an account that isn't an administrator's, closes those. An agent that runs as administrator can write the list.
+
+**"Never ask me"** for a PC is a choice in thirdhand's window on that PC, by hand, and kept in the same way with a tick of its own. thirdhand then says yes once to each question, for every program that connects, since it can't tell them apart, and the window says so. A "never" in any rule still refuses. Connecting a phone, ending a stop and going back a version are still asked. `status` says that it is on, and turning it off needs no question.
+
+### Tests
+
+Each has a planted fault that it has to notice.
+
+| What comes | What has to happen |
+|---|---|
+| the example below | taken, with its key connected and its Q open |
+| the same with another byte in Q, A, the key or the signature | nothing is done |
+| `job` with a signature for `once`, or a word that wasn't offered | nothing is done |
+| a right signature by a key that isn't connected, or was taken off while the question was open | nothing is done |
+| an answer to the question before, or to one of another PC | nothing is done |
+| the same answer twice | the step is done once |
+| one after the 600 seconds, with the PC's clock set back | nothing is done |
+| one after the window's no, after a stop, after a restart | nothing is done |
+| the window's yes and the phone's at the same moment | the step is done once |
+| `answered-by: person` without a signature | nothing is done |
+| a client that says `full`, "allow", or "Never ask me" | the person is asked as before |
+| a client that says "never" | refused, also with a right signature |
+| a field too many in Q, a key twice, 16,385 bytes | the phone shows no question |
+| `words` with a change of direction, a line break, a link | the phone shows marks and plain characters |
+| a yes on the phone before the end was in view, or without Face ID or passcode | no signature |
+| a key exchanged on the way while connecting | the two codes differ |
+| Connect with three ticks, by a program's click, or by a key | nothing is connected |
+| a list that the person's own programs can write, and one that is damaged | no phone is connected, and `status` says so |
+| `reg.exe` refused by the person | the phone is connected until thirdhand ends, and thirdhand says that it isn't kept |
+
+By hand, on a real PC and iPhone: connect, answer from another network, restart, answer again, and take the phone off.
+
+**An example** for both sides, made with a key that was thrown away. The signature was made with OpenSSL. That CryptoKit's `rawRepresentation` has r and s in this order isn't in Apple's documentation, so the phone's side checks it with this. Q is one line:
+
+```json
+{"v":1,"id":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8","computer":"Office PC","heading":"An agent wants to do this in Mail:","words":["Click “Send”.","It sends something.","PurePoint says it was asked by: Release notes"],"offers":["once","job"],"seconds":600,"ends":1798502400}
+```
+
+| | |
+|---|---|
+| SHA-256 of Q | `d28854e8364a8e12c367e635f4da0569a8164867d499d73fb94dbfc8a698bf05` |
+| A, for `once` | `6465762e746869726468616e642f616e737765722f3100d28854e8364a8e12c367e635f4da0569a8164867d499d73fb94dbfc8a698bf0501` |
+| key | `BEAwYPYqovwkPLrV80zK9XR7L7cYtgU6txGoSTRs4WZ6RG9VpADC_ywx-s6CFHvCu0JP8PgaraPbeDaOYVQepUc` |
+| key ID | `0gi_JXK3mPzDkX1NLYl4NZVAFOPsgy_1t9y-1HR9caQ` |
+| code | `XXL6-KHQV-JSLP-WZVY` |
+| signature | `rgjSa47gHH16PeE8zhgXv81vGeUC9wBl2Y75B6qcjED_z8g0eIyx57TKVHCaEWq0QObPgjNhRgWATVT19ZfJcQ` |
