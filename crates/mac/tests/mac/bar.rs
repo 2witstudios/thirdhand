@@ -446,6 +446,67 @@ impl Tab {
         }
     }
 
+    /// Who tells what has the cursor once they are away: the app, its window, the page, or the field itself. Before our engine has asked for the page
+    /// and after, and in the first moments behind.
+    fn names(&self, place: Place, engine: &Engine) {
+        let el =
+            |of: &AXUIElement, name| placed::ask(of, name).and_then(|v| v.downcast::<AXUIElement>().ok());
+        let truly = self.leaves(place);
+        let page = || {
+            let mut at = truly.clone();
+            while words(&at, "AXRole") != "AXWebArea" {
+                at = el(&at, "AXParent")?;
+            }
+            Some(at)
+        };
+        let app = self.app();
+        let is = |what: Option<Held>| match what {
+            None => "nothing".to_owned(),
+            Some(el) if el == truly => "RIGHT".to_owned(),
+            Some(el) => format!("{:?}", ["AXRole", "AXDescription"].map(|n| words(&el, n))),
+        };
+        let say = |when: &str| {
+            println!(
+                "NAMES {} {place:?} {when}: the app {}, its window {}, the page {}, the page has it {:?}, the field has it {:?}, its place {:?}, its text {:?}, the page's chosen {}, the window in use {}",
+                self.name,
+                is(el(&app, "AXFocusedUIElement")),
+                is(el(&self.window(), "AXFocusedUIElement")),
+                is(page().and_then(|p| el(&p, "AXFocusedUIElement"))),
+                page().and_then(|p| flag(&p, "AXFocused")),
+                flag(&truly, "AXFocused"),
+                range(&truly),
+                text(&truly),
+                page().is_some_and(|p| placed::ask(&p, "AXSelectedTextMarkerRange").is_some()),
+                el(&app, "AXFocusedWindow").is_some(),
+            );
+        };
+        say("behind");
+        engine.look(&call(), Some(self.name), None, None);
+        say("behind, after a look");
+        bring(self.pid);
+        pause(500);
+        say("in front");
+        // As they go: is it named until it is behind, and for how long after?
+        assert!(quirks::bring_without_windows(self.theirs.into()));
+        let (from, mut last) = (clock::now(), String::new());
+        while clock::now().since(from) < Duration::from_millis(1500) {
+            let now = format!(
+                "{}, theirs in front {}",
+                is(el(&app, "AXFocusedUIElement")),
+                form::front() == Some(self.theirs)
+            );
+            if now != last {
+                println!(
+                    "NAMES {} {place:?} leaving, after {:?}: the app {now}",
+                    self.name,
+                    clock::now().since(from)
+                );
+                last = now;
+            }
+            pause(5);
+        }
+    }
+
     fn texts(&self, truly: &Held) -> String {
         let page = ["City", "Rich", "Mine"].map(|l| format!("{l} {:?}", text(&self.part(l)))).join(", ");
         format!("their field {:?}, {page}", text(truly))
@@ -538,7 +599,11 @@ fn part(name: &'static str, part: &str, port: u16, theirs: &form::Form) -> usize
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
     println!("       {name}: {:.700}", engine.look(&call(), Some(name), None, None).text);
     let tab = Tab { name, pid, theirs: theirs.theirs };
-    if part == "back" {
+    if part == "names" {
+        for place in [Place::MineMiddle, Place::RichMiddle, Place::BarEnd, Place::Find] {
+            tab.names(place, &engine);
+        }
+    } else if part == "back" {
         for place in PLACES {
             tab.round(place, Does::Nothing, false);
             for does in [Does::ValueAlone, Does::CursorThenValue, Does::Buy] {
@@ -589,8 +654,8 @@ pub(crate) fn main() {
         assert!(Command::new("sh").args(["-c", "printf PASTED | pbcopy"]).status().unwrap().success());
         let port = serve();
         let mut failed = 0;
-        for name in ["Google Chrome"] {
-            for what in ["key", "back"] {
+        for (name, parts) in [("Google Chrome", &["names", "key", "back"][..]), ("Safari", &["names"][..])] {
+            for &what in parts {
                 let tried = std::panic::AssertUnwindSafe(|| part(name, what, port, &theirs));
                 let wrong = std::panic::catch_unwind(tried).unwrap_or(1);
                 println!(
