@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-real4] } }
+on: { push: { branches: [pu/measure-real5] } }
 permissions: { contents: read }
 jobs:
   real:

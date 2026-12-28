@@ -99,6 +99,9 @@ fn save_first() {
                 form.hands.apps().into_iter().find(|a| a.run == run).map(|a| a.name)
             };
             let Some(name) = name else { println!("{title}: it isn't listed"); let _ = app.kill(); continue };
+            let used = engine.act(&call, &name, &json!([{ "do": "click", "target": "Mark" }])).text;
+            println!("USED {kind} {n}: never in front {}: {}", unsafe { GetForegroundWindow() }.0 as isize != window, used.lines().take(2).collect::<Vec<_>>().join(" | "));
+            pause(300);
             for first in [true, false] {
                 let (on, eyes) = watch(window);
                 let out = engine.act(&call, &name, &json!([{ "do": "press", "target": "ctrl+s" }])).text;
