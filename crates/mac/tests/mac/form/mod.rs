@@ -100,15 +100,21 @@ pub(crate) fn build(folder: &Path) {
 pub(crate) fn build_one(folder: &Path, program: &str, names: &[&str]) {
     let hosted = std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted");
     assert!(hosted, "this takes the front: only on a hosted machine");
-    let built = folder.join("form");
+    let program_at = folder.join("form");
     let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mac/").to_owned() + program;
-    run(Command::new("swiftc").args(["-O", "-swift-version", "5", &source, "-o"]).arg(&built));
+    run(Command::new("swiftc").args(["-O", "-swift-version", "5", &source, "-o"]).arg(&program_at));
     for name in names {
-        let contents = folder.join(format!("{name}.app/Contents"));
-        std::fs::create_dir_all(contents.join("MacOS")).unwrap();
-        std::fs::copy(&built, contents.join("MacOS").join(name)).unwrap();
-        let info = format!(
-            r#"<?xml version="1.0" encoding="UTF-8"?>
+        bundle(folder, &program_at, name);
+    }
+}
+
+/// Makes an app of this name from a program.
+pub(crate) fn bundle(folder: &Path, program: &Path, name: &str) {
+    let contents = folder.join(format!("{name}.app/Contents"));
+    std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+    std::fs::copy(program, contents.join("MacOS").join(name)).unwrap();
+    let info = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>dev.purepoint.test.{name}</string>
 <key>CFBundleName</key><string>{name}</string>
@@ -117,12 +123,9 @@ pub(crate) fn build_one(folder: &Path, program: &str, names: &[&str]) {
 <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>
 "#
-        );
-        std::fs::write(contents.join("Info.plist"), info).unwrap();
-        run(Command::new("codesign")
-            .args(["--force", "--sign", "-"])
-            .arg(folder.join(format!("{name}.app"))));
-    }
+    );
+    std::fs::write(contents.join("Info.plist"), info).unwrap();
+    run(Command::new("codesign").args(["--force", "--sign", "-"]).arg(folder.join(format!("{name}.app"))));
 }
 
 /// Opens both, and waits until they are up and the other one is in front.

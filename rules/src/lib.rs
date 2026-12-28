@@ -22,15 +22,20 @@ pub const LONGEST_FILE: usize = 400;
 /// that looks on while its page loads. 35 for a stop key that another program took: it is noticed while no agent is at
 /// work, and said with the other way to stop. And 125 for the keyboard while something of ours has it: a key of the
 /// person's that went there is told, stops the call and proves nothing, and a list that takes the keyboard from behind
-/// waits for still hands. And 146 for the rule in which window of an app a key may go, which was in both platforms before. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 12_991;
+/// waits for still hands. And 5 for a page that didn't hear that its field was left. 102 more for giving back: the call
+/// ends if the front couldn't be, another window of the person's own app is given back by the window, an app that comes
+/// late by our doing goes back, a list that comes late is closed or said to stay, and a question about a choice says of
+/// which list. And 29 for a permit that says whose it is. 10 for a control
+/// that isn't used in front once another of its name has come. And 146 for the rule in which window of
+/// an app a key may go, which was in both platforms before. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 13_137;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
 /// Windows' went to 6,500 when the tests under `app/windows/suite` were no longer counted, some 900 lines that
 /// nobody gets. That leaves room for the mends of what was found wrong before the release. 100 more are for what an agent
 /// does in the app the person is using, and it goes no further.
-const APART: [(&[&str], usize); 7] = [
+const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_010),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
     (&["crates/hands/"], 2_500),
@@ -39,11 +44,15 @@ const APART: [(&[&str], usize); 7] = [
     (&["crates/asking/"], 1_300),
     (&["crates/windows/", "app/windows/"], 6_600),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
-    // another program has. What can go is taken out next, and the limit is what is left. 266 are for an app's own lists, which open
-    // from behind: SwiftUI on macOS 15 needed 180 to 697 ms for one with the front lent, and 170 ms was all there was.
-    // 119 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
-    // 471 find out in which window the person was last, for the rule that keeps our keys and menu commands out of the person's other window of the same app.
-    (&["crates/mac/"], 7_678),
+    // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
+    // beside a control which has none itself. 278 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
+    // 697 ms for one with the front lent, and 170 ms was all there was.
+    // 103 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
+    // 471 are for the rule that keeps our keys and menu commands out of the person's other window of the same app: in which window
+    // they were last, and what an agent used.
+    (&["crates/mac/"], 7_706),
+    // What people run to have the app on their Mac. Each release has it as a file of its own.
+    (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
     (&["crates/mac-app/", "app/mac/"], 2_186),
 ];

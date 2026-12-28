@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use engine::claims::Agent;
 use engine::guard::Permit;
 use engine::hands::{
     Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble, What,
@@ -58,7 +57,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub struct Mac {
     sessions: Mutex<HashMap<i32, Known>>,
     /// The app that a step started last, whose step that was, and when.
-    started: Mutex<Option<(String, Agent, Moment)>>,
+    started: Mutex<Option<(String, u64, Moment)>>,
 }
 
 /// What is known of the app with a process number, when that process began and the system's name for it.
@@ -110,7 +109,7 @@ impl Mac {
         // Where the pointer is now is what it is compared with.
         let _ = touch::still();
         let began = clock::now();
-        let (app, who) = (permit.app(), Agent::default());
+        let (app, who) = (permit.app(), permit.agent());
         if !may_use(&app.key) {
             return Err(No::NotAllowed);
         }

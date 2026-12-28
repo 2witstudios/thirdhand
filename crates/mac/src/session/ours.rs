@@ -1,9 +1,9 @@
 //! What the rule for keys has to know: which window of the app is in use, what was used in it, and what a key of ours closed. The rule
 //! itself is the same on both systems.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-use engine::claims::{Agent, Claim, Cursor, InUse, UNTOLD};
+use engine::claims::{Claim, Cursor, InUse, UNTOLD};
 use engine::hands::Moment;
 use engine::view::{Control, Id, Role};
 
@@ -13,12 +13,17 @@ use crate::asking::FIELDS;
 use crate::ax::{El, Lost};
 use crate::{clock, theirs, windows};
 
+/// The most agents that are told apart in one app. Whoever nobody can tell is a new one with each step. One that is forgotten comes anew,
+/// and then every window counts as there before it.
+const MOST: usize = 16;
+
 /// What agents did in the app, by the window server's numbers.
 #[derive(Default)]
 pub(crate) struct Ours {
-    claims: BTreeMap<Agent, Claim>,
-    /// Whose step it is.
-    who: Agent,
+    /// Whoever came last is last.
+    claims: Vec<(u64, Claim)>,
+    /// Whose step it is, by what the permit says.
+    who: u64,
     /// Whether it is known which windows the app had as that began.
     listed: bool,
     /// Whether the last step was a key or a menu's command.
@@ -39,6 +44,23 @@ struct Saw {
     windows: usize,
 }
 
+impl Ours {
+    /// This agent's, which is the last from here on.
+    fn of(&mut self, who: u64, new: impl FnOnce() -> Claim) -> &mut Claim {
+        let had = self.claims.iter().position(|(a, _)| *a == who).map(|n| self.claims.remove(n));
+        if self.claims.len() >= MOST {
+            self.claims.remove(0);
+        }
+        self.claims.push(had.unwrap_or_else(|| (who, new())));
+        let last = self.claims.len() - 1;
+        &mut self.claims[last].1
+    }
+
+    fn all(&mut self) -> impl Iterator<Item = &mut Claim> {
+        self.claims.iter_mut().map(|(_, claim)| claim)
+    }
+}
+
 impl Session {
     /// The window that this is in.
     pub(crate) fn window_of(&self, c: &Control, until: Moment) -> Option<(El, u64)> {
@@ -47,7 +69,8 @@ impl Session {
 
     /// Something in this window was used by the step that began then.
     pub(crate) fn used(&mut self, window: Option<(El, u64)>, began: Moment) {
-        if let Some(claim) = self.ours.claims.get_mut(&self.ours.who) {
+        let who = self.ours.who;
+        if let Some((_, claim)) = self.ours.claims.iter_mut().find(|(a, _)| *a == who) {
             claim.used(window.as_ref().map(|(_, n)| *n), began);
         }
         self.ours.used.extend(window.filter(|w| !self.ours.used.contains(w)));
@@ -63,7 +86,7 @@ impl Session {
             self.ours.chose = Some((c.id, false));
             // Another agent didn't choose it, and it can be the person's.
             let who = self.ours.who;
-            self.ours.claims.iter_mut().filter(|(a, _)| **a != who).for_each(|(_, c)| c.closed());
+            self.ours.claims.iter_mut().filter(|(a, _)| *a != who).for_each(|(_, c)| c.closed());
             return false;
         }
         let mut el = self.kept.el(c.id);
@@ -84,25 +107,25 @@ impl Session {
 
     /// What was under a tab or a window that closed can be the person's, whichever agent goes there next.
     pub(crate) fn closed(&mut self) {
-        self.ours.claims.values_mut().for_each(Claim::closed);
+        self.ours.all().for_each(Claim::closed);
     }
 
     /// A step of this agent's begins. If the window server doesn't say what is open, no key goes in it: one of theirs could have come.
-    pub(crate) fn comes(&mut self, who: Agent, at: Moment) {
+    pub(crate) fn comes(&mut self, who: u64, at: Moment) {
         (self.ours.who, self.ours.sent) = (who, false);
         let open = windows::numbers(self.pid, false);
         self.ours.listed = open.is_some();
         if let Some(open) = open {
-            self.ours.claims.values_mut().for_each(|c| c.now(&open));
-            self.ours.claims.entry(who).or_insert_with(|| Claim::new(at, open));
+            self.ours.all().for_each(|c| c.now(&open));
+            self.ours.of(who, || Claim::new(at, open));
         }
     }
 
     /// The step of this agent's that begins opens something in this app, or has just started it.
-    pub(crate) fn opens(&mut self, who: Agent, at: Moment, runs: bool) {
+    pub(crate) fn opens(&mut self, who: u64, at: Moment, runs: bool) {
         let open = if runs { windows::numbers(self.pid, false) } else { Some(BTreeSet::new()) };
         if let Some(open) = open {
-            self.ours.claims.entry(who).or_insert_with(|| Claim::new(at, BTreeSet::new())).opens(open);
+            self.ours.of(who, || Claim::new(at, BTreeSet::new())).opens(open);
         }
     }
 
@@ -119,8 +142,9 @@ impl Session {
     /// less counts if a key or a command did that: a dialog is answered by a click. The app can keep that one and show it again, for the
     /// person, so nothing that was used in it counts any more.
     pub(super) fn saw(&mut self, window: Option<El>, controls: &[Control], windows: &[El]) {
-        for (_, shut) in self.ours.used.extract_if(.., |(w, _)| !windows.contains(w)) {
-            self.ours.claims.values_mut().for_each(|c| c.shut(shut));
+        let shut: Vec<_> = self.ours.used.extract_if(.., |(w, _)| !windows.contains(w)).collect();
+        for (_, shut) in shut {
+            self.ours.all().for_each(|c| c.shut(shut));
         }
         let tabs = || controls.iter().filter(|c| c.role == Role::Tab && !c.place.is_page());
         let up = tabs().find(|c| c.selected).map(|c| c.id);
@@ -141,8 +165,8 @@ impl Session {
     /// Whether a key of ours may go to the window that `which` names: `AXFocusedWindow` for keys, and `AXMainWindow` for a menu's
     /// command. Asked last before it is sent. `closes`: it is the one that closes a window or a tab.
     pub(crate) fn may_send(&mut self, which: &'static str, closes: bool, until: Moment) -> Result<(), No> {
-        let claim = self.ours.claims.get(&self.ours.who).filter(|_| self.ours.listed);
-        let Some(claim) = claim else { return Err(No::Cannot(UNTOLD)) };
+        let claim = self.ours.claims.iter().find(|(a, _)| *a == self.ours.who).filter(|_| self.ours.listed);
+        let Some((_, claim)) = claim else { return Err(No::Cannot(UNTOLD)) };
         let in_use = |s: &Session| s.app.get(which, until)?.element().ok_or(Lost::Nothing);
         let first = in_use(self).and_then(|w| Ok((number(w.clone(), until)?, w))).ok();
         let cursor =

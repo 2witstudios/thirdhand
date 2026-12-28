@@ -128,6 +128,7 @@ impl Session {
             until,
             ahead: RefCell::new(ahead),
             early: RefCell::new(early),
+            texts: RefCell::default(),
         };
         let (controls, cut, loading) = walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
         let focus = self.focus(focus);
@@ -155,8 +156,8 @@ impl Session {
     fn look(&mut self, el: &El, used: bool, until: Moment) -> Result<Option<Control>, No> {
         self.forget_wrote();
         let (questions, rows, sorts) = (&self.questions, &self.rows, &self.sorts);
-        let asking =
-            Asking { questions, rows, sorts, until, ahead: RefCell::default(), early: RefCell::default() };
+        let (ahead, early, texts) = Default::default();
+        let asking = Asking { questions, rows, sorts, until, ahead, early, texts };
         let now = if used {
             walk::there(&asking, &mut self.kept, el, || match &self.app.ask(&self.top, until)?[..] {
                 [in_use, windows, _] => Ok(roots(in_use, windows)),

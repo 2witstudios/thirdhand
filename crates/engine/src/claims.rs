@@ -20,10 +20,6 @@ pub const DRAFT: &str = "No key was sent: the cursor may be in a field that has 
 /// What the person did so shortly before a step counts as done after it.
 pub const BEFORE: Duration = Duration::from_secs(2);
 
-/// One agent, for as long as this process lives.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
-pub struct Agent(pub u64);
-
 /// The window that a key would go to. One that keeps another from being used, such as a sheet, is given as that other one. Any other has
 /// its own number, also if some hidden window owns them all.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -74,7 +74,8 @@ pub(super) fn after_its_end(ended: u64, to: u64, front: Front) {
 }
 
 /// This app has ended while it had the front from us, and macOS put theirs there by itself. It does so up to 90 ms later, also over
-/// what they have clicked meanwhile (macOS 26, run 52218294024). Then the app they clicked is asked for.
+/// what they have clicked meanwhile (macOS 26, run 52218294024). Then the app they clicked is asked for, again and again: the first
+/// request was passed over once (macOS 15, run 52240819867).
 pub(super) fn put_there_after(ended: u64, front: Front) {
     let (Some(since), Some(theirs)) = (typed::lent_since(), front.app) else { return };
     if front.by != Who::Person
@@ -84,6 +85,7 @@ pub(super) fn put_there_after(ended: u64, front: Front) {
             "the app in front has ended, and they clicked process {app}, so it is asked for"
         ));
         ask(app);
+        see_it_back(app, front);
     }
 }
 

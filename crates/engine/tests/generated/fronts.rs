@@ -2,12 +2,13 @@
 
 use std::time::Duration;
 
+use engine::front::Back;
 use engine::{Limits, Outcome};
 use hands::fake::{Does, Entry, FakeApp, Mischief, World};
-use hands::{Action, Moment};
+use hands::{Action, Moment, SETTLES};
 
 use crate::scenario::Scenario;
-use crate::truth::{Checked, THEIRS};
+use crate::truth::Checked;
 
 /// Whether the app was in front then, or could still be by the last the system had said.
 pub(crate) fn was_in_front(world: &World, at: Moment) -> bool {
@@ -24,6 +25,7 @@ pub(crate) fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Ch
     // One that hung can come after the answer, and that says that it may. If the system then won't, nobody is there to say it.
     let late = clings(2) && says("The app was asked to come forward, and the system didn't say that it did.");
     let told = clings(1) && says("The front couldn't be given back") || late;
+    let itself = scenario.mischief.iter().any(|m| matches!(m, Mischief::Itself(_, Does::ComeForward)));
     if world.is_lent() && !told {
         return Err("the front was never given back".into());
     }
@@ -35,21 +37,36 @@ pub(crate) fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Ch
             out.borrowed.len()
         ));
     }
-    let itself = scenario.mischief.iter().any(|m| matches!(m, Mischief::Itself(_, Does::ComeForward)));
-    // One that hangs as it comes, and calls itself forward when it wakes. Later than half a second that isn't our doing.
+    // Once it isn't sure that they have it back, nothing more is done but closing a list of ours.
+    let mut ends = world.asked.iter().zip(&out.borrowed).filter(|(_, b)| b.back == Back::Kept);
+    if let Some(end) = ends.next().map(|(at, b)| *at + b.took) {
+        let done = world.journal.iter().find(|e| e.asked > end && !matches!(e.action, Action::Fold(_)));
+        if done.is_some() || world.asked.iter().any(|at| *at > end) {
+            return Err(format!(
+                "this was done though the front wasn't given back: {:?}",
+                done.map(|e| &e.action)
+            ));
+        }
+    }
+    // One that hangs as it comes, and calls itself forward when it wakes. Later than that it isn't our doing.
     let again = scenario.mischief.iter().any(|m| matches!(m, Mischief::Coming(Does::ComeForward)));
     let ended = world.borrowed.iter().map(|(at, took)| *at + *took).filter(|t| *t <= world.came).max();
-    let again = again && ended.is_some_and(|t| world.came.since(t) > Duration::from_millis(500));
+    let again = again && ended.is_some_and(|t| world.came.since(t) > SETTLES);
     // One that comes by itself when it is clicked wasn't borrowed. It is sent back if it comes within half a second, and
     // where the system won't, there is nothing to say it of.
-    // By which control it is: it can be called something else by now.
+    // By what it does: it can be called something else by now, and there can be another like it.
     let app = scenario.draw();
-    let rise = app.widgets.iter().find(|w| w.control.label.starts_with("Rise")).map(|w| w.control.id);
-    let rises = |e: &&Entry| matches!(&e.action, Action::Press(c) | Action::Open(c) if Some(c.id) == rise);
+    let comes = |d: &Does| matches!(d, Does::Later(_, then) if **then == Does::ComeForward);
+    let rise = |id| {
+        world.apps.iter().flat_map(|a| &a.widgets).any(|w| w.control.id == id && w.does.iter().any(comes))
+    };
+    let rises = |e: &&Entry| matches!(&e.action, Action::Press(c) | Action::Open(c) if rise(c.id));
     let mut before = world.journal.iter().filter(|e| e.at <= world.came);
     let late = |e: &Entry| world.came.since(e.at) > Duration::from_millis(500);
     let rose = before.rfind(rises).is_some_and(|e| clings(1) || late(e));
-    if world.front != Some(THEIRS) && !itself && !again && !told && !rose {
+    // Their own app can end, and then the next one is theirs.
+    let ended = scenario.beside.is_some() && !world.apps[0].app.running;
+    if world.front != Some(scenario.theirs()) && !ended && !itself && !again && !told && !rose {
         return Err("the person's app isn't in front any more".into());
     }
     let limits = Limits::default();
