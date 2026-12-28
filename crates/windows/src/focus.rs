@@ -100,6 +100,7 @@ pub(crate) fn window(node: &Node) -> Result<bool, No> {
         {
             // SAFETY: takes a handle.
             let _ = unsafe { SetFocus(Some(at(node.window))) };
+            clock::trace("the focus was given");
         }
     };
     give(node, quirks::FRONT, take, has).map(|(_, there)| there)

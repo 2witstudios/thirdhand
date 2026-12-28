@@ -151,6 +151,7 @@ fn note(window: isize) {
 /// Lays a window right behind another. It waits for no app.
 pub(crate) fn lay(window: isize, behind: isize) {
     note(window);
+    clock::trace("laid behind");
     let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
     // SAFETY: handles and numbers.
     let _ = unsafe { SetWindowPos(at(window), Some(at(behind)), 0, 0, 0, 0, how) };

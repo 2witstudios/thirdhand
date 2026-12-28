@@ -232,7 +232,24 @@ fn what_an_app_raises_later_goes_back() {
             assert!(stays(500), "it lay there before: {}", done.text);
             continue;
         }
+        let from = std::time::Instant::now();
+        let (t, o) = (theirs.0 as usize, other.0 as usize);
+        let seen = std::thread::spawn(move || {
+            let (mut all, mut was) = (Vec::new(), false);
+            while from.elapsed() < Duration::from_millis(3000) {
+                // SAFETY: takes a handle.
+                let above = |h: &HWND| unsafe { GetWindow(*h, GW_HWNDPREV) }.ok();
+                let is = std::iter::successors(Some(HWND(t as *mut _)), above).any(|h| h.0 as usize == o);
+                if is != was {
+                    was = is;
+                    all.push((from.elapsed(), is));
+                }
+            }
+            all
+        });
         let done = engine.act(&call, "Contract", &click);
+        let at = from.elapsed();
+        println!("the step took {at:?}; over theirs: {:?}", seen.join().unwrap());
         assert!(!over(), "{}", done.text);
         let took = (0..20)
             .map(|_| {
