@@ -4,8 +4,30 @@
 use std::time::Duration;
 
 use super::app::{Does, FakeApp, Manner};
-use super::world::{Twist, World};
+use super::world::World;
 use crate::{Moment, Role};
+
+/// One way for an app to misbehave when something is done to it.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Twist {
+    /// It is lost, and nobody says so.
+    Drop,
+    /// It happens this many milliseconds later.
+    Delay(u64),
+    /// No answer comes; it may have happened.
+    #[allow(missing_docs)]
+    Hang { happens: bool },
+    /// It happens, and the app announces nothing.
+    Mute,
+    /// The app takes it, and puts back what was there after this many milliseconds.
+    Revert(u64),
+    /// The control turns into this just before it is used.
+    Swap(String),
+    /// The page it is on turns into the one with this address just before it is used.
+    Lead(String),
+    /// The control shows it this once, and doesn't tell its app.
+    Echo,
+}
 
 /// One thing that goes wrong.
 #[derive(Clone, PartialEq, Debug)]
