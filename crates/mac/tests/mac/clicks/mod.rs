@@ -146,10 +146,38 @@ pub(super) fn tries(browser: &str, mac: &Mac, app: &App) {
         return;
     }
     // What lies under something else gets no click.
-    let before = book(&read(mac, app));
     let covered = press(mac, app, "Covered button", nothing);
     assert!(matches!(covered.said, Err(Trouble::Cannot(_))) && !covered.front, "{:?}", covered.said);
+    // While a page is busy Chrome only guesses what lies there, and names what is covered.
+    let busy = || {
+        let view = read(mac, app);
+        act(mac, app, &view, Action::Press(named(&view, "Busy page").unwrap())).unwrap();
+        pause(20);
+    };
+    let clicks = book(&read(mac, app));
+    for name in ["Covered button", "Shadow button"] {
+        for _ in 0..3 {
+            let view = read(mac, app);
+            busy();
+            let said = act(mac, app, &view, Action::Press(named(&view, name).unwrap()));
+            assert!(matches!(said, Err(Trouble::Cannot(_))), "{name} on a busy page: {said:?}");
+            pause(1100);
+        }
+    }
+    // It gets busy only once the front was lent.
+    for _ in 0..3 {
+        let late = press(mac, app, "Shadow button", busy);
+        assert!(late.front && late.said.is_err(), "the page was busy: {:?}", late.said);
+        pause(1100);
+    }
+    let after = book(&read(mac, app));
+    assert_eq!(
+        (after.0, after.1),
+        (clicks.0, clicks.1 + 9),
+        "a busy page heard another click than on what makes it busy"
+    );
     // The person takes the mouse just before: no click, and the engine waits for them.
+    let before = book(&read(mac, app));
     let begun = press(mac, app, "Shadow button", || moves(40.0));
     assert!(begun.front && matches!(begun.said, Err(Trouble::Changed)), "{:?}", begun.said);
     pause(300);

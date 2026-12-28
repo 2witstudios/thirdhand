@@ -100,8 +100,12 @@ pub(crate) const WINDOW_SERVER: Duration = Duration::from_millis(5);
 pub(crate) const TICK_LASTS: Duration = Duration::from_millis(100);
 /// How long a page may take to bring something into view and to say that it is there [guess].
 pub(crate) const SCROLLS: Duration = Duration::from_millis(500);
-/// How long Chrome gets to look what lies somewhere, once it was asked [guess].
-pub(crate) const LOOKS_THERE: Duration = Duration::from_millis(20);
+/// How long between two looks at what lies somewhere. A page that has nothing else to do had answered after 4 ms, 8 at most (macOS 15,
+/// run 52310940523).
+pub(crate) const LOOKS_THERE: Duration = Duration::from_millis(4);
+/// How long it may take with the front to see that a control still lies there. The page had said so after 55 ms in the middle of 45
+/// tries, and after 139 at most (macOS 15, run 52331045577). 100 ms were too short in 3 of 40 (run 52327931129).
+pub(crate) const STILL_THERE: Duration = Duration::from_millis(250);
 /// How long the front may be waited for after something was made ready to be clicked. The engine gives up before.
 pub(crate) const AIMED: Duration = Duration::from_secs(15);
 /// The person's hands have to be still for so long before a click. The engine waits for more before it lends the front.

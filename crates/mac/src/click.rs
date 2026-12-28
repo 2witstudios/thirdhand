@@ -16,7 +16,11 @@ use crate::ax::{El, Lost};
 use crate::session::Session;
 use crate::{clock, ears, front, quirks, touch, windows};
 
+mod looks;
+use looks::{Looks, Next, middle};
+
 const COVERED: &str = "it takes only a real click, and something lies over it or it is off the screen";
+const UNKNOWN: &str = "it takes only a real click, and the page hasn't said in time whether something lies over it. Try again in a moment";
 
 /// Whether this names no press, though its kind has one.
 pub(crate) fn is_needed(el: &El, c: &Control, until: Moment) -> Result<bool, No> {
@@ -34,9 +38,9 @@ pub(crate) fn is_needed(el: &El, c: &Control, until: Moment) -> Result<bool, No>
 /// Clicks it, once the app has been lent the front for that. Before, one that only ever goes on is pressed: some take that
 /// all the same. If it isn't on after that, nothing came of it.
 pub(crate) fn act(s: &mut Session, c: &Control, el: &El, until: Moment) -> Result<Answer, No> {
-    let aimed = s.aimed.take().is_some_and(|(id, at)| id == c.id && clock::now().since(at) < quirks::AIMED);
-    if aimed && front::has(s.pid) {
-        return click(s, c, el, until);
+    let aimed = s.aimed.take().filter(|(id, at, _)| *id == c.id && clock::now().since(*at) < quirks::AIMED);
+    if let Some((.., place)) = aimed.filter(|_| front::has(s.pid)) {
+        return click(s, c, el, place, until);
     }
     if matches!(c.role, Role::Radio | Role::Tab) {
         match perform(s, el, &["AXPress"], until) {
@@ -60,25 +64,32 @@ pub(crate) fn act(s: &mut Session, c: &Control, el: &El, until: Moment) -> Resul
 /// Brings it into view, and says that it needs the front. Not if a click wouldn't reach it even then.
 fn ask(s: &mut Session, c: &Control, el: &El, until: Moment) -> Result<Answer, No> {
     let _ = el.perform("AXScrollToVisible", until);
-    aim(s, el, until.min(clock::now() + quirks::SCROLLS))?;
-    s.aimed = Some((c.id, clock::now()));
+    let sure = aim(s, el, 0, until.min(clock::now() + quirks::SCROLLS));
+    let (_, place) = sure.map_err(|no| if no == No::Changed { No::Cannot(UNKNOWN) } else { no })?;
+    s.aimed = Some((c.id, clock::now(), place));
     Err(No::Front)
 }
 
-/// Its middle, if the app says that this is what lies there. Chrome tells what it last found at a place, and looks again only
-/// then, so the first answer can be from before the page moved. Two in a row have to say it.
-fn aim(s: &Session, el: &El, until: Moment) -> Result<CGPoint, No> {
-    let mut last = None;
+/// Its middle, once the page itself says that this is what lies there, and the place beside it that helped to know. `Changed` if
+/// the page hasn't said anything in time.
+fn aim(s: &Session, el: &El, place: usize, until: Moment) -> Result<(CGPoint, usize), No> {
+    let (from, mut looks) = (clock::now(), Looks::new(place));
+    let took = |how| clock::trace(&format!("what lies there: {how} after {:?}", clock::now().since(from)));
     loop {
-        let now = el.middle(until).ok().filter(|at| lies_at(s, el, *at, until));
-        if let Some(at) = now.filter(|_| now == last) {
-            return Ok(at);
+        let stands = el.stands(until).ok();
+        let next = stands.map(|at| looks.sees(at, lies_at(s, el, middle(at), until)));
+        match (next, stands) {
+            (Some(Next::Sure), Some(at)) => {
+                took("the control");
+                return Ok((middle(at), looks.place()));
+            }
+            (Some(Next::Beside(at)), _) => drop(s.app.at(at, until)),
+            _ => {}
         }
         if clock::left(until).is_zero() {
-            // It lay there when last asked, so it is only that there was no time to be sure.
-            return Err(if last.is_some() { No::Changed } else { No::Cannot(COVERED) });
+            took("not known, or something else");
+            return Err(if next.is_none() || looks.covered() { No::Cannot(COVERED) } else { No::Changed });
         }
-        last = now;
         pause(quirks::LOOKS_THERE, until);
     }
 }
@@ -104,8 +115,8 @@ fn is_on(s: &mut Session, el: &El, until: Moment) -> bool {
     matches!(s.told(el, until), Ok(Some(now)) if now.tick == Some(Tick::On) || now.selected)
 }
 
-fn click(s: &mut Session, c: &Control, el: &El, until: Moment) -> Result<Answer, No> {
-    let at = aim(s, el, until.min(clock::now() + quirks::LOOKS_THERE * 4))?;
+fn click(s: &mut Session, c: &Control, el: &El, place: usize, until: Moment) -> Result<Answer, No> {
+    let (at, _) = aim(s, el, place, until.min(clock::now() + quirks::STILL_THERE))?;
     let mut displays = 0;
     // SAFETY: none is asked for by name, only how many there are, and the number is ours.
     let known = unsafe { CGGetDisplaysWithPoint(at, 0, std::ptr::null_mut(), &raw mut displays) };

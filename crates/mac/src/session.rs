@@ -31,8 +31,8 @@ pub(crate) struct Session {
     /// The system's name for it.
     key: String,
     pub(crate) menus: Known,
-    /// What waits for the front to be clicked, and since when.
-    pub(crate) aimed: Option<(Id, Moment)>,
+    /// What waits for the front to be clicked, since when, and where beside it the page is asked.
+    pub(crate) aimed: Option<(Id, Moment, usize)>,
     wake: Wake,
     kept: Kept<El>,
     /// When a step last wrote something.

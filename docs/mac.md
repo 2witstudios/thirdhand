@@ -281,10 +281,19 @@ listener for the click is outside that root, and does nothing. Chrome's own sett
   540 (run 52191578498). The two that missed, both on macOS 26, aren't explained.
 - **When:** as for all that needs the front. The person's rule for it counts, their hands have to be still, and it is looked
   at once more just before. If they have begun again there is no click.
-- **Where:** it is brought into view, and Chrome has to say that this control, or something in it, lies at that point. It says what
-  it last found there and looks again only then: just after a page was scrolled it still named what had been there before. So two
-  answers in a row, 20 ms apart, have to say it. The top window there has to be Chrome's. If not there is no click, and the agent hears that
-  something lies over it. If there was no time left for the second answer, there is no click either, and it is tried again.
+- **Where:** it is brought into view, and the page has to say that this control, or something in it, lies at its middle. The top window
+  there has to be Chrome's. If not there is no click, and the agent hears that something lies over it.
+- **Chrome guesses until the page has answered.** It names at once what stands there by its outlines, also what is covered, and goes on
+  doing so for as long as the page is busy: up to 35 ms with a page busy for 50, 178 with 200 and 979 with 1,000 (macOS 15, run
+  52319249323). Two answers in a row, 20 ms apart, were what was asked for before. With such a page the front was then asked for in 15 of 30
+  tries at a covered button, and in the other 15 what covered it was clicked. How busy the Mac is makes no difference: 8 ms at most.
+  So Chrome is asked beside the control as well. It keeps the page's last answer for as far as that thing reaches, and names what
+  holds both at the control's middle too. Once it does, the control is named there only if the page has said so, and that has to happen
+  twice. In 180 tries none was wrong. A page that is quiet took 36 to 220 ms, and of one that was busy for a second nothing was known after 500 (run
+  52323549949). Then there is no click, and the agent hears that the page hasn't said it.
+  It is asked once more with the front, for 250 ms at most. That took 55 ms in the middle of 45 tries and 139 at most, and the loan 203 at
+  most. If something does lie over it by then, the whole 250 ms go by, and the front was away for up to 275 (macOS 15, run 52331045577).
+  A control that has nothing around it which holds it too, within 300 points, would never be clicked [not seen].
 - **It needs waits that end in time.** What launchd starts as `Interactive`, as it does the app (`agent.plist`), has them end up to 15 ms
   late; as `Standard`, or from a hosted runner, up to 85, whatever class the thread has (macOS 15 and 26, run
   52197548466). There, 5 of 15 clicks with the front ran out of time (run 52195187839). So the hosted tests are started by launchd too.
