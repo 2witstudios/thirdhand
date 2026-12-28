@@ -13,7 +13,7 @@ use objc2_foundation::{NSBundle, NSOperationQueue, NSString};
 use crate::{clock, kinds, quirks};
 
 /// Has the main thread ask AppKit, which brings up to date what it knows only as that one turns. Nothing if it is busy.
-fn by_main<T: Send + 'static>(ask: impl Fn() -> T + Send + 'static) -> Option<T> {
+pub(crate) fn by_main<T: Send + 'static>(ask: impl Fn() -> T + Send + 'static) -> Option<T> {
     if MainThreadMarker::new().is_some() {
         return Some(ask());
     }

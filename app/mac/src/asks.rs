@@ -71,7 +71,8 @@ fn stop() -> Said {
 
 fn quit() -> Said {
     if let Some(said) = socket::connect()?.and_then(|socket| ask(Want::Quit, &socket)) {
-        return said;
+        // It says so before it has. Until then it takes connections, and answers none.
+        return said.and_then(|said| agent::ended(7).map(|()| said));
     }
     if !socket::serves() {
         return Ok("it wasn't running".to_owned());
