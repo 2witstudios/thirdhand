@@ -173,7 +173,7 @@ fn shown(seen: &View, app: &App, table: &Table) -> HashMap<Id, Shown> {
     let of = |w: &FileWindow| {
         let how = |c: &Control| match c.role {
             _ if Some(c.id) == w.field && !its_own(c) => Shown::Unread,
-            _ if w.asks_with(c, seen) => Shown::All,
+            _ if w.asks_with(c) => Shown::All,
             Role::Dialog => Shown::Frame,
             _ => Shown::Nothing,
         };

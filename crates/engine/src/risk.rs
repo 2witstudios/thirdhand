@@ -99,7 +99,7 @@ impl Risk {
 
 /// Why a person should decide on this. Nothing if all of it is known to do no harm.
 pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Option<Found> {
-    let things = reach(app, action, view);
+    let things = if handing::leaves(action, view) { Vec::new() } else { reach(app, action, view) };
     let mut found = distinct(things.iter().filter_map(|thing| {
         // A button that opens files does that also if its name is one that does no harm.
         let opens = |c: &Control| view.file_windows.iter().any(|w| w.open == c.id);

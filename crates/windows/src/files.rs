@@ -8,7 +8,7 @@ use std::path::{Component, Path, Prefix};
 use engine::hands::Moment;
 use engine::view::{Asked, COMES, FileWindow, Id, Role};
 use windows::Win32::Storage::FileSystem::GetDriveTypeW;
-use windows::Win32::UI::WindowsAndMessaging::{IDOK, WM_GETTEXT, WM_GETTEXTLENGTH};
+use windows::Win32::UI::WindowsAndMessaging::{IDCANCEL, IDOK, WM_GETTEXT, WM_GETTEXTLENGTH};
 use windows::core::HSTRING;
 
 use crate::desk::{ask, class, id_in_parent, parent};
@@ -39,8 +39,10 @@ pub(crate) fn windows(pid: u32, nodes: &HashMap<Id, Node>, asked: &mut Asked<isi
     };
     let opens = |(at, field, node): (isize, Id, &Node)| {
         let (_, open, _) = of(Role::Button, IDOK.0 as usize).find(|(other, ..)| *other == at)?;
+        let cancel =
+            of(Role::Button, IDCANCEL.0 as usize).find(|(other, ..)| *other == at).map(|(_, id, _)| id);
         let files = classic::field(node).and_then(|(edit, _)| named(&text(edit, until)?));
-        Some((at, FileWindow { field: Some(field), open, files, page: None }))
+        Some((at, FileWindow { field: Some(field), open, cancel, files, page: None }))
     };
     let mut all: Vec<_> = of(Role::Combo, NAME).filter_map(opens).collect();
     let seen: Vec<isize> = all.iter().map(|(at, _)| *at).collect();

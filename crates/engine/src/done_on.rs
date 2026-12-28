@@ -104,7 +104,7 @@ fn shown(window: &[Control], action: &Action, view: &View) -> Vec<Place> {
         on.as_ref().is_some_and(|on| dialog.iter().any(|c| c.id == on.id))
     };
     if let (Some(w), Some(on)) = (view.file_windows.iter().find(within), &on) {
-        return w.page.iter().filter(|_| w.asks_with(on, view)).cloned().collect();
+        return w.page.iter().filter(|_| w.asks_with(on)).cloned().collect();
     }
     // Without a cursor it can be in there as well as on the page behind.
     if on.is_none() && view.file_windows.iter().any(|w| window.iter().any(|c| c.id == w.open)) {

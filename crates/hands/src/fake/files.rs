@@ -1,7 +1,7 @@
 //! What an app opens: files, through the system's own window for them, and pages.
 
 use super::FakeApp;
-use crate::{FileWindow, Id, Place};
+use crate::{Control, FileWindow, Id, Place, Role};
 
 /// Its window for opening files.
 #[derive(Clone, Debug, Default)]
@@ -19,14 +19,18 @@ impl FakeApp {
     pub(super) fn file_windows(&self) -> Vec<FileWindow> {
         let shown = |n| self.controls().into_iter().find(|c| c.id == self.id(n));
         let told = self.opens.as_ref().and_then(|Opens { by, disk, page }| {
-            let (field, open) = (shown(by.0)?, shown(by.1)?.id);
+            let (field, opens) = (shown(by.0)?, shown(by.1)?);
+            // The one beside the one that opens: a folder can be called so too.
+            let beside =
+                |c: &Control| c.role == Role::Button && c.label == "Cancel" && c.depth == opens.depth;
+            let cancel = self.controls().into_iter().find(beside).map(|c| c.id);
             let names: Vec<&str> = match field.value.contains('"') {
                 true => field.value.split('"').skip(1).step_by(2).collect(),
                 false => vec![&field.value],
             };
             let whole = |name: &&str| Some(disk.iter().find(|(path, _)| path == name)?.1.clone());
             let files = names.iter().map(whole).collect();
-            Some(FileWindow { field: Some(field.id), open, files, page: page.clone() })
+            Some(FileWindow { field: Some(field.id), open: opens.id, cancel, files, page: page.clone() })
         });
         told.into_iter().collect()
     }

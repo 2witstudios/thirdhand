@@ -9,14 +9,13 @@ use serde_json::json;
 
 use crate::found::Found;
 use crate::hands::{Action, App, Kind, Moment};
-use crate::names::{Answers, answers};
 use crate::own::hands_over;
 use crate::place::Place;
 use crate::reach::{Cursor, Thing};
 use crate::risk::{Risk, quoted_to, told};
 use crate::table::Table;
 use crate::text::plainly;
-use crate::view::{Control, Id, Role, View};
+use crate::view::{Control, Id, View};
 use crate::watch::Acted;
 
 /// A window of the system's for opening files. The platform knows it by the system's own marks, never by what it says.
@@ -26,6 +25,8 @@ pub struct FileWindow {
     pub field: Option<Id>,
     /// The button that opens.
     pub open: Id,
+    /// The button that closes it and opens nothing.
+    pub cancel: Option<Id>,
     /// The files that this button would open now, by their whole paths and with links followed. Nothing unless each of
     /// them is known to be there and to be the one.
     pub files: Option<Vec<String>>,
@@ -34,13 +35,24 @@ pub struct FileWindow {
 }
 
 impl FileWindow {
-    /// Whether this is what the page asks with: the field, and the buttons that open and refuse. All else in there is the
+    /// Whether this is what the page asks with: the field, and the buttons that open and cancel. All else in there is the
     /// person's, their files and folders, and none of the page's.
-    pub(crate) fn asks_with(&self, c: &Control, view: &View) -> bool {
-        // Beside the one that opens: a folder can be called "No".
-        let beside = || view.get(self.open).is_some_and(|open| open.depth == c.depth);
-        let refuses = || c.role == Role::Button && answers(&c.label) == Some(Answers::Refuses);
-        Some(c.id) == self.field || c.id == self.open || beside() && refuses()
+    pub(crate) fn asks_with(&self, c: &Control) -> bool {
+        [self.field, Some(self.open), self.cancel].contains(&Some(c.id))
+    }
+}
+
+/// Whether this only closes the system's window for files, and gives nobody any: its own button for that, or Escape by
+/// itself while the cursor is in there.
+pub(crate) fn leaves(action: &Action, view: &View) -> bool {
+    let cancels = |c: &Control| view.file_windows.iter().any(|w| w.cancel == Some(c.id));
+    match action {
+        Action::Press(c) => cancels(c),
+        Action::Keys(chord, at) if chord.to_string() == "escape" => {
+            let at = view.focus.or(at.as_ref().map(|c| c.id));
+            at.and_then(|at| view.dialog(at)).is_some_and(|window| window.iter().any(cancels))
+        }
+        _ => false,
     }
 }
 

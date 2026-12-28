@@ -37,11 +37,12 @@ pub const LONGEST_FILE: usize = 400;
 /// chose: "Public" counts for the Save that commits it, however it was chosen and also in a later call. And 422 for a file
 /// that is given to a website: the question shows its whole path and who asked for it before it goes, however it is opened,
 /// and "always" is for one folder. In these are 85 for a wide rule that says it covers no file, and for what an agent
-/// with only some websites is told of that window, and 14 for that no sum in a file's name is a price there. And 5 for an app that we asked to come forward and that comes late: it
-/// goes back though something was done in it since. And 102 for "Save" on a page, which is a kind of its own: whoever lets go
-/// what isn't known is still asked about it, and what was said against that before holds for it too. A change that needs
-/// more finds something to take out first.
-pub const MOST_SHIPPED: usize = 14_055;
+/// with only some websites is told of that window, and 14 for that no sum in a file's name is a price there, and 12
+/// for that closing it by its own button or by Escape isn't asked about. And 5 for an app that we asked to come
+/// forward and that comes late: it goes back though something was done in it since. And 102 for "Save" on a page,
+/// which is a kind of its own: whoever lets go what isn't known is still asked about it, and what was said against
+/// that before holds for it too. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 14_067;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -57,11 +58,11 @@ pub const MOST_SHIPPED: usize = 14_055;
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
-    (&["crates/hands/"], 2_539),
+    (&["crates/hands/"], 2_543),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 7_378),
+    (&["crates/windows/", "app/windows/"], 7_380),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
