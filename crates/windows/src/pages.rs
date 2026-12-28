@@ -260,19 +260,14 @@ pub(crate) fn takes_text(node: &Node) -> bool {
     node.element.can::<IUIAutomationTextPattern>(UIA_TextPatternId).is_some()
 }
 
-/// Whether nobody else's list can be taken for this pop-up's: the page links it to one, or it has one inside, as a real
-/// drop-down does also while it is closed.
+/// Whether nobody else's list can be taken for this pop-up's: the page links it to one, or it is a real drop-down, which
+/// has its options inside. Chrome doesn't show those while it is closed. But it offers what is chosen of every pop-up
+/// that a page draws (`IsContainerWithSelectableChildren` in Chromium), and not of a real one.
 pub(crate) fn says_whose(node: &Node) -> bool {
-    let inside = || {
-        let api = &uia::uia()?.api;
-        // SAFETY: ordinary calls.
-        unsafe {
-            let list =
-                api.CreatePropertyCondition(UIA_ControlTypePropertyId, &UIA_ListControlTypeId.0.into())?;
-            node.element.0.FindFirst(TreeScope_Descendants, &list)
-        }
-    };
-    !node.element.lists().is_empty() || inside().is_ok()
+    // SAFETY: an ordinary call.
+    let pops_up = unsafe { node.element.0.CurrentControlType() } == Ok(UIA_ComboBoxControlTypeId);
+    let drawn = node.element.can::<IUIAutomationSelectionPattern>(UIA_SelectionPatternId).is_some();
+    pops_up && !drawn && !takes_text(node) || !node.element.lists().is_empty()
 }
 
 /// Whether there is a dialog in a browser's window, the page's or its own. If that can't be told, there may be.
