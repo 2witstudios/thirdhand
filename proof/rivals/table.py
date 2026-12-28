@@ -91,8 +91,12 @@ def load(files, out=False):
     for f in files:
         new = [{**(r := json.loads(l)), "from": pathlib.Path(f).stem, "unsuited": r["unsuited"] and "allowed the front" not in r["tool"],  # older records say so of a job it went on with in front
                  "tool": {"thirdhand": "thirdhand, prototype"}.get(r["tool"], r["tool"])} for l in open(f if pathlib.Path(f).exists() else HERE / "results" / f, encoding="utf-8")]; kept.update({(r["system"], r["tool"]): [] for r in new})
-        for r in new: kept[r["system"], r["tool"]].append({**r, "whose": (by := whose(r)), "right": not by and came_out(r) is not None, "unsuited": r["unsuited"] and came_out(r) is None})
-    return [r for rs in kept.values() for r in rs if (r["tool"] == OUT and not r["system"].startswith("Windows")) == out]
+        for r in new: kept[r["system"], r["tool"]].append({**r, "whose": (doing := whose(r)), "right": not doing and came_out(r) is not None, "unsuited": r["unsuited"] and came_out(r) is None})
+    runs = [r for rs in kept.values() for r in rs]
+    # What a person loses is counted until the end of the round, which was sooner after the answer in the runs that don't note this.
+    for (system,), rs in by(runs, "system").items():
+        if len({r.get("settle") for r in rs}) > 1: sys.exit(f"{system}: some of these runs waited longer after the answer than others, so what the person lost can't be put into one table")
+    return [r for r in runs if (r["tool"] == OUT and not r["system"].startswith("Windows")) == out]
 
 def by(runs, *keys):
     of = collections.OrderedDict()
@@ -154,8 +158,8 @@ def unclean(runs):
 
 def taken_out(runs):
     """What no table has, and why: see `OUT`."""
-    print("| Records | Commit | Jobs | The front was away, and how often | Keys the person lost |\n|---|---|---|---|---|")
-    for (of,), rs in by(runs, "from").items(): print(f"| `{of}.jsonl` | {commit(rs)} | {len(rs)} | {held(rs, 'front')} | {sum(listed(r['person']) + sum(not m.startswith(('down', 'up')) for m in missing(r['person'])) for r in rs)} |")
+    print("| Records | Commit | Jobs | Right in the end | And clean | Not known if clean | Not known whose doing | The front was away, and how often | Keys the person lost |\n|---|---|---|---|---|---|---|---|---|")
+    for (of,), rs in by(runs, "from").items(): print(f"| `{of}.jsonl` | {commit(rs)} | {len(rs)} | {sum(r['right'] for r in rs)} | {cleanly(rs)} | {held(rs, 'front')} | {sum(listed(r['person']) + sum(not m.startswith(('down', 'up')) for m in missing(r['person'])) for r in rs)} |")
 
 def lists(runs):
     """What it cost to open an app's own list, by the openings that the witness saw."""

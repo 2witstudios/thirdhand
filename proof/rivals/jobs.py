@@ -100,13 +100,16 @@ def came_out(run):
 AT_ONCE = 50_000  # µs from a key or click of the person's until what it did in the app. The most seen for a form saved once more after their Space is 36 ms
 
 def set_off(run, row):
-    """The person's key or click that may have done this in the app, as (its name, ms before it): Space, Return, a click, or the first letter of what was chosen, if it never reached their own window."""
+    """The person's key or click that may have done this in the app, as (its name, ms before it): Space, Return, a click, or the first letter of what was chosen, if it never reached their own window. It wasn't theirs where
+    the app logged a key or click after it, just before this, that the person never made: then the tool did it."""
     report = run["person"]; name = row["control"].split(" > ")[-1] if row["what"] == "menu" else row["value"] if row["control"] == "Plan" else ""
     def may(what): return what.startswith("up") or what in ("key  ", "key Return") or bool(name) and what.lower() == f"key {name[0].lower()}"
     if "began" not in report:
         # The first records have neither the person's clock nor the names of the keys that a list took. What they can't rule out may have been so.
         return next(((what, None) for what in [*missing(report), *["a key that a list took"] * (row["control"] == "Plan" and listed(report) > 0)] if may(what) or "list" in what), None)
-    return next(((n["what"], late / 1000) for n in report["never_arrived"] if may(n["what"]) and 0 <= (late := row["at"] - report["began"] - n["at_ms"] * 1000) <= AT_ONCE), None)
+    by = next(((n["what"], late / 1000) for n in report["never_arrived"] if may(n["what"]) and 0 <= (late := row["at"] - report["began"] - n["at_ms"] * 1000) <= AT_ONCE), None)
+    last = next((r for r in reversed(run["record"][:run["record"].index(row)]) if r["what"] in ("key", "mouse")), None)
+    return None if by and last and row["at"] - last["at"] < by[1] * 1000 and last not in theirs(run["record"], report) else by
 
 def whose(run):
     """What a right result hangs on that the person may have done and not the tool: [(row, their key, ms before it)]. Then nobody knows whose doing it is, and it isn't counted as right."""

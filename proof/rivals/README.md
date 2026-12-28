@@ -34,7 +34,7 @@ They were chosen to cover each thing the test apps have, and each toolkit at lea
 For each job and tool, five runs, with the simulated person (`proof/witness`) at work in front. It is another person in each run, numbered 1 to 5, and the same five for every tool. They pause for a second about as often as people do who write or copy a text, but they are more alike than people are (`FINDINGS.md`). Noted are:
 
 - **right in the end**, by the app's record as it is when the person's round is over, after the same wait for every tool. What counts is what the app has then: the same form saved twice is as right as saved once. That it was saved again is told with the runs that weren't clean. Until 2026-12-28 we looked just after the answer and wanted exactly one save, so that the same end counted as right or as wrong by a few milliseconds. `came_out` in `jobs.py` decides it now, for all the old records too;
-- **not known whose doing**: a right result that a key or click of the person's may have brought about, and not the tool. It counts as that if Space, Return, a click, or the first letter of what was chosen never reached their own window and came at most 50 ms before the item was chosen, the form saved, or its choice or checkbox last set. Those aren't counted as right, for any tool. In these runs twice that time gives the same tables. Our own first records on the Mac have no clock of the person's and no names of the keys a list took. There every such key counts, whenever it came. So our own are judged more strictly than the others there, because those records can't rule it out;
+- **not known whose doing**: a right result that a key or click of the person's may have brought about, and not the tool. It counts as that if Space, Return, a click, or the first letter of what was chosen never reached their own window and came at most 50 ms before the item was chosen, the form saved, or its choice or checkbox last set. Those aren't counted as right, for any tool. It was the tool all the same if the last key or click that the app logged before that came after the person's and isn't theirs. In these runs twice that time gives the same tables. The other way round nothing is taken off: a result that the person's key spoiled is wrong, because it was the tool that had put its app in front. Our own first records on the Mac have no clock of the person's and no names of the keys a list took. There every such key counts, whenever it came. So our own are judged more strictly than the others there, because those records can't rule it out;
 - **and clean**, as said above, of the right ones. A form's values are held against that form's own, also where three are filled in one after the other. What a tool does wrong by itself, while the person loses nothing, isn't counted against clean. One thing can't be seen: a key that happened to be the next letter of what the tool wrote;
 - **at the first try**, from the Mac's five runs on: how many were right without a second one, with its own time and calls. The first try ends where an answer says no and the route goes on all the same: it looks again, tries again, or takes the next way in the guide. That way a tool that leaves the waiting to its agent can be seen, ours too. A tool whose guide has it look before it acts does both in one try;
 - **time**, from the first call to the last answer;
@@ -99,14 +99,14 @@ This isn't the Mac's table. That will be five runs of each job, on one commit, a
 
 Cua Driver had more jobs right than either of ours. The last columns are sums over all of a tool's jobs, right and wrong, from the start of its app to the end. The down and the up of a mouse button are counted each. Cua Driver's own pointer, which it draws over the screen, is left out.
 
-**Cua Driver, allowed the front, isn't in these tables.** Our route gives the app the front and never gives it back, so the person's keys go on into it. In the first of these runs the route did so a single time, and in the second as often as the answer asked. That mend made it look worse, not better: it lost the person more keys, and its three forms went from "not for this" to wrong:
+**Cua Driver, allowed the front, isn't in these tables.** It got most of these jobs right, among them forms it declines without the front. But our route gives the app the front and never gives it back, so the person's keys go on into it. In the first of these runs the route did so a single time, and in the second as often as the answer asked. That mend made it look worse, not better: it lost the person more keys, and its three forms went from "not for this" to wrong:
 
 <!-- table.py taken out mac-52217818753.jsonl mac-52221191849.jsonl -->
 
-| Records | Commit | Jobs | The front was away, and how often | Keys the person lost |
-|---|---|---|---|---|
-| `mac-52217818753.jsonl` | cbef7cfb | 5 | 17.2 s, 4× | 82 |
-| `mac-52221191849.jsonl` | fcfc66b0 | 5 | 36.8 s, 5× | 168 |
+| Records | Commit | Jobs | Right in the end | And clean | Not known if clean | Not known whose doing | The front was away, and how often | Keys the person lost |
+|---|---|---|---|---|---|---|---|---|
+| `mac-52217818753.jsonl` | cbef7cfb | 5 | 4 | 1 | 0 | 0 | 17.2 s, 4× | 82 |
+| `mac-52221191849.jsonl` | fcfc66b0 | 5 | 4 | 1 | 0 | 0 | 36.8 s, 5× | 168 |
 
 <!-- end -->
 
@@ -220,7 +220,7 @@ Hosted Windows Server 2025, [run 52217694322](https://github.com/2witstudios/thi
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | thirdhand, prototype | 50 | 45 | 45 | 0 | 0 | 0 | far down a list (5×) | 0 | 0 | 0 | never | never |
 | Cua Driver | 50 | 35 | 35 | 0 | 1 | 0 | form, Electron (5×); form, page (5×); menu bar (4×) | 275 | 0 | 14 | 53.7 s, 9× | 13.5 s, 6× |
-| Cua Driver, allowed the front | 10 | 5 | 0 | 0 | 1 | 0 | form, Electron; form, page (3×) | 608 | 0 | 42 | 126.0 s, 15× | 13.5 s, 35× |
+| Cua Driver, allowed the front | 10 | 6 | 0 | 0 | 0 | 0 | form, Electron; form, page (3×) | 608 | 0 | 42 | 126.0 s, 15× | 13.5 s, 35× |
 | agent-desktop | 50 | 30 | 30 | 0 | 0 | 20 | - | 0 | 0 | 0 | never | never |
 | Playwright MCP | 10 | 10 | 10 | 0 | 0 | 0 | - | 0 | 0 | 0 | never | never |
 | Playwright MCP, --headless | 10 | 10 | 10 | 0 | 0 | 0 | - | 0 | 0 | 0 | never | never |
@@ -245,7 +245,7 @@ Hosted Windows Server 2025, [run 52217694322](https://github.com/2witstudios/thi
 | form, Electron | agent-desktop | 0 of 5 | 3115 (4149) ms, 2 | not for this | - | - | - | 4646 (6158) ms | 5 | 94160 | 0 | nothing |
 | form, page | thirdhand, prototype | 5 of 5 | 941 (1005) ms, 1 | 5 of 5 | 5 | 0 | 0 | 941 (1005) ms | 1 | 251 | 0 | nothing |
 | form, page | Cua Driver | 0 of 5 | 1774 (1784) ms, 1 | 0 of 5 | 0 | 0 | 0 | 3210 (3230) ms | 2 | 2283 | 0 | nothing |
-| form, page | Cua Driver, allowed the front | 0 of 5 | 2282 (3022) ms, 1 | 1 of 5 | 0 | 0 | 1 | 3762 (4711) ms | 4 | 22590 and a picture | 0 | the front: 5, a window over theirs: 5, its own pointer drawn over the screen: 5, clicks: 5, keys: 5, the order of their windows: 5 |
+| form, page | Cua Driver, allowed the front | 0 of 5 | 2282 (3022) ms, 1 | 2 of 5 | 0 | 0 | 0 | 3762 (4711) ms | 4 | 22590 and a picture | 0 | the front: 5, a window over theirs: 5, its own pointer drawn over the screen: 5, clicks: 5, keys: 5, the order of their windows: 5 |
 | form, page | agent-desktop | 0 of 5 | 3213 (3288) ms, 1 | not for this | - | - | - | 12971 (13012) ms | 6 | 131018 | 0 | nothing |
 | form, page | Playwright MCP | 5 of 5 | 1181 (1241) ms, 1 | 5 of 5 | 5 | 0 | 0 | 1181 (1241) ms | 1 | 347 | 0 | nothing |
 | form, page | Playwright MCP, --headless | 5 of 5 | 1156 (1175) ms, 1 | 5 of 5 | 5 | 0 | 0 | 1156 (1175) ms | 1 | 347 | 0 | nothing |
@@ -280,7 +280,7 @@ Right, and not clean, or not known if clean or whose doing:
 - form, Electron, Cua Driver, allowed the front, person 2: not clean. 67 keys missing; 4 of the mouse (down or up) missing; something of theirs in Full name; saved again, 4×
 - form, Electron, Cua Driver, allowed the front, person 4: not clean. 36 keys missing; saved again, 7×
 - form, Electron, Cua Driver, allowed the front, person 5: not clean. 38 keys missing; saved again, 6×
-- form, page, Cua Driver, allowed the front, person 3: not known whose doing, and not clean. Newsletter was set 17 ms after a click of theirs; 65 keys missing; 6 of the mouse (down or up) missing; saved again, 9×
+- form, page, Cua Driver, allowed the front, person 3: not clean. 65 keys missing; 6 of the mouse (down or up) missing; saved again, 9×
 - form, page, Cua Driver, allowed the front, person 4: not clean. 75 keys missing; 6 of the mouse (down or up) missing; saved again, 7×
 - menu bar, Cua Driver, person 5: not known whose doing, and not clean. “Refresh” was chosen 2 ms after their R; 43 keys missing
 
@@ -326,7 +326,7 @@ Wrong, with what the tool said last and what the app has:
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | thirdhand, prototype | 50 | 45 | 45 | 0 | 0 | 0 | far down a list (5×) | 0 | 0 | 0 | never | never |
 | Cua Driver | 50 | 36 | 35 | 0 | 2 | 0 | form, Electron (5×); form, page (5×); menu bar (2×) | 209 | 0 | 10 | 42.6 s, 8× | 10.8 s, 6× |
-| Cua Driver, allowed the front | 10 | 5 | 2 | 0 | 2 | 0 | form, Electron; form, page (2×) | 342 | 0 | 27 | 76.3 s, 17× | 10.8 s, 26× |
+| Cua Driver, allowed the front | 10 | 7 | 2 | 0 | 0 | 0 | form, Electron; form, page (2×) | 342 | 0 | 27 | 76.3 s, 17× | 10.8 s, 26× |
 | agent-desktop | 50 | 30 | 30 | 0 | 0 | 20 | - | 0 | 0 | 0 | never | never |
 | Playwright MCP | 10 | 10 | 10 | 0 | 0 | 0 | - | 0 | 0 | 0 | never | never |
 | Playwright MCP, --headless | 10 | 10 | 10 | 0 | 0 | 0 | - | 0 | 0 | 0 | never | never |
@@ -338,9 +338,9 @@ Right, and not clean, or not known if clean or whose doing:
 <!-- table.py not clean windows-52215373721.jsonl -->
 
 - form, Electron, Cua Driver, allowed the front, person 1: not clean. 59 keys missing; 4 of the mouse (down or up) missing; something of theirs in Full name; saved again, 9×
-- form, Electron, Cua Driver, allowed the front, person 4: not known whose doing, and not clean. Plan was set 39 ms after their Space; 36 keys missing; saved again, 7×
+- form, Electron, Cua Driver, allowed the front, person 4: not clean. 36 keys missing; saved again, 7×
 - form, page, Cua Driver, allowed the front, person 2: not clean. 2 of the mouse (down or up) missing
-- form, page, Cua Driver, allowed the front, person 3: not known whose doing, and not clean. Plan was set 46 ms after a click of theirs; 3 of the mouse (down or up) missing
+- form, page, Cua Driver, allowed the front, person 3: not clean. 3 of the mouse (down or up) missing
 - form, page, Cua Driver, allowed the front, person 4: not clean. 75 keys missing; 6 of the mouse (down or up) missing; saved again, 7×
 - menu bar, Cua Driver, person 1: not clean. 64 keys missing; 4 of the mouse (down or up) missing
 - menu bar, Cua Driver, person 3: not known whose doing, and not clean. “Refresh” was chosen 3 ms after their R; 73 keys missing; 4 of the mouse (down or up) missing
