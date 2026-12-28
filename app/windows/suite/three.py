@@ -3,7 +3,7 @@ to the one they were in isn't enough: with only one window of theirs nobody sees
 import ctypes, subprocess, sys, time
 from ctypes import wintypes as t
 u = ctypes.WinDLL("user32"); u.FindWindowW.restype = u.GetForegroundWindow.restype = t.HWND; EACH = ctypes.WINFUNCTYPE(t.BOOL, t.HWND, t.LPARAM)
-BELOW = "import tkinter as k; w = k.Tk(); w.title('Else'); w.geometry('260x120+100+520'); w.mainloop()"
+BELOW = "import tkinter as k; w = k.Tk(); w.title('Else'); w.geometry('260x120+680+330'); w.mainloop()"
 
 class Three:
     def __init__(self, agents):
@@ -23,4 +23,7 @@ class Three:
         def each(h, _): h in self.names and found.append(self.names[h]); return True
         u.EnumWindows(each, 0); return found
     def changed(self): return "" if self.now() == [*self.names.values()] else f"the windows lie in another order: {self.now()}"
+    def leave(self):
+        """The person goes to their other window with a click, which puts it over the rest."""
+        r = t.RECT(); u.GetWindowRect(t.HWND(self.below), ctypes.byref(r)); u.SetCursorPos((r.left + r.right) // 2, (r.top + r.bottom) // 2); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0); time.sleep(.3)
     def close(self): self.p.kill()

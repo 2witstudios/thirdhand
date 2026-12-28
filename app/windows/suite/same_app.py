@@ -69,11 +69,13 @@ def steps(n):
 try:
     find_field(); zs = 0
     for n in range(ROUNDS):
+        took = {}
         for name, do, want, must in steps(n):
+            took[name] = time.time()
             if name == "key": c.act(app.id, ("type", "Email", f"eve{n}@example.com"))
             if name == "a menu left open":
-                click(box.left + 60, box.bottom + 150); time.sleep(.3)
-                if "Refresh" not in (shows := c.act(app.id, ("click", "Actions"))[1]): wrong.append(f"{name}, round {n}: it wasn't open, so this shows nothing: {title()} in front; {shows[:600]}")
+                three.leave(); there, shows = title(), c.act(app.id, ("click", "Actions"))[1]
+                if there != "Else" or "Refresh" not in shows: wrong.append(f"{name}, round {n}: it wasn't open, or they weren't in their other window, so this shows nothing: {there} in front; {shows[:600]}")
             into_theirs(); unlaid = three.lay(u.FindWindowW(None, theirs)); past = app.rows(); before = len(past); person = Person(); time.sleep(.3); ok, out, ms = c.act(app.id, *do); time.sleep(.3); person.stop(); rows = app.rows()[before:]; moved = three.changed()
             heard = want and sum((r["what"], r["control"]) == want[:2] and want[2] in (..., r["value"]) for r in rows); whole = arrived(past, past + rows, person.typed); away = {w: k for w, k in person.front.items() if w != theirs}
             strays = max([str(r["value"]).count("z") for r in rows if r["control"] == "Theirs"], default=0) - zs; zs += strays
@@ -83,15 +85,16 @@ try:
             bad = [w for w, so in {f"{strays} of the agent's keys went into the person's window": strays, f"keys astray: typed {person.typed}, there is {[r for r in rows if r['what'] in ('changed', 'key')][-3:]}": not whole, f"another window in front: {away}": away, unlaid: unlaid, moved: moved, "not refused with the reason, and it can't have been done": how == "failed" and not (name == "three states" and "It didn't change" in out),
                 "refused, and it can do without the focus": must and how == "refused", f"the app heard it {heard} times": want and heard != (how != "refused")}.items() if so]
             if name == "type" and how != "refused" and "field was left" not in out: bad.append("the answer doesn't say that the app may still go by the old text")
-            wrong += [f"{name}, round {n}: {w}: {out[:400]}" for w in bad]
+            wrong += [f"{name}, round {n}: {w}: {out[:400]}" for w in bad]; took[name] = round(time.time() - took[name], 1)
+        print(f"round {n}, seconds: {took}; {len(wrong)} wrong", flush=True)
     # They come there just as the agent works. Then a key can still go astray, and the answer has to say so.
     seed = random.randrange(1 << 30); when = random.Random(seed)
     for n in range(3 * ROUNDS):
-        click(box.left + 60, box.bottom + 150); time.sleep(.3); away = title(); past = app.rows(); before = len(past); got = {}
+        three.leave(); away = title(); past = app.rows(); before = len(past); got = {}
         agent = threading.Thread(target=lambda: got.update(out=c.act(app.id, ("type", "Full name", f"Eve {n}"), ("click", "Email"))[1])); agent.start(); time.sleep(when.uniform(0, .5))
         into_theirs(); person = Person(); agent.join(); time.sleep(.5); person.stop(); rows, out = app.rows()[before:], got["out"]; whole = arrived(past, past + rows, person.typed); told = any(w in out for w in CAME)
         table["they come"]["it says so" if told else "refused" if WHY in out else "done", "–", "yes" if whole else "NO", "yes" if set(person.front) - {theirs} else "no"] += 1
-        if away == theirs: wrong.append(f"they come, try {n}: they were there already, so this shows nothing")
+        if away != "Else": wrong.append(f"they come, try {n}: they were in {away} and not in their other window, so this shows nothing")
         if not whole and not told: wrong.append(f"they come, try {n} of seed {seed}: keys astray, and the answer doesn't say so: {person.typed}, {rows[-3:]}: {out[:400]}")
 finally: three.close(); app.close(); mcp.stop()
 print(f"\n### {NAME}: the person types in another window of the same app\n\n| Step | The answer | The app heard it | Every key of theirs arrived | Another window was in front | Times |\n|---|---|---|---|---|---|")
