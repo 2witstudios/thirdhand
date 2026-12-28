@@ -83,7 +83,24 @@ The last three columns are sums over all of a tool's jobs, right and wrong, from
 - **Cua Driver, allowed the front,** had the front for 11.6 s in the AppKit form, where the person lost 42 keys, and for 9.6 s in the SwiftUI one, where they lost 35.
 - **Playwright MCP** in a window of its own had the front for about 18 s in each job, the form, the late answer and the radio. In the form two of the person's keys went into its fields, and it was saved with them, eleven times.
 
-**What is left out of these three files.** Our check for personal data takes a made-up address that isn't quite the known one for somebody's. So the app's note of the moment when the address in Email was typed all but its last letter is left out, and where a "k" of the person's had got into it, the third file says that in words.
+**After the first mends, four jobs again, five times each** ([run 52202600637](https://github.com/2witstudios/thirdhand/actions/runs/52202600637), pull request #123 at 4b66826, `results/mac-52202600637.jsonl`). Only our two ran, on one machine, with persons 1 to 5 in turn. From here on every tool is started the same way, and waits ended 5.0 ms late in the middle. The mends were a longer wait for a page that is loading, and opening an app's list in a pause of 350 ms if none of 1.0 s comes within 3 s.
+
+| Job | Tool | Right, all at the first try | Time, median (longest) | Openings of the list | Keys lost | Times it had the front |
+|---|---|---|---|---|---|---|
+| form, native | thirdhand, prototype | 5 of 5 | 7.1 (11.8) s | 5 | 1 | 0 |
+| form, native | thirdhand, new | 5 of 5 | 5.4 (6.5) s | 6 | 3 | 6 |
+| three forms | thirdhand, prototype | 5 of 5 | 9.4 (14.1) s | 15 | 0 | 0 |
+| three forms | thirdhand, new | 5 of 5 | 14.6 (19.9) s | 18 | 4 | 18 |
+| form, page | thirdhand, prototype | 5 of 5 | 3.0 (3.3) s | 0 | 0 | 0 |
+| form, page | thirdhand, new | **0 of 5** | 2.4 (2.5) s | 0 | 0 | 0 |
+| a late answer | thirdhand, prototype | 5 of 5 | 3.5 (3.5) s | 0 | 0 | 0 |
+| a late answer | thirdhand, new | 5 of 5 | 3.1 (3.1) s | 0 | 0 | 0 |
+
+The page's form now gets as far as "Plan", which the new one can't choose in a page yet. In the native jobs it costs the person more than the prototype did: 7 keys in 24 openings, 0.29 for each, where we allow 0.2, and the front for 88 to 211 ms each time. All 7 were lost in the short pauses, and two were a Copy.
+
+**Four of the seven went into the app.** While its app had the front, the person's next keys were typed into Email, the field that was written last, in 3 of the 24 openings. It put the field right just before it pressed Save, so what was saved was right each time, and it didn't tell the agent. That must not happen at all, however seldom, and is to be mended. The prototype had none of it in these runs, and one in the run before them: a space in Email, taken out after 74 ms.
+
+**What is left out of these files.** Our check for personal data takes a made-up address that isn't quite the known one for somebody's. So the app's note of the moment when the address in Email was typed all but its last letter is left out, and where a "k" of the person's had got into it, `mac-52196499075.jsonl` says that in words, as `mac-52202600637.jsonl` does with other letters.
 
 **Jobs held back.** A mend made after seeing a job can be made for just that job. So once the mends are in, a few variants of the five page jobs are run too, with another page, other names and another delay, written after the mends and shown to none of the builders before. Every tool gets them, and they are reported apart from the ten.
 
