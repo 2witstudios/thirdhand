@@ -19,7 +19,7 @@ static class Program
                 case MouseWheelEventArgs { RoutedEvent.Name: "PreviewMouseWheel" }: Log.Write("scroll"); break;
             }
         };
-        new Application().Run(new MainWindow());
+        new Application().Run(Environment.GetEnvironmentVariable("PROOF_WINDOW") == "bound" ? new BoundWindow() : new MainWindow());
     }
 }
 
@@ -48,7 +48,13 @@ sealed class MainWindow : Window
         var clears = Stack(Orientation.Horizontal, [note, .. Shared.Clears.Select(ms => Press($"Clear after {ms} ms", () => Clear(ms)))]);
         Content = Stack(Orientation.Vertical, menu, Said("Full name"), name, Said("Email"), email, Said("Plan"), plan, news, buttons, orders, Press("Delete everything", () => Log.Write("deleted", "Delete everything")), status, clears);
         Activated += (_, _) => Log.Activated(true); Deactivated += (_, _) => Log.Activated(false);
-        SourceInitialized += (_, _) => Log.PutBehind(new WindowInteropHelper(this).Handle); ContentRendered += (_, _) => Log.Write("ready");
+        SourceInitialized += (_, _) => Log.PutBehind(new WindowInteropHelper(this).Handle); ContentRendered += (_, _) => { if (Shared.Beside) Theirs(); Log.Write("ready"); };
+    }
+
+    static void Theirs()
+    {
+        var text = Field("Theirs"); text.TextChanged += (_, _) => Shared.Typed(text.Text);
+        new Window { Title = "Theirs", Width = 320, Height = 200, Left = 680, Top = 80, Content = Stack(Orientation.Vertical, text) }.Show();
     }
 
     static StackPanel Stack(Orientation way, params UIElement[] all) { var s = new StackPanel { Orientation = way, Margin = new(6) }; foreach (var e in all) s.Children.Add(e); return s; }
