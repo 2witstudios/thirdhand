@@ -1,7 +1,7 @@
 //! The whole engine on a real Mac: looks, steps and their receipts, on the form behind someone else's app and in a Chrome
 //! that has just started. It opens windows and takes the front, so it runs on machines nobody is using:
 //! `cargo test -p mac-hands --test engine -- --ignored`.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod form;
 mod which;
@@ -52,9 +52,9 @@ pub(crate) fn main() {
         let folder = std::env::temp_dir().join(format!("thirdhand-engine-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let tests: [(&str, Test); 3] = [
-            ("the form", works),
-            ("a list that comes late is shut, and the agent hears that it may", late),
-            ("a Chrome just started", starts),
+            ("a list while they type without a pause", types),
+            ("Electron from its first contact", electron),
+            ("a Chrome page that never finishes", never_done),
         ];
         let failed = tests.into_iter().filter(|(name, test)| {
             let ok = catch_unwind(AssertUnwindSafe(|| test(&folder))).is_ok();
@@ -231,4 +231,154 @@ fn starts(folder: &Path) {
     // The next test looks for a Chrome of its own.
     let _ = Command::new("pkill").args(["-f", "--", &profile]).status();
     assert!(whole, "the page never came");
+}
+
+fn key_a() {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    for down in [true, false] {
+        let event = CGEvent::new_keyboard_event(source.as_deref(), 0, down);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+        std::thread::park_timeout(Duration::from_millis(12));
+    }
+}
+
+/// Someone types all the time: 8 to 20 keys, 100 to 280 ms apart, then thinks for 400 to 900 ms.
+fn types(folder: &Path) {
+    form::build(folder);
+    let form = form::open(folder, 0);
+    let (mut lost_all, mut sent_all, mut opened) = (0, 0, 0);
+    let mut seed = 7u64;
+    for n in 0..14 {
+        let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+        engine.look(&call(), Some("Contract"), None, None);
+        let before = form.told_by(1).iter().filter(|t| *t == "a letter").count();
+        let menus_before = form.told().len();
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        let run = form.run;
+        let from = clock::now();
+        let (out, took, keys, changes) = std::thread::scope(|s| {
+            let typed = s.spawn(|| {
+                let mut keys = Vec::new();
+                let mut next = |least: u64, most: u64| {
+                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    least + (seed >> 33) % (most - least)
+                };
+                while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+                    for _ in 0..next(8, 20) {
+                        keys.push(clock::now().since(from));
+                        key_a();
+                        std::thread::park_timeout(Duration::from_millis(next(76, 256)));
+                    }
+                    std::thread::park_timeout(Duration::from_millis(next(200, 700)));
+                }
+                keys
+            });
+            let watch = s.spawn(|| {
+                let mut changes: Vec<Duration> = Vec::new();
+                while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+                    let menus = form::on_level(CGWindowLevelKey::PopUpMenuWindowLevelKey);
+                    if menus.iter().any(|w| w.1 == run) == changes.len().is_multiple_of(2) {
+                        changes.push(clock::now().since(from));
+                    }
+                    std::thread::park_timeout(Duration::from_millis(2));
+                }
+                changes
+            });
+            std::thread::park_timeout(Duration::from_millis(500));
+            let which = if n % 2 == 0 { "Team" } else { "Free" };
+            let out = engine.act(&call(), "Contract", &json!([{"do": "choose", "target": "Plan", "text": which}]));
+            let took = clock::now().since(from);
+            std::thread::park_timeout(Duration::from_millis(600));
+            stop.store(true, std::sync::atomic::Ordering::SeqCst);
+            (out, took, typed.join().unwrap(), watch.join().unwrap())
+        });
+        std::thread::park_timeout(Duration::from_millis(300));
+        let got = form.told_by(1).iter().filter(|t| *t == "a letter").count() - before;
+        let around: Vec<_> = changes.first().map_or(Vec::new(), |came| {
+            keys.iter().map(|k| k.as_millis() as i64 - came.as_millis() as i64).filter(|k| (-700..900).contains(k)).collect()
+        });
+        sent_all += keys.len();
+        lost_all += keys.len().saturating_sub(got);
+        opened += usize::from(!changes.is_empty());
+        println!("try {n}: over after {took:.0?}, list came and went {changes:.0?}, keys sent {}, arrived {got}, keys around the list in ms {around:?}", keys.len());
+        println!("       form: {:?}", &form.told()[menus_before..]);
+        println!("       {:?}, front {}", out.receipts, if form::front() == Some(form.theirs) { "theirs" } else { "NOT THEIRS" });
+        println!("       {}", out.text.replace('\n', " / ").chars().take(700).collect::<String>());
+    }
+    println!("in all: {opened} of 14 lists opened, {lost_all} of {sent_all} keys lost");
+}
+
+/// Reads it again and again, and says when what it says changes.
+fn follow(mac: &Mac, name: &str, from: engine::hands::Moment, long: Duration, there: &str) {
+    use engine::hands::{Hands, Scope};
+    let (mut last, mut bare, mut reads) = (String::new(), 0, 0);
+    while clock::now().since(from) < long {
+        let now = match mac.find(name) {
+            None => "not running".into(),
+            Some(app) => match mac.read(&app, Scope::Whole, clock::now() + engine::hands::LONGEST_CALL) {
+                Ok(view) => {
+                    reads += 1;
+                    let has = view.controls.iter().any(|c| c.label == there);
+                    let page = view.controls.iter().filter(|c| c.place.is_page()).count();
+                    if !has && !view.loading && !view.controls.is_empty() {
+                        bare += 1;
+                    }
+                    format!("{} controls, {} on a page, it is there: {has}, loading: {}", if view.controls.is_empty() { "no" } else { "some" }, if page > 0 { "some" } else { "none" }, view.loading)
+                }
+                Err(why) => format!("{why:?}"),
+            },
+        };
+        if now != last {
+            println!("       {:>6} ms: {now}", clock::now().since(from).as_millis());
+            last = now;
+        }
+        std::thread::park_timeout(Duration::from_millis(30));
+    }
+    println!("       {reads} reads, {bare} passed off a window without its page as all there is; at the end: {last}");
+}
+
+fn electron(folder: &Path) {
+    let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../proof/apps/electron"));
+    let app = root.join("node_modules/electron/dist/Electron.app");
+    for n in 0..5 {
+        // Asked for the first time at once, a second after it is there, or as a later one of the same hands.
+        let mac = Mac::default();
+        let from = clock::now();
+        let mut open = Command::new("open");
+        open.args(["-g", "-n"]).arg(&app).arg("--args").arg(&root).arg(format!("Probe{n}")).arg(folder.join(format!("electron{n}.log")));
+        assert!(open.status().unwrap().success());
+        if n % 2 == 1 {
+            std::thread::park_timeout(Duration::from_secs(4));
+        }
+        println!("Electron {n}, {}", if n % 2 == 1 { "first read 4 s after its start" } else { "read from its start" });
+        follow(&mac, "Electron", from, Duration::from_secs(14), "Newsletter");
+        let _ = Command::new("pkill").args(["-f", "node_modules/electron/dist"]).status();
+        std::thread::park_timeout(Duration::from_millis(1500));
+    }
+}
+
+/// A page whose picture, or frame, or request is never answered.
+fn never_done(folder: &Path) {
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = silent.local_addr().unwrap().port();
+    std::thread::spawn(move || silent.incoming().flatten().for_each(std::mem::forget));
+    for (n, (kind, what)) in [
+        ("nothing", String::new()),
+        ("a picture", format!("<img src='http://127.0.0.1:{port}/x.png' alt=Picture>")),
+        ("a frame", format!("<iframe src='http://127.0.0.1:{port}/'></iframe>")),
+        ("a request", format!("<script>fetch('http://127.0.0.1:{port}/')</script>")),
+        ("a script", format!("<script async src='http://127.0.0.1:{port}/x.js'></script>")),
+    ].into_iter().enumerate() {
+        let page = folder.join(format!("never{n}.html"));
+        std::fs::write(&page, format!("<!doctype html><title>Shop</title><button>Buy</button>{what}")).unwrap();
+        let profile = format!("--user-data-dir={}", folder.join(format!("never{n}")).display());
+        let from = clock::now();
+        let mut open = Command::new("open");
+        open.args(["-g", "-n", "-a", "Google Chrome", "--args", "--no-first-run", "--no-default-browser-check"]);
+        assert!(open.arg(&profile).arg(&page).status().unwrap().success());
+        println!("Chrome, {kind} is never answered");
+        follow(&Mac::default(), "Google Chrome", from, Duration::from_secs(16), "Buy");
+        let _ = Command::new("pkill").args(["-f", "--", &profile]).status();
+        std::thread::park_timeout(Duration::from_millis(1500));
+    }
 }
