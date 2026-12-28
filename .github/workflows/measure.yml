@@ -5,15 +5,22 @@ permissions: { contents: read }
 concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   rounds:
-    name: "${{ matrix.kind }} ${{ matrix.os }}"
+    name: "${{ matrix.fault }} ${{ matrix.kind }} ${{ matrix.os }}"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], kind: [Start, Button, Button2, Nothing, Itself, Own, Clock, Quick] } }
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+        fault: [unnoted, clock, key, late, record, seen, click]
+        kind: [Start, Button]
+        exclude: [{ fault: key, kind: Button }, { fault: click, kind: Start }]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: python faults/plant.py ${{ matrix.fault }}
       - run: rustup toolchain install
       - run: cargo test -p windows-hands --locked --test choice --no-run
       - run: ./.github/clear-desktop.ps1
       - run: cargo test -p windows-hands --locked --test choice -- --ignored --nocapture
-        timeout-minutes: 11
+        timeout-minutes: 10
         env: { CHOICE: "${{ matrix.kind }}", ROUNDS: "102", THIRDHAND_TRACE: "1" }
