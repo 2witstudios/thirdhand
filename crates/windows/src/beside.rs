@@ -37,6 +37,7 @@ pub(crate) fn came(window: isize) {
     let mut beside = lock(&BESIDE);
     let Some(b) = beside.as_mut().filter(|b| b.last.0 != window && clock::now() < b.until) else { return };
     b.last = (window, ears::tick());
+    clock::trace(&format!("beside: {window} ({}) is in front, worked in {}, theirs {:?}", desk::title(window), b.worked_in, b.theirs));
     if desk::app_of(window) != b.app {
         // On the way to another window, a list or the taskbar is there.
         b.theirs = b.theirs.filter(|_| desk::is_launcher(window)).map(|(w, since, _)| (w, since, true));
@@ -57,6 +58,7 @@ fn back(app: u32, window: isize, theirs: isize, since: u64) {
     };
     // They may have clicked just now.
     let may_have = clicks::under_the_pointer().1 == window;
+    clock::trace(&format!("beside: back? called {}, may have {may_have}", called()));
     if called() || may_have && ears::until(app, quirks::HEARD, called) {
         return;
     }

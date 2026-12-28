@@ -216,6 +216,7 @@ pub(crate) fn keep_back(pid: u32, window: isize, theirs: Option<isize>) {
 /// and nobody would look again: so this waits until it is true. Only that the person's own app is back is
 /// noted at once. If that were missed, an app coming forward right after would seem to have been there all along.
 pub(crate) fn reported(window: isize, when: Moment) {
+    clock::trace(&format!("reported {window} ({}), in front {:?}", desk::title(window), desk::front()));
     let pid = desk::app_of(window);
     if came(window, when) {
         return;

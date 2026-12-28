@@ -23,7 +23,7 @@ try:
     find_field(app); print(f"## {NAME}", flush=True)
     for name, do in STEPS.items():
         found = tries = 0
-        while found < 6 and tries < 24:
+        while found < 3 and tries < 6:
             tries += 1; order.leave(); time.sleep(.4); do_now = tuple(w.format({"row": 1001 + tries % 4, "choose": ("Team", "Enterprise", "Free")[tries % 3]}.get(name, tries)) for w in do)
             past = app.rows(); got = {}; agent = threading.Thread(target=lambda: got.update(out=c.act(app.id, do_now)[1])); at = [0]
             own = lambda: app.rows()[len(past):]
@@ -40,3 +40,5 @@ try:
             seen[name, "done after they came" if late else "done before or not at all", "keys whole" if whole else "KEYS LOST", "told" if told else "not told", title()] += 1
 finally: order.close(); app.close(); mcp.stop()
 for w, n in seen.items(): print(n, *w, sep=" | ")
+
+print("TRACE"); print(open("trace.txt").read())
