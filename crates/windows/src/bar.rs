@@ -10,7 +10,7 @@ use engine::hands::{Action, Moment};
 use crate::claim::number;
 use crate::session::Session;
 use crate::uia::{self, Cursor};
-use crate::{No, clock, desk};
+use crate::{No, clock, desk, ears, quirks};
 
 fn browser(window: isize) -> bool {
     desk::class(window).starts_with("Chrome_WidgetWin")
@@ -30,15 +30,31 @@ pub(crate) fn used(s: &Session, action: &Action) -> Option<Own> {
 }
 
 /// Whether what the agent sends may go to what has the cursor in this window, which is in front. Asked of Windows, as a page says that
-/// a field of its own has the focus also while the address bar does. Gives the browser's own field that has it.
-pub(crate) fn may(s: &mut Session, window: isize, until: Moment) -> Result<Option<Own>, No> {
+/// a field of its own has the focus also while the address bar does. Gives the browser's own field that has it, and what
+/// [`taken`] needs.
+pub(crate) fn may(
+    s: &mut Session,
+    window: isize,
+    until: Moment,
+) -> Result<(Option<Own>, Option<Cursor>), No> {
     if !browser(window) {
-        return Ok(None);
+        return Ok((None, None));
     }
     let at = cursor(until).ok_or(No::UNTOLD)?;
     let own = (!at.in_page).then(|| own(window, &at.number));
     own.map_or(Ok(()), |field| s.facts.may_in(field))?;
-    Ok(own)
+    Ok((own, Some(at)))
+}
+
+/// Waits until a browser has taken a key: if the front goes back before that, it drops the key. That what has the cursor holds
+/// something else now, or that something else has it, says that it was taken. Most other keys change neither.
+pub(crate) fn taken(pid: u32, was: Option<Cursor>, puts: bool, until: Moment) {
+    let Some(was) = was else { return };
+    let most = if puts { quirks::SHOWS } else { quirks::TAKES }.min(clock::left(until));
+    let end = clock::now() + most;
+    ears::until(pid, most, || {
+        cursor(end).is_some_and(|now| now.number != was.number || now.says != was.says)
+    });
 }
 
 /// Asked on another thread: a browser can stop answering halfway.

@@ -89,6 +89,15 @@ pub(crate) const RELEASE: Duration = Duration::from_secs(2);
 /// leaves room for a busy computer. Not a wait, as above. Goes with [`CLICK`].
 pub(crate) const STRAYS: Duration = Duration::from_millis(100);
 
+/// Chrome and Edge. They drop a key if the front goes back before they have taken it. A letter shows in what has the cursor, 8 to 77 ms
+/// after it was sent, and 127 at most, on a computer with all its processors busy. This ends the wait for that. Measured in run
+/// 52272420668; test: `bar.py`. Goes if Windows says when a key was taken.
+pub(crate) const SHOWS: Duration = Duration::from_millis(150);
+
+/// As above, for a key that shows nothing there, such as Return. In that run each one had come after 2 ms or more. This is a wait, after
+/// each such key in a browser. Goes with [`SHOWS`].
+pub(crate) const TAKES: Duration = Duration::from_millis(20);
+
 /// Windows 11 and Server 2025. After Alt+Tab, the app that was in front before can be there once more for some
 /// 7 ms before the chosen one. Only then does the app the front was lent to keep it this long. Test:
 /// `a_choice_goes_before_giving_back`. Goes if Windows says what was chosen.

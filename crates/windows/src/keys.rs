@@ -119,12 +119,14 @@ pub(crate) fn press(
         if !desk::answers(front, until) {
             return Err(No::Hung);
         }
-        let cursor = bar::may(s, front, until)?;
+        let (cursor, was) = bar::may(s, front, until)?;
         if desk::front() != Some(front) || s.focus(windows) != judged {
             return Err(No::Changed);
         }
         s.sent(front, closes, cursor, brings);
-        return send(&keys);
+        let sent = send(&keys)?;
+        bar::taken(s.pid, was, chord.puts(), until);
+        return Ok(sent);
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;

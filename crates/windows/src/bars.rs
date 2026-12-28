@@ -188,7 +188,7 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
     // The menu can have taken seconds to open.
     let closes = menus::closes(&node.element.text(UIA_AcceleratorKeyPropertyId));
     s.sure(window)?;
-    let cursor = if desk::front() == Some(window) { bar::may(s, window, until)? } else { None };
+    let cursor = if desk::front() == Some(window) { bar::may(s, window, until)?.0 } else { None };
     s.sent(window, closes, cursor, true);
     let answer = by(&node, &[Way::Invoke, Way::Toggle, Way::Select, Way::Default], until)?;
     opened.done();

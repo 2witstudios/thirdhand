@@ -256,6 +256,8 @@ pub(crate) struct Cursor {
     pub(crate) number: Vec<i32>,
     /// Whether it is a web page or something in one.
     pub(crate) in_page: bool,
+    /// What it holds. It is only compared.
+    pub(crate) says: String,
 }
 
 /// Nothing if it can't be told.
@@ -267,7 +269,10 @@ pub(crate) fn cursor() -> Option<Cursor> {
     let around = std::iter::successors(Some(at.clone()), |e| unsafe { up.GetParentElement(e) }.ok());
     // SAFETY: as above.
     let page = |e: IUIAutomationElement| unsafe { e.CurrentControlType() } == Ok(UIA_DocumentControlTypeId);
-    Some(Cursor { in_page: around.take(200).any(page), number: Element(at).number_in_system() })
+    // SAFETY: as above.
+    let says =
+        unsafe { at.GetCurrentPropertyValue(UIA_ValueValuePropertyId) }.unwrap_or_default().to_string();
+    Some(Cursor { in_page: around.take(200).any(page), number: Element(at).number_in_system(), says })
 }
 
 /// The control with the keyboard, whichever app it is in.
