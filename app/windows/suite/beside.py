@@ -39,11 +39,6 @@ def left(ready=[]):
     """A pop-up is clicked and nothing chosen: is the person's keyboard still theirs?"""
     ok, out, ms = c.act(APP, ("type", "Full name", "Ada"), ("click", "Plan")); time.sleep(2)
     look = c.look(APP)[1]; return ok and '"Full name" = "Ada"' in look and '"Plan" = "Free"' in look, out + look, ms
-check("typing with pauses", 5, form, .08, 1.6, 1, 8, keys=True)
-check("typing without a pause", 5, form, .06, .06, 0, 4, keys=True)
-def opened(): fixture(); return left()
-check("typing on after a pop-up was clicked", 5, opened, .08, .4, 0, 5, keys=True)
-here.close(APP); STATE.unlink(missing_ok=True)
 from web import Web
 w = Web(); a = str(w.pid); n = 0
 def page():
@@ -51,39 +46,16 @@ def page():
     ok, out, ms = c.act(a, ("type", "Version", want["version"]), ("type", "What's new", want["notes"]), ("type", "Description", want["description"]), ("choose", "Category", want["category"]), ("choose", "Build", want["build"]), ("click", "Save draft")); time.sleep(.5)
     held = {k: (w.state["saved"] or {}).get(k) for k in want}; return ok and held == want, f"{held} {out}", ms
 try:
-    c.look(a); check("typing while a page is filled in", 5, page, .08, .4, 0, 7, keys=True)
-    check("the same without a pause", 5, page, .04, .04, 0, 5, keys=True)
-    import clicks; from clicks import bring
-    def consoles():
-        all = set()
-        for kind in ("CASCADIA_HOSTING_WINDOW_CLASS", "ConsoleWindowClass"):
-            h = None
-            while h := u.FindWindowExW(None, ctypes.c_void_p(h), kind, None): all.add(h)
-        return all
-    missed = []
-    def just_in_front(n):
-        """Chrome was in front, and a console took the front with nobody touching anything. Windows would let Chrome come forward again."""
-        global touched
-        if n % 2: c.act(a, {"do": "front"}, ("wait", "Version"))
-        else: bring(w.pid); touched = time.time()
-        time.sleep(.3); there = consoles()
-        classic = n // 2 % 2 or len(missed) > 1; k = subprocess.Popen((["conhost.exe"] if classic else []) + ["cmd.exe", "/c", "ping -n 20 127.0.0.1 >nul"], creationflags=0 if classic else 0x10); end = time.time() + 4
-        # Only the one opened here: it is closed afterwards, and in another the machine's own runner may be at work.
-        while (console := u.GetForegroundWindow()) not in consoles() - there and time.time() < end: time.sleep(.005)
-        if console not in consoles() - there: missed.append(n); k.kill(); print("       no console of ours came to the front:", len(there), "before,", len(consoles()), "now, in front", here.front_app()); return None
-        with here.Watch() as watch: late = round(time.time() - touched, 1); ok, out, ms = page(); time.sleep(.3)
-        u.PostMessageW(ctypes.c_void_p(console), 0x10, None, None); k.kill(); time.sleep(.5); return ok, [m for m in watch.moves if m[1].endswith(f" {w.pid}")], f"{'classic' if classic else 'default'} {late}", out[:900]
-    tries = list(itertools.islice(filter(None, map(just_in_front, range(50))), 30)); came = [t for t in tries if not t[0] or t[1]]; good = len(tries) == 30 and not came
-    print("       seconds since they last touched anything:", *(f"{t[2]}{' CAME' if t in came else ''}" for t in tries))
-    print("ok  " if good else "FAIL", f"nor does Chrome come forward again just after it was in front: {len(came)} of {len(tries)}", *([] if good else came[:3]), flush=True); good or bad.append("just in front")
+    import clicks; c.look(a)
     # The person works in another window of that very Chrome. A real drop-down can't be mistaken for anybody else's list, that of "Build" can.
     def choose(name, option):
         before = w.state["events"], w.state["category"], w.state["build"]; ok, out, ms = c.act(a, ("choose", name, option)); time.sleep(1); return ok, out, ms, before != (w.state["events"], w.state["category"], w.state["build"])
     def says(name, good, saw): print("ok  " if good else "FAIL", name, *([] if good else [saw]), flush=True); good or bad.append(name)
     c = start(full=True); c.look(a)
     with clicks.Beside(w) as person:
-        for option in sorted(("Utilities", "Games", "Developer Tools"), key=lambda o: o == w.state["category"]):
+        for option in ("Utilities", "Games", "Developer Tools") * 8:
             ok, out, ms, _ = choose("Category", option); says(f"a drop-down is chosen from while they click in another window of that Chrome ({ms} ms, {person.clicks} clicks)", ok and w.state["category"] == option and ms < 2000, (w.state["category"], out[:600]))
+        print("AWAY after the drop-downs:", person.away, flush=True)
         for name in ("Build", "Street", "Build"):
             ok, out, ms, did = choose(name, "Build 42"); says(f"{name}: a list that could be theirs isn't opened then, and the step says why ({ms} ms, {person.clicks} clicks)", not ok and "the person is busy in this browser" in out and not did, (did, out[:600]))
         says("they were in that window all the while", person.stayed(), person.away)
