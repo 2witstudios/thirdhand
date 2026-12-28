@@ -156,7 +156,7 @@ pub(crate) fn focus(pid: u32, node: &Node, until: Moment) -> Result<Answer, No> 
     Ok(Answer::Shown)
 }
 
-pub(crate) fn all_text(node: &Node) -> Option<IUIAutomationTextRange> {
+fn all_text(node: &Node) -> Option<IUIAutomationTextRange> {
     let text = node.element.can::<IUIAutomationTextPattern>(UIA_TextPatternId)?;
     // SAFETY: an ordinary call.
     unsafe { text.DocumentRange() }.ok()

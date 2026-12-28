@@ -4,48 +4,40 @@
 
 use engine::hands::{Answer, Moment, What};
 use engine::view::Role;
-use windows::Win32::UI::Accessibility::*;
 
 use crate::read::Node;
 use crate::session::Session;
-use crate::{No, clock, ears, focus, pages, quirks};
+use crate::{No, clock, ears, focus, quirks};
 
 pub(crate) fn is_one(node: &Node) -> bool {
     // SAFETY: an ordinary call.
     unsafe { node.element.0.CurrentFrameworkId() }.is_ok_and(|f| f == "WPF")
 }
 
-/// Where the focus can go after this field: the next control of its window that does nothing by having it. Fields go before
-/// buttons, where the next key would press something. The window itself never: that brings it forward, and tells the app nothing.
+/// Where the focus can go after this field: the next control of its window that does nothing by having it. A tab or a row is
+/// chosen by that alone. The window itself never: that brings it forward, and tells the app nothing.
 fn after(s: &Session, field: &Node) -> Option<Node> {
-    let from = field.control.id.0;
-    let mut all: Vec<&Node> =
-        s.nodes.values().filter(|n| focus::same_window(n, field) && n.key != field.key).collect();
-    all.retain(|n| {
-        !n.control.disabled
-            && !n.control.secure
-            && (n.control.role.writes() || BY_FOCUS_NOTHING.contains(&n.control.role))
-    });
+    let takes_it = |n: &&Node| {
+        let role = n.control.role;
+        // SAFETY: an ordinary call.
+        let can = || unsafe { n.element.0.CurrentIsKeyboardFocusable() }.is_ok_and(|b| b.as_bool());
+        (role.writes() || [Role::Checkbox, Role::Radio, Role::Popup, Role::Button].contains(&role))
+            && n.key != field.key
+            && focus::same_window(n, field)
+            && can()
+    };
     // Numbers are given in the order of the window.
-    all.sort_by_key(|n| (!n.control.role.writes(), n.control.id.0 < from, n.control.id.0));
-    // SAFETY: an ordinary call.
-    let takes_it =
-        |n: &&&Node| unsafe { n.element.0.CurrentIsKeyboardFocusable() }.is_ok_and(|b| b.as_bool());
-    all.iter().find(takes_it).map(|n| (**n).clone())
+    let next = |n: &&Node| (n.control.id.0 < field.control.id.0, n.control.id.0);
+    s.nodes.values().filter(takes_it).min_by_key(next).cloned()
 }
-
-/// A tab or a row is chosen by the focus alone.
-const BY_FOCUS_NOTHING: [Role; 4] = [Role::Checkbox, Role::Radio, Role::Popup, Role::Button];
 
 /// The field that was typed into last. What comes next as a key is meant for it.
 pub(crate) struct Typed {
     field: Node,
-    /// No key has gone to it since its text was written.
-    fresh: bool,
-    /// The app doesn't have what the keys since then have changed.
-    changed: bool,
-    /// What is selected in it was meant to be: by a key, or it was so before the first one.
-    selecting: bool,
+    /// Its text was written as a whole.
+    whole: bool,
+    /// A key has gone to it since. It can have changed the text, or moved the focus on, as Tab does.
+    keys: bool,
 }
 
 fn limit(until: Moment) -> std::time::Duration {
@@ -81,7 +73,7 @@ pub(crate) fn write(
     let answer = set()?;
     // From here on the text is there, so nothing is "not done".
     let (has, tried) = if answer == Answer::Shown { hand_over(s, field, until) } else { (false, false) };
-    s.typed = Some(Typed { field: field.clone(), fresh: true, changed: false, selecting: false });
+    s.typed = Some(Typed { field: field.clone(), whole: true, keys: false });
     if has {
         return Ok(answer);
     }
@@ -90,10 +82,10 @@ pub(crate) fn write(
     Ok(if tried { Answer::Silent } else { answer })
 }
 
-/// Before anything else is done in the app: it gets what keys have changed in the field since. If the focus has gone on by a
-/// key, as by Tab, it has that already.
+/// Before anything else is done in the app: it gets what keys have changed in the field. If one has moved the focus on, it
+/// has that already.
 pub(crate) fn settle(s: &mut Session, until: Moment) {
-    if let Some(typed) = s.typed.take().filter(|t| t.changed)
+    if let Some(typed) = s.typed.take().filter(|t| t.keys)
         && (focus::is_theirs(&typed.field) || focus::is_on(&typed.field))
         && !hand_over(s, &typed.field, until).0
     {
@@ -102,80 +94,31 @@ pub(crate) fn settle(s: &mut Session, until: Moment) {
 }
 
 /// Before a key goes to the app in front, with the focus on `at`. One for the whole window, as Return is, finds the text handed
-/// over. Any other goes to the end of what was written: some fields select all whenever they are entered, also when their
-/// window comes to the front, and the key would replace it.
+/// over. One that edits is refused after a whole text: the cursor needn't be behind it, and some fields select all whenever they
+/// are entered, also when their window comes to the front.
 pub(crate) fn before_key(
     s: &mut Session,
     at: Option<&Node>,
     for_window: bool,
-    selects: bool,
+    edits: bool,
     until: Moment,
 ) -> Result<(), No> {
     let on = at.filter(|n| n.control.role.writes() && is_one(n));
-    if s.typed.as_ref().is_some_and(|t| on.is_none_or(|n| n.key != t.field.key)) {
-        if s.typed.as_ref().is_some_and(|t| t.fresh) {
-            return Err(No::STRAYED);
+    match &s.typed {
+        Some(t) if on.is_none_or(|n| n.key != t.field.key) => {
+            if !t.keys {
+                return Err(No::STRAYED);
+            }
+            s.typed = None;
         }
-        s.typed = None;
+        Some(t) if t.whole && edits => return Err(No::WHOLE),
+        _ => {}
     }
     let Some(field) = on else { return Ok(()) };
-    if for_window && s.typed.as_ref().is_some_and(|t| t.changed) && !hand_over(s, field, until).0 {
+    let typed = s.typed.get_or_insert_with(|| Typed { field: field.clone(), whole: false, keys: false });
+    let changed = std::mem::replace(&mut typed.keys, true);
+    if for_window && changed && !hand_over(s, field, until).0 {
         ears::tell(s.pid, What::LeaveUnheard);
     }
-    let new = || Typed { field: field.clone(), fresh: false, changed: false, selecting: true };
-    let typed = s.typed.get_or_insert_with(new);
-    typed.fresh = typed.fresh && !to_the_end(s.pid, field);
-    if !for_window {
-        if typed.fresh {
-            return Err(No::STRAYED);
-        }
-        if !typed.selecting && caret(field) == Some(Caret::All) {
-            return Err(No::SELECTED);
-        }
-    }
-    typed.changed = !for_window;
-    typed.selecting = selects || for_window && typed.selecting;
     Ok(())
-}
-
-#[derive(PartialEq)]
-enum Caret {
-    End,
-    All,
-    Elsewhere,
-}
-
-fn caret(field: &Node) -> Option<Caret> {
-    use TextPatternRangeEndpoint_End as End;
-    use TextPatternRangeEndpoint_Start as Start;
-    let text = field.element.can::<IUIAutomationTextPattern>(UIA_TextPatternId)?;
-    // SAFETY: ordinary calls.
-    unsafe {
-        let (all, picked) = (text.DocumentRange().ok()?, text.GetSelection().ok()?.GetElement(0).ok()?);
-        let is = |mine, its| picked.CompareEndpoints(mine, &all, its).ok().map(|n| n == 0);
-        Some(match (is(Start, End)?, is(Start, Start)? && is(End, End)?) {
-            (true, _) => Caret::End,
-            (_, true) => Caret::All,
-            _ => Caret::Elsewhere,
-        })
-    }
-}
-
-/// Puts the cursor behind the text. A field can select all a moment after it was entered, so it has to stay there.
-fn to_the_end(pid: u32, field: &Node) -> bool {
-    let mut stayed = false;
-    ears::until(pid, quirks::FRONT, || {
-        if caret(field) == Some(Caret::End) {
-            return std::mem::replace(&mut stayed, true);
-        }
-        stayed = false;
-        if let Some(all) = pages::all_text(field) {
-            // SAFETY: ordinary calls on a range of our own.
-            let _ = unsafe {
-                all.MoveEndpointByRange(TextPatternRangeEndpoint_Start, &all, TextPatternRangeEndpoint_End)
-                    .and_then(|()| all.Select())
-            };
-        }
-        false
-    })
 }

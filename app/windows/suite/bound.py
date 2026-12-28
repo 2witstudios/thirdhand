@@ -14,7 +14,7 @@ UNSURE, WENT = "field was left", "came while the app had the keyboard"
 c, wrong, table = mcp.start(full=True), [], collections.defaultdict(collections.Counter)
 
 def tries(kind, rounds, seconds):
-    """What comes after the field: "Street" and a button that saves, "Town", which is bound as well and has something in it, and that button, one control that tells of whatever is done to it, nothing, or a message once the field is left."""
+    """What comes after the field: "Street" and a button that saves, "Town", which is bound as well and has something in it, and that button, one control that tells of whatever is done to it, a list whose rows do and such a button, nothing in this window, or a message once the field is left."""
     os.environ["PROOF_BOUND"] = kind; app = check.App("wpf")
     person = subprocess.Popen([here.WITNESS, str(seconds), "0.2", "0.2"], stdout=subprocess.PIPE, text=True); person.stdout.readline(); app.began = time.time()
     try:
@@ -37,10 +37,14 @@ def tries(kind, rounds, seconds):
         table[kind]["keys", f"{len(said['arrived'])} of {len(said['typed'])}"] += 1
     finally: person.kill(); app.close()
 
-def keys(kind, rounds):
-    """A key that follows a text is meant for the field that was typed into, at the end of its text, never for the next one. One for the whole window, or
-    a click, finds the text handed over, with what keys have changed since. `kind` "selects": the field selects all its text whenever it is entered, also
-    when the front is lent. There a key may be refused, but never replace the text. Such keys borrow the front, so here the person pauses in between."""
+# "city" is a click into the field. After it a key may edit, and what is saved is what the field shows then.
+AFTER = ("x", "backspace", "end x", "x ctrl+s", "ctrl+s", "return", "ctrl+s x", "tab x", "city x ctrl+s", "city x return", "city x click", "city x ctrl+s x ctrl+s", "city x tab click")
+
+def keys(kind, rounds, after):
+    """A key that follows a text is meant for the field that was typed into, never for the next one. One that would edit the text is refused, as nobody knows
+    where the cursor is. One for the whole window, or a click, finds the text handed over, with what keys have changed since. `kind` "selects": the field
+    selects all its text whenever it is entered, also when the front is lent. "keeps": the next field can't be left, so there is no way back.
+    Such keys borrow the front, so here the person pauses in between."""
     os.environ["PROOF_BOUND"] = kind; app = check.App("wpf"); person = subprocess.Popen([here.WITNESS, str(90 * rounds), "0.08", "1.8"], stdout=subprocess.PIPE, text=True); person.stdout.readline()
     def step(*what):
         """What an agent does when it is told that the person is busy."""
@@ -49,28 +53,33 @@ def keys(kind, rounds):
             if "Try again in a few seconds" not in out: break
             time.sleep(1)
         return ok, out
-    does = {"x": lambda t: t + "x", "y": lambda t: t + "y", "shift+x": lambda t: t + "X", "backspace": lambda t: t[:-1]}  # the others leave the text alone
-    after = ("x", "backspace", "end x", "x y", "shift+x y", "ctrl+s", "return", "x ctrl+s", "x return", "x click", "ctrl+s x ctrl+s")
+    field = lambda look, name: look.split(f'"{name}" = "')[-1].split('"')[0]
     try:
         for n in range(rounds):
             for many in after:
-                c.act(app.id, ("type", "City", "Before")); before = len(app.rows()); text, saves, refused = "Porto", [], []; ok, out, _ = c.act(app.id, ("type", "City", text)); said = [out]
+                if n or many != after[0]: c.act(app.id, ("type", "Town", "Old Town")); c.act(app.id, ("type", "City", "Before"))
+                before = len(app.rows()); ok, out, _ = c.act(app.id, ("type", "City", "Porto")); said, saves, bad, whole, inside = [out], [], [] if ok else ["not typed"], True, True
                 for key in many.split() if ok else []:
-                    ok, out = step("click", "Save") if key == "click" else step("press", key); said.append(out)
-                    if not ok: refused.append(key)
-                    elif key in does: text = does[key](text)
-                    else: saves += [text] * (key != "end")
-                time.sleep(.3); look, rows = c.look(app.id)[1], app.rows()[before:]; saved = [r["value"] for r in rows if r["what"] == "saved"]; unsure = any(UNSURE in o for o in said)
-                good = ok and not (refused and kind == "field") and not unsure and f'"City" = "{text}"' in look and '"Town" = "Old Town"' in look \
-                    and [(v["city"], v["town"]) for v in saved] == [(t, "Old Town") for t in saves]
-                table[f"{kind}: {many}"][("refused" if refused else "yes") if good else "NO", "yes" if unsure else "no"] += 1
-                if not good: wrong.append(f"{kind}: {many}, round {n}: it should show {text!r} and have saved {saves}, and it saved {saved}; refused {refused}: {[o[:200] for o in said]} {look[:400]}")
+                    ok, out = step("click", {"click": "Save", "city": "City"}[key]) if key in ("click", "city") else step("press", key); said.append(out); look = c.look(app.id)[1]
+                    if key == "city": whole = False
+                    if key == "tab": inside = False
+                    if ok == (kind == "keeps" or key in ("x", "backspace") and whole and inside): bad.append(f"{key} {'went' if ok else 'was refused'}")
+                    if ok and key in ("click", "ctrl+s", "return"): saves.append(field(look, "City"))
+                time.sleep(.3); rows = app.rows()[before:]; saved = [r["value"]["city"] for r in rows if r["what"] == "saved"]; city, town = field(look, "City"), field(look, "Town")
+                if whole and city != "Porto" or not whole and "x" not in city: bad.append(f"City shows {city!r}")
+                if (town == "Old Town") == (many == "tab x"): bad.append(f"Town shows {town!r}")
+                if saved != saves: bad.append(f"it saved {saved}, and showed {saves}")
+                unsure = any(UNSURE in o for o in said)
+                if unsure: bad.append("said for nothing")
+                table[f"{kind}: {many}"]["NO" if bad else "yes", "yes" if unsure else "no"] += 1
+                if bad: wrong.append(f"{kind}: {many}, round {n}: {'; '.join(bad)}: {[o[:200] for o in said]}")
         if person.poll() is not None: wrong.append(f"keys, {kind}: it took longer than the person typed, so this shows less than it says")
     finally: person.kill(); app.close()
 
 try:
-    for kind in ("field", "selects"): keys(kind, max(2, ROUNDS // 5))
-    for kind in ("save", "field", "button", "radio", "list", "only"): tries(kind, ROUNDS, 3 + 2 * ROUNDS)
+    for kind in ("field", "selects"): keys(kind, max(2, ROUNDS // 5), AFTER)
+    for many in ("x", "return"): keys("keeps", 1, (many,))  # its focus stays where it is, so each has an app of its own
+    for kind in ("save", "field", "button", "radio", "list", "rows", "only"): tries(kind, ROUNDS, 3 + 2 * ROUNDS)
     for _ in range(3): tries("checks", 1, 10)  # the message stays up, so each has an app of its own
 finally: mcp.stop()
 print("| After the field comes | The app got the text, once | The answer says it may not have | Times |\n|---|---|---|---|")

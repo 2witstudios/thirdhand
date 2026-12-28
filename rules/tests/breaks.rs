@@ -150,7 +150,7 @@ fn more_lines_in_one_part_than_allowed() {
         tree.write("crates/asking/src/rest.rs", &"// a\n".repeat(100));
         // A platform's crate and its app are counted together.
         fill("crates/windows/src", 12);
-        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(200));
+        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(144));
         fill("app/windows/src", 5);
         // Its tests aren't counted.
         tree.write("app/windows/suite/test.py", &"# a\n".repeat(400));
@@ -172,9 +172,9 @@ fn more_lines_in_one_part_than_allowed() {
     one_more(
         "windows",
         "crates/windows/src/last.rs",
-        "7001 shipped lines in crates/windows/ and app/windows/,",
+        "6945 shipped lines in crates/windows/ and app/windows/,",
     );
-    one_more("suite", "app/windows/suite/last.rs", "7001 shipped lines in crates/windows/ and app/windows/,");
+    one_more("suite", "app/windows/suite/last.rs", "6945 shipped lines in crates/windows/ and app/windows/,");
     one_more("mac", "crates/mac/src/last.rs", "7313 shipped lines in crates/mac/,");
     one_more("mac-app", "app/mac/last.swift", "2187 shipped lines in crates/mac-app/ and app/mac/,");
 }

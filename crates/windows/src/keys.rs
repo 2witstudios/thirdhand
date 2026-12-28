@@ -27,10 +27,11 @@ impl Keys {
             || (self.ctrl && !edits || self.alt && !self.ctrl) && letter
     }
 
-    /// Whether something is selected after it on purpose. To copy leaves that as it was.
-    fn selects(&self) -> bool {
-        let moves = OUTSIDE.contains(&self.key) && self.key != VK_DELETE;
-        self.shift && moves || self.ctrl && [VK_A, VK_C].contains(&self.key)
+    /// Whether it leaves the text of a field as it is.
+    fn only_moves(&self) -> bool {
+        OUTSIDE.contains(&self.key) && self.key != VK_DELETE
+            || [VK_TAB, VK_ESCAPE].contains(&self.key)
+            || self.ctrl && !self.alt && [VK_A, VK_C].contains(&self.key)
     }
 }
 
@@ -113,8 +114,8 @@ pub(crate) fn press(
             return Err(No::CHOOSING);
         }
         let node = at.and_then(|c| s.nodes.get(&c.id)).cloned();
-        let lines = at.is_some_and(|c| c.role == Role::Area);
-        wpf::before_key(s, node.as_ref(), keys.for_window(lines), keys.selects(), until)?;
+        let for_window = keys.for_window(at.is_some_and(|c| c.role == Role::Area));
+        wpf::before_key(s, node.as_ref(), for_window, !for_window && !keys.only_moves(), until)?;
         return send(&keys);
     }
     // A message can't say that Control or Shift is held.
