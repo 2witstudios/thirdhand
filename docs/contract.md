@@ -666,6 +666,13 @@ An app that names only its window, or a page as a whole, counts as one that does
 
 So `focus` is the control that has the cursor, or the window or dialog if the app names no other, or nothing if it doesn't say. From behind, a platform names the window only if that is known to be the last word, and otherwise gives nothing: a window that is named is refused at once, and for nothing the engine waits in front. The platform never sends a key for text without a control. It may count more keys as putting in text than the engine does, such as Ctrl with K or D on a Mac, and refuses those itself in the same way, where no control is named and also in a password field: the engine doesn't know which system it is on. A platform that knows that the cursor is somewhere it can't show says so, by an `Id` that no control has, and never leaves it out.
 
+**The person's cursor can go back after each step.** Where they left it in a text of theirs, in a window that isn't the agent's own, a platform can put it back at the end of a step, before the answer: with the text, the place and what was chosen as they were, and never once they are in that window again. If it can't be put back or that can't be told, it is left alone and the agent is told. `focus` is the agent's own cursor then:
+
+- It is what really had the cursor by the agent's doing, right before the person's went back, or the field that was written into without it. If that is gone or can't be told, or only the person has a cursor there, there is no `focus`.
+- What goes to the cursor, such as a key, a menu's Paste or a button that pastes, goes only once the real one was brought there and is seen there. Else it is `Changed`, and nothing was sent. The cursor there, the key and the cursor back are one step.
+- It belongs to the agent that left it there. For another one, `Permit::agent`, such a key without a control is refused.
+- A key that may go as a first step isn't for the cursor, so none of this keeps it back.
+
 **On which website the cursor is** is seen in front as well. If that is another one than the page in the window, the key isn't sent, whoever would allow it there, and the answer names another way. The price: in a browser that says only in front where its cursor is, no key works in a frame from another website, also right after a click there. `type` does, and so do clicks.
 
 Known limits: Tab and the arrows go where nobody says what has the cursor, and so does Return at Full, unless it presses a button that pastes. `open` on such a button still goes there. A menu item that puts in text under another name, such as Insert > Date, isn't known for one. From behind it goes wherever the cursor is, also where the app doesn't say. It types only what the app itself puts there.
