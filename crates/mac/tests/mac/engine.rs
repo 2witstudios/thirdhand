@@ -4,7 +4,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod form;
-mod which;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -51,9 +50,10 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let folder = std::env::temp_dir().join(format!("thirdhand-engine-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let tests: [(&str, Test); 3] = [
+        let tests: [(&str, Test); 4] = [
             ("the form", works),
-            ("a list that comes late is shut, and the agent hears that it may", late),
+            ("a list that comes late is waited for, and shut", late),
+            ("what the person chooses in our list isn't ours", theirs_in_our_list),
             ("a Chrome just started", starts),
         ];
         let failed = tests.into_iter().filter(|(name, test)| {
@@ -122,55 +122,93 @@ fn works(folder: &Path) {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// The app is busy when its list is asked for, so the list comes long after the front has gone back, or never: on macOS 26 a
-/// busy app may not bring it up any more (run 52169952730). It is tried until one came up.
+/// From behind a list may take its time, as long as it is there for a moment only. One that takes longer than a call is shut when it
+/// comes, and so is one that the person no longer waits for.
 fn late(folder: &Path) {
-    for (n, (name, after)) in [("Late", 300), ("Later", 800)].into_iter().enumerate() {
-        let form = form::open(folder, n + 1);
-        let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
-        engine.look(&call(), Some("Contract"), None, None);
-        let (mut came, mut tries) = (0, 0);
-        while came == 0 && tries < 4 {
-            tries += 1;
-            let from = clock::now();
-            came += usize::from(one_late(&engine, &form, name, Duration::from_millis(after)));
-            // What they type goes to their app.
-            letter_a();
-            let letters = || form.told_by(1).iter().filter(|t| *t == "a letter").count();
-            form::wait("the letter", || (letters() == tries).then_some(()));
-            assert!(form.told().iter().all(|t| t.starts_with("menu ")), "{:?}", form.told());
-            // As long as it is looked out for, no other is opened.
-            let left = Duration::from_millis(10_500).saturating_sub(clock::now().since(from));
-            if came == 0 {
-                std::thread::park_timeout(left);
-            }
+    let form = form::open(folder, 50);
+    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+    engine.look(&call(), Some("Contract"), None, None);
+    let mut wrong = Vec::new();
+    for (name, after, typing) in [
+        ("Quick", 0, false),
+        ("Late", 300, false),
+        ("Later", 800, false),
+        ("Later", 800, true),
+        ("Latest", 2200, false),
+    ] {
+        let told = form.told().len();
+        let hand = typing.then(|| {
+            std::thread::spawn(|| {
+                std::thread::park_timeout(Duration::from_millis(500));
+                letter_a();
+            })
+        });
+        let (out, changes) = choose_and_watch(&engine, &form, name);
+        hand.into_iter().for_each(|hand| hand.join().unwrap());
+        let told = form.told().split_off(told);
+        println!("       the form says {told:?}");
+        let chosen: Vec<_> = told.iter().filter(|t| !t.starts_with("menu ")).collect();
+        let comes = !typing && after < 1000;
+        let ended = match out.receipts.last() {
+            Some(Receipt::Confirmed(_)) => comes,
+            Some(Receipt::Failed(r)) => !comes && r.words.contains("may still open"),
+            _ => false,
+        };
+        let right = if comes { chosen == [&format!("{name}=Business")] } else { chosen.is_empty() };
+        let [came, went] = changes[..] else {
+            wrong.push(format!("{name}, typing {typing}: it has to come up once, and go: {changes:?}"));
+            continue;
+        };
+        let soon = came >= Duration::from_millis(after) && went - came < Duration::from_millis(300);
+        let front = form::front() == Some(form.theirs) && !told.iter().any(|t| t.ends_with("active: true"));
+        if !(ended && right && soon && front && out.borrowed.is_empty()) {
+            wrong.push(format!("{name}, typing {typing}: {ended} {right} {soon} {front} {:?}", out.receipts));
         }
-        // There it came each time (40 of 40, run 52171683361), so one that never opens is a fault.
-        assert!(came > 0 || !which::on_macos_15(), "{name}: no list came up in {tries} tries");
-        let shown = if came == 0 { ", so what becomes of one is not shown here" } else { "" };
-        println!("       {name}: its list came up {came} time in {tries}{shown}");
+        std::thread::park_timeout(Duration::from_millis(1100));
     }
+    // What they typed went to their app.
+    if form.told_by(1).iter().filter(|t| *t == "a letter").count() != 1 {
+        wrong.push(format!("their app was told {:?}", form.told_by(1)));
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// Asks for it once, and says whether it came up. Then it came late, once, and was gone soon.
-fn one_late(engine: &Engine, form: &Form, name: &str, after: Duration) -> bool {
-    let (out, changes) = choose_and_watch(engine, form, name);
-    println!("       the form says {:?}", form.told());
-    assert_eq!(form::front(), Some(form.theirs));
-    // The time in front can be over before the list is asked for. Then nothing may come up.
-    let asked = !out.text.contains("The app doesn't answer.");
-    let told = matches!(out.receipts.last(), Some(Receipt::Failed(r)) if r.words.contains("may still open"));
-    assert!(told || !asked, "the agent has to know");
-    match changes[..] {
-        [] => false,
-        [came, went] => {
-            assert!(asked, "it was asked for, and nobody was told");
-            assert!(came >= after, "it wasn't late");
-            assert!(went - came < Duration::from_millis(500), "it stayed open");
-            true
-        }
-        _ => panic!("it comes up once, and goes: {changes:?}"),
+/// Down and Return of theirs choose in the list that we opened. That is never taken for our choice.
+fn theirs_in_our_list(folder: &Path) {
+    let form = form::open(folder, 51);
+    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+    engine.look(&call(), Some("Contract"), None, None);
+    let mut chosen = 0;
+    for n in 0..10 {
+        let (run, told) = (form.run, form.told().len());
+        let hand = std::thread::spawn(move || {
+            let end = clock::now() + Duration::from_secs(5);
+            let open =
+                || form::on_level(CGWindowLevelKey::PopUpMenuWindowLevelKey).iter().any(|w| w.1 == run);
+            while !open() && clock::now() < end {
+                std::thread::park_timeout(Duration::from_millis(1));
+            }
+            [125, 36].into_iter().for_each(|code| press(code, 1));
+        });
+        let out = engine.act(
+            &call(),
+            "Contract",
+            &json!([{"do": "choose", "target": "Quick", "text": "Business"}]),
+        );
+        hand.join().unwrap();
+        std::thread::park_timeout(Duration::from_millis(1200));
+        let told: Vec<_> =
+            form.told().split_off(told).into_iter().filter(|t| !t.starts_with("menu ")).collect();
+        println!("       {n}: the form says {told:?}, {:?}\n{}", out.receipts, text(&out));
+        let confirmed = matches!(out.receipts.last(), Some(Receipt::Confirmed(_)));
+        chosen += usize::from(!told.is_empty() && !confirmed);
+        assert!(!confirmed || told.last().is_some_and(|t| t == "Quick=Business"), "it wasn't ours");
+        assert!(confirmed || out.failed, "nobody was told");
+        assert_eq!(form::front(), Some(form.theirs));
+        engine.act(&call(), "Contract", &json!([{"do": "choose", "target": "Quick", "text": "Free"}]));
+        std::thread::park_timeout(Duration::from_millis(1100));
     }
+    println!("       they chose in our list {chosen} times in 10");
 }
 
 /// Chooses in this list, and says how the step ended and when the list came up and went, by a clock of the test's own.
@@ -187,7 +225,7 @@ fn choose_and_watch(engine: &Engine, form: &Form, name: &str) -> (Outcome, Vec<D
         }
         changes
     });
-    let out = engine.act(&call(), "Contract", &json!([{"do": "choose", "target": name, "text": "Team"}]));
+    let out = engine.act(&call(), "Contract", &json!([{"do": "choose", "target": name, "text": "Business"}]));
     println!("       {name}: over after {:?}, {:?}", clock::now().since(from), out.receipts);
     let changes = watch.join().unwrap();
     println!("       its list came and went after {changes:.0?}");
@@ -196,11 +234,15 @@ fn choose_and_watch(engine: &Engine, form: &Form, name: &str) -> (Outcome, Vec<D
 
 /// The key as from the hardware.
 fn letter_a() {
+    press(0, 20);
+}
+
+fn press(code: u16, for_ms: u64) {
     let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
     for down in [true, false] {
-        let event = CGEvent::new_keyboard_event(source.as_deref(), 0, down);
+        let event = CGEvent::new_keyboard_event(source.as_deref(), code, down);
         CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
-        std::thread::park_timeout(Duration::from_millis(20));
+        std::thread::park_timeout(Duration::from_millis(for_ms));
     }
 }
 
