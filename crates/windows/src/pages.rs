@@ -23,7 +23,7 @@ use windows::core::{BOOL, BSTR};
 use crate::act::after;
 use crate::desk::{self, Win, at};
 use crate::read::{self, Node, Walk};
-use crate::uia::Element;
+use crate::uia::{self, Element};
 use crate::{No, clock, ears, front, lock, preview};
 
 /// The browser window that takes the keys.
@@ -252,6 +252,26 @@ fn tap(browser: isize, key: u16, scan: u32, char: Option<u16>, until: Moment) ->
     say(browser, WM_KEYDOWN, key.into(), down, until)
         && char.is_none_or(|c| say(browser, WM_CHAR, c.into(), down, until))
         && say(browser, WM_KEYUP, key.into(), up, until)
+}
+
+/// Whether a control of a page can be typed in, whatever else it is. Chrome says of every pop-up that its value can be
+/// changed, but has text to work with only in a field.
+pub(crate) fn takes_text(node: &Node) -> bool {
+    node.element.can::<IUIAutomationTextPattern>(UIA_TextPatternId).is_some()
+}
+
+/// Whether there is a dialog in a browser's window, the page's or its own. If that can't be told, there may be.
+pub(crate) fn shows_a_dialog(browser: isize) -> bool {
+    let find = || {
+        let api = &uia::uia()?.api;
+        // SAFETY: ordinary calls.
+        unsafe {
+            let dialog = api.CreatePropertyCondition(UIA_IsDialogPropertyId, &true.into())?;
+            api.ElementFromHandle(at(browser))?.FindFirst(TreeScope_Descendants, &dialog)
+        }
+    };
+    // Where nothing is found, there is no element, and no error either.
+    find().map_or_else(|e| e.code().is_err(), |_| true)
 }
 
 /// The Escape key, for the page alone.

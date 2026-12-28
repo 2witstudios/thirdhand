@@ -27,6 +27,10 @@ fn wants(want: Want) -> Said {
     match want {
         Want::Stop => stop(),
         Want::Quit => quit(),
+        Want::Status => {
+            let said = ask(want, &socket::join()?).unwrap_or_else(|| Err(GONE.to_owned()))?;
+            Ok(format!("{said}\nThird Hand is {}", place::app().display()))
+        }
         _ => ask(want, &socket::join()?).unwrap_or_else(|| Err(GONE.to_owned())),
     }
 }

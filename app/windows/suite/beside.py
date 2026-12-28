@@ -18,12 +18,6 @@ def front():
     name = ctypes.create_unicode_buffer(200); u = ctypes.windll.user32; u.GetForegroundWindow.restype = ctypes.c_void_p
     u.GetClassNameW(ctypes.c_void_p(u.GetForegroundWindow()), name, 200); return name.value
 u = ctypes.windll.user32; u.FindWindowExW.restype = ctypes.c_void_p
-def bring(pid, click):
-    """As the person does it: a click where the app shows nothing."""
-    h = None
-    while h := u.FindWindowExW(None, ctypes.c_void_p(h), "Chrome_WidgetWin_1", None):
-        p, r = ctypes.c_ulong(), (ctypes.c_long * 4)(); u.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(p)); u.GetWindowRect(ctypes.c_void_p(h), r)
-        if p.value == pid and u.IsWindowVisible(ctypes.c_void_p(h)): u.SetWindowPos(ctypes.c_void_p(h), None, 0, 0, 0, 0, 0x13); time.sleep(.1); return click(r[2] - 40, r[3] - 40)
 def beside(how, work):
     """The witness types (gap, pause, lead, seconds) while `work` goes on; gives (right, said, ms, out)."""
     gap, pause, lead, seconds = how
@@ -59,7 +53,7 @@ def page():
 try:
     c.look(a); check("typing while a page is filled in", 5, page, .08, .4, 0, 7, keys=True)
     check("the same without a pause", 5, page, .04, .04, 0, 5, keys=True)
-    from clicks import click
+    from clicks import bring
     def consoles():
         all = set()
         for kind in ("CASCADIA_HOSTING_WINDOW_CLASS", "ConsoleWindowClass"):
@@ -71,7 +65,7 @@ try:
         """Chrome was in front, and a console took the front with nobody touching anything. Windows would let Chrome come forward again."""
         global touched
         if n % 2: c.act(a, {"do": "front"}, ("wait", "Version"))
-        else: bring(w.pid, click); touched = time.time()
+        else: bring(w.pid); touched = time.time()
         time.sleep(.3); there = consoles()
         classic = n // 2 % 2 or len(missed) > 1; k = subprocess.Popen((["conhost.exe"] if classic else []) + ["cmd.exe", "/c", "ping -n 20 127.0.0.1 >nul"], creationflags=0 if classic else 0x10); end = time.time() + 4
         # Only the one opened here: it is closed afterwards, and in another the machine's own runner may be at work.
