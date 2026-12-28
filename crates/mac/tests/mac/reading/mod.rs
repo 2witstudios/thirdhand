@@ -64,16 +64,18 @@ pub(crate) fn list(form: &Form) {
     let rows: Vec<_> = first.controls.iter().filter(|c| c.role == Role::Row).collect();
     assert_eq!(rows.len(), 60, "{first:#?}");
     for (n, row) in (1..).zip(&rows) {
-        // The words of the row with the secret stand by themselves or make its name; the secret does neither.
-        let want = if n == 50 {
-            "Person 50 · City 50".into()
+        // The words of a row with a field stand by themselves or make its name; what is in the field does neither.
+        let want = if [3, 50].contains(&n) {
+            format!("Person {n} · City {n}")
         } else {
             format!("Person {n} · City {n} · Note {n}")
         };
         assert_eq!(row.label, want);
     }
-    let secret: Vec<_> = first.controls.iter().filter(|c| c.role == Role::Field).collect();
-    assert!(matches!(&secret[..], [c] if c.secure), "{secret:?}");
+    let fields: Vec<_> = first.controls.iter().filter(|c| c.role == Role::Field).collect();
+    // Only in a window for files is a field in a list the name of an entry, and told as a row.
+    let [nick, secret] = fields[..] else { panic!("{fields:?}") };
+    assert!(!nick.secure && nick.value == "Ada" && secret.secure, "{fields:?}");
     assert!(!format!("{first:?}").contains("hunter2") && !first.cut);
     // SwiftUI makes a field out of view anew for each read, so it can't keep its number. All else does.
     let lasting = |view: &View| {
