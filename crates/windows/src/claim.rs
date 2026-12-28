@@ -36,6 +36,8 @@ pub(crate) struct Facts {
     looked: u64,
     /// Which windows there were then, unless Windows didn't say.
     open: Option<BTreeSet<u64>>,
+    /// When it was last seen that a window wasn't there yet, of those that came since the first look.
+    born: HashMap<u64, u64>,
 }
 
 /// When the person last pressed a key or a button in each window, in the system's milliseconds. While the front changes
@@ -59,11 +61,16 @@ pub(crate) fn person(window: Option<isize>) {
     theirs.insert(window.map_or(0, number), ears::tick());
 }
 
-/// Whether they did it after that, in this window or, without one, in the app.
-fn used_after(pid: u32, window: Option<u64>, since: Moment) -> bool {
+/// Whether they did it after that, in this window or, without one, in the app. `born`: see [`Facts`].
+fn used_after(pid: u32, window: Option<u64>, born: Option<u64>, since: Moment) -> bool {
     let since = ears::tick().saturating_sub(clock::now().since(since).as_millis() as u64);
     let Some(window) = window else { return ears::used_since(pid, since) };
-    let theirs = lock(&THEIRS);
+    pressed(&lock(&THEIRS), window, born, since)
+}
+
+/// What nobody had counts for every window that was there.
+fn pressed(theirs: &HashMap<u64, u64>, window: u64, born: Option<u64>, since: u64) -> bool {
+    let since = since.max(born.unwrap_or(0));
     [window, 0].iter().any(|w| theirs.get(w).is_some_and(|at| *at >= since))
 }
 
@@ -96,11 +103,15 @@ impl Facts {
 
     /// Before each step and each question: what became of the last step, and which windows are gone.
     pub(crate) fn look(&mut self, tabs: &HashMap<isize, Tabs>) {
-        let open = desk::open();
-        self.open.clone_from(&open);
+        let (now, open) = (ears::tick(), desk::open());
+        let was = std::mem::replace(&mut self.open, open.clone());
         let Some(open) = open else { return };
         // An app can keep a window it has closed, and show it again.
-        let since = std::mem::replace(&mut self.looked, ears::tick());
+        let since = std::mem::replace(&mut self.looked, now);
+        self.born.retain(|w, _| open.contains(w));
+        if let Some(was) = was {
+            self.born.extend(open.difference(&was).map(|w| (*w, since)));
+        }
         let hid = |window: u64| lock(&HIDDEN).get(&window).is_some_and(|at| *at >= since);
         let stayed = |window: isize| desk::seen(window) && !hid(window as u64);
         let there = |window: isize| open.contains(&(window as u64)) && stayed(window);
@@ -190,9 +201,14 @@ impl Facts {
         // Windows leaves out those that aren't a desktop app's.
         let known = self.open.as_ref().is_some_and(|open| open.contains(&(window as u64)));
         let window = number(window);
+        let born = self.born.get(&window).copied();
         let Some((_, claim, _)) = self.mine().filter(|_| known) else { return Err(No::Cannot(UNTOLD)) };
         let cursor = if claim.wants_cursor(window) { cursor() } else { Cursor::Unknown };
-        let person = |window: Option<u64>, since| used_after(pid, window, since);
+        let person = |window: Option<u64>, since| used_after(pid, window, born, since);
         claim.may(InUse::Window(window), cursor, person).map_err(No::Cannot)
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/claim.rs"]
+mod tests;
