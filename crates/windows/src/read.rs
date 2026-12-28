@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use engine::hands::Moment;
 use engine::place::Place;
-use engine::view::{Control, Role, Tick};
+use engine::view::{Control, Role};
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::{BS_DEFPUSHBUTTON, ES_MULTILINE};
 
@@ -250,18 +250,9 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
     c.disabled = !e.yes(UIA_IsEnabledPropertyId) && !e.unmade();
     c.role = role(e, window, class, &c, around);
     match c.role {
-        Role::Checkbox => {
+        Role::Checkbox | Role::Radio => {
             c.value.clear();
-            c.tick = Some(match e.int(UIA_ToggleToggleStatePropertyId) {
-                0 => Tick::Off,
-                1 => Tick::On,
-                _ => Tick::Mixed,
-            });
-        }
-        Role::Radio => {
-            c.value.clear();
-            let on = e.yes(UIA_SelectionItemIsSelectedPropertyId);
-            c.tick = Some(if on { Tick::On } else { Tick::Off });
+            c.tick = e.tick(c.role == Role::Radio);
         }
         Role::Slider => c.value = rounded(e),
         Role::Stepper if c.value.is_empty() => c.value = rounded(e),
