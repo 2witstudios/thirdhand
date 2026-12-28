@@ -3,6 +3,7 @@
 # lists notice each, or the test that is named after an @. Works on copies.
 #   ./faults.sh                every fault
 #   ./faults.sh old-doubts     that one
+#   HALF=0 ./faults.sh         every other one; HALF=1 has the rest
 set -eu
 cd "$(dirname "$0")"
 
@@ -110,7 +111,7 @@ work() {
 
 if [ "${1:-}" = --work ]; then work; exit; fi
 all=$(mktemp -d); trap 'rm -rf "$all"' EXIT
-if [ $# = 0 ]; then faults > "$all/list"; fi
+if [ $# = 0 ]; then faults | awk -v half="${HALF:-}" 'half == "" || NR % 2 == half + 0' > "$all/list"; fi
 # By its name, with or without the test after the @. One that isn't here must not look like one that was noticed.
 for name; do faults | grep -E "^$name(@[a-z_]+)? " >> "$all/list" || { echo "no fault is called $name" >&2; exit 2; }; done
 workers=${WORKERS:-4}
