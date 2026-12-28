@@ -82,7 +82,8 @@ try:
     SAYS = "The page is still loading"; c = start(full=True)
     # The person is in that very window. The key would be for whatever they are in there.
     for _ in range(3):  # a hosted machine's own terminal comes forward now and then
-        bring(w.pid); time.sleep(.3); before = w.state["escapes"]; ok, out, _ = c.act(a, ("choose", "Sticky", "Sticky C")); time.sleep(.5)
+        eye = Watch().__enter__(); at0 = time.time(); clicked = bring(w.pid); early = front_app(); time.sleep(.3); later = front_app(); before = w.state["escapes"]; at1 = time.time(); ok, out, _ = c.act(a, ("choose", "Sticky", "Sticky C")); at2 = time.time(); time.sleep(.5); eye.__exit__()
+        print("TRACE Chrome is", w.pid, "just after the click", early, "before the step", later, "step from", round((at1 - at0) * 1000), "to", round((at2 - at0) * 1000), "moves", [(round((m[0] - at0) * 1000) if isinstance(m[0], float) else m[0], *m[1:]) for m in eye.moves], flush=True)
         if there := front_app().endswith(f" {w.pid}"): break
     check("no Escape where the person has that window in front", there and not ok and w.state["escapes"] == before, (front_app(), out, w.state["escapes"] - before))
     ok, out, _ = c.look(a); check("a page that has loaded isn't called loading", SAYS not in out, out)
