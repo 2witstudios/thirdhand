@@ -32,8 +32,8 @@ pub const LONGEST_FILE: usize = 400;
 /// out, nor is anything pasted, where nobody can tell. And 287 for a file that is given to a website: the question shows
 /// its whole path and who asked for it before it goes, however it is opened, and "always" is for one folder. In
 /// these are 85 for a wide rule that says it covers no file, and for what an agent with only some websites is told of that
-/// window. 148 more are for `choose` with a path, and for which page asked, which both systems share. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 13_519;
+/// window. 157 more are for `choose` with a path, and for which page asked, which both systems share. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 13_528;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -43,15 +43,15 @@ pub const MOST_SHIPPED: usize = 13_519;
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
-    (&["crates/hands/"], 2_559),
+    (&["crates/hands/"], 2_554),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 6_753),
+    (&["crates/windows/", "app/windows/"], 6_758),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 more are for the name that a
-    // person sees beside a control which has none itself. And 360 for which files a window for files would open, and having it show one.
-    (&["crates/mac/"], 7_747),
+    // person sees beside a control which has none itself. And 207 for which files a window for files would open, and that none is renamed there.
+    (&["crates/mac/"], 7_594),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use engine::hands::{Action, Moment, Scope};
+use engine::hands::{Moment, Scope};
 use engine::view::{Asked, Control, File, FileWindow, Id, Role, View};
 
 use windows::Win32::UI::Accessibility::{UIA_NamePropertyId, UIA_PaneControlTypeId};
@@ -60,7 +60,7 @@ pub(crate) struct Session {
     pub(crate) waits: Option<(Key, Moment)>,
     /// The windows for opening files as they were read last, and who asked for them.
     file_windows: Vec<FileWindow>,
-    asked: Asked<isize>,
+    pub(crate) asked: Asked<isize>,
 }
 
 /// Numbers are never used twice, so an old one can't mean another control.
@@ -147,11 +147,11 @@ impl Session {
     }
 
     /// The files it would open are looked at again right before, since a link can lead elsewhere by now.
-    pub(crate) fn still_opens(&mut self, action: &Action) -> Result<(), No> {
+    pub(crate) fn still_opens(&mut self) -> Result<(), No> {
         if files::windows(&self.nodes, &mut self.asked) != self.file_windows {
             return Err(No::Changed);
         }
-        self.asked.after(action, clock::now());
+        self.asked.before();
         Ok(())
     }
 

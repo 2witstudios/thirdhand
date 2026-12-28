@@ -390,8 +390,8 @@ paste and undo. Command-Shift-G in such a window opens a field that takes any pa
 
 `files.rs`. The window is known by the names macOS gives its parts, `open-panel` and `OKButton`. An entry in it says which
 file it is by its number on the disk, and the path comes from that, so a name on the screen counts for nothing. The files
-are looked at again right before a press or a key. The list answers with an error when it did select something, so only what
-is selected afterwards counts. A file's name takes text there, and would rename the file: that is refused.
+are looked at again right before a press or a key. A file's name takes text there, which
+would rename the file, so neither text nor the cursor nor a key goes to one.
 
 ## Options in a page's own list
 

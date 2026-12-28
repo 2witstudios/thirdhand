@@ -1,29 +1,24 @@
-//! The system's window for opening files: which files its button would open, and having it show one by its path. It is
-//! known by the names that macOS gives its parts, never by what they are called.
-//!
-//! It has no field for a path from behind. An entry says which file it is by its number on the disk, and only what is
-//! selected afterwards says what became of selecting: the list answers with an error when it worked (HAND-4.2).
+//! The system's window for opening files: which files its button would open. It is known by the names that
+//! macOS gives its parts, never by what they are called. An entry says which file it is by its number on the disk. It has no
+//! field for a path from behind (HAND-4.2).
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use engine::hands::{Action, Answer, Moment};
+use engine::hands::{Action, Moment};
 use engine::view::{Asked, Control, FileWindow, Id, Role, View};
 use objc2::rc::Retained;
-use objc2_core_foundation::CFBoolean;
 use objc2_foundation::{
-    NSNumber, NSString, NSURL, NSURLIsAliasFileKey, NSURLLocalizedNameKey, NSURLResourceKey,
-    NSURLVolumeIsLocalKey,
+    NSNumber, NSString, NSURL, NSURLIsAliasFileKey, NSURLResourceKey, NSURLVolumeIsLocalKey,
 };
 
 use crate::act::No;
 use crate::ax::{El, Lost};
+use crate::session::Session;
 use crate::{clock, ears};
 
 /// Chrome drops what is opened sooner after its window came (`select_file_dialog_bridge.mm`).
 const YOUNG: Duration = Duration::from_millis(600);
-/// How long a folder that was selected has to show what is in it.
-const SHOWS: Duration = Duration::from_millis(700);
 /// How deep it is looked into.
 const DEPTH: u8 = 14;
 /// What a list says is selected in it: its rows, or whatever it has.
@@ -32,18 +27,15 @@ const SELECTED: [&str; 2] = ["AXSelectedRows", "AXSelectedChildren"];
 /// One that is open.
 struct Open {
     panel: El,
-    button: El,
     since: Moment,
     told: FileWindow,
-    /// The places that were selected on the way to a file, and when.
-    tried: Vec<(PathBuf, Moment)>,
 }
 
 /// Those of one app, as they were read last.
 #[derive(Default)]
 pub(crate) struct Files {
     open: Vec<Open>,
-    asked: Asked<El>,
+    pub(crate) asked: Asked<El>,
 }
 
 impl Files {
@@ -60,15 +52,13 @@ impl Files {
         {
             let Some(panel) = named(c, "open-panel") else { continue };
             let mut inside = view.controls[i + 1..].iter().take_while(|o| o.depth > c.depth);
-            let button = inside.find_map(|b| Some((b.id, named(b, "OKButton")?)));
-            let Some((open, button)) = button.filter(|_| now.iter().all(|o: &Open| o.panel != panel)) else {
+            let button = inside.find_map(|b| named(b, "OKButton").map(|_| b.id));
+            let Some(open) = button.filter(|_| now.iter().all(|o: &Open| o.panel != panel)) else {
                 continue;
             };
-            let old = self.open.iter_mut().find(|o| o.panel == panel);
-            let (since, tried) =
-                old.map_or((clock::now(), Vec::new()), |o| (o.since, std::mem::take(&mut o.tried)));
+            let since = self.open.iter().find(|o| o.panel == panel).map_or_else(clock::now, |o| o.since);
             let told = FileWindow { field: None, open, files: chosen(&panel, until), page: None };
-            now.push(Open { panel, button, since, told, tried });
+            now.push(Open { panel, since, told });
         }
         self.asked.open(|window| now.iter().any(|o| o.panel == *window));
         now.iter_mut().for_each(|o| o.told.page = self.asked.by(&o.panel, clock::now()));
@@ -78,15 +68,13 @@ impl Files {
 
     /// Looks right before a step whether the same files are chosen still, and where links lead.
     pub(crate) fn still(&mut self, action: &Action, until: Moment) -> Result<(), No> {
-        for o in &self.open {
-            if matches!(action, Action::Press(_) | Action::Keys(..)) {
+        if matches!(action, Action::Press(_) | Action::Keys(..)) {
+            for o in &self.open {
                 ears::wait(until.min(o.since + YOUNG), || None::<()>);
             }
         }
-        if !matches!(action, Action::Write(..)) {
-            self.same(until)?;
-        }
-        self.asked.after(action, clock::now());
+        self.same(until)?;
+        self.asked.before();
         Ok(())
     }
 
@@ -95,74 +83,22 @@ impl Files {
         let same = self.open.iter().all(|o| chosen(&o.panel, until) == o.told.files);
         if same { Ok(()) } else { Err(No::Changed) }
     }
-
-    /// One go at having the window with this button show that file and no other. Nothing if it is no such button.
-    pub(crate) fn show(&mut self, c: &Control, path: &str, until: Moment) -> Option<Result<Answer, No>> {
-        self.open.iter_mut().find(|o| o.told.open == c.id).map(|o| o.show(path, until))
-    }
 }
 
-impl Open {
-    fn show(&mut self, path: &str, until: Moment) -> Result<Answer, No> {
-        let file = whole(Path::new(path)).ok_or(No::Cannot("there is no such file that can be told"))?;
-        let there = |until| chosen(&self.panel, until) == Some(vec![file.clone()]);
-        let near = nearest(&self.panel, Path::new(&file), until);
-        if let Some((at, el)) = &near
-            && at == Path::new(&file)
-        {
-            if !there(until) {
-                select(el, until)?;
-            }
-            let on = || self.button.get("AXEnabled", until).is_ok_and(|on| on.flag() == Some(true));
-            let done = ears::wait(until.min(clock::now() + SHOWS), || (on() && there(until)).then_some(()));
-            return Ok(if done.is_some() { Answer::Told } else { Answer::Shown });
-        }
-        let tried = |at: &Path| self.tried.iter().filter(|(was, _)| was == at).count();
-        let long = |at: &Path| at.as_os_str().len();
-        let shown = near.as_ref().map_or(0, |(at, _)| long(at));
-        let waits = self.tried.last().is_some_and(|(was, at)| {
-            shown <= long(was) && clock::now().since(*at) < if shown == 0 { SHOWS * 3 } else { SHOWS }
-        });
-        let next = match near {
-            _ if waits => return Ok(Answer::Shown),
-            // Selecting it shows what is in it in columns alone. Elsewhere it is opened, or unfolded in its list.
-            Some((at, el)) if tried(&at) == 0 => {
-                select(&el, until)?;
-                at
-            }
-            Some((at, el)) if tried(&at) < 3 => {
-                unfold(&el, until)?;
-                at
-            }
-            // The nearest place of the sidebar that wasn't tried.
-            _ => {
-                let mut places = Path::new(&file).ancestors().skip(1).filter(|at| tried(at) == 0);
-                let place = places.find_map(|at| Some((at, place(&self.panel, &called(at)?, until)?)));
-                let Some((at, row)) = place else {
-                    // Its sidebar can come after it.
-                    if clock::now().since(self.since) < SHOWS * 3 {
-                        return Ok(Answer::Shown);
-                    }
-                    return Err(No::Cannot(
-                        "the window for files shows no way to it: nothing in its sidebar leads there, or the folder is hidden. Put the file into a folder that its sidebar shows",
-                    ));
-                };
-                let _ = row.set("AXSelected", CFBoolean::new(true), until);
-                at.to_owned()
-            }
-        };
-        self.tried.push((next, clock::now()));
-        Ok(Answer::Shown)
+/// Not if this is the name of a file in such a window. Text there renames the file, whether it is written or typed, and
+/// a click or the cursor alone opens the name for that.
+pub(crate) fn no_name(s: &Session, el: &El, until: Moment) -> Result<(), No> {
+    let named = match el.get("AXFilename", until) {
+        Ok(name) => !name.text().is_empty(),
+        Err(lost @ (Lost::Late | Lost::Refused)) => return Err(lost.into()),
+        Err(_) => false,
+    };
+    if named && s.in_dialog(until)? {
+        return Err(No::Cannot(
+            "it is the name of a file, which could be renamed. Click the row that it is in",
+        ));
     }
-}
-
-/// Whether this is the name of a file in such a window. Many of them take text, and the file would be renamed.
-pub(crate) fn names_one(el: &El, until: Moment) -> Result<bool, No> {
-    match el.get("AXFilename", until) {
-        Ok(name) => Ok(!name.text().is_empty()),
-        Err(lost @ (Lost::Late | Lost::Refused)) => Err(lost.into()),
-        Err(_) => Ok(false),
-    }
+    Ok(())
 }
 
 fn is(el: &El, name: &str, until: Moment) -> bool {
@@ -224,88 +160,6 @@ fn entry(el: &El, until: Moment) -> Option<(El, PathBuf)> {
     None
 }
 
-/// What the window shows that is the furthest on the way to this file.
-fn nearest(panel: &El, file: &Path, until: Moment) -> Option<(PathBuf, El)> {
-    // The last column is the furthest. Rows of the sidebar are no files.
-    for list in lists(panel, until)? {
-        let mut best: Option<(PathBuf, El)> = None;
-        // Those of a view of pictures are in sections.
-        let rows = inside(&list, "AXRows", until);
-        let sections = if rows.is_empty() { inside(&list, "AXChildren", until) } else { rows };
-        let of = |el: &El| {
-            if el.get("AXRole", until).is_ok_and(|r| r.text() == "AXList") {
-                inside(el, "AXChildren", until)
-            } else {
-                vec![el.clone()]
-            }
-        };
-        for one in sections.iter().flat_map(of) {
-            let Some((el, path)) = entry(&one, until) else { break };
-            let further = best.as_ref().is_none_or(|(at, _)| path.as_os_str().len() > at.as_os_str().len());
-            if further && file.starts_with(&path) {
-                best = Some((path, el));
-            }
-        }
-        if best.is_some() {
-            return best;
-        }
-    }
-    None
-}
-
-/// Selects this and nothing else: the row it is in, or else it or what is around it in its list.
-fn select(entry: &El, until: Moment) -> Result<(), No> {
-    let (mut one, mut around) = (entry.clone(), Vec::new());
-    for _ in 0..6 {
-        if one.takes("AXSelected", until)? {
-            return one.set("AXSelected", CFBoolean::new(true), until).or(Ok(()));
-        }
-        if one.get("AXRole", until)?.text() != "AXList" {
-            around.insert(0, one.clone());
-        }
-        let Some(up) = one.get("AXParent", until)?.element() else { break };
-        one = up;
-        if one.takes("AXSelectedChildren", until)? {
-            for it in &around {
-                let _ = one.select(it, until);
-                let so = || (inside(&one, "AXSelectedChildren", until) == [it.clone()]).then_some(());
-                if ears::wait(until.min(clock::now() + SHOWS / 3), so).is_some() {
-                    return Ok(());
-                }
-            }
-            return Ok(());
-        }
-    }
-    Err(No::Cannot("nothing can be selected in this view of the window for files"))
-}
-
-/// Shows what is in a folder, where that takes more than selecting it.
-fn unfold(entry: &El, until: Moment) -> Result<(), No> {
-    let mut at = entry.clone();
-    for _ in 0..4 {
-        if at.takes("AXDisclosing", until)? {
-            return at.set("AXDisclosing", CFBoolean::new(true), until).or(Ok(()));
-        }
-        let Some(up) = at.get("AXParent", until)?.element() else { break };
-        at = up;
-    }
-    entry.perform("AXOpen", until).or(Ok(()))
-}
-
-/// The row of the sidebar with this name.
-fn place(panel: &El, name: &str, until: Moment) -> Option<El> {
-    let rows = lists(panel, until)?.into_iter().flat_map(|list| inside(&list, "AXRows", until));
-    let says = |row: &El| {
-        let cells = inside(row, "AXChildren", until);
-        let mut parts = cells.iter().flat_map(|cell| inside(cell, "AXChildren", until));
-        parts.any(|part| {
-            let text = part.get("AXRole", until).is_ok_and(|role| role.text() == "AXStaticText");
-            text && part.get("AXValue", until).is_ok_and(|value| value.text() == name)
-        })
-    };
-    rows.into_iter().find(says)
-}
-
 /// The path that an address on this disk has now, also one by the file's number.
 fn path(address: &str) -> Option<PathBuf> {
     let url = NSURL::URLWithString(&NSString::from_str(address)).filter(|url| url.isFileURL())?;
@@ -320,13 +174,6 @@ fn whole(path: &Path) -> Option<String> {
     let (alias, local) = unsafe { (NSURLIsAliasFileKey, NSURLVolumeIsLocalKey) };
     let yes = |key| about(&path, key)?.downcast::<NSNumber>().ok().map(|n| n.boolValue());
     (yes(alias) == Some(false) && yes(local) == Some(true)).then(|| path.to_str().map(str::to_owned))?
-}
-
-/// What the person sees a folder called.
-fn called(path: &Path) -> Option<String> {
-    // SAFETY: as above.
-    let name = about(path, unsafe { NSURLLocalizedNameKey })?;
-    name.downcast::<NSString>().ok().map(|name| name.to_string())
 }
 
 fn about(path: &Path, key: &NSURLResourceKey) -> Option<Retained<objc2::runtime::AnyObject>> {

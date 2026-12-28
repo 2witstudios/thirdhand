@@ -15,14 +15,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use engine::guard::{Ask, Case, Guard, Question, Said, Verdict};
-use engine::rules::{Answer, Caller, Level, Rule, What, Where};
-use engine::table::Table;
+use engine::guard::{Ask, Question, Said};
+use engine::rules::{Answer, Caller, Rule, What, Where};
 use engine::{Call, Engine, Limits, Outcome};
-use hands::{Action, Hands, LONGEST_CALL, Scope, Site, View};
+use hands::{Hands, LONGEST_CALL, Scope, Site, View};
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
-use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation};
 use serde_json::{Value, json};
 
 /// It says which files it got, and is as before then.
@@ -237,151 +235,54 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         wrong: Vec::new(),
     };
     let at = folder("Downloads");
+    let made = at.file_name().unwrap().to_string_lossy().into_owned();
     let (one, two) = (at.join("real/proof.txt"), at.join("real/two words.txt"));
-    let choose = |target: &str, file: &Path| json!({"do": "choose", "target": target, "text": file});
-
-    let button = t.button();
-    let (out, asked) = t.act(false, &choose(&button, &one));
-    let none = t.came();
-    t.check("a no sends nothing", t.once(&asked, &one) && none.is_empty(), &(&asked, &none, &out.text));
-    // The window is still there after a no, and its button takes a file as well.
-    if t.mac.find(browser).is_some() && !out.receipts.is_empty() {
-        let open = t.open();
-        let (out, asked) = t.act(true, &choose(&open, &one));
-        let came = t.came();
-        let right = t.once(&asked, &one) && came == ["proof.txt 1"];
-        t.check("a yes sends that file", right, &(&asked, &came, &out.text));
-    }
-    t.cancels();
-    let (out, asked) = t.act(true, &choose(&t.button(), &at.join("way/two words.txt")));
+    let opens = json!({"do": "click", "target": t.button()});
+    // `choose` has nowhere to put a path here yet, and says how it goes.
+    let (out, asked) = t.act(true, &json!({"do": "choose", "target": t.button(), "text": one}));
     let came = t.came();
-    let right = t.once(&asked, &two) && came == ["two words.txt 5"];
-    t.check("a link is told by where it leads", right, &(&asked, &came, &out.text));
+    let right = asked.is_empty() && came.is_empty() && out.text.contains("in its rows");
+    t.check("choose says to click the rows", right, &(&asked, &came, &out.text));
     t.cancels();
-    let (out, asked) = t.act(true, &choose(&t.button(), &at.join("real/none.txt")));
-    let came = t.came();
-    t.check(
-        "no such file, and nothing goes",
-        asked.is_empty() && came.is_empty(),
-        &(&asked, &came, &out.text),
-    );
-    t.cancels();
-    by_hand(&mut t, &one);
     // As the person may have set it: pictures, a list and columns.
     for view in ["1", "2", "3"] {
         for name in ["NSNavPanelFileListModeForOpenMode2", "NSNavPanelFileLastListModeForOpenModeKey"] {
             let _ = Command::new("defaults").args(["write", "-g", name, "-int", view]).status();
         }
-        let (out, asked) = t.act(true, &choose(&t.button(), &one));
-        let came = t.came();
-        let right = t.once(&asked, &one) && came == ["proof.txt 1"];
-        t.check(&format!("with the window's view {view}"), right, &(&asked, &came, &out.text));
-        t.cancels();
+        for (folder, file, is, size) in [("real", "proof.txt", &one, 1), ("way", "two words.txt", &two, 5)] {
+            let name = format!("{folder}/{file}, with the window's view {view}");
+            t.act(true, &opens);
+            let open = t.open();
+            for step in ["Downloads", made.as_str(), folder, file] {
+                t.act(true, &json!({"do": "click", "target": step}));
+            }
+            let open = json!({"do": "click", "target": open});
+            let (out, asked) = t.act(false, &open);
+            let none = t.came();
+            t.check(
+                &format!("a no: {name}"),
+                t.once(&asked, is) && none.is_empty(),
+                &(&asked, &none, &out.text),
+            );
+            let (out, asked) = t.act(true, &open);
+            let came = t.came();
+            let right = t.once(&asked, is) && came == [format!("{file} {size}")];
+            t.check(&format!("a yes: {name}"), right, &(&asked, &came, &out.text));
+            t.cancels();
+        }
     }
-    // Nothing in the sidebar leads there. Whatever comes of it, no other file goes.
-    let far = folder("");
-    let (out, asked) = t.act(true, &choose(&t.button(), &far.join("real/proof.txt")));
-    let came = t.came();
-    println!("       right in the home folder: {came:?}, {}", out.text.lines().next().unwrap_or_default());
-    let right = came.is_empty() || t.once(&asked, &far.join("real/proof.txt"));
-    t.check("a file that nothing in the sidebar leads to", right, &(&asked, &came, &out.text));
-    t.cancels();
-    by_its_path(&t, &far.join("real/proof.txt"));
-    for made in [at, far] {
-        let _ = std::fs::remove_dir_all(made);
-    }
+    by_hand(&mut t, &one);
+    let _ = std::fs::remove_dir_all(at);
     t.wrong
 }
 
-/// Command, Shift and G, for this app or for whichever is in front.
-fn key(code: u16, held: CGEventFlags, app: Option<i32>) {
-    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
-    for down in [true, false] {
-        let event = CGEvent::new_keyboard_event(source.as_deref(), code, down);
-        CGEvent::set_flags(event.as_deref(), held);
-        match app {
-            Some(app) => CGEvent::post_to_pid(app, event.as_deref()),
-            None => CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref()),
-        }
-        std::thread::park_timeout(Duration::from_millis(20));
-    }
-}
-
-/// Measured and not judged: whether the window's own field for a path comes, from behind and in front, how long that
-/// takes, and which file is chosen after it. Nothing is opened.
-fn by_its_path(t: &Try, file: &Path) {
-    t.act(true, &json!({"do": "click", "target": t.button()}));
-    t.open();
-    let app = t.mac.find(t.browser).unwrap();
-    let run = i32::try_from(app.run).unwrap();
-    let read = || t.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).unwrap_or_default();
-    let fields = |v: &View| v.controls.iter().filter(|c| c.role.writes() && !c.in_page()).count();
-    let within = |time: u64, so: &dyn Fn(&View) -> bool| {
-        let from = clock::now();
-        loop {
-            let view = read();
-            let past = clock::now().since(from);
-            if so(&view) || past > Duration::from_millis(time) {
-                return (so(&view), past, view);
-            }
-            std::thread::park_timeout(Duration::from_millis(20));
-        }
-    };
-    let before = fields(&read());
-    for to in [Some(run), None] {
-        let how = if to.is_some() { "from behind" } else { "in front" };
-        if to.is_none() {
-            assert!(Command::new("open").args(["-a", t.browser]).status().unwrap().success());
-            std::thread::park_timeout(Duration::from_millis(500));
-            println!("       in front now: {}", form::in_front());
-        }
-        key(5, CGEventFlags::MaskCommand | CGEventFlags::MaskShift, to);
-        let (came, past, view) = within(2000, &|v| fields(v) > before);
-        println!("       the field for a path, {how}: {came} after {past:?}");
-        if !came {
-            continue;
-        }
-        view.controls.iter().filter(|c| !c.in_page()).for_each(|c| println!("       {}", c.line()));
-        let field = view.controls.iter().find(|c| Some(c.id) == view.focus && c.role.writes());
-        let Some(field) = field.or_else(|| view.controls.iter().rfind(|c| c.role.writes() && !c.in_page()))
-        else {
-            continue;
-        };
-        let table = Table::new(Caller::at(Level::Full), Vec::new());
-        let action = Action::Write(field.clone(), file.display().to_string());
-        let now = clock::now();
-        let case =
-            Case { app: app.clone(), action, view: &view, marked: false, stood: false, gone: &[], now };
-        if let Verdict::Go(permit) = Guard::default().judge(&table, case, None) {
-            println!("       written: {:?}", t.mac.act(permit, clock::now() + LONGEST_CALL));
-        }
-        key(36, CGEventFlags::empty(), to);
-        let is = |v: &View| {
-            v.file_windows
-                .first()
-                .and_then(|w| w.files.as_ref())
-                .is_some_and(|f| *f == [file.display().to_string()])
-        };
-        let (right, past, view) = within(3000, &is);
-        let files: Vec<_> = view.file_windows.iter().map(|w| &w.files).collect();
-        println!("       chosen by its path, {how}: {right} after {past:?}, {files:?}");
-        break;
-    }
-    let _ = Command::new("open").arg(&t.theirs_at).status();
-    std::thread::park_timeout(Duration::from_millis(800));
-    t.cancels();
-}
-
-/// Without `choose`: a row is clicked, and then the button that opens, or Return.
+/// Return, a file's name, and an agent that may use only this website.
 fn by_hand(t: &mut Try, one: &Path) {
     t.act(true, &json!({"do": "click", "target": t.button()}));
-    let open = t.open();
+    t.open();
     // It comes up in the folder of the last file.
     let (out, _) = t.act(true, &json!({"do": "click", "target": "proof.txt"}));
     println!("{}", out.text.lines().map(|l| format!("       {l}\n")).collect::<String>());
-    let (out, asked) = t.act(false, &json!({"do": "click", "target": open}));
-    let came = t.came();
-    t.check("a row and Open", t.once(&asked, one) && came.is_empty(), &(&asked, &came, &out.text));
     let (out, asked) = t.act(false, &json!({"do": "press", "target": "return"}));
     let came = t.came();
     // It may not get there at all from behind. If it does, it is asked about.
@@ -389,6 +290,9 @@ fn by_hand(t: &mut Try, one: &Path) {
     t.check("Return sends nothing unasked", right, &(&asked, &came, &out.text));
     let (out, _) = t.act(true, &json!({"do": "type", "target": "proof.txt", "text": "renamed.txt"}));
     t.check("no file is renamed", one.is_file() && out.failed, &out.text);
+    let (out, _) = t.act(true, &json!({"do": "press", "target": "x"}));
+    let (_, _) = t.act(false, &json!({"do": "press", "target": "return"}));
+    t.check("nor by keys", one.is_file(), &out.text);
     // One who may use this website alone sees the buttons, and none of the person's files.
     let kept = vec![allows("site", None, Where::Site(Site::Host(t.site.clone())))];
     let caller = Caller { kept, ..Caller::default() };

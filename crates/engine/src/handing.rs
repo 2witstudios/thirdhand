@@ -50,7 +50,12 @@ impl<W> Default for Asked<W> {
 }
 
 impl<W: Clone + Eq + Hash> Asked<W> {
-    /// Something is about to be done.
+    /// Something is about to be done, and what was done before says nothing about a window that comes from now on.
+    pub fn before(&mut self) {
+        self.pressed = None;
+    }
+
+    /// This was done, and it began then. What wasn't done brings no window.
     pub fn after(&mut self, action: &Action, now: Moment) {
         let pressed = if let Action::Press(c) = action { Some(c).filter(|c| c.in_page()) } else { None };
         self.pressed = pressed.map(|c| (c.place.clone(), now));

@@ -1,7 +1,7 @@
 //! A file for a website in one step: its button is pressed, the file is put into the system's window for files, and that
 //! is told to open it. The person is asked as for any step that gives a file.
 
-use crate::hands::{Action, Answer, Kind, Scope};
+use crate::hands::{Action, Kind, Scope};
 use crate::receipt::{Reason, Receipt, failed};
 use crate::run::Run;
 use crate::view::{Control, FileWindow, Id};
@@ -9,6 +9,8 @@ use crate::view::{Control, FileWindow, Id};
 const OTHER: &str =
     "A window for files is open already. Choose the file with its button that opens, or cancel it.";
 const NONE: &str = "It was pressed, and no window for files came up.";
+const ROWS: &str = "The window for files is open, and nothing was chosen in it: on this system it takes no \
+     path yet. Click the folders and the file in its rows, and then its button that opens.";
 const NOT_IT: &str =
     "The window for files doesn't show that file, so nothing was opened, and the window is still open.";
 
@@ -37,7 +39,12 @@ impl Run<'_> {
             }
             let end = self.watch.now() + self.watch.limits.appear;
             open = loop {
-                let button = self.seen.file_windows.first().and_then(|w| self.seen.get(w.open));
+                let button = self
+                    .seen
+                    .file_windows
+                    .iter()
+                    .find(|w| w.page.as_ref() == Some(&of.place))
+                    .and_then(|w| self.seen.get(w.open));
                 if let Some(button) = button {
                     break button.clone();
                 }
@@ -48,24 +55,25 @@ impl Run<'_> {
                 self.look(Scope::Visible)?;
             };
         }
-        self.put(&open, path)?;
-        self.do_and_see(&|run| Ok(Action::Press(run.seen.get(open.id).unwrap_or(&open).clone())))
+        let files = self.put(&open, path)?;
+        // The person can choose another one until the very press.
+        self.do_and_see(&|run| match run.opens(open.id) {
+            Some(w) if w.files == files => Ok(Action::Press(run.seen.get(open.id).unwrap_or(&open).clone())),
+            _ => Err(failed(NOT_IT)),
+        })
     }
 
-    /// Has the window show that file and no other. That can take several goes, folder by folder.
-    fn put(&mut self, open: &Control, path: &str) -> Result<(), Receipt> {
-        let end = self.watch.now() + self.watch.limits.open;
+    /// Has the window show that file and no other, and says which files its button would open then.
+    fn put(&mut self, open: &Control, path: &str) -> Result<Option<Vec<String>>, Receipt> {
+        let field = self.opens(open.id).ok_or_else(|| failed(NOT_IT))?.field.ok_or_else(|| failed(ROWS))?;
+        let at = self.seen.get(field).ok_or_else(|| failed(NOT_IT))?.clone();
+        self.carry_out(&|_| Ok(Action::Write(at.clone(), path.to_owned())))?;
+        let end = self.watch.now() + self.watch.limits.prove;
         loop {
-            let field = self.opens(open.id).ok_or_else(|| failed(NOT_IT))?.field;
-            let at = self.seen.get(field.unwrap_or(open.id)).unwrap_or(open).clone();
-            let done = self.carry_out(&|_| Ok(Action::Write(at.clone(), path.to_owned())))?.answer;
             self.look(Scope::Visible)?;
-            let there = match field {
-                Some(field) => self.seen.get(field).is_some_and(|c| c.value == path),
-                None => done == Answer::Told,
-            };
-            if there && self.opens(open.id).is_some_and(|w| w.files.is_some()) {
-                return Ok(());
+            let files = self.opens(open.id).ok_or_else(|| failed(NOT_IT))?.files.clone();
+            if files.is_some() && self.seen.get(field).is_some_and(|c| c.value == path) {
+                return Ok(files);
             }
             if self.watch.now() >= end {
                 return Err(failed(NOT_IT));

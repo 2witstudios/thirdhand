@@ -134,6 +134,9 @@ pub(crate) fn press(
         }
         (None, None) => {}
     }
+    if let Some(el) = &focus {
+        crate::files::no_name(s, el, until)?;
+    }
     // Behind another app only a page hears them, and a page has no menu that a command could be meant for.
     let page = at.is_some_and(|c| c.place.is_page());
     if !front && (!page || chord.commands()) {

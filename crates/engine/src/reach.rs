@@ -271,10 +271,6 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
 
 /// What it comes to that a field holds this text then: also choosing it, in one with a list.
 fn written(app: &App, c: Control, text: String, view: &View) -> Vec<Thing> {
-    // It only shows a file in a window for files, which opens it by a step of its own.
-    if view.file_windows.iter().any(|w| w.open == c.id) {
-        return Vec::new();
-    }
     let picked = chosen_by(app, &c, &text, view).map(|option| Thing::Picked { of: c.clone(), option });
     let formula = worked_out(&c, text);
     [Thing::Written(Cursor::In(c))].into_iter().chain(picked).chain(formula).collect()

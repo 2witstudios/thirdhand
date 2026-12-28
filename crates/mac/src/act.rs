@@ -60,13 +60,14 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     s.listen(until);
     s.wrote(None);
     s.files.still(permit.action(), until)?;
-    match permit.action() {
+    let began = clock::now();
+    let done = match permit.action() {
         Action::Press(c) => press(s, c, until),
         Action::Open(c) => {
             let el = s.same(c, until)?;
             perform(s, &el, &["AXOpen"], until)
         }
-        Action::Focus(c) => focus(&s.same(c, until)?, until),
+        Action::Focus(c) => focus(s, c, until),
         Action::Write(c, text) => write(s, c, text, until),
         Action::Set(c, number) => set(&s.same(c, until)?, *number, until),
         Action::Unfold(c) => popups::unfold(s, c, until),
@@ -76,7 +77,11 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         Action::Keys(chord, at) => keys::press(s, chord, at.as_ref(), until),
         // Done without these: nothing may be running yet, and the person can begin again while the app is asked things.
         Action::Front | Action::Start(_) => Err(No::Gone),
+    };
+    if done.is_ok() {
+        s.files.asked.after(permit.action(), began);
     }
+    done
 }
 
 /// Lends the app the front. Whether it has it is for macOS to say. Not if the person did anything since the engine saw that
@@ -158,21 +163,18 @@ fn give(el: &El, name: &'static str, to: &CFType, no: &'static str, until: Momen
     Ok(if el.set(name, to, until).is_ok() { Answer::Shown } else { Answer::Silent })
 }
 
-fn focus(el: &El, until: Moment) -> Result<Answer, No> {
-    give(el, "AXFocused", CFBoolean::new(true), "it doesn't take the cursor", until)
+fn focus(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
+    let el = s.same(c, until)?;
+    files::no_name(s, &el, until)?;
+    give(&el, "AXFocused", CFBoolean::new(true), "it doesn't take the cursor", until)
 }
 
 fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answer, No> {
-    if let Some(answer) = s.files.show(c, text, until) {
-        return answer;
-    }
     let el = s.same(c, until)?;
     if c.secure {
         return Err(No::Cannot("it holds a password"));
     }
-    if files::names_one(&el, until)? && s.in_dialog(until)? {
-        return Err(No::Cannot("it is the name of a file, which would be renamed"));
-    }
+    files::no_name(s, &el, until)?;
     // Before the cursor is moved into it.
     if !el.takes("AXValue", until)? {
         return Err(No::Cannot("it takes no text from behind"));
