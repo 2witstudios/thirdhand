@@ -180,7 +180,7 @@ One click of the person's reached their window without the Alt they held (job 16
 
 - **When.** With the key let go 54 to 74 ms after the click, right around the sending, 7 of 1,222 clicks came without it. Each time the key had gone up 1.2 to 2.6 ms before the click arrived ([run](https://github.com/2witstudios/thirdhand/actions/runs/52201085981), Electron, Server 2025 and Windows 11 on ARM). It happens with Shift, Control and Alt alike.
 - **Why.** Our last look at the held keys, in the mouse hook, came before two slower ones: at the order of the windows, and at what lies under the click. The key could go up meanwhile.
-- **Now** the keys are looked at last: 1 of 1,212 came without theirs ([run](https://github.com/2witstudios/thirdhand/actions/runs/52201121635)). Of the clicks that arrived it was 1 of 545, and 7 of 582 before. That is likely better, and not certain: chance alone gives as much 4 times in 100. The gap is smaller and isn't closed. Closing it would take a hook that shows us every key the person presses, which is more than this is worth.
+- **Now** the keys are looked at last: 2 of 2,442 came without theirs ([run](https://github.com/2witstudios/thirdhand/actions/runs/52201121635), [run](https://github.com/2witstudios/thirdhand/actions/runs/52201335802)). Chance alone gives as much less than 1 time in 100. The gap is smaller and isn't closed. Closing it would take a hook that shows us every key the person presses, which is more than this is worth.
 - **If the gesture test is red once in a while** with "without the key that was held", it is this gap. In half of its rounds with a key held for a short time, the key goes up some 60 ms after the press, which is when the click is sent again.
 
 ## GitHub's terminal on Server 2025
