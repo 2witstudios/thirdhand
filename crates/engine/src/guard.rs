@@ -361,7 +361,7 @@ fn forbidden(app: &App, action: &Action, view: &View, puts: bool) -> Option<No> 
         let around = asks_with(app, c, view).unwrap_or_default();
         around.iter().any(|o| [&o.label, &o.value].iter().any(|t| names::password(t)))
     };
-    let secret = |c: &Control| c.secure || c.role.writes() && (names::password(&c.label) || asks(c));
+    let secret = |c: &Control| c.is_password() || c.role.writes() && asks(c);
     if matches!(action, Action::Start(_)) && !(app.running || app.installed) {
         let why = "It isn't where apps are installed, so it won't be opened.";
         return Some(No::new(why, "always/installed"));

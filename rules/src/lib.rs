@@ -32,8 +32,8 @@ pub const LONGEST_FILE: usize = 400;
 /// out, nor is anything pasted, where nobody can tell. And 146 for the rule in which window of
 /// an app a key may go, which was in both platforms before. 110 for a key
 /// into the address bar or another field of the browser's own: only if the agent put the cursor there, and into none if the browser doesn't
-/// say what has it. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 13_084;
+/// say what has it. 6 for one answer to whether a field is a password's. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 13_348;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -42,8 +42,9 @@ pub const MOST_SHIPPED: usize = 13_084;
 /// does in the app the person is using, and it goes no further.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
-    // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
-    (&["crates/hands/"], 2_500),
+    // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 7 are for the platforms' own tests:
+    // an agent uses something in an app before it sends a key there.
+    (&["crates/hands/"], 2_507),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),

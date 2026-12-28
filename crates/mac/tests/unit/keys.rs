@@ -1,5 +1,3 @@
-use engine::view::Role;
-
 use super::*;
 
 #[test]
@@ -18,6 +16,11 @@ fn a_key_that_changes_text_wants_a_field_and_never_a_password() {
             assert!(matches!(may(key, none), Err(No::Cannot(_))), "{key} is refused, and says why");
         }
         assert!(may(key, Some(&field)).is_ok());
+    }
+    let named = Control { label: "Password".into(), ..of(Role::Field, false) };
+    let picture = of(Role::Image, false);
+    for (at, what) in [(&named, "a field that shows a password"), (&picture, "a picture")] {
+        assert!(matches!(may("ctrl+k", Some(at)), Err(No::Cannot(_))), "{what} takes no such key");
     }
     assert!(matches!(may("ctrl+y", Some(&secret)), Err(No::Cannot(_))));
     for key in "escape return tab left cmd+s cmd+k cmd+o ctrl+a ctrl+e ctrl+n".split(' ') {

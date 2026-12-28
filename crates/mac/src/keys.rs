@@ -7,7 +7,7 @@ use std::sync::mpsc;
 use block2::RcBlock;
 use engine::chord::Chord;
 use engine::hands::{Answer, Moment};
-use engine::view::Control;
+use engine::view::{Control, Role};
 use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID};
 use objc2_foundation::NSOperationQueue;
 
@@ -56,11 +56,11 @@ const EDITS: [&str; 9] = ["h", "d", "k", "o", "t", "y", "'", "\"", "/"];
 /// again in front, once it is seen what has the cursor there. The others that do so the engine would offer again and again.
 fn may_go(chord: &Chord, at: Option<&Control>) -> Result<(), No> {
     let edits = chord.ctrl && EDITS.contains(&chord.key.as_str());
-    if edits && at.is_some_and(|c| c.secure) {
+    if edits && at.is_some_and(Control::is_password) {
         return Err(No::Cannot("it holds a password, and this key can change it"));
     }
     match at {
-        Some(c) if c.role.acts() => Ok(()),
+        Some(c) if c.role.acts() && !(edits && c.role == Role::Image) => Ok(()),
         _ if chord.puts() => Err(No::Front),
         _ if edits => Err(No::Cannot(
             "it changes text, and no control is known to have the cursor. Click the field first, then press it",

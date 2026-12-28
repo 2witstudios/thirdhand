@@ -10,6 +10,7 @@ use crate::money::amounts;
 use crate::phrases::*;
 use crate::risk::Risk;
 use crate::shown::shows;
+use crate::view::Control;
 
 /// Every risk a name speaks of, the first one first. None says only that no risky word was found.
 pub(crate) fn risks(label: &str) -> Vec<Risk> {
@@ -270,6 +271,13 @@ fn ends_in(label: &str, kind: &str) -> bool {
 pub(crate) fn password(label: &str) -> bool {
     let words = spaced(&readable(label));
     PASSWORDS.holds(&words) || PINS.is(&words)
+}
+
+impl Control {
+    /// Whether it holds a password, though it may show it.
+    pub fn is_password(&self) -> bool {
+        self.secure || self.role.writes() && password(&self.label)
+    }
 }
 
 /// Whether it types what is on the clipboard, or was kept, where the cursor is.
