@@ -211,6 +211,9 @@ fn theirs_in_our_list(folder: &Path) {
         chosen += usize::from(!told.is_empty());
         assert!(!out.receipts.iter().any(|r| matches!(r, Receipt::Confirmed(_))), "it may be theirs");
         assert!(out.text.contains(KEY_WENT), "nobody was told");
+        // What stands there now, which isn't what was asked for.
+        let now = told.last().map_or("Free", |t| t.trim_start_matches("Quick="));
+        assert!(out.text.contains(&format!("popupbutton \"Quick\" = \"{now}\"")), "it doesn't show {now}");
         assert_eq!(form::front(), Some(form.theirs));
         engine.act(&call(), "Contract", &json!([{"do": "choose", "target": "Quick", "text": "Free"}]));
         std::thread::park_timeout(Duration::from_millis(1100));
