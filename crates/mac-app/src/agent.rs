@@ -70,5 +70,5 @@ pub fn end() -> Result<(), String> {
 /// Waits until no process stays any more, for so many seconds at most.
 pub fn ended(seconds: u64) -> Result<(), String> {
     let ended = socket::until(Duration::from_secs(seconds), || (!socket::serves()).then_some(()));
-    ended.ok_or_else(|| "thirdhand still runs, or an agent has just started it again".to_owned())
+    ended.ok_or_else(|| "thirdhand still runs, or was just started again; try once more".to_owned())
 }

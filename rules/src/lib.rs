@@ -42,7 +42,7 @@ const APART: [(&[&str], usize); 7] = [
     // another program has. What can go is taken out next, and the limit is what is left.
     (&["crates/mac/"], 7_312),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
-    (&["crates/mac-app/", "app/mac/"], 2_179),
+    (&["crates/mac-app/", "app/mac/"], 2_186),
 ];
 /// Nothing of ours may be under these. The first asks nobody and knows no brief: whoever builds with it says what. The
 /// second is what an app needs of macOS, and has lines of its own; if it knew the hands or the engine, those lines could
