@@ -29,7 +29,7 @@ pub const MOST_SHIPPED: usize = 12_720;
 /// nobody gets. That leaves room for the mends of what was found wrong before the release. 100 more are for what an agent
 /// does in the app the person is using, and it goes no further.
 const APART: [(&[&str], usize); 7] = [
-    (&["crates/app-store/"], 8_000),
+    (&["crates/app-store/"], 8_010),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
     (&["crates/hands/"], 2_500),
     (&["crates/xcode-build/"], 1_500),

@@ -1,6 +1,6 @@
 //! How the new texts stand on a card: whole, or with both ends, and as many as fit.
 
-use crate::bench::{Desk, apple};
+use crate::bench::{Desk, PASSWORD, apple};
 use crate::client::yes;
 use crate::planning::planner;
 
@@ -119,4 +119,25 @@ previews = {}
         }
         assert!(!card.contains("bbb"), "{card}");
     }
+}
+
+/// What a line shows only in part can be unfolded below it, as it will be.
+#[test]
+fn a_shortened_text_can_be_unfolded_below_its_line() {
+    let new =
+        |folders: usize| format!("Folders.\n{}\nIt opens with (hidden).", "Notes in them. ".repeat(folders));
+    let texts = |folders: usize| {
+        let written = new(folders).replace('\n', "\\n").replace("(hidden)", PASSWORD);
+        let desk = Desk::new().with("Notizen bewahrt, was du schreibst. Schöne Grüße!", &written);
+        let mut client = planner(apple());
+        let card = client.run(&desk, "fill", &mut yes).ends(0, "").asked.remove(0);
+        (card.lines().skip(1).map(str::to_owned).collect::<Vec<_>>(), client.texts)
+    };
+    let (lines, all) = texts(60);
+    let [one] = all.as_array().unwrap().as_slice() else { panic!("{all}") };
+    assert_eq!(one["text"], new(60));
+    let line = &lines[usize::try_from(one["line"].as_u64().unwrap()).unwrap() - 1];
+    assert!(line.contains("which begin \"Folders.⏎"), "{line}");
+    // One that is there whole needs none.
+    assert!(texts(5).1.is_null());
 }
