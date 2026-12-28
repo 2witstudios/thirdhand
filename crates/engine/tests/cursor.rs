@@ -114,6 +114,27 @@ fn a_key_for_text_is_asked_about_once_it_is_known_where_it_goes() {
     }
 }
 
+/// On a slow machine there is no time left in front to judge the key once more. The reason is the same.
+#[test]
+fn the_reason_is_the_cursor_also_where_time_is_short() {
+    for thinks in [0, 20, 40, 60] {
+        for level in [Level::Full, Level::Ask] {
+            for key in ["a", "space"] {
+                let desk = mum(NOTE, level);
+                desk.fake.world().apps[0].mum = Some(1_000);
+                desk.fake.world().thinks = thinks;
+                let out = desk.does(&[FRONT, ("press", key, "")]);
+                assert!(landed(&desk).is_empty(), "{thinks} {key}: {}", out.text);
+                assert!(
+                    out.text.contains("can't be told what the cursor is in"),
+                    "{thinks} {key}: {}",
+                    out.text
+                );
+            }
+        }
+    }
+}
+
 /// It is done to what has the cursor too.
 #[test]
 fn so_is_a_menu_item() {

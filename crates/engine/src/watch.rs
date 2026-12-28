@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use crate::clicks::Clicks;
+use crate::done_on::UNTOLD;
 use crate::engine::{Engine, Limits};
 use crate::front::{Back, Borrowed};
 use crate::guard::Permit;
@@ -321,6 +322,7 @@ impl Lease<'_, '_> {
         loop {
             let mut now = self.watch.read_until(Scope::Visible, end).map_err(Undone::Over)?;
             let soon = self.watch.now() + Duration::from_millis(10);
+            let mut late = TOO_LARGE;
             if puts && (now.focus.is_none() || blind(&cursor(&now))) {
                 // It may take a moment to say, and name its window first. If it doesn't, the cursor is somewhere that can't be told.
                 if soon + takes * 2 + NOTICE < end {
@@ -328,10 +330,11 @@ impl Lease<'_, '_> {
                     continue;
                 }
                 now.recall(Some(Id(u64::MAX)));
+                late = UNTOLD;
             }
             if !now.alike(&seen) {
                 if self.watch.now() + takes * 2 >= end {
-                    return Err(Undone::Over(failed(TOO_LARGE)));
+                    return Err(Undone::Over(failed(late)));
                 }
                 permit = judge(permit, &now, self.watch.now()).ok_or(Undone::Changed)?;
                 seen = now;
