@@ -155,6 +155,8 @@ only-one-list-told@shut ~ steps.rs ~ in open { ~ in open.into_iter().take(1) {
 list-loads-again@shut ~ steps.rs ~ for closed in [false, true] { ~ for closed in [true] {
 list-loaded-before@shut ~ engine.rs ~ .filter(|_| run.opened.is_empty()) ~ 
 last-seen-told-as-now@endings ~ engine.rs ~ let unseen = run.finish(was.as_ref().unwrap_or(&first)).err(); ~ let unseen = run.finish(was.as_ref().unwrap_or(&first)).err().filter(|r| matches!(r, Receipt::Failed(why) if why.words.contains("running")));
+option-pastes-unseen@text_keys ~ reach.rs ~ Thing::Used(c) | Thing::Command { option: c, .. } => ~ Thing::Used(c) =>
+option-pastes-before-anyone-says@text_keys ~ done_on.rs ~ Action::Pick { of, option } => of.role == Role::MenuButton && pastes(&option.label), ~ 
 LIST
 }
 
