@@ -60,6 +60,25 @@ pub(crate) fn measured(app: &str, engine: &Engine, at: [CGPoint; 2]) {
         json!({"do": "click", "target": "Seek"}),
     ];
 
+    // 4. The agent itself brings it forward and then types, with their window or ours the one that was used last.
+    for (last, place) in [("theirs", at[1]), ("ours", at[0])] {
+        for n in 0..3 {
+            click(place);
+            pause(300);
+            ended::finder();
+            pause(1200);
+            let steps =
+                json!([{"do": "front"}, {"do": "type", "target": "City", "text": format!("Oslo {n}")}]);
+            let said = engine.act(&call(), app, &steps).receipts;
+            println!(
+                "MOVES 4 {app}, {last} used last, {n}: now {:?}, in front {:?}, {said:?}",
+                in_use(pid),
+                form::front() == Some(pid)
+            );
+            pause(1500);
+        }
+    }
+
     // 1. They were in the other window, are in another app now, and come back. Without a step of ours it has to be right.
     let nothing = [json!(null)];
     for does in nothing.iter().chain(&steps) {
