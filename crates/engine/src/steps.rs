@@ -54,7 +54,7 @@ impl<'a> Run<'a> {
         self.able(c)
     }
 
-    fn able(&self, c: Control) -> Result<Control, Receipt> {
+    pub(crate) fn able(&self, c: Control) -> Result<Control, Receipt> {
         // Where the person is, the front can't be lent to a button that has to see its file there. That is said only to
         // whom the guard would let press it, or ask.
         let app = &self.watch.app;

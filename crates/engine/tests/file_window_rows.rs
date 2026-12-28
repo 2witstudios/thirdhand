@@ -77,6 +77,24 @@ fn each_answer_has_the_next_step_ready_and_the_last_one_opens_the_file() {
     }
 }
 
+/// The window tells where a file really is, and an agent may know it by a link.
+#[cfg(unix)]
+#[test]
+fn a_path_through_a_link_is_the_same_file() {
+    let at = std::env::temp_dir().join(format!("thirdhand-link-{}", std::process::id()));
+    std::fs::create_dir_all(at.join("real")).unwrap();
+    std::fs::write(at.join("real/taxes 2026.pdf"), "x").unwrap();
+    std::os::unix::fs::symlink(at.join("real"), at.join("way")).unwrap();
+    let real = at.canonicalize().unwrap().join("real/taxes 2026.pdf").to_str().unwrap().to_owned();
+    let desk = rows();
+    desk.fake.world().apps[0].opens.as_mut().unwrap().disk.push((real.clone(), real.clone()));
+    desk.fake.world().apps[0].nth(ROW).unwrap().does = vec![Does::Say(FIELD, real.clone())];
+    assert!(!desk.does(&[("click", "taxes 2026.pdf", "")]).failed);
+    let out = choose(&desk, "Open", at.join("way/taxes 2026.pdf").to_str().unwrap());
+    std::fs::remove_dir_all(&at).unwrap();
+    assert_eq!(desk.record(), [format!("opened {real}")], "{}", out.text);
+}
+
 const LOOKS: &str = "look through your files to find one for the page on example.com";
 
 #[test]

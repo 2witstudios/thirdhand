@@ -18,6 +18,9 @@ const FIELD: Option<Id> = Some(Id(1004));
 const ROW: Option<Id> = Some(Id(1005));
 const OPEN: Option<Id> = Some(Id(1006));
 const UNSEEN: Option<Id> = Some(Id(9999));
+/// The two ways to its button.
+const CLICK: (&str, &str, &str) = ("click", "Open", "");
+const CHOOSE: (&str, &str, &str) = ("choose", "Open", "C:\\made-up\\papers\\taxes.pdf");
 
 fn desk(focus: Option<Id>, default: Option<Id>) -> Desk {
     let deep = |mut widget: Widget, depth| {
@@ -205,23 +208,43 @@ fn it_is_pressed_from_behind_only_if_the_person_was_not_there_since() {
 /// In front already, by the person, and in another of its windows: there is nothing to lend, and nobody is asked for nothing.
 #[test]
 fn where_the_person_is_in_the_app_they_are_to_press_it() {
-    let desk = sees(20);
-    desk.fake.world().front = Some(1);
-    let out = desk.does(&[("click", "Open", "")]);
-    assert_eq!((desk.record().len(), out.borrowed.len()), (0, 0), "{}", out.text);
-    assert!(out.text.contains("Ask them to press it"), "{}", out.text);
-    assert!(desk.person.asked.lock().unwrap().is_empty(), "{}", out.text);
+    // They are there from the start, or come while the file is chosen.
+    for (step, comes) in [(CLICK, None), (CHOOSE, None), (CHOOSE, Some(1)), (CHOOSE, Some(2))] {
+        let desk = sees(20);
+        match comes {
+            Some(after) => desk.fake.world().by_itself(1, Duration::from_millis(after), Does::ComeForward),
+            None => desk.fake.world().front = Some(1),
+        }
+        let out = desk.does(&[step]);
+        assert_eq!((desk.record().len(), out.borrowed.len()), (0, 0), "{step:?}: {}", out.text);
+        assert!(out.text.contains("Ask them to press it"), "{step:?} {comes:?}: {}", out.text);
+        assert!(desk.person.asked.lock().unwrap().is_empty(), "{step:?} {comes:?}: {}", out.text);
+    }
     // One that works from behind goes, wherever they are.
-    let desk = sees_after(None);
-    desk.fake.world().front = Some(1);
-    let out = desk.does(&[("click", "Open", "")]);
-    assert_eq!((desk.record().len(), out.borrowed.len()), (1, 0), "{}", out.text);
+    for step in [CLICK, CHOOSE] {
+        let desk = sees_after(None);
+        desk.fake.world().front = Some(1);
+        let out = desk.does(&[step]);
+        assert_eq!((desk.record().len(), out.borrowed.len()), (1, 0), "{step:?}: {}", out.text);
+    }
+}
+
+/// While its button is waited for in vain, the window says every time that it isn't what was judged. That ends too.
+#[test]
+fn a_window_that_never_rests_is_given_up_after_its_front() {
+    let desk = sees(60_000);
+    let path = "C:\\made-up\\papers\\taxes.pdf";
+    desk.fake.world().twists.extend((3..20_000).map(|n| (n, Twist::Choose(path.into()))));
+    let out = desk.does(&[CLICK]);
+    let took = desk.fake.world().now;
+    assert!(took < Moment(Duration::from_secs(3)), "{took:?}: {}", out.text);
+    assert!(out.failed && desk.record().is_empty() && out.borrowed.len() == 1, "{}", out.text);
 }
 
 /// Nor is it told to press it for an agent that may not: that one hears what keeps it out.
 #[test]
 fn whoever_may_not_give_a_file_hears_that_and_not_where_the_person_is() {
-    for site in [false, true] {
+    for (site, step) in [(false, CLICK), (true, CLICK), (false, CHOOSE), (true, CHOOSE)] {
         let mut desk = sees(20);
         desk.fake.world().front = Some(1);
         let what = if site { None } else { Some(What::Upload) };
@@ -230,7 +253,7 @@ fn whoever_may_not_give_a_file_hears_that_and_not_where_the_person_is() {
         if site {
             desk.caller.kept.retain(|rule| rule.id != "sites");
         }
-        let out = desk.does(&[("click", "Open", "")]);
+        let out = desk.does(&[step]);
         assert!(out.failed && !out.text.contains("Ask them to press it"), "{site}: {}", out.text);
         assert!(desk.record().is_empty() && out.borrowed.is_empty(), "{site}: {}", out.text);
     }

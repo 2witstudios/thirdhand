@@ -111,7 +111,9 @@ impl<'a> Run<'a> {
                 }
                 Err(Undone::Over(receipt)) => return Err(receipt),
                 // It isn't what was judged: judge what it is now.
-                Err(_) if tries < 3 || lent.is_some() => self.look(Scope::Visible)?,
+                Err(_) if tries < 3 || lent.as_ref().is_some_and(|l| self.watch.now() < l.until) => {
+                    self.look(Scope::Visible)?
+                }
                 Err(_) => return Err(failed("It keeps changing, so it wasn't used.")),
             }
         }

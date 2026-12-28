@@ -1,6 +1,8 @@
 //! A file for a website in one step: its button is pressed, the file is put into the system's window for files, and that
 //! is told to open it. The person is asked as for any step that gives a file.
 
+use std::path::Path;
+
 use serde_json::json;
 
 use crate::guard::Verdict;
@@ -62,7 +64,7 @@ impl Run<'_> {
             if !self.seen.file_windows.is_empty() {
                 return Err(failed(OTHER));
             }
-            self.carry_out(&|_| Ok(Action::Press(of.clone())))?;
+            self.carry_out(&|run| Ok(Action::Press(run.able(of.clone())?)))?;
             self.watch.awaits(&of.place);
             let pressed = self.watch.now();
             let (appear, last) = (self.watch.limits.appear, pressed + self.watch.limits.open);
@@ -103,7 +105,9 @@ impl Run<'_> {
             {
                 Err(failed(MOVED))
             }
-            Some(w) if w.files == files => Ok(Action::Press(run.seen.get(open.id).unwrap_or(&open).clone())),
+            Some(w) if w.files == files => {
+                Ok(Action::Press(run.able(run.seen.get(open.id).unwrap_or(&open).clone())?))
+            }
             _ => Err(failed(NOT_IT)),
         })
     }
@@ -128,6 +132,9 @@ impl Run<'_> {
     fn put(&mut self, open: &Control, path: &str) -> Result<Option<Vec<String>>, Receipt> {
         let window = self.opens(open.id).ok_or_else(|| failed(NOT_IT))?;
         let Some(field) = window.field else {
+            // As the window tells it: with links followed, and written as on the disk.
+            let whole = Path::new(path).canonicalize().ok();
+            let path = whole.as_deref().and_then(Path::to_str).unwrap_or(path);
             let is = window.files.as_deref() == Some(&[path.to_owned()]);
             return if is { Ok(window.files.clone()) } else { Err(failed(self.next(window, open, path))) };
         };

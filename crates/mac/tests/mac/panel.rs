@@ -62,6 +62,39 @@ impl Times {
     }
 }
 
+/// Prints which window the one for files hangs on, by each way that macOS has to say so, and which one the page is in.
+pub(crate) fn hangs(run: i32, when: &str) {
+    let up = |el: &AXUIElement, what: &str| get(el, what).and_then(|v| v.downcast::<AXUIElement>().ok());
+    let text = |el: &AXUIElement, what: &str| {
+        get(el, what).and_then(|v| v.downcast::<CFString>().ok()).map_or("none".into(), |v| v.to_string())
+    };
+    let page = find(run, "AXRole", "AXWebArea", &[]).and_then(|page| up(&page, "AXWindow"));
+    let panel = find(run, "AXIdentifier", "open-panel", &["AXWebArea"]);
+    let button = find(run, "AXIdentifier", "OKButton", &["AXWebArea"]);
+    for (what, el) in [("the window for files", &panel), ("its button", &button)] {
+        let Some(el) = el else {
+            println!("       {when}: {what} isn't there");
+            continue;
+        };
+        for way in ["AXParent", "AXWindow", "AXTopLevelUIElement"] {
+            let to = up(el, way).map(|to| {
+                let same = |other: &Option<CFRetained<AXUIElement>>| other.as_ref() == Some(&to);
+                let (panel, page) = (same(&panel), same(&page));
+                format!(
+                    "{} {:?}, itself {panel}, the page's {page}",
+                    text(&to, "AXRole"),
+                    text(&to, "AXTitle")
+                )
+            });
+            println!(
+                "       {when}: {what} ({}), {way}: {}",
+                text(el, "AXRole"),
+                to.unwrap_or("none".into())
+            );
+        }
+    }
+}
+
 /// Puts the cursor into this name in a window for files.
 pub(crate) fn cursor_in(run: i32, name: &str) -> bool {
     find(run, "AXFilename", name, &[]).is_some_and(|el| {

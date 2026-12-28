@@ -315,6 +315,10 @@ window-that-came-called-none@file_window_told ~ giving.rs ~ Some(_) => CAME, ~ _
 goes-on-without-a-window@file_window_choose ~ giving.rs ~ Reason::new(why).done().stopping() ~ Reason::new(why).done()
 person-there-told-to-all@file_window_keys ~ steps.rs ~ theirs && self.hears(w, &c) ~ theirs
 pressed-after-the-person-was-there@file_window_keys ~ front.rs ~ let permit = self.permit(make, &mut said)?;\n            self.still_behind(&mut lent)?; ~ let permit = self.permit(make, &mut said)?;
+chosen-where-the-person-is@file_window_keys ~ giving.rs ~ run.able(run.seen.get(open.id).unwrap_or(&open).clone())? ~ run.seen.get(open.id).unwrap_or(&open).clone()
+disabled-button-asked-about@file_window_choose ~ giving.rs ~ run.able(of.clone())? ~ { let _ = &run; of.clone() }
+window-that-never-rests@file_window_keys ~ front.rs ~ is_some_and(|l| self.watch.now() < l.until) ~ is_some()
+link-is-another-file@file_window_rows ~ giving.rs ~ and_then(Path::to_str).unwrap_or(path) ~ and_then(Path::to_str).filter(|_| false).unwrap_or(path)
 look-yes-for-any-website@file_window_rows ~ asking.rs ~ w.open, &w.page).hash ~ w.open).hash
 look-yes-after-a-stop@file_window_rows ~ jobs.rs ~ kept.typed.clear(); ~ let _ = &kept.typed;
 row-of-another-dialog-only-selects@file_window_rows ~ handing.rs ~ o.id == w.open) ~ o.id != w.open)

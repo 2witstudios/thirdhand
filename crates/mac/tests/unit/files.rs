@@ -35,6 +35,11 @@ fn a_file_is_told_by_where_it_really_is() {
     {
         assert_eq!(said(&at.0.join(path)), Some(real.clone()), "{path}");
     }
+    // One letter or two that look the same, as the disk has it.
+    let letters = at.0.join("real/caf\u{e9}.txt");
+    fs::write(&letters, "x").unwrap();
+    assert_eq!(said(&at.0.join("real/cafe\u{301}.txt")), said(&letters));
+    assert!(said(&letters).is_some());
     for path in ["real", "way", "none.txt"] {
         assert_eq!(said(&at.0.join(path)), None, "{path}");
     }
@@ -112,6 +117,19 @@ fn what_could_go_to_a_window_that_came_meanwhile_looks_for_it() {
         assert!(may_reach_one(&action), "{action:?}");
     }
     assert!(!may_reach_one(&Action::Press(bar)), "a row or a button of a window that was read");
+}
+
+/// Nothing can be read of this window, and so of what is chosen in it. A list of ours still closes.
+#[test]
+fn a_list_of_ours_closes_whatever_the_window_says() {
+    let mut files = Files::new();
+    let told = FileWindow::found(None, Id(1), Some(vec!["/made-up/a.txt".into()]));
+    let panel = El::app(i32::MAX);
+    files.open.push(Open { panel, since: clock::now(), told, entries: Vec::new() });
+    let until = clock::now() + Duration::from_secs(1);
+    let list = Control { id: Id(2), role: Role::Popup, ..Control::default() };
+    assert!(files.still(&Action::Fold(list.clone()), i32::MAX, until).is_ok());
+    assert!(files.still(&Action::Press(list), i32::MAX, until).is_err());
 }
 
 /// The person's own stops what is done once. Then it is known, for as long as it is there.

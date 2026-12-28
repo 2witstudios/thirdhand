@@ -221,6 +221,19 @@ fn a_window_that_closes_late_is_waited_for_and_cancel_gives_nothing() {
     assert!(!out.text.contains("files took it"), "{}", out.text);
 }
 
+/// That it doesn't work is known before anybody is asked.
+#[test]
+fn a_button_of_the_page_that_is_disabled_brings_no_question() {
+    for disabled in [false, true] {
+        let mut desk = desk();
+        desk.caller.kept.retain(|rule| rule.id != "unclear");
+        desk.fake.world().apps[0].nth(BUTTON).unwrap().control.disabled = disabled;
+        let out = choose(&desk, "Photo: No file chosen", TAXES);
+        assert!(out.failed && desk.record().is_empty(), "{disabled}: {}", out.text);
+        assert_eq!((asked(&desk).len(), out.text.contains("disabled")), (usize::from(!disabled), disabled));
+    }
+}
+
 /// The window can be another button's, and the page behind it is off.
 #[test]
 fn an_open_window_is_no_other_buttons() {

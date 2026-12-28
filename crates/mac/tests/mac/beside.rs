@@ -3,9 +3,42 @@
 
 use super::*;
 
+/// Done by the hands alone, which are to refuse by themselves what the engine wouldn't come to.
+fn act(t: &Try, view: &View, action: Action) -> Result<Answer, Trouble> {
+    let (app, now) = (t.mac.find(t.browser).unwrap(), clock::now());
+    let case = Case { app, action, view, marked: false, stood: false, gone: &[], now };
+    let table = Table::new(Caller::at(Level::Full), Vec::new());
+    let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
+    t.mac.act(permit, clock::now() + LONGEST_CALL)
+}
+
+/// The name of a file in a row is a field of its own, which takes no cursor, no text and no key.
+pub(super) fn names(t: &mut Try, file: &Path) {
+    t.opens();
+    t.row("proof.txt");
+    let (view, name) = t.until("the name of the file, as a field", |v| {
+        let is = |c: &&Control| c.role == Role::Field && !c.in_page() && c.value == "proof.txt";
+        v.controls.iter().find(is).map(|c| (v.clone(), c.clone()))
+    });
+    let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
+    for (what, action) in [
+        ("cursor", Action::Focus(name.clone())),
+        ("text", Action::Write(name.clone(), "renamed.txt".into())),
+        ("key", Action::Keys(Chord::parse("return").unwrap(), Some(name))),
+    ] {
+        if what == "key" {
+            println!("       the cursor is in the name: {}", panel::cursor_in(run, "proof.txt"));
+        }
+        let done = act(t, &view, action);
+        println!("       the name itself, {what}: {done:?}");
+        let no = matches!(&done, Err(Trouble::Cannot(why)) if why.contains("it is the name of a file"));
+        t.check(&format!("no {what} in a file's name"), no && file.is_file(), &done);
+    }
+    t.cancels();
+}
+
 /// A window that came since the last read: Return would go to it, and nobody has judged that.
 pub(super) fn unread(t: &mut Try) {
-    let app = t.mac.find(t.browser).unwrap();
     // Chrome's button says another name once its window was cancelled, so it is read anew each time.
     let read = |t: &Try| {
         let button = t.button();
@@ -13,13 +46,6 @@ pub(super) fn unread(t: &mut Try) {
             let press = v.controls.iter().find(|c| c.label == button).cloned();
             press.filter(|_| v.file_windows.is_empty()).map(|press| (v.clone(), Action::Press(press)))
         })
-    };
-    let table = Table::new(Caller::at(Level::Full), Vec::new());
-    let act = |t: &Try, view: &View, action| {
-        let (app, now) = (app.clone(), clock::now());
-        let case = Case { app, action, view, marked: false, stood: false, gone: &[], now };
-        let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
-        t.mac.act(permit, clock::now() + LONGEST_CALL)
     };
     let item = MenuItem { path: vec!["Made up".into(), "Not there".into()], leads: false };
     // Whether a browser takes a press right after its last window has gone. Only counted.
@@ -80,6 +106,8 @@ pub(super) fn another_window(t: &mut Try, file: &Path) {
     *t.wants.lock().unwrap() = "";
     std::thread::park_timeout(Duration::from_secs(3));
     let (open, view) = t.opens();
+    let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
+    panel::hangs(run, "one window");
     t.row("proof.txt");
     t.act(true, &json!({"do": "menu", "target": "File > New Window"}));
     // What was done to it before can bring it forward for 3 s, and that would be our doing.
@@ -87,7 +115,12 @@ pub(super) fn another_window(t: &mut Try, file: &Path) {
     let _ = Command::new("open").args(["-a", t.browser]).status();
     std::thread::park_timeout(Duration::from_secs(2));
     let there = form::in_front();
-    let (out, asked) = t.act(true, &json!({"do": "click", "target": open}));
+    panel::hangs(run, "the person in another");
+    let (mut out, mut asked) = t.act(true, &json!({"do": "click", "target": open}));
+    if out.text.contains("Ask them to press it") && asked.is_empty() {
+        // The other way to that button says the same.
+        (out, asked) = t.act(true, &json!({"do": "choose", "target": open, "text": file}));
+    }
     let came = t.came();
     let stayed = there == form::in_front();
     let _ = Command::new("open").arg(&t.theirs_at).status();

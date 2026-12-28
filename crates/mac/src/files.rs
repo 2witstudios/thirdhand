@@ -102,6 +102,10 @@ impl Files {
 
     /// Looks right before a step whether the same files are chosen still, and where links lead.
     pub(crate) fn still(&mut self, action: &Action, app: i32, until: Moment) -> Result<(), No> {
+        if matches!(action, Action::Fold(_)) {
+            // A list of ours is closed whatever the window says.
+            return Ok(());
+        }
         let opens = |o: &&Open| match action {
             Action::Press(c) => c.id == o.told.open,
             _ => matches!(action, Action::Keys(..)),
@@ -146,7 +150,7 @@ impl Files {
     /// that would give the page one. Nothing if this is a row of something else.
     pub(crate) fn select(&self, id: Id, el: &El, until: Moment) -> Result<Option<Answer>, No> {
         let was = self.open.iter().flat_map(|o| &o.entries).find(|(of, _)| *of == id);
-        if was.is_some_and(|(_, was)| entry(el, until).is_none_or(|(_, now)| now != *was)) {
+        if was.is_some_and(|(_, was)| entry(el, until).ok().flatten().is_none_or(|(_, now)| now != *was)) {
             return Err(No::Changed);
         }
         let folder = self.open.iter().any(|o| o.told.folders.contains(&id));
@@ -163,7 +167,7 @@ impl Files {
             list = list.get("AXParent", until)?.element().ok_or(No::Cannot(NO_ROWS))?;
         }
         // Which of those around the name is the entry differs from view to view.
-        let so = |it: &El| (inside(&list, SELECTED[1], until) == [it.clone()]).then_some(());
+        let so = |it: &El| inside(&list, SELECTED[1], until).is_ok_and(|on| on == [it.clone()]).then_some(());
         let takes = |it: &El| {
             let _ = list.select(it, until);
             ears::wait(until.min(clock::now() + SHOWS), || so(it)).is_some()
@@ -184,8 +188,11 @@ impl Open {
     fn entries(&mut self, controls: &mut [Control], el: &impl Fn(Id) -> Option<El>, until: Moment) {
         let depth = controls[0].depth;
         let mut row = None;
-        let on = lists(&self.panel, until).unwrap_or_default().into_iter().flat_map(|l| selected(&l, until));
-        let (on, chosen): (Vec<El>, Vec<PathBuf>) = on.filter_map(|one| entry(&one, until)).unzip();
+        let on = lists(&self.panel, until)
+            .unwrap_or_default()
+            .into_iter()
+            .flat_map(|l| selected(&l, until).unwrap_or_default());
+        let (on, chosen): (Vec<El>, Vec<PathBuf>) = on.filter_map(|one| entry(&one, until).ok()?).unzip();
         // Safari's button stays so from behind, whatever the page wants. The front is lent only for files that are known.
         let folder = self.told.files.is_none() && chosen.iter().any(|path| path.is_dir());
         let button = controls.iter().find(|c| folder && c.disabled && c.id == self.told.open);
@@ -201,7 +208,7 @@ impl Open {
             }
             row = Some(c.depth);
             c.selected |= on.contains(&el);
-            let path = entry(&el, until).map(|e| e.1);
+            let path = entry(&el, until).ok().flatten().map(|e| e.1);
             let leads = path.as_deref().map(leads);
             self.entries.extend(path.map(|path| (c.id, path)));
             match leads {
@@ -287,8 +294,12 @@ fn is(el: &El, name: &str, until: Moment) -> bool {
     el.get("AXIdentifier", until).is_ok_and(|id| id.text() == name)
 }
 
-fn inside(el: &El, name: &'static str, until: Moment) -> Vec<El> {
-    el.get(name, until).map(|all| all.elements()).unwrap_or_default()
+/// What it has of these. One that has none isn't one that can't say.
+fn inside(el: &El, name: &'static str, until: Moment) -> Result<Vec<El>, Lost> {
+    match el.get(name, until) {
+        Err(Lost::Nothing) => Ok(Vec::new()),
+        all => Ok(all?.elements()),
+    }
 }
 
 /// The files that are selected, by their whole paths and with links followed. Nothing unless each is known, and nothing
@@ -296,8 +307,9 @@ fn inside(el: &El, name: &'static str, until: Moment) -> Vec<El> {
 fn chosen(panel: &El, until: Moment) -> Option<Vec<String>> {
     let (mut files, mut on_the_way) = (Vec::new(), Vec::new());
     for list in lists(panel, until)? {
-        let paths: Vec<Option<PathBuf>> =
-            selected(&list, until).iter().map(|one| entry(one, until).map(|e| e.1)).collect();
+        let paths = selected(&list, until).ok()?;
+        let paths = paths.iter().map(|one| Ok(entry(one, until)?.map(|e| e.1)));
+        let paths: Vec<Option<PathBuf>> = paths.collect::<Result<_, Lost>>().ok()?;
         // The sidebar's have a name alone.
         if paths.iter().all(Option::is_none) {
             continue;
@@ -313,9 +325,9 @@ fn chosen(panel: &El, until: Moment) -> Option<Vec<String>> {
     (leads && !files.is_empty() && clock::now() < until).then_some(files)
 }
 
-fn selected(list: &El, until: Moment) -> Vec<El> {
-    let all = SELECTED.map(|name| inside(list, name, until));
-    all.into_iter().find(|all| !all.is_empty()).unwrap_or_default()
+fn selected(list: &El, until: Moment) -> Result<Vec<El>, Lost> {
+    let rows = inside(list, SELECTED[0], until)?;
+    if rows.is_empty() { inside(list, SELECTED[1], until) } else { Ok(rows) }
 }
 
 /// Everything in the window that has something selected or could, the last column first.
@@ -326,7 +338,7 @@ fn lists(panel: &El, until: Moment) -> Option<Vec<El>> {
         if matches!(role.as_str(), "AXList" | "AXOutline" | "AXTable") {
             found.push(el);
         } else if depth < DEPTH && !matches!(role.as_str(), "AXButton" | "AXPopUpButton" | "AXStaticText") {
-            left.extend(inside(&el, "AXChildren", until).into_iter().map(|el| (el, depth + 1)));
+            left.extend(inside(&el, "AXChildren", until).ok()?.into_iter().map(|el| (el, depth + 1)));
         }
     }
     Some(found)
@@ -357,17 +369,22 @@ fn only<E>(row: E, about: impl Fn(&E) -> Option<(Option<PathBuf>, Vec<E>)>) -> O
 }
 
 /// The entry in this row, cell or group, and which file or folder it is.
-fn entry(el: &El, until: Moment) -> Option<(El, PathBuf)> {
+fn entry(el: &El, until: Moment) -> Result<Option<(El, PathBuf)>, Lost> {
     let mut left = vec![(el.clone(), 0)];
     while let Some((el, depth)) = left.pop() {
-        if let Some(path) = el.get("AXURL", until).ok().and_then(|url| path(&url.text())) {
-            return Some((el, path));
+        match el.get("AXURL", until) {
+            Err(Lost::Nothing) => {}
+            url => {
+                if let Some(path) = path(&url?.text()) {
+                    return Ok(Some((el, path)));
+                }
+            }
         }
         if depth < 4 {
-            left.extend(inside(&el, "AXChildren", until).into_iter().rev().map(|el| (el, depth + 1)));
+            left.extend(inside(&el, "AXChildren", until)?.into_iter().rev().map(|el| (el, depth + 1)));
         }
     }
-    None
+    Ok(None)
 }
 
 #[cfg(test)]

@@ -21,7 +21,7 @@ use engine::rules::{Caller, Level, What, Where, Whose};
 use engine::table::Table;
 use engine::view::{Control, Role};
 use engine::{Call, Engine, Limits, Outcome};
-use hands::{Action, Chord, Hands, LONGEST_CALL, MenuItem, Scope, Site, Trouble, View};
+use hands::{Action, Answer, Chord, Hands, LONGEST_CALL, MenuItem, Scope, Site, Trouble, View};
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
 use serde_json::{Value, json};
@@ -282,6 +282,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     a_folder(&mut t, &made);
     not_that_kind(&mut t);
     beside::another_window(&mut t, &one);
+    beside::names(&mut t, &one);
     let _ = std::fs::remove_dir_all(at);
     t.wrong
 }
