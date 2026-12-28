@@ -9,10 +9,10 @@ use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
 use windows::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
 use windows::Win32::System::Threading::{
-    AttachThreadInput, GetCurrentThreadId, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    AttachThreadInput, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, SetFocus, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
+    GetAsyncKeyState, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
 };
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -24,7 +24,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, Interface, w};
 
-use crate::{apps, clock, ears, quirks};
+use crate::{apps, clock, ears};
 
 /// A visible window that stands by itself.
 #[derive(Clone, Debug)]
@@ -231,7 +231,7 @@ extern "system" fn collect(h: HWND, into: LPARAM) -> BOOL {
     true.into()
 }
 
-fn inside(handle: isize) -> Vec<isize> {
+pub(crate) fn inside(handle: isize) -> Vec<isize> {
     let mut all: Vec<isize> = Vec::new();
     // SAFETY: the list outlives the enumeration, which is over when this returns.
     let _ = unsafe { EnumChildWindows(Some(at(handle)), Some(collect), LPARAM(&raw mut all as isize)) };
@@ -332,20 +332,6 @@ impl Drop for Joined {
         // SAFETY: undoes what `new` did.
         let _ = unsafe { AttachThreadInput(self.0, self.1, false) };
     }
-}
-
-/// Puts an app's own focus on one of its windows. The app stays behind.
-pub(crate) fn focus_on(handle: isize) -> bool {
-    if focus_of(handle) == Some(handle) {
-        return true;
-    }
-    // SAFETY: takes nothing.
-    let me = unsafe { GetCurrentThreadId() };
-    let Some(joined) = Joined::new(me, thread_of(handle)) else { return false };
-    // SAFETY: takes a handle.
-    let _ = unsafe { SetFocus(Some(at(handle))) };
-    drop(joined);
-    crate::ears::until(process_of(handle), quirks::FRONT, || focus_of(handle) == Some(handle))
 }
 
 /// Clicks in a window at this place of the screen, if it is in view there. The pointer doesn't move.

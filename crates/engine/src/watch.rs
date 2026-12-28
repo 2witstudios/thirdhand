@@ -138,7 +138,6 @@ impl<'a> Watch<'a> {
     }
 
     pub(crate) fn menu(&mut self, which: Menu<'_>) -> Result<Vec<MenuItem>, Receipt> {
-        let unread = |_| failed("The app's menus couldn't be read.");
         let end = self.now() + self.limits.answer;
         self.patiently(end, true, unread, |watch, until| watch.hands.menu(&watch.app, which, until))
     }
