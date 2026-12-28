@@ -129,7 +129,10 @@ impl Choices {
         let over = |l: &str| (named(l) || answers(l) == Some(Answers::Refuses)) && !turns(l);
         let left = reach(app, action, before).iter().any(|thing| matches!(thing, Thing::Address(_)));
         let ends = action.control().is_some_and(|c| over(&c.label) && gone(c));
-        let away = |c: &Control| if left { there(c).is_empty() } else { ends && gone(c) };
+        // An address can lead nowhere, to a question first, or to another place on the same page.
+        let stays = |b: &Control| b.in_page() && now.get(b.id).is_some();
+        let other = now.controls.iter().any(Control::in_page) && !before.controls.iter().any(stays);
+        let away = |c: &Control| if left { other } else { ends && gone(c) };
         self.all.iter_mut().filter(|h| away(&h.c)).for_each(|h| h.over = true);
         let few = self.all.len() < 200;
         self.all.retain(|h| few || !h.over);
@@ -186,7 +189,7 @@ fn commits_it(app: &App, action: &Action, view: &View, found: Option<&Found>) ->
         Thing::Item(path) => harms || saves(path),
         Thing::Sent(..) | Thing::Hidden(_) => true,
         // Save with a list beside it, and Save on one.
-        Thing::Chosen(c) => c.role == Role::MenuButton && harms && !harmless(&c.label),
+        Thing::Chosen(c) if c.role.unfolds() => named(&c.label) || harms && !harmless(&c.label),
         Thing::Command { of, option } => harms || named(&of.label) || named(&option.label),
         Thing::OneOf(all, _) => all.iter().any(|c| c.role == Role::Option && named(&c.label)),
         Thing::Dark(_) => harms,

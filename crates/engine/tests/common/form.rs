@@ -1,11 +1,16 @@
 //! A form on a page, where only what the agent chose is asked about.
 
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
+use engine::guard::Permit;
 use engine::rules::{Caller, What, Where};
-use hands::fake::{Does, FakeApp, Widget, w};
-use hands::{Kind, Role, Site, Tick};
+use engine::{Engine, Limits};
+use hands::fake::{Does, Fake, FakeApp, Widget, w};
+use hands::{Action, Answer, Hands, Id, Kind, Role, Site, Tick, Trouble};
 
+use super::odd::Odd;
 use super::{Desk, SITE, allows, known};
 
 pub type Step = (&'static str, &'static str, &'static str);
@@ -58,4 +63,36 @@ pub fn asks(desk: &Desk, steps: &[Step]) -> usize {
     desk.person.asked.lock().unwrap().clear();
     does(desk, steps);
     desk.person.asked.lock().unwrap().len()
+}
+
+/// A form with these, `save` and the browser's address. Behind it is another page, on the same website.
+pub fn with_address(widgets: Vec<Widget>) -> Desk {
+    assert_eq!(widgets.len(), 1, "`goes` counts on it");
+    let more = [save(), w(Role::Combo, "Address"), save().hidden(), w(Role::Text, "Orders").hidden()];
+    let desk = page([widgets, more.into()].concat());
+    desk.fake.world().apps[0].focus = Some(Id(1005));
+    desk
+}
+
+/// What going to that other page does.
+pub fn goes() -> Vec<Does> {
+    (2..8).filter(|id| *id != 5).map(|id| Does::Show(id, id > 5)).collect()
+}
+
+/// What this key does in the app.
+pub fn keys(desk: &mut Desk, does: impl Fn(&str) -> Vec<Does> + Send + Sync + 'static) {
+    let act = Box::new(move |fake: &Fake, permit: Permit, until| {
+        let key = if let Action::Keys(chord, _) = permit.action() { Some(chord.to_string()) } else { None };
+        let all = key.map_or(Vec::new(), |key| does(&key));
+        if all.is_empty() {
+            return fake.act(permit, until);
+        }
+        // The fake knows of none of these keys, but for whether it needs the front.
+        if let Err(needs @ Trouble::NeedsFront(_)) = fake.act(permit, until) {
+            return Err(needs);
+        }
+        all.into_iter().for_each(|d| fake.world().by_itself(1, Duration::ZERO, d));
+        Ok(Answer::Handled)
+    });
+    desk.engine = Engine::new(Arc::new(Odd { act, ..Odd::new(&desk.fake) }), Limits::default());
 }

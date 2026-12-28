@@ -8,32 +8,14 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use common::form::{PAGE, SAVE, asks, does, hide, list, on, page, save};
+use common::form::{PAGE, SAVE, asks, does, goes, hide, keys, list, on, page, save, with_address};
 use common::odd::Odd;
 use common::{Desk, SITE, allows, known};
 use engine::guard::Permit;
 use engine::rules::{Caller, What, Where};
 use engine::{Engine, Limits};
 use hands::fake::{Does, Fake, FakeApp, Widget, w};
-use hands::{Action, Answer, Hands, Id, Role, Site, Trouble};
-
-/// What this key does in the app.
-fn keys(desk: &mut Desk, does: fn(&str) -> Vec<Does>) {
-    let act = Box::new(move |fake: &Fake, permit: Permit, until| {
-        let key = if let Action::Keys(chord, _) = permit.action() { Some(chord.to_string()) } else { None };
-        let all = key.map_or(Vec::new(), |key| does(&key));
-        if all.is_empty() {
-            return fake.act(permit, until);
-        }
-        // The fake knows of none of these keys, but for whether it needs the front.
-        if let Err(needs @ Trouble::NeedsFront(_)) = fake.act(permit, until) {
-            return Err(needs);
-        }
-        all.into_iter().for_each(|d| fake.world().by_itself(1, Duration::ZERO, d));
-        Ok(Answer::Handled)
-    });
-    desk.engine = Engine::new(Arc::new(Odd { act, ..Odd::new(&desk.fake) }), Limits::default());
-}
+use hands::{Action, Hands, Id, Role, Site, Trouble};
 
 /// The way back to "Private" didn't work, so it is public still.
 #[test]
@@ -300,13 +282,12 @@ fn a_drawn_list_chooses() {
     }
 }
 
-/// Whoever goes to another address leaves the form behind.
+/// Whoever goes to another page leaves the form behind.
 #[test]
 fn another_address_is_another_page() {
     for (key, asked) in [("return", 0), ("escape", 1)] {
-        let mut desk = page(vec![w(Role::Checkbox, "Public"), save(), w(Role::Combo, "Address")]);
-        desk.fake.world().apps[0].focus = Some(Id(1005));
-        keys(&mut desk, |_| vec![Does::Show(3, false)]);
+        let mut desk = with_address(vec![w(Role::Checkbox, "Public")]);
+        keys(&mut desk, |key| if key == "return" { goes() } else { vec![Does::Show(3, false)] });
         does(
             &desk,
             &[("click", "Public", ""), ("type", "Address", "example.com/orders"), ("press", key, "")],

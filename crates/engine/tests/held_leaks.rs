@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use common::Desk;
-use common::form::{SAVE, asks, does, hide, list, on, page, save};
+use common::form::{SAVE, asks, does, goes, hide, keys, list, on, page, save, with_address};
 use engine::risk::Risk;
 use hands::fake::{Does, FakeApp, w};
 use hands::{Id, Role};
@@ -82,11 +82,19 @@ fn a_save_with_a_list_commits() {
 /// In a page anything can call itself a list, so to show it can be to press it.
 #[test]
 fn a_save_that_a_page_calls_a_list_commits() {
-    for name in ["Save", "Zorp", "Refresh"] {
-        let desk = page(vec![w(Role::Checkbox, "Public"), w(Role::MenuButton, name).offers(&["Print"])]);
+    for (role, name, asked) in [
+        (Role::MenuButton, "Save", 1),
+        (Role::MenuButton, "Zorp", 1),
+        (Role::MenuButton, "Refresh", 0),
+        (Role::Popup, "Save", 1),
+        // Every form has some of these.
+        (Role::Popup, "Country", 0),
+        (Role::Popup, "Zorp", 0),
+    ] {
+        let desk = page(vec![w(Role::Checkbox, "Public"), w(role, name).offers(&["Print"])]);
         assert_eq!(asks(&desk, &[("click", name, "")]), 0, "{name}");
         does(&desk, &[("click", "Public", "")]);
-        assert_eq!(asks(&desk, &[("click", name, "")]), usize::from(name != "Refresh"), "{name}");
+        assert_eq!(asks(&desk, &[("click", name, "")]), asked, "{role:?} {name}");
     }
 }
 
@@ -131,16 +139,27 @@ fn what_is_done_at_once_is_not_held_by_any_way() {
     }
 }
 
-/// A row that a page drew for its list is away long before somebody goes to another address.
+/// What was chosen out of sight ends as the page is another, and not before: an address can lead to another place on the
+/// same page, nowhere, or to "Leave site?" first.
 #[test]
-fn another_address_ends_what_was_away_already() {
-    let rows = [w(Role::Row, "Public").does(vec![Does::Show(3, false)]), save()];
-    let desk = page([rows.to_vec(), vec![w(Role::Combo, "Address")]].concat());
-    let _ = desk.does(&[("click", "Public", "")]);
-    assert_eq!(asks(&desk, &[SAVE]), 1);
-    desk.fake.world().apps[0].focus = Some(Id(1005));
-    does(&desk, &[("type", "Address", "example.com/orders"), ("press", "return", "")]);
-    assert_eq!(asks(&desk, &[SAVE]), 0);
+fn another_page_ends_what_was_away_already() {
+    let blank = || [2, 3, 4].map(|id| Does::Show(id, false)).to_vec();
+    let back = [2, 4].map(|id| Does::Later(100, Box::new(Does::Show(id, true)))).to_vec();
+    // Nothing of the page can be seen for a moment, and then it is there again without that control.
+    let blinks = [blank(), back].concat();
+    let row = w(Role::Row, "Public").does(vec![Does::Show(3, false)]);
+    let button = w(Role::MenuButton, "Visibility").offers(&["Private", "Public"]);
+    for (goes, asked) in [(goes(), 0), (vec![Does::Rename(4, "Save".into())], 1), (blinks, 1)] {
+        for (own, step) in [(&row, ("click", "Public", "")), (&button, ("choose", "Visibility", "Public"))] {
+            let mut desk = with_address(vec![own.clone()]);
+            let goes = goes.clone();
+            keys(&mut desk, move |key| if key == "return" { goes.clone() } else { vec![] });
+            let _ = desk.does(&[step]);
+            assert_eq!(asks(&desk, &[SAVE]), 1);
+            does(&desk, &[("type", "Address", "example.com/orders"), ("press", "return", "")]);
+            assert_eq!(asks(&desk, &[SAVE]), asked, "{step:?}");
+        }
+    }
 }
 
 /// The words for everybody are known as such.

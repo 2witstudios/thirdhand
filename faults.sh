@@ -243,11 +243,14 @@ held-though-done-at-once@held_seen ~ held.rs ~ c.role != Role::MenuButton || ~ t
 held-though-it-shows@held_seen ~ held.rs ~ own.clone().filter(|_| !shows) ~ own.clone()
 held-as-it-was-called@held_seen ~ held.rs ~ Some(c) => [h.risks.clone(), kinds(c, view)].concat(), ~ Some(_) => h.risks.clone(),
 held-after-leaving@held_seen ~ held.rs ~ let away = |c: &Control| if left { ~ let away = |c: &Control| if false && left {
-held-after-leaving-if-away@held_leaks ~ held.rs ~ if left { there(c).is_empty() } ~ if left { gone(c) }
+held-after-leaving-if-away@held_leaks ~ held.rs ~ if left { other } ~ if left { gone(c) }
+held-ended-by-an-address@held_leaks ~ held.rs ~ if left { other } ~ if left { there(c).is_empty() }
+held-ended-by-a-blank-page@held_leaks ~ held.rs ~ now.controls.iter().any(Control::in_page) && ~ 
+held-not-for-a-save-as-a-pop-up@held_leaks ~ held.rs ~ named(&c.label) || harms && ~ harms &&
 held-lost-if-another-turned@held_leaks ~ held.rs ~ shows |= its(c).is_some(); ~ shows |= own.as_ref().is_some_and(|o| o.c.role == c.role);
 held-as-the-list-says-alone@held_leaks ~ held.rs ~ its(c).map_or(Vec::new(), |o| o.risks.clone()) ~ Vec::new()
 held-as-it-was-left@held_leaks ~ held.rs ~ if h.shows && (c.tick, &c.value) ~ if false && (c.tick, &c.value)
-held-not-for-a-save-with-a-list@held_leaks ~ held.rs ~ Thing::Chosen(c) => c.role == Role::MenuButton && harms && !harmless(&c.label), ~ Thing::Chosen(_) => false,
+held-not-for-a-save-with-a-list@held_leaks ~ held.rs ~ || harms && !harmless(&c.label) ~ 
 held-not-for-a-save-on-a-list@held_leaks ~ held.rs ~ harms || named(&of.label) || named(&option.label) ~ harms || named(&of.label)
 held-not-for-the-list-of-a-save@held_leaks ~ held.rs ~ harms || named(&of.label) || named(&option.label) ~ harms || named(&option.label)
 held-not-for-a-long-list@held_leaks ~ held.rs ~ all.iter().any(|c| c.role == Role::Option && named(&c.label)) ~ false && all.is_empty()
