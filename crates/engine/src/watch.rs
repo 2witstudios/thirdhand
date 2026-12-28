@@ -23,7 +23,7 @@ pub(crate) const NOTICE: Duration = Duration::from_millis(20);
 const LOOK_ANYWAY: Duration = Duration::from_millis(200);
 /// How long to wait for the system to say that the front is back: before asking once more, and after that.
 const RETURNS: [Duration; 2] = [Duration::from_millis(100), Duration::from_millis(300)];
-const GONE: &str = "The app is no longer running.";
+pub(crate) const GONE: &str = "The app is no longer running.";
 const HANGS: &str = "The app doesn't answer.";
 const LATE: &str = "The app didn't come forward in time.";
 /// While the front is borrowed the time can also be too short for an app that is only slow.
