@@ -1,0 +1,21 @@
+name: Measure
+on: { push: { branches: [pu/measure-menu1] } }
+permissions: { contents: read }
+jobs:
+  menu:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - run: cargo test -p windows-hands --locked --test contract --no-run
+      - run: ./.github/clear-desktop.ps1
+      - timeout-minutes: 8
+        run: |
+          $bad = 0
+          1..8 | ForEach-Object { cargo test -q -p windows-hands --locked --test contract -- --ignored --exact --nocapture a_menu_that_was_opened_is_no_app_that_hangs; if ($LASTEXITCODE) { $bad++ } }
+          "RESULT $bad of 8 failed"; exit $bad
+      - if: always()
+        timeout-minutes: 10
+        run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture --test-threads 1
