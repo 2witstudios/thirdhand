@@ -25,13 +25,8 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         if desk::choosing() {
             return Err(No::CHOOSING);
         }
-        return if front::bring(s.pid, top, permit.ticket()) {
-            Ok(Answer::Shown)
-        } else if !desk::answers(top, until) {
-            Err(No::Hung)
-        } else {
-            Err(No::Cannot("it didn't come forward"))
-        };
+        // It was asked to, and may still come, whether it answers or not.
+        return if front::bring(s.pid, top, permit.ticket()) { Ok(Answer::Shown) } else { Err(No::Hung) };
     }
     let most = quirks::CLOSING.min(clock::left(until));
     if !ears::until(s.pid, most, || desk::answers(top, until) || !desk::shown(top)) {

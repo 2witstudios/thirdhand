@@ -3,11 +3,13 @@
 
 mod common;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use common::{Desk, confirmed};
-use engine::Outcome;
-use engine::rules::{Caller, Level};
+use engine::guard::{Ask, Question, Said};
+use engine::rules::{Answer, Caller, Level, Rule, What, Where};
+use engine::{Call, Outcome};
 use hands::fake::{Does, ELSEWHERE, apps};
 use hands::{Hands, Moment, Who};
 use serde_json::json;
@@ -217,4 +219,28 @@ fn starting_an_app_or_opening_a_file_follows_the_rule_for_coming_in_front() {
     let mut desk = desk();
     desk.caller = caller("full", "never");
     assert!(!open(&desk).failed);
+}
+
+/// The person is asked whether the app may be opened, and presses Stop instead. "Nobody answered" would have it tried again.
+#[test]
+fn a_stop_while_the_question_waits_is_what_the_agent_hears() {
+    struct Stops<'a>(&'a Desk, AtomicUsize);
+    impl Ask for Stops<'_> {
+        fn ask(&self, _: &Question, halt: &dyn Fn() -> bool) -> Said {
+            self.1.fetch_add(1, Ordering::SeqCst);
+            self.0.engine.stop(true);
+            assert!(halt(), "whoever waits can see it");
+            Said::Nothing
+        }
+    }
+    let mut desk = closed();
+    // Starting one follows the rule for the front.
+    desk.caller = common::known(Caller::default());
+    let asks = common::allows("asks", Some(What::Front), Where::AnyApp);
+    desk.caller.layers[0].rules.push(Rule { answer: Answer::Ask, ..asks });
+    let person = Stops(&desk, AtomicUsize::new(0));
+    let out = desk.engine.look(&Call { person: &person, ..desk.call() }, Some("Form"), None, None);
+    assert_eq!(person.1.load(Ordering::SeqCst), 1);
+    assert!(out.failed && out.text.contains("Stopped by the person."), "{}", out.text);
+    assert!(!desk.fake.world().apps[0].app.running);
 }
