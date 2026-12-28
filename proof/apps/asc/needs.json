@@ -1,5 +1,5 @@
 [
-  {"name": "the file window doesn't take a file's name", "checks": ["attaches_a_file"], "systems": ["Windows 26100", "macOS 26"],
+  {"name": "the file window doesn't take a file's name", "checks": ["attaches_a_file"], "systems": ["macOS 26"],
    "why": "The new hands open the window and read it, but have no way yet to hand it a file: typing the path into “File name” fails on Windows. On the Mac no control has the name of the folder that the window shows, and “Open” stays disabled.",
    "goes": "with HAND-4.2, when a file can be handed to a page's file button"},
   {"name": "a row that the page hasn't drawn can't be chosen", "checks": ["chooses_a_language_out_of_view"], "systems": ["Windows 26100", "macOS 26"],
