@@ -18,12 +18,6 @@ def front():
     name = ctypes.create_unicode_buffer(200); u = ctypes.windll.user32; u.GetForegroundWindow.restype = ctypes.c_void_p
     u.GetClassNameW(ctypes.c_void_p(u.GetForegroundWindow()), name, 200); return name.value
 u = ctypes.windll.user32; u.FindWindowExW.restype = ctypes.c_void_p
-def bring(pid, click):
-    """As the person does it: a click where the app shows nothing."""
-    h = None
-    while h := u.FindWindowExW(None, ctypes.c_void_p(h), "Chrome_WidgetWin_1", None):
-        p, r = ctypes.c_ulong(), (ctypes.c_long * 4)(); u.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(p)); u.GetWindowRect(ctypes.c_void_p(h), r)
-        if p.value == pid and u.IsWindowVisible(ctypes.c_void_p(h)): u.SetWindowPos(ctypes.c_void_p(h), None, 0, 0, 0, 0, 0x13); time.sleep(.1); return click(r[2] - 40, r[3] - 40)
 def beside(how, work):
     """The witness types (gap, pause, lead, seconds) while `work` goes on; gives (right, said, ms, out)."""
     gap, pause, lead, seconds = how
@@ -59,7 +53,7 @@ def page():
 try:
     c.look(a); check("typing while a page is filled in", 5, page, .08, .4, 0, 7, keys=True)
     check("the same without a pause", 5, page, .04, .04, 0, 5, keys=True)
-    from clicks import click
+    import clicks; from clicks import bring
     def consoles():
         all = set()
         for kind in ("CASCADIA_HOSTING_WINDOW_CLASS", "ConsoleWindowClass"):
@@ -71,7 +65,7 @@ try:
         """Chrome was in front, and a console took the front with nobody touching anything. Windows would let Chrome come forward again."""
         global touched
         if n % 2: c.act(a, {"do": "front"}, ("wait", "Version"))
-        else: bring(w.pid, click); touched = time.time()
+        else: bring(w.pid); touched = time.time()
         time.sleep(.3); there = consoles()
         classic = n // 2 % 2 or len(missed) > 1; k = subprocess.Popen((["conhost.exe"] if classic else []) + ["cmd.exe", "/c", "ping -n 20 127.0.0.1 >nul"], creationflags=0 if classic else 0x10); end = time.time() + 4
         # Only the one opened here: it is closed afterwards, and in another the machine's own runner may be at work.
@@ -82,5 +76,25 @@ try:
     tries = list(itertools.islice(filter(None, map(just_in_front, range(50))), 30)); came = [t for t in tries if not t[0] or t[1]]; good = len(tries) == 30 and not came
     print("       seconds since they last touched anything:", *(f"{t[2]}{' CAME' if t in came else ''}" for t in tries))
     print("ok  " if good else "FAIL", f"nor does Chrome come forward again just after it was in front: {len(came)} of {len(tries)}", *([] if good else came[:3]), flush=True); good or bad.append("just in front")
+    # The person works in another window of that very Chrome. A real drop-down can't be mistaken for anybody else's list, that of "Build" can.
+    def choose(name, option):
+        before = w.state["events"], w.state["category"], w.state["build"]; ok, out, ms = c.act(a, ("choose", name, option)); time.sleep(1); return ok, out, ms, before != (w.state["events"], w.state["category"], w.state["build"])
+    def says(name, good, saw): print("ok  " if good else "FAIL", name, *([] if good else [saw]), flush=True); good or bad.append(name)
+    c = start(full=True); c.look(a)
+    with clicks.Beside(w) as person:
+        for name in ("Build", "Street", "Build"):
+            ok, out, ms, did = choose(name, "Build 42"); says(f"{name}: a list that could be theirs isn't opened then, and the step says why ({ms} ms, {person.clicks} clicks)", not ok and "the person is busy in this browser" in out and not did, (did, out[:600]))
+        says("they were in that window all the while", person.stayed(), person.away)
+        person.on = False; person.thread.join(); ok, out, ms, _ = choose("Build", "Build 42"); says(f"and it works once they stop ({ms} ms)", ok and w.state["build"] == "42", (w.state["build"], out[:600]))
+    with clicks.Beside(w) as person:
+        chosen = []
+        for option in sorted(("Utilities", "Games", "Developer Tools"), key=lambda o: o == w.state["category"]):
+            ok, out, ms, _ = choose("Category", option); shown = w.state["category"] == option; chosen.append(ok)
+            says(f"a drop-down doesn't wait for them, and what the step says is true ({ms} ms, {person.clicks} clicks)", "the person is busy" not in out and ok == shown, (w.state["category"], out[:600]))
+        # A known gap, older than this test: while they keep clicking the page says it has a focus it has lost, and its list closes at once.
+        # Of 96 choices with a click every half a second 4 work on main (runs/52216428379) and 3 here (52215842157). Given the focus anew
+        # 91 do (52215796868), but each time the agent's window comes in front of theirs. For who clicks once
+        # and then types every choice works (52219096129), but what they type goes into the agent's page. That is mended next.
+        print("off  every choice succeeds, and their window stays in front:", sum(chosen), "of", len(chosen), "chosen; in front of theirs (clicks so far, whose, ms):", person.away, flush=True)
 finally: w.close()
 mcp.stop(); mcp.not_confirmed(); print(f"{len(bad)} failed"); sys.exit(bool(bad))
