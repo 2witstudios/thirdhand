@@ -76,7 +76,7 @@ fn a_client_that_reads_nothing_holds_up_nobody() {
     let mut answers = 0;
     while answers < 401 {
         let mut line = String::new();
-        from.read_line(&mut line).unwrap();
+        assert!(from.read_line(&mut line).unwrap() > 0, "it ended after {answers} answers");
         answers += usize::from(line.contains("\"id\""));
     }
     writes.join().unwrap();
