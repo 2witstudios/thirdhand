@@ -79,7 +79,10 @@ impl World {
         self.report();
         self.record.borrowing(run, ticket);
         self.asked.push(self.now);
-        let now = self.now;
+        let (now, dozes) = (self.now, Duration::from_millis(std::mem::take(&mut self.dozes)));
+        if let Some(app) = self.app(run).filter(|_| !dozes.is_zero()) {
+            app.hangs = app.hangs.max(now + dozes);
+        }
         if self.app(run).is_some_and(|a| a.hangs > now) {
             self.comes_later(run);
             self.pass_until(until, LONGEST_CALL);

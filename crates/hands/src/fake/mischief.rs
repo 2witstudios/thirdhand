@@ -32,6 +32,8 @@ pub enum Mischief {
     Slow(u64),
     /// An app takes this many milliseconds to come forward.
     Sluggish(u64),
+    /// The app hangs for this many milliseconds just as it is first asked to come forward.
+    Dozes(u64),
     /// The app answers like this.
     Manner(Manner),
     /// The person types from here to there, in milliseconds from the start.
@@ -88,10 +90,11 @@ impl Mischief {
             9..=11 => Mischief::Itself(when, whim(chance, app, nth)),
             12 => Mischief::Echo(nth),
             13 => Mischief::Shy(nth),
-            14 => match chance.below(4) {
+            14 => match chance.below(6) {
                 0 => Mischief::Sluggish(chance.below(2000)),
                 3 => Mischief::Manner(Manner::Quiet),
                 1 => Mischief::Manner(Manner::Handled),
+                4 | 5 => Mischief::Dozes(chance.below(3000)),
                 _ => Mischief::Slow(chance.below(1200)),
             },
             15 => Mischief::Coming(whim(chance, app, nth)),
@@ -156,6 +159,7 @@ impl World {
             Mischief::Clings(n) => self.clings = *n,
             Mischief::Coming(does) => self.coming.push(does.clone()),
             Mischief::Sluggish(ms) => self.sluggish = *ms,
+            Mischief::Dozes(ms) => self.dozes = *ms,
             Mischief::Busy(from, to) => self.busy.push((Moment(ms(*from)), Moment(ms(*to)))),
             Mischief::Echo(_) | Mischief::Shy(_) | Mischief::Slow(_) | Mischief::Manner(_) => {
                 let Some(app) = self.app(run) else { return };
