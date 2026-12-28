@@ -11,6 +11,7 @@ from jobs import clean, forms
 from routes import JOBS, PAGES, TOOLS
 
 RAW = ROOT / "build/rivals/raw.jsonl"
+COMMIT = here.sh("git", "-C", ROOT, "rev-parse", "HEAD").stdout.strip()  # of the harness, and of what is built here: a table is of one
 
 def right(job, app, answer):
     """By the app's own record, and for a question by the tool's answer too."""
@@ -26,7 +27,7 @@ def once(tool, job, seed):
         time.sleep(1); w.step("open"); tool.open(app); time.sleep(.5); s = tool.s; calls, characters, pictures = s.calls, s.characters, s.pictures
         w.step(job); tool.begin(); t = time.perf_counter(); answer = tool.do(job, app); ms = round((time.perf_counter() - t) * 1000)
         ok = right(job, app, answer); time.sleep(.5); w.step("nothing"); report = w.end()
-        return {"system": SYSTEM, "tool": tool.name, "version": s.about["serverInfo"], "job": job, "run": seed, "right": ok, "unsuited": not ok and bool(tool.refusal) and tool.refusal in answer, "ms": ms, "calls": s.calls - calls, "first": tool.first, "characters": s.characters - characters,
+        return {"system": SYSTEM, "commit": COMMIT, "tool": tool.name, "version": s.about["serverInfo"], "job": job, "run": seed, "right": ok, "unsuited": not ok and bool(tool.refusal) and tool.refusal in answer, "ms": ms, "calls": s.calls - calls, "first": tool.first, "characters": s.characters - characters,
                 "past": getattr(tool, "past", False), "pictures": s.pictures - pictures, "answer": answer, "ways": tool.ways, "asked": tool.questions(), "trace": tool.trace(), "record": app.rows(), "person": report}
     finally: w.p.kill(); app.close()
 

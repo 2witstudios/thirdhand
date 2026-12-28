@@ -1,5 +1,5 @@
 """The table, made from the raw files: table.py RAW..."""
-import collections, json, statistics, sys
+import collections, json, re, statistics, sys
 from jobs import clean
 
 def lost(run):
@@ -23,16 +23,33 @@ def at_first(runs):
     firsts = [r["first"] or r for r in runs]; ms = [f["ms"] for f in firsts]
     return f"{sum(r['right'] and not r['first'] for r in runs)} of {len(runs)} | {round(statistics.median(ms))} ({max(ms)}) ms, {round(statistics.median(f['calls'] for f in firsts))}"
 
+def one_version(system, runs):
+    """What the runs of a system were made on. Runs of two versions are no five runs of anything."""
+    for what, of in (("commits", {r.get("commit", "not noted") for r in runs}), *((f"versions of {t}", {r["version"].get("version") for r in runs if r["tool"] == t}) for t in {r["tool"] for r in runs})):
+        if len(of) > 1: sys.exit(f"{system}: {what} {sorted(map(str, of))}. A table is of one")
+    return runs[0].get("commit", "not noted")
+
+def cause(run):
+    """Of a run that came out wrong: the last step it says failed, or the last message in an answer in JSON, or an error's line, or else how the answer ends."""
+    text = run["answer"]; ours = [f for f in re.findall(r"(?mi)^.*\bfailed\b.*[:.].*$", text) if not re.match(r"\d+ steps?: ", f)]
+    said = ours or re.findall(r'"message":\s*"((?:[^"\\]|\\.)*)"', text) or re.findall(r"(?m)^.*Error: .*$", text) or [text[-160:]]
+    return said[-1].replace("\n", " ").replace("|", "/").strip()[:220]
+
 def main(files):
-    runs = [json.loads(l) for f in files for l in open(f, encoding="utf-8")]; runs = [r for r in runs if not r.get("past")]; groups = collections.OrderedDict()
+    runs = [json.loads(l) for f in files for l in open(f, encoding="utf-8")]
+    if len(files) > 1 and not all("commit" in r for r in runs): sys.exit("some of these records don't say what commit they were made on, so they can't be put together")
+    runs = [r for r in runs if not r.get("past")]; groups = collections.OrderedDict()
     for r in runs: groups.setdefault(r["system"], collections.OrderedDict()).setdefault(r["job"], collections.OrderedDict()).setdefault(r["tool"], []).append(r)
     for system, jobs in groups.items():
-        print(f"\n### {system}\n\n| Job | Tool | Right at the first try | Its time, median (longest), and calls | Right in the end | And clean | Time, median (longest) | Calls | Characters | Wanted to ask | The person lost, in how many runs |\n|---|---|---|---|---|---|---|---|---|---|---|")
+        on = one_version(system, [r for r in runs if r["system"] == system])
+        print(f"\n### {system}, commit {on}\n\n| Job | Tool | Right at the first try | Its time, median (longest), and calls | Right in the end | And clean | Time, median (longest) | Calls | Characters | Wanted to ask | The person lost, in how many runs |\n|---|---|---|---|---|---|---|---|---|---|---|")
         for job, tools in jobs.items():
             for tool, rs in tools.items():
                 ms = [r["ms"] for r in rs]; mid = lambda k: round(statistics.median(r[k] for r in rs)); took = collections.Counter(k for r in rs for k in lost(r))
                 why = all(r["unsuited"] for r in rs)
                 print(f"| {job} | {tool} | {at_first(rs)} | {'not for this' if why else f'{sum(r['right'] for r in rs)} of {len(rs)}'} | {'-' if why else sum(r['right'] and clean(r) for r in rs)} | {mid('ms')} ({max(ms)}) ms | {mid('calls')} | {mid('characters')}{' and a picture' if mid('pictures') else ''} | {wanted(rs)} | {', '.join(f'{k}: {n}' for k, n in took.most_common()) or 'nothing'} |")
+    wrong = [r for r in runs if not r["right"] and not r["unsuited"]]
+    if wrong: print("\nWrong, each with what the tool said of it:\n"); [print(f"- {r['job']}, {r['tool']}, person {r['run']}: {cause(r)}") for r in wrong]
     print("\nVersions: " + "; ".join(sorted({f"{r['tool']} {r['version'].get('version')}" for r in runs})) + ".")
 
 if __name__ == "__main__": main(sys.argv[1:])
