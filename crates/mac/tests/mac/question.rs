@@ -3,6 +3,7 @@
 //! `cargo test -p mac-hands --test question -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod notice;
 mod stop;
 mod system;
 
@@ -13,8 +14,7 @@ use std::time::Duration;
 
 use mac_hands::question::{Pressed, confirm, reached};
 use mac_hands::{clock, front, person};
-use objc2::MainThreadMarker;
-use objc2::MainThreadOnly;
+use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSScreenSaverWindowLevel, NSWindow,
     NSWindowStyleMask,
@@ -49,6 +49,10 @@ fn asks(book: &Path, how: &str) {
     let stop = person::stop_key(main, || eprintln!("the stop key"));
     eprintln!("the stop key is {stop:?}");
     let (book, offer, short) = (book.to_owned(), how != "plain", how == "short");
+    if let Some(does) = notice::program(how) {
+        std::thread::spawn(move || does(&book));
+        front::turn(main);
+    }
     std::thread::spawn(move || {
         // As the server counts, and shorter: it goes on while the focus is in it, and not for ever.
         let began = clock::now();
@@ -96,12 +100,13 @@ struct Asker {
 }
 
 impl Asker {
+    /// Each name once in a folder: an answer that was there before would count as this one's.
     fn start(folder: &Path, name: &str, how: &str) -> Asker {
         let (book, log) = (folder.join(format!("{name}.said")), folder.join(format!("{name}.log")));
         let child = Command::new(std::env::current_exe().unwrap())
             .args(["ask".as_ref(), book.as_os_str(), how.as_ref()])
             .env("THIRDHAND_TRACE", "1")
-            .stderr(Stdio::from(std::fs::File::create(&log).unwrap()))
+            .stderr(Stdio::from(std::fs::File::create_new(&log).unwrap_or_else(|e| panic!("{name}: {e}"))))
             .spawn()
             .unwrap();
         let asker = Asker { child, book, log };
@@ -365,6 +370,7 @@ fn tries() {
     assert!(!log.contains("until"), "{log}");
     println!("ok     without the offer there is no third button");
     drop(asker);
+    notice::tries(&folder);
     stop::tries(&folder);
     // Nobody answers.
     let asker = Asker::start(&folder, "short", "short");
