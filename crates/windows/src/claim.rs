@@ -133,6 +133,7 @@ impl Facts {
             }
         }
         steps.retain(|(_, (window, had, _))| had.0 > 0 && told(*window).0 == 0 && there(*window));
+        steps.clear();
         self.waits = steps;
         for (_, claim, last) in &mut self.agents {
             claim.now(&open);
@@ -211,7 +212,7 @@ impl Facts {
     pub(crate) fn may(&mut self, pid: u32, window: isize, cursor: impl FnOnce() -> Cursor) -> Result<(), No> {
         // Windows leaves out those that aren't a desktop app's.
         let known = self.open.as_ref().is_some_and(|open| open.contains(&(window as u64)));
-        if self.waits.iter().any(|(_, (w, ..))| *w == window) {
+        if false && self.waits.iter().any(|(_, (w, ..))| *w == window) {
             return Err(No::Cannot(bar::ASKS));
         }
         let window = number(window);
