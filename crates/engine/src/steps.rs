@@ -260,6 +260,7 @@ impl<'a> Run<'a> {
 
     /// Keys that stand for a menu item are that item: judged like it, and it works from behind.
     fn keys(&mut self, chord: &Chord) -> Result<Action, Receipt> {
+        self.table.puts = chord.puts();
         if chord.commands() {
             let items = self.watch.menu(Menu::Keys(chord))?;
             if let Some(item) = items.into_iter().find(|i| !i.leads) {
@@ -267,8 +268,7 @@ impl<'a> Run<'a> {
             }
         }
         self.look(Scope::Visible)?;
-        let at = self.seen.focus.and_then(|f| self.seen.get(f)).cloned();
-        Ok(Action::Keys(chord.clone(), at))
+        Ok(Action::Keys(chord.clone(), None))
     }
 
     fn wait(&mut self, text: &str, limit: Duration) -> Result<Receipt, Receipt> {

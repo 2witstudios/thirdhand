@@ -136,6 +136,13 @@ impl World {
         self.report();
     }
 
+    /// Whether this app doesn't say now where its cursor is.
+    pub(super) fn is_mum(&mut self, run: u64) -> bool {
+        let there = (self.front == Some(run)).then(|| self.now.since(self.came));
+        let after = self.app(run).and_then(|a| a.mum).map(Duration::from_millis);
+        after.is_some_and(|after| there.is_none_or(|there| there < after))
+    }
+
     fn hanging(&self) -> bool {
         let app = self.apps.iter().find(|a| Some(a.app.run) == self.elsewhere_in);
         app.is_some_and(|a| a.app.running && a.hangs > self.now)
