@@ -67,7 +67,7 @@ const DEEPEST: usize = 50;
 /// for Electron's apps know no other.
 fn press_there(menu: &Node, until: Moment) -> Result<Answer, No> {
     // SAFETY: an ordinary call.
-    let place = unsafe { menu.element.0.CurrentBoundingRectangle() }.map_err(|_| No::Gone)?;
+    let place = menu.element.ask(|e| unsafe { e.CurrentBoundingRectangle() }).map_err(|_| No::Gone)?;
     let (host, name) = (menu.host, menu.control.label.clone());
     let (x, y) = ((place.left + place.right) / 2, (place.top + place.bottom) / 2);
     let (tell, done) = channel();

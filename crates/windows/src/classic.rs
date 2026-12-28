@@ -55,6 +55,10 @@ fn told(own: bool) -> Answer {
 /// Presses a button, checkbox or radio button. A press takes the focus, so while the person is in another window of the
 /// app it is done without: [`No::THEIRS`] where that can't be.
 pub(crate) fn press(node: &Node, own: bool, until: Moment) -> Result<Answer, No> {
+    // A message box goes by the number of the button. A click posted to it does nothing while its app has no active window.
+    if node.element.0.is_none() {
+        return press_unfocused(node, until);
+    }
     match focus::press(node) {
         // The code of Windows Forms decides what a press does, and hears nothing of a message to its window.
         Err(No::THEIRS) if !own => by(node, &[Way::Invoke, Way::Toggle, Way::Select, Way::Default], until),
