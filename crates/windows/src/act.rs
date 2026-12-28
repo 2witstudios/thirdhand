@@ -222,7 +222,7 @@ fn cursor(s: &Session, c: &Control, until: Moment) -> Result<Answer, No> {
     focus::control(&node)?.map_or_else(|e| after(&e), |()| Ok(Answer::Shown))
 }
 
-fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, No> {
+fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answer, No> {
     let node = s.same(c)?;
     if node.control.secure {
         return Err(No::Cannot("it holds a password"));

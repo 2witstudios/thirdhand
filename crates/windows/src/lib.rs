@@ -65,6 +65,10 @@ impl No {
         "the person came to another window of this app just as this one took the keyboard, so it ended there: what they typed in that moment may be in this window. Check it, and tell them",
     );
 
+    const STRAYED: No = No::Cannot(
+        "the field you typed into doesn't have the cursor, so the key would go to another control. Click the field first, then press the key",
+    );
+
     fn trouble(self, permit: Permit) -> Trouble {
         if self == No::Front { Trouble::NeedsFront(permit) } else { self.reading() }
     }

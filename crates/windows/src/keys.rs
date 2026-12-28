@@ -81,6 +81,9 @@ pub(crate) fn press(
     if focus::is_elsewhere(s.worked) {
         return Err(No::THEIRS);
     }
+    if s.strayed {
+        return Err(No::STRAYED);
+    }
     if let Some(c) = at {
         s.same(c)?;
     }

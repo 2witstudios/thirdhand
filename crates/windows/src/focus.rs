@@ -99,6 +99,12 @@ pub(crate) fn window(node: &Node) -> Result<bool, No> {
     give(node, quirks::FRONT, take, has).map(|(_, there)| there)
 }
 
+/// Whether a control has the focus of its app.
+pub(crate) fn is_on(node: &Node) -> bool {
+    // SAFETY: an ordinary call.
+    unsafe { node.element.0.CurrentHasKeyboardFocus() }.is_ok_and(|b| b.as_bool())
+}
+
 /// To a control that has no window of its own and stays behind, the older way: 1 is "take the focus". If its app brings up a
 /// message by that, the call ends only once that is closed. So another thread asks, and until it is back it isn't there.
 pub(crate) fn older(node: &Node, most: Duration) -> Result<bool, No> {
@@ -111,9 +117,7 @@ pub(crate) fn older(node: &Node, most: Duration) -> Result<bool, No> {
             tell.store(old.is_some_and(|old| unsafe { old.Select(1) }.is_ok()), SeqCst);
         })
     };
-    // SAFETY: an ordinary call.
-    let has = || unsafe { node.element.0.CurrentHasKeyboardFocus() }.is_ok_and(|b| b.as_bool());
-    give(node, most, take, || back.load(SeqCst) && has()).map(|(_, there)| there)
+    give(node, most, take, || back.load(SeqCst) && is_on(node)).map(|(_, there)| there)
 }
 
 /// To a control of the app in front.

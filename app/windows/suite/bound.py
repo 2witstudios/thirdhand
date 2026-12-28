@@ -37,7 +37,33 @@ def tries(kind, rounds, seconds):
         table[kind]["keys", f"{len(said['arrived'])} of {len(said['typed'])}"] += 1
     finally: person.kill(); app.close()
 
+def keys(rounds):
+    """A key that follows a text is meant for the field that was typed into, never for the next one. One for the whole window finds the text handed over.
+    Such keys borrow the front, so here the person pauses in between."""
+    os.environ["PROOF_BOUND"] = "field"; app = check.App("wpf"); person = subprocess.Popen([here.WITNESS, str(12 * rounds), "0.08", "1.8"], stdout=subprocess.PIPE, text=True); person.stdout.readline()
+    def press(key):
+        """What an agent does when it is told that the person is busy."""
+        for _ in range(4):
+            ok, out, _ = c.act(app.id, ("press", key))
+            if "Try again in a few seconds" not in out: break
+            time.sleep(1)
+        return ok, out
+    try:
+        for n in range(rounds):
+            city, before = f"Porto {n}", len(app.rows()); first = c.act(app.id, ("type", "City", city)); said = [press("end"), press("x")]; look = c.look(app.id)[1]; rows = app.rows()[before:]
+            good = all(ok for ok, _ in said) and f'"City" = "{city}x"' in look and '"Town" = "Old Town"' in look and not any(r["what"] == "did" for r in rows)
+            table["End and x after it"]["yes" if good else "NO", "–"] += 1
+            if not good: wrong.append(f"End and x, round {n}: {first[1][:200]} {[o[:200] for _, o in said]} {look[:500]} {rows[-4:]}")
+            key, city, before = ("ctrl+s", "return")[n % 2], f"Braga {n}", len(app.rows()); c.act(app.id, ("type", "City", city)); ok, out = press(key); time.sleep(.3); rows = app.rows()[before:]
+            saved = [r["value"] for r in rows if r["what"] == "saved"]; good = ok and [v["city"] for v in saved] == [city] and saved[0]["town"] == "Old Town"
+            table[f"{key} after it"]["yes" if good else "NO", "–"] += 1
+            if not good: wrong.append(f"{key}, round {n}: saved {saved}: {out[:400]}")
+        said = person.poll()
+        if said is not None: wrong.append("keys: it took longer than the person typed, so this shows less than it says")
+    finally: person.kill(); app.close()
+
 try:
+    keys(max(4, ROUNDS // 2))
     for kind in ("save", "field", "button", "radio", "list", "only"): tries(kind, ROUNDS, 3 + 2 * ROUNDS)
     for _ in range(3): tries("checks", 1, 10)  # the message stays up, so each has an app of its own
 finally: mcp.stop()

@@ -36,37 +36,37 @@ fn after(s: &Session, field: &Node) -> Option<Node> {
 /// A tab or a row is chosen by the focus alone.
 const BY_FOCUS_NOTHING: [Role; 4] = [Role::Checkbox, Role::Radio, Role::Popup, Role::Button];
 
-/// Sets a field by `set`, so that its app takes the text where that can be done. While the person is in the app, and where no
-/// other control takes the focus, only the text is set, and the answer says that the app may not have it.
+/// Sets a field by `set`, so that its app takes the text where that can be done. The focus goes in first, then on to another
+/// control, and back in: a key that comes next is meant for this field. While the person is in the app, and where no other
+/// control takes the focus, the answer says that the app may not have the text.
 pub(crate) fn write(
-    s: &Session,
+    s: &mut Session,
     field: &Node,
     until: Moment,
     set: impl FnOnce() -> Result<Answer, No>,
 ) -> Result<Answer, No> {
     let limit = || quirks::LEAVES.min(clock::left(until));
-    let next = after(s, field).filter(|_| !focus::is_theirs(field));
-    let within = match next {
-        Some(_) => match focus::older(field, limit()) {
-            Err(No::THEIRS) => false,
-            within => within?,
-        },
-        None => false,
+    let within = match focus::is_theirs(field) {
+        true => Err(No::THEIRS),
+        false => focus::older(field, limit()),
     };
+    if within == Err(No::CAME) {
+        return Err(No::CAME);
+    }
     let answer = set()?;
-    // From here on the text is there, so nothing is "not done".
-    let left = match next.filter(|_| within && answer == Answer::Shown) {
-        Some(_) if focus::is_theirs(field) => Err(No::CAME),
-        Some(next) => focus::older(&next, limit()),
-        None => Ok(false),
-    };
-    if left == Err(No::CAME) {
+    // From here on the text is there, so nothing is "not done". And nothing more is done once the person came.
+    let step = |to: &Node| if focus::is_theirs(field) { Err(No::CAME) } else { focus::older(to, limit()) };
+    let next = after(s, field).filter(|_| within == Ok(true) && answer == Answer::Shown);
+    let left = next.as_ref().map(step);
+    let back = if left == Some(Ok(true)) { step(field) } else { Ok(false) };
+    if [left, Some(back)].contains(&Some(Err(No::CAME))) {
         ears::tell(s.pid, What::KeyWent);
     }
-    if left == Ok(true) {
+    s.strayed = !focus::is_on(field);
+    if left == Some(Ok(true)) {
         return Ok(answer);
     }
     ears::tell(s.pid, What::LeaveUnheard);
     // It was told to leave and hasn't come back: a message of the app's may be up.
-    Ok(if within { Answer::Silent } else { answer })
+    Ok(if left.is_some() { Answer::Silent } else { answer })
 }
