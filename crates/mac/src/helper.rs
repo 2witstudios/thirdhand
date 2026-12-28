@@ -1,5 +1,5 @@
 //! A second process of the same program. While a list is open it has the person's keyboard, so if we end in the
-//! middle, killed or not, this one shuts it and gives the front back. It is told of each list before that
+//! middle, killed or not, this one shuts it. It is told of each list before that
 //! opens, and learns of our end when nothing more can come.
 
 use std::io::{BufRead, BufReader, Write, stdin, stdout};
@@ -9,10 +9,11 @@ use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, channel};
 
 use engine::hands::{LONGEST_CALL, Moment};
-use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
 
-use crate::ax::El;
-use crate::{clock, lock, popups, quirks, windows};
+use crate::ax::{El, Lost, Value};
+use crate::popups::shut::Shut;
+use crate::windows::{Menus, Open};
+use crate::{clock, ears, lock, quirks};
 
 const ASKED: &str = "--shut-what-is-open";
 
@@ -56,9 +57,10 @@ pub(crate) fn ready() -> bool {
     helper.is_some()
 }
 
-/// Tells it that this app is about to open a list, and whom the front belongs to. True once it knows.
-pub(crate) fn about(pid: i32, theirs: Option<u64>) -> bool {
-    tell(&format!("{pid} {}", theirs.unwrap_or_default()))
+/// Tells it that this app is about to open a list. True once it knows.
+pub(crate) fn about(menus: &Menus) -> bool {
+    let all = [menus.pid.into(), menus.button.unwrap_or(0)].into_iter().chain(menus.before.iter().copied());
+    tell(&all.map(|n: i64| n.to_string()).collect::<Vec<_>>().join(" "))
 }
 
 /// Tells it that nothing is open any more.
@@ -92,27 +94,57 @@ pub fn served() -> bool {
             break;
         }
     }
-    let mut numbers = open.split(' ').filter_map(|n| n.parse::<i32>().ok());
-    let (Some(pid), theirs) = (numbers.next(), numbers.next()) else { return true };
-    let until = clock::now() + LONGEST_CALL * 2;
-    if !windows::menu_is_open(pid) {
-        return true;
-    }
-    popups::shut(pid, menu(&El::app(pid), 0, until).as_ref(), until);
-    let theirs = theirs.and_then(NSRunningApplication::runningApplicationWithProcessIdentifier);
-    if let Some(app) = theirs {
-        app.activateWithOptions(NSApplicationActivationOptions::empty());
+    let mut said = open.split(' ').filter_map(|n| n.parse::<i64>().ok());
+    if let Some(pid) = said.next().and_then(|pid| i32::try_from(pid).ok()) {
+        let button = said.next().filter(|n| *n != 0);
+        shut(Menus::new(pid, button, said.collect()), clock::now() + LONGEST_CALL * 2);
     }
     true
 }
 
-/// The first menu with something in it, outside the menu bar.
-fn menu(el: &El, depth: usize, until: Moment) -> Option<El> {
-    let inside = el.get("AXChildren", until).map(|c| c.elements()).unwrap_or_default();
-    match el.get("AXRole", until).map(|r| r.text()).as_deref() {
-        Ok("AXMenuBar") | Err(_) => None,
-        Ok("AXMenu") if !inside.is_empty() => Some(el.clone()),
-        Ok(_) if depth > 60 => None,
-        Ok(_) => inside.iter().find_map(|c| menu(c, depth + 1, until)),
+/// Shuts the list, also if it comes only now: it can have been asked for just before.
+fn shut(mut menus: Menus, until: Moment) {
+    let (looks, mut shut, mut seen) = (clock::now() + quirks::HELPER_LOOKS, Shut::default(), None);
+    while !clock::left(until).is_zero() {
+        match menus.open() {
+            Open::Yes => {
+                let seen = *seen.get_or_insert_with(clock::now);
+                let menu = menu(&El::app(menus.pid), 0, until);
+                shut.tell(&mut menus, menu.as_ref().map(Option::as_ref).map_err(|e| *e), seen, true, until);
+            }
+            Open::No if seen.is_some() => break,
+            _ if seen.is_none() && clock::left(looks).is_zero() => break,
+            _ => {}
+        }
+        ears::next(until.min(clock::now() + quirks::WINDOW_SERVER));
     }
+}
+
+/// The first menu with something in it, outside the menu bar. That there is none is known only if all of the app has answered.
+fn menu(el: &El, depth: usize, until: Moment) -> Result<Option<El>, Lost> {
+    let known = |got: Result<Value, Lost>| match got {
+        Ok(value) => Ok(Some(value)),
+        Err(Lost::Nothing) => Ok(None),
+        Err(lost) => Err(lost),
+    };
+    let role = known(el.get("AXRole", until))?.map(|r| r.text());
+    if role.as_deref() == Some("AXMenuBar") {
+        return Ok(None);
+    }
+    let inside = known(el.get("AXChildren", until))?.map(|c| c.elements()).unwrap_or_default();
+    if role.as_deref() == Some("AXMenu") && !inside.is_empty() {
+        return Ok(Some(el.clone()));
+    }
+    if depth > 60 {
+        return Err(Lost::Unclear);
+    }
+    let mut lost = None;
+    for one in &inside {
+        match menu(one, depth + 1, until) {
+            Ok(None) => {}
+            Ok(found) => return Ok(found),
+            Err(why) => lost = Some(why),
+        }
+    }
+    lost.map_or(Ok(None), Err)
 }

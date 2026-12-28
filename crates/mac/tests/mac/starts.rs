@@ -39,7 +39,7 @@ pub(super) fn they_click(form: &Form) {
     let shown = its_window(&slow, up);
     // The hands look every 0.1 s.
     std::thread::park_timeout(clock::left(shown + Duration::from_millis(550)));
-    click(in_its_window());
+    click(in_its_window(&slow, form));
     is_theirs(&slow, up);
 }
 
@@ -47,7 +47,7 @@ pub(super) fn they_click(form: &Form) {
 pub(super) fn it_comes_under_a_click(form: &Form) {
     let (slow, up) = up_behind(form);
     let shown = its_window(&slow, up);
-    click(in_its_window());
+    click(in_its_window(&slow, form));
     let after = clock::now().since(shown);
     println!("       clicked at most {after:?} after its window came");
     // A window counts from 0.4 s on, and a look can only see it later than it came.
@@ -77,8 +77,9 @@ fn its_window(slow: &Slow, up: Moment) -> Moment {
     shown
 }
 
-fn in_its_window() -> CGPoint {
-    CGPoint::new(940.0, CGDisplayBounds(CGMainDisplayID()).size.height - 200.0)
+/// Where only its window is. On macOS 26 the form reaches over a part of it. It took a click made there and rightly stayed (run 52308116735).
+fn in_its_window(slow: &Slow, form: &Form) -> CGPoint {
+    seen::seen_of(slow.run, &[form.run, form.theirs]).expect("no place found where only its window is")
 }
 
 /// They switch to it with Command-Tab. It came by itself just before and went back, so it is the next in the switcher.

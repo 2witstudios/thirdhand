@@ -205,11 +205,15 @@ impl El {
         El(unsafe { AXUIElement::new_application(pid) })
     }
 
+    /// All that is on the screen, whosever it is.
+    pub(crate) fn everything() -> El {
+        // SAFETY: takes nothing and gives an element of ours.
+        El(unsafe { AXUIElement::new_system_wide() })
+    }
+
     /// The app that gets what is typed. Not always the one in front. Nothing if the system can't say.
     pub(crate) fn typed_into(until: Moment) -> Option<i32> {
-        // SAFETY: takes nothing and gives an element of ours.
-        let all = El(unsafe { AXUIElement::new_system_wide() });
-        let app = all.get("AXFocusedApplication", until).ok()?.element()?;
+        let app = El::everything().get("AXFocusedApplication", until).ok()?.element()?;
         let mut pid = 0;
         // SAFETY: `pid` is ours to write to.
         let error = unsafe { app.0.pid(NonNull::from(&mut pid)) };
@@ -258,12 +262,12 @@ impl El {
         Self::done(error, until)
     }
 
-    /// Has it do something that it offers to do.
     /// Selects this in a list, and nothing else.
     pub(crate) fn select(&self, one: &El, until: Moment) -> Result<(), Lost> {
         self.set("AXSelectedChildren", &CFArray::from_retained_objects(std::slice::from_ref(&one.0)), until)
     }
 
+    /// Has it do something that it offers to do.
     pub(crate) fn perform(&self, action: &'static str, until: Moment) -> Result<(), Lost> {
         self.hurry(until)?;
         // SAFETY: any name may be given. One that it doesn't know is refused.
@@ -334,10 +338,8 @@ impl El {
 
     /// Gives the next question the time that is left, if any is.
     fn hurry(&self, until: Moment) -> Result<(), Lost> {
-        let left = clock::left(until);
-        if left < Duration::from_millis(1) {
-            return Err(Lost::Late);
-        }
+        let enough = |left: &Duration| *left >= Duration::from_millis(1);
+        let left = Some(clock::left(until)).filter(enough).ok_or(Lost::Late)?;
         // SAFETY: takes a number, and keeps it on our side. Zero would mean six seconds, and it isn't zero.
         unsafe { self.0.set_messaging_timeout(left.as_secs_f32()) };
         Ok(())
