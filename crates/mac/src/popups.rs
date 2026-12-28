@@ -216,7 +216,9 @@ impl List {
             // An app that is busy with bringing it up isn't asked over and over: it would answer all of that later.
             if open || answers {
                 let soon = end.min(clock::now() + quirks::ASKS);
-                held = menu_of(&self.el, soon).map(|menu| items(&menu, soon)).unwrap_or_default();
+                let menu = menu_of(&self.el, soon);
+                self.shut.had |= menu.is_some();
+                held = menu.map(|menu| items(&menu, soon)).unwrap_or_default();
                 answers = !clock::left(soon).is_zero();
             }
             if !held.is_empty() {
@@ -259,12 +261,9 @@ impl List {
     fn shut(&mut self, until: Moment) {
         if !self.is_theirs() {
             let menu = menu_in(&self.el, until);
-            self.shut.tell(
-                &self.menus,
-                menu.as_ref().map(Option::as_ref).map_err(|e| *e),
-                !self.hands.maybe,
-                until,
-            );
+            let seen = self.at.unwrap_or_else(clock::now);
+            let menu = menu.as_ref().map(Option::as_ref).map_err(|e| *e);
+            self.shut.tell(&self.menus, menu, seen, !self.hands.maybe, until);
         }
     }
 
@@ -293,6 +292,8 @@ fn look_out(mut list: List, from: Moment) {
         while !over && (list.at.is_some() || !clock::left(end).is_zero()) {
             if clock::left(end).is_zero() || list.is_theirs() {
                 STANDS.store(true, SeqCst);
+                // Its app can have hung, and hear it only now.
+                list.shut(clock::now() + quirks::LIST_STANDS);
                 ears::next(clock::now() + quirks::LOOKS_AGAIN);
                 over = list.look() == Open::No;
             } else {
