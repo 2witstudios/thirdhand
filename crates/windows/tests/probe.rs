@@ -191,7 +191,7 @@ fn which_keys_arrive() {
         for k in [VK_A, VK_B, VK_C] { person::tap(k); pause(60) }
         pause(300);
     }
-    let away = || { person::switch_to(someone); pause(100); unsafe { GetForegroundWindow() } == someone };
+    let away = || { person::switch_to(someone); pause(100); (unsafe { GetForegroundWindow() }) == someone };
     println!("=== {name}, {case}: theirs in front {}", away());
     pause(2300);
     let mut pid = 0;
