@@ -1,0 +1,146 @@
+//! What the person chooses while an app is lent the front, or just after: with a list of windows, on the taskbar, or with
+//! a click in the app itself. It goes by what was seen, and never by how long ago that was.
+
+use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+
+use crate::front::{afresh, ask_for, missed, state, to_front};
+use crate::{clock, desk, ears, quirks, uia};
+
+/// The app that was lent the front last, and what the person did since.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Lent {
+    pid: u32,
+    /// Which of Windows' own surfaces was in front since, if no other app was after it.
+    seen: Option<isize>,
+    /// How they left that, once it is known. While somebody finds out, that is noted too.
+    left: Option<Left>,
+    reading: bool,
+}
+
+/// How they left it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Left {
+    /// They chose this app.
+    With,
+    /// They chose nothing, or another.
+    Without,
+    /// Nobody can tell, so the app is left where it is.
+    Unclear,
+}
+
+impl Lent {
+    pub(crate) fn to(pid: u32) -> Lent {
+        Lent { pid, ..Lent::default() }
+    }
+
+    /// One of Windows' own surfaces is in front.
+    pub(crate) fn opened(&mut self, window: isize) {
+        (self.seen, self.left) = (Some(window), None);
+    }
+
+    /// An app is. Whether it has to be found out first if they chose it.
+    pub(crate) fn came(&mut self, pid: u32) -> bool {
+        if self.pid != pid {
+            (self.seen, self.left) = (None, None);
+        }
+        self.seen.is_some() && self.left.is_none()
+    }
+
+    pub(crate) fn left(&self, pid: u32) -> Option<Left> {
+        self.left.filter(|_| self.pid == pid)
+    }
+}
+
+/// The app that was lent the front came after one of Windows' own surfaces. The app isn't noted before it is known whether
+/// they chose it there. The taskbar is asked for that, so it isn't done on the thread that hears the person.
+pub(crate) fn read(pid: u32) {
+    if state(|s| std::mem::replace(&mut s.lent.reading, true)) {
+        return;
+    }
+    drop(std::thread::spawn(move || {
+        settle();
+        if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
+            left(pid);
+        }
+        state(|s| s.lent.reading = false);
+        afresh();
+    }));
+}
+
+/// Asks for the person's window: at once, and if wanted sees that it came, or once they have chosen one.
+pub(crate) fn put_back(window: isize, sees: bool) {
+    // The start menu may be just coming up, and then nothing is in front.
+    let opening = || desk::front().is_none() && ears::since_called() < quirks::FRONT;
+    if state(|s| s.lent.seen.is_some()) || desk::choosing() || desk::in_a_launcher() || opening() {
+        let turn = state(|s| s.turns);
+        drop(std::thread::spawn(move || after_the_choice(window, turn)));
+    } else if sees {
+        to_front(window);
+    } else {
+        ask_for(window);
+    }
+}
+
+/// The person is just choosing a window with Alt+Tab, and what they choose goes before what they had. To ask for
+/// the front while the list is up closes it, and they would be back where they were. If they choose the app
+/// that the front was lent to, it is theirs. If they chose nothing, the front is given back. The same goes for the
+/// start menu, the taskbar and all else of Windows' own that they open: what they type is for that.
+fn after_the_choice(window: isize, turn: u64) {
+    let before = state(|s| s.record.front().app);
+    settle();
+    let there = desk::front().map(desk::app_of);
+    let lent = state(|s| s.lent.pid);
+    let Some(app) = there.filter(|app| *app == lent || Some(u64::from(*app)) == before) else { return };
+    if state(|s| s.turns) == turn && left(app) == Left::Without {
+        ask_for(window);
+    }
+}
+
+/// Waits until they are done. Between the list and what they chose, the app before can be there once more.
+fn settle() {
+    let mut shown = state(|s| s.lent.seen).filter(|w| desk::is_list(*w)).map(|_| clock::now());
+    while desk::choosing()
+        || desk::in_a_launcher()
+        || desk::front().is_none()
+        || shown.is_some_and(|at| clock::now().since(at) < quirks::CHOSEN)
+    {
+        if desk::listed() || desk::in_a_launcher() {
+            // SAFETY: takes nothing.
+            let window = unsafe { GetForegroundWindow() }.0 as isize;
+            state(|s| s.lent.opened(window));
+            shown = Some(clock::now());
+        }
+        std::thread::park_timeout(quirks::UNANNOUNCED);
+    }
+}
+
+/// How they left what they had open, for the app that is in front after it. If they chose that one, it is theirs.
+fn left(app: u32) -> Left {
+    let lent = state(|s| s.lent);
+    if let Some(left) = lent.left(app) {
+        return left;
+    }
+    let listed = lent.seen.is_some_and(desk::is_list);
+    let left = if ears::clicked_last(app) || listed && !ears::escaped() {
+        Left::With
+    } else if lent.pid != app || lent.seen.is_none() || ears::escaped() {
+        Left::Without
+    } else if ears::clicked_last(desk::process_of(desk::shell())) {
+        // An app's button brings that app and no other: one that hangs or is only starting leaves the taskbar in front.
+        match uia::id_at(ears::spot()) {
+            Some(id) if id.starts_with("Appid: ") => Left::With,
+            Some(_) => Left::Without,
+            None => Left::Unclear,
+        }
+    } else {
+        Left::Unclear
+    };
+    if lent.pid == app {
+        state(|s| s.lent.left = Some(left));
+    }
+    if left == Left::With {
+        // Read as if for the first time: whoever is there is the person's.
+        missed();
+    }
+    left
+}

@@ -32,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::process::Process;
-use crate::{clicks, clock, desk, front, held, order};
+use crate::{clicks, clock, desk, front, held, lock, order};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -62,7 +62,9 @@ struct Ears {
     switched: AtomicU64,
     /// The app they last clicked in, unless they have pressed a key since.
     clicked: AtomicU32,
-    /// Whether the last key they pressed was Escape, which leaves a list of windows without a choice.
+    /// Where that was.
+    spot: Mutex<(i32, i32)>,
+    /// Whether the last key they pressed was Escape or the Windows key. Both leave what is open without a choice.
     escaped: AtomicBool,
     /// Since when we listen.
     began: AtomicU64,
@@ -243,7 +245,12 @@ pub(crate) fn since_called() -> Duration {
     Duration::from_millis(tick().saturating_sub(ears().switched.load(SeqCst)))
 }
 
-/// Whether they left it at that: Escape was the last key.
+/// Where they clicked last.
+pub(crate) fn spot() -> (i32, i32) {
+    *lock(&ears().spot)
+}
+
+/// Whether they left it at that: Escape or the Windows key was the last.
 pub(crate) fn escaped() -> bool {
     ears().escaped.load(SeqCst)
 }
@@ -357,14 +364,16 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 touched(switches, desk::front().map(desk::app_of));
                 ears().clicked.store(0, SeqCst);
                 let was = ears().escaped.load(SeqCst) && u32::from(key.Flags) & RI_KEY_BREAK != 0;
-                ears().escaped.store(was || key.VKey == VK_ESCAPE.0, SeqCst);
+                ears().escaped.store(was || [VK_ESCAPE.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey), SeqCst);
             }
         } else if got != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE.0 {
             // SAFETY: the type says which of the union it is.
             let buttons = unsafe { raw.data.mouse.Anonymous.Anonymous.usButtonFlags };
             // 1, 4 and 16: the left, right and middle button went down.
             if buttons & 21 != 0 {
-                let app = desk::app_of(clicks::under_the_pointer());
+                let (spot, window) = clicks::under_the_pointer();
+                let app = desk::app_of(window);
+                *lock(&ears().spot) = spot;
                 touched(true, Some(app));
                 ears().clicked.store(app, SeqCst);
                 ears().escaped.store(false, SeqCst);
