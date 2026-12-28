@@ -33,6 +33,11 @@ def say(when, name, result, was, so=None):
 def told_of(out): return "done" if "confirmed:" in out and "NOT CONFIRMED" not in out else "failed" if "FAILED" in out or "REFUSED" in out else "not known" if "SENT" in out else "?" + short(out)[:60]
 def outcome(told, did): return f"{'DONE' if did else 'NOT done'}, told {'as ' if told in ('done', 'failed') else ''}{told}"
 ON = [False]  # whether the box is ticked, by the app's own word
+SAVED = {}  # what it saved last
+def reads(key):
+    """The line that a look taken now has for this control."""
+    label = {"value": "Full name", "list": "Plan", "tick": "Newsletter"}[key]
+    return next((l.strip() for l in c.look(app.id)[1].splitlines() if f'"{label}"' in l and not l.strip().startswith("text ")), "no such line")
 def phase(when, n):
     print(f"\n== {when}: {now()}", flush=True); firsts, stale, counted = [], 0, 0
     # 1. The app changes its own line of status 0.7 or 0.8 s after a press, and writes down when. What does the first look after that say, and when is it true?
@@ -50,13 +55,20 @@ def phase(when, n):
     table.setdefault("1 a look after the app changed", {}).setdefault(when, []).append(f"the first look still said the old value {stale} of {counted}; true in the look begun after, s: {firsts}"); print("FIRST LOOKS", when, table["1 a look after the app changed"][when][-1], flush=True)
     # 2. What was told, against the app's own state, which it writes down as Save is pressed.
     for k in range(4):
+        seen = {}
         i = 4 * n + k; name, plan, row, asked = f"Ida {i}", ("Team", "Enterprise", "Free")[i % 3], f"Parcel {1002 + i}", []
         for key, do in (("value", ("type", "Full name", name)), ("list", ("choose", "Plan", plan)), ("tick", ("click", "Newsletter")), ("row", ("click", row))):
-            was = now(); before = len(app.rows()); _, out, ms = c.act(app.id, do); so = now(); asked.append((key, told_of(out), was, so, short(out), ms)); picked = heard(before, "selected", 1.5) if key == "row" else None
+            was = now(); before = len(app.rows()); _, out, ms = c.act(app.id, do); so = now(); asked.append((key, told_of(out), was, so, short(out), ms)); w = now(); seen[key] = (w, reads(key), now()) if key != "row" else None; picked = heard(before, "selected", 1.5) if key == "row" else None
         was = now(); before = len(app.rows()); _, out, _ = c.act(app.id, ("click", "Save")); saved = heard(before, "saved"); say(when, "2 press", outcome(told_of(out), bool(saved)), was)
         if not saved: say(when, "2 the rest", "the app didn't save, so its state isn't known", was); continue
         its = saved["value"]; did = {"value": its["name"] == name, "list": its["plan"] == plan, "tick": bool(its["newsletter"]) != ON[0], "row": bool(picked)}; ON[0] = bool(its["newsletter"])
         for key, told, w, so, words, ms in asked: say(when, f"2 {key}", outcome(told, did[key]), w, so); print(f"    {ms} ms: {words}", flush=True)
+        # A look right after the step, against what the app then saved. Only where the app's state had changed: otherwise old and new look the same.
+        for key, field, true in (("value", "name", its["name"]), ("list", "plan", its["plan"]), ("tick", "newsletter", "on" if its["newsletter"] else "off")):
+            if its[field] == SAVED.get(field): continue
+            w, line, so = seen[key]; right = line.endswith(f'"Newsletter" {true}') or f'"Newsletter" {true} ' in line if key == "tick" else f'"{true}"' in line
+            say(when, f"3 the first look after: {key}", "says what is true" if right else "says something OLD or else", w, so); print(f"    the app has {true!r}, the look: {line[:140]}", flush=True)
+        SAVED.update(its)
     was = now()
     # 4. A dialog of the app, and the system's own for a file.
     before = len(app.rows()); t = time.time(); ok, out, ms = c.act(app.id, ("click", "Rename…")); back = f"the call came back after {ms} ms ({'FAILED' if 'FAILED' in out else 'sent'})"; seen = session.until(lambda: '"New name"' in c.look(app.id)[1], 5)
