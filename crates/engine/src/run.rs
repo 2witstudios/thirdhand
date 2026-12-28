@@ -3,7 +3,7 @@
 //! find → judge → do → see. `steps` says what each kind of step does on that way.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use crate::done_on::places;
 use crate::engine::{CHANGED, Going};
@@ -56,7 +56,7 @@ pub(crate) struct Run<'a> {
     /// Where the cursor was when this step was judged in front. Some apps don't say it from behind.
     pub(crate) cursor: Cell<Option<Id>>,
     /// Every control whose options we asked for, and in which step. A press that got no answer can still be done, long after another was.
-    pub(crate) opened: Vec<(usize, Control)>,
+    pub(crate) opened: BTreeMap<Id, (usize, Control)>,
     /// Since a `front` step, until a `wait`.
     pub(crate) stays_in_front: bool,
     /// The window before the last step that did something, so a `wait` knows what is new.
@@ -101,7 +101,7 @@ impl<'a> Run<'a> {
             unfolded: None,
             target: String::new(),
             cursor: Cell::default(),
-            opened: Vec::new(),
+            opened: BTreeMap::new(),
             stays_in_front: false,
             before_last: None,
             due: None,
@@ -295,7 +295,7 @@ impl<'a> Run<'a> {
             while let Err(Undone::Needs { permit, front }) = done {
                 done = self.later(permit, make, front);
             }
-            self.opened.extend(self.watch.opened.take().map(|of| (self.at, of)));
+            self.opened.extend(self.watch.opened.take().map(|of| (of.id, (self.at, of))));
             match done {
                 Ok(acted) => return Ok(acted),
                 Err(Undone::Over(receipt)) => return Err(receipt),

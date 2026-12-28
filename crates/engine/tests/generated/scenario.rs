@@ -157,6 +157,7 @@ impl Scenario {
             mischief.extend(loading(c, &shown, &steps));
         }
         let beside = c.percent(12).then(|| c.percent(50));
+        mischief.extend(c.percent(8).then_some(Mischief::Reloads));
         let mum = c.percent(20).then(|| *c.of(&[0, 0, 15, 90, 1_000]));
         Scenario { seed, app, leave, new, hostile, mischief, meanwhile, mum, steps, beside }
     }

@@ -43,6 +43,10 @@ pub struct Widget {
     pub grabs: bool,
     /// And has it until it is closed.
     pub keeps: bool,
+    /// Its list can't be closed: that loads its options once more.
+    pub reloads: bool,
+    /// They are loading.
+    pub empty: bool,
 }
 
 /// Something an app does by itself or when told.
@@ -273,7 +277,10 @@ impl FakeApp {
         let mut all = Vec::new();
         for w in self.widgets.iter().filter(|w| self.visible(w)) {
             all.push(w.control.clone());
-            if w.open {
+            if w.open && w.empty {
+                let id = Id(w.control.id.0 * 100 + 1_000_099);
+                all.push(Control { id, ..self::w(Role::Text, "Loading…").control });
+            } else if w.open {
                 all.extend(w.options.iter().enumerate().map(|(i, o)| Control {
                     id: Id(w.control.id.0 * 100 + i as u64 + 1_000_000),
                     role: Role::Option,

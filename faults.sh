@@ -78,8 +78,8 @@ key-asked-about ~ run.rs ~ -> Result<Yes, Receipt> {\n        self.watch.go_on()
 list-shut-in-front@keys_lists ~ front.rs ~ (self.stays_in_front || unsaid || found) && !matches!(action, Action::Fold(_)) ~ (self.stays_in_front || unsaid || found)
 list-in-front-unheard@keys_lists ~ front.rs ~ !lend || matches!(action, Action::Unfold(_)) ~ !lend
 late-list-forgotten@shut ~ steps.rs ~ if shown.is_err() && opened { ~ if shown.is_err() && opened && false {
-list-comes-again@shut ~ steps.rs ~ self.opened.iter().filter( ~ self.opened.iter().take(0).filter(
-open-list-not-told@shut ~ steps.rs ~ self.more.extend(open.map( ~ self.more.extend(open.filter(|_| false).map(
+list-comes-again@shut ~ steps.rs ~ self.opened.values().filter( ~ self.opened.values().take(0).filter(
+open-list-not-told@shut ~ steps.rs ~ self.more.extend(steps.into_iter().map( ~ self.more.extend(steps.into_iter().take(0).map(
 asked-and-not-noted ~ watch.rs ~ is_none_or(late) ~ is_none()
 key-cut-for-length@keys_went ~ report.rs ~ clicks.iter().for_each( ~ clicks.iter().filter(|_| size <= RECEIPTS).for_each(
 key-pushed-out@keys_went ~ clicks.rs ~ self.all().extend(theirs ~ self.all().clear();\n        self.all().extend(theirs
@@ -115,7 +115,7 @@ window-outlives-the-app@own_window ~ record.rs ~ if known {\n            self.fr
 report-is-never-late@front ~ record.rs ~ SETTLES: Duration = Duration::from_millis(750) ~ SETTLES: Duration = Duration::from_millis(500)
 asked-comes-only-once@front ~ record.rs ~ if !ours.came && ours.behind { ~ if !ours.came {
 end-told-twice@record ~ record.rs ~ .or(self.ended); ~ ;
-open-list-cant-be-told@shut ~ steps.rs ~ if shut.is_err() { Some(LISTS[1]) } ~ if shut.is_err() { None }
+open-list-cant-be-told@shut ~ steps.rs ~ options(of.id).next().is_some() || unsure(of) ~ options(of.id).next().is_some()
 nobody-is-one-agent@agents ~ table.rs ~ agent.is_none().then_some(ticket) ~ agent.is_none().then_some(0)
 agents-by-their-name@agents ~ table.rs ~ let agent = self.caller.agent.as_ref(); ~ let agent = Some(&self.caller.name);
 agents-by-their-job@agents ~ table.rs ~ let agent = self.caller.agent.as_ref(); ~ let agent = self.caller.job.as_ref();
@@ -124,11 +124,13 @@ window-known-though-missed@own_window ~ record.rs ~ if known {\n            self
 window-from-before-the-question@own_window ~ record.rs ~ window: self.front.window, ..under } ~ ..under }
 their-list-shut@shut ~ watch.rs ~ (&action, &done) { ~ (&action, &Ok::<_, Trouble>(Answer::Shown)) {
 connection-looks-like-an-agent@agents ~ table.rs ~ let agent = self.caller.agent.as_ref(); ~ let agent = self.caller.agent.as_ref().map(|a| format!("{a:?}").contains('1'));
-only-one-list-told@shut ~ steps.rs ~ in open.into_values() { ~ in open.into_values().take(1) {
 twin-in-front@front ~ front.rs ~ named(&self.target, v).len() ~ named(&self.target, v).len().min(1)
 gone-window-told@endings ~ report.rs ~ if why.words == GONE) { ~ if why.words == GONE) && false {
-last-seen-told-as-now@endings ~ engine.rs ~ let unseen = run.finish(&was).err(); ~ let unseen = run.finish(&was).err().filter(|r| matches!(r, Receipt::Failed(why) if why.words.contains("running")));
 twin-of-what-a-ref-means@front ~ front.rs ~ named(&self.target, v).len() ~ action.control().map(|c| named(&c.label, v).len())
+only-one-list-told@shut ~ steps.rs ~ in open { ~ in open.into_iter().take(1) {
+list-loads-again@shut ~ steps.rs ~ for closed in [false, true] { ~ for closed in [true] {
+list-loaded-before@shut ~ engine.rs ~ .filter(|_| run.opened.is_empty()) ~ 
+last-seen-told-as-now@endings ~ engine.rs ~ let unseen = run.finish(was.as_ref().unwrap_or(&first)).err(); ~ let unseen = run.finish(was.as_ref().unwrap_or(&first)).err().filter(|r| matches!(r, Receipt::Failed(why) if why.words.contains("running")));
 LIST
 }
 
