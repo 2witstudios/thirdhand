@@ -139,6 +139,22 @@ fn a_list_that_came_and_went_unseen_is_an_opening() {
 }
 
 #[test]
+fn a_window_that_came_with_the_front_is_no_list() {
+    // As in run 52196499075, the AppKit form: the front came and went, and no list was seen. Key c was lost to the front.
+    let judged = |front: &str| {
+        let mut s = day();
+        s.got.retain(|g| g.what != "key c");
+        s.seen.extend([(4960 * MS, Seen::Front(Err(front.into()))), (5020 * MS, Seen::Cover(Some("Form".into()))), (5085 * MS, Seen::Front(Ok(1))), (5218 * MS, Seen::Cover(None))]);
+        s.blind.push((4981 * MS, 5020 * MS));
+        judge(&s, Limits { opening: 1, ..LIMITS })
+    };
+    let r = judged("Form");
+    assert_eq!((&r["openings"], r["lost"].as_array().unwrap().len()), (&json!([]), 3), "{r}");
+    // Somebody else's front says nothing of this window.
+    assert_eq!(judged("Mail")["openings"][0]["keys"], json!(1));
+}
+
+#[test]
 fn a_window_that_lost_the_keyboard_counts_once() {
     let mut s = day();
     s.got.extend([Got { at: 6000 * MS, desk: 1, what: "focus lost".into() }, Got { at: 6400 * MS, desk: 1, what: "focus".into() }]);

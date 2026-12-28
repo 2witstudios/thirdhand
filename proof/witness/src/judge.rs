@@ -141,11 +141,13 @@ fn compare(story: &Story, desk: usize, losses: &mut Vec<Loss>) -> u64 {
 
 /// A list can open and shut between two looks. The app's window is then over theirs at the next one, and no list was seen. That is an
 /// opening too, and counts as long as nobody looked. What an earlier opening left behind isn't one, unless the keyboard went again.
+/// Nor is the window of an app that has the front: coming forward brings it over theirs, with a list or without (run 52196499075).
 fn unseen(story: &Story, all: &mut Vec<Borrowed>) {
     let keyboard: Vec<u64> = all.iter().filter(|b| b.what == "keyboard").map(|b| b.from).collect();
     let mut lists: Vec<(u64, u64)> = all.iter().filter(|b| b.what == "menu").map(|b| (b.from, b.to)).collect();
     let mut more = Vec::new();
-    for b in all.iter().filter(|b| b.what == "window" && story.since(b.from) < b.from) {
+    let in_front = |b: &Borrowed| all.iter().any(|f| f.what == "front" && f.by == b.by && f.from <= b.from + REST && b.from <= f.to + REST);
+    for b in all.iter().filter(|b| b.what == "window" && story.since(b.from) < b.from && !in_front(b)) {
         let left_behind = |(from, to): &(u64, u64)| *from <= b.from + REST && b.from <= to + BACK && !keyboard.iter().any(|k| to < k && *k <= b.from);
         if !lists.iter().any(left_behind) {
             lists.push((story.since(b.from), b.from));
