@@ -48,19 +48,25 @@ pub(crate) fn is_for_a_dialog(s: &Session, chord: &Chord, until: Moment) -> Resu
     Ok(chord.commands() && !edits && s.in_dialog(until)?)
 }
 
-/// Whether this may go at all if nothing is known to have the cursor that takes text. One that puts in text or takes some out is
-/// judged again in front, once it is seen what has the cursor there. Others that do so in every text field of a Mac, by the system's
-/// own list (AppKit's StandardKeyBinding.dict, macOS 27.2), the engine doesn't take for such, and would offer again and again.
-fn without_a_field(chord: &Chord) -> Result<(), No> {
-    if chord.puts() {
-        return Err(No::Front);
+/// In every text field of a Mac these with ctrl put in text or take some out, by the system's own list (AppKit's StandardKeyBinding.dict,
+/// macOS 27.2). The engine knows only y for such.
+const EDITS: [&str; 9] = ["h", "d", "k", "o", "t", "y", "'", "\"", "/"];
+
+/// Whether this may go at all to what has the cursor, if that is known. One that puts in text or takes some out and has no field is judged
+/// again in front, once it is seen what has the cursor there. The others that do so the engine would offer again and again.
+fn may_go(chord: &Chord, at: Option<&Control>) -> Result<(), No> {
+    let edits = chord.ctrl && EDITS.contains(&chord.key.as_str());
+    if edits && at.is_some_and(|c| c.secure) {
+        return Err(No::Cannot("it holds a password, and this key can change it"));
     }
-    if chord.ctrl && ["h", "d", "k", "o", "t", "'", "\"", "/"].contains(&chord.key.as_str()) {
-        return Err(No::Cannot(
+    match at {
+        Some(c) if c.role.acts() => Ok(()),
+        _ if chord.puts() => Err(No::Front),
+        _ if edits => Err(No::Cannot(
             "it changes text, and no control is known to have the cursor. Click the field first, then press it",
-        ));
+        )),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 /// A key of the person's keyboard, and whether shift has to be held.
@@ -83,6 +89,7 @@ pub(crate) fn press(
     at: Option<&Control>,
     until: Moment,
 ) -> Result<Answer, No> {
+    may_go(chord, at)?;
     // Before anything is looked at, since the main thread may be a while.
     let (code, shift, letter) = match named(&chord.key) {
         Some(code) => (code, false, None),
@@ -100,9 +107,6 @@ pub(crate) fn press(
         return Err(No::Cannot(
             "a file window or a dialog is open, and these keys could reach the window behind it. Use what the dialog shows",
         ));
-    }
-    if !at.is_some_and(|c| c.role.acts()) {
-        without_a_field(chord)?;
     }
     let front = front::has(s.pid);
     if at.is_none() && !front {
@@ -183,19 +187,33 @@ fn send(pid: i32, code: u16, held: CGEventFlags, writes: Option<&str>) -> Result
 
 #[cfg(test)]
 mod tests {
+    use engine::view::Role;
+
     use super::*;
 
     #[test]
-    fn a_key_that_changes_text_wants_a_field() {
-        let of = |key: &str| without_a_field(&Chord::parse(key).unwrap());
+    fn a_key_that_changes_text_wants_a_field_and_never_a_password() {
+        let of = |role, secure| Control { role, secure, ..Control::default() };
+        let (field, secret, group) = (of(Role::Field, false), of(Role::Field, true), of(Role::Group, false));
+        let may = |key: &str, at| may_go(&Chord::parse(key).unwrap(), at);
         for key in "a space delete cmd+v ctrl+y".split(' ') {
-            assert!(matches!(of(key), Err(No::Front)), "{key} is judged again in front");
+            for none in [None, Some(&group)] {
+                assert!(matches!(may(key, none), Err(No::Front)), "{key} is judged again in front");
+            }
+            assert!(may(key, Some(&field)).is_ok());
         }
         for key in "ctrl+h ctrl+d ctrl+k ctrl+o ctrl+t ctrl+' ctrl+/".split(' ') {
-            assert!(matches!(of(key), Err(No::Cannot(_))), "{key} is refused, and says why");
+            for none in [None, Some(&group), Some(&secret)] {
+                assert!(matches!(may(key, none), Err(No::Cannot(_))), "{key} is refused, and says why");
+            }
+            assert!(may(key, Some(&field)).is_ok());
         }
+        assert!(matches!(may("ctrl+y", Some(&secret)), Err(No::Cannot(_))));
         for key in "escape return tab left cmd+s cmd+k cmd+o ctrl+a ctrl+e ctrl+n".split(' ') {
-            assert!(of(key).is_ok(), "{key} goes on");
+            assert!(
+                [None, Some(&group), Some(&secret)].iter().all(|at| may(key, *at).is_ok()),
+                "{key} goes on"
+            );
         }
     }
 
