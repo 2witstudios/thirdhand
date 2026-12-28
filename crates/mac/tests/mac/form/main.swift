@@ -74,6 +74,8 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         return list
     }
     var kept: [NSPanel] = []
+    var hears: DispatchSourceSignal?
+    lazy var alert = NSAlert()
     /// To the window server it is an open menu of this app's, whatever anybody tells it, and belongs to the form's desktop.
     func stand(_ time: TimeInterval, keeps: Bool) {
         let still = NSPanel(
@@ -118,7 +120,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         } else {
             window.orderBack(nil)
         }
-        if someone { offersSecond() }
+        if someone { offersSecond() } else if !slow { doesAsTold() }
         offersWhole()
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { told("click"); return $0 }
         // The letter A, and not the Escape that shuts a list.
@@ -149,6 +151,42 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
             told("two windows")
         }
         asked.resume()
+    }
+
+    /// Asked by a signal, it does by itself what the file beside its book says, also while a dialog of its own is open.
+    func doesAsTold() {
+        signal(SIGUSR1, SIG_IGN)
+        let hears = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .global())
+        hears.setEventHandler { [self] in
+            RunLoop.main.perform(inModes: [.common, .modalPanel]) { [self] in does() }
+            CFRunLoopWakeUp(CFRunLoopGetMain())
+        }
+        hears.resume()
+        self.hears = hears
+    }
+    func does() {
+        let what = (try? String(contentsOfFile: book + ".do", encoding: .utf8)) ?? ""
+        switch what {
+        case "state": break
+        case "sheet": ask()
+        case "alert":
+            // Its run loop comes back only once it is closed, so what is told is told from inside.
+            RunLoop.main.perform(inModes: [.default]) { [self] in
+                alert.messageText = "Really?"
+                alert.runModal()
+                told("alert over")
+            }
+        case "close":
+            if window.attachedSheet != nil { window.endSheet(sheet) }
+            if NSApp.modalWindow != nil { NSApp.abortModal() }
+        default: ready.stringValue = String(what.dropFirst("value ".count))
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
+            RunLoop.main.perform(inModes: [.common, .modalPanel]) { [self] in
+                told("did \(what): label=\(ready.stringValue), sheet=\(window.attachedSheet != nil), dialog=\(NSApp.modalWindow != nil), visible=\(window.isVisible)")
+            }
+            CFRunLoopWakeUp(CFRunLoopGetMain())
+        }
     }
 
     /// Asked by a signal, its window goes to a desktop of its own, as large as the screen.

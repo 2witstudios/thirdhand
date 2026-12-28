@@ -27,6 +27,13 @@ impl Form {
         self.told_by(0)
     }
 
+    #[allow(dead_code)]
+    /// Has the form do something by itself. It writes down when it has.
+    pub(crate) fn tell(&self, what: &str) {
+        std::fs::write(self.books[0].with_extension("txt.do"), what).unwrap();
+        run(Command::new("kill").args(["-USR1", &self.run.to_string()]));
+    }
+
     /// The same for the form, 0, or the app in front, 1.
     pub(crate) fn told_by(&self, which: usize) -> Vec<String> {
         std::fs::read_to_string(&self.books[which]).unwrap_or_default().lines().map(str::to_owned).collect()

@@ -2,6 +2,7 @@
 //! locks the screen for good, so it is the last thing that a hosted machine does.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
 
+mod behind;
 mod form;
 
 use std::collections::BTreeMap;
@@ -257,6 +258,20 @@ fn form_steps(t: &mut Trial, form: &Form, round: usize) {
     t.act("form: menu command", "Contract", &step, &new("Export".into()));
     let step = json!({"do": "press", "target": "cmd+s"});
     t.act("form: key", "Contract", &step, &new("Save".into()));
+    // A step that opens a sheet: does the call come back, and can the sheet be read and closed from behind?
+    t.act(
+        "form: open a sheet",
+        "Contract",
+        &json!({"do": "menu", "target": "File > Ask"}),
+        &new("Ask".into()),
+    );
+    t.look("form: read the sheet", "Contract", "Keep it?");
+    t.act(
+        "form: close the sheet",
+        "Contract",
+        &json!({"do": "click", "target": "Keep"}),
+        &new("Keep".into()),
+    );
     t.act("form: come to the front", "Contract", &json!({"do": "front"}), &|| true);
 }
 
@@ -478,6 +493,9 @@ fn all() {
     sh(
         "pmset -g; pmset -g assertions | head -20; ioreg -r -k AppleClamshellState -d 1 | grep -i clamshell || echo no lid",
     );
+    let kept = behind::keep(&form);
+    println!("RESULT the label is kept: {}", kept.is_some());
+    behind::changes(&t.engine, &form, "awake", kept.as_ref());
     everything(&mut t, "awake", &form, &heard, &folder);
 
     sh("pmset displaysleepnow");
@@ -487,8 +505,17 @@ fn all() {
     sh("caffeinate -u -t 2");
     pause(2000);
     println!("       woken: {}; theirs was {}", state(), form.theirs);
-    lock();
-    pause(4000);
+    // The lock comes while the question is open, and the yes only then. The form's text changes meanwhile too.
+    let kept = behind::keep(&form);
+    let first = || {
+        lock();
+        pause(4000);
+        form.tell("value Changed behind the lock");
+        pause(1000);
+        println!("       when the yes comes: {}", state());
+    };
+    behind::asked(&t.engine, &form, "a yes after the lock came", &first);
+    behind::changes(&t.engine, &form, "locked", kept.as_ref());
     everything(&mut t, "locked", &form, &heard, &folder);
 
     sh("pmset displaysleepnow");

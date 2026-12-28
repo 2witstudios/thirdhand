@@ -1,12 +1,12 @@
 name: Mac hands
 on:
-  push: { branches: [pu/mac-away-trial2, pu/mac-away-trial3] }
+  push: { branches: [pu/mac-away-trial3, pu/mac-away-trial4] }
 permissions: { contents: read }
 concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   away:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy: { fail-fast: false, matrix: { os: [macos-15] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -24,5 +24,5 @@ jobs:
           cd "$RUNNER_TEMP" && npm install --no-audit --no-fund electron@39 2>&1 | tail -3
           echo "ELECTRON=$RUNNER_TEMP/node_modules/electron/dist/Electron.app" >> "$GITHUB_ENV"; ls "$RUNNER_TEMP/node_modules/electron/dist"
       - name: Away
-        timeout-minutes: 35
+        timeout-minutes: 50
         run: crates/mac/tests/hosted.sh away
