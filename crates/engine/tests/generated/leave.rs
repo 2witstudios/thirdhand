@@ -3,7 +3,7 @@
 use engine::guard::{Question, Verdict};
 use engine::risk::Risk;
 use engine::rules::{From, Rule};
-use hands::fake::{Entry, FakeApp, World};
+use hands::fake::{Entry, FakeApp, World, of_a_list};
 use hands::{Action, Control, Role, Tick, View};
 
 use crate::scenario::{Leave, RISKY, Scenario, UNKNOWN};
@@ -215,7 +215,7 @@ fn letters(s: &str) -> String {
 
 /// Options come and go as a list is shown, and so does what the fake shows while they load.
 fn lasts(c: &&Control) -> bool {
-    c.of.is_none() && c.id.0 < 1_000_000
+    !of_a_list(c)
 }
 
 /// Everything a yes is for.

@@ -3,6 +3,7 @@
 //! The two are kept apart on purpose. `control` is what a window shows; `knows` is what the app was
 //! told. Real apps let them drift, and a receipt has to be true of the second.
 
+use super::keys::OPTIONS;
 use std::time::Duration;
 
 use crate::{App, Chord, Control, File, Id, Kind, Moment, Place, Role, Site, Tick, What};
@@ -278,11 +279,11 @@ impl FakeApp {
         for w in self.widgets.iter().filter(|w| self.visible(w)) {
             all.push(w.control.clone());
             if w.open && w.empty {
-                let id = Id(w.control.id.0 * 100 + 1_000_099);
+                let id = Id(OPTIONS + w.control.id.0 * 100 + 99);
                 all.push(Control { id, ..self::w(Role::Text, "Loading…").control });
             } else if w.open {
                 all.extend(w.options.iter().enumerate().map(|(i, o)| Control {
-                    id: Id(w.control.id.0 * 100 + i as u64 + 1_000_000),
+                    id: Id(OPTIONS + w.control.id.0 * 100 + i as u64),
                     role: Role::Option,
                     label: o.clone(),
                     of: Some(w.control.id),

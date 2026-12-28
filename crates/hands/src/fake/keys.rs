@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use super::World;
 use super::world::Work;
-use crate::{Event, Id, Moment, What};
+use crate::{Control, Event, Id, Moment, What};
 
 /// How long after a key of the person's another program can learn of it. Measured on macOS: 13 ms at most.
 const LEARNS: Duration = Duration::from_millis(13);
@@ -17,6 +17,14 @@ const OPENS: Duration = Duration::from_secs(2);
 
 /// How long a list takes to load its options once more.
 const LOADS: Duration = Duration::from_millis(600);
+
+/// What a list shows is numbered from here: its options, or that they are loading.
+pub(super) const OPTIONS: u64 = 1_000_000;
+
+/// Whether this is there only while a list is open.
+pub fn of_a_list(c: &Control) -> bool {
+    c.id.0 >= OPTIONS
+}
 
 /// A list of ours that has the keyboard until it is closed.
 #[derive(Clone, Copy, Debug)]
