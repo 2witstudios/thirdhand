@@ -73,12 +73,15 @@ fn save_first() {
     unsafe { SetWindowPos(someone, None, 600, 400, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) }.unwrap();
     pause(1000);
     let script = std::env::current_dir().unwrap().join("../../probe/save.ps1");
+    let saver = folder.join("Saver.exe");
+    let made = Command::new("powershell").args(["-ExecutionPolicy", "Bypass", "-File"]).arg(&script).arg(&saver).status().unwrap();
+    assert!(made.success() && saver.exists(), "the form wasn't built");
     for kind in ["field", "nothing"] {
         for n in 0..6 {
             let title = format!("Saver {kind} {n}");
             // The agent comes before the app does, so that the window is one that came since.
             let (engine, call) = stage::at_full();
-            let mut app = Command::new("powershell").args(["-STA", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File"]).arg(&script).args([&title, kind]).spawn().unwrap();
+            let mut app = Command::new(&saver).args([&title, kind]).spawn().unwrap();
             let end = Instant::now() + Duration::from_secs(20);
             let find = || all().into_iter().find(|(_, name)| name.starts_with(&title)).map(|w| w.0);
             while find().is_none() && Instant::now() < end { pause(50) }

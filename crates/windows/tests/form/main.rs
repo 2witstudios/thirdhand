@@ -2,9 +2,11 @@
 //! down there what it is told. With `lists` behind that it shows tabs, a table and a list instead, with
 //! `hollow` a menu bar it draws itself, whose only menu shows nothing, with
 //! `front` it is the app someone else is using, with `started` one they have just started, with `two` it has a
-//! window for the agent and one for them, and with `ask`
+//! window for the agent and one for them, with `drawn` it draws its text itself, and with `ask`
 //! it puts a question to the person.
 
+#[cfg(windows)]
+mod drawn;
 #[cfg(windows)]
 mod form;
 #[cfg(windows)]
@@ -28,6 +30,7 @@ fn main() {
             Some("ask") => form::question(),
             Some("started") => form::started(),
             Some("two") => two::run(),
+            Some("drawn") => drawn::run(),
             other => form::run(other.unwrap_or("")),
         }
     }

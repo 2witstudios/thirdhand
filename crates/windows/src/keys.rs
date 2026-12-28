@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_KEYUP};
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, classic, desk, ears, pages};
+use crate::{No, classic, desk, ears};
 
 struct Keys {
     ctrl: bool,
@@ -94,6 +94,10 @@ pub(crate) fn press(
         s.sure_of_default()?;
     }
     if s.in_front() {
+        // An app that draws its own fields names its window alone, for a password too.
+        if at.is_none() && chord.puts() {
+            return Err(No::UNTOLD);
+        }
         // The keys would go to their list, or with the Alt they hold.
         if desk::choosing() {
             return Err(No::CHOOSING);
@@ -115,21 +119,6 @@ pub(crate) fn press(
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
     // Most apps don't say from behind where their cursor is. In front it is asked again whose the window is.
     let node = at.and_then(|c| s.nodes.get(&c.id)).cloned();
-    if let Some(node) = node.as_ref().filter(|n| n.control.in_page() && plain)
-        && let Some(browser) = pages::browser_of(node, windows)
-    {
-        s.sure(browser)?;
-        // It takes keys for whatever has the page's focus.
-        if pages::focus(s.pid, node, until)? == Answer::Silent {
-            return Ok(Answer::Silent);
-        }
-        s.sure(browser)?;
-        s.sent(browser, closes);
-        if !post(&keys, browser) {
-            return Err(No::Gone);
-        }
-        return Ok(Answer::Shown);
-    }
     let node = node.filter(|n| plain && classic::sort(n).is_some());
     let window = node.as_ref().map(|n| desk::root(n.window)).or(windows.first().map(|w| w.handle));
     let window = window.ok_or(No::Gone)?;

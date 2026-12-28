@@ -1,17 +1,18 @@
-param($title, $kind)
-Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
+param($to)
+Add-Type -OutputAssembly $to -OutputType WindowsApplication -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
 using System.Windows.Forms;
 public class Quiet : Form {
-  public int Saves; public bool Was;
+  int saves;
   protected override bool ShowWithoutActivation { get { return true; } }
-  protected override void OnActivated(System.EventArgs e) { Was = true; base.OnActivated(e); }
   protected override bool ProcessCmdKey(ref Message m, Keys k) {
-    if (k == (Keys.Control | Keys.S)) { Saves++; Text = Name + " saved " + Saves; return true; }
+    if (k == (Keys.Control | Keys.S)) { saves++; Text = Name + " saved " + saves; return true; }
     return base.ProcessCmdKey(ref m, k);
+  }
+  [System.STAThread] public static void Main(string[] a) {
+    Quiet f = new Quiet(); f.Name = a[0]; f.Text = a[0]; f.StartPosition = FormStartPosition.Manual; f.SetBounds(20, 20, 376, 240);
+    Control t = a[1] == "field" ? (Control)new TextBox() : new Label();
+    t.AccessibleName = "City"; t.Text = "words"; t.SetBounds(60, 20, 200, 24); f.Controls.Add(t);
+    Application.Run(f);
   }
 }
 '@
-$f = New-Object Quiet; $f.Name = $title; $f.Text = $title; $f.StartPosition = 'Manual'; $f.Left = 20; $f.Top = 20; $f.Width = 376; $f.Height = 240
-if ($kind -eq 'field') { $t = New-Object Windows.Forms.TextBox; $t.AccessibleName = 'City'; $t.Text = 'words'; $t.Left = 60; $t.Top = 20; $t.Width = 200; $f.Controls.Add($t) }
-else { $t = New-Object Windows.Forms.Label; $t.Text = 'Nothing here takes the cursor'; $t.Left = 60; $t.Top = 20; $t.Width = 200; $f.Controls.Add($t) }
-[Windows.Forms.Application]::Run($f)

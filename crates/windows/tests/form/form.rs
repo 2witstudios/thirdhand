@@ -35,7 +35,7 @@ const HOLLOW: usize = 18;
 
 static BOOK: OnceLock<String> = OnceLock::new();
 
-fn told(line: &str) {
+pub(crate) fn told(line: &str) {
     if let Some(book) = BOOK.get() {
         write_to(book, line);
     }
