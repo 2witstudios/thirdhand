@@ -22,7 +22,7 @@ WAYS = {
     "a tick box": lambda n: (("click", "Phased release"), "phased", not w.state["phased"]),
     "a radio button": lambda n: (("click", ("Release automatically", "Release manually")[n % 2]), "when", ("auto", "manual")[n % 2]),
 }
-LEFT, SETS = "may not have noticed that the field was left", ("a field", "a text box", "a field of a form", "a field emptied")
+LEFT, SETS = "may not have noticed that a field was left", ("a field", "a text box", "a field of a form", "a field emptied")
 # What doesn't is refused. A list that the page draws needs no focus, but could be the person's: it waits until they pause (`beside.py`).
 WHY = {"a list the page draws": "the person is busy in this browser"}
 NEVER = {
