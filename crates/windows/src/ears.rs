@@ -47,10 +47,6 @@ struct Line {
     events: Vec<Event>,
     /// How many things were heard, ever.
     count: u64,
-    /// When the person last pressed a key or a button in it, in the system's milliseconds.
-    used: u64,
-    /// Since when it is listened to.
-    since: u64,
 }
 
 #[derive(Default)]
@@ -60,6 +56,10 @@ struct Ears {
     thread: AtomicU32,
     /// When the person last pressed a key or a button, in the system's milliseconds.
     touched: AtomicU64,
+    /// The same for each app, also for one that isn't listened to. Without an app it can have been any.
+    used: Mutex<HashMap<Option<u32>, u64>>,
+    /// The last touch before we listened. Nobody knows in which app.
+    before: AtomicU64,
     /// When they last clicked, or pressed a key that can bring an app forward.
     switched: AtomicU64,
     /// The app they last clicked in, unless they have pressed a key since.
@@ -80,6 +80,8 @@ fn ears() -> &'static Ears {
         let (ready, is_ready) = channel();
         std::thread::spawn(move || run(&ready));
         let _ = is_ready.recv();
+        // What came until now can have been missed.
+        ears.before.store(last_input(), SeqCst);
         front::missed();
     }
     ears
@@ -126,7 +128,7 @@ pub(crate) fn listen(pid: u32) -> bool {
         request(pid, false);
     }
     let Some(process) = Process::open(pid).filter(|p| !p.over()) else { return false };
-    lines.insert(pid, Line { process, events: Vec::new(), count: 0, used: 0, since: tick() });
+    lines.insert(pid, Line { process, events: Vec::new(), count: 0 });
     request(pid, true);
     true
 }
@@ -227,13 +229,13 @@ pub(crate) fn since_touched() -> Duration {
 
 /// Whether the person pressed a key or a button in this app since then.
 pub(crate) fn used_since(pid: u32, tick: u64) -> bool {
-    lines().get(&pid).is_some_and(|l| l.used >= tick)
+    let used = ears().used.lock().unwrap_or_else(PoisonError::into_inner);
+    [Some(pid), None].iter().any(|app| used.get(app).is_some_and(|at| *at >= tick))
 }
 
-/// The same, and yes if they used any app before this one was listened to: it can have been this one.
+/// The same, and yes if they touched something before we listened: it can have been this app.
 pub(crate) fn may_have_used(pid: u32, tick: u64) -> bool {
-    let known = lines().get(&pid).is_some_and(|l| l.since <= tick);
-    used_since(pid, tick) || !known && ears().touched.load(SeqCst) >= tick
+    used_since(pid, tick) || ears().before.load(SeqCst) >= tick
 }
 
 /// Since when we know what the person touches.
@@ -386,9 +388,13 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
 /// While the front changes nobody has it, and what they press can be for any app.
 fn touched(switches: bool, app: Option<u32>) {
     ears().touched.store(tick(), SeqCst);
-    lines().iter_mut().filter(|(pid, _)| app.is_none_or(|a| a == **pid)).for_each(|(_, l)| l.used = tick());
+    ears().used.lock().unwrap_or_else(PoisonError::into_inner).insert(app, tick());
     held::let_go();
     if switches {
         ears().switched.store(tick(), SeqCst)
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/ears.rs"]
+mod tests;
