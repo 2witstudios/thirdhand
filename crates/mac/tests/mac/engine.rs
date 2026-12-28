@@ -236,6 +236,20 @@ fn theirs_in_our_list(folder: &Path) {
     println!("       they chose in our list {chosen} times in 10");
 }
 
+/// The apps of an earlier test that still run, each with its process. Their windows would lie among those of this one.
+fn left_over(form: &Form) -> Vec<String> {
+    let all = Command::new("ps").args(["-axo", "pid=,comm="]).output().unwrap();
+    let app = |line: &str| {
+        let (pid, program) = line.trim().split_once(' ')?;
+        let name = program.rsplit('/').next()?;
+        let ours =
+            ["Contract", "Someone", "Slow"].contains(&name) && program.contains(".app/Contents/MacOS/");
+        let now = [form.run, form.theirs].iter().any(|run| run.to_string() == pid);
+        (ours && !now).then(|| format!("{name}, {pid}"))
+    };
+    String::from_utf8_lossy(&all.stdout).lines().filter_map(app).collect()
+}
+
 /// A list from behind brings its app's window over theirs for a moment. After it they lie as before: with Finder's between two of
 /// theirs, with their app on a desktop of its own, and with the form on one, where the person isn't.
 fn their_windows(folder: &Path) {
@@ -272,6 +286,8 @@ fn their_windows(folder: &Path) {
         std::thread::park_timeout(Duration::from_secs(2));
         let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
         engine.look(&call(), Some("Contract"), None, None);
+        let left = left_over(&form);
+        assert!(left.is_empty(), "{how}: still there from an earlier test: {}", left.join(", "));
         let before = form::lying();
         println!("       {how}: {before:?}, the form is {}, theirs {}", form.run, form.theirs);
         for want in ["Business", "Team", "Business"] {

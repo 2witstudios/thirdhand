@@ -75,8 +75,14 @@ pub(super) fn they_click(form: &Form) {
                 On::FolderInTheDock => in_the_dock("AXFolderDockItem"),
                 _ => form::wait("a place where Finder can be seen", || seen::seen_of(finder, &[run])),
             };
+            // SAFETY: takes any number.
+            let app = unsafe { AXUIElement::new_application(run as i32) };
+            assert!(
+                get(&app, "AXWindows").is_some(),
+                "Slow, {run}, doesn't answer, and nothing was lent yet"
+            );
             front::prepare(run.into());
-            assert!(front::lend(run.into(), TICKET, soon()));
+            assert!(front::lend(run.into(), TICKET, soon()), "Slow, {run}, answers but didn't come forward");
             let hand = std::thread::spawn(move || {
                 if on != On::Nothing {
                     click(at);
