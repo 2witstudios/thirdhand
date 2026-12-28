@@ -106,6 +106,10 @@ pub(crate) fn unheard() -> bool {
     last_input() > ears().heard.load(SeqCst)
 }
 
+pub(crate) fn cost() {
+    ears().heard.store(tick().max(ears().heard.load(SeqCst)), SeqCst);
+}
+
 /// Begins to listen, before anything else touches an app.
 pub(crate) fn start() {
     ears();

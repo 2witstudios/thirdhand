@@ -128,7 +128,27 @@ pub(crate) fn click_awaited(pid: u32) -> bool {
     if state(|s| s.kept(pid) && s.now != pid) {
         clock::trace(&format!("AWAITED {} for {pid}, called {:?} ago", ears::unheard(), ears::since_called()));
     }
-    if !state(|s| s.kept(pid) && s.now != pid) || !ears::unheard() {
+    static OLD: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        let many = 10_000;
+        let from = std::time::Instant::now();
+        let n = (0..many).filter(|_| ears::unheard()).count();
+        let one = from.elapsed() / many;
+        let from = std::time::Instant::now();
+        (0..many).for_each(|_| ears::cost());
+        clock::trace(&format!("COST a look {one:?}, a key more {:?} ({n})", from.elapsed() / many));
+        std::env::var("SIGN").is_ok_and(|s| s == "old")
+    });
+    let new = state(|s| s.kept(pid) && s.now != pid);
+    let sign = if !new {
+        false
+    } else if *OLD {
+        // SAFETY: takes a button's number.
+        [1, 2, 4].map(|k| unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(k) }) != [0; 3]
+            && desk::front() == Some(crate::clicks::under_the_pointer().1)
+    } else {
+        ears::unheard()
+    };
+    if !sign {
         return false;
     }
     *awaited = Some((pid, now + quirks::HEARD));

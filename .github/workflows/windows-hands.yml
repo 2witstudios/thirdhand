@@ -40,12 +40,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
   come:
-    name: "click ${{ matrix.os }} ${{ matrix.seed }}"
+    name: "${{ matrix.sign }} ${{ matrix.os }} ${{ matrix.seed }}"
     needs: build
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], seed: [1, 2, 3, 4] } }
-    env: { PYTHONUTF8: 1, PROOF: ., THIRDHAND_TRACE: 1, SEED: "${{ matrix.seed }}" }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025], sign: [new, old], seed: [1, 2, 3, 4, 5, 6], include: [{ os: windows-11-arm, sign: new, seed: 1 }, { os: windows-11-arm, sign: new, seed: 2 }] } }
+    env: { PYTHONUTF8: 1, PROOF: ., THIRDHAND_TRACE: 1, SEED: "${{ matrix.seed }}", SIGN: "${{ matrix.sign }}" }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/download-artifact@v4
