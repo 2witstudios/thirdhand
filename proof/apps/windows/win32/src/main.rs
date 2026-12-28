@@ -41,8 +41,9 @@ const NOTE: usize = 116;
 /// The first of three buttons, one for each of `CLEARS_MS`.
 const CLEAR: usize = 117;
 const LAST_CLEAR: usize = CLEAR + CLEARS_MS.len() - 1;
-/// The field in the second window.
+/// The field in the second window, and a check box with three states, which is there only beside that.
 const THEIRS: usize = 130;
+const UPDATES: usize = 131;
 
 /// What the app itself believes, from what it was told.
 #[derive(Default)]
@@ -151,6 +152,8 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
             log("changed", "Plan", json!(PLANS.get(i)));
         }
         (ORDERS, LBN_SELCHANGE) => log("selected", "Parcels", json!(format!("Parcel {}", 1001 + ask(control, LB_GETCURSEL)))),
+        // 0 is no mark, 1 a check mark, 2 the one in between.
+        (UPDATES, BN_CLICKED) => log("changed", "Updates", json!(ask(control, BM_GETCHECK))),
         (NEWS, BN_CLICKED) => {
             let on = ask(control, BM_GETCHECK) == BST_CHECKED.0 as usize;
             APP.with_borrow_mut(|a| a.news = on);
@@ -295,6 +298,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if std::env::var("PROOF_BESIDE").is_ok_and(|v| v == "1") {
             // For a person who works in the same app. What they type there is written down.
             let theirs = CreateWindowExW(WINDOW_EX_STYLE(0), w!("Proof"), w!("Theirs"), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 680, 80, 320, 200, None, None, None, None)?;
+            add(main, w!("BUTTON"), "Updates", BS_AUTO3STATE, UPDATES, (230, 164, 120, 22));
             add(theirs, w!("EDIT"), "", ES_AUTOHSCROLL | WS_BORDER.0 as i32, THEIRS, (16, 16, 240, 24));
         }
         log("ready", "", Value::Null);
