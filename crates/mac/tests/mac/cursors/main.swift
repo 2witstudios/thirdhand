@@ -1,5 +1,6 @@
 // A window whose first responder is known. With each signal it is the next of: the window itself, a view that draws itself and tells
 // Accessibility nothing, the same as a place to write in, a text field, a button, and a SwiftUI view with nothing chosen.
+// The one called Secret asks for a password in a sheet each time it comes forward, and has none once another app is in front.
 import AppKit
 import SwiftUI
 
@@ -41,10 +42,23 @@ final class Cursors: NSObject, NSApplicationDelegate {
     let next = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
     let drawn = Drawn(), written = Written(), field = NSTextField(string: "Words"), button = NSButton(title: "Go", target: nil, action: nil)
     let swift = NSHostingView(rootView: VStack { Text("Hello"); Button("Swift") {} })
+    let asks = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 240, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
+    let secret = NSSecureTextField(string: "")
     var at = 0
+
+    func applicationDidBecomeActive(_: Notification) {
+        if book.hasSuffix("Secret.txt") && window.attachedSheet == nil { window.beginSheet(asks) }
+    }
+
+    func applicationDidResignActive(_: Notification) {
+        if window.attachedSheet != nil { window.endSheet(asks) }
+    }
 
     func applicationDidFinishLaunching(_: Notification) {
         window.title = "Cursors"
+        secret.frame = NSRect(x: 20, y: 28, width: 200, height: 24)
+        asks.contentView!.addSubview(secret)
+        asks.initialFirstResponder = secret
         window.autorecalculatesKeyViewLoop = false
         let all = NSStackView(views: [drawn, written, field, button, swift])
         all.orientation = .vertical

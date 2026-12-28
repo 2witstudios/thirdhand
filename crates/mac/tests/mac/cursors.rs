@@ -60,7 +60,7 @@ fn asked(what: &str, run: u32, other: u64) {
 pub(crate) fn told(port: u16) -> usize {
     let folder = std::env::temp_dir().join(format!("thirdhand-cursors-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
-    form::build_one(&folder, "cursors/main.swift", &["Cursors", "Beside"]);
+    form::build_one(&folder, "cursors/main.swift", &["Cursors", "Beside", "Secret"]);
     let start = |name: &str| -> u32 {
         let book = folder.join(format!("{name}.txt"));
         let app = folder.join(format!("{name}.app"));
@@ -70,6 +70,9 @@ pub(crate) fn told(port: u16) -> usize {
     };
     let (run, other) = (start("Cursors"), u64::from(start("Beside")));
     pause(1500);
+    let secret = start("Secret");
+    pause(1500);
+    (0..20).for_each(|_| asked("ours: asks for a password as it comes", secret, other));
     let states =
         ["the window", "drawn, tells nothing", "drawn, takes text", "text field", "button", "SwiftUI"];
     for state in states {
@@ -156,6 +159,7 @@ pub(crate) fn told(port: u16) -> usize {
         "Maps",
         "Cursors",
         "Beside",
+        "Secret",
     ] {
         let _ = Command::new("pkill").args(["-x", name]).status();
     }
