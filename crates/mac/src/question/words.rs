@@ -1,5 +1,6 @@
 //! The window's words, drawn and measured.
 
+use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::*;
@@ -46,4 +47,21 @@ pub(super) fn measure(text: &str, wide: CGFloat, font: &NSFont) -> CGSize {
         )
     };
     CGSize::new(r.size.width.ceil(), r.size.height.ceil())
+}
+
+/// Has a screen reader say it, if one is on.
+pub(super) fn read_out(text: &str) {
+    let Some(main) = MainThreadMarker::new() else { return };
+    // SAFETY: names that AppKit defines and never changes. The words are text, as the first of them asks for.
+    unsafe {
+        let what = NSDictionary::from_slices::<NSString>(
+            &[NSAccessibilityAnnouncementKey],
+            &[NSString::from_str(text).as_ref()],
+        );
+        NSAccessibilityPostNotificationWithUserInfo(
+            NSApplication::sharedApplication(main).as_ref(),
+            NSAccessibilityAnnouncementRequestedNotification,
+            Some(&what),
+        );
+    }
 }

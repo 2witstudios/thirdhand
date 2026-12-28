@@ -226,6 +226,8 @@ impl<'a> Run<'a> {
         self.stays_in_front = false;
         let began = self.watch.now();
         let end = began + limit;
+        let (appear, open) = (self.watch.limits.appear, self.watch.limits.open);
+        let mut soon = began + appear;
         // The window before the last action, or as it was when nothing was done yet.
         let before = self.before_last.clone().unwrap_or_else(|| self.told.clone());
         let already = before.shows(text);
@@ -236,7 +238,10 @@ impl<'a> Run<'a> {
             if let Some(evidence) = Evidence::text(&self.told, began, text, already) {
                 return Ok(Receipt::Confirmed(evidence));
             }
-            if self.enter()? {
+            if self.told.loading {
+                soon = (self.watch.now() + appear).min(began + open);
+            }
+            if self.enter(soon.min(end))? {
                 continue;
             }
             let now = self.watch.now();

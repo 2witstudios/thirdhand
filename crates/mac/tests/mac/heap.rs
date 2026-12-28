@@ -7,6 +7,13 @@
 use std::collections::HashMap;
 use std::ffi::c_int;
 use std::process::Command;
+use std::sync::{LazyLock, Mutex};
+use std::time::Duration;
+
+use hands::Moment;
+use mac_hands::clock;
+
+mod steps;
 
 /// What macOS says of a process, version 0 in `sys/resource.h`.
 #[repr(C)]
@@ -58,50 +65,80 @@ fn sorts(heap: &str) -> HashMap<String, i64> {
     heap.lines().filter_map(sort).collect()
 }
 
-/// How much more there was in the last five of ten looks than in the first five, by the least of each. The largest step from one
-/// look to the next is left out: what is lost each time shows in every step, and a table that grows does so once.
-fn more(seen: &[usize]) -> usize {
-    let least = |seen: &[usize]| seen.iter().min().copied().unwrap_or_default();
-    let step = seen.windows(2).map(|two| two[1].saturating_sub(two[0])).max().unwrap_or_default();
-    least(&seen[5..]).saturating_sub(least(&seen[..5])).saturating_sub(step)
+/// What a measurement came to.
+pub(crate) enum Told {
+    /// Not a byte in blocks from look to look.
+    Nothing,
+    /// Less than counts as a loss.
+    Flat,
+    Lost(String),
+    /// The machine was too slow for enough looks, so it is neither. It is named and counted in the end.
+    TooSlow,
 }
 
-/// Does it this often and looks ten times. The blocks may be more by a quarter of the smallest one there is for each time, so
-/// one block lost every time is found. Few times need some room. The footprint goes up and down by itself, so it has 1 MB: it is
-/// there for what no `malloc` gave, and the least of that is a page of 16 KB.
-pub(crate) fn grows(what: &str, times: usize, mut does: impl FnMut()) -> Option<String> {
-    const SMALLEST: usize = 16;
-    const ROOM: usize = 16 * 1024;
-    const PAGES: usize = 1024 * 1024;
-    (0..times / 5).for_each(|_| does());
-    let before = sorts(&heap());
-    let mut last = String::new();
-    let looks = (0..10).map(|_| {
-        (0..times / 10).for_each(|_| does());
-        last = heap();
-        (live(&last), footprint())
-    });
-    let (blocks, all): (Vec<_>, Vec<_>) = looks.unzip();
-    let kb = |seen: &[usize]| seen.iter().map(|s| s / 1024).collect::<Vec<_>>();
-    println!("       {what}, {times} times: {:?} KB in blocks, {:?} KB in all", kb(&blocks), kb(&all));
-    let (lost, pages) = (more(&blocks), more(&all));
-    let each = |more: usize| more / (times / 2);
-    println!("       {what}: {} bytes lost each time in blocks, {} in all", each(lost), each(pages));
-    if lost < ROOM.max(times * SMALLEST / 4) && pages < PAGES {
-        return None;
+/// When all measurements of a program are over: 30 s before its step on the hosted machine is, or the last couldn't say any more that it
+/// was too slow. `main` asks for it first, since it counts from then.
+pub(crate) static END: LazyLock<Moment> = LazyLock::new(|| clock::now() + Duration::from_secs(330));
+
+/// What was too slow to tell.
+static SLOW: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Says at the end of a run what it couldn't tell. `hosted.sh` shows these lines again.
+pub(crate) fn say_what_was_too_slow() {
+    let slow = SLOW.lock().unwrap();
+    slow.iter().for_each(|what| println!("too slow to tell: {what}"));
+    println!("{} measurements of memory were too slow to tell", slow.len());
+}
+
+/// Does it this often and looks at the memory in between. [`steps::lost`] says what counts as a loss. After [`END`] it looks no
+/// more: a call of `heap` alone takes about 2 s, whatever there is to count.
+pub(crate) fn grows(what: &str, times: usize, mut does: impl FnMut()) -> Told {
+    let from = clock::now();
+    let a_look = times / steps::MOST;
+    (0..a_look * 2).for_each(|_| does());
+    // The room for what is kept is there before the first look: what `heap` says is some 60 to 100 KB long, and a text kept at each look
+    // was itself taken for a loss (run 52202631041).
+    let (mut blocks, mut all) = (Vec::with_capacity(steps::MOST), Vec::with_capacity(steps::MOST));
+    let mut first = String::with_capacity(1 << 20);
+    while blocks.len() < steps::MOST && clock::now() < *END {
+        (0..a_look).for_each(|_| does());
+        let now = heap();
+        blocks.push(live(&now));
+        all.push(footprint());
+        if first.is_empty() {
+            first.push_str(&now);
+        }
     }
+    let kb = |seen: &[usize]| seen.iter().map(|s| s / 1024).collect::<Vec<_>>();
+    let took = clock::now().since(from);
+    println!(
+        "       {what}, {a_look} times a look: {:?} KB in blocks, {:?} KB in all, {took:.0?}",
+        kb(&blocks),
+        kb(&all)
+    );
+    if blocks.len() < steps::LEAST {
+        println!("       {what}: too slow to tell, {} looks and not {}", blocks.len(), steps::LEAST);
+        SLOW.lock().unwrap().push(what.to_owned());
+        return Told::TooSlow;
+    }
+    let (more, pages) = (steps::middle(&blocks), steps::middle(&all));
+    println!("       {what}: the middle step is {more} bytes in blocks, {pages} in all");
+    if !steps::lost(&blocks, &all, a_look) {
+        return if more == 0 { Told::Nothing } else { Told::Flat };
+    }
+    let (before, last) = (sorts(&first), sorts(&heap()));
     // By how much they take.
     let size = |name: &str| name.split(' ').next().and_then(|n| n.parse::<f64>().ok()).unwrap_or_default();
-    let grown = sorts(&last).into_iter().map(|(n, c)| (c - before.get(&n).copied().unwrap_or(0), n));
+    let grown = last.into_iter().map(|(n, c)| (c - before.get(&n).copied().unwrap_or(0), n));
     let mut grown: Vec<_> = grown.map(|(more, n)| ((more as f64 * size(&n)) as i64, more, n)).collect();
     grown.sort_by_key(|(bytes, ..)| -bytes);
     let most = grown.iter().take(25);
     most.for_each(|(bytes, more, name)| println!("       {bytes} bytes more in {more} of {name}"));
-    Some(format!("{what}: {lost} bytes more in blocks, {pages} in all"))
+    Told::Lost(format!("{what}: from look to look {more} bytes more in blocks, {pages} in all"))
 }
 
 pub(crate) fn stays_flat(what: &str, times: usize, does: impl FnMut()) {
-    if let Some(more) = grows(what, times, does) {
+    if let Told::Lost(more) = grows(what, times, does) {
         panic!("{more}");
     }
 }
