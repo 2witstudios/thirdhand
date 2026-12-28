@@ -79,8 +79,32 @@ impl Browser {
         }
     }
 
+    /// After our letter landed in the page they go back to the browser themselves, as from the Dock, and type on. They left the cursor in
+    /// the bar. A click of theirs would say by itself where the letter goes.
+    fn they_type_on(&self, theirs: &form::Form) {
+        for n in 1..=5 {
+            let bar = self.half();
+            let said = self.act(json!({"do": "click", "target": self.number_of("Mine")}));
+            pause(3200);
+            let ours = self.landed(&bar, theirs, || key(Some(self.pid), 0, CGEventFlags::empty()));
+            let next = self.landed(&bar, theirs, || {
+                assert!(Command::new("open").args(["-a", self.name]).status().unwrap().success());
+                form::wait("the browser in front", || (form::front() == Some(self.pid)).then_some(()));
+                pause(500);
+                key(None, 0, CGEventFlags::empty());
+            });
+            println!(
+                "BAR {}, HALF they go back, {n}: our letter {ours:?}, their next one {next:?}, the bar {:?}, cursor in {}, the click {said}",
+                self.name,
+                text(&bar),
+                sort(self.pid)
+            );
+        }
+    }
+
     pub(crate) fn half_typed(&self, theirs: &form::Form) {
         self.counts(theirs);
+        self.they_type_on(theirs);
         for (hangs, rounds) in [(false, IDLE), (true, HANGS)] {
             let (mut lent, mut all, mut nowhere) = (0, Landed::default(), 0);
             for n in 1..=rounds {
