@@ -173,13 +173,16 @@ fn shortcut(walk: Walk, chord: &Chord) -> Vec<MenuItem> {
     items(walk).into_iter().filter(stands).map(item).collect()
 }
 
+/// The window whose menu is opened for this path: the first with one of that name, as [`under`] takes it.
+pub(crate) fn window_of(s: &Session, path: &[String], until: Moment) -> Result<isize, No> {
+    let bar = items(look(s.in_order(), until)?).into_iter().find(|n| Some(&n.control.label) == path.first());
+    Ok(desk::root(bar.ok_or(No::Gone)?.host))
+}
+
 /// Opens the way to an item and chooses it.
 pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<Answer, No> {
     let (last, path) = item.path.split_last().ok_or(No::Gone)?;
-    // Its bar is the first with that menu, as below.
-    let bar =
-        items(look(s.in_order(), until)?).into_iter().find(|n| Some(&n.control.label) == item.path.first());
-    let window = desk::root(bar.ok_or(No::Gone)?.host);
+    let window = window_of(s, &item.path, until)?;
     s.sure_of_item(window)?;
     let (level, opened) = under(s.pid, &|| s.in_order(), path, until)?;
     let node = level.into_iter().find(|n| n.control.label == *last).ok_or(No::Gone)?;

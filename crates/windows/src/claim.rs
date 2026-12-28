@@ -301,7 +301,7 @@ impl Session {
         self.sure_of(window, !self.spares)
     }
 
-    fn sure_of(&mut self, window: isize, by_the_front: bool) -> Result<(), No> {
+    pub(crate) fn sure_of(&mut self, window: isize, by_the_front: bool) -> Result<(), No> {
         let (windows, tabs) = (self.windows(), self.tabs());
         let mut facts = std::mem::take(&mut self.facts);
         facts.look(&tabs);
