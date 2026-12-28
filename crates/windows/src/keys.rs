@@ -95,7 +95,7 @@ pub(crate) fn press(
     }
     if s.in_front() {
         // An app that draws its own fields names its window alone, for a password too.
-        if at.is_none() && chord.puts() {
+        if chord.puts() && !at.is_some_and(|c| c.role.acts()) {
             return Err(No::UNTOLD);
         }
         // The keys would go to their list, or with the Alt they hold.
