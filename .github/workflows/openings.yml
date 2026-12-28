@@ -1,7 +1,6 @@
 name: Openings of a list
 # What it costs the person that thirdhand opens an app's own list, over 360 choices by each program: proof/rivals/openings.py says what is counted.
-# By hand it needs this file on main. Until then a push of this branch starts it.
-on: { workflow_dispatch: {}, push: { branches: [pu/rivals-openings] } }
+on: { workflow_dispatch: {} }
 permissions: { contents: read }
 concurrency: { group: "openings-${{ github.ref }}", cancel-in-progress: true }
 jobs:
