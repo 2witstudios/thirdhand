@@ -44,11 +44,11 @@ fn letter_is_theirs(form: &Form) {
 
 /// The list was asked for, and before it is there they click in their own app. It comes up all the same, over what they do.
 pub(super) fn after_a_click(folder: &Path) {
-    let (form, engine) = opened(folder, 70);
+    let (form, engine) = opened(folder, 90);
     let mut wrong = Vec::new();
     for (name, after) in [("Late", 20), ("Late", 50), ("Later", 20), ("Later", 50)] {
-        let at =
-            form::wait("a place where their window is on top", || seen::seen_of(form.theirs, &[form.run]));
+        // Their window lies over the whole form. The list isn't there yet as they click.
+        let at = form::wait("a place where their window is on top", || seen::seen_of(form.theirs, &[]));
         let (asks, asked) =
             (format!("menu asked {name}"), count(&form.told(), &format!("menu asked {name}")));
         let (out, changes) = std::thread::scope(|s| {
@@ -75,7 +75,7 @@ pub(super) fn after_a_click(folder: &Path) {
 
 /// Its app is busy between being told to shut it and doing so. An Escape that is sent then presses Cancel in the form.
 pub(super) fn slow_to_shut(folder: &Path) {
-    let (form, engine) = opened(folder, 71);
+    let (form, engine) = opened(folder, 91);
     for n in 1..=3 {
         let (out, changes) = choose_and_watch(&engine, &form, "Slow");
         println!("       the form says {:?}", form.told());
@@ -99,7 +99,7 @@ pub(super) fn slow_to_shut(folder: &Path) {
 /// The person ends our list themselves, by Return and by Escape, and as it goes it says that it has no menu any more. A key of theirs that
 /// comes as the list is gone already can reach the form, so there it counts whose Escape it was.
 pub(super) fn they_shut_it(folder: &Path) {
-    let (form, engine) = opened(folder, 73);
+    let (form, engine) = opened(folder, 93);
     for (name, code) in [("Return", 36), ("Escape", 53)] {
         for n in 1..=5 {
             let had = form.told().len();
@@ -125,7 +125,7 @@ pub(super) fn they_shut_it(folder: &Path) {
 
 /// What stands there won't shut. After the 10 s it still counts as open: their keys are told, and no other list is opened.
 pub(super) fn stands(folder: &Path) {
-    let (form, engine) = opened(folder, 72);
+    let (form, engine) = opened(folder, 92);
     let words = |out: &Outcome| match out.receipts.last() {
         Some(Receipt::Failed(r)) => r.words.clone(),
         other => format!("{other:?}"),
@@ -139,11 +139,13 @@ pub(super) fn stands(folder: &Path) {
     pause((11_000_u64).saturating_sub(clock::now().since(from).as_millis() as u64));
     assert!(!gone(), "it is gone already, so this shows nothing");
     letter_is_theirs(&form);
+    // The first one hears of the key, which ends it. The next is refused for the list alone.
+    let told = engine.act(&call(), "Contract", &quick);
+    assert!(told.text.contains(KEY_WENT), "nobody was told of the key: {}", told.text);
     let second = engine.act(&call(), "Contract", &quick);
     println!("       {:.1?} after it:\n{}", clock::now().since(from), text(&second));
     assert!(!gone(), "it went meanwhile, so this shows nothing");
     assert!(words(&second).contains("still stands open"), "{}", words(&second));
-    assert!(second.text.contains(KEY_WENT), "nobody was told of the key");
     assert_eq!(count(&form.told(), "menu asked Quick"), 0, "another list was opened");
     form::wait("it to be gone", || gone().then_some(()));
     pause(1100);
