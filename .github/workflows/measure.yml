@@ -1,0 +1,29 @@
+name: Measure
+# A throwaway branch. Never merged.
+on: { push: { branches: ["pu/choice-*"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  rounds:
+    name: "${{ matrix.run }} ${{ matrix.os }}"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+        run: ["base quiet Button", "base quiet Number", "base quiet All", "mended quiet Button", "mended quiet Number", "mended quiet All", "mended trace Button", "mended trace Number", "mended trace All", "again trace Button", "again trace Number", "seen trace Button", "seen trace Number", "now trace Button", "now trace Number"]
+    env: { RUN: "${{ matrix.run }}" }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - run: python plant.py $env:RUN.Split(" ")[0]
+      - run: cargo test -p windows-hands --locked --test choice --no-run
+      - run: ./.github/clear-desktop.ps1
+        if: success() || failure()
+      - timeout-minutes: 14
+        run: |
+          $env:CHOICE = $env:RUN.Split(" ")[2]; if ($env:RUN.Split(" ")[1] -eq "trace") { $env:THIRDHAND_TRACE = "1" }
+          foreach ($n in 1..($env:CHOICE -eq "All" ? 4 : 1)) { cargo test -p windows-hands --locked --test choice -- --ignored --nocapture goes_before; $bad += [int]($LASTEXITCODE -ne 0) }
+          if ($bad) { exit 1 }
