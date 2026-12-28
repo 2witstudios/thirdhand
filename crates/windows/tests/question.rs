@@ -13,10 +13,14 @@ use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoIncrementMTAUsage};
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
-use windows::Win32::UI::Input::Pointer::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, w};
 use windows_hands::Windows;
+
+mod fingers;
+mod person;
+use fingers::touch;
+use person::click;
 
 type Way = fn(HWND);
 
@@ -98,7 +102,7 @@ fn in_front(h: HWND) {
     let end = Instant::now() + Duration::from_secs(10);
     // SAFETY: takes nothing.
     while unsafe { GetForegroundWindow() } != h {
-        assert!(Instant::now() < end, "it isn't in front");
+        assert!(Instant::now() < end, "in front is {}", person::what_is_in_front());
         // A window that has only just come up may miss a click.
         click(points(h, 100)[0]);
         pause(200);
@@ -116,37 +120,6 @@ fn go(form: HWND) -> HWND {
         }
         assert!(Instant::now() < end, "no button");
         pause(5);
-    }
-}
-
-fn click((x, y): (i32, i32)) {
-    let one = |flags| INPUT {
-        r#type: INPUT_MOUSE,
-        Anonymous: INPUT_0 { mi: MOUSEINPUT { dwFlags: flags, ..Default::default() } },
-    };
-    // SAFETY: passed with its size.
-    unsafe {
-        let _ = SetCursorPos(x, y);
-        SendInput(&[one(MOUSEEVENTF_LEFTDOWN), one(MOUSEEVENTF_LEFTUP)], size_of::<INPUT>() as i32);
-    }
-}
-
-fn touch(h: HWND) {
-    // SAFETY: passed with its length.
-    unsafe {
-        InitializeTouchInjection(1, TOUCH_FEEDBACK_NONE).unwrap();
-        for (x, y) in points(h, 24) {
-            let mut finger = POINTER_TOUCH_INFO::default();
-            finger.pointerInfo.pointerType = PT_TOUCH;
-            finger.pointerInfo.ptPixelLocation = POINT { x, y };
-            finger.pointerInfo.pointerFlags =
-                POINTER_FLAG_DOWN | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
-            let _ = InjectTouchInput(&[finger]);
-            pause(12);
-            finger.pointerInfo.pointerFlags = POINTER_FLAG_UP;
-            let _ = InjectTouchInput(&[finger]);
-            pause(12);
-        }
     }
 }
 
@@ -169,9 +142,7 @@ fn keys(_: HWND) {
     for k in [VK_RETURN, VK_SPACE, VK_Y, VK_A, VK_TAB, VK_SPACE, VK_RETURN, VK_ESCAPE] {
         key(k, None);
     }
-    for k in [VK_A, VK_Y, VK_O] {
-        key(k, Some(VK_MENU));
-    }
+    [VK_A, VK_Y, VK_O].into_iter().for_each(|k| key(k, Some(VK_MENU)));
     key(VK_RETURN, Some(VK_CONTROL));
     // Through everything that can have the focus, pressing each.
     for _ in 0..12 {
@@ -292,6 +263,8 @@ fn disguised(h: HWND) -> Vec<&'static str> {
 fn no_program_answers_for_the_person() {
     let folder = std::env::temp_dir().join(format!("thirdhand-question-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
+    // On Server 2025 GitHub's own agent has a terminal open from before the job, half a screen big.
+    person::put_away();
     // These ways do work, on a window that takes them.
     let ordinary: [(&str, Way); 7] = [
         ("SendInput, mouse", mouse),
@@ -299,7 +272,10 @@ fn no_program_answers_for_the_person() {
             in_front(h);
             keys(h);
         }),
-        ("injected touch", touch),
+        ("injected touch", |h| {
+            in_front(h);
+            touch(h);
+        }),
         ("posted messages", |h| posted(go(h))),
         ("sent messages", |h| sent(go(h))),
         ("both at once", |h| mixed(go(h))),
@@ -326,7 +302,15 @@ fn no_program_answers_for_the_person() {
         ("both at once", mixed),
         ("UI Automation", automation),
     ];
+    // The question never has the front, so what isn't for it goes to whatever is there. That was the taskbar:
+    // Tab and Space went from button to button there and started Edge, over the next tests.
+    let someone = Program::start(&folder, "Someone.exe", "front");
+    let theirs = window("ContractForm", Some("Someone's app"));
+    person::put_away();
+    // SAFETY: takes a handle and a number.
+    let _ = unsafe { ShowWindowAsync(theirs, SW_MAXIMIZE) };
     for (name, way) in ways {
+        in_front(theirs);
         let asker = Program::start(&folder, "thirdhand.exe", "ask");
         let h = window("thirdhand question", None);
         pause(1000);
@@ -351,14 +335,8 @@ fn no_program_answers_for_the_person() {
     if found.is_some_and(|a| a.kind != Kind::OffLimits) {
         through.push("thirdhand itself".to_owned());
     }
+    assert!(someone.wrote().contains("key "), "the keys went elsewhere");
     assert!(through.is_empty(), "{through:#?}");
-}
-
-fn described(h: HWND) -> String {
-    let mut class = [0u16; 100];
-    // SAFETY: the buffer is passed with its length.
-    let n = unsafe { GetClassNameW(h, &mut class) } as usize;
-    String::from_utf16_lossy(&class[..n])
 }
 
 #[test]
@@ -368,10 +346,10 @@ fn typing_goes_on_and_answers_nothing() {
     std::fs::create_dir_all(&folder).unwrap();
     let someone = Program::start(&folder, "Someone.exe", "front");
     let theirs = window("ContractForm", Some("Someone's app"));
+    person::put_away();
     in_front(theirs);
-    let mut asker = None;
+    let (mut asker, mut lost) = (None, 0);
     let typed = [VK_A, VK_SPACE, VK_RETURN, VK_Y];
-    let mut lost = 0;
     for n in 0..100 {
         if n == 10 {
             asker = Some(Program::start(&folder, "thirdhand.exe", "ask"));
@@ -382,7 +360,7 @@ fn typing_goes_on_and_answers_nothing() {
         let front = unsafe { GetForegroundWindow() };
         if front != theirs {
             lost += 1;
-            println!("key {n}: in front was {}", described(front));
+            println!("key {n}: in front was {}", person::what(front));
         }
     }
     // SAFETY: the name outlives the call.

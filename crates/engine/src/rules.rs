@@ -259,10 +259,9 @@ impl Caller {
 }
 
 impl Caller {
-    /// Whether it may do nothing at all.
-    pub fn is_off(&self) -> bool {
-        let mut all = self.layers.iter().chain(&self.own).map(|l| l.level).peekable();
-        all.peek().is_none() || all.any(|level| level == Level::Off)
+    /// The strictest of its levels. Where nobody has a say, it may do nothing.
+    pub fn level(&self) -> Level {
+        self.layers.iter().chain(&self.own).map(|l| l.level).min().unwrap_or(Level::Off)
     }
 }
 

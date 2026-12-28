@@ -7,10 +7,11 @@ use std::time::Duration;
 /// Test: `the_contract`. Goes when each of them has an event.
 pub(crate) const UNANNOUNCED: Duration = Duration::from_millis(15);
 
-/// Windows, all versions. A classic button takes the focus as it is pressed, and its window comes
-/// forward with it, some time after the press was sent. Windows are kept from it for this long.
-/// Test: `the_contract`, which looks at the front after each. Goes if presses can be told apart as done.
-pub(crate) const HUSH: Duration = Duration::from_millis(600);
+/// Windows, all versions. An app that was just in front may come forward again, and taking that right back
+/// needs a mouse move by nothing, which sets the system's idle time back. So it is done only if the person
+/// touched something this short a time ago. Test: `the_zero_move_is_only_for_someone_there`. Goes if the
+/// right can be taken back without input.
+pub(crate) const THERE: Duration = Duration::from_secs(30);
 
 /// Chrome 159. Its covered pages are drawn, and so can be read, only while Windows shows previews of
 /// windows; see `preview`. This long after the last use of a page ours goes away again.
@@ -30,8 +31,8 @@ pub(crate) const FRONT: Duration = Duration::from_millis(300);
 pub(crate) const RESTORED: Duration = Duration::from_millis(150);
 
 /// Windows, all versions. While an app closes one of its windows, asking for it fails for a moment,
-/// just as if the app hung. This long it is asked again. Ends when the window answers or is gone.
-/// Test: the suites' drop-downs. Goes if the two can be told apart.
+/// just as if the app hung. As a list of Chrome's closes, the window under it is empty, too. This long it is asked
+/// again. Ends when the window answers or is gone. Test: the suites' drop-downs. Goes if they can be told apart.
 pub(crate) const CLOSING: Duration = Duration::from_millis(500);
 
 /// Windows, all versions. A file dialog opens well after the click that asked for it, and brings its app
@@ -76,3 +77,14 @@ pub(crate) const RELEASE: Duration = Duration::from_secs(2);
 /// until Windows makes up a move of the pointer. That came after some 11 ms on Windows 11 on ARM; this
 /// leaves room for a busy computer. Not a wait, as above. Goes with [`CLICK`].
 pub(crate) const STRAYS: Duration = Duration::from_millis(100);
+
+/// Windows 11 and Server 2025. After Alt+Tab, the app that was in front before can be there once more for some
+/// 7 ms before the chosen one. Only then does the app the front was lent to keep it this long. Test:
+/// `a_choice_goes_before_giving_back`. Goes if Windows says what was chosen.
+pub(crate) const CHOSEN: Duration = Duration::from_millis(50);
+
+/// Windows, all versions. An app comes forward by itself up to this long after something was done in it. For so
+/// long no app may, if the person isn't there; see `held`. Not a wait: nothing stands still for it, and it ends
+/// with their next key or click. Test: `what_an_app_raises_later_goes_back`, and the suites. Goes if Windows can
+/// be asked to keep one app back.
+pub(crate) const HUSH: Duration = Duration::from_millis(600);

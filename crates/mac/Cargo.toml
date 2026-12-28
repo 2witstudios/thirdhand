@@ -58,6 +58,10 @@ harness = false
 name = "web"
 harness = false
 
+# What counts as a loss in the memory test. It opens nothing.
+[[test]]
+name = "steps"
+
 # The workspace's lints, except that this crate may use `unsafe`, with a reason beside each block.
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

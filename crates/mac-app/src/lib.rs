@@ -9,5 +9,6 @@ pub mod introduce;
 pub mod loose;
 pub mod permission;
 pub mod place;
+pub mod reopened;
 pub mod signature;
 pub mod socket;
