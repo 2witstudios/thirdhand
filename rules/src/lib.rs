@@ -26,7 +26,7 @@ pub const MOST_SHIPPED: usize = 12_720;
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
 /// Windows' went to 6,500 when the tests under `app/windows/suite` were no longer counted, some 900 lines that
-/// nobody gets. That left room for the mends of what was found wrong before the release. The last 146 tell whether the
+/// nobody gets. That left room for the mends of what was found wrong before the release. The last 159 tell whether the
 /// person chose the app that was in front for a step (`choice.rs`), and the limit is what is there with them.
 const APART: [(&[&str], usize); 7] = [
     (&["crates/app-store/"], 8_000),
@@ -35,7 +35,7 @@ const APART: [(&[&str], usize); 7] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 6_646),
+    (&["crates/windows/", "app/windows/"], 6_659),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left.
     (&["crates/mac/"], 7_312),
