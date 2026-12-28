@@ -4,8 +4,30 @@
 use std::time::Duration;
 
 use super::app::{Does, FakeApp, Manner};
-use super::world::{Twist, World};
+use super::world::World;
 use crate::{Moment, Role};
+
+/// One way for an app to misbehave when something is done to it.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Twist {
+    /// It is lost, and nobody says so.
+    Drop,
+    /// It happens this many milliseconds later.
+    Delay(u64),
+    /// No answer comes; it may have happened.
+    #[allow(missing_docs)]
+    Hang { happens: bool },
+    /// It happens, and the app announces nothing.
+    Mute,
+    /// The app takes it, and puts back what was there after this many milliseconds.
+    Revert(u64),
+    /// The control turns into this just before it is used.
+    Swap(String),
+    /// The page it is on turns into the one with this address just before it is used.
+    Lead(String),
+    /// The control shows it this once, and doesn't tell its app.
+    Echo,
+}
 
 /// One thing that goes wrong.
 #[derive(Clone, PartialEq, Debug)]
@@ -32,6 +54,9 @@ pub enum Mischief {
     Slow(u64),
     /// An app takes this many milliseconds to come forward.
     Sluggish(u64),
+    /// The app hangs for this many milliseconds just as it is first asked to come forward. The person clicks in their own
+    /// one just before it wakes.
+    Dozes(u64),
     /// The app answers like this.
     Manner(Manner),
     /// The person types from here to there, in milliseconds from the start.
@@ -88,10 +113,11 @@ impl Mischief {
             9..=11 => Mischief::Itself(when, whim(chance, app, nth)),
             12 => Mischief::Echo(nth),
             13 => Mischief::Shy(nth),
-            14 => match chance.below(4) {
+            14 => match chance.below(6) {
                 0 => Mischief::Sluggish(chance.below(2000)),
                 3 => Mischief::Manner(Manner::Quiet),
                 1 => Mischief::Manner(Manner::Handled),
+                4 | 5 => Mischief::Dozes(chance.below(3000)),
                 _ => Mischief::Slow(chance.below(1200)),
             },
             15 => Mischief::Coming(whim(chance, app, nth)),
@@ -156,6 +182,7 @@ impl World {
             Mischief::Clings(n) => self.clings = *n,
             Mischief::Coming(does) => self.coming.push(does.clone()),
             Mischief::Sluggish(ms) => self.sluggish = *ms,
+            Mischief::Dozes(ms) => self.dozes = *ms,
             Mischief::Busy(from, to) => self.busy.push((Moment(ms(*from)), Moment(ms(*to)))),
             Mischief::Echo(_) | Mischief::Shy(_) | Mischief::Slow(_) | Mischief::Manner(_) => {
                 let Some(app) = self.app(run) else { return };

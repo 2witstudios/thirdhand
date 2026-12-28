@@ -39,6 +39,8 @@ pub(crate) struct Run<'a> {
     /// The step being done, counted from 1.
     pub(crate) at: usize,
     pub(crate) marked: bool,
+    /// When each step began.
+    pub(crate) began: Vec<Moment>,
     /// The websites the step is done on, once that was judged.
     pub(crate) on: Option<Vec<Site>>,
     /// What the steps set, each control once.
@@ -83,6 +85,7 @@ impl<'a> Run<'a> {
             told,
             at: 0,
             marked: false,
+            began: Vec::new(),
             on: None,
             set: Vec::new(),
             kept_front: HashMap::new(),
@@ -101,6 +104,7 @@ impl<'a> Run<'a> {
         for (i, step) in steps.iter().enumerate() {
             (self.at, self.marked, self.on, self.due) = (i + 1, step.risky, None, None);
             self.table.step = self.at;
+            self.began.push(self.watch.now());
             let (was, heard) = (self.seen.clone(), self.told.clone());
             let receipt = self.step(step).unwrap_or_else(|r| r);
             let over = receipt.stops();
