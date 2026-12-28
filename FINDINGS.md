@@ -74,8 +74,9 @@ Measured on hosted macOS 26 on 2026-12-27, 30 choices for each way, while a simu
   | 0.17 to 0.96 s | 10 | 0 | 9 | 0 |
   | 0.15 to 0.16 s | 26 | 5 | 25 | 11 |
 
-  None took two and no click was lost. All together it is 0.05 keys for each opening on macOS 26 and 0.09 on macOS 15; 0.2 is allowed.
+  In those runs none took two, and no click was lost. All together it is 0.05 keys for each opening on macOS 26 and 0.09 on macOS 15; 0.2 is allowed.
 - **The rule that follows, decided on 2026-12-27 and not measured yet:** for an app's own list, 1.0 s for up to 3 s, then the first pause of 0.35 s in up to 10 s more, and the answer says so. (Before, 0.25 s for 3 s and then 0.15 s was meant to follow.) In the two runs of the table above, together, the shortest gaps took a key in 16 of 51 openings and the longer ones in 0 of 19, which still allows for up to 15% (95%, worked out).
+- 2026-12-28 [M] **The prototype still takes a gap of 0.15 s, so its openings are over the limit now and then, and one opening can take two keys.** On macOS 26, 14 openings took 4 keys, 0.29 for each where 0.2 is allowed ([run 52230932775](https://github.com/2witstudios/thirdhand/actions/runs/52230932775)). All four went in gaps of 157 to 159 ms: one, two and one, in 3 of the 5 openings without a pause of 1.0 s. The 9 in a full pause took none. The prototype is replaced and not mended, so the limit is judged only when its check is started by hand. It wasn't changed.
 - **People who type do give a pause of 1.0 s, and it isn't free either.** Worked out by `proof/witness/pauses.py` from published timings of people writing an essay ([KLiCKe](https://github.com/terryyutian/KLiCKe-Corpus)) and of others copying a text ([neuroQWERTY MIT-CSXPD](https://physionet.org/content/nqmitcsxpd/1.0.0/), those without Parkinson's). It keeps the sums of each group in `pauses.json`, and `proof/rivals/table.py` writes these three tables from them. The agent comes at any moment less than 1.0 s after a key or click; the mean over the people:
 
 <!-- table.py pauses -->
