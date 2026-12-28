@@ -11,7 +11,7 @@ use engine::guard::{self, Question};
 use engine::{Engine, Limits};
 use server::link::{self, Want};
 use server::{Host, Peer, Served, Who, Window};
-use windows_hands::question::{Pressed, confirm};
+use windows_hands::question::{Offer, Pressed, confirm};
 use windows_hands::{Windows, person, pipe};
 
 type Said = Result<String, String>;
@@ -26,8 +26,10 @@ impl Window for Screen {
         if self.refuse_all {
             return guard::Said::No;
         }
-        match confirm(&server::heading(question), &server::words(question), over) {
+        match confirm(&server::heading(question), &server::words(question), Offer::Once, over) {
             Pressed::Allow => guard::Said::Once,
+            // Not offered: the engine has no answer for it yet.
+            Pressed::UntilClosed => guard::Said::Nobody,
             Pressed::Dont => guard::Said::No,
             Pressed::Nothing => guard::Said::Nothing,
             Pressed::Unseen => guard::Said::Nobody,
@@ -37,7 +39,7 @@ impl Window for Screen {
     fn resume(&self, over: &dyn Fn() -> bool) -> bool {
         let words = "You stopped it. Allow only if it was you who asked for this just now.";
         let heading = "Let agents use this computer's apps again?";
-        !self.refuse_all && confirm(heading, words, over) == Pressed::Allow
+        !self.refuse_all && confirm(heading, words, Offer::Allow, over) == Pressed::Allow
     }
 }
 
