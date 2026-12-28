@@ -318,7 +318,8 @@ pressed-after-the-person-was-there@file_window_keys ~ front.rs ~ let permit = se
 chosen-where-the-person-is@file_window_keys ~ giving.rs ~ run.able(run.seen.get(open.id).unwrap_or(&open).clone())? ~ run.seen.get(open.id).unwrap_or(&open).clone()
 disabled-button-asked-about@file_window_choose ~ giving.rs ~ run.able(of.clone())? ~ { let _ = &run; of.clone() }
 window-that-never-rests@file_window_keys ~ front.rs ~ is_some_and(|l| self.watch.now() < l.until) ~ is_some()
-link-is-another-file@file_window_rows ~ giving.rs ~ and_then(Path::to_str).unwrap_or(path) ~ and_then(Path::to_str).filter(|_| false).unwrap_or(path)
+link-is-another-file@file_window_rows ~ giving.rs ~ if file == path || leads(file) ~ if file == path || false && leads(file)
+where-a-link-leads-told@file_window_rows ~ giving.rs ~ failed(self.next(window, open, path)) ~ failed(self.next(window, open, Path::new(path).canonicalize().ok().as_deref().and_then(Path::to_str).unwrap_or(path)))
 look-yes-for-any-website@file_window_rows ~ asking.rs ~ w.open, &w.page).hash ~ w.open).hash
 look-yes-after-a-stop@file_window_rows ~ jobs.rs ~ kept.typed.clear(); ~ let _ = &kept.typed;
 row-of-another-dialog-only-selects@file_window_rows ~ handing.rs ~ o.id == w.open) ~ o.id != w.open)

@@ -132,10 +132,9 @@ impl Run<'_> {
     fn put(&mut self, open: &Control, path: &str) -> Result<Option<Vec<String>>, Receipt> {
         let window = self.opens(open.id).ok_or_else(|| failed(NOT_IT))?;
         let Some(field) = window.field else {
-            // As the window tells it: with links followed, and written as on the disk.
-            let whole = Path::new(path).canonicalize().ok();
-            let path = whole.as_deref().and_then(Path::to_str).unwrap_or(path);
-            let is = window.files.as_deref() == Some(&[path.to_owned()]);
+            // The window tells it with links followed, and written as on the disk. The agent never hears where its path leads.
+            let leads = |file: &str| Path::new(path).canonicalize().is_ok_and(|it| it == Path::new(file));
+            let is = matches!(window.files.as_deref(), Some([file]) if file == path || leads(file));
             return if is { Ok(window.files.clone()) } else { Err(failed(self.next(window, open, path))) };
         };
         let at = self.seen.get(field).ok_or_else(|| failed(NOT_IT))?.clone();

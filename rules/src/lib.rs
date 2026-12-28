@@ -79,7 +79,8 @@ const APART: [(&[&str], usize); 8] = [
     // 524 are for the window for files. Nearly all protect: which file its button would open, that no name of a file is written
     // over, and that no key goes to a window that came meanwhile. About 60 are convenience: a file is chosen in its rows from
     // behind, so the person isn't interrupted.
-    (&["crates/mac/"], 8_116),
+    // 152 are for which windows of an app the person used last, so that nothing is put into one they are in.
+    (&["crates/mac/"], 8_292),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.

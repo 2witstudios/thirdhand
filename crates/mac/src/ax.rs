@@ -33,7 +33,7 @@ pub(crate) enum Lost {
 
 /// Something in an app's window, as long as it lives. The same one is equal however often it is found.
 #[derive(Clone, Debug)]
-pub(crate) struct El(CFRetained<AXUIElement>);
+pub(crate) struct El(pub(crate) CFRetained<AXUIElement>);
 
 // SAFETY: an AXUIElement is an immutable name for something in another process, counted atomically, and
 // Accessibility's calls may come from any thread.

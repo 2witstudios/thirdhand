@@ -88,7 +88,7 @@ impl Files {
             o.entries(&mut view.controls[i..], &el, until);
         }
         let seen: Vec<El> = now.iter().map(|o| o.panel.clone()).collect();
-        self.asked.seen(&seen, |w| there(w, until), theirs(app), clock::now());
+        self.asked.seen(&seen, |w| there(w, until), |_| theirs(app), clock::now());
         now.iter_mut().for_each(|o| o.told.page = self.asked.by(&o.panel));
         self.open = now;
         self.open.iter().map(|o| o.told.clone()).collect()
@@ -133,7 +133,7 @@ impl Files {
         let windows = of(&El::app(app), "AXWindows");
         let named = |w: &El| w.get("AXIdentifier", until).map(|id| id.text() == "open-panel");
         let all = panels(windows, |w| of(w, "AXChildren"), named)?;
-        self.asked.seen(&all, |w| all.contains(w) || there(w, until), theirs(app), clock::now());
+        self.asked.seen(&all, |w| all.contains(w) || there(w, until), |_| theirs(app), clock::now());
         let read = |w: &El| self.open.iter().any(|o| o.panel == *w);
         let new = news(&all, &self.there, read);
         self.there = all;
@@ -208,7 +208,9 @@ impl Open {
             }
             row = Some(c.depth);
             c.selected |= on.contains(&el);
-            let path = entry(&el, until).ok().flatten().map(|e| e.1);
+            // One that can't say is neither, and is asked about as unclear.
+            let Ok(entry) = entry(&el, until) else { continue };
+            let path = entry.map(|e| e.1);
             let leads = path.as_deref().map(leads);
             self.entries.extend(path.map(|path| (c.id, path)));
             match leads {

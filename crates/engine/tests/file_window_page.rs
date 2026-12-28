@@ -32,7 +32,7 @@ fn page(steps: &[(Action, u64)], theirs: bool, came: u64) -> Option<Place> {
         asked.before(action, at(*when));
         asked.after(action);
     }
-    asked.seen(&[1], |_| true, theirs, at(came));
+    asked.seen(&[1], |_| true, |_| theirs, at(came));
     asked.by(&1)
 }
 
@@ -65,14 +65,14 @@ fn what_was_not_done_and_two_windows_at_once_bring_none() {
     let press = Action::Press(on(A));
     let mut asked = Asked::new(COMES);
     asked.before(&press, at(0));
-    asked.seen(&[1], |_| true, false, at(100));
+    asked.seen(&[1], |_| true, |_| false, at(100));
     assert_eq!(asked.by(&1), None);
     asked.before(&press, at(200));
     asked.after(&press);
-    asked.seen(&[1, 2, 3], |_| true, false, at(300));
+    asked.seen(&[1, 2, 3], |_| true, |_| false, at(300));
     assert_eq!((asked.by(&2), asked.by(&3)), (None, None));
     // Nor does one that comes later get what they were for.
-    asked.seen(&[1, 2, 3, 4], |_| true, false, at(400));
+    asked.seen(&[1, 2, 3, 4], |_| true, |_| false, at(400));
     assert_eq!(asked.by(&4), None);
 }
 
@@ -80,18 +80,18 @@ fn what_was_not_done_and_two_windows_at_once_bring_none() {
 #[test]
 fn one_that_was_not_seen_for_a_moment_is_not_a_new_one() {
     let mut asked = Asked::new(COMES);
-    asked.seen(&[1], |_| true, false, at(0));
-    asked.seen(&[], |_| true, false, at(100));
+    asked.seen(&[1], |_| true, |_| false, at(0));
+    asked.seen(&[], |_| true, |_| false, at(100));
     let press = Action::Press(on(A));
     asked.before(&press, at(200));
     asked.after(&press);
-    asked.seen(&[1], |_| true, false, at(300));
+    asked.seen(&[1], |_| true, |_| false, at(300));
     assert_eq!(asked.by(&1), None);
     // Once it is gone its number can be another's.
-    asked.seen(&[], |_| false, false, at(400));
+    asked.seen(&[], |_| false, |_| false, at(400));
     asked.before(&press, at(500));
     asked.after(&press);
-    asked.seen(&[1], |_| true, false, at(600));
+    asked.seen(&[1], |_| true, |_| false, at(600));
     assert_eq!(asked.by(&1), Some(Place::page(A, None)));
 }
 
@@ -102,7 +102,7 @@ fn the_page_has_what_a_browser_lets_it_have_less_than_any_other() {
         let mut asked = Asked::new(Duration::from_secs(20));
         asked.before(&Action::Press(on(A)), at(0));
         asked.after(&Action::Press(on(A)));
-        asked.seen(&[1], |_| true, false, at(came));
+        asked.seen(&[1], |_| true, |_| false, at(came));
         assert_eq!(asked.by(&1).is_some(), is, "{came}");
     }
     // Another that asks at its last moment has its window 15 s after that at the earliest.
@@ -112,7 +112,7 @@ fn the_page_has_what_a_browser_lets_it_have_less_than_any_other() {
             asked.before(&Action::Press(on(address)), at(when));
             asked.after(&Action::Press(on(address)));
         }
-        asked.seen(&[1], |_| true, false, at(pressed + 1));
+        asked.seen(&[1], |_| true, |_| false, at(pressed + 1));
         assert_eq!(asked.by(&1).is_some(), is, "{pressed}");
     }
 }
@@ -128,15 +128,15 @@ fn a_window_that_was_waited_for_in_vain_is_no_other_pages() {
         };
         press(&mut asked, B, 0);
         asked.awaits(&Place::page(B, None));
-        asked.seen(&[], |_| true, false, at(10_000));
+        asked.seen(&[], |_| true, |_| false, at(10_000));
         // It is waited for by both now.
         press(&mut asked, then, 31_000);
         asked.awaits(&Place::page(then, None));
-        asked.seen(&[1], |_| true, false, at(31_100));
+        asked.seen(&[1], |_| true, |_| false, at(31_100));
         assert_eq!(asked.by(&1), is, "{then}");
         // One has come, and the next is told as ever.
         press(&mut asked, A, 60_000);
-        asked.seen(&[1, 2], |_| true, false, at(60_100));
+        asked.seen(&[1, 2], |_| true, |_| false, at(60_100));
         assert_eq!(asked.by(&2), Some(Place::page(A, None)));
     }
 }

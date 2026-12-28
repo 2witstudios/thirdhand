@@ -135,8 +135,8 @@ impl<W: Clone + Eq + Hash> Asked<W> {
     }
 
     /// These were seen. One that wasn't can still be there, and it stays what it was as long as it is. `theirs` is whether
-    /// the person used the app in that time.
-    pub fn seen(&mut self, open: &[W], there: impl Fn(&W) -> bool, theirs: bool, now: Moment) {
+    /// the person can have brought it.
+    pub fn seen(&mut self, open: &[W], there: impl Fn(&W) -> bool, theirs: impl Fn(&W) -> bool, now: Moment) {
         self.known.retain(|window, _| there(window));
         self.lately.retain(|(_, at)| now.since(*at) < self.comes);
         let new: Vec<&W> = open.iter().filter(|w| !self.known.contains_key(*w)).collect();
@@ -147,7 +147,7 @@ impl<W: Clone + Eq + Hash> Asked<W> {
         let page = last.and_then(|(page, _)| page.clone());
         let mut others = self.lately.iter().filter(|(other, _)| *other != page);
         let late = self.awaited.drain(..).any(|awaited| Some(awaited) != page);
-        let one = others.next().is_none() && !late && !theirs && new.len() == 1;
+        let one = others.next().is_none() && !late && new.len() == 1 && !theirs(new[0]);
         self.known.extend(new.into_iter().map(|w| (w.clone(), page.clone().filter(|_| one))));
         self.pressed = false;
     }

@@ -51,7 +51,7 @@ pub(crate) fn windows(pid: u32, nodes: &HashMap<Id, Node>, asked: &mut Asked<isi
     // One that is busy isn't read, and is there.
     let there = |window: &isize| class(*window) == DIALOG;
     let theirs = used::may_be_since(pid, ears::tick().saturating_sub(COMES.as_millis() as u64));
-    asked.seen(&seen, there, theirs, clock::now());
+    asked.seen(&seen, there, |_| theirs, clock::now());
     all.iter_mut().for_each(|(at, w)| w.page = asked.by(at));
     all.into_iter().map(|(_, w)| w).collect()
 }
