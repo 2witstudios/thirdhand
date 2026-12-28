@@ -7,9 +7,10 @@ use windows::Win32::UI::Controls::EM_REPLACESEL;
 use windows::Win32::UI::Controls::EM_SETSEL;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+use crate::act::{Way, by};
 use crate::desk::{ask, class, id_in_parent, parent, post, style};
 use crate::read::Node;
-use crate::{No, clock, desk};
+use crate::{No, clock, focus};
 
 const TRACKBAR_LOWEST: u32 = WM_USER + 1;
 const TRACKBAR_HIGHEST: u32 = WM_USER + 2;
@@ -51,10 +52,40 @@ fn told(own: bool) -> Answer {
     if own { Answer::Told } else { Answer::Shown }
 }
 
-/// Presses a button, checkbox or radio button. Posted: an app that answers a message can't open every
-/// dialog, and a press may well open one.
-pub(crate) fn press(node: &Node, own: bool) -> Result<Answer, No> {
-    if post(node.window, BM_CLICK, 0, 0) { Ok(told(own)) } else { Err(No::Gone) }
+/// Presses a button, checkbox or radio button. A press takes the focus, so while the person is in another window of the
+/// app it is done without: [`No::THEIRS`] where that can't be.
+pub(crate) fn press(node: &Node, own: bool, until: Moment) -> Result<Answer, No> {
+    // A message box goes by the number of the button. A click posted to it does nothing while its app has no active window.
+    if node.element.0.is_none() {
+        return press_unfocused(node, until);
+    }
+    match focus::press(node) {
+        // The code of Windows Forms decides what a press does, and hears nothing of a message to its window.
+        Err(No::THEIRS) if !own => by(node, &[Way::Invoke, Way::Toggle, Way::Select, Way::Default], until),
+        Err(No::THEIRS) => press_unfocused(node, until),
+        pressed => pressed?.then(|| told(own)).ok_or(No::Gone),
+    }
+}
+
+/// What a button does when it is pressed, but for taking the focus: it changes its check mark, and its window hears of it.
+/// One of a group of radio buttons would have to change the others as well.
+fn press_unfocused(node: &Node, until: Moment) -> Result<Answer, No> {
+    let marks = match style(node.window) as i32 & BS_TYPEMASK {
+        BS_AUTORADIOBUTTON => return Err(No::THEIRS),
+        BS_AUTOCHECKBOX => 2,
+        BS_AUTO3STATE => 3,
+        _ => 0,
+    };
+    if marks > 0 {
+        let is = ask(node.window, BM_GETCHECK, 0, 0, until).ok_or(No::Hung)?;
+        if ask(node.window, BM_SETCHECK, (is + 1) % marks, 0, until).is_none() {
+            // It may still change when it wakes.
+            return Ok(Answer::Silent);
+        }
+    }
+    let up = parent(node.window).ok_or(No::Gone)?;
+    let pressed = (BN_CLICKED as usize) << 16 | id_in_parent(node.window) & 0xFFFF;
+    if post(up, WM_COMMAND, pressed, node.window) { Ok(Answer::Told) } else { Err(No::Gone) }
 }
 
 /// Replaces all text of a field, as typing over it does. The app hears of that; of a text that was set
@@ -178,9 +209,4 @@ pub(crate) fn pick(option: &Node, own: bool, until: Moment) -> Result<Answer, No
     }
     let told_all = [CBN_SELENDOK, CBN_SELCHANGE, CBN_CLOSEUP].map(|c| say(option.window, c, until, false));
     Ok(told(own && told_all == [true; 3]))
-}
-
-/// Puts the app's own focus on a control, without bringing the app forward.
-pub(crate) fn focus(node: &Node) -> Result<Answer, No> {
-    if desk::focus_on(node.window) { Ok(Answer::Shown) } else { Err(No::Front) }
 }
