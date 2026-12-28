@@ -16,7 +16,8 @@ old-doubts ~ receipt.rs ~ && !old_news ~
 another-ticket ~ watch.rs ~ self.0.contains(&ticket) ~ !self.0.is_empty() || self.0.contains(&ticket)
 nearly-that-text ~ receipt.rs ~ same_text(&n.value, text) ~ n.value.contains(text)
 nearly-that-number ~ receipt.rs ~ Some(n) if (n - want).abs() < 1e-6 ~ Some(n) if (n - want).abs() < 40.0
-any-tick ~ receipt.rs ~ Some(t) if t == *want ~ Some(t) if t == *want || t == Tick::Off
+any-tick ~ receipt.rs ~ c.role == Role::Radio || t == *was ~ c.role == Role::Radio || t == *was && t == Tick::On
+third-mark-a-failure@three ~ receipt.rs ~ || t == *was => ~ || t == *was || t == Tick::Mixed =>
 any-option ~ receipt.rs ~ Some(n) if n.value == option.label => ~ Some(n) if n.value == option.label || !n.value.is_empty() =>
 any-row ~ receipt.rs ~ if now(c).is_some_and(|n| n.selected) ~ if now(c).is_some_and(|n| n.selected || n.role == c.role)
 any-cursor ~ receipt.rs ~ if view.focus == Some(c.id) ~ if view.focus.is_some()

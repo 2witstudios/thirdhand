@@ -97,9 +97,8 @@ impl FrontRecord {
     }
 
     /// The system says this app is in front, in a report or because it was read afresh. `called` is how long ago the
-    /// person last did something that calls this app, as "When the person has called an app" in `docs/contract.md` has it:
-    /// a click on the app itself or where apps are chosen does, and one in another app's window only if it came after our
-    /// last action in this app, and not within [`STARTS`] after a start.
+    /// person last did something that calls this app. What calls one is in `docs/contract.md`, under "When the person has
+    /// called an app". What they did after that and calls nothing doesn't change it.
     ///
     /// Returns the app to bring back to the front, if this one is there by our doing and wasn't to stay.
     #[must_use = "the app to bring back to the front"]
