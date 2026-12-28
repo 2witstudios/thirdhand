@@ -5,12 +5,14 @@ on:
   schedule:
     - cron: "17 3 * * *" # each night
     - cron: "17 5 * * 0" # each week
-  workflow_dispatch: # both
+  workflow_dispatch: # both, or the planted faults alone
+    inputs: { faults_only: { type: boolean, description: "Only the planted faults" } }
 permissions: { contents: read }
-concurrency: { group: "engine-${{ github.event_name }}-${{ github.event.schedule }}-${{ github.ref }}", cancel-in-progress: true }
+concurrency: { group: "engine-${{ github.event_name }}-${{ github.event.schedule }}-${{ inputs.faults_only }}-${{ github.ref }}", cancel-in-progress: true }
 
 jobs:
   check:
+    if: "!inputs.faults_only"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -37,6 +39,7 @@ jobs:
 
   # Whether what only Windows compiles still does, minutes before a Windows machine would say so. Nothing is linked or run.
   windows-check:
+    if: "!inputs.faults_only"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -45,6 +48,7 @@ jobs:
       - run: rustup target add x86_64-pc-windows-msvc && ./check.sh windows
 
   engine:
+    if: "!inputs.faults_only"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -55,6 +59,7 @@ jobs:
         run: ./check.sh tests_engine
 
   supply:
+    if: "!inputs.faults_only"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -74,6 +79,7 @@ jobs:
 
   # Steps nobody wrote, on a desktop that misbehaves at random. The limit is the rule here too.
   lists:
+    if: "!inputs.faults_only"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # 100,000 in three parts beside each other, since one machine takes too long for them.
@@ -88,7 +94,7 @@ jobs:
 
   # Others every night: the day's number is where they start.
   night:
-    if: github.event.schedule == '17 3 * * *' || github.event_name == 'workflow_dispatch'
+    if: github.event.schedule == '17 3 * * *' || github.event_name == 'workflow_dispatch' && !inputs.faults_only
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # A million in two parts: one machine took more than half an hour for them.
@@ -104,16 +110,16 @@ jobs:
     if: github.event.schedule == '17 5 * * 0' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # On one machine 55 faults took 26 minutes.
-    strategy: { fail-fast: false, matrix: { half: [0, 1] } }
+    # On one machine 55 faults took 26 minutes. A list of faults that has grown gets more parts, and no more time.
+    strategy: { fail-fast: false, matrix: { part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] } }
     steps:
       - *checkout
       - run: rustup toolchain install
-      - run: HALF=${{ matrix.half }} ./faults.sh
+      - run: PART=${{ matrix.part }}/10 ./faults.sh
 
   # Each rule is broken on purpose, and has to be noticed.
   breaks:
-    if: "!startsWith(github.ref, 'refs/heads/break/')"
+    if: "!startsWith(github.ref, 'refs/heads/break/') && !inputs.faults_only"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

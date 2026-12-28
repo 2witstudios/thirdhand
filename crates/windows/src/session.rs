@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use engine::hands::{Moment, Scope};
-use engine::view::{Control, File, Id, Role, View};
+use engine::hands::{Action, Moment, Scope};
+use engine::view::{Asked, Control, File, FileWindow, Id, Role, View};
 
 use windows::Win32::UI::Accessibility::{UIA_NamePropertyId, UIA_PaneControlTypeId};
 
@@ -15,7 +15,7 @@ use crate::desk::Win;
 use crate::popups::Popups;
 use crate::read::{self, Key, Node, Walk};
 use crate::rows::{Lists, Tables};
-use crate::{No, apps, boxes, classic, clock, desk, ears, order, pages, preview, quirks, uia};
+use crate::{No, apps, boxes, classic, clock, desk, ears, files, order, pages, preview, quirks, uia};
 
 /// Two reads in a row, with nothing done or heard between, are one read.
 const FRESH: Duration = Duration::from_millis(30);
@@ -58,6 +58,9 @@ pub(crate) struct Session {
     waited: Option<Option<Key>>,
     /// The pop-up that isn't opened before the person has paused, and since when.
     pub(crate) waits: Option<(Key, Moment)>,
+    /// The windows for opening files as they were read last, and who asked for them.
+    file_windows: Vec<FileWindow>,
+    pub(crate) asked: Asked<isize>,
     /// The window of the control something was last done to. The keys that follow are meant for it.
     pub(crate) worked: isize,
 }
@@ -145,6 +148,8 @@ impl Session {
             used: None,
             waited: None,
             waits: None,
+            file_windows: Vec::new(),
+            asked: Asked::default(),
             worked: 0,
         }
     }
@@ -154,6 +159,15 @@ impl Session {
         self.last = None;
         self.used = control.and_then(|id| self.nodes.get(&id)).map(|n| n.key.clone());
         self.popups.done_to(self.used.as_ref());
+    }
+
+    /// The files it would open are looked at again right before, since a link can lead elsewhere by now.
+    pub(crate) fn still_opens(&mut self, action: &Action) -> Result<(), No> {
+        if files::windows(self.pid, &self.nodes, &mut self.asked) != self.file_windows {
+            return Err(No::Changed);
+        }
+        self.asked.before(action, clock::now());
+        Ok(())
     }
 
     pub(crate) fn worked_in(&mut self, control: Option<&Control>) {
@@ -212,7 +226,7 @@ impl Session {
         let long = tables.values().any(|t| t.len() > LONG);
         self.tables = (long && !(whole && hidden)).then_some(tables);
         self.lists = named;
-        self.popups.person(|since| ears::used_since(self.pid, since));
+        self.popups.person(|since| crate::used::since(self.pid, since));
         self.popups.adopt(&mut nodes);
         // A window that says nothing now has the same controls once it speaks again.
         let mut ids = if silent.is_empty() { HashMap::new() } else { self.ids.clone() };
@@ -246,7 +260,9 @@ impl Session {
         let default = controls.iter().find(|c| c.role == Role::Button && self.presses_with_return(c.id));
         let default = default.map(|c| c.id).or(self.default).filter(|id| self.nodes.contains_key(id));
         let (focus, files) = (self.focus(&windows), self.open_files(&windows));
-        let view = View { at, focus, default, files, cut, loading, controls };
+        let file_windows = files::windows(self.pid, &self.nodes, &mut self.asked);
+        self.file_windows.clone_from(&file_windows);
+        let view = View { at, focus, default, files, file_windows, cut, loading, controls };
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });
         Ok(view)
     }
@@ -308,7 +324,10 @@ impl Session {
             // A browser behind others has no window with the focus, and its page still has a control.
             return self.nodes.values().find(page).map(|n| n.control.id);
         };
-        let has = |n: &&Node| n.window == window && n.control.role.acts();
+        // The field in a box with a list isn't told, only the box is.
+        let inside =
+            |n: &Node| n.control.role == Role::Combo && classic::field(n).is_some_and(|(f, _)| f == window);
+        let has = |n: &&Node| n.control.role.acts() && (n.window == window || inside(n));
         let drawn = |n: &&Node| n.focused && n.control.role.acts();
         let node = self.nodes.values().find(has).or_else(|| self.nodes.values().find(drawn));
         // A list isn't told, only its rows are. Keys pressed in one go to the row that is selected.

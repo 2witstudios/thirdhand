@@ -4,6 +4,7 @@ use std::cell::{RefCell, RefMut};
 use std::collections::{HashMap, HashSet};
 
 use crate::hands::{Action, Moment, Ticket};
+use crate::held::Choices;
 use crate::names::risks;
 use crate::place::Place;
 use crate::reach::{Cursor, cursor};
@@ -22,6 +23,8 @@ pub(crate) struct Refs {
     stood: HashSet<(Id, String, u8, Place)>,
     /// Whether something was.
     acted: bool,
+    /// What was chosen there and still has to be committed.
+    pub(crate) held: Choices,
     agent: u64,
     /// The windows in which each agent has used something, and when the read began that it was shown last.
     used: HashSet<(u64, Id)>,

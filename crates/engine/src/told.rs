@@ -3,7 +3,7 @@
 //!
 //! The person is asked by the whole window. Whatever an agent reads is made from [`Told`].
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Deref;
 
 use crate::hands::{App, Kind};
@@ -13,7 +13,7 @@ use crate::place::{Place, Site};
 use crate::report::fitting;
 use crate::rules::{Answer, By, What};
 use crate::table::{Deed, Ruling, Table, sites};
-use crate::view::{Control, Id, Role, View};
+use crate::view::{Control, FileWindow, Id, Role, View};
 use crate::watch::Seen;
 
 /// Characters for the names of websites that aren't shown.
@@ -106,7 +106,8 @@ impl Told {
             veil(&Place::page("", None));
         }
         let mut view = View { controls, ..View::clone(seen) };
-        hush(&mut view, &withheld, app, names_pages(app, table));
+        let shown = shown(seen, app, table);
+        hush(&mut view, &withheld, app, names_pages(app, table), &shown);
         let whole = view.controls == seen.controls;
         Told { view, withheld, by: distinct(by), whole }
     }
@@ -149,11 +150,44 @@ impl Told {
     }
 }
 
+/// How much of a control in a window for files is told.
+enum Shown {
+    All,
+    /// That it is there, and not what it holds.
+    Unread,
+    /// That it is around something.
+    Frame,
+    Nothing,
+}
+
+/// What an agent that may use only some websites is told of a window in which one of those asks for a file: the field for
+/// its name and the buttons that open and refuse. All else in there is the person's: their files and folders, and what they
+/// or another agent typed.
+fn shown(seen: &View, app: &App, table: &Table) -> HashMap<Id, Shown> {
+    let may = |page: &Place| {
+        page.pages().iter().all(|page| table.rule(&reading(app, page)).answer == Answer::Allow)
+    };
+    let its_own =
+        |c: &Control| table.typist().is_some_and(|(jobs, agent)| jobs.has_typed(agent, c.id, &c.value));
+    let windows = seen.file_windows.iter().filter(|w| w.page.as_ref().is_some_and(may));
+    let of = |w: &FileWindow| {
+        let how = |c: &Control| match c.role {
+            _ if Some(c.id) == w.field && !its_own(c) => Shown::Unread,
+            _ if w.asks_with(c, seen) => Shown::All,
+            Role::Dialog => Shown::Frame,
+            _ => Shown::Nothing,
+        };
+        let all = seen.dialog(w.open).unwrap_or_default().iter();
+        all.map(|c| (c.id, how(c))).collect::<Vec<_>>()
+    };
+    windows.flat_map(of).collect()
+}
+
 /// Takes out what an app itself says of pages. What stands outside the page in a browser can be of any other: its
 /// history, bookmarks, tabs and downloads, whatever they are made of. So there only what is known to be the browser's
 /// own is told, unless every page may be read; and in a window that shows a page that is withheld not even whether it
 /// is on, or that there is a dialog, which that page may have opened.
-fn hush(view: &mut View, withheld: &[Withheld], app: &App, names: bool) {
+fn hush(view: &mut View, withheld: &[Withheld], app: &App, names: bool, shown: &HashMap<Id, Shown>) {
     let browser = app.kind == Kind::Browser;
     // What a page asks there can call the field an address too.
     let asked: HashSet<Id> =
@@ -171,6 +205,15 @@ fn hush(view: &mut View, withheld: &[Withheld], app: &App, names: bool) {
         for c in window.iter_mut().filter(|c| !c.in_page()) {
             out = out.filter(|depth| c.depth > *depth);
             asks = asks.filter(|depth| c.depth > *depth);
+            if let Some(shown) = shown.get(&c.id).filter(|_| !hidden && !names) {
+                match shown {
+                    Shown::All => {}
+                    Shown::Unread => c.value.clear(),
+                    Shown::Frame => c.label.clear(),
+                    Shown::Nothing => drop(gone.insert(c.id)),
+                }
+                continue;
+            }
             if c.role == Role::Tab {
                 tab = Some((c.depth, c.selected && !hidden));
             } else if tab.is_some_and(|(depth, _)| c.depth <= depth) {

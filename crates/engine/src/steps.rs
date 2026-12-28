@@ -13,7 +13,7 @@ use crate::run::Run;
 use crate::step::{Step, Verb};
 use crate::text::plain;
 use crate::told::names_pages;
-use crate::view::{Control, Role, View};
+use crate::view::{Control, Id, Role, View};
 use crate::watch::Acted;
 
 /// What is said of a list that was opened: that it is there still, or that it can't be told.
@@ -49,6 +49,7 @@ impl<'a> Run<'a> {
     }
 
     fn click(&mut self, target: &str) -> Result<Receipt, Receipt> {
+        let before = self.seen.clone();
         let receipt = self.do_and_see(&|run| {
             let c = run.usable(target)?;
             Ok(match (c.role, c.of) {
@@ -61,12 +62,25 @@ impl<'a> Run<'a> {
                 (role, _) if role.unfolds() => Action::Unfold(c),
                 _ => Action::Press(c),
             })
-        })?;
-        // Left showing for the next step; closed at the end if that doesn't use it.
-        let showing = self.seen.controls.iter().find_map(|c| c.of).and_then(|of| self.seen.get(of));
-        self.unfolded = showing.cloned();
+        });
+        // Left showing for the next step; closed at the end if that doesn't use it. Not one that was open already.
+        let ours = |of: &Id| self.opened.contains_key(of) || before.options(*of).next().is_none();
+        let showing = self.seen.controls.iter().filter_map(|c| c.of).find(ours);
+        let showing = showing.and_then(|of| self.seen.get(of)).cloned();
+        // Its options may be loading still, also if the click got no answer.
+        let shut = |of: &Control| self.seen.options(of.id).next().is_none();
+        let late = self.opened.values().find(|(at, of)| *at == self.at && shut(of)).map(|(_, of)| of.clone());
+        let mut late = late.or(self.unfolded.take().filter(|of| self.unshown == Some(of.id)));
+        // In a page it can be a menu or a panel that calls itself that, and is there for the next step.
+        if late.take_if(|of| of.in_page() || of.role != Role::Popup).is_some()
+            && !self.told.controls.iter().any(|c| c.role.acts() && before.get(c.id).is_none())
+        {
+            self.more.push((self.at, LISTS[1]));
+        }
+        self.unshown = late.as_ref().map(|of| of.id);
+        self.unfolded = late.or(showing);
         let _ = self.unfolded.is_none().then(|| self.fold());
-        Ok(receipt)
+        receipt
     }
 
     fn fill(&mut self, target: &str, text: &str) -> Result<Receipt, Receipt> {
@@ -157,7 +171,10 @@ impl<'a> Run<'a> {
         let uses = match &step.verb {
             Verb::Click | Verb::Choose(_) => {
                 let refs = self.refs.borrow();
-                refs.find(&step.target, &self.told).is_ok_and(|c| c.of == Some(of.id) || c.id == of.id)
+                let found = refs.find(&step.target, &self.told);
+                // It can be one of the options that are still to come.
+                let late = self.unshown == Some(of.id) && matches!(step.verb, Verb::Click) && found.is_err();
+                late || found.is_ok_and(|c| c.of == Some(of.id) || c.id == of.id)
             }
             Verb::Wait(_) => true,
             _ => false,
@@ -189,8 +206,11 @@ impl<'a> Run<'a> {
     fn shut(&mut self, of: &Control) -> Result<(), Receipt> {
         self.look(Scope::Visible)?;
         let end = self.watch.now() + self.watch.limits.prove;
-        while self.seen.options(of.id).next().is_some() && self.watch.now() < end {
+        while (self.unshown == Some(of.id) || self.seen.options(of.id).next().is_some())
+            && self.watch.now() < end
+        {
             self.list(Action::Fold(of.clone()))?;
+            self.unshown = None;
             self.watch.pause(end)?;
             self.look(Scope::Visible)?;
         }
@@ -202,13 +222,14 @@ impl<'a> Run<'a> {
     pub(crate) fn finish(&mut self, was: &View) -> Result<(), Receipt> {
         for closed in [false, true] {
             let quiet = self.settle(was).and_then(|()| self.look(Scope::Whole));
-            let unsure =
-                |of: &Control| quiet.is_err() && self.unfolded.as_ref().is_some_and(|c| c.id == of.id);
+            let ours = |of: &Control| self.unfolded.as_ref().is_some_and(|c| c.id == of.id);
+            let unsure = |of: &Control| self.unshown == Some(of.id) || quiet.is_err() && ours(of);
             let open = |of: &Control| self.seen.options(of.id).next().is_some() || unsure(of);
             let open: Vec<_> = self.opened.values().filter(|(_, of)| open(of)).cloned().collect();
             if closed || quiet.is_err() || open.is_empty() {
-                let steps: BTreeSet<_> = open.iter().map(|(at, _)| *at).collect();
-                self.more.extend(steps.into_iter().map(|at| (at, LISTS[usize::from(quiet.is_err())])));
+                let may = |of: &Control| usize::from(quiet.is_err() || self.unshown == Some(of.id));
+                let steps: BTreeSet<_> = open.iter().map(|(at, of)| (*at, LISTS[may(of)])).collect();
+                self.more.extend(steps);
                 return quiet;
             }
             // Each of them, also if another can't be closed.

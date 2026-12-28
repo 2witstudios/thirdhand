@@ -15,7 +15,7 @@ use windows::core;
 
 use crate::desk::{self, Joined, at};
 use crate::read::Node;
-use crate::{No, clock, ears, front, quirks};
+use crate::{No, classic, clock, ears, front, quirks};
 
 fn root(window: isize) -> isize {
     // SAFETY: takes a handle; for none it gives none.
@@ -89,17 +89,18 @@ fn give<T>(
     if late { Err(No::CAME) } else { Ok((said, there)) }
 }
 
-/// To a control that is a window of its own. Its app stays behind.
+/// To a control that is a window of its own. A box gives it to its field. Its app stays behind.
 pub(crate) fn window(node: &Node) -> Result<bool, No> {
-    let has = || desk::focus_of(node.window) == Some(node.window);
+    let window = classic::field(node).map_or(node.window, |(field, _)| field);
+    let has = || desk::focus_of(window) == Some(window);
     let take = || {
         // SAFETY: takes nothing.
         let me = unsafe { GetCurrentThreadId() };
         if !has()
-            && let Some(_joined) = Joined::new(me, desk::thread_of(node.window))
+            && let Some(_joined) = Joined::new(me, desk::thread_of(window))
         {
             // SAFETY: takes a handle.
-            let _ = unsafe { SetFocus(Some(at(node.window))) };
+            let _ = unsafe { SetFocus(Some(at(window))) };
         }
     };
     give(node, quirks::FRONT, take, has).map(|(_, there)| there)
@@ -116,6 +117,9 @@ pub(crate) fn control(node: &Node) -> Result<core::Result<()>, No> {
 /// what is pressed is pressed: if the person comes in between, they are told of it. Nothing is posted while they are in
 /// another window. In the control's own nothing is taken from them, and a dialog may well come over it.
 fn posted(node: &Node, post: impl FnOnce() -> bool) -> Result<bool, No> {
+    let host = root(node.host);
+    let over = move |w: &&desk::Win| is_over(w.handle, host);
+    let there: Vec<_> = desk::windows().iter().filter(over).map(|w| w.handle).collect();
     let before = free(node)?;
     let went = post();
     let node = node.clone();
@@ -126,9 +130,14 @@ fn posted(node: &Node, post: impl FnOnce() -> bool) -> Result<bool, No> {
         // That it answers says nothing: it does so before it looks at what is posted. A control that had the focus before
         // takes none when it is pressed, and then nothing went astray (Win32, 10 of 10, run 52295599872).
         let (app, mut late) = (desk::app_of(node.host), false);
+        // A window that came up over the control's own since then keeps the focus, and most likely came because the press was
+        // heard. A tooltip or the box of an earlier press can come, too, and then a key could be lost untold.
+        let answered = || desk::windows().iter().any(|w| over(&w) && !there.contains(&w.handle));
         ears::until(app, quirks::FRONT, || {
+            // Whether they came is asked last: a press that was heard after they came has taken a key.
+            let heard = desk::focus_of(node.host) == Some(node.host) || answered();
             late = came(&node, before);
-            late || desk::focus_of(node.host) == Some(node.host)
+            late || heard
         });
         if late {
             ears::tell(app, What::KeyWent);

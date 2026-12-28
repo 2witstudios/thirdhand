@@ -32,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::process::Process;
-use crate::{clicks, clock, desk, front, held, order};
+use crate::{clicks, clock, desk, front, held, order, used};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -47,8 +47,6 @@ struct Line {
     events: Vec<Event>,
     /// How many things were heard, ever.
     count: u64,
-    /// When the person last pressed a key or a button in it, in the system's milliseconds.
-    used: u64,
 }
 
 #[derive(Default)]
@@ -78,6 +76,8 @@ fn ears() -> &'static Ears {
         let (ready, is_ready) = channel();
         std::thread::spawn(move || run(&ready));
         let _ = is_ready.recv();
+        // What came until now can have been missed.
+        used::begins(last_input());
         front::missed();
     }
     ears
@@ -124,7 +124,7 @@ pub(crate) fn listen(pid: u32) -> bool {
         request(pid, false);
     }
     let Some(process) = Process::open(pid).filter(|p| !p.over()) else { return false };
-    lines.insert(pid, Line { process, events: Vec::new(), count: 0, used: 0 });
+    lines.insert(pid, Line { process, events: Vec::new(), count: 0 });
     request(pid, true);
     true
 }
@@ -221,11 +221,6 @@ pub(crate) fn touched_since(tick: u64) -> bool {
 /// How long ago the person last touched something, whatever they hold now.
 pub(crate) fn since_touched() -> Duration {
     Duration::from_millis(tick().saturating_sub(ears().touched.load(SeqCst)))
-}
-
-/// Whether the person pressed a key or a button in this app since then.
-pub(crate) fn used_since(pid: u32, tick: u64) -> bool {
-    lines().get(&pid).is_some_and(|l| l.used >= tick)
 }
 
 /// Since when we know what the person touches.
@@ -354,7 +349,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             let key = unsafe { raw.data.keyboard };
             if key.ExtraInformation as usize != OURS {
                 let switches = [VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey) || desk::in_a_launcher();
-                touched(switches, desk::front().map(desk::app_of));
+                touched(switches, used::whose(key.VKey, desk::front().map(desk::app_of)));
                 ears().clicked.store(0, SeqCst);
                 let was = ears().escaped.load(SeqCst) && u32::from(key.Flags) & RI_KEY_BREAK != 0;
                 ears().escaped.store(was || key.VKey == VK_ESCAPE.0, SeqCst);
@@ -378,7 +373,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
 /// While the front changes nobody has it, and what they press can be for any app.
 fn touched(switches: bool, app: Option<u32>) {
     ears().touched.store(tick(), SeqCst);
-    lines().iter_mut().filter(|(pid, _)| app.is_none_or(|a| a == **pid)).for_each(|(_, l)| l.used = tick());
+    used::touched(app, tick());
     held::let_go();
     if switches {
         ears().switched.store(tick(), SeqCst)

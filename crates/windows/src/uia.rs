@@ -157,6 +157,17 @@ impl Element {
         BSTR::try_from(&self.get(id)).map(|b| b.to_string()).unwrap_or_default()
     }
 
+    /// The whole text of what has no value but a text.
+    pub(crate) fn document(&self) -> String {
+        let Some(text) = self.can::<IUIAutomationTextPattern>(UIA_TextPatternId) else {
+            return String::new();
+        };
+        // SAFETY: ordinary calls.
+        unsafe { text.DocumentRange().and_then(|all| all.GetText(100_000)) }
+            .map(|t| t.to_string())
+            .unwrap_or_default()
+    }
+
     /// Whether a box or a radio button is on. Nothing if it doesn't say: taken for off, it would be pressed the wrong way.
     /// The other ways to ask give what Windows holds for usual then.
     pub(crate) fn tick(&self, radio: bool) -> Option<Tick> {
@@ -234,13 +245,6 @@ impl Element {
         }
     }
 
-    /// Brings a row into view, where it can be clicked.
-    pub(crate) fn scrolled_to(&self) -> bool {
-        let scroll = self.can::<IUIAutomationScrollItemPattern>(UIA_ScrollItemPatternId);
-        // SAFETY: an ordinary call.
-        scroll.is_some_and(|s| unsafe { s.ScrollIntoView() }.is_ok())
-    }
-
     /// The row of this name in the list that this one is in, made and in view, if there is exactly one. What stands for a row that isn't
     /// made is good only until the next search or scroll, so it is made at once:
     /// <https://learn.microsoft.com/windows/win32/winauto/uiauto-implementingitemcontainer>.
@@ -277,6 +281,13 @@ impl Element {
     pub(crate) fn can<T: Interface>(&self, pattern: UIA_PATTERN_ID) -> Option<T> {
         // SAFETY: an ordinary call; the type is checked by the interface's own query.
         self.ask(|e| unsafe { e.GetCurrentPatternAs::<T>(pattern) }).ok()
+    }
+
+    /// Brings a row into view, where it can be clicked.
+    pub(crate) fn scrolled_to(&self) -> bool {
+        let scroll = self.can::<IUIAutomationScrollItemPattern>(UIA_ScrollItemPatternId);
+        // SAFETY: an ordinary call.
+        scroll.is_some_and(|s| unsafe { s.ScrollIntoView() }.is_ok())
     }
 }
 
