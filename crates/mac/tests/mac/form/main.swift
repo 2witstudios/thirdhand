@@ -94,7 +94,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         } else {
             window.orderBack(nil)
         }
-        if someone { offersSecond() }
+        offersSecond()
         offersWhole()
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { told("click"); return $0 }
         // The letter A, and not the Escape that shuts a list.
@@ -110,7 +110,19 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
             second.title = "Second"
             second.contentView = NSTextField(string: "")
             second.orderFront(nil)
-            window.makeKeyAndOrderFront(nil)
+            if someone {
+                window.makeKeyAndOrderFront(nil)
+            } else {
+                // The person is in the form's own second window, and we work in its first.
+                NSApp.activate(ignoringOtherApps: true)
+                second.setFrameOrigin(NSPoint(x: 620, y: 200))
+                second.makeKeyAndOrderFront(nil)
+                second.makeFirstResponder(second.contentView)
+                NSEvent.addLocalMonitorForEvents(matching: .keyDown) {
+                    told("key \($0.keyCode) in \($0.window?.title ?? "none")")
+                    return $0
+                }
+            }
             NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil) {
                 told("keys to \(($0.object as? NSWindow)?.title ?? "?")")
             }
