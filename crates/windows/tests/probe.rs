@@ -177,7 +177,8 @@ fn calculator() {
     };
     pause(3000);
     println!("class {}", class(frame));
-    let app = form.hands.apps().into_iter().find(|a| a.name.contains("Calc")).unwrap();
+    println!("apps: {:?}", form.hands.apps().iter().map(|a| (a.name.clone(), a.run, a.running)).collect::<Vec<_>>());
+    let app = form.hands.apps().into_iter().find(|a| a.name.contains("Calc")).or_else(|| form.hands.find("Calculator")).unwrap();
     let show = |what: &str, all: bool| {
         println!("\n  -- {what} (in front: {})\n      {}", unsafe { GetForegroundWindow() } == frame, whole(&u, frame));
         match form.hands.read(&app, Scope::Visible, form.hands.now() + Duration::from_secs(3)) {
