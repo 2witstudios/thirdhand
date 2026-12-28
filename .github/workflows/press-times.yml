@@ -20,12 +20,27 @@ jobs:
           sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$RUNNER_TEMP/names', 1, 2, 4, 1, 0, 'UNUSED', 0);"
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"; sudo pkill -x tccd || true
           echo "program=$program" >> "$GITHUB_ENV"
-      - name: What a SwiftUI pop-up says of itself
+      - name: How exact a wait is
         run: |
-          proof/apps/mac/build.sh
-          open -n -g build/proof/ProofSwiftUI.app --args Names "$RUNNER_TEMP/names.log"; sleep 3
-          "$RUNNER_TEMP/names" "$(pgrep -n ProofSwiftUI)"; pkill ProofSwiftUI
-      - if: "!cancelled()"
-        run: cd crates/mac && THIRDHAND_TRACE=1 "$program" --ignored 2>&1
-      - if: "!cancelled()"
-        run: pkill "Google Chrome"; sleep 2; cd crates/mac && THIRDHAND_TRACE=1 MallocStackLogging=lite "$program" --ignored 2>&1
+          rustc -O --edition 2024 probe/waits.rs -o "$RUNNER_TEMP/waits"
+          "$RUNNER_TEMP/waits" runner
+          taskpolicy -l 0 -t 0 "$RUNNER_TEMP/waits" tiers || true
+          for kind in Interactive Standard Adaptive Background; do
+            cat > "$RUNNER_TEMP/$kind.plist" <<P
+          <plist version="1.0"><dict><key>Label</key><string>probe.$kind</string><key>ProgramArguments</key><array><string>$RUNNER_TEMP/waits</string><string>$kind</string></array><key>RunAtLoad</key><true/><key>ProcessType</key><string>$kind</string><key>StandardOutPath</key><string>$RUNNER_TEMP/$kind.said</string></dict></plist>
+          P
+            launchctl bootstrap "gui/$(id -u)" "$RUNNER_TEMP/$kind.plist"
+          done
+          for kind in Interactive Standard Adaptive Background; do
+            for _ in $(seq 90); do grep -q over "$RUNNER_TEMP/$kind.said" 2>/dev/null && break; sleep 1; done
+            cat "$RUNNER_TEMP/$kind.said" || true
+          done
+      - name: What SwiftUI's pop-ups say of themselves
+        if: "!cancelled()"
+        run: |
+          app=$RUNNER_TEMP/Forms.app; mkdir -p "$app/Contents/MacOS"
+          swiftc -O -swift-version 5 probe/forms/main.swift -o "$app/Contents/MacOS/Forms"
+          printf '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.purepoint.probe.forms</string><key>CFBundleName</key><string>Forms</string><key>CFBundleExecutable</key><string>Forms</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>' > "$app/Contents/Info.plist"
+          codesign --force --sign - "$app"
+          open -g "$app"; sleep 4; pgrep -lx Forms
+          "$RUNNER_TEMP/names" "$(pgrep -nx Forms)"
