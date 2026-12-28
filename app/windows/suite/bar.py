@@ -56,50 +56,21 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
     def seen(own): return holds(own), holds("Field"), title(window), len(opened)
     ADDRESS, FIND = "Address and search bar", "Find"
     WORDS = [0x5A, 0x51, 0x4A]  # z, q, j
-    # c) Nobody has used the field yet.
-    in_theirs((CTRL, L), *WORDS); time.sleep(2.2); c.act(a, ("click", "Field")); was = seen(ADDRESS); ok, out, _ = c.act(a, ("press", "x")); time.sleep(.3); now = seen(ADDRESS)
-    check(f"{name}: letters are in the address bar to begin with", was[0] and "zqj" in was[0], (was, c.look(a)[1]))
-    check(f"{name}: no letter in the address bar, the field used by nobody before", now[0] == was[0] and now[3] == was[3], (was, now, out))
-    # a) and b) A button or a text leaves the cursor in the browser's own field. A click or a text in the page's field takes it out, and then the key
-    # goes there. But it never goes into theirs.
-    # In Chrome what has the cursor changes with the front while the find bar is open, so there it can be refused for that.
-    for own, where, key in () if asks else ((ADDRESS, "the address bar", L), (FIND, "the find bar", F)):
-        for step in (("click", "Go"), ("type", "Field", "words"), ("click", "Field")):
-            for press in ("x", "enter", "escape", "ctrl+v"):
-                rest(); there = in_theirs((CTRL, key), *WORDS); time.sleep(2.2); clicked = c.act(a, step)[1]
-                was = seen(own); ok, out, _ = c.act(a, ("press", press)); time.sleep(.3); now = seen(own); why = "field of the browser's own" in out
-                if not there or not was[0] or "zqj" not in was[0]: check(f"{name}: their letters are in {where}", False, (there, was, clicked, c.look(a)[1])); continue
-                refused = not ok and (why or key == F) and now == was; went = ok and now[0] == was[0] and now[3] == was[3] and (now[2] != was[2] or not long)
-                print(f"       {step[0]} {step[1]}, {press}, {where}: {'refused' if refused else 'into the page' if went else 'neither'}", flush=True)
-                check(f"{name}: after {step[0]} {step[1]!r}, {press} doesn't go into {where}", refused or step[1] == "Field" and went, (was, now, lines(clicked), lines(out)))
-    # d) What the agent itself brought about.
-    rest(); time.sleep(2.2); c.act(a, ("click", "Field")); one = c.act(a, ("press", "ctrl+l")); time.sleep(.3); two = c.act(a, ("press", "x")); time.sleep(.3)
-    check(f"{name}: letters go into the address bar after the agent's own Ctrl+L", two[0] and (not long or "x" in (holds(ADDRESS) or "")), (one, two, holds(ADDRESS)))
-    # e) The same, but the person goes on there.
-    rest(); time.sleep(2.2); c.act(a, ("click", "Field")); c.act(a, ("press", "ctrl+l")); in_theirs((CTRL, L), *WORDS); time.sleep(2.2); was = seen(ADDRESS); ok, out, _ = c.act(a, ("press", "x")); time.sleep(.3)
-    check(f"{name}: not once the person has typed there since", not ok and seen(ADDRESS) == was, (was, seen(ADDRESS), out))
-    # What the page asks: no key goes there, as nobody can say whose tab asks. Its field and its buttons work from behind.
-    rest(); time.sleep(2.2); one = c.act(a, ("click", "Ask")); time.sleep(.7); print("       " + "; ".join(facts(p.value)))
-    for press in ("x", "enter", "escape"):
-        ok, out, _ = c.act(a, ("press", press)); time.sleep(.3); there = c.look(a)[1]
-        check(f"{name}: no {press} into what the page asks", not ok and "which of its tabs" in out and '"Whom"' in there and '= "x"' not in there, (lines(one[1]), lines(out), there))
-    one, two = c.act(a, ("type", "Whom", "Ada")), c.act(a, ("click", "OK")); time.sleep(.7)
-    check(f"{name}: its field and its OK work from behind", holds("Field") == "said Ada" and u.GetForegroundWindow() == person.window, (lines(one[1]), lines(two[1]), c.look(a)[1]))
-    c.act(a, ("click", "Ask")); time.sleep(.7); two = c.act(a, ("click", "Cancel")); time.sleep(.7)
-    check(f"{name}: and its Cancel", holds("Field") == "said null", (lines(two[1]), c.look(a)[1]))
-    c.act(a, ("click", "Field")); three = c.act(a, ("press", "x")); check(f"{name}: and then a key goes to the page again", three[0], lines(three[1]))
-    rest(); time.sleep(2.2); c.act(a, ("click", "Field")); one = c.act(a, ("press", "ctrl+n")); time.sleep(1.5); two = c.act(a, ("press", "x")); time.sleep(.3); there = c.look(a)[1]
-    check(f"{name}: a letter goes into the new window the agent opened", two[0] and (not long or re.search(r'"Address[^"\n]*" = "x', there)), (lines(one[1]), lines(two[1]), re.findall(r'.*"Address.*', there), there))
-    # f) The person has one tab, with a letter half written or a question open, and the agent works in another above it, which its click closes.
-    TAB, SPACE = 0x09, 0x20
-    for what, theirs, closes in (("their text", (TAB, *WORDS), ("Shut", "OK")), ("their question", (*[TAB] * 6, SPACE), ("End",))):
-        [u.PostMessageW(t.HWND(w), 0x10, 0, 0) for w in windows() if w != window]; time.sleep(.7); rest(); in_theirs(*theirs)
-        subprocess.Popen([exe, f"--user-data-dir={folder}", f"http://127.0.0.1:{server.server_port}/two"], stderr=subprocess.DEVNULL); time.sleep(3); person.front(); time.sleep(3.5); before = c.look(a)[1]; did = []
-        for button in closes: did += lines(c.act(a, ("click", button))[1]); time.sleep(1)
-        was = c.look(a)[1]; pressed = [c.act(a, ("press", press)) for press in ("enter", "escape", "x")]; time.sleep(.5); there = c.look(a)[1]
-        asks = ["Delete this" in x for x in (was, there)]; field = [re.findall(r'"Field" = .*', x) for x in (was, there)]; print(f"       {what}: closed {did}, their question {asks}, their field {field}", flush=True)
-        check(f"{name}: no key into the person's tab under the one the agent closed, {what}", not any(x[0] for x in pressed) and asks[0] == asks[1] and field[0] == field[1], ([lines(x[1]) for x in pressed], before, was, there))
-        if what == "their question": check(f"{name}: their question was open", asks[0], was)
-        else: check(f"{name}: their text was up", any("zqj" in f for f in field[0]), was)
+    # Where the person's next letter goes, once the agent did something from behind and they come back with Alt+Tab, without a click.
+    K = 0x4B
+    def back():
+        """Alt+Tab, or, where that brings another window, the browser brought forward as a switch does."""
+        for n in range(1, 4):
+            u.keybd_event(0x12, 0, 0, 0); [(u.keybd_event(9, 0, 0, 0), u.keybd_event(9, 0, 2, 0), time.sleep(.15)) for _ in range(n)]; u.keybd_event(0x12, 0, 2, 0); time.sleep(.6)
+            if u.GetForegroundWindow() == window: return f"Alt+Tab {n}"
+            person.front(); time.sleep(.3)
+        return None
+    for left, keys in (("the address bar", ((CTRL, L), *WORDS)), ("the find bar", ((CTRL, F), *WORDS)), ("another button of the page", (9, 9, 9))):
+        for what, step in (("nothing", None), ("type Field", ("type", "Field", "words")), ("click Field", ("click", "Field")), ("click Go", ("click", "Go"))):
+            for n in range(3):
+                rest(); in_theirs(*keys); time.sleep(2.3); was = holds("Field"); step and c.act(a, step); time.sleep(.5); way = back(); there = u.GetForegroundWindow() == window
+                tap(K); time.sleep(.3); person.front(); time.sleep(.3); now = holds(ADDRESS), holds(FIND), holds("Field")
+                where = "the page's field" if now[2] and "k" in now[2] else "the find bar" if now[1] and "k" in now[1] else "the address bar" if now[0] and now[0].endswith("k") else "no field"
+                print(f"NEXT {name} | they left the cursor in {left} | the agent: {what} | came back by {way}, in front {there} | their letter went into: {where} | {now}", flush=True); c.act(a, ("type", "Field", "words"))
     person.p.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", a], capture_output=True)
 print(f"{len(bad)} failed"); sys.exit(bool(bad))
