@@ -22,7 +22,7 @@ pub const LONGEST_FILE: usize = 400;
 /// that looks on while its page loads. 35 for a stop key that another program took: it is noticed while no agent is at
 /// work, and said with the other way to stop. And 125 for the keyboard while something of ours has it: a key of the
 /// person's that went there is told, stops the call and proves nothing, and a list that takes the keyboard from behind
-/// waits for still hands. And 5 for a page that didn't hear that its field was left. 102 more for giving back: the call
+/// waits for still hands. And 4 for a page that didn't hear that its field was left. 102 more for giving back: the call
 /// ends if the front couldn't be, another window of the person's own app is given back by the window, an app that comes
 /// late by our doing goes back, a list that comes late is closed or said to stay, and a question about a choice says of
 /// which list. And 29 for a permit that says whose it is. 16 for a control
@@ -30,13 +30,16 @@ pub const LONGEST_FILE: usize = 400;
 /// answer that doesn't show a window that is gone as it is now. And 77 for an
 /// app that says only in front where its cursor is: a key is judged there by that, and no key puts in text or takes some
 /// out, nor is anything pasted, where nobody can tell. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 13_084;
+pub const MOST_SHIPPED: usize = 13_082;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
 /// Windows' went to 6,500 when the tests under `app/windows/suite` were no longer counted, some 900 lines that
-/// nobody gets. That leaves room for the mends of what was found wrong before the release. 100 more are for what an agent
-/// does in the app the person is using, and it goes no further.
+/// nobody gets. That left room for the mends of what was found wrong before the release, and 100 more were for what an agent
+/// does in the app the person is using. Since then the limit is what is used, and it rises only for a measured reason named
+/// in the PR. The last 176 are for the person's keyboard: 850 of the 1,001 keys they typed in another window of an app went
+/// into the agent's. And 17 for a box that doesn't say whether it is on, and 4 for keys where nobody
+/// can say what has the cursor.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
@@ -44,7 +47,7 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 6_600),
+    (&["crates/windows/", "app/windows/"], 6_797),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 more are for the name that a
     // person sees beside a control which has none itself.
@@ -78,6 +81,29 @@ struct File {
     text: String,
 }
 
+/// What gives a control of another app the keyboard focus on Windows. All windows of an app share it, so it takes what the
+/// person types in another one along. One file asks first whether they are there, and nothing else may do any of this.
+const TAKES_FOCUS: [&str; 5] = ["SetFocus(", ".Select(1)", "BM_CLICK", "desk::click(", "SetActiveWindow("];
+/// Pages ask for it themselves until they go through that file as well.
+const GIVES_FOCUS: [&str; 2] = ["crates/windows/src/focus.rs", "crates/windows/src/pages.rs"];
+
+fn focusing(f: &File) -> Vec<String> {
+    if !f.path.starts_with("crates/windows/src/") || GIVES_FOCUS.contains(&f.path.as_str()) {
+        return Vec::new();
+    }
+    // `SetAutoSetFocus(` is another word.
+    let whole =
+        |code: &str, w: &str, at: usize| w.starts_with('.') || !code[..at].ends_with(char::is_alphanumeric);
+    let has = |code: &str, w: &str| code.match_indices(w).any(|(at, _)| whole(code, w, at));
+    let hit = |line: &str| {
+        let code = line.split("//").next().unwrap_or("");
+        TAKES_FOCUS.into_iter().find(|w| has(code, w))
+    };
+    let hits = (1..).zip(f.text.lines()).filter_map(|(n, l): (usize, _)| Some((n, hit(l)?)));
+    hits.map(|(n, w)| format!("{}:{n}: `{w}` can take the person's keyboard, and is for focus.rs", f.path))
+        .collect()
+}
+
 /// Every rule that something under `root` breaks.
 pub fn check(root: &Path) -> Vec<String> {
     let files = match files(root) {
@@ -105,6 +131,7 @@ pub fn check(root: &Path) -> Vec<String> {
         }
         if f.path.ends_with(".rs") {
             found.extend(unsafety(f));
+            found.extend(focusing(f));
         }
         if f.path.ends_with("Cargo.toml") && ours {
             found.extend(manifest::check(&f.path, &f.text));
