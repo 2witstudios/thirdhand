@@ -82,6 +82,9 @@ pub(crate) fn press(
     if let Some(c) = at {
         s.same(c)?;
     }
+    let hwnd = desk::focus_of(windows.first().map_or(0, |w| w.handle));
+    let of = |h: isize| (h, desk::class(h), s.nodes.values().filter(|n| n.window == h).map(|n| (n.control.id, n.control.role.clone(), n.control.label.clone())).collect::<Vec<_>>());
+    eprintln!("KEY front {:?} windows {:?} focus {:?} at {:?} now {:?}", desk::front(), windows.iter().map(|w| w.handle).collect::<Vec<_>>(), hwnd.map(of), at.map(|c| (c.id, c.label.clone())), s.focus(windows));
     if s.focus(windows) != at.map(|c| c.id) {
         return Err(No::Changed);
     }
