@@ -9,7 +9,7 @@ def leave_out(kind):
         case "mended": pass
         case "asks" | "once":
             # To ask the taskbar takes 60 ms longer. once: and if something came up meanwhile, nobody asks again.
-            out("choice.rs", "last.taskbar.map(uia::id_at))", "last.taskbar.map(|p| { std::thread::sleep(Duration::from_millis(60)); uia::id_at(p) }))")
+            out("choice.rs", "last.taskbar.map(uia::id_at))", "last.taskbar.map(|p| { std::thread::sleep(std::time::Duration::from_millis(60)); uia::id_at(p) }))")
             if kind == "once":
                 out("choice.rs", "            return ask_for(window);\n        }\n", "            return ask_for(window);\n        }\n        return;\n")
 leave_out(sys.argv[1])
