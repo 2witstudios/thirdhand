@@ -167,8 +167,8 @@ pub(crate) fn click_on_the_taskbar(app: &str) {
     click(on_the_taskbar(app));
 }
 
-/// Where the taskbar has the button of this name.
-pub(crate) fn on_the_taskbar(app: &str) -> (i32, i32) {
+/// The buttons on the taskbar, from left to right.
+fn buttons() -> Vec<IUIAutomationElement> {
     // SAFETY: ordinary calls on this thread.
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -177,7 +177,30 @@ pub(crate) fn on_the_taskbar(app: &str) -> (i32, i32) {
         let button = VARIANT::from(UIA_ButtonControlTypeId.0);
         let button = system.CreatePropertyCondition(UIA_ControlTypePropertyId, &button).unwrap();
         let all = bar.FindAll(TreeScope_Descendants, &button).unwrap();
-        let all: Vec<_> = (0..all.Length().unwrap()).map(|n| all.GetElement(n).unwrap()).collect();
+        (0..all.Length().unwrap()).map(|n| all.GetElement(n).unwrap()).collect()
+    }
+}
+
+/// The key that goes with the Windows key for this app: the apps' buttons are counted from the left.
+pub(crate) fn number_on_the_taskbar(app: &str) -> VIRTUAL_KEY {
+    // SAFETY: ordinary calls.
+    let is = |e: &IUIAutomationElement| unsafe { (e.CurrentAutomationId(), e.CurrentName()) };
+    let all: Vec<_> = buttons()
+        .iter()
+        .map(is)
+        .map(|(id, name)| (id.unwrap().to_string(), name.unwrap().to_string()))
+        .collect();
+    let apps = all.iter().filter(|(id, _)| id.starts_with("Appid: "));
+    let n = apps.map(|(_, name)| name).position(|name| name.starts_with(app));
+    assert!(n.is_some_and(|n| n < 9), "{app} has no number: {all:?}");
+    VIRTUAL_KEY(VK_1.0 + u16::try_from(n.unwrap()).unwrap())
+}
+
+/// Where the taskbar has the button of this name.
+pub(crate) fn on_the_taskbar(app: &str) -> (i32, i32) {
+    let all = buttons();
+    // SAFETY: ordinary calls.
+    unsafe {
         let called = |e: &IUIAutomationElement| e.CurrentName().unwrap_or_default().to_string();
         let one = all.iter().find(|e| called(e).starts_with(app));
         assert!(one.is_some(), "only {:?}", all.iter().map(called).collect::<Vec<_>>());

@@ -11,7 +11,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, BringWindowToTop, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindowAsync,
 };
 
-use crate::choice::{self, Left, Lent, put_back};
+use crate::choice::{self, Lent, put_back};
 use crate::desk::{self, at};
 use crate::{clock, ears, held, lock, look, order, quirks};
 
@@ -231,7 +231,7 @@ fn came(window: isize, when: Moment) -> bool {
     // From a list of apps, the taskbar or the start menu they go on to what they want, and that is what they
     // called.
     if pid == 0 || desk::is_launcher(window) {
-        state(|s| s.lent.opened(window));
+        state(|s| s.lent.opened(window, when));
         return true;
     }
     if state(|s| s.lent.came(pid)) {
@@ -239,8 +239,8 @@ fn came(window: isize, when: Moment) -> bool {
         return true;
     }
     // What they left without this app doesn't call it.
-    let left = state(|s| s.lent.left(pid));
-    let called = if left.is_some() { Duration::MAX } else { ears::since_called() };
+    let left = state(|s| s.lent.chosen(pid)) == Some(false);
+    let called = if left { Duration::MAX } else { ears::since_called() };
     let noted = state(|s| {
         // Asked while nobody else can note anything. That the person's own app was back counts even if it is over.
         if !is_front(window) && s.record.front().theirs != Some(pid.into()) {
@@ -277,7 +277,6 @@ fn came(window: isize, when: Moment) -> bool {
         Some((None, went))
     });
     let Some((back, went)) = noted else { return false };
-    let back = back.filter(|_| left != Some(Left::Unclear));
     CAME.notify_all();
     if went {
         order::raise(window);

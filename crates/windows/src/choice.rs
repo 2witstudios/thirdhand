@@ -3,6 +3,8 @@
 
 use std::sync::Mutex;
 
+use engine::hands::Moment;
+use engine::record::TOUCHED;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_ESCAPE, VK_LWIN, VK_RWIN};
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
@@ -14,24 +16,28 @@ use crate::{clock, desk, ears, lock, quirks, uia};
 struct Last {
     /// The app they clicked in, unless they have pressed a key since.
     clicked: u32,
-    /// Where they clicked.
-    spot: (i32, i32),
+    /// Where they clicked, if that was on the taskbar.
+    taskbar: Option<(i32, i32)>,
     /// Whether it was Escape or the Windows key. Both leave what is open without a choice.
     escaped: bool,
 }
 
-static LAST: Mutex<Last> = Mutex::new(Last { clicked: 0, spot: (0, 0), escaped: false });
+static LAST: Mutex<Last> = Mutex::new(Last { clicked: 0, taskbar: None, escaped: false });
 
 /// They clicked there.
 pub(crate) fn clicked(window: isize, spot: (i32, i32)) {
-    *lock(&LAST) = Last { clicked: desk::app_of(window), spot, escaped: false };
+    // The preview above it and the windows of folders are Explorer's too.
+    let taskbar = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd"].contains(&desk::class(window).as_str());
+    let taskbar = taskbar.then_some(spot);
+    *lock(&LAST) = Last { clicked: desk::app_of(window), taskbar, escaped: false };
 }
 
 /// They pressed a key, or let go of it.
 pub(crate) fn pressed(key: VIRTUAL_KEY, up: bool) {
-    let was = up && lock(&LAST).escaped;
-    *lock(&LAST) =
-        Last { clicked: 0, spot: (0, 0), escaped: was || [VK_LWIN, VK_RWIN, VK_ESCAPE].contains(&key) };
+    let mut last = lock(&LAST);
+    // In Win+1 the Windows key goes up last, and that leaves nothing.
+    let escaped = if up { last.escaped } else { [VK_LWIN, VK_RWIN, VK_ESCAPE].contains(&key) };
+    *last = Last { clicked: 0, taskbar: None, escaped };
 }
 
 /// Whether an app got the last of what they did.
@@ -43,34 +49,26 @@ pub(crate) fn clicked_last(pid: u32) -> bool {
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Lent {
     pid: u32,
+    since: Moment,
     /// Which of Windows' own surfaces was in front since.
     seen: Option<isize>,
     /// Another app was in front after it.
     over: bool,
-    /// How they left that, once it is known. While somebody finds out, that is noted too.
-    left: Option<Left>,
+    /// Whether they chose it there, once that is known. While somebody finds out, that is noted too.
+    chosen: Option<bool>,
     reading: bool,
-}
-
-/// How they left it.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Left {
-    /// They chose this app.
-    With,
-    /// They chose nothing, or another.
-    Without,
-    /// Nobody can tell, so the app is left where it is.
-    Unclear,
 }
 
 impl Lent {
     pub(crate) fn to(pid: u32) -> Lent {
-        Lent { pid, ..Lent::default() }
+        Lent { pid, since: clock::now(), ..Lent::default() }
     }
 
-    /// One of Windows' own surfaces is in front.
-    pub(crate) fn opened(&mut self, window: isize) {
-        *self = Lent { seen: Some(window), over: false, left: None, ..*self };
+    /// One of Windows' own surfaces came to the front then.
+    pub(crate) fn opened(&mut self, window: isize, when: Moment) {
+        if when >= self.since {
+            *self = Lent { seen: Some(window), over: false, chosen: None, ..*self };
+        }
     }
 
     /// An app is. Whether it has to be found out first if they chose it.
@@ -80,20 +78,21 @@ impl Lent {
             return false;
         }
         // Their click can come just as we give the front back. Then their own app is there first, and what they clicked
-        // comes after it.
-        if self.over && !on_the_taskbar(*lock(&LAST)) {
-            (self.seen, self.left) = (None, None);
+        // comes after it. But what they did there a while ago is over, and called nothing that comes now.
+        if self.over && (lock(&LAST).taskbar.is_none() || !just_now()) {
+            (self.seen, self.chosen) = (None, None);
         }
-        self.seen.is_some() && self.left.is_none()
+        self.seen.is_some() && self.chosen.is_none()
     }
 
-    pub(crate) fn left(&self, pid: u32) -> Option<Left> {
-        self.left.filter(|_| self.pid == pid)
+    pub(crate) fn chosen(&self, pid: u32) -> Option<bool> {
+        self.chosen.filter(|_| self.pid == pid)
     }
 }
 
-fn on_the_taskbar(last: Last) -> bool {
-    last.clicked != 0 && last.clicked == desk::process_of(desk::shell())
+/// Whether they have just done something that can bring an app forward.
+fn just_now() -> bool {
+    ears::since_called() < TOUCHED
 }
 
 /// The app that was lent the front came after one of Windows' own surfaces. The app isn't noted before it is known whether
@@ -105,7 +104,7 @@ pub(crate) fn read(pid: u32) {
     drop(std::thread::spawn(move || {
         settle();
         if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
-            left(pid);
+            chose(pid);
         }
         state(|s| s.lent.reading = false);
         afresh();
@@ -148,7 +147,7 @@ fn after_the_choice(window: isize, turn: u64, opening: bool) {
         // The lent app can have closed its window.
         None => lent.seen.is_none(),
         // They can have chosen another window of their own app.
-        Some(app) => app != theirs && Some(u64::from(app)) == before && left(app) == Left::Without,
+        Some(app) => app != theirs && Some(u64::from(app)) == before && !chose(app),
     };
     if goes {
         ask_for(window);
@@ -169,45 +168,43 @@ fn settle() {
         if desk::listed() || desk::in_a_launcher() {
             // SAFETY: takes nothing.
             let window = unsafe { GetForegroundWindow() }.0 as isize;
-            state(|s| s.lent.opened(window));
+            state(|s| s.lent.opened(window, clock::now()));
             shown = Some(clock::now());
         }
         std::thread::park_timeout(quirks::UNANNOUNCED);
     }
 }
 
-/// How they left what they had open, for the app that is in front after it. If they chose that one, it is theirs.
-fn left(app: u32) -> Left {
-    let lent = state(|s| s.lent);
-    if let Some(left) = lent.left(app) {
-        return left;
+/// Whether they chose the app that is in front after what they had open. Then it is theirs, for all who ask.
+fn chose(app: u32) -> bool {
+    let (lent, last, now) = (state(|s| s.lent), *lock(&LAST), just_now());
+    if let Some(chosen) = lent.chosen(app) {
+        return chosen;
     }
-    let last = *lock(&LAST);
-    let Some(seen) = lent.seen.filter(|_| lent.pid == app) else {
-        return if last.clicked == app { theirs() } else { Left::Without };
-    };
-    let part = on_the_taskbar(last).then(|| uia::id_at(last.spot)).flatten();
-    let left = how(last.clicked == app, desk::is_list(seen), last.escaped, part.as_deref());
-    state(|s| s.lent.left = Some(left));
-    if left == Left::With { theirs() } else { left }
-}
-
-/// Reads the front as if for the first time: whoever is there is the person's.
-fn theirs() -> Left {
-    missed();
-    Left::With
+    let seen = lent.seen.filter(|_| lent.pid == app);
+    let chosen = last.clicked == app
+        || seen.is_some_and(|seen| how(desk::is_list(seen), last.escaped, now, last.taskbar.map(uia::id_at)));
+    if seen.is_some() {
+        state(|s| s.lent.chosen = Some(chosen));
+    }
+    if chosen {
+        // Read as if for the first time: whoever is there is the person's.
+        missed();
+    }
+    chosen
 }
 
 /// The lent app is in front after a list of windows or another of Windows' own surfaces. Did they choose it? The last is
-/// what Windows calls the part of the taskbar they clicked, if that was the last thing they did and it is known.
-fn how(clicked_the_app: bool, list: bool, escaped: bool, part: Option<&str>) -> Left {
+/// what Windows calls the part of the taskbar they clicked, if that was the last thing they did.
+fn how(list: bool, escaped: bool, now: bool, part: Option<Option<String>>) -> bool {
     match part {
-        _ if clicked_the_app || list && !escaped => Left::With,
-        _ if escaped => Left::Without,
+        _ if list && !escaped => true,
+        // What comes long after the last thing they did comes by itself.
+        _ if escaped || !now => false,
         // An app's button brings that app and no other: one that hangs or is only starting leaves the taskbar in front.
-        Some(id) if id.starts_with("Appid: ") => Left::With,
-        Some(_) => Left::Without,
-        None => Left::Unclear,
+        Some(Some(id)) => id.starts_with("Appid: "),
+        // Nobody can tell. To take away what they may have chosen is worse than to leave it.
+        _ => true,
     }
 }
 
