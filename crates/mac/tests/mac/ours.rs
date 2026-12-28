@@ -34,6 +34,40 @@ fn new_text(engine: &Engine, file: Option<&str>) -> (String, String, String) {
     (before, format!("{:?}", out.receipts), shows())
 }
 
+/// Their draft is in a tab of a browser, `window` is the middle of its window. We open a tab over it and close that by our own key:
+/// after it no key of ours may go into the draft. Gives how many of these went wrong.
+pub(crate) fn tab(app: &str, window: CGPoint) -> usize {
+    click(window);
+    pause(300);
+    (0..3).for_each(|_| key(14, CGEventFlags::empty()));
+    // Longer than what still counts as theirs while a step begins.
+    pause(2500);
+    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+    engine.look(&call(), Some(app), None, None);
+    let deleted = || told().iter().filter(|t| t.starts_with("theirs key Backspace")).count();
+    let had = deleted();
+    let does = |step: Value| {
+        let out = engine.act(&call(), app, &json!([step]));
+        println!("       {app}, {step}: {:?}", out.receipts);
+        pause(1000);
+        format!("{:?}", out.receipts)
+    };
+    let first = does(json!({"do": "press", "target": "delete"}));
+    does(json!({"do": "click", "target": "New Tab"}));
+    let closed = does(json!({"do": "press", "target": "cmd+w"}));
+    let after = [(); 2].map(|()| does(json!({"do": "press", "target": "delete"})));
+    let checks = [
+        ("no key into their tab at first", first.contains(NOTHING)),
+        ("our tab closes", !closed.contains("Click or type into a control")),
+        ("no key into the tab under it", after.iter().all(|said| said.contains(NOTHING))),
+        ("their draft was told no key of ours", deleted() == had),
+    ];
+    for (what, ok) in checks {
+        println!("{} {app}: {what}", if ok { "ok    " } else { "WRONG " });
+    }
+    checks.iter().filter(|(_, ok)| !ok).count()
+}
+
 /// Gives how many of these went wrong.
 pub(crate) fn windows() -> usize {
     let folder = std::env::temp_dir().join(format!("thirdhand-ours-{}", std::process::id()));

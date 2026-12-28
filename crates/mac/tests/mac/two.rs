@@ -274,7 +274,7 @@ fn browser(app: &str, port: u16) -> usize {
     show("theirs", &["--new-window"]);
     comes("theirs");
     let pid = form::wait("the browser in front", form::front);
-    let ours = placed(pid, "Ours", 0.0);
+    let own = placed(pid, "Ours", 0.0);
     let window = placed(pid, "Theirs", 505.0);
     pause(2000);
     let steps = [
@@ -291,9 +291,10 @@ fn browser(app: &str, port: u16) -> usize {
     ];
     let theirs =
         |web: &str, _| told().iter().filter(|t| t.starts_with(&format!("theirs key {web} "))).count();
-    let astray = tries(app, window, &steps, theirs, told);
+    let wrong = ours::tab(app, window);
+    let astray = wrong + tries(app, window, &steps, theirs, told);
     let tabs = |who: &str| told().iter().filter(|t| t.starts_with(&format!("{who} key Tab "))).count();
-    gap(app, "City", [ours, window], || [tabs("ours"), tabs("theirs")]);
+    gap(app, "City", [own, window], || [tabs("ours"), tabs("theirs")]);
     astray
 }
 
