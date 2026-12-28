@@ -276,7 +276,7 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
         return Err(No::Cannot(if left == 0 {
             "nobody can tell which options are its: something else was opened or done before they came; try again"
         } else {
-            "nobody can tell which options are its: another list is still open and doesn't close; choose from that first"
+            "nobody can tell which options are its: a list that was opened before, maybe its own, is still open and doesn't close; look, and choose from that first"
         }));
     }
     if node.open || s.unfolded.contains(&c.id) {
@@ -315,8 +315,13 @@ fn shut(s: &Session, node: &Node, until: Moment) -> bool {
     if ears::until(s.pid, most, closed) {
         return true;
     }
-    let focused = pages::focus(s.pid, node, until);
-    focused.is_ok() && pages::escape(browser, until) && ears::until(s.pid, most, closed)
+    // It would empty a field, close a dialog as well, or be for what the person is just in. The list stays open then.
+    if pages::takes_text(node) || desk::front() == Some(browser) || pages::shows_a_dialog(browser) {
+        return false;
+    }
+    // Without the focus it would go to something else. And it may have closed by now.
+    let there = pages::focus(s.pid, node, until) == Ok(Answer::Shown);
+    closed() || there && pages::escape(browser, until) && ears::until(s.pid, most, closed)
 }
 
 fn pick(s: &mut Session, of: &Control, option: &Control, until: Moment) -> Result<Answer, No> {
