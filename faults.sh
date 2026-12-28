@@ -107,6 +107,8 @@ report-is-never-late@front ~ record.rs ~ SETTLES: Duration = Duration::from_mill
 asked-comes-only-once@front ~ record.rs ~ if !ours.came && ours.behind { ~ if !ours.came {
 end-told-twice@record ~ record.rs ~ .or(self.ended); ~ ;
 open-list-cant-be-told@shut ~ steps.rs ~ if shut.is_err() { Some(LISTS[1]) } ~ if shut.is_err() { None }
+nobody-is-one-agent@agents ~ table.rs ~ job.is_none().then_some(ticket) ~ job.is_none().then_some(0)
+agents-by-their-name@agents ~ table.rs ~ let job = self.caller.job.as_ref(); ~ let job = Some(&self.caller.name);
 LIST
 }
 
