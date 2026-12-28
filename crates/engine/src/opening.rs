@@ -8,7 +8,7 @@ use crate::rules::OFF;
 use crate::table::Table;
 use crate::text::{clip, harmless, one_line};
 use crate::view::View;
-use crate::watch::{BUSY, Doubts, Watch};
+use crate::watch::{Doubts, Watch};
 
 const FRONT: &str = "Opening it can bring it in front";
 const HURRIED: &str = "It was opened in a short pause, since the person went on typing or clicking. If it came in front, a key or two of theirs may have gone to it.";
@@ -80,14 +80,8 @@ impl Engine {
         let app = permit.app().clone();
         let noted = table.noted();
         let mut watch = Watch::new(self, app, &halt, &doubts);
-        if let Err(why) = watch.until_still(self.limits.still, FRONT) {
-            // Whoever types for minutes loses a key or two, and has the front back. That is better than no work at all.
-            if watch.unready(self.limits.gap).is_some_and(|why| why != BUSY) {
-                return Err(words(why));
-            }
-            watch.until_still(self.limits.gap, FRONT).map_err(words)?;
-            *note = Some(HURRIED);
-        }
+        let pause = watch.until_paused(self.limits.their_turn, true, FRONT).map_err(words)?;
+        *note = (pause.still < self.limits.still).then_some(HURRIED);
         table.note(0, permit.by(), true);
         watch.start(permit).inspect_err(|_| table.take_back(noted)).map_err(words)?;
         let end = watch.now() + self.limits.open;

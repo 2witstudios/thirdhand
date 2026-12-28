@@ -45,6 +45,8 @@ pub(crate) struct Run<'a> {
     pub(crate) set: Vec<Filled>,
     /// The steps after which the system didn't say that the front was back.
     pub(crate) kept_front: HashMap<usize, Back>,
+    /// The steps that opened a list in a short pause of the person's.
+    pub(crate) hurried: HashSet<usize>,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
     /// Since a `front` step, until a `wait`.
@@ -86,6 +88,7 @@ impl<'a> Run<'a> {
             on: None,
             set: Vec::new(),
             kept_front: HashMap::new(),
+            hurried: HashSet::new(),
             unfolded: None,
             stays_in_front: false,
             before_last: None,
@@ -99,7 +102,8 @@ impl<'a> Run<'a> {
     pub(crate) fn all(&mut self, steps: &[Step]) -> Vec<Receipt> {
         let mut receipts: Vec<Receipt> = Vec::new();
         for (i, step) in steps.iter().enumerate() {
-            (self.at, self.marked, self.on, self.due) = (i + 1, step.risky, None, None);
+            (self.at, self.marked, self.on, self.due, self.watch.waits) =
+                (i + 1, step.risky, None, None, None);
             self.table.step = self.at;
             let (was, heard) = (self.seen.clone(), self.told.clone());
             let receipt = self.step(step).unwrap_or_else(|r| r);
@@ -132,17 +136,26 @@ impl<'a> Run<'a> {
         self.refs.borrow_mut().learn(&self.told, &self.seen);
     }
 
-    /// The control a step means. The one before may still be bringing it up.
+    /// The control a step means. The one before may still be bringing it up, or the page it is on is still loading.
     pub(crate) fn find(&mut self, target: &str) -> Result<Control, Receipt> {
-        let end = self.watch.now() + self.watch.limits.appear;
+        let (appear, open) = (self.watch.limits.appear, self.watch.limits.open);
+        let mut began = self.watch.now();
+        let mut soon = began + appear;
         loop {
             self.look(Scope::Visible)?;
+            if self.told.loading {
+                soon = self.watch.now() + appear;
+            }
+            let end = soon.min(began + open);
             let found = self.refs.borrow().find(target, &self.told).map(|c| c.id);
             // What the agent knows of it can be less than there is.
             let found = found.map(|id| self.seen.get(id).cloned().unwrap_or_default());
             match found {
                 // It may be on the page of a website that nobody has been asked about.
-                Err(_) if self.enter()? => {}
+                Err(_) if self.enter(end)? => {
+                    began = self.watch.now();
+                    soon = began + appear;
+                }
                 Err(m) if m.may_come && self.watch.now() < end => drop(self.watch.pause(end)?),
                 found => return found.map_err(Receipt::from),
             }
@@ -230,6 +243,8 @@ impl<'a> Run<'a> {
         let seen = vec![format!("asked: {what}")];
         let yes = self.guard.ask(self.call.person, self.table, question, &|| self.watch.check().is_err());
         self.watch.check()?;
+        // Whoever answers has their hands on it.
+        self.watch.waits = None;
         yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen)))
     }
 
@@ -238,10 +253,14 @@ impl<'a> Run<'a> {
         Receipt::Refused(Reason::new(self.table.refuse(self.at, no)))
     }
 
-    /// Asks for the website of the page in the window, if that is one to ask for. Whether it can be read now.
-    pub(crate) fn enter(&mut self) -> Result<bool, Receipt> {
+    /// Asks for the website of the page in the window, if that is one to ask for. Whether it can be read now. Until `soon`
+    /// nobody is asked about one that can't be told: its page may only be on its way.
+    pub(crate) fn enter(&mut self, soon: Moment) -> Result<bool, Receipt> {
         let page = self.told.withheld.iter().find(|w| w.place.pages().len() == 1);
         let Some(page) = page.map(|w| w.place.clone()) else { return Ok(false) };
+        if page.sites() == [&Site::Untold] && self.watch.now() < soon {
+            return Ok(false);
+        }
         match self.guard.enters(self.table, &self.watch.app, &page) {
             Ok(_) => {}
             Err(Verdict::Ask(question)) => drop(self.ask(question)?),
@@ -271,7 +290,6 @@ impl<'a> Run<'a> {
     pub(crate) fn carry_out(&mut self, make: &Make<'_, 'a>) -> Result<Acted, Receipt> {
         let (mut tries, mut said) = (0, (None, false));
         loop {
-            tries += 1;
             let permit = self.permit(make, &mut said)?;
             self.refs.borrow_mut().acts();
             let noted = self.table.noted();
@@ -285,19 +303,19 @@ impl<'a> Run<'a> {
                 }
             };
             self.table.take_back(noted);
-            let undone = match undone {
-                Undone::NeedsFront(permit) => match self.in_front(permit, make) {
-                    Ok(acted) => return Ok(acted),
-                    Err(undone) => undone,
-                },
-                undone => undone,
+            let tried = match undone {
+                Undone::NeedsFront(permit) => self.in_front(permit, make),
+                undone => Err(undone),
             };
-            match undone {
-                Undone::Over(receipt) => return Err(receipt),
+            match tried {
+                Ok(acted) => return Ok(acted),
+                Err(Undone::Over(receipt)) => return Err(receipt),
+                Err(Undone::Busy) => {}
                 // It isn't what was judged: judge what it is now.
-                _ if tries < 3 => self.look(Scope::Visible)?,
+                _ if tries < 2 => tries += 1,
                 _ => return Err(failed("It keeps changing, so it wasn't used.")),
             }
+            self.look(Scope::Visible)?;
         }
     }
 
