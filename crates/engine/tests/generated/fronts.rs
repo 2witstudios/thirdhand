@@ -27,6 +27,14 @@ pub(crate) fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Ch
     if world.is_lent() && !told {
         return Err("the front was never given back".into());
     }
+    // One that was asked can still come, so each time is waited for and noted.
+    if world.asked.len() != out.borrowed.len() {
+        return Err(format!(
+            "asked to come forward {} times, and {} are noted",
+            world.asked.len(),
+            out.borrowed.len()
+        ));
+    }
     let itself = scenario.mischief.iter().any(|m| matches!(m, Mischief::Itself(_, Does::ComeForward)));
     // One that hangs as it comes, and calls itself forward when it wakes. Later than half a second that isn't our doing.
     let again = scenario.mischief.iter().any(|m| matches!(m, Mischief::Coming(Does::ComeForward)));
@@ -77,7 +85,7 @@ pub(crate) fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Ch
 }
 
 /// A key of the person's that may have gone to the app is told, and from then on nothing is done but closing our own list.
-pub(crate) fn the_keys(world: &World, ended: Moment, out: &Outcome) -> Checked {
+pub(crate) fn the_keys(world: &World, asked: &[Moment], ended: Moment, out: &Outcome) -> Checked {
     let Some(at) = world.keyed.iter().min().filter(|at| **at <= ended) else { return Ok(()) };
     let said = "A key of the person's came while";
     if out.text.matches(said).count() != 1 {
@@ -91,6 +99,9 @@ pub(crate) fn the_keys(world: &World, ended: Moment, out: &Outcome) -> Checked {
     let unsure = |l: &str| l.contains("and the window changed.") || l.contains("It shows that option.");
     if let Some(l) = out.text.lines().filter(after).find(|l| l.contains(". confirmed: ") && unsure(l)) {
         return Err(format!("this is confirmed, and can be their key's doing: {l}"));
+    }
+    if asked.iter().any(|when| when >= at) {
+        return Err("the person was asked about what isn't done because of their key".into());
     }
     if world.menus.iter().any(|read| read >= at) {
         return Err("a menu was opened to be read after a key of the person's may have gone there".into());

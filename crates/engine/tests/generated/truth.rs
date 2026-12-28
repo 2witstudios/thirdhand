@@ -10,7 +10,7 @@ use engine::guard::{Ask, Question, Said};
 use engine::receipt::{Evidence, Receipt};
 use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use engine::{Call, Engine, Limits, Outcome};
-use hands::fake::{Chance, Entry, Fake, FakeApp, Snapshot, World};
+use hands::fake::{Chance, Entry, Fake, FakeApp, Mischief, Snapshot, World};
 use hands::{Action, Control, Moment, Role, Tick};
 use serde_json::Value;
 
@@ -89,7 +89,7 @@ pub(crate) fn wrong(scenario: &Scenario, tally: &mut Tally) -> Option<(String, S
         .and_then(|()| reach(scenario, &world))
         .and_then(|()| fields(&world))
         .and_then(|()| the_front(scenario, &world, &out))
-        .and_then(|()| the_keys(&world, person.ended, &out))
+        .and_then(|()| the_keys(&world, &person.when.lock().unwrap(), person.ended, &out))
         .and_then(|()| left_behind(scenario, &world))
         .and_then(|()| marks(scenario, &out.text));
     found.err().map(|what: String| (what, out.text))
@@ -323,7 +323,8 @@ fn left_behind(scenario: &Scenario, world: &World) -> Checked {
         return Err(format!("it took {:.0} s", world.now.0.as_secs_f64()));
     }
     let open = world.apps[0].widgets.iter().any(|w| w.open);
-    if open && scenario.mischief.is_empty() {
+    let keys = |m: &Mischief| matches!(m, Mischief::Key(..) | Mischief::Grabs { .. });
+    if open && scenario.mischief.iter().all(keys) {
         return Err("a list of options was left open".into());
     }
     Ok(())

@@ -72,6 +72,7 @@ impl<'a> Run<'a> {
         if action.commits() && !still_filled(&self.set, &self.seen) {
             return Err(Undone::Changed);
         }
+        self.grabbed |= !lend || matches!(action, Action::Unfold(_));
         let began = self.watch.now();
         let Verdict::Go(mut permit) = self.judge(action, yes.as_ref()) else { return Err(Undone::Changed) };
         let forward = self.forward().map_err(Undone::Over)?;
@@ -82,7 +83,6 @@ impl<'a> Run<'a> {
             let still = self.watch.are_still().inspect(|at| permit.pause(*at));
             let acted = still.and_then(|_| self.watch.act(permit, &self.seen));
             self.watch.linger();
-            self.grabbed = true;
             return acted.inspect_err(|_| self.table.take_back(before));
         }
         let judged = Judged { seen: self.seen.clone(), takes: self.watch.now().since(began) };

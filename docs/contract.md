@@ -564,6 +564,8 @@ Borrowing takes 250 ms at most, of which the last 80 are kept for giving back. I
 
 The 20 ms are enough unless the computer is overloaded. Measured on Windows, 300 keys at a time: with free cores every key was known within 7 ms. With every core busy, up to 128 of 300 on Server 2025 took longer than 20 ms, and the last came after 63. Such a key stops the next step or the next call.
 
+Two copies of an app can be worked in at once. A key that went to one also stops the other's call, if it is known by then, and both answers may tell it.
+
 If nobody asks about that app again, nobody hears of a key that is known only after the last answer. In an app that is the person's own nothing is said: their keys go there anyway. A platform that doesn't tell `KeyWent` yet leaves the agent without all this.
 
 **What only takes the keyboard for a moment is done from behind.** The platform answers `NeedsPause`, as for a list of options that takes the keyboard while it opens. Then the same rule for the front holds, the person's hands have to be still as for a borrowing, and what is done is judged again. Nothing is borrowed and nothing given back. It is never the answer to closing a list, which would have the keyboard while the engine waits. The permit then says since when they were known to be still, and if they have done anything since, nothing is done.

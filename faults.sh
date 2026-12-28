@@ -65,12 +65,20 @@ done-twice ~ run.rs ~ let acted = self.carry_out(make)?;\n        self.before_la
 front-always-confirmed ~ receipt.rs ~ (person.front.app == Some(app.run)).then_some ~ (person.front.app == Some(app.run) || at.0 > std::time::Duration::ZERO).then_some
 breaks-off ~ steps.rs ~ let began = self.watch.now();\n        let end = began + limit; ~ assert!(self.at != 3);\n        let began = self.watch.now();\n        let end = began + limit;
 late-app-stays ~ record.rs ~ if ours.came { SETTLES } else { WAKES } ~ if ours.came { SETTLES } else { SETTLES }
-key-goes-on ~ clicks.rs ~ let went = self.app.running && ~ let went = false &&
+key-goes-on ~ clicks.rs ~ if went && self.app.running { ~ if went && false {
 key-untold ~ clicks.rs ~ .filter_map(line).collect() ~ .filter(|(_, what)| *what != What::KeyWent).filter_map(line).collect()
 key-unheard-in-front ~ watch.rs ~ if matches!(permit.action(), Action::Fold(_)) { self.check() ~ if matches!(permit.action(), Action::Fold(_)) || permit.paused().is_some() { self.check()
 key-confirms ~ receipt.rs ~ "The app took it, and the window changed.", false ~ "The app took it, and the window changed.", true
 key-chooses@keys_went ~ receipt.rs ~ return proves(words, !matches!(acted.action, Action::Pick { .. })); ~ return proves(words, true);
-key-of-the-last-call@keys_went ~ clicks.rs ~ let went = self.app.running && ~ let went = self.key.is_some() &&
+key-of-the-last-call@keys_went ~ clicks.rs ~ let went = self.key.is_some() || ~ let went = self.key.is_some() || false &&
+key-told-elsewhere@keys_went ~ clicks.rs ~ let went = self.key.is_some() || ~ let went = false ||
+key-told-by-another@keys_went ~ clicks.rs ~ .extend(self.watch.key.map( ~ .extend(None::<crate::hands::Moment>.map(
+key-before-the-steps@keys_went ~ clicks.rs ~ step.unwrap_or(0) ~ step.unwrap_or(receipts.len())
+key-asked-about ~ run.rs ~ -> Result<Yes, Receipt> {\n        self.watch.go_on()?; ~ -> Result<Yes, Receipt> {
+list-shut-in-front ~ run.rs ~ self.stays_in_front && !matches!(permit.action(), Action::Fold(_)) ~ self.stays_in_front
+list-in-front-unheard@keys_lists ~ front.rs ~ !lend || matches!(action, Action::Unfold(_)) ~ !lend
+late-list-forgotten@keys_lists ~ steps.rs ~ if again { ~ if again && false {
+asked-and-not-noted ~ watch.rs ~ is_none_or(late) ~ is_none()
 key-cut-for-length@keys_went ~ report.rs ~ clicks.iter().for_each( ~ clicks.iter().filter(|_| size <= RECEIPTS).for_each(
 key-pushed-out@keys_went ~ clicks.rs ~ self.all().extend(theirs ~ self.all().clear();\n        self.all().extend(theirs
 key-for-nobody@keys_went ~ clicks.rs ~ if (call.cancelled)() { ~ if false {

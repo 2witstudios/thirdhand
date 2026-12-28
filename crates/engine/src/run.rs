@@ -237,6 +237,7 @@ impl<'a> Run<'a> {
 
     /// Asks the person, and goes by what they said for the rest of the call.
     pub(crate) fn ask(&mut self, question: Box<Question>) -> Result<Yes, Receipt> {
+        self.watch.go_on()?;
         // The question says all there is to say, which can be more than the agent may hear.
         let what = if self.told.whole { question.what.as_str() } else { "more than you may see" };
         let seen = vec![format!("asked: {what}")];
@@ -292,7 +293,7 @@ impl<'a> Run<'a> {
             self.refs.borrow_mut().acts();
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
-            let done = if self.stays_in_front {
+            let done = if self.stays_in_front && !matches!(permit.action(), Action::Fold(_)) {
                 Err(Undone::Needs { permit, front: true })
             } else {
                 self.watch.act(permit, &self.seen)

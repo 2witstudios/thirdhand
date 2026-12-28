@@ -192,7 +192,7 @@ pub enum Action {
     Keys(Chord, Option<Control>),
     /// Start the app, or open the file with this path in it, behind whatever is in front. Never an address.
     Start(Option<String>),
-    /// Bring the app forward, remembering what was there.
+    /// Bring the app forward, remembering what was there. Only `Hung` says that it was asked to and didn't come.
     Front,
 }
 

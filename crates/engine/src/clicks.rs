@@ -50,8 +50,8 @@ impl Watch<'_> {
     pub(crate) fn go_on(&mut self) -> Result<(), Receipt> {
         self.check()?;
         self.listen(self.now())?;
-        let went = self.app.running && self.clicks.all().contains(&(self.app.key.clone(), What::KeyWent));
-        if went { Err(failed(KEY)) } else { Ok(()) }
+        let went = self.key.is_some() || self.clicks.all().contains(&(self.app.key.clone(), What::KeyWent));
+        if went && self.app.running { Err(failed(KEY)) } else { Ok(()) }
     }
 }
 
@@ -60,6 +60,8 @@ impl Run<'_> {
     /// in, what only seemed to come of our steps can come of that.
     pub(crate) fn of_the_person(&mut self, receipts: &mut [Receipt]) -> Vec<String> {
         let _ = self.watch.listen(self.watch.now());
+        // Also if a call to another copy of the app has told it: that one doubted nothing here.
+        self.watch.clicks.all().extend(self.watch.key.map(|_| (self.watch.app.key.clone(), What::KeyWent)));
         let step = self.watch.key.map(|at| self.began.iter().rposition(|began| *began <= at));
         let from = step.map_or(receipts.len(), |step| step.unwrap_or(0));
         receipts[from..].iter_mut().for_each(Receipt::doubt);

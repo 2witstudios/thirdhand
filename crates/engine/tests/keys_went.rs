@@ -3,7 +3,7 @@
 
 mod common;
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use common::Desk;
@@ -307,6 +307,33 @@ fn no_key_is_lost_on_the_way() {
     known(&desk, 5);
     let text = desk.does(&[("wait", "Nothing", "1")]).text;
     assert!(text.contains(WENT), "{text}");
+}
+
+/// Two copies of an app can be worked in at once, and the answer of one tells what was heard in either. That takes nothing
+/// from the call that heard it.
+#[test]
+fn another_copy_of_the_app_may_have_told_it() {
+    let copy = |run, name: &str| {
+        let widgets = vec![w(Role::Window, "Form"), w(Role::Text, "Wait"), w(Role::Checkbox, "Newsletter")];
+        let mut app = FakeApp::new(run, "Form", widgets);
+        app.app.name = name.into();
+        app
+    };
+    let desk = Desk::new(vec![copy(1, "Form"), copy(2, "Other")]);
+    desk.fake.world().key_went(1, Moment(ms(1)), Moment(ms(700)));
+    desk.fake.world().by_itself(1, ms(900), Does::Say(2, "Soon".into()));
+    let looked = AtomicBool::new(false);
+    let meanwhile = || {
+        if desk.fake.now() > Moment(ms(750)) && !looked.swap(true, Ordering::SeqCst) {
+            let text = desk.engine.look(&desk.call(), Some("Other"), None, None).text;
+            assert!(text.contains(WENT), "{text}");
+        }
+        false
+    };
+    let call = engine::Call { cancelled: &meanwhile, ..desk.call() };
+    let steps = serde_json::json!([{"do": "wait", "target": "Soon", "seconds": 2}, {"do": "click", "target": "Newsletter"}]);
+    let text = desk.engine.act(&call, "Form", &steps).text;
+    assert!(looked.load(Ordering::SeqCst) && line(&text, 2).contains(STOPS) && told_of(&text, 1), "{text}");
 }
 
 /// Reading a menu can open it, and it would have their next key.
