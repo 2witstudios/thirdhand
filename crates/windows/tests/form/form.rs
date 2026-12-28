@@ -8,7 +8,7 @@ use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Controls::*;
-use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
+use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, VIRTUAL_KEY, VK_F5, VK_F6};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
@@ -35,7 +35,12 @@ const SHUT: usize = 17;
 static BOOK: OnceLock<String> = OnceLock::new();
 
 fn told(line: &str) {
-    let Some(book) = BOOK.get() else { return };
+    if let Some(book) = BOOK.get() {
+        write_to(book, line);
+    }
+}
+
+fn write_to(book: &str, line: &str) {
     let file = std::fs::OpenOptions::new().append(true).create(true).open(book);
     if let Ok(mut file) = file {
         let _ = file.write_all((line.replace('\n', "⏎") + "\n").as_bytes());
@@ -157,12 +162,29 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
                 let _ = EnableMenuItem(HMENU(w.0 as _), SAVE as u32, MF_BYCOMMAND | on);
             }
         }
-        WM_TIMER => {
+        WM_TIMER if w.0 == RISE => {
             // SAFETY: the timer of that button, which is for once.
             let _ = unsafe { KillTimer(Some(h), w.0) };
             come_forward(h);
         }
         WM_NOTIFY => notified(l),
+        // A second after these keys it starts a program, or opens a dialog. Both come up as any would.
+        // SAFETY: a timer of this window's.
+        WM_KEYDOWN if [VK_F5, VK_F6].contains(&VIRTUAL_KEY(w.0 as u16)) => unsafe {
+            SetTimer(Some(h), w.0, 1000, None);
+        },
+        WM_TIMER => {
+            // SAFETY: as above.
+            let _ = unsafe { KillTimer(Some(h), w.0) };
+            if w.0 == usize::from(VK_F5.0) {
+                let me = std::env::current_exe().unwrap_or_default();
+                let started = std::process::Command::new(me).args(["none", "started"]).spawn();
+                told(&format!("started {}", started.is_ok()));
+            } else {
+                // SAFETY: the words outlive the call.
+                unsafe { MessageBoxW(Some(h), w!("Is it theirs?"), w!("Dialog"), MB_OK) };
+            }
+        }
         WM_CHAR => told(&format!("key {}", w.0)),
         // SAFETY: ends this program's own loop.
         WM_DESTROY => unsafe { PostQuitMessage(0) },
@@ -257,6 +279,22 @@ fn come_forward(window: HWND) {
     }
 }
 
+/// A program the person has just started: a window and nothing else. It goes when it is closed.
+pub(crate) fn started() {
+    // SAFETY: the window and its class are this thread's, and live until the loop ends.
+    unsafe {
+        let class = WNDCLASSW { lpfnWndProc: Some(proc), lpszClassName: w!("Started"), ..Default::default() };
+        RegisterClassW(&class);
+        let (name, style) = (class.lpszClassName, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+        let ex = WINDOW_EX_STYLE(0);
+        let made = CreateWindowExW(ex, name, name, style, 100, 100, 300, 200, None, None, None, None);
+        let mut m = MSG::default();
+        while made.is_ok() && GetMessageW(&mut m, None, 0, 0).0 > 0 {
+            DispatchMessageW(&m);
+        }
+    }
+}
+
 /// Puts a question to nobody in particular, and writes down what became of it.
 pub(crate) fn question() {
     let from = std::time::Instant::now();
@@ -323,6 +361,10 @@ pub(crate) fn run(shows: &str) {
         }
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+            // Whatever control has the focus, and apart from what the controls say.
+            if let Some(book) = BOOK.get().filter(|_| !front && m.message == WM_KEYDOWN) {
+                write_to(&format!("{book}.keys"), &format!("key {}", m.wParam.0));
+            }
             // The other app has nothing to go to with Tab, and notes every key.
             if front || !IsDialogMessageW(window, &m).as_bool() {
                 let _ = TranslateMessage(&m);

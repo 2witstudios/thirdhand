@@ -31,10 +31,19 @@ path = "tests/form/main.rs"
 test = false
 
 [[test]]
+name = "choice"
+
+[[test]]
 name = "contract"
 
 [[test]]
 name = "question"
+
+[[test]]
+name = "theirs"
+
+[[test]]
+name = "unreported"
 
 # The workspace's lints, except that this crate may use `unsafe`, with a reason beside each block.
 [lints.rust]

@@ -41,7 +41,7 @@ pub(crate) fn browser_of(node: &Node, windows: &[Win]) -> Option<isize> {
 /// Sees that a browser's pages can be read. True if they may still be coming.
 pub(crate) fn wake(pid: u32, windows: &[Win]) -> bool {
     let Some(window) = browser(windows) else { return false };
-    let folded = unfold(pid, windows, window);
+    let folded = unfold(pid, window);
     let new = preview::show(pid);
     if folded && !new {
         preview::anew();
@@ -54,12 +54,12 @@ pub(crate) fn wake(pid: u32, windows: &[Win]) -> bool {
 static UNFOLDED: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
 /// Puts a minimised window back, behind all others: it takes what is done to it and shows none of it.
-fn unfold(pid: u32, windows: &[Win], window: isize) -> bool {
+fn unfold(pid: u32, window: isize) -> bool {
     // SAFETY: takes a handle.
     if !unsafe { IsIconic(at(window)) }.as_bool() {
         return false;
     }
-    front::hush(pid, windows);
+    front::watch(pid, front::READING);
     let still = |on: bool| {
         let on = BOOL::from(on);
         // SAFETY: four bytes, as this attribute has.
@@ -139,10 +139,12 @@ pub(crate) fn focus(pid: u32, node: &Node, until: Moment) -> Result<Answer, No> 
         return Ok(Answer::Shown);
     }
     let old = node.element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
-    let refused = No::Cannot("it doesn't take the cursor");
+    let old = old.ok_or(No::Cannot("it doesn't take the cursor"))?;
     // SAFETY: an ordinary call. 1 is "take the focus".
-    if unsafe { old.ok_or(refused)?.Select(1) }.is_err() && !has_focus(node) {
-        return Err(refused);
+    if let Err(e) = unsafe { old.Select(1) }
+        && !has_focus(node)
+    {
+        return after(&e);
     }
     if !ears::until(pid, clock::left(until), || has_focus(node)) {
         // It took the call, so the cursor may still come.

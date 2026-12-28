@@ -35,6 +35,24 @@ impl server::Who for Everyone {
     }
 }
 
+/// Writes down when the front begins to be held and when that ends, in milliseconds since 1970.
+#[cfg(windows)]
+fn holds(book: &str) {
+    use std::io::Write;
+    let Ok(mut file) = std::fs::File::create(book) else { return };
+    let mut held = false;
+    loop {
+        if windows_hands::person::the_front_is_held() != held {
+            held = !held;
+            let at = std::time::UNIX_EPOCH.elapsed().map_or(0, |t| t.as_millis());
+            // In one piece: the suite may read it at any moment.
+            let line = format!("{at} {}\n", if held { "held" } else { "free" });
+            let _ = file.write_all(line.as_bytes());
+        }
+        std::thread::park_timeout(std::time::Duration::from_millis(1));
+    }
+}
+
 fn main() {
     #[cfg(windows)]
     if std::env::var_os("GITHUB_ACTIONS").is_some() {
@@ -45,6 +63,9 @@ fn main() {
                 // One test wants made-up clicks treated as they are for everybody.
                 if !said("--made-up-is-made-up") {
                     windows_hands::person::made_up_clicks_are_theirs();
+                }
+                if let Some(book) = std::env::args().skip_while(|a| a != "--held").nth(1) {
+                    std::thread::spawn(move || holds(&book));
                 }
                 stays::serve(true, Box::new(Everyone { asks: said("--asks") }))
             }

@@ -1,14 +1,31 @@
 # Clears the desktop of a hosted machine that is thrown away afterwards. Never run it on a person's.
 if (-not $env:GITHUB_ACTIONS) { throw 'only for hosted machines' }
 reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE /v DisablePrivacyExperience /t REG_DWORD /d 1 /f
-Stop-Process -Name WWAHost -Force -ErrorAction SilentlyContinue
+# The board of widgets opens itself when the pointer rests near its button, over half the screen, and starts Edge.
+reg add HKLM\SOFTWARE\Policies\Microsoft\Dsh /v AllowNewsAndInterests /t REG_DWORD /d 0 /f
+# So does the search, near its box.
+reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Search /v SearchboxTaskbarMode /t REG_DWORD /d 0 /f
+Stop-Process -Name Widgets, WidgetBoard, WidgetService, WWAHost -Force -ErrorAction SilentlyContinue
 # It greets new accounts with a window that takes the front, whenever it is ready.
 reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v OneDriveSetup /f 2>$null; reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v OneDrive /f 2>$null
-Stop-Process -Name OneDrive, OneDriveSetup -Force -ErrorAction SilentlyContinue
+# SystemPropertiesPerformance: a dialog of the image's own setup that nobody closes.
+Stop-Process -Name OneDrive, OneDriveSetup, AzureArcSetup, SystemPropertiesPerformance -Force -ErrorAction SilentlyContinue
+# GitHub's own agent on these machines asks wsl.exe something every 30 s. Where WSL isn't installed, that opens a console to
+# offer it, over whatever is in front. So wsl.exe starts nothing here.
+reg add 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe' /v Debugger /t REG_SZ /d 'cmd.exe /d /c exit 1 &' /f
+Stop-Process -Name wsl -Force -ErrorAction SilentlyContinue
+# Chrome's first start on a new machine can take over 20 s. Once, unseen and with a profile of its own, before anything is timed.
+$chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"; $since = Get-Date
+if (Test-Path $chrome) {
+  $first = Start-Process $chrome '--headless=new', "--user-data-dir=$env:RUNNER_TEMP\chrome-first", '--no-first-run', '--dump-dom', 'about:blank' -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\chrome-first.txt"
+  if (-not $first.WaitForExit(90000)) { $first.Kill($true); "Chrome's first start didn't end" }
+  "Chrome's first start: $([int]((Get-Date) - $since).TotalMilliseconds) ms"
+}
 for ($i = 0; $i -lt 40 -and -not (Get-Process explorer -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 250 }
 Add-Type -Namespace W -Name U -MemberDefinition '
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder c, int n);
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);'
 # The Start menu opens itself at the first sign-in, some time after the desktop.
 $good = 0
@@ -19,5 +36,19 @@ for ($i = 0; $i -lt 60 -and $good -lt 12; $i++) {
 }
 # Nobody has ever pressed a key here. Until someone does, Windows lets any app come forward.
 [W.U]::keybd_event(16, 0, 0, [UIntPtr]::Zero); [W.U]::keybd_event(16, 0, 2, [UIntPtr]::Zero)
+# The first Alt+Tab and the first Win+Tab here can take 10 s, or stay on the screen as long, whoever does what
+# meanwhile. Each once, before anything counts. It goes by the list itself: Explorer is in front without it too.
+function Listed { $c = [Text.StringBuilder]::new(80); [void][W.U]::GetClassName([W.U]::GetForegroundWindow(), $c, 80); "$c" -eq 'XamlExplorerHostIslandWindow' }
+function Key($key, $does) { [W.U]::keybd_event($key, 0, $does, [UIntPtr]::Zero) }
+foreach ($first in @{ name = 'Alt+Tab'; key = 18 }, @{ name = 'Win+Tab'; key = 91 }) {
+  $since = Get-Date; Key $first.key 0; Key 9 0; Key 9 2
+  if ($first.key -eq 91) { Key 91 2 }
+  for ($i = 0; $i -lt 150 -and -not (Listed); $i++) { Start-Sleep -Milliseconds 100 }
+  $there = Listed; $came = [int]((Get-Date) - $since).TotalMilliseconds
+  if ($first.key -eq 18) { Key 18 2 }
+  Start-Sleep -Milliseconds 700
+  for ($i = 0; $i -lt 60 -and (Listed); $i++) { Key 27 0; Key 27 2; Start-Sleep -Milliseconds 250 }
+  "the first $($first.name): its list came: $there, after $came ms, and is gone: $(-not (Listed))"
+}
 "in front: $n"
 exit 0
