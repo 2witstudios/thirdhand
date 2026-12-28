@@ -265,10 +265,13 @@ class AgentDesktop(Tool):
         text = self.press(app, "button", "Rename…"); more, refs = self.find(app, ("textfield", "New name"), ("button", "Use this name"))
         return text + more + (self.batch(("set-value", {"ref_id": refs[0], "value": "Nova"}), ("click", {"ref_id": refs[1]})) if refs else "")
     def file_picker(self, job, app):
-        text = self.press(app, "button", "Attach…", ("wait", {"event": "window-opened", "app": NAMES[app.name], "timeout": 5000}))
+        text = self.press(app, "button", "Attach…")
         if self.refusal in text: return text
+        # The answer to the click names the windows there are after it, the new one first. "With none, put `wait --event window-opened`": only if it isn't among them yet.
+        opened = [w for w, title in re.findall(r'"id":"(w-\d+)","title":"([^"]*)"', text) if not title.startswith("Proof")]
+        if not opened: text += (more := self.batch(("wait", {"event": "window-opened", "app": NAMES[app.name], "timeout": 5000}))); opened = re.findall(r'"id":"(w-\d+)"', more)
         # Two windows now: "Retry with --window-id <id>, using an id from error.details.candidates and no --app."
-        opened = re.findall(r'"id":"(w-\d+)"', text); return text + (self.press(app, "button", "Cancel", window_id=opened[-1]) if opened else self.press(app, "button", "Cancel"))
+        return text + (self.press(app, "button", "Cancel", window_id=opened[0]) if opened else self.press(app, "button", "Cancel"))
     def radio_of_its_own(self, job, app):
         # "Prefer a semantic ref action over coordinates, and `check` or `uncheck` over `toggle` or `click`: they verify the state."
         def control():

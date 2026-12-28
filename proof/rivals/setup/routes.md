@@ -26,6 +26,7 @@ Followed since 2026-12-28, up to four tries like everything else. Before, the ro
 **Cua Driver**
 - A row that has no name to click: "Click it by pixel x,y read from the window's screenshot; toolkits that ignore background clicks also need delivery_mode:\"foreground\"". The last only for the one that is allowed the front. Until the row is in the picture, its `scroll`, which "sends a real wheel event at that point".
 - A menu it doesn't find: "Read the window to see the exact menu titles, then retry with them."
+  If that doesn't find it either, the route clicks the menu open and then the item, by the names in that same look. Its answers don't say to do this. It is our choice, so that the job isn't given up, and an open menu takes the person's keys.
 - A text it stopped typing halfway: the field "may hold part of the text", and its skill has "Reobserve before retrying". The same answer has the window as it is then. The route goes on with `set_value`, which replaces what is in the field.
 - "input may have been sent, but restoring focus failed", which names no step: its skill has "obtain fresh state before any further action". So a look, and then what the form doesn't have yet.
 - On the Mac, a pop-up it won't open from behind: "If the user agrees to this window coming forward, call bring_to_front". Only for the one that is allowed the front.
