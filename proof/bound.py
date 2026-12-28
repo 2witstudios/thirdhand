@@ -3,13 +3,15 @@ hands its text over only once the focus leaves it (WPF, WinUI), or once it is va
 
   bound.py hands APP ROUNDS    our own hands write in it and press Save, as an agent would. Red if an old value was saved and the answer didn't say that this may be
   bound.py ways APP ROUNDS     which ways reach the app, and what each costs the person: in another app, and in another window of the same one
+  bound.py lend APP ROUNDS     the person is in another window of the same app, which is lent the keyboard for a moment and then theirs is brought back. While they type on without
+                               a break, which is the worst case, and after 1.0 s without a key of theirs
 
-APP: wpf, winui, winforms. The app's own record decides. Hosted Windows machines only; `ways` needs `pip install comtypes`.
+APP: wpf, winui, winforms. The app's own record decides. Hosted Windows machines only; `ways` and `lend` need `pip install comtypes`.
 """
-import collections, ctypes, json, os, pathlib, re, sys, threading, time
+import collections, ctypes, json, os, pathlib, random, re, sys, threading, time
 from ctypes import wintypes as t
 HERE = pathlib.Path(__file__).resolve().parent; mode, name, rounds = sys.argv[1], sys.argv[2], int(sys.argv[3])
-if mode == "ways":  # before the paths below: bench has a typing.py of its own
+if mode != "hands":  # before the paths below: bench has a typing.py of its own
     from comtypes.client import CreateObject, GetModule
     GetModule("UIAutomationCore.dll")
     import comtypes.gen.UIAutomationClient as U
@@ -51,11 +53,54 @@ u = ctypes.WinDLL("user32"); u.FindWindowW.restype = u.GetForegroundWindow.resty
 def title(): text = ctypes.create_unicode_buffer(99); u.GetWindowTextW(t.HWND(u.GetForegroundWindow()), text, 99); return text.value
 class Typist(threading.Thread):
     """Types letters, some eleven a second."""
-    def __init__(self): super().__init__(daemon=True); self.typed, self.on = 0, True
+    def __init__(self, bursts=False): super().__init__(daemon=True); self.typed, self.on, self.bursts = 0, True, bursts and random.Random(bursts)
     def run(self):
         while self.on:
+            if self.bursts and self.typed and self.typed % 7 == 0:  # a pause that may be too short, or end just as the keyboard is lent
+                end = time.time() + self.bursts.uniform(.7, 2)
+                while self.on and time.time() < end: time.sleep(.005)
+                if not self.on: return
             key = 65 + self.typed % 26; self.typed += 1
             u.keybd_event(key, u.MapVirtualKeyW(key, 0), 0, 0); time.sleep(.03); u.keybd_event(key, u.MapVirtualKeyW(key, 0), 2, 0); time.sleep(.06)
+
+class Last(ctypes.Structure): _fields_ = [("size", t.UINT), ("at", t.DWORD)]
+def still():
+    last = Last(8); u.GetLastInputInfo(ctypes.byref(last)); return ((ctypes.windll.kernel32.GetTickCount() - last.at) & 0xFFFFFFFF) / 1000
+
+def lend():
+    uia = CreateObject(U.CUIAutomation8, interface=U.IUIAutomation2); uia.AutoSetFocus = False; os.environ["PROOF_BESIDE"] = "1"; bad = 0; u.SetForegroundWindow.argtypes = [t.HWND]
+    def find(h, what): return uia.ElementFromHandle(h).FindFirst(4, uia.CreatePropertyCondition(30005, what))
+    def pattern(e, number, kind): return e.GetCurrentPattern(number).QueryInterface(kind)
+    def older(e): return pattern(e, 10018, U.IUIAutomationLegacyIAccessiblePattern)
+    print("| App | Their window is brought back by | They | Tries | City as written was saved | Their window was in front again | Away for, ms: median, 9 in 10, most | They typed | Didn't reach their window | Tries with one | Of those in ours | Tries with a letter of theirs in what was saved | Refused | No pause came |\n" + "|---" * 14 + "|")
+    for how in ("the older focus on what had it", "asking for the window"):
+        for bursts in (False, True):
+            app, rows = App(name, witnessed=True), []; time.sleep(1.5); h, theirs = u.FindWindowW(None, f"Proof {name}"), u.FindWindowW(None, "Theirs"); r = t.RECT(); u.GetWindowRect(t.HWND(theirs), ctypes.byref(r))
+            try:
+                for n in range(rounds):
+                    u.SetCursorPos((r.left + r.right) // 2, (r.top + r.bottom) // 2 + 20); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0); time.sleep(.3)
+                    # All that takes long is looked up before, as our hands would.
+                    text, before, wrong, away, waited = f"Porto {n}", len(app.rows()), "", None, True; had, city, street = uia.GetFocusedElement(), find(h, "City"), find(h, "Street")
+                    into, value, on, back = older(city), pattern(city, 10002, U.IUIAutomationValuePattern), older(street), older(had)
+                    p = Typist(n + 1 if bursts else False); p.start(); time.sleep(.3); end = time.time() + 6
+                    while bursts and (waited := still() >= 1) is False and time.time() < end: time.sleep(.002)
+                    if waited:
+                        began = time.perf_counter()
+                        try:
+                            into.Select(1); value.SetValue(text); on.Select(1)
+                            back.Select(1) if how.startswith("the older") else u.SetForegroundWindow(theirs)
+                            while title() != "Theirs" and time.perf_counter() - began < 1: time.sleep(.001)
+                            away = round((time.perf_counter() - began) * 1000)
+                        except Exception as x: wrong = f"{type(x).__name__} {x}"[:120]
+                    time.sleep(1.5); p.on = False; p.join(); time.sleep(.2); front = title()
+                    keys = [x["control"] for x in app.rows()[before:] if x["what"] == "key to"]; pattern(find(h, "Save"), 10000, U.IUIAutomationInvokePattern).Invoke(); got = saved(app, before)
+                    value.SetValue(""); pattern(street, 10002, U.IUIAutomationValuePattern).SetValue("Main Street")
+                    rows.append({"how": how, "bursts": bursts, "n": n, "waited": waited, "wrong": wrong, "away": away, "typed": p.typed, "arrived": keys.count("theirs"), "ours": keys.count("ours"), "front": front, "right": got.get("city") == text, "saved": got, "dirty": bool(got) and got != {"city": text, "street": "Main Street"} and got.get("city") not in ("Lisbon", f"Porto {n - 1}")})
+            finally: app.close()
+            keep(rows); done = [x for x in rows if x["waited"]]; n = lambda f: sum(map(bool, map(f, done))); aways = sorted(x["away"] for x in done if x["away"] is not None) or [0]
+            print(f"| {name} | {how} | {'type, with pauses, and it waits for 1.0 s' if bursts else 'type without a break'} | {len(done)} | {n(lambda x: x['right'])} | {n(lambda x: x['front'] == 'Theirs')} | {aways[len(aways) // 2]}, {aways[int(len(aways) * .9)]}, {aways[-1]} | {sum(x['typed'] for x in done)} | {sum(x['typed'] - x['arrived'] for x in done)} | {n(lambda x: x['typed'] != x['arrived'])} | {sum(x['ours'] for x in done)} | {n(lambda x: x['dirty'])} | {n(lambda x: x['wrong'])} | {len(rows) - len(done)} |", flush=True)
+            for x, c in collections.Counter(x["wrong"] for x in rows if x["wrong"]).most_common(2): print(f"  {c}x {x}", flush=True)
+    return bad
 
 def ways():
     uia = CreateObject(U.CUIAutomation8, interface=U.IUIAutomation2); uia.AutoSetFocus = False  # as our hands have it
@@ -98,4 +143,4 @@ def ways():
     for way in ("nothing", "the text", long): tries(way, True)
     return bad
 
-here.put_away(*HOSTED); sys.exit({"hands": hands, "ways": ways}[mode]())
+here.put_away(*HOSTED); sys.exit({"hands": hands, "ways": ways, "lend": lend}[mode]())
