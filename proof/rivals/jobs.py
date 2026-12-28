@@ -29,7 +29,13 @@ def asked(job, row, form=0, whole=()):
     if what != "changed": return "form" not in job and (what, control, value) in ASKED[job]
     of = texts(job, control, form); return value in of or control in WRITTEN and control not in whole and isinstance(value, str) and any(t.startswith(value) for t in of)
 
-KEYS = {"\r": "Return", "Enter": "Return", "\t": "Tab"}
+KEYS = {"\r": "Return", "Enter": "Return", "\t": "Tab", "Space": " "}
+
+def named(key):
+    """A key as the witness names it. The apps each log it in their own way: win32 its number, winforms, WPF and WinUI "Q" and "Space", and a page and the Mac's apps "q" and " "."""
+    if isinstance(key, int): key = {13: "Return", 9: "Tab"}.get(key, chr(key))
+    return KEYS.get(key) or (key.lower() if isinstance(key, str) and len(key) == 1 else key)
+
 BUTTON = {"1": "down", "mousedown": "down", "Pressed": "down", "2": "up", "mouseup": "up", "Released": "up"}  # as each app's log calls it
 SLACK = 40_000  # µs by which the time from a down to its up may differ in the app. A person's is 70 ms and more, a tool's some 2
 
@@ -40,7 +46,7 @@ def theirs(rows, report):
     never = [(report["began"] + n["at_ms"] * 1000, *n["what"].split(" ", 1)) for n in report["never_arrived"]]; found, clicks = [], []
     def soon(r, at): return -SOON / 10 <= r["at"] - at <= SOON
     # A page doesn't tell a letter from the same with Command.
-    def same(r, kind, what): return r["what"] == "key" and (KEYS.get(r["value"], r["value"]) == what if kind == "key" else r["value"] in {"copy": ("⌘c", "c", "\x03"), "paste": ("⌘v", "v", "\x16")}.get(kind, ()))
+    def same(r, kind, what): return r["what"] == "key" and (named(r["value"]) == what if kind == "key" else named(r["value"]) in {"copy": ("⌘c", "c", "\x03"), "paste": ("⌘v", "v", "\x16")}.get(kind, ()))
     for at, kind, _ in never:
         if kind == "up" and clicks and [k for _, k in clicks[-1]] == ["down"]: clicks[-1].append((at, kind))
         elif kind in ("down", "up"): clicks.append([(at, kind)])
