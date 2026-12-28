@@ -189,6 +189,11 @@ pub(crate) fn is_desktop(handle: isize) -> bool {
     handle == shell() || class(handle) == "WorkerW"
 }
 
+/// Whether this is a window that shows a folder: what is opened there can be in any app.
+pub(crate) fn is_folder(handle: isize) -> bool {
+    class(handle) == "CabinetWClass"
+}
+
 /// What holds the windows of all apps.
 pub(crate) fn all() -> HWND {
     // SAFETY: takes nothing.

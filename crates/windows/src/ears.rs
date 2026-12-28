@@ -32,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::process::Process;
-use crate::{claim, clicks, clock, desk, front, held, order};
+use crate::{claim, clicks, clock, desk, front, held, lock, order};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -58,8 +58,10 @@ struct Ears {
     thread: AtomicU32,
     /// When the person last pressed a key or a button, in the system's milliseconds.
     touched: AtomicU64,
-    /// When they last clicked, or pressed a key that can bring an app forward.
+    /// When they last pressed a key that can bring an app forward.
     switched: AtomicU64,
+    /// When they last clicked, and the app that this can have called: 0 for any.
+    called: Mutex<(u64, u32)>,
     /// The app they last clicked in, unless they have pressed a key since.
     clicked: AtomicU32,
     /// Whether the last key they pressed was Escape, which leaves a list of windows without a choice.
@@ -238,9 +240,17 @@ pub(crate) fn clicked_last(pid: u32) -> bool {
     ears().clicked.load(SeqCst) == pid
 }
 
-/// How long ago the person last did something that can bring an app forward. Typing isn't that.
-pub(crate) fn since_called() -> Duration {
-    Duration::from_millis(tick().saturating_sub(ears().switched.load(SeqCst)))
+/// When the person last did something that can have brought this app forward, or without one any. Typing isn't that, and a
+/// click in a window of another app isn't either: they go on there.
+fn called(pid: Option<u32>) -> u64 {
+    let (at, app) = *lock(&ears().called);
+    let click = if app == 0 || pid.is_none_or(|p| p == app) { at } else { 0 };
+    click.max(ears().switched.load(SeqCst))
+}
+
+/// How long ago that was.
+pub(crate) fn since_called(pid: Option<u32>) -> Duration {
+    Duration::from_millis(tick().saturating_sub(called(pid)))
 }
 
 /// Whether they left it at that: Escape was the last key.
@@ -248,9 +258,9 @@ pub(crate) fn escaped() -> bool {
     ears().escaped.load(SeqCst)
 }
 
-/// Whether the person may have chosen a window since then.
+/// Whether the person may have chosen any app since then, also the one they go on in.
 pub(crate) fn switched_since(tick: u64) -> bool {
-    ears().switched.load(SeqCst) >= tick
+    called(None) >= tick
 }
 
 fn run(ready: &Sender<()>) {
@@ -365,8 +375,12 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             // 1, 4 and 16: the left, right and middle button went down.
             if buttons & 21 != 0 {
                 let window = clicks::under_the_pointer();
-                touched(true, Some(window));
-                ears().clicked.store(desk::app_of(window), SeqCst);
+                let app = desk::app_of(window);
+                // From the taskbar and the like, the desktop and a folder they go on to any app.
+                let any = desk::is_launcher(window) || desk::is_desktop(window) || desk::is_folder(window);
+                *lock(&ears().called) = (tick(), if any { 0 } else { app });
+                touched(false, Some(window));
+                ears().clicked.store(app, SeqCst);
                 ears().escaped.store(false, SeqCst);
             }
         }

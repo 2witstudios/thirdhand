@@ -195,7 +195,7 @@ pub(crate) fn give_back() {
 /// Asks for the person's window: at once, and if wanted sees that it came, or once they have chosen one.
 fn put_back(window: isize, sees: bool) {
     // The start menu may be just coming up, and then nothing is in front.
-    let opening = || desk::front().is_none() && ears::since_called() < quirks::FRONT;
+    let opening = || desk::front().is_none() && ears::since_called(None) < quirks::FRONT;
     if desk::choosing() || desk::in_a_launcher() || opening() {
         let turn = state(|s| s.turns);
         drop(std::thread::spawn(move || after_the_choice(window, turn)));
@@ -273,7 +273,7 @@ fn came(window: isize, when: Moment) -> bool {
     if pid == 0 || desk::is_launcher(window) {
         return true;
     }
-    let called = ears::since_called();
+    let called = ears::since_called(Some(pid));
     let noted = state(|s| {
         // Asked while nobody else can note anything. That the person's own app was back counts even if it is over.
         if !is_front(window) && s.record.front().theirs != Some(pid.into()) {
