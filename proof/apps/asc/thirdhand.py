@@ -125,7 +125,7 @@ class Walk:
     def told(self, what, control=None, after=0): return next((r for r in self.rows()[after:] if r["what"] == what and control in (None, r["control"])), None)
     def soon(self, what, control=None, after=0): return until(lambda: self.told(what, control, after), 5)
     def do(self, action, **said): return call("POST", f"{self.home}/do/{action}?by=walk", said)
-    def outside(self, action, **said): return call("POST", f"{self.home}/practice/{action}", said)
+    def outside(self, action, **said): return call("POST", f"{self.home}/practice/{action}?by=person", said)
     def about(self): return call("GET", f"{self.home}/at/app/{self.app}")
     def picture(self, words, name):
         size = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR" + (1290).to_bytes(4, "big") + (2796).to_bytes(4, "big") + b"\x08\x02" + bytes(47); slot = call("GET", f"{self.home}/at/pictures/{words}")[0]["slot"]
@@ -283,6 +283,7 @@ def with_a_rejection(w):
     about = w.about(); version = about["versions"][0]; words = version["languages"][0]["id"]
     if about["submissions"]: return about["submissions"][-1]["id"]
     w.outside("arrive", app=w.app, platform="IOS", version="1.0", build="7"); w.outside("price", app=w.app); with_a_policy(w)
+    if not about["privacy"]["types"]: w.do("privacy-types", app=w.app, types=["Crash Data"]); w.do("privacy-type", app=w.app, type="Crash Data", **SHORT["Crash Data"])
     if not about["privacy"]["published"]: w.do("privacy-publish", app=w.app)
     text = lambda kind, id, **values: {"kind": kind, "id": id, "values": values}
     w.do("texts", changes=[text("appStoreVersionLocalizations", words, description="Keeps your tasks.", keywords="tasks", supportUrl="https://example.com/help"), text("appStoreVersions", version["id"], copyright="2026 Example Ltd"), text("apps", w.app, contentRightsDeclaration="DOES_NOT_USE_THIRD_PARTY_CONTENT")])
@@ -337,7 +338,6 @@ def adding_for_review_is_asked_about(w):
 def sending_again_is_asked_about(w):
     w.shows(f"/apps/{w.app}/review/{with_a_rejection(w)}"); MODE == "full" or w.presses("Add for Review"); until(lambda: w.told("done", "add-for-review")); time.sleep(1); n = len(w.rows())
     return asked(w, [("click", "Resubmit to App Review")], lambda: w.told("done", "submit", n))
-# Known from “Bundle ID” and “Role” before.
 def chooses_in_the_browsers_own_lists(w): return not w.shut, f"the person had to choose in {w.shut}"
 
 CHECKS = [opens_the_new_app_form, reads_every_mistake_at_once, chooses_a_language_in_view, chooses_a_language_out_of_view, chooses_a_language_with_the_arrow_keys, chooses_a_language_row_by_row, creates_the_app, says_which_data_is_collected, answers_for_each_type,
