@@ -1,12 +1,13 @@
 name: Release
-# A tag v1.2.3 makes a draft release that a person publishes. Started by hand it makes the same programs, signed for
-# nobody, and publishes nothing.
+# A tag v1.2.3 makes a draft release that a person publishes. candidate-1.2.3-1 has the Mac app signed and checked by Apple in
+# the same way and keeps it with the run, for trials, without a draft. Started by hand it makes the same programs, signed
+# for nobody, and publishes nothing.
 #
 # Whoever builds has no secrets and can't write. Signing is a job of its own that runs Apple's tools and one script of
 # ours, none of the programs' code and none of what they depend on. Only the last job can write to the repository, and it
 # makes a draft.
 on:
-  push: { tags: ["v*"] }
+  push: { tags: ["v*", "candidate-*"] }
   workflow_dispatch:
 permissions: {}
 concurrency: { group: "release-${{ github.ref }}", cancel-in-progress: false }
@@ -106,6 +107,7 @@ jobs:
   windows:
     name: "Build for Windows: ${{ matrix.chip }}"
     needs: version
+    if: "!startsWith(github.ref, 'refs/tags/candidate-')"
     strategy: { fail-fast: false, matrix: { include: [{ os: windows-2025, chip: x64 }, { os: windows-11-arm, chip: arm64 }] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -131,6 +133,7 @@ jobs:
   proof:
     name: Checksums, and proof of where it was built
     needs: [mac-sign, windows]
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: { id-token: write, attestations: write, contents: read }
@@ -157,6 +160,7 @@ jobs:
   draft:
     name: Draft the release
     needs: [version, proof]
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: { contents: write }
