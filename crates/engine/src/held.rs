@@ -104,8 +104,7 @@ impl Choices {
         let turned = |c: &Control| same(c, before).is_some_and(|b| (b.tick, &b.value) != (c.tick, &c.value));
         let mut shows = own.is_none();
         for c in now.controls.iter().filter(|c| sets(c) && turned(c)) {
-            let its = own.as_ref().is_some_and(|o| c.role == o.c.role || o.said.contains(&quoted(&c.value)));
-            shows |= its;
+            shows |= own.as_ref().is_some_and(|o| c.role == o.c.role || o.said.contains(&quoted(&c.value)));
             self.all.retain(|h| h.c.id != c.id || !alike(&h.c, c));
             let risks = kinds(c, now);
             if !(risks.is_empty() || c.role == Role::Radio && c.tick == Some(Tick::Off)) {
