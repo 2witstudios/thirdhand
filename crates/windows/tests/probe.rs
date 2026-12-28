@@ -146,164 +146,74 @@ fn chord(key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY) {
     person::press(VK_CONTROL, true);
 }
 
+
+/// All that the focused element says of itself, and which windows it lies in.
+fn whole(u: &IUIAutomation, frame: HWND) -> String {
+    unsafe {
+        let Ok(e) = u.GetFocusedElement() else { return "none".into() };
+        let mut i = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+        let _ = GetGUIThreadInfo(GetWindowThreadProcessId(frame, None), &mut i);
+        let mut its = 0;
+        GetWindowThreadProcessId(i.hwndFocus, Some(&mut its));
+        let is = |p: UIA_PROPERTY_ID| e.GetCurrentPropertyValue(p).ok().and_then(|v| bool::try_from(&v).ok());
+        let core = format!("hwndFocus {} of {its}, its root is the frame {}, its parent {}, element of {}", class(i.hwndFocus), GetAncestor(i.hwndFocus, GA_ROOT) == frame, GetParent(i.hwndFocus).map_or("none".into(), |p| if p == frame { "the frame".into() } else { class(p) }), e.CurrentProcessId().unwrap_or(0));
+        format!("{core}\n      {}\n      automation id {:?}, focusable {:?}, enabled {:?}, content {:?}, LegacyState {:?}, legacy role {:?}", one(&e, frame), e.CurrentAutomationId().unwrap_or_default().to_string(), e.CurrentIsKeyboardFocusable().map(|b| b.as_bool()), is(UIA_IsEnabledPropertyId), is(UIA_IsContentElementPropertyId), e.GetCurrentPropertyValue(UIA_LegacyIAccessibleStatePropertyId).ok().and_then(|v| i32::try_from(&v).ok()), e.GetCurrentPropertyValue(UIA_LegacyIAccessibleRolePropertyId).ok().and_then(|v| i32::try_from(&v).ok()))
+    }
+}
+
 #[test]
 #[ignore = "opens windows and takes the front"]
-fn how_the_cursor_moves() {
+fn calculator() {
     let folder = stage::folder("probe");
     let form = stage::open(&folder, 0, "two");
     let (u, someone) = (uia(), person::shown(form.front().unwrap()));
-    unsafe { SetWindowPos(someone, None, 600, 400, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) }.unwrap();
-    pause(1000);
-    let here = std::env::current_dir().unwrap().join("../../probe");
-    let file = |name: &str| here.join(name).to_str().unwrap().to_owned();
-    let mut server = Command::new("python").args(["-m", "http.server", "8123", "--bind", "127.0.0.1", "--directory", here.to_str().unwrap()]).spawn().unwrap();
-    let note = folder.join("probe-note.txt");
-    std::fs::write(&note, "words").unwrap();
-    let ps = |f: &str| vec!["pwsh".to_owned(), "-STA".into(), "-File".into(), file(f)];
-    let wait_for = |title: &str| {
-        let end = Instant::now() + Duration::from_secs(20);
-        loop {
-            if let Some(w) = named(title) { break Some(w) }
-            if Instant::now() > end { println!("no window came: {title}"); break None }
-            pause(50);
-        }
+    unsafe { SetWindowPos(someone, None, 700, 500, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) }.unwrap();
+    Command::new("cmd").args(["/c", "start calc"]).spawn().unwrap();
+    let end = Instant::now() + Duration::from_secs(25);
+    let frame = loop {
+        if let Some(w) = named("Calculator") { break w }
+        assert!(Instant::now() < end, "no Calculator came");
+        pause(50);
     };
-    let leave = || {
-        person::switch_to(someone);
-        let r = place(someone);
-        person::click((r.left + 130, r.top + 12));
-        pause(700);
-    };
-    let shut = |w: HWND| {
-        let _ = unsafe { PostMessageW(Some(w), WM_CLOSE, WPARAM(0), LPARAM(0)) };
-        pause(700);
-    };
-    let ours = |window: HWND| {
-        let mut pid = 0;
-        unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
-        let Some(app) = form.hands.apps().into_iter().find(|a| a.run == u64::from(pid)) else { return "the app isn't listed".to_owned() };
+    pause(3000);
+    println!("class {}", class(frame));
+    let app = form.hands.apps().into_iter().find(|a| a.name.contains("Calc")).unwrap();
+    let show = |what: &str, all: bool| {
+        println!("\n  -- {what} (in front: {})\n      {}", unsafe { GetForegroundWindow() } == frame, whole(&u, frame));
         match form.hands.read(&app, Scope::Visible, form.hands.now() + Duration::from_secs(3)) {
-            Err(e) => format!("{e:?}"),
-            Ok(v) => match v.focus {
-                None => "None".into(),
-                Some(id) => v.controls.iter().find(|c| c.id == id).map_or("an Id that no control has".into(), |c| format!("{:?} {:?}", c.role, c.label)),
-            },
+            Err(e) => println!("      ours {e:?}"),
+            Ok(v) => {
+                println!("      ours: focus {:?} {:?}", v.focus, v.focus.and_then(|id| v.get(id)).map(|c| (c.role, c.label.clone(), c.value.clone())));
+                if all { for c in &v.controls { println!("        {:?} {:?} {:?} {:?}", c.id, c.role, c.label, c.value) } }
+            }
         }
     };
-    let report = |state: &str, window: HWND| {
-        let there = unsafe { GetForegroundWindow() } == window;
-        println!("  -- {state} (in front: {there})\n      {}\n      ours: {}", says(&u, window), ours(window));
+    let leave = || { person::switch_to(someone); pause(700) };
+    let find = |label: &str| unsafe {
+        let is = u.CreatePropertyCondition(UIA_NamePropertyId, &VARIANT::from(label)).unwrap();
+        u.ElementFromHandle(frame).and_then(|t| t.FindFirst(TreeScope_Descendants, &is))
     };
-
-    // 1. A field was chosen; the app comes back to the front.
-    let apps: Vec<(&str, &str, Vec<String>, Option<(i32, i32)>)> = vec![
-        ("Win32", "Contract", vec![], Some((160, 63))),
-        ("Windows Forms", "Probe Forms", ps("forms.ps1"), Some((160, 63))),
-        ("WPF", "Probe Wpf", ps("wpf.ps1"), Some((160, 63))),
-        ("Notepad", "probe-note", vec!["notepad".into(), note.to_str().unwrap().into()], Some((200, 200))),
-        ("Character Map", "Character Map", vec!["charmap".into()], None),
-        ("Console", "Probe Console", vec!["conhost".into(), "cmd".into(), "/k".into(), "title Probe Console".into()], None),
-    ];
-    let part = std::env::var("PART").unwrap_or_default();
-    for (app, title, start, at) in apps.into_iter().filter(|_| part == "apps") {
-        println!("\n=== {app}");
-        if let Some((program, args)) = start.split_first()
-            && let Err(e) = Command::new(program).args(args).spawn()
-        {
-            println!("not here: {e}");
-            continue;
-        }
-        let Some(window) = wait_for(title) else { continue };
-        pause(2000);
-        println!("class {}", class(window));
-        let _ = unsafe { SetWindowPos(window, None, 20, 20, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
-        to_front(window);
-        pause(400);
-        if let Some((x, y)) = at {
-            let r = place(window);
-            person::click((r.left + x, r.top + y));
-        } else if app == "Character Map"
-            && let Ok(edit) = unsafe { FindWindowExW(Some(window), None, windows::core::w!("RICHEDIT50W"), None) }
-                .or_else(|_| unsafe { FindWindowExW(Some(window), None, windows::core::w!("RichEdit20W"), None) })
-        {
-            let r = place(edit);
-            person::click(((r.left + r.right) / 2, (r.top + r.bottom) / 2));
-        }
-        pause(400);
-        report("before", window);
-        for round in 0..3 {
-            leave();
-            println!("  -- comes back, round {round}, as the front is lent");
-            series(window, || person::switch_to(window));
-            leave();
-            println!("  -- comes back, round {round}, by a click on its title");
-            series(window, || to_front(window));
-        }
-        report("at the end", window);
-        leave();
-        if app != "Win32" { shut(window) }
-    }
-
-    // 2. Pages. 3. The address bar, two windows, a frame of another website.
-    let web = |name: &str| format!("http://localhost:8123/{name}");
-    for (name, program) in [("Chrome", r"C:\Program Files\Google\Chrome\Application\chrome.exe"), ("Edge", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")].into_iter().filter(|(name, _)| *name == part) {
-        println!("\n=== {name}");
-        let profile = folder.join(name).to_str().unwrap().to_owned();
-        let open = |page: &str| Command::new(program).args([&format!("--user-data-dir={profile}"), "--no-first-run", "--window-size=700,500", "--window-position=20,20", "--new-window", &web(page)]).spawn();
-        for (page, title) in [("plain.html", "Probe Plain"), ("body.html", "Probe Body"), ("design.html", "Probe Design"), ("frame.html", "Probe Frame"), ("page.html", "Probe Page")] {
-            if let Err(e) = open(page) { println!("not here: {e}"); break }
-            let Some(window) = wait_for(title) else { continue };
-            pause(2500);
-            to_front(window);
-            pause(400);
-            let find = |label: &str| unsafe {
-                let is = u.CreatePropertyCondition(UIA_NamePropertyId, &VARIANT::from(label)).unwrap();
-                u.ElementFromHandle(window).and_then(|t| t.FindFirst(TreeScope_Descendants, &is)).and_then(|e| e.CurrentBoundingRectangle()).ok()
-            };
-            let click_on = |label: &str| match find(label) {
-                Some(r) => person::click(((r.left + r.right) / 2, (r.top + r.bottom) / 2)),
-                None => println!("  no {label:?} on it"),
-            };
-            match page {
-                "frame.html" => click_on("Inner"),
-                "page.html" => click_on("Field"),
-                _ => { let r = place(window); person::click(((r.left + r.right) / 2, r.bottom - 80)) }
-            }
-            pause(600);
-            report(&format!("{title}, chosen, in front"), window);
-            leave();
-            report(&format!("{title}, chosen, behind"), window);
-            println!("  -- {title} comes back");
-            series(window, || person::switch_to(window));
-            if page == "page.html" {
-                chord(windows::Win32::UI::Input::KeyboardAndMouse::VK_L);
-                pause(500);
-                report("cursor in the address bar after the field, in front", window);
-                leave();
-                report("cursor in the address bar after the field, behind", window);
-                if open("second.html").is_ok() && let Some(second) = wait_for("Probe Second") {
-                    pause(2500);
-                    to_front(second);
-                    pause(400);
-                    let is = unsafe { u.CreatePropertyCondition(UIA_NamePropertyId, &VARIANT::from("Second")) }.unwrap();
-                    let r = unsafe { u.ElementFromHandle(second).and_then(|t| t.FindFirst(TreeScope_Descendants, &is)).and_then(|e| e.CurrentBoundingRectangle()) };
-                    if let Ok(r) = r { person::click(((r.left + r.right) / 2, (r.top + r.bottom) / 2)) } else { println!("  no second field") }
-                    pause(500);
-                    to_front(window);
-                    pause(300);
-                    click_on("Field");
-                    pause(400);
-                    report("two windows, a field chosen in each: the first, in front", window);
-                    report("two windows: the second, behind it", second);
-                    leave();
-                    report("two windows, both behind: the first", window);
-                    report("two windows, both behind: the second", second);
-                    shut(second);
-                }
-            }
-            leave();
-            shut(window);
+    use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_TAB};
+    to_front(frame); pause(500); show("as it opened, in front", true);
+    leave(); show("behind", false);
+    person::switch_to(frame); pause(500); show("as the front is lent", false);
+    person::tap(VIRTUAL_KEY(b'7' as u16)); pause(400); show("after the person typed 7", false);
+    leave();
+    for label in ["One", "1"] {
+        if let Ok(e) = find(label) {
+            println!("\n  pressing {label:?} from behind through UI Automation");
+            let pressed = unsafe { e.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId).and_then(|i| i.Invoke()) };
+            println!("  {pressed:?}");
+            pause(400); show("behind, after that press", false);
+            person::switch_to(frame); pause(500); show("lent again after that press", false);
+            let r = unsafe { e.CurrentBoundingRectangle() }.unwrap();
+            person::click(((r.left + r.right) / 2, (r.top + r.bottom) / 2)); pause(400); show("after the person's click on it", false);
+            person::tap(VIRTUAL_KEY(b'7' as u16)); pause(400); show("and after they typed 7", false);
+            break;
         }
     }
-    let _ = server.kill();
+    person::tap(VK_TAB); pause(300); show("after Tab", false);
+    println!("  -- comes back"); leave();
+    series(frame, || person::switch_to(frame));
+    let _ = unsafe { PostMessageW(Some(frame), WM_CLOSE, WPARAM(0), LPARAM(0)) };
 }
