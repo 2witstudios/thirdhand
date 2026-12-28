@@ -34,5 +34,7 @@ pub(crate) fn trace(what: &str) {
     static SET: OnceLock<bool> = OnceLock::new();
     if *SET.get_or_init(|| std::env::var_os("THIRDHAND_TRACE").is_some()) {
         eprintln!("{:.6} {what}", now().0.as_secs_f64());
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open("C:/trace.txt") { let _ = f.write_all(format!("{:.6} {what}\n", now().0.as_secs_f64()).as_bytes()); }
     }
 }

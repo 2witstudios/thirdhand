@@ -350,6 +350,7 @@ fn fold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
 fn shut(s: &Session, node: &Node, until: Moment) -> bool {
     let closed = || read::again(node).is_none_or(|n| !n.open);
     let done = by(node, &[Way::Collapse], until);
+    clock::trace(&format!("SHUT collapse {done:?} role {:?}", node.control.role));
     let browser = pages::browser_of(node, &s.windows()).filter(|_| node.control.in_page());
     let Some(browser) = browser else { return done.is_ok() };
     let most = quirks::SHUTS.min(clock::left(until));
@@ -357,12 +358,15 @@ fn shut(s: &Session, node: &Node, until: Moment) -> bool {
         return true;
     }
     // It would empty a field, or be for what the person is just in. The list stays open then.
+    clock::trace(&format!("SHUT text {} front {:?} browser {browser}", pages::takes_text(node), desk::front()));
     if pages::takes_text(node) || desk::front() == Some(browser) {
         return false;
     }
     // Without the focus it would go to something else. That takes a while: the list may have closed by then, or a dialog
     // have come, which it would close as well.
-    let there = pages::focus(s.pid, node, until) == Ok(Answer::Shown);
+    let there = pages::focus(s.pid, node, until);
+    clock::trace(&format!("SHUT focus {there:?} closed {} dialog {}", closed(), pages::shows_a_dialog(browser)));
+    let there = there == Ok(Answer::Shown);
     closed()
         || there
             && !pages::shows_a_dialog(browser)

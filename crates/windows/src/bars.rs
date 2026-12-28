@@ -121,6 +121,7 @@ fn under(
         let before_it = windows().len();
         let _ = clicks::watch(pid);
         let went = turn(&menu, &[Way::Expand, Way::Invoke], until);
+        clock::trace(&format!("MENU turned {went:?}"));
         let older = matches!(went, Err(No::Cannot(_)));
         if older { press_there(&menu, until) } else { went }?;
         let mut again = older.then(|| clock::now() + quirks::REOPENS);
@@ -175,6 +176,11 @@ fn shortcut(walk: Walk, chord: &Chord) -> Vec<MenuItem> {
 
 /// The window whose menu is opened for this path: the first with one of that name, as [`under`] takes it.
 pub(crate) fn window_of(s: &Session, path: &[String], until: Moment) -> Result<isize, No> {
+    for near in [true, false] {
+        let seen = walk(s.in_order(), near.then(Tables::new), None, Lists::new(), Vec::new(), until);
+        let seen = seen.map(|w| w.nodes.iter().map(|n| format!("{:?} {:?} window {} type {}", n.control.role, n.control.label, n.window, crate::read::sort(&n.element).0)).collect::<Vec<_>>());
+        clock::trace(&format!("MENU near {near} front {:?}: {seen:?}", desk::front()));
+    }
     let bar = items(look(s.in_order(), until)?).into_iter().find(|n| Some(&n.control.label) == path.first());
     Ok(desk::root(bar.ok_or(No::Gone)?.host))
 }
