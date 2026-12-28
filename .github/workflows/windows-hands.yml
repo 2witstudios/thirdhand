@@ -141,6 +141,10 @@ jobs:
       - name: Test
         timeout-minutes: 18
         run: python app/windows/suite/same_app.py ${{ matrix.app }}
+      - name: Rows far down in a long list
+        if: success() || failure()
+        timeout-minutes: 4
+        run: python app/windows/suite/rows.py ${{ matrix.app }}
       - name: A message box that comes while the app is told something
         if: success() || failure()
         timeout-minutes: 6
