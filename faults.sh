@@ -95,7 +95,7 @@ stop-unheard@openings ~ opening.rs ~ if let Some(why) = halt() {\n              
 loading-not-waited-for ~ run.rs ~ if self.told.loading {\n                calm = ~ if self.told.loading && false {\n                calm =
 loading-for-ever ~ run.rs ~ (calm + appear).min(began + open) ~ (calm + appear).max(began)
 loaded-and-given-up ~ run.rs ~ (calm + appear).min(began + open) ~ (calm.max(began)).min(began + open)
-similar-is-taken ~ find.rs ~ plain(&c.label) == want).collect(); ~ plain(&c.label).starts_with(&want)).collect();
+similar-is-taken ~ find.rs ~ plain(&c.label) == want).collect() ~ plain(&c.label).starts_with(&want)).collect()
 one-of-two ~ find.rs ~ [one] => Ok(one), ~ [one, ..] => Ok(one),
 two-are-waited-for ~ find.rs ~ may_come: false ~ may_come: true
 window-lent-over-ours@own_window ~ front.rs ~ _ if front.window != Window::Theirs => ~ _ if false && front.window != Window::Theirs =>
@@ -116,6 +116,7 @@ window-from-before-the-question@own_window ~ record.rs ~ window: self.front.wind
 their-list-shut@shut ~ watch.rs ~ (&action, &done) { ~ (&action, &Ok::<_, Trouble>(Answer::Shown)) {
 connection-looks-like-an-agent@agents ~ table.rs ~ let agent = self.caller.agent.as_ref(); ~ let agent = self.caller.agent.as_ref().map(|a| format!("{a:?}").contains('1'));
 only-one-list-told@shut ~ steps.rs ~ in open.into_values() { ~ in open.into_values().take(1) {
+twin-in-front@front ~ front.rs ~ sound && twins(view) <= twins(&self.seen) ~ sound && twins(view).is_some() == twins(&self.seen).is_some()
 LIST
 }
 

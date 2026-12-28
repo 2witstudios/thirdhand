@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use crate::filled::{gone, still_filled};
+use crate::find::named;
 use crate::guard::{Case, Permit, Verdict};
 use crate::hands::{Action, Moment, Person, Scope, Ticket};
 use crate::receipt::{Reason, Receipt, failed};
@@ -96,6 +97,9 @@ impl<'a> Run<'a> {
         let judge = |permit: Permit, view: &Seen, now| {
             let (action, yes) = permit.unspent();
             let sound = !action.commits() || still_filled(filled, view);
+            // Another of that name came: which one is meant is looked for afresh.
+            let twins = |v: &Seen| action.control().map(|c| named(&c.label, v).len());
+            let sound = sound && twins(view) <= twins(&self.seen);
             let stood = self.refs.borrow().stood(action.control());
             let gone = gone(filled, view);
             let case = Case { app: app.clone(), action, view, gone: &gone, marked, stood, now };

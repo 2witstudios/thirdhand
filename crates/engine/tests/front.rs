@@ -301,6 +301,7 @@ fn what_takes_long_to_judge_is_not_judged_in_front() {
         is_theirs(&desk) && !out.borrowed.is_empty() && out.borrowed.iter().all(|b| b.back == Back::Returned)
     );
 }
+
 /// It came, and then it hangs until the time in front is over. What is told is that, and what to do.
 #[test]
 fn an_app_that_is_too_slow_in_front_says_that_nothing_was_done() {
@@ -313,5 +314,27 @@ fn an_app_that_is_too_slow_in_front_says_that_nothing_was_done() {
         assert_eq!(told, nothing, "{hangs}: {}", out.text);
         assert!(hangs > 30 || told, "{hangs}: {}", out.text);
         assert!(is_theirs(&desk) && !out.text.contains("doesn't answer"), "{hangs}: {}", out.text);
+    }
+}
+
+/// A page can bring another of the same name just as its app comes forward. Which of them is meant isn't guessed.
+#[test]
+fn another_of_that_name_that_comes_in_front_is_told() {
+    for (target, done) in [("Email", false), ("e2", true)] {
+        let mut desk = form();
+        desk.caller = common::known(engine::rules::Caller::at(engine::rules::Level::Full));
+        {
+            let mut world = desk.fake.world();
+            let app = &mut world.apps[0];
+            app.widgets[2].shy = true;
+            let mut twin = app.widgets[2].clone().hidden();
+            twin.control.id = app.id(11);
+            app.widgets.push(twin);
+            world.coming = vec![Does::Show(11, true)];
+        }
+        let out = desk.does(&[("type", target, "ana@example.com")]);
+        assert_eq!(out.text.contains("2 controls have that label"), !done, "{}", out.text);
+        let holds = desk.fake.world().apps[0].widgets[2].knows.value == "ana@example.com";
+        assert!(holds == done && out.failed != done, "{}", out.text);
     }
 }
