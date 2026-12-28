@@ -15,6 +15,7 @@ use crate::desk::Win;
 use crate::popups::Popups;
 use crate::read::{self, Key, Node, Walk};
 use crate::rows::{Lists, Tables};
+use crate::wpf::Typed;
 use crate::{No, apps, classic, clock, desk, ears, order, pages, preview, quirks, uia};
 
 /// Two reads in a row, with nothing done or heard between, are one read.
@@ -60,8 +61,7 @@ pub(crate) struct Session {
     pub(crate) waits: Option<(Key, Moment)>,
     /// The window of the control something was last done to. The keys that follow are meant for it.
     pub(crate) worked: isize,
-    /// The field that was just typed into doesn't have the focus, so a key would go to another control.
-    pub(crate) strayed: bool,
+    pub(crate) typed: Option<Typed>,
 }
 
 /// Numbers are never used twice, so an old one can't mean another control.
@@ -136,7 +136,7 @@ impl Session {
             waited: None,
             waits: None,
             worked: 0,
-            strayed: false,
+            typed: None,
         }
     }
 
@@ -150,7 +150,6 @@ impl Session {
     pub(crate) fn worked_in(&mut self, control: Option<&Control>) {
         let node = control.and_then(|c| self.nodes.get(&c.id));
         self.worked = node.map_or(self.worked, |n| n.host);
-        self.strayed = false;
     }
 
     /// Files that were opened in this app.

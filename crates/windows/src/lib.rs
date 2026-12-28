@@ -69,6 +69,10 @@ impl No {
         "the field you typed into doesn't have the cursor, so the key would go to another control. Click the field first, then press the key",
     );
 
+    const SELECTED: No = No::Cannot(
+        "the app has selected the whole text of that field again, so the key would replace all of it. Type the whole text instead",
+    );
+
     fn trouble(self, permit: Permit) -> Trouble {
         if self == No::Front { Trouble::NeedsFront(permit) } else { self.reading() }
     }

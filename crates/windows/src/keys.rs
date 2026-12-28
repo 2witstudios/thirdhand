@@ -8,13 +8,30 @@ use windows::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_KEYUP};
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, classic, desk, ears, focus, pages};
+use crate::{No, classic, desk, ears, focus, pages, wpf};
 
 struct Keys {
     ctrl: bool,
     alt: bool,
     shift: bool,
     key: VIRTUAL_KEY,
+}
+
+impl Keys {
+    /// Whether it is for the whole window and not for the field with the cursor. `lines`: that one takes more than one.
+    fn for_window(&self, lines: bool) -> bool {
+        let edits = "ACVXYZ".bytes().any(|k| VIRTUAL_KEY(k.into()) == self.key);
+        let letter = (0x30..=0x5A).contains(&self.key.0);
+        self.key == VK_RETURN && !lines
+            || (VK_F1.0..=VK_F24.0).contains(&self.key.0)
+            || (self.ctrl && !edits || self.alt && !self.ctrl) && letter
+    }
+
+    /// Whether something is selected after it on purpose. To copy leaves that as it was.
+    fn selects(&self) -> bool {
+        let moves = OUTSIDE.contains(&self.key) && self.key != VK_DELETE;
+        self.shift && moves || self.ctrl && [VK_A, VK_C].contains(&self.key)
+    }
 }
 
 const NAMED: [(&str, VIRTUAL_KEY); 14] = [
@@ -81,9 +98,6 @@ pub(crate) fn press(
     if focus::is_elsewhere(s.worked) {
         return Err(No::THEIRS);
     }
-    if s.strayed {
-        return Err(No::STRAYED);
-    }
     if let Some(c) = at {
         s.same(c)?;
     }
@@ -98,6 +112,9 @@ pub(crate) fn press(
         if desk::choosing() {
             return Err(No::CHOOSING);
         }
+        let node = at.and_then(|c| s.nodes.get(&c.id)).cloned();
+        let lines = at.is_some_and(|c| c.role == Role::Area);
+        wpf::before_key(s, node.as_ref(), keys.for_window(lines), keys.selects(), until)?;
         return send(&keys);
     }
     // A message can't say that Control or Shift is held.
