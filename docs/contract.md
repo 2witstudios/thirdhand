@@ -103,7 +103,7 @@ Buttons, links, menu commands, opening, Return, and keys with a modifier may sen
 
 ## 3. The answer
 
-The first line counts the endings. Then one line for each step, in thirdhand's words and the agent's own. Whatever the app says is inside `<window>` marks and nowhere else. The marks come at most twice: for what the steps met along the way, and for the window as it is.
+The first line counts the endings. Then one line for each step, in thirdhand's words and the agent's own. Whatever the app says is inside `<window>` marks and nowhere else. The marks come at most twice: for what the steps met along the way, and for the window as it is. If the app has ended by then, there is no window, and the answer ends with `The app is no longer running.` If the window couldn't be read at the end for another reason, the answer says so and has it as it was last seen, under `Window then:`.
 
 ### Everything confirmed
 

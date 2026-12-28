@@ -117,6 +117,8 @@ their-list-shut@shut ~ watch.rs ~ (&action, &done) { ~ (&action, &Ok::<_, Troubl
 connection-looks-like-an-agent@agents ~ table.rs ~ let agent = self.caller.agent.as_ref(); ~ let agent = self.caller.agent.as_ref().map(|a| format!("{a:?}").contains('1'));
 only-one-list-told@shut ~ steps.rs ~ in open.into_values() { ~ in open.into_values().take(1) {
 twin-in-front@front ~ front.rs ~ sound && twins(view) <= twins(&self.seen) ~ sound && twins(view).is_some() == twins(&self.seen).is_some()
+gone-window-told@endings ~ report.rs ~ if why.words == GONE) { ~ if why.words == GONE) && false {
+last-seen-told-as-now@endings ~ engine.rs ~ let unseen = run.finish(&was).err(); ~ let unseen = run.finish(&was).err().filter(|r| matches!(r, Receipt::Failed(why) if why.words.contains("running")));
 LIST
 }
 
