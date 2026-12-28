@@ -5,7 +5,7 @@
 mod common;
 
 use common::{Desk, allows};
-use engine::rules::{Rule, What, Where};
+use engine::rules::{Answer, Rule, What, Where};
 use hands::fake::{Does, FakeApp, Opens, Twist, Widget, w};
 use hands::{Action, Id, Kind, Moment, Place, Role};
 use std::time::Duration;
@@ -201,6 +201,24 @@ fn where_the_person_is_in_the_app_they_are_to_press_it() {
     assert_eq!((desk.record().len(), out.borrowed.len()), (0, 0), "{}", out.text);
     assert!(out.text.contains("Ask them to press it"), "{}", out.text);
     assert!(desk.person.asked.lock().unwrap().is_empty(), "{}", out.text);
+}
+
+/// Nor is it told to press it for an agent that may not: that one hears what keeps it out.
+#[test]
+fn whoever_may_not_give_a_file_hears_that_and_not_where_the_person_is() {
+    for site in [false, true] {
+        let mut desk = sees(20);
+        desk.fake.world().front = Some(1);
+        let what = if site { None } else { Some(What::Upload) };
+        let no = Rule { answer: Answer::Never, ..allows("no", what, Where::AnySite) };
+        desk.caller.layers[0].rules.push(no);
+        if site {
+            desk.caller.kept.retain(|rule| rule.id != "sites");
+        }
+        let out = desk.does(&[("click", "Open", "")]);
+        assert!(out.failed && !out.text.contains("Ask them to press it"), "{site}: {}", out.text);
+        assert!(desk.record().is_empty() && out.borrowed.is_empty(), "{site}: {}", out.text);
+    }
 }
 
 /// Only a button that is disabled is waited for after that. Another goes the way of all.

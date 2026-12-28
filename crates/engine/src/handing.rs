@@ -56,6 +56,12 @@ pub(crate) fn around<'v>(action: &Action, view: &'v View) -> Option<(&'v FileWin
     (leaves || window.rows.contains(&c.id)).then_some((window, leaves))
 }
 
+/// Why this gives nothing from here, if the platform says so.
+pub(crate) fn withheld(action: &Action, view: &View) -> Option<&'static str> {
+    let c = action.control()?;
+    view.file_windows.iter().flat_map(|w| &w.withheld).find(|(id, _)| *id == c.id).map(|(_, why)| *why)
+}
+
 impl FileWindow {
     /// One as it is found. Whose it is and what is in it comes after.
     pub fn found(field: Option<Id>, open: Id, files: Option<Vec<String>>) -> FileWindow {

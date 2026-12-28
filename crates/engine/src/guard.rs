@@ -26,7 +26,7 @@ use crate::risk::{self, Risk};
 use crate::rules::{Answer, By, What, Where};
 use crate::says::{in_front, title};
 use crate::table::{Button, Deed, FILES, Need, Ruling, Table};
-use crate::told::reading;
+use crate::told::{names_pages, reading};
 use crate::view::{Control, View};
 use crate::{done_on, first};
 
@@ -215,6 +215,12 @@ impl Guard {
                     table.rule(&Deed { whats: [&deed.whats[..], &[What::Pay]].concat(), ..deed.clone() });
             }
             what = Some(words);
+        }
+        // Nobody is asked for nothing, and the reason speaks of the place, so it comes after all that keeps the agent out.
+        // What else is in that window can be of any page.
+        let hears = ruling.answer != Answer::Never && names_pages(app, table);
+        if let Some(why) = handing::withheld(action, view).filter(|_| hears) {
+            return Verdict::Never(No::new(why, "always/withheld"));
         }
         // What it shows already it may select, and with one yes it may look through this window.
         if handing::may_look(table, action, view, &ruling) && !marked {
