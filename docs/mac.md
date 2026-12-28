@@ -452,7 +452,8 @@ can be the person's, with their draft in it. So a key or a command goes only whe
 - **In Safari a field takes the keyboard with it.** Given the cursor from behind, its window has the keyboard from then on: 406 of the
   keys that a person typed in another window of Safari went into ours, in 12 tries of 12 (macOS 15, the same run; not measured on 26). Chrome
   and an app of our own did it in none, nor did buttons, boxes and a slider in Safari. So while Safari is in front with
-  another window in use, no field takes a click or a text. It works once they are in another app.
+  another window in use, no field takes a click or a text, also if the agent itself brought Safari forward (3 of 3, macOS 15, run 52284802960). It works while
+  Safari isn't in front.
 
 - **Known limit: a click on a field moves the person's cursor in that window.** They typed half an address and went to another app, a step
   clicked a field of that window's page from behind, and they came back and typed on: their next letter went into the page's field, 5 of 5

@@ -14,6 +14,7 @@ impl Installed {
     fn new(folder: &std::path::Path, name: &'static str) -> Self {
         let it = Installed { name };
         it.gone();
+        ended::somebody();
         let app = folder.join(format!("{name}.app"));
         assert!(Command::new("cp").arg("-R").arg(app).arg("/Applications/").status().unwrap().success());
         let mac = Mac::default();
