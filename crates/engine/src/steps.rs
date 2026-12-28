@@ -1,5 +1,6 @@
 //! What each kind of step does.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::chord::Chord;
@@ -205,9 +206,19 @@ impl<'a> Run<'a> {
         self.settle(was).and_then(|()| self.look(Scope::Whole))?;
         // What is so now counts, and not what was before.
         self.more.retain(|(_, said)| !LISTS.contains(said));
-        let mut opened = self.opened.iter().map(|(_, of)| of);
-        self.unfolded = opened.find(|of| self.seen.options(of.id).next().is_some()).cloned();
-        if self.unfolded.is_some() { self.fold().and_then(|()| self.look(Scope::Whole)) } else { Ok(()) }
+        let shows = |of: &Control| self.seen.options(of.id).next().is_some();
+        let open: BTreeMap<_, _> =
+            self.opened.iter().filter(|(_, of)| shows(of)).map(|(_, of)| (of.id, of.clone())).collect();
+        if open.is_empty() {
+            return Ok(());
+        }
+        // Each of them, also if another can't be closed.
+        let mut shut = Ok(());
+        for of in open.into_values() {
+            self.unfolded = Some(of);
+            shut = shut.and(self.fold());
+        }
+        shut.and_then(|()| self.look(Scope::Whole))
     }
 
     fn menu_item(&mut self, path: &[String]) -> Result<MenuItem, Receipt> {

@@ -322,7 +322,7 @@ impl What {
                 "A key of the person's came while the app had the keyboard, and may have typed or pressed something there. Check the window, and tell them.",
             ),
             What::LeaveUnheard => Some(
-                "The app or page may not have noticed that a field was left, and may still go by what stood there before. That can be any field you set: once it checks or saves, look whether it took the new value.",
+                "The app or page may not have noticed that a field was left, and may still go by what stood there before, whatever the field shows. That can be any field you set: once it checks or saves, look at what it saved, not at the field.",
             ),
             What::Changed | What::Handled(_) | What::Quit => None,
         }

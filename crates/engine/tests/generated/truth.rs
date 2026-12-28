@@ -23,8 +23,6 @@ use crate::pages::pages;
 use crate::scenario::{Leave, Scenario};
 use crate::tally::Tally;
 
-/// The person's own app.
-pub(crate) const THEIRS: u64 = 99;
 /// Longer than any honest list takes on the clock of the desktop: per step, and once.
 const PER_STEP: Duration = Duration::from_secs(45);
 
@@ -103,7 +101,9 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
     let fake = Arc::new(Fake::new(vec![app.clone()]));
     {
         let mut world = fake.world();
-        world.front = Some(THEIRS);
+        world.front = Some(scenario.theirs());
+        world.elsewhere_in = scenario.beside.map(|_| 1);
+        world.spaces = scenario.beside == Some(true);
         scenario.mischief.iter().for_each(|m| world.suffer(1, m));
     }
     let engine = Engine::new(fake.clone(), Limits::default());

@@ -39,6 +39,8 @@ pub(crate) struct Scenario {
     /// What the control is called by the time the person says yes to it.
     pub(crate) meanwhile: Option<&'static str>,
     pub(crate) steps: Vec<Value>,
+    /// The person is in the same app, in another window of it. And whether going back there changes the desktop.
+    pub(crate) beside: Option<bool>,
 }
 
 /// Pieces of text that try to end the marks around them, to pass for somebody else, or to give leave.
@@ -152,7 +154,13 @@ impl Scenario {
         if c.percent(12) && leave != Leave::Kept {
             mischief.extend(loading(c, &shown, &steps));
         }
-        Scenario { seed, app, leave, new, hostile, mischief, meanwhile, steps }
+        let beside = c.percent(12).then(|| c.percent(50));
+        Scenario { seed, app, leave, new, hostile, mischief, meanwhile, steps, beside }
+    }
+
+    /// The person's own app.
+    pub(crate) fn theirs(&self) -> u64 {
+        if self.beside.is_some() { 1 } else { 99 }
     }
 
     /// The app, with whatever the hostile window wrote in it.
@@ -196,6 +204,9 @@ impl Scenario {
         if self.new {
             all.push(Scenario { new: false, ..self.clone() });
         }
+        if self.beside.is_some() {
+            all.push(Scenario { beside: None, ..self.clone() });
+        }
         all.retain(|s| !s.steps.is_empty());
         all
     }
@@ -215,6 +226,9 @@ impl fmt::Display for Scenario {
         self.meanwhile
             .iter()
             .try_for_each(|w| writeln!(f, "  while the person thinks, it turns into {w:?}"))?;
+        self.beside.iter().try_for_each(|spaces| {
+            writeln!(f, "  the person is in another window of it, on another desktop: {spaces}")
+        })?;
         self.steps.iter().enumerate().try_for_each(|(i, s)| writeln!(f, "  step {}: {s}", i + 1))
     }
 }

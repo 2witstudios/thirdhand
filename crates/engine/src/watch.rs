@@ -15,7 +15,7 @@ use crate::hands::{
 };
 use crate::receipt::{Evidence, Reason, Receipt, failed};
 use crate::record::{Front, Who, Window};
-use crate::view::{Id, View};
+use crate::view::{Control, Id, View};
 
 /// How long a cancelled call can go unnoticed.
 pub(crate) const NOTICE: Duration = Duration::from_millis(20);
@@ -70,6 +70,8 @@ pub(crate) struct Watch<'a> {
     pub(crate) borrowed: RefCell<Vec<Borrowed>>,
     /// When the first key of the person's came that may have gone to the app, of those heard of in this call.
     pub(crate) key: Option<Moment>,
+    /// The list that the app was asked to open last, until the step that did it has noted that.
+    pub(crate) opened: Option<Control>,
     /// Controls that were given something their app may not have heard of. Kept between calls.
     doubts: &'a Doubts,
 }
@@ -96,7 +98,7 @@ impl<'a> Watch<'a> {
     ) -> Watch<'a> {
         let Engine { hands, limits, clicks, .. } = engine;
         let (heard, borrowed) = (Heard::default(), RefCell::default());
-        Watch { hands: &**hands, app, limits, halt, heard, clicks, borrowed, key: None, doubts }
+        Watch { hands: &**hands, app, limits, halt, heard, clicks, borrowed, key: None, opened: None, doubts }
     }
 
     pub(crate) fn now(&self) -> Moment {
@@ -207,7 +209,12 @@ impl<'a> Watch<'a> {
             // A pause isn't waited for twice.
             Undone::Needs { front: front || permit.paused().is_some(), permit }
         };
-        match self.hands.act(permit, until) {
+        let done = self.hands.act(permit, until);
+        // One that gave no answer may still open it.
+        if let (Action::Unfold(of), Ok(_) | Err(Trouble::Hung)) = (&action, &done) {
+            self.opened = Some(of.clone());
+        }
+        match done {
             Ok(answer) => {
                 let mut doubts = self.doubts.0.borrow_mut();
                 let control = action.control().map(|c| c.id);

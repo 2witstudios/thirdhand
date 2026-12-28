@@ -80,6 +80,8 @@ pub struct World {
     pub refuses: bool,
     /// The app that the person is in with another window than the one an agent works in.
     pub elsewhere_in: Option<u64>,
+    /// Whether asking for that window back is a change of desktop, in which reports may be missed.
+    pub spaces: bool,
     pub(super) record: FrontRecord,
     /// Who came to the front and when, as far as the system hasn't said so yet.
     pub(super) changes: VecDeque<(Option<u64>, Moment)>,

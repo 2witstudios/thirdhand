@@ -294,9 +294,6 @@ impl<'a> Run<'a> {
             tries += 1;
             let permit = self.permit(make, &mut said)?;
             self.refs.borrow_mut().acts();
-            if let Action::Unfold(of) = permit.action() {
-                self.opened.push((self.at, of.clone()));
-            }
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
             let done = if self.stays_in_front && !matches!(permit.action(), Action::Fold(_)) {
@@ -309,6 +306,7 @@ impl<'a> Run<'a> {
             while let Err(Undone::Needs { permit, front }) = done {
                 done = self.later(permit, make, front);
             }
+            self.opened.extend(self.watch.opened.take().map(|of| (self.at, of)));
             match done {
                 Ok(acted) => return Ok(acted),
                 Err(Undone::Over(receipt)) => return Err(receipt),

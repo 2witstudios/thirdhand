@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use asking::{About, Chat, Done, Program};
 use engine::guard::{Ask, Question, Said};
 use engine::hands::App;
-use engine::rules::{Caller, Level};
+use engine::rules::{Caller, Level, Whose};
 use engine::{Call, Engine};
 use serde_json::{Value, json};
 
@@ -289,8 +289,8 @@ impl Program for Client<'_> {
             })?;
             caller = Caller { own: caller.layers, ..read };
         } else {
-            caller.agent = Some(format!("connection {}", self.number));
-            caller.job = caller.agent.clone();
+            caller.agent = Some(Whose::Connection(self.number));
+            caller.job = Some(format!("connection {}", self.number));
             caller.until_closed = true;
         }
         Ok(Known { caller, speaks_for_person })

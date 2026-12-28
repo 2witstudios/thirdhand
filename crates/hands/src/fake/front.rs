@@ -56,6 +56,10 @@ impl World {
         if self.fronts.last().map(|(_, app)| *app) != Some(self.front) {
             self.fronts.push((self.now, self.front));
         }
+        // One that hung as its window was asked for didn't bring it, and says so once it wakes.
+        if self.record.front().window == Window::Asked && self.lent.is_none() && !self.hanging() {
+            self.record.window(Window::Theirs);
+        }
         loop {
             let last = self.changes.back().map_or(self.record.front().app, |(app, _)| *app);
             if self.front != last {
@@ -89,6 +93,10 @@ impl World {
         self.presses();
         if self.elsewhere_in == Some(run) {
             self.record.window(Window::Asked);
+            if self.hanging() {
+                self.pass_until(until, LONGEST_CALL);
+                return Err(Trouble::Hung);
+            }
             self.lent = self.lent.or(Some((self.now, run)));
             self.pass_until(until, Duration::from_millis(5 + self.sluggish));
             if !self.refuses {
@@ -128,6 +136,11 @@ impl World {
         self.report();
     }
 
+    fn hanging(&self) -> bool {
+        let app = self.apps.iter().find(|a| Some(a.app.run) == self.elsewhere_in);
+        app.is_some_and(|a| a.app.running && a.hangs > self.now)
+    }
+
     pub(super) fn noticed_front(&self, run: u64) -> bool {
         let ours = self.elsewhere_in != Some(run) || self.record.front().window == Window::Ours;
         ours && self.front == Some(run) && self.now.since(self.came) >= NOTICES
@@ -136,6 +149,14 @@ impl World {
     pub(super) fn give_back(&mut self) {
         self.report();
         if self.record.front().window != Window::Theirs {
+            if let Some(app) = self.front.filter(|_| self.spaces) {
+                self.record.missed(self.now);
+                let _ = self.record.came(app, self.now, Duration::MAX);
+            }
+            // It is the app that says which of its windows has the keyboard.
+            if self.lent.is_none() && self.hanging() {
+                return;
+            }
             if self.clings == 0 {
                 self.record.window(Window::Theirs);
                 self.returned();

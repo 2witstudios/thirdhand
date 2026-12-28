@@ -56,6 +56,8 @@ pub enum Does {
     Clear(u64),
     /// Ticks a box, or takes the tick out.
     Flip(u64),
+    /// Shows a list's options, as when the person opens it.
+    Unfold(u64),
     Enable(u64, bool),
     Rename(u64, String),
     /// Writes a line in the app's own record.
@@ -329,6 +331,11 @@ impl FakeApp {
             Does::If(n, value, yes, no) => {
                 let holds = self.nth(*n).is_some_and(|w| w.knows.value == *value);
                 return if holds { yes.clone() } else { no.clone() };
+            }
+            Does::Unfold(n) => {
+                if let Some(list) = self.nth(*n) {
+                    list.open = true;
+                }
             }
             Does::Nap(ms) => self.hangs = now + Duration::from_millis(*ms),
             Does::Load(ms) => self.loads = now + Duration::from_millis(*ms),

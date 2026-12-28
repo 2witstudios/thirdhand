@@ -8,7 +8,7 @@ use std::time::Duration;
 use common::Desk;
 use engine::rules::{Caller, Level};
 use hands::fake::{Does, Entry, FakeApp, Twist, w};
-use hands::{Action, Role};
+use hands::{Action, Moment, Role, What};
 
 const STAYS: &str = "Its list of options stays open.";
 
@@ -47,6 +47,49 @@ fn a_list_that_comes_up_once_more_is_closed_before_the_answer() {
         again += usize::from(matches!(last.action, Action::Fold(_)));
     }
     assert!(again > 3, "{again}");
+}
+
+/// Two that stay open: each is said of the step that opened it.
+#[test]
+fn every_list_that_stays_open_is_told() {
+    let two = || {
+        let plan = |name| w(Role::Popup, name).offers(&["Free", "Team"]);
+        let widgets = vec![w(Role::Window, "Form"), plan("Plan"), plan("Period")];
+        let mut desk = Desk::new(vec![FakeApp::new(1, "Form", widgets)]);
+        desk.caller = common::known(Caller::at(Level::Full));
+        desk
+    };
+    let steps = [("click", "Plan", ""), ("click", "Period", "")];
+    let opens = |e: &Entry| matches!(&e.action, Action::Unfold(c) if c.label == "Period");
+    // Whatever closes one gets lost. Which action opens the second is seen by trying.
+    let first = two();
+    first.fake.world().twists.extend((2..99).map(|n| (n, Twist::Drop)));
+    let _ = first.does(&steps);
+    let second = first.fake.world().journal.iter().position(opens).unwrap() + 1;
+    let desk = two();
+    desk.fake.world().twists.extend((2..99).filter(|n| *n != second).map(|n| (n, Twist::Drop)));
+    let text = desk.does(&steps).text;
+    for step in ["1. ", "2. "] {
+        assert!(text.lines().any(|l| l.starts_with(step) && l.contains(STAYS)), "{text}");
+    }
+}
+
+/// Nothing was opened, because of their key. Then they open that list themselves, and it is theirs.
+#[test]
+fn a_list_that_we_never_opened_isnt_closed() {
+    let desk = plans(&["Free", "Team"]);
+    {
+        let mut world = desk.fake.world();
+        // It takes the keyboard, so it is only opened once they are still.
+        world.apps[0].widgets[1].grabs = true;
+        world.busy.push((Moment::default(), Moment(Duration::from_millis(400))));
+        world.by_itself(1, Duration::from_millis(300), Does::Heard(What::KeyWent));
+        world.by_itself(1, Duration::from_millis(350), Does::Unfold(2));
+    }
+    let out = desk.does(&[("choose", "Plan", "Team")]);
+    let world = desk.fake.world();
+    assert!(world.journal.is_empty() && world.apps[0].widgets[1].open, "{}", out.text);
+    assert!(out.failed && !out.text.contains("list of options"), "{}", out.text);
 }
 
 #[test]

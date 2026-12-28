@@ -41,7 +41,8 @@ pub enum Window {
     /// The one they had, or chose since.
     #[default]
     Theirs,
-    /// We asked for another, and it may still come. The platform ends it, after [`WAKES`] at the latest.
+    /// We asked for another, and it may still come. Or nobody can tell any more whether it is there. The platform ends
+    /// it: once it can tell, when that window closes, and after [`WAKES`] at the latest.
     Asked,
     /// Another, by our doing.
     Ours,
@@ -110,7 +111,7 @@ impl FrontRecord {
         let (under, ended) = (self.under.take(), self.ended.take());
         if let Some(under) = under.filter(|f| f.app == Some(run)) {
             // The question is answered, and all is as it was. Whatever they pressed was meant for that.
-            self.front = Front { since: at, ..under };
+            self.front = Front { since: at, window: self.front.window, ..under };
             let ours = *self.ours.iter().find(|o| o.run == run && o.until.is_some())?;
             return self.back_to(under.theirs.filter(|t| *t != run)?, ours.ticket);
         }
@@ -149,12 +150,16 @@ impl FrontRecord {
         {
             return self.back_to(theirs, ticket);
         }
-        (self.front.theirs, self.front.window) = (Some(run), Window::Theirs);
+        self.front.theirs = Some(run);
+        // Which window they have there isn't known, but it isn't one that was lent in the app they left.
+        if known {
+            self.front.window = Window::Theirs;
+        }
         None
     }
 
     /// Another window of the person's own app was asked for, is there, or theirs is back. Say so of the first before you
-    /// ask, and of the others only once the system does. After [`missed`](Self::missed), say it afresh too.
+    /// ask, and of the others only once the system does. Where a window was lent, say it afresh after each [`came`](Self::came).
     pub fn window(&mut self, window: Window) {
         self.front.window = window;
     }
@@ -202,7 +207,9 @@ impl FrontRecord {
     /// Reports may have been missed, or no app is in front: at the start, after sleep or a locked screen, on
     /// another desktop. Nothing is known until [`came`](Self::came), so read the system afresh at once.
     pub fn missed(&mut self, at: Moment) {
-        self.front = Front { since: at, ..Front::default() };
+        // A window that was lent isn't known to be back.
+        let window = if self.front.window == Window::Theirs { Window::Theirs } else { Window::Asked };
+        self.front = Front { since: at, window, ..Front::default() };
         (self.awaited, self.under, self.ended) = (None, None, None);
         // What we asked for and didn't get can still come.
         self.ours.retain(|o| !o.came);

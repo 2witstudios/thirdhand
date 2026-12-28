@@ -78,7 +78,7 @@ key-asked-about ~ run.rs ~ -> Result<Yes, Receipt> {\n        self.watch.go_on()
 list-shut-in-front@keys_lists ~ run.rs ~ self.stays_in_front && !matches!(permit.action(), Action::Fold(_)) ~ self.stays_in_front
 list-in-front-unheard@keys_lists ~ front.rs ~ !lend || matches!(action, Action::Unfold(_)) ~ !lend
 late-list-forgotten@shut ~ steps.rs ~ if shown.is_err() && opened { ~ if shown.is_err() && opened && false {
-list-comes-again@shut ~ steps.rs ~ let mut opened = self.opened.iter() ~ let mut opened = self.opened.iter().take(0)
+list-comes-again@shut ~ steps.rs ~ self.opened.iter().filter( ~ self.opened.iter().take(0).filter(
 open-list-not-told@shut ~ steps.rs ~ self.more.extend(open.map( ~ self.more.extend(open.filter(|_| false).map(
 asked-and-not-noted ~ watch.rs ~ is_none_or(late) ~ is_none()
 key-cut-for-length@keys_went ~ report.rs ~ clicks.iter().for_each( ~ clicks.iter().filter(|_| size <= RECEIPTS).for_each(
@@ -102,7 +102,7 @@ window-lent-over-ours@own_window ~ front.rs ~ _ if front.window != Window::Their
 window-back-unseen@own_window ~ watch.rs ~ f.window == Window::Theirs }, until) ~ f.window == Window::Theirs || true }, until)
 window-asked-is-there@own_window ~ receipt.rs ~ && person.front.window != Window::Asked; ~ ;
 window-never-came@own_window ~ watch.rs ~ is_none_or(|a| a == app) && front.window != Window::Asked; ~ is_none_or(|a| a == app);
-window-outlives-the-app@own_window ~ record.rs ~ = (Some(run), Window::Theirs); ~ = (Some(run), self.front.window);
+window-outlives-the-app@own_window ~ record.rs ~ if known {\n            self.front.window ~ if false {\n            self.front.window
 report-is-never-late@front ~ record.rs ~ SETTLES: Duration = Duration::from_millis(750) ~ SETTLES: Duration = Duration::from_millis(500)
 asked-comes-only-once@front ~ record.rs ~ if !ours.came && ours.behind { ~ if !ours.came {
 end-told-twice@record ~ record.rs ~ .or(self.ended); ~ ;
@@ -110,6 +110,12 @@ open-list-cant-be-told@shut ~ steps.rs ~ if shut.is_err() { Some(LISTS[1]) } ~ i
 nobody-is-one-agent@agents ~ table.rs ~ agent.is_none().then_some(ticket) ~ agent.is_none().then_some(0)
 agents-by-their-name@agents ~ table.rs ~ let agent = self.caller.agent.as_ref(); ~ let agent = Some(&self.caller.name);
 agents-by-their-job@agents ~ table.rs ~ let agent = self.caller.agent.as_ref(); ~ let agent = self.caller.job.as_ref();
+window-back-because-missed@own_window ~ record.rs ~ Window::Theirs } else { Window::Asked }; ~ Window::Theirs } else { Window::Theirs };
+window-known-though-missed@own_window ~ record.rs ~ if known {\n            self.front.window ~ if true {\n            self.front.window
+window-from-before-the-question@own_window ~ record.rs ~ window: self.front.window, ..under } ~ ..under }
+their-list-shut@shut ~ watch.rs ~ (&action, &done) { ~ (&action, &Ok::<_, Trouble>(Answer::Shown)) {
+connection-looks-like-an-agent@agents ~ table.rs ~ let agent = self.caller.agent.as_ref(); ~ let agent = self.caller.agent.as_ref().map(|a| format!("{a:?}").contains('1'));
+only-one-list-told@shut ~ steps.rs ~ in open.into_values() { ~ in open.into_values().take(1) {
 LIST
 }
 

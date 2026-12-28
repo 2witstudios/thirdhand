@@ -9,8 +9,9 @@ use std::time::Duration;
 
 use common::{Desk, confirmed};
 use engine::front::Back;
+use engine::record::FrontRecord;
 use hands::fake::{Does, apps};
-use hands::{Hands, Window};
+use hands::{Hands, Moment, Window};
 
 const KEPT: &str =
     "The front couldn't be given back: a window of the app may still be in front of the person's.";
@@ -56,9 +57,12 @@ fn a_window_that_was_borrowed_for_is_given_back() {
 /// The system doesn't do it at the first asking, or at none.
 #[test]
 fn it_is_asked_once_more_and_then_said_and_nothing_more_is_done() {
-    for (clings, back) in [(1, Back::Returned), (2, Back::Kept)] {
+    // Also where going back is a change of desktop, after which nobody can tell which window it is.
+    for (clings, back, spaces) in
+        [(1, Back::Returned, false), (2, Back::Kept, false), (1, Back::Returned, true), (2, Back::Kept, true)]
+    {
         let desk = desk();
-        desk.fake.world().clings = clings;
+        (desk.fake.world().clings, desk.fake.world().spaces) = (clings, spaces);
         let out = desk.does(&TWICE);
         let kept = back == Back::Kept;
         assert_eq!(out.borrowed[0].back, back, "{}", out.text);
@@ -100,4 +104,37 @@ fn an_app_they_go_to_ends_it() {
     they_go_to(&desk, 2);
     let front = desk.fake.person().front;
     assert_eq!((front.theirs, front.window), (Some(2), Window::Theirs));
+}
+
+fn ms(ms: u64) -> Moment {
+    Moment(Duration::from_millis(ms))
+}
+
+/// Nobody can tell which window it is after a change of desktop. What isn't known isn't back.
+#[test]
+fn a_window_that_was_lent_is_not_back_because_reports_were_missed() {
+    for (lent, then) in
+        [(Window::Theirs, Window::Theirs), (Window::Asked, Window::Asked), (Window::Ours, Window::Asked)]
+    {
+        let mut record = FrontRecord::default();
+        let _ = record.came(1, ms(0), Duration::MAX);
+        record.window(lent);
+        record.missed(ms(10));
+        assert_eq!(record.front().window, then);
+        let _ = record.came(1, ms(20), Duration::ZERO);
+        assert_eq!(record.front().window, then, "until the platform says it");
+        record.window(Window::Theirs);
+        assert_eq!(record.front().window, Window::Theirs);
+    }
+}
+
+#[test]
+fn what_is_said_of_the_window_while_the_system_asks_holds_after_it() {
+    let mut record = FrontRecord::default();
+    let _ = record.came(1, ms(0), Duration::MAX);
+    record.window(Window::Ours);
+    record.system(ms(10));
+    record.window(Window::Theirs);
+    let _ = record.came(1, ms(20), Duration::ZERO);
+    assert_eq!(record.front().window, Window::Theirs);
 }

@@ -8,7 +8,7 @@ use hands::fake::{Does, Entry, FakeApp, Mischief, World};
 use hands::{Action, Moment, SETTLES};
 
 use crate::scenario::Scenario;
-use crate::truth::{Checked, THEIRS};
+use crate::truth::Checked;
 
 /// Whether the app was in front then, or could still be by the last the system had said.
 pub(crate) fn was_in_front(world: &World, at: Moment) -> bool {
@@ -61,7 +61,9 @@ pub(crate) fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Ch
     let mut before = world.journal.iter().filter(|e| e.at <= world.came);
     let late = |e: &Entry| world.came.since(e.at) > Duration::from_millis(500);
     let rose = before.rfind(rises).is_some_and(|e| clings(1) || late(e));
-    if world.front != Some(THEIRS) && !itself && !again && !told && !rose {
+    // Their own app can end, and then the next one is theirs.
+    let ended = scenario.beside.is_some() && !world.apps[0].app.running;
+    if world.front != Some(scenario.theirs()) && !ended && !itself && !again && !told && !rose {
         return Err("the person's app isn't in front any more".into());
     }
     let limits = Limits::default();

@@ -384,3 +384,17 @@ fn an_app_that_came_by_our_doing_and_that_the_person_went_on_in_is_theirs() {
         says(&record, THEIRS, Who::Itself, THEIRS);
     }
 }
+
+/// They click on it while the front is on its way back, at 1005. That is before the last change, so it goes back, and the
+/// next one counts.
+#[test]
+fn a_click_during_the_way_back_counts_the_second_time() {
+    for ms in [400, 600, 700] {
+        let mut record = returned();
+        assert_eq!(record.came(OURS, at(1000 + ms), Duration::from_millis(ms - 5)), Some(THEIRS));
+        let _ = record.came(THEIRS, at(1010 + ms), AWAY);
+        assert_eq!(record.came(OURS, at(1200 + ms), JUST_NOW), None);
+        says(&record, OURS, Who::Person, OURS);
+    }
+    const { assert!(SETTLES.as_millis() < TOUCHED.as_millis()) };
+}
