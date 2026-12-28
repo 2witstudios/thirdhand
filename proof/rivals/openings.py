@@ -2,14 +2,14 @@
 open from behind, for a step `front` with a click after it, and for a key that the agent presses.
 
   openings.py EACH FROM WRITERS PROGRAM...    EACH of them by each PROGRAM (thirdhand, the prototype; thirdhand-new) with each kind of writer (as 12345, see
-                                              `proof/witness/src/rhythm.rs`), from the FROMth on, so that parts made on several machines add up
+                                              `proof/witness/src/rhythm.rs`), from the FROMth on, so that parts made on several machines add up. Both in nines: that many are made with one person
 
 Each is made in an app just started (called a choice below, on both systems), after a field was written, which then has the focus: in run 52202600637 the person's keys were typed into it.
 Every second one is followed by Save in the same call, the others by nothing. The person presses letters and Space, and more often than people do Return, Tab,
 Copy and Paste: those do more where they don't belong. So the number of keys lost is as in life, and what they do is at its worst.
 
 The programs take turns, with the same persons. Told apart: whether the app had the front for it or the list was opened from behind, in a whole pause or a short one
-(each program's own: the answer says it); the keys that never arrived, against the limit of 0.2 for an opening; those of them that got into the app, and whether that was still there at the
+(each program's own: the answer says it); the keys that never arrived, against the limit, 0.2 for an opening on a Mac and none on Windows; those of them that got into the app, and whether that was still there at the
 end or was saved; and whether the answer to the agent said anything of it. And for each kind of key, what became of it.
 If one got into the app with the new thirdhand this ends with 1, however rare it was. Of the prototype, that nothing is built on any more, it is only told.
 Keys pressed while the list is open aren't in the app's record, only what they brought about. Every choice is in build/rivals/openings.jsonl. Hosted machines only.
@@ -102,9 +102,11 @@ def show(rows, sessions):
                 all_ = [(k, r) for r in rows if (r["tool"], r["how"]) == (tool, how) for k in r["each key"] if k["kind"] == what]; did = [(k, r) for k, r in all_ if k["did"]]
                 if all_: print(f"| {tool} | {how} | {what} | {len(all_)} | {sum(k['got in'] or bool(k['did']) for k, _ in all_)} | {len(did)} | {', '.join(f'{c}: {n}' for c, n in collections.Counter(f'{d[1]} {d[0]}' for k, _ in did for d in k['did']).items()) or '-'} | {sum(bool(r['stayed']) or r['saved with it'] for _, r in did)} |")
     for tool in tools:
-        mine, of = [r for r in rows if r["tool"] == tool], [s for s in sessions if s["tool"] == tool]; opened = [r for r in mine if r["pause"] != NONE]; keys = sum(len(r["keys"]) for r in opened)
-        per = {who: f"{sum(len(r['keys']) for r in opened if r['writer'] == who)} in {sum(r['writer'] == who for r in opened)}" for who in sorted({r["writer"] for r in mine})}
-        print(f"\n{tool}: {'within' if keys <= KEYS_ON_AVERAGE * len(opened) else 'OVER'} the limit: {keys} keys in {len(opened)} choices that took it, {keys / max(len(opened), 1):.3f} for each; {KEYS_ON_AVERAGE} is allowed. By writer: {per}")
+        mine, of = [r for r in rows if r["tool"] == tool], [s for s in sessions if s["tool"] == tool]; opened = [r for r in mine if r["pause"] != NONE]
+        # On Windows only the front costs them anything. What needed none would make the number look better.
+        cost = [r for r in opened if r["front"] or not WINDOWS]; rest = [r for r in mine if r not in cost] if WINDOWS else []; keys, behind = (sum(len(r["keys"]) for r in rs) for rs in (cost, rest))
+        per = {who: f"{sum(len(r['keys']) for r in cost if r['writer'] == who)} in {sum(r['writer'] == who for r in cost)}" for who in sorted({r["writer"] for r in mine})}
+        print(f"\n{tool}: {'within' if keys <= KEYS_ON_AVERAGE * len(cost) and not behind else 'OVER'} the limit: {keys} keys in {len(cost)} choices that took {'the front' if WINDOWS else 'it'}, {keys / max(len(cost), 1):.3f} for each; {KEYS_ON_AVERAGE or 'none'} is allowed. By writer: {per}" + f". And {behind} in {len(rest)} that didn't, or weren't done" * WINDOWS)
         print(f"without a Save after it {sum(not r['save'] for r in opened)} of them; something was in the app in {sum(r['dirty'] for r in opened if not r['save'])} of those, and in {sum(r['dirty'] for r in opened if r['save'])} of the others")
         print(f"never arrived, by kind: {dict(sum((s['kinds'] for s in of), collections.Counter()))}; in all they pressed {sum(s['did']['keys'] for s in of)} keys and {sum(s['did']['copies'] + s['did']['pastes'] for s in of)} times Copy or Paste")
         print(f"the witness saw {sum(len(r['openings']) for r in mine)} openings, {sum(bool(o['pressed']) for r in mine for o in r['openings'])} of them with a key pressed meanwhile, and the front lent {sum(len(r['front']) for r in mine)} times, and went without a look for {max(s['blind_ms'] for s in of)} ms at most")
@@ -114,6 +116,7 @@ def show(rows, sessions):
         if r["dirty"] or r["other input"] or r["pause"] in (NONE, BROKEN): print(f"{'IN THE APP' if r['dirty'] else 'look'}: {r['tool']}, {r['act']}, writer {r['writer']}, seed {r['seed']}, {r['how']}, {r['pause']}, save {r['save']}, lost {r['keys']}, got in {r['got in']}, brought about {r['brought about']}, stayed {r['stayed']}, other input {r['other input']}. The answer: {r['answer'][:300]!r}")
 
 def main(each, start, writers, programs):
+    if each % SESSION or start % SESSION: sys.exit(f"{each} from {start} on: both have to be in {SESSION}s, or two machines would have the same persons")
     RAW.parent.mkdir(parents=True, exist_ok=True); rows, sessions = [], []
     if WINDOWS: here.put_away(*HOSTED)
     for part in range(start, start + each, SESSION):  # in turn, so that a run cut short has some of each

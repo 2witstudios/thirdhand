@@ -66,7 +66,7 @@ Our own two tools' failed answers were read in the same way. They name no way on
 
 **The order of the tools is fixed, ours first.** Whatever is cold on a machine is paid by the first one. That can only cost us, and shows in the longest time more than in the median.
 
-- **thirdhand, new**: the server, the engine and the system's hands from `crates`, which are what we release, as an MCP server of its own (`new/`). Its caller has the person's full trust and may use every app and website, so that it needn't ask, as the others don't. The process that stays, which the release has, isn't part of it: here everything ends with the agent. It isn't the released app, because nobody could answer that one on a hosted machine. It asks the person about every caller it doesn't know, so far it knows none, and its window takes only clicks and keys that macOS says came from a device (`by_hand` in `crates/mac/src/question/panel.rs`).
+- **thirdhand, new**: the server, the engine and the system's hands from `crates`, which are what we release, as an MCP server of its own (`new/`). Its caller has the person's full trust and may use every app and website, so that it needn't ask, as the others don't. The process that stays, which the release has, isn't part of it: here everything ends with the agent. It isn't the released app, because nobody could answer that one on a hosted machine. It asks the person about every caller it doesn't know, so far it knows none, and its window takes only clicks and keys that macOS says came from a device (`by_hand` in `crates/mac/src/question/panel.rs`). The window on Windows takes no clicks that a program made either. There one switch is on that the release doesn't have on (`made_up_clicks_are_theirs`): the simulated person's clicks are made by a program, and have to count as a person's.
 - **thirdhand, prototype**, the one before that, in Swift for the Mac and in Rust for Windows.
 - **Cua Driver** and **agent-desktop**, which both work on Mac and Windows.
 - **Playwright MCP**, for jobs 4 and 7: the browser tool with the most downloads on npm in the month before (49 million; Chrome DevTools MCP 14, agent-browser 13).
@@ -229,6 +229,24 @@ Hosted Windows Server 2025, [run 52217694322](https://github.com/2witstudios/thi
 
 "Not for this" is a job that a tool declines by design. "Its own pointer" is the second pointer Cua Driver draws on the screen as it works. It is on as the tool comes, and it can be switched off. It takes no key or click, so it is counted apart.
 
+**What the tools say of their own steps.** Many controls show what they were given without saying whether their app heard of it. thirdhand, Cua Driver and agent-desktop tell the agent so, step by step and each in its own words: thirdhand "SENT, NOT CONFIRMED", Cua Driver "effect not verified", agent-desktop "delivered_unverified". An agent that reads it has to look again. Counted by one rule: every step that the tool says it did, and how many of those it says it isn't sure of. When a tool calls a step sure is its own measure, so these shares say how often an agent has to look again, and not how good a tool is.
+
+The new thirdhand isn't in this page's other tables for Windows yet. Its only records there are from a trial, each job once ([run 52231810797](https://github.com/2witstudios/thirdhand/actions/runs/52231810797)). The Mac's are the runs that the Mac's tables have.
+
+<!-- table.py sure windows.jsonl / windows-52231810797.jsonl / mac-52196499075.jsonl mac-52217818753.jsonl / mac-52202600637.jsonl -->
+
+| System | Tool | Records | Steps it says it did | Of those, it said it wasn't sure | Share | Of those, in a job that came out right |
+|---|---|---|---|---|---|---|
+| Windows | thirdhand, new | `windows-52231810797.jsonl` | 43 | 43 | 100% | 43 |
+| Windows | Cua Driver | `windows.jsonl` | 226 | 166 | 73% | 100 |
+| Windows | Cua Driver, allowed the front | `windows.jsonl` | 28 | 28 | 100% | 21 |
+| Windows | agent-desktop | `windows.jsonl` | 165 | 60 | 36% | 60 |
+| macOS | thirdhand, new | `mac-52196499075.jsonl`, `mac-52202600637.jsonl` | 146 | 100 | 68% | 49 |
+| macOS | Cua Driver | `mac-52217818753.jsonl` | 23 | 11 | 48% | 11 |
+| macOS | agent-desktop | `mac-52217818753.jsonl` | 13 | 2 | 15% | 1 |
+
+<!-- end -->
+
 <!-- table.py jobs windows.jsonl -->
 
 | Job | Tool | Right at the first try | Its time, median (longest), and calls | Right in the end | And clean | Not known if clean | Not known whose doing | Time, median (longest) | Calls | Characters | Wanted to ask | The person lost, in how many runs |
@@ -358,4 +376,4 @@ Right, and not clean, or not known if clean or whose doing:
 
 **The round that guards it.** `clean.py` has the new thirdhand fill in the native form and the page form behind somebody who types. It is red if a run isn't clean, if a form comes out wrong, and if the round shows nothing: a run is missing or hardly a key was pressed. The page form is exempt from coming out right for as long as thirdhand can't choose in a page's own `<select>`, and only for that reason. Once it comes out right, the round is red until the exemption is taken out. Its last line says how often the list was opened, and in how many of those the person pressed a key: with none, the round was quiet, and not shown to be clean. `clean.py 3 --planted` puts one key of the person's into the app and takes it out again, and has to come out red.
 
-**The app's list, over many openings.** `openings.py` counts what each of our two costs a person when it opens an app's own list, from behind or in front, in a whole pause or a short one: keys lost, what of them got into the app, whether it stayed, and whether the agent was told, also by the kind of key. We allow 0.2 keys for each opening, and none in the app. On Windows lists open from behind, so there it counts what does take the front: a step `front` with a click after it, and a key that the agent presses. A field has the focus, half the choices have no Save after them, and the person often presses Space, Return, Tab, Copy and Paste too. For that the AppKit app was given an Edit menu with Copy and Paste, as every app has, on 2026-12-28. No job uses it.
+**The app's list, over many openings.** `openings.py` counts what each of our two costs a person when it opens an app's own list, from behind or in front, in a whole pause or a short one: keys lost, what of them got into the app, whether it stayed, and whether the agent was told, also by the kind of key. We allow 0.2 keys for each opening on a Mac and none on Windows, and none in the app on either. On Windows lists open from behind, so there it counts what does take the front: a step `front` with a click after it, and a key that the agent presses. A field has the focus, half the choices have no Save after them, and the person often presses Space, Return, Tab, Copy and Paste too. For that the AppKit app was given an Edit menu with Copy and Paste, as every app has, on 2026-12-28. No job uses it.
