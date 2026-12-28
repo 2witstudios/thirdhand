@@ -36,6 +36,7 @@ sealed class MainForm : Form
     public MainForm()
     {
         Text = $"Proof {Log.App}"; ClientSize = new(480, 600); StartPosition = FormStartPosition.Manual; Location = new(80, 80);
+        ShowInTaskbar = !Shared.Beside; // its windows then have a hidden owner in common
         plan.Items.AddRange(Shared.Plans); plan.SelectedIndex = 0; orders.Items.AddRange(Shared.Orders);
         name.TextChanged += (_, _) => Log.Write("changed", "Full name", name.Text);
         email.TextChanged += (_, _) => Log.Write("changed", "Email", email.Text);
@@ -61,7 +62,7 @@ sealed class MainForm : Form
     static void Theirs()
     {
         var text = Field("Theirs"); text.TextChanged += (_, _) => Shared.Typed(text.Text);
-        var window = new Form { Text = "Theirs", ClientSize = new(300, 160), StartPosition = FormStartPosition.Manual, Location = new(680, 80) }; window.Controls.Add(text); window.Show();
+        var window = new Form { Text = "Theirs", ShowInTaskbar = false, ClientSize = new(300, 160), StartPosition = FormStartPosition.Manual, Location = new(680, 80) }; window.Controls.Add(text); window.Show();
     }
 
     static TextBox Field(string label, int width = 240) => new() { AccessibleName = label, Width = width };
