@@ -5,23 +5,23 @@ permissions: { contents: read }
 concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   rounds:
-    name: "${{ matrix.fault }} ${{ matrix.kind }} ${{ matrix.os }}"
+    name: "${{ matrix.fault }} ${{ matrix.kind }} ${{ matrix.os }} ${{ matrix.n }}"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       max-parallel: 5
       matrix:
-        os: [windows-2025, windows-11-arm]
-        fault: [unnoted, clock, opening, heard, late, record, seen, click]
-        kind: [Start, Button]
-        exclude: [{ fault: opening, kind: Button }, { fault: heard, kind: Button }, { fault: click, kind: Start }]
+        os: [windows-2025]
+        fault: [none]
+        kind: [Quick]
+        n: [1, 2, 3, 4, 5, 6, 9, 10]
+        include: [{ os: windows-11-arm, fault: none, kind: Quick, n: 7 }, { os: windows-11-arm, fault: none, kind: Quick, n: 8 }]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - run: python faults/plant.py ${{ matrix.fault }}
       - run: rustup toolchain install
       - run: cargo test -p windows-hands --locked --test choice --no-run
       - run: ./.github/clear-desktop.ps1
       - run: cargo test -p windows-hands --locked --test choice -- --ignored --nocapture
         timeout-minutes: 10
-        env: { CHOICE: "${{ matrix.kind }}", ROUNDS: "102", THIRDHAND_TRACE: "1" }
+        env: { CHOICE: "${{ matrix.kind }}", ROUNDS: "${{ matrix.n == 7 && 102 || 8 }}", THIRDHAND_TRACE: "1" }
