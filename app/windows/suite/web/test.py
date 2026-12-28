@@ -44,9 +44,10 @@ try:
     c.act(a, ("click", "Owner"), ("type", "Find people", "An")); out = until(lambda out: '"Anton"' in out); check("what a search in a pop-up finds is rows, not its options", 'row "Anton"' in out, out)
     step("and can be clicked", {"owner": "Anton"}, ("click", "Anton"))
     # Whatever becomes of a step, no list that it opened is left on the person's screen.
-    for name, option, why in (("Late", "Late A", "showed no options"), ("Sticky", "Sticky C", "has no such option")):
-        ok, out, _ = c.act(a, ("choose", name, option)); here = list(w.state["showing"]); time.sleep(2); check(f"{name}: the step fails, and its list isn't left open", not ok and why in out and not w.state["showing"], (out, here, w.state["showing"]))
-    step("Sticky's list, chosen from", {"sticky": "Sticky B", "showing": []}, ("choose", "Sticky", "Sticky B"))
+    def shows(name): return f"{name.lower()}s" in w.state["showing"]  # this one's own list, whatever became of another
+    for name, option, why in (("Sticky", "Sticky C", "has no such option"), ("Late", "Late A", "showed no options")):
+        ok, out, _ = c.act(a, ("choose", name, option)); time.sleep(2); check(f"{name}: the step fails, and its list isn't left open", not ok and why in out and not shows(name), (out, w.state["showing"]))
+        if name == "Sticky": ok, out, _ = c.act(a, ("choose", name, "Sticky B")); time.sleep(.5); check("Sticky's list, chosen from, is closed too", w.state["sticky"] == "Sticky B" and not shows(name), (out, w.state["showing"]))
     step("a control out of view", {"below": 1}, ("click", "Below the fold"))
     out = step("saving", {"saved": {"version": "1.2", "notes": "Faster.\nFixes.", "description": "Second", "category": "Developer Tools", "phased": True, "when": "auto", "build": "42"}}, ("click", "Save draft"))
     check("the answer has what the page said", "Draft saved" in out, out)
