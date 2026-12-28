@@ -76,7 +76,9 @@ try:
     # A page that isn't there yet, or not all of it, is never passed off as the whole window.
     SAYS = "The page is still loading"; c = start(full=True)
     # The person is in that very window. The key would be for whatever they are in there.
-    bring(w.pid); there = front_app().endswith(f" {w.pid}"); before = w.state["escapes"]; ok, out, _ = c.act(a, ("choose", "Sticky", "Sticky C")); time.sleep(.5)
+    for _ in range(3):  # a hosted machine's own terminal comes forward now and then
+        bring(w.pid); time.sleep(.3); before = w.state["escapes"]; ok, out, _ = c.act(a, ("choose", "Sticky", "Sticky C")); time.sleep(.5)
+        if there := front_app().endswith(f" {w.pid}"): break
     check("no Escape where the person has that window in front", there and not ok and w.state["escapes"] == before, (front_app(), out, w.state["escapes"] - before))
     ok, out, _ = c.look(a); check("a page that has loaded isn't called loading", SAYS not in out, out)
     c.act(a, ("click", "Slow Store")); ok, out, ms = c.look(a); check(f"a page that isn't there yet is said to be loading ({ms} ms)", ok and SAYS in out and "Here at last" not in out, out)
