@@ -1,7 +1,7 @@
 //! The apps the tests work in. They are the prototypes' test apps, drawn again.
 
-use super::app::{Does, FakeApp, w};
-use crate::{Id, Role};
+use super::app::{Does, FakeApp, Widget, w};
+use crate::{Id, Role, Tick};
 
 fn say(n: u64, text: &str) -> Does {
     Does::Say(n, text.to_owned())
@@ -146,4 +146,16 @@ pub fn contract(run: u64) -> FakeApp {
         off.control.disabled = true;
     }
     form
+}
+
+impl Widget {
+    /// The mark that a click on this box puts there.
+    pub(super) fn flipped(&self) -> Tick {
+        match self.knows.tick {
+            Some(Tick::On) if self.three => Tick::Mixed,
+            Some(Tick::On) => Tick::Off,
+            Some(Tick::Mixed) if self.three => Tick::Off,
+            _ => Tick::On,
+        }
+    }
 }

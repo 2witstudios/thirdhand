@@ -22,26 +22,30 @@ pub const LONGEST_FILE: usize = 400;
 /// that looks on while its page loads. 35 for a stop key that another program took: it is noticed while no agent is at
 /// work, and said with the other way to stop. And 125 for the keyboard while something of ours has it: a key of the
 /// person's that went there is told, stops the call and proves nothing, and a list that takes the keyboard from behind
-/// waits for still hands. And 4 for a page that didn't hear that its field was left. A change
-/// that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 12_849;
+/// waits for still hands. And 4 for a page that didn't hear that its field was left. 102 more for giving back: the call
+/// ends if the front couldn't be, another window of the person's own app is given back by the window, an app that comes
+/// late by our doing goes back, a list that comes late is closed or said to stay, and a question about a choice says of
+/// which list. And 29 for a permit that says whose it is. 10 for a control
+/// that isn't used in front once another of its name has come. And 10 for an
+/// answer that doesn't show a window that is gone as it is now. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 12_999;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
 /// Windows' went to 6,500 when the tests under `app/windows/suite` were no longer counted, some 900 lines that
 /// nobody gets. That left room for the mends of what was found wrong before the release, and 100 more were for what an agent
 /// does in the app the person is using. Since then the limit is what is used, and it rises only for a measured reason named
-/// in the PR. The last 170 are for the person's keyboard: 850 of the 1,001 keys they typed in another window of an app went
+/// in the PR. The last 169 are for the person's keyboard: 850 of the 1,001 keys they typed in another window of an app went
 /// into the agent's. And 236 for a text field of WPF or Windows Forms: in 60 of 60 rounds of WPF the app saved what had
 /// stood there before, and a key after the text can go to the next field, or replace what was written.
 const APART: [(&[&str], usize); 8] = [
-    (&["crates/app-store/"], 8_010),
+    (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
     (&["crates/hands/"], 2_500),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 7_006),
+    (&["crates/windows/", "app/windows/"], 7_005),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 more are for the name that a
     // person sees beside a control which has none itself.

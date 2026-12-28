@@ -16,7 +16,7 @@ use windows::Win32::UI::Accessibility::{
     IUIAutomationLegacyIAccessiblePattern, UIA_LegacyIAccessiblePatternId,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
-use windows::Win32::UI::WindowsAndMessaging::{BM_CLICK, GA_ROOT, GW_OWNER, GetAncestor, GetWindow};
+use windows::Win32::UI::WindowsAndMessaging::{BM_CLICK, GA_ROOT, GA_ROOTOWNER, GetAncestor};
 use windows::core;
 
 use crate::desk::{self, Joined, at};
@@ -28,12 +28,9 @@ fn root(window: isize) -> isize {
     unsafe { GetAncestor(at(window), GA_ROOT) }.0 as isize
 }
 
-/// Whether a window is this one or came up over it, as a dialog does. The windows of WinUI have a hidden owner in common, so
-/// to have the same one says nothing.
-fn is_over(window: isize, below: isize) -> bool {
+fn owner(window: isize) -> isize {
     // SAFETY: as above.
-    let owner = |w: &isize| unsafe { GetWindow(at(*w), GW_OWNER) }.ok().map(|o| o.0 as isize);
-    std::iter::successors(Some(window), owner).any(|w| w == below)
+    unsafe { GetAncestor(at(window), GA_ROOTOWNER) }.0 as isize
 }
 
 /// The window that the person has in front in the app of this one. While we borrow the front they are elsewhere.
@@ -60,7 +57,9 @@ fn free(node: &Node) -> Result<Option<isize>, No> {
 /// Whether the person is in another window than the one worked in last, for keys that go to whatever has the focus. A
 /// dialog that came up over that window goes on with it.
 pub(crate) fn is_elsewhere(worked_in: isize) -> bool {
-    desk::shown(worked_in) && theirs_beside(worked_in).is_some_and(|f| !is_over(f, root(worked_in)))
+    // The window that holds the controls of WinUI, inside the one on the screen, says it isn't shown.
+    let mine = owner(worked_in);
+    desk::shown(mine) && theirs_beside(mine).is_some_and(|f| owner(f) != mine)
 }
 
 /// A list or menu that an app draws itself takes the keys of the whole app while it is open, or brings its window in front.

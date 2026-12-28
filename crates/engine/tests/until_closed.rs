@@ -11,7 +11,7 @@ use std::time::Duration;
 use common::Desk;
 use common::odd::Odd;
 use engine::guard::{Ask, Question, Said};
-use engine::rules::{AT_MOST, Answer, Caller, Rule, What, Where};
+use engine::rules::{AT_MOST, Answer, Caller, Rule, What, Where, Whose};
 use engine::{Call, Engine, Limits, Outcome};
 use hands::fake::{FakeApp, apps, w};
 use hands::{Kind, Place, Role, Site};
@@ -33,7 +33,8 @@ fn says(said: Said) -> Says {
 
 /// A program that isn't known, by its connection.
 fn program(connection: u64) -> Caller {
-    Caller { job: Some(format!("connection {connection}")), until_closed: true, ..Caller::default() }
+    let agent = Some(Whose::Connection(connection));
+    Caller { agent, job: Some(format!("connection {connection}")), until_closed: true, ..Caller::default() }
 }
 
 /// Clicks the form's button that nobody knows, and says how often the person was asked.
@@ -115,6 +116,9 @@ fn without_a_clock_nothing_is_offered_that_ends() {
             // One whose job somebody else ends has no need of a clock.
             assert_eq!(asked.len(), if until_closed { 4 } else { 2 });
         }
+        // Whose each step is has no need of one either.
+        let world = desk.fake.world();
+        assert!(world.journal.windows(2).all(|two| two[0].agent == two[1].agent));
     }
 }
 

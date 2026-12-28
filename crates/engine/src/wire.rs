@@ -5,7 +5,7 @@
 use serde_json::{Map, Value};
 
 use crate::place::Site;
-use crate::rules::{Answer, Caller, LONGEST, Layer, Level, Rule, WHATS, Where};
+use crate::rules::{Answer, Caller, LONGEST, Layer, Level, Rule, WHATS, Where, Whose};
 use crate::table::named;
 use crate::text::plainly;
 
@@ -30,7 +30,8 @@ impl Caller {
         let of = |key| text(said, key)?.ok_or_else(|| format!("A `job` needs its `{key}`."));
         let job = text(said, "job")?.map(|job| Ok::<_, String>([of("machine")?, of("agent")?, job]));
         let job = job.transpose()?.map(|parts| Value::from(parts.to_vec()).to_string());
-        Ok(Caller { name: word("name")?, job, until_closed: false, layers, own: Vec::new(), kept })
+        let agent = text(said, "machine")?.zip(text(said, "agent")?).map(|(on, id)| Whose::Agent(on, id));
+        Ok(Caller { name: word("name")?, agent, job, until_closed: false, layers, own: Vec::new(), kept })
     }
 }
 
