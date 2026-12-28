@@ -126,8 +126,15 @@ pub(crate) static UNDOES: List = List::new(
 /// The menu for how text looks.
 pub(crate) static FORMATS: List =
     List::new("format, formato, formatar, formatieren, opmaak, biçim, формат, 格式, 서식, フォーマット");
+/// Menus whose items are done to the cursor or to what is selected.
+pub(crate) static TOUCHES: List = List::new(
+    "\
+    insert, table, cells, data, arrange, layer, object, image, style, text, selection, sort, services, replace all",
+);
 /// Items that close more than a dialog. Harmless as buttons, where "Close" only ends that.
 pub(crate) static CLOSES: List = List::new("close, close window, close tab, close all, close all windows");
+/// Items that make something new and leave the rest as it is.
+pub(crate) static MAKES: List = List::new("new, new message, new mail, new folder, new window, new tab");
 /// Menus further in whose items only put something in order.
 pub(crate) static SORTS: List = List::new(
     "\
