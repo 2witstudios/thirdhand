@@ -3,6 +3,7 @@
 <div id=bar>Bar</div>
 <button id=cover>Cover all</button>
 <button id=plain>Plain button</button>
+<button class=busy data-ms=50>Busy 50</button><button class=busy data-ms=200>Busy 200</button><button class=busy data-ms=1000>Busy 1000</button>
 <label><input type=checkbox id=tick>Plain tick</label>
 <div class=group role=tablist><div role=tab tabindex=0 aria-selected=false data-n="Open tab">Open tab</div></div>
 <own-group role=radiogroup aria-label=Own><own-radio label="Own one" checked></own-radio><own-radio label="Own two"></own-radio></own-group>
@@ -23,6 +24,8 @@ cover.addEventListener("click", () => {
   if (old) return old.remove();
   document.body.append(Object.assign(document.createElement("div"), { id: "sheet", textContent: "Sheet" }));
 });
+// For the trial: the page has other things to do for so long.
+document.querySelectorAll(".busy").forEach(b => b.addEventListener("click", () => { const end = performance.now() + +b.dataset.ms; while (performance.now() < end); }));
 plain.addEventListener("click", () => does("Plain button"));
 tick.addEventListener("change", () => does("Plain tick"));
 // A role on something of the page's own in a shadow root, and what hears the click is outside of it.

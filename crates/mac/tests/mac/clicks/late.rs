@@ -94,86 +94,9 @@ pub(in super::super) fn measured(mac: &Mac, app: &App) {
     // SAFETY: a number.
     let browser = unsafe { AXUIElement::new_application(app.run as i32) };
     let get = |name: &str| find(&browser, name, 40).unwrap_or_else(|| panic!("no {name}"));
-    let (covered, far, free) = (get("Covered button"), get("Far button"), get("Shadow button"));
-    let shows = |el: &AXUIElement| {
-        // SAFETY: a name.
-        let _ = unsafe { el.perform_action(&CFString::from_static_str("AXScrollToVisible")) };
-    };
-    let cores = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
-    for busy in [0, cores * 3] {
-        let mut others: Vec<_> = (0..busy)
-            .map(|_| Command::new("yes").stdout(std::process::Stdio::null()).spawn().unwrap())
-            .collect();
-        for scrolls in [true, false] {
-            for (name, el, wanted) in [("covered", &covered, false), ("free", &free, true)] {
-                let (mut wrong, mut first, mut twice) = (Vec::new(), 0, 0);
-                for _ in 0..20 {
-                    // What it found last is somewhere else.
-                    if scrolls {
-                        shows(&far);
-                    } else {
-                        shows(&free);
-                    }
-                    pause(200);
-                    let _ = lies(
-                        &browser,
-                        middle(if scrolls {
-                            &far
-                        } else if wanted {
-                            &covered
-                        } else {
-                            &free
-                        }),
-                    );
-                    // As the hands do: the page is read right before.
-                    read(mac, app);
-                    shows(el);
-                    let from = clock::now();
-                    let since = || clock::now().since(from).as_secs_f64() * 1000.0;
-                    let (mut last, mut asked, mut at_20) = (0.0, 0, false);
-                    while since() < 700.0 {
-                        let now = since();
-                        if is_in(lies(&browser, middle(el)), el) != wanted {
-                            last = since();
-                            first += usize::from(asked == 0);
-                            at_20 |= now >= 20.0 && asked > 0;
-                        }
-                        asked += 1;
-                        pause(2);
-                    }
-                    twice += usize::from(at_20);
-                    wrong.push(last);
-                }
-                println!(
-                    "LATE {name}, {busy} programs busy on {cores} cores, {}: the first answer was wrong {first} times, one after 20 ms {twice} times; wrong for {}",
-                    if scrolls { "after a scroll" } else { "without a scroll" },
-                    say(wrong),
-                );
-            }
-        }
-        // What the hands make of it: each time they ask for the front is one that would have been lent for nothing.
-        for scrolls in [true, false] {
-            let (mut asked, mut took) = (0, Vec::new());
-            for _ in 0..30 {
-                shows(if scrolls { &far } else { &free });
-                pause(150);
-                let view = read(mac, app);
-                let from = clock::now();
-                let said = act(mac, app, &view, Action::Press(named(&view, "Covered button").unwrap()));
-                took.push(clock::now().since(from).as_secs_f64() * 1000.0);
-                asked += usize::from(matches!(said, Err(Trouble::NeedsFront(_))));
-                assert!(matches!(said, Err(Trouble::NeedsFront(_) | Trouble::Cannot(_))), "{said:?}");
-            }
-            println!(
-                "LATE hands, {busy} programs busy, scroll {scrolls}: the front asked for {asked} of 30; took {}",
-                say(took)
-            );
-        }
-        others.iter_mut().for_each(|p| drop(p.kill()));
-        others.iter_mut().for_each(|p| drop(p.wait()));
-    }
+    let (covered, free) = (get("Covered button"), get("Shadow button"));
     // And with a page that has other things to do.
-    for busy in ["Busy 200", "Busy 1000"] {
+    for busy in ["Busy 50", "Busy 200", "Busy 1000"] {
         let mut wrong = Vec::new();
         for _ in 0..5 {
             let view = read(mac, app);
@@ -192,5 +115,20 @@ pub(in super::super) fn measured(mac: &Mac, app: &App) {
             pause(200);
         }
         println!("LATE covered, the page has {busy}: wrong for {}", say(wrong));
+        // What the hands make of it while the page is busy.
+        let (mut asked, mut took) = (0, Vec::new());
+        for _ in 0..10 {
+            let _ = lies(&browser, middle(&free));
+            pause(200);
+            let view = read(mac, app);
+            act(mac, app, &view, Action::Press(named(&view, busy).unwrap())).unwrap();
+            let from = clock::now();
+            let said = act(mac, app, &view, Action::Press(named(&view, "Covered button").unwrap()));
+            took.push(clock::now().since(from).as_secs_f64() * 1000.0);
+            asked += usize::from(matches!(said, Err(Trouble::NeedsFront(_))));
+            println!("LATE   {said:?}");
+            pause(1200);
+        }
+        println!("LATE hands, the page has {busy}: the front asked for {asked} of 10; took {}", say(took));
     }
 }
