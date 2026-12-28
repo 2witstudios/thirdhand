@@ -107,40 +107,48 @@ func whereIsIt() {
     say("the app's children while it is open:"); kids(app).forEach { tree($0, 1) }; say("inside the pop-up:"); tree(el, 1)
     if let m = menu(el) { say("AXCancel \(act(m, "AXCancel"))") }; if until(300, { !look().menu }) == nil { say("AXCancel on the pop-up \(act(el, "AXCancel"))"); if until(400, { !look().menu }) == nil { escape(); say("Escape: gone after \(r(until(1500) { !look().menu }))") } }
 }
-/// What macOS gives as the time of a key: when the event was made, or when it was posted. And which part of a late one is late.
-func keyTimes() {
-    func n() -> UInt32 { CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown) }
-    func last() -> Double { ms() - CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown) * 1000 }
-    func ticks() -> UInt64 { mach_absolute_time() }
-    var base = mach_timebase_info_data_t(); mach_timebase_info(&base)
-    func f(_ x: [Double]) -> String { let s = x.sorted(); return s.isEmpty ? "none" : String(format: "%.2f (%.2f to %.2f, 95%% %.2f)", s[s.count / 2], s.first!, s.last!, s[s.count * 95 / 100]) }
-    for (name, wait, how, count) in [("posted at once", 0.0, 0, 200), ("held back 120 ms, time left as made", 120, 0, 40), ("held back 120 ms, time set to when it was made", 120, 1, 40), ("held back 120 ms, time set to when it is posted", 120, 2, 40), ("time set to 120 ms ago, posted at once", 0, 3, 40)] {
-        person(); nap(300)
-        var make: [Double] = [], post: [Double] = [], count1: [Double] = [], fromMade: [Double] = [], fromPosted: [Double] = [], own: [Double] = [], never = 0, slow: [String] = []
-        for i in 0..<count {
-            let a = ms(), had = n(); let e = CGEvent(keyboardEventSource: hid, virtualKey: 7, keyDown: true)!; let b = ms(); e.flags = []; e.setIntegerValueField(.eventSourceUserData, value: Int64(8_000_000_000 + i))
-            own.append(Double(e.timestamp) / 1e6 - b)
-            if how == 1 { e.timestamp = CGEventTimestamp(b * 1e6) }; if wait > 0 { nap(wait) }
-            if how == 2 { e.timestamp = CGEventTimestamp(ms() * 1e6) }; if how == 3 { e.timestamp = CGEventTimestamp((ms() - 120) * 1e6) }
-            let c = ms(); e.post(tap: .cghidEventTap); let d = ms()
-            if until(500, { n() != had }) != nil { let at = ms(), l = last(); make.append(b - a); post.append(d - c); count1.append(at - d); fromMade.append(l - b); fromPosted.append(l - c); if at - a - wait > 10 { slow.append(String(format: "made %.1f, posted %.1f, counted %.1f, macOS's time is %.1f after posting began", b - a, d - c, at - d, l - c)) } } else { never += 1 }
-            let up = CGEvent(keyboardEventSource: hid, virtualKey: 7, keyDown: false)!; up.flags = []; up.post(tap: .cghidEventTap); nap(20)
-        }
-        say("key time, \(name): \(count) keys, never counted \(never)")
-        say("   ms: to make \(f(make)); to post \(f(post)); from posted to counted \(f(count1))")
-        say("   macOS's time of the last key: \(f(fromMade)) after it was made, \(f(fromPosted)) after posting began; the event's own time as made \(f(own))")
-        slow.forEach { say("   slow: \($0)") }
+/// The app's windows on the level of menus, on any desktop: each with whether macOS says that it is on the screen.
+func menus() -> [String] {
+    let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[CFString: Any]] ?? []
+    return all.filter { $0[kCGWindowOwnerPID] as? pid_t == pid && ($0[kCGWindowLayer] as? Int ?? 0) > 0 }.map { "level \($0[kCGWindowLayer] ?? "?") \(($0[kCGWindowIsOnscreen] as? Bool ?? false) ? "on" : "off") alpha \($0[kCGWindowAlpha] ?? "?")" }
+}
+func popUps(_ el: AXUIElement) -> String { "options \(items(el).count), menu \(menu(el) == nil ? "none" : "there"), expanded \(get(el, "AXExpanded").map { "\($0)" } ?? "-"), on the screen \(look().menu), all \(menus())" }
+func elsewhere(_ how: String) {
+    say("== \(how): in front \(front() == writer), menus of the app \(menus())")
+    for round in 0..<6 {
+        guard let el = find("Plan") else { say("\(how): the pop-up can't be found"); return }
+        let had = Set(lines(typed)), known = lines(log).count, was = shown(el), changes = lock.withLock { fronts.count }
+        let before = popUps(el)
+        let t = ms(); DispatchQueue.global(qos: .userInteractive).async { _ = act(el, "AXPress") }
+        let read = until(1500) { !items(el).isEmpty }, all = until(300) { menus().contains { $0.hasPrefix("level \(level) ") } }
+        nap(60); let open = popUps(el)
+        // Two letters, and in every other round what chooses there.
+        let n = Int64.random(in: 1...1_000_000) * 1000, keys: [CGKeyCode] = round % 2 == 0 ? [7, 7] : [125, 36]
+        for (i, k) in keys.enumerated() { theirKey(k, n + Int64(i)); nap(15) }
+        nap(150); let later = popUps(el)
+        let c = ms(); let said = menu(el).map { act($0, "AXCancel") }
+        let empty = until(1000) { items(el).isEmpty }, off = until(1000) { !menus().contains { $0.hasPrefix("level \(level) on") } }, none = until(300) { !menus().contains { $0.hasPrefix("level \(level) ") } }
+        nap(300); let after = popUps(el)
+        let got = Set(lines(typed)).subtracting(had), told = Array(lines(log).dropFirst(known))
+        say("\(how) \(round): before \(before)")
+        say("   options after \(r(read)) ms, a window for it after \(r(all)): \(open)")
+        say("   their \(keys == [7, 7] ? "x, x" : "Down, Return") sent: their app got \((0..<2).filter { got.contains("\(n + Int64($0))") }.count) of 2; then \(later)")
+        say("   AXCancel said \(said.map { "\($0)" } ?? "nothing, it has no menu"); no options after \(r(empty)), its window off after \(r(off)), gone after \(r(none)) (all \(r(ms() - c - 300)))")
+        say("   after it \(after); shows \(shown(el)), before \(was); the form was told \(told); front changed \(lock.withLock { fronts.count } - changes) times, theirs in front \(front() == writer)")
+        if !items(el).isEmpty || look().menu { escape(); nap(400); say("   Escape: \(popUps(el))") }
+        nap(300); _ = t
     }
 }
 func all() {
-    until(20000) { find("Plan") != nil && find("Many") != nil }; guard find("Plan") != nil else { say("NO LISTS"); return }
-    if kind == "Plain" { keyTimes() }
-    for name in ["Plan", "Many"] {
-        let x = (0..<30).map { _ in trial(name, onList: false) { _ in [] } }
-        say("\(name), no keys: read \(x.filter { $0.o.read != nil }.count) of \(x.count), shut \(x.filter { $0.o.gone != nil }.count), front changed in \(x.filter { $0.fronts > 0 }.count), options \(Set(x.map { $0.o.names }))")
-        say("   ms from the press: its window over theirs \(median(x.compactMap { $0.first })), list seen \(median(x.compactMap { $0.o.seen })), menu there for Accessibility \(median(x.compactMap { $0.o.there })), options read \(median(x.compactMap { $0.o.read })), told to shut \(median(x.compactMap { $0.o.told })), answered \(median(x.compactMap { $0.o.answered })), gone \(median(x.compactMap { $0.o.gone })), order right \(median(x.compactMap { $0.o.right }))")
-        say("   ms: stood \(median(x.map { $0.stood })), over their window \(median(x.map { $0.over }))")
-    }
+    until(20000) { find("Plan") != nil }; guard find("Plan") != nil else { say("NO LISTS"); return }
+    let run = NSRunningApplication(processIdentifier: pid)!, window = kids(app, "AXWindows").first!
+    person(); elsewhere("behind")
+    AXUIElementSetAttributeValue(window, "AXMinimized" as CFString, kCFBooleanTrue); nap(1500); person(); elsewhere("minimised")
+    AXUIElementSetAttributeValue(window, "AXMinimized" as CFString, kCFBooleanFalse); nap(1500); person()
+    run.hide(); nap(1000); person(); elsewhere("hidden")
+    run.unhide(); nap(1000); person()
+    kill(writer, SIGUSR1); nap(3000); elsewhere("their app in full screen")
+    kill(writer, SIGUSR1); nap(3000); person()
 }
 // Where one key of theirs goes while the front is lent for 150 ms and nothing else is done, and what keeps it out.
 final class Holds: NSPanel { override var canBecomeKey: Bool { true } }

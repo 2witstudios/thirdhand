@@ -1,11 +1,11 @@
 name: Opening an app's own list from behind
 # A probe, for this branch only: never merged.
-on: { push: { branches: [pu/mac-key-time] } }
+on: { push: { branches: [pu/mac-list-elsewhere] } }
 permissions: { contents: read }
-concurrency: { group: key-time, cancel-in-progress: true }
+concurrency: { group: list-elsewhere, cancel-in-progress: true }
 jobs:
   probe:
-    strategy: { fail-fast: false, matrix: { os: [macos-26] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     steps:
