@@ -3,7 +3,7 @@ name: Windows hands
 # and one toolkit for one of the engine or the server, and everything by hand, or at night if main has changed that day.
 on:
   push:
-    paths: ["crates/windows/**", "app/windows/**", "crates/server/src/**", "crates/hands/**", "crates/engine/src/**", "Cargo.lock", "rust-toolchain.toml", ".github/clear-desktop.ps1", ".github/workflows/windows-hands.yml"]
+    paths: ["crates/windows/**", "app/windows/**", "proof/apps/windows/winforms/**", "crates/server/src/**", "crates/hands/**", "crates/engine/src/**", "Cargo.lock", "rust-toolchain.toml", ".github/clear-desktop.ps1", ".github/workflows/windows-hands.yml"]
   schedule: [{ cron: "23 3 * * *" }]
   workflow_dispatch:
     inputs: { beside: { type: boolean, description: "Run the prototype's suites too, on the same machines" } }
@@ -25,7 +25,7 @@ jobs:
             push)
               # On a branch the next push ends this run. So it counts what the whole branch changes, not only this push.
               from=$BEFORE; [ "$BRANCH" = main ] || from=$(git merge-base origin/main HEAD)
-              if git diff --name-only "$from" HEAD > changed && ! grep -qE '^(crates/(windows|hands)/|app/windows/|Cargo\.lock$|rust-toolchain\.toml$|\.github/(clear-desktop\.ps1|workflows/windows-hands\.yml)$)' changed
+              if git diff --name-only "$from" HEAD > changed && ! grep -qE '^(crates/(windows|hands)/|app/windows/|proof/apps/windows/winforms/|Cargo\.lock$|rust-toolchain\.toml$|\.github/(clear-desktop\.ps1|workflows/windows-hands\.yml)$)' changed
               then runs=some; else runs=all; fi ;;
             schedule) git diff --quiet "$(git rev-list -1 --first-parent --before='24 hours ago' HEAD)" HEAD && runs=none || runs=all ;;
             *) runs=all ;;
