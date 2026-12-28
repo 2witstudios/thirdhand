@@ -258,6 +258,11 @@ impl Exactly {
         let Case { app, action, view, gone, now: at, .. } = case;
         let mut all = KEYS.build_hasher();
         let mut clocks = Vec::new();
+        // To look around is for the window, whatever it shows by now.
+        if let ([Risk::Look], Some((w, _))) = (&found.risks[..], handing::around(action, view)) {
+            (app.run, &app.key, action.control().map(|c| c.id), w.open, &w.page).hash(&mut all);
+            return Exactly { all: all.finish(), clocks, at: *at };
+        }
         (app.run, &app.key, &found.risks, &found.title, view.partial(), gone).hash(&mut all);
         found.says.iter().for_each(|text| text.hash(&mut all));
         action.control().map(|c| c.id).hash(&mut all);

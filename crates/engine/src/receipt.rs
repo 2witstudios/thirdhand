@@ -209,12 +209,8 @@ impl Evidence {
         if reached && let Look::AsAsked(words) = look(&aim, seen) {
             return proves(words, !matches!(acted.action, Action::Pick { .. }));
         }
-        if taken(acted, seen) == Some(true) {
-            // Whoever is at the computer can have closed it.
-            return proves("The window for files took it and closed.", false);
-        }
-        // What has a state to show is judged by that alone.
-        let changed = shows_elsewhere(acted) && took && changed;
+        // What has a state to show is judged by that alone. That a window for files is gone isn't seen of the page.
+        let changed = shows_elsewhere(acted) && took && changed && taken(acted, seen).is_none();
         changed.then(|| proves("The app took it, and the window changed.", false)).flatten()
     }
 
@@ -283,8 +279,8 @@ fn taken(acted: &Acted, seen: &View) -> Option<bool> {
 
 /// Whether evidence could still come if we wait.
 pub(crate) fn may_come(acted: &Acted, seen: &Seen, heard: &Heard) -> bool {
-    if taken(acted, seen) == Some(false) {
-        return true;
+    if let Some(gone) = taken(acted, seen) {
+        return !gone;
     }
     let by_word = by_word(acted);
     match acted.answer {
@@ -305,6 +301,9 @@ pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard, changed: bo
                     .done()
                     .stopping(),
             );
+        }
+        _ if taken(acted, seen) == Some(true) => {
+            "The window for files took it and closed. Only the page can show that it has it."
         }
         (Look::Otherwise(words), _) => return Receipt::Failed(Reason::new(words).done()),
         (Look::AsAsked(_), _) if matches!(acted.action, Action::Write(..)) => {

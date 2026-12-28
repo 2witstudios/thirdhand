@@ -5,12 +5,14 @@
 mod common;
 
 use common::{Desk, SITE, allows};
+use engine::guard::{Ask, Question, Said};
 use engine::rules::{Answer, Caller, Level, Rule, What, Where, Whose};
-use engine::{Outcome, receipt::Receipt};
-use hands::fake::{Does, FakeApp, Opens, Twist, Widget, w};
+use engine::{Call, Outcome, receipt::Receipt};
+use hands::fake::{Does, Fake, FakeApp, Opens, Twist, Widget, w};
 use hands::{Kind, Place, Role, Site};
 use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 
 const TAXES: &str = "C:\\made-up\\papers\\taxes 2026.pdf";
 const NOTES: &str = "/made-up/papers/notes.txt";
@@ -99,7 +101,9 @@ fn the_person_is_asked_once_by_the_path_and_the_website_and_that_file_goes() {
                 "{}",
                 out.text
             );
-            assert_eq!(matches!(out.receipts[..], [Receipt::Confirmed(_)]), yes, "{}", out.text);
+            // The window took it. Whether the page has it nobody saw: it can have gone elsewhere meanwhile.
+            assert_eq!(matches!(out.receipts[..], [Receipt::Sent(_)]), yes, "{}", out.text);
+            assert_eq!(out.text.contains("The window for files took it and closed"), yes, "{}", out.text);
             // After a no the window stays, and its button takes a file as well.
             if !yes {
                 desk.person.yes.store(true, Ordering::Relaxed);
@@ -314,6 +318,29 @@ fn a_no_to_looking_says_what_works_and_another_agent_is_asked_anew() {
         assert!(!desk.does(&[("click", "Downloads", "")]).failed);
         assert_eq!(asked(&desk).len(), more, "{agent}");
     }
+}
+
+/// Somebody who says yes, and while they think the window is still filling itself.
+struct Fills(Arc<Fake>, Mutex<Vec<String>>);
+
+impl Ask for Fills {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
+        let mut row = w(Role::Row, "one more.txt");
+        row.control.depth = 1;
+        self.0.world().apps[0].widgets.push(row);
+        self.1.lock().unwrap().push(question.what.clone());
+        Said::Once
+    }
+}
+
+#[test]
+fn a_yes_to_looking_is_for_the_window_whatever_it_shows_by_now() {
+    let desk = rows();
+    let fills = Fills(desk.fake.clone(), Mutex::default());
+    let call = Call { caller: desk.caller.clone(), person: &fills, cancelled: &|| false };
+    let out = desk.engine.act(&call, "Browser", &json!([{ "do": "click", "target": "Downloads" }]));
+    let all = fills.1.lock().unwrap();
+    assert!(!out.failed && all[..] == [LOOKS], "{all:?}, {}", out.text);
 }
 
 /// What is done to the desk first.

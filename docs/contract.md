@@ -65,7 +65,7 @@ Doing something without an error is not evidence. Neither is a change that merel
 | type | the field holds exactly that text, **and** the way it got there is one its app hears | holds something else: `failed`. Holds it, but the app may not have heard: `sent` |
 | set a number | the control says that number, likewise | the same |
 | choose | the pop-up shows the option's full name and its list is closed, likewise | shows another: `failed` |
-| choose a file | the window for files took it and closed | `sent`. The window doesn't show that file: `failed`, and nothing was opened |
+| choose a file, or press the button of that window | never by the window alone: that it closed doesn't show that the page has the file, which can have gone elsewhere meanwhile | `sent`. The window doesn't show that file: `failed`, and nothing was opened |
 | click a checkbox or switch | it shows the other state, likewise | shows the old one: `failed` |
 | click a radio button, tab or row | it shows as selected, likewise | `sent` |
 | click a text field | it has the cursor | `sent` |
