@@ -101,9 +101,6 @@ pub(crate) const SETTLED: Duration = Duration::from_millis(100);
 /// whether the pointer moves.
 pub(crate) const WINDOW_SERVER: Duration = Duration::from_millis(5);
 
-/// How long a control on a page can say that it is on after a press that it refuses: 30 ms at most in Chrome (8 of 20 presses
-/// said so for a moment, runs 52188236780 and 52189515783).
-pub(crate) const TICK_LASTS: Duration = Duration::from_millis(100);
 /// How long a page may take to bring something into view and to say that it is there [guess].
 pub(crate) const SCROLLS: Duration = Duration::from_millis(500);
 /// How long Chrome gets to look what lies somewhere, once it was asked [guess].

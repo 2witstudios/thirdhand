@@ -11,7 +11,7 @@ use objc2_core_graphics::{
     CGGetDisplaysWithPoint, CGMouseButton, CGWarpMouseCursorPosition,
 };
 
-use crate::act::{No, perform};
+use crate::act::No;
 use crate::ax::{El, Lost};
 use crate::session::Session;
 use crate::{clock, ears, front, quirks, touch, windows};
@@ -31,30 +31,15 @@ pub(crate) fn is_needed(el: &El, c: &Control, until: Moment) -> Result<bool, No>
     }
 }
 
-/// Clicks it, once the app has been lent the front for that. Before, one that only ever goes on is pressed: some take that
-/// all the same. If it isn't on after that, nothing came of it.
+/// Clicks it, once the app has been lent the front for that. Until then nothing is sent to it, though some would take a press: a page that
+/// is late answers that too once it was clicked, so a tab was used twice (Chrome on macOS 15, run 52227919888). One that only ever
+/// goes on is looked at before each of the two, and left as it is if it is on.
 pub(crate) fn act(s: &mut Session, c: &Control, el: &El, until: Moment) -> Result<Answer, No> {
     let aimed = s.aimed.take().is_some_and(|(id, at)| id == c.id && clock::now().since(at) < quirks::AIMED);
-    if aimed && front::has(s.pid) {
-        return click(s, c, el, until);
+    if matches!(c.role, Role::Radio | Role::Tab) && is_on(s, el, until) {
+        return Ok(Answer::Told);
     }
-    if matches!(c.role, Role::Radio | Role::Tab) {
-        match perform(s, el, &["AXPress"], until) {
-            Ok(Answer::Told) => {}
-            Err(No::Cannot(_)) => return ask(s, c, el, until),
-            other => return other,
-        }
-        // What refuses can say for a moment that it is on.
-        pause(quirks::TICK_LASTS, until);
-        match s.same(c, until) {
-            Ok(_) if is_on(s, el, until) => return Ok(Answer::Told),
-            Ok(_) => {}
-            // The press did something.
-            Err(No::Gone | No::Changed | No::Disabled) => return Ok(Answer::Shown),
-            Err(_) => return Ok(Answer::Silent),
-        }
-    }
-    ask(s, c, el, until)
+    if aimed && front::has(s.pid) { click(s, c, el, until) } else { ask(s, c, el, until) }
 }
 
 /// Brings it into view, and says that it needs the front. Not if a click wouldn't reach it even then.

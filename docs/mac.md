@@ -289,10 +289,12 @@ listener for the click is outside that root, and does nothing. Chrome's own sett
 
 | It names no press and is a | What is done |
 |---|---|
-| radio button, tab | Pressed from behind. Some take it all the same. If it isn't on 100 ms later, it is clicked, **with the front**. A tab that can't say whether it is on is clicked too, so it can get both |
-| button, checkbox, switch, link | Clicked, **with the front**. Never pressed before, or it could be done twice |
+| button, checkbox, switch, link, radio button, tab | Clicked, **with the front**. Never pressed before, or it could be done twice |
 | anything else | Pressed, as ever |
 
+- **Why nothing is pressed first:** some tabs take a press all the same, and until run 52227919888 (macOS 15) one was tried first.
+  There the page was late, didn't show it within 100 ms, was clicked as well, and did it twice. Nothing tells a page that is late from
+  one that takes no press. A radio button or a tab is looked at right before the click, and left as it is if it is on.
 - **Why the front:** posted to Chrome's process, a click reached the page 0 of 5 times in each of seven ways, and those made
   by AppKit put Chrome's window over the person's. As from the hardware, with Chrome in front, 118 of 120 did, and later 540 of
   540 (run 52191578498). The two that missed, both on macOS 26, aren't explained.
