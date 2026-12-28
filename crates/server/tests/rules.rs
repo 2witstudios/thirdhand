@@ -117,7 +117,7 @@ fn rules_that_cannot_be_read_refuse_the_call() {
     assert!(desk.record().is_empty());
 }
 
-/// Any program can write rules for itself. Only from one that speaks for the person are they the person's.
+/// Any program can write rules for itself. What they allow counts only from one that speaks for the person.
 #[test]
 fn an_agent_gives_itself_no_rules() {
     let desk = form();
@@ -128,7 +128,7 @@ fn an_agent_gives_itself_no_rules() {
     let out = c.ask("tools/call", import());
     has(&read(&out).1, NO);
     assert_eq!(desk.person.asked.lock().unwrap().len(), 1);
-    assert_eq!(out["result"]["_meta"].get(USED), None);
+    assert_eq!(out["result"]["_meta"].get(USED), Some(&json!({})), "neither let it through");
     assert!(desk.record().is_empty());
 }
 
