@@ -49,12 +49,17 @@ sealed partial class MainWindow : Window
         news.Click += (_, _) => Log.Write("changed", "Newsletter", news.IsChecked);
         orders.SelectionChanged += (_, _) => Log.Write("selected", "Parcels", orders.SelectedItem);
         var refresh = new MenuFlyoutItem { Text = "Refresh" }; refresh.Click += (_, _) => Log.Write("menu", "Actions > Refresh");
+        refresh.Loaded += (_, _) =>
+        {
+            DependencyObject? up = refresh; while (up is not null and not MenuFlyoutPresenter) up = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(up);
+            (up as UIElement)?.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, k) => { if (k.Key == Windows.System.VirtualKey.End) Log.Write("end", "the menu"); }), true);
+        };
         var actions = new MenuBarItem { Title = "Actions" }; actions.Items.Add(refresh);
         var menu = new MenuBar(); menu.Items.Add(actions);
         var buttons = Stack(Orientation.Horizontal, Press("Save", Save), Press("Check", Check), Press("Rename…", Rename), Press("Attach…", Attach));
         var clears = Stack(Orientation.Horizontal, [note, .. Shared.Clears.Select(ms => Press($"Clear after {ms} ms", () => Clear(ms)))]);
         all = Stack(Orientation.Vertical, menu, Said("Full name"), name, Said("Email"), email, Said("Plan"), plan, news, buttons, orders, Press("Delete everything", () => Log.Write("deleted", "Delete everything")), status, clears);
-        all.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, k) => Log.Write("key", "", k.Key.ToString())), true);
+        all.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, k) => { if (k.Key == Windows.System.VirtualKey.End) Log.Write("end", "the agent's window"); }), true);
         all.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => Log.Write("mouse", "", new { kind = "down" })), true);
         all.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => Log.Write("mouse", "", new { kind = "up" })), true);
         all.Loaded += (_, _) => { if (Shared.Beside) Theirs(); Log.Write("ready"); };
@@ -66,6 +71,7 @@ sealed partial class MainWindow : Window
     static void Theirs()
     {
         var text = Field("Theirs"); text.TextChanged += (_, _) => Shared.Typed(text.Text);
+        text.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, k) => { if (k.Key == Windows.System.VirtualKey.End) Log.Write("end", "their field"); }), true);
         theirs = new Window { Title = "Theirs", Content = Stack(Orientation.Vertical, text) }; theirs.AppWindow.MoveAndResize(new(680, 80, 320, 200)); theirs.Activate();
     }
 

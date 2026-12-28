@@ -49,6 +49,7 @@ sealed class MainWindow : Window
         Content = Stack(Orientation.Vertical, menu, Said("Full name"), name, Said("Email"), email, Said("Plan"), plan, news, buttons, orders, Press("Delete everything", () => Log.Write("deleted", "Delete everything")), status, clears);
         if (Shared.Asks) { var ask = new CheckBox { Content = "Ask" }; ask.Checked += (_, _) => Shared.Ask(new WindowInteropHelper(this).Handle); ((StackPanel)Content).Children.Insert(1, ask); }
         Activated += (_, _) => Log.Activated(true); Deactivated += (_, _) => Log.Activated(false);
+        InputManager.Current.PreProcessInput += (_, e) => { if (e.StagingItem.Input is KeyEventArgs { Key: Key.End } k && k.RoutedEvent == Keyboard.PreviewKeyDownEvent) Log.Write("end", $"{Keyboard.FocusedElement?.GetType().Name} in {(Keyboard.FocusedElement is DependencyObject d ? Window.GetWindow(d)?.Title : null)}"); };
         SourceInitialized += (_, _) => Log.PutBehind(new WindowInteropHelper(this).Handle); ContentRendered += (_, _) => { if (Shared.Beside) Theirs(); Log.Write("ready"); };
     }
 

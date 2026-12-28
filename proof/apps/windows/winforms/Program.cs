@@ -57,6 +57,7 @@ sealed class MainForm : Form
         var menu = new MenuStrip(); menu.Items.Add(actions); MainMenuStrip = menu;
         Controls.Add(all); Controls.Add(menu);
         Activated += (_, _) => Log.Activated(true); Deactivate += (_, _) => Log.Activated(false);
+        Application.AddMessageFilter(new Ends());
         HandleCreated += (_, _) => Log.PutBehind(Handle); Shown += (_, _) => { if (Shared.Beside) Theirs(); Log.Write("ready"); };
     }
 
@@ -86,4 +87,9 @@ sealed class MainForm : Form
         Log.Write("pressed", "Attach…"); using var pick = new OpenFileDialog();
         Log.Write("attached", "Attach…", pick.ShowDialog(this) == DialogResult.OK ? pick.FileName : null);
     }
+}
+
+sealed class Ends : IMessageFilter
+{
+    public bool PreFilterMessage(ref Message m) { if (m.Msg == 0x100 && m.WParam == 35) { var c = Control.FromHandle(m.HWnd); Log.Write("end", $"{c?.GetType().Name} in {c?.FindForm()?.Text}"); } return false; }
 }
