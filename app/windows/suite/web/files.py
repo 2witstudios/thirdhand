@@ -8,7 +8,7 @@ def files(c, w, a, check):
     short = pathlib.Path(tempfile.mkdtemp(prefix="made-up-")); long = short.resolve(); (long / "in here").mkdir()
     one, deep, two = str(long / "proof.txt"), str(long / "in here" / "proof.txt"), str(long / "zwei Wörter 文.txt")
     for path, size in ((one, 3), (deep, 7), (two, 5)): pathlib.Path(path).write_bytes(b"x" * size)
-    person = subprocess.Popen([sys.executable, str(HERE / "person.py")], stdout=subprocess.PIPE); theirs = json.loads(person.stdout.readline())["value"]; spot = (500, 350)
+    them, theirs = person(); spot = (500, 350)
     def got(want):
         end = time.time() + 3
         while w.state["files"] != want and time.time() < end: time.sleep(.02)
@@ -17,7 +17,7 @@ def files(c, w, a, check):
         click(*spot); time.sleep(.3); before = front_app()
         with Watch() as seen: ok, out, ms = c.act(a, ("click", "Screenshots: No file chosen"), ("wait", "File name:")); time.sleep(.5)
         if not ok: raise RuntimeError(f"no file window came: {out}")
-        fine = before.endswith(f" {person.pid}") and set(seen.longest) == {before} and at(*spot) == theirs
+        fine = before.endswith(f" {them.pid}") and set(seen.longest) == {before} and at(*spot) == theirs
         return fine, (before, seen.moves, at(*spot) == theirs)
     try:
         lay = []
@@ -33,7 +33,10 @@ def files(c, w, a, check):
             c.act(a, ("click", "Cancel"))
         print(f"OFF  the file window never lies over what the person is in. Needs the window order to hold for a window that a step opens: it comes in front, and after Open the browser stays there. Red in both jobs of run 52274702000. Put back with that change: all(fine for fine, _ in lay). Now: {[saw[1] for _, saw in lay][:1]}", flush=True)
     finally: shutil.rmtree(long, ignore_errors=True); click(*spot)
-    return person
+    return them
+def person():
+    """Another app of theirs, in front."""
+    them = subprocess.Popen([sys.executable, str(HERE / "person.py")], stdout=subprocess.PIPE); return them, json.loads(them.stdout.readline())["value"]
 def asked(start, w, a, check):
     """The same at Ask, for a person who is asked in a chat: word for word what they read, that a no sends nothing and a yes that file alone. Gives back a client at Full."""
     long = pathlib.Path(tempfile.mkdtemp(prefix="made-up-")).resolve(); site = w.url.split("/")[2]; (long / "real").mkdir(); (long / "real" / "proof.txt").write_bytes(b"x")
@@ -79,5 +82,5 @@ def asked(start, w, a, check):
         may(only="shop.example.org"); c.says = "no"; ok, out, _ = c.look(a); check("one with another website sees none of it", "File name:" not in out and "made-up-" not in out, out)
         # Who hasn't seen it come can't say for whom it is.
         begin(); types(one); refused("a window that was there before", ("click", "Open"), lambda _, told: one in told and "it can't be told which website asked" in told)
-        ok, told, read = does("no", ("press", "escape")); check("Escape closes that window without a question", ok and not read and "asked: " not in told, (told, read)); click(500, 350); return start(full=True)
+        ok, told, read = does("no", ("press", "escape")); check("Escape closes that window without a question", ok and not read and "asked: " not in told, (told, read)); return start(full=True)
     finally: (long / "way").rmdir(); shutil.rmtree(long, ignore_errors=True)
