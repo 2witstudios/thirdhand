@@ -88,6 +88,7 @@ impl FrontRecord {
     /// Returns the app to bring back to the front, if this one is there by our doing and wasn't to stay.
     #[must_use = "the app to bring back to the front"]
     pub fn came(&mut self, run: u64, at: Moment, called: Duration) -> Option<u64> {
+        eprintln!("REC came {run} called {called:?} from {:?}", self.front);
         if self.front.app == Some(run) {
             return None;
         }
@@ -147,6 +148,7 @@ impl FrontRecord {
     /// pause. Whoever was typing as it came goes on for a few keys, and those were meant for their own app, which is still
     /// to come back. While the front is lent nothing changes, nor if another app is in front by now.
     pub fn kept(&mut self, run: u64) {
+        eprintln!("REC kept {run} {:?}", self.front);
         let lent = self.ours.iter().any(|o| o.run == run && o.until.is_none());
         if self.front.app == Some(run) && !lent {
             (self.front.theirs, self.front.by, self.awaited) = (Some(run), Who::Person, None);
@@ -157,6 +159,7 @@ impl FrontRecord {
     /// The system itself asks the person something, and no app is in front until they have answered. Whose the front
     /// was and what is borrowed stays as it is.
     pub fn system(&mut self, at: Moment) {
+        eprintln!("REC system {at:?} {:?}", self.front);
         if self.front.app.is_some() {
             self.under = Some(self.front);
             self.front = Front { app: None, since: at, by: Who::Unknown, ..self.front };
@@ -165,6 +168,7 @@ impl FrontRecord {
 
     /// This app has ended. Say so before the report of what is in front now, if both are there.
     pub fn ended(&mut self, run: u64, at: Moment) {
+        eprintln!("REC ended {run} {at:?} {:?}", self.front);
         let lent = self.front.app == Some(run) && self.front.theirs != Some(run);
         self.ended = self.ours.iter().find(|o| lent && o.run == run).map(|o| o.ticket);
         self.ours.retain(|o| o.run != run);
@@ -179,6 +183,7 @@ impl FrontRecord {
     /// Reports may have been missed, or no app is in front: at the start, after sleep or a locked screen, on
     /// another desktop. Nothing is known until [`came`](Self::came), so read the system afresh at once.
     pub fn missed(&mut self, at: Moment) {
+        eprintln!("REC missed {at:?} {:?}", self.front);
         self.front = Front { since: at, ..Front::default() };
         (self.awaited, self.under, self.ended) = (None, None, None);
         // What we asked for and didn't get can still come.
@@ -188,6 +193,7 @@ impl FrontRecord {
     /// We are about to bring this app forward, by this permit. Say so before asking the system, whose report
     /// can come at once.
     pub fn borrowing(&mut self, run: u64, ticket: Ticket) {
+        eprintln!("REC borrowing {run} {ticket:?} {:?}", self.front);
         self.ours.retain(|o| o.run != run);
         // What is the person's already isn't borrowed.
         if self.front.theirs != Some(run) {
@@ -199,6 +205,7 @@ impl FrontRecord {
     /// our doing and it goes back, unless the person called it. [`SETTLES`] from now, or [`STARTS`] if it is started.
     /// One that wasn't running has no run yet: then say this just before you say that it [`came`](Self::came).
     pub fn behind(&mut self, run: u64, ticket: Ticket, until: Moment) {
+        eprintln!("REC behind {run} {ticket:?} {until:?} {:?}", self.front);
         let known = |o: &Ours| o.run == run && o.until.is_none_or(|t| t >= until);
         if self.front.theirs != Some(run) && !self.ours.iter().any(known) {
             self.ours.retain(|o| o.run != run);
@@ -217,6 +224,7 @@ impl FrontRecord {
     /// We are about to give the front back. Returns the app to ask the system for, if any: none when
     /// nothing is borrowed or the front is back. Until the system reports it, the record stays as it is.
     pub fn giving_back(&mut self, at: Moment) -> Option<u64> {
+        eprintln!("REC giving_back {at:?} {:?}", self.front);
         let ours = self.ours.iter_mut().rev().find(|o| !o.behind)?;
         if ours.until.is_some() && self.front.app != Some(ours.run) {
             return None;

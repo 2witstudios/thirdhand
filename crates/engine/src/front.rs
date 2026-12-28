@@ -90,6 +90,14 @@ impl<'a> Run<'a> {
         let came = self.table.noted();
         let judge = |permit: Permit, view: &Seen, now| {
             let (action, yes) = permit.unspent();
+            // Many apps say only in front where their cursor is.
+            let action = match action {
+                Action::Keys(chord, None) => {
+                    let at = view.focus.and_then(|f| view.get(f)).cloned();
+                    Action::Keys(chord, at)
+                }
+                other => other,
+            };
             let sound = !action.commits() || still_filled(filled, view);
             let stood = self.refs.borrow().stood(action.control());
             let gone = gone(filled, view);

@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-dbg] } }
+on: { push: { branches: [pu/measure-dbg2] } }
 permissions: { contents: read }
 jobs:
   ours:
@@ -15,9 +15,8 @@ jobs:
         shell: bash
       - run: cargo test -p windows-hands --locked --test ours --no-run
       - run: ./.github/clear-desktop.ps1
-      - if: matrix.what != 'planted'
-        timeout-minutes: 15
+      - timeout-minutes: 15
         run: cargo test -p windows-hands --locked --test ours -- --ignored --nocapture --test-threads 1 closed started opened_with_a_key brought_back in_front
-      - if: matrix.what == 'planted'
-        timeout-minutes: 30
-        run: python -X utf8 plants.py
+      - if: always()
+        shell: bash
+        run: for i in 1 2 3 4 5 6; do cargo test -q -p windows-hands --locked --test ours -- --ignored --nocapture --test-threads 1 a_click_closed opened_with_a_key 2>&1 || true; done
