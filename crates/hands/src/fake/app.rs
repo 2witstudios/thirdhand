@@ -347,7 +347,7 @@ impl FakeApp {
             }
             Does::Unfold(n) => {
                 if let Some(list) = self.nth(*n) {
-                    list.open = true;
+                    (list.open, list.empty) = (true, false);
                 }
             }
             Does::Nap(ms) => self.hangs = now + Duration::from_millis(*ms),

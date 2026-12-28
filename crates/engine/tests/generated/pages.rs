@@ -58,15 +58,18 @@ pub(crate) fn pages(scenario: &Scenario, world: &World, asked: &[Moment], out: &
         let about = ABOUT + limits.busy;
         let Some(last) = read.last().map(|s| s.at) else { continue };
         if why.words.contains("controls have that label") {
-            let Some(both) = read.iter().find(|s| there(s) > 1).filter(|_| why.seen.len() > 1) else {
+            if why.seen.len() < 2 || !read.iter().any(|s| there(s) > 1) {
                 return wrong("says that several have its name, and doesn't list them".into());
-            };
-            // Which one is meant doesn't show by waiting.
-            if last.since(both.at) > about {
-                return wrong(format!(
-                    "waited {} ms though two had its name",
-                    last.since(both.at).as_millis()
-                ));
+            }
+            // Which one is meant doesn't show by waiting. A list that is closed and comes up again begins anew. And an app
+            // that gives no answer is waited for, whatever is known.
+            for both in read.split(|s| there(s) < 2).filter(|all| !all.is_empty()) {
+                let (from, to) = (both[0].at, both[both.len() - 1].at);
+                let silent = world.waits.iter().filter(|w| w.0 >= from && w.1 <= to);
+                let waited = to.since(from).saturating_sub(silent.map(|w| w.1.since(w.0)).sum());
+                if waited > about {
+                    return wrong(format!("waited {} ms though two had its name", waited.as_millis()));
+                }
             }
         }
         if !why.words.starts_with("No control has that label") {

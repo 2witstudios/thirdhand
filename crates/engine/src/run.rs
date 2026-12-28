@@ -53,6 +53,8 @@ pub(crate) struct Run<'a> {
     pub(crate) grabbed: bool,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
+    /// A list we opened of which nothing has shown yet, so that nothing tells whether it is open.
+    pub(crate) unshown: Option<Id>,
     /// What the step means its control by.
     pub(crate) target: String,
     /// Where the cursor was when this step was judged in front. Some apps don't say it from behind.
@@ -101,6 +103,7 @@ impl<'a> Run<'a> {
             more: Vec::new(),
             grabbed: false,
             unfolded: None,
+            unshown: None,
             target: String::new(),
             cursor: Cell::default(),
             opened: BTreeMap::new(),
@@ -147,6 +150,7 @@ impl<'a> Run<'a> {
 
     /// What the agent may hear of the window, by what is allowed now.
     fn tell(&mut self) {
+        self.unshown = self.unshown.filter(|of| self.seen.options(*of).next().is_none());
         self.told = Told::of(&self.seen, &self.watch.app, self.table);
         self.table.read(&self.told);
         self.refs.borrow_mut().learn(&self.told, &self.seen);
@@ -199,7 +203,7 @@ impl<'a> Run<'a> {
                 question.first.insert_str(0, AGAIN);
             }
             // An open list would have the person's keys for as long as they think. In a slow app it can come up again meanwhile.
-            let unfolded = self.unfolded.clone();
+            let unfolded = self.unfolded.clone().filter(|of| self.unshown != Some(of.id));
             self.fold()?;
             *yes = Some(self.ask(question).inspect_err(|_| self.unfolded.clone_from(&unfolded))?);
             // People take their time, and windows change.
