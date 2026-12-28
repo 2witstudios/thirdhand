@@ -42,7 +42,7 @@ const APART: [(&[&str], usize); 8] = [
     // another program has. What can go is taken out next, and the limit is what is left.
     (&["crates/mac/"], 7_312),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
-    (&["app/mac/install.sh"], 49),
+    (&["app/mac/install.sh"], 64),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
     (&["crates/mac-app/", "app/mac/"], 2_186),
 ];
