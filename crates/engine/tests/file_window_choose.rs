@@ -308,7 +308,7 @@ fn whatever_may_hand_over_or_is_not_known_is_asked_as_before() {
     let page = |desk: &Desk| desk.fake.world().apps[0].opens.as_mut().unwrap().page = None;
     let unknown = |desk: &Desk| desk.fake.world().apps[0].opens.as_mut().unwrap().rows.clear();
     let none = |_: &Desk| {};
-    let cases: [(&str, Change, Value); 6] = [
+    let cases: [(&str, Change<'_>, Value); 6] = [
         ("a double click on a file", &none, json!({"do": "open", "target": "taxes 2026.pdf"})),
         ("a link", &none, json!({"do": "click", "target": "way"})),
         ("a link that is opened", &none, json!({"do": "open", "target": "way"})),
