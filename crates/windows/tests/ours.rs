@@ -59,10 +59,11 @@ fn no_front_is_taken_for_a_key_that_may_not_go() {
     s.they_leave();
     pause(2200);
     let theirs = Watch::new(s.someone);
-    let out = s.key("backspace");
+    // A key for text is judged sooner than the others.
+    let out = ["backspace", "down"].map(|key| s.key(key));
     let stayed = theirs.stayed();
-    kept(&out, ELSEWHERE, &[("Theirs", "their words"), ("Contract", "")]);
-    assert!(stayed, "the front was taken: {out}");
+    out.iter().for_each(|out| kept(out, ELSEWHERE, &[("Theirs", "their words"), ("Contract", "")]));
+    assert!(stayed, "the front was taken: {out:?}");
 }
 
 /// The app says only in front where its cursor is.

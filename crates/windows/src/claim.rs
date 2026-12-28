@@ -32,8 +32,8 @@ pub(crate) struct Facts {
     pub(crate) whose: u64,
     /// The last step, and whose.
     step: Option<(u64, Step)>,
-    /// Steps after which the window didn't tell its tabs. Until it does, or the agent uses something there again, it isn't known
-    /// what is up in it: the answer to the page's question can have closed the agent's tab.
+    /// Steps after which the window didn't tell its tabs. Until it does it isn't known what is up in it: the answer to the page's
+    /// question can have closed the agent's tab. In other apps than browsers until the agent uses something there again.
     waits: Vec<(u64, Step)>,
     /// When it was last looked which windows there are, in the system's milliseconds.
     looked: u64,
@@ -158,7 +158,9 @@ impl Facts {
         {
             claim.used(number, field, began);
             *last = Some(step.0);
-            self.waits.retain(|(_, (window, ..))| *window != step.0);
+            // The question's own button is no sign of which tab is up.
+            let asks = step.1.0 == 0 && bar::browser(step.0);
+            self.waits.retain(|(_, (window, ..))| *window != step.0 || asks);
         }
         self.step = Some((self.whose, step));
     }

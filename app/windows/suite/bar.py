@@ -101,8 +101,8 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
     c.act(a, ("click", "Field")); three = c.act(a, ("press", "x")); check(f"{name}: and then a key goes to the page again", three[0] and (holds("Field") or "").endswith("x"), (lines(three[1]), holds("Field")))
     rest(); time.sleep(2.2); c.act(a, ("click", "Field")); one = c.act(a, ("press", "ctrl+n")); time.sleep(1.5); two = c.act(a, ("press", "x")); time.sleep(.3); there = c.look(a)[1]
     # The person was in this browser since the agent came, so a window that is new can be theirs.
-    came = 'window "New Tab' in there; check(f"{name}: no letter goes into the agent's new window before it used something there", came and not two[0] and "isn't known to be in the window" in two[1], (lines(one[1]), lines(two[1]), there))
-    own = re.search(r'window "New Tab.*?\[(e\d+)\] textfield "Address', there, re.S); three = c.act(a, ("click", own[1] if own else ADDRESS)); four = c.act(a, ("press", "x")); time.sleep(.3); there = c.look(a)[1]
+    came = 'window "new tab' in there.lower(); check(f"{name}: no letter goes into the agent's new window before it used something there", came and not two[0] and "isn't known to be in the window" in two[1], (lines(one[1]), lines(two[1]), there))
+    own = re.search(r'window "New Tab.*?\[(e\d+)\] textfield "Address', there, re.S | re.I); three = c.act(a, ("click", own[1] if own else ADDRESS)); four = c.act(a, ("press", "x")); time.sleep(.3); there = c.look(a)[1]
     check(f"{name}: and then it does", four[0] and re.search(r'"Address[^"\n]*" = "x', there), (lines(three[1]), lines(four[1]), re.findall(r'.*"Address.*', there), there))
     # f) The person has one tab, with a letter half written or a question open, and the agent works in another above it, which its click closes.
     # A page can close only a tab that a page has opened, so theirs opens it: the last button there. In a button's `onclick` it has to
