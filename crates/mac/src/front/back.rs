@@ -64,9 +64,23 @@ pub(super) fn after_its_end(ended: u64, to: u64, front: Front) {
     match clicked {
         Clicked::Nothing => ask(to),
         Clicked::Unknown => {}
-        Clicked::Another => return,
+        Clicked::Another(_) => return,
     }
     see_it_back(to, front);
+}
+
+/// This app has ended while it had the front from us, and macOS put theirs there by itself. It does so up to 90 ms later, also over
+/// what they have clicked meanwhile (macOS 26, run 52218294024). Then the app they clicked is asked for.
+pub(super) fn put_there_after(ended: u64, front: Front) {
+    let (Some(since), Some(theirs)) = (typed::lent_since(), front.app) else { return };
+    if front.by != Who::Person
+        && let Clicked::Another(Some(app)) = called::clicked(since, ended, theirs)
+    {
+        clock::trace(&format!(
+            "the app in front has ended, and they clicked process {app}, so it is asked for"
+        ));
+        ask(app);
+    }
 }
 
 /// Asks again and again until this app is back, and stops for good once another has come, the front was lent anew or the
