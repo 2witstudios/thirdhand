@@ -291,8 +291,17 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
         // list can be closed again. The engine asks again, so half the time is left for opening it.
         let theirs =
             || ears::used_since(s.pid, ears::tick().saturating_sub(quirks::THEIRS.as_millis() as u64));
-        if node.element.lists().is_empty() && !ears::until(s.pid, clock::left(until) / 2, || !theirs()) {
-            return Err(No::Changed);
+        if !pages::says_whose(&node) {
+            let since = s.waits.take().filter(|w| w.0 == node.key).map_or_else(clock::now, |w| w.1);
+            if !ears::until(s.pid, clock::left(until) / 2, || !theirs()) {
+                if clock::now().since(since) >= quirks::THEIRS {
+                    return Err(No::Cannot(
+                        "the person is using that app, and nobody could tell whose list comes; nothing was opened; try again in a few seconds",
+                    ));
+                }
+                s.waits = Some((node.key.clone(), since));
+                return Err(No::Changed);
+            }
         }
         // Without the page's focus its list closes again at once.
         let _ = pages::focus(s.pid, &node, until);
@@ -322,13 +331,18 @@ fn shut(s: &Session, node: &Node, until: Moment) -> bool {
     if ears::until(s.pid, most, closed) {
         return true;
     }
-    // It would empty a field, close a dialog as well, or be for what the person is just in. The list stays open then.
-    if pages::takes_text(node) || desk::front() == Some(browser) || pages::shows_a_dialog(browser) {
+    // It would empty a field, or be for what the person is just in. The list stays open then.
+    if pages::takes_text(node) || desk::front() == Some(browser) {
         return false;
     }
-    // Without the focus it would go to something else. And it may have closed by now.
+    // Without the focus it would go to something else. That takes a while: the list may have closed by then, or a dialog
+    // have come, which it would close as well.
     let there = pages::focus(s.pid, node, until) == Ok(Answer::Shown);
-    closed() || there && pages::escape(browser, until) && ears::until(s.pid, most, closed)
+    closed()
+        || there
+            && !pages::shows_a_dialog(browser)
+            && pages::escape(browser, until)
+            && ears::until(s.pid, most, closed)
 }
 
 fn pick(s: &mut Session, of: &Control, option: &Control, until: Moment) -> Result<Answer, No> {

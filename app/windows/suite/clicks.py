@@ -32,6 +32,26 @@ def bring(pid):
         u.SetWindowPos(t.HWND(h), None, 0, 0, 0, 0, 0x13); time.sleep(.1)
         corner = r.right - 40, r.bottom - 40; click(*(corner if at(*corner) == h else (r.right - 250, r.top + 20))); return False
     u.EnumWindows(EACH(each), 0)
+class Beside:
+    """Another window of the test's own Chrome, in which the person clicks every half a second."""
+    def __init__(self, web): self.web, self.clicks, self.fronts, self.on = web, 0, [], True
+    def windows(self):
+        found = []; name = ctypes.create_unicode_buffer(80); p = t.DWORD()
+        def each(h, _):
+            u.GetWindowThreadProcessId(t.HWND(h), ctypes.byref(p)); u.GetClassNameW(t.HWND(h), name, 80)
+            if p.value == self.web.pid and name.value == "Chrome_WidgetWin_1" and u.IsWindowVisible(t.HWND(h)): found.append(h)
+            return True
+        u.EnumWindows(EACH(each), 0); return found
+    def __enter__(self):
+        import here
+        before = self.windows(); subprocess.run([here.ours[self.web.profile].args[0], f"--user-data-dir={self.web.profile}", "--new-window", "about:blank"], timeout=20); end = time.time() + 10
+        while not (new := [h for h in self.windows() if h not in before]) and time.time() < end: time.sleep(.05)
+        self.window = new[0]; time.sleep(1); u.SetWindowPos(t.HWND(self.window), t.HWND(-1), 300, 200, 600, 450, 0x40); time.sleep(.3)
+        self.thread = threading.Thread(target=self.go, daemon=True); self.thread.start(); time.sleep(1.2); return self
+    def go(self):
+        while self.on: click(600, 520); self.clicks += 1; self.fronts.append(u.GetForegroundWindow() == self.window); time.sleep(.45)
+    def stayed(self): return bool(self.fronts) and all(self.fronts)
+    def __exit__(self, *_): self.on = False; self.thread.join(); u.PostMessageW(t.HWND(self.window), 0x10, None, None); time.sleep(1)
 class Person:
     def __init__(self):
         self.said = []; self.p = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).parent / "person.py")], stdout=subprocess.PIPE, text=True)

@@ -33,7 +33,7 @@ const APART: [(&[&str], usize); 7] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 6_500),
+    (&["crates/windows/", "app/windows/"], 6_600),
     (&["crates/mac/"], 7_000),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
     (&["crates/mac-app/", "app/mac/"], 2_100),

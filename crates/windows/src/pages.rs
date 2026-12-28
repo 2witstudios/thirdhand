@@ -260,6 +260,21 @@ pub(crate) fn takes_text(node: &Node) -> bool {
     node.element.can::<IUIAutomationTextPattern>(UIA_TextPatternId).is_some()
 }
 
+/// Whether nobody else's list can be taken for this pop-up's: the page links it to one, or it has one inside, as a real
+/// drop-down does also while it is closed.
+pub(crate) fn says_whose(node: &Node) -> bool {
+    let inside = || {
+        let api = &uia::uia()?.api;
+        // SAFETY: ordinary calls.
+        unsafe {
+            let list =
+                api.CreatePropertyCondition(UIA_ControlTypePropertyId, &UIA_ListControlTypeId.0.into())?;
+            node.element.0.FindFirst(TreeScope_Descendants, &list)
+        }
+    };
+    !node.element.lists().is_empty() || inside().is_ok()
+}
+
 /// Whether there is a dialog in a browser's window, the page's or its own. If that can't be told, there may be.
 pub(crate) fn shows_a_dialog(browser: isize) -> bool {
     let find = || {
