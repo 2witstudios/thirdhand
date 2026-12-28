@@ -24,15 +24,6 @@ def at(x, y): return u.GetAncestor(u.WindowFromPoint(t.POINT(x, y)), 2)
 def click(x, y):
     """Gives the window that lay there as the button went down. A person holds it for some 50 ms."""
     u.SetCursorPos(x, y); there = at(x, y); u.mouse_event(2, 0, 0, 0, MARK); time.sleep(.05); u.mouse_event(4, 0, 0, 0, MARK); return there
-def click_on(pid, x, y):
-    """A click on a spot of Chrome's window, whatever lies over it. The window has the front only by the click."""
-    found = []; name = ctypes.create_unicode_buffer(80)
-    def each(h, _):
-        p, r = t.DWORD(), t.RECT(); u.GetClassNameW(t.HWND(h), name, 80); u.GetWindowThreadProcessId(t.HWND(h), ctypes.byref(p)); u.GetWindowRect(t.HWND(h), ctypes.byref(r))
-        if p.value == pid and name.value == "Chrome_WidgetWin_1" and u.IsWindowVisible(t.HWND(h)) and r.left <= x < r.right and r.top <= y < r.bottom and r.right - r.left >= 500: found.append(h)
-        return True
-    u.EnumWindows(EACH(each), 0)
-    for h in found[:1]: u.SetWindowPos(t.HWND(h), t.HWND(-1), 0, 0, 0, 0, 0x13); click(x, y); u.SetWindowPos(t.HWND(h), t.HWND(-2), 0, 0, 0, 0, 0x13)
 def bring(pid):
     """Brings Chrome to the front as the person does it: a click where it shows nothing, or on its title if a window lies over that. Says
     whether it came. The machine's own terminal can lie over most of the title, and a click there was one on the terminal."""
