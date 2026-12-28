@@ -98,8 +98,8 @@ impl FrontRecord {
 
     /// The system says this app is in front, in a report or because it was read afresh. `called` is how long ago the
     /// person last did something that calls this app: clicked in it or where apps are chosen, switched apps with keys, or
-    /// pressed a key in a launcher. A click in another app's window doesn't, nor any other key: whoever clicks on or types
-    /// there is the one to give the front back to. Where a click went counts as unknown, and calls, if nobody can tell.
+    /// pressed a key in a launcher. A click in another app's window calls it only if it came after the last thing we did to
+    /// this app: it may have been a link. No other key does. If nobody can tell where a click went, it calls.
     ///
     /// Returns the app to bring back to the front, if this one is there by our doing and wasn't to stay.
     #[must_use = "the app to bring back to the front"]

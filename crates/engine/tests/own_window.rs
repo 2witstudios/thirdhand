@@ -70,7 +70,9 @@ fn it_is_asked_once_more_and_then_said_and_nothing_more_is_done() {
         assert_eq!(confirmed(&out), if kept { 1 } else { 2 }, "{}", out.text);
         // Nor does anybody get the front as long as that is so.
         let next = desk.does(&[("front", "", "")]);
-        let (asked, says) = (desk.fake.world().asked.len(), "may still be in front of the person's");
+        let asked = desk.fake.world().asked.len();
+        let says =
+            "may still be in front of the person's: its app isn't answering, or the system doesn't say";
         assert_eq!(
             (asked, next.text.contains(says)),
             if kept { (1, true) } else { (2, false) },

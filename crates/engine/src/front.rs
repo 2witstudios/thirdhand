@@ -56,8 +56,8 @@ pub(crate) const BUSY: &str = "the person is busy at the computer. Try again in 
 const UNKNOWN: &str = "the system doesn't say which app is, so it couldn't be given back.";
 const SYSTEM: &str =
     "the system is asking the person something, and nothing can come in front until they answer.";
-
-const OURS: &str = "a window that was brought forward for an agent may still be in front of the person's.";
+const OURS: &str = "a window that was brought forward for an agent may still be in front of the person's: \
+    its app isn't answering, or the system doesn't say where it is.";
 
 /// Held while the front is borrowed: one app at a time, or the wrong window would be given back.
 pub(crate) type OneFront = Turns<()>;
