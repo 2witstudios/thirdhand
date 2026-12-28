@@ -41,7 +41,7 @@ fn missing(app: &App, action: &Action, things: &[Thing], on: &[Place], view: &Vi
         // Nor is anything that reaches nothing.
         && !things.iter().all(reloads)
         && !lets_be(app, action, things, view)
-        && windows(action, view).iter().any(|window| shown(window).is_empty())
+        && windows(action, view).iter().any(|window| shown(window, view).is_empty())
 }
 
 /// Whether it is in no page, or in one that can't be told.
@@ -76,7 +76,7 @@ fn seen(app: &App, action: &Action, things: &[Thing], view: &View) -> Vec<Place>
     }
     on.extend(things.is_empty().then(itself));
     if app.kind == Kind::Browser && on.iter().all(own_or_untold) && !lets_be(app, action, things, view) {
-        on.extend(windows(action, view).into_iter().flat_map(shown));
+        on.extend(windows(action, view).into_iter().flat_map(|window| shown(window, view)));
     }
     on
 }
@@ -90,9 +90,11 @@ fn windows<'v>(action: &Action, view: &'v View) -> Vec<&'v [Control]> {
     its.map_or_else(|| all().collect(), |window| vec![window])
 }
 
-/// The pages that a window shows.
-fn shown(window: &[Control]) -> Vec<Place> {
-    distinct(window.iter().map(|c| &c.place).filter(|p| p.pages().len() == 1).cloned())
+/// The pages that a window shows, and for a window for files the one that asked for them.
+fn shown(window: &[Control], view: &View) -> Vec<Place> {
+    let its = view.file_windows.iter().filter(|w| window.iter().any(|c| c.id == w.open));
+    let pages = window.iter().map(|c| &c.place).filter(|p| p.pages().len() == 1);
+    distinct(pages.chain(its.filter_map(|w| w.page.as_ref())).cloned())
 }
 
 /// Whether a browser's page has nothing to do with it: it goes somewhere else, or only moves the cursor.
