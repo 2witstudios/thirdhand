@@ -67,6 +67,8 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     }
     let volume = NSSlider(value: 50, minValue: 0, maxValue: 100, target: nil, action: nil)
     let popover = NSPopover()
+    let sheet = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 240, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
     let people = NSWindow(
         contentRect: NSRect(x: 520, y: 200, width: 320, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
     let table = NSTableView()
@@ -203,6 +205,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         let bar = NSMenu(), file = NSMenu(title: "File"), export = NSMenu(title: "Export")
         export.addItem(withTitle: "As text", action: #selector(exported), keyEquivalent: "").target = self
         file.addItem(withTitle: "Save", action: #selector(save), keyEquivalent: "s").target = self
+        file.addItem(withTitle: "Ask", action: #selector(ask), keyEquivalent: "").target = self
         file.addItem(withTitle: "Export", action: nil, keyEquivalent: "").submenu = export
         for menu in [NSMenu(title: window.title), file] {
             let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
@@ -221,6 +224,16 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     @objc func offPressed() { told("Off") }
     @objc func save() { told("Save") }
     @objc func exported() { told("Export") }
+    /// A sheet over the form, as an app has it to ask where to save.
+    @objc func ask() {
+        sheet.contentView = NSStackView(views: [NSTextField(labelWithString: "Keep it?"), button("Keep", #selector(keep))])
+        window.beginSheet(sheet)
+        told("Ask")
+    }
+    @objc func keep() {
+        window.endSheet(sheet)
+        told("Keep")
+    }
     @objc func go() {
         told("Go")
         ready.stringValue = "Went"
