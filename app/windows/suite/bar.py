@@ -8,7 +8,7 @@ from ctypes import wintypes as t
 from mcp import start
 u, bad, opened, asks = clicks.u, [], [], "asks" in sys.argv
 PAGE = b"""<title>Keys1</title><body><input aria-label=Field value=words style="position:absolute;left:60px;top:20px"><button style="position:absolute;left:60px;top:60px" onclick="setTimeout(()=>{document.querySelector('input').value='said '+prompt('Whom')})">Ask</button><button style="position:absolute;left:160px;top:60px" onclick="this.dataset.n=1">Go</button>
-<button style="position:absolute;left:260px;top:60px" onclick="setTimeout(()=>{if(confirm('Shut'))close()})">Shut</button><button style="position:absolute;left:360px;top:60px" onclick="setTimeout(()=>close())">End</button><button style="position:absolute;left:460px;top:60px" onclick="setTimeout(()=>{alert('Delete this')},5000)">Later</button>
+<button style="position:absolute;left:260px;top:60px" onclick="setTimeout(()=>{if(confirm('Shut'))close()})">Shut</button><button style="position:absolute;left:360px;top:60px" onclick="setTimeout(()=>close())">End</button><button style="position:absolute;left:460px;top:60px" onclick="setTimeout(()=>{alert('Delete this')},5000)">Later</button><button style="position:absolute;left:460px;top:100px" onclick="open('/two')">New</button>
 <script>let had=[];addEventListener('keydown',e=>{had.push(e.key);document.title='Keys1 '+had.length+' '+had.slice(-4).join(' ')})</script>"""
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self): opened.append(self.path); self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(PAGE)
@@ -40,7 +40,7 @@ subprocess.run(["clip"], input=b"pasted", check=True)
 CTRL, ESC, L, F = 0x11, 0x1B, 0x4C, 0x46
 # Over the window in front only a topmost one can be laid, so the browser's is that for a moment.
 for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Application\chrome.exe"), ("Edge", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")) if b[0] in sys.argv or not {"Chrome", "Edge"} & set(sys.argv)]:
-    b = subprocess.Popen([exe, f"--user-data-dir={(folder := tempfile.mkdtemp())}", "--no-first-run", "--window-size=700,480", "--window-position=20,20", f"http://127.0.0.1:{server.server_port}/"], stderr=subprocess.DEVNULL); end = time.time() + 20
+    b = subprocess.Popen([exe, f"--user-data-dir={tempfile.mkdtemp()}", "--no-first-run", "--window-size=700,480", "--window-position=20,20", f"http://127.0.0.1:{server.server_port}/"], stderr=subprocess.DEVNULL); end = time.time() + 20
     while not windows() and time.time() < end: time.sleep(.1)
     window = windows()[0]; time.sleep(1.5); p = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(window), ctypes.byref(p)); a = str(p.value); person = clicks.Person(); time.sleep(1)
     c = start(full=True); c.look(a)
@@ -92,13 +92,15 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
     rest(); time.sleep(2.2); c.act(a, ("click", "Field")); one = c.act(a, ("press", "ctrl+n")); time.sleep(1.5); two = c.act(a, ("press", "x")); time.sleep(.3); there = c.look(a)[1]
     check(f"{name}: a letter goes into the new window the agent opened", two[0] and re.search(r'"Address[^"\n]*" = "x', there), (lines(one[1]), lines(two[1]), re.findall(r'.*"Address.*', there), there))
     # f) The person has one tab, with a letter half written or a question open, and the agent works in another above it, which its click closes.
+    # A page can close only a tab that a page has opened, so theirs opens it: the last button there.
     TAB, SPACE = 0x09, 0x20
-    for what, theirs, closes in (("their text", (TAB, *WORDS), ("Shut", "OK")), ("their question", (*[TAB] * 6, SPACE), ("End",))):
+    for what, theirs, closes in (("their text", (TAB, *WORDS, *[TAB] * 6, SPACE), ("Shut", "OK")), ("their question", (*[TAB] * 6, SPACE, TAB, SPACE), ("End",))):
         [u.PostMessageW(t.HWND(w), 0x10, 0, 0) for w in windows() if w != window]; time.sleep(.7); rest(); in_theirs(*theirs)
-        subprocess.Popen([exe, f"--user-data-dir={folder}", f"http://127.0.0.1:{server.server_port}/two"], stderr=subprocess.DEVNULL); time.sleep(3); in_theirs(); time.sleep(3.5); before = c.look(a)[1]; did = []
+        time.sleep(3); in_theirs(); time.sleep(3.5); before = c.look(a)[1]; did = []
         for button in closes: did += lines(c.act(a, ("click", button))[1]); time.sleep(1)
         was = c.look(a)[1]; pressed = [c.act(a, ("press", press)) for press in ("enter", "escape", "x")]; time.sleep(.5); there = c.look(a)[1]
         asks = ["Delete this" in x for x in (was, there)]; field = [re.findall(r'"Field" = .*', x) for x in (was, there)]; print(f"       {what}: closed {did}, their question {asks}, their field {field}", flush=True)
+        check(f"{name}: the agent's tab was up and closed, {what}", "/two" in before and "/two" not in was, (before, was))
         check(f"{name}: no key into the person's tab under the one the agent closed, {what}", not any(x[0] for x in pressed) and asks[0] == asks[1] and field[0] == field[1], ([lines(x[1]) for x in pressed], before, was, there))
         if what == "their question": check(f"{name}: their question was open", asks[0], was)
         else: check(f"{name}: their text was up", any("zqj" in f for f in field[0]), was)
