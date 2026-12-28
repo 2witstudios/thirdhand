@@ -52,4 +52,5 @@ jobs:
         with: { name: "suites-windows-2025" }
       - run: proof/apps/windows/build.ps1 win32
       - run: ./.github/clear-desktop.ps1
+      - run: New-Item -ItemType Directory 'C:\Program Files\Proof' | Out-Null; Copy-Item build/proof/proof-win32.exe 'C:\Program Files\Proof'
       - run: python app/windows/suite/fresh.py

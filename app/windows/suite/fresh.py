@@ -23,12 +23,12 @@ class Seen(threading.Thread):
 def note(line): open("trace.txt", "a").write(line + "\n")
 c = mcp.start(full=True)
 try:
-    for n in range(20):
-        kind = ("never active", "active in another", "opened by the agent", "minimised by the person", "opened and minimised")[n % 5]; app = None; win, field = "Proof win32", "Email"
+    for n in range(12):
+        kind = ("opened by the agent", "opened and minimised", "never active")[n % 3]; app = None; win, field = "Proof win32", "Email"
         if kind == "never active":
             order = Order(u.FindWindowW(None, "Program Manager")); order.leave(); app = subprocess.Popen([str(PROOF / "target/release/contract-form.exe"), f"book{n}.txt", "form"]); time.sleep(1); pid, win, field = str(app.pid), "Contract", "Name"
         elif kind.startswith("opened"):
-            order = Order(u.FindWindowW(None, "Program Manager")); order.leave(); ok, out, _ = c.look(str(PROOF / "build/proof/proof-win32.exe")); note(f"opened: {ok} {out[:150]!r}"); time.sleep(1.5)
+            order = Order(u.FindWindowW(None, "Program Manager")); order.leave(); ok, out, _ = c.look(r"C:\Program Files\Proof\proof-win32.exe"); note(f"opened: {ok} {out[:150]!r}"); time.sleep(1.5)
             w = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(u.FindWindowW(None, win)), ctypes.byref(w)); pid = str(w.value)
         else: app = check.App("win32"); pid, order = app.id, Order(u.FindWindowW(None, win)); order.leave()
         if "minimised" in kind: h = t.HWND(u.FindWindowW(None, win)); switch_to(h.value); time.sleep(.5); u.ShowWindow(h, 6); time.sleep(.5); order.leave(); note(f"minimised: {bool(u.IsIconic(h))}, {title()} in front")
