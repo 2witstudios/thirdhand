@@ -81,7 +81,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         still.level = .popUpMenu
         still.orderFrontRegardless()
         let ends = Timer(timeInterval: 14, repeats: false) { _ in
-            // One that is only out of sight stays on the window server's list for a while (macOS 26, run 52290215131) [guess].
+            // One that is only out of sight stays on the window server's whole list (docs/mac.md).
             still.close()
             told("menu stands no longer")
         }
