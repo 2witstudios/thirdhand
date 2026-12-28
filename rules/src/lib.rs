@@ -31,12 +31,12 @@ pub const LONGEST_FILE: usize = 400;
 /// app that says only in front where its cursor is: a key is judged there by that, and no key puts in text or takes some
 /// out, nor is anything pasted, where nobody can tell. And 67 for a ref that isn't used for what is called something else
 /// since that agent was told of it. And 8 for a key that may have gone to a window which came in front just then, and for
-/// menu items that close one. 109 more for what may go to a window where the agent has used nothing yet, and for the question before
+/// menu items that close one. 131 more for what may go to a window where the agent has used nothing yet, and for the question before
 /// it saves what the person did there. And 164 for the rule in which window of
 /// an app a key may go, which was in both platforms before: 18 of them say where such a first step goes. 110 for a key
 /// into the address bar or another field of the browser's own: only if the agent put the cursor there, and into none if the browser doesn't
 /// say what has it. 6 for one answer to whether a field is a password's. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 13_552;
+pub const MOST_SHIPPED: usize = 13_574;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.

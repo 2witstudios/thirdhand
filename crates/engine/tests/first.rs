@@ -105,6 +105,17 @@ fn a_key_is_asked_about_before_its_menu_item_is() {
     assert_eq!(may, [true, false]);
 }
 
+/// Where the agent has used something it is as ever, also once the person was there after that.
+#[test]
+fn nothing_goes_first_where_the_agent_used_something() {
+    let (desk, went) = desk(Kind::Ordinary, &[], Level::Full);
+    let _ = desk.look("Notes");
+    desk.does(&[("press", "cmd+p", ""), ("click", "Bold", ""), ("press", "cmd+p", "")]);
+    desk.does(&[("press", "cmd+p", "")]);
+    let may: Vec<bool> = went.lock().unwrap().iter().map(Option::is_some).collect();
+    assert_eq!(may, [true, false, false, false]);
+}
+
 #[test]
 fn a_menu_item_that_touches_nothing_there_may_go_first() {
     use Kind::{Files, Messenger, Ordinary};
@@ -221,6 +232,66 @@ fn a_page_that_the_agent_did_not_touch_gets_no_always() {
     let (used, not) = (of(true), of(false));
     assert!(used.always.is_some() && !used.first.contains("used nothing"), "{used:?}");
     assert!(not.always.is_none() && not.first.contains("used nothing"), "{not:?}");
+}
+
+/// Two windows of an app, with the cursor in the second. The agent has used something in the first.
+fn two(second: bool, shy: bool) -> Desk {
+    let show = |c: Widget| if second { c } else { c.hidden() };
+    let widgets = vec![
+        w(Role::Window, "Rent.txt"),
+        w(Role::Button, "Bold"),
+        show(w(Role::Window, "Letter.txt")),
+        show(w(Role::Area, "Text")),
+    ];
+    let mut app = FakeApp::new(1, "Notes", widgets).item(
+        "File > Save",
+        "cmd+s",
+        vec![Does::Record("saved".into())],
+        shy,
+    );
+    (app.focus, app.mum) = (Some(Id(1004)), (!second).then_some(0));
+    let mut desk = Desk::new(vec![app]);
+    desk.caller = common::known(Caller::at(Level::Ask));
+    desk.does(&[("click", "Bold", "")]);
+    assert!(desk.person.asked.lock().unwrap().is_empty());
+    desk
+}
+
+/// It is the window with the cursor that counts, and that the question names.
+#[test]
+fn what_was_used_in_another_window_says_nothing() {
+    let desk = two(true, false);
+    desk.does(&[("press", "cmd+s", "")]);
+    let asked = desk.person.asked.lock().unwrap();
+    assert!(asked.len() == 1 && asked[0].window == "Letter.txt", "{asked:?}");
+    assert!(asked[0].first.contains("used nothing"), "{asked:?}");
+}
+
+/// Only in front does it show that the cursor is in another window than it seemed.
+#[test]
+fn in_front_it_is_looked_at_once_more() {
+    let desk = two(false, true);
+    desk.fake.world().coming = vec![Does::Show(3, true), Does::Show(4, true)];
+    let text = desk.does(&[("press", "cmd+s", "")]).text;
+    let asked = desk.person.asked.lock().unwrap();
+    assert!(asked.iter().any(|q| q.first.contains("used nothing")), "{text}");
+    assert!(desk.record().is_empty(), "{text}");
+}
+
+/// Its key is known, and so is that it keeps a draft.
+#[test]
+fn an_item_that_saves_under_another_name_is_asked_about() {
+    for (item, keys, step) in [
+        ("Datei > Zorp", "cmd+s", ("press", "cmd+s", "")),
+        ("File > Zorp All", "ctrl+shift+s", ("press", "ctrl+shift+s", "")),
+        ("File > Save as Draft", "", ("menu", "File > Save as Draft", "")),
+    ] {
+        let (desk, _) = desk(Kind::Ordinary, &[(item, keys)], Level::Ask);
+        desk.does(&[step]);
+        let asked = desk.person.asked.lock().unwrap();
+        assert!(asked.len() == 1 && asked[0].first.contains("used nothing"), "{item}: {asked:?}");
+        assert!(asked[0].always.is_none(), "{item}: {asked:?}");
+    }
 }
 
 #[test]
