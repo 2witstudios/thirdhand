@@ -94,9 +94,9 @@ def nothing_stays_taken(first, agent):
             for h in ends: k.CloseHandle(h)
             if not hit: app.close(); agent.__init__(); continue
             if not ok and "isn't known whether this was done" not in said: wrong.append(f"the agent heard: {said}")
-            tries += 1; held += not any(g[0] == "down" for g in mouse(person, hit["since"])); stuck, since = pressed(), time.time(); clicks.click(985, 685); time.sleep(.3)
+            tries += 1; held += not any(g[0] == "down" for g in mouse(person, hit["since"])); stuck, since = pressed(), time.time(); there = clicks.click(985, 685); time.sleep(.3)
             then = [(w, b) for w, b, *_ in mouse(person, since) if w != "double"]
-            if stuck or pressed() or then != [("down", 1), ("up", 1)]: wrong.append(f"still down: {stuck} {pressed()}; the next click: {then}")
+            if stuck or pressed() or then != [("down", 1), ("up", 1)]: wrong.append(f"still down: {stuck} {pressed()}; the next click: {then}, made on {'the person’s window' if there == person.window else 'another, not theirs: ' + here.front_app()}")
             app.close(); agent.__init__()
     finally: check.OUT = kept; person.p.terminate(); del agent.PATIENCE; agent.__init__()
     print(f"       clicked: ended {tries} times, and {held} times the click hadn't been sent again", flush=True); time.sleep(.3); first.began = time.time(); return tries > 3 and not wrong, wrong or f"only {tries} tries"

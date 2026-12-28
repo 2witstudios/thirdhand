@@ -32,13 +32,12 @@ const AGAIN: usize = 3;
 pub(crate) type Lists = HashMap<Vec<i32>, (Vec<Element>, bool)>;
 
 /// Newer toolkits make a row only when it comes into view. Asked one by one, their lists do name the
-/// others. Nothing if this one can't be asked.
-fn named(list: &Element, until: Moment) -> Option<(Vec<Element>, bool)> {
+/// others, from where the last look ran out of time. Nothing if this one can't be asked.
+fn named(list: &Element, mut all: Vec<Element>, until: Moment) -> Option<(Vec<Element>, bool)> {
     let p = list.can::<IUIAutomationItemContainerPattern>(UIA_ItemContainerPatternId)?;
     let patience = || clock::now() + PATIENCE.min(clock::left(until).saturating_sub(REST));
     let mut end = patience();
-    let mut last: Option<Element> = None;
-    let mut all: Vec<Element> = Vec::new();
+    let mut last = all.last().cloned();
     let mut failed = 0;
     while !clock::left(end).is_zero() && all.len() < 4 * ROWS {
         // SAFETY: an ordinary call. No property means every item.
@@ -60,12 +59,12 @@ fn named(list: &Element, until: Moment) -> Option<(Vec<Element>, bool)> {
                 continue;
             }
         };
-        if all.is_empty() {
+        if last.is_none() {
             // An app asked for the first time may take that long to begin.
             end = patience();
         }
         // Read right away: what stands for a row that isn't made may be gone after the next search.
-        all.push(next.again().unwrap_or_else(|_| next.clone()));
+        all.push(next.as_a_row().unwrap_or_else(|_| next.clone()));
         last = Some(next);
     }
     Some((all, false))
@@ -79,7 +78,11 @@ fn kept_back(
     was: Option<(Vec<Element>, bool)>,
     until: Moment,
 ) -> (Vec<Element>, bool) {
-    let Some((all, mut complete)) = was.or_else(|| named(list, until)) else { return (Vec::new(), true) };
+    let found = match was {
+        Some((all, complete)) if complete || all.len() >= 4 * ROWS => Some((all, complete)),
+        was => named(list, was.map(|w| w.0).unwrap_or_default(), until),
+    };
+    let Some((all, mut complete)) = found else { return (Vec::new(), true) };
     let end = clock::now() + quirks::CLOSING;
     if all.len() <= kids.iter().filter(|k| is_row(k)).count() {
         return (all, complete);
