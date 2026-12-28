@@ -57,7 +57,7 @@ pub(crate) fn press(node: &Node, own: bool) -> Result<Answer, No> {
     if post(node.window, BM_CLICK, 0, 0) { Ok(told(own)) } else { Err(No::Gone) }
 }
 
-/// The field to write in, and whether it is the system's own: the control itself, or the one inside a box with a list.
+/// The field to write in, and whether it and its box are the system's own: the control itself, or the only one in a box with a list.
 /// A text set on such a box is shown at most, and a file window's opens nothing.
 pub(crate) fn field(node: &Node) -> Option<(isize, bool)> {
     let own = |w: isize| sort_of(w).filter(|(sort, _)| *sort == Sort::Edit).map(|(_, own)| (w, own));
@@ -65,13 +65,17 @@ pub(crate) fn field(node: &Node) -> Option<(isize, bool)> {
     if node.window == 0 || node.control.role != Role::Combo {
         return own(node.window);
     }
-    desk::inside(node.window).into_iter().find_map(own)
+    let ours = !class(node.window).to_lowercase().starts_with("windowsforms10.");
+    let mut all = desk::inside(node.window).into_iter().filter_map(own);
+    // With two of them the one that is read could be the other.
+    all.next().filter(|_| all.next().is_none()).map(|(w, own)| (w, own && ours))
 }
 
 /// Replaces all text of a field, as typing over it does. The app hears of that; of a text that was set
 /// outright, a field of several lines says nothing.
 pub(crate) fn write(field: isize, lines: bool, text: &str, own: bool, until: Moment) -> Result<Answer, No> {
-    if style(field) & ES_READONLY as u32 != 0 {
+    // Its box can say that it holds no password.
+    if style(field) & ES_READONLY as u32 != 0 || desk::hides_text(field) {
         return Err(No::Cannot("it can't be written in"));
     }
     let text = text.replace("\r\n", "\n");
