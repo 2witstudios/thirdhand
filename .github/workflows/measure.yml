@@ -1,0 +1,20 @@
+name: Measure
+on: { push: { branches: [pu/measure-real2] } }
+permissions: { contents: read }
+jobs:
+  real:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], what: [4603f72e, ba65a886, mine] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - if: matrix.what != 'mine'
+        run: git fetch -q origin refs/shared/cursor-in-front && git rm -rqf crates && git checkout -q ${{ matrix.what }} -- crates
+        shell: bash
+      - run: python probe/set.py
+      - run: cargo test -p windows-hands --test real --no-run
+      - run: ./.github/clear-desktop.ps1
+      - timeout-minutes: 8
+        run: cargo test -p windows-hands --test real -- --ignored --nocapture --test-threads 1
