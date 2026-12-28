@@ -336,29 +336,16 @@ impl Session {
         Some(node.or(row).map_or(ELSEWHERE, |n| n.control.id))
     }
 
-    /// A row that its list makes only in view is made. What stood for it can turn out to be another row, so then the one of its name is
-    /// looked for, once, and takes its number. If there isn't exactly one, all stays as it is, and [`same`](Self::same) refuses it.
-    pub(crate) fn brings_into_view(&mut self, action: &Action) {
-        let row = action.control().filter(|c| c.role == Role::Row && !c.label.is_empty());
+    /// Scrolls to a row that its list makes only in view, and waits until it shows what it is called. In WinUI it stays the
+    /// same row, but is called what was in its place before until that is drawn anew. If it takes too long, [`same`](Self::same) refuses it.
+    pub(crate) fn brings_into_view(&self, action: &Action, until: Moment) {
+        let row = action.control().filter(|c| c.role == Role::Row);
         let Some((row, node)) = row.and_then(|row| Some((row, self.nodes.get(&row.id)?))) else { return };
-        if node.element.0.is_none() {
-            return;
+        if node.element.0.is_some() && node.element.unmade() {
+            node.element.realize();
+            let named = || read::again(node).is_none_or(|n| n.control.label == row.label);
+            ears::until(self.pid, quirks::DRAWN.min(clock::left(until)), named);
         }
-        let is = |n: &Node| n.control.label == row.label && !n.element.unmade();
-        if read::again(node).is_some_and(|n| is(&n)) {
-            return;
-        }
-        node.element.realize();
-        if read::again(node).is_some_and(|n| is(&n)) {
-            return;
-        }
-        let Some(found) = node.element.beside_it(&row.label) else { return };
-        let found = Node { key: (found.number_in_system(), node.key.1), element: found, ..node.clone() };
-        let Some(mut now) = read::again(&found).filter(is) else { return };
-        now.control.id = row.id;
-        self.ids.retain(|_, id| *id != row.id);
-        self.ids.insert(now.key.clone(), row.id);
-        self.nodes.insert(row.id, now);
     }
 
     /// The control as it is now, if it still is what was judged.

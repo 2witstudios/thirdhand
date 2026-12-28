@@ -46,7 +46,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         }
     }
     s.still_opens(action)?;
-    s.brings_into_view(action);
+    s.brings_into_view(action, until);
     // What opens may come in front of them, and take what they type.
     if opens(action) && focus::is_elsewhere(s.worked) {
         return Err(No::THEIRS);
