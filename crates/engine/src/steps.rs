@@ -12,7 +12,7 @@ use crate::run::Run;
 use crate::step::{Step, Verb};
 use crate::text::plain;
 use crate::told::names_pages;
-use crate::view::{Control, Role};
+use crate::view::{Control, Role, View};
 use crate::watch::Acted;
 
 impl<'a> Run<'a> {
@@ -186,6 +186,13 @@ impl<'a> Run<'a> {
         }
         std::mem::take(&mut self.grabbed).then(|| self.watch.linger());
         shut
+    }
+
+    /// Reads the window for the answer once it is quiet. No list of ours is left open, also if it came up only now.
+    pub(crate) fn finish(&mut self, was: &View) -> Result<(), Receipt> {
+        self.settle(was).and_then(|()| self.look(Scope::Whole))?;
+        self.unfolded = self.opened.iter().find(|of| self.seen.options(of.id).next().is_some()).cloned();
+        if self.unfolded.is_some() { self.fold().and_then(|()| self.look(Scope::Whole)) } else { Ok(()) }
     }
 
     fn menu_item(&mut self, path: &[String]) -> Result<MenuItem, Receipt> {

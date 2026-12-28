@@ -78,7 +78,7 @@ key-asked-about ~ run.rs ~ -> Result<Yes, Receipt> {\n        self.watch.go_on()
 list-shut-in-front@keys_lists ~ run.rs ~ self.stays_in_front && !matches!(permit.action(), Action::Fold(_)) ~ self.stays_in_front
 list-in-front-unheard@keys_lists ~ front.rs ~ !lend || matches!(action, Action::Unfold(_)) ~ !lend
 late-list-forgotten@shut ~ steps.rs ~ if shown.is_err() && opened { ~ if shown.is_err() && opened && false {
-list-comes-again@shut ~ run.rs ~ self.unfolded = self.opened.iter() ~ self.unfolded = self.opened.iter().take(0)
+list-comes-again@shut ~ steps.rs ~ self.unfolded = self.opened.iter() ~ self.unfolded = self.opened.iter().take(0)
 open-list-not-told@shut ~ steps.rs ~ self.more.extend(open.filter( ~ self.more.extend(open.filter(|_| false).filter(
 asked-and-not-noted ~ watch.rs ~ is_none_or(late) ~ is_none()
 key-cut-for-length@keys_went ~ report.rs ~ clicks.iter().for_each( ~ clicks.iter().filter(|_| size <= RECEIPTS).for_each(

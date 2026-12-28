@@ -208,10 +208,9 @@ impl<'a> Run<'a> {
                 question.what.insert_str(0, AGAIN);
                 question.first.insert_str(0, AGAIN);
             }
-            // An open list would have the person's keys for as long as they think.
+            // An open list would have the person's keys for as long as they think. In a slow app it can come up again meanwhile.
             let unfolded = self.unfolded.clone();
             self.fold()?;
-            // It can come up again meanwhile, if the app was slow.
             *yes = Some(self.ask(question).inspect_err(|_| self.unfolded.clone_from(&unfolded))?);
             // People take their time, and windows change.
             self.look(Scope::Visible)?;
@@ -370,13 +369,6 @@ impl<'a> Run<'a> {
         let old: HashSet<&str> = was.texts().collect();
         let new = self.told.texts().filter(|t| !old.contains(t) && !t.ends_with('…'));
         self.said.extend(new.map(|t| (self.at, t.to_owned())));
-    }
-
-    /// Reads the window for the answer once it is quiet. No list of ours is left open, also if it came up only now.
-    pub(crate) fn finish(&mut self, was: &View) -> Result<(), Receipt> {
-        self.settle(was).and_then(|()| self.look(Scope::Whole))?;
-        self.unfolded = self.opened.iter().find(|of| self.seen.options(of.id).next().is_some()).cloned();
-        if self.unfolded.is_some() { self.fold().and_then(|()| self.look(Scope::Whole)) } else { Ok(()) }
     }
 
     /// Waits until the window has stopped changing, and doesn't say it is busy. If the step has no state to show, also for
