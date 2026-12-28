@@ -6,13 +6,14 @@ Each way is tried ROUNDS times on one app. The app's own record decides. Hosted 
 """
 import collections, ctypes, json, os, sys, time
 from ctypes import wintypes as t
+# Before the path below: bench has a typing.py of its own.
+from comtypes.client import CreateObject, GetModule
+GetModule("UIAutomationCore.dll")
+import comtypes.gen.UIAutomationClient as U
 os.environ["PROOF_WINDOW"] = "ways"
 sys.path[:0] = ["proof/witness"]
 from drive import HOSTED, Witness, here
 from check import App
-from comtypes.client import CreateObject, GetModule
-GetModule("UIAutomationCore.dll")
-import comtypes.gen.UIAutomationClient as U
 
 u, k = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32"); u.SetProcessDPIAware()
 u.SetCapture.argtypes = [t.HWND]; u.PostMessageW.argtypes = u.SendMessageW.argtypes = [t.HWND, t.UINT, t.WPARAM, t.LPARAM]; u.ScreenToClient.argtypes = [t.HWND, ctypes.POINTER(t.POINT)]
