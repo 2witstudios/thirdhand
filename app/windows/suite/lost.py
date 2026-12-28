@@ -26,7 +26,7 @@ def main(name, exe):
     window = windows()[0]; time.sleep(1.5); pid, browser = process(window); person = clicks.Person(); time.sleep(1); _, theirs = process(person.window)
     def got(since): return [(s["what"], s["value"]) for s in list(person.said) if s["what"] in ("key", "up") and s["at"] >= since]
     def held(since): return [s["value"][2] for s in list(person.said) if s["what"] == "mouse" and s["at"] >= since and s["value"][2]]
-    c = start(full=True); a = str(pid); c.look(a); c.act(a, ("click", "Field")); began = time.time()
+    bad = []; c = start(full=True); a = str(pid); c.look(a); c.act(a, ("click", "Field")); began = time.time()
     for way in ("our give-back", "their click"):
         for key, (chord, codes, letter) in KEYS.items():
             for case in ("quiet", "they type", "their app stalls", "the browser stalls"):
@@ -69,6 +69,9 @@ def main(name, exe):
                     if mine: wrong.append((n, mine))
                     if h := held(mark): stuck.append((n, h))
                 print(f"RESULT {name}, {way}, {key}, {case}: {sent} of 8 sent, the page got {page}, the person's app got {len(wrong)} {wrong}, held there after {stuck}, their own {typed} {words}", flush=True)
-    person.front(); time.sleep(.3); since = time.time(); u.keybd_event(0x58, 0, 0, 0); u.keybd_event(0x58, 0, 2, 0); time.sleep(.3); print("CHECK its own key is written down:", got(since), flush=True)
-    u.keybd_event(0x11, 0, 0, 0); since = time.time(); clicks.click(985, 685); time.sleep(.2); u.keybd_event(0x11, 0, 2, 0); print("CHECK a held Ctrl is seen:", held(since), round(time.time() - began), "s", flush=True)
-    person.p.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True); os._exit(0)
+                # A case that sent nothing has tested nothing, and so has one in which they were to type and didn't.
+                if not sent or case == "they type" and not typed: bad.append(f"{way}, {key}, {case}: tested nothing")
+                if wrong or stuck: bad.append(f"{way}, {key}, {case}: landed in theirs")
+    person.front(); time.sleep(.3); since = time.time(); u.keybd_event(0x58, 0, 0, 0); u.keybd_event(0x58, 0, 2, 0); time.sleep(.3); own = got(since); own or bad.append("its own key isn't written down"); print("CHECK its own key is written down:", own, flush=True)
+    u.keybd_event(0x11, 0, 0, 0); since = time.time(); clicks.click(985, 685); time.sleep(.2); u.keybd_event(0x11, 0, 2, 0); own = held(since); own or bad.append("a held Ctrl isn't seen"); print("CHECK a held Ctrl is seen:", own, round(time.time() - began), "s", flush=True)
+    person.p.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True); print("RESULT bad:", bad, flush=True); os._exit(bool(bad))
