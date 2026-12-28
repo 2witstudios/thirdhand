@@ -1,6 +1,9 @@
+use std::time::Duration;
+
+use engine::hands::Moment;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_1, VK_LWIN};
 
-use super::{LAST, how, pressed};
+use super::{LAST, Lent, how, pressed};
 use crate::lock;
 
 #[test]
@@ -30,5 +33,19 @@ fn the_windows_key_leaves_nothing_if_it_was_for_another_key() {
         keys.iter().for_each(|k| pressed(*k, false));
         keys.iter().rev().for_each(|k| pressed(*k, true));
         assert!(lock(&LAST).escaped == leaves, "{keys:?}");
+    }
+}
+
+#[test]
+fn what_they_opened_counts_only_from_the_lending_on() {
+    let lent = Lent::to(1);
+    for (what, when, counts) in [
+        ("a click on the taskbar just before", Moment(lent.since.0 - Duration::from_millis(1)), false),
+        ("one as it begins", lent.since, true),
+        ("one after", Moment(lent.since.0 + Duration::from_millis(1)), true),
+    ] {
+        let mut now = lent;
+        now.opened(7, when);
+        assert!(now.seen.is_some() == counts, "{what}");
     }
 }
