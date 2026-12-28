@@ -107,13 +107,16 @@ fn works(folder: &Path) {
     assert!(!look.failed && look.text.contains("Before") && !look.text.contains("hunter2"));
     // The step, how it ends, and what the form writes down of it. After typing and a press the hands can't say that the app
     // handled it, so the engine doesn't confirm those (docs/contract.md, section 2).
-    let steps: [(Value, End, &str); 8] = [
+    let steps: [(Value, End, &str); 10] = [
         (json!({"do": "type", "target": "Name", "text": "Ada"}), End::Done, "Name=Ada"),
         (json!({"do": "click", "target": "News"}), End::Confirmed, "News=on"),
         (json!({"do": "choose", "target": "Plan", "text": "Team"}), End::Confirmed, "Plan=Team"),
         (json!({"do": "click", "target": "Go"}), End::Done, "Go"),
         (json!({"do": "wait", "target": "Went"}), End::Confirmed, "Go"),
         (json!({"do": "menu", "target": "File > Export > As text"}), End::Done, "Export"),
+        // A sheet is a window in use and in another one too, and its button has one name all the same.
+        (json!({"do": "menu", "target": "File > Ask"}), End::Done, "Ask"),
+        (json!({"do": "click", "target": "Keep"}), End::Done, "Keep"),
         (json!({"do": "press", "target": "cmd+s"}), End::Done, "Save"),
         (json!({"do": "click", "target": "Move"}), End::Done, "Move"),
     ];

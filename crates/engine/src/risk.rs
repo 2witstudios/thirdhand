@@ -4,7 +4,7 @@
 use std::fmt;
 
 use crate::choosing::{choice, command, opened, pick, row};
-use crate::deeds::acts;
+use crate::deeds::{CLOSES, acts};
 use crate::found::Found;
 use crate::habit::habit;
 use crate::hands::{Action, App, Kind};
@@ -231,8 +231,10 @@ fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
     let kept = saves.then(|| used_in(app, &button, view, around)).flatten();
     // The same yes is for both.
     let same = kept.as_ref().filter(|_| there.is_some() && risks.is_empty()).map(|f| f.habit.clone());
-    let known =
-        !blank(last) && (undoes || names::harmless(last) || saves && kept.is_none() || looks && !acts(last));
+    let known = !blank(last)
+        && (undoes
+            || !CLOSES.has(&spaced(&readable(last)))
+                && (names::harmless(last) || saves && kept.is_none() || looks && !acts(last)));
     let says = kept.map_or(Vec::new(), |f| {
         risks.extend(f.risks);
         f.says

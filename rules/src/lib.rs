@@ -29,8 +29,10 @@ pub const LONGEST_FILE: usize = 400;
 /// that isn't used in front once another of its name has come. And 10 for an
 /// answer that doesn't show a window that is gone as it is now. And 77 for an
 /// app that says only in front where its cursor is: a key is judged there by that, and no key puts in text or takes some
-/// out, nor is anything pasted, where nobody can tell. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 13_082;
+/// out, nor is anything pasted, where nobody can tell. And 68 for a ref that isn't used for what is called something else
+/// since that agent was told of it. And 8 for a key that may have gone to a window which came in front just then, and for
+/// menu items that close one. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 13_158;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -55,7 +57,8 @@ const APART: [(&[&str], usize); 8] = [
     // 697 ms for one with the front lent, and 170 ms was all there was.
     // 172 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
     // 19 are for an app that keeps the window of a list that is shut: until it ended no list was opened in any app.
-    (&["crates/mac/"], 7_571),
+    // 4 are for a sheet, told once.
+    (&["crates/mac/"], 7_575),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
