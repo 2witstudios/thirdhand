@@ -1,3 +1,5 @@
+use engine::view::Role;
+
 use super::*;
 
 #[test]

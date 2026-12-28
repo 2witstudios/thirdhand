@@ -236,7 +236,7 @@ pub(crate) fn windows() -> usize {
     // A dialog that they never touched takes our Return, also one that comes long after our click. If the cursor is in a field with a
     // name in it, only once something was used there.
     for (n, (name, late)) in
-        [("Ask", 0), ("Soon", 400), ("Sheet", 2800), ("Slow", 2800)].into_iter().enumerate()
+        [("Ask", 0), ("Soon", 400), ("Sheet", 2800), ("Tardy", 2800)].into_iter().enumerate()
     {
         let form = form::open(&folder, n + 4);
         let engine = new();

@@ -22,7 +22,7 @@ pub const LONGEST_FILE: usize = 400;
 /// that looks on while its page loads. 35 for a stop key that another program took: it is noticed while no agent is at
 /// work, and said with the other way to stop. And 125 for the keyboard while something of ours has it: a key of the
 /// person's that went there is told, stops the call and proves nothing, and a list that takes the keyboard from behind
-/// waits for still hands. And 5 for a page that didn't hear that its field was left. 102 more for giving back: the call
+/// waits for still hands. And 4 for a page that didn't hear that its field was left. 102 more for giving back: the call
 /// ends if the front couldn't be, another window of the person's own app is given back by the window, an app that comes
 /// late by our doing goes back, a list that comes late is closed or said to stay, and a question about a choice says of
 /// which list. And 29 for a permit that says whose it is. 16 for a control
@@ -41,8 +41,12 @@ pub const MOST_SHIPPED: usize = 13_574;
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
 /// Windows' went to 6,500 when the tests under `app/windows/suite` were no longer counted, some 900 lines that
-/// nobody gets. That leaves room for the mends of what was found wrong before the release. 100 more are for what an agent
-/// does in the app the person is using, and it goes no further.
+/// nobody gets. That left room for the mends of what was found wrong before the release, and 100 more were for what an agent
+/// does in the app the person is using. Since then the limit is what is used, and it rises only for a measured reason named
+/// in the PR. The last 176 are for the person's keyboard: 850 of the 1,001 keys they typed in another window of an app went
+/// into the agent's. And 17 for a box that doesn't say whether it is on, and 4 for keys where nobody
+/// can say what has the cursor. And 162 for a message box that comes while an app is told something: neither it nor the app's
+/// window could be read, each look took 5 s, and nobody could press an answer.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 7 are for the platforms' own tests:
@@ -51,17 +55,18 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 6_600),
+    (&["crates/windows/", "app/windows/"], 6_959),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
-    // beside a control which has none itself. 278 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
+    // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
     // 697 ms for one with the front lent, and 170 ms was all there was.
-    // 103 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
+    // 172 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
+    // 19 are for an app that keeps the window of a list that is shut: until it ended no list was opened in any app.
     // 471 are for the rule that keeps our keys and menu commands out of the person's other window of the same app: in which window
     // they were last, and what an agent used. 113 are for finding out whether a field of the browser's own has the cursor. 26 keep
     // the cursor out of a field in Safari while the person is in another of its windows. 43 are for refusing a key before the front is lent
     // for it, and any key if a browser doesn't say what has the cursor.
-    (&["crates/mac/"], 8_029),
+    (&["crates/mac/"], 8_361),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
@@ -91,6 +96,29 @@ struct File {
     text: String,
 }
 
+/// What gives a control of another app the keyboard focus on Windows. All windows of an app share it, so it takes what the
+/// person types in another one along. One file asks first whether they are there, and nothing else may do any of this.
+const TAKES_FOCUS: [&str; 5] = ["SetFocus(", ".Select(1)", "BM_CLICK", "desk::click(", "SetActiveWindow("];
+/// Pages ask for it themselves until they go through that file as well.
+const GIVES_FOCUS: [&str; 2] = ["crates/windows/src/focus.rs", "crates/windows/src/pages.rs"];
+
+fn focusing(f: &File) -> Vec<String> {
+    if !f.path.starts_with("crates/windows/src/") || GIVES_FOCUS.contains(&f.path.as_str()) {
+        return Vec::new();
+    }
+    // `SetAutoSetFocus(` is another word.
+    let whole =
+        |code: &str, w: &str, at: usize| w.starts_with('.') || !code[..at].ends_with(char::is_alphanumeric);
+    let has = |code: &str, w: &str| code.match_indices(w).any(|(at, _)| whole(code, w, at));
+    let hit = |line: &str| {
+        let code = line.split("//").next().unwrap_or("");
+        TAKES_FOCUS.into_iter().find(|w| has(code, w))
+    };
+    let hits = (1..).zip(f.text.lines()).filter_map(|(n, l): (usize, _)| Some((n, hit(l)?)));
+    hits.map(|(n, w)| format!("{}:{n}: `{w}` can take the person's keyboard, and is for focus.rs", f.path))
+        .collect()
+}
+
 /// Every rule that something under `root` breaks.
 pub fn check(root: &Path) -> Vec<String> {
     let files = match files(root) {
@@ -118,6 +146,7 @@ pub fn check(root: &Path) -> Vec<String> {
         }
         if f.path.ends_with(".rs") {
             found.extend(unsafety(f));
+            found.extend(focusing(f));
         }
         if f.path.ends_with("Cargo.toml") && ours {
             found.extend(manifest::check(&f.path, &f.text));

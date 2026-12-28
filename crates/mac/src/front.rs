@@ -322,7 +322,7 @@ pub(crate) fn nobody_can_come(until: Moment) -> Option<&'static str> {
 /// who comes in front then comes because it ended. The other way round, one that was killed was still there 25 ms after its
 /// process had gone, and Finder came meanwhile (macOS 26, run 52215233225). So both have to say so.
 fn has_app(pid: i32) -> bool {
-    apps::started(pid).is_some()
+    !apps::ended(pid)
         && NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
             .is_some_and(|a| !a.isTerminated())
 }

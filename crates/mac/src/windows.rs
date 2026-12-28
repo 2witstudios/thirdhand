@@ -20,7 +20,7 @@ use crate::{called, clock, ears, front, lock, quirks, touch};
 
 mod open_menus;
 
-pub(crate) use open_menus::{Menus, menu_is_open};
+pub(crate) use open_menus::{Menus, Open, menu_is_open};
 
 /// A window on the screen, by the window server's number, and whose it is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

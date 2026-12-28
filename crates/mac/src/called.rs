@@ -112,7 +112,7 @@ pub(crate) fn since(run: u64) -> Duration {
         return Duration::ZERO;
     }
     // As they lay when it was clicked: since then this app has come up, and may lie over what they clicked in.
-    let at = touch::pointer();
+    let at = touch::clicked_at();
     let its = |all: &Lying| all.whose(at).and_then(|pid| u64::try_from(pid).ok()) == Some(run);
     let its = its(&lie) && meant(lately(), now, click, its);
     if its || windows::in_the_margin(at) { click } else { Duration::MAX }
@@ -135,7 +135,7 @@ pub(crate) fn clicked(since: Moment, ours: u64, theirs: u64) -> Clicked {
     if click > now.since(since) {
         return Clicked::Nothing;
     }
-    let at = touch::pointer();
+    let at = touch::clicked_at();
     if windows::in_the_margin(at) {
         // The Dock's own windows don't say it: they are as large as the screen.
         let until = now + quirks::ASKS;

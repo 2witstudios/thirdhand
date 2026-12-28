@@ -65,12 +65,38 @@ pub(super) fn after_its_end(ended: u64, to: u64, front: Front) {
         Clicked::Nothing | Clicked::Unknown => to,
         // Their click can be lost as the app ends, and then nobody is in front (macOS 15, run 52222673159).
         Clicked::Another(Some(app)) => app,
-        Clicked::Another(None) => return,
+        Clicked::Another(None) => return unless_one_comes(to),
     };
     if clicked != Clicked::Unknown {
         ask(to);
     }
     see_it_back(to, front);
+}
+
+/// They clicked something in the Dock that is no running app: one that starts by it, a folder, the Trash. If nobody comes forward by that,
+/// what they type goes nowhere. So then theirs is asked for.
+fn unless_one_comes(theirs: u64) {
+    let lent = LENT.load(SeqCst);
+    std::thread::spawn(move || {
+        let from = clock::now();
+        let nobody = |r: &mut Option<FrontRecord>| r.get_or_insert_default().front().app.is_none();
+        drop(CAME.wait_timeout_while(record(), quirks::NOBODY_COMES, nobody));
+        let known = look_from_anywhere();
+        let front = now();
+        if !known
+            || front.app.is_some()
+            || LENT.load(SeqCst) != lent
+            || macos_asks(*lock(&ASKING), quirks::locked())
+        {
+            return;
+        }
+        clock::trace(&format!(
+            "the front: nobody came in {:.1?}, so theirs is asked for",
+            clock::now().since(from)
+        ));
+        ask(theirs);
+        see_it_back(theirs, front);
+    });
 }
 
 /// This app has ended while it had the front from us, and macOS put theirs there by itself. It does so up to 90 ms later, also over

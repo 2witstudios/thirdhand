@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_KEYUP};
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, classic, desk, ears, pages};
+use crate::{No, classic, desk, ears, focus, pages};
 
 struct Keys {
     ctrl: bool,
@@ -95,6 +95,9 @@ pub(crate) fn press(
         // The keys would go to their list, or with the Alt they hold.
         if desk::choosing() {
             return Err(No::CHOOSING);
+        }
+        if focus::is_elsewhere(s.worked) {
+            return Err(No::THEIRS);
         }
         return send(&keys);
     }

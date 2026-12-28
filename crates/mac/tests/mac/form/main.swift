@@ -17,28 +17,6 @@ func told(_ line: String) {
     close(file)
 }
 
-/// A list longer than its window. One row out of view has a secret in it.
-struct People: View {
-    struct Person: Identifiable { let id: Int }
-    var body: some View {
-        Table((1...60).map(Person.init)) {
-            TableColumn("Name") { Text("Person \($0.id)") }
-            TableColumn("City") { Text("City \($0.id)") }
-            TableColumn("Note") { p in
-                if p.id == 50 { SecureField("Pin", text: .constant("hunter2")) } else { Text("Note \(p.id)") }
-            }
-        }
-    }
-}
-
-/// A row of the table whose rows are used again for others, as AppKit does with them while it is scrolled.
-final class Row: NSStackView {
-    let name = NSTextField(labelWithString: "")
-    /// In the list of files a name is a button, which opens it.
-    let open = NSButton(title: "", target: nil, action: nil)
-    func says(_ words: String) { (name.stringValue, open.title) = (words, words) }
-}
-
 final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuItemValidation, NSTableViewDataSource,
     NSTableViewDelegate
 {
@@ -55,14 +33,19 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     let whole = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
     let news = NSButton(checkboxWithTitle: "News", target: nil, action: nil)
     let plan = NSPopUpButton()
-    /// Three whose lists come up late, as in an app that is busy, and one that doesn't.
-    lazy var late = [("Quick", 0.0), ("Late", 0.3), ("Later", 0.8), ("Latest", 2.2)].map { name, after in
+    /// Three whose lists come up late, as in an app that is busy, and one that doesn't. Slow takes its time to shut. After Stands
+    /// something stays on the screen as an open list does, for 14 s, and after Kept for 0.5 s, and then the form keeps it out of sight.
+    lazy var late = [("Quick", 0.0), ("Late", 0.3), ("Later", 0.8), ("Latest", 2.2), ("Slow", 0.0), ("Stands", 0.0), ("Kept", 0.0)].map { name, after in
         let list = NSPopUpButton()
+        if name == "Slow" { list.menu = SlowMenu() }
         list.addItems(withTitles: ["Free", "Team", "Business"])
         list.setAccessibilityLabel(name)
         list.target = self
         list.action = #selector(lateChosen)
-        NotificationCenter.default.addObserver(forName: NSPopUpButton.willPopUpNotification, object: list, queue: nil) { _ in
+        NotificationCenter.default.addObserver(forName: NSPopUpButton.willPopUpNotification, object: list, queue: nil) { [self] _ in
+            told("menu asked \(name)")
+            if name == "Stands" { stand(14, keeps: false) }
+            if name == "Kept" { stand(0.5, keeps: true) }
             Thread.sleep(forTimeInterval: after)
         }
         for (name, what) in [(NSMenu.didBeginTrackingNotification, "begins"), (NSMenu.didEndTrackingNotification, "ends")] {
@@ -71,6 +54,23 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
             }
         }
         return list
+    }
+    var kept: [NSPanel] = []
+    /// To the window server it is an open menu of this app's, whatever anybody tells it, and belongs to the form's desktop.
+    func stand(_ time: TimeInterval, keeps: Bool) {
+        let still = NSPanel(
+            contentRect: NSRect(x: 480, y: 560, width: 80, height: 40), styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: false)
+        still.isReleasedWhenClosed = false
+        still.level = .popUpMenu
+        still.collectionBehavior = .managed
+        still.orderFrontRegardless()
+        let ends = Timer(timeInterval: time, repeats: false) { [self] _ in
+            // One that is only out of sight stays on the window server's whole list (docs/mac.md), as long as the form has it.
+            if keeps { kept.append(still); still.orderOut(nil) } else { still.close() }
+            told(keeps ? "menu kept" : "menu stands no longer")
+        }
+        RunLoop.main.add(ends, forMode: .common)
     }
     let volume = NSSlider(value: 50, minValue: 0, maxValue: 100, target: nil, action: nil)
     let popover = NSPopover()
@@ -108,6 +108,11 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [self] in
             if $0.keyCode == 0 { told("a letter") }
             if drawn.window != nil { told("KEY \($0.keyCode)") }
+            if $0.keyCode == 53 {
+                // A key that macOS has from the hardware, or one that the hands made.
+                let theirs = $0.cgEvent?.getIntegerValueField(.eventSourceStateID) == Int64(CGEventSourceStateID.hidSystemState.rawValue)
+                told("menu gone, Escape in the form, \(theirs ? "theirs" : "ours")")
+            }
             return $0
         }
         // Up, and which process it is: whoever opened it through the system isn't told.
@@ -205,9 +210,11 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         fixed.setAccessibilityLabel("Fixed")
         let off = button("Off", #selector(offPressed))
         off.isEnabled = false
+        let cancel = button("Cancel", #selector(cancelled))
+        cancel.keyEquivalent = "\u{1b}"
         let all = NSStackView(views: [
-            name, news, NSStackView(views: [plan] + late), volume, secret, button("Go", #selector(go)), off, button("Before", #selector(before)),
-            button("Nap", #selector(nap)), ready, fixed, NSStackView(views: [button("Shut", #selector(shut)), asks("Ask", 0), asks("Soon", 0.3), asks("Slow", 2.5), asks("Sheet", 2.5)]),
+            name, news, NSStackView(views: [plan] + late), volume, secret, NSStackView(views: [button("Go", #selector(go)), cancel]), off, button("Before", #selector(before)),
+            button("Nap", #selector(nap)), ready, fixed, NSStackView(views: [button("Shut", #selector(shut)), asks("Ask", 0), asks("Soon", 0.3), asks("Tardy", 2.5), asks("Sheet", 2.5)]),
             button("Move", #selector(move)), button("Rise", #selector(rise)), button("People", #selector(showPeople)),
         ])
         all.orientation = .vertical
@@ -318,7 +325,12 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         file.addItem(withTitle: "Rename apart", action: #selector(askApart), keyEquivalent: "d").target = self
         file.addItem(withTitle: "Minimise", action: #selector(minimise), keyEquivalent: "m").target = self
         file.addItem(withTitle: "Export", action: nil, keyEquivalent: "").submenu = export
-        for menu in [NSMenu(title: window.title), file] {
+        let own = NSMenu(title: window.title)
+        if !someone {
+            own.addItem(withTitle: "Quit Contract", action: #selector(quitInFront), keyEquivalent: "q").target = self
+            file.addItem(withTitle: "Quit", action: #selector(quits), keyEquivalent: "").target = self
+        }
+        for menu in [own, file] {
             let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
             item.submenu = menu
             bar.addItem(item)
@@ -326,7 +338,9 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         NSApp.mainMenu = bar
     }
 
-    func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action != #selector(save) || NSApp.isActive }
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        ![#selector(save), #selector(quitInFront)].contains(item.action) || NSApp.isActive
+    }
 
     func controlTextDidChange(_ n: Notification) {
         if n.object is NSSecureTextField { return told("Secret changed") }
@@ -374,18 +388,6 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         told("Nap")
         Thread.sleep(forTimeInterval: 2)
     }
-}
-
-/// It takes keys, does nothing with them, and no screen reader is told of it.
-final class Page: NSView {
-    override var acceptsFirstResponder: Bool { true }
-    override func isAccessibilityElement() -> Bool { false }
-    override func keyDown(with _: NSEvent) {}
-}
-
-final class Names: NSApplication {
-    var silent = false
-    override var accessibilityFocusedUIElement: Any? { silent ? nil : super.accessibilityFocusedUIElement }
 }
 
 // An app can take long to end once it has quit.
