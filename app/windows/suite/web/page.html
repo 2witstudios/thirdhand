@@ -14,16 +14,25 @@
 <div id="tracks" role="listbox" hidden><div role="option">Beta</div><div role="option">Stable</div></div>
 <div id="more"></div><button id="search">Search</button><div id="found" role="listbox" aria-label="Found" hidden><div role="option">Result 1</div><div role="option">Result 2</div></div>
 <div id="owner" role="combobox" aria-label="Owner" aria-expanded="false" tabindex="0">Choose</div><div id="people" hidden><label>Find people <input id="who"></label><div id="found-people" role="listbox"></div></div>
+<button id="details">Details</button><dialog id="more-details"><label>Remark <input id="remark"></label><button id="done">Done</button></dialog><dialog id="sure">Are you sure?<button id="no">Not now</button></dialog>
+<input id="town" role="combobox" aria-label="Town" aria-expanded="false" aria-controls="towns" value="Oslo"><div id="towns" role="listbox" hidden><div role="option">Bergen</div><div role="option">Oslo</div></div>
+<div id="port" role="combobox" aria-label="Port" aria-expanded="false" aria-controls="ports" tabindex="0"><span role="group" aria-label="Harbours"><input id="harbour" aria-label="Harbour" value="Oslo"></span></div><div id="ports" role="listbox" hidden><div role="option">Bergen</div><div role="option">Oslo</div></div>
+<input id="street" role="combobox" aria-label="Street" aria-expanded="false" value="Oslo"><div id="streets" role="listbox" hidden><div role="option">Bergen</div><div role="option">Oslo</div></div>
+<input id="county" aria-label="County" list="counties" value="Oslo"><datalist id="counties"><option>Bergen</option><option>Oslo</option></datalist>
+<div id="quay" role="combobox" aria-label="Quay" aria-expanded="false" aria-controls="quays" tabindex="0" contenteditable="true">Oslo</div><div id="quays" role="listbox" hidden><div role="option">Bergen</div><div role="option">Oslo</div></div>
 <label>Screenshots <input type="file" id="shots" multiple></label>
 <div id="save" role="button" tabindex="0">Save draft</div> <button id="submit">Add for Review</button>
 <p id="status" role="status"></p>
 <div id="far"><button id="below">Below the fold</button></div><a href="/slow">Slow Store</a>
+<form id="ask"><input id="phrase" aria-label="Phrase"><button>Send off</button></form>
 <script>
 // Keeps its own copy of every field, as React pages do: a value set without an event is not known here.
-const S={version:"",notes:"",description:"",category:"Games",phased:false,when:"manual",build:"",track:"",region:"",found:"",one:"",two:"",three:"",four:"",owner:"",files:[],saved:null,submitted:0,below:0,events:[],webdriver:navigator.webdriver},$=i=>document.getElementById(i);
+const S={version:"",notes:"",description:"",category:"Games",phased:false,when:"manual",build:"",track:"",region:"",found:"",one:"",two:"",three:"",four:"",owner:"",late:"",sticky:"",inner:"",deaf:"",zone:"",brief:"",tardy:"",late_focus:"",spot:null,dialog:false,remark:"",town:"Oslo",port:"Oslo",quay:"Oslo",street:"Oslo",county:"Oslo",escapes:0,showing:[],files:[],saved:null,submitted:0,keys:0,sent:0,phrase:"",heard:[],below:0,events:[],webdriver:navigator.webdriver},$=i=>document.getElementById(i);
 let q=Promise.resolve();const send=()=>{const b=JSON.stringify(S);q=q.then(()=>fetch("/state",{method:"POST",body:b}).catch(()=>{}))};
-for(const t of ["pointermove","mousedown","mouseup","click","keydown","beforeinput","input","change","focusin","visibilitychange"])document.addEventListener(t,e=>{
+for(const t of ["pointermove","mousedown","mouseup","click","keydown","beforeinput","input","change","focusin","focusout","visibilitychange"])document.addEventListener(t,e=>{
  if(t==="pointermove"&&S.events.at(-1)?.t===t)return;
+ if(t==="keydown"){S.keys++;if(e.key==="Escape")S.escapes++}
+ if(t==="focusin"||t==="focusout")S.heard.push(t+" "+(e.target.id||""));
  S.events.push({t,on:e.target.id||e.target.tagName||"",trusted:e.isTrusted,detail:e.detail,x:e.clientX,y:e.clientY,pointer:e.pointerType,key:e.key,how:e.inputType});S.events=S.events.slice(-80);send()},true);
 for(const i of ["version","notes"])$(i).addEventListener("input",e=>S[i]=e.target.value);
 $("description").addEventListener("input",e=>S.description=e.target.innerText);
@@ -44,8 +53,30 @@ pop("three","Three",["Three A","Three B"],f=>three=f,true);pop("four","Four",["F
 // Its list comes only once something is typed in it.
 $("owner").onclick=()=>{const on=$("people").hidden;$("people").hidden=!on;$("owner").ariaExpanded=on;$("who").value="";$("found-people").replaceChildren()};
 $("who").oninput=()=>$("found-people").replaceChildren(...["Ana","Anton"].map(n=>{const o=document.createElement("div");o.role="option";o.textContent=n;o.onclick=()=>{S.owner=$("owner").textContent=n;$("people").hidden=true;$("owner").ariaExpanded="false";send()};return o}));
+// Late has its options after longer than anybody waits. Sticky's button only opens it, and Escape or going elsewhere closes it.
+pop("late","Late",["Late A","Late B"],f=>setTimeout(f,3000));pop("sticky","Sticky",["Sticky A","Sticky B"],f=>f());
+{const b=$("more").querySelector("[aria-label=Sticky]"),l=$("stickys"),toggle=b.onclick,shut=()=>{l.hidden=true;b.ariaExpanded="false"};b.onclick=()=>{if(l.hidden)toggle()};b.onkeydown=e=>{if(e.key==="Escape")shut()}}
+// In a dialog of the page: Inner is as Sticky, Deaf doesn't know Escape, and choosing in Zone brings up a question while its list stays. An
+// Escape that no list takes closes the dialog, as in any page.
+$("details").onclick=()=>$("more-details").showModal();$("remark").oninput=e=>S.remark=e.target.value;$("done").onclick=()=>$("more-details").close();$("no").onclick=()=>$("sure").close();
+for(const [id,label] of [["inner","Inner"],["deaf","Deaf"],["zone","Zone"]]){pop(id,label,[label+" A",label+" B"],f=>f());const b=$("more").querySelector(`[aria-label=${label}]`),l=$(id+"s"),toggle=b.onclick;b.onclick=()=>{if(l.hidden)toggle()};
+ if(id!=="zone")$("more-details").append(b,l);if(id==="inner")b.onkeydown=e=>{if(e.key==="Escape"&&!l.hidden){l.hidden=true;b.ariaExpanded="false"}};if(id==="zone")l.addEventListener("click",()=>{l.hidden=false;b.ariaExpanded="true";$("sure").showModal()})}
+for(const d of ["more-details","sure"])new MutationObserver(()=>{S.dialog=["more-details","sure"].filter(i=>$(i).open).join();send()}).observe($(d),{attributes:true});
+// Brief's list closes by itself just as the pop-up is given the focus once more.
+pop("brief","Brief",["Brief A","Brief B"],f=>f());{const b=$("more").querySelector("[aria-label=Brief]"),l=$("briefs"),toggle=b.onclick;b.onclick=()=>{l.hidden?toggle():b.blur()};b.onfocus=()=>{l.hidden=true;b.ariaExpanded="false"}}
+// Tardy takes the focus late: only once the person has clicked into Town, and just before Town has it back. A key sent on
+// the strength of that goes to Town, where they are. The page is busy meanwhile, so that every machine gets there in time.
+pop("tardy","Tardy",["Tardy A","Tardy B"],f=>f(),true);{const b=$("more").querySelector("[aria-label=Tardy]"),l=$("tardys"),t=$("town"),toggle=b.onclick;b.onclick=()=>{if(l.hidden){toggle();b.blur()}};
+ b.onfocus=()=>{if(l.hidden||S.late_focus)return;b.blur();t.scrollIntoView({block:"center"});const r=t.getBoundingClientRect(),edge=(outerWidth-innerWidth)/2;S.late_focus="waits for the click";S.spot=[screenX+edge+r.left+r.width/2,screenY+outerHeight-innerHeight-edge+r.top+r.height/2].map(n=>Math.round(n*devicePixelRatio));send()};
+ t.addEventListener("mouseup",()=>{if(S.late_focus!=="waits for the click")return;S.late_focus="takes it";setTimeout(()=>{b.focus();setTimeout(()=>{const x=new XMLHttpRequest();x.open("GET","/busy",false);x.send();t.focus();S.late_focus="gave it back";send()},100)},100)})}
+// A field with a list of its own. Escape empties it. Port is a pop-up around a field, Quay a pop-up that is written in.
+// Street doesn't say whose its list is, and County has a list of the browser's own.
+for(const [i,l,f] of [["port",$("ports"),$("harbour")],["quay",$("quays"),$("quay")],["street",$("streets"),$("street")],["county",null,$("county")]]){const t=$(i);if(l)t.onclick=()=>{l.hidden=false;t.ariaExpanded="true"};t.onkeydown=e=>{if(e.key!=="Escape")return;"value" in f?f.value="":f.textContent="";S[i]="";send()}}
+{const t=$("town"),l=$("towns");t.onclick=()=>{l.hidden=false;t.ariaExpanded="true"};t.oninput=()=>S.town=t.value;t.onkeydown=e=>{if(e.key!=="Escape")return;S.town=t.value="";send()}}
+new MutationObserver(()=>{S.showing=["lates","stickys","briefs"].filter(i=>!$(i).hidden);send()}).observe($("more"),{subtree:true,attributes:true});
 $("search").onclick=()=>{$("found").hidden=false};[...$("found").children].forEach(o=>o.onclick=()=>{S.found=o.textContent;send()});
 $("save").onclick=()=>{S.saved={version:S.version,notes:S.notes,description:S.description,category:S.category,phased:S.phased,when:S.when,build:S.build};$("status").textContent="Draft saved";send()};
+$("ask").onsubmit=e=>{e.preventDefault();S.sent++;send()};$("phrase").oninput=e=>S.phrase=e.target.value;
 $("submit").onclick=()=>{S.submitted++;$("status").textContent="Waiting for review";send()};
 $("below").onclick=()=>{S.below++;send()};send();
 </script>
