@@ -116,9 +116,9 @@ pub(crate) fn control(node: &Node) -> Result<core::Result<()>, No> {
 /// what is pressed is pressed: if the person comes in between, they are told of it. Nothing is posted while they are in
 /// another window. In the control's own nothing is taken from them, and a dialog may well come over it.
 fn posted(node: &Node, post: impl FnOnce() -> bool) -> Result<bool, No> {
-    let before = free(node)?;
     let over = |window: &isize| is_over(*window, root(node.host));
     let there: Vec<_> = desk::windows().iter().map(|w| w.handle).filter(over).collect();
+    let before = free(node)?;
     let went = post();
     let node = node.clone();
     if !went || before.is_some() {
@@ -128,15 +128,18 @@ fn posted(node: &Node, post: impl FnOnce() -> bool) -> Result<bool, No> {
         // That it answers says nothing: it does so before it looks at what is posted. A control that had the focus before
         // takes none when it is pressed, and then nothing went astray (Win32, 10 of 10, run 52295599872).
         let (app, mut late) = (desk::app_of(node.host), false);
-        // A window that came up over the control's own since then keeps the focus, and is there because the press was heard. One
-        // that was there before says nothing, nor does one of another window.
+        // A window that came up over the control's own since then keeps the focus, and is most likely there because the press was
+        // heard. A tooltip or the box of an earlier press can be, too, and then a key could be lost untold. One that was there
+        // before says nothing, nor does one of another window.
         let answered = || {
             let new = |w: &desk::Win| !there.contains(&w.handle) && is_over(w.handle, root(node.host));
             desk::windows().iter().any(new)
         };
         ears::until(app, quirks::FRONT, || {
+            // Whether they came is asked last: a press that was heard after they came has taken a key.
+            let heard = desk::focus_of(node.host) == Some(node.host) || answered();
             late = came(&node, before);
-            late || desk::focus_of(node.host) == Some(node.host) || answered()
+            late || heard
         });
         if late {
             ears::tell(app, What::KeyWent);
