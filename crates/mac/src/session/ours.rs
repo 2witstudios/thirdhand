@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use engine::claims::{Claim, Cursor, InUse, UNTOLD};
+use engine::claims::{Claim, Cursor, InUse, Own, UNTOLD};
 use engine::hands::Moment;
 use engine::view::{Control, Id, Role};
 
@@ -34,6 +34,19 @@ pub(crate) struct Ours {
     saw: Option<Saw>,
     /// The tab that an agent chose, and whether a read has shown it up since. Until another one is up.
     chose: Option<(Id, bool)>,
+}
+
+/// What is about to go.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Sends {
+    /// The window that gets it: `AXFocusedWindow` for keys, and `AXMainWindow` for a menu's command.
+    pub(crate) to: &'static str,
+    /// It closes a window or a tab.
+    pub(crate) closes: bool,
+    /// It does something to what has the cursor, as every key does.
+    pub(crate) acts: bool,
+    /// It can bring the cursor elsewhere: one with a command key, or a menu's command.
+    pub(crate) commands: bool,
 }
 
 /// Which window was in use, how many tabs it had and which one was up, and how many windows there were.
@@ -67,11 +80,15 @@ impl Session {
         numbered(self.kept.el(c.id)?.get("AXWindow", until).ok()?.element()?, until).ok()
     }
 
-    /// Something in this window was used by the step that began then.
-    pub(crate) fn used(&mut self, window: Option<(El, u64)>, began: Moment) {
+    /// Something in this window was used by the step that began then: this field of the browser's own, if it was one.
+    pub(crate) fn used(&mut self, window: Option<(El, u64)>, field: Option<Own>, began: Moment) {
         let who = self.ours.who;
-        if let Some((_, claim)) = self.ours.claims.iter_mut().find(|(a, _)| *a == who) {
-            claim.used(window.as_ref().map(|(_, n)| *n), began);
+        for (a, claim) in &mut self.ours.claims {
+            if *a == who {
+                claim.used(window.as_ref().map(|(_, n)| *n), field, began);
+            } else {
+                claim.another();
+            }
         }
         self.ours.used.extend(window.filter(|w| !self.ours.used.contains(w)));
     }
@@ -162,13 +179,13 @@ impl Session {
         self.ours.saw = now;
     }
 
-    /// Whether a key of ours may go to the window that `which` names: `AXFocusedWindow` for keys, and `AXMainWindow` for a menu's
-    /// command. Asked last before it is sent. `closes`: it is the one that closes a window or a tab.
-    pub(crate) fn may_send(&mut self, which: &'static str, closes: bool, until: Moment) -> Result<(), No> {
+    /// Whether a key of ours may go, or a menu's command. Asked last before it is sent.
+    pub(crate) fn may_send(&mut self, sends: Sends, until: Moment) -> Result<(), No> {
+        let in_use = |s: &Session| s.app.get(sends.to, until)?.element().ok_or(Lost::Nothing);
+        let first = in_use(self).and_then(|w| Ok((number(w.clone(), until)?, w))).ok();
+        let own = first.as_ref().map(|(n, _)| self.own_cursor(*n, until)).transpose()?.flatten();
         let claim = self.ours.claims.iter().find(|(a, _)| *a == self.ours.who).filter(|_| self.ours.listed);
         let Some((_, claim)) = claim else { return Err(No::Cannot(UNTOLD)) };
-        let in_use = |s: &Session| s.app.get(which, until)?.element().ok_or(Lost::Nothing);
-        let first = in_use(self).and_then(|w| Ok((number(w.clone(), until)?, w))).ok();
         let cursor =
             first.as_ref().filter(|(n, _)| claim.wants_cursor(*n)).map(|(_, w)| self.cursor(w, until));
         // From here on it has to be quick, since they can go to another window at any moment.
@@ -183,7 +200,7 @@ impl Session {
             .collect();
         let window = match at.and_then(|w| number(w, until)) {
             Ok(window) => InUse::Window(window),
-            Err(Lost::Nothing) if which == "AXMainWindow" && self.has_none(until) => InUse::NoneOpen,
+            Err(Lost::Nothing) if sends.to == "AXMainWindow" && self.has_none(until) => InUse::NoneOpen,
             Err(_) => InUse::Unknown,
         };
         // It is in the window that was in use as it was asked for.
@@ -195,11 +212,39 @@ impl Session {
         });
         clock::trace(&format!("may it go there: {may:?}, {window:?}, {cursor:?}, they used {theirs:?}"));
         may.map_err(No::Cannot)?;
-        if closes {
+        let (own, el) = own.unzip();
+        if let Some(own) = own.filter(|_| sends.acts) {
+            let put = claim.may_in(own);
+            clock::trace(&format!(
+                "the cursor is in the browser's own {own:?}, put there by the agent: {}",
+                put.is_ok()
+            ));
+            put.map_err(No::Cannot)?;
+        }
+        // It moved while all of this was asked.
+        if let Some(el) = el
+            && self.app.get("AXFocusedUIElement", until)?.element() != Some(el)
+        {
+            return Err(No::Changed);
+        }
+        self.goes(window, own, sends);
+        Ok(())
+    }
+
+    /// It goes there now, with the cursor in this field of the browser's own, or in none.
+    fn goes(&mut self, window: InUse, cursor: Option<Own>, sends: Sends) {
+        let who = self.ours.who;
+        for (a, claim) in &mut self.ours.claims {
+            match window {
+                InUse::Window(window) if *a == who => claim.sends(window, cursor, sends.commands),
+                _ if *a == who => {}
+                _ => claim.another(),
+            }
+        }
+        if sends.closes {
             self.closed();
         }
         self.ours.sent = true;
-        Ok(())
     }
 
     /// Where the cursor is, with this window in use. An app that draws its text itself can name nothing, or only the window. In a dialog
@@ -258,7 +303,7 @@ const NO_TEXT: [&str; 13] = [
 ];
 
 /// The window server's number of this window, or of the one that it is a sheet of.
-fn number(window: El, until: Moment) -> Result<u64, Lost> {
+pub(super) fn number(window: El, until: Moment) -> Result<u64, Lost> {
     numbered(window, until).map(|(_, n)| n)
 }
 

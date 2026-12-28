@@ -13,7 +13,7 @@ use objc2_foundation::NSOperationQueue;
 
 use crate::act::No;
 use crate::ax::El;
-use crate::session::Session;
+use crate::session::{Sends, Session};
 use crate::{front, quirks};
 
 /// The number of a key that has a name. These are where they are on every keyboard.
@@ -132,7 +132,8 @@ pub(crate) fn press(
         .filter(|_| !chord.commands())
         .map(|l| if chord.shift { l.to_uppercase().collect() } else { l.to_string() });
     // Last, since they can go to another window at any moment.
-    s.may_send("AXFocusedWindow", chord.cmd && matches!(chord.key.as_str(), "w" | "q"), until)?;
+    let closes = chord.cmd && matches!(chord.key.as_str(), "w" | "q");
+    s.may_send(Sends { to: "AXFocusedWindow", closes, acts: true, commands: chord.commands() }, until)?;
     send(s.pid, code, held, letter.as_deref())?;
     Ok(Answer::Told)
 }

@@ -5,7 +5,7 @@ use engine::hands::{Answer, Menu, MenuItem, Moment};
 
 use crate::act::{self, No};
 use crate::ax::{El, Lost, Names, Value};
-use crate::session::Session;
+use crate::session::{Sends, Session};
 use crate::{clock, ears, front, keys, quirks};
 
 /// Asked of every item, in the order of [`Item`].
@@ -240,8 +240,12 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
         return Err(if early { No::Changed } else { No::Front });
     }
     s.menus.hold = None;
+    // Whatever stands in the menu with Paste is for what has the cursor. Delete is there too, and has no keys to tell it by.
+    let edits = |i: &Item| i.letter == "v" && i.held == 0;
+    let acts = Reader::new(until).under(&s.app, &item.path[..path.len().min(1)])?.iter().any(edits);
     // Last, since they can go to another window at any moment.
-    s.may_send("AXMainWindow", found.held & NO_COMMAND == 0 && found.letter == "w", until)?;
+    let closes = found.held & NO_COMMAND == 0 && found.letter == "w";
+    s.may_send(Sends { to: "AXMainWindow", closes, acts, commands: true }, until)?;
     act::perform(s, &found.el, &["AXPress"], until)
 }
 

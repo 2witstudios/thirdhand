@@ -19,8 +19,10 @@ use crate::wake::Wake;
 use crate::walk::{self, Kept, Wrote};
 use crate::{apps, clock, quirks, theirs};
 
+mod bar;
 mod ours;
 use ours::Ours;
+pub(crate) use ours::Sends;
 
 /// Asked of a window as well, in the same question.
 const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
