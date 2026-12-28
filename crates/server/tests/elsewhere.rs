@@ -5,13 +5,15 @@
 mod common;
 
 use std::io::{Read, Write};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::asking::{form, says};
 use common::{Client, Desk, LONG, caller, has, read};
 use engine::guard::FOR_FILES;
+use hands::Role;
+use hands::fake::w;
 use serde_json::{Value, json};
 use server::{Known, Peer, Strangers, Who};
 
@@ -287,4 +289,67 @@ fn a_rule_that_is_called_like_one_of_ours_says_nothing_for_us() {
     );
     let what = desk.person.asked.lock().unwrap()[0].what.clone();
     assert!(!what.contains(FOR_FILES), "{what}");
+}
+
+/// Counts how often it was asked who calls, and why nobody vouches for them.
+struct Counts(Arc<[AtomicUsize; 2]>);
+
+impl Who for Counts {
+    fn is(&self, _: &Peer, says: &str) -> Known {
+        self.0[0].fetch_add(1, Ordering::SeqCst);
+        Known { caller: caller(says), speaks_for_person: false }
+    }
+    fn why(&self, _: &Peer) -> String {
+        self.0[1].fetch_add(1, Ordering::SeqCst);
+        STRANGER.to_owned()
+    }
+}
+
+/// Each call and each piece of news has a thread, which hangs for as long as the client doesn't read.
+#[test]
+fn a_client_that_reads_nothing_and_asks_on_leaves_few_threads_behind() {
+    let (mut desk, count) = (form(), Arc::<[AtomicUsize; 2]>::default());
+    desk.host =
+        Arc::new(Desk::host_with(&desk.fake, &desk.person, &desk.note, Box::new(Counts(Arc::clone(&count)))));
+    // So that few answers fill the pipe.
+    let long = |i: usize| w(Role::Text, &format!("{i} {}", "long ".repeat(50))).on(0);
+    desk.fake.world().apps[0].widgets.extend((0..50).map(long));
+    let mut client = stranger(&desk);
+    let mut line = |params: Value| {
+        let mut call: Value = serde_json::from_str(&client.message("tools/call", params).1).unwrap();
+        call["params"]["_meta"]["progressToken"] = json!(1);
+        format!("{call}\n")
+    };
+    let (from, mut to, end) = desk.connect(None);
+    to.write_all(b"{\"thirdhand\":1,\"want\":\"mcp\"}\n").unwrap();
+    // Until the count of calls stands still.
+    let calls = || {
+        let mut was = usize::MAX;
+        while was != count[0].load(Ordering::SeqCst) {
+            was = count[0].load(Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(700));
+        }
+        was
+    };
+    for _ in 0..20 {
+        to.write_all(line(json!({"name": "look", "arguments": {"app": "Form"}})).as_bytes()).unwrap();
+    }
+    assert_eq!(calls(), 20);
+    // Its answers are waiting by now, and so does everything after: 32 calls, one that is told they are too many, and
+    // before them those of the 20 that were answered while there was room.
+    let look = json!({"name": "look", "arguments": {"app": "Form"}});
+    let more: Vec<String> =
+        (0..105).map(|i| line(if i < 5 { risky(&["Import"]) } else { look.clone() })).collect();
+    let writes = std::thread::spawn(move || {
+        for call in more {
+            // Each is done before the next comes, all but for its answer.
+            std::thread::sleep(Duration::from_millis(15));
+            let _ = to.write_all(call.as_bytes());
+        }
+    });
+    assert!((33..=53).contains(&calls()), "{count:?}");
+    assert_eq!((count[1].load(Ordering::SeqCst), desk.person.asked.lock().unwrap().len()), (1, 5));
+    drop(from);
+    writes.join().unwrap();
+    end.recv_timeout(LONG).unwrap();
 }
