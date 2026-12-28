@@ -12,6 +12,7 @@ use engine::claims::ELSEWHERE;
 use engine::guard::{Case, Guard, Verdict};
 use engine::rules::{Caller, Level, Whose};
 use engine::table::Table;
+use engine::view::Role;
 use hands::contract::{ALL, Stage};
 use hands::{Action, Hands, LONGEST_CALL, Menu, MenuItem, Scope, Trouble};
 use windows::Win32::Foundation::{HWND, RECT};
@@ -138,6 +139,13 @@ fn a_menu_that_was_opened_is_no_app_that_hangs() {
         }
         form.front() == Some(app.run)
     });
+    // While a window comes forward, a control that speaks for itself can be told as a plain pane for a moment.
+    let came = std::time::Instant::now();
+    wait(&form.hands, "its menu in the look", || {
+        let now = form.hands.read(&app, Scope::Whole, form.hands.now() + LONGEST_CALL);
+        now.is_ok_and(|v| v.controls.iter().any(|c| c.label == "Hollow" && c.role == Role::MenuItem))
+    });
+    println!("in front, its menu was in the look after {:?}", came.elapsed());
     let under = Menu::Under(&["Hollow".to_owned()]);
     let looked = format!("{:?}", form.hands.menu(&app, under, form.hands.now() + LONGEST_CALL));
     switch_to(shown(theirs));
