@@ -70,3 +70,19 @@ fn the_file_is_asked_about_as_ever_and_save_names_both() {
         assert_eq!(desk.record(), ["saved"]);
     }
 }
+
+/// Whatever the file is called, "Public" is told: as many names as there can be don't take its room.
+#[test]
+fn a_long_name_takes_nothing_from_public() {
+    for length in [20, 60, 120, 250] {
+        let desk = form();
+        desk.person.yes.store(true, Ordering::SeqCst);
+        let name = format!("{} taxes.pdf", "long name ".repeat(length / 10).trim());
+        asked(&desk, &[("click", "Public", ""), ("click", "Open", "")]);
+        desk.fake.world().apps[0].nth(5).unwrap().control.label = format!("Photo: {name}");
+        let all = asked(&desk, &[("click", "Save", "")]);
+        let [save] = &all[..] else { panic!("{all:?}") };
+        assert_eq!(save.risk, Risk::Publish);
+        assert!(save.what.contains("“Public”") && save.what.contains("long name"), "{length}: {}", save.what);
+    }
+}
