@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_KEYUP};
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, classic, desk, ears, pages};
+use crate::{No, classic, desk, ears, focus, pages};
 
 struct Keys {
     ctrl: bool,
@@ -77,6 +77,9 @@ pub(crate) fn press(
         || keys.ctrl && keys.key == VK_ESCAPE;
     if system {
         return Err(No::Cannot("those keys work Windows, not the app"));
+    }
+    if focus::is_elsewhere(s.worked) {
+        return Err(No::THEIRS);
     }
     if let Some(c) = at {
         s.same(c)?;

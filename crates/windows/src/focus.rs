@@ -1,0 +1,121 @@
+//! The keyboard focus of other apps. All that gives it to something is here, and nowhere else: `rules` sees to that.
+//!
+//! The windows of an app share one focus. While the person is in one of them, giving it to a control in another brings that
+//! window in front of theirs and takes what they type along, into the agent's form. So whoever wants it asks right before
+//! whether they are there, and right after whether they came. Test: `app/windows/suite/same_app.py`.
+
+use std::time::Duration;
+
+use engine::hands::What;
+use engine::record::Who;
+use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+use windows::Win32::UI::WindowsAndMessaging::{BM_CLICK, GA_ROOT, GA_ROOTOWNER, GetAncestor};
+use windows::core;
+
+use crate::desk::{self, Joined, at};
+use crate::read::Node;
+use crate::{No, clock, ears, front, quirks};
+
+fn root(window: isize) -> isize {
+    // SAFETY: takes a handle; for none it gives none.
+    unsafe { GetAncestor(at(window), GA_ROOT) }.0 as isize
+}
+
+fn owner(window: isize) -> isize {
+    // SAFETY: as above.
+    unsafe { GetAncestor(at(window), GA_ROOTOWNER) }.0 as isize
+}
+
+/// The window that the person has in front in the app of this one. While we borrow the front they are elsewhere.
+fn theirs_beside(window: isize) -> Option<isize> {
+    let front = front::theirs().filter(|f| desk::app_of(*f) == desk::app_of(window))?;
+    (!matches!(front::known().by, Who::Us(_))).then_some(front)
+}
+
+/// What [`theirs_beside`] says of a control, or [`No::THEIRS`] if the person is in another window of its app.
+fn free(node: &Node) -> Result<Option<isize>, No> {
+    let there = theirs_beside(node.host);
+    if there.is_some_and(|f| f != root(node.host)) { Err(No::THEIRS) } else { Ok(there) }
+}
+
+/// Whether the person is in another window than the one worked in last, for keys that go to whatever has the focus. A
+/// dialog that came up over that window goes on with it.
+pub(crate) fn is_elsewhere(worked_in: isize) -> bool {
+    desk::shown(worked_in) && theirs_beside(worked_in).is_some_and(|f| owner(f) != owner(worked_in))
+}
+
+/// Whether the person has come to this control's app since `before`, which is what [`theirs_beside`] said then. If the
+/// control's own window came forward, it was called by the focus, from the one they had come to.
+fn came(node: &Node, before: Option<isize>) -> bool {
+    theirs_beside(node.host).is_some_and(|f| Some(f) != before)
+}
+
+/// Lets `take` give a control the focus, and waits for it no longer than `most`. Gives what `take` said, and whether the
+/// control has the focus. An error of ours is [`No::THEIRS`] if it was left alone, and [`No::CAME`] if it wasn't.
+fn give<T>(
+    node: &Node,
+    most: Duration,
+    take: impl FnOnce() -> T,
+    has: impl Fn() -> bool,
+) -> Result<(T, bool), No> {
+    let before = free(node)?;
+    let said = take();
+    let mut late = false;
+    let there = ears::until(desk::app_of(node.host), most, || {
+        late = late || came(node, before);
+        late || has()
+    });
+    if late { Err(No::CAME) } else { Ok((said, there)) }
+}
+
+/// To a control that is a window of its own. Its app stays behind.
+pub(crate) fn window(node: &Node) -> Result<bool, No> {
+    let has = || desk::focus_of(node.window) == Some(node.window);
+    let take = || {
+        // SAFETY: takes nothing.
+        let me = unsafe { GetCurrentThreadId() };
+        if !has()
+            && let Some(_joined) = Joined::new(me, desk::thread_of(node.window))
+        {
+            // SAFETY: takes a handle.
+            let _ = unsafe { SetFocus(Some(at(node.window))) };
+        }
+    };
+    give(node, quirks::FRONT, take, has).map(|(_, there)| there)
+}
+
+/// To a control of the app in front.
+pub(crate) fn control(node: &Node) -> Result<core::Result<()>, No> {
+    // SAFETY: an ordinary call.
+    give(node, Duration::ZERO, || unsafe { node.element.0.SetFocus() }, || true).map(|(said, _)| said)
+}
+
+/// A click or a press that is posted to a control, which takes the focus when it hears of it. That is a moment later, and
+/// what is pressed is pressed: if the person comes in between, they are told of it. Nothing is posted while they are there.
+fn posted(node: &Node, post: impl FnOnce() -> bool) -> Result<bool, No> {
+    let before = free(node)?;
+    let went = post();
+    let node = node.clone();
+    drop(std::thread::spawn(move || {
+        // It has heard of it once it answers. A dialog that the press opened answers too.
+        desk::answers(node.host, clock::now() + quirks::FRONT);
+        if went && came(&node, before) {
+            ears::tell(desk::app_of(node.host), What::KeyWent);
+        }
+    }));
+    Ok(went)
+}
+
+/// Presses a classic button. Posted: an app that answers a message can't open every dialog, and a press may well open one.
+pub(crate) fn press(node: &Node) -> Result<bool, No> {
+    posted(node, || desk::post(node.window, BM_CLICK, 0, 0))
+}
+
+/// A click sent to the window the control is drawn in. The pointer stays where it is.
+pub(crate) fn click(node: &Node) -> Result<bool, No> {
+    // SAFETY: an ordinary call.
+    let Ok(r) = (unsafe { node.element.0.CurrentBoundingRectangle() }) else { return Ok(false) };
+    clock::trace("a click is posted");
+    posted(node, || desk::click(node.host, (r.left + r.right) / 2, (r.top + r.bottom) / 2))
+}

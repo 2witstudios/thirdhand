@@ -58,6 +58,8 @@ pub(crate) struct Session {
     waited: Option<Option<Key>>,
     /// The pop-up that isn't opened before the person has paused, and since when.
     pub(crate) waits: Option<(Key, Moment)>,
+    /// The window of the control something was last done to. The keys that follow are meant for it.
+    pub(crate) worked: isize,
 }
 
 /// Numbers are never used twice, so an old one can't mean another control.
@@ -131,6 +133,7 @@ impl Session {
             used: None,
             waited: None,
             waits: None,
+            worked: 0,
         }
     }
 
@@ -139,6 +142,11 @@ impl Session {
         self.last = None;
         self.used = control.and_then(|id| self.nodes.get(&id)).map(|n| n.key.clone());
         self.popups.done_to(self.used.as_ref());
+    }
+
+    pub(crate) fn worked_in(&mut self, control: Option<&Control>) {
+        let node = control.and_then(|c| self.nodes.get(&c.id));
+        self.worked = node.map_or(self.worked, |n| n.host);
     }
 
     /// Files that were opened in this app.

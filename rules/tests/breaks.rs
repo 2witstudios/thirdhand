@@ -95,6 +95,15 @@ fn unsafe_outside_the_platform_crates() {
 }
 
 #[test]
+fn the_keyboard_focus_given_anywhere_but_in_its_own_file() {
+    let tree = Tree::new("focus");
+    tree.write("crates/windows/src/focus.rs", "fn a() {\n    b.SetFocus();\n}\n");
+    let found = tree
+        .breaks("crates/windows/src/act.rs", "// SetFocus() is said here.\nfn a() {\n    b.SetFocus();\n}\n");
+    says(&found, "crates/windows/src/act.rs:3: `SetFocus(`");
+}
+
+#[test]
 fn a_file_over_400_lines() {
     let long = "// a\n".repeat(rules::LONGEST_FILE + 1);
     says(&Tree::new("long").breaks("proof/a.swift", &long), "401 lines");

@@ -69,6 +69,29 @@ struct File {
     text: String,
 }
 
+/// What gives a control of another app the keyboard focus on Windows. All windows of an app share it, so it takes what the
+/// person types in another one along. One file asks first whether they are there, and nothing else may do any of this.
+const TAKES_FOCUS: [&str; 5] = ["SetFocus(", ".Select(1)", "BM_CLICK", "desk::click(", "SetActiveWindow("];
+/// Pages ask for it themselves until they go through that file as well.
+const GIVES_FOCUS: [&str; 2] = ["crates/windows/src/focus.rs", "crates/windows/src/pages.rs"];
+
+fn focusing(f: &File) -> Vec<String> {
+    if !f.path.starts_with("crates/windows/src/") || GIVES_FOCUS.contains(&f.path.as_str()) {
+        return Vec::new();
+    }
+    // `SetAutoSetFocus(` is another word.
+    let whole =
+        |code: &str, w: &str, at: usize| w.starts_with('.') || !code[..at].ends_with(char::is_alphanumeric);
+    let has = |code: &str, w: &str| code.match_indices(w).any(|(at, _)| whole(code, w, at));
+    let hit = |line: &str| {
+        let code = line.split("//").next().unwrap_or("");
+        TAKES_FOCUS.into_iter().find(|w| has(code, w))
+    };
+    let hits = (1..).zip(f.text.lines()).filter_map(|(n, l): (usize, _)| Some((n, hit(l)?)));
+    hits.map(|(n, w)| format!("{}:{n}: `{w}` can take the person's keyboard, and is for focus.rs", f.path))
+        .collect()
+}
+
 /// Every rule that something under `root` breaks.
 pub fn check(root: &Path) -> Vec<String> {
     let files = match files(root) {
@@ -96,6 +119,7 @@ pub fn check(root: &Path) -> Vec<String> {
         }
         if f.path.ends_with(".rs") {
             found.extend(unsafety(f));
+            found.extend(focusing(f));
         }
         if f.path.ends_with("Cargo.toml") && ours {
             found.extend(manifest::check(&f.path, &f.text));
