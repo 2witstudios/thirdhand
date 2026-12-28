@@ -50,8 +50,8 @@ fn asks(book: &Path, how: &str) {
     let stop = person::stop_key(main, || eprintln!("the stop key"));
     eprintln!("the stop key is {stop:?}");
     let (book, offer, short) = (book.to_owned(), how != "plain", how == "short");
-    if how == "tell" {
-        std::thread::spawn(move || notice::tells(&book));
+    if let Some(does) = notice::program(how) {
+        std::thread::spawn(move || does(&book));
         front::turn(main);
     }
     std::thread::spawn(move || {
