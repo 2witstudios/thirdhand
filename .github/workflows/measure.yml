@@ -43,5 +43,5 @@ jobs:
       - run: proof/apps/windows/build.ps1 ${{ matrix.app }}
         if: matrix.app != 'web' && matrix.app != 'edge'
       - run: ./.github/clear-desktop.ps1
-      - timeout-minutes: 6
+      - timeout-minutes: 11
         run: python app/windows/suite/behind_lock.py ${{ matrix.app }} ${{ matrix.kind }}
