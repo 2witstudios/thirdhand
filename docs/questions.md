@@ -201,14 +201,27 @@ What part 3 says holds: one question, once, and the step is judged again. Beside
 
 The window shows the same question and stays as long as the phone's. **The first answer that counts ends it in both places**, and so do the 600 seconds by the clock that nobody can set, a stop, a cancelled call, a client that is gone, and thirdhand's own end. Taking a phone off ends its part. After that nothing counts: thirdhand forgets `id` before it does the step.
 
-- **thirdhand says the end** with the notification `notifications/dev.thirdhand/ended`, `{"id": "<id>", "how": "<word>"}`: `phone`, `window`, `time` or `stopped`. PurePoint takes the card away, and phones say "Answered on the PC", or that the time was up or it was stopped.
+- **thirdhand says the end** with the notification `notifications/dev.thirdhand/ended`, `{"id": "<id>", "how": "<word>"}`: `phone`, `window`, `time`, `stopped` or `rests`. After `rests` the card stays. After the others PurePoint takes it away, and phones say "Answered on the PC", or that the time was up or it was stopped.
 - **After `window`** PurePoint sends the call again at once, with `{"action": "cancel", "_meta": {"dev.thirdhand/ended": "<id>"}}`, if it has no request out for this question. It has one out if the phone's answer was just on its way, or if a wrong one came before.
 - **If a request for this question is waiting, or one comes with its `requestState` within 10 seconds, it gets what came of the window's answer**, and a yes there is done then. Not so with a plain `cancel`, one with another `id`, or a no: then nothing is done. Nor if none comes in the 10 seconds.
 - **At any other time a `cancel` ends the question**, and nothing is done.
 - **Whoever stops the agent while its question is open** has PurePoint send `notifications/cancelled` with the ID of the request that brought the question, though that has had its answer. Without it the window would stand there for nothing.
 - An answer that is wrong is none. The question goes on in the window, the phone isn't asked again, and the request that brought it waits.
-- One question is open at a time, on the PC and on its phones. After a no, the same question from the same connection gets the same answer for 10 minutes, and the agent hears until when. After no answer it can be asked again.
+- One question is open at a time, on the PC and on its phones. After a no, the same question from the same connection gets the same answer for 10 minutes, and the agent hears until when. After no answer it rests, as below.
 - **The limit:** a program that asks and asks can keep the PC's one question busy.
+
+### A question that nobody answers rests
+
+The person may be asleep. So a question can be answered for **8 hours** from when it was first asked, by the clock that nobody can set. But no Q is open for longer than its 600 seconds: PurePoint could hold a yes back for that long, and the person sees what the window says now, not what it said last night. This is only for a question that goes to phones. Once no phone is left that can answer, it ends.
+
+- **After the 600 seconds** thirdhand says `ended` with `rests`. That Q is over, and no signature for it counts any more. The window goes, the agent's place in the app is free for others, and so is the PC's one question. thirdhand keeps the call at the step it had come to. What was done before that isn't done again. If a request for this question is waiting, it is answered with `dev.thirdhand/rests`, as in the next point.
+- **A question that comes while another is open** rests from the beginning. Its `elicitation/create` has `"dev.thirdhand/rests": "<id>"` instead of `dev.thirdhand/question`, and phones are told of it as of any other.
+- **Once the person opens it**, on the phone or from the card on the PC, PurePoint sends the call again with its `requestState` and `{"action": "cancel", "_meta": {"dev.thirdhand/again": "<id>"}}`. thirdhand takes its place in the app again, reads the window, and judges the step afresh by the rules as they are now. If it is still one to ask about, a new Q comes, with a new `id`, a new `requestState` and 600 seconds, and the window with it. If the step can't be done any more, the agent hears why.
+- **If that can't be done now**, because another question is open, another agent is in the app or the PC is locked, the answer is `dev.thirdhand/rests` once more, with a new `id` and `requestState`. The phone says "This can't be asked right now. Try again in a moment."
+- **A yes counts at once or not at all.** It is never kept for later.
+- A no, a plain `cancel`, a stop, a cancelled call, a client that is gone and thirdhand's own end also end a question that rests. After the 8 hours thirdhand says `ended` with `time`.
+- Each connection has one question, open or resting, and a PC 32. One more ends as if nobody had answered.
+- **The limit:** a question that rests is only in thirdhand's memory. A restart, signing out or an update ends it, and an update doesn't wait for it. The agent then hears that nothing was done at that step.
 
 ### thirdhand's settings on the PC
 
@@ -272,6 +285,7 @@ How:
 
 - **It names `dev.purepoint/signed-question` only once it can do all of this.** Today it would take such a question for one that anyone may answer, and give it to the agent. No agent gets it, and PurePoint's own "Never ask me" doesn't answer it.
 - **One connection for each chat**, whatever the person set for the tool. Otherwise one agent's 12 hours would be everyone's. When PurePoint ends a copy that nobody used, its yes ends too.
+- **It keeps the agent's call for the 8 hours.** A question that rests counts as use, so neither the end of a copy that nobody used nor a limit of its own for answers ends it sooner. If the agent's program gives up its call, the question ends.
 - **Q passes as it came.** If something in it would have to be taken out, such as a saved value, PurePoint drops the question and sends a plain `cancel`.
 - **Every phone in `dev.thirdhand/keys` gets the question**, confirmed in PurePoint or not. PurePoint passes on only a yes whose key is among them, so no other phone can use up the one try. It notes which phone has which key as one connects, for the notification, and the phone can tell it anew.
 
@@ -289,6 +303,12 @@ Each has a planted fault that it has to notice.
 | an answer to the question before, or to one of another PC | nothing is done |
 | the same answer twice | the step is done once |
 | one after the 600 seconds, with the PC's clock set back | nothing is done |
+| one for a Q that rests by now, also after its `again` brought a new one | nothing is done |
+| `again` after 7 hours, with the window as it was, and with another text in it | a new Q each time, with what is there now |
+| `again` after 8 hours, with the PC's clock set back, or with another `id` | no Q, and nothing is done |
+| `again` in a call whose first step was done before the question | that step isn't done a second time |
+| another agent, while a question rests | it can work in that app, and ask |
+| a second question while one is open | it rests, and comes once it is opened |
 | one after the window's no, after a stop, after a restart | nothing is done |
 | the window's yes and the phone's at the same moment | the step is done once |
 | the window's yes, then a plain `cancel`, `ended` with another `id`, or the phone's no | nothing is done |
