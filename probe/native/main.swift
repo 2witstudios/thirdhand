@@ -107,9 +107,25 @@ func whereIsIt() {
     say("the app's children while it is open:"); kids(app).forEach { tree($0, 1) }; say("inside the pop-up:"); tree(el, 1)
     if let m = menu(el) { say("AXCancel \(act(m, "AXCancel"))") }; if until(300, { !look().menu }) == nil { say("AXCancel on the pop-up \(act(el, "AXCancel"))"); if until(400, { !look().menu }) == nil { escape(); say("Escape: gone after \(r(until(1500) { !look().menu }))") } }
 }
+/// Whether macOS counts our keys as the person's, and how soon it counts theirs.
+func counted() {
+    func n() -> UInt32 { CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown) }
+    func idle() -> Double { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown) }
+    person(); nap(300)
+    var was = n(); nap(500); say("counter with nobody typing: +\(n() - was)")
+    was = n(); let before = idle(); for _ in 0..<100 { escape(); nap(10) }; nap(300)
+    say("100 keys of ours to the app: counted \(n() - was); the last key was \(String(format: "%.1f", before)) s ago before and \(String(format: "%.1f", idle())) after")
+    was = n(); for _ in 0..<100 { for down in [true, false] { let e = CGEvent(keyboardEventSource: source, virtualKey: 7, keyDown: down)!; e.flags = []; e.postToPid(pid) }; nap(10) }; nap(300)
+    say("100 letters of ours to the app: counted \(n() - was)")
+    was = n(); let had = Set(lines(typed)); var took: [Double] = [], late = 0
+    for i in 0..<200 { let c = n(), t = ms(); theirKey(7, Int64(9_000_000_000 + i)); if until(200, { n() != c }) != nil { took.append(ms() - t) } else { late += 1 }; nap(20) }
+    nap(300); let sorted = took.sorted()
+    say("200 keys of theirs: counted \(n() - was), their app got \(Set(lines(typed)).subtracting(had).count), counted after \(String(format: "median %.2f, 95%% %.2f, most %.2f ms", sorted[sorted.count / 2], sorted[sorted.count * 95 / 100], sorted.last!)), never within 200 ms \(late)")
+}
 func all() {
     until(20000) { find("Plan") != nil && find("Many") != nil }; guard find("Plan") != nil else { say("NO LISTS"); return }
     if kind == "Cat" { whereIsIt(); return }
+    if kind == "Plain" { counted() }
     for name in ["Plan", "Many"] { for onList in [false, true] {
         let x = (0..<16).map { _ in trial(name, onList: onList) { t in var s: [Int64] = [], n = Int64.random(in: 1...1_000_000) * 1000; while ms() - t < 350 { n += 1; s.append(n); theirKey(7, n); nap(10) }; return s } }
         say("\(name)\(onList ? ", focus on the list first" : ""): read \(x.filter { $0.o.read != nil }.count) of \(x.count), shut \(x.filter { $0.o.gone != nil }.count), front changed in \(x.filter { $0.fronts > 0 }.count)\(onList ? ", focus then \(Set(x.map { $0.focus })) in \(median(x.map { $0.took })) ms" : "")")
