@@ -1,0 +1,14 @@
+name: File window
+# Throwaway: whether Windows' file window takes a path by message.
+on: { push: { branches: [asc/file-window] } }
+permissions: { contents: read }
+concurrency: { group: file-window, cancel-in-progress: true }
+env: { PYTHONUTF8: 1 }
+jobs:
+  try:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: python bench/file-window/try.py
+        timeout-minutes: 5
