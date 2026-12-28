@@ -14,8 +14,10 @@ use crate::session::Session;
 use crate::windows::{Menus, Open};
 use crate::{clock, ears, front, helper, quirks, touch, typed, windows};
 
+mod hands;
 pub(crate) mod shut;
 
+use hands::Hands;
 use shut::Shut;
 
 /// Whether a list that didn't come in time is still being looked out for.
@@ -68,8 +70,7 @@ pub(crate) fn unfold(
     if !ready || !helper::about(&menus) {
         return Err(No::Cannot("what would shut its list if thirdhand ended isn't running"));
     }
-    let shows = |until| el.get("AXValue", until).map(|v| v.text()).ok();
-    let before = shows(until);
+    let before = shown(&el, until);
     // Its window comes over theirs with the list, though the front stays where it is.
     windows::remember(s.pid);
     // Last, since all of that takes a moment.
@@ -80,15 +81,13 @@ pub(crate) fn unfold(
         return Err(No::Changed);
     }
     let from = clock::now();
-    let mut list = List::ask(menus, &el, until);
+    let mut list = List::ask(menus, &el, before, until);
     let (held, moved) = list.read(until);
     let read = clock::now();
     // If nothing of it was seen yet, it isn't waited for any longer.
     let over = list.settle(if list.at.is_some() { read + quirks::LIST_STANDS } else { read });
     // What the person did while it was open went into it.
-    let moved = moved
-        || touch::idle() < clock::now().since(from)
-        || is_another(before.as_ref(), shows(clock::now() + quirks::ASKS));
+    let moved = list.chose() || moved || touch::idle() < clock::now().since(from);
     clock::trace(&format!(
         "a list: {} options read after {:?}, seen after {:?}, over {over} after {:?}, touched {moved}",
         held.len(),
@@ -125,8 +124,10 @@ struct List {
     /// that there is none does.
     told: Receiver<Result<(), Lost>>,
     said: Option<Result<(), Lost>>,
-    /// When it was asked for.
+    /// When it was asked for, or what they chose in it was last told.
     asked: Moment,
+    /// The option that its button showed then.
+    shows: Option<String>,
     /// When its window was first there, on whichever desktop.
     at: Option<Moment>,
     /// When it wasn't there yet, by the last look.
@@ -135,52 +136,27 @@ struct List {
     hands: Hands,
 }
 
-/// What the person clicked since the list was asked for.
-struct Hands {
-    /// Up to when that is known.
-    seen: Moment,
-    any: bool,
-    /// The last time in a window of the app's.
-    there: Option<Moment>,
-    /// Whether it may have been there. Then a menu of the app can be one that they opened, and it gets no key.
-    maybe: bool,
-}
-
-impl Hands {
-    fn look(&mut self, pid: i32) {
-        let (now, ago) = (clock::now(), touch::since_click());
-        if ago <= now.since(self.seen) {
-            let on = windows::lying().map(|all| all.whose(touch::clicked_at()) == Some(pid));
-            self.any = true;
-            self.maybe |= on != Some(false);
-            if on == Some(true) {
-                self.there = Some(Moment(now.0.saturating_sub(ago)));
-            }
-        }
-        self.seen = now;
-    }
-}
-
 impl List {
-    fn ask(menus: Menus, el: &El, until: Moment) -> List {
+    fn ask(menus: Menus, el: &El, shows: Option<String>, until: Moment) -> List {
+        // Before the press: that can be out before this goes on.
+        let now = clock::now();
         let (tell, told) = channel();
         let its = el.clone();
         std::thread::spawn(move || {
             let _ = tell.send(its.perform("AXPress", until));
             ears::ring();
         });
-        let now = clock::now();
-        let hands = Hands { seen: now, any: false, there: None, maybe: false };
         List {
             menus,
             el: el.clone(),
             told,
             said: None,
             asked: now,
+            shows,
             at: None,
             before: now,
             shut: Shut::default(),
-            hands,
+            hands: Hands::since(now),
         }
     }
 
@@ -199,10 +175,22 @@ impl List {
     fn is_there(&mut self) {
         if self.at.is_none() {
             self.at = Some(clock::now());
-            // The window server names it later than it has their keys, most of all on a desktop where they aren't.
-            let named_late = Moment(self.before.0.saturating_sub(quirks::MENU_NAMED));
-            typed::list_opened(self.menus.pid, named_late.max(self.asked));
+            typed::list_opened(self.menus.pid, earliest(self.before, self.asked));
         }
+    }
+
+    /// Whether it shows another option than when this was last asked. If it was never seen they were quicker than the window server,
+    /// and their key is told all the same. It doesn't count as seen: the app can have changed that itself, and the list still comes.
+    fn chose(&mut self) -> bool {
+        let now = shown(&self.el, clock::now() + quirks::ASKS);
+        let another = is_another(self.shows.as_ref(), now.as_ref());
+        if is_unseen(self.at, another) {
+            typed::list_opened(self.menus.pid, self.asked);
+            typed::list_closed(self.menus.pid);
+            self.asked = clock::now();
+        }
+        self.shows = now.or(self.shows.take());
+        another
     }
 
     /// Why the app has no list, if it said so.
@@ -289,10 +277,26 @@ impl List {
     }
 }
 
+/// From when on a list may have had their keys, if it wasn't there at `before` by the last look. The window server names it later than
+/// that, most of all on a desktop where they aren't.
+fn earliest(before: Moment, asked: Moment) -> Moment {
+    Moment(before.0.saturating_sub(quirks::MENU_NAMED)).max(asked)
+}
+
+/// Whether they may have chosen in a list that nobody saw.
+fn is_unseen(at: Option<Moment>, another: bool) -> bool {
+    at.is_none() && another
+}
+
+/// The option that the button of a list shows.
+fn shown(el: &El, until: Moment) -> Option<String> {
+    el.get("AXValue", until).map(|v| v.text()).ok()
+}
+
 /// Whether the list shows another option than before. If one of the two couldn't be read, that says nothing: when the list has
 /// taken all its time to shut, none is left to ask, and its options were thrown away for that (runs 52183608792 and 52182148784).
-fn is_another(before: Option<&String>, now: Option<String>) -> bool {
-    before.zip(now).is_some_and(|(before, now)| *before != now)
+fn is_another(before: Option<&String>, now: Option<&String>) -> bool {
+    before.zip(now).is_some_and(|(before, now)| before != now)
 }
 
 /// Goes on looking for a list that hasn't come yet, or didn't shut, while nobody waits for it: it would come up over the
@@ -319,6 +323,7 @@ fn look_out(mut list: List, from: Moment) {
             // The order of the windows is theirs by now.
             windows::forget();
         }
+        list.chose();
         list.gone();
         STANDS.store(false, SeqCst);
         LOOKING.store(false, SeqCst);
