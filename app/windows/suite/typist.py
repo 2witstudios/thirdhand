@@ -28,9 +28,9 @@ def into(field):
 def shown(rows): return next((r["value"] for r in reversed(rows) if r["control"] == "Theirs"), "")
 ELSEWHERE = []
 def arrived(before, after, typed):
-    """Every letter once and in order, after what was there. The app notes the last 200. A menu that was open in the app can take their End key as it closes, and then they
-    write on where they clicked: 1 round in 18 jobs, see crates/windows/FINDINGS.md. So one such round is let pass in a job, if nothing else changed. With a second one it
-    is most likely us who moved their cursor. Further back than the app notes, nothing can be said."""
+    """Every letter once and in order, after what was there. The app notes the last 200. In WinUI an End pressed right after the click that closes a menu can count
+    before that click, and then their letters go where they clicked: see crates/windows/FINDINGS.md. So one such round is let pass in a job, if nothing else changed. With a
+    second one it is most likely us who moved their cursor. Further back than the app notes, nothing can be said."""
     was, now = shown(before), shown(after)
     new = sum(r["control"] == "Theirs" and r["what"] == "changed" for r in after[len(before):])  # one for each letter: their text repeats itself, so that alone can look right
     at = next((n for n in range(len(was) + 1) if (n == 0 or n + len(typed) <= 200 and new >= len(typed)) and now == (was[:len(was) - n] + typed + was[len(was) - n:])[-200:]), None)
