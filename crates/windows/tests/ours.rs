@@ -60,10 +60,11 @@ fn no_front_is_taken_for_a_key_that_may_not_go() {
     s.they_leave();
     pause(2200);
     let theirs = Watch::new(s.someone);
-    let out = s.key("backspace");
+    // A key for text is judged sooner than the others.
+    let out = ["backspace", "down"].map(|key| s.key(key));
     let stayed = theirs.stayed();
-    kept(&out, ELSEWHERE, &[("Theirs", "their words"), ("Contract", "")]);
-    assert!(stayed, "the front was taken: {out}");
+    out.iter().for_each(|out| kept(out, ELSEWHERE, &[("Theirs", "their words"), ("Contract", "")]));
+    assert!(stayed, "the front was taken: {out:?}");
 }
 
 /// The app says only in front where its cursor is.
@@ -138,7 +139,7 @@ fn no_key_into_theirs_that_comes_in_between() {
         "a key takes {time:?} and goes after {early:?}; {sent} of {tries} went to the agent's window, {wrong:?} to theirs, and {told} of those were told"
     );
     assert!(sent > 0, "theirs always came too early");
-    // Between the last look and the key lies a moment that can't be closed: 3 of 1,200 went to theirs, as docs/guard.md says. With 5 ms
+    // Between the last look and the key lies a moment that can't be closed: 4 of 1,320 went to theirs, as docs/guard.md says. With 5 ms
     // more in it that was never less than 8 of 60.
     assert!(!told_as_done, "a key that went to theirs was told as confirmed");
     assert!(wrong.len() <= 2, "{} of {tries} went to theirs", wrong.len());

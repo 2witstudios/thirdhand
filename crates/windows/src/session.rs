@@ -11,7 +11,9 @@ use engine::claims::Own;
 use engine::hands::{Moment, Scope};
 use engine::view::{Control, File, Id, Role, View};
 
-use windows::Win32::UI::Accessibility::{UIA_NamePropertyId, UIA_PaneControlTypeId};
+use windows::Win32::UI::Accessibility::{
+    UIA_NamePropertyId, UIA_PaneControlTypeId, UIA_SelectionItemIsSelectedPropertyId,
+};
 
 use crate::claim::{Facts, Shown, Tabs};
 use crate::desk::Win;
@@ -182,9 +184,13 @@ impl Session {
         facts.look(&tabs);
         let (told, mut asks) = (self.in_front() || self.focus(&windows).is_some(), false);
         let cursor = |w| if told { self.cursor(&windows, w) } else { Cursor::Free };
+        let still = |tab| {
+            let now = self.nodes.get(&tab).and_then(|n| n.element.again().ok());
+            now.is_some_and(|e| e.yes(UIA_SelectionItemIsSelectedPropertyId))
+        };
         let mut may = |w| {
             let shown = self.first.filter(|at| self.shown.is_still(*at, w, &tabs));
-            facts.may(self.pid, w, shown, || (asks = !told, cursor(w)).1)
+            facts.may(self.pid, w, shown, still, || (asks = !told, cursor(w)).1)
         };
         let front = desk::front().filter(|w| *w != window && desk::owner(*w) == self.pid);
         let may = front.map_or(Ok(()), &mut may).and_then(|()| may(window));
@@ -192,14 +198,16 @@ impl Session {
         if asks { may.and(Err(No::Front)) } else { may }
     }
 
-    /// The tabs of each window. A page's own aren't the window's.
+    /// The tabs of each window. A page's own aren't the window's. Of two that are selected nobody says which has the cursor.
     pub(crate) fn tabs(&self) -> HashMap<isize, Tabs> {
-        let mut tabs: HashMap<_, Tabs> = HashMap::new();
+        let mut tabs = HashMap::new();
         for n in self.nodes.values().filter(|n| n.control.role == Role::Tab && !n.control.in_page()) {
-            let tabs = tabs.entry(desk::root(n.host)).or_default();
-            *tabs = (tabs.0 + 1, tabs.1.or(n.control.selected.then_some(n.control.id)));
+            let (all, up): &mut (usize, Vec<Id>) = tabs.entry(desk::root(n.host)).or_default();
+            *all += 1;
+            up.extend(n.control.selected.then_some(n.control.id));
         }
-        tabs
+        let one = |up: Vec<Id>| if let [one] = up[..] { Some(one) } else { None };
+        tabs.into_iter().map(|(window, (all, up))| (window, (all, one(up)))).collect()
     }
 
     /// A key or a command goes to this window. `commands`: it can bring the cursor elsewhere.
