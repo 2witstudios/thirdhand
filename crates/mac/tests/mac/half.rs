@@ -12,6 +12,20 @@ struct Landed {
     theirs: usize,
 }
 
+impl Landed {
+    fn since(self, was: Landed) -> Landed {
+        Landed {
+            page: self.page.saturating_sub(was.page),
+            bar: self.bar.saturating_sub(was.bar),
+            theirs: self.theirs.saturating_sub(was.theirs),
+        }
+    }
+
+    fn and(self, more: Landed) -> Landed {
+        Landed { page: self.page + more.page, bar: self.bar + more.bar, theirs: self.theirs + more.theirs }
+    }
+}
+
 impl Browser {
     /// Their letters stand in the address bar, new each time, and their app is in front.
     fn half(&self) -> CFRetained<AXUIElement> {
@@ -32,19 +46,17 @@ impl Browser {
 
     /// Where the letter is that `does` sends: each of the three places is read before and after.
     fn landed(&self, bar: &AXUIElement, theirs: &form::Form, does: impl FnOnce()) -> Landed {
-        let read = || Landed {
+        let was = self.places(bar, theirs);
+        does();
+        pause(700);
+        self.places(bar, theirs).since(was)
+    }
+
+    fn places(&self, bar: &AXUIElement, theirs: &form::Form) -> Landed {
+        Landed {
             page: told().iter().filter(|t| t.contains(" key a in")).count(),
             bar: text(bar).matches('a').count(),
             theirs: theirs.told_by(1).iter().filter(|t| *t == "KEY 0").count(),
-        };
-        let was = read();
-        does();
-        pause(700);
-        let is = read();
-        Landed {
-            page: is.page.saturating_sub(was.page),
-            bar: is.bar.saturating_sub(was.bar),
-            theirs: is.theirs.saturating_sub(was.theirs),
         }
     }
 
@@ -87,14 +99,16 @@ impl Browser {
             let said = self.act(json!({"do": "click", "target": self.number_of("Mine")}));
             pause(3200);
             let ours = self.landed(&bar, theirs, || key(Some(self.pid), 0, CGEventFlags::empty()));
+            let (before, mut after) = (sort(self.pid), String::new());
             let next = self.landed(&bar, theirs, || {
                 assert!(Command::new("open").args(["-a", self.name]).status().unwrap().success());
                 form::wait("the browser in front", || (form::front() == Some(self.pid)).then_some(()));
                 pause(500);
+                after = sort(self.pid);
                 key(None, 0, CGEventFlags::empty());
             });
             println!(
-                "BAR {}, HALF they go back, {n}: our letter {ours:?}, their next one {next:?}, the bar {:?}, cursor in {}, the click {said}",
+                "BAR {}, HALF they go back, {n}: our letter {ours:?}, their next one {next:?}, the bar {:?}, cursor in {before}, back in front in {after}, after their letter in {}, the click {said}",
                 self.name,
                 text(&bar),
                 sort(self.pid)
@@ -106,7 +120,8 @@ impl Browser {
         self.counts(theirs);
         self.they_type_on(theirs);
         for (hangs, rounds) in [(false, IDLE), (true, HANGS)] {
-            let (mut lent, mut all, mut nowhere) = (0, Landed::default(), 0);
+            let (mut lent, mut all, mut late) = (0, Landed::default(), Landed::default());
+            let (mut nowhere, mut kept) = (0, 0);
             for n in 1..=rounds {
                 let bar = self.half();
                 let said = self.act(json!({"do": "click", "target": self.number_of("Mine")}));
@@ -127,21 +142,22 @@ impl Browser {
                     }
                     form::wait("theirs back", || (form::front() == Some(self.theirs)).then_some(()));
                 });
-                all = Landed {
-                    page: all.page + one.page,
-                    bar: all.bar + one.bar,
-                    theirs: all.theirs + one.theirs,
-                };
-                nowhere += usize::from(one == Landed::default());
-                if (one != Landed { page: 1, ..Landed::default() }) || n == 1 {
+                let was = self.places(&bar, theirs);
+                pause(1000);
+                let more = self.places(&bar, theirs).since(was);
+                (all, late) = (all.and(one), late.and(more));
+                nowhere += usize::from(one.and(more) == Landed::default());
+                let holds = text(&bar).starts_with("qq");
+                kept += usize::from(holds);
+                if (one != Landed { page: 1, ..Landed::default() }) || !holds || n == 1 {
                     println!(
-                        "       round {n}: {one:?}, cursor in {named}, the bar {:?}, the click {said}",
+                        "       round {n}: {one:?}, late {more:?}, cursor in {named}, the bar {:?}, the click {said}",
                         text(&bar)
                     );
                 }
             }
             println!(
-                "BAR {}, HALF typed address, {}, front lent in {lent} of {rounds}: the letter landed {all:?}, nowhere {nowhere}",
+                "BAR {}, HALF typed address, {}, front lent in {lent} of {rounds}: the letter landed {all:?}, only after 0.7 s {late:?}, nowhere {nowhere}, their half address still there {kept} times",
                 self.name,
                 if hangs { "hangs for 0.4 s" } else { "idle" },
             );
