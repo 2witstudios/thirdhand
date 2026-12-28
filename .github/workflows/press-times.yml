@@ -1,0 +1,23 @@
+name: Where the time of a click goes
+# A probe, for this branch only: never merged.
+on: { push: { branches: [pu/mac-press-times] } }
+permissions: { contents: read }
+concurrency: { group: press-times, cancel-in-progress: true }
+jobs:
+  probe:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - name: Build, and allow Accessibility
+        run: |
+          [ "$RUNNER_ENVIRONMENT" = github-hosted ]
+          program=$(cargo test -p mac-hands --locked --test web --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
+          sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"; sudo pkill -x tccd || true
+          echo "program=$program" >> "$GITHUB_ENV"
+      - run: cd crates/mac && THIRDHAND_TRACE=1 "$program" --ignored 2>&1
+      - if: "!cancelled()"
+        run: pkill "Google Chrome"; sleep 2; cd crates/mac && THIRDHAND_TRACE=1 MallocStackLogging=lite "$program" --ignored 2>&1

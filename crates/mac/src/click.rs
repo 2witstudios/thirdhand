@@ -35,6 +35,7 @@ pub(crate) fn is_needed(el: &El, c: &Control, until: Moment) -> Result<bool, No>
 /// all the same. If it isn't on after that, nothing came of it.
 pub(crate) fn act(s: &mut Session, c: &Control, el: &El, until: Moment) -> Result<Answer, No> {
     let aimed = s.aimed.take().is_some_and(|(id, at)| id == c.id && clock::now().since(at) < quirks::AIMED);
+    clock::trace(&format!("click: aimed {aimed}, in front {}", front::has(s.pid)));
     if aimed && front::has(s.pid) {
         return click(s, c, el, until);
     }
@@ -70,7 +71,10 @@ fn ask(s: &mut Session, c: &Control, el: &El, until: Moment) -> Result<Answer, N
 fn aim(s: &Session, el: &El, until: Moment) -> Result<CGPoint, No> {
     let mut last = None;
     loop {
-        let now = el.middle(until).ok().filter(|at| lies_at(s, el, *at, until));
+        let middle = el.middle(until);
+        clock::trace(&format!("aim: middle {middle:?}"));
+        let now = middle.ok().filter(|at| lies_at(s, el, *at, until));
+        clock::trace(&format!("aim: lies there {}", now.is_some()));
         if let Some(at) = now.filter(|_| now == last) {
             return Ok(at);
         }
@@ -84,7 +88,12 @@ fn aim(s: &Session, el: &El, until: Moment) -> Result<CGPoint, No> {
 
 /// Whether this or something in it is what the app has at that place.
 fn lies_at(s: &Session, el: &El, at: CGPoint, until: Moment) -> bool {
-    let mut found = s.app.at(at, until).ok();
+    let first = s.app.at(at, until);
+    clock::trace(&format!(
+        "aim: found {:?}",
+        first.as_ref().map(|f| (f.get("AXRole", until).map(|r| r.text()).ok(), f.get("AXDescription", until).map(|r| r.text()).ok()))
+    ));
+    let mut found = first.ok();
     for _ in 0..quirks::DEEP {
         let Some(on) = found else { return false };
         if on == *el {
@@ -106,6 +115,7 @@ fn is_on(s: &mut Session, el: &El, until: Moment) -> bool {
 fn click(s: &mut Session, c: &Control, el: &El, until: Moment) -> Result<Answer, No> {
     let at = aim(s, el, until.min(clock::now() + quirks::LOOKS_THERE * 4))?;
     let mut displays = 0;
+    clock::trace("click: aimed at it");
     // SAFETY: none is asked for by name, only how many there are, and the number is ours.
     let known = unsafe { CGGetDisplaysWithPoint(at, 0, std::ptr::null_mut(), &raw mut displays) };
     // A window of another app can lie over it, also with this one in front.
@@ -115,6 +125,7 @@ fn click(s: &mut Session, c: &Control, el: &El, until: Moment) -> Result<Answer,
     {
         return Err(No::Cannot(COVERED));
     }
+    clock::trace("click: its window is on top");
     // Of its own, so that what the person holds down isn't added.
     let source = CGEventSource::new(CGEventSourceStateID::Private);
     let kinds = [CGEventType::MouseMoved, CGEventType::LeftMouseDown, CGEventType::LeftMouseUp];
@@ -128,6 +139,7 @@ fn click(s: &mut Session, c: &Control, el: &El, until: Moment) -> Result<Answer,
         return Err(No::Changed);
     }
     let hand = touch::pointer();
+    clock::trace("click: goes");
     touch::by_us(|| {
         for event in [&moved, &down, &up] {
             CGEvent::post(CGEventTapLocation::HIDEventTap, Some(event));
@@ -140,6 +152,7 @@ fn click(s: &mut Session, c: &Control, el: &El, until: Moment) -> Result<Answer,
             CGWarpMouseCursorPosition(hand);
         }
     });
+    clock::trace("click: went");
     // One with a tick shows whether it took it.
     Ok(if c.tick.is_some() || is_on(s, el, until) { Answer::Told } else { Answer::Shown })
 }
