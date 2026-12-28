@@ -1,6 +1,7 @@
 //! The windows on the desktop, and which app each belongs to.
 
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 use engine::hands::{LONGEST_CALL, Moment};
 use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -24,7 +25,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, Interface, w};
 
-use crate::{apps, clock, ears};
+use crate::{apps, clock, ears, lock};
 
 /// A visible window that stands by itself.
 #[derive(Clone, Debug)]
@@ -143,22 +144,30 @@ pub(crate) fn is_list(window: isize) -> bool {
 pub(crate) fn choosing() -> bool {
     // SAFETY: takes a key's number.
     let held = |k: VIRTUAL_KEY| unsafe { GetAsyncKeyState(k.0.into()) } < 0;
-    listed() || held(VK_LWIN) || held(VK_RWIN) || held(VK_MENU) && !held(VK_CONTROL)
+    listed() || holds_windows() || held(VK_MENU) && !held(VK_CONTROL)
 }
 
-/// Whether one of these is down, or was since this was last asked.
-fn pressed<const N: usize>(keys: [VIRTUAL_KEY; N]) -> bool {
+/// Whether the Windows key was pressed. Windows tells only the first who asks, so everybody asks for that key here.
+static WINDOWS: Mutex<bool> = Mutex::new(false);
+
+/// Whether the Windows key is down.
+pub(crate) fn holds_windows() -> bool {
+    let mut pressed = lock(&WINDOWS);
     // SAFETY: takes a key's number.
-    keys.map(|k| unsafe { GetAsyncKeyState(k.0.into()) }) != [0; N]
+    let keys = [VK_LWIN, VK_RWIN].map(|k| unsafe { GetAsyncKeyState(k.0.into()) });
+    *pressed |= keys != [0; 2];
+    keys.iter().any(|k| *k < 0)
 }
 
-/// The start menu comes up to 70 ms after it.
+/// Whether it is down, or was since this was last asked. The start menu comes up to 70 ms after it.
 pub(crate) fn windows_key() -> bool {
-    pressed([VK_LWIN, VK_RWIN])
+    holds_windows() | std::mem::take(&mut *lock(&WINDOWS))
 }
 
+/// The same for a mouse button.
 pub(crate) fn mouse_button() -> bool {
-    pressed([VK_LBUTTON, VK_RBUTTON, VK_MBUTTON])
+    // SAFETY: takes a button's number.
+    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].map(|k| unsafe { GetAsyncKeyState(k.0.into()) }) != [0; 3]
 }
 
 /// Whether the person has something of Windows' own open: any key there can start an app or bring one forward.
