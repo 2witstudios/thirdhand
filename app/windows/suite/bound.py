@@ -61,7 +61,7 @@ def keys(kind, rounds, after):
         for n in range(rounds):
             for many in after:
                 if n or many != after[0]: c.act(app.id, ("type", "Town", "Old Town")); c.act(app.id, ("type", "City", "Before"))
-                before = len(app.rows()); ok, out, _ = c.act(app.id, ("type", "City", "Porto")); said, saves, bad, whole, inside = [out], [], [] if ok else ["not typed"], True, True
+                before = len(app.rows()); ok, out, _ = c.act(app.id, ("type", "City", "Porto")); said, saves, bad, whole, inside = [out], [], [] if ok else ["not typed"], True, True; look = c.look(app.id)[1]
                 for key in many.split() if ok else []:
                     ok, out = step(("click", {"click": "Save", "city": "City"}[key])) if key in ("click", "city") else step(*[("press", k) for k in key.split("+")] if key == "x+y" else [("press", key)]); said.append(out); look = c.look(app.id)[1]
                     if key == "city": whole = False
