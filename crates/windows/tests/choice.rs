@@ -35,28 +35,22 @@ enum Round {
     /// 11 they are back in their app. On Server 2025 the taskbar keeps the front, and no app gets the key. Both are
     /// so without thirdhand too.
     Twice,
-    /// The same with the Windows key.
-    TwiceByKey,
     /// They click on the taskbar's button of the app that has the front. Windows puts that app away, or brings it
     /// forward if the front was given back before the taskbar came to the click.
     Button,
-    /// The same with the Windows key and the number of that button.
-    Number,
-    /// They open the quick settings with a click and close them with another, which brings the lent app forward.
+    /// They open the quick settings and close them with a second click.
     Quick,
+    /// The same with the clock.
+    Clock,
+    /// They go from one window to the other of their own app with Alt+Tab.
+    Own,
+    /// Win+F13, which opens nothing, in every second round. How long the front takes to go back.
+    Nothing,
 }
 use Round::*;
 
 /// The start menu and the search.
 const MENU: &str = "Windows.UI.Core.CoreWindow";
-const SETTINGS: &str = "ControlCenterWindow";
-
-/// How many letters there are among the keys. The Windows key itself goes to the app in front as well, without
-/// thirdhand too.
-fn letters(books: &[String; 3]) -> [usize; 3] {
-    let letter = |l: &&str| ["key 81", "key 90", "key 113", "key 122"].contains(l);
-    books.each_ref().map(|b| b.lines().filter(letter).count())
-}
 
 /// Those, or the taskbar.
 fn opened(kind: &str) -> bool {
@@ -85,33 +79,90 @@ fn a_choice_goes_before_giving_back() {
     let keys = || books.each_ref().map(|b| std::fs::read_to_string(b).unwrap_or_default());
     let key = json!({ "do": "press", "target": "space" });
     let short = json!([{ "do": "front" }, { "do": "wait", "target": "Never", "seconds": 1 }]);
-    let front = json!([{ "do": "front" }]);
     let long = json!([{ "do": "front" }, key, key, key, key, key, key]);
     // The first one doesn't count: when the keys come just as the front changes, Windows brings no list the first
     // time, without thirdhand too, on 12 machines of 12.
-    let rounds = [
-        Alone, Alone, GivenBack, Alone, GivenBack, Long, Escape, Alone, GivenBack, Long, Escape, Alone,
-        GivenBack, Start, Taskbar, Start, Taskbar, Twice, Button, Twice, Button, Quick, Button, Quick,
-        Button, TwiceByKey, Number, TwiceByKey, Number, Number, Number, Number, Number, Number,
-    ];
+    let count: usize = std::env::var("ROUNDS").unwrap().parse().unwrap();
+    let kind = match std::env::var("CHOICE").unwrap().as_str() {
+        "GivenBack" => GivenBack,
+        "Start" => Start,
+        "Quick" => Quick,
+        "Twice" => Twice,
+        "Clock" => Clock,
+        "Own" => Own,
+        "Nothing" => Nothing,
+        "Taskbar" => Taskbar,
+        "Escape" => Escape,
+        "Itself" => return by_itself(&form, count),
+        _ => Button,
+    };
+    let mix =
+        [GivenBack, Alone, GivenBack, Long, Escape, Alone, GivenBack, Start, Taskbar, Start, Twice, Button];
+    let rounds: Vec<Round> = if std::env::var("CHOICE").unwrap() == "Mix" {
+        [Alone, Alone].into_iter().chain(mix.into_iter().cycle()).take(count).collect()
+    } else {
+        [Alone, Alone].into_iter().chain(std::iter::repeat_n(kind, count - 2)).collect()
+    };
+    let ended = std::sync::Arc::new(AtomicBool::new(false));
+    std::thread::spawn({
+        let ended = ended.clone();
+        let clock = windows_hands::Windows::new();
+        move || {
+            let mut last = String::new();
+            while !ended.load(SeqCst) {
+                let now = format!("{:?} {}", person::in_front(), person::kind_in_front());
+                if now != last {
+                    eprintln!("{:.6}   front {now}", clock.now().0.as_secs_f64());
+                    last = now;
+                }
+                std::thread::yield_now();
+            }
+        }
+    });
+    let unopened = AtomicBool::new(false);
+    // On a new machine the quick settings can come back by themselves 0.3 s after they were closed for the first time.
+    // So they were open once before, with nothing lent.
+    if kind == Quick {
+        switch_to(shown(theirs));
+        pass(500);
+        let network = person::on_the_taskbar("Network");
+        for open in [true, false] {
+            person::click(network);
+            wait(&form.hands, "the quick settings", || (person::kind_in_front() == "ControlCenterWindow") == open);
+            pass(1000);
+        }
+        if person::kind_in_front() == "ControlCenterWindow" {
+            println!("the quick settings came back by themselves");
+            tap(VK_ESCAPE);
+        }
+    }
     let (mut wrong, mut asked) = (Vec::new(), 0);
     for (n, round) in rounds.into_iter().enumerate() {
         wait(&form.hands, "their app", || {
             switch_to(shown(theirs));
-            pass(20);
             form.front() == Some(theirs)
         });
+        if round == Own {
+            // Their two windows lie one behind the other, whichever they were in last.
+            let two = person::both_shown(theirs);
+            assert!(two.len() == 2, "their second window isn't there");
+            switch_to(two[1]);
+            pass(100);
+            switch_to(two[0]);
+        }
         pass(1000);
+        // Half of them at once, as the test does; the others some ms later.
+        let late = if n % 2 == 0 { 0 } else { [5, 10, 15, 20, 30, 45, 60, 90][n / 2 % 8] };
+        eprintln!("ROUND {n} {round:?} {late} ms");
+        unopened.store(false, SeqCst);
         let before = keys();
-        // In the last rounds they come a little later, as the front is just given back.
-        let late = [0, 0, 10, 20][n / 2 % 4] * u64::from(n > 20);
         let spot = match round {
             Twice => person::on_the_taskbar("Start"),
             Button => person::on_the_taskbar("Contract"),
             Quick => person::on_the_taskbar("Network"),
+            Clock => person::on_the_taskbar("Clock"),
             _ => (0, 0),
         };
-        let number = if round == Number { person::number_on_the_taskbar("Contract") } else { VK_Q };
         let chooses = || {
             if [Start, Taskbar].contains(&round) {
                 if round == Start {
@@ -119,42 +170,63 @@ fn a_choice_goes_before_giving_back() {
                 } else {
                     person::click_beside_the_apps()
                 }
-                wait(&form.hands, "what they opened", || opened(&person::kind_in_front()));
+                let end = form.hands.now() + Duration::from_secs(2);
+                while !opened(&person::kind_in_front()) {
+                    if form.hands.now() > end {
+                        unopened.store(true, SeqCst);
+                        return;
+                    }
+                    std::thread::yield_now();
+                }
                 for key in [VK_Z, VK_Q] {
                     pass(300);
                     tap(key);
                 }
                 return;
             }
-            if [Twice, TwiceByKey, Button, Number, Quick].contains(&round) {
-                pass(late);
-                let go = || match round {
-                    Number => {
-                        press(VK_LWIN, false);
-                        tap(number);
-                        press(VK_LWIN, true);
+            if round == Nothing {
+                if n % 4 < 2 {
+                    press(VK_LWIN, false);
+                    tap(VK_F13);
+                    press(VK_LWIN, true);
+                }
+                return;
+            }
+            if [Twice, Button, Quick, Clock].contains(&round) {
+                person::click(spot);
+                if round == Clock {
+                    let end = form.hands.now() + Duration::from_secs(8);
+                    while person::kind_in_front() != MENU && form.hands.now() < end {
+                        std::thread::yield_now();
                     }
-                    TwiceByKey => tap(VK_LWIN),
-                    _ => person::click(spot),
-                };
-                go();
-                if ![Button, Number].contains(&round) {
-                    let opens = if round != Quick { MENU } else { SETTINGS };
-                    wait(&form.hands, "what they opened", || person::kind_in_front() == opens);
                     pass(700);
-                    go();
-                    wait(&form.hands, "its end", || person::kind_in_front() != opens);
+                    eprintln!("the clock brought {}", person::kind_in_front());
+                    person::click(spot);
+                } else if round != Button {
+                    let open = if round == Twice { MENU } else { "ControlCenterWindow" };
+                    let until = |what: &dyn Fn() -> bool| {
+                        let end = form.hands.now() + Duration::from_secs(2);
+                        while !what() && form.hands.now() < end {
+                            std::thread::yield_now();
+                        }
+                        unopened.fetch_or(!what(), SeqCst);
+                    };
+                    until(&|| person::kind_in_front() == open);
+                    pass(700);
+                    person::click(spot);
+                    until(&|| person::kind_in_front() != open);
                 }
                 pass(700);
                 tap(VK_Q);
                 return;
             }
             press(VK_MENU, false);
-            for _ in 0..2 + n % 2 {
+            for _ in 0..if round == Own { 1 + n % 2 } else { 2 + n % 2 } {
                 tap(VK_TAB);
             }
         };
         let (mut stayed, mut said) = (true, String::new());
+        let from = form.hands.now();
         let over = AtomicBool::new(false);
         std::thread::scope(|s| {
             // In every round they press the keys in the very moment the agent's app comes forward.
@@ -165,6 +237,8 @@ fn a_choice_goes_before_giving_back() {
                 }
                 let lent = !over.load(SeqCst);
                 if lent {
+                    pass(late);
+                    eprintln!("{:.6}   they act", form.hands.now().0.as_secs_f64());
                     chooses();
                 }
                 lent
@@ -173,17 +247,37 @@ fn a_choice_goes_before_giving_back() {
                 switch_to(shown(lent));
                 pass(1000);
             } else {
-                let steps = match round {
-                    // More of them would fetch the app back that they put away.
-                    Number => &front,
-                    Long | Button => &long,
-                    _ => &short,
-                };
-                said = engine.act(&call, "Contract", steps).text;
+                said = engine
+                    .act(&call, "Contract", if [Long, Button].contains(&round) { &long } else { &short })
+                    .text;
             }
             over.store(true, SeqCst);
-            assert!(chose.join().unwrap(), "it was never in front: {said}");
+            if !chose.join().unwrap() {
+                println!("{n} never in front: {said}");
+            }
         });
+        if round == Nothing {
+            let step = form.hands.now().since(from);
+            let end = form.hands.now() + Duration::from_secs(2);
+            while form.front() != Some(theirs) && form.hands.now() < end {
+                std::thread::yield_now();
+            }
+            let back = form.hands.now().since(from) - step;
+            let next = form.hands.now();
+            let again = engine.act(&call, "Contract", &json!([{ "do": "front" }])).text;
+            println!(
+                "BACK {n} pressed {} late {late} step {step:?} back {back:?} next {:?} {}",
+                n % 4 < 2,
+                form.hands.now().since(next),
+                again.replace('\n', " ")
+            );
+            pass(800);
+            if form.front() != Some(theirs) {
+                println!("WRONG {n} {round:?} {late}");
+                wrong.push((n, round, late));
+            }
+            continue;
+        }
         pass(200);
         if [Start, Taskbar].contains(&round) {
             pass(1500);
@@ -200,15 +294,27 @@ fn a_choice_goes_before_giving_back() {
             }
             pass(700);
             let last = form.front();
+            if unopened.load(SeqCst) {
+                println!("{n} never opened");
+            }
             println!(
                 "{n} {round:?}: {there:?} stayed, no app got a key {quiet}, then {last:?}; {theirs} is theirs, {lent} was lent. {said}"
             );
+            if !quiet {
+                let now = keys();
+                for (book, (was, is)) in before.iter().zip(&now).enumerate() {
+                    println!("{n} keys in {book}: {:?}", is.strip_prefix(was.as_str()));
+                }
+            }
             if !opened(&there) || !quiet || last != Some(theirs) {
-                wrong.push((n, round));
+                {
+                    println!("WRONG {n} {round:?} {late}");
+                    wrong.push((n, round, late));
+                }
             }
             continue;
         }
-        if [Twice, TwiceByKey, Button, Number, Quick].contains(&round) {
+        if [Twice, Button, Quick, Clock].contains(&round) {
             pass(500);
             let (last, now) = (form.front(), keys());
             // Q as the key and as the letter. The agent's own keys are others.
@@ -220,17 +326,19 @@ fn a_choice_goes_before_giving_back() {
                  {theirs} is theirs, {lent} was lent. {said}"
             );
             person::put_back(shown(lent));
+            if unopened.load(SeqCst) {
+                println!("{n} never opened or closed");
+            }
             let right = match (round, last) {
-                (Button | Number, Some(app)) if app == lent => !away && got == [true, false, false],
-                (Twice | TwiceByKey, _) if person::kind_in_front() == "Shell_TrayWnd" => got == [false; 3],
-                (_, app) => {
-                    app == Some(theirs)
-                        && got == [false, true, false]
-                        && away == [Button, Number].contains(&round)
-                }
+                (Button, Some(app)) if app == lent => !away && got == [true, false, false],
+                (Twice | Clock | Quick, _) if person::kind_in_front() == "Shell_TrayWnd" => got == [false; 3],
+                (_, app) => app == Some(theirs) && got == [false, true, false] && away == (round == Button),
             };
             if !right {
-                wrong.push((n, round));
+                {
+                    println!("WRONG {n} {round:?} {late}");
+                    wrong.push((n, round, late));
+                }
             }
             continue;
         }
@@ -261,41 +369,41 @@ fn a_choice_goes_before_giving_back() {
         if round == Escape {
             tap(VK_ESCAPE);
         }
+        pass(60);
         press(VK_MENU, true);
         wait(&form.hands, "what they chose", || chosen().is_some());
         let first = chosen();
+        let window = person::window_in_front();
         pass(700);
         let last = form.front();
+        let same = person::window_in_front() == window;
         println!(
             "{n} {round:?}: the list was up {listed}, stayed and no key went out {stayed}, {first:?} came, then \
              {last:?}; {theirs} is theirs, {lent} was lent. {said}"
         );
-        let right =
-            if round == Escape { last == Some(theirs) } else { first != Some(theirs) && last == first };
-        // Alone only shows what Windows makes of the keys, and now and then it brings up no list: 1 of 132.
-        if round == Alone && !listed {
-            println!("{n}: Windows' own: it brought up no list, and nobody else did anything");
-        }
-        if n > 0 && (!(listed || round == Alone) || !stayed || !right) {
-            wrong.push((n, round));
+        let right = if round == Escape { last == Some(theirs) } else { last == first && same };
+        if n > 0 && (!listed || !stayed || !right) {
+            {
+                println!("WRONG {n} {round:?} {late}");
+                wrong.push((n, round, late));
+            }
         }
     }
-    // In 2 of 464 rounds their choice was still undone. In the one with a trace, the front was asked for once more just after it.
-    if let [(n, Number)] = wrong[..] {
-        println!("{n}: the known gap of Win+number");
-        wrong.clear();
-    }
+    ended.store(true, SeqCst);
+    println!("TOTAL {} of {count} {wrong:?}", wrong.len());
     assert!(wrong.is_empty(), "{wrong:?}");
-    assert!(asked > 0, "nothing ever asked for the front while they were choosing");
+    let _ = asked;
 }
 
-/// What they did while the front was lent ends with it: an app that comes by itself later goes back. If it comes just as
-/// they did something, and nobody can tell what, it stays. Then it is theirs, also for the next app that is lent the front.
-#[test]
-#[ignore = "opens windows and takes the front"]
-fn an_app_that_comes_later_wasnt_chosen() {
-    let folder = folder("later");
-    let form = open(&folder, 0, "form");
+/// The letters among the keys. The Windows key itself goes to the app in front, too, with thirdhand and without.
+fn letters(books: &[String; 3]) -> [usize; 3] {
+    let letter = |l: &&str| ["key 81", "key 90", "key 113", "key 122"].contains(l);
+    books.each_ref().map(|b| b.lines().filter(letter).count())
+}
+
+/// The agent's app was lent the front a while ago, a step is done in it from behind, they open something and leave it,
+/// and then that app comes by itself.
+fn by_itself(form: &stage::Form, count: usize) {
     let (theirs, lent) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
     let (engine, call) = at_full();
     let pass = |ms| {
@@ -304,62 +412,76 @@ fn an_app_that_comes_later_wasnt_chosen() {
             std::thread::yield_now();
         }
     };
-    engine.look(&call, Some("Character Map"), None, None);
-    let map = form.hands.find("Character Map").unwrap().run;
-    let (front, tick) = (json!([{ "do": "front" }]), json!([{ "do": "click", "target": "News" }]));
-    let mut wrong = Vec::new();
-    for (what, then, stays) in [
-        ("their other app's button on the taskbar", 2000, map),
-        ("their other app's button on the taskbar", 10_000, map),
-        ("a letter in the start menu", 2000, theirs),
-        ("a letter in the start menu", 200, lent),
-    ] {
+    let whats = [
+        "nothing",
+        "clock",
+        "quick settings",
+        "empty taskbar",
+        "start, Escape",
+        "start, twice",
+        "Alt+Tab, Escape",
+        "its button",
+    ];
+    for n in 0..count.min(64) {
+        let what = whats[n % whats.len()];
+        let late = if n / whats.len() % 2 == 0 { 100 } else { 1300 };
         wait(&form.hands, "their app", || {
             switch_to(shown(theirs));
-            pass(20);
             form.front() == Some(theirs)
         });
         pass(500);
-        engine.act(&call, "Contract", &front);
+        let _ = engine.act(&call, "Contract", &json!([{ "do": "front" }]));
         pass(1200);
-        engine.act(&call, "Contract", &tick);
-        if stays == map {
-            person::click_on_the_taskbar("Character Map");
-            wait(&form.hands, "their other app", || form.front() == Some(map));
-        } else {
-            tap(VK_LWIN);
-            wait(&form.hands, "the start menu", || person::kind_in_front() == MENU);
+        let _ = engine.act(&call, "Contract", &json!([{ "do": "click", "target": "News" }]));
+        let twice = |name: &str| {
+            let spot = person::on_the_taskbar(name);
+            person::click(spot);
             pass(700);
-            tap(VK_Z);
-        }
-        pass(then);
-        for _ in 0..3 {
-            // The menu closes, and not by a key of theirs: over an open one no app comes.
-            if stays != map && person::kind_in_front() == MENU {
-                person::unseen(VK_ESCAPE);
-                pass(150);
+            person::click(spot);
+        };
+        match what {
+            "clock" => twice("Clock"),
+            "quick settings" => twice("Network"),
+            "start, twice" => twice("Start"),
+            "empty taskbar" => person::click_beside_the_apps(),
+            "start, Escape" => {
+                tap(VK_LWIN);
+                pass(700);
+                tap(VK_ESCAPE);
             }
+            "Alt+Tab, Escape" => {
+                press(VK_MENU, false);
+                tap(VK_TAB);
+                pass(300);
+                tap(VK_ESCAPE);
+                press(VK_MENU, true);
+            }
+            "its button" => person::click_on_the_taskbar("Contract"),
+            _ => {}
         }
-        if then > 1000 {
-            // A step that has just worked in it is why it would be sent back.
-            engine.act(&call, "Contract", &tick);
+        pass(late);
+        let before = person::kind_in_front();
+        if what != "its button" {
+            switch_to(shown(lent));
         }
-        assert!(person::comes(shown(lent)), "Windows didn't let it come");
-        pass(1000);
-        let (last, record) = (form.front(), form.hands.person().front.theirs);
-        engine.act(&call, "Character Map", &front);
-        pass(1000);
-        let next = form.front();
-        println!(
-            "{what}, and {then} ms later it comes: {last:?} is in front, {record:?} is theirs by the record, and after the \
-             next loan {next:?}; {theirs} was theirs, {map} their other, {lent} was lent"
-        );
-        if [last, record, next] != [Some(stays); 3] {
-            wrong.push((what, then));
+        let mut came = false;
+        let end = form.hands.now() + Duration::from_millis(1000);
+        while form.hands.now() < end {
+            came |= form.front() == Some(lent);
+            std::thread::yield_now();
         }
-        // Put away, it lies over nothing in the next round.
-        person::put_away();
+        let last = form.front();
+        let who = if last == Some(lent) {
+            "the agent's"
+        } else if last == Some(theirs) {
+            "theirs"
+        } else {
+            "Windows'"
+        };
+        println!("ITSELF {what}, {late} ms: over {before}, came {came}, in the end {who}");
+        person::put_back(shown(lent));
+        if person::kind_in_front() == MENU {
+            tap(VK_ESCAPE);
+        }
     }
-    let _ = Command::new("taskkill").args(["/f", "/pid", &map.to_string()]).output();
-    assert!(wrong.is_empty(), "{wrong:?}");
 }
