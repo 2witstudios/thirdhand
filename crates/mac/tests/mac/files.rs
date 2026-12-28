@@ -288,6 +288,9 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
 
 /// Return, a file's name, and an agent that may use only this website.
 fn by_hand(t: &mut Try, one: &Path) {
+    // Longer in front than usual, or the time is over before a key is refused, which would show nothing.
+    let limits = Limits { borrow: Duration::from_secs(2), ..Limits::default() };
+    let usual = std::mem::replace(&mut t.engine, Engine::new(t.mac.clone(), limits));
     t.opens();
     t.row("proof.txt");
     let (out, asked) = t.act(false, &json!({"do": "press", "target": "return"}));
@@ -301,9 +304,12 @@ fn by_hand(t: &mut Try, one: &Path) {
     let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
     println!("       the cursor is in the name: {}", panel::cursor_in(run, "proof.txt"));
     let texts = ["x", "return"].map(|key| t.act(true, &json!({"do": "press", "target": key})).0.text);
-    t.check("no file is renamed by keys", one.is_file(), &texts);
+    // For what has the cursor, and not because there was no time.
+    let refused = ["name of a file", "keeps changing"].iter().any(|why| texts[1].contains(why));
+    t.check("no file is renamed by keys", one.is_file() && refused, &texts);
     t.came();
     t.cancels();
+    t.engine = usual;
     t.opens();
     // One who may use this website alone sees the buttons, and none of the person's files.
     let kept = vec![allows("site", None, Where::Site(Site::Host(t.site.clone())))];
