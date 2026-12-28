@@ -254,32 +254,15 @@ fn tap(browser: isize, key: u16, scan: u32, char: Option<u16>, until: Moment) ->
         && say(browser, WM_KEYUP, key.into(), up, until)
 }
 
-/// Whether something is in there. If that can't be told, it may be.
-fn may_have(find: impl FnOnce() -> windows::core::Result<IUIAutomationElement>) -> bool {
-    // Where nothing is found, there is no element, and no error either.
-    find().map_or_else(|e| e.code().is_err(), |_| true)
-}
-
-/// Whether a control of a page, or something inside it, can be typed in. Chrome says of every pop-up that its value can be
-/// changed, but has text to work with only in a field, and in plain text.
+/// Whether a control of a page can be typed in, whatever else it is. Chrome says of every pop-up that its value can be
+/// changed, but has text to work with only in a field.
 pub(crate) fn takes_text(node: &Node) -> bool {
-    may_have(|| {
-        let api = &uia::uia()?.api;
-        // SAFETY: ordinary calls.
-        unsafe {
-            let text = api.CreatePropertyCondition(UIA_IsTextPatternAvailablePropertyId, &true.into())?;
-            let plain =
-                api.CreatePropertyCondition(UIA_ControlTypePropertyId, &UIA_TextControlTypeId.0.into())?;
-            let field = api.CreateAndCondition(&text, &api.CreateNotCondition(&plain)?)?;
-            node.element.0.FindFirst(TreeScope_Subtree, &field)
-        }
-    })
+    node.element.can::<IUIAutomationTextPattern>(UIA_TextPatternId).is_some()
 }
 
 /// Whether nobody else's list can be taken for this pop-up's: the page links it to one, or it is a real drop-down, which
-/// has its options inside. Chrome 159 doesn't show those while it is closed. But it offers what is chosen of every pop-up
+/// has its options inside. Chrome doesn't show those while it is closed. But it offers what is chosen of every pop-up
 /// that a page draws (`IsContainerWithSelectableChildren` in Chromium), and not of a real one.
-/// Tests: `beside.py`, "Category" and "Build".
 pub(crate) fn says_whose(node: &Node) -> bool {
     // SAFETY: an ordinary call.
     let pops_up = unsafe { node.element.0.CurrentControlType() } == Ok(UIA_ComboBoxControlTypeId);
@@ -287,16 +270,18 @@ pub(crate) fn says_whose(node: &Node) -> bool {
     pops_up && !drawn && !takes_text(node) || !node.element.lists().is_empty()
 }
 
-/// Whether there is a dialog in a browser's window, the page's or its own.
+/// Whether there is a dialog in a browser's window, the page's or its own. If that can't be told, there may be.
 pub(crate) fn shows_a_dialog(browser: isize) -> bool {
-    may_have(|| {
+    let find = || {
         let api = &uia::uia()?.api;
         // SAFETY: ordinary calls.
         unsafe {
             let dialog = api.CreatePropertyCondition(UIA_IsDialogPropertyId, &true.into())?;
             api.ElementFromHandle(at(browser))?.FindFirst(TreeScope_Descendants, &dialog)
         }
-    })
+    };
+    // Where nothing is found, there is no element, and no error either.
+    find().map_or_else(|e| e.code().is_err(), |_| true)
 }
 
 /// The Escape key, for the page alone.
