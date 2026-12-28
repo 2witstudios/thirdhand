@@ -22,6 +22,7 @@ mod front;
 mod held;
 mod keys;
 mod kinds;
+mod lent;
 mod look;
 mod menus;
 mod order;

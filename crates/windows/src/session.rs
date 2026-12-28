@@ -15,7 +15,7 @@ use crate::desk::Win;
 use crate::popups::Popups;
 use crate::read::{self, Key, Node, Walk};
 use crate::rows::{Lists, Tables};
-use crate::{No, apps, classic, clock, desk, ears, order, pages, preview, quirks, uia};
+use crate::{No, apps, classic, clock, desk, ears, lent, order, pages, preview, quirks, uia};
 
 /// Two reads in a row, with nothing done or heard between, are one read.
 const FRESH: Duration = Duration::from_millis(30);
@@ -154,6 +154,17 @@ impl Session {
 
     pub(crate) fn in_front(&self) -> bool {
         desk::front().is_some_and(|h| desk::owner(h) == self.pid)
+    }
+
+    /// Sees that nobody is typing here, before what can take the cursor or their keys. If the person has this app in
+    /// front themselves, the engine is told that it needs the front: it waits for a pause of theirs, and lends it.
+    pub(crate) fn undisturbed(&self) -> Result<(), No> {
+        match lent::since(self.pid) {
+            _ if !self.in_front() => Ok(()),
+            None => Err(No::Front),
+            Some(since) if ears::touched_since(since) => Err(No::Changed),
+            Some(_) => Ok(()),
+        }
     }
 
     pub(crate) fn read(&mut self, scope: Scope, until: Moment) -> Result<View, No> {

@@ -11,7 +11,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::desk::{self, at};
-use crate::{clock, ears, held, lock, look, order, quirks};
+use crate::{clock, ears, held, lent, lock, look, order, quirks};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -158,6 +158,7 @@ pub(crate) fn missed() {
 /// Lends an app the front.
 pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     afresh();
+    lent::to(pid);
     state(|s| {
         s.turns += 1;
         s.record.borrowing(pid.into(), ticket);
@@ -181,6 +182,7 @@ pub(crate) fn answered(run: u64) {
 /// Asks for the front to go back. Waits for nobody.
 pub(crate) fn give_back() {
     afresh();
+    lent::over();
     let back = state(|s| s.record.giving_back(clock::now()));
     let lent = state(|s| matches!(s.record.front().by, Who::Us(_)));
     if let Some(window) = back.and_then(|run| if lent { Some(back_to(run)) } else { window_of(run) }) {

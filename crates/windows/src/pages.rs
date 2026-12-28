@@ -125,7 +125,7 @@ pub(crate) fn draws(option: &Node) -> bool {
     option.control.in_page() && unsafe { option.element.0.CurrentAriaRole() }.is_ok_and(|r| r == "option")
 }
 
-fn has_focus(node: &Node) -> bool {
+pub(crate) fn has_focus(node: &Node) -> bool {
     // SAFETY: an ordinary call.
     unsafe { node.element.0.CurrentHasKeyboardFocus() }.is_ok_and(|b| b.as_bool())
 }

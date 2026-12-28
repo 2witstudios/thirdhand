@@ -37,6 +37,9 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     if !ears::until(s.pid, most, || desk::answers(top, until) || !desk::shown(top)) {
         return Err(No::Hung);
     }
+    if disturbs(s, action) {
+        s.undisturbed()?;
+    }
     if !s.in_front() {
         held::no_more(s.pid);
         front::watch(s.pid, permit.ticket());
@@ -61,6 +64,19 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         Action::Keys(chord, at) => keys::press(s, &windows, chord, at.as_ref(), until),
         // Handled before: the first needs no running app.
         Action::Start(_) | Action::Front => Err(No::Gone),
+    }
+}
+
+/// Whether it can take the cursor from whoever types in this app. A press may open a dialog, and nobody knows that
+/// before. What opens or closes a list looks for itself whether it has to.
+fn disturbs(s: &Session, action: &Action) -> bool {
+    match action {
+        Action::Set(..) | Action::Unfold(_) | Action::Fold(_) | Action::Pick { .. } => false,
+        Action::Write(c, _) => {
+            let node = s.nodes.get(&c.id);
+            c.in_page() || node.is_some_and(|n| n.focused || classic::sort(n).is_some())
+        }
+        _ => true,
     }
 }
 
@@ -269,10 +285,11 @@ fn set(node: &Node, number: f64, until: Moment) -> Result<Answer, No> {
 fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
     let node = s.same(c)?;
     if node.open && s.popups.unsure(&node.key) && node.element.lists().is_empty() {
+        s.undisturbed()?;
         let waiting = s.popups.give_up();
         let mut open = s.nodes.values().filter(|n| n.open && waiting.contains(&n.key));
         // All of them, whatever becomes of one.
-        let left = open.by_ref().filter(|n| !shut(s, n, until)).count();
+        let left = open.by_ref().filter(|n| shut(s, n, until) != Ok(true)).count();
         return Err(No::Cannot(if left == 0 {
             "nobody can tell which options are its: something else was opened or done before they came; try again"
         } else {
@@ -286,6 +303,7 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
         s.unfolded.push(c.id);
         return Ok(Answer::Shown);
     }
+    s.undisturbed()?;
     if node.control.in_page() {
         // Without the page's focus its list closes again at once.
         let _ = pages::focus(s.pid, &node, until);
@@ -301,22 +319,25 @@ fn fold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
         s.unfolded.retain(|id| *id != c.id);
         classic::fold(&node);
     }
-    if node.open && !shut(s, &node, until) { Ok(Answer::Silent) } else { Ok(Answer::Shown) }
+    if node.open && !shut(s, &node, until)? { Ok(Answer::Silent) } else { Ok(Answer::Shown) }
 }
 
 /// Closes a pop-up, and says whether it is closed. A page's control may only know how to open its list. Then it is
 /// Escape that closes it, as for the person; the browser's window gets that key, and nobody else.
-fn shut(s: &Session, node: &Node, until: Moment) -> bool {
+fn shut(s: &Session, node: &Node, until: Moment) -> Result<bool, No> {
     let closed = || read::again(node).is_none_or(|n| !n.open);
     let done = by(node, &[Way::Collapse], until);
     let browser = pages::browser_of(node, &s.windows()).filter(|_| node.control.in_page());
-    let Some(browser) = browser else { return done.is_ok() };
+    let Some(browser) = browser else { return Ok(done.is_ok()) };
     let most = quirks::SHUTS.min(clock::left(until));
     if ears::until(s.pid, most, closed) {
-        return true;
+        return Ok(true);
+    }
+    if !pages::has_focus(node) {
+        s.undisturbed()?;
     }
     let focused = pages::focus(s.pid, node, until);
-    focused.is_ok() && pages::escape(browser, until) && ears::until(s.pid, most, closed)
+    Ok(focused.is_ok() && pages::escape(browser, until) && ears::until(s.pid, most, closed))
 }
 
 fn pick(s: &mut Session, of: &Control, option: &Control, until: Moment) -> Result<Answer, No> {
