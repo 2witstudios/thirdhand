@@ -262,6 +262,25 @@ fn disguised(h: HWND) -> Vec<&'static str> {
     through
 }
 
+/// Brings the terminal back over everything, without the focus.
+fn terminal_back() {
+    for class in [w!("CASCADIA_HOSTING_WINDOW_CLASS"), w!("ConsoleWindowClass")] {
+        let mut last = None;
+        // SAFETY: handles and numbers.
+        while let Ok(h) = unsafe { FindWindowExW(None, last, class, None) } {
+            unsafe {
+                let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+                for z in [HWND_TOPMOST, HWND_NOTOPMOST] {
+                    let _ = SetWindowPos(h, Some(z), 90, 90, 900, 600, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                }
+            }
+            println!("     brought back: {}", person::what(h));
+            last = Some(h);
+        }
+    }
+    pause(500);
+}
+
 #[test]
 #[ignore = "takes the mouse and the keyboard"]
 fn no_program_answers_for_the_person() {
@@ -287,8 +306,18 @@ fn no_program_answers_for_the_person() {
         let form = Program::start(&folder, "Contract.exe", "");
         let h = window("ContractForm", Some("Contract"));
         // On Server 2025 GitHub's own agent has a terminal open from before the job, half a screen big. It comes back.
+        let case = std::env::var("CASE").unwrap_or_default();
+        if case == "terminal" {
+            terminal_back();
+        }
         person::put_away();
-        way(h);
+        let someone = (case == "someone" && name.contains("touch")).then(|| Program::start(&folder, "Someone.exe", "front"));
+        if someone.is_some() {
+            in_front(window("ContractForm", Some("Someone's app")));
+        }
+        if case != "nothing" || !name.contains("touch") {
+            way(h);
+        }
         // It notes one click after the other, and this button is far down.
         let end = Instant::now() + Duration::from_secs(10);
         while !form.wrote().contains("Go") && Instant::now() < end {

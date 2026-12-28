@@ -1,0 +1,21 @@
+name: Measure
+on: { push: { branches: [pu/measure-question] } }
+permissions: { contents: read }
+jobs:
+  contract:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 16
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], case: [plain, terminal, someone, nothing, old] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: The Rust version this repository names
+        run: rustup toolchain install
+      - if: matrix.case == 'old'
+        run: cp old/question.rs crates/windows/tests/question.rs; cp old/fingers.rs crates/windows/tests/fingers/mod.rs
+      - run: cargo test -p windows-hands --locked --test question --no-run
+      - name: Clear the desktop
+        run: ./.github/clear-desktop.ps1
+      - name: Nobody answers for the person
+        env: { CASE: '${{ matrix.case }}' }
+        timeout-minutes: 5
+        run: cargo test -p windows-hands --locked --test question -- --ignored --nocapture --test-threads 1
