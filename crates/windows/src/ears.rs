@@ -206,7 +206,7 @@ pub(crate) fn idle() -> Duration {
 pub(crate) fn holding() -> bool {
     // SAFETY: takes a key's number.
     let held = |k: u16| unsafe { GetAsyncKeyState(i32::from(k)) } < 0;
-    [VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN].iter().any(|k| held(k.0))
+    [VK_CONTROL, VK_SHIFT, VK_MENU].iter().any(|k| held(k.0)) || desk::holds_windows()
 }
 
 /// Whether the person used the keyboard or a mouse button after that.
