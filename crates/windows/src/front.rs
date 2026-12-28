@@ -47,6 +47,12 @@ pub(crate) fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
     f(lock(&STATE).get_or_insert_default())
 }
 
+/// Throwaway.
+pub(crate) fn trace(what: String) {
+    let front = desk::front().unwrap_or(0);
+    eprintln!("TRACE {} {what} | now {} {:?}", ears::tick(), desk::app_of(front), desk::class(front));
+}
+
 fn is_front(window: isize) -> bool {
     desk::front() == Some(window)
 }
@@ -60,6 +66,7 @@ pub(crate) fn theirs() -> Option<isize> {
 /// Asks the system to bring a window forward. Waits for nobody: an app in front that hangs would hold
 /// whoever joins it, so that is left to another thread.
 fn ask_for(window: isize) {
+    trace(format!("ask_for {}", desk::app_of(window)));
     held::let_go();
     // SAFETY: calls that take handles and numbers.
     unsafe {
@@ -181,7 +188,9 @@ pub(crate) fn answered(run: u64) {
 /// Asks for the front to go back. Waits for nobody.
 pub(crate) fn give_back() {
     afresh();
+    let was = state(|s| s.record.front());
     let back = state(|s| s.record.giving_back(clock::now()));
+    trace(format!("give_back {back:?} record {was:?} choosing {} launcher {}", desk::choosing(), desk::in_a_launcher()));
     let lent = state(|s| matches!(s.record.front().by, Who::Us(_)));
     if let Some(window) = back.and_then(|run| if lent { Some(back_to(run)) } else { window_of(run) }) {
         put_back(window, false);
@@ -210,6 +219,7 @@ fn put_back(window: isize, sees: bool) {
 /// start menu, the taskbar and all else of Windows' own that they open: what they type is for that. After those, the
 /// lent app is theirs only if they clicked in it: they may have closed what they opened with a click, too.
 fn after_the_choice(window: isize, turn: u64) {
+    trace("after_the_choice".into());
     let (lent, mut listed) = (state(|s| s.record.front().app), false);
     let mut shown = None;
     let ours = || state(|s| s.turns) == turn;
@@ -226,6 +236,7 @@ fn after_the_choice(window: isize, turn: u64) {
         std::thread::park_timeout(quirks::UNANNOUNCED);
     }
     let there = desk::front().map(desk::app_of).filter(|app| Some(u64::from(*app)) == lent);
+    trace(format!("chosen there {there:?} ours {} listed {listed}", ours()));
     let Some(app) = there.filter(|_| ours()) else { return };
     if listed && !ears::escaped() || ears::clicked_last(app) {
         // Read as if for the first time: whoever is there is the person's.
@@ -268,7 +279,11 @@ fn came(window: isize, when: Moment) -> bool {
     let pid = desk::app_of(window);
     // From a list of apps, the taskbar or the start menu they go on to what they want, and that is what they
     // called.
-    if pid == 0 || desk::is_launcher(window) {
+    let launcher = desk::is_launcher(window);
+    if launcher || state(|s| s.record.front().app) != Some(pid.into()) {
+        trace(format!("came {pid} {:?} launcher {launcher} called {:?} record {:?}", desk::class(window), ears::since_called(), state(|s| s.record.front())));
+    }
+    if pid == 0 || launcher {
         return true;
     }
     let called = ears::since_called();
@@ -292,6 +307,7 @@ fn came(window: isize, when: Moment) -> bool {
         }
         let back = s.record.came(pid.into(), when, called);
         let front = s.record.front();
+        trace(format!("noted {pid}: back {back:?} record {front:?}"));
         if back.is_some() {
             // It may come once more, as when a dialog opens after a menu.
             if let Some((ticket, end)) = s.touched.get(&pid).filter(|t| t.1 > clock::now()) {
