@@ -139,7 +139,7 @@ renamed-box@renamed ~ find.rs ~ let picked = c.tick.is_some() || ~ let picked =
 renamed-count@renamed ~ find.rs ~ uncounted(heard) != uncounted(now) ~ heard != now
 renamed-any-brackets@renamed ~ find.rs ~ n.parse::<u64>().is_ok() ~ !n.is_empty()
 renamed-row-by-its-content@renamed ~ find.rs ~ c.role == Role::Row && c.label.is_empty() ~ false
-renamed-as-last-seen@renamed ~ find.rs ~ k.looks = looks; ~ (k.heard, k.looks) = (k.heard.take().map(|_| looks.1.clone()), looks);
+renamed-as-last-seen@renamed ~ find.rs ~ k.looks = looks; ~ k.heard.values_mut().for_each(|h| h.clone_from(&looks.1));\n            k.looks = looks;
 renamed-though-not-told@renamed ~ find.rs ~ let told = lines.contains(harmless(&self.line(c)).as_str()); ~ let told = true;
 renamed-by-the-apps-words@renamed ~ find.rs ~ let told = lines.contains(harmless(&self.line(c)).as_str()); ~ let told = answer.contains(harmless(&self.line(c)).as_str());
 renamed-for-ever@renamed ~ engine.rs ~ refs.borrow_mut().tells(&run.told, &text); ~ 
@@ -148,6 +148,7 @@ loading-for-ever ~ run.rs ~ (calm + appear).min(began + open) ~ (calm + appear).
 loaded-and-given-up ~ run.rs ~ (calm + appear).min(began + open) ~ (calm.max(began)).min(began + open)
 similar-is-taken ~ find.rs ~ plain(&c.label) == want).collect() ~ plain(&c.label).starts_with(&want)).collect()
 one-of-two ~ find.rs ~ [one] => Ok(one), ~ [one, ..] => Ok(one),
+renamed-as-another-was-told@renamed ~ find.rs ~ refs.agent = table.agent(Ticket(0)); ~ refs.agent = 0;
 ref-for-any-new-one@generated ~ find.rs ~ gone.get(l).filter(|_| new) ~ gone.values().next().filter(|_| new)
 ref-whatever-is-beside-it@renamed ~ find.rs ~ [beside(i.checked_sub(1)), beside(Some(i + 1))] ~ [String::new(), String::new()]
 two-are-waited-for@generated ~ find.rs ~ seeing(all), may_come: false ~ seeing(all), may_come: true

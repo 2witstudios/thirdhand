@@ -256,7 +256,7 @@ impl Engine {
                     told = Told::of(&seen, &watch.app, table);
                 }
                 table.read(&told);
-                let mut refs = refs.borrow_mut();
+                let mut refs = Refs::of(refs, table);
                 refs.learn(&told, &seen);
                 let app = &watch.app.name;
                 let one = filter.and_then(whole::asks);

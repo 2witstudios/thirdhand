@@ -1,10 +1,13 @@
 //! Which control a step means, and the refs that name them.
 
+use std::cell::{RefCell, RefMut};
 use std::collections::{HashMap, HashSet};
 
+use crate::hands::Ticket;
 use crate::names::risks;
 use crate::place::Place;
 use crate::receipt::{Reason, Receipt};
+use crate::table::Table;
 use crate::text::{begun, harmless, plain};
 use crate::view::{Control, Id, Role, View};
 
@@ -17,14 +20,16 @@ pub(crate) struct Refs {
     stood: HashSet<(Id, String, u8, Place)>,
     /// Whether something was.
     acted: bool,
+    /// Whose turn it is.
+    agent: u64,
 }
 
 #[derive(Debug)]
 struct Known {
     number: u32,
     looks: Looks,
-    /// What it was called when the agent was last told of it.
-    heard: Option<String>,
+    /// What it was called when each agent was last told of it. All that nobody can tell apart count as one.
+    heard: HashMap<u64, String>,
 }
 
 /// A row, as what it is called and where it stands: an app can use one again for another list. How much is in it may change.
@@ -72,6 +77,13 @@ fn looks(view: &View) -> Vec<(Id, Looks)> {
 }
 
 impl Refs {
+    /// For the turn of the agent that this table is for.
+    pub(crate) fn of<'r>(refs: &'r RefCell<Refs>, table: &Table) -> RefMut<'r, Refs> {
+        let mut refs = refs.borrow_mut();
+        refs.agent = table.agent(Ticket(0));
+        refs
+    }
+
     /// Numbers what is new in a window, of which `whole` is all there is. A control that was drawn anew gets its number back, if only one
     /// has gone and only one has come that look like it.
     pub(crate) fn learn(&mut self, view: &View, whole: &View) {
@@ -106,7 +118,7 @@ impl Refs {
             }
             let k = self.known.entry(id).or_insert_with(|| {
                 self.last += 1;
-                Known { number: self.last, looks: looks.clone(), heard: None }
+                Known { number: self.last, looks: looks.clone(), heard: HashMap::new() }
             });
             // As it was last seen, which is how it would come back.
             k.looks = looks;
@@ -142,16 +154,16 @@ impl Refs {
         let lines: HashSet<&str> = answer.lines().map(|l| l.trim_start_matches(start)).collect();
         for c in &view.controls {
             let told = lines.contains(harmless(&self.line(c)).as_str());
-            self.known
-                .entry(c.id)
-                .and_modify(|k| k.heard = told.then(|| called(c).to_owned()).or(k.heard.take()));
+            if let Some(k) = self.known.get_mut(&c.id).filter(|_| told) {
+                k.heard.insert(self.agent, called(c).to_owned());
+            }
         }
     }
 
     /// What the agent was told that it is called, if it may be another thing by now. A button can say what it does next. What is
     /// picked by what it says is used again for something else, as the rows of a list are.
     fn renamed(&self, c: &Control) -> Option<&str> {
-        let (heard, now) = (self.known.get(&c.id)?.heard.as_deref()?, called(c));
+        let (heard, now) = (self.known.get(&c.id)?.heard.get(&self.agent)?.as_str(), called(c));
         let picked = c.tick.is_some() || matches!(c.role, Role::Row | Role::Option | Role::Link | Role::Tab);
         let other = if picked { uncounted(heard) != uncounted(now) } else { heard != now };
         let risky = || now.trim().is_empty() || [heard, now].iter().any(|name| !risks(name).is_empty());

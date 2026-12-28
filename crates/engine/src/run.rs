@@ -83,7 +83,7 @@ impl<'a> Run<'a> {
         let seen = watch.read(Scope::Whole)?;
         let told = Told::of(&seen, &watch.app, table);
         table.read(&told);
-        refs.borrow_mut().learn(&told, &seen);
+        Refs::of(refs, table).learn(&told, &seen);
         Ok(Run {
             watch,
             refs,

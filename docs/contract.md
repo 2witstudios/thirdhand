@@ -24,7 +24,7 @@ Any step can carry `risky: true`: the agent says a person should decide.
 
 A control is named by its ref (`e12`) or its exact label. Capitals, a final `…` and a final `:` don't matter. A ref stays with its control for as long as the app runs.
 
-A ref means what the agent was last told that the control is called, in any answer, also of an earlier call. If it is called something else by now, the step isn't done: `It is called something else since you were last told of it, so it wasn't used.` The answer has both names, so the same step again means the new one. That holds
+A ref means what this agent was last told that the control is called, in any answer, also of an earlier call. What another agent was told counts for that one alone. If it is called something else by now, the step isn't done: `It is called something else since you were last told of it, so it wasn't used.` The answer has both names, so the same step again means the new one. That holds
 - for a name that speaks of something risky, before or after: "Delete draft" is not "Delete account", and "Pay $20" is not "Pay $200",
 - for one that has lost its name,
 - for a row, an option, a link, a tab, a box, a switch or a radio button, whatever they are called, since an app uses the elements of a list again. A count behind the name may change: "Inbox (3)".

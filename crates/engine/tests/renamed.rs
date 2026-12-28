@@ -5,7 +5,7 @@
 mod common;
 
 use common::Desk;
-use engine::rules::{Caller, Level};
+use engine::rules::{Caller, Level, Whose};
 use hands::fake::{Does, FakeApp, w};
 use hands::{Id, Role};
 
@@ -157,5 +157,21 @@ fn one_beside_something_else_gets_a_ref_of_its_own() {
         }
         let look = desk.look("Mail");
         assert_eq!(look.contains("[e1] button \"Archive\""), keeps, "{look}");
+    }
+}
+
+/// What another agent was told is nothing that this one knows. Those that nobody can tell apart count as one.
+#[test]
+fn each_agent_goes_by_what_it_was_told_itself() {
+    let whose = |name: &str| Some(Whose::Agent("studio".into(), name.into()));
+    for (other, stops) in [(whose("two"), true), (None, true), (whose("one"), false)] {
+        let mut desk = told(Role::Button, "Apply", "Apply");
+        desk.caller.agent = whose("one");
+        let _ = desk.look("App");
+        "Delete account".clone_into(&mut desk.fake.world().apps[0].widgets[1].control.label);
+        desk.caller.agent = other;
+        let _ = desk.look("App");
+        desk.caller.agent = whose("one");
+        assert_eq!(click(&desk).contains(OTHER), stops);
     }
 }
