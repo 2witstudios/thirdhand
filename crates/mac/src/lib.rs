@@ -20,6 +20,7 @@ mod apps;
 mod asking;
 mod ax;
 mod called;
+mod click;
 pub mod clock;
 mod ears;
 pub mod front;

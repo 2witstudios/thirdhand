@@ -330,12 +330,18 @@ fn disabled(s: &dyn Stage) -> Result {
 fn waits(s: &dyn Stage) -> Result {
     let (h, app) = (s.hands(), app(s)?);
     let limit = Duration::from_millis(200);
-    // Whatever opening it brought.
-    while !h.events(&app, h.now() + limit).is_empty() {}
-    let from = h.now();
-    let none = h.events(&app, from + limit);
-    let took = h.now().since(from);
-    ensure(none.is_empty() && took >= limit, || format!("came back after {took:?} with {none:?}"))?;
+    // Whatever opening it brought comes first, and some of it late: once 214 ms after the one before (macOS 26, run 52198521034).
+    let end = h.now() + Duration::from_secs(10);
+    let took = loop {
+        let from = h.now();
+        let none = h.events(&app, from + limit).is_empty();
+        let took = h.now().since(from);
+        if none {
+            break took;
+        }
+        ensure(h.now() < end, || "it was never still for so long".to_owned())?;
+    };
+    ensure(took >= limit, || format!("came back after {took:?} with nothing"))?;
     ensure(took < limit * 3, || format!("a wait of {limit:?} took {took:?}"))?;
     let go = control(&view(s)?, "Go")?;
     act(s, Action::Press(go))?;

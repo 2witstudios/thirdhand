@@ -49,7 +49,8 @@ fn kept(came: Front) {
 }
 
 /// Asks again and again until this app is back, and stops for good once another has come, the front was lent anew or the
-/// person has gone on in the one that is there. The first request was passed over once (macOS 15, run 52157249970).
+/// person has gone on in the one that is there. The first request was passed over once (macOS 15, run 52157249970), and once
+/// when the app in front had ended and none was there (macOS 15, run 52198521034).
 pub fn see_it_back(to: u64, came: Front) {
     let lent = LENT.load(SeqCst);
     std::thread::spawn(move || {
@@ -63,7 +64,7 @@ pub fn see_it_back(to: u64, came: Front) {
             if now() != came || LENT.load(SeqCst) != lent {
                 return;
             }
-            if chose(came.since, before, hands) {
+            if came.app.is_some() && chose(came.since, before, hands) {
                 clock::trace("the front: they went on in the app that came, so it stays");
                 return kept(came);
             }

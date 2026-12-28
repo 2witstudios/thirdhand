@@ -67,7 +67,7 @@ fn sorts(heap: &str) -> HashMap<String, i64> {
 
 /// What a measurement came to.
 pub(crate) enum Told {
-    /// Not a byte in blocks from look to look.
+    /// The middle step in blocks adds nothing.
     Nothing,
     /// Less than counts as a loss.
     Flat,
@@ -76,9 +76,9 @@ pub(crate) enum Told {
     TooSlow,
 }
 
-/// When all measurements of a program are over: 30 s before its step on the hosted machine is, or the last couldn't say any more that it
-/// was too slow. `main` asks for it first, since it counts from then.
-pub(crate) static END: LazyLock<Moment> = LazyLock::new(|| clock::now() + Duration::from_secs(330));
+/// When all measurements of a program are over: 45 s before its step on the hosted machine is. In those it ends the look it is at, up to
+/// some 15 s, does the tests that come after, some 5 s, and says what was too slow. `main` asks for it first, since it counts from then.
+pub(crate) static END: LazyLock<Moment> = LazyLock::new(|| clock::now() + Duration::from_secs(315));
 
 /// What was too slow to tell.
 static SLOW: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -95,7 +95,9 @@ pub(crate) fn say_what_was_too_slow() {
 pub(crate) fn grows(what: &str, times: usize, mut does: impl FnMut()) -> Told {
     let from = clock::now();
     let a_look = times / steps::MOST;
-    (0..a_look * 2).for_each(|_| does());
+    if clock::now() < *END {
+        (0..a_look * 2).for_each(|_| does());
+    }
     // The room for what is kept is there before the first look: what `heap` says is some 60 to 100 KB long, and a text kept at each look
     // was itself taken for a loss (run 52202631041).
     let (mut blocks, mut all) = (Vec::with_capacity(steps::MOST), Vec::with_capacity(steps::MOST));
@@ -124,7 +126,7 @@ pub(crate) fn grows(what: &str, times: usize, mut does: impl FnMut()) -> Told {
     let (more, pages) = (steps::middle(&blocks), steps::middle(&all));
     println!("       {what}: the middle step is {more} bytes in blocks, {pages} in all");
     if !steps::lost(&blocks, &all, a_look) {
-        return if more == 0 { Told::Nothing } else { Told::Flat };
+        return if more <= 0 { Told::Nothing } else { Told::Flat };
     }
     let (before, last) = (sorts(&first), sorts(&heap()));
     // By how much they take.

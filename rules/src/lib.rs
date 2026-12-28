@@ -35,9 +35,11 @@ const APART: [(&[&str], usize); 7] = [
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
     (&["crates/windows/", "app/windows/"], 6_500),
-    (&["crates/mac/"], 7_033),
+    // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
+    // another program has. What can go is taken out next, and the limit is what is left.
+    (&["crates/mac/"], 7_312),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
-    (&["crates/mac-app/", "app/mac/"], 2_172),
+    (&["crates/mac-app/", "app/mac/"], 2_179),
 ];
 /// Nothing of ours may be under these. The first asks nobody and knows no brief: whoever builds with it says what. The
 /// second is what an app needs of macOS, and has lines of its own; if it knew the hands or the engine, those lines could
