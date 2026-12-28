@@ -68,4 +68,10 @@ jobs:
         run: crates/mac/tests/hosted.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: "!cancelled()"
-        with: { name: "question-${{ matrix.os }}", path: "${{ runner.temp }}/*.png", retention-days: 30 }
+        with:
+          name: "question-${{ matrix.os }}"
+          retention-days: 30
+          # The second is there only if an app that a test started got stuck.
+          path: |
+            ${{ runner.temp }}/*.png
+            ${{ runner.temp }}/stuck.txt

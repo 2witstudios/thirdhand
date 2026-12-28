@@ -46,6 +46,28 @@ impl Drop for Started {
     }
 }
 
+/// Seen once in 200 lendings (run 52321195628), and nobody knows why. So what the app is doing and what macOS wrote about it are kept
+/// with the run, and the test fails.
+fn stuck(run: u32, how: &str) -> ! {
+    let one = run.to_string();
+    let about = format!("processID == {run} OR eventMessage CONTAINS \"{run}\"");
+    let asks: [&[&str]; 4] = [
+        &["ps", "-o", "pid,stat,etime,time", "-p", &one],
+        &["lsappinfo", "info", "-app", &one],
+        &["sample", &one, "1", "-mayDie"],
+        &["log", "show", "--last", "20s", "--style", "compact", "--predicate", &about],
+    ];
+    let mut all = format!("Slow, {run}, {how}\n");
+    for ask in asks {
+        // None of them may hold up the rest.
+        let out = Command::new("perl").args(["-e", "alarm 30; exec @ARGV"]).args(ask).output().unwrap();
+        all += &format!("--- {ask:?}\n{}", String::from_utf8_lossy(&out.stdout));
+    }
+    let to = std::env::var("RUNNER_TEMP").map_or_else(|_| std::env::temp_dir(), PathBuf::from);
+    std::fs::write(to.join("stuck.txt"), all).unwrap();
+    panic!("Slow, {run}, {how}");
+}
+
 /// They click Finder just as the app that has the front is killed, a little before or after. Whatever macOS puts in its place, their
 /// click is their choice. Without a click their own app is back, also if macOS puts Finder there.
 pub(super) fn they_click(form: &Form) {
@@ -77,12 +99,13 @@ pub(super) fn they_click(form: &Form) {
             };
             // SAFETY: takes any number.
             let app = unsafe { AXUIElement::new_application(run as i32) };
-            assert!(
-                get(&app, "AXWindows").is_some(),
-                "Slow, {run}, doesn't answer, and nothing was lent yet"
-            );
+            if get(&app, "AXWindows").is_none() {
+                stuck(run, "doesn't answer, and nothing was lent yet");
+            }
             front::prepare(run.into());
-            assert!(front::lend(run.into(), TICKET, soon()), "Slow, {run}, answers but didn't come forward");
+            if !front::lend(run.into(), TICKET, soon()) {
+                stuck(run, "answered before it was lent the front, and didn't come forward");
+            }
             let hand = std::thread::spawn(move || {
                 if on != On::Nothing {
                     click(at);
