@@ -7,14 +7,15 @@
 # their own: there only `check.sh` sets one.
 case $1 in */deps/*) ;; *) exec "$@" ;; esac
 [ -n "${LONGEST:-}" ] || [ -z "${CI:-}" ] || exec "$@"
-# In a group of its own, which is counted and ended as one.
-perl -e 'setpgrp; exec @ARGV' "$@" & program=$!
-# This one keeps nothing open that somebody could wait for the end of.
+# In a session and a group of its own, which is counted and ended as one. Of -g one system reads the first, the other the second.
+perl -MPOSIX=setsid -e 'setsid; exec @ARGV' "$@" & program=$!
+# Ten times a second, as a loop can take several GB in one. This one keeps nothing open that somebody could wait for the end of.
 (
-  seconds=0
-  while sleep 1 && kill -0 $program; do
-    seconds=$((seconds + 1)) held=$(ps -axo pgid=,rss= | awk -v g=$program '$1 == g { n += $2 } END { print n + 0 }')
-    if [ $seconds -ge "${LONGEST:-300}" ] || [ "$held" -gt 2000000 ]; then kill -9 -- -$program; fi
+  end=$(($(date +%s) + ${LONGEST:-300})) looks=0
+  while sleep 0.1 && kill -0 $program; do
+    held=0; for one in $(ps -o rss= -g $program); do held=$((held + one)); done
+    looks=$((looks + 1)) over=0; [ $((looks % 10)) -ne 0 ] || [ "$(date +%s)" -lt $end ] || over=1
+    if [ $over = 1 ] || [ $held -gt 2000000 ]; then kill -9 -- -$program; fi
   done
 ) > /dev/null 2>&1 &
 watch=$!
