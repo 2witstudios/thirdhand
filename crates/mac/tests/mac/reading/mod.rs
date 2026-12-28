@@ -129,17 +129,22 @@ pub(crate) fn hangs_in_list(form: &Form) {
 pub(crate) fn leaves_nothing(form: &Form) {
     let (mac, app, long) = (Mac::default(), found(form), listed(form));
     let read = |mac: &Mac, app: &App| drop(mac.read(app, Scope::Whole, soon()).unwrap());
-    // It would be seen: the smallest block there is, lost each time.
+    // A loss would be seen: the smallest block there is, lost each time.
     let loses = || {
         std::hint::black_box(Box::leak(Box::new([0u8; 16])));
     };
-    let within = Duration::from_secs;
-    let lost = heap::grows("a block lost on purpose", 3200, within(30), loses);
-    assert!(!matches!(lost, heap::Told::Flat), "a loss isn't found");
-    heap::stays_flat("reads of the form", 3200, within(45), || read(&mac, &app));
+    // Looking has to leave nothing itself, or each measurement would find that.
+    let alone = heap::grows("looks alone", 3200, || {});
+    assert!(
+        matches!(alone, heap::Told::Nothing),
+        "looking at the memory adds to it, or was too slow to tell"
+    );
+    let lost = heap::grows("a block lost on purpose", 3200, loses);
+    assert!(matches!(lost, heap::Told::Lost(_)), "a loss isn't found, or was too slow to tell");
+    heap::stays_flat("reads of the form", 3200, || read(&mac, &app));
     // SwiftUI makes most of a list anew for each read, and all of it gets numbers, 212 a read. Every 30 reads or so those
     // that are over are forgotten. By 60 reads their table is as large as it gets (run 52106499755).
     (0..50).for_each(|_| read(&mac, &long));
-    heap::stays_flat("reads of the list of 60", 48, within(50), || read(&mac, &long));
-    heap::stays_flat("new hands and their first read", 1040, within(35), || read(&Mac::default(), &app));
+    heap::stays_flat("reads of the list of 60", 48, || read(&mac, &long));
+    heap::stays_flat("new hands and their first read", 1040, || read(&Mac::default(), &app));
 }

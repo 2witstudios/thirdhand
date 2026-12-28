@@ -183,13 +183,16 @@ is behind that, so it is taken for what `malloc` keeps for itself [guess].
 
 **What counts as a loss** is the middle one of the steps between eight looks. What is lost each time is in every step; a table that
 grows makes one or two large ones. A rule that left out only the largest step missed 16 bytes lost on purpose each time twice,
-because the first step, 50 and 71 KB, hid it (macOS 15, run 52199672170, and macOS 26, run 52198864957). The limit is half of the smallest block for each time, and 1 KB a look at least.
+because the first step, 50 and 71 KB, hid it (macOS 15, run 52199672170, and macOS 26, run 52198864957). That step was the test's own: from the
+second look on it still held the text of the look before. Keeping the text of every look made 64 to 96 KB a look (run 52202631041). Now nothing is
+kept but the first, in room that is there beforehand, and the test begins with looks alone, which have to add 0 bytes. The limit is half of the smallest block for each time, and 1 KB a look at least.
 In 69 series of ten looks from six runs on 15 and 26, any 7 or 8 looks in a row tell the 10 with a loss from the 59 without. 16 bytes lost each
 time are found from 64 times a look on; in the list, with 6 reads a look, it takes 171.
 
 **What the test costs.** It took 113 to 197 s in each of the nine runs it passed, on both systems; only those that failed at its first part were over in
-15 and 21 s. `heap` alone takes 2 to 3 s a call, whatever there is to count, and was called 44 times. Now it is 32 times at most, and each
-measurement has an end of its own. One with fewer than 7 looks by then is "too slow to tell": that is no failure, but the run counts and names it.
+15 and 21 s. `heap` alone takes 2 to 3 s a call, whatever there is to count, and was called 44 times. Now it is 40 times at most, and all
+measurements of a program share one end, 30 s before the step's own. One with fewer than 7 looks by then is "too slow to tell". The run names it on its
+page; it fails if there are two, or if the looks alone or the loss on purpose is one.
 
 ## Pages that are still loading
 

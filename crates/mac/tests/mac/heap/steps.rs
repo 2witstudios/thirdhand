@@ -16,7 +16,7 @@ const ROOM: isize = 1024;
 const PAGES: isize = 200 * 1024;
 
 /// The middle one of the steps from look to look, the smaller of the two if there are two. What is lost each time is in every step. A
-/// table that grows makes one or two large ones, and the first look comes with one of about 50 KB; neither moves the middle.
+/// table that grows makes one or two large ones, which don't move it.
 pub(crate) fn middle(seen: &[usize]) -> isize {
     let mut steps: Vec<_> = seen.windows(2).map(|two| two[1].cast_signed() - two[0].cast_signed()).collect();
     steps.sort_unstable();

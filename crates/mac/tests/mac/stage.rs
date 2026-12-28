@@ -69,6 +69,7 @@ pub(crate) fn main() {
         return;
     }
     let main = MainThreadMarker::new().unwrap();
+    std::sync::LazyLock::force(&heap::END);
     front::watch(main);
     std::thread::spawn(|| {
         let done = catch_unwind(all).unwrap_or(false);

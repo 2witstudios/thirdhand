@@ -9,6 +9,7 @@ mod whose;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::Command;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use engine::guard::{Case, Guard, Verdict};
@@ -50,6 +51,7 @@ pub(crate) fn main() {
     let hosted = std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted");
     assert!(hosted, "this opens browsers: only on a hosted machine");
     let main = MainThreadMarker::new().unwrap();
+    LazyLock::force(&heap::END);
     front::watch(main);
     std::thread::spawn(|| {
         let port = serve();
@@ -166,7 +168,7 @@ fn sites(browser: &str, port: u16) {
         // pass. The read after each has to succeed, so this many reads were done, and no two in a row had no answer.
         let (from, mut hung) = (clock::now(), 0);
         let read = || mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL);
-        heap::stays_flat(what, times, Duration::from_secs(70), || {
+        heap::stays_flat(what, times, || {
             let began = clock::now();
             let mut view = read();
             if matches!(view, Err(Trouble::Hung)) {
