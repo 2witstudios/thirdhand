@@ -144,9 +144,14 @@ fn more_lines_in_one_part_than_allowed() {
         fill("app/windows/src", 5);
         // Its tests aren't counted.
         tree.write("app/windows/suite/test.py", &"# a\n".repeat(400));
-        fill("crates/mac/src", 12);
+        fill("crates/mac/src", 17);
         tree.write("crates/mac/src/rest.rs", &"// a\n".repeat(200));
-        fill("app/mac", 5);
+        // On the Mac being an app is a part of its own.
+        fill("crates/mac-app/src", 3);
+        tree.write("app/mac/rest.rs", &full);
+        tree.write("app/mac/more.rs", &"// a\n".repeat(200));
+        // Tests aren't counted.
+        tree.write("app/mac/tests/try.sh", &full);
         tree
     };
     let one_more = |name: &str, path: &str, what: &str| says(&all_full(name).breaks(path, "// a\n"), what);
@@ -160,7 +165,8 @@ fn more_lines_in_one_part_than_allowed() {
         "6501 shipped lines in crates/windows/ and app/windows/,",
     );
     one_more("suite", "app/windows/suite/last.rs", "6501 shipped lines in crates/windows/ and app/windows/,");
-    one_more("mac", "app/mac/last.swift", "7001 shipped lines in crates/mac/ and app/mac/,");
+    one_more("mac", "crates/mac/src/last.rs", "7001 shipped lines in crates/mac/,");
+    one_more("mac-app", "app/mac/last.swift", "1801 shipped lines in crates/mac-app/ and app/mac/,");
 }
 
 #[test]
@@ -206,6 +212,35 @@ fn a_crate_of_ours_under_the_one_that_stands_alone() {
     assert!(rules::check(&tree.0).is_empty());
 }
 
+/// The app's part of the Mac has lines of its own. That is no way round the hands' limit as long as neither knows the other.
+#[test]
+fn the_macs_hands_and_its_app_joined_anywhere_but_in_the_app() {
+    let head = "[package]\n[lints]\nworkspace = true\n[dependencies]\n";
+    let app = "crates/mac-app/Cargo.toml";
+    for (i, line) in
+        ["mac-hands.workspace = true # a", "engine.workspace = true", "server = { path = \"../server\" } # a"]
+            .iter()
+            .enumerate()
+    {
+        let found = Tree::new(&format!("mac-app{i}")).breaks(app, &format!("{head}{line}\n"));
+        says(&found, "crates/mac-app/ depends on");
+    }
+    for (i, path) in
+        ["crates/mac/Cargo.toml", "crates/server/Cargo.toml", "app/windows/Cargo.toml"].iter().enumerate()
+    {
+        let line = "other = { package = \"mac-app\", path = \"../mac-app\" } # a reason";
+        let found = Tree::new(&format!("mac-user{i}")).breaks(path, &format!("{head}{line}\n"));
+        says(&found, "only app/mac/ may use `mac-app`");
+    }
+    let tree = Tree::new("mac-sound");
+    tree.write(app, &format!("{head}# the system\nlibc = \"0.2\"\n"));
+    tree.write(
+        "app/mac/Cargo.toml",
+        &format!("{head}# a\nmac-app.workspace = true\n# a\nmac-hands.workspace = true\n"),
+    );
+    assert!(rules::check(&tree.0).is_empty());
+}
+
 #[test]
 fn a_fake_desktop_in_what_ships() {
     let head = "[package]\n[lints]\nworkspace = true\n";
@@ -247,10 +282,19 @@ fn a_test_file_that_is_no_target() {
         tree.write("crates/desk/tests/stage/lights/red.rs", "");
         tree.write("crates/desk/tests/odd/place.rs", "");
         tree.write("crates/desk/tests/wide/main.rs", "");
+        // The crate's own tests, kept beside the others.
+        tree.write("crates/desk/src/lib.rs", "mod front;\n");
+        tree.write("crates/desk/src/front.rs", "mod back;\n");
+        tree.write(
+            "crates/desk/src/front/back.rs",
+            "#[cfg(test)]\n#[path = \"../../tests/unit/back.rs\"]\nmod tests;\n",
+        );
+        tree.write("crates/desk/tests/unit/back.rs", "");
         tree
     };
     says(&sound("left").breaks("crates/desk/tests/left.rs", ""), "tests/left.rs: no test target");
     says(&sound("deep").breaks("crates/desk/tests/stage/dark.rs", ""), "stage/dark.rs: no test target");
+    says(&sound("beside").breaks("crates/desk/tests/unit/rows.rs", ""), "unit/rows.rs: no test target");
     let tree = sound("commented");
     tree.write(
         "crates/desk/Cargo.toml",

@@ -1,0 +1,263 @@
+// The form the contract tests work on, in AppKit: `Contract <file>` shows it behind whatever is in front and
+// writes down there what it is told. `Someone <file> front` is the app that someone else is using.
+import AppKit
+import SwiftUI
+
+let args = CommandLine.arguments
+/// `Slow` is started by the hands, so it is told nothing. It takes long, and the test brings it forward twice before it has finished.
+let slow = args.count < 2
+let book = slow ? "/dev/null" : args[1]
+let someone = args.count > 2 && args[2] == "front"
+
+/// Written at once and in one piece: the tests read it while the form runs, and may end it at any time.
+func told(_ line: String) {
+    let file = open(book, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0o644)
+    let bytes = Array((line.replacingOccurrences(of: "\n", with: "⏎") + "\n").utf8)
+    precondition(file >= 0 && write(file, bytes, bytes.count) == bytes.count, "the book can't be written")
+    close(file)
+}
+
+/// A list longer than its window. One row out of view has a secret in it.
+struct People: View {
+    struct Person: Identifiable { let id: Int }
+    var body: some View {
+        Table((1...60).map(Person.init)) {
+            TableColumn("Name") { Text("Person \($0.id)") }
+            TableColumn("City") { Text("City \($0.id)") }
+            TableColumn("Note") { p in
+                if p.id == 50 { SecureField("Pin", text: .constant("hunter2")) } else { Text("Note \(p.id)") }
+            }
+        }
+    }
+}
+
+/// A row of the table whose rows are used again for others, as AppKit does with them while it is scrolled.
+final class Row: NSStackView {
+    let name = NSTextField(labelWithString: "")
+    /// In the list of files a name is a button, which opens it.
+    let open = NSButton(title: "", target: nil, action: nil)
+    func says(_ words: String) { (name.stringValue, open.title) = (words, words) }
+}
+
+final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuItemValidation, NSTableViewDataSource,
+    NSTableViewDelegate
+{
+    let window = NSWindow(
+        contentRect: NSRect(x: 120, y: 120, width: 360, height: 420), styleMask: [.titled, .closable], backing: .buffered,
+        defer: false)
+    let second = NSWindow(
+        contentRect: NSRect(x: 200, y: 200, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+    let asked = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+    let news = NSButton(checkboxWithTitle: "News", target: nil, action: nil)
+    let plan = NSPopUpButton()
+    /// Two whose lists come up late, as in an app that is busy.
+    let late = [("Late", 0.3), ("Later", 0.8)].map { name, after in
+        let list = NSPopUpButton()
+        list.addItems(withTitles: ["Free", "Team"])
+        list.setAccessibilityLabel(name)
+        NotificationCenter.default.addObserver(forName: NSPopUpButton.willPopUpNotification, object: list, queue: nil) { _ in
+            Thread.sleep(forTimeInterval: after)
+        }
+        for (name, what) in [(NSMenu.didBeginTrackingNotification, "begins"), (NSMenu.didEndTrackingNotification, "ends")] {
+            NotificationCenter.default.addObserver(forName: name, object: list.menu, queue: nil) { _ in
+                told("menu \(what), app active: \(NSApp.isActive)")
+            }
+        }
+        return list
+    }
+    let volume = NSSlider(value: 50, minValue: 0, maxValue: 100, target: nil, action: nil)
+    let popover = NSPopover()
+    let people = NSWindow(
+        contentRect: NSRect(x: 520, y: 200, width: 320, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+    let table = NSTableView()
+    var names = ["Anna", "Bob"] + (3...60).map { "Guest \($0)" }
+    var files = false
+    let ready = NSTextField(labelWithString: "Ready")
+
+    func applicationWillFinishLaunching(_: Notification) {
+        guard slow else { return }
+        // Beside all the others, so that it can be clicked while they are in front.
+        window.setFrame(NSRect(x: 860, y: 120, width: 160, height: 160), display: false)
+        window.orderBack(nil)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 8))
+    }
+    func applicationDidFinishLaunching(_: Notification) {
+        window.title = someone ? "Someone" : "Contract"
+        if someone { window.contentView = NSHostingView(rootView: People()) } else if !slow { fill() }
+        bar()
+        if someone {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        } else {
+            window.orderBack(nil)
+        }
+        if someone { offersSecond() }
+        NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { told("click"); return $0 }
+        // The letter A, and not the Escape that shuts a list.
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { if $0.keyCode == 0 { told("a letter") }; return $0 }
+        // Up, and which process it is: whoever opened it through the system isn't told.
+        try? "\(getpid())".write(toFile: book + ".pid", atomically: true, encoding: .utf8)
+    }
+
+    /// Asked by a signal, it opens another window under its own, and from then on writes down which one has the keys.
+    func offersSecond() {
+        signal(SIGUSR1, SIG_IGN)
+        asked.setEventHandler { [self] in
+            second.title = "Second"
+            second.contentView = NSTextField(string: "")
+            second.orderFront(nil)
+            window.makeKeyAndOrderFront(nil)
+            NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil) {
+                told("keys to \(($0.object as? NSWindow)?.title ?? "?")")
+            }
+            told("two windows")
+        }
+        asked.resume()
+    }
+
+    func fill() {
+        let name = NSTextField(), secret = NSSecureTextField()
+        name.setAccessibilityLabel("Name")
+        name.delegate = self
+        secret.setAccessibilityLabel("Secret")
+        secret.stringValue = "hunter2"
+        news.target = self
+        news.action = #selector(newsChanged)
+        plan.addItems(withTitles: ["Free", "Team"])
+        plan.setAccessibilityLabel("Plan")
+        plan.target = self
+        plan.action = #selector(planChosen)
+        volume.setAccessibilityLabel("Volume")
+        volume.target = self
+        volume.action = #selector(volumeSet)
+        // It takes the cursor and no text.
+        let fixed = NSTextField(string: "Fixed text")
+        fixed.isEditable = false
+        fixed.isSelectable = true
+        fixed.setAccessibilityLabel("Fixed")
+        let off = button("Off", #selector(offPressed))
+        off.isEnabled = false
+        let all = NSStackView(views: [
+            name, news, NSStackView(views: [plan] + late), volume, secret, button("Go", #selector(go)), off, button("Before", #selector(before)),
+            button("Nap", #selector(nap)), ready, fixed, button("Shut", #selector(shut)),
+            button("Move", #selector(move)), button("Rise", #selector(rise)), button("People", #selector(showPeople)),
+        ])
+        all.orientation = .vertical
+        all.alignment = .leading
+        all.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+        for wide in [name, secret, volume] { wide.widthAnchor.constraint(equalToConstant: 220).isActive = true }
+        window.contentView = all
+    }
+
+    @objc func showPeople() {
+        let scroll = NSScrollView()
+        table.addTableColumn(NSTableColumn(identifier: .init("name")))
+        table.rowHeight = 30
+        table.dataSource = self
+        table.delegate = self
+        scroll.documentView = table
+        let all = NSStackView(views: [
+            button("Swap", #selector(swap)), button("Page", #selector(page)), button("Files", #selector(asFiles)), scroll,
+        ])
+        all.orientation = .vertical
+        people.title = "People"
+        people.contentView = all
+        people.order(.above, relativeTo: window.windowNumber)
+        told("People")
+    }
+    func numberOfRows(in _: NSTableView) -> Int { names.count }
+    func tableView(_: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? {
+        let id = NSUserInterfaceItemIdentifier(files ? "file" : "person")
+        let view = table.makeView(withIdentifier: id, owner: nil) as? Row ?? {
+            let new = Row()
+            new.identifier = id
+            new.addArrangedSubview(files ? new.open : new.name)
+            new.addArrangedSubview(button("Remove", #selector(remove)))
+            return new
+        }()
+        view.says(names[row])
+        return view
+    }
+    @objc func remove(_ sender: NSButton) { told("Remove \(names[table.row(for: sender)])") }
+    /// The first two change places, and their buttons stay the same ones.
+    @objc func swap() {
+        names.swapAt(0, 1)
+        for row in 0..<2 { (table.view(atColumn: 0, row: row, makeIfNecessary: true) as? Row)?.says(names[row]) }
+        told("Swap")
+    }
+    /// The same rows from the top, each name a button now.
+    @objc func asFiles() {
+        files = true
+        table.reloadData()
+        table.scrollRowToVisible(0)
+        told("Files")
+    }
+    @objc func page() {
+        table.scrollRowToVisible(40)
+        told("Page")
+    }
+
+    func button(_ title: String, _ action: Selector) -> NSButton { NSButton(title: title, target: self, action: action) }
+
+    func bar() {
+        let bar = NSMenu(), file = NSMenu(title: "File"), export = NSMenu(title: "Export")
+        export.addItem(withTitle: "As text", action: #selector(exported), keyEquivalent: "").target = self
+        file.addItem(withTitle: "Save", action: #selector(save), keyEquivalent: "s").target = self
+        file.addItem(withTitle: "Export", action: nil, keyEquivalent: "").submenu = export
+        for menu in [NSMenu(title: window.title), file] {
+            let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
+            item.submenu = menu
+            bar.addItem(item)
+        }
+        NSApp.mainMenu = bar
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action != #selector(save) || NSApp.isActive }
+
+    func controlTextDidChange(_ n: Notification) { told("Name=\((n.object as? NSTextField)?.stringValue ?? "?")") }
+    @objc func newsChanged() { told(news.state == .on ? "News=on" : "News=off") }
+    @objc func planChosen() { told("Plan=\(plan.titleOfSelectedItem ?? "?")") }
+    @objc func volumeSet() { told("Volume=\(volume.integerValue)") }
+    @objc func offPressed() { told("Off") }
+    @objc func save() { told("Save") }
+    @objc func exported() { told("Export") }
+    @objc func go() {
+        told("Go")
+        ready.stringValue = "Went"
+    }
+    @objc func before(_ sender: NSButton) {
+        told("Before")
+        sender.title = "After"
+    }
+    /// Shows a popover, as a mail app does to ask where something goes.
+    @objc func move(_ sender: NSButton) {
+        let inside = NSViewController()
+        inside.view = NSStackView(views: [NSTextField(labelWithString: "Move to"), button("Trash", #selector(go))])
+        popover.contentViewController = inside
+        popover.behavior = .applicationDefined
+        popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxX)
+        told("Move")
+    }
+    /// Comes forward though nobody asked it to, as some apps do when something is ready.
+    @objc func rise() {
+        told("Rise")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { NSApp.activate(ignoringOtherApps: true) }
+    }
+    /// Its window is gone before anyone can be told that this was done.
+    @objc func shut() {
+        told("Shut")
+        window.close()
+    }
+    @objc func nap() {
+        told("Nap")
+        Thread.sleep(forTimeInterval: 2)
+    }
+}
+
+// An app can take long to end once it has quit.
+atexit { usleep(300_000) }
+let app = NSApplication.shared
+let form = Form()
+app.delegate = form
+app.setActivationPolicy(.regular)
+app.run()

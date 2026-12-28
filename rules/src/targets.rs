@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::File;
 
-/// Files in a crate's `tests/` that are neither a target its manifest lists nor a module of one.
+/// Files in a crate's `tests/` that are neither a target its manifest lists nor a module of one, or of the crate itself.
 pub(crate) fn check(files: &[File]) -> Vec<String> {
     let texts: BTreeMap<&str, &str> = files.iter().map(|f| (f.path.as_str(), f.text.as_str())).collect();
     let mut found = Vec::new();
@@ -15,7 +15,8 @@ pub(crate) fn check(files: &[File]) -> Vec<String> {
             continue;
         }
         let mut built = BTreeSet::new();
-        for target in listed(home, manifest) {
+        let itself = [format!("{home}src/lib.rs"), format!("{home}src/main.rs")];
+        for target in listed(home, manifest).into_iter().chain(itself) {
             follow(&target, true, &texts, &mut built);
         }
         let tests = format!("{home}tests/");
@@ -72,7 +73,7 @@ fn follow(path: &str, begins: bool, texts: &BTreeMap<&str, &str>, built: &mut BT
             said = rest.split('"').next();
         } else if let Some(module) = module(line) {
             match said.take() {
-                Some(place) => follow(&format!("{folder}/{place}"), true, texts, built),
+                Some(place) => follow(&joined(folder, place), true, texts, built),
                 None => {
                     follow(&format!("{under}/{module}.rs"), false, texts, built);
                     follow(&format!("{under}/{module}/mod.rs"), false, texts, built);
@@ -80,6 +81,19 @@ fn follow(path: &str, begins: bool, texts: &BTreeMap<&str, &str>, built: &mut BT
             }
         }
     }
+}
+
+/// A path as seen from a folder, without its `..`.
+fn joined(folder: &str, place: &str) -> String {
+    let mut parts: Vec<&str> = folder.split('/').collect();
+    for part in place.split('/') {
+        if part == ".." {
+            parts.pop();
+        } else {
+            parts.push(part);
+        }
+    }
+    parts.join("/")
 }
 
 /// The name in `mod name;`, public or not.

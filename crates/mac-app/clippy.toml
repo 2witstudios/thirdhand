@@ -1,0 +1,5 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+# Whatever has to be waited for is an event, or a wait with a name.
+disallowed-methods = [{ path = "std::thread::sleep", reason = "wait for an event; if there is none, name the wait" }]

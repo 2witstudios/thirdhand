@@ -36,13 +36,12 @@ fn looking_at_the_same_note_does_not_undo_a_yes() {
     assert_eq!(resumes_after(|desk| desk.host.look_at_note()), Ok("resumed".into()));
 }
 
-/// Another copy's stop writes the note that is there already.
+/// Another copy's stop writes the note that is there already, which the platform needn't hear of.
 #[test]
 fn a_stop_from_another_copy_while_the_person_is_asked_holds() {
     let said = resumes_after(|desk| {
         std::thread::sleep(Duration::from_millis(20));
         std::fs::write(&desk.note, "").unwrap();
-        desk.host.look_at_note();
     });
     assert_eq!(said, Err("it was stopped again meanwhile".into()));
 }
