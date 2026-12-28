@@ -9,7 +9,9 @@ use crate::done_on::places;
 use crate::draft::{Draft, NEAR, along, along_to};
 use crate::found::Found;
 use crate::guard::Case;
+use crate::handing;
 use crate::hands::{Action, App, Moment};
+use crate::held::unseen;
 use crate::money::amounts;
 use crate::names::{Answers, answers, confirms, everywhere, file, pastes};
 use crate::place::Place;
@@ -86,12 +88,18 @@ pub(crate) struct Words {
 /// What the person reads: what is done, where, to whom and for how much, and what goes along. Whoever gets it and the
 /// sums are always in there. A long text is shortened, and said to be. The other buttons of the window aren't told.
 pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
-    let Case { app, action, view, gone, .. } = case;
+    let Case { app, action, view, .. } = case;
+    let on = handing::on(Some(found), places(app, action, view));
+    let here: Vec<String> = on.iter().filter_map(Place::told).collect();
+    // All there is to say of files that are known. What stands in the window has nothing to do with them.
+    if found.given.as_ref().is_some_and(|g| g.files.is_some()) {
+        let text = format!("{} {}", found.title, here.join(" and "));
+        return Words { first: text.clone(), goes: text.clone(), text, lacks: None };
+    }
     let around = draws_on(case, found);
     let Draft { under, sums, whom, names, set, mut untold, unread, secrets } =
         Draft::of(app, action, view, around, found);
     let mut done = done(action, &found.title);
-    let here: Vec<String> = places(app, action, view).iter().filter_map(Place::told).collect();
     // One that says where it goes says enough.
     if !here.is_empty() && found.risks != [Risk::Go] {
         done += &format!(" {}", here.join(" and "));
@@ -166,8 +174,9 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
         let files_too = "Files shown there, which may go along:";
         vec![("With", set), ("Selected:", chosen), (files_too, files), ("Also in the window:", names)]
     };
+    let away = unseen(case).into_iter().map(str::to_owned).collect();
     // These can be anything, so they are never only counted.
-    along.extend([("Filled in before and out of sight now:", gone.to_vec()), ("Couldn't be read:", secrets)]);
+    along.extend([("Filled in before and out of sight now:", away), ("Couldn't be read:", secrets)]);
     let part = |(intro, some): (&str, Vec<String>)| {
         if some.is_empty() { String::new() } else { format!(". {intro} {}", some.join(", ")) }
     };
@@ -248,10 +257,10 @@ pub(crate) struct Exactly {
 
 impl Exactly {
     pub(crate) fn of(case: &Case<'_>, found: &Found) -> Exactly {
-        let Case { app, action, view, gone, now: at, .. } = case;
+        let Case { app, action, view, now: at, .. } = case;
         let mut all = KEYS.build_hasher();
         let mut clocks = Vec::new();
-        (app.run, &app.key, &found.risks, &found.title, view.partial(), gone).hash(&mut all);
+        (app.run, &app.key, &found.risks, &found.title, view.partial(), unseen(case)).hash(&mut all);
         found.says.iter().for_each(|text| text.hash(&mut all));
         action.control().map(|c| c.id).hash(&mut all);
         match action {

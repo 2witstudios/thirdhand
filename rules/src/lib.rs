@@ -31,9 +31,16 @@ pub const LONGEST_FILE: usize = 400;
 /// app that says only in front where its cursor is: a key is judged there by that, and no key puts in text or takes some
 /// out, nor is anything pasted, where nobody can tell. And 68 for a ref that isn't used for what is called something else
 /// since that agent was told of it. And 8 for a key that may have gone to a window which came in front just then, and for
-/// menu items that close one. 131 more for what may go to a window where the agent has used nothing yet, and for the question before
-/// it saves what the person did there. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 13_289;
+/// menu items that close one. 131 more for what may go to a window where the agent has used nothing yet, and for the question
+/// before it saves what the person did there. And 25 for a list of ours whose options are loading still, which nothing
+/// tells to be open: it is closed or told all the same, or would take the person's next key. And 212 for what the agent
+/// chose: "Public" counts for the Save that commits it, however it was chosen and also in a later call. And 408 for a file
+/// that is given to a website: the question shows its whole path and who asked for it before it goes, however it is opened,
+/// and "always" is for one folder. In these are 85 for a wide rule that says it covers no file, and for what an agent
+/// with only some websites is told of that window. And 5 for an app that we asked to come forward and that comes late: it
+/// goes back though something was done in it since. And 3 for a click on an app just before theirs came by our request: it was
+/// sent back though they had chosen it. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 13_942;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -47,11 +54,11 @@ pub const MOST_SHIPPED: usize = 13_289;
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
-    (&["crates/hands/"], 2_500),
+    (&["crates/hands/"], 2_539),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 6_959),
+    (&["crates/windows/", "app/windows/"], 7_163),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
@@ -59,7 +66,9 @@ const APART: [(&[&str], usize); 8] = [
     // 172 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
     // 19 are for an app that keeps the window of a list that is shut: until it ended no list was opened in any app.
     // 4 are for a sheet, told once.
-    (&["crates/mac/"], 7_575),
+    // 39 are for a click made after their app was asked for because the one in front had ended, and for windows that nobody can raise,
+    // which held up the others until the time was over.
+    (&["crates/mac/"], 7_614),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.

@@ -39,7 +39,20 @@ pub struct Question {
     pub(crate) exactly: Exactly,
 }
 
+/// What an "always" to a file is for. Short, as a chat shows 300 characters and the whole path is among them.
+const ALWAYS: &str = ". “Always” is for all files right in that folder, on this website";
+
 impl Question {
+    /// What a lasting yes would be for besides this very step. `folder`: where the files are that it gives a website.
+    pub(crate) fn lasts(&self, folder: bool) -> String {
+        if self.for_job.as_ref().is_some_and(|r| r.control.is_some()) {
+            let lasts = if self.until_closed { "until it closes" } else { "for this job" };
+            return format!(". A yes {lasts} is one to this button also with other things filled in");
+        }
+        let folder = folder && self.always.is_some();
+        if folder { ALWAYS.to_owned() } else { String::new() }
+    }
+
     /// Whether a yes to this is one to that, which would be asked now.
     pub(crate) fn still(&self, now: &Question) -> bool {
         // What is read is made of what was judged, and has the clocks in it.

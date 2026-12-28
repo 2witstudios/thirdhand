@@ -19,9 +19,12 @@ use crate::jobs::Jobs;
 use crate::letters::readable;
 use crate::list::distinct;
 use crate::place::{Place, Site};
-use crate::rules::{Answer, By, Caller, From, Layer, Rule, WHATS, What, Where, today};
+use crate::rules::{Answer, By, Caller, From, Layer, Level, Rule, WHATS, What, Where, Whose, today};
 use crate::text::plain;
 use crate::told::Told;
+
+/// Says that a rule allows `upload` and that this is a file, which takes one for its folder and website.
+pub(crate) const FILES: &str = "always/files";
 
 /// What has to be allowed: doing this there, or being there at all.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -55,6 +58,9 @@ pub(crate) struct Deed {
     pub(crate) whats: Vec<What>,
     /// Whether its name, a warning or an address couldn't be read: it could be anything that is never allowed there.
     pub(crate) unread: bool,
+    /// Whether it gives a website a file through the system's own window, which nothing wider than a yes to one folder
+    /// allows an agent that asks.
+    pub(crate) gives: bool,
     pub(crate) button: Button,
 }
 
@@ -144,6 +150,11 @@ impl Table {
         KEYS.hash_one((agent, agent.is_none().then_some(ticket)))
     }
 
+    /// Where what an agent typed is noted, and which agent this is.
+    pub(crate) fn typist(&self) -> Option<(&Jobs, &Whose)> {
+        Some((&*self.jobs.as_ref()?.0, self.caller.agent.as_ref()?))
+    }
+
     fn date(&self) -> u64 {
         self.jobs.as_ref().map_or_else(today, |(jobs, _)| jobs.date())
     }
@@ -215,11 +226,13 @@ impl Table {
         let exactly = Button { anyhow: None, ..button.clone() };
         let by = |from, r: &Rule| By { from, id: r.id.clone() };
         let answers: Vec<(Answer, By)> = self.counting(need, &exactly, named, date).collect();
+        let gives = deed.gives && need.what == Some(What::Upload) && self.caller.level() == Level::Ask;
         let hides = deed.unread && need.what == Some(What::Unclear);
         let nevers = if hides { self.nevers(&need.spot, named, date) } else { Vec::new() };
         let said = answers.iter().map(|a| a.0).max();
-        let (answer, all) = match said {
+        let (answer, mut all) = match said {
             None | Some(Answer::Allow) if !nevers.is_empty() => (Answer::Ask, nevers),
+            Some(Answer::Allow) if gives => (Answer::Ask, vec![By::here(FILES)]),
             _ => (said?, answers.into_iter().filter(|a| Some(a.0) == said).map(|a| a.1).collect()),
         };
         if answer == Answer::Ask {
@@ -227,11 +240,16 @@ impl Table {
                 let there = r.place.as_ref().is_none_or(|w| w.names(&need.spot) || w.is_any(&need.spot));
                 r.what == need.what && there && r.presses(button) && self.lives(r, From::Kept, date)
             };
-            let kept = self.caller.kept.iter().find(|r| covers(r, &exactly)).map(|r| by(From::Kept, r));
-            let said = || self.yeses().iter().find(|r| covers(r, button)).map(|r| by(From::Here, r));
+            let kept = self.caller.kept.iter().filter(|r| covers(r, &exactly));
+            let one = |r: &&Rule| !gives || r.control.is_some() && matches!(r.place, Some(Where::Site(_)));
+            let (kept, wide): (Vec<&Rule>, Vec<&Rule>) = kept.partition(one);
+            let kept = kept.first().map(|r| by(From::Kept, r));
+            let covers = |r: &&Rule| covers(r, button) && !(gives && r.control.is_none());
+            let said = || self.yeses().iter().find(covers).map(|r| by(From::Here, r));
             if let Some(yes) = kept.or_else(said) {
                 return Some((Answer::Allow, vec![yes]));
             }
+            all.extend(wide.first().map(|_| By::here(FILES)));
         }
         Some((answer, all))
     }
@@ -369,19 +387,6 @@ fn in_layer<'l>(
     match (this, whole) {
         (Some(_), Some(never)) if never.answer == Answer::Never => Some(never),
         (this, whole) => this.or(whole),
-    }
-}
-
-impl Rule {
-    /// Whether it is for this button, or for no button in particular. A name alone is enough to ask or to say never,
-    /// and not to allow it: whatever is filled in would be allowed as well.
-    fn presses(&self, button: &Button) -> bool {
-        let Some(control) = &self.control else { return true };
-        let around = match &self.exactly {
-            Some(all) => [&button.exactly, &button.anyhow].into_iter().flatten().any(|b| b == all),
-            None => self.answer != Answer::Allow,
-        };
-        around && button.names.contains(&named(control))
     }
 }
 

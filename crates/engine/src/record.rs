@@ -88,6 +88,8 @@ struct Ours {
     until: Option<Moment>,
     /// It wasn't asked to come, but something was done to it.
     behind: bool,
+    /// Until when it can still come because it was asked before that. Then it isn't the person who called it.
+    asked: Option<Moment>,
 }
 
 impl FrontRecord {
@@ -131,7 +133,8 @@ impl FrontRecord {
         if let Some(i) = self.ours.iter().position(|o| o.run == run) {
             let mut ours = self.ours.remove(i);
             // One that has come already doesn't come late: if they called it, it is theirs.
-            let theirs = called && (since && (ours.came || ours.behind) || ours.behind && by_us);
+            let behind = ours.behind && ours.asked.is_none_or(|t| at > t);
+            let theirs = called && (since && (ours.came || behind) || behind && by_us);
             // Without knowing whose the front was, there is nobody to give it back to.
             if known && !theirs && ours.until.is_none_or(|t| at <= t) {
                 self.front.by = Who::Us(ours.ticket);
@@ -222,7 +225,7 @@ impl FrontRecord {
         self.ours.retain(|o| o.run != run);
         // What is the person's already isn't borrowed.
         if self.front.theirs != Some(run) {
-            self.ours.push(Ours { run, ticket, came: false, until: None, behind: false });
+            self.ours.push(Ours { run, ticket, came: false, until: None, behind: false, asked: None });
         }
     }
 
@@ -232,16 +235,19 @@ impl FrontRecord {
     pub fn behind(&mut self, run: u64, ticket: Ticket, until: Moment) {
         let known = |o: &Ours| o.run == run && o.until.is_none_or(|t| t >= until);
         if self.front.theirs != Some(run) && !self.ours.iter().any(known) {
+            let before = self.ours.iter().find(|o| o.run == run && !o.came);
+            let asked = before.and_then(|o| if o.behind { o.asked } else { o.until });
             self.ours.retain(|o| o.run != run);
-            self.ours.push(Ours { run, ticket, came: false, until: Some(until), behind: true });
+            self.ours.push(Ours { run, ticket, came: false, until: Some(until), behind: true, asked });
         }
     }
 
     /// This app has answered something it was asked after we gave up on it. So it isn't hanging, and what it
     /// was asked before that is done: if it didn't come forward, it won't any more.
     pub fn answered(&mut self, run: u64, at: Moment) {
-        for ours in self.ours.iter_mut().filter(|o| o.run == run && !o.behind) {
-            ours.until = ours.until.map(|t| t.min(at + SETTLES));
+        for ours in self.ours.iter_mut().filter(|o| o.run == run) {
+            let ends = if ours.behind { &mut ours.asked } else { &mut ours.until };
+            *ends = ends.map(|t| t.min(at + SETTLES));
         }
     }
 

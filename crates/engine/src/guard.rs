@@ -11,7 +11,10 @@ pub use crate::deed::No;
 use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
 use crate::folders::looks_into;
 use crate::found::Found;
+pub use crate::handing::FOR_FILES;
+use crate::handing::Given;
 use crate::hands::{Action, App, Moment, Ticket};
+use crate::held::{self, Held};
 use crate::money::amounts;
 use crate::names;
 use crate::own::asks_with;
@@ -21,8 +24,8 @@ use crate::reach::{Cursor, Thing, blind, cursor, reach};
 use crate::reason::hint;
 use crate::risk::{self, Risk};
 use crate::rules::{Answer, By, Caller, What, Where};
-use crate::says::title;
-use crate::table::{Button, Deed, Need, Ruling, Table};
+use crate::says::{in_front, title};
+use crate::table::{Button, Deed, FILES, Need, Ruling, Table};
 use crate::text::{clip, plainly};
 use crate::told::reading;
 use crate::view::{Control, View};
@@ -170,7 +173,7 @@ impl Guard {
     /// Judges one action by what the window shows now. `marked`: the agent itself calls it risky.
     /// `yes`: the person's answer, which counts for the very same question only.
     pub fn judge(&self, table: &Table, case: Case<'_>, yes: Option<&Yes>) -> Verdict {
-        let Case { app, action, view, gone, marked, stood, .. } = &case;
+        let Case { app, action, view, marked, stood, .. } = &case;
         let go = |by, yes, goes| {
             let (ticket, paused) = (Ticket(self.given.fetch_add(1, Ordering::Relaxed)), None);
             let first = table.shown.filter(|_| first::may(table, app.kind, action));
@@ -186,9 +189,8 @@ impl Guard {
         }
         let looks = !marked && looks_into(app, action, view, *stood);
         let found = risk::of(app, action, view, *marked).filter(|_| !looks);
-        let mut found = first::theirs(table, &case, found);
-        let around = found.as_mut().and_then(|f| f.habit.as_mut()?.exactly.as_mut());
-        around.into_iter().for_each(|all| all.extend(gone.iter().map(|one| format!("out of sight {one}"))));
+        let found = held::along(&case, found);
+        let found = first::theirs(table, &case, found);
         let deed = deed(app, action, view, found.as_ref());
         // Being there comes first, and is asked by itself: until then nothing of the place is told, not even why
         // something can't be done there. Where it goes is a part of the step, and told with the whole address.
@@ -235,24 +237,21 @@ impl Guard {
                 let offer = offer(&ruling, &deed, *marked, confirms, lacks);
                 let exactly = Exactly::of(&case, &found);
                 let mut question = Question {
-                    window: title(app, action, view),
+                    // A file is for the website, whatever that calls its window.
+                    window: if found.given.as_ref().is_some_and(Given::is_known) {
+                        String::new()
+                    } else {
+                        title(app, action, view)
+                    },
                     hint: hint(&deed.button.names),
                     first,
                     now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
                     ..question(table, app, found.risks[0], what, offer, exactly)
                 };
-                if question.for_job.as_ref().is_some_and(|r| r.control.is_some()) {
-                    let lasts = if question.until_closed { "until it closes" } else { "for this job" };
-                    question.what +=
-                        &format!(". A yes {lasts} is one to this button also with other things filled in");
-                }
+                question.what += &question.lasts(found.given.as_ref().and_then(Given::folder).is_some());
+                question.what += if ruling.by.iter().any(|by| by.id == FILES) { FOR_FILES } else { "" };
                 let comes = ruling.open.iter().any(|n| n.what == Some(What::Front));
-                question.what += match action {
-                    Action::Start(_) if comes => ". It can come in front of you",
-                    Action::Front => "",
-                    _ if comes => ". An app can come in front of you by it",
-                    _ => "",
-                };
+                question.what += if comes { in_front(action) } else { "" };
                 if !yes.is_some_and(|y| y.question.still(&question)) {
                     return Verdict::Ask(Box::new(question));
                 }
@@ -345,8 +344,8 @@ pub struct Case<'a> {
     pub action: Action,
     /// The window, as last read.
     pub view: &'a View,
-    /// What this call filled in and the window no longer shows, as a question says it.
-    pub gone: &'a [String],
+    /// What was set there before, for whatever commits it, and what of that the window no longer shows.
+    pub gone: &'a [Held],
     /// Whether the agent itself calls it risky.
     pub marked: bool,
     /// Whether what it is done to was there before anything was done in the app for an agent.

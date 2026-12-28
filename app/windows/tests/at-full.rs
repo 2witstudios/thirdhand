@@ -1,7 +1,8 @@
 //! The same program for a caller who has the person's full trust, for the test suites: they are about
 //! what the hands do, and not about what the guard asks. With `--asks` the caller may use every app and
 //! website, and is asked about the rest: that shows whether a step is asked about, and not only the app it is
-//! in. It isn't shipped, and works only on a hosted test machine.
+//! in. With `--chat` the caller is one that speaks for the person, as PurePoint does: it says itself which rules hold
+//! and answers the questions. It isn't shipped, and works only on a hosted test machine.
 
 #[cfg(windows)]
 use engine::rules::{Answer, Caller, Level, Rule, Where};
@@ -13,6 +14,7 @@ mod stays;
 #[cfg(windows)]
 struct Everyone {
     asks: bool,
+    chat: bool,
 }
 
 #[cfg(windows)]
@@ -31,7 +33,7 @@ impl server::Who for Everyone {
         };
         caller.layers[0].rules = vec![all(Where::AnyApp), all(Where::AnySite)];
         caller.name = says.to_owned();
-        server::Known { caller, speaks_for_person: false }
+        server::Known { caller, speaks_for_person: self.chat }
     }
 }
 
@@ -67,7 +69,7 @@ fn main() {
                 if let Some(book) = std::env::args().skip_while(|a| a != "--held").nth(1) {
                     std::thread::spawn(move || holds(&book));
                 }
-                stays::serve(true, Box::new(Everyone { asks: said("--asks") }))
+                stays::serve(true, Box::new(Everyone { asks: said("--asks"), chat: said("--chat") }))
             }
             want => stays::ask(want).unwrap_or_else(|| Err("no such thing".to_owned())),
         };

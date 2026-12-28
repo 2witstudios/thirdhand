@@ -118,3 +118,14 @@ fn no_list_of_steps_gets_a_false_word_out_of_it() {
         tally.enough(lists);
     }
 }
+
+/// Lists that a night found something wrong with: a list of options that was left open as it loaded, and an app that gave
+/// no answer and the time a person thought, which were both held against the engine. And an app that was asked to come
+/// forward, came late, and stayed.
+#[test]
+fn what_a_night_found_stays_mended() {
+    for seed in [20_815_312_055, 20_815_739_636, 88_010_399, 89_057_456] {
+        let what = wrong(&Scenario::from(seed), &mut Tally::default());
+        assert!(what.is_none(), "seed {seed}: {}", what.unwrap().0);
+    }
+}
