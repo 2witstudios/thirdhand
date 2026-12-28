@@ -1,6 +1,6 @@
 name: Proof on Windows
 # On this side branch only: what an app saves after its bound fields were written from behind.
-on: { workflow_dispatch: , push: { branches: [pu/bound-lend] } }
+on: { workflow_dispatch: , push: { branches: [pu/bound-leave] } }
 env: { PYTHONUTF8: 1 }
 permissions: { contents: read }
 concurrency: { group: "proof-windows-${{ github.ref }}", cancel-in-progress: true }
@@ -19,7 +19,7 @@ jobs:
           (cd proof/witness && cargo build --release --locked) & a=$!; (cd proof/rivals/new && cargo build --release --locked) & b=$!
           pwsh -File proof/apps/windows/build.ps1 ${{ matrix.app }} & c=$!; python -m pip install -q comtypes==1.5.1 & d=$!; wait $a && wait $b && wait $c && wait $d
       - run: ./.github/clear-desktop.ps1
-      - run: python proof/bound.py lend ${{ matrix.app }} 30
+      - run: python proof/bound.py leave ${{ matrix.app }} 30
         timeout-minutes: 14
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

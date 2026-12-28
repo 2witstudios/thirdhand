@@ -5,6 +5,8 @@ hands its text over only once the focus leaves it (WPF, WinUI), or once it is va
   bound.py ways APP ROUNDS     which ways reach the app, and what each costs the person: in another app, and in another window of the same one
   bound.py lend APP ROUNDS     the person is in another window of the same app, which is lent the keyboard for a moment and then theirs is brought back. While they type on without
                                a break, which is the worst case, and after 1.0 s without a key of theirs
+  bound.py leave APP ROUNDS    where the focus can go once the text is written, with the person in another app: on to a button, a radio button or a list, which must do nothing by it,
+                               or to the window, also where the field is the only one. And a field that brings up a message when it is left
 
 APP: wpf, winui, winforms. The app's own record decides. Hosted Windows machines only; `ways` and `lend` need `pip install comtypes`.
 """
@@ -102,6 +104,36 @@ def lend():
             for x, c in collections.Counter(x["wrong"] for x in rows if x["wrong"]).most_common(2): print(f"  {c}x {x}", flush=True)
     return bad
 
+def leave():
+    """In the case of the message each try has an app of its own, and the call its own thread: it may only come back once the message is closed."""
+    print("| App | After the field comes | The focus goes on to | Tries | The app was told | What had the focus next did something | A message came | The call took, ms: median, most | It never came back in 3 s | The app was in front, tries | Refused | The person's keys |\n" + "|---" * 12 + "|")
+    def go(h, what, text, said):
+        import comtypes; comtypes.CoInitialize()
+        try:
+            uia = CreateObject(U.CUIAutomation8, interface=U.IUIAutomation2); uia.AutoSetFocus = False; root = uia.ElementFromHandle(h)
+            def of(e, number, kind): return e.GetCurrentPattern(number).QueryInterface(kind)
+            def older(e): return of(e, 10018, U.IUIAutomationLegacyIAccessiblePattern)
+            field = root.FindFirst(4, uia.CreatePropertyCondition(30005, "City")); to = root if what == "the window" else root.FindFirst(4, uia.CreatePropertyCondition(30005, what)); began = time.perf_counter()
+            older(field).Select(1); of(field, 10002, U.IUIAutomationValuePattern).SetValue(text); older(to).Select(1); said["ms"] = round((time.perf_counter() - began) * 1000)
+        except Exception as x: said["wrong"] = f"{type(x).__name__} {x}"[:120]
+    for kind, to in (("button", "Next"), ("radio", "Next"), ("list", "Next"), ("button", "the window"), ("only", "the window"), ("checks", "Street")):
+        os.environ["PROOF_BOUND"], os.environ["PROOF_BESIDE"] = kind, "0"; alone = kind == "checks"; rows, lost, typed = [], [], 0
+        for part in range(min(rounds, 10) if alone else 1):
+            app = App(name, witnessed=True); w = Witness(1 + part); time.sleep(1); h = u.FindWindowW(None, f"Proof {name}")
+            try:
+                for n in range(1 if alone else rounds):
+                    before, text, said = len(app.rows()), f"Porto {part + n}", {}; worker = threading.Thread(target=go, args=(h, to, text, said), daemon=True); worker.start(); end, front = time.time() + 3, False
+                    while worker.is_alive() and time.time() < end: front |= title() in (f"Proof {name}", "Check"); time.sleep(.002)
+                    if alone: time.sleep(1); front |= title() in (f"Proof {name}", "Check")
+                    time.sleep(.1); new = [(x["what"], x["value"]) for x in app.rows()[before:]]
+                    rows.append({"kind": kind, "to": to, "n": part + n, "told": ("bound", text) in new, "did": [v for x, v in new if x == "did"], "message": any(x == "message" for x, _ in new), "hung": worker.is_alive(), "front": front, "ms": said.get("ms"), "wrong": said.get("wrong", "")})
+                time.sleep(.3); report = w.end(); lost += [l["what"][:60] for l in report["lost"]]; typed += report["did"]["keys"]
+            finally: w.p.kill(); app.close()
+        keep(rows); n = lambda f: sum(map(bool, map(f, rows))); ms = sorted(r["ms"] for r in rows if r["ms"] is not None) or [0]
+        print(f"| {name} | {kind} | {to} | {len(rows)} | {n(lambda r: r['told'])} | {n(lambda r: r['did'])} {sorted({d for r in rows for d in r['did']}) or ''} | {n(lambda r: r['message'])} | {ms[len(ms) // 2]}, {ms[-1]} | {n(lambda r: r['hung'])} | {n(lambda r: r['front'])} | {n(lambda r: r['wrong'])} | {typed}, lost {len(lost)} {lost[:3] or ''} |", flush=True)
+        for x, c in collections.Counter(r["wrong"] for r in rows if r["wrong"]).most_common(2): print(f"  {c}x {x}", flush=True)
+    return 0
+
 def ways():
     uia = CreateObject(U.CUIAutomation8, interface=U.IUIAutomation2); uia.AutoSetFocus = False  # as our hands have it
     def find(h, what): return uia.ElementFromHandle(h).FindFirst(4, uia.CreatePropertyCondition(30005, what))
@@ -143,4 +175,4 @@ def ways():
     for way in ("nothing", "the text", long): tries(way, True)
     return bad
 
-here.put_away(*HOSTED); sys.exit({"hands": hands, "ways": ways, "lend": lend}[mode]())
+here.put_away(*HOSTED); sys.exit({"hands": hands, "ways": ways, "lend": lend, "leave": leave}[mode]())

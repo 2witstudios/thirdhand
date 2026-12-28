@@ -1,4 +1,5 @@
 // Two fields bound to the app's data: "City" as a bound text box is by default, "Street" so that it hands over each change.
+// PROOF_BOUND says what comes after "City": "button", "radio", "list", nothing at all ("only"), or a message when it is left ("checks").
 // With PROOF_BESIDE=1 there is a second window, for a person who works in the same app.
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -16,9 +17,20 @@ sealed partial class BoundWindow : Window
     {
         Title = $"Proof {Log.App}"; var data = new Data(); var save = new Button { Content = "Save" }; save.Click += (_, _) => data.Save();
         var all = new StackPanel { Margin = new(6), Spacing = 4 };
-        foreach (var e in new UIElement[] { Field(data, "City", UpdateSourceTrigger.Default), Field(data, "Street", UpdateSourceTrigger.PropertyChanged), save }) all.Children.Add(e);
+        var city = Field(data, "City", UpdateSourceTrigger.Default); var next = Next(Environment.GetEnvironmentVariable("PROOF_BOUND"));
+        if (Environment.GetEnvironmentVariable("PROOF_BOUND") == "checks") city.LostFocus += async (_, _) => { Log.Write("message", "City"); await new ContentDialog { Title = "Check", Content = "Is that a town?", CloseButtonText = "OK", XamlRoot = all.XamlRoot }.ShowAsync(); Log.Write("message closed", "City"); };
+        foreach (var e in next is null ? new UIElement[] { city, Field(data, "Street", UpdateSourceTrigger.PropertyChanged), save } : [city, .. next]) all.Children.Add(e);
         Heard(all, "ours"); all.Loaded += (_, _) => { if (Environment.GetEnvironmentVariable("PROOF_BESIDE") == "1") Theirs(); Log.Write("ready"); };
         Content = all; Activated += (_, e) => Log.Activated(e.WindowActivationState != WindowActivationState.Deactivated);
+    }
+
+    /// What tells of being pressed, ticked or opened, which taking the focus must never do.
+    static UIElement[]? Next(string? kind)
+    {
+        var send = new Button { Content = "Next" }; send.Click += (_, _) => Log.Write("did", "Next", "pressed");
+        var radio = new RadioButton { Content = "Next" }; radio.Checked += (_, _) => Log.Write("did", "Next", "ticked");
+        var list = new ComboBox { ItemsSource = Shared.Plans }; AutomationProperties.SetName(list, "Next"); list.DropDownOpened += (_, _) => Log.Write("did", "Next", "opened"); list.SelectionChanged += (_, _) => Log.Write("did", "Next", "chosen");
+        return kind switch { "button" => [send], "radio" => [radio], "list" => [list], "only" => [], _ => null };
     }
 
     static TextBox Field(Data data, string name, UpdateSourceTrigger when)
