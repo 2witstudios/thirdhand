@@ -15,7 +15,7 @@ UNSURE, WENT = "field was left", "came while the app had the keyboard"
 c, wrong, table = mcp.start(full=True), [], collections.defaultdict(collections.Counter)
 
 def tries(kind, rounds, seconds):
-    """What comes after the field: "Street" and a button that saves, "Town", which is bound as well and has something in it, and that button, one control that tells of whatever is done to it, a list whose rows do and such a button, nothing in this window, or a message once the field is left."""
+    """What comes after the field: "Street" and a button that saves, "Town", which is bound as well and has something in it, and that button, one control that tells of whatever is done to it, a list whose rows do and such a button, nothing in this window, or a message once the field is left. A radio button can be chosen by having the focus, so with only one there it is as with nothing."""
     os.environ["PROOF_BOUND"] = kind; app = check.App("wpf"); order = Order(u.FindWindowW(None, "Proof wpf"))
     person = subprocess.Popen([here.WITNESS, str(seconds), "0.2", "0.2"], stdout=subprocess.PIPE, text=True); person.stdout.readline(); app.began = time.time()
     try:
@@ -26,8 +26,8 @@ def tries(kind, rounds, seconds):
             heard = [r["value"] for r in rows if (r["what"], r["control"]) == ("bound", "City")]; all = [r["value"] for r in rows if r["what"] == "saved"]; saved = [v["city"] for v in all]
             has = heard == [city] and (not saves or saved == [city]); said = UNSURE in out
             table[kind][("yes" if has else "NO"), "yes" if said else "no"] += 1
-            bad = [w for w, so in {f"it got {heard} and saved {saved}, and nothing was said": not has and not said, "there is somewhere to go, and it didn't get the text once": kind not in ("only", "checks") and not has, "said for nothing": has and said and kind != "checks",
-                "nothing can be known here, and it wasn't said": kind in ("only", "checks") and not said, f"written {len(heard)} times": len(heard) > 1, f"something was done to the next control: {[r for r in rows if r['what'] == 'did' or r['control'] == 'Street']}": any(r["what"] == "did" or r["control"] == "Street" for r in rows),
+            bad = [w for w, so in {f"it got {heard} and saved {saved}, and nothing was said": not has and not said, "there is somewhere to go, and it didn't get the text once": kind not in ("only", "radio", "checks") and not has, "said for nothing": has and said and kind != "checks",
+                "nothing can be known here, and it wasn't said": kind in ("only", "radio", "checks") and not said, f"written {len(heard)} times": len(heard) > 1, f"something was done to the next control: {[r for r in rows if r['what'] == 'did' or r['control'] == 'Street']}": any(r["what"] == "did" or r["control"] == "Street" for r in rows),
                 f"what stood in the other fields was saved as {all}": any((v["street"], v["town"]) != ("Main Street", "Old Town") for v in all), "another field shows something else": kind == "field" and '"Town" = "Old Town"' not in out,
                 "the answer doesn't show the message": kind == "checks" and "Is that a town?" not in out, f"{sum(r['what'] == 'message' for r in rows)} messages": sum(r["what"] == "message" for r in rows) > 1,
                 "no message came, so this shows nothing": kind == "checks" and not any(r["what"] == "message" for r in rows), f"it held the call for {ms} ms": ms > 6000, "the step failed": not ok and kind != "checks", "a key of the person's went to it": WENT in out}.items() if so]
@@ -93,4 +93,8 @@ finally: mcp.stop()
 print("| After the field comes | The app got the text, once | The answer says it may not have | Times |\n|---|---|---|---|")
 for kind, of in table.items():
     for (a, b), k in of.items(): print(f"| {kind} | {b + ' keys of the person arrived' if a == 'keys' else a} | {'' if a == 'keys' else b} | {k} |")
-print(*(f"FAIL {w}" for w in wrong[:20]), sep="\n"); print(f"{len(wrong)} wrong"); sys.exit(bool(wrong))
+some = collections.Counter()  # three of each kind are enough to read
+for w in wrong:
+    kind = w.split(", round")[0]; some[kind] += 1
+    if some[kind] < 4: print(f"FAIL {w}")
+print(f"{len(wrong)} wrong"); sys.exit(bool(wrong))

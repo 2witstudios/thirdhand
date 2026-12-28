@@ -15,14 +15,14 @@ pub(crate) fn is_one(node: &Node) -> bool {
     unsafe { node.element.0.CurrentFrameworkId() }.is_ok_and(|f| f == "WPF")
 }
 
-/// Where the focus can go after this field: the next control of its window that does nothing by having it. A tab or a row is
-/// chosen by that alone. The window itself never: that brings it forward, and tells the app nothing.
+/// Where the focus can go after this field: the next control of its window that does nothing by having it. A tab, a row or a
+/// radio button can be chosen by that alone. The window itself never: that brings it forward, and tells the app nothing.
 fn after(s: &Session, field: &Node) -> Option<Node> {
     let takes_it = |n: &&Node| {
         let role = n.control.role;
         // SAFETY: an ordinary call.
         let can = || unsafe { n.element.0.CurrentIsKeyboardFocusable() }.is_ok_and(|b| b.as_bool());
-        (role.writes() || [Role::Checkbox, Role::Radio, Role::Popup, Role::Button].contains(&role))
+        (role.writes() || [Role::Checkbox, Role::Popup, Role::Button].contains(&role))
             && n.key != field.key
             && focus::same_window(n, field)
             && can()
