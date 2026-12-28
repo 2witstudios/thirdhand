@@ -94,10 +94,10 @@ def editor_free():
     return not running(EDITOR) and (CI or "NOTEPAD_OK" in os.environ or not (tabs.exists() and any(tabs.iterdir())))
 def copy_app(to): import shutil; to = to.with_suffix(".exe"); shutil.copy(FIXTURE, to); return to
 CHROME_ID = "chrome.exe"
-def chrome_up(profile, url):
-    """A Chrome of our own, behind the app in front. 4 is "show, don't activate"."""
-    exe = next((p for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") if (p := pathlib.Path(os.environ.get(v, ""), "Google/Chrome/Application/chrome.exe")).exists()), None)
-    if not exe: raise SystemExit("Chrome isn't installed")
+def chrome_up(profile, url, browser="Google/Chrome/Application/chrome.exe"):
+    """A Chrome of our own, or an Edge, behind the app in front. 4 is "show, don't activate"."""
+    exe = next((p for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") if (p := pathlib.Path(os.environ.get(v, ""), browser)).exists()), None)
+    if not exe: raise SystemExit(f"{browser} isn't installed")
     u = ctypes.windll.user32; u.GetForegroundWindow.restype = ctypes.c_void_p; was = u.GetForegroundWindow()
     ours[profile] = subprocess.Popen([exe, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-sync", url], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4))
     # With a profile of its own, the process started is the browser itself.

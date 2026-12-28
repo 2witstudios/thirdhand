@@ -80,8 +80,10 @@ pub struct World {
     pub blind: Option<&'static str>,
     /// What an app does as it comes forward.
     pub coming: Vec<Does>,
-    /// How many reads got no answer, and how often an app did something as it came forward.
-    pub met: (usize, usize),
+    /// How often an app did something as it came forward.
+    pub met: usize,
+    /// When each read began and ended, and whether it got no answer.
+    pub waits: Vec<(Moment, Moment, bool)>,
     /// Milliseconds by which the nth event comes late, so that they arrive out of order.
     pub late: HashMap<usize, u64>,
     /// Milliseconds an app takes to come forward.
@@ -141,6 +143,7 @@ impl World {
         let default = app.default.filter(shows);
         let knows = app.widgets.iter().map(|w| (w.control.id, w.knows.clone())).collect();
         let (files, cut, loading) = (app.files.clone(), app.cut, now < app.loads);
+        let file_windows = app.file_windows();
         self.history.push(Snapshot {
             at: now,
             run,
@@ -154,7 +157,8 @@ impl World {
         let mut shown = controls;
         // Even the platform never sees what a password field holds.
         shown.iter_mut().filter(|c| c.secure).for_each(|c| c.value.clear());
-        Some(View { at: now, controls: shown, focus: focus.filter(|_| !mum), default, files, cut, loading })
+        let focus = focus.filter(|_| !mum);
+        Some(View { at: now, controls: shown, focus, default, files, file_windows, cut, loading })
     }
 
     pub(super) fn put(&mut self, after: Duration, run: u64, work: Work) {

@@ -9,6 +9,7 @@ use crate::done_on::places;
 use crate::draft::{Draft, NEAR, along, along_to};
 use crate::found::Found;
 use crate::guard::Case;
+use crate::handing;
 use crate::hands::{Action, App, Moment};
 use crate::held::unseen;
 use crate::money::amounts;
@@ -88,11 +89,17 @@ pub(crate) struct Words {
 /// sums are always in there. A long text is shortened, and said to be. The other buttons of the window aren't told.
 pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     let Case { app, action, view, .. } = case;
+    let on = handing::on(Some(found), places(app, action, view));
+    let here: Vec<String> = on.iter().filter_map(Place::told).collect();
+    // All there is to say of files that are known. What stands in the window has nothing to do with them.
+    if found.given.as_ref().is_some_and(|g| g.files.is_some()) {
+        let text = format!("{} {}", found.title, here.join(" and "));
+        return Words { first: text.clone(), goes: text.clone(), text, lacks: None };
+    }
     let around = draws_on(case, found);
     let Draft { under, sums, whom, names, set, mut untold, unread, secrets } =
         Draft::of(app, action, view, around, found);
     let mut done = done(action, &found.title);
-    let here: Vec<String> = places(app, action, view).iter().filter_map(Place::told).collect();
     // One that says where it goes says enough.
     if !here.is_empty() && found.risks != [Risk::Go] {
         done += &format!(" {}", here.join(" and "));

@@ -31,6 +31,7 @@ mod found;
 pub mod front;
 pub mod guard;
 mod habit;
+mod handing;
 pub mod hands;
 mod held;
 mod jobs;

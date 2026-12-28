@@ -43,7 +43,7 @@ fields-not-read-again ~ filled.rs ~ if !action.commits() || ~ if true || !action
 risk-ignored ~ guard.rs ~ .filter(|_| !looks) ~ .filter(|_| looks)
 place-not-asked ~ table.rs ~ std::iter::once(None).chain(deed.whats.iter().copied().map(Some)) ~ deed.whats.iter().copied().map(Some)
 never-is-nothing ~ table.rs ~ if answer > all.answer { ~ if answer > all.answer && answer != Answer::Never {
-kept-whatever-is-filled-in ~ table.rs ~ .any(|b| b == all) ~ .next().is_some()
+kept-whatever-is-filled-in ~ rules.rs ~ .any(|b| b == all) ~ .next().is_some()
 kept-from-another-window ~ deed.rs ~ .filter(|h| h.chars().count() <= LONGEST) ~ .map(|_| String::new())
 job-for-the-risky ~ deed.rs ~ Some(_) => (button(&deed.button.exactly), None), ~ Some(_) => (button(&deed.button.exactly), button(&deed.button.exactly)),
 no-is-yes ~ guard.rs ~ said => Err(said.no()), ~ _ => Ok(Yes { question, said: Said::Once }),
@@ -63,7 +63,7 @@ failed-called-refused ~ steps.rs ~ Err(failed(DISABLED)) } else { Ok(c) } ~ Err(
 sent-as-if-undone ~ receipt.rs ~ Receipt::Sent(Reason::new(said).done()) ~ Receipt::Sent(Reason::new(said))
 failed-as-if-undone ~ receipt.rs ~ return Receipt::Failed(Reason::new(words).done()), ~ return Receipt::Failed(Reason::new(words)),
 wrong-control ~ find.rs ~ [one] => Ok(one), ~ [one] => Ok(view.controls.iter().find(|c| c.id != one.id && c.role == one.role).unwrap_or(one)),
-done-twice ~ run.rs ~ let acted = self.carry_out(make)?;\n        self.before_last ~ self.carry_out(make)?;\n        let acted = self.carry_out(make)?;\n        self.before_last
+done-twice ~ run.rs ~ let acted = self.carry_out(make)?; ~ self.carry_out(make)?;\n        let acted = self.carry_out(make)?;
 front-always-confirmed ~ receipt.rs ~ there.then_some ~ (there || at.0 > std::time::Duration::ZERO).then_some
 breaks-off ~ steps.rs ~ let began = self.watch.now();\n        let end = began + limit; ~ assert!(self.at != 3);\n        let began = self.watch.now();\n        let end = began + limit;
 late-app-stays ~ record.rs ~ if ours.came { SETTLES } else { WAKES } ~ if ours.came { SETTLES } else { SETTLES }
@@ -81,7 +81,20 @@ list-shut-in-front@keys_lists ~ front.rs ~ (self.stays_in_front || unsaid || fou
 list-in-front-unheard@keys_lists ~ front.rs ~ !lend || matches!(action, Action::Unfold(_)) ~ !lend
 late-list-forgotten@shut ~ steps.rs ~ if shown.is_err() && opened { ~ if shown.is_err() && opened && false {
 list-comes-again@shut ~ steps.rs ~ self.opened.values().filter( ~ self.opened.values().take(0).filter(
-open-list-not-told@shut ~ steps.rs ~ self.more.extend(steps.into_iter().map( ~ self.more.extend(steps.into_iter().take(0).map(
+loading-list-forgotten@shut_late ~ steps.rs ~ self.unshown = late.as_ref().map(|of| of.id); ~ self.unshown = None;
+unanswered-click-forgotten@shut_late ~ steps.rs ~ *at == self.at && shut(of) ~ *at == self.at && shut(of) && receipt.is_ok()
+late-option-not-waited-for@shut_late ~ steps.rs ~ let late = self.unshown == Some(of.id) && ~ let late = false &&
+late-list-lost-by-a-click@shut_late ~ steps.rs ~ self.unfolded.take().filter(|of| self.unshown == Some(of.id)) ~ self.unfolded.take().filter(|_| false)
+menu-of-a-page-shut@shut_late ~ steps.rs ~ of.in_page() || of.role != Role::Popup ~ of.role != Role::Popup
+menu-of-an-app-shut@shut_late ~ steps.rs ~ of.in_page() || of.role != Role::Popup ~ of.in_page()
+menu-told-to-be-a-list@shut_late ~ steps.rs ~ !self.told.controls.iter().any(|c| c.role.acts() ~ !self.told.controls.iter().take(0).any(|c| c.role.acts()
+list-of-a-page-not-told@shut_late ~ steps.rs ~ self.more.push((self.at, LISTS[1])); ~ 
+their-open-list-taken@shut_late ~ steps.rs ~ self.opened.contains_key(of) || ~ true ||
+silent-list-not-told@shut_late ~ steps.rs ~ self.unshown == Some(of.id) || quiet.is_err() && ours(of) ~ quiet.is_err() && ours(of)
+list-opened-again-for-nothing@shut_late ~ run.rs ~ self.unfolded.clone().filter(|of| self.unshown != Some(of.id)); ~ self.unfolded.clone();
+loading-list-takes-a-key@shut_late ~ steps.rs ~ while (self.unshown == Some(of.id) || self.seen ~ while (false || self.seen
+loading-list-lost-behind-another@shut_late ~ run.rs ~ self.unshown.filter(|of| self.seen.options(*of).next().is_none()) ~ self.unshown.filter(|_| self.seen.controls.iter().all(|c| c.of.is_none()))
+open-list-not-told@shut ~ steps.rs ~ self.more.extend(steps); ~ 
 asked-and-not-noted ~ watch.rs ~ is_none_or(late) ~ is_none()
 key-cut-for-length@keys_went ~ report.rs ~ clicks.iter().for_each( ~ clicks.iter().filter(|_| size <= RECEIPTS).for_each(
 key-pushed-out@keys_went ~ clicks.rs ~ self.all().extend(theirs ~ self.all().clear();\n        self.all().extend(theirs
@@ -282,6 +295,7 @@ held-not-for-rows@held_seen ~ held.rs ~ c.in_page() && c.role == Role::Row ~ fal
 held-not-for-options@held_seen ~ held.rs ~ chooses(c) || c.role == Role::Option ~ chooses(c)
 held-not-for-the-menu@held_seen ~ held.rs ~ Thing::Item(path) => harms || saves(path) ~ Thing::Item(_) => harms
 held-not-for-return@held ~ held.rs ~ Thing::Sent(..) | Thing::Hidden(_) => true, ~ Thing::Sent(..) => false,
+file-counts-as-saving@file_window_held ~ held.rs ~ given.files.is_some() ~ given.files.is_none()
 LIST
 }
 
