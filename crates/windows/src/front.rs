@@ -65,6 +65,7 @@ pub(crate) fn theirs() -> Option<isize> {
 /// whoever joins it, so that is left to another thread.
 pub(crate) fn ask_for(window: isize) {
     held::let_go();
+    let called = ears::called();
     // SAFETY: calls that take handles and numbers.
     unsafe {
         if IsIconic(at(window)).as_bool() {
@@ -74,15 +75,19 @@ pub(crate) fn ask_for(window: isize) {
     }
     let Some(front) = desk::front().filter(|f| *f != window) else { return };
     if desk::answers(front, clock::now() + quirks::HANGS) {
-        join_for(window, front);
+        join_for(window, front, called);
     } else {
-        drop(std::thread::spawn(move || join_for(window, front)));
+        drop(std::thread::spawn(move || join_for(window, front, called)));
     }
 }
 
 /// Windows lets only the thread in front hand the front on, so this one joins that one for the moment. It
-/// also gives us leave to do it again without that, until the person's next key or click.
-fn join_for(window: isize, front: isize) {
+/// also gives us leave to do it again without that, until the person's next key or click. If they have called an app since
+/// the first try, what is in front now is what they chose, or the way there.
+fn join_for(window: isize, front: isize, called: u64) {
+    if ears::called() != called {
+        return;
+    }
     // SAFETY: calls that take handles and numbers. The threads are parted again before this ends.
     unsafe {
         let _joined = desk::Joined::new(GetCurrentThreadId(), desk::thread_of(front));
@@ -241,11 +246,12 @@ fn came(window: isize, when: Moment) -> bool {
         choice::read(pid);
         return true;
     }
-    let called = match state(|s| s.lent.chosen(pid)) {
-        Some(true) => Duration::ZERO,
+    let (when, called) = match state(|s| s.lent.chosen(pid)) {
+        // It goes by what was seen: a report's time can lie 16 ms back, and then their own app would seem to have come later.
+        Some(true) => (clock::now(), Duration::ZERO),
         // What they left without this app doesn't call it.
-        Some(false) => Duration::MAX,
-        None => ears::since_called(),
+        Some(false) => (when, Duration::MAX),
+        None => (when, ears::since_called()),
     };
     let noted = state(|s| {
         // Asked while nobody else can note anything. That the person's own app was back counts even if it is over.
@@ -312,7 +318,10 @@ fn see_it_back(pid: u32, to: isize, turn: u64) {
         if ears::switched_since(since) || state(|s| s.turns) != turn {
             return;
         }
-        if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
+        if let Some(window) = desk::front().filter(|w| desk::app_of(*w) == pid) {
+            if choice::click_awaited(pid, window) {
+                continue;
+            }
             if desk::choosing() {
                 return put_back(to, false);
             }
