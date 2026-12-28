@@ -9,7 +9,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_ESCAPE, VK_LWI
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 use crate::front::{afresh, ask_for, missed, state, to_front};
-use crate::{clock, desk, ears, lock, quirks, uia};
+use crate::{clicks, clock, desk, ears, lock, quirks, uia};
 
 /// What the person did last.
 #[derive(Clone, Copy)]
@@ -115,20 +115,21 @@ pub(crate) fn read(pid: u32) {
 static AWAITED: Mutex<Option<(u32, Moment)>> = Mutex::new(None);
 
 /// Whether an app that would be sent back may have been clicked just now. The front changes at once, and we hear of the click
-/// up to 63 ms after it. So if Windows had something of theirs that we haven't heard, that is waited for, and then the app is
-/// noted. The button says nothing: it is up again after a short click.
-pub(crate) fn click_awaited(pid: u32) -> bool {
-    let now = clock::now();
+/// up to 63 ms after it. So if a button is down over it, or was, that is waited for, and then the app is noted.
+pub(crate) fn click_awaited(pid: u32, window: isize) -> bool {
+    let (now, since) = (clock::now(), ears::tick());
+    // Looked up under one lock: Windows tells only the first who asks that a button was pressed.
     let mut awaited = lock(&AWAITED);
     if let Some((_, until)) = awaited.filter(|a| a.0 == pid) {
         return now < until;
     }
-    if !state(|s| s.kept(pid) && s.now != pid) || !ears::unheard() {
+    let new = state(|s| s.kept(pid) && s.now != pid);
+    if !new || !desk::mouse_button() || clicks::under_the_pointer().1 != window {
         return false;
     }
     *awaited = Some((pid, now + quirks::HEARD));
     drop(std::thread::spawn(move || {
-        ears::until(pid, quirks::HEARD, || !ears::unheard());
+        ears::until(pid, quirks::HEARD, || ears::switched_since(since));
         *lock(&AWAITED) = Some((pid, clock::now()));
         afresh();
         *lock(&AWAITED) = None;

@@ -30,4 +30,6 @@ def arrived(before, after, typed):
     """Every letter once and in order, in one piece, and nothing else changed. The app notes the last 200. Mostly it stands at the end. But a menu that was open in the
     app can take their End key as it closes, and then they write on where they clicked."""
     was, now = shown(before), shown(after)
-    return any(now == (was[:at] + typed + was[at:])[-200:] for at in range(len(was) + 1))
+    at = next((n for n in range(len(was) + 1) if now == (was[:len(was) - n] + typed + was[len(was) - n:])[-200:]), None)
+    if at: print(f"their cursor stood {at} letters before the end", flush=True)
+    return at is not None

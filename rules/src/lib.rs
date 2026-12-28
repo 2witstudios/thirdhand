@@ -52,7 +52,7 @@ pub const MOST_SHIPPED: usize = 13_939;
 /// window could be read, each look took 5 s, and nobody could press an answer. And 8 for a step refused for a key that never went astray.
 /// And 187 for what the person chooses while an app
 /// is lent the front: 13 of 408 clicks on the taskbar were undone, and their Windows key could do nothing, twice.
-/// And 38 for a click of theirs in the lent app that is heard only after the app came: it was undone.
+/// And 35 for a click of theirs in the lent app that is heard only after the app came: it was undone.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
@@ -60,7 +60,7 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 7_396),
+    (&["crates/windows/", "app/windows/"], 7_393),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 more are for the name that a
     // person sees beside a control which has none itself. 4 are for a sheet, told once.
