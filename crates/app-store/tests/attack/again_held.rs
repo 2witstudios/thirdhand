@@ -1,6 +1,7 @@
 //! The second look: what was tried against the new shape and didn't work.
 
 use std::fs;
+use std::sync::Barrier;
 
 use asc::api::{Fake, Fault};
 use serde_json::{Value, json};
@@ -133,7 +134,8 @@ fn a_release_changed_after_the_yes_isnt_submitted() {
     }
 }
 
-/// Two copies of the tool with one folder, both asked, both answered yes, in the same second of their clocks.
+/// Two copies of the tool with one folder, both asked, both answered yes, in the same second of their clocks. Neither
+/// writes before both have looked for the last time: else one could find nothing left to replace, and rightly keep nothing.
 #[test]
 fn two_copies_at_once_keep_both_and_replace_nothing_unkept() {
     let desk = quiet();
@@ -141,6 +143,7 @@ fn two_copies_at_once_keep_both_and_replace_nothing_unkept() {
     describe(&fake, "Typed on the website.");
     let mut one = Client::new(fake);
     let mut two = one.beside();
+    assert!(one.apple.writes_meet.set(Barrier::new(2)).is_ok());
     let fill = call(&desk, "fill");
     let asked = [&mut one, &mut two].map(|c| {
         c.say(&line(1, &fill));
