@@ -193,7 +193,7 @@ On hosted Macs with macOS 15 and 26, the test form, Chrome and Safari gave nothi
 
 **0.3.0 waits for one number: whether a page in Chrome or Safari can be old right after unlocking.** The same run measures it after a screen saver, and with the display off and nothing locked.
 
-- If a page can be old in one of these, 0.3.0 has the time after unlocking and `old` too, as "Old pages" below says, with "This Mac was unlocked just now", and the system has to tell thirdhand of each lock, screen saver and display that goes off. Nothing is read or done in a page until that time is over.
+- If a page can be old in one of these, 0.3.0 has the time after unlocking and `old` too, as "Old pages" below says, with "This Mac was unlocked just now", and the system has to tell thirdhand of each lock, screen saver and display that goes off. Nothing is read or done in a page until that time is over. If a page can be old while one of these lasts, as while a screen saver runs or the display is off, nothing is read or done in it then either.
 - If none can, nothing more is needed.
 - **A page can also be out of sight with nothing locked**: its window covered, minimised or on another space. That is measured too. If a page is old there and thirdhand acts on it, a change that stops this is a condition for 0.3.0. As long as that is only open, it isn't one.
 
