@@ -181,10 +181,9 @@ impl Drop for Scene {
         // One that the agent started is nobody's child here.
         let theirs = run_of(self.someone);
         while let Some(window) = window("Contract").filter(|w| run_of(*w) != theirs) {
+            // Not sent: its loop would go on to wait for a message, and never see that the window is gone.
             // SAFETY: a window of the test's form, which ends with it.
-            unsafe {
-                SendMessageTimeoutW(window, WM_CLOSE, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 1000, None)
-            };
+            let _ = unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) };
             pause(50);
         }
         let _ = std::fs::remove_dir_all(&self.folder);
