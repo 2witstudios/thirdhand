@@ -33,12 +33,12 @@ jobs:
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
-      - name: Where a key lands with the cursor in the address bar
-        timeout-minutes: 14
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh bar
       - name: The whole order of the windows
-        if: "!cancelled()"
         timeout-minutes: 8
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh whole
+      - name: Where a key lands with the cursor in the address bar
+        if: "!cancelled()"
+        timeout-minutes: 16
+        env: { THIRDHAND_TRACE: 1 }
+        run: crates/mac/tests/hosted.sh bar

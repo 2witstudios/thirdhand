@@ -113,9 +113,16 @@ fn click(at: CGPoint) {
     }
 }
 
+/// macOS lets a request pass now and then, so it is made again.
 fn bring(pid: u32) {
-    assert!(mac_hands::quirks::bring_without_windows(pid.into()));
-    form::wait("it to be in front", || (form::front() == Some(pid)).then_some(()));
+    let mut asked = 0;
+    form::wait("it to be in front", || {
+        if asked % 20 == 0 {
+            assert!(mac_hands::quirks::bring_without_windows(pid.into()));
+        }
+        asked += 1;
+        (form::front() == Some(pid)).then_some(())
+    });
 }
 
 fn signal(which: &str, pid: u32) {
@@ -209,14 +216,23 @@ impl Browser {
         format!("Lent {} times, {:?} {said}", out.borrowed.len(), out.receipts)
     }
 
+    /// A browser tells its pages only a while after it was first asked for them.
+    fn number_of(&self, field: &str) -> String {
+        let end = clock::now() + Duration::from_secs(20);
+        loop {
+            let look = self.engine.look(&call(), Some(self.name), None, None).text;
+            let line = look.lines().find(|l| l.contains(&format!("\"{field}\"")));
+            if let Some(n) = line.and_then(|l| Some(l.split_once('[')?.1.split_once(']')?.0.to_owned())) {
+                return n;
+            }
+            assert!(clock::now() < end, "{}: no field {field} in {look}", self.name);
+            pause(300);
+        }
+    }
+
     /// The agent clicks this field, and then each key goes the way that `how` says.
     fn field(&self, field: &str, theirs: &form::Form) {
-        let look = self.engine.look(&call(), Some(self.name), None, None).text;
-        let line = look.lines().find(|l| l.contains(&format!("\"{field}\"")));
-        let number = line.and_then(|l| Some(l.split_once('[')?.1.split_once(']')?.0.to_owned()));
-        let Some(number) = number else {
-            return println!("BAR {}: no field {field} in {look}", self.name);
-        };
+        let number = self.number_of(field);
         self.lands(&format!("{field}: the click"), theirs, || {
             self.act(json!({"do": "click", "target": number}))
         });
@@ -224,6 +240,8 @@ impl Browser {
             key(Some(self.pid), 0, CGEventFlags::empty());
             String::new()
         });
+        // What comes forward sooner after a step of ours counts as our doing, and the hands send it back.
+        pause(4000);
         self.lands(&format!("{field}: a letter alone, in front"), theirs, || {
             bring(self.pid);
             key(Some(self.pid), 0, CGEventFlags::empty());
@@ -262,14 +280,16 @@ impl Browser {
                 pause(250);
             }
             pause(1000);
+            let arrived = told().split_off(had).iter().filter(|t| t.contains(" key ")).count();
             println!(
                 "BAR {}, {what} 20 times and theirs back at once, the browser {}: their app was told {:?}, the pages {}, the bar {:?}",
                 self.name,
                 if hangs { "hangs for 0.4 s" } else { "is idle" },
                 theirs.told_by(1).split_off(their),
-                told().split_off(had).iter().filter(|t| t.contains(" key ")).count(),
+                arrived,
                 text(&self.bar),
             );
+            assert!(code != 0 || arrived > 0, "no letter arrived anywhere, so this shows nothing");
         }
     }
 
@@ -288,44 +308,55 @@ impl Browser {
                 }
             }
         });
+        let mut lent = 0;
         for n in 0..12 {
-            let press = if n % 2 == 0 { "z" } else { "cmd+v" };
-            println!(
-                "       {press} while it stutters: {}",
-                self.act(json!({"do": "press", "target": press}))
-            );
+            // The last one only ever goes with the front lent.
+            let press = ["z", "cmd+v", "cmd+s"][n % 3];
+            let said = self.act(json!({"do": "press", "target": press}));
+            lent += usize::from(!said.starts_with("Lent 0"));
+            println!("       {press} while it stutters: {said}");
         }
         over.store(true, SeqCst);
         stutters.join().unwrap();
         pause(1000);
         println!(
-            "BAR {}, 12 steps while the browser stutters: their app was told {:?}, the bar {:?}",
+            "BAR {}, 12 steps while the browser stutters, the front lent in {lent}: their app was told {:?}, the bar {:?}",
             self.name,
             theirs.told_by(1).split_off(their),
             text(&self.bar),
         );
+        assert!(lent > 0, "the front was never lent, so this shows nothing");
     }
 }
 
-fn one(name: &'static str, port: u16, theirs: &form::Form) {
-    let _ = Command::new("pkill").args(["-x", name]).status();
-    pause(2500);
-    for field in ["Unused", "Mine", "Framed", "keys astray"] {
-        let (pid, bar) = left(name, port, theirs.theirs);
-        let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
-        let it = Browser { name, port, pid, theirs: theirs.theirs, engine, bar };
-        // Its pages are told only once someone asks for them.
-        it.engine.look(&call(), Some(name), None, None);
-        if field == "keys astray" {
-            it.act(json!({"do": "click", "target": "Mine"}));
-            it.astray(theirs, false);
-            it.astray(theirs, true);
-            it.by_steps(theirs);
-        } else {
-            it.field(field, theirs);
-        }
-        println!("BAR {name}: port {}", it.port);
+fn one(name: &'static str, port: u16, theirs: &form::Form) -> usize {
+    let mut failed = 0;
+    for field in ["keys astray", "Unused", "Mine", "Framed"] {
+        let _ = Command::new("pkill").args(["-CONT", "-x", name]).status();
+        let _ = Command::new("pkill").args(["-x", name]).status();
+        pause(2500);
+        let tried = std::panic::AssertUnwindSafe(|| part(name, field, port, theirs));
+        failed += usize::from(std::panic::catch_unwind(tried).is_err());
     }
+    failed
+}
+
+fn part(name: &'static str, field: &str, port: u16, theirs: &form::Form) {
+    let (pid, bar) = left(name, port, theirs.theirs);
+    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+    let it = Browser { name, port, pid, theirs: theirs.theirs, engine, bar };
+    // Its pages are told only once someone asks for them.
+    it.engine.look(&call(), Some(name), None, None);
+    if field == "keys astray" {
+        println!("       {}", it.act(json!({"do": "click", "target": it.number_of("Mine")})));
+        pause(4000);
+        it.astray(theirs, false);
+        it.astray(theirs, true);
+        it.by_steps(theirs);
+    } else {
+        it.field(field, theirs);
+    }
+    println!("BAR {name}: port {}", it.port);
 }
 
 pub(crate) fn main() {
@@ -352,8 +383,7 @@ pub(crate) fn main() {
         let mut failed = usize::from(!theirs.told_by(1).iter().any(|t| t == "KEY 0"));
         let port = serve();
         for name in ["Google Chrome", "Safari"] {
-            let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| one(name, port, &theirs)));
-            failed += usize::from(done.is_err());
+            failed += one(name, port, &theirs);
             let _ = Command::new("pkill").args(["-CONT", "-x", name]).status();
             let _ = Command::new("pkill").args(["-x", name]).status();
         }

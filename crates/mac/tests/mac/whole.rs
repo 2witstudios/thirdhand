@@ -101,8 +101,13 @@ fn steps() -> [(&'static str, Value); 3] {
 
 fn bring(pid: u32) {
     let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid as i32).unwrap();
-    app.activateWithOptions(NSApplicationActivationOptions::empty());
+    // macOS lets a request pass now and then.
+    let mut asked = 0;
     form::wait("it in front, with its window", || {
+        if asked % 20 == 0 {
+            app.activateWithOptions(NSApplicationActivationOptions::empty());
+        }
+        asked += 1;
         (form::front() == Some(pid) && form::lying().first().is_some_and(|w| w.1 == pid)).then_some(())
     });
     std::thread::park_timeout(Duration::from_millis(200));
