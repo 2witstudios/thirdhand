@@ -286,5 +286,6 @@ A step that needs the front is judged before the front is borrowed. In front the
 - **A link typed into a message can fetch a preview**, which tells the other side that it was typed.
 - **A pop-up can ask three times**: for its button, for what is chosen, and for the button that commits.
 - Return presses the window's default button. If the app changes that in the milliseconds between the last look and the key, the new one is pressed.
+- **On Windows a few milliseconds stay between the last look at whose window it is and the key.** If the person's window comes in front just then, the key goes there. A touch of theirs with a finger or a pen in the agent's window may go unnoticed, and then a key can follow it.
 - What is remembered is remembered by name. If an update gives a button another meaning and the same name, it runs. The person can look through what they allowed and take it back: the text to keep is readable.
 - A folder can't be told from a file, so opening one in a file manager asks.

@@ -77,11 +77,21 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
         WM_COMMAND if [LATER, DIALOG].contains(&w.0) => unsafe {
             SetTimer(Some(h), w.0, 2500, None);
         },
+        // The test asks for this window.
+        // SAFETY: a window of ours.
+        WM_APP => drop(unsafe { SetForegroundWindow(h) }),
         WM_TIMER => {
             // SAFETY: as above.
             let _ = unsafe { KillTimer(Some(h), w.0) };
             let (name, owner) = if w.0 == DIALOG { ("Dialog", Some(h)) } else { ("Later", None) };
-            show(name, name, "new words", (420, 460), owner);
+            let new = show(name, name, "new words", (420, 460), owner);
+            // It takes the front only from another window of this app.
+            // SAFETY: windows of ours.
+            unsafe {
+                if GetAncestor(GetFocus(), GA_ROOT) == GetForegroundWindow() {
+                    let _ = new.map(|w| SetForegroundWindow(w));
+                }
+            }
         }
         // SAFETY: passed on as it came.
         _ => return unsafe { DefWindowProcW(h, message, w, l) },
