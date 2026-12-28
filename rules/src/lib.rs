@@ -31,7 +31,9 @@ const APART: [(&[&str], usize); 7] = [
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
     (&["crates/windows/", "app/windows/"], 7_000),
-    (&["crates/mac/"], 7_000),
+    // The last 300 are for a whole kind of control on web pages that a press did nothing to, and for lists that come late. Once
+    // both are in, what can go is taken out, and the limit is what is left.
+    (&["crates/mac/"], 7_300),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
     (&["crates/mac-app/", "app/mac/"], 1_810),
 ];

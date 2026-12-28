@@ -95,6 +95,20 @@ pub(crate) const SETTLED: Duration = Duration::from_millis(100);
 /// whether the pointer moves.
 pub(crate) const WINDOW_SERVER: Duration = Duration::from_millis(5);
 
+/// How long a control on a page can say that it is on after a press that it refuses: 30 ms at most in Chrome (8 of 20 presses
+/// said so for a moment, runs 52188236780 and 52189515783).
+pub(crate) const TICK_LASTS: Duration = Duration::from_millis(100);
+/// How long a page may take to bring something into view [guess].
+pub(crate) const SCROLLS: Duration = Duration::from_millis(300);
+/// How long the front may be waited for after something was made ready to be clicked. The engine gives up before.
+pub(crate) const AIMED: Duration = Duration::from_secs(15);
+/// The person's hands have to be still for so long before a click. The engine waits for more before it lends the front.
+pub(crate) const PAUSED: Duration = Duration::from_millis(900);
+/// For how long the pointer stays where it clicked.
+pub(crate) const CLICKS: Duration = Duration::from_millis(15);
+/// How many things a page may have inside one control.
+pub(crate) const DEEP: usize = 30;
+
 /// How long our own second process may take to say that it knows of a list. It only reads a line.
 pub(crate) const HELPER: Duration = Duration::from_millis(250);
 

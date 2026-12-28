@@ -247,6 +247,30 @@ menu bar.
 - A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
   was decided on; it isn't built yet, and the hands say that they can't.
 
+## Some controls on a page take only a real click
+
+Chrome answers "success" to a press of a control that has a role on an element of the page's own in a shadow root, if the
+listener for the click is outside that root, and does nothing. Chrome's own settings are built that way. It doesn't name
+`AXPress` for such a control, and whatever names it takes it (Chrome 159, macOS 15 and 26, runs 52188236780 and
+52189515783; more in `FINDINGS.md`). So the names are asked before a press on a page, which takes 0.05 ms, and:
+
+| It names no press and is a | What is done |
+|---|---|
+| radio button, tab | Pressed from behind. Some take it all the same. If it isn't on 100 ms later, it is clicked, **with the front**. A tab that can't say whether it is on is clicked too, so it can get both |
+| button, checkbox, switch, link | Clicked, **with the front**. Never pressed before, or it could be done twice |
+| anything else | Pressed, as ever |
+
+- **Why the front:** posted to Chrome's process, a click reached the page 0 of 5 times in each of seven ways, and those made
+  by AppKit put Chrome's window over the person's. As from the hardware, with Chrome in front, 118 of 120 did.
+- **When:** as for all that needs the front. The person's rule for it counts, their hands have to be still, and it is looked
+  at once more just before. If they have begun again there is no click.
+- **Where:** it is brought into view, and Chrome has to say that this control, or something in it, lies at that point. The top
+  window there has to be Chrome's. If not there is no click, and the agent hears that something lies over it.
+- **Afterwards** the pointer is put back, unless the person has moved it. A click is never made a second time. One with a tick
+  is judged by that, so the two that missed say that they didn't change. Without a state to show, the agent hears that it was sent
+  and not confirmed.
+- Not tried: a second display, Firefox, and Electron's apps.
+
 ## What a menu says is up to a second old
 
 Measured on macOS 15 and 26 with an app that enables Save only in front (runs 52084056373 and 52084822378).
