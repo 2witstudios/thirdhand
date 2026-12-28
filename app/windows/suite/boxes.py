@@ -3,24 +3,22 @@ answer once, and go on after. If the person answers it first, no press of the ag
 app's own record decides. `PROOF` is a checkout with proof/apps built.  usage: boxes.py APP...
 """
 import ctypes, json, os, pathlib, random, re, subprocess, sys, threading, time
-from ctypes import wintypes as t
 import here, mcp
+from order import switch_to, t, u
 if "CI" not in os.environ: sys.exit("this takes the front and the keyboard. Run it in CI")
 sys.path.append(str(pathlib.Path(os.environ["PROOF"]).resolve() / "proof/apps")); os.environ["PROOF_ASKS"] = "1"
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
 import check
 check.App.how_it_opened = lambda app, shown: ""  # that story needs their own watcher, and isn't read here
-u = ctypes.WinDLL("user32"); u.FindWindowW.restype = u.GetDlgItem.restype = u.GetForegroundWindow.restype = t.HWND
+u.GetDlgItem.restype = t.HWND
 ROUNDS, RACES, SOON = 4, 6, 3000
 SHOWN = re.compile(r'dialog "Check"\n \[e\d+\] button "Yes"\n \[(e\d+)\] button "No"\n \[e\d+\] button "Help"\n text "Delete these files\?"')
 wrong = []
 def says(name, bad, out): wrong.extend(f"{name}: {w}: {out}" for w, so in bad.items() if so)
 def answers_no():
-    """The person: brings the box forward and clicks on No."""
-    box = u.FindWindowW("#32770", "Check"); no = u.GetDlgItem(t.HWND(box), 7); r = t.RECT(); k = ctypes.windll.kernel32
-    me, them = k.GetCurrentThreadId(), u.GetWindowThreadProcessId(t.HWND(u.GetForegroundWindow()), None)
-    u.AttachThreadInput(me, them, True); u.SetForegroundWindow(t.HWND(box)); u.AttachThreadInput(me, them, False); time.sleep(.1)
-    u.GetWindowRect(t.HWND(no), ctypes.byref(r)); u.SetCursorPos((r.left + r.right) // 2, (r.top + r.bottom) // 2); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0)
+    """The person: comes to the box and clicks on No."""
+    box = u.FindWindowW("#32770", "Check"); switch_to(box); time.sleep(.1); r = t.RECT(); u.GetWindowRect(t.HWND(u.GetDlgItem(t.HWND(box), 7)), ctypes.byref(r))
+    u.SetCursorPos((r.left + r.right) // 2, (r.top + r.bottom) // 2); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0)
 said = lambda app: [r["value"] for r in app.rows() if r["what"] == "said"]
 
 c = mcp.start(full=True); print("| App | Tick, ms | Its answer shows the question | A look, ms | The answer pressed, ms | The app got | The next step, ms |\n|---|---|---|---|---|---|---|", flush=True)

@@ -7,7 +7,7 @@ as it is: putting back only the window they are in would leave the agent's over 
 """
 import collections, ctypes, json, os, pathlib, random, sys, threading, time
 import here, mcp
-from order import Order, t, u
+from order import Order, switch_to, t, u
 if "CI" not in os.environ: sys.exit("this takes the front, the pointer and the keyboard. Run it in CI")
 PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF / "proof/apps")); os.environ["PROOF_BESIDE"] = "1"
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
@@ -34,10 +34,6 @@ box = t.RECT(); u.GetWindowRect(t.HWND(u.FindWindowW(None, theirs)), ctypes.byre
 def into_theirs():
     """At the end of the field, wherever this toolkit draws it: the letters show whether it was met."""
     click(*field); time.sleep(.05); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 1, 0); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 3, 0); time.sleep(.2)
-def switch_to(window):
-    """As with Alt+Tab. A click would wait until the app looks at what came before it."""
-    k = ctypes.windll.kernel32; me, them = k.GetCurrentThreadId(), u.GetWindowThreadProcessId(t.HWND(u.GetForegroundWindow()), None)
-    u.AttachThreadInput(me, them, True); u.SetForegroundWindow(t.HWND(window)); u.AttachThreadInput(me, them, False)
 def find_field():
     global field
     for y in range(box.top + 34, box.bottom - 8, 6):
