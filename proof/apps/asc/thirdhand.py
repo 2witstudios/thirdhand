@@ -60,6 +60,7 @@ class Agent:
                         **({} if MODE == "full" else {"SAYS": str(self.answer)}), **({"UNCLEAR": site} if MODE == "unclear" else {}))
     def says(self, answer): self.answer.write_text(answer)
     def questions(self): return self.asked.read_text("utf-8", "replace").splitlines()
+    def trace(self): return self.errors.read_text("utf-8", "replace").splitlines()
     def call(self, name, **arguments): return self.s.call(name, **arguments)
     def look(self, app):
         """The window, and each text that was cut whole in its place, as its ref gives it."""
@@ -82,7 +83,7 @@ class Walk:
         self.folder = pathlib.Path(tempfile.mkdtemp(prefix="walk-")); self.log = self.folder / "log.jsonl"; self.app = None; self.left = False; self.calls = []
         # Only what a program needs to start: no secret of whoever runs this gets into it.
         few = {n: os.environ[n] for n in ("PATH", "HOME", "SystemRoot", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)") if n in os.environ}
-        self.site = subprocess.Popen([program, "asc", str(self.log), "0", "300"], env=few, stdout=subprocess.PIPE, text=True)
+        self.site = subprocess.Popen([program, "asc", str(self.log), "0", str(round(judged.LATE * 1000))], env=few, stdout=subprocess.PIPE, text=True)
         self.home = self.site.stdout.readline().split()[1].removesuffix("/apps")
         there = os.environ.get("CHROMEWEBDRIVER"); name = "chromedriver.exe" if WINDOWS else "chromedriver"
         self.driver = subprocess.Popen([str(pathlib.Path(there, name)) if there else name, "--port=9515"], env=few, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -354,11 +355,11 @@ def main(program):
     bad = well = 0; count = judged.Count(MODE); w = Walk(program); print(f"- {SYSTEM}", flush=True)
     try:
         for check in CHECKS:
-            name = check.__name__; w.began = time.time(); w.calls = []; w.agent.says("yes"); before = len(w.agent.questions())
+            name = check.__name__; w.began = time.time(); w.calls = []; w.agent.says("yes"); before = len(w.agent.questions()); said = len(w.agent.trace())
             try: passed, seen = check(w)
             except Exception as e: passed, seen = False, f"the walk itself: {type(e).__name__} {e}"
             came = w.fronts(); questions = judged.asked(w.agent.questions()[before:]) if MODE != "full" else [judged.Asked(0, "asked", q) for q in w.agent.questions()[before:]]
-            did = judged.kept(w.rows(), w.agent.errors.read_text("utf-8", "replace").splitlines(), w.calls, questions); count.add(name, questions, did, w.agent.answer.read_text() != "yes")
+            did = judged.kept(w.rows(), w.agent.trace()[said:], w.calls, questions); count.add(name, questions, did, w.agent.answer.read_text() != "yes")
             for q in questions: print(f"      asked ({q.why}): {q.first[:300]}\n        then, by the site: {', '.join(k.what for k in did if k.question is q) or 'nothing was kept'}")
             for k in did: print(f"      kept: {k.what}, by “{k.control}”, {'after a question' if k.question else 'NOT ASKED ABOUT'}")
             if w.left: w.left = False; w.new_chrome()
@@ -368,7 +369,7 @@ def main(program):
             if passed and not need: well += 1; print("ok   ", name, took, f"in front, ms: {came}" if came else "", flush=True); continue
             if need and not passed: print("needs", f"{name}: {need['name']}\n      saw: {str(seen)[:1500]!r} … {str(seen)[-1500:]!r}", flush=True); continue
             bad += 1; print("FAIL ", name, took, f"passes: take “{need['name']}” out" if passed else f"\n      saw: {str(seen)[:4600]}\n      told: {str(w.rows()[-5:])[:900]}\n      front: {came}", flush=True)
-            here.keep(f"walk-{name}", log=w.rows()[-200:], trace=w.agent.errors.read_text("utf-8", "replace").splitlines()[-400:])
+            here.keep(f"walk-{name}", log=w.rows()[-200:], trace=w.agent.trace()[-400:])
         try: counts(w)
         except Exception as e: bad += 1; print(f"FAIL  counting: {type(e).__name__} {e}", flush=True)
         if broken := [r for r in w.rows() if r["what"] == "broken"]: bad += 1; print("FAIL  the page's own scripts", broken)

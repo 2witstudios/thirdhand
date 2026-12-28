@@ -8,7 +8,7 @@
 //! With `SAYS`, a file, the caller is one that has to ask, as an agent has at first, only that this app and all websites were
 //! allowed already. The person's answer is what the file has at that moment: `yes`, or else no. Of each question `ASKED` then has
 //! when it came, why, how it begins, and all of it. With `UNCLEAR` too, a website, what isn't known to do no harm is allowed there;
-//! alone it does nothing.
+//! alone it does nothing. Where each question came among the hands' steps is a line on the error output.
 
 #[cfg(any(target_os = "macos", windows))]
 mod host {
@@ -71,6 +71,10 @@ mod host {
                 None => what.clone(),
                 Some(_) => format!("{at}\t{risk:?} {}\t{first}\t{what}", hint.unwrap_or_default()),
             });
+            // Among what the hands say with `THIRDHAND_TRACE`, so that nobody has to compare two clocks.
+            if says_file().is_some() {
+                eprintln!("a question");
+            }
             let says = says_file().and_then(|file| std::fs::read_to_string(file).ok());
             if says.is_some_and(|s| s.trim() == "yes") { Said::Once } else { Said::No }
         }
