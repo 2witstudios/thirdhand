@@ -235,31 +235,71 @@ Once something was asked of the app, only its answer that it has no such action 
 asked before anything is done to it, so a field that takes no text doesn't get the cursor either. An app that doesn't come
 forward in time is `Hung`, though it may still come: the engine gives the front back in that case too.
 
-## Nothing opens a menu behind the person
+## An app's own list is opened for a moment, from behind
 
-Measured by the proof lane on macOS 26: when an app in the background opens a pop-up's menu, macOS raises that app's
-window over the person's and leaves it there, the menu takes their keys, and it stays open if thirdhand ends meanwhile.
-So `Unfold` and `Pick` never open one in the background, nor does anything else here: context menus, menu buttons, the
-menu bar.
+A list in AppKit or SwiftUI that was never open lists no items. So `Unfold` opens it once, reads its options and shuts it
+again at once, while the app stays behind. From then on an item is pressed while the list is shut, with its name read again
+just before. Nothing else here opens a menu: no context menu, no menu button on a page, not the menu bar.
 
+- **The front never changes, but two things can be noticed.** The app's window comes over the person's with the list and is put
+  back after it, and the list takes the keys that are pressed while it stands. With a key of the person's every 10 ms (run
+  52212610875, 256 of 256 opened, read and shut) the window lay over theirs, by the kind of list, for 47 to 60 ms in the median on
+  macOS 15 and 101 at most, and for 52 to 111 on macOS 26 and 198 at most. With nobody typing it was 32 to 41 ms on macOS 26, and 58
+  at most (120 openings, run 52217048063).
+- **So it needs a pause of the person's:** 1.0 s without a key, a click or a movement, looked at once more right before the press.
+  Anything they do after that breaks it off.
+- **A key of theirs can still fall into it, and then it can do something in the app.** Return, Space, and Down with Return chose an
+  option in the open list; a letter that came just after it went into the form's field; Return pressed Save and Escape pressed
+  Cancel. So it is told that a key went there, never which, and nothing counts as unchanged after it. The same for
+  every other way in which an app has their keyboard by our doing: the front lent, or an app that came forward by a step. Whether the list shows
+  another option than before is read each time.
+- **The focus on the list first doesn't keep the keys out.** It kept every letter from the field (0 of 128 openings, 54 of 128
+  without), but on macOS 26 Return and Escape reached the form's default buttons without any focus: Save once and Cancel once in 20
+  presses each. It would
+  also move the app's own focus. So it isn't done.
+- **Why it isn't done with the front lent any more.** Coming forward, being read and showing the list had to fit into 170 ms.
+  SwiftUI's lists on macOS 15 were there only after 180 to 697 (run 52206955920), and an app that was merely busy was said not
+  to answer (run 52210174424). And while it was lent, all of the person's keys went to the app. From behind, 152 of 152 opened (macOS 15
+  and 26, run 52206955920). A list may come as late as the call allows now, about 1.3 s; what is kept short is how long it stands.
+- **Catalyst's lists are refused.** They open from behind, but their options aren't inside the pop-up, so they aren't read.
 - `AXValue` set on a pop-up answers "success" and does nothing. The answer is no proof that something was chosen, so
   the value is read afterwards and a wrong one is said.
 - **Shut again, AppKit's list says of nothing inside it any more**, from the first moment on (macOS 15, 6 of 6, run
   52121756823). But the options read while it was open go on saying their names, and pressing one of them 2.8 s later chose
   it, and the app was told (6 of 6). So the hands keep them until one is chosen. Not measured: SwiftUI's lists.
-- A list in AppKit or SwiftUI that was never open lists no items. Its options are read by opening it once: with the
-  front, in a pause of the person's, shut again at once. One pointer movement breaks it off. From then on an item is
-  pressed while the list is shut, with its name read again just before.
-- That pause is 1.0 s, by the lead's rule for how many keys may be lost. The proof lane measured on macOS 26 that an
-  opening holds the keyboard for 37 ms on average (95% range 32 to 42), only while the list can be seen, and that
-  another process learns of a key within 13 ms (40 keys). Not measured: the same for mouse events, and macOS 15. The
-  engine waits that long before every use of the front.
-- If thirdhand ends while a list is open, a second process shuts it.
+- If thirdhand ends while a list is open, a second process shuts it, also one that comes up to 1 s later [guess].
+- **On another desktop it opens too, and takes their keys unseen.** With their app or the form in full screen, or the form minimised
+  or hidden, the desktop and the front never changed, their app got none of the keys pressed while the list was open, and Down with
+  Return chose an option (macOS 15 and 26, runs 52220455748 and 52221833586). Such a list is never among the windows on the screen, so one is known by a menu window of
+  the app's, on any desktop, that wasn't there before the press; macOS 26 keeps an old one that nobody can see.
+- **It is told to shut as soon as its options are read,** also if its window wasn't seen yet. That shut it 400 of 400 times, 7 to
+  57 ms later, none came back, and with none open it did nothing (the same runs).
 - **That the app has answered the press says nothing of the list.** The answer came about 0.5 ms after the press,
   and the list up to 46 ms after it on macOS 15 (83 openings) and up to 117 ms on macOS 26 (71, run 52164472338). Taken for shut
-  too soon, one stood there for 0.3 s after the front had gone back. So a list counts as shut only once it was seen and is gone. If
-  that isn't so within 200 ms, the agent hears that it may still open, no other list is opened, and the hands look out for it for 10 s [guess] and
-  shut it as soon as it comes up. They stop once the person clicks, because a menu of that app can be theirs by then.
+  too soon, one stood there for 0.3 s after the front had gone back. So a list counts as shut only once its window or its options were there and its window is gone. If
+  that isn't so 200 ms after it was read, the agent hears that it may still open, no other list is opened, and the hands look out for it for 10 s [guess] and
+  shut it as soon as it comes up, also if the person has clicked elsewhere meanwhile. Once they click in that app while the list is there, it is
+  theirs and is left alone.
+- **One that doesn't shut counts as open for as long as it is seen,** however long that is: a key of theirs is told, no other list is opened, and the
+  answer says that it may have their keyboard. That the window server says nothing is neither open nor shut.
+- **An app can keep the window of a list that is shut,** and only take it off the screen. Such a panel left the list of what is on the screen after
+  32 to 99 ms, and never the window server's whole list until its app ended (5 of 5 on macOS 15 and on 26); one that was closed or let go had
+  left both after 8 to 80 ms (run 52296247105). The whole list is needed, since a list on another desktop than the person's is only there. So one that was on the
+  screen counts as shut once it isn't, while the window of its button still is or is closed. If that is only out of sight, they went to another desktop or hid the
+  app, and the list goes on counting as open.
+- **Known limits:** a kept window that never was on the person's screen counts as open until the app lets it go. And the next time its app opens it
+  on another desktop, it isn't new, so its window isn't seen there: such a list is known only by its options, and told to shut by its menu.
+  Once a panel that was only taken off the screen seemed to be there for 1.2 s (macOS 26, run 52290215131); the numbers above don't say why so long.
+- **Escape goes only to a list that is seen open and has had its time to shut, and once.** One with a menu inside its button has to name its options
+  still, 0.4 s after it was told to shut; if that menu is gone, the list is shut and gets no key, though its window can still be seen. One that never
+  had such a menu, as in a browser, gets it 0.4 s after it was first seen. After a click of theirs in that app none is sent.
+- **Known limit:** Escape goes to whatever has the app's cursor. If the list shuts between our last look and the key, it can press the form's Cancel.
+- **Known limit:** a click that an open list swallows isn't told.
+- **A list has their keys before it can be seen,** on another desktop some 60 ms (macOS 26, run 52279385504). So keys count from 100 ms [guess]
+  before the last look that didn't find it, and never from before it was asked for. If it was gone again before it was ever seen, another
+  option shown than before says that a key may have gone there: asked right after, and once more when the 10 s are over. **Known
+  limits:** a key that shut such a list and chose nothing, as Escape does, leaves no sign and isn't told; nor is one if the app
+  doesn't say what its list shows.
 - A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
   was decided on; it isn't built yet, and the hands say that they can't.
 
@@ -272,10 +312,12 @@ listener for the click is outside that root, and does nothing. Chrome's own sett
 
 | It names no press and is a | What is done |
 |---|---|
-| radio button, tab | Pressed from behind. Some take it all the same. If it isn't on 100 ms later, it is clicked, **with the front**. A tab that can't say whether it is on is clicked too, so it can get both |
-| button, checkbox, switch, link | Clicked, **with the front**. Never pressed before, or it could be done twice |
+| button, checkbox, switch, link, radio button, tab | Clicked, **with the front**. Never pressed before, or it could be done twice |
 | anything else | Pressed, as ever |
 
+- **Why nothing is pressed first:** some tabs take a press all the same, and until run 52227919888 (macOS 15) one was tried first.
+  There the page was late, didn't show it within 100 ms, was clicked as well, and did it twice. Nothing tells a page that is late from
+  one that takes no press. A radio button or a tab is looked at right before the click, and left as it is if it is on.
 - **Why the front:** posted to Chrome's process, a click reached the page 0 of 5 times in each of seven ways, and those made
   by AppKit put Chrome's window over the person's. As from the hardware, with Chrome in front, 118 of 120 did, and later 540 of
   540 (run 52191578498). The two that missed, both on macOS 26, aren't explained.
@@ -354,7 +396,7 @@ to 10 s, answer reads with "not ready" until there is a page, and take it back w
 
 ## The person's windows after the front was lent
 
-Coming forward raises the app's windows over others. The order the person had is remembered before and put back after,
+Coming forward, or opening a list from behind, raises the app's windows over others. The order the person had is remembered before and put back after,
 and that stops as soon as they click or the front is lent again.
 
 - **Coming forward without the windows is no way out.** SkyLight's call with "no windows" put the app's window on top
@@ -511,9 +553,23 @@ Measured by quitting, forcing and killing the app in front, 5 times each on both
   app, the person's is asked for at once.
   Once macOS passed that request over, and no app was in front for 10 s (run 52198521034). So it is asked for again
   until it is there, as when an app came forward by itself.
+  Twice in one run macOS 15 did put Finder there, 8 to 11 ms after the process had ended and 14 to 27 ms before AppKit had lost the app
+  (run 52220211873). So the next point holds for both systems.
 - **macOS 26:** 15 of 15 times the app that had been in front before was reported in front, and 0.3 to 5 ms later that the
-  other had ended. Until then macOS often still says that it runs. If a third app came instead of the person's, it would be
-  taken for theirs [not seen].
+  other had ended. Until then macOS often still says that it runs. A third app can come instead of the person's: twice in one run
+  it was Finder (52215233225). AppKit still had the app that was killed, so Finder was taken for the person's choice, and stayed. Its
+  process was gone by then, so now that counts too.
+- **What the person clicks just then is their choice, and stays.** On both systems their click on Finder's window was lost: on macOS 15
+  because their app was asked for at once, on macOS 26 because macOS itself put their app there up to 90 ms after the end, over a click
+  made 40 ms after it (run 52218294024). So it is looked up what lay under the click, as the windows lay before it. On another app's
+  window or on something in the Dock, nobody else is asked for; and if macOS then puts theirs there after all, the app whose window they
+  clicked is asked for. If it can't be known, theirs is asked for only after 0.1 s without a change.
+  Where they clicked is noted within some 5 ms while the front is lent, so a hand that goes on at once changes nothing. If what they clicked in the
+  Dock is no running app, such as a folder, and nobody has come 1.5 s later [guess], theirs is asked for: else what they type goes nowhere.
+- **A process that was killed is still there for up to 69 ms,** and says anything of its windows meanwhile. macOS marks it as ending, and that
+  counts as ended, before any other reason.
+  Only that, or that the kernel knows no such process. That it won't say is no end: it refuses the long answer about another user's process, such
+  as an installer that runs as root, and gives the short one about everybody's (by Apple's source, `proc_info.c`).
 
 ## What shows that a person called an app
 

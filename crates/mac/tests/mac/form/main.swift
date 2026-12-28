@@ -48,14 +48,22 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     let second = NSWindow(
         contentRect: NSRect(x: 200, y: 200, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
     let asked = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+    let whole = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
     let news = NSButton(checkboxWithTitle: "News", target: nil, action: nil)
     let plan = NSPopUpButton()
-    /// Two whose lists come up late, as in an app that is busy.
-    let late = [("Late", 0.3), ("Later", 0.8)].map { name, after in
+    /// Three whose lists come up late, as in an app that is busy, and one that doesn't. Slow takes its time to shut. After Stands
+    /// something stays on the screen as an open list does, for 14 s, and after Kept for 0.5 s, and then the form keeps it out of sight.
+    lazy var late = [("Quick", 0.0), ("Late", 0.3), ("Later", 0.8), ("Latest", 2.2), ("Slow", 0.0), ("Stands", 0.0), ("Kept", 0.0)].map { name, after in
         let list = NSPopUpButton()
-        list.addItems(withTitles: ["Free", "Team"])
+        if name == "Slow" { list.menu = SlowMenu() }
+        list.addItems(withTitles: ["Free", "Team", "Business"])
         list.setAccessibilityLabel(name)
-        NotificationCenter.default.addObserver(forName: NSPopUpButton.willPopUpNotification, object: list, queue: nil) { _ in
+        list.target = self
+        list.action = #selector(lateChosen)
+        NotificationCenter.default.addObserver(forName: NSPopUpButton.willPopUpNotification, object: list, queue: nil) { [self] _ in
+            told("menu asked \(name)")
+            if name == "Stands" { stand(14, keeps: false) }
+            if name == "Kept" { stand(0.5, keeps: true) }
             Thread.sleep(forTimeInterval: after)
         }
         for (name, what) in [(NSMenu.didBeginTrackingNotification, "begins"), (NSMenu.didEndTrackingNotification, "ends")] {
@@ -64,6 +72,23 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
             }
         }
         return list
+    }
+    var kept: [NSPanel] = []
+    /// To the window server it is an open menu of this app's, whatever anybody tells it, and belongs to the form's desktop.
+    func stand(_ time: TimeInterval, keeps: Bool) {
+        let still = NSPanel(
+            contentRect: NSRect(x: 480, y: 560, width: 80, height: 40), styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: false)
+        still.isReleasedWhenClosed = false
+        still.level = .popUpMenu
+        still.collectionBehavior = .managed
+        still.orderFrontRegardless()
+        let ends = Timer(timeInterval: time, repeats: false) { [self] _ in
+            // One that is only out of sight stays on the window server's whole list (docs/mac.md), as long as the form has it.
+            if keeps { kept.append(still); still.orderOut(nil) } else { still.close() }
+            told(keeps ? "menu kept" : "menu stands no longer")
+        }
+        RunLoop.main.add(ends, forMode: .common)
     }
     let volume = NSSlider(value: 50, minValue: 0, maxValue: 100, target: nil, action: nil)
     let popover = NSPopover()
@@ -94,9 +119,18 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
             window.orderBack(nil)
         }
         if someone { offersSecond() }
+        offersWhole()
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { told("click"); return $0 }
         // The letter A, and not the Escape that shuts a list.
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { if $0.keyCode == 0 { told("a letter") }; return $0 }
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) {
+            if $0.keyCode == 0 { told("a letter") }
+            if $0.keyCode == 53 {
+                // A key that macOS has from the hardware, or one that the hands made.
+                let theirs = $0.cgEvent?.getIntegerValueField(.eventSourceStateID) == Int64(CGEventSourceStateID.hidSystemState.rawValue)
+                told("menu gone, Escape in the form, \(theirs ? "theirs" : "ours")")
+            }
+            return $0
+        }
         // Up, and which process it is: whoever opened it through the system isn't told.
         try? "\(getpid())".write(toFile: book + ".pid", atomically: true, encoding: .utf8)
     }
@@ -115,6 +149,20 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
             told("two windows")
         }
         asked.resume()
+    }
+
+    /// Asked by a signal, its window goes to a desktop of its own, as large as the screen.
+    func offersWhole() {
+        signal(SIGUSR2, SIG_IGN)
+        whole.setEventHandler { [self] in
+            window.styleMask.insert(.resizable)
+            window.collectionBehavior = .fullScreenPrimary
+            window.toggleFullScreen(nil)
+        }
+        whole.resume()
+        NotificationCenter.default.addObserver(forName: NSWindow.didEnterFullScreenNotification, object: window, queue: nil) { _ in
+            told("full screen")
+        }
     }
 
     func fill() {
@@ -139,8 +187,10 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         fixed.setAccessibilityLabel("Fixed")
         let off = button("Off", #selector(offPressed))
         off.isEnabled = false
+        let cancel = button("Cancel", #selector(cancelled))
+        cancel.keyEquivalent = "\u{1b}"
         let all = NSStackView(views: [
-            name, news, NSStackView(views: [plan] + late), volume, secret, button("Go", #selector(go)), off, button("Before", #selector(before)),
+            name, news, NSStackView(views: [plan] + late), volume, secret, NSStackView(views: [button("Go", #selector(go)), cancel]), off, button("Before", #selector(before)),
             button("Nap", #selector(nap)), ready, fixed, button("Shut", #selector(shut)),
             button("Move", #selector(move)), button("Rise", #selector(rise)), button("People", #selector(showPeople)),
         ])
@@ -207,7 +257,12 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         file.addItem(withTitle: "Save", action: #selector(save), keyEquivalent: "s").target = self
         file.addItem(withTitle: "Ask", action: #selector(ask), keyEquivalent: "").target = self
         file.addItem(withTitle: "Export", action: nil, keyEquivalent: "").submenu = export
-        for menu in [NSMenu(title: window.title), file] {
+        let own = NSMenu(title: window.title)
+        if !someone {
+            own.addItem(withTitle: "Quit Contract", action: #selector(quitInFront), keyEquivalent: "q").target = self
+            file.addItem(withTitle: "Quit", action: #selector(quits), keyEquivalent: "").target = self
+        }
+        for menu in [own, file] {
             let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
             item.submenu = menu
             bar.addItem(item)
@@ -215,15 +270,28 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         NSApp.mainMenu = bar
     }
 
-    func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action != #selector(save) || NSApp.isActive }
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        ![#selector(save), #selector(quitInFront)].contains(item.action) || NSApp.isActive
+    }
+    @objc func quitInFront() {
+        told("Quit in front")
+        NSApp.terminate(nil)
+    }
+    @objc func quits() {
+        told("Quit")
+        NSApp.terminate(nil)
+    }
 
     func controlTextDidChange(_ n: Notification) { told("Name=\((n.object as? NSTextField)?.stringValue ?? "?")") }
     @objc func newsChanged() { told(news.state == .on ? "News=on" : "News=off") }
     @objc func planChosen() { told("Plan=\(plan.titleOfSelectedItem ?? "?")") }
+    @objc func lateChosen(_ list: NSPopUpButton) { told("\(list.accessibilityLabel() ?? "?")=\(list.titleOfSelectedItem ?? "?")") }
     @objc func volumeSet() { told("Volume=\(volume.integerValue)") }
     @objc func offPressed() { told("Off") }
     @objc func save() { told("Save") }
     @objc func exported() { told("Export") }
+    /// What Escape presses.
+    @objc func cancelled() { told("Cancel") }
     /// A sheet over the form, as an app has it to ask where to save.
     @objc func ask() {
         sheet.contentView = NSStackView(views: [NSTextField(labelWithString: "Keep it?"), button("Keep", #selector(keep))])
@@ -264,6 +332,31 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     @objc func nap() {
         told("Nap")
         Thread.sleep(forTimeInterval: 2)
+    }
+}
+
+/// It hears that it is to shut and is busy for a while before it does. A key that comes meanwhile goes to the form. Each way in which an app
+/// or Accessibility tells it is written down by its name, and it is slow once for each time.
+final class SlowMenu: NSMenu {
+    var busy = false
+    func slow(_ how: String, _ shut: () -> Void) {
+        if !busy {
+            told("menu told to shut")
+            told("by \(how)")
+            busy = true
+            Thread.sleep(forTimeInterval: 0.6)
+            shut()
+            busy = false
+        } else {
+            shut()
+        }
+    }
+    override func cancelTracking() { slow("cancelTracking") { super.cancelTracking() } }
+    override func cancelTrackingWithoutAnimation() { slow("cancelTrackingWithoutAnimation") { super.cancelTrackingWithoutAnimation() } }
+    override func accessibilityPerformCancel() -> Bool {
+        var done = false
+        slow("accessibilityPerformCancel") { done = super.accessibilityPerformCancel() }
+        return done
     }
 }
 

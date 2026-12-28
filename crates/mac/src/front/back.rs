@@ -7,6 +7,7 @@ use engine::hands::Moment;
 use engine::record::{Front, TOUCHED};
 
 use super::*;
+use crate::called::Clicked;
 
 /// After how long without a change it is asked for again, each time counted from the last request.
 const GAPS: [Duration; 5] = [
@@ -37,6 +38,12 @@ fn chose(came: Moment, before: Hands, now: Hands) -> bool {
     clicked || paused && now.key < now.at.since(before.at)
 }
 
+/// Whether macOS has the front for a question of its own, such as the one after an app has crashed, or for the locked screen.
+/// The login window without a lock only says that the app in front has ended and no other came.
+fn macos_asks(system: Option<&str>, locked: bool) -> bool {
+    locked || system.is_some_and(|name| name != SYSTEM[0])
+}
+
 /// The app that came is theirs from here on: it isn't taken back any more, and the next lending goes back to it.
 fn kept(came: Front) {
     if let Some(run) = came.app {
@@ -45,7 +52,67 @@ fn kept(came: Front) {
     if let Who::Us(ticket) = came.by {
         lock(&OPENING).over(ticket);
     }
+    typed::by_front(now(), clock::now());
     windows::forget();
+}
+
+/// This app has ended while it had the front from us, and no other came. Theirs is asked for, or what they clicked meanwhile: theirs
+/// would come over what they have just chosen, before that has come itself.
+pub(super) fn after_its_end(ended: u64, to: u64, front: Front) {
+    let clicked = typed::lent_since().map_or(Clicked::Nothing, |since| called::clicked(since, ended, to));
+    clock::trace(&format!("the app in front has ended, clicked meanwhile: {clicked:?}"));
+    let to = match clicked {
+        Clicked::Nothing | Clicked::Unknown => to,
+        // Their click can be lost as the app ends, and then nobody is in front (macOS 15, run 52222673159).
+        Clicked::Another(Some(app)) => app,
+        Clicked::Another(None) => return unless_one_comes(to),
+    };
+    if clicked != Clicked::Unknown {
+        ask(to);
+    }
+    see_it_back(to, front);
+}
+
+/// They clicked something in the Dock that is no running app: one that starts by it, a folder, the Trash. If nobody comes forward by that,
+/// what they type goes nowhere. So then theirs is asked for.
+fn unless_one_comes(theirs: u64) {
+    let lent = LENT.load(SeqCst);
+    std::thread::spawn(move || {
+        let from = clock::now();
+        let nobody = |r: &mut Option<FrontRecord>| r.get_or_insert_default().front().app.is_none();
+        drop(CAME.wait_timeout_while(record(), quirks::NOBODY_COMES, nobody));
+        let known = look_from_anywhere();
+        let front = now();
+        if !known
+            || front.app.is_some()
+            || LENT.load(SeqCst) != lent
+            || macos_asks(*lock(&ASKING), quirks::locked())
+        {
+            return;
+        }
+        clock::trace(&format!(
+            "the front: nobody came in {:.1?}, so theirs is asked for",
+            clock::now().since(from)
+        ));
+        ask(theirs);
+        see_it_back(theirs, front);
+    });
+}
+
+/// This app has ended while it had the front from us, and macOS put theirs there by itself. It does so up to 90 ms later, also over
+/// what they have clicked meanwhile (macOS 26, run 52218294024). Then the app they clicked is asked for, again and again: the first
+/// request was passed over once (macOS 15, run 52240819867).
+pub(super) fn put_there_after(ended: u64, front: Front) {
+    let (Some(since), Some(theirs)) = (typed::lent_since(), front.app) else { return };
+    if front.by != Who::Person
+        && let Clicked::Another(Some(app)) = called::clicked(since, ended, theirs)
+    {
+        clock::trace(&format!(
+            "the app in front has ended, and they clicked process {app}, so it is asked for"
+        ));
+        ask(app);
+        see_it_back(app, front);
+    }
 }
 
 /// Asks again and again until this app is back, and stops for good once another has come, the front was lent anew or the
@@ -62,7 +129,11 @@ pub fn see_it_back(to: u64, came: Front) {
             let known = look_from_anywhere();
             let hands = touch::hands();
             if now() != came || LENT.load(SeqCst) != lent {
-                return;
+                return clock::trace(&format!("the front: no longer asked for, {:?} has it", now().app));
+            }
+            // Asked for now, their app would cover what they have to answer.
+            if came.app.is_none() && macos_asks(*lock(&ASKING), quirks::locked()) {
+                return clock::trace("the front: macOS asks the person something, so nobody is asked for");
             }
             if came.app.is_some() && chose(came.since, before, hands) {
                 clock::trace("the front: they went on in the app that came, so it stays");

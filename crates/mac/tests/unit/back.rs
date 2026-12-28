@@ -32,6 +32,17 @@ fn it_is_theirs_once_they_click_or_begin_to_type_in_it() {
 }
 
 #[test]
+fn a_dialog_of_macos_is_left_in_front() {
+    assert!(macos_asks(Some("com.apple.UserNotificationCenter"), false), "an app has crashed");
+    assert!(macos_asks(Some("com.apple.SecurityAgent"), false));
+    assert!(
+        !macos_asks(Some("com.apple.loginwindow"), false),
+        "the app in front has ended, and no other came"
+    );
+    assert!(macos_asks(Some("com.apple.loginwindow"), true) && !macos_asks(None, false));
+}
+
+#[test]
 fn the_app_they_went_on_in_is_theirs() {
     let (theirs, app, ticket) = (7, 8, Ticket(3));
     let front = {

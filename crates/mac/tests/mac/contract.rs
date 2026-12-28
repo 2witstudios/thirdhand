@@ -34,11 +34,6 @@ impl Stage for Desk {
     fn front(&self) -> Option<u64> {
         form::front().map(u64::from)
     }
-
-    /// AppKit opens a list only in front, and its options can't be read before.
-    fn only_in_front(&self) -> &[&str] {
-        &["Plan"]
-    }
 }
 
 pub(crate) fn main() {

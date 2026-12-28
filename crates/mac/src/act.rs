@@ -21,6 +21,7 @@ pub(crate) enum No {
     Changed,
     Disabled,
     Front,
+    Pause,
     Hung,
     NotAllowed,
     Cannot(&'static str),
@@ -34,6 +35,7 @@ impl No {
             No::Changed => Trouble::Changed,
             No::Disabled => Trouble::Disabled,
             No::Front => Trouble::NeedsFront(permit),
+            No::Pause => Trouble::NeedsPause(permit),
             No::Hung => Trouble::Hung,
             No::NotAllowed => session::trouble(Lost::Refused),
             No::Cannot(why) => Trouble::Cannot(why),
@@ -68,7 +70,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         Action::Focus(c) => focus(&s.same(c, until)?, until),
         Action::Write(c, text) => write(s, c, text, until),
         Action::Set(c, number) => set(&s.same(c, until)?, *number, until),
-        Action::Unfold(c) => popups::unfold(s, c, until),
+        Action::Unfold(c) => popups::unfold(s, c, permit.paused(), until),
         Action::Fold(c) => popups::fold(s, c, until),
         Action::Pick { of, option } => popups::pick(s, of, option, until),
         Action::Menu(item) => menus::choose(s, item, until),
@@ -93,7 +95,7 @@ pub(crate) fn lend(pid: i32, permit: &Permit, began: Moment, until: Moment) -> R
         windows::forget();
         return Err(No::Changed);
     }
-    if front::lend_now(run, permit.ticket(), until) { Ok(Answer::Shown) } else { Err(No::Hung) }
+    if front::lend(run, permit.ticket(), until) { Ok(Answer::Shown) } else { Err(No::Hung) }
 }
 
 fn press(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
