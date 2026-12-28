@@ -61,7 +61,7 @@ fn gives_way(book: &Path) {
 
 /// One that is up hears that another waits, and has its turn again after that one.
 fn one_gives_way(folder: &Path) {
-    let asker = Asker::start(folder, "two", "two");
+    let asker = Asker::start(folder, "gives way", "two");
     let first = asker.window().unwrap();
     assert!(!asker.log().contains("the second"), "it was too late to see the first:\n{}", asker.log());
     let said = wait("the first to give way", || asker.said().filter(|s| !s.is_empty()));

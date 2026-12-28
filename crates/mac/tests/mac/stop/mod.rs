@@ -98,7 +98,12 @@ pub(super) fn tries(folder: &Path) {
     println!("       two copies: {:?} and {:?}", told(&one), told(&two));
     for asker in [&one, &two] {
         assert_eq!(told(asker).1, 1, "each hears of each press once");
-        assert!(!asker.log().contains("it has the focus") && asker.said().is_none(), "{}", asker.log());
+        assert!(
+            !asker.log().contains("it has the focus"),
+            "the stop key gave it the focus:\n{}",
+            asker.log()
+        );
+        assert_eq!(asker.said(), None, "the stop key answered it:\n{}", asker.log());
     }
     assert!(while_alone != ("Works".to_owned(), 0), "it said that the key works, and it doesn't");
     println!("ok     two copies hear of the stop key, and no question does");
