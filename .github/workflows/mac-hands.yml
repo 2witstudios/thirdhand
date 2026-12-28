@@ -10,7 +10,7 @@ concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   contract:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 24
+    timeout-minutes: 35
     # There is one hosted Mac with macOS 27, so only a commit that says [macOS 27] takes it: one for each larger change.
     # [macOS 26 only] is for a test that was mended for that one.
     strategy:
@@ -33,7 +33,7 @@ jobs:
           sudo pkill -x tccd || true
       - name: Files for a page
         if: "!cancelled()"
-        timeout-minutes: 14
+        timeout-minutes: 28
         env: { THIRDHAND_TRACE: 1, THIRDHAND_PICTURES: "${{ runner.temp }}" }
         run: crates/mac/tests/hosted.sh files
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

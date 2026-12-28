@@ -288,9 +288,8 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     let at = folder("Downloads");
     let made = at.file_name().unwrap().to_string_lossy().into_owned();
     let one = at.join("real/proof.txt");
-    // The first one of all takes macOS longer.
-    t.opens();
-    t.cancels();
+    cold(&t);
+    whose_sheet(&t);
     // `choose` has nowhere to put a path here yet, and says how it goes.
     let (out, asked) = t.act(true, &json!({"do": "choose", "target": t.button(), "text": one}));
     let came = t.came();
@@ -373,18 +372,103 @@ fn a_folder(t: &mut Try, made: &str) {
     t.cancels();
 }
 
+use objc2_application_services::{AXError, AXUIElement};
+use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType};
+
+fn get(el: &AXUIElement, what: &str) -> Option<CFRetained<CFType>> {
+    let mut out: *const CFType = std::ptr::null();
+    // SAFETY: the name outlives the call, and the place is ours.
+    let said = unsafe { el.copy_attribute_value(&CFString::from_str(what), NonNull::from(&mut out)) };
+    // SAFETY: we own what a call named "copy" gives.
+    let value = NonNull::new(out.cast_mut()).map(|p| unsafe { CFRetained::from_raw(p) });
+    value.filter(|_| said == AXError::Success)
+}
+
+fn text(el: &AXUIElement, what: &str) -> String {
+    get(el, what).and_then(|t| t.downcast::<CFString>().ok()).map(|t| t.to_string()).unwrap_or_default()
+}
+
+/// Throwaway: how long after the press the window for files is there. macOS's service for it is ended before each but the first.
+fn cold(t: &Try) {
+    for n in 0..5 {
+        if n > 0 {
+            let _ = Command::new("pkill").args(["-f", "openAndSavePanelService"]).status();
+            std::thread::park_timeout(Duration::from_secs(2));
+        }
+        let button = t.button();
+        let from = clock::now();
+        t.act(true, &json!({"do": "click", "target": button}));
+        let (mut there, mut page) = (false, false);
+        while !there && clock::now().since(from) < Duration::from_secs(45) {
+            let app = t.mac.find(t.browser).unwrap();
+            if let Ok(v) = t.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL) {
+                there = !v.file_windows.is_empty();
+                page = v.file_windows.first().is_some_and(|w| w.page.is_some());
+            }
+            std::thread::park_timeout(Duration::from_millis(50));
+        }
+        println!(
+            "       COLD {} {n}: there {there} after {:?}, its page known {page}",
+            t.browser,
+            clock::now().since(from)
+        );
+        t.cancels();
+    }
+}
+
+/// Throwaway: which window the sheet says it is on, with one window and with another one in front of it.
+fn whose_sheet(t: &Try) {
+    let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
+    // SAFETY: any number will do.
+    let app = unsafe { AXUIElement::new_application(run) };
+    let el = |of: &AXUIElement, what: &str| get(of, what).and_then(|w| w.downcast::<AXUIElement>().ok());
+    let focused = || {
+        el(&app, "AXFocusedWindow")
+            .map(|w| (text(&w, "AXTitle"), text(&w, "AXRole"), text(&w, "AXIdentifier")))
+    };
+    for windows in ["one window", "another one in front of it"] {
+        if windows != "one window" {
+            println!(
+                "       SHEET cmd+n: {}",
+                t.act(true, &json!({"do": "press", "target": "cmd+n"})).0.text
+            );
+            std::thread::park_timeout(Duration::from_secs(3));
+            let _ = Command::new("open").arg(&t.theirs_at).status();
+            std::thread::park_timeout(Duration::from_secs(1));
+        }
+        println!("       SHEET {} {windows}, before: focused {:?}", t.browser, focused());
+        t.act(true, &json!({"do": "click", "target": t.button()}));
+        t.open();
+        println!("       SHEET {} {windows}, open: focused {:?}", t.browser, focused());
+        let mut left = vec![(app.clone(), 0)];
+        while let Some((at, depth)) = left.pop() {
+            if text(&at, "AXIdentifier") == "open-panel" {
+                for what in ["AXParent", "AXWindow", "AXTopLevelUIElement"] {
+                    let is = el(&at, what).map(|w| (text(&w, "AXTitle"), text(&w, "AXRole")));
+                    println!(
+                        "       SHEET {} {windows}: a {} says {what} {is:?}",
+                        t.browser,
+                        text(&at, "AXRole")
+                    );
+                }
+            }
+            let inside = get(&at, "AXChildren").and_then(|all| all.downcast::<CFArray>().ok());
+            if let Some(all) = inside.filter(|_| depth < 4) {
+                // SAFETY: what is inside an element are elements.
+                let all: CFRetained<CFArray<AXUIElement>> = unsafe { CFRetained::cast_unchecked(all) };
+                left.extend(all.iter().map(|el| (el, depth + 1)));
+            }
+        }
+        t.cancels();
+    }
+    // The other one goes again.
+    println!("       SHEET cmd+w: {}", t.act(true, &json!({"do": "press", "target": "cmd+w"})).0.text);
+    std::thread::park_timeout(Duration::from_secs(1));
+    println!("       SHEET after: focused {:?}", focused());
+}
+
 /// Puts the cursor into this name in a window for files.
 fn cursor_in(run: i32, name: &str) -> bool {
-    use objc2_application_services::{AXError, AXUIElement};
-    use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType};
-    let get = |el: &AXUIElement, what: &str| -> Option<CFRetained<CFType>> {
-        let mut out: *const CFType = std::ptr::null();
-        // SAFETY: the name outlives the call, and the place is ours.
-        let said = unsafe { el.copy_attribute_value(&CFString::from_str(what), NonNull::from(&mut out)) };
-        // SAFETY: we own what a call named "copy" gives.
-        let value = NonNull::new(out.cast_mut()).map(|p| unsafe { CFRetained::from_raw(p) });
-        value.filter(|_| said == AXError::Success)
-    };
     // SAFETY: any number will do.
     let mut left = vec![(unsafe { AXUIElement::new_application(run) }, 0)];
     while let Some((el, depth)) = left.pop() {
