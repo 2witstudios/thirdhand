@@ -75,6 +75,7 @@ try:
             if name == "key": c.act(app.id, ("type", "Email", f"eve{n}@example.com"))
             if name == "a menu left open":
                 order.leave(); there, shows = title(), c.act(app.id, ("click", "Actions"))[1]
+                if "Refresh" not in shows: shows = c.act(app.id, ("click", "Actions"))[1]  # it was still open from the last round, and that shut it
                 if there != "Else" or "Refresh" not in shows: wrong.append(f"{name}, round {n}: it wasn't open, or they weren't in their other window, so this shows nothing: {there} in front; {shows[:600]}")
             into_theirs(); unlaid = order.lay(u.FindWindowW(None, theirs)); past = app.rows(); before = len(past); person = Person(); time.sleep(.3); ok, out, ms = c.act(app.id, *do); time.sleep(.3); person.stop(); rows = app.rows()[before:]; moved = order.changed()
             heard = want and sum((r["what"], r["control"]) == want[:2] and want[2] in (..., r["value"]) for r in rows); whole = arrived(past, past + rows, person.typed); away = {w: k for w, k in person.front.items() if w != theirs}
