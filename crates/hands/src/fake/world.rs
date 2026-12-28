@@ -260,6 +260,7 @@ impl World {
                 self.does(run, &does);
                 self.tell(run, What::Changed);
             }
+            Work::Comes if self.front == Some(run) => {}
             Work::Comes => self.comes(run),
             Work::PutBack(id, knows) => {
                 if let Some(w) = self.app(run).and_then(|a| a.find(id)) {
