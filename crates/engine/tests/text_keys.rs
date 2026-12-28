@@ -3,14 +3,18 @@
 
 mod common;
 
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use common::Desk;
+use common::odd::Odd;
+use engine::guard::Permit;
 use engine::receipt::Receipt;
 use engine::risk::Risk;
 use engine::rules::{Answer, Caller, Level, Rule, What, Where};
-use hands::fake::{Does, FakeApp, Widget, w};
-use hands::{Action, Id, Kind, Role, Site};
+use engine::{Engine, Limits};
+use hands::fake::{Does, Fake, FakeApp, Widget, w};
+use hands::{Action, Hands, Id, Kind, Role, Site, Trouble};
 
 const WINDOW: Option<Id> = Some(Id(1001));
 const NOTE: Option<Id> = Some(Id(1002));
@@ -102,6 +106,20 @@ fn text_goes_only_where_the_cursor_is_known_to_be() {
                     assert_eq!(desk.fake.world().apps[0].widgets[1].knows.value, "abc", "{what}");
                 }
             }
+        }
+    }
+}
+
+/// An app that has come forward by itself doesn't need the front any more, but nobody has said yet where the key goes.
+#[test]
+fn an_app_that_is_there_already_is_asked_all_the_same() {
+    for key in TEXT {
+        for (cursor, says, goes) in [(NOTE, Some(15), true), (NOTE, Some(1_000), false), (None, None, false)]
+        {
+            let desk = desk(app(cursor, says), Level::Full);
+            desk.fake.world().front = Some(1);
+            let out = desk.does(&[("press", key, "")]);
+            assert_eq!(done(&desk), usize::from(goes), "{key} {cursor:?} {says:?}: {}", out.text);
         }
     }
 }
@@ -268,5 +286,21 @@ fn nothing_is_put_into_a_password_or_taken_out() {
                 out.text
             );
         }
+    }
+}
+
+/// A platform can know that no key may go to that window at all. Then the front isn't taken only to be told so.
+#[test]
+fn no_front_is_taken_for_a_key_that_the_platform_refuses() {
+    for key in TEXT {
+        let mut desk = desk(app(NOTE, Some(0)), Level::Full);
+        let act = Box::new(|fake: &Fake, permit: Permit, until| match permit.action() {
+            Action::Keys(..) => Err(Trouble::Cannot("The person was in that window last.")),
+            _ => fake.act(permit, until),
+        });
+        desk.engine = Engine::new(Arc::new(Odd { act, ..Odd::new(&desk.fake) }), Limits::default());
+        let out = desk.does(&[("press", key, "")]);
+        assert!(out.failed && out.text.contains("was in that window last"), "{key}: {}", out.text);
+        assert!(out.borrowed.is_empty(), "{key}: {:?}", out.borrowed);
     }
 }

@@ -244,7 +244,8 @@ impl World {
             }
         }
         self.sound(&permit)?;
-        if self.shy(&permit) && !self.noticed_front(run) {
+        let nowhere = matches!(permit.action(), Action::Keys(chord, None) if chord.puts());
+        if nowhere || self.shy(&permit) && !self.noticed_front(run) {
             return Err(Trouble::NeedsFront(permit));
         }
         if self.grabs(&permit) {

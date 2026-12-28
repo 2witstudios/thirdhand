@@ -129,8 +129,9 @@ impl<'a> Run<'a> {
 
     /// Whether it isn't even tried from behind.
     pub(crate) fn only_in_front(&self, action: &Action) -> bool {
-        // Whatever is put somewhere has to be seen to go there. The rest is done where the cursor was found.
-        let unsaid = (self.table.puts || puts(action)) && self.seen.focus.is_none();
+        // What is put somewhere has to be seen to go there. A key is tried all the same: the platform may refuse it at once.
+        let pastes = !matches!(action, Action::Keys(..)) && (self.table.puts || puts(action));
+        let unsaid = pastes && self.seen.focus.is_none();
         let found = on_cursor(action) && self.cursor.get().is_some();
         (self.stays_in_front || unsaid || found) && !matches!(action, Action::Fold(_))
     }

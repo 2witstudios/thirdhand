@@ -118,6 +118,7 @@ front-for-what-needs-no-cursor@cursor ~ front.rs ~ on_cursor(action) && self.cur
 pasted-from-behind@cursor ~ front.rs ~ self.stays_in_front || unsaid || found ~ self.stays_in_front || found
 pasted-where-nobody-says@cursor ~ watch.rs ~ now.recall(Some(Id(u64::MAX))); ~
 pasted-before-it-says@cursor ~ watch.rs ~ if soon + takes * 2 + NOTICE < end { ~ if false {
+front-taken-for-a-key-that-may-not-go@text_keys ~ front.rs ~ let pastes = !matches!(action, Action::Keys(..)) && ~ let pastes =
 cursor-tried-from-behind@cursor ~ front.rs ~ self.stays_in_front || unsaid || found ~ self.stays_in_front || unsaid
 cursor-recalled-over-what-is-said@cursor ~ seen.rs ~ self.view.focus.or(cursor) ~ cursor.or(self.view.focus)
 loading-not-waited-for ~ run.rs ~ if self.told.loading {\n                calm = ~ if self.told.loading && false {\n                calm =
