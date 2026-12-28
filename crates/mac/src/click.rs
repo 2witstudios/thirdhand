@@ -75,7 +75,8 @@ fn aim(s: &Session, el: &El, until: Moment) -> Result<CGPoint, No> {
             return Ok(at);
         }
         if clock::left(until).is_zero() {
-            return Err(No::Cannot(COVERED));
+            // It lay there when last asked, so it is only that there was no time to be sure.
+            return Err(if last.is_some() { No::Changed } else { No::Cannot(COVERED) });
         }
         last = now;
         pause(quirks::LOOKS_THERE, until);

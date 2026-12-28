@@ -268,7 +268,10 @@ listener for the click is outside that root, and does nothing. Chrome's own sett
 - **Where:** it is brought into view, and Chrome has to say that this control, or something in it, lies at that point. It says what
   it last found there and looks again only then: just after a page was scrolled it still named what had been there before. So two
   answers in a row, 20 ms apart, have to say it. The top window there has to be Chrome's. If not there is no click, and the agent hears that
-  something lies over it.
+  something lies over it. If there was no time left for the second answer, there is no click either, and it is tried again.
+- **It needs waits that end in time.** What launchd starts as `Interactive`, as it does the app (`agent.plist`), has them end up to 15 ms
+  late; as `Standard`, or from a hosted runner, up to 85, whatever class the thread has (macOS 15 and 26, run
+  52197548466). There, 5 of 15 clicks with the front ran out of time (run 52195187839). So the hosted tests are started by launchd too.
 - **macOS counts our click as the person's**, whatever it is made with (270 of 270 on each system, the same run). Taken for theirs, it
   would say that they had gone on in Chrome, and Chrome would keep the front. So the hands go by when they posted it, and by
   how many clicks macOS counted meanwhile: if there was more than ours, it is the person's. Another copy of thirdhand can't
