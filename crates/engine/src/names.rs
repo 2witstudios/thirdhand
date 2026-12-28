@@ -140,9 +140,13 @@ pub(crate) fn saves_in(menu: &str, item: &str) -> bool {
 
 /// Whether a menu's item takes back what was done last, whatever that was.
 pub(crate) fn undoes(menu: &str, item: &str) -> bool {
+    EDITS.names(menu) && one(&readable(item)) && undo(item) && !JOINS.has(&spaced(&readable(item)))
+}
+
+/// Whether it begins like "Undo Typing".
+pub(crate) fn undo(item: &str) -> bool {
     let words = spaced(&readable(item));
-    let first = |e: &str| words[1..].strip_prefix(e).is_some_and(|rest| rest.starts_with(' '));
-    EDITS.names(menu) && one(&readable(item)) && UNDOES.all().any(first) && !JOINS.has(&words)
+    UNDOES.all().any(|e| words[1..].strip_prefix(e).is_some_and(|rest| rest.starts_with(' ')))
 }
 
 /// Whether a list of this name only orders or shows, or sets how something looks.

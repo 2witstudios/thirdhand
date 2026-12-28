@@ -3,13 +3,15 @@
 use std::cell::{RefCell, RefMut};
 use std::collections::{HashMap, HashSet};
 
-use crate::hands::Ticket;
+use crate::hands::{Action, Moment, Ticket};
 use crate::names::risks;
 use crate::place::Place;
+use crate::reach::{Cursor, cursor};
 use crate::receipt::{Reason, Receipt};
 use crate::table::Table;
 use crate::text::{begun, harmless, plain};
 use crate::view::{Control, Id, Role, View};
+use crate::watch::Acted;
 
 /// The number each control goes by, for as long as its app runs.
 #[derive(Debug, Default)]
@@ -21,6 +23,9 @@ pub(crate) struct Refs {
     /// Whether something was.
     acted: bool,
     agent: u64,
+    /// The windows in which each agent has used something, and when the read began that it was shown last.
+    used: HashSet<(u64, Id)>,
+    shown: HashMap<u64, Moment>,
 }
 
 #[derive(Debug)]
@@ -154,6 +159,7 @@ impl Refs {
 
     /// An answer goes to the agent, and tells what a control is called if its line is in it: in the window, or after "step 1: ".
     pub(crate) fn tells(&mut self, view: &View, answer: &str) {
+        self.shown.insert(self.agent, view.at);
         let start = |c: char| c.is_numeric() || " step:".contains(c);
         let lines: HashSet<&str> = answer.lines().map(|l| l.trim_start_matches(start)).collect();
         for c in &view.controls {
@@ -162,6 +168,26 @@ impl Refs {
                 k.heard.insert(self.agent, called(c).to_owned());
             }
         }
+    }
+
+    /// The agent's call begins. When the read began that it was shown last.
+    pub(crate) fn began(&mut self, view: &View, whole: &View) -> Option<Moment> {
+        self.learn(view, whole);
+        self.shown.get(&self.agent).copied()
+    }
+
+    /// Whether this agent has used nothing yet in the window that a key would go to, or in one that it could.
+    pub(crate) fn strange(&self, view: &View) -> bool {
+        let on = if let Cursor::In(c) = cursor(view) { view.around(c.id) } else { &view.controls };
+        let used = |c: &Control| self.used.contains(&(self.agent, c.id));
+        on.is_empty() || on.iter().filter(|c| c.depth == on[0].depth).any(|c| !used(c))
+    }
+
+    /// Something was done to a control, which no key is.
+    pub(crate) fn uses(&mut self, acted: Acted) -> Acted {
+        let its = acted.action.control().filter(|_| !matches!(acted.action, Action::Keys(..)));
+        self.used.extend(its.and_then(|c| acted.before.around(c.id).first()).map(|w| (self.agent, w.id)));
+        acted
     }
 
     /// What the agent was told that it is called, if it may be another thing by now: nothing, if only another agent was told. A

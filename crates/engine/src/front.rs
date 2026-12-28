@@ -92,7 +92,7 @@ impl<'a> Run<'a> {
             self.watch.linger();
             return acted.inspect_err(|_| self.table.take_back(before));
         }
-        let puts = self.table.puts || puts(permit.action());
+        let puts = self.table.puts() || puts(permit.action());
         let judged = Judged { seen: self.seen.clone(), takes: self.watch.now().since(began), puts };
         let (app, marked, filled) = (self.watch.app.clone(), self.marked, &self.set);
         let came = self.table.noted();
@@ -131,7 +131,7 @@ impl<'a> Run<'a> {
     /// Whether it isn't even tried from behind.
     pub(crate) fn only_in_front(&self, action: &Action) -> bool {
         // What is put somewhere has to be seen to go there. A key is tried all the same: the platform may refuse it at once.
-        let pastes = !matches!(action, Action::Keys(..)) && (self.table.puts || puts(action));
+        let pastes = !matches!(action, Action::Keys(..)) && (self.table.puts() || puts(action));
         let unsaid = pastes && self.seen.focus.is_none();
         let found = on_cursor(action) && self.cursor.get().is_some();
         (self.stays_in_front || unsaid || found) && !matches!(action, Action::Fold(_))

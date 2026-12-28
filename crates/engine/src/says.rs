@@ -3,7 +3,7 @@
 
 use crate::deeds::{gives, loses};
 use crate::draft::{NEAR, SMALL, carries};
-use crate::hands::{App, Kind};
+use crate::hands::{Action, App, Kind};
 use crate::known::{ASKS, ASKS_LAST, CONDITIONS, FILES, PREVENTS, SAYS};
 use crate::letters::{readable, spaced, without_spaces};
 use crate::lexicon::WINDOWS;
@@ -14,6 +14,7 @@ use crate::price::Prices;
 use crate::risk::Risk;
 use crate::sentences::{as_it_is, goes_too};
 use crate::set::sets;
+use crate::text::{clip, plainly};
 use crate::view::{Control, Role, Tick, View};
 
 /// The controls a step is judged with: those of its own window. A page can draw a window inside another
@@ -23,6 +24,13 @@ pub(crate) fn scope<'v>(app: &App, view: &'v View, c: Option<&Control>) -> &'v [
         Some(c) if app.kind != Kind::Browser && !c.in_page() => view.around(c.id),
         _ => &view.controls,
     }
+}
+
+/// The title of the window it is about.
+pub(crate) fn title(app: &App, action: &Action, view: &View) -> String {
+    let around = scope(app, view, action.control());
+    let window = around.iter().find(|c| matches!(c.role, Role::Window | Role::Dialog));
+    window.map_or(String::new(), |w| clip(&plainly(&w.label), 100))
 }
 
 /// Whether these are a window that may ask something about what is behind it: a dialog, or a small window, as some

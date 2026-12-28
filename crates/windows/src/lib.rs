@@ -135,6 +135,7 @@ impl Windows {
         let session = self.session(permit.app().run)?;
         let mut session = lock(&session);
         session.facts.whose = permit.agent();
+        session.first = permit.first();
         let answer = act::act(&mut session, permit, until);
         if answer.is_ok_and(|a| a != Answer::Silent) {
             front::answered(permit.app().run);

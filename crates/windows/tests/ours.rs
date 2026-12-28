@@ -16,6 +16,7 @@ use windows::core::w;
 mod astray;
 mod cursor;
 mod drawn;
+mod first;
 mod person;
 mod scene;
 mod stage;
