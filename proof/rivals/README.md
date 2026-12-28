@@ -21,7 +21,7 @@ Each begins with the app open behind the person's windows and in its first state
 
 They were chosen to cover each thing the test apps have, and each toolkit at least once, one simple job each and one long one. Left out: "Delete everything", because asking the person is our own rule and no fault in a tool that has none.
 
-**An eleventh, added after the first results, on the Mac only:** choose a radio that a page builds itself. We had found that our new hands press it and nothing happens, 0 of 30 times ([run 52186480206](https://github.com/2witstudios/thirdhand/actions/runs/52186480206)), and wanted to know whether the others manage. So it was picked knowing that we may lose it, and isn't counted among the ten. The page is `proof/apps/web/own.html`, with a radio built as Chrome's own settings build theirs; right is `chosen` "Own two". Each tool first acts on the control by its name. If nothing changed, it takes the next way its guide has, and the raw file says which one did it. A click at a point gets that point from the page, as one who sees the window would. thirdhand is the prototype here as in the other ten, not the new hands.
+**An eleventh, added after the first results, on the Mac only:** choose a radio that a page builds itself. We had found that our new hands press it and nothing happens, 0 of 30 times ([run 52186480206](https://github.com/2witstudios/thirdhand/actions/runs/52186480206)), and wanted to know whether the others manage. So it was picked knowing that we may lose it, and isn't counted among the ten. The page is `proof/apps/web/own.html`, with a radio built as Chrome's own settings build theirs; right is `chosen` "Own two". Each tool first acts on the control by its name. If nothing changed, it takes the next way its guide has, and the raw file says which one did it. A click at a point gets that point from the page, as one who sees the window would.
 
 ## What is noted
 
@@ -30,6 +30,7 @@ For each job and tool, five runs, with the simulated person (`proof/witness`) at
 - **right**, by the app's record alone;
 - **time**, from the first call to the last answer;
 - **calls**, and **characters returned**: what an agent would wait for and read;
+- **questions to the person** that a tool wanted to ask, counted over all the runs of a job. Nobody is there to answer, so each is refused, and a job that needed one fails. A tool that instead tells its agent to get the person's leave first has declined the job, and is marked "not for this" as below;
 - **what the person lost**: keys, clicks, the front, a window over theirs, the pointer, the clipboard, as the witness reports it.
 
 A tool that can't do a job by design is marked "not for this", with the line of its documentation that says so. That isn't a wrong answer. A job a tool's documentation says it does, and that fails, is wrong.
@@ -38,7 +39,8 @@ A tool that can't do a job by design is marked "not for this", with the line of 
 
 Each is the newest version on the day of the run, set up as its makers' documentation says, word for word in `setup/`, with what it sends to its makers turned off where it allows that. Each does a job by the fastest route its own documentation recommends, several steps in one call where it can.
 
-- **thirdhand**, the prototype of this repository.
+- **thirdhand, new**, on the Mac: the server, the engine and the Mac's hands from `crates`, which are what we release, as an MCP server of its own (`new/`). Its caller has the person's full trust and may use every app and website, so that it needn't ask, as the others don't. The process that stays, which the release has, isn't part of it: here everything ends with the agent.
+- **thirdhand, prototype**, the one before that, in Swift for the Mac and in Rust for Windows. In the table for Windows it is just "thirdhand".
 - **Cua Driver** and **agent-desktop**, which both work on Mac and Windows.
 - **Playwright MCP**, for jobs 4 and 7: the browser tool with the most downloads on npm in the month before (49 million; Chrome DevTools MCP 14, agent-browser 13).
 

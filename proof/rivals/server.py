@@ -8,7 +8,7 @@ ENV = {**{k: v for k, v in os.environ.items() if not k.upper().startswith(OURS)}
 class Server:
     def __init__(self, command, seconds=60, **also):
         self.p = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={**ENV, **also})
-        self.seconds, self.id, self.calls, self.characters, self.pictures, self.structured = seconds, 0, 0, 0, 0, {}
+        self.seconds, self.id, self.calls, self.characters, self.pictures, self.structured, self.asked = seconds, 0, 0, 0, 0, {}, []
         self.answers, self.new = {}, threading.Condition(); threading.Thread(target=self._read, daemon=True).start()
         self.about = self._ask("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "client", "version": "1"}})["result"]
         self._send({"method": "notifications/initialized"})
@@ -16,6 +16,7 @@ class Server:
         for line in self.p.stdout:
             m = json.loads(line)
             if "method" in m:
+                if m["method"].startswith(("elicitation/", "sampling/")): self.asked.append(f"{m['method']}: {json.dumps(m.get('params'))[:300]}")
                 if "id" in m: self._send({"id": m["id"], "result": {}} if m["method"] == "ping" else {"id": m["id"], "error": {"code": -32601, "message": "not supported"}})
                 continue
             with self.new: self.answers[m["id"]] = m; self.new.notify_all()

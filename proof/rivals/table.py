@@ -12,16 +12,20 @@ def lost(run):
     if any(o["keys"] for o in run["person"].get("openings", ())): said["keys, to a list it opened"] += 1
     return said
 
+def wanted(runs):
+    """How many questions to the person in all the runs. "-" where the runs didn't count them."""
+    return sum(len(r["asked"]) for r in runs) if all("asked" in r for r in runs) else "-"
+
 def main(files):
     runs = [json.loads(l) for f in files for l in open(f, encoding="utf-8")]; groups = collections.OrderedDict()
     for r in runs: groups.setdefault(r["system"], collections.OrderedDict()).setdefault(r["job"], collections.OrderedDict()).setdefault(r["tool"], []).append(r)
     for system, jobs in groups.items():
-        print(f"\n### {system}\n\n| Job | Tool | Right | Time, median (longest) | Calls | Characters | The person lost, in how many runs |\n|---|---|---|---|---|---|---|")
+        print(f"\n### {system}\n\n| Job | Tool | Right | Time, median (longest) | Calls | Characters | Wanted to ask | The person lost, in how many runs |\n|---|---|---|---|---|---|---|---|")
         for job, tools in jobs.items():
             for tool, rs in tools.items():
                 ms = [r["ms"] for r in rs]; mid = lambda k: round(statistics.median(r[k] for r in rs)); took = collections.Counter(k for r in rs for k in lost(r))
                 why = all(r["unsuited"] for r in rs)
-                print(f"| {job} | {tool} | {'not for this' if why else f'{sum(r['right'] for r in rs)} of {len(rs)}'} | {mid('ms')} ({max(ms)}) ms | {mid('calls')} | {mid('characters')}{' and a picture' if mid('pictures') else ''} | {', '.join(f'{k}: {n}' for k, n in took.most_common()) or 'nothing'} |")
+                print(f"| {job} | {tool} | {'not for this' if why else f'{sum(r['right'] for r in rs)} of {len(rs)}'} | {mid('ms')} ({max(ms)}) ms | {mid('calls')} | {mid('characters')}{' and a picture' if mid('pictures') else ''} | {wanted(rs)} | {', '.join(f'{k}: {n}' for k, n in took.most_common()) or 'nothing'} |")
     print("\nVersions: " + "; ".join(sorted({f"{r['tool']} {r['version'].get('version')}" for r in runs})) + ".")
 
 if __name__ == "__main__": main(sys.argv[1:])

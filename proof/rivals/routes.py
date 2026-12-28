@@ -30,7 +30,9 @@ class Tool:
     def do(self, job, app):
         name = "form" if "form" in job else job.replace(" ", "_"); return getattr(self, name)(job, app)
     def close(self): self.s.close()
-    def questions(self): return []  # what it wanted to ask the person since the last time
+    def questions(self):
+        """What it wanted to ask the person since the last time, through the client. Our two have a window of their own for it."""
+        said, self.s.asked = self.s.asked, []; return said
     def one_after_another(self, app, *ways):
         """Each way its guide has, in its guide's order, until the control has changed. Whether it has is the app's record's to say: any tool sees it by another look. `ways` keeps what became of each."""
         text = ""
@@ -44,10 +46,10 @@ class Thirdhand(Tool):
     name = "thirdhand, prototype"
     def __init__(self): self.agent = Agent(); self.s = self
         # The same counting as `Server`, over the prototype's own client.
-    calls = characters = pictures = 0; about = {"serverInfo": {"name": "thirdhand", "version": "the prototype"}}
+    calls = characters = pictures = 0; about = {"serverInfo": {"name": "thirdhand", "version": "the prototype"}}; asked = ()
     def close(self): self.agent.c.close()
     def act(self, app, *steps):
-        self.calls += 1; ok, text = self.agent.act(app, *steps); self.characters += len(text); return text
+        self.calls += 1; ok, text = self.agent.act(app, *steps); self.characters += len(text); self.asked = [*self.asked, *re.findall(r"the person didn't allow (.*)", text)]; return text
     def form(self, job, app):
         steps = []
         for p, tick in forms(job): steps += [("type", "Full name", p["name"]), ("type", "Email", p["email"]), ("choose", "Plan", p["plan"]), *([("click", "Newsletter")] if tick else []), ("click", "Save")]
