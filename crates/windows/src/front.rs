@@ -64,6 +64,7 @@ pub(crate) fn theirs() -> Option<isize> {
 /// Asks the system to bring a window forward. Waits for nobody: an app in front that hangs would hold
 /// whoever joins it, so that is left to another thread.
 pub(crate) fn ask_for(window: isize) {
+    clock::trace(&format!("ask for {}", desk::app_of(window)));
     held::let_go();
     // SAFETY: calls that take handles and numbers.
     unsafe {
@@ -241,6 +242,7 @@ fn came(window: isize, when: Moment) -> bool {
     // What they left without this app doesn't call it.
     let left = state(|s| s.lent.left(pid));
     let called = if left.is_some() { Duration::MAX } else { ears::since_called() };
+    let was = state(|s| s.record.front());
     let noted = state(|s| {
         // Asked while nobody else can note anything. That the person's own app was back counts even if it is over.
         if !is_front(window) && s.record.front().theirs != Some(pid.into()) {
@@ -276,6 +278,10 @@ fn came(window: isize, when: Moment) -> bool {
         s.last = window;
         Some((None, went))
     });
+    let is = state(|s| s.record.front());
+    if was != is || noted.is_none() {
+        clock::trace(&format!("came {pid} called {called:?} noted {noted:?}: {was:?} -> {is:?}"));
+    }
     let Some((back, went)) = noted else { return false };
     let back = back.filter(|_| left != Some(Left::Unclear));
     CAME.notify_all();

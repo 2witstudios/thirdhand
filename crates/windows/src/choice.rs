@@ -135,6 +135,12 @@ fn left(app: u32) -> Left {
     } else {
         Left::Unclear
     };
+    let how = ["with", "without", "unclear"][left as usize];
+    clock::trace(&format!(
+        "left: {app} {how}, seen {:?}, spot {:?}",
+        lent.seen.map(desk::class),
+        ears::spot()
+    ));
     if lent.pid == app {
         state(|s| s.lent.left = Some(left));
     }
