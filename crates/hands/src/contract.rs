@@ -28,7 +28,7 @@ mod once;
 use std::time::Duration;
 
 use engine::guard::{Case, Guard, Verdict};
-use engine::rules::{Caller, Level};
+use engine::rules::{Caller, Level, Whose};
 use engine::table::Table;
 
 use crate::{
@@ -122,7 +122,7 @@ fn control(view: &View, label: &str) -> Checked<Control> {
 /// Leave to do anything: these tests are about the hands, not the guard.
 fn permit(s: &dyn Stage, action: Action) -> Checked<Permit> {
     // One agent from its first step to its last, as over a connection.
-    let caller = Caller { agent: Some("the contract".to_owned()), ..Caller::at(Level::Full) };
+    let caller = Caller { agent: Some(Whose::Connection(1)), ..Caller::at(Level::Full) };
     let table = Table::new(caller, Vec::new());
     let view = view(s)?;
     let case = Case {
