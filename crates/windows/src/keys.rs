@@ -115,7 +115,7 @@ pub(crate) fn press(
         if !desk::answers(front, until) {
             return Err(No::Hung);
         }
-        Own::may(s, front, until)?;
+
         if desk::front() != Some(front) || s.focus(windows) != judged {
             return Err(No::Changed);
         }
