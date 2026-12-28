@@ -81,7 +81,7 @@ This isn't the Mac's table. That will be five runs of each job, on one commit, a
 <!-- table.py tools MACFILES -->
 <!-- end -->
 
-The last columns are sums over all of a tool's jobs, right and wrong, from the start of its app to the end. The down and the up of a mouse button are counted each. Cua Driver's own pointer, which it draws over the screen, is left out.
+On these runs Cua Driver does more of the jobs right and clean than either of ours. The last columns are sums over all of a tool's jobs, right and wrong, from the start of its app to the end. The down and the up of a mouse button are counted each. Cua Driver's own pointer, which it draws over the screen, is left out.
 
 Right, and not clean, or not known:
 
