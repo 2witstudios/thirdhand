@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
+use engine::claims::Cursor;
 use engine::hands::{Moment, Scope};
 use engine::view::{Control, File, Id, Role, View};
 
@@ -14,7 +15,7 @@ use windows::Win32::UI::Accessibility::{
     UIA_PaneControlTypeId,
 };
 
-use crate::claim::Claim;
+use crate::claim::Facts;
 use crate::desk::Win;
 use crate::popups::Popups;
 use crate::read::{self, Key, Node, Walk};
@@ -58,9 +59,8 @@ pub(crate) struct Session {
     default: Option<Id>,
     /// What was last acted on.
     used: Option<Key>,
-    /// Each agent's claim, and whose step this is.
-    claims: HashMap<u64, Claim>,
-    pub(crate) whose: u64,
+    /// Whose window is whose.
+    pub(crate) facts: Facts,
     /// The page that was waited for in vain, or that there was none. Some never finish loading.
     waited: Option<Option<Key>>,
     /// The pop-up that isn't opened before the person has paused, and since when.
@@ -136,8 +136,7 @@ impl Session {
             last: None,
             default: None,
             used: None,
-            claims: HashMap::new(),
-            whose: 0,
+            facts: Facts::default(),
             waited: None,
             waits: None,
         }
@@ -164,62 +163,61 @@ impl Session {
         desk::windows_of(self.pid, self.folders)
     }
 
-    pub(crate) fn claim(&mut self, whose: u64) -> &mut Claim {
-        let windows = self.windows();
-        self.claims.entry(whose).or_insert_with(|| Claim::new(&windows))
-    }
-
     /// The app's windows. Behind, the one the agent used last comes first.
     pub(crate) fn in_order(&self) -> Vec<Win> {
         let mut windows = self.windows();
-        let last = self.claims.get(&self.whose).and_then(Claim::last).filter(|_| !self.in_front());
+        let last = self.facts.last().filter(|_| !self.in_front());
         windows.sort_by_key(|w| Some(w.handle) != last);
         windows
     }
 
     /// Whether a key or a menu's command may go to this window. Asked right before it goes, and of whatever has the front
     /// too: both work on what has the cursor.
-    pub(crate) fn sure(&mut self, window: isize) -> Result<(), No> {
-        let (windows, tabs, whose, pid) = (self.windows(), self.tabs(), self.whose, self.pid);
-        let claim = self.claim(whose);
-        claim.now(&windows, |w| tabs.get(&w).copied().unwrap_or(0));
-        // An app that was only started can have brought back a text of theirs.
-        if !claim.acted && self.holds_text(&windows) {
-            return Err(No::UNSURE);
-        }
-        let claim = self.claim(whose);
-        let front = desk::front().filter(|w| desk::owner(*w) == pid);
-        front.into_iter().chain([window]).try_for_each(|w| claim.may(pid, w))
+    pub(crate) fn sure(&mut self, window: isize, closes: bool) -> Result<(), No> {
+        let (windows, tabs) = (self.windows(), self.tabs());
+        let mut facts = std::mem::take(&mut self.facts);
+        facts.look(&windows, &tabs);
+        let cursor = || self.cursor(&windows);
+        let front = desk::front().filter(|w| *w != window && desk::owner(*w) == self.pid);
+        let may = front.map_or(Ok(()), |w| facts.may(w, false, cursor));
+        let may = may.and_then(|()| facts.may(window, closes, cursor));
+        self.facts = facts;
+        may
     }
 
-    /// Whether some agent may use the window in front.
-    pub(crate) fn anyones(&self) -> bool {
-        desk::front().is_some_and(|w| self.claims.values().any(|c| c.may(self.pid, w).is_ok()))
-    }
-
-    /// A key or a command went to this window.
-    pub(crate) fn sent(&mut self, window: isize, closes: bool) {
-        let (windows, tabs) = (self.windows(), self.tabs().get(&window).copied().unwrap_or(0));
-        self.claim(self.whose).sent(window, tabs, closes, &windows);
-    }
-
-    /// How many tabs each window has.
-    fn tabs(&self) -> HashMap<isize, usize> {
+    /// How many tabs each window has. A page's own aren't the window's.
+    pub(crate) fn tabs(&self) -> HashMap<isize, usize> {
         let mut tabs = HashMap::new();
-        for n in self.nodes.values().filter(|n| n.control.role == Role::Tab) {
+        for n in self.nodes.values().filter(|n| n.control.role == Role::Tab && !n.control.in_page()) {
             *tabs.entry(desk::root(n.host)).or_insert(0) += 1;
         }
         tabs
     }
 
-    /// Whether the cursor is in a field that isn't empty, or that can't be told.
-    fn holds_text(&self, windows: &[Win]) -> bool {
+    /// A key or a command went to this window.
+    pub(crate) fn sent(&mut self, window: isize) {
+        let tabs = self.tabs().get(&window).copied().unwrap_or(0);
+        self.facts.sent(window, tabs);
+    }
+
+    /// Where the cursor is, for the rule. What isn't known to hold no text can be a canvas that is written in.
+    fn cursor(&self, windows: &[Win]) -> Cursor {
+        use Role::*;
         let at = self.focus(windows).and_then(|id| self.nodes.get(&id)).and_then(read::again);
-        at.is_none_or(|n| {
-            let ways = [UIA_IsValuePatternAvailablePropertyId, UIA_IsTextPatternAvailablePropertyId];
-            let told = !n.control.secure && ways.iter().any(|p| n.element.yes(*p));
-            n.control.role.writes() && !(told && n.control.value.is_empty())
-        })
+        let Some(n) = at.filter(|n| !n.control.secure) else { return Cursor::Unknown };
+        let ways = [UIA_IsValuePatternAvailablePropertyId, UIA_IsTextPatternAvailablePropertyId];
+        match n.control.role {
+            role if role.writes() && ways.iter().any(|p| n.element.yes(*p)) => {
+                if n.control.value.is_empty() {
+                    Cursor::Free
+                } else {
+                    Cursor::InText
+                }
+            }
+            Button | Link | Checkbox | Switch | Radio | Tab | Popup | MenuButton | MenuItem | Option
+            | Disclosure => Cursor::Free,
+            _ => Cursor::Unknown,
+        }
     }
 
     pub(crate) fn in_front(&self) -> bool {

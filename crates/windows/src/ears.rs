@@ -230,10 +230,11 @@ pub(crate) fn used_since(pid: u32, tick: u64) -> bool {
     lines().get(&pid).is_some_and(|l| l.used >= tick)
 }
 
-/// The same for one window. While the front changes nobody has it, and what they press can be for any.
-pub(crate) fn used_in(window: isize, since: u64) -> bool {
-    let windows = lock(&ears().windows);
-    [window, 0].iter().any(|w| windows.get(w).is_some_and(|at| *at >= since))
+/// When they last did that in each window. 0 is for what they pressed while nobody had the front.
+pub(crate) fn windows_used() -> Vec<(isize, Moment)> {
+    let (now, tick) = (clock::now().0, tick());
+    let at = |t: u64| Moment(now.saturating_sub(Duration::from_millis(tick.saturating_sub(t))));
+    lock(&ears().windows).iter().map(|(w, t)| (*w, at(*t))).collect()
 }
 
 /// Since when we know what the person touches.
@@ -389,7 +390,7 @@ fn touched(switches: bool, window: Option<isize>) {
     let app = window.map(desk::app_of);
     let mut windows = lock(&ears().windows);
     windows.retain(|w, _| *w == 0 || desk::shown(*w));
-    windows.insert(window.unwrap_or(0), tick());
+    windows.insert(window.map_or(0, desk::in_the_way_of), tick());
     drop(windows);
     lines().iter_mut().filter(|(pid, _)| app.is_none_or(|a| a == **pid)).for_each(|(_, l)| l.used = tick());
     held::let_go();

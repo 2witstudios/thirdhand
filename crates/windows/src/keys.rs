@@ -1,6 +1,7 @@
 //! Keys, to this app and never to the system.
 
 use engine::chord::Chord;
+use engine::claims::ELSEWHERE;
 use engine::hands::{Answer, Moment};
 use engine::view::{Control, Role};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -80,7 +81,7 @@ pub(crate) fn press(
     }
     let closes = keys.ctrl && [VK_W, VK_F4].contains(&keys.key);
     if let Some(front) = desk::front().filter(|_| s.in_front()) {
-        s.sure(front)?;
+        s.sure(front, false)?;
     }
     if let Some(c) = at {
         s.same(c)?;
@@ -97,42 +98,42 @@ pub(crate) fn press(
             return Err(No::CHOOSING);
         }
         let front = desk::front().ok_or(No::Changed)?;
-        s.sure(front)?;
+        s.sure(front, closes)?;
         // To ask took a moment.
         if desk::front() != Some(front) {
             return Err(No::Changed);
         }
         let sent = send(&keys);
-        s.sent(front, closes);
+        s.sent(front);
         return sent;
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
     // Most apps don't say from behind where their cursor is, and in front it would be anywhere.
-    let node = s.nodes.get(&at.ok_or(No::UNSURE)?.id).cloned();
+    let node = s.nodes.get(&at.ok_or(No::Cannot(ELSEWHERE))?.id).cloned();
     if let Some(node) = node.as_ref().filter(|n| n.control.in_page() && plain)
         && let Some(browser) = pages::browser_of(node, windows)
     {
-        s.sure(browser)?;
+        s.sure(browser, closes)?;
         // It takes keys for whatever has the page's focus.
         if pages::focus(s.pid, node, until)? == Answer::Silent {
             return Ok(Answer::Silent);
         }
-        s.sure(browser)?;
+        s.sure(browser, closes)?;
         if !post(&keys, browser) {
             return Err(No::Gone);
         }
-        s.sent(browser, false);
+        s.sent(browser);
         return Ok(Answer::Shown);
     }
     let node = node.filter(|n| plain && classic::sort(n).is_some());
     let window = node.as_ref().map(|n| desk::root(n.window)).or(windows.first().map(|w| w.handle));
     let window = window.ok_or(No::Gone)?;
-    s.sure(window)?;
+    s.sure(window, closes)?;
     if !node.is_some_and(|n| post(&keys, n.window)) {
         return Err(No::Front);
     }
-    s.sent(window, false);
+    s.sent(window);
     Ok(Answer::Shown)
 }
 

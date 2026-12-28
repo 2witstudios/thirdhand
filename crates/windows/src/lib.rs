@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use engine::claims::Agent;
 use engine::guard::Permit;
 use engine::hands::{Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble};
 use engine::view::View;
@@ -57,14 +58,6 @@ pub(crate) enum No {
 
 impl No {
     const CHOOSING: No = No::Cannot("the person is just choosing a window");
-    /// Both in the same words as on the Mac.
-    const THEIRS: No = No::Cannot(
-        "The person was in that window last. Click or type into a control there first, then press the key.",
-    );
-    const UNSURE: No = No::Cannot(
-        "no key was sent: the app's cursor isn't known to be in the window you work in, and the person may be typing \
-         there. Click the field or a control in your window first, then press the key",
-    );
 
     fn trouble(self, permit: Permit) -> Trouble {
         if self == No::Front { Trouble::NeedsFront(permit) } else { self.reading() }
@@ -116,12 +109,14 @@ impl Windows {
     fn carry_out(&self, permit: &Permit, until: Moment) -> Result<Answer, No> {
         if let Action::Start(file) = permit.action() {
             let app = permit.app();
-            let (before, since) = (desk::windows(), ears::tick());
+            let (before, since) = (desk::windows(), clock::now());
             let pid = apps::start(app, file.as_deref(), permit.ticket())?;
             // One that runs already can show a new window for it, whichever process was started.
             for run in [Some(pid.into()), app.running.then_some(app.run)].into_iter().flatten() {
                 if let Ok(session) = self.session(run) {
-                    lock(&session).claim(whose(permit)).starts(&before, since);
+                    let facts = &mut lock(&session).facts;
+                    facts.whose = whose(permit);
+                    facts.opens(since, before.iter().filter(|w| u64::from(w.pid) == run));
                 }
             }
             if let Some(file) = file {
@@ -131,7 +126,7 @@ impl Windows {
         }
         let session = self.session(permit.app().run)?;
         let mut session = lock(&session);
-        session.whose = whose(permit);
+        session.facts.whose = whose(permit);
         let answer = act::act(&mut session, permit, until);
         if answer.is_ok_and(|a| a != Answer::Silent) {
             front::answered(permit.app().run);
@@ -141,8 +136,8 @@ impl Windows {
 }
 
 /// STAND-IN until a permit says whose it is.
-fn whose(_: &Permit) -> u64 {
-    0
+fn whose(_: &Permit) -> Agent {
+    Agent(0)
 }
 
 impl Hands for Windows {
@@ -176,14 +171,16 @@ impl Hands for Windows {
 
     fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
         let session = self.session(app.run).map_err(No::reading)?;
-        let session = lock(&session);
+        let mut session = lock(&session);
         let windows = session.in_order();
         let list = if menus::has_bar(&windows) {
             menus::list(&windows, which, until)
         } else {
-            if session.in_front() && matches!(which, Menu::Under(_)) && !session.anyones() {
+            if let Some(front) =
+                desk::front().filter(|_| session.in_front() && matches!(which, Menu::Under(_)))
+            {
                 // It is opened to be read, and what the person types would go into it.
-                return Err(No::UNSURE.reading());
+                session.sure(front, false).map_err(No::reading)?;
             }
             if !session.in_front() && matches!(which, Menu::Under(_)) {
                 // It is opened to be read, and some bring their window forward with it.

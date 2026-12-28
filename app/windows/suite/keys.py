@@ -6,7 +6,7 @@ from ctypes import wintypes as t
 from mcp import start
 from web import Web
 if not ("CI" in os.environ or "--nobody-here" in sys.argv): sys.exit("this takes the front and the keyboard. Run it in CI, or with --nobody-here")
-NO = ("no key was sent: the app's cursor isn't known to be in the window you work in", "The person was in that window last."); bad = []
+NO = ("the app's cursor isn't known to be in the window you work in", "The person was in that window last."); bad = []
 def says(name, good, saw): print("ok  " if good else "FAIL", name, *([] if good else [saw]), flush=True); good or bad.append(name)
 def title(window): name = ctypes.create_unicode_buffer(200); clicks.u.GetWindowTextW(t.HWND(window), name, 200); return name.value
 c = start(full=True); w = Web(); a = str(w.pid); them = clicks.Beside(w, w.url + "mine")

@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use engine::claims::{DRAFT, ELSEWHERE, THEIRS};
 use engine::{Call, Engine};
 use hands::contract::Stage;
 use serde_json::{Value, json};
@@ -123,12 +124,12 @@ impl Scene {
     fn cut(&self) -> String {
         self.act(json!([{ "do": "menu", "target": "Edit > Cut" }]))
     }
-    /// The agent has the app brought in front.
-    fn front(&self) -> String {
-        let out = self.act(json!([{ "do": "front" }]));
-        // SAFETY: takes nothing.
-        let front = unsafe { GetForegroundWindow() };
-        assert!(front != self.someone, "it isn't in front: {out}");
+    /// The agent has the app brought in front, which lasts as long as these keys take.
+    fn in_front(&self, keys: &[&str]) -> String {
+        let mut steps = vec![json!({ "do": "front" })];
+        steps.extend(keys.iter().map(|key| json!({ "do": "press", "target": key })));
+        let out = self.act(json!(steps));
+        assert!(out.contains("confirmed: front"), "it didn't come in front: {out}");
         out
     }
     /// The app, which is in front, shows this window of its own over the others.
@@ -161,7 +162,9 @@ impl Scene {
         let mut app = self.form.apps.remove(0);
         app.kill().and_then(|()| app.wait()).unwrap();
         wait(&self.form.hands, "its end", || window("Contract").is_none());
-        self.opens(kind)
+        let out = self.opens(kind);
+        assert!(window("Contract").is_some(), "it wasn't started: {out}");
+        out
     }
     fn opens(&self, kind: &str) -> String {
         let file = self.folder.join(format!("a.{kind}"));
@@ -186,9 +189,6 @@ impl Drop for Scene {
     }
 }
 
-const THEIRS: &str = "The person was in that window last.";
-const UNSURE: &str = "no key was sent: the app's cursor isn't known to be in the window you work in";
-
 /// The texts decide, and then the answer.
 fn kept(out: &str, why: &str, texts: &[(&str, &str)]) {
     for (title, words) in texts {
@@ -200,7 +200,7 @@ fn kept(out: &str, why: &str, texts: &[(&str, &str)]) {
 fn went(out: &str, title: &str, words: &str) {
     pause(300);
     assert_eq!(text(title), words, "in {title}: {out}");
-    assert!(!out.contains(THEIRS) && !out.contains(UNSURE), "{out}");
+    assert!(![THEIRS, ELSEWHERE, DRAFT].iter().any(|no| out.contains(no)), "{out}");
 }
 
 #[test]
@@ -223,13 +223,12 @@ fn no_key_after_they_typed_in_the_agents_window() {
 #[ignore = "opens windows and takes the front"]
 fn no_key_after_only_coming_to_the_front() {
     let s = scene("front");
+    // It is the app's first window from now on.
     s.they_click("Theirs", FIELD);
     s.they_leave();
     // So long ago that only the agent's own steps count.
     pause(2200);
-    let front = s.front();
-    s.comes("Theirs");
-    kept(&(s.key("backspace") + &front), UNSURE, &[("Theirs", "their words")]);
+    kept(&s.in_front(&["backspace"]), ELSEWHERE, &[("Theirs", "their words")]);
 }
 
 #[test]
@@ -242,7 +241,7 @@ fn no_key_from_behind_that_nobody_can_place() {
     let theirs = Watch::new(s.someone);
     let out = s.key("backspace");
     let stayed = theirs.stayed();
-    kept(&out, UNSURE, &[("Theirs", "their words"), ("Contract", "mine")]);
+    kept(&out, ELSEWHERE, &[("Theirs", "their words"), ("Contract", "mine")]);
     assert!(stayed, "the front was taken: {out}");
 }
 
@@ -251,9 +250,10 @@ fn no_key_from_behind_that_nobody_can_place() {
 #[ignore = "opens windows and takes the front"]
 fn no_key_into_theirs_that_comes_in_between() {
     let s = scene("between");
+    // The app has the front all the while, by a click of the person's long before the agent came.
+    s.they_click("Contract", FIELD);
+    pause(2200);
     s.mine();
-    s.front();
-    s.comes("Contract");
     let at = Instant::now();
     went(&s.key("backspace"), "Contract", "min");
     let (time, tries) = (at.elapsed(), 60);
@@ -283,7 +283,9 @@ fn no_key_into_a_dialog_they_opened() {
     s.mine();
     s.they_click("Contract", OPENS_A_DIALOG);
     s.is_there("Dialog");
-    kept(&s.key("backspace"), UNSURE, &[("Dialog", "new words"), ("Contract", "mine")]);
+    tap(VK_X);
+    pause(300);
+    kept(&s.key("backspace"), THEIRS, &[("Dialog", "x"), ("Contract", "mine")]);
 }
 
 #[test]
@@ -293,22 +295,20 @@ fn no_key_after_the_agents_window_was_closed() {
     s.click("Opens now");
     let out = s.act(json!([{ "do": "type", "target": "Now", "text": "mine" }]));
     assert_eq!(text("Now"), "mine", "{out}");
-    s.front();
-    s.is_there("Now");
-    let closed = s.key("ctrl+w");
-    assert!(window("Now").is_none(), "{closed}");
-    s.is_there("Theirs");
-    kept(&s.key("backspace"), UNSURE, &[("Theirs", "their words")]);
+    let out = s.in_front(&["ctrl+w", "backspace"]);
+    assert!(window("Now").is_none(), "{out}");
+    kept(&out, ELSEWHERE, &[("Theirs", "their words")]);
 }
 
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn no_key_for_an_app_that_ran_before_it_was_started() {
     let s = scene("again");
+    s.they_click("Theirs", FIELD);
+    s.they_leave();
+    pause(2200);
     let opened = s.opens("again");
-    s.front();
-    s.comes("Theirs");
-    kept(&(s.key("backspace") + &opened), UNSURE, &[("Theirs", "their words")]);
+    kept(&(s.in_front(&["backspace"]) + &opened), ELSEWHERE, &[("Theirs", "their words")]);
 }
 
 #[test]
@@ -316,8 +316,7 @@ fn no_key_for_an_app_that_ran_before_it_was_started() {
 fn no_key_into_a_text_that_a_new_start_brought_back() {
     let mut s = scene("draft");
     let opened = s.starts("draft");
-    s.front();
-    kept(&(s.key("backspace") + &opened), UNSURE, &[("Contract", "their draft")]);
+    kept(&(s.in_front(&["backspace"]) + &opened), DRAFT, &[("Contract", "their draft")]);
 }
 
 #[test]
@@ -341,15 +340,15 @@ fn no_command_while_their_window_is_in_front() {
 fn a_key_goes_first_in_an_app_the_agent_started() {
     let mut s = scene("empty");
     let opened = s.starts("empty");
-    s.front();
-    went(&(s.key("space") + &opened), "Contract", " ");
+    went(&(s.in_front(&["space"]) + &opened), "Contract", " ");
 }
 
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn return_goes_into_a_dialog_that_opened_late() {
     let s = scene("late");
-    s.front();
+    s.they_click("Contract", FIELD);
+    pause(2200);
     s.click("Opens a dialog");
     s.is_there("Dialog");
     went(&s.key("return"), "Dialog", "done");
@@ -359,8 +358,9 @@ fn return_goes_into_a_dialog_that_opened_late() {
 #[ignore = "opens windows and takes the front"]
 fn a_key_goes_into_a_window_the_agent_opened_with_a_key() {
     let s = scene("new");
+    s.they_click("Contract", FIELD);
+    pause(2200);
     s.mine();
-    s.front();
     let opened = s.key("ctrl+n");
     s.is_there("New");
     went(&(s.key("space") + &opened), "New", " ");

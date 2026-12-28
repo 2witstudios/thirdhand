@@ -1,84 +1,92 @@
-//! Which window of an app a key of an agent's may go to. A key goes to whatever has the cursor, and that can be a text the
-//! person is writing. So it goes only
-//! - if the person wasn't the last one to use that window,
-//! - if it is the one the agent used last, or the person hasn't used the app since the agent began,
-//! - and if the agent used something in the app before, or started it.
-//!
-//! Each agent has a claim of its own in each app. The Mac has the same rule.
+//! What the hands know for the question in which window of an app a key may go. The rule itself is the engine's
+//! [`Claims`]; here is only what Windows says.
 
-use crate::desk::Win;
-use crate::{No, ears, quirks};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-pub(crate) struct Claim {
-    /// The windows there were when the agent began. Until it uses something in one, that one isn't its own.
-    first: Vec<isize>,
-    /// Since when, in the system's milliseconds.
-    began: u64,
-    /// The app, or a window of it, was started for the agent.
-    started: bool,
-    /// It used something in the app.
-    pub(crate) acted: bool,
-    /// The windows it used something in, and when: the last at the end.
-    used: Vec<(isize, u64)>,
-    /// Where its last key went, and how many tabs that window had.
-    sent: Option<(isize, usize)>,
+use engine::claims::{Agent, Asks, Claims, Cursor, InUse};
+use engine::hands::Moment;
+
+use crate::desk::{self, Win};
+use crate::{No, ears};
+
+#[derive(Default)]
+pub(crate) struct Facts {
+    claims: Claims,
+    /// Whose step this is.
+    pub(crate) whose: Agent,
+    /// The windows there were when it was last looked.
+    there: BTreeSet<u64>,
+    /// Where each agent used something last.
+    last: BTreeMap<Agent, isize>,
+    /// The last step: whose, in which window, how many tabs that had, and whether it was a key or a menu's command.
+    step: Option<(Agent, isize, usize, bool)>,
 }
 
-impl Claim {
-    pub(crate) fn new(windows: &[Win]) -> Claim {
-        let first = windows.iter().map(|w| w.handle).collect();
-        Claim { first, began: ears::tick(), started: false, acted: false, used: Vec::new(), sent: None }
+/// A window by the number the rule knows it by.
+pub(crate) fn number(window: isize) -> u64 {
+    desk::in_the_way_of(window) as u64
+}
+
+fn numbers<'a>(windows: impl IntoIterator<Item = &'a Win>) -> BTreeSet<u64> {
+    windows.into_iter().map(|w| number(w.handle)).collect()
+}
+
+impl Facts {
+    /// All that happened since the last look, with the number of tabs in each window now.
+    pub(crate) fn look(&mut self, windows: &[Win], tabs: &HashMap<isize, usize>) {
+        let now = numbers(windows);
+        self.there.difference(&now).for_each(|w| self.claims.gone(*w));
+        self.there = now;
+        let there = |window: isize| windows.iter().any(|w| w.handle == window);
+        self.last.retain(|_, w| there(*w));
+        if let Some((agent, window, had, key)) = self.step
+            && if there(window) { tabs.get(&window).copied().unwrap_or(0) < had } else { key }
+        {
+            self.claims.closed(agent);
+            self.step = None;
+        }
+        for (window, at) in ears::windows_used() {
+            self.claims.person((window != 0).then_some(window as u64), at);
+        }
     }
 
-    /// The app was asked to start for the agent then. What it showed before is as it was.
-    pub(crate) fn starts(&mut self, windows: &[Win], since: u64) {
-        self.first = Claim::new(windows).first;
-        (self.began, self.started) = (self.began.min(since), true);
+    /// From its first step on, a window that is there already isn't the agent's before it uses something in it.
+    pub(crate) fn comes(&mut self, windows: &[Win]) {
+        self.claims.comes(self.whose, crate::clock::now(), || numbers(windows));
     }
 
-    /// The agent did something to a control in this window.
-    pub(crate) fn uses(&mut self, window: isize, at: u64) {
-        self.used.retain(|u| u.0 != window);
-        self.used.push((window, at));
-        self.acted = true;
+    /// The app is asked to open something for the agent, and has these windows.
+    pub(crate) fn opens<'a>(&mut self, at: Moment, windows: impl Iterator<Item = &'a Win>) {
+        self.claims.opens(self.whose, at, &numbers(windows));
+    }
+
+    /// The agent did something to a control in this window, whose number is from before: that can have closed it.
+    pub(crate) fn used(&mut self, window: isize, number: u64, tabs: usize, began: Moment) {
+        self.claims.used(self.whose, Some(number), began);
+        self.last.insert(self.whose, window);
+        self.step = Some((self.whose, window, tabs, false));
     }
 
     /// The window it used last, if that is still there.
     pub(crate) fn last(&self) -> Option<isize> {
-        self.used.last().map(|u| u.0)
+        self.last.get(&self.whose).copied()
     }
 
-    /// A key went there. One that closes a window or a tab ends the claim: what comes up beneath is somebody's.
-    pub(crate) fn sent(&mut self, window: isize, tabs: usize, closes: bool, windows: &[Win]) {
-        self.sent = Some((window, tabs));
-        if closes {
-            self.ends(windows);
-        }
+    /// A key or a command went to this window.
+    pub(crate) fn sent(&mut self, window: isize, tabs: usize) {
+        self.step = Some((self.whose, window, tabs, true));
     }
 
-    fn ends(&mut self, windows: &[Win]) {
-        *self = Claim { began: self.began, ..Claim::new(windows) };
-    }
-
-    /// The windows as they are now. Windows gives the number of one that is gone to another.
-    pub(crate) fn now(&mut self, windows: &[Win], tabs: impl Fn(isize) -> usize) {
-        let there = |window: isize| windows.iter().any(|w| w.handle == window);
-        if self.sent.is_some_and(|(window, had)| !there(window) || tabs(window) < had) {
-            self.ends(windows);
-        }
-        self.used.retain(|u| there(u.0));
-        self.first.retain(|w| there(*w));
-    }
-
-    pub(crate) fn may(&self, pid: u32, window: isize) -> Result<(), No> {
-        // A click of theirs just before ours can still be on its way.
-        let before = |at: u64| at.saturating_sub(quirks::THEIRS.as_millis() as u64);
-        let mine = self.used.iter().find(|u| u.0 == window).map(|u| u.1);
-        if ears::used_in(window, before(mine.unwrap_or(self.began))) {
-            return Err(No::THEIRS);
-        }
-        let known = mine.is_some() || !self.first.contains(&window);
-        let alone = self.last() == Some(window) || !ears::used_since(pid, before(self.began));
-        if known && alone && (self.acted || self.started) { Ok(()) } else { Err(No::UNSURE) }
+    /// Whether a key or a command may go there. `cursor` takes time, so it is asked only where it matters.
+    pub(crate) fn may(
+        &mut self,
+        window: isize,
+        closes: bool,
+        cursor: impl FnOnce() -> Cursor,
+    ) -> Result<(), No> {
+        let window = number(window);
+        let cursor = if self.claims.wants_cursor(self.whose, window) { cursor() } else { Cursor::Unknown };
+        let asks = Asks { window: InUse::Window(window), cursor, closes };
+        self.claims.may(self.whose, asks).map_err(No::Cannot)
     }
 }

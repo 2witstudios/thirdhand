@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
+use engine::claims::ELSEWHERE;
 use engine::guard::{Case, Guard, Verdict};
 use engine::rules::{Caller, Level};
 use engine::table::Table;
@@ -124,7 +125,7 @@ fn a_menu_that_was_opened_is_no_app_that_hangs() {
     };
     // A menu's command goes only to a window the agent has used something in. Another isn't even opened, and in front not
     // to be read either: what the person types would go into it.
-    let unsure = |said: String| said.contains("no key was sent");
+    let unsure = |said: String| said.contains(ELSEWHERE);
     let early = format!("{:?}", act(Action::Menu(item.clone())));
     let theirs = form.front().unwrap();
     // SAFETY: the names outlive the call.

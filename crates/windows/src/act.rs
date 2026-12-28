@@ -14,14 +14,14 @@ use crate::desk::Win;
 use crate::read::{self, Node};
 use crate::session::Session;
 use crate::uia::Element;
-use crate::{No, bars, clicks, clock, desk, ears, front, held, keys, menus, pages, quirks, uia};
+use crate::{No, bars, claim, clicks, clock, desk, ears, front, held, keys, menus, pages, quirks, uia};
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     let action = permit.action();
     s.touch(action.control().map(|c| c.id));
-    // From its first step on the agent has a claim here.
-    s.claim(s.whose);
-    let (windows, began) = (s.in_order(), ears::tick());
+    let (windows, tabs, began) = (s.in_order(), s.tabs(), clock::now());
+    s.facts.comes(&windows);
+    s.facts.look(&windows, &tabs);
     let top = windows.first().ok_or(No::Gone)?.handle;
     if matches!(action, Action::Front) {
         // To ask for the front closes their list.
@@ -44,10 +44,11 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         }
     }
     let window = action.control().and_then(|c| s.nodes.get(&c.id)).map(|n| desk::root(n.host));
+    let window = window.map(|w| (w, claim::number(w)));
     let done = go_on(s, action, &windows, until);
     let did = !matches!(action, Action::Keys(..)) && done.is_ok_and(|a| a != Answer::Silent);
-    if let Some(window) = window.filter(|_| did) {
-        s.claim(s.whose).uses(window, began);
+    if let Some((window, number)) = window.filter(|_| did) {
+        s.facts.used(window, number, tabs.get(&window).copied().unwrap_or(0), began);
     }
     done
 }

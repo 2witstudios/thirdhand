@@ -83,8 +83,9 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
         WM_TIMER => {
             // SAFETY: as above.
             let _ = unsafe { KillTimer(Some(h), w.0) };
-            let (name, owner) = if w.0 == DIALOG { ("Dialog", Some(h)) } else { ("Later", None) };
-            let new = show(name, name, "new words", (420, 460), owner);
+            let (name, words, owner) =
+                if w.0 == DIALOG { ("Dialog", "", Some(h)) } else { ("Later", "new words", None) };
+            let new = show(name, name, words, (420, 460), owner);
             // It takes the front only from another window of this app.
             // SAFETY: windows of ours.
             unsafe {
@@ -126,8 +127,7 @@ fn key(m: &MSG) -> bool {
 /// Only the agent's window, with what was in it the last time.
 pub(crate) fn alone(words: &str) {
     ready();
-    show("Contract", "Name", words, (20, 20), None);
-    last();
+    last(show("Contract", "Name", words, (20, 20), None));
 }
 
 pub(crate) fn run() {
@@ -138,7 +138,7 @@ pub(crate) fn run() {
             child(window, w!("Button"), words, WS_TABSTOP.0, n, 10 + 30 * (n as i32 - 1));
         }
     }
-    last();
+    last(None);
 }
 
 fn ready() {
@@ -152,11 +152,12 @@ fn ready() {
     unsafe { RegisterClassW(&class) };
 }
 
-fn last() {
+/// Goes on until this window is closed.
+fn last(only: Option<HWND>) {
     let mut m = MSG::default();
     // SAFETY: the message lives here.
     unsafe {
-        while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+        while only.is_none_or(|w| IsWindow(Some(w)).as_bool()) && GetMessageW(&mut m, None, 0, 0).0 > 0 {
             if !key(&m) {
                 let _ = TranslateMessage(&m);
                 DispatchMessageW(&m);
