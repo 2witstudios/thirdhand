@@ -35,9 +35,9 @@ def into_theirs():
     """At the end of the field, wherever this toolkit draws it: the letters show whether it was met."""
     click(*field); time.sleep(.05); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 1, 0); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 3, 0); time.sleep(.2)
 def switch_to(window):
-    """As with Alt+Tab. A click would wait until the app looks at what came before it."""
-    k = ctypes.windll.kernel32; me, them = k.GetCurrentThreadId(), u.GetWindowThreadProcessId(t.HWND(u.GetForegroundWindow()), None)
-    u.AttachThreadInput(me, them, True); u.SetForegroundWindow(t.HWND(window)); u.AttachThreadInput(me, them, False)
+    """As with Alt+Tab: while a step works no app may come forward by itself, and Alt says that this is the person. A click would wait until the app looks at
+    what came before it."""
+    u.keybd_event(0x12, 0x38, 0, 0); u.SetForegroundWindow(t.HWND(window)); u.keybd_event(0x12, 0x38, 2, 0)
 def find_field():
     global field
     for y in range(box.top + 34, box.bottom - 8, 6):
