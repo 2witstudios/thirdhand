@@ -1,7 +1,10 @@
 //! A person at work, simulated. They type, click, drag, copy, paste and change windows while an agent works
 //! behind them, and `witness` says what they lost and what was borrowed from them.
 //!
-//!   witness [--seed N] [--front MS] [--keyboard MS] [--opening KEYS]
+//!   witness [--seed N] [--front MS] [--keyboard MS] [--opening KEYS] [--writer 1-5] [--all-keys]
+//!
+//! With `--writer` they type with the rhythm of people who write a text (`rhythm.rs`): 1 pauses least, 5 most. With `--all-keys` they often
+//! press Return and Tab, copy and paste after the round too: keys that do more than a letter where they don't belong.
 //!
 //! It prints `ready` when the person has begun and `round` when they have done one of everything. Then they go on typing. Tell it on
 //! stdin what the agent is doing, a line for each step. When stdin ends, after the round, it prints a report.
@@ -10,11 +13,12 @@ mod desk;
 mod hands;
 mod judge;
 mod plan;
+mod rhythm;
 mod story;
 
 use hands::Mouse;
 use judge::Limits;
-use plan::{Rng, Task};
+use plan::{Rng, Task, Typing};
 use std::{
     io::{BufRead, BufReader, Write},
     process::{Child, Command, ExitCode, Stdio},
@@ -135,7 +139,7 @@ impl Person {
             Task::Type(keys) => {
                 for (c, pause) in keys {
                     wait(pause);
-                    self.did(format!("key {c}"));
+                    self.did(format!("key {}", hands::called(c)));
                     hands::key(c, false);
                 }
             }
@@ -224,7 +228,7 @@ fn watch(ours: [u32; 2], story: &Mutex<Story>, over: &AtomicBool) {
     }
 }
 
-fn work(seed: u64, limits: Limits) -> Result<bool, Error> {
+fn work(seed: u64, mut typing: Typing, all_keys: bool, limits: Limits) -> Result<bool, Error> {
     let story = Shared::<Story>::default();
     let windows = [Window::open(0, &story)?, Window::open(1, &story)?];
     let ours = [windows[0].process.id(), windows[1].process.id()];
@@ -250,10 +254,14 @@ fn work(seed: u64, limits: Limits) -> Result<bool, Error> {
         wait(700);
     }
     if hands::front() != ours[0] {
-        return Err(format!("a click didn't bring its window to the front; {} is there", hands::name(hands::front())).into());
+        let (there, got) = (hands::front(), &lock(&story).got);
+        let there = if there == ours[1] { "its right one".to_owned() } else { hands::name(there) };
+        return Err(format!("a click didn't bring its left window to the front; {there} is there. They were told {got:?}, and the system {} it send events", if hands::may_send() { "lets" } else { "doesn't let" }).into());
     }
     if !lock(&story).got.iter().any(|g| g.what == "up 30,30") {
-        return Err(format!("its click didn't arrive: {:?}", lock(&story).got).into());
+        let (s, lying) = (lock(&story), hands::windows(ours));
+        let may = if hands::may_send() { "lets" } else { "doesn't let" };
+        return Err(format!("its click didn't arrive. It did {:?} and was told {:?}. The pointer is at {:?}, {:?} lies over its windows, and the system {may} it send events", s.did, s.got, hands::pointer(), lying.cover).into());
     }
     let all = hands::windows(ours);
     if let Some(by) = all.cover {
@@ -279,14 +287,15 @@ fn work(seed: u64, limits: Limits) -> Result<bool, Error> {
     }
     tell("ready");
     let mut rng = Rng::new(seed);
-    for (task, think) in plan::round(&mut rng) {
+    for (task, think) in plan::round(&mut rng, &mut typing) {
         person.act(task);
         wait(think);
     }
     tell("round");
     while !told.load(Ordering::Relaxed) {
-        person.act(plan::phrase(&mut rng));
-        wait(plan::think(&mut rng));
+        let (task, think) = if all_keys { typing.any(&mut rng) } else { typing.some(&mut rng) };
+        person.act(task);
+        wait(think);
     }
     // What is still on its way.
     wait(700);
@@ -307,7 +316,8 @@ fn main() -> ExitCode {
         _ if std::env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted") && !args.iter().any(|a| a == "--nobody-here") => {
             Err("this types and clicks. Run it on a hosted machine, through a workflow, or with --nobody-here".into())
         }
-        _ => work(number("--seed", now()), Limits { front: number("--front", 0), keyboard: number("--keyboard", 0), opening: number("--opening", 0) as usize }),
+        _ if number("--writer", 0) > 5 => Err("there are five kinds of writer".into()),
+        _ => work(number("--seed", now()), number("--writer", 0).checked_sub(1).map_or(Typing::Phrases, |kind| Typing::Writer(kind as usize, 0)), args.iter().any(|a| a == "--all-keys"), Limits { front: number("--front", 0), keyboard: number("--keyboard", 0), opening: number("--opening", 0) as usize }),
     };
     match done {
         Ok(true) => ExitCode::SUCCESS,

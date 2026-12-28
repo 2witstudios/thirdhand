@@ -31,6 +31,7 @@ const ROWS: usize = 14;
 const LINES: usize = 15;
 const RISE: usize = 16;
 const SHUT: usize = 17;
+const HOLLOW: usize = 18;
 
 static BOOK: OnceLock<String> = OnceLock::new();
 
@@ -100,6 +101,7 @@ fn command(window: HWND, id: usize, code: u32, control: HWND) {
         }
         (LINES, LBN_SELCHANGE) => told(&format!("Line={}", ask(control, LB_GETCURSEL, 0, 0))),
         (SAVE, _) => told("Save"),
+        (HOLLOW, _) => told("Hollow"),
         (EXPORT, _) => told("Export"),
         _ => {}
     }
@@ -327,7 +329,8 @@ pub(crate) fn run(shows: &str) {
         RegisterClassW(&class);
         own::register();
         let title = if front { w!("Someone's app") } else { w!("Contract") };
-        let (x, menu) = if front { (420, None) } else { (20, menu().ok()) };
+        let menu = if front || shows == "hollow" { None } else { menu().ok() };
+        let x = if front { 420 } else { 20 };
         let (style, plain) = (WS_OVERLAPPEDWINDOW, WINDOW_EX_STYLE(0));
         let made = CreateWindowExW(
             plain,
@@ -348,10 +351,10 @@ pub(crate) fn run(shows: &str) {
             let _ = ShowWindow(window, SW_SHOW);
             come_forward(window);
         } else {
-            if shows == "lists" {
-                lists(window)
-            } else {
-                fill(window)
+            match shows {
+                "lists" => lists(window),
+                "hollow" => drop(add(window, own::CLASS, "Hollow", 0, HOLLOW, 10)),
+                _ => fill(window),
             }
             // Only where it is asked for: whoever presses everything would press this too.
             if shows == "form" {

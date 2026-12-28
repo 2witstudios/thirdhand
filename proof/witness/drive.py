@@ -24,8 +24,8 @@ CAUGHT_BY = {"front": "had the front", "menu": "had a menu open", "clipboard": "
 
 
 class Witness:
-    def __init__(self, seed):
-        self.p = subprocess.Popen([WITNESS, "--seed", str(seed), "--front", str(FRONT_MS), "--keyboard", str(KEYBOARD_MS), "--opening", str(KEYS)],
+    def __init__(self, seed, writer=0, keys=KEYS, all_keys=False):
+        self.p = subprocess.Popen([WITNESS, "--seed", str(seed), "--front", str(FRONT_MS), "--keyboard", str(KEYBOARD_MS), "--opening", str(keys), "--writer", str(writer), *["--all-keys"] * all_keys],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", bufsize=1)
         if self.p.stdout.readline() != "ready\n": sys.exit("the witness couldn't begin")
         self.rounds, self.report = threading.Event(), None; self.t = threading.Thread(target=self.listen, daemon=True); self.t.start()
@@ -51,6 +51,8 @@ def fill_in_a_form(c, step):
         for s in FORM:
             step(" ".join(s[:2])); ok, out, _ = c.act(app.id, s); remarks(step, out)
             if not ok: return f"{s}: {out[:300]}"
+        for r in app.rows():
+            if r["what"] == "changed" and r["value"] not in WANT.values() and r["value"] != "Team": print(f"       NOT CLEAN, for a moment at least: {r['control']} was {r['value']!r}", flush=True)
         return None if app.told("saved", WANT) else f"the form was told {app.rows()[-8:]}"
     finally: step("close the form"); app.close()
 

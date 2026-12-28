@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use common::{Desk, confirmed};
 use engine::{Call, Outcome};
-use hands::fake::{Does, FakeApp, w};
+use hands::fake::{Does, FakeApp, apps, w};
 use hands::{Hands, Moment, Role};
 
 /// An app that answers nothing for so long.
@@ -116,4 +116,16 @@ fn a_stop_ends_the_waiting() {
     let out = desk.engine.look(&Call { cancelled: &over, ..desk.call() }, Some("Notes"), None, None);
     assert_eq!(out.text, "Cancelled.");
     assert!(took(&desk, from) < Duration::from_millis(1_700), "{:?}", took(&desk, from));
+}
+
+/// Why a window can't be read is told in the platform's words, and isn't taken for an app that hangs.
+#[test]
+fn a_window_that_cannot_be_read_says_why() {
+    let why = "thirdhand may not read windows yet.";
+    let desk = Desk::new(vec![apps::form(1)]);
+    desk.fake.world().blind = Some(why);
+    let out = desk.engine.look(&desk.call(), Some("Form"), None, None);
+    assert!(out.failed && out.text.contains(why) && !out.text.contains("doesn't answer"), "{}", out.text);
+    let text = desk.does(&[("click", "Newsletter", "")]).text;
+    assert!(text.contains(why) && !text.contains("doesn't answer"), "{text}");
 }

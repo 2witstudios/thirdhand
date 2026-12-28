@@ -28,6 +28,9 @@ const BLIND: u64 = 500_000;
 /// How a line begins that is no step of the agent's, but what thirdhand said of the last one.
 const SAID: &str = "thirdhand said";
 
+/// How a loss ends that was sent and that no window of theirs got.
+const NEVER: &str = "” never arrived";
+
 struct Loss {
     at: u64,
     what: String,
@@ -55,13 +58,16 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
     for desk in 0..2 {
         slowest = slowest.max(compare(story, desk, &mut losses));
     }
+    // All of them, before any is put down to a list: an app they went into has them in its own record.
+    let mut never: Vec<(u64, String)> = losses.iter().filter_map(|l| Some((l.at, l.what.strip_prefix('“')?.strip_suffix(NEVER)?.to_owned()))).collect();
     let mut borrowed = borrowings(story, &mut losses);
     if limits.opening > 0 {
         unseen(story, &mut borrowed);
     }
     from_the_keyboard_on(&mut borrowed);
     let openings = openings(&borrowed, limits, &mut losses);
-    older_text(story, &openings, &mut losses);
+    let older = older_text(story, &openings, &mut losses);
+    never.retain(|n| !older.contains(n));
     for b in &borrowed {
         if matches!(b.what, "window" | "order") && openings.iter().any(|Opening { list: o, .. }| b.from + REST >= o.from && b.to <= o.to + BACK) {
             continue;
@@ -85,6 +91,9 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
     let count = |kind: &str| story.did.iter().filter(|d| d.what.starts_with(kind)).count();
     let mut report = json!({
         "ok": losses.is_empty(),
+        "began": story.began,
+        "never_arrived": never.iter().map(|(at, what)| json!({ "at_ms": ms(*at), "what": what, "during": story.step(*at) })).collect::<Vec<_>>(),
+        "typed": typed(story),
         "seconds": ms(story.ended) as f64 / 1000.0,
         "did": { "keys": count("key"), "clicks and drags": count("down"), "copies": count("copy"), "pastes": count("paste"), "switches": story.switched.len() },
         "slowest_ms": slowest / 1000,
@@ -92,13 +101,31 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
         "gaps": story.blind.iter().map(|(from, to)| json!([ms(*from), (to - from) / 1000])).collect::<Vec<_>>(),
         "lost": losses.iter().map(|l| json!({ "at_ms": ms(l.at), "what": l.what, "during": story.step(l.at) })).collect::<Vec<_>>(),
         "said": story.steps.iter().filter(|(_, s)| s.starts_with(SAID)).map(|(at, s)| json!([ms(*at), s])).collect::<Vec<_>>(),
-        "openings": openings.iter().map(|Opening { list: o, keys, copies }| json!({ "by": o.by, "at_ms": ms(o.from), "ms": (o.to - o.from) / 1000, "keys": keys, "copies": copies.len(), "seen": o.seen, "during": story.step(o.from) })).collect::<Vec<_>>(),
+        "openings": openings.iter().map(|Opening { list: o, keys, copies }| json!({ "by": o.by, "at_ms": ms(o.from), "ms": (o.to - o.from) / 1000, "keys": keys, "pressed": pressed(story, &borrowed, o).max(*keys), "copies": copies.len(), "seen": o.seen, "during": story.step(o.from) })).collect::<Vec<_>>(),
         "borrowed": borrowed.iter().map(|b| json!({ "what": b.what, "by": b.by, "at_ms": ms(b.from), "ms": (b.to - b.from) / 1000, "during": story.step(b.from) })).collect::<Vec<_>>(),
     });
     if !losses.is_empty() {
         report["record"] = record(story);
     }
     report
+}
+
+/// How many keys the person pressed while a list was open, or while its app had the front for it. None pressed, and that none was lost says
+/// nothing. One pressed just before isn't counted, as it may have arrived first: rather too few than too many.
+fn pressed(story: &Story, borrowed: &[Borrowed], list: &Borrowed) -> usize {
+    let front = borrowed.iter().filter(|b| b.what == "front" && b.by == list.by && b.from <= list.to + REST && list.from <= b.to + REST);
+    let (from, to) = front.fold((list.from, list.to), |(from, to), b| (from.min(b.from), to.max(b.to)));
+    story.did.iter().filter(|d| (from..=to).contains(&d.at) && ["key", "copy", "paste"].iter().any(|k| d.what.starts_with(k))).count()
+}
+
+/// How many keys the person pressed during each step.
+fn typed(story: &Story) -> Value {
+    let mut all = serde_json::Map::new();
+    for d in story.did.iter().filter(|d| d.what.starts_with("key") && d.at >= story.began) {
+        let n = all.entry(story.step(d.at)).or_insert(json!(0));
+        *n = json!(n.as_u64().unwrap_or_default() + 1);
+    }
+    all.into()
 }
 
 /// All that was done, told and seen, in order, to find out how something was lost.
@@ -129,7 +156,7 @@ fn compare(story: &Story, desk: usize, losses: &mut Vec<Loss>) -> u64 {
             slowest = slowest.max(got[j].at.saturating_sub(did[i].at));
             (i, j) = (i + 1, j + 1);
         } else if j == got.len() || i < did.len() && best[i + 1][j] >= best[i][j + 1] {
-            losses.push(Loss { at: did[i].at, what: format!("“{}” never arrived", did[i].what) });
+            losses.push(Loss { at: did[i].at, what: format!("“{}{NEVER}", did[i].what) });
             i += 1;
         } else {
             losses.push(Loss { at: got[j].at, what: format!("the person's window got “{}”, which they didn't do", got[j].what) });
@@ -141,11 +168,13 @@ fn compare(story: &Story, desk: usize, losses: &mut Vec<Loss>) -> u64 {
 
 /// A list can open and shut between two looks. The app's window is then over theirs at the next one, and no list was seen. That is an
 /// opening too, and counts as long as nobody looked. What an earlier opening left behind isn't one, unless the keyboard went again.
+/// Nor is the window of an app that has the front: coming forward brings it over theirs, with a list or without (run 52196499075).
 fn unseen(story: &Story, all: &mut Vec<Borrowed>) {
     let keyboard: Vec<u64> = all.iter().filter(|b| b.what == "keyboard").map(|b| b.from).collect();
     let mut lists: Vec<(u64, u64)> = all.iter().filter(|b| b.what == "menu").map(|b| (b.from, b.to)).collect();
     let mut more = Vec::new();
-    for b in all.iter().filter(|b| b.what == "window" && story.since(b.from) < b.from) {
+    let in_front = |b: &Borrowed| all.iter().any(|f| f.what == "front" && f.by == b.by && f.from <= b.from + REST && b.from <= f.to + REST);
+    for b in all.iter().filter(|b| b.what == "window" && story.since(b.from) < b.from && !in_front(b)) {
         let left_behind = |(from, to): &(u64, u64)| *from <= b.from + REST && b.from <= to + BACK && !keyboard.iter().any(|k| to < k && *k <= b.from);
         if !lists.iter().any(left_behind) {
             lists.push((story.since(b.from), b.from));
@@ -189,7 +218,9 @@ fn openings<'a>(borrowed: &'a [Borrowed], limits: Limits, losses: &mut Vec<Loss>
 
 /// After a copy that an opening took, a paste gives the text copied before. That follows from the one key already counted, and is no
 /// second loss. Any other text is. If they had copied nothing yet, it is whatever they had: writing over that is noticed by itself.
-fn older_text(story: &Story, openings: &[Opening], losses: &mut Vec<Loss>) {
+/// Answers with those pastes: they did arrive.
+fn older_text(story: &Story, openings: &[Opening], losses: &mut Vec<Loss>) -> Vec<(u64, String)> {
+    let mut arrived = Vec::new();
     let taken = |at: &u64| openings.iter().any(|o| o.copies.contains(at));
     let copied = |before: u64| story.did.iter().filter(move |d| d.at < before).filter_map(|d| d.what.strip_prefix("copy ").map(|text| (d.at, text)));
     for d in story.did.iter().filter(|d| d.what.starts_with("paste ")) {
@@ -201,8 +232,10 @@ fn older_text(story: &Story, openings: &[Opening], losses: &mut Vec<Loss>) {
         if let Some(g) = got.filter(|g| older.is_none_or(|text| g.what[6..] == *text)) {
             let (never, instead) = (format!("“{}” never arrived", d.what), format!("the person's window got “{}”", g.what));
             losses.retain(|l| !(l.at == d.at && l.what == never || l.at == g.at && l.what.starts_with(&instead)));
+            arrived.push((d.at, d.what.clone()));
         }
     }
+    arrived
 }
 
 fn held(what: &str) -> String {

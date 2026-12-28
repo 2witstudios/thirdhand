@@ -149,6 +149,11 @@ pub fn first_in_line() {}
 /// Windows opens a new window on top.
 pub fn raise() {}
 
+/// Nobody has to allow it here.
+pub fn may_send() -> bool {
+    true
+}
+
 pub fn clipboard_changes() -> i64 {
     // SAFETY: takes nothing.
     unsafe { GetClipboardSequenceNumber() }.into()

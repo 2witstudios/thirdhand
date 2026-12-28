@@ -125,7 +125,16 @@ else:
     def app_up(name, *args): sh("open", "-g", "-n", ROOT / f"build/{name}.app", "--args", *args)
     def system_up(name, *file): sh("open", "-g", "-a", name, *file)
     def load(): return round(os.getloadavg()[0])
-    def picture(to): sh("screencapture", "-x", to)
+    def may_picture():
+        """Whether a picture of the screen can be taken without macOS asking the person, which would lie over the next test (run 52207889471). It says whether
+        it is allowed, and doesn't ask. But from macOS 15 on it asks also where it is, unless that was approved before: on GitHub's machines that is so for
+        their agent alone, if macOS holds that responsible (images/macos/scripts/build/configure-tccdb-macos.sh in actions/runner-images)."""
+        allowed = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics").CGPreflightScreenCaptureAccess; allowed.restype = ctypes.c_bool
+        path = ctypes.create_string_buffer(4096); _libproc.proc_pidpath(ctypes.CDLL(None).responsibility_get_pid_responsible_for_pid(os.getpid()), path, len(path))
+        return CI and allowed() and path.value == b"/opt/hca/hosted-compute-agent"
+    def picture(to):
+        if may_picture(): sh("screencapture", "-x", to)
+        else: print(f"no picture for {pathlib.Path(to).parent.name}: macOS would ask about it")
     def close(name): sh("pkill", "-x", name); time.sleep(.3)
     def opened(name, before): pass
     def editor_free(): return not running(EDITOR)

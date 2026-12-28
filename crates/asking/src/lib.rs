@@ -7,6 +7,7 @@
 //! a yes that counts once; the rest is in contract C5, "Permissions — thirdhand".
 
 mod answer;
+mod flat;
 mod lines;
 mod plan;
 mod question;
@@ -14,9 +15,10 @@ mod rpc;
 mod serve;
 
 pub use answer::{Answer, Why, Word};
+pub use flat::flat;
 pub use lines::{line, say};
 pub use plan::plan_fits;
-pub use question::{Button, Chat, IN_CHAT, LONGEST_QUESTION, Place, Question, Rule, flat};
+pub use question::{Button, Chat, IN_CHAT, LONGEST_QUESTION, Place, Question, Rule};
 pub use serve::serve;
 
 use std::collections::BTreeMap;

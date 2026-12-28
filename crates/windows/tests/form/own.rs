@@ -1,5 +1,6 @@
 //! A button that speaks UI Automation itself, as those of newer toolkits do. When it is invoked, its app
-//! does what it is there for, and only then is the call answered: by then the button is gone.
+//! does what it is there for, and only then is the call answered: by then the button is gone. The one called
+//! "Hollow" is a menu, which stays, and never shows anything.
 
 use windows::Win32::Foundation::{E_NOTIMPL, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Variant::VARIANT;
@@ -28,6 +29,18 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
 #[implement(IRawElementProviderSimple, IInvokeProvider)]
 struct Button(HWND);
 
+impl Button {
+    fn name(&self) -> BSTR {
+        let mut name = [0; 40];
+        // SAFETY: the buffer is passed with its length.
+        let n = unsafe { GetWindowTextW(self.0, &mut name) }.max(0) as usize;
+        BSTR::from_wide(&name[..n])
+    }
+    fn is_menu(&self) -> bool {
+        self.name() == "Hollow"
+    }
+}
+
 impl IRawElementProviderSimple_Impl for Button_Impl {
     fn ProviderOptions(&self) -> windows::core::Result<ProviderOptions> {
         Ok(ProviderOptions_ServerSideProvider | ProviderOptions_UseComThreading)
@@ -36,13 +49,10 @@ impl IRawElementProviderSimple_Impl for Button_Impl {
         if pattern == UIA_InvokePatternId { self.to_interface::<IInvokeProvider>().cast() } else { none() }
     }
     fn GetPropertyValue(&self, what: UIA_PROPERTY_ID) -> windows::core::Result<VARIANT> {
-        let mut name = [0; 40];
-        // SAFETY: the buffer is passed with its length.
-        let n = unsafe { GetWindowTextW(self.0, &mut name) }.max(0) as usize;
         Ok(if what == UIA_ControlTypePropertyId {
-            VARIANT::from(UIA_ButtonControlTypeId.0)
+            VARIANT::from(if self.is_menu() { UIA_MenuItemControlTypeId } else { UIA_ButtonControlTypeId }.0)
         } else if what == UIA_NamePropertyId {
-            VARIANT::from(BSTR::from_wide(&name[..n]))
+            VARIANT::from(self.name())
         } else if [UIA_IsControlElementPropertyId, UIA_IsContentElementPropertyId].contains(&what) {
             VARIANT::from(true)
         } else {
@@ -61,6 +71,9 @@ impl IInvokeProvider_Impl for Button_Impl {
         unsafe {
             let window = GetParent(self.0).map_err(|_| Error::from(E_NOTIMPL))?;
             SendMessageW(window, WM_COMMAND, Some(WPARAM(GetDlgCtrlID(self.0) as usize)), None);
+        }
+        if self.is_menu() {
+            return Ok(());
         }
         Err(Error::from(HRESULT(UIA_E_ELEMENTNOTAVAILABLE as i32)))
     }

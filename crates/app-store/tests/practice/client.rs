@@ -49,6 +49,8 @@ pub(crate) struct Client {
     pub(crate) asks: bool,
     /// It shows a whole plan on one card.
     pub(crate) plans: bool,
+    /// What the last card had to unfold.
+    pub(crate) texts: Value,
     pub(crate) keeps: Keeps,
 }
 
@@ -100,7 +102,7 @@ impl Client {
                 .unwrap()
                 .serve(BufReader::new(theirs), out);
         });
-        Client { apple, to, from: BufReader::new(from), asks: true, plans: false, keeps }
+        Client { apple, to, from: BufReader::new(from), asks: true, plans: false, texts: Value::Null, keeps }
     }
 
     pub(crate) fn send(&mut self, id: u32, params: &Value) {
@@ -182,8 +184,11 @@ impl Client {
             // Nothing sent to Apple can be allowed for a job or for good.
             assert_eq!(question["requestedSchema"]["properties"]["allow"]["enum"], json!(["once"]));
             let mut text = question["message"].as_str().unwrap().to_owned();
-            let plan = &question["_meta"]["dev.purepoint/person-only"]["plan"];
+            let mark = &question["_meta"]["dev.purepoint/person-only"];
+            let plan = &mark["plan"];
             assert!(self.plans || plan.is_null());
+            self.texts = mark["texts"].clone();
+            assert!(!plan.is_null() || self.texts.is_null());
             for line in plan.as_array().into_iter().flatten() {
                 text += &format!("\n{}", line.as_str().unwrap());
             }
