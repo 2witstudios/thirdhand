@@ -5,7 +5,7 @@
   table.py check PAGE...    fails if a page has other numbers there than the records give, or a number written by hand in a part about runs. Anywhere, in a second
 """
 import collections, contextlib, io, json, pathlib, re, statistics, sys
-from jobs import CLEAN, DIRTY, UNKNOWN, dirt, listed, missing, state
+from jobs import CLEAN, DIRTY, UNKNOWN, came_out, dirt, forms, listed, missing, set_off, state, whose
 
 HERE = pathlib.Path(__file__).resolve().parent
 
@@ -21,8 +21,8 @@ def lost(run):
     return said
 
 def cleanly(runs):
-    """How many of the right ones were clean, and of how many nobody knows. Those never count as clean."""
-    of = [state(r) for r in runs if r["right"]]; return f"{of.count(CLEAN)} | {of.count(UNKNOWN)}"
+    """How many of the right ones were clean, and of how many nobody knows. Those never count as clean. Then those of which nobody knows whose doing they are: they aren't among the right ones."""
+    of = [state(r) for r in runs if r["right"]]; return f"{of.count(CLEAN)} | {of.count(UNKNOWN)} | {sum(bool(r['whose']) for r in runs)}"
 
 def wanted(runs):
     """How many questions to the person in all the runs. "-" where the runs didn't count them."""
@@ -40,20 +40,59 @@ def one_version(system, runs):
         if len(of) > 1: sys.exit(f"{system}: {what} {sorted(map(str, of))}. A table is of one")
     return runs[0].get("commit", "not noted")
 
-def cause(run):
-    """Of a run that came out wrong: the last step it says failed, or the last message in an answer in JSON, or an error's line, or else how the answer ends."""
-    text = run["answer"]; ours = [f for f in re.findall(r"(?mi)^.*\bfailed\b.*[:.].*$", text) if not re.match(r"\d+ steps?: ", f)]
-    said = ours or re.findall(r"(?m)^.*\bERROR \(.*$", text) or re.findall(r'"message":\s*"((?:[^"\\]|\\.)*)"', text) or re.findall(r"(?m)^.*Error: .*$", text) or ["its answer says nothing of it" + f", and ends: {text[-60:]}" * (len(text) < 300)]
-    return said[-1].replace("\n", " ").replace("|", "/").strip()[:220]
+LOOKS = {"find", "list-windows", "snapshot", "wait"}  # of agent-desktop's commands, those that only read
 
-def load(files):
-    """The runs of some files in results/, in order. Where a later file has a tool on the same system too, its runs replace all the earlier ones of it."""
+def last_answer(run):
+    """What the tool said when it was last told to do something. An error that it got past before isn't its verdict, and neither is a look afterwards."""
+    text, tool = run["answer"], run["tool"]
+    if tool == "agent-desktop":
+        at, said, read = 0, "", json.JSONDecoder()
+        while (at := text.find("{", at)) >= 0:
+            try: doc, at = read.raw_decode(text, at)
+            except ValueError: at += 1; continue
+            did = [r for r in (doc.get("data") or {}).get("results", ()) if r["command"] not in LOOKS]
+            if did: said = f"{did[-1]['command']} ERROR: {did[-1]['error']['message']}" if not did[-1]["ok"] else f"{did[-1]['command']}: ok"
+        return said
+    begins = {"thirdhand, new": r"\d+ steps?: ", "thirdhand, prototype": r"(?m)^step \d+ \("}.get(tool, r"run_steps: |input may have been sent|menu path segment")
+    heads = [m.start() for m in re.finditer(begins, text)]
+    return text[heads[-1]:] if heads else text
+
+def person_s(key): return {"key  ": "their Space", "key Return": "their Return"}.get(key, "a click of theirs" if key.startswith("up") else f"their {key.removeprefix('key ').upper()}" if key.startswith("key ") else key)
+
+def by_whom(row, key, ms): return f"{ms:.0f} ms after {person_s(key)}" if ms is not None else f"perhaps by {person_s(key)}"
+
+def has(run):
+    """What the app has instead of what was asked for."""
+    if "form" not in run["job"]: return "In the app nothing came of it"
+    saves = [r for r in run["record"] if r["what"] == "saved"]; want = [p for p, _ in forms(run["job"])]
+    if not saves: return "Nothing was saved"
+    if len(want) > 1: return f"Saved were {len({json.dumps(s['value']) for s in saves})} of {len(want)}"
+    said = []
+    for key, value in want[0].items():
+        got = saves[-1]["value"].get(key)
+        if got == value: continue
+        change = [r for r in run["record"][:run["record"].index(saves[-1])] if r["what"] == "changed" and (r["control"] or "").lower() == key][-1:]; by = change and set_off(run, change[0])
+        said.append(f"{key} {json.dumps(got)}" + (f", changed {by_whom(change[0], *by)}" if by else ""))
+    return "Saved with " + ", ".join(said)
+
+def cause(run):
+    """Of a run that came out wrong: what the tool said last, and what the app has."""
+    text = last_answer(run); wrong = re.findall(r"(?mi)^.*(?:\bFAILED: |\) failed: |\bERROR\b|may have been sent, but).*$", text)
+    said = wrong[-1] if wrong else f"its last answer has no error: “{next(iter(text.strip().splitlines()), '')[:80]}”"
+    if not wrong and "effect not verified" in text: said += ", each “effect not verified”"
+    return f"{re.split('✅|window_id=', said)[0].replace('|', '/').strip()[:200]}. {has(run)}".replace("..", ".")
+
+OUT = "Cua Driver, allowed the front"  # on the Mac: there our route gives the app the front and never gives it back, so what it costs the person says more about the route than about the tool
+
+def load(files, out=False):
+    """The runs of some files in results/, in order. Where a later file has a tool on the same system too, its runs replace all the earlier ones of it. `out` gives only those that no table has.
+    Whether a run came out right is decided here, for all of them by the one rule, and not taken from what was noted then."""
     kept = {}
     for f in files:
         new = [{**(r := json.loads(l)), "from": pathlib.Path(f).stem, "unsuited": r["unsuited"] and "allowed the front" not in r["tool"],  # older records say so of a job it went on with in front
                  "tool": {"thirdhand": "thirdhand, prototype"}.get(r["tool"], r["tool"])} for l in open(f if pathlib.Path(f).exists() else HERE / "results" / f, encoding="utf-8")]; kept.update({(r["system"], r["tool"]): [] for r in new})
-        for r in new: kept[r["system"], r["tool"]].append(r)
-    return [r for rs in kept.values() for r in rs]
+        for r in new: kept[r["system"], r["tool"]].append({**r, "whose": (by := whose(r)), "right": not by and came_out(r) is not None, "unsuited": r["unsuited"] and came_out(r) is None})
+    return [r for rs in kept.values() for r in rs if (r["tool"] == OUT and not r["system"].startswith("Windows")) == out]
 
 def by(runs, *keys):
     of = collections.OrderedDict()
@@ -68,10 +107,10 @@ JOBS = ("form, native", "form, newer native", "form, Electron", "form, page", "f
 
 def jobs(runs):
     """Every job by every tool."""
-    print("| Job | Tool | Right at the first try | Its time, median (longest), and calls | Right in the end | And clean | Not known if clean | Time, median (longest) | Calls | Characters | Wanted to ask | The person lost, in how many runs |\n|---|---|---|---|---|---|---|---|---|---|---|---|")
+    print("| Job | Tool | Right at the first try | Its time, median (longest), and calls | Right in the end | And clean | Not known if clean | Not known whose doing | Time, median (longest) | Calls | Characters | Wanted to ask | The person lost, in how many runs |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for (job, tool), rs in by(in_order(runs), "job", "tool").items():
         ms = [r["ms"] for r in rs]; mid = lambda k: round(statistics.median(r[k] for r in rs)); took = collections.Counter(k for r in rs for k in lost(r)); why = all(r["unsuited"] for r in rs)
-        print(f"| {job} | {tool} | {at_first(rs)} | {'not for this' if why else f'{sum(r['right'] for r in rs)} of {len(rs)}'} | {'- | -' if why else cleanly(rs)} | {mid('ms')} ({max(ms)}) ms | {mid('calls')} | {mid('characters')}{' and a picture' if mid('pictures') else ''} | {wanted(rs)} | {', '.join(f'{k}: {n}' for k, n in took.most_common()) or 'nothing'} |")
+        print(f"| {job} | {tool} | {at_first(rs)} | {'not for this' if why else f'{sum(r['right'] for r in rs)} of {len(rs)}'} | {'- | - | -' if why else cleanly(rs)} | {mid('ms')} ({max(ms)}) ms | {mid('calls')} | {mid('characters')}{' and a picture' if mid('pictures') else ''} | {wanted(rs)} | {', '.join(f'{k}: {n}' for k, n in took.most_common()) or 'nothing'} |")
 
 def commit(runs): return runs[0]["commit"][:8] if "commit" in runs[0] else "not noted"
 
@@ -92,29 +131,35 @@ FIRST = ("thirdhand, new", "thirdhand, prototype", "Cua Driver", "Cua Driver, al
 
 def tools(runs):
     """Each tool over all its jobs."""
-    print("| Tool | Jobs | Right in the end | And clean | Not known if clean | Not for this | Wrong | Keys the person lost | Of those, to an open list | Downs and ups of the mouse lost | The front was away, and how often | The app's window over theirs |\n|---|---|---|---|---|---|---|---|---|---|---|---|")
+    print("| Tool | Jobs | Right in the end | And clean | Not known if clean | Not known whose doing | Not for this | Wrong | Keys the person lost | Of those, to an open list | Downs and ups of the mouse lost | The front was away, and how often | The app's window over theirs |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for (tool,), rs in sorted(by(runs, "tool").items(), key=lambda x: FIRST.index(x[0][0])):
         gone = [m for r in rs for m in missing(r["person"])]; mouse = sum(m.startswith(("down", "up")) for m in gone); taken = sum(listed(r["person"]) for r in rs)
-        print(f"| {tool} | {len(rs)} | {sum(r['right'] for r in rs)} | {cleanly(rs)} | {sum(r['unsuited'] for r in rs)} | {'; '.join(f'{job}{f" ({n}×)" * (n > 1)}' for job, n in collections.Counter(r['job'] for r in in_order(rs) if not r['right'] and not r['unsuited']).items()) or '-'} | {len(gone) - mouse + taken} | {taken} | {mouse} | {held(rs, 'front')} | {held(rs, 'window')} |")
+        print(f"| {tool} | {len(rs)} | {sum(r['right'] for r in rs)} | {cleanly(rs)} | {sum(r['unsuited'] for r in rs)} | {'; '.join(f'{job}{f" ({n}×)" * (n > 1)}' for job, n in collections.Counter(r['job'] for r in in_order(rs) if not r['right'] and not r['unsuited'] and not r['whose']).items()) or '-'} | {len(gone) - mouse + taken} | {taken} | {mouse} | {held(rs, 'front')} | {held(rs, 'window')} |")
 
 def wrong(runs):
-    """Every run that came out wrong, with what the tool said of it."""
-    of = [r for r in in_order(runs) if not r["right"] and not r["unsuited"]]
+    """Every run that came out wrong, with what the tool said last and what the app has."""
+    of = [r for r in in_order(runs) if not r["right"] and not r["unsuited"] and not r["whose"]]
     for (job, tool, said), rs in by([{**r, "said": cause(r)} for r in of], "job", "tool", "said").items(): print(f"- {job}, {tool}, person {', '.join(str(r['run']) for r in rs)}: {said}")
     if not of: print("None.")
 
 def unclean(runs):
-    """Every run that came out right and wasn't clean, or of which nobody knows, and why."""
-    of = [r for r in in_order(runs) if r["right"] and state(r) != CLEAN]
+    """Every run that came out right and wasn't clean, or of which nobody knows that or whose doing it is, and why."""
+    of = [r for r in in_order(runs) if r["whose"] or r["right"] and state(r) != CLEAN]
     for r in of:
         gone, inside = missing(r["person"]), [x for x in dirt(r) if x["what"] not in ("mouse", "scroll", "key")]; mouse = sum(m.startswith(("down", "up")) for m in gone); saves = sum(x["what"] == "saved" for x in inside); fields = sorted({x["control"] for x in inside if x["what"] == "changed"})
         why = [f"{many(len(gone) - mouse, 'key')} missing"] * (len(gone) > mouse) + [f"{mouse} of the mouse (down or up) missing"] * bool(mouse) + [f"an open list took {many(listed(r['person']), 'key')}"] * bool(listed(r["person"])) + [f"something of theirs in {', '.join(fields)}"] * bool(fields) + [f"saved again, {saves}×"] * bool(saves)
-        print(f"- {r['job']}, {r['tool']}, person {r['run']}: {state(r)}. {'; '.join(why)}")
+        doing = list(dict.fromkeys(f"{'“' + row['control'].split(' > ')[-1] + '” was chosen' if row['what'] == 'menu' else row['control'] + (' was pressed' if row['what'] == 'saved' else ' was set')} {by_whom(row, *by)}" for row, *by in r["whose"]))
+        print(f"- {r['job']}, {r['tool']}, person {r['run']}: " + (f"not known whose doing{', and not clean' * (state(r) == DIRTY)}. {', '.join(doing)}; " if doing else f"{state(r)}. ") + "; ".join(why))
     if not of: print("None.")
+
+def taken_out(runs):
+    """What no table has, and why: see `OUT`."""
+    print("| Records | Commit | Jobs | The front was away, and how often | Keys the person lost |\n|---|---|---|---|---|")
+    for (of,), rs in by(runs, "from").items(): print(f"| `{of}.jsonl` | {commit(rs)} | {len(rs)} | {held(rs, 'front')} | {sum(listed(r['person']) + sum(not m.startswith(('down', 'up')) for m in missing(r['person'])) for r in rs)} |")
 
 def lists(runs):
     """What it cost to open an app's own list, by the openings that the witness saw."""
-    print("| Job | Tool | Right in the end | And clean | Not known if clean | Time, median (longest) | Openings seen | Keys lost, all | For each opening | Runs with something of theirs in a field | Times it had the front |\n|---|---|---|---|---|---|---|---|---|---|---|")
+    print("| Job | Tool | Right in the end | And clean | Not known if clean | Not known whose doing | Time, median (longest) | Openings seen | Keys lost, all | For each opening | Runs with something of theirs in a field | Times it had the front |\n|---|---|---|---|---|---|---|---|---|---|---|---|")
     def row(job, tool, rs):
         seen, keys = sum(len(r["person"]["openings"]) for r in rs), sum(listed(r["person"]) + sum(not m.startswith(("down", "up")) for m in missing(r["person"])) for r in rs); ms = [r["ms"] for r in rs]
         print(f"| {job} | {tool} | {sum(r['right'] for r in rs)} of {len(rs)} | {cleanly(rs)} | {statistics.median(ms) / 1000:.1f} ({max(ms) / 1000:.1f}) s | {seen} | {keys} | {f'{keys / seen:.2f}' if seen else '-'} | {sum(any(x['what'] == 'changed' for x in dirt(r)) for r in rs)} | {sum(b['what'] == 'front' for r in rs for b in r['person']['borrowed'])} |")
@@ -154,16 +199,16 @@ def lent(of):
             print(f"| {name} | {int(long) / 1000:g} s | {cell('50')} | {cell('100')} | {cell('235')} | {v['waits, s'][0]:.1f} s ({v['waits, s'][1]:.1f}) | {pct(v['gives up'][0])}% ({pct(v['gives up'][1])}) | {v['people with enough']} |")
 
 OF_PAUSES = {"pauses": pauses, "first wait": first_wait, "front lent": lent}
-BLOCKS = {"jobs": jobs, "tools": tools, "made on": made_on, "wrong": wrong, "not clean": unclean, "lists": lists, "no answer": no_answer, **OF_PAUSES}
+BLOCKS = {"jobs": jobs, "tools": tools, "made on": made_on, "wrong": wrong, "not clean": unclean, "lists": lists, "no answer": no_answer, "taken out": taken_out, **OF_PAUSES}
 BLOCK = re.compile(r"(<!-- table\.py (" + "|".join(BLOCKS) + r")([^>]*?) -->\n)(.*?)(<!-- end -->)", re.S)
 
 def filled(text):
-    """The page, with every block as the records have it. "all" takes every run of all files, and otherwise a later file replaces a tool's runs in an earlier one."""
+    """The page, with every block as the records have it. "all" takes every run of all files, as "taken out" does, and otherwise a later file replaces a tool's runs in an earlier one."""
     def block(m):
         said = io.StringIO(); files = m[3].split()
         with contextlib.redirect_stdout(said):
             if m[2] in OF_PAUSES: BLOCKS[m[2]](json.loads(PAUSES.read_text("utf-8")))
-            else: BLOCKS[m[2]]([r for r in ([r for f in files[1:] for r in load([f])] if files[0] == "all" else load(files)) if not r.get("past")])
+            else: BLOCKS[m[2]]([r for r in ([r for f in files for r in load([f], True)] if m[2] == "taken out" else [r for f in files[1:] for r in load([f])] if files[0] == "all" else load(files)) if not r.get("past")])
         return f"{m[1]}\n{said.getvalue()}\n{m[5]}"
     return BLOCK.sub(block, text)
 

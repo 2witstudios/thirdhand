@@ -81,3 +81,33 @@ def state(run):
     report = run["person"]
     if missing(report) or theirs(run["record"], report) or listed(report) and dirt(run): return DIRTY
     return UNKNOWN if listed(report) else CLEAN
+
+ENDS = {"far down a list": ("selected", "Parcel 1150"), "menu bar": ("menu", None), "a late answer": ("answered", None), "a dialog": ("renamed", "Nova"), "file picker": ("attached", None), "radio of its own": ("chosen", "Own two")}
+
+def came_out(run):
+    """The rows that decide how a job came out, by the app's record as it is when the person's round is over, whichever tool it was. None if it came out wrong. What is done again with the same outcome
+    changes nothing, so that it doesn't matter when anybody looks. That it was done again is in `dirt`."""
+    rows, job = run["record"], run["job"]
+    if "form" not in job:
+        what, value = ENDS[job]; ends = [r for r in rows if r["what"] == what]
+        wanted = lambda r: r["control"] == "Actions > Refresh" if what == "menu" else value is None or r["value"] == value
+        if not ends or not wanted(ends[-1]) or job == "a late answer" and "All is well" not in run["answer"]: return None
+        return [next(r for i, r in enumerate(ends) if all(map(wanted, ends[i:])))]
+    saves = [r for r in rows if r["what"] == "saved"]; saves = [r for i, r in enumerate(saves) if not i or r["value"] != saves[i - 1]["value"]]; want = [p for p, _ in forms(job)]
+    if [r["value"] for r in saves[-len(want):]] != want: return None
+    return [r for s in saves[-len(want):] for r in (*(c for name in ("Plan", "Newsletter") for c in [r for r in rows[:rows.index(s)] if (r["what"], r["control"]) == ("changed", name)][-1:]), s)]
+
+AT_ONCE = 50_000  # µs from a key or click of the person's until what it did in the app. The most seen for a form saved once more after their Space is 36 ms
+
+def set_off(run, row):
+    """The person's key or click that may have done this in the app, as (its name, ms before it): Space, Return, a click, or the first letter of what was chosen, if it never reached their own window."""
+    report = run["person"]; name = row["control"].split(" > ")[-1] if row["what"] == "menu" else row["value"] if row["control"] == "Plan" else ""
+    def may(what): return what.startswith("up") or what in ("key  ", "key Return") or bool(name) and what.lower() == f"key {name[0].lower()}"
+    if "began" not in report:
+        # The first records have neither the person's clock nor the names of the keys that a list took. What they can't rule out may have been so.
+        return next(((what, None) for what in [*missing(report), *["a key that a list took"] * (row["control"] == "Plan" and listed(report) > 0)] if may(what) or "list" in what), None)
+    return next(((n["what"], late / 1000) for n in report["never_arrived"] if may(n["what"]) and 0 <= (late := row["at"] - report["began"] - n["at_ms"] * 1000) <= AT_ONCE), None)
+
+def whose(run):
+    """What a right result hangs on that the person may have done and not the tool: [(row, their key, ms before it)]. Then nobody knows whose doing it is, and it isn't counted as right."""
+    return [(r, *by) for r in came_out(run) or () if (by := set_off(run, r))]

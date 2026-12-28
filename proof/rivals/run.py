@@ -7,28 +7,21 @@ import itertools, json, pathlib, sys, time
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path[:0] = [str(HERE), str(ROOT / "proof/apps"), str(ROOT / "proof/witness")]
 from check import SYSTEM, WINDOWS, App, HOSTED, here
 from drive import Witness
-from jobs import CLEAN, DIRTY, forms, state
+from jobs import CLEAN, DIRTY, came_out, state
 from routes import JOBS, PAGES, TOOLS
 
 RAW = ROOT / "build/rivals/raw.jsonl"
+SETTLE = 2  # s after the answer, the same after every run: what a tool has set going may still arrive
 COMMIT = here.sh("git", "-C", ROOT, "rev-parse", "HEAD").stdout.strip()  # of the harness, and of what is built here: a table is of one
-
-def right(job, app, answer):
-    """By the app's own record, and for a question by the tool's answer too."""
-    def told(what): return [r["control"] if what == "menu" else r["value"] for r in app.rows() if r["what"] == what]
-    app.told({"far down a list": "selected", "menu bar": "menu", "a late answer": "answered", "a dialog": "renamed", "file picker": "attached", "radio of its own": "chosen"}.get(job, "saved"), seconds=1.5)
-    if "form" in job: return told("saved") == [p for p, _ in forms(job)]
-    if job == "a late answer": return len(told("answered")) == 1 and "All is well" in answer
-    return told(*{"far down a list": ["selected"], "menu bar": ["menu"], "a dialog": ["renamed"], "file picker": ["attached"], "radio of its own": ["chosen"]}[job]) == {"far down a list": ["Parcel 1150"], "menu bar": ["Actions > Refresh"], "a dialog": ["Nova"], "file picker": [None], "radio of its own": ["Own two"]}[job]
 
 def once(tool, job, seed):
     app = App(JOBS[job][WINDOWS], witnessed=True, page=PAGES.get(job, "page.html")); w = None
     try:
         tool.open(app); w = Witness(seed); time.sleep(1.5); s = tool.s; calls, characters, pictures = s.calls, s.characters, s.pictures
         w.step(job); tool.begin(); t = time.perf_counter(); answer = tool.do(job, app); ms = round((time.perf_counter() - t) * 1000)
-        ok = right(job, app, answer); time.sleep(.5); w.step("nothing"); report = w.end()
+        time.sleep(SETTLE); w.step("nothing"); report = w.end(); told = {"job": job, "answer": answer, "record": app.rows()}; ok = came_out(told) is not None  # once their round is over, for every tool alike
         return {"system": SYSTEM, "commit": COMMIT, "tool": tool.name, "version": s.about["serverInfo"], "job": job, "run": seed, "right": ok, "unsuited": not ok and bool(tool.refusal) and tool.refusal in answer, "ms": ms, "calls": s.calls - calls, "first": tool.first, "characters": s.characters - characters,
-                "past": getattr(tool, "past", False), "pictures": s.pictures - pictures, "answer": answer, "ways": tool.ways, "asked": tool.questions(), "trace": tool.trace(), "record": app.rows(), "person": report}
+                "past": getattr(tool, "past", False), "pictures": s.pictures - pictures, "answer": answer, "ways": tool.ways, "asked": tool.questions(), "trace": tool.trace(), "record": told["record"], "person": report}
     finally: w and w.p.kill(); app.close()
 
 def main(runs, jobs, names, past=False):

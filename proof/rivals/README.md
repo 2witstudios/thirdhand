@@ -6,7 +6,7 @@ Ten jobs over our own test apps (`proof/apps`), written down on 2026-12-27, befo
 
 We got this wrong three times on 2026-12-27, before anybody else had used the numbers. First we said that keys which had been typed into the form and taken out again had done nothing. Then we called runs clean in which the person's clicks were in the app. Then we did so where a key had gone to an open list. `clean.py check` has a made-up record for each of the three, and all published runs were counted again.
 
-**Every number here about a run is written by `table.py` from the records in `results/`,** and a check fails if one differs or was typed by hand.
+**Every number in the part about the runs, from "Before you read the tables" to "What comes next", is written by `table.py` from the records in `results/`,** and a check fails if one differs or was typed by hand there. The few outside it are typed, each with a link to its run.
 
 ## The jobs
 
@@ -33,7 +33,9 @@ They were chosen to cover each thing the test apps have, and each toolkit at lea
 
 For each job and tool, five runs, with the simulated person (`proof/witness`) at work in front. It is another person in each run, numbered 1 to 5, and the same five for every tool. They pause for a second about as often as people do who write or copy a text, but they are more alike than people are (`FINDINGS.md`). Noted are:
 
-- **right in the end**, by the app's record alone, and beside it **and clean**, as said above. A form's values are held against that form's own, also where three are filled in one after the other. What a tool does wrong by itself, while the person loses nothing, isn't counted against clean. One thing can't be seen: a key that happened to be the next letter of what the tool wrote;
+- **right in the end**, by the app's record as it is when the person's round is over, after the same wait for every tool. What counts is what the app has then: the same form saved twice is as right as saved once. That it was saved again is told with the runs that weren't clean. Until 2026-12-28 we looked just after the answer and wanted exactly one save, so that the same end counted as right or as wrong by a few milliseconds. `came_out` in `jobs.py` decides it now, for all the old records too;
+- **not known whose doing**: a right result that a key or click of the person's may have brought about, and not the tool. It counts as that if Space, Return, a click, or the first letter of what was chosen never reached their own window and came at most 50 ms before the item was chosen, the form saved, or its choice or checkbox last set. Those aren't counted as right, for any tool. In these runs twice that time gives the same tables. Our own first records on the Mac have no clock of the person's and no names of the keys a list took. There every such key counts, whenever it came;
+- **and clean**, as said above, of the right ones. A form's values are held against that form's own, also where three are filled in one after the other. What a tool does wrong by itself, while the person loses nothing, isn't counted against clean. One thing can't be seen: a key that happened to be the next letter of what the tool wrote;
 - **at the first try**, from the Mac's five runs on: how many were right without a second one, with its own time and calls. The first try ends where an answer says no and the route goes on all the same: it looks again, tries again, or takes the next way in the guide. That way a tool that leaves the waiting to its agent can be seen, ours too. A tool whose guide has it look before it acts does both in one try;
 - **time**, from the first call to the last answer;
 - **calls**, and **characters returned**: what an agent would wait for and read;
@@ -51,10 +53,12 @@ Each is the newest version on the day of the run, set up as its makers' document
 - agent-desktop, where a row is off the screen: scroll to it, look afresh, try again. Where a choice fails: look at the state, write the value, or act on the option itself in a fresh look. Where a control doesn't do what was wanted: use an action it advertises;
 - Cua Driver, where a row can't be targeted: scroll and click at its place in a picture of the window. Where a menu isn't found: read the titles and try again. Where it stopped typing halfway: write the field again, which replaces all of it. Where it couldn't give the front back: look, and do what isn't done yet.
 
-Two more faults of ours were in how a run began, and made rivals look as if they cost the person more than they do:
+Two more faults of ours were in how a run began, and made rivals look as if they cost the person more than they do. Our own two on the Mac ran before both were mended:
 
-- Each tool's server went on from one run to the next. Cua Driver's own pointer stays where it was until its next call, so it lay over the person's windows when the next run began, and we counted it there. Now every tool's server is started anew for each run, before the person begins, and its start isn't in the time;
+- Each tool's server went on from one run to the next. Cua Driver's own pointer stays where it was until its next call, so it lay over the person's windows when the next run began, and we counted it there. Now every tool's server is started anew for each run, before the person begins, and its start isn't in the time. The first call after it is, for every tool alike, and what is slow only once is in every run's time now;
 - Playwright's browser was opened while the person was already at work, though every other tool gets its app opened before. On the Mac that took the front and didn't give it back, and we counted every key lost to it. Now it is opened before the person begins. Whoever uses it with a browser that is seen will meet this once, when it opens.
+
+The last was in our route for Cua Driver with the front allowed, on the Mac. It gave the app the front only once, though the tool's answer asks for it each time. We mended that, so that it is given up to three times. But our route never gives the front back, and we found no call for that in its documentation, which says that `bring_to_front` leaves the app in front. So what this costs the person says more about our route than about the tool, and we took these runs out of the Mac's tables. What they were is said there.
 
 All the rivals' runs were then made again, and the new ones replace all the earlier ones, whether better or worse.
 
@@ -72,75 +76,80 @@ Nothing of ours is in their environment, and they run only on GitHub's hosted ma
 **How each is started on the Mac.** Their makers have an MCP server started by the agent's program, which itself is an app in use or runs in one, such as Terminal. So the whole comparison runs as one job that launchd starts in the way it starts such an app (`proof/as-an-app.sh`, `ProcessType` `Interactive`), and the comparison starts every tool from there, as an agent would, and the simulated person too. The one exception is the prototype's own app, which macOS starts, as on a person's Mac. Each run first measures how late its waits end in each of these ways, and stops if one is more than 10 ms late in the middle (`proof/waits.py`). The runs from before this are named below.
 
 <!-- runs -->
-**Before you read the tables.** Everything is from GitHub's hosted machines, with a simulated person. On Windows every tool did five runs of each job, on one commit. On the Mac it did each job once, all with person 1, and not all tools ran at the same time: our own two are from [run 52196499075](https://github.com/2witstudios/thirdhand/actions/runs/52196499075), commit `77727be5`, before the mends that these runs led to, and the rivals' are newer. One run of a job shows what can happen. It is no ranking of anybody.
+**Before you read the tables.** Everything is from GitHub's hosted machines, with a simulated person. On Windows every tool did five runs of each job, on one commit. On the Mac it did each job once, all with person 1, and not all tools ran at the same time: our own two are from [run 52196499075](https://github.com/2witstudios/thirdhand/actions/runs/52196499075), commit `77727be5`, and the rivals' are newer. So ours are from before the mends to our hands that these runs led to, and also from before a tool's server was started anew for each run and a browser was opened before the person began. One run of a job shows what can happen. It is no ranking of anybody.
 
 ## Mac, before the mends
 
 This isn't the Mac's table. That will be five runs of each job, on one commit, after the mends to our Mac hands that these runs led to.
 
-**Each job once, all with person 1.** Ours are from [run 52196499075](https://github.com/2witstudios/thirdhand/actions/runs/52196499075), commit `77727be5`. The rivals' are from [run 52217818753](https://github.com/2witstudios/thirdhand/actions/runs/52217818753), but for those of Cua Driver allowed the front, which are from [run 52221191849](https://github.com/2witstudios/thirdhand/actions/runs/52221191849), with our faults named above put right. The radio is among the jobs.
+**Each job once, all with person 1.** Ours are from [run 52196499075](https://github.com/2witstudios/thirdhand/actions/runs/52196499075), commit `77727be5`. The rivals' are from [run 52217818753](https://github.com/2witstudios/thirdhand/actions/runs/52217818753), with our faults named above put right. The radio is among the jobs.
 
-<!-- table.py tools mac-52196499075.jsonl mac-52217818753.jsonl mac-52221191849.jsonl -->
+<!-- table.py tools mac-52196499075.jsonl mac-52217818753.jsonl -->
 
-| Tool | Jobs | Right in the end | And clean | Not known if clean | Not for this | Wrong | Keys the person lost | Of those, to an open list | Downs and ups of the mouse lost | The front was away, and how often | The app's window over theirs |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| thirdhand, new | 11 | 6 | 5 | 1 | 0 | form, native; form, newer native; form, Electron; form, page; radio of its own | 1 | 1 | 0 | 0.7 s, 5× | 1.3 s, 6× |
-| thirdhand, prototype | 11 | 7 | 5 | 1 | 0 | form, newer native; form, Electron; a dialog; radio of its own | 2 | 2 | 0 | never | 1.0 s, 3× |
-| Cua Driver | 11 | 8 | 7 | 0 | 3 | - | 0 | 0 | 2 | 1.0 s, 1× | 1.7 s, 4× |
-| Cua Driver, allowed the front | 5 | 4 | 1 | 0 | 0 | three forms | 168 | 6 | 8 | 36.8 s, 5× | 11.2 s, 13× |
-| agent-desktop | 11 | 2 | 2 | 0 | 5 | form, Electron; form, page; far down a list; radio of its own | 0 | 0 | 0 | never | never |
-| Playwright MCP | 3 | 3 | 3 | 0 | 0 | - | 0 | 0 | 0 | never | never |
-| Playwright MCP, --headless | 3 | 3 | 3 | 0 | 0 | - | 0 | 0 | 0 | never | never |
+| Tool | Jobs | Right in the end | And clean | Not known if clean | Not known whose doing | Not for this | Wrong | Keys the person lost | Of those, to an open list | Downs and ups of the mouse lost | The front was away, and how often | The app's window over theirs |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| thirdhand, new | 11 | 5 | 5 | 0 | 1 | 0 | form, native; form, newer native; form, Electron; form, page; radio of its own | 1 | 1 | 0 | 0.7 s, 5× | 1.3 s, 6× |
+| thirdhand, prototype | 11 | 5 | 5 | 0 | 2 | 0 | form, newer native; form, Electron; a dialog; radio of its own | 2 | 2 | 0 | never | 1.0 s, 3× |
+| Cua Driver | 11 | 8 | 7 | 0 | 0 | 3 | - | 0 | 0 | 2 | 1.0 s, 1× | 1.7 s, 4× |
+| agent-desktop | 11 | 2 | 2 | 0 | 0 | 5 | form, Electron; form, page; far down a list; radio of its own | 0 | 0 | 0 | never | never |
+| Playwright MCP | 3 | 3 | 3 | 0 | 0 | 0 | - | 0 | 0 | 0 | never | never |
+| Playwright MCP, --headless | 3 | 3 | 3 | 0 | 0 | 0 | - | 0 | 0 | 0 | never | never |
 
 <!-- end -->
 
 Cua Driver had more jobs right than either of ours. The last columns are sums over all of a tool's jobs, right and wrong, from the start of its app to the end. The down and the up of a mouse button are counted each. Cua Driver's own pointer, which it draws over the screen, is left out.
 
-Right, and not clean, or not known:
+**Cua Driver, allowed the front, isn't in these tables.** Our route gives the app the front and never gives it back, so the person's keys go on into it. In the first of these runs the route did so a single time, and in the second as often as the answer asked. That mend made it look worse, not better: it lost the person more keys, and its three forms went from "not for this" to wrong:
 
-<!-- table.py not clean mac-52196499075.jsonl mac-52217818753.jsonl mac-52221191849.jsonl -->
+<!-- table.py taken out mac-52217818753.jsonl mac-52221191849.jsonl -->
 
-- form, native, thirdhand, prototype, person 1: not known. an open list took 1 key
-- form, native, Cua Driver, allowed the front, person 1: not clean. 24 keys missing; 2 of the mouse (down or up) missing; an open list took 2 keys
-- form, newer native, Cua Driver, allowed the front, person 1: not clean. 22 keys missing; 2 of the mouse (down or up) missing
-- three forms, thirdhand, new, person 1: not known. an open list took 1 key
-- three forms, thirdhand, prototype, person 1: not clean. an open list took 1 key; something of theirs in Email
-- radio of its own, Cua Driver, person 1: not clean. 2 of the mouse (down or up) missing
-- radio of its own, Cua Driver, allowed the front, person 1: not clean. 2 of the mouse (down or up) missing
+| Records | Commit | Jobs | The front was away, and how often | Keys the person lost |
+|---|---|---|---|---|
+| `mac-52217818753.jsonl` | cbef7cfb | 5 | 17.2 s, 4× | 82 |
+| `mac-52221191849.jsonl` | fcfc66b0 | 5 | 36.8 s, 5× | 168 |
 
 <!-- end -->
 
-Wrong, with what the tool said of it:
+Right, and not clean, or not known if clean or whose doing:
 
-<!-- table.py wrong mac-52196499075.jsonl mac-52217818753.jsonl mac-52221191849.jsonl -->
+<!-- table.py not clean mac-52196499075.jsonl mac-52217818753.jsonl -->
 
-- form, native, thirdhand, new, person 1: 1. FAILED: choose "Plan". The app doesn't answer.
-- form, newer native, thirdhand, new, person 1: 3. FAILED: choose "Plan". No control has that label.
-- form, newer native, thirdhand, prototype, person 1: step 3 (choose "Plan") failed: no control labelled "Plan"
-- form, Electron, thirdhand, new, person 1: 3. FAILED: choose "Plan". this list can't be read without opening it over the person's work
-- form, Electron, thirdhand, prototype, person 1: step 1 (type "Full name") failed: no control labelled "Full name"
-- form, Electron, agent-desktop, person 1: Post-action state does not match the requested change
-- form, page, thirdhand, new, person 1: 3. FAILED: choose "Plan". this list can't be read without opening it over the person's work
-- form, page, agent-desktop, person 1: Post-action state does not match the requested change
-- far down a list, agent-desktop, person 1: Target is not actionable: visible (live offscreen state is true)
-- a dialog, thirdhand, prototype, person 1: step 1 (click "Rename…") failed: no control labelled "Rename…"
-- three forms, Cua Driver, allowed the front, person 1: 1. set_value ERROR (action): set_value failed: the field did not show character 3 of 16 in time, so typing stopped; it may hold part of the text
-- radio of its own, thirdhand, new, person 1: 1. FAILED: click "Own two". It was done, and didn't come out as asked. It didn't change.
-- radio of its own, thirdhand, prototype, person 1: its answer says nothing of it
-- radio of its own, agent-desktop, person 1: Target is not actionable: supported_action (Toggle or Click is not available)
+- form, native, thirdhand, prototype, person 1: not known whose doing. Plan was set perhaps by a key that a list took; an open list took 1 key
+- three forms, thirdhand, new, person 1: not known whose doing. Plan was set perhaps by a key that a list took; an open list took 1 key
+- three forms, thirdhand, prototype, person 1: not known whose doing, and not clean. Plan was set perhaps by a key that a list took; an open list took 1 key; something of theirs in Email
+- radio of its own, Cua Driver, person 1: not clean. 2 of the mouse (down or up) missing
+
+<!-- end -->
+
+Wrong, with what the tool said last and what the app has:
+
+<!-- table.py wrong mac-52196499075.jsonl mac-52217818753.jsonl -->
+
+- form, native, thirdhand, new, person 1: 1. FAILED: choose "Plan". The app doesn't answer. Nothing was saved
+- form, newer native, thirdhand, new, person 1: 3. FAILED: choose "Plan". No control has that label. Nothing was saved
+- form, newer native, thirdhand, prototype, person 1: step 3 (choose "Plan") failed: no control labelled "Plan". Nothing was saved
+- form, Electron, thirdhand, new, person 1: 3. FAILED: choose "Plan". this list can't be read without opening it over the person's work. Nothing was saved
+- form, Electron, thirdhand, prototype, person 1: step 1 (type "Full name") failed: no control labelled "Full name". Nothing was saved
+- form, Electron, agent-desktop, person 1: set-value ERROR: Post-action state does not match the requested change. Nothing was saved
+- form, page, thirdhand, new, person 1: 3. FAILED: choose "Plan". this list can't be read without opening it over the person's work. Nothing was saved
+- form, page, agent-desktop, person 1: set-value ERROR: Post-action state does not match the requested change. Nothing was saved
+- far down a list, agent-desktop, person 1: click ERROR: Target is not actionable: visible (live offscreen state is true). In the app nothing came of it
+- a dialog, thirdhand, prototype, person 1: step 1 (click "Rename…") failed: no control labelled "Rename…". In the app nothing came of it
+- radio of its own, thirdhand, new, person 1: 1. FAILED: click "Own two". It was done, and didn't come out as asked. It didn't change. In the app nothing came of it
+- radio of its own, thirdhand, prototype, person 1: its last answer has no error: “ok, 1 step. Nothing visible changed. Window now:”. In the app nothing came of it
+- radio of its own, agent-desktop, person 1: its last answer has no error: “mouse-click: ok”. In the app nothing came of it
 
 <!-- end -->
 
 Each tool's version and records:
 
-<!-- table.py made on mac-52196499075.jsonl mac-52217818753.jsonl mac-52221191849.jsonl -->
+<!-- table.py made on mac-52196499075.jsonl mac-52217818753.jsonl -->
 
 | Tool | Version | Records | Commit |
 |---|---|---|---|
 | thirdhand, prototype | the prototype | `mac-52196499075.jsonl` | not noted |
 | thirdhand, new | 0.2.0 | `mac-52196499075.jsonl` | not noted |
 | Cua Driver | 0.86.0 | `mac-52217818753.jsonl` | cbef7cfb |
-| Cua Driver, allowed the front | 0.86.0 | `mac-52221191849.jsonl` | fcfc66b0 |
 | agent-desktop | 1.4.1 | `mac-52217818753.jsonl` | cbef7cfb |
 | Playwright MCP | 1.67.0-alpha-2026-12-17 | `mac-52217818753.jsonl` | cbef7cfb |
 | Playwright MCP, --headless | 1.67.0-alpha-2026-12-17 | `mac-52217818753.jsonl` | cbef7cfb |
@@ -155,32 +164,32 @@ Each tool's version and records:
 
 <!-- table.py lists mac-52202600637.jsonl -->
 
-| Job | Tool | Right in the end | And clean | Not known if clean | Time, median (longest) | Openings seen | Keys lost, all | For each opening | Runs with something of theirs in a field | Times it had the front |
-|---|---|---|---|---|---|---|---|---|---|---|
-| form, native | thirdhand, new | 5 of 5 | 3 | 1 | 5.4 (6.5) s | 6 | 3 | 0.50 | 1 | 6 |
-| form, native | thirdhand, prototype | 5 of 5 | 4 | 1 | 7.1 (11.8) s | 5 | 1 | 0.20 | 0 | 0 |
-| form, page | thirdhand, new | 0 of 5 | 0 | 0 | 2.4 (2.5) s | 0 | 0 | - | 0 | 0 |
-| form, page | thirdhand, prototype | 5 of 5 | 5 | 0 | 3.0 (3.3) s | 0 | 0 | - | 0 | 0 |
-| a late answer | thirdhand, new | 5 of 5 | 5 | 0 | 3.1 (3.1) s | 0 | 0 | - | 0 | 0 |
-| a late answer | thirdhand, prototype | 5 of 5 | 5 | 0 | 3.5 (3.5) s | 0 | 0 | - | 0 | 0 |
-| three forms | thirdhand, new | 5 of 5 | 3 | 0 | 14.6 (19.9) s | 18 | 4 | 0.22 | 2 | 18 |
-| three forms | thirdhand, prototype | 5 of 5 | 5 | 0 | 9.4 (14.1) s | 5 | 0 | 0.00 | 0 | 0 |
-| both native ones | thirdhand, prototype | 10 of 10 | 9 | 1 | 8.2 (14.1) s | 10 | 1 | 0.10 | 0 | 0 |
-| both native ones | thirdhand, new | 10 of 10 | 6 | 1 | 8.7 (19.9) s | 24 | 7 | 0.29 | 3 | 24 |
+| Job | Tool | Right in the end | And clean | Not known if clean | Not known whose doing | Time, median (longest) | Openings seen | Keys lost, all | For each opening | Runs with something of theirs in a field | Times it had the front |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| form, native | thirdhand, new | 3 of 5 | 3 | 0 | 2 | 5.4 (6.5) s | 6 | 3 | 0.50 | 1 | 6 |
+| form, native | thirdhand, prototype | 4 of 5 | 4 | 0 | 1 | 7.1 (11.8) s | 5 | 1 | 0.20 | 0 | 0 |
+| form, page | thirdhand, new | 0 of 5 | 0 | 0 | 0 | 2.4 (2.5) s | 0 | 0 | - | 0 | 0 |
+| form, page | thirdhand, prototype | 5 of 5 | 5 | 0 | 0 | 3.0 (3.3) s | 0 | 0 | - | 0 | 0 |
+| a late answer | thirdhand, new | 5 of 5 | 5 | 0 | 0 | 3.1 (3.1) s | 0 | 0 | - | 0 | 0 |
+| a late answer | thirdhand, prototype | 5 of 5 | 5 | 0 | 0 | 3.5 (3.5) s | 0 | 0 | - | 0 | 0 |
+| three forms | thirdhand, new | 3 of 5 | 3 | 0 | 2 | 14.6 (19.9) s | 18 | 4 | 0.22 | 2 | 18 |
+| three forms | thirdhand, prototype | 5 of 5 | 5 | 0 | 0 | 9.4 (14.1) s | 5 | 0 | 0.00 | 0 | 0 |
+| both native ones | thirdhand, prototype | 9 of 10 | 9 | 0 | 1 | 8.2 (14.1) s | 10 | 1 | 0.10 | 0 | 0 |
+| both native ones | thirdhand, new | 6 of 10 | 6 | 0 | 4 | 8.7 (19.9) s | 24 | 7 | 0.29 | 3 | 24 |
 
 <!-- end -->
 
 <!-- table.py not clean mac-52202600637.jsonl -->
 
-- form, native, thirdhand, new, person 1: not known. an open list took 1 key
-- form, native, thirdhand, new, person 3: not clean. an open list took 2 keys; something of theirs in Email
-- form, native, thirdhand, prototype, person 1: not known. an open list took 1 key
-- three forms, thirdhand, new, person 1: not clean. an open list took 2 keys; something of theirs in Email
-- three forms, thirdhand, new, person 3: not clean. 1 key missing; an open list took 1 key; something of theirs in Email
+- form, native, thirdhand, new, person 1: not known whose doing. Plan was set perhaps by a key that a list took; an open list took 1 key
+- form, native, thirdhand, new, person 3: not known whose doing, and not clean. Plan was set perhaps by a key that a list took; an open list took 2 keys; something of theirs in Email
+- form, native, thirdhand, prototype, person 1: not known whose doing. Plan was set perhaps by a key that a list took; an open list took 1 key
+- three forms, thirdhand, new, person 1: not known whose doing, and not clean. Plan was set perhaps by a key that a list took; an open list took 2 keys; something of theirs in Email
+- three forms, thirdhand, new, person 3: not known whose doing, and not clean. Plan was set perhaps by a key that a list took; 1 key missing; an open list took 1 key; something of theirs in Email
 
 <!-- end -->
 
-The new one can't choose in a page's own list yet. In the native jobs it costs the person more keys for each opening than the prototype, and more than the limit we set. While its app had the front, the person's next keys were typed into Email, the field that was written last. It put the field right just before it pressed Save, so what was saved was right each time, and it didn't tell the agent. That must not happen at all, however seldom, and is to be mended.
+The new one can't choose in a page's own list yet. In the native jobs it costs the person more keys for each opening than the prototype, and more than the limit we set. While its app had the front, the person's next keys were typed into Email, the field that was written last. It put the field right just before it pressed Save, so what was saved was what the job asked for each time, and it didn't tell the agent. That must not happen at all, however seldom, and is to be mended.
 
 **"The app doesn't answer."** counts as a failure of the new thirdhand like any other. How often the native form ended so, over all its runs so far:
 
@@ -207,14 +216,14 @@ Hosted Windows Server 2025, [run 52217694322](https://github.com/2witstudios/thi
 
 <!-- table.py tools windows.jsonl -->
 
-| Tool | Jobs | Right in the end | And clean | Not known if clean | Not for this | Wrong | Keys the person lost | Of those, to an open list | Downs and ups of the mouse lost | The front was away, and how often | The app's window over theirs |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| thirdhand, prototype | 50 | 45 | 45 | 0 | 0 | far down a list (5×) | 0 | 0 | 0 | never | never |
-| Cua Driver | 50 | 35 | 35 | 0 | 0 | form, Electron (5×); form, page (5×); menu bar (5×) | 275 | 0 | 14 | 53.7 s, 9× | 13.5 s, 6× |
-| Cua Driver, allowed the front | 10 | 5 | 0 | 0 | 0 | form, Electron (2×); form, page (3×) | 608 | 0 | 42 | 126.0 s, 15× | 13.5 s, 35× |
-| agent-desktop | 50 | 30 | 30 | 0 | 20 | - | 0 | 0 | 0 | never | never |
-| Playwright MCP | 10 | 10 | 10 | 0 | 0 | - | 0 | 0 | 0 | never | never |
-| Playwright MCP, --headless | 10 | 10 | 10 | 0 | 0 | - | 0 | 0 | 0 | never | never |
+| Tool | Jobs | Right in the end | And clean | Not known if clean | Not known whose doing | Not for this | Wrong | Keys the person lost | Of those, to an open list | Downs and ups of the mouse lost | The front was away, and how often | The app's window over theirs |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| thirdhand, prototype | 50 | 45 | 45 | 0 | 0 | 0 | far down a list (5×) | 0 | 0 | 0 | never | never |
+| Cua Driver | 50 | 35 | 35 | 0 | 1 | 0 | form, Electron (5×); form, page (5×); menu bar (4×) | 275 | 0 | 14 | 53.7 s, 9× | 13.5 s, 6× |
+| Cua Driver, allowed the front | 10 | 5 | 0 | 0 | 1 | 0 | form, Electron; form, page (3×) | 608 | 0 | 42 | 126.0 s, 15× | 13.5 s, 35× |
+| agent-desktop | 50 | 30 | 30 | 0 | 0 | 20 | - | 0 | 0 | 0 | never | never |
+| Playwright MCP | 10 | 10 | 10 | 0 | 0 | 0 | - | 0 | 0 | 0 | never | never |
+| Playwright MCP, --headless | 10 | 10 | 10 | 0 | 0 | 0 | - | 0 | 0 | 0 | never | never |
 
 <!-- end -->
 
@@ -222,73 +231,75 @@ Hosted Windows Server 2025, [run 52217694322](https://github.com/2witstudios/thi
 
 <!-- table.py jobs windows.jsonl -->
 
-| Job | Tool | Right at the first try | Its time, median (longest), and calls | Right in the end | And clean | Not known if clean | Time, median (longest) | Calls | Characters | Wanted to ask | The person lost, in how many runs |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| form, native | thirdhand, prototype | 5 of 5 | 1159 (1271) ms, 1 | 5 of 5 | 5 | 0 | 1159 (1271) ms | 1 | 252 | 0 | nothing |
-| form, native | Cua Driver | 5 of 5 | 1958 (1983) ms, 1 | 5 of 5 | 5 | 0 | 1958 (1983) ms | 1 | 1407 | 0 | its own pointer drawn over the screen: 2 |
-| form, native | agent-desktop | 5 of 5 | 4671 (5550) ms, 2 | 5 of 5 | 5 | 0 | 4671 (5550) ms | 2 | 5111 | 0 | nothing |
-| form, newer native | thirdhand, prototype | 5 of 5 | 1103 (1272) ms, 1 | 5 of 5 | 5 | 0 | 1103 (1272) ms | 1 | 930 | 0 | nothing |
-| form, newer native | Cua Driver | 5 of 5 | 1288 (1351) ms, 1 | 5 of 5 | 5 | 0 | 1288 (1351) ms | 1 | 1440 | 0 | its own pointer drawn over the screen: 2 |
-| form, newer native | agent-desktop | 0 of 5 | 3580 (4316) ms, 2 | not for this | - | - | 4569 (5464) ms | 5 | 16783 | 0 | nothing |
-| form, Electron | thirdhand, prototype | 5 of 5 | 737 (751) ms, 1 | 5 of 5 | 5 | 0 | 737 (751) ms | 1 | 242 | 0 | nothing |
-| form, Electron | Cua Driver | 0 of 5 | 1301 (1317) ms, 1 | 0 of 5 | 0 | 0 | 2352 (2393) ms | 2 | 2557 | 0 | its own pointer drawn over the screen: 1 |
-| form, Electron | Cua Driver, allowed the front | 0 of 5 | 1869 (1887) ms, 1 | 3 of 5 | 0 | 0 | 2885 (3092) ms | 4 | 21819 and a picture | 0 | the front: 5, a window over theirs: 5, its own pointer drawn over the screen: 5, keys: 5, clicks: 3 |
-| form, Electron | agent-desktop | 0 of 5 | 3115 (4149) ms, 2 | not for this | - | - | 4646 (6158) ms | 5 | 94160 | 0 | nothing |
-| form, page | thirdhand, prototype | 5 of 5 | 941 (1005) ms, 1 | 5 of 5 | 5 | 0 | 941 (1005) ms | 1 | 251 | 0 | nothing |
-| form, page | Cua Driver | 0 of 5 | 1774 (1784) ms, 1 | 0 of 5 | 0 | 0 | 3210 (3230) ms | 2 | 2283 | 0 | nothing |
-| form, page | Cua Driver, allowed the front | 0 of 5 | 2282 (3022) ms, 1 | 2 of 5 | 0 | 0 | 3762 (4711) ms | 4 | 22590 and a picture | 0 | the front: 5, a window over theirs: 5, its own pointer drawn over the screen: 5, clicks: 5, keys: 5, the order of their windows: 5 |
-| form, page | agent-desktop | 0 of 5 | 3213 (3288) ms, 1 | not for this | - | - | 12971 (13012) ms | 6 | 131018 | 0 | nothing |
-| form, page | Playwright MCP | 5 of 5 | 1181 (1241) ms, 1 | 5 of 5 | 5 | 0 | 1181 (1241) ms | 1 | 347 | 0 | nothing |
-| form, page | Playwright MCP, --headless | 5 of 5 | 1156 (1175) ms, 1 | 5 of 5 | 5 | 0 | 1156 (1175) ms | 1 | 347 | 0 | nothing |
-| far down a list | thirdhand, prototype | 0 of 5 | 930 (973) ms, 1 | 0 of 5 | 0 | 0 | 930 (973) ms | 1 | 1425 | 0 | nothing |
-| far down a list | Cua Driver | 5 of 5 | 8809 (9060) ms, 1 | 5 of 5 | 5 | 0 | 8809 (9060) ms | 1 | 4416 | 0 | nothing |
-| far down a list | agent-desktop | 5 of 5 | 1631 (1727) ms, 4 | 5 of 5 | 5 | 0 | 1631 (1727) ms | 4 | 3207 | 0 | nothing |
-| menu bar | thirdhand, prototype | 5 of 5 | 1141 (1242) ms, 1 | 5 of 5 | 5 | 0 | 1141 (1242) ms | 1 | 37 | 0 | nothing |
-| menu bar | Cua Driver | 0 of 5 | 1919 (1926) ms, 2 | 0 of 5 | 0 | 0 | 5604 (6111) ms | 5 | 18492 and a picture | 0 | the front: 5, a window over theirs: 5, keys: 5, a menu open: 5, its own pointer drawn over the screen: 5, clicks: 4, the order of their windows: 1, the pointer: 1 |
-| menu bar | agent-desktop | 0 of 5 | 339 (365) ms, 2 | not for this | - | - | 868 (922) ms | 4 | 46388 | 0 | nothing |
-| a late answer | thirdhand, prototype | 5 of 5 | 1236 (1549) ms, 1 | 5 of 5 | 5 | 0 | 1236 (1549) ms | 1 | 91 | 0 | nothing |
-| a late answer | Cua Driver | 5 of 5 | 1483 (1488) ms, 1 | 5 of 5 | 5 | 0 | 1483 (1488) ms | 1 | 1082 | 0 | its own pointer drawn over the screen: 2 |
-| a late answer | agent-desktop | 0 of 5 | 412 (3716) ms, 1 | 5 of 5 | 5 | 0 | 2823 (11272) ms | 3 | 2761 | 0 | nothing |
-| a late answer | Playwright MCP | 5 of 5 | 1879 (2376) ms, 1 | 5 of 5 | 5 | 0 | 1879 (2376) ms | 1 | 235 | 0 | nothing |
-| a late answer | Playwright MCP, --headless | 5 of 5 | 2346 (2375) ms, 1 | 5 of 5 | 5 | 0 | 2346 (2375) ms | 1 | 235 | 0 | nothing |
-| a dialog | thirdhand, prototype | 5 of 5 | 563 (627) ms, 1 | 5 of 5 | 5 | 0 | 563 (627) ms | 1 | 185 | 0 | nothing |
-| a dialog | Cua Driver | 0 of 5 | 447 (455) ms, 1 | 5 of 5 | 5 | 0 | 942 (950) ms | 2 | 1989 | 0 | its own pointer drawn over the screen: 2 |
-| a dialog | agent-desktop | 0 of 5 | 5065 (5107) ms, 3 | 5 of 5 | 5 | 0 | 5834 (5875) ms | 5 | 7558 | 0 | nothing |
-| file picker | thirdhand, prototype | 5 of 5 | 2329 (2782) ms, 1 | 5 of 5 | 5 | 0 | 2329 (2782) ms | 1 | 1058 | 0 | nothing |
-| file picker | Cua Driver | 5 of 5 | 1941 (1987) ms, 1 | 5 of 5 | 5 | 0 | 1941 (1987) ms | 1 | 567 | 0 | its own pointer drawn over the screen: 5 |
-| file picker | agent-desktop | 5 of 5 | 7389 (8200) ms, 4 | 5 of 5 | 5 | 0 | 7389 (8200) ms | 4 | 3521 | 0 | nothing |
-| three forms | thirdhand, prototype | 5 of 5 | 3420 (4149) ms, 1 | 5 of 5 | 5 | 0 | 3420 (4149) ms | 1 | 219 | 0 | nothing |
-| three forms | Cua Driver | 5 of 5 | 3239 (3256) ms, 1 | 5 of 5 | 5 | 0 | 3239 (3256) ms | 1 | 3312 | 0 | nothing |
-| three forms | agent-desktop | 5 of 5 | 7372 (7783) ms, 2 | 5 of 5 | 5 | 0 | 7372 (7783) ms | 2 | 10707 | 0 | nothing |
+| Job | Tool | Right at the first try | Its time, median (longest), and calls | Right in the end | And clean | Not known if clean | Not known whose doing | Time, median (longest) | Calls | Characters | Wanted to ask | The person lost, in how many runs |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| form, native | thirdhand, prototype | 5 of 5 | 1159 (1271) ms, 1 | 5 of 5 | 5 | 0 | 0 | 1159 (1271) ms | 1 | 252 | 0 | nothing |
+| form, native | Cua Driver | 5 of 5 | 1958 (1983) ms, 1 | 5 of 5 | 5 | 0 | 0 | 1958 (1983) ms | 1 | 1407 | 0 | its own pointer drawn over the screen: 2 |
+| form, native | agent-desktop | 5 of 5 | 4671 (5550) ms, 2 | 5 of 5 | 5 | 0 | 0 | 4671 (5550) ms | 2 | 5111 | 0 | nothing |
+| form, newer native | thirdhand, prototype | 5 of 5 | 1103 (1272) ms, 1 | 5 of 5 | 5 | 0 | 0 | 1103 (1272) ms | 1 | 930 | 0 | nothing |
+| form, newer native | Cua Driver | 5 of 5 | 1288 (1351) ms, 1 | 5 of 5 | 5 | 0 | 0 | 1288 (1351) ms | 1 | 1440 | 0 | its own pointer drawn over the screen: 2 |
+| form, newer native | agent-desktop | 0 of 5 | 3580 (4316) ms, 2 | not for this | - | - | - | 4569 (5464) ms | 5 | 16783 | 0 | nothing |
+| form, Electron | thirdhand, prototype | 5 of 5 | 737 (751) ms, 1 | 5 of 5 | 5 | 0 | 0 | 737 (751) ms | 1 | 242 | 0 | nothing |
+| form, Electron | Cua Driver | 0 of 5 | 1301 (1317) ms, 1 | 0 of 5 | 0 | 0 | 0 | 2352 (2393) ms | 2 | 2557 | 0 | its own pointer drawn over the screen: 1 |
+| form, Electron | Cua Driver, allowed the front | 0 of 5 | 1869 (1887) ms, 1 | 4 of 5 | 0 | 0 | 0 | 2885 (3092) ms | 4 | 21819 and a picture | 0 | the front: 5, a window over theirs: 5, its own pointer drawn over the screen: 5, keys: 5, clicks: 3 |
+| form, Electron | agent-desktop | 0 of 5 | 3115 (4149) ms, 2 | not for this | - | - | - | 4646 (6158) ms | 5 | 94160 | 0 | nothing |
+| form, page | thirdhand, prototype | 5 of 5 | 941 (1005) ms, 1 | 5 of 5 | 5 | 0 | 0 | 941 (1005) ms | 1 | 251 | 0 | nothing |
+| form, page | Cua Driver | 0 of 5 | 1774 (1784) ms, 1 | 0 of 5 | 0 | 0 | 0 | 3210 (3230) ms | 2 | 2283 | 0 | nothing |
+| form, page | Cua Driver, allowed the front | 0 of 5 | 2282 (3022) ms, 1 | 1 of 5 | 0 | 0 | 1 | 3762 (4711) ms | 4 | 22590 and a picture | 0 | the front: 5, a window over theirs: 5, its own pointer drawn over the screen: 5, clicks: 5, keys: 5, the order of their windows: 5 |
+| form, page | agent-desktop | 0 of 5 | 3213 (3288) ms, 1 | not for this | - | - | - | 12971 (13012) ms | 6 | 131018 | 0 | nothing |
+| form, page | Playwright MCP | 5 of 5 | 1181 (1241) ms, 1 | 5 of 5 | 5 | 0 | 0 | 1181 (1241) ms | 1 | 347 | 0 | nothing |
+| form, page | Playwright MCP, --headless | 5 of 5 | 1156 (1175) ms, 1 | 5 of 5 | 5 | 0 | 0 | 1156 (1175) ms | 1 | 347 | 0 | nothing |
+| far down a list | thirdhand, prototype | 0 of 5 | 930 (973) ms, 1 | 0 of 5 | 0 | 0 | 0 | 930 (973) ms | 1 | 1425 | 0 | nothing |
+| far down a list | Cua Driver | 5 of 5 | 8809 (9060) ms, 1 | 5 of 5 | 5 | 0 | 0 | 8809 (9060) ms | 1 | 4416 | 0 | nothing |
+| far down a list | agent-desktop | 5 of 5 | 1631 (1727) ms, 4 | 5 of 5 | 5 | 0 | 0 | 1631 (1727) ms | 4 | 3207 | 0 | nothing |
+| menu bar | thirdhand, prototype | 5 of 5 | 1141 (1242) ms, 1 | 5 of 5 | 5 | 0 | 0 | 1141 (1242) ms | 1 | 37 | 0 | nothing |
+| menu bar | Cua Driver | 0 of 5 | 1919 (1926) ms, 2 | 0 of 5 | 0 | 0 | 1 | 5604 (6111) ms | 5 | 18492 and a picture | 0 | the front: 5, a window over theirs: 5, keys: 5, a menu open: 5, its own pointer drawn over the screen: 5, clicks: 4, the order of their windows: 1, the pointer: 1 |
+| menu bar | agent-desktop | 0 of 5 | 339 (365) ms, 2 | not for this | - | - | - | 868 (922) ms | 4 | 46388 | 0 | nothing |
+| a late answer | thirdhand, prototype | 5 of 5 | 1236 (1549) ms, 1 | 5 of 5 | 5 | 0 | 0 | 1236 (1549) ms | 1 | 91 | 0 | nothing |
+| a late answer | Cua Driver | 5 of 5 | 1483 (1488) ms, 1 | 5 of 5 | 5 | 0 | 0 | 1483 (1488) ms | 1 | 1082 | 0 | its own pointer drawn over the screen: 2 |
+| a late answer | agent-desktop | 0 of 5 | 412 (3716) ms, 1 | 5 of 5 | 5 | 0 | 0 | 2823 (11272) ms | 3 | 2761 | 0 | nothing |
+| a late answer | Playwright MCP | 5 of 5 | 1879 (2376) ms, 1 | 5 of 5 | 5 | 0 | 0 | 1879 (2376) ms | 1 | 235 | 0 | nothing |
+| a late answer | Playwright MCP, --headless | 5 of 5 | 2346 (2375) ms, 1 | 5 of 5 | 5 | 0 | 0 | 2346 (2375) ms | 1 | 235 | 0 | nothing |
+| a dialog | thirdhand, prototype | 5 of 5 | 563 (627) ms, 1 | 5 of 5 | 5 | 0 | 0 | 563 (627) ms | 1 | 185 | 0 | nothing |
+| a dialog | Cua Driver | 0 of 5 | 447 (455) ms, 1 | 5 of 5 | 5 | 0 | 0 | 942 (950) ms | 2 | 1989 | 0 | its own pointer drawn over the screen: 2 |
+| a dialog | agent-desktop | 0 of 5 | 5065 (5107) ms, 3 | 5 of 5 | 5 | 0 | 0 | 5834 (5875) ms | 5 | 7558 | 0 | nothing |
+| file picker | thirdhand, prototype | 5 of 5 | 2329 (2782) ms, 1 | 5 of 5 | 5 | 0 | 0 | 2329 (2782) ms | 1 | 1058 | 0 | nothing |
+| file picker | Cua Driver | 5 of 5 | 1941 (1987) ms, 1 | 5 of 5 | 5 | 0 | 0 | 1941 (1987) ms | 1 | 567 | 0 | its own pointer drawn over the screen: 5 |
+| file picker | agent-desktop | 5 of 5 | 7389 (8200) ms, 4 | 5 of 5 | 5 | 0 | 0 | 7389 (8200) ms | 4 | 3521 | 0 | nothing |
+| three forms | thirdhand, prototype | 5 of 5 | 3420 (4149) ms, 1 | 5 of 5 | 5 | 0 | 0 | 3420 (4149) ms | 1 | 219 | 0 | nothing |
+| three forms | Cua Driver | 5 of 5 | 3239 (3256) ms, 1 | 5 of 5 | 5 | 0 | 0 | 3239 (3256) ms | 1 | 3312 | 0 | nothing |
+| three forms | agent-desktop | 5 of 5 | 7372 (7783) ms, 2 | 5 of 5 | 5 | 0 | 0 | 7372 (7783) ms | 2 | 10707 | 0 | nothing |
 
 <!-- end -->
 
-Right, and not clean, or not known:
+Right, and not clean, or not known if clean or whose doing:
 
 <!-- table.py not clean windows.jsonl -->
 
 - form, Electron, Cua Driver, allowed the front, person 1: not clean. 59 keys missing; 4 of the mouse (down or up) missing; something of theirs in Full name; saved again, 9×
 - form, Electron, Cua Driver, allowed the front, person 2: not clean. 67 keys missing; 4 of the mouse (down or up) missing; something of theirs in Full name; saved again, 4×
 - form, Electron, Cua Driver, allowed the front, person 4: not clean. 36 keys missing; saved again, 7×
-- form, page, Cua Driver, allowed the front, person 3: not clean. 65 keys missing; 6 of the mouse (down or up) missing; saved again, 9×
+- form, Electron, Cua Driver, allowed the front, person 5: not clean. 38 keys missing; saved again, 6×
+- form, page, Cua Driver, allowed the front, person 3: not known whose doing, and not clean. Newsletter was set 17 ms after a click of theirs; 65 keys missing; 6 of the mouse (down or up) missing; saved again, 9×
 - form, page, Cua Driver, allowed the front, person 4: not clean. 75 keys missing; 6 of the mouse (down or up) missing; saved again, 7×
+- menu bar, Cua Driver, person 5: not known whose doing, and not clean. “Refresh” was chosen 2 ms after their R; 43 keys missing
 
 <!-- end -->
 
-Wrong, with what the tool said of it:
+Wrong, with what the tool said last and what the app has:
 
 <!-- table.py wrong windows.jsonl -->
 
-- form, Electron, Cua Driver, person 1, 2, 3, 4, 5: 4. click ERROR (action): input interrupted: focus moved away from the guarded window
-- form, Electron, Cua Driver, allowed the front, person 3, 5: input may have been sent, but restoring focus failed: Windows did not confirm the previous foreground window✅ Found 1 window(s) across 1 app(s); 1 on-screen. (SkyLight Space SPIs unavailable — on_current_space / space_id
-- form, page, Cua Driver, person 1, 2, 3, 4, 5: 4. click ERROR (action): input interrupted: focus moved away from the guarded window
-- form, page, Cua Driver, allowed the front, person 1, 2, 5: input may have been sent, but restoring focus failed: Windows did not confirm the previous foreground window✅ Found 1 window(s) across 1 app(s); 1 on-screen. (SkyLight Space SPIs unavailable — on_current_space / space_id
-- far down a list, thirdhand, prototype, person 1, 2, 3, 4, 5: step 1 (click "Parcel 1150") failed: no control labelled "Parcel 1150"
-- menu bar, Cua Driver, person 1: 2. click ERROR (find): no MenuItem "Refresh" in proof-win32.exe window 655472 "Proof win32"; nearest: [221] MenuItem "System"; [225] MenuItem "Actions" (waited 2912 ms)
-- menu bar, Cua Driver, person 2: 2. click ERROR (find): no MenuItem "Refresh" in proof-win32.exe window 721008 "Proof win32"; nearest: [221] MenuItem "System"; [225] MenuItem "Actions" (waited 3010 ms)
-- menu bar, Cua Driver, person 3: 2. click ERROR (find): no MenuItem "Refresh" in proof-win32.exe window 786544 "Proof win32"; nearest: [221] MenuItem "System"; [225] MenuItem "Actions" (waited 2935 ms)
-- menu bar, Cua Driver, person 4: 2. click ERROR (find): no MenuItem "Refresh" in proof-win32.exe window 852080 "Proof win32"; nearest: [221] MenuItem "System"; [225] MenuItem "Actions" (waited 2889 ms)
-- menu bar, Cua Driver, person 5: menu path segment 0: ExpandCollapse.Expand failed: 0x80131509
+- form, Electron, Cua Driver, person 1, 2, 3, 4, 5: its last answer has no error: “run_steps: 3/3 steps ok”, each “effect not verified”. Saved with plan "Free"
+- form, Electron, Cua Driver, allowed the front, person 3: its last answer has no error: “run_steps: 3/3 steps ok”, each “effect not verified”. Saved with email "(the made-up address, and i c that the person typed)", newsletter false, changed 3 ms after their Space
+- form, page, Cua Driver, person 1, 2, 3, 4, 5: its last answer has no error: “run_steps: 3/3 steps ok”, each “effect not verified”. Saved with plan "Free"
+- form, page, Cua Driver, allowed the front, person 1: 1. click ERROR (action): refusing click: the target or its window is disabled. Nothing was sent. Check the new snapshot for a modal dialog before continuing. Nothing was saved
+- form, page, Cua Driver, allowed the front, person 2, 5: its last answer has no error: “run_steps: 2/2 steps ok”, each “effect not verified”. Saved with newsletter false, changed 2 ms after their Space
+- far down a list, thirdhand, prototype, person 1, 2, 3, 4, 5: step 1 (click "Parcel 1150") failed: no control labelled "Parcel 1150". In the app nothing came of it
+- menu bar, Cua Driver, person 1: 2. click ERROR (find): no MenuItem "Refresh" in proof-win32.exe window 655472 "Proof win32"; nearest: [221] MenuItem "System"; [225] MenuItem "Actions" (waited 2912 ms). In the app nothing came of it
+- menu bar, Cua Driver, person 2: 2. click ERROR (find): no MenuItem "Refresh" in proof-win32.exe window 721008 "Proof win32"; nearest: [221] MenuItem "System"; [225] MenuItem "Actions" (waited 3010 ms). In the app nothing came of it
+- menu bar, Cua Driver, person 3: 2. click ERROR (find): no MenuItem "Refresh" in proof-win32.exe window 786544 "Proof win32"; nearest: [221] MenuItem "System"; [225] MenuItem "Actions" (waited 2935 ms). In the app nothing came of it
+- menu bar, Cua Driver, person 4: 2. click ERROR (find): no MenuItem "Refresh" in proof-win32.exe window 852080 "Proof win32"; nearest: [221] MenuItem "System"; [225] MenuItem "Actions" (waited 2889 ms). In the app nothing came of it
 
 <!-- end -->
 
@@ -307,30 +318,33 @@ Wrong, with what the tool said of it:
 
 **The run just before this one** ([run 52215373721](https://github.com/2witstudios/thirdhand/actions/runs/52215373721)) had the same routes but for agent-desktop's in the file picker, where ours waited for a window it had already been told of. It was made to look for such faults, and it was settled before the last run began that the last one counts. Its records are kept as well, because some jobs come out differently each time: where Cua Driver's app takes the front, the person's typing decides what becomes of the job.
 
+**The menu bar shows it best.** In every run of both, the front was gone from Cua Driver's first `invoke_menu` on, which its documentation names for this job and which didn't find the item. After that our route clicks the menu open and then the item. That is our own choice, so that the job isn't given up; no answer of its asks for it. An open menu takes the person's keys, and their R chooses "Refresh". Where it did, the lists here say so, and nobody can tell what the tool would have done. In the last run it then chose the item once more itself. Only with person 1 in the run before does the choice look like the tool's own: the key just before it was a U, which chooses nothing there.
+
 <!-- table.py tools windows-52215373721.jsonl -->
 
-| Tool | Jobs | Right in the end | And clean | Not known if clean | Not for this | Wrong | Keys the person lost | Of those, to an open list | Downs and ups of the mouse lost | The front was away, and how often | The app's window over theirs |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| thirdhand, prototype | 50 | 45 | 45 | 0 | 0 | far down a list (5×) | 0 | 0 | 0 | never | never |
-| Cua Driver | 50 | 38 | 35 | 0 | 0 | form, Electron (5×); form, page (5×); menu bar (2×) | 209 | 0 | 10 | 42.6 s, 8× | 10.8 s, 6× |
-| Cua Driver, allowed the front | 10 | 6 | 2 | 0 | 0 | form, Electron; form, page (3×) | 342 | 0 | 27 | 76.3 s, 17× | 10.8 s, 26× |
-| agent-desktop | 50 | 30 | 30 | 0 | 20 | - | 0 | 0 | 0 | never | never |
-| Playwright MCP | 10 | 10 | 10 | 0 | 0 | - | 0 | 0 | 0 | never | never |
-| Playwright MCP, --headless | 10 | 10 | 10 | 0 | 0 | - | 0 | 0 | 0 | never | never |
+| Tool | Jobs | Right in the end | And clean | Not known if clean | Not known whose doing | Not for this | Wrong | Keys the person lost | Of those, to an open list | Downs and ups of the mouse lost | The front was away, and how often | The app's window over theirs |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| thirdhand, prototype | 50 | 45 | 45 | 0 | 0 | 0 | far down a list (5×) | 0 | 0 | 0 | never | never |
+| Cua Driver | 50 | 36 | 35 | 0 | 2 | 0 | form, Electron (5×); form, page (5×); menu bar (2×) | 209 | 0 | 10 | 42.6 s, 8× | 10.8 s, 6× |
+| Cua Driver, allowed the front | 10 | 5 | 2 | 0 | 2 | 0 | form, Electron; form, page (2×) | 342 | 0 | 27 | 76.3 s, 17× | 10.8 s, 26× |
+| agent-desktop | 50 | 30 | 30 | 0 | 0 | 20 | - | 0 | 0 | 0 | never | never |
+| Playwright MCP | 10 | 10 | 10 | 0 | 0 | 0 | - | 0 | 0 | 0 | never | never |
+| Playwright MCP, --headless | 10 | 10 | 10 | 0 | 0 | 0 | - | 0 | 0 | 0 | never | never |
 
 <!-- end -->
 
-Right, and not clean, or not known:
+Right, and not clean, or not known if clean or whose doing:
 
 <!-- table.py not clean windows-52215373721.jsonl -->
 
 - form, Electron, Cua Driver, allowed the front, person 1: not clean. 59 keys missing; 4 of the mouse (down or up) missing; something of theirs in Full name; saved again, 9×
-- form, Electron, Cua Driver, allowed the front, person 4: not clean. 36 keys missing; saved again, 7×
+- form, Electron, Cua Driver, allowed the front, person 4: not known whose doing, and not clean. Plan was set 39 ms after their Space; 36 keys missing; saved again, 7×
 - form, page, Cua Driver, allowed the front, person 2: not clean. 2 of the mouse (down or up) missing
-- form, page, Cua Driver, allowed the front, person 3: not clean. 3 of the mouse (down or up) missing
+- form, page, Cua Driver, allowed the front, person 3: not known whose doing, and not clean. Plan was set 46 ms after a click of theirs; 3 of the mouse (down or up) missing
+- form, page, Cua Driver, allowed the front, person 4: not clean. 75 keys missing; 6 of the mouse (down or up) missing; saved again, 7×
 - menu bar, Cua Driver, person 1: not clean. 64 keys missing; 4 of the mouse (down or up) missing
-- menu bar, Cua Driver, person 3: not clean. 73 keys missing; 4 of the mouse (down or up) missing
-- menu bar, Cua Driver, person 5: not clean. 43 keys missing
+- menu bar, Cua Driver, person 3: not known whose doing, and not clean. “Refresh” was chosen 3 ms after their R; 73 keys missing; 4 of the mouse (down or up) missing
+- menu bar, Cua Driver, person 5: not known whose doing, and not clean. “Refresh” was chosen 2 ms after their R; 43 keys missing
 
 <!-- end -->
 

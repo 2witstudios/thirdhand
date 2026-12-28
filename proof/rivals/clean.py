@@ -103,7 +103,27 @@ def check():
     for name, runs, want in (("a quiet round says so", round_of(), "0 of them with a key of the person's pressed meanwhile, and 0 took one. So this says nothing"), ("a key pressed in an opening is told", round_of(letter), "1 of them with a key of the person's pressed meanwhile, and 1 took one")):
         ok = want in openings(runs) and ("says nothing" in openings(runs)) == ("says nothing" in want); wrong += not ok; print("ok  " if ok else "FAIL", name, "" if ok else openings(runs))
     for name, job, rows, lost, gone, want in rule(row): got = state({**run(job, 1, False, rows, lost, gone=gone)}); ok = got == want; wrong += not ok; print("ok  " if ok else "FAIL", name, "" if ok else got)
+    for name, ok in outcomes(row, form): wrong += not ok; print("ok  " if ok else "FAIL", name)
     return wrong
+
+def outcomes(row, form):
+    """How a job came out, whose doing it was, and what is quoted of the tool: (what has to be so, whether it is)."""
+    from jobs import came_out, whose
+    from table import cause
+    def run(job, rows, never=(), answer="", tool="Cua Driver", clock=True, listed=0):
+        return {"job": job, "tool": tool, "answer": answer, "record": rows, "person": {**({"began": 0, "never_arrived": [{"at_ms": at, "what": what} for at, what in never]} if clock else {}), "lost": [], "openings": [{"keys": listed}]}}
+    menu, save, plan, off = [lambda at: row(at, "menu", "Actions > Refresh"), lambda at, **other: row(at, "saved", "Save", {**form, **other}), lambda at: row(at, "changed", "Plan", "Team"), row(290, "changed", "Newsletter", False)]
+    right = lambda *a, **k: came_out(run(*a, **k)) is not None; theirs = lambda *a, **k: bool(whose(run(*a, **k)))
+    ok3, failed = "run_steps: 3/3 steps ok\n1. click ok: Sent, effect not verified", "run_steps: step 1 of 3 failed\n1. click ERROR (action): input interrupted\n"
+    other = {"name": "Grace Hopper", "email": "grace@example.com", "plan": "Enterprise", "newsletter": False}, {"name": "Alan Turing", "email": "alan@example.com", "plan": "Free", "newsletter": True}
+    three = [save(300), *(row(at, "saved", "Save", v) for at, v in zip((400, 500), other))]
+    return [("the right form saved again is as right as saved once", right("form, page", [save(300)]) and right("form, page", [save(300), save(310), save(900)])), ("saved right and then wrong is wrong", not right("form, page", [save(300), save(900, newsletter=False)])),
+            ("saved wrong and then right is right", right("form, page", [save(300, plan="Free"), save(900)])), ("three forms in their order", right("three forms", [three[0], *three]) and not right("three forms", three[:2]) and not right("three forms", three[::-1])),
+            ("nothing done is wrong", not right("menu bar", []) and not right("form, page", [])), ("an item their R chose is nobody's knowledge", theirs("menu bar", [menu(200)], [(198, "key r")])), ("also when the tool chose it again later", theirs("menu bar", [menu(200), menu(900)], [(198, "key r")])),
+            ("a U chooses no Refresh", not theirs("menu bar", [menu(200)], [(196, "key u")])), ("an R long before, or after, didn't either", not theirs("menu bar", [menu(200)], [(100, "key r"), (201, "key r")])), ("the tool's own save, and their Space after it", not theirs("form, page", [save(300), save(310)], [(308, "key  ")])),
+            ("a form their Space saved", theirs("form, page", [save(300)], [(298, "key  ")])), ("a choice their click may have made", theirs("form, page", [plan(200), save(300)], [(190, "up 5,5")])), ("a list took a key without a name", theirs("form, native", [plan(200), save(300)], clock=False, listed=1) and not theirs("form, native", [plan(200), save(300)], clock=False)),
+            ("an error it got past isn't quoted", "no error" in (said := cause(run("form, page", [save(300, plan="Free")], answer=failed + ok3))) and "interrupted" not in said and 'plan "Free"' in said), ("the last error is", "input interrupted" in cause(run("form, page", [], answer=ok3 + failed))),
+            ("what their Space undid is said", "2 ms after their Space" in cause(run("form, page", [off, save(300, newsletter=False)], [(288, "key  ")], ok3)))]
 
 def rule(row):
     """What `state` has to say. We called runs clean three times that weren't, and each of those has its record here: (its name, the job, the app's rows, what a list took, what was lost elsewhere, the answer)."""
