@@ -49,7 +49,7 @@ job-for-the-risky ~ deed.rs ~ Some(_) => (button(&deed.button.exactly), None), ~
 no-is-yes ~ guard.rs ~ said => Err(said.no()), ~ _ => Ok(Yes { question, said: Said::Once }),
 passwords-typed ~ forbidden.rs ~ Thing::Picked { of: c, .. } if secret(c) ~ Thing::Picked { of: c, .. } if secret(c) && c.label.is_empty()
 no-name-no-risk ~ using.rs ~ if any || !legible(self.c) || ~ if any && !legible(self.c) ||
-unknown-runs ~ using.rs ~ s.named.is_empty().then_some(Risk::Unclear) ~ (s.named.len() > 99).then_some(Risk::Unclear)
+unknown-runs ~ using.rs ~ (self.named.is_empty() && !known).then_some(Risk::Unclear) ~ (s.named.len() > 99).then_some(Risk::Unclear)
 sums-kept ~ deed.rs ~ n.what == Some(What::Pay)); ~ n.what == Some(What::Pay) && ruling.open.len() > 99);
 not-judged-in-front ~ watch.rs ~ if !now.alike(&seen) { ~ if false && !now.alike(&seen) {
 front-kept ~ watch.rs ~ self.watch.hands.give_back();\n        // A second ~ // A second
@@ -251,6 +251,26 @@ held-not-when-drawn-anew@held_seen ~ held.rs ~ (h.c.id, h.over) = (c.id, false);
 held-not-when-back@held_seen ~ held.rs ~ (h.c.id, h.over) = (c.id, false); ~ h.c.id = c.id;
 held-ended-by-next@held_seen ~ held.rs ~ && !turns(l); ~ ;
 held-by-its-number-alone@held_seen ~ held.rs ~ h.c.id != c.id || !alike(&h.c, c) ~ h.c.id != c.id
+keep-as-unknown@keep ~ risk.rs ~ Risk::Keep => What::Keep, ~ Risk::Keep => What::Unclear,
+keep-every-name@keep ~ using.rs ~ && !known) ~ && !keeps)
+keep-an-item@keep ~ using.rs ~ && self.c.role == Role::Button && !self.more ~ && !self.more
+keep-with-a-value@keep ~ using.rs ~ && !self.more; ~ ;
+keep-without-changes@keep ~ using.rs ~ (SAVES.names(label) || SAVES_CHANGES.names(label)) ~ SAVES.names(label)
+keep-in-an-app@keep ~ using.rs ~ saves || self.c.in_page() && CREATES ~ saves || CREATES
+keep-without-create@keep ~ using.rs ~ saves || self.c.in_page() && CREATES.names(label) ~ saves
+keep-not-by-key@keep ~ risk.rs ~ page.map(|c| c.place.clone()).unwrap_or_default() ~ Default::default()
+keep-told-first@keep ~ found.rs ~ Risk::Marked | Risk::Keep | ~ Risk::Marked |
+keep-what-was-said-before@keep ~ in_layer.rs ~ if need.what != Some(What::Keep) { ~ if true {
+keep-by-the-unknown-alone@keep ~ in_layer.rs ~ before.into_iter().chain(rule) ~ before.into_iter()
+keep-over-its-own-rule@keep ~ in_layer.rs ~ named, own, lives); ~ named, false, lives);
+keep-over-a-button@keep ~ in_layer.rs ~ let before = closest(layer, &unknown, button, named, own, lives); ~ let before = closest(layer, &unknown, button, named, own, lives).filter(|_| !own);
+keep-of-another-place@table ~ in_layer.rs ~ && there(r) && lives(r) ~ && lives(r)
+keep-of-another-time@keep ~ in_layer.rs ~ && there(r) && lives(r) ~ && there(r)
+keep-without-a-job@keep ~ deed.rs ~ Some(What::Unclear | What::Keep) => ~ Some(What::Unclear) =>
+keep-as-two-things@set ~ deed.rs ~ need.what == Some(What::Keep) && keeps(n) ~ false
+keep-one-yes-for-half@table ~ table.rs ~ (r.what == need.what || both) ~ r.what == need.what
+keep-both-for-any-button@table ~ table.rs ~ && r.what == Some(What::Keep) && r.control.is_some() ~ && r.what == Some(What::Keep)
+keep-in-another-frame@keep ~ choosing.rs ~ && b.place == c.place ~
 later-asked-all-the-same@later ~ guard.rs ~ Answer::Ask if waits(&found) => ~ Answer::Ask if waits(&found) && false =>
 later-where-it-is-kept@later ~ guard.rs ~ table.kept.get() || ~
 later-over-a-rule@later ~ guard.rs ~ || table.asks_for(&deed) ~

@@ -56,7 +56,9 @@ fn desk(mut app: FakeApp) -> Desk {
     let mut desk = Desk::new(vec![app]);
     let mut caller = known(Caller::default());
     let site = Where::Site(Site::Host(SITE.into()));
-    caller.kept.extend([site, Where::AnyApp].map(|place| allows("unclear", Some(What::Unclear), place)));
+    let all =
+        [site, Where::AnyApp].into_iter().flat_map(|p| [What::Unclear, What::Keep].map(|w| (p.clone(), w)));
+    caller.kept.extend(all.map(|(place, what)| allows(what.word(), Some(what), place)));
     desk.caller = caller;
     desk.person.yes.store(true, Ordering::SeqCst);
     desk

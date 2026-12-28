@@ -97,6 +97,13 @@ pub(crate) static SAVES: List = List::new(
     save, save draft, speichern, sichern, guardar, salvar, salva, opslaan, bewaren, spara, gem, lagre, \
     zapisz, kaydet, сохранить, حفظ, 保存, 储存, 儲存, 저장",
 );
+/// The same with what it is that they save.
+pub(crate) static SAVES_CHANGES: List = List::new(
+    "\
+    save changes, save as draft, änderungen speichern, enregistrer les modifications, guardar cambios, salvar alterações, \
+    salva modifiche, wijzigingen opslaan, spara ändringar, zapisz zmiany, değişiklikleri kaydet, сохранить изменения, \
+    保存更改, 儲存變更, 変更を保存, 변경사항 저장",
+);
 /// Buttons that make what is filled in beside them.
 pub(crate) static CREATES: List = List::new(
     "\

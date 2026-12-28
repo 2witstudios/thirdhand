@@ -7,7 +7,7 @@ use crate::draft::{SMALL, nameless, other};
 use crate::found::Found;
 use crate::habit::{Habit, habit};
 use crate::hands::{self, App};
-use crate::known::SAVES;
+use crate::known::{CREATES, SAVES, SAVES_CHANGES};
 use crate::money::amounts;
 use crate::names::{self, Answers, answers};
 use crate::place::Site;
@@ -140,10 +140,7 @@ const SOURCES: [(Leaves, Finds); 11] = [
     // Whatever wasn't read can be the question, or a warning. In a dialog nothing is one of these two then; no long page
     // is ever read whole.
     (|k| matches!(k, Kind::Known | Kind::Looks), |s| Fact::from(s.unread())),
-    (
-        |k| !matches!(k, Kind::Makes | Kind::Keeps | Kind::Does),
-        |s| Fact::from(s.named.is_empty().then_some(Risk::Unclear)),
-    ),
+    (|k| !matches!(k, Kind::Makes | Kind::Keeps | Kind::Does), |s| s.unknown()),
     (|_| false, |s| s.address()),
 ];
 
@@ -271,6 +268,16 @@ impl<'v> Step<'v> {
             found.push(Risk::Unclear);
         }
         found
+    }
+
+    /// What it is where its name says nothing. On a page "Save" keeps something, and "Create" may do more than that.
+    fn unknown(&self) -> Fact<'v> {
+        let label = &self.c.label;
+        let saves = self.c.in_page() && (SAVES.names(label) || SAVES_CHANGES.names(label));
+        let keeps = saves || self.c.in_page() && CREATES.names(label);
+        let known = saves && self.c.role == Role::Button && !self.more;
+        let unclear = (self.named.is_empty() && !known).then_some(Risk::Unclear);
+        Fact::from(keeps.then_some(Risk::Keep).into_iter().chain(unclear))
     }
 
     /// What the window warns of, for whatever is used there.

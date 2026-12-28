@@ -34,6 +34,7 @@ mod habit;
 mod handing;
 pub mod hands;
 mod held;
+mod in_layer;
 mod jobs;
 mod known;
 mod later;

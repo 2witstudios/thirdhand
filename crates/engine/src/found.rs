@@ -79,7 +79,7 @@ impl Found {
         if risks.contains(&Risk::Unread) {
             risks.push(Risk::Unclear);
         }
-        let last = |r: &Risk| matches!(r, Risk::Marked | Risk::Unclear | Risk::Unread);
+        let last = |r: &Risk| matches!(r, Risk::Marked | Risk::Keep | Risk::Unclear | Risk::Unread);
         risks.sort_by_key(|r| if last(r) { *r as u8 } else { 0 });
         (!risks.is_empty()).then(|| Found { risks: distinct(risks), title, ..Found::default() })
     }

@@ -2,6 +2,8 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 mod common;
+#[path = "table/least.rs"]
+mod least;
 #[path = "table/plain.rs"]
 mod plain;
 
@@ -14,11 +16,12 @@ use engine::rules::{Answer, Caller, Rule, What};
 use engine::table::Table;
 use hands::fake::Chance;
 use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Place, Role, View};
+use least::least;
 use plain::{WORDS, plain};
 use serde_json::{Value, json};
 
 /// A button, and what pressing it does.
-const BUTTONS: [(&str, &[&str]); 9] = [
+const BUTTONS: [(&str, &[&str]); 11] = [
     ("Bold", &["change"]),
     ("Zorp", &["unclear"]),
     ("", &["unclear"]),
@@ -28,6 +31,8 @@ const BUTTONS: [(&str, &[&str]); 9] = [
     ("Publish", &["publish"]),
     ("Install", &["install"]),
     ("Delete and send", &["delete", "send"]),
+    ("Save changes", &["keep"]),
+    ("Create", &["keep", "unclear"]),
 ];
 
 /// Where it stands: the addresses around it, its own page's first, and whose they are.
@@ -147,6 +152,8 @@ fn rule(dice: &mut Chance, step: Step, id: String, answer: &str) -> Value {
     let what = match roll(dice, 4) {
         0 => Some(dice.of(&WORDS)),
         1 => None,
+        // What it once was counts for it as well.
+        _ if BUTTONS[step.button].1[0] == "keep" => Some(dice.of(&["keep", "unclear"])),
         _ => Some(dice.of(BUTTONS[step.button].1)),
     };
     let place = match roll(dice, 8) {
@@ -165,7 +172,8 @@ fn rule(dice: &mut Chance, step: Step, id: String, answer: &str) -> Value {
     }
     // One that allows a button comes only from what was kept.
     let kept = id == "yes" || id.starts_with("kept");
-    let button = what.is_some() && place.is_some() && (answer != "allow" || kept);
+    // Whoever uses a button does more there than read.
+    let button = what.is_some_and(|w| *w != "see") && place.is_some() && (answer != "allow" || kept);
     if button && roll(dice, 4) == 0 {
         let label = if step.button == 2 { "Other" } else { BUTTONS[step.button].0 };
         let small = format!(" {} ", label.to_lowercase());
@@ -247,7 +255,9 @@ fn wrong(caller: &Value, step: Step) -> Option<String> {
                 caller.kept.push(rule);
                 step.judge(&Table::new(caller, Vec::new()))
             };
-            let theirs = |what: What| !matches!(what, What::See | What::Change | What::Front | What::Unclear);
+            let theirs = |what: What| {
+                !matches!(what, What::See | What::Change | What::Front | What::Keep | What::Unclear)
+            };
             if question.for_job.as_ref().and_then(|r| r.what).is_some_and(theirs) {
                 return Some("for a job, and it is no harmless kind".to_owned());
             }
@@ -265,26 +275,6 @@ fn wrong(caller: &Value, step: Step) -> Option<String> {
         }
         Verdict::Never(no) => no.by.is_empty().then(|| "a never without a name".to_owned()),
     }
-}
-
-/// The same without every rule that it doesn't take to go wrong.
-fn least(mut caller: Value, fails: &dyn Fn(&Value) -> bool) -> Value {
-    let mut paths: Vec<String> =
-        (0..caller["layers"].as_array().unwrap().len()).map(|l| format!("/layers/{l}/rules")).collect();
-    paths.push("/kept".into());
-    for path in paths {
-        let mut at = 0;
-        while at < caller.pointer(&path).unwrap().as_array().unwrap().len() {
-            let mut less = caller.clone();
-            less.pointer_mut(&path).unwrap().as_array_mut().unwrap().remove(at);
-            if fails(&less) {
-                caller = less;
-            } else {
-                at += 1;
-            }
-        }
-    }
-    caller
 }
 
 /// Tables of rules and a step for each, as many as `n`, by four at once.
@@ -311,8 +301,10 @@ fn what_the_buttons_do() {
         for what in WORDS {
             let never = json!({"id": "never", "what": what, "answer": "never"});
             let stopped = of(&guard(&json!({"layers": [layer("full", vec![never])]}), step)) == Answer::Never;
-            // Who may not read does nothing.
-            assert_eq!(stopped, what == "see" || plain::whats(step).contains(&what), "{what}: {step:?}");
+            let does = plain::whats(step);
+            // Who may not read does nothing, and what was said of what isn't known holds for "keep" too.
+            let stops = what == "see" || does.contains(&what) || what == "unclear" && does.contains(&"keep");
+            assert_eq!(stopped, stops, "{what}: {step:?}");
         }
     }
 }
