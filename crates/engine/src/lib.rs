@@ -59,6 +59,7 @@ mod set;
 mod shown;
 pub mod step;
 mod steps;
+mod still;
 pub mod table;
 mod text;
 mod told;
