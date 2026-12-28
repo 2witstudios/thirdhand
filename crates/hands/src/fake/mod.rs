@@ -64,8 +64,7 @@ impl Hands for Fake {
 
     /// It begins in 1970.
     fn date(&self) -> u64 {
-        let world = self.world();
-        (world.now.0 + world.slept).as_secs().saturating_add_signed(world.date)
+        self.uptime().unwrap_or_default().as_secs().saturating_add_signed(self.world().date)
     }
 
     fn uptime(&self) -> Option<Duration> {
@@ -79,8 +78,7 @@ impl Hands for Fake {
 
     fn find(&self, name: &str) -> Option<App> {
         let is = |a: &&FakeApp| {
-            a.app.name.eq_ignore_ascii_case(name)
-                || a.app.key.eq_ignore_ascii_case(name)
+            [&a.app.name, &a.app.key].iter().any(|n| n.eq_ignore_ascii_case(name))
                 || a.app.run.to_string() == name
         };
         self.world().apps.iter().find(is).map(|a| a.app.clone())
@@ -138,7 +136,7 @@ impl Hands for Fake {
 impl World {
     /// Asks an app something, which takes a moment.
     fn reach(&mut self, run: u64, until: Moment) -> Result<(), Trouble> {
-        let moment = Duration::from_micros(500);
+        let (asked, moment) = (self.now, Duration::from_micros(500));
         self.reads += 1;
         let hung = self.hung_reads.contains(&self.reads);
         if hung {
@@ -147,10 +145,11 @@ impl World {
         // One that wakes too late to answer by then hangs as well.
         if hung || !self.answers(run, until) || self.now + moment > until {
             self.pass_until(until, moment);
-            self.met.0 += 1;
+            self.waits.push((asked, self.now, true));
             return Err(Trouble::Hung);
         }
         self.pass(moment);
+        self.waits.push((asked, self.now, false));
         Ok(())
     }
 
