@@ -2,8 +2,8 @@
 
 use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect};
 use objc2_core_graphics::{
-    CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowBounds,
-    kCGWindowLayer, kCGWindowOwnerPID,
+    CGDisplayBounds, CGMainDisplayID, CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo,
+    CGWindowListOption, kCGWindowBounds, kCGWindowLayer, kCGWindowOwnerPID,
 };
 
 /// A place on the screen where a window of this app is on top, but not where one of the others has its window.
@@ -26,8 +26,10 @@ pub(crate) fn seen_of(pid: u32, others: &[u32]) -> Option<CGPoint> {
         let (x, y) = (p.x - r.origin.x, p.y - r.origin.y);
         x > 4.0 && y > 4.0 && x < r.size.width - 4.0 && y < r.size.height - 4.0
     };
-    let mut places = (0..40)
-        .flat_map(|y| (0..60).map(move |x| CGPoint::new(f64::from(x) * 20.0, 700.0 - f64::from(y) * 15.0)));
+    // From above the Dock up to below the menu bar, however high the screen is.
+    let lowest = CGDisplayBounds(CGMainDisplayID()).size.height - 68.0;
+    let rows = (0..).map(|y| lowest - f64::from(y) * 15.0).take_while(|y| *y > 100.0);
+    let mut places = rows.flat_map(|y| (0..60).map(move |x| CGPoint::new(f64::from(x) * 20.0, y)));
     places.find(|p| {
         windows.iter().find(|(_, r)| holds(r, p)).is_some_and(|w| w.0 == pid)
             && !windows.iter().any(|(of, r)| others.contains(of) && holds(r, p))

@@ -79,7 +79,7 @@ fn its_window(slow: &Slow, up: Moment) -> Moment {
 
 /// Where only its window is. On macOS 26 the form reaches over a part of it. It took a click made there and rightly stayed (run 52308116735).
 fn in_its_window(slow: &Slow, form: &Form) -> CGPoint {
-    seen::seen_of(slow.run, &[form.run, form.theirs]).expect("its window is covered: no click can reach it")
+    seen::seen_of(slow.run, &[form.run, form.theirs]).expect("no place found where only its window is")
 }
 
 /// They switch to it with Command-Tab. It came by itself just before and went back, so it is the next in the switcher.
