@@ -1,0 +1,19 @@
+name: Measure
+# A throwaway branch. Never merged.
+on: { push: { branches: ["pu/choice-tab"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  rounds:
+    name: "${{ matrix.run }} ${{ matrix.os }}"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], run: [main 1, main 2, head 1, head 2, head 3] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - if: startsWith(matrix.run, 'main')
+        run: git rm -rq crates/windows/src; git checkout origin/main -- crates/windows/src
+      - run: ./.github/clear-desktop.ps1
+      - run: cargo test -p windows-hands --locked --test theirs -- --ignored --nocapture --test-threads 1 after_it

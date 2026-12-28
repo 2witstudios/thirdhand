@@ -178,16 +178,8 @@ fn after_it_the_person_goes_where_they_want() {
         || engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }])).text;
     it_is_theirs(theirs);
     let mut wrong = Vec::new();
-    for when in ["after a step", "when it is ended", "while it works on"] {
-        for what in [
-            "a click",
-            "Alt+Tab",
-            "a quick Alt+Tab",
-            "Win+Tab",
-            "the taskbar",
-            "a program they start",
-            "a dialog of theirs",
-        ] {
+    for when in ["while it works on"] {
+        for what in ["a quick Alt+Tab"].repeat(100) {
             person(&format!("scene {other} {theirs}"));
             let before = last_input();
             let mut works = None;
