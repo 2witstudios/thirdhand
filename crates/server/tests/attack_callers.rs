@@ -87,6 +87,39 @@ fn a_yes_until_it_closes_is_one_connections_alone() {
     assert_eq!(asked(&desk), 3);
 }
 
+/// What one agent did in an app never counts for another, so the hands are told whose each step is: a program's by its
+/// connection, whatever it says of itself, and by what the one that speaks for the person says.
+#[test]
+fn the_hands_are_told_whose_each_step_is() {
+    let desk = form();
+    desk.person.yes.store(true, Ordering::SeqCst);
+    let whose = |client: &mut Client| {
+        assert!(read(&client.ask("tools/call", import(1))).0);
+        desk.fake.world().journal.last().unwrap().agent
+    };
+    let (mut one, mut two, mut friend) = (desk.client(), desk.client(), desk.friend());
+    // So that the window asks, which says yes here.
+    friend.can = json!({});
+    let first = whose(&mut one);
+    one.caller = Some(agent("full", &json!([]), &json!([])));
+    two.caller = one.caller.clone();
+    assert_eq!(first, whose(&mut one));
+    let mut all = vec![first, whose(&mut two)];
+    let every = json!([{"id": "in", "answer": "allow", "app": "*"}]);
+    for name in ["ag-1", "ag-2"] {
+        let same = ["turn-1", "turn-2"].map(|job| {
+            let mut says = agent("full", &every, &json!([]));
+            (says["agent"], says["job"]) = (json!(name), json!(job));
+            friend.caller = Some(says);
+            whose(&mut friend)
+        });
+        assert_eq!(same[0], same[1], "{name}");
+        all.push(same[0]);
+    }
+    let different: std::collections::BTreeSet<_> = all.iter().collect();
+    assert_eq!(different.len(), 4, "{all:?}");
+}
+
 /// The process that is vouched for says what the rules are, or nothing is done: also where it says it in the wrong place.
 #[test]
 fn what_cannot_be_read_from_the_one_who_is_vouched_for_does_nothing() {

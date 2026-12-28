@@ -3,7 +3,9 @@
 use std::time::Duration;
 
 use super::World;
-use crate::{Event, Id, Moment, What};
+use super::app::{Does, FakeApp};
+use super::world::Work;
+use crate::{Control, Event, Id, Moment, Role, What};
 
 /// How long after a key of the person's another program can learn of it. Measured on macOS: 13 ms at most.
 const LEARNS: Duration = Duration::from_millis(13);
@@ -13,6 +15,17 @@ const GRABS: Duration = Duration::from_millis(40);
 
 /// How long a list that was asked for can take to open.
 const OPENS: Duration = Duration::from_secs(2);
+
+/// How long a list takes to load its options once more.
+const LOADS: Duration = Duration::from_millis(600);
+
+/// What a list shows is numbered from here: its options, or that they are loading.
+pub(super) const OPTIONS: u64 = 1_000_000;
+
+/// Whether this is there only while a list is open. Its number alone could one day be a widget's.
+pub fn of_a_list(c: &Control) -> bool {
+    c.id.0 >= OPTIONS && (c.of.is_some() || c.role == Role::Text)
+}
 
 /// A list of ours that has the keyboard until it is closed.
 #[derive(Clone, Copy, Debug)]
@@ -70,8 +83,33 @@ impl World {
         self.held = (!over).then_some(held);
     }
 
+    /// Closes a list, or has it load once more.
+    pub(super) fn shut(&mut self, run: u64, list: Id) {
+        let Some(w) = self.app(run).and_then(|a| a.find(list)) else { return };
+        (w.open, w.empty) = (w.open && w.reloads, w.reloads);
+        if w.open {
+            self.put(LOADS, run, Work::Loaded(list));
+        }
+    }
+
+    pub(super) fn loaded(&mut self, run: u64, list: Id) {
+        if let Some(w) = self.app(run).and_then(|a| a.find(list)) {
+            w.empty = false;
+        }
+        self.tell(run, What::Changed);
+    }
+
     /// A key of the person's went to an app at that time, which is known only when it is `due`.
     pub fn key_went(&mut self, run: u64, at: Moment, due: Moment) {
         self.outbox.push((run, due, Event { at, what: What::KeyWent }));
+    }
+}
+
+impl FakeApp {
+    /// Does one thing, as [`effect`](Self::effect) does. A list goes when its control does.
+    pub(super) fn undergo(&mut self, does: &Does, now: Moment) -> Vec<Does> {
+        let (rest, page) = (self.effect(does, now), self.page);
+        self.widgets.iter_mut().for_each(|w| w.open &= !w.hidden && w.page.is_none_or(|p| p == page));
+        rest
     }
 }
