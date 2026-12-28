@@ -61,6 +61,17 @@ fn names_its_window(pid: u32) -> bool {
     })
 }
 
+/// For the trial: with a fault planted, by which a window that says no more than that has no text. Both that we start have to be red.
+pub(crate) fn with_a_fault() -> usize {
+    // SAFETY: the other threads of this program read no variables meanwhile that change.
+    unsafe { std::env::set_var("THIRDHAND_FAULT", "1") };
+    let wrong = first_return();
+    // SAFETY: as above.
+    unsafe { std::env::remove_var("THIRDHAND_FAULT") };
+    println!("FAULT planted: {wrong} went wrong, and it should be 2");
+    usize::from(wrong != 2)
+}
+
 /// Gives how many of these went wrong.
 pub(crate) fn first_return() -> usize {
     let folder = std::env::temp_dir().join(format!("thirdhand-draws-{}", std::process::id()));

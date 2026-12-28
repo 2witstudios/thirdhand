@@ -121,7 +121,6 @@ fn click(at: CGPoint) {
     }
 }
 
-/// Like the form's, but as long as a browser may take to open.
 fn comes(page: &str) {
     let end = clock::now() + Duration::from_secs(40);
     let up = format!("{page} up");
@@ -371,7 +370,7 @@ pub(crate) fn main() {
     front::watch(main);
     std::thread::spawn(|| {
         let port = serve();
-        let each: [(&str, Try); 10] = [
+        let each: [(&str, Try); 11] = [
             ("cursors", Box::new(move || cursors::told(port))),
             ("clicks that are heard", Box::new(heard::clicks)),
             ("launchers", Box::new(launchers::measured)),
@@ -379,6 +378,7 @@ pub(crate) fn main() {
             ("whose window it is", Box::new(ours::windows)),
             ("real dialogs", Box::new(dialogs::real)),
             ("an app that draws its text", Box::new(draws::first_return)),
+            ("the same with a fault", Box::new(draws::with_a_fault)),
             ("the form", Box::new(native)),
             ("Google Chrome", Box::new(move || browser("Google Chrome", port))),
             ("Safari", Box::new(move || browser("Safari", port))),

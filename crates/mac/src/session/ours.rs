@@ -198,7 +198,10 @@ impl Session {
                 let (role, sort) = (says(window, "AXRole"), says(window, "AXSubrole"));
                 let modal = window.get("AXModal", until).is_ok_and(|v| v.flag() == Some(true));
                 clock::trace(&format!("nothing in it has the cursor: {role}, {sort}, modal {modal}"));
-                modal || role == "AXSheet" || ["AXDialog", "AXSystemDialog"].contains(&&*sort)
+                std::env::var_os("THIRDHAND_FAULT").is_some()
+                    || modal
+                    || role == "AXSheet"
+                    || ["AXDialog", "AXSystemDialog"].contains(&&*sort)
             }
             role => NO_TEXT.contains(&role),
         };
