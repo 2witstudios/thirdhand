@@ -19,7 +19,7 @@ static class Program
                 case MouseWheelEventArgs { RoutedEvent.Name: "PreviewMouseWheel" }: Log.Write("scroll"); break;
             }
         };
-        new Application().Run(new MainWindow());
+        new Application().Run(Environment.GetEnvironmentVariable("PROOF_WINDOW") == "ways" ? new WaysWindow() : new MainWindow());
     }
 }
 
