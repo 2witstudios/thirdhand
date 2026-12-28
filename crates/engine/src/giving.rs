@@ -1,6 +1,8 @@
 //! A file for a website in one step: its button is pressed, the file is put into the system's window for files, and that
 //! is told to open it. The person is asked as for any step that gives a file.
 
+use serde_json::json;
+
 use crate::guard::Verdict;
 use crate::hands::{Action, Kind, Scope};
 use crate::place::Place;
@@ -19,8 +21,10 @@ const UNTOLD: &str = "A window for files came, and it can't be told which websit
 const CAME: &str =
     "It was pressed, and what came of it can't be told. Don't press it again: ask the person to look.";
 const LATE: &str = "It was pressed, and the app doesn't answer since. Its window for files can still come: look again before you press anything else.";
-const ROWS: &str = "The window for files is open, and nothing was chosen in it: on this system it takes no \
-     path yet. Click the folders and the file in its rows, and then its button that opens.";
+const ROWS: &str =
+    "The window for files is open and takes no path on this system, so the file is chosen by its rows.";
+const FIRST: &str =
+    " Click the first folder of the path that is there, or ask the person to choose the file. Then";
 const NOT_IT: &str =
     "The window for files doesn't show that file, so nothing was opened, and the window is still open.";
 
@@ -108,9 +112,29 @@ impl Run<'_> {
         })
     }
 
+    /// What to do next where the rows have to be clicked, ready to be used: the last part of the path that shows and isn't
+    /// chosen yet. A row can be another one of that name. What opens in the end is compared with the whole path.
+    fn next(&self, window: &FileWindow, open: &Control, path: &str) -> String {
+        let refs = self.refs.borrow();
+        let part = |part: &str| {
+            let is = |c: &&Control| !c.selected && c.label.split(" · ").next() == Some(part);
+            let mut rows = self.told.controls.iter().filter(is);
+            rows.find(|c| window.rows.contains(&c.id) || window.folders.contains(&c.id))
+        };
+        let click = path.rsplit(['/', '\\']).filter(|name| !name.is_empty()).find_map(part);
+        let click = click.map(|c| json!({ "do": "click", "target": refs.called(c) }));
+        let first = click.map_or_else(|| FIRST.to_owned(), |step| format!(" Next: {step}, and then"));
+        let again = json!({ "do": "choose", "target": refs.called(open), "text": path });
+        format!("{ROWS}{first} {again}, which says what comes next or opens it.")
+    }
+
     /// Has the window show that file and no other, and says which files its button would open then.
     fn put(&mut self, open: &Control, path: &str) -> Result<Option<Vec<String>>, Receipt> {
-        let field = self.opens(open.id).ok_or_else(|| failed(NOT_IT))?.field.ok_or_else(|| failed(ROWS))?;
+        let window = self.opens(open.id).ok_or_else(|| failed(NOT_IT))?;
+        let Some(field) = window.field else {
+            let is = window.files.as_deref() == Some(&[path.to_owned()]);
+            return if is { Ok(window.files.clone()) } else { Err(failed(self.next(window, open, path))) };
+        };
         let at = self.seen.get(field).ok_or_else(|| failed(NOT_IT))?.clone();
         self.carry_out(&|_| Ok(Action::Write(at.clone(), path.to_owned())))?;
         let end = self.watch.now() + self.watch.limits.prove;

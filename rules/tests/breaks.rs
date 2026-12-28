@@ -54,6 +54,24 @@ fn says(found: &str, words: &str) {
     assert!(found.contains(words), "{found}");
 }
 
+/// What a hosted test waits for has to be there, a file or a folder, or it would never run again and nobody would see.
+#[test]
+fn a_test_that_waits_for_a_file_that_is_gone() {
+    let list = "crates/mac/tests/mac/files.txt";
+    let tree = Tree::new("watched");
+    tree.write("crates/mac/src/front/back.rs", "// a\n");
+    tree.write(list, "# Why.\n\ncrates/mac/src/front/\ncrates/mac/src/front/back.rs\n");
+    says(
+        &tree.breaks(list, "crates/mac/src/front/\ncrates/mac/src/files.rs\n"),
+        "files.txt:2: crates/mac/src/files.rs is no longer there",
+    );
+    let tree = Tree::new("watched-folder");
+    says(
+        &tree.breaks(list, "crates/mac/src/files/\n"),
+        "files.txt:1: crates/mac/src/files/ is no longer there",
+    );
+}
+
 #[test]
 fn a_platform_or_app_named_in_the_engine() {
     for (i, line) in

@@ -247,7 +247,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     // `choose` has nowhere to put a path here yet, and says how it goes.
     let (out, asked) = t.act(true, &json!({"do": "choose", "target": t.button(), "text": one}));
     let came = t.came();
-    let right = asked.is_empty() && came.is_empty() && out.text.contains("in its rows");
+    let right = asked.is_empty() && came.is_empty() && out.text.contains("by its rows");
     t.check("choose says to click the rows", right, &(&asked, &came, &out.text));
     t.cancels();
     // As the person may have set it: pictures, columns and a list.
@@ -271,6 +271,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     }
     beside::unread(&mut t);
     beside::quick(&mut t, &one);
+    beside::as_told(&mut t, &one);
     by_hand(&mut t, &one);
     a_folder(&mut t, &made);
     not_that_kind(&mut t);

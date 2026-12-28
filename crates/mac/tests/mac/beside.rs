@@ -61,7 +61,7 @@ pub(super) fn quick(t: &mut Try, file: &Path) {
         let none =
             out.text.contains("no window for files came up") && out.text.contains("press the button again");
         println!("       choose right after a window has gone: one came: {}", !none);
-        let right = (none || out.text.contains("in its rows")) && out.receipts.len() == 1;
+        let right = (none || out.text.contains("by its rows")) && out.receipts.len() == 1;
         let right = right && came.is_empty() && asked.is_empty();
         t.check("no key follows a window that didn't come", right, &(&asked, &came, &out.text));
         t.cancels();
@@ -123,5 +123,33 @@ pub(super) fn pictures(t: &mut Try) {
         && asked.is_empty()
         && out.text.contains("macOS doesn't tell which file an icon is");
     t.check(&format!("no file by a picture, {view}"), right, &(files, came, asked, &out.text));
+    t.cancels();
+}
+
+/// `choose` with the path, and then what each answer says comes next, as an agent does it that thinks of nothing itself.
+pub(super) fn as_told(t: &mut Try, file: &Path) {
+    let mut step = json!({"do": "choose", "target": t.button(), "text": file});
+    let (mut clicks, mut all) = (0, Vec::new());
+    let out = loop {
+        let (out, asked) = t.act(true, &step);
+        all.extend(asked);
+        let next = |after: &str| {
+            let from = &out.text[out.text.find(after)? + after.len()..];
+            let from = &from[from.find('{')?..];
+            serde_json::Deserializer::from_str(from).into_iter::<Value>().next()?.ok()
+        };
+        let (Some(click), Some(again)) = (next("Next: "), next(", and then ")) else { break out };
+        if clicks == 8 {
+            break out;
+        }
+        clicks += 1;
+        all.extend(t.act(true, &click).1);
+        step = again;
+    };
+    let came = t.came();
+    println!("       choose as it is told: {clicks} clicks, {} questions", all.len());
+    let asked = all.iter().filter(|q| q.contains(&format!("the file “{}” on {}", file.display(), t.site)));
+    let right = came == ["proof.txt 1"] && asked.count() == 1 && all.len() <= 2;
+    t.check("choose goes on as each answer says", right, &(&all, &came, &out.borrowed, &out.text));
     t.cancels();
 }

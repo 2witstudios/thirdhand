@@ -1,0 +1,174 @@
+//! The window for files where it takes no path, and the rows are clicked: what is asked, and what the agent is told to do next.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+mod common;
+mod shop;
+
+use common::{Desk, SITE, allows};
+use engine::Call;
+use engine::guard::{Ask, Question, Said};
+use engine::rules::{Answer, Rule, What, Where, Whose};
+use hands::Role;
+use hands::fake::{Does, Fake, w};
+use serde_json::{Value, json};
+use shop::{FIELD, PLACE, ROW, TAXES, asked, choose, desk, rows};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+
+/// Where the window takes no path the agent hears how it goes, and that way is asked about like every other.
+#[test]
+fn without_a_field_it_says_to_click_the_rows() {
+    let mut desk = desk();
+    // Who may use some websites alone sees no rows.
+    desk.caller.kept.push(allows("sites", None, Where::AnySite));
+    desk.fake.world().apps[0].opens.as_mut().unwrap().bare = true;
+    let out = choose(&desk, "Photo: No file chosen", TAXES);
+    assert!(out.failed && out.text.contains("so the file is chosen by its rows"), "{}", out.text);
+    assert!(desk.record().is_empty() && asked(&desk).is_empty());
+    assert!(choose(&desk, "Open", TAXES).failed && desk.record().is_empty());
+    desk.person.yes.store(true, Ordering::Relaxed);
+    let out = desk.does(&[("click", "taxes 2026.pdf", ""), ("click", "Open", "")]);
+    let all = asked(&desk);
+    // The row is asked about too: any click in there can hand over a file, as far as the rules know.
+    assert!(all.len() == 2 && all[1].contains(&format!("file “{TAXES}” on {SITE}")), "{all:?} {}", out.text);
+    assert_eq!(desk.record(), [format!("opened {TAXES}")]);
+}
+
+/// What it says comes next is a step as it is sent, and whoever does as told gets there: one folder, the file, and it opens.
+#[test]
+fn each_answer_has_the_next_step_ready_and_the_last_one_opens_the_file() {
+    let path = "/made-up/Downloads/taxes 2026.pdf";
+    let desk = rows();
+    let mut world = desk.fake.world();
+    let app = &mut world.apps[0];
+    app.opens.as_mut().unwrap().disk.push((path.into(), path.into()));
+    let row = app.nth(ROW).unwrap();
+    (row.hidden, row.does) = (true, vec![Does::Say(FIELD, path.into())]);
+    row.control.label += " · PDF · Today";
+    app.nth(PLACE).unwrap().does = vec![Does::Show(ROW, true)];
+    drop(world);
+    let mut told = choose(&desk, "Open", path).text;
+    for clicks in ["Downloads", "taxes 2026.pdf"] {
+        assert!(desk.record().is_empty(), "{told}");
+        let from = told.find("Next: ").unwrap() + 6;
+        let mut steps = serde_json::Deserializer::from_str(&told[from..]).into_iter::<Value>();
+        let step = steps.next().unwrap().unwrap();
+        let after = &told[from + steps.byte_offset()..];
+        let again = &after[after.find('{').unwrap()..];
+        let again = serde_json::Deserializer::from_str(again).into_iter::<Value>().next().unwrap().unwrap();
+        let line = format!("[{}] row \"{clicks}", step["target"].as_str().unwrap());
+        assert!(told.contains(&line), "{line}: {told}");
+        assert!(!desk.act("Browser", &json!([step])).failed);
+        // It is chosen by now, though the fake doesn't mark it.
+        told = desk.act("Browser", &json!([again])).text;
+    }
+    assert_eq!(desk.record(), [format!("opened {path}")], "{told}");
+    // Nothing of the path shows, or all that does is chosen already.
+    let desk = rows();
+    for selected in [false, true] {
+        desk.fake.world().apps[0].nth(PLACE).unwrap().control.selected = selected;
+        let told = choose(&desk, "Open", if selected { "/x/Downloads/y" } else { "/x/y" }).text;
+        assert!(!told.contains("Next: ") && told.contains("ask the person to choose the file"), "{told}");
+    }
+}
+
+const LOOKS: &str = "look through your files to find one for the page on example.com";
+
+#[test]
+fn a_file_three_folders_deep_takes_two_questions_and_one_on_the_screen_takes_one() {
+    let desk = rows();
+    for folder in ["Downloads", "shop.example.org", "shop.example.org"] {
+        assert!(!desk.does(&[("click", folder, "")]).failed, "{folder}");
+    }
+    let last = [("click", "taxes 2026.pdf", ""), ("click", "Open", "")];
+    assert!(!desk.does(&last).failed);
+    let all = asked(&desk);
+    assert!(all.len() == 2 && all[0] == LOOKS && all[1].contains(&format!("“{TAXES}” on {SITE}")), "{all:?}");
+    let desk = rows();
+    assert!(!desk.does(&last).failed);
+    let all = asked(&desk);
+    assert!(all.len() == 1 && all[0].contains(TAXES), "{all:?}");
+}
+
+#[test]
+fn a_no_to_looking_says_what_works_and_another_agent_is_asked_anew() {
+    let mut desk = rows();
+    desk.person.yes.store(false, Ordering::Relaxed);
+    let out = desk.does(&[("click", "Downloads", "")]);
+    assert!(
+        out.failed && out.text.contains("Ask them to choose the file in that window themselves"),
+        "{}",
+        out.text
+    );
+    assert!(desk.record().is_empty());
+    // They see that one themselves, and it is only selected.
+    assert!(!desk.does(&[("click", "taxes 2026.pdf", "")]).failed);
+    desk.person.yes.store(true, Ordering::Relaxed);
+    for (agent, more) in [("one", 1), ("one", 0), ("two", 1), ("one", 0)] {
+        desk.person.asked.lock().unwrap().clear();
+        desk.caller.agent = Some(Whose::Agent("studio".into(), agent.into()));
+        assert!(!desk.does(&[("click", "Downloads", "")]).failed);
+        assert_eq!(asked(&desk).len(), more, "{agent}");
+    }
+}
+
+/// Somebody who says yes, and while they think the window is still filling itself.
+struct Fills(Arc<Fake>, Mutex<Vec<String>>);
+
+impl Ask for Fills {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
+        let mut row = w(Role::Row, "one more.txt");
+        row.control.depth = 1;
+        self.0.world().apps[0].widgets.push(row);
+        self.1.lock().unwrap().push(question.what.clone());
+        Said::Once
+    }
+}
+
+#[test]
+fn a_yes_to_looking_is_for_the_window_whatever_it_shows_by_now() {
+    let desk = rows();
+    let fills = Fills(desk.fake.clone(), Mutex::default());
+    let call = Call { caller: desk.caller.clone(), person: &fills, cancelled: &|| false };
+    let out = desk.engine.act(&call, "Browser", &json!([{ "do": "click", "target": "Downloads" }]));
+    let all = fills.1.lock().unwrap();
+    assert!(!out.failed && all[..] == [LOOKS], "{all:?}, {}", out.text);
+}
+
+/// What is done to the desk first.
+type Change<'a> = &'a dyn Fn(&Desk);
+
+/// Each of these is asked about as if nothing were known of the rows.
+#[test]
+fn whatever_may_hand_over_or_is_not_known_is_asked_as_before() {
+    let page = |desk: &Desk| desk.fake.world().apps[0].opens.as_mut().unwrap().page = None;
+    let unknown = |desk: &Desk| desk.fake.world().apps[0].opens.as_mut().unwrap().rows.clear();
+    let none = |_: &Desk| {};
+    let cases: [(&str, Change<'_>, Value); 7] = [
+        ("a double click on a file", &none, json!({"do": "open", "target": "taxes 2026.pdf"})),
+        // Where folders are chosen it gives the page one.
+        ("a double click on a folder", &none, json!({"do": "open", "target": "shop.example.org"})),
+        ("a link", &none, json!({"do": "click", "target": "way"})),
+        ("a link that is opened", &none, json!({"do": "open", "target": "way"})),
+        (
+            "the agent calls it risky",
+            &none,
+            json!({"do": "click", "target": "taxes 2026.pdf", "risky": true}),
+        ),
+        ("the person opened it", &page, json!({"do": "click", "target": "taxes 2026.pdf"})),
+        ("a press can open it", &unknown, json!({"do": "click", "target": "taxes 2026.pdf"})),
+    ];
+    for (name, change, step) in cases {
+        let desk = rows();
+        change(&desk);
+        desk.act("Browser", &json!([step]));
+        let all = asked(&desk);
+        assert!(all.len() == 1 && !all[0].contains("look through"), "{name}: {all:?}");
+    }
+    let mut desk = rows();
+    let no = Rule { answer: Answer::Never, ..allows("no", Some(What::Upload), Where::AnySite) };
+    desk.caller.layers[0].rules.push(no);
+    for row in ["taxes 2026.pdf", "Downloads"] {
+        assert!(desk.does(&[("click", row, "")]).failed && asked(&desk).is_empty(), "{row}");
+    }
+}

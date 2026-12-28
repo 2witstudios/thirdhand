@@ -147,6 +147,11 @@ impl Refs {
         c.is_some_and(|c| self.stood.contains(&row(c)))
     }
 
+    /// What a step calls it: its ref, or its name if it has none.
+    pub(crate) fn called(&self, c: &Control) -> String {
+        self.known.get(&c.id).map_or_else(|| c.label.clone(), |k| format!("e{}", k.number))
+    }
+
     /// Its line with its ref: `[e12] button "Save"`.
     pub(crate) fn line(&self, c: &Control) -> String {
         match self.known.get(&c.id).filter(|_| has_ref(c)) {
