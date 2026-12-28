@@ -9,6 +9,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::Command;
+use std::ptr::NonNull;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -18,7 +19,8 @@ use engine::{Call, Engine, Limits, Outcome};
 use form::Form;
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
-use objc2_core_foundation::{CFDictionary, CFRetained, CFString, CFType};
+use objc2_application_services::AXUIElement;
+use objc2_core_foundation::{CFArray, CFDictionary, CFRetained, CFString, CFType};
 use objc2_core_graphics::{CGEvent, CGMainDisplayID, CGSessionCopyCurrentDictionary};
 use serde_json::{Value, json};
 
@@ -42,7 +44,7 @@ f.oninput = () => heard("Field=" + f.value);
 s.onchange = () => heard("Size=" + s.value);
 t.onclick = e => heard("Tab " + e.isTrusted);
 </script>"#;
-const NEXT: &str = r#"<!doctype html><title>Next page</title><p>Arrived</p><a href="/">Back</a><script>fetch("/heard/Arrived")</script>"#;
+const NEXT: &str = r#"<!doctype html><title>Next page</title><p>Arrived</p><a href="/">Go home</a><script>fetch("/heard/Arrived")</script>"#;
 
 struct Nobody;
 
@@ -241,7 +243,7 @@ fn form_steps(t: &mut Trial, form: &Form, round: usize) {
     }
     let from = form.told().len();
     let new = |line: String| move || form.told().iter().skip(from).any(|l| *l == line);
-    let on = |a: &'static str, b: &'static str| if round % 2 == 0 { a } else { b };
+    let on = |a: &'static str, b: &'static str| if round.is_multiple_of(2) { a } else { b };
     t.act("form: press a button", "Contract", &json!({"do": "click", "target": "Go"}), &new("Go".into()));
     let news = || form.told().iter().skip(from).any(|l| l.starts_with("News="));
     t.act("form: tick a box", "Contract", &json!({"do": "click", "target": "News"}), &news);
@@ -279,7 +281,7 @@ fn swift_steps(t: &mut Trial, book: &Path, round: usize) {
     act("tick a box", json!({"do": "click", "target": "News"}), "News=".into());
     let name = format!("Ada{from}");
     act("type", json!({"do": "type", "target": "Name", "text": name}), format!("Name={name}"));
-    let plan = if round % 2 == 0 { "Team" } else { "Free" };
+    let plan = if round.is_multiple_of(2) { "Team" } else { "Free" };
     act("choose in a list", json!({"do": "choose", "target": "Plan", "text": plan}), format!("Plan={plan}"));
     act("menu command", json!({"do": "menu", "target": "Things > Save"}), "Save".into());
 }
@@ -298,7 +300,7 @@ fn page_steps(t: &mut Trial, browser: &str, heard: &Heard, round: usize) {
     act("press a button", json!({"do": "click", "target": "Plain"}), "Plain".into());
     let text = format!("Ada{round}x{from}");
     act("type", json!({"do": "type", "target": "Field", "text": text}), format!("Field={text}"));
-    let size = if round % 2 == 0 { "Large" } else { "Medium" };
+    let size = if round.is_multiple_of(2) { "Large" } else { "Medium" };
     act("choose in a list", json!({"do": "choose", "target": "Size", "text": size}), format!("Size={size}"));
     act("a real click", json!({"do": "click", "target": "Tab"}), "Tab true".into());
     act("follow a link", json!({"do": "click", "target": "Next"}), "Arrived".into());
@@ -308,11 +310,48 @@ fn page_steps(t: &mut Trial, browser: &str, heard: &Heard, round: usize) {
         there = !t.engine.look(&call(), Some(browser), None, None).text.contains("Plain");
     }
     t.look(&named("read the new page"), browser, "Arrived");
-    let back = json!({"do": "click", "target": "Back"});
+    let back = json!({"do": "click", "target": "Go home"});
     t.engine.act(&call(), browser, &json!([back]));
     let end = clock::now() + Duration::from_secs(5);
     while clock::now() < end && !t.engine.look(&call(), Some(browser), None, None).text.contains("Plain") {
         pause(50);
+    }
+}
+
+fn pid(name: &str) -> u32 {
+    let out = Command::new("pgrep").args(["-x", name]).output().unwrap().stdout;
+    String::from_utf8_lossy(&out).lines().next().and_then(|l| l.parse().ok()).unwrap_or_default()
+}
+
+/// What macOS itself gives of an app, without a line of ours in between: the error, or what kind of things.
+fn raw(name: &str, pid: u32) {
+    // SAFETY: takes any number.
+    let app = unsafe { AXUIElement::new_application(pid as i32) };
+    let get = |el: &AXUIElement, what: &'static str| {
+        let mut out: *const CFType = std::ptr::null();
+        // SAFETY: `out` is ours to write to, and what it is given belongs to us.
+        unsafe {
+            let error = el.copy_attribute_value(&CFString::from_static_str(what), NonNull::from(&mut out));
+            NonNull::new(out.cast_mut()).map(|p| CFRetained::from_raw(p)).ok_or(error)
+        }
+    };
+    let role = |el: &AXUIElement| match get(el, "AXRole") {
+        Ok(v) => v.downcast_ref::<CFString>().map_or("no text".to_owned(), |s| s.to_string()),
+        Err(error) => format!("{error:?}"),
+    };
+    for what in ["AXRole", "AXWindows", "AXChildren", "AXFocusedWindow", "AXMainWindow", "AXMenuBar"] {
+        let said = match get(&app, what) {
+            Err(error) => format!("{error:?}"),
+            Ok(v) if v.downcast_ref::<AXUIElement>().is_some() => role(v.downcast_ref().unwrap()),
+            Ok(v) if v.downcast_ref::<CFString>().is_some() => role(&app),
+            Ok(v) => {
+                let all: CFRetained<CFArray> = v.downcast().unwrap();
+                // SAFETY: Accessibility gives a list of elements for these.
+                let all: CFRetained<CFArray<AXUIElement>> = unsafe { CFRetained::cast_unchecked(all) };
+                format!("{:?}", all.iter().map(|el| role(&el)).collect::<Vec<_>>())
+            }
+        };
+        println!("RESULT raw {name} {what}: {said}");
     }
 }
 
@@ -344,7 +383,7 @@ fn starts(t: &mut Trial) {
     let _ = Command::new("pkill").args(["-x", "Calculator"]).status();
     pause(1500);
     let from = clock::now();
-    let out = t.engine.act(&call(), "Calculator", &json!([{"do": "open"}]));
+    let out = t.engine.look(&call(), Some("Calculator"), None, None);
     pause(1500);
     let runs = Command::new("pgrep").args(["-x", "Calculator"]).output().unwrap().status.success();
     println!(
@@ -359,7 +398,7 @@ fn everything(t: &mut Trial, what: &str, form: &Form, heard: &Heard, folder: &Pa
     for round in 0..TIMES {
         form_steps(t, form, round);
         swift_steps(t, &folder.join("swifty.txt"), round);
-        for browser in ["Electron", "Google Chrome"] {
+        for browser in ["Electron", "Google Chrome", "Safari"] {
             page_steps(t, browser, heard, round);
         }
         if round == 0 {
@@ -369,7 +408,14 @@ fn everything(t: &mut Trial, what: &str, form: &Form, heard: &Heard, folder: &Pa
     let state = state();
     t.table(&format!("{what}: {state}"));
     starts(t);
+    raw("the form", form.run);
+    raw("Finder", pid("Finder"));
+    raw("Safari", pid("Safari"));
     pictures(folder, &[("the form's window", form.run), ("the window in front", form.theirs)]);
+    // macOS asks about pictures in a window of its own, and nothing could come in front in the next round.
+    let _ = Command::new("pkill").args(["-x", "UserNotificationCenter"]).status();
+    pause(1500);
+    println!("       after the pictures: {}", self::state());
 }
 
 fn lock() {
@@ -419,11 +465,12 @@ fn all() {
             .unwrap()
             .success()
     );
+    assert!(Command::new("open").args(["-g", "-a", "Safari", &address]).status().unwrap().success());
     pause(8000);
     let form = form::open(&folder, 0);
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
     let mut t = Trial { engine, left: Vec::new(), rows: Vec::new() };
-    for browser in ["Electron", "Google Chrome"] {
+    for browser in ["Electron", "Google Chrome", "Safari"] {
         form::wait(browser, || {
             t.engine.look(&call(), Some(browser), None, None).text.contains("Plain").then_some(())
         });

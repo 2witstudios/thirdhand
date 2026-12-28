@@ -1,13 +1,13 @@
 name: Mac hands
 on:
-  push: { branches: [pu/mac-away-trial2] }
+  push: { branches: [pu/mac-away-trial2, pu/mac-away-trial3] }
 permissions: { contents: read }
 concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   away:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-26] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: rustup toolchain install
