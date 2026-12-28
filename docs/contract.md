@@ -166,10 +166,7 @@ window "Contacts"
 
 A click of the person's can come in the very moment in which something opens over their window. If the platform has caught it and couldn't send it on, the answer says once, below the receipts or above the window that `look` shows: `A click of the person's went nowhere, because it came just as something opened here. Tell them, so that they can click again.` If the system doesn't let the platform look after their clicks at all, it says that instead: one may have landed in what opened. Neither changes a receipt. What is known only after the call, or in a call that failed, is in the next answer about that app.
 
-Two more things are said in the same way, once and without changing a receipt:
-
-- `The page may not have noticed that the field was left. If it checks or saves then, look whether it did.` The person was in another window of the same browser, so the field was set without taking the keyboard from them.
-- `A list of options that was opened here may still be open.` Closing it could have done something to what the person was in.
+One more thing is said in the same way, once and without changing a receipt: `The page may not have noticed that the field was left. If it checks or saves then, look whether it did.` The person was in another window of the same browser, so the field was set without taking the keyboard from them.
 
 ### A field that didn't stay
 

@@ -306,8 +306,6 @@ pub enum What {
     ClicksUnwatched,
     /// A value was set in a page that doesn't have the keyboard, so the page hears of no field entered or left.
     LeaveUnheard,
-    /// A list that we opened wasn't closed, since that could have done something to what the person is in.
-    ListLeftOpen,
 }
 
 impl What {
@@ -326,7 +324,6 @@ impl What {
             What::LeaveUnheard => Some(
                 "The page may not have noticed that the field was left. If it checks or saves then, look whether it did.",
             ),
-            What::ListLeftOpen => Some("A list of options that was opened here may still be open."),
             What::Changed | What::Handled(_) | What::Quit => None,
         }
     }
