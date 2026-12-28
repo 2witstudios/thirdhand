@@ -67,8 +67,8 @@ const SEES: Duration = Duration::from_secs(1);
 
 pub(crate) const THERE: &str = "The person is in this app now, so its button for the file wasn't pressed. Ask them to \
     press it, or try again when they are in another app.";
-const UNSETTLED: &str =
-    "What is in front hasn't settled, so the button for the file wasn't pressed. Try again.";
+const UNSETTLED: &str = "What is in front hasn't settled, so the button for the file wasn't pressed. The file was chosen \
+    and isn't sent yet: press only that button again.";
 const FRONT: &str = "It works only in front";
 pub(crate) const BUSY: &str = "the person is busy at the computer. Try again in a few seconds.";
 const UNKNOWN: &str = "the system doesn't say which app is, so it couldn't be given back.";

@@ -183,7 +183,7 @@ fn it_is_pressed_from_behind_only_if_the_person_was_not_there_since() {
                 continue;
             }
             let (pressed, borrowed, _, text) = run(visits, clicks, 0);
-            let says = ["The person is in this app now", "What is in front hasn't settled"];
+            let says = ["The person is in this app now", "isn't sent yet: press only that button again"];
             if pressed.is_some() || borrowed != 1 || !says.iter().any(|s| text.contains(s)) {
                 wrong.push(format!("{after} ms after, {} visits, {clicks}: {text}", visits.len()));
             }
