@@ -5,7 +5,7 @@ mod common;
 
 use std::sync::atomic::Ordering;
 
-use common::{Desk, ONCE_MORE};
+use common::Desk;
 use engine::receipt::Receipt;
 use engine::rules::{Answer, Caller, Level, Rule, What};
 use hands::fake::{Does, FakeApp, w};
@@ -100,14 +100,18 @@ fn the_person_is_asked_with_its_name() {
     }
 }
 
-/// A letter asks before anything is known of the cursor. That yes was for a key without saying where it goes.
+/// Nobody is asked about a letter or a paste before it is known where it would go, nor where nobody can allow it.
 #[test]
-fn a_yes_from_before_is_asked_for_once_more() {
-    let desk = mum(PUBLISH, Level::Ask);
-    let out = desk.does(&[("press", "a", "")]);
-    let asked = asked(&desk);
-    assert!(asked.len() == 2 && asked[1].starts_with(ONCE_MORE), "{asked:?}");
-    assert_eq!(landed(&desk), [Some(Id(PUBLISH))], "{}", out.text);
+fn a_key_for_text_is_asked_about_once_it_is_known_where_it_goes() {
+    for (key, cursor, asks) in
+        [("a", Some(NOTE), 0), ("a", Some(PUBLISH), 1), ("a", None, 0), ("cmd+v", Some(NOTE), 0)]
+    {
+        let desk = mum(NOTE, Level::Ask);
+        desk.fake.world().apps[0].focus = cursor.map(Id);
+        let out = desk.does(&[("press", key, "")]);
+        assert_eq!(asked(&desk).len(), asks, "{key} {cursor:?}: {:?}", asked(&desk));
+        assert_eq!(out.failed, cursor.is_none(), "{key} {cursor:?}: {}", out.text);
+    }
 }
 
 /// It is done to what has the cursor too.
@@ -231,10 +235,7 @@ fn what_the_app_says_from_behind_comes_first() {
 /// The page went nowhere: it is the cursor that is somewhere else, or that can't be told.
 #[test]
 fn a_cursor_off_the_page_is_said_to_be_that() {
-    for (cursor, said) in [
-        (Id(9_999), "It can't be told which website the cursor is on"),
-        (Id(1003), "What has the cursor is on another website"),
-    ] {
+    for cursor in [Id(9_999), Id(1003)] {
         let widgets = vec![
             w(Role::Window, "Shop"),
             w(Role::Page, "Shop").at("https://example.com/"),
@@ -251,7 +252,13 @@ fn a_cursor_off_the_page_is_said_to_be_that() {
         desk.caller = common::known(Caller::at(Level::Full));
         desk.person.yes.store(true, Ordering::SeqCst);
         let out = desk.does(&[("click", "German", ""), ("press", "down", "")]);
-        assert!(out.failed && out.text.contains(said) && landed(&desk).is_empty(), "{}", out.text);
+        assert!(
+            out.failed
+                && out.text.contains("The cursor is on another website, or it can't be told")
+                && landed(&desk).is_empty(),
+            "{}",
+            out.text
+        );
         assert!(!out.text.contains("The page went"), "{}", out.text);
     }
 }

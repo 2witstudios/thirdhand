@@ -25,12 +25,12 @@ pub const LONGEST_FILE: usize = 400;
 /// waits for still hands. And 5 for a page that didn't hear that its field was left. 102 more for giving back: the call
 /// ends if the front couldn't be, another window of the person's own app is given back by the window, an app that comes
 /// late by our doing goes back, a list that comes late is closed or said to stay, and a question about a choice says of
-/// which list. And 29 for a permit that says whose it is. 10 for a control
+/// which list. And 29 for a permit that says whose it is. 16 for a control
 /// that isn't used in front once another of its name has come. And 10 for an
-/// answer that doesn't show a window that is gone as it is now. And 93 for an
+/// answer that doesn't show a window that is gone as it is now. And 77 for an
 /// app that says only in front where its cursor is: a key is judged there by that, and no key puts in text or takes some
 /// out, nor is anything pasted, where nobody can tell. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 13_094;
+pub const MOST_SHIPPED: usize = 13_084;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.

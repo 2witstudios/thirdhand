@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::asking::{self, Exactly, Words};
 pub use crate::deed::No;
 use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
-use crate::done_on::untold;
+use crate::done_on;
 use crate::folders::looks_into;
 use crate::found::Found;
 use crate::hands::{Action, App, Moment, Ticket};
@@ -379,14 +379,16 @@ fn forbidden(app: &App, action: &Action, view: &View, puts: bool) -> Option<No> 
             "The cursor is in a password field, where thirdhand does nothing. Click somewhere else first.";
         return Some(No::new(why, PASSWORDS));
     }
-    if puts && matches!(action, Action::Menu(_)) && blind(&cursor(view)) {
-        return Some(No::new(untold(view), PASSWORDS));
+    if (puts || done_on::puts(action)) && blind(&cursor(view)) {
+        return Some(No::new(done_on::UNTOLD, PASSWORDS));
     }
     let why = reach(app, action, view).iter().find_map(|thing| match thing {
         Thing::Written(Cursor::In(c)) | Thing::Set(c, _) | Thing::Picked { of: c, .. } if secret(c) => {
             Some("thirdhand doesn't type passwords. Ask the person to.")
         }
-        Thing::Written(at) if blind(at) => Some(untold(view)),
+        Thing::Removed(all) if all.iter().any(secret) => {
+            Some("thirdhand takes nothing out of a password field. Ask the person to.")
+        }
         _ => None,
     });
     why.map(|why| No::new(why, PASSWORDS))

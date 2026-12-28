@@ -50,10 +50,12 @@ fn own_or_untold(p: &Place) -> bool {
 }
 
 fn seen(app: &App, action: &Action, things: &[Thing], view: &View) -> Vec<Place> {
-    let itself = || match (action, action.control()) {
+    // A window that is all an app names is shown with whatever page is in it.
+    let inside = |c: &Control| c.in_page() || !matches!(c.role, Role::Window | Role::Dialog);
+    let itself = || match (action, action.control().filter(|c| inside(c))) {
         (_, Some(c)) => view.get(c.id).unwrap_or(c).place.clone(),
         (Action::Menu(_) | Action::Keys(..), None) => match cursor(view) {
-            Cursor::In(c) => c.place,
+            Cursor::In(c) if inside(&c) => c.place,
             Cursor::Unseen if view.controls.iter().any(Control::in_page) => Place::page("", None),
             // In a browser that is what its windows show, below.
             _ if app.kind == Kind::Browser => Place::App,
@@ -113,9 +115,10 @@ fn lets_be(app: &App, action: &Action, things: &[Thing], view: &View) -> bool {
     }
 }
 
-/// Whether it puts text where the cursor is, and so has to know where that is.
+/// Whether it puts in text where the cursor is or takes some out, and so has to know where that is.
 pub(crate) fn puts(action: &Action) -> bool {
     match action {
+        Action::Keys(chord, _) => chord.puts(),
         Action::Menu(item) => item.path.last().is_some_and(|l| pastes(l)),
         Action::Press(c) => pastes(&c.label),
         _ => false,
@@ -123,14 +126,7 @@ pub(crate) fn puts(action: &Action) -> bool {
 }
 
 /// Why no key puts in text or takes some out, and what works instead.
-pub(crate) fn untold(view: &View) -> &'static str {
-    // The button that every window has is no way in.
-    let way = |c: &Control| c.role.acts() && !["", "close window"].contains(&&*c.label);
-    if view.partial() || view.controls.iter().any(way) {
-        return "It can't be told what the cursor is in, so no text is put in or taken out there. Click the control first, or use a menu item for it.";
-    }
-    "This window doesn't show what is in it, so no key puts in text or takes some out. Only a menu item can."
-}
+pub(crate) const UNTOLD: &str = "It can't be told what the cursor is in, so no text is put in or taken out there. Click the control first, or use a menu item. If the window shows no control, only a menu item works.";
 
 /// Whether it is done to whatever has the cursor.
 pub(crate) fn on_cursor(action: &Action) -> bool {

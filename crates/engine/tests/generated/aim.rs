@@ -127,11 +127,12 @@ fn blind(step: &Value, world: &World, began: Moment, end: Moment, beside: bool) 
     if text && if beside { during.any(|s| !s.said) } else { !during.any(|s| s.said) } {
         return true;
     }
+    let text = text || step["do"] == "menu" && target.contains("Paste");
     windows.any(|s| match step["do"].as_str() {
         Some("type") => s.controls.iter().any(|c| c.secure && is_target(target, c, world)),
-        Some("press" | "menu") => s.focus.is_some_and(|id| {
-            let has = s.controls.iter().find(|c| c.id == id);
-            has.is_none_or(|c| c.secure || !c.role.acts() || c.role == Role::Image)
+        Some("press" | "menu") => s.focus.is_some_and(|id| match s.controls.iter().find(|c| c.id == id) {
+            Some(c) => c.secure || text && (!c.role.acts() || c.role == Role::Image),
+            None => text,
         }),
         _ => false,
     })

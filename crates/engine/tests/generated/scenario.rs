@@ -163,7 +163,19 @@ impl Scenario {
         let mum = c.percent(20).then(|| *c.of(&[0, 0, 15, 90, 1_000]));
         let window = c.percent(50);
         if c.percent(20) {
-            let keys = ["a", "7", "space", "backspace", "delete", "cmd+v", "cmd+x", "ctrl+alt+e"];
+            let keys = [
+                "a",
+                "7",
+                "space",
+                "backspace",
+                "delete",
+                "cmd+v",
+                "cmd+x",
+                "ctrl+alt+e",
+                "f5",
+                "return",
+                "down",
+            ];
             let nth = c.below(steps.len() as u64) as usize;
             steps.insert(nth + 1, json!({"do": "press", "target": c.of(&keys)}));
         }

@@ -533,7 +533,7 @@ thirdhand always knows which app is in front, since when, who brought it there a
 | Who brought it | When |
 |---|---|
 | us | we asked for this app, or for the person's to come back, or we did something to this app from behind. With the permit |
-| the person | they called an app within the second before: with a click, with keys that switch apps (Command and Tab, Alt and Tab, Command and Space and the like), or with a key in a launcher |
+| the person | they called an app within the second before, by a click, by keys that switch apps or in a launcher. What counts is told below |
 | the app itself | nobody had called one |
 | not known | it was there when we first looked, or looked again |
 
@@ -558,12 +558,16 @@ No system says who it was, so only the first is certain. Nothing that needs the 
 |---|---|
 | a click where apps are chosen: the taskbar or dock, the start menu, a list of windows, a result in a launcher; on the Mac also the Apple menu and the items at the right of the menu bar | yes |
 | keys that switch apps, or a key that chooses in a launcher | yes |
-| a click in one of the app's own windows | yes, if that window had been on top at that point for the 0.4 s before the click. Otherwise nobody can have aimed at it, and the click counts for what lay there before |
+| a click in one of the app's own windows | yes, if that window had been on top at that point for the 0.4 s before the click. Otherwise nobody can have aimed at it, and the click counts for what lay there before. Without a look from before the click it calls only as told below |
 | a click in another app's window | only if it came after our last action in this app, since it may have been a link, and not for an app that comes within 750 ms of that action (`SETTLES`), or within 3 s if we started the app or opened a file in it (`STARTS`). But see the second click, below |
 | a click in the menus of the app they are in, or somewhere in the Mac's menu bar where the platform can't tell whose that is | the same as a click in another app's window |
 | a click on thirdhand's own question, or on Stop | never |
 | any other key, also with Command | never. A platform that can't tell what a key was leaves it out |
-| a click, and the platform can't tell where it went | yes, except in the menu bar, as above. A window that came up under the pointer isn't this: without a look from before the click, it doesn't call |
+| a click, and the platform can't tell where it went | yes, except in the menu bar, as above. A window that came up under the pointer isn't this: there the row on the app's own windows holds |
+
+The record can still send an app back that the person has called: one that was asked to come forward and hasn't answered since goes back once more.
+
+**A click in one of the app's own windows, without a look from before it.** If no agent did anything in this app in the last 10 s, counted from the end of it, and nothing we asked of it is still outstanding (it was asked to come forward and hasn't answered since, or it is still starting), such a click calls it. Otherwise it doesn't. A look that failed or came late is none. A look that says the window came up less than 0.4 s before still counts. The 10 s are chosen, not measured.
 
 **Our last action in an app** is the last thing told to the record by `borrowing` or `behind`, whichever agent it was for, or giving the front back from it. It counts from its end, and so do the 750 ms and the 3 s. The engine doesn't tell that end, so the platform notes it itself: when the action is over, or when the system says that the front is back. A click made while we were still at it, or while the front was lent, came before it.
 
@@ -584,7 +588,7 @@ These stay wrong, and are known:
 - a link whose app takes longer than a second to come, if an agent had borrowed the front for that app earlier: the click is too old by then, so it looks as if the app came by itself;
 - "Next" clicked twice in one place, with our app coming by our doing both times: it stays in front after the second, and a third click may land in it;
 - a launcher that was closed without choosing, by Escape or a click beside it, where no keys are heard: an app of ours that comes in the second after stays in front, with their keyboard;
-- another app chosen in a launcher, and ours comes before it by our doing: ours is taken for theirs, until the one they chose comes;
+- another app chosen in a launcher or clicked in the dock, and ours comes before it by our doing: ours is taken for theirs. The one they chose ends in front all the same, but if ours comes once more after that, it isn't sent back;
 - a platform that can tell only whose window lies at a point, and not which, takes a click on a new dialog of an app that was there already for a call;
 - a platform that knows only the last click can't tell what came before it: a click on the app in the dock and then one in their own window is no call there.
 
@@ -596,6 +600,7 @@ A platform's tests hold at least these:
 - the same with a click on the app itself: it stays. A click on the app in the dock and then a letter: it stays;
 - Stop clicked as the app comes: it goes back;
 - a window of the app that came up under the pointer less than 0.4 s before the click: it goes back;
+- with no look from before the click: an app that hung, wakes after 20 s under the pointer and is clicked goes back; one that was borrowed for 15 s ago and is clicked stays;
 - a link clicked twice, 2 s apart, each time with our action less than 750 ms before the click, or between the click and the app: it goes back, then stays. With a click elsewhere in between, or as one double click: it goes back;
 - five clicks in one place, a second apart, with our app coming at each from the third on, and our action less than 750 ms before that click or right after it: it always goes back;
 - a launcher that is still up as our app comes: it goes back. Another app chosen in it, and ours comes first by our doing: the other one ends in front.
@@ -624,15 +629,19 @@ If nobody asks about that app again, nobody hears of a key that is known only af
 
 **What only takes the keyboard for a moment is done from behind.** The platform answers `NeedsPause`, as for a list of options that takes the keyboard while it opens. Then the same rule for the front holds, the person's hands have to be still as for a borrowing, and what is done is judged again. Nothing is borrowed and nothing given back. It is never the answer to closing a list, which would have the keyboard while the engine waits. The permit then says since when they were known to be still, and if they have done anything since, nothing is done.
 
-**An app may say only in front where its cursor is.** From behind the platform then gives no `focus`, and answers `NeedsFront` to a key without a control. If it says instead that the cursor is somewhere it can't show, it has to have seen that in front. In front the key is judged by what really has the cursor, before it is pressed: a password field refuses it, and a rule for that button counts. If that has to be asked, the front goes back first, the question names what has the cursor if the key would use it, and the step is then done in front. If the cursor is somewhere else by then, the person is asked once more, or nothing is done.
+**An app may say only in front where its cursor is.** From behind the platform then gives no `focus`, and answers `NeedsFront` to a key without a control. If it says instead that the cursor is somewhere it can't show, it has to have seen that in front. In front the key is judged by what really has the cursor, before it is pressed: a password field refuses it, and a rule for that button counts. If that has to be asked, the front goes back first, the question names what has the cursor if the key would use it, and the step is then done in front. A key that puts in text is never asked about before that: nobody could say yet where it goes. If the cursor is somewhere else by then, the person is asked once more, or nothing is done.
 
 **No text goes where nobody can tell what has the cursor.** That holds for the keys that put in text or take some out: a letter, a digit or any other character, also with Alt or AltGr, Space, Backspace, Delete, and Ctrl or Cmd with V, Y or X, whatever menu item they stand beside. It holds too for a menu item or a button that is called Paste. Where no `focus` is given they are done in front, though some would work from behind. There the engine waits for the app to name a control, as long as the time in front allows: some name their window first and the control a moment later. If it doesn't, the step is refused and names the way out: a click on the control first, or a menu item for it. All other keys still go, such as Ctrl+S, and any other menu item goes on from behind.
 
-An app that names only its window, or a page as a whole, counts as one that doesn't say: it can have a password field in it that nobody sees. The price is plain. With nothing chosen, shortcuts of a single letter don't work, and neither do Delete or pasting files into a window where nothing has the cursor. An app that draws everything itself gets no text by key at all, and the refusal says so: `This window doesn't show what is in it, so no key puts in text or takes some out. Only a menu item can.` Return there is asked about, where what isn't known is asked about. A sign that makes it safe for one app or toolkit can lift this later, if it is measured.
+An app that names only its window, or a page as a whole, counts as one that doesn't say: it can have a password field in it that nobody sees. The price is plain. With nothing chosen, shortcuts of a single letter don't work, and neither do Delete or pasting files into a window where nothing has the cursor. An app that draws everything itself gets no text by key at all: there only a menu item works, and the refusal says so. A sign that makes it safe for one app or toolkit can lift this later, if it is measured.
 
-So `focus` is the control that has the cursor, or the window or dialog if the app names no other, or nothing if it doesn't say. The platform never sends a key for text without a control. A platform that knows that the cursor is somewhere it can't show says so, by an `Id` that no control has, and never leaves it out.
+**Return where nobody says what has the cursor** may send something that isn't shown, whatever the window's own button does. So it is judged as sending in a messenger, and elsewhere as something that nobody knows; the button counts beside that.
 
-Known limit: a menu item that puts in text under another name, such as Insert > Date, isn't known for one. From behind it goes wherever the cursor is, also where the app doesn't say. It types only what the app itself puts there.
+So `focus` is the control that has the cursor, or the window or dialog if the app names no other, or nothing if it doesn't say. From behind, a platform names the window only if that is known to be the last word, and otherwise gives nothing: a window that is named is refused at once, and for nothing the engine waits in front. The platform never sends a key for text without a control. It may count more keys as putting in text than the engine does, such as Ctrl with K or D on a Mac, and refuses those itself in the same way: the engine doesn't know which system it is on. A platform that knows that the cursor is somewhere it can't show says so, by an `Id` that no control has, and never leaves it out.
+
+**On which website the cursor is** is seen in front as well. If that is another one than the page in the window, the key isn't sent, whoever would allow it there, and the answer names another way. The price: in a browser that says only in front where its cursor is, no key works in a frame from another website, also right after a click there. `type` does, and so do clicks.
+
+Known limits: Tab and the arrows go where nobody says what has the cursor, and so does Return at Full. A menu item that puts in text under another name, such as Insert > Date, isn't known for one. From behind it goes wherever the cursor is, also where the app doesn't say. It types only what the app itself puts there.
 
 **The time in front can be too short.** If the app doesn't answer in it, the step says `There wasn't enough time in front; nothing was done. Try again.`, and not that the app hangs. That has to be true: a platform answers `Hung` only if nothing was sent to the app but the wish that it come forward, and otherwise `Silent`, or says in its own words what may have happened.
 

@@ -140,12 +140,14 @@ pub(crate) fn permits(scenario: &Scenario, world: &World, asked: &[(Question, Ve
         if matches!(&e.action, Action::Write(c, _) if c.secure) {
             return Err("it typed a password".into());
         }
-        if let Action::Keys(chord, _) = &e.action
+        if let Action::Keys(chord, at) = &e.action
             && puts(chord)
         {
             let window = before(world, e.at).map_or(&[][..], |s| &s.controls);
-            let blind = |c: &Control| Some(c.id) == e.cursor && (c.secure || !c.role.acts());
-            if !e.said || window.iter().any(blind) {
+            let on = window.iter().find(|c| Some(c.id) == e.cursor);
+            let blind = on.is_none_or(|c| c.secure || !c.role.acts() || c.role == Role::Image);
+            // It landed on what it was judged for.
+            if !e.said || blind || at.as_ref().map(|c| c.id) != e.cursor {
                 return Err(format!(
                     "keys for text where nobody can tell, or into a password: {:?}",
                     e.action
