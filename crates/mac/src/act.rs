@@ -32,7 +32,10 @@ impl No {
     pub(crate) fn trouble(self, permit: Permit) -> Trouble {
         match self {
             No::Gone => Trouble::Gone,
-            No::Changed => Trouble::Changed,
+            No::Changed => {
+                clock::trace("CHANGED by the hands");
+                Trouble::Changed
+            }
             No::Disabled => Trouble::Disabled,
             No::Front => Trouble::NeedsFront(permit),
             No::Pause => Trouble::NeedsPause(permit),

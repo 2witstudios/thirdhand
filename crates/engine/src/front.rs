@@ -77,11 +77,22 @@ impl<'a> Run<'a> {
         self.look(Scope::Visible).map_err(Undone::Over)?;
         let action = self.make(make).map_err(Undone::Over)?;
         if action.commits() && !still_filled(&self.set, &self.seen) {
+            eprintln!("CHANGED: not filled in any more");
             return Err(Undone::Changed);
         }
         self.grabbed |= !lend || matches!(action, Action::Unfold(_));
         let began = self.watch.now();
-        let Verdict::Go(mut permit) = self.judge(action, yes.as_ref()) else { return Err(Undone::Changed) };
+        let mut permit = match self.judge(action, yes.as_ref()) {
+            Verdict::Go(permit) => permit,
+            Verdict::Never(no) => {
+                eprintln!("CHANGED: never, {no:?}, focus {:?}", self.seen.focus);
+                return Err(Undone::Changed);
+            }
+            Verdict::Ask(_) => {
+                eprintln!("CHANGED: to be asked about, focus {:?}", self.seen.focus);
+                return Err(Undone::Changed);
+            }
+        };
         let forward = self.forward().map_err(Undone::Over)?;
         let before = self.table.noted();
         self.table.note(self.at, &by, true);
@@ -232,6 +243,10 @@ impl Watch<'_> {
     /// Since when it is known that the person's hands are still.
     pub(crate) fn are_still(&self) -> Result<Moment, Undone> {
         let now = self.now();
-        if self.unready(self.limits.still).is_some() { Err(Undone::Changed) } else { Ok(now) }
+        if let Some(why) = self.unready(self.limits.still) {
+            eprintln!("CHANGED: {why}");
+            return Err(Undone::Changed);
+        }
+        Ok(now)
     }
 }

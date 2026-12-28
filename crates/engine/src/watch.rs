@@ -334,7 +334,10 @@ impl Lease<'_, '_> {
                 if self.watch.now() + takes * 2 >= end {
                     return Err(Undone::Over(failed(TOO_LARGE)));
                 }
-                permit = judge(permit, &now, self.watch.now()).ok_or(Undone::Changed)?;
+                permit = judge(permit, &now, self.watch.now()).ok_or_else(|| {
+                    eprintln!("CHANGED: judged anew in front, focus {:?} after {:?}", now.focus, seen.focus);
+                    Undone::Changed
+                })?;
                 seen = now;
             }
             permit.pause(self.began);

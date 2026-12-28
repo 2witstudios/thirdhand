@@ -139,13 +139,30 @@ fn pressed(
     match (&focus, at) {
         (Some(el), Some(c)) => {
             if s.same(c, until)? != *el {
+                crate::clock::trace(&format!(
+                    "CHANGED keys 1: focus {}, at {:?}",
+                    focus.is_some(),
+                    at.map(|c| (c.id, c.role))
+                ));
                 return Err(No::Changed);
             }
         }
-        (None, Some(_)) => return Err(No::Changed),
+        (None, Some(_)) => {
+            crate::clock::trace(&format!(
+                "CHANGED keys 2: focus {}, at {:?}",
+                focus.is_some(),
+                at.map(|c| (c.id, c.role))
+            ));
+            return Err(No::Changed);
+        }
         // The permit was given knowing that nothing an agent can see has the cursor.
         (Some(el), None) => {
             if s.told(el, until)?.is_some_and(|c| c.secure || c.role.acts()) {
+                crate::clock::trace(&format!(
+                    "CHANGED keys 3: focus {}, at {:?}",
+                    focus.is_some(),
+                    at.map(|c| (c.id, c.role))
+                ));
                 return Err(No::Changed);
             }
         }
@@ -157,6 +174,11 @@ fn pressed(
         return Err(No::Front);
     }
     if front && El::typed_into(until) != Some(s.pid) {
+        crate::clock::trace(&format!(
+            "CHANGED keys 4: focus {}, at {:?}",
+            focus.is_some(),
+            at.map(|c| (c.id, c.role))
+        ));
         return Err(No::Changed);
     }
     let mut held = CGEventFlags::empty();
