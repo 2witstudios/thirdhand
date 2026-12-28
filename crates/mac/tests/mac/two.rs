@@ -161,10 +161,11 @@ fn tries(
             done.store(true, SeqCst);
             let sent = hand.join().unwrap();
             pause(400);
-            let got = theirs(web, code) - had - 1;
+            let theirs_got = || theirs(web, code);
+            let got = theirs_got() - had - 1;
             let (lost, since) = (sent - got.min(sent), all().split_off(was));
-            let theirs = |t: &&String| !t.starts_with("theirs key") && !t.ends_with("in Second");
-            let mut rest: Vec<_> = since.iter().filter(theirs).cloned().collect();
+            let elsewhere = |t: &&String| !t.starts_with("theirs key") && !t.ends_with("in Second");
+            let mut rest: Vec<_> = since.iter().filter(elsewhere).cloned().collect();
             rest.dedup();
             println!(
                 "{} {app}, {step}, {name}: {lost} of {sent} not in their window, {took:.0?}, {:?}, {rest:?}",
@@ -172,8 +173,23 @@ fn tries(
                 out.receipts
             );
             astray += lost;
-            // As they would themselves: with a click in their window, which lies on top.
+            // How long they go on going astray, if nobody does anything about it.
             if lost > 0 {
+                let (from, most) = (clock::now(), if name == "letters" { 8000 } else { 2000 });
+                let arrives = || {
+                    let had = theirs_got();
+                    key(code, CGEventFlags::empty());
+                    pause(250);
+                    theirs_got() > had
+                };
+                while !arrives() && clock::now().since(from) < Duration::from_millis(most) {}
+                let end = clock::now().since(from);
+                let back = if end < Duration::from_millis(most) { "are back" } else { "are still astray" };
+                println!(
+                    "       {app}, {step}, {name}: they {back} {:.1?} after the call",
+                    end + Duration::from_millis(600)
+                );
+                // As they would themselves: with a click in their window, which lies on top.
                 click(middle_of_the_top());
                 pause(500);
             }

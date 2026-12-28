@@ -10,7 +10,7 @@ concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   contract:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 27
+    timeout-minutes: 32
     # There is one hosted Mac with macOS 27, so only a commit that says [macOS 27] takes it: one for each larger change.
     # [macOS 26 only] is for a test that was mended for that one.
     strategy:
@@ -36,7 +36,12 @@ jobs:
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
+      - name: They type in another window of the same app
+        timeout-minutes: 12
+        env: { THIRDHAND_TRACE: 1 }
+        run: crates/mac/tests/hosted.sh two
       - name: The stage
+        if: "!cancelled()"
         timeout-minutes: 6
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh stage
@@ -55,11 +60,6 @@ jobs:
         timeout-minutes: 6
         env: { THIRDHAND_TRACE: 1, MallocStackLogging: lite }
         run: crates/mac/tests/hosted.sh web
-      - name: They type in another window of the same app
-        if: "!cancelled()"
-        timeout-minutes: 8
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh two
       - name: No program answers the question
         if: "!cancelled()"
         timeout-minutes: 3
