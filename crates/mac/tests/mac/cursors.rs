@@ -57,6 +57,29 @@ fn asked(what: &str, run: u32, other: u64) {
     }
 }
 
+/// Apps that draw their fields themselves, with the cursor in a password field, in a text field, and with nothing chosen.
+fn drawn(folder: &std::path::Path, other: u64) {
+    let sources = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mac/cursors/");
+    for (kind, with, source) in [("Swing", "java", "Swing.java"), ("Tk", "/usr/bin/wish", "tk.tcl")] {
+        for has in ["password", "text", "nothing"] {
+            let pid = folder.join(format!("{kind}-{has}.pid"));
+            let started = Command::new(with).arg(format!("{sources}{source}")).arg(has).arg(&pid).spawn();
+            let Ok(mut app) = started else {
+                println!("CURSOR {kind}: not on this Mac");
+                break;
+            };
+            let done = std::panic::catch_unwind(|| {
+                let run = form::wait(kind, || std::fs::read_to_string(&pid).ok()?.parse().ok());
+                pause(2000);
+                (0..5).for_each(|_| asked(&format!("{kind}, the cursor in {has}"), run, other));
+            });
+            println!("CURSOR {kind}, {has}: asked {}", done.is_ok());
+            let _ = app.kill();
+            let _ = app.wait();
+        }
+    }
+}
+
 pub(crate) fn told(port: u16) -> usize {
     let folder = std::env::temp_dir().join(format!("thirdhand-cursors-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
@@ -91,6 +114,7 @@ pub(crate) fn told(port: u16) -> usize {
         pause(500);
         println!("CURSOR {:?}", lines().lines().last());
     }
+    drawn(&folder, other);
     let page = format!("http://127.0.0.1:{port}/plain");
     // Its field has the cursor from the start.
     let field = format!("http://127.0.0.1:{port}/theirs");
