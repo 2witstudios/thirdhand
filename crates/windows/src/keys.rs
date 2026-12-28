@@ -78,6 +78,9 @@ pub(crate) fn press(
     if system {
         return Err(No::Cannot("those keys work Windows, not the app"));
     }
+    if focus::is_elsewhere(s.worked) {
+        return Err(No::THEIRS);
+    }
     if let Some(c) = at {
         s.same(c)?;
     }
@@ -91,9 +94,6 @@ pub(crate) fn press(
         // The keys would go to their list, or with the Alt they hold.
         if desk::choosing() {
             return Err(No::CHOOSING);
-        }
-        if focus::is_elsewhere(s.worked) {
-            return Err(No::THEIRS);
         }
         return send(&keys);
     }

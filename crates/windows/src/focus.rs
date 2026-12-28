@@ -7,10 +7,11 @@
 use std::time::Duration;
 
 use engine::hands::What;
+use engine::record::Who;
 use engine::view::Role;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
-use windows::Win32::UI::WindowsAndMessaging::{BM_CLICK, GA_ROOT, GW_OWNER, GetAncestor, GetWindow};
+use windows::Win32::UI::WindowsAndMessaging::{BM_CLICK, GA_ROOT, GA_ROOTOWNER, GetAncestor};
 use windows::core;
 
 use crate::desk::{self, Joined, at};
@@ -22,20 +23,15 @@ fn root(window: isize) -> isize {
     unsafe { GetAncestor(at(window), GA_ROOT) }.0 as isize
 }
 
-/// Whether a window is this one or came up over it, as a dialog does. To have the same owner says nothing: it can be hidden,
-/// and all windows of the app have it.
-fn is_over(window: isize, below: isize) -> bool {
+fn owner(window: isize) -> isize {
     // SAFETY: as above.
-    let owner = |w: &isize| unsafe { GetWindow(at(*w), GW_OWNER) }.ok().map(|o| o.0 as isize);
-    std::iter::successors(Some(window), owner).any(|w| w == below)
+    unsafe { GetAncestor(at(window), GA_ROOTOWNER) }.0 as isize
 }
 
-/// The window that the person has in front in the app of this one. While we borrow the front they are elsewhere. Who brought
-/// their app there says nothing: once we have given the front back, that was us.
+/// The window that the person has in front in the app of this one. While we borrow the front they are elsewhere.
 fn theirs_beside(window: isize) -> Option<isize> {
-    let app = desk::app_of(window);
-    let front = front::theirs().filter(|f| desk::app_of(*f) == app)?;
-    (front::known().theirs == Some(app.into())).then_some(front)
+    let front = front::theirs().filter(|f| desk::app_of(*f) == desk::app_of(window))?;
+    (!matches!(front::known().by, Who::Us(_))).then_some(front)
 }
 
 /// What [`theirs_beside`] says of a control, or [`No::THEIRS`] if the person is in another window of its app.
@@ -48,8 +44,8 @@ fn free(node: &Node) -> Result<Option<isize>, No> {
 /// dialog that came up over that window goes on with it.
 pub(crate) fn is_elsewhere(worked_in: isize) -> bool {
     // The window that holds the controls of WinUI, inside the one on the screen, says it isn't shown.
-    let mine = root(worked_in);
-    desk::shown(mine) && theirs_beside(mine).is_some_and(|f| !is_over(f, mine))
+    let mine = owner(worked_in);
+    desk::shown(mine) && theirs_beside(mine).is_some_and(|f| owner(f) != mine)
 }
 
 /// A list or menu that an app draws itself takes the keys of the whole app while it is open, or brings its window in front.
@@ -112,24 +108,16 @@ pub(crate) fn control(node: &Node) -> Result<core::Result<()>, No> {
 }
 
 /// A click or a press that is posted to a control, which takes the focus when it hears of it. That is a moment later, and
-/// what is pressed is pressed: if the person comes in between, they are told of it. Nothing is posted while they are in
-/// another window. In the control's own nothing is taken from them, and a dialog may well come over it.
+/// what is pressed is pressed: if the person comes in between, they are told of it. Nothing is posted while they are there.
 fn posted(node: &Node, post: impl FnOnce() -> bool) -> Result<bool, No> {
     let before = free(node)?;
     let went = post();
     let node = node.clone();
-    if !went || before.is_some() {
-        return Ok(went);
-    }
     drop(std::thread::spawn(move || {
-        // That it answers says nothing: it does so before it looks at what is posted.
-        let (app, mut late) = (desk::app_of(node.host), false);
-        ears::until(app, quirks::FRONT, || {
-            late = came(&node, before);
-            late || desk::focus_of(node.host) == Some(node.host)
-        });
-        if late {
-            ears::tell(app, What::KeyWent);
+        // It has heard of it once it answers. A dialog that the press opened answers too.
+        desk::answers(node.host, clock::now() + quirks::FRONT);
+        if went && came(&node, before) {
+            ears::tell(desk::app_of(node.host), What::KeyWent);
         }
     }));
     Ok(went)

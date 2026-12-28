@@ -43,10 +43,6 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
             let _ = clicks::watch(s.pid);
         }
     }
-    // What opens may come in front of them, and take what they type.
-    if opens(action) && focus::is_elsewhere(s.worked) {
-        return Err(No::THEIRS);
-    }
     match action {
         Action::Press(c) => press(&s.same(c)?, until),
         Action::Open(c) => by(&s.same(c)?, &[Way::Invoke, Way::Default], until),
@@ -193,9 +189,7 @@ fn press(node: &Node, until: Moment) -> Result<Answer, No> {
         let own = ["systabcontrol32", "listbox"].contains(&host.as_str());
         return Ok(if own { Answer::Told } else { Answer::Shown });
     }
-    let expands =
-        || node.element.can::<IUIAutomationExpandCollapsePattern>(UIA_ExpandCollapsePatternId).is_some();
-    if role == Role::MenuItem || role == Role::Button && expands() {
+    if role == Role::MenuItem {
         focus::may_open(node)?;
     }
     let ways: &[Way] = match role {
@@ -238,12 +232,12 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
     }
     if let Some((Sort::Edit, own)) = classic::sort(&node) {
         // Keys that come next go here. Where that fails they are refused, so nothing is lost.
-        let without = focus::window(&node).err();
-        if without == Some(No::CAME) {
-            return Err(No::CAME);
-        }
+        let without = match focus::window(&node) {
+            Err(No::THEIRS) => true,
+            focused => focused.map(|_| false)?,
+        };
         let answer = classic::write(&node, text, own, until)?;
-        if without.is_some() {
+        if without {
             ears::tell(s.pid, What::LeaveUnheard);
         }
         return Ok(answer);
