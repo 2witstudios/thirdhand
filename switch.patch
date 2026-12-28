@@ -1,0 +1,119 @@
+diff --git a/crates/mac/src/called.rs b/crates/mac/src/called.rs
+index b3c2701f..a6985c4f 100644
+--- a/crates/mac/src/called.rs
++++ b/crates/mac/src/called.rs
+@@ -107,6 +107,14 @@ pub(crate) fn since(run: u64) -> Duration {
+     let lately = || before.iter().chain(&looks.0).filter(|(_, at)| now.since(*at) < COUNTS);
+     let Some(least) = lately().map(|(all, _)| all.of_the_dock).min() else { return click };
+     let Some(lie) = windows::lying() else { return Duration::MAX };
++    let more =
++        before.iter().chain(&looks.0).filter(|(all, _)| all.of_the_dock > least).map(|(_, at)| *at).max();
++    clock::trace(&format!(
++        "SWITCH as it came the Dock had {} and at least {least} before, the last look with more {:?} ago, this look took {:.1?}",
++        lie.of_the_dock,
++        more.map(|at| now.since(at)),
++        clock::now().since(now)
++    ));
+     if lie.of_the_dock > least {
+         return Duration::ZERO;
+     }
+diff --git a/crates/mac/tests/mac/form/mod.rs b/crates/mac/tests/mac/form/mod.rs
+index dabf7b80..477e6a11 100644
+--- a/crates/mac/tests/mac/form/mod.rs
++++ b/crates/mac/tests/mac/form/mod.rs
+@@ -164,3 +164,18 @@ pub(crate) fn on_level(level: CGWindowLevelKey) -> Vec<(u32, u32)> {
+     let level = CGWindowLevelForKey(level) as u32;
+     all.iter().filter(|w| number(w, layer) == level).map(|w| (number(&w, id), number(&w, owner))).collect()
+ }
++
++/// How many windows of the Dock's lie over the ordinary ones, whatever their size.
++pub(crate) fn of_the_dock() -> usize {
++    static DOCK: std::sync::LazyLock<u32> =
++        std::sync::LazyLock::new(|| run(Command::new("pgrep").args(["-x", "Dock"])).parse().unwrap());
++    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0).unwrap();
++    // SAFETY: it is a list of such dictionaries, as its documentation says.
++    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
++    let number = |w: &CFDictionary<CFString, CFType>, key| {
++        w.get(key).unwrap().downcast_ref::<CFNumber>().unwrap().as_i64().unwrap()
++    };
++    // SAFETY: names that the system defines and never changes.
++    let (layer, owner) = unsafe { (kCGWindowLayer, kCGWindowOwnerPID) };
++    all.iter().filter(|w| number(w, layer) > 0 && number(w, owner) == i64::from(*DOCK)).count()
++}
+diff --git a/crates/mac/tests/mac/stage.rs b/crates/mac/tests/mac/stage.rs
+index 77bfe0f7..39c900e4 100644
+--- a/crates/mac/tests/mac/stage.rs
++++ b/crates/mac/tests/mac/stage.rs
+@@ -31,37 +31,8 @@ use objc2_foundation::NSOperationQueue;
+ 
+ type Test = fn(&Form);
+ 
+-const ALL: [(&str, Test); 28] = [
+-    // First, while Finder has no window: a later test opens one.
+-    ("Finder without a window gets the front back", to_finder),
+-    ("the other way of giving it back works too", other_way),
+-    ("the form opens behind another app", opens_behind),
+-    ("the front is lent and goes back", lends),
+-    ("the front goes back from an app that hangs, and stays", hangs),
+-    ("the front stays when an app hangs as soon as it is up", hangs_at_once),
+-    ("a hidden app comes forward", hidden),
+-    ("whoever the person chose since stays in front", chosen),
+-    ("whoever they switch to with Command-Tab stays, though it was just ours", switched),
+-    ("an app that comes by itself goes back, though they just clicked in their own", clicked_in_their_own),
+-    ("an app that macOS leaves in front is asked back again", asked_back::alone),
+-    ("it stays once they click in it", asked_back::they_click),
+-    ("another app they go to meanwhile stays", asked_back::they_switch),
+-    ("a window of a third app is over the form again", order::back),
+-    ("what they put in another order after a lending that was called off stays so", order::called_off),
+-    ("an app that is killed while it has the front", ends::killed),
+-    ("an app that quits while it has the front, and takes long to", ends::quits),
+-    ("an app that takes longer than 3 s to start doesn't keep the front", starts::slow),
+-    ("an app that starts stays once they click in it", starts::they_click),
+-    ("an app that starts goes back if its window came up under their click", starts::it_comes_under_a_click),
+-    ("an app that starts stays once they switch to it", starts::they_switch),
+-    ("an app is started after the one in front was quit", starts::after_theirs_ended),
+-    ("the form is read, and its secret isn't", reading::reads),
+-    ("the form is found by its names, and by its process", reading::finds),
+-    ("a long list is read, rows out of view included", reading::list),
+-    ("an app that hangs while its list is read is told as far as it got", reading::hangs_in_list),
+-    ("a long run of reads leaves nothing behind", reading::leaves_nothing),
+-    ("it hears of the front without working for it", idles),
+-];
++const ALL: [(&str, Test); 5] =
++    [("an app that starts stays once they switch to it", starts::they_switch as Test); 5];
+ 
+ pub(crate) fn main() {
+     if !std::env::args().any(|a| a == "--ignored") {
+diff --git a/crates/mac/tests/mac/starts.rs b/crates/mac/tests/mac/starts.rs
+index d69eedc5..5c6e6d3d 100644
+--- a/crates/mac/tests/mac/starts.rs
++++ b/crates/mac/tests/mac/starts.rs
+@@ -86,7 +86,28 @@ pub(super) fn they_switch(form: &Form) {
+     let (slow, up) = up_behind(form);
+     comes_and_goes_back(slow.run, form.theirs);
+     std::thread::park_timeout(clock::left(up + Duration::from_millis(400)));
++    let from = clock::now();
++    let (run, stop) = (u64::from(slow.run), std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
++    let stops = stop.clone();
++    // How many windows the Dock has over the others, the switcher among them, and who is in front by the record.
++    let looks = std::thread::spawn(move || {
++        let (mut last, mut all) = ((0, false), Vec::new());
++        while !stops.load(std::sync::atomic::Ordering::SeqCst) {
++            let began = clock::now();
++            let now = (form::of_the_dock(), front::now().app == Some(run));
++            if now != last {
++                all.push(format!("{:.0?} to {:.0?}: {now:?}", began.since(from), clock::now().since(from)));
++                last = now;
++            }
++            std::thread::park_timeout(Duration::from_millis(2));
++        }
++        println!("SWITCH {all:?}");
++    });
+     command_tab();
++    println!("SWITCH the keys were up after {:.0?}", clock::now().since(from));
++    std::thread::park_timeout(Duration::from_millis(600));
++    stop.store(true, std::sync::atomic::Ordering::SeqCst);
++    looks.join().unwrap();
+     is_theirs(&slow, up);
+ }
+ 
