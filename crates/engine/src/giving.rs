@@ -3,7 +3,7 @@
 
 use crate::hands::{Action, Kind, Scope};
 use crate::receipt::{Reason, Receipt, failed};
-use crate::run::Run;
+use crate::run::{MOVED, Run};
 use crate::view::{Control, FileWindow, Id};
 
 const OTHER: &str =
@@ -58,6 +58,12 @@ impl Run<'_> {
         let files = self.put(&open, path)?;
         // The person can choose another one until the very press.
         self.do_and_see(&|run| match run.opens(open.id) {
+            // The page that asked is gone, and another is where it was.
+            Some(FileWindow { page: Some(page), .. })
+                if run.seen.controls.iter().all(|c| c.place != *page) =>
+            {
+                Err(failed(MOVED))
+            }
             Some(w) if w.files == files => Ok(Action::Press(run.seen.get(open.id).unwrap_or(&open).clone())),
             _ => Err(failed(NOT_IT)),
         })

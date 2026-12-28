@@ -23,7 +23,7 @@ use crate::watch::{Acted, Seen, Undone, Watch};
 
 /// Before a question whose first yes no longer counts.
 const AGAIN: &str = "Something changed since your yes, so once more: ";
-const MOVED: &str = "The page went to another website meanwhile, so this wasn't done.";
+pub(crate) const MOVED: &str = "The page went to another website meanwhile, so this wasn't done.";
 const ELSEWHERE: &str = "The cursor is on another website, or it can't be told on which, so this wasn't done. Click or type in the control itself instead of pressing keys.";
 
 /// The state of a list being carried out.

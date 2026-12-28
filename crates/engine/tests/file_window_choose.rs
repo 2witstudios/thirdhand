@@ -172,6 +172,26 @@ fn a_window_for_another_page_gets_no_file() {
     }
 }
 
+/// The page goes to another website while its window for files is open, before the path is written and after it.
+#[test]
+fn a_page_that_went_elsewhere_gets_no_file() {
+    for full in [false, true] {
+        // Just after that window came, or by the very path that is written there.
+        for (on, after) in [(BUTTON, 301), (FIELD, 0)] {
+            let mut desk = desk();
+            desk.caller.kept.push(folder());
+            if full {
+                desk.caller = Caller::at(Level::Full);
+            }
+            let goes = Does::Later(after, Box::new(Does::Lead(BUTTON, "https://evil.example.net/".into())));
+            desk.fake.world().apps[0].nth(on).unwrap().does.push(goes);
+            let out = choose(&desk, "Photo: No file chosen", TAXES);
+            assert!(out.text.contains("went to another website"), "{full} {on}: {}", out.text);
+            assert!(out.failed && desk.record().is_empty(), "{full} {on}: {:?} {}", desk.record(), out.text);
+        }
+    }
+}
+
 /// Where the window takes no path the agent hears how it goes, and that way is asked about like every other.
 #[test]
 fn without_a_field_it_says_to_click_the_rows() {
