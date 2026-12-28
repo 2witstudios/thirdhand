@@ -46,7 +46,7 @@ pub struct Limits {
     pub settle: Duration,
     /// For a window that says it is busy.
     pub busy: Duration,
-    /// For an app that was started to answer and show its window, and for a page to load what a step needs.
+    /// For an app that was started to answer, then to show its window, and for a page to load what a step needs.
     pub open: Duration,
     /// How long the front may be borrowed.
     pub borrow: Duration,
@@ -238,8 +238,8 @@ impl Engine {
         }
         self.ruled(call, |call, table| {
             let app = self.admitted(call, table, name)?;
-            let running = app.running;
-            let mut note = None;
+            let (running, mut note) = (app.running, None);
+            let slow = if running && file.is_none() { self.limits.answer } else { self.limits.open };
             let app = if running { app } else { self.open(call, table, name, (app, file), &mut note)? };
             self.seated(call, app, |call, mut watch, refs| {
                 // Not while another agent is at work in it.
@@ -247,7 +247,7 @@ impl Engine {
                     let app = watch.app.clone();
                     watch.app = self.open(call, table, name, (app, Some(file)), &mut note).map_err(failed)?;
                 }
-                let mut seen = watch.read(Scope::Whole)?;
+                let mut seen = watch.read_by(Scope::Whole, watch.now() + slow)?;
                 let mut told = Told::of(&seen, &watch.app, table);
                 if let Some(page) = told.asks_for(filter) {
                     self.enter(call, table, &watch.app, &page).map_err(failed)?;

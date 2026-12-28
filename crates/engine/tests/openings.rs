@@ -159,6 +159,20 @@ fn an_app_that_takes_its_time_to_start_is_waited_for() {
     assert!(desk.fake.now().since(from) < ms(11_700), "{:?}", desk.fake.now().since(from));
 }
 
+/// One that has shown its window and is then busy with itself has as long as one that shows none yet.
+#[test]
+fn an_app_just_opened_that_stops_answering_is_waited_for() {
+    let mut slow = 0;
+    for began in (0..400).step_by(5) {
+        let desk = closed();
+        desk.fake.world().by_itself(1, ms(began), Does::Nap(7_000));
+        let out = open(&desk);
+        assert!(!out.failed, "after {began} ms: {}", out.text);
+        slow += u32::from(desk.fake.now().0 > ms(7_000));
+    }
+    assert!(slow > 0, "it never slept while it was looked at");
+}
+
 #[test]
 fn nothing_comes_in_front_while_the_system_asks_something() {
     let desk = desk();
