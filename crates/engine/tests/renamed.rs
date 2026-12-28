@@ -11,6 +11,7 @@ use engine::Call;
 use engine::rules::{Caller, Level, Whose};
 use hands::fake::{Does, FakeApp, w};
 use hands::{Id, Role};
+use serde_json::json;
 
 const OTHER: &str = "It is called something else than you were last told, so it wasn't used.";
 
@@ -190,7 +191,8 @@ fn a_ref_that_only_another_was_told_is_not_used_for_something_risky() {
     for (name, stops) in [("Delete account", true), ("Apply", false)] {
         let mut desk = told(Role::Button, name, name);
         desk.caller.agent = whose("two");
-        assert_eq!(click(&desk).contains(OTHER), stops, "{name}");
+        let text = click(&desk);
+        assert_eq!(text.contains(OTHER) && text.contains("you were told no name"), stops, "{text}");
         assert_eq!(desk.record().is_empty(), stops, "{name}");
         assert!(!click(&desk).contains(OTHER), "{name}");
     }
@@ -208,6 +210,15 @@ fn nothing_was_told_by_an_answer_that_nobody_reads() {
         !desk.engine.look(&Call { cancelled: &gone, ..desk.call() }, Some("App"), None, None).failed
     });
     assert!(all.is_some() && click(&desk).contains(OTHER));
+    // The same of an answer to steps, of which nothing stops this one.
+    let desk = told(Role::Button, "Apply", "Delete account");
+    let steps = json!([{"do": "wait", "target": "App"}]);
+    let done = (0..).find(|end| {
+        turns.store(0, Ordering::SeqCst);
+        let gone = || turns.fetch_add(1, Ordering::SeqCst) >= *end;
+        !desk.engine.act(&Call { cancelled: &gone, ..desk.call() }, "App", &steps).failed
+    });
+    assert!(done.is_some() && click(&desk).contains(OTHER));
 }
 
 /// The app's own words can be the very line, on a line of its own. In a long text each has a mark before it.

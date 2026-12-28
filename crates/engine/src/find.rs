@@ -20,7 +20,6 @@ pub(crate) struct Refs {
     stood: HashSet<(Id, String, u8, Place)>,
     /// Whether something was.
     acted: bool,
-    /// Whose turn it is.
     agent: u64,
 }
 
@@ -54,7 +53,7 @@ fn uncounted(name: &str) -> &str {
     count.filter(|(_, n)| n.parse::<u64>().is_ok()).map_or(name, |(name, _)| name)
 }
 
-const RENAMED: &str = "It is called something else than you were last told, so it wasn't used. What you were told and what it is called now are listed below. Use it again if you mean what it is now.";
+const RENAMED: &str = "It is called something else than you were last told, so it wasn't used. What you were told and what it is called now are listed below. Use it again if you mean what it is now. If that changes all the time, use a control beside it, or the keyboard.";
 
 /// What makes a control the same to a person: its sort, its name, and what stands before and after it, and
 /// whose page it is on. Two buttons called "Archive" are told apart by what they stand beside.
@@ -192,7 +191,8 @@ impl Refs {
             let c = self.numbered(number, view);
             let c = c.ok_or_else(|| Missing::new("It isn't in the window now.", Vec::new()))?;
             if let Some(heard) = self.renamed(c) {
-                let seen = vec![format!("you were told {}", begun(heard)), self.line(c)];
+                let told = if heard.is_empty() { "no name".to_owned() } else { begun(heard) };
+                let seen = vec![format!("you were told {}", told), self.line(c)];
                 return Err(Missing { reason: Reason::new(RENAMED).seeing(seen), may_come: false });
             }
             let text = || Missing::new("It is only a text, and nothing that can be used.", Vec::new());

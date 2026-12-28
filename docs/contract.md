@@ -34,7 +34,7 @@ Any other button may be called something else, as "Play" becomes "Pause". Not no
 - a row that is told without any words of its own, and what changes around a button that keeps its name,
 - a row without a name that changes in the moment between the last look and the click from behind,
 - two names that differ only after their first 160 characters: the answer shows them alike. `look` with the ref as `filter` gives the whole name,
-- a row, a tab or an option whose name changes every second, such as "45 %": each click by its ref is stopped, as the number could as well be that of another invoice.
+- a row, a tab or an option whose name changes every second, such as "45 %": each click by its ref is stopped, as the number could as well be that of another invoice. Its label changes as well, so there is no way to it by name either: only a control beside it, or the keyboard.
 
 A step that names its control by its label isn't affected.
 

@@ -151,6 +151,7 @@ one-of-two ~ find.rs ~ [one] => Ok(one), ~ [one, ..] => Ok(one),
 renamed-as-another-was-told@renamed ~ find.rs ~ refs.agent = table.agent(Ticket(0)); ~ refs.agent = 0;
 renamed-though-another-was-told@renamed ~ find.rs ~ .or((!all.is_empty()).then_some("")) ~ 
 renamed-though-cancelled@renamed ~ engine.rs ~ (!(call.cancelled)()).then(|| refs.tells( ~ true.then(|| refs.tells(
+renamed-though-steps-cancelled@renamed ~ engine.rs ~ (!(call.cancelled)()).then(|| refs.borrow_mut() ~ true.then(|| refs.borrow_mut()
 renamed-as-the-front-is-lent@renamed ~ front.rs ~  || self.refs.borrow().another(&self.target, view) ~ 
 renamed-by-a-long-text@renamed ~ whole.rs ~ "| "; ~ "";
 ref-for-any-new-one@generated ~ find.rs ~ gone.get(l).filter(|_| new) ~ gone.values().next().filter(|_| new)
