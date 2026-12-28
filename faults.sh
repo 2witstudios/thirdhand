@@ -132,7 +132,8 @@ case ${HALF:-} in '' | 0 | 1) ;; *) echo "HALF is 0 or 1" >&2; exit 2 ;; esac
 # Under its own number: a run that was killed can't take its copies away, and the next one does.
 for left in "${TMPDIR:-/tmp}"/thirdhand-faults.*; do kill -0 "${left##*.}" 2>/dev/null || rm -rf "$left"; done
 all=${TMPDIR:-/tmp}/thirdhand-faults.$$; mkdir "$all"
-trap 'kill $(jobs -p) 2>/dev/null || :; rm -rf "$all"' EXIT; trap 'exit 1' HUP INT TERM
+# Without its copy a worker stops, and what it was running writes until then.
+trap 'rm -rf "$all" || :; wait; rm -rf "$all"' EXIT; trap 'exit 1' HUP INT TERM
 if [ $# = 0 ]; then faults | awk -v half="${HALF:-}" 'half == "" || NR % 2 == half + 0' > "$all/list"; fi
 # By its name, with or without the test after the @. One that isn't here must not look like one that was noticed.
 for name; do faults | grep -E "^$name(@[a-z_]+)? " >> "$all/list" || { echo "no fault is called $name" >&2; exit 2; }; done
