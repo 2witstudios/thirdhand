@@ -195,34 +195,54 @@ fn which_keys_arrive() {
     println!("=== {name}, {case}: theirs in front {}", away());
     pause(2300);
     let says = |label: &str| found(&u, window, label).and_then(|e| unsafe { e.GetCurrentPropertyValue(UIA_ValueValuePropertyId) }.ok()).map(|v| v.to_string()).unwrap_or("gone".into());
-    // The engine isn't used here: it would send the browser back by itself.
+    // The engine isn't used here: it would send the browser back by itself. What the browser itself tells of the key: the
+    // value of what has the cursor, asked again and again.
     let ask = || { let mut a = 0; unsafe { SendMessageTimeoutW(window, WM_NULL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 200, Some(&mut a)) }; };
-    let ways = ["nothing", "one question", "two questions", "three questions", "10 ms"];
-    let mut all = vec![(0usize, Vec::<f64>::new()); ways.len()];
-    for _ in 0..12 {
-        for (n, way) in ways.iter().enumerate() {
-            let was = says("Field").matches('x').count() + says("Address and search bar").matches('x').count();
-            let start = Instant::now();
-            person::switch_to(window);
-            while unsafe { GetForegroundWindow() } != window && start.elapsed() < Duration::from_millis(500) { std::hint::spin_loop() }
-            if unsafe { GetForegroundWindow() } != window { println!("it didn't come"); continue }
-            ask();
-            person::tap(VK_X);
-            let sent = Instant::now();
-            match *way { "one question" => ask(), "two questions" => { ask(); ask() } "three questions" => { ask(); ask(); ask() } "10 ms" => pause(10), _ => {} }
-            let took = sent.elapsed().as_secs_f64() * 1000.0;
-            away();
-            pause(150);
-            let now = says("Field").matches('x').count() + says("Address and search bar").matches('x').count();
-            all[n].0 += now.saturating_sub(was);
-            all[n].1.push(took);
+    let value = |e: &IUIAutomationElement| unsafe { e.GetCurrentPropertyValue(UIA_ValueValuePropertyId) }.map(|v| v.to_string()).unwrap_or_default();
+    let busy = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    for _ in 0..std::thread::available_parallelism().map_or(4, |n| n.get()) {
+        let busy = std::sync::Arc::clone(&busy);
+        std::thread::spawn(move || loop { if busy.load(std::sync::atomic::Ordering::SeqCst) { std::hint::spin_loop() } else { std::thread::park_timeout(Duration::from_millis(5)) } });
+    }
+    let ways: [(&str, u64); 9] = [("pause", 1), ("pause", 2), ("pause", 3), ("pause", 5), ("pause", 7), ("pause", 10), ("pause", 15), ("pause", 20), ("until it shows", 200)];
+    for load in [false, true] {
+        busy.store(load, std::sync::atomic::Ordering::SeqCst);
+        let mut all = vec![(0usize, 0usize, Vec::<f64>::new()); ways.len()];
+        for _ in 0..12 {
+            for (n, (way, ms)) in ways.iter().enumerate() {
+                let count = || says("Field").matches('x').count() + says("Address and search bar").matches('x').count();
+                let was = count();
+                let start = Instant::now();
+                person::switch_to(window);
+                while unsafe { GetForegroundWindow() } != window && start.elapsed() < Duration::from_millis(500) { std::hint::spin_loop() }
+                if unsafe { GetForegroundWindow() } != window { continue }
+                ask();
+                let there = unsafe { u.GetFocusedElement() }.ok();
+                let before = there.as_ref().map(&value);
+                person::tap(VK_X);
+                let sent = Instant::now();
+                let end = Duration::from_millis(*ms);
+                if *way == "pause" {
+                    // To the point, which no sleep is.
+                    while sent.elapsed() < end { std::thread::yield_now() }
+                } else {
+                    while sent.elapsed() < end {
+                        if there.as_ref().map(&value) != before { all[n].1 += 1; break }
+                        std::thread::yield_now();
+                    }
+                }
+                all[n].2.push(sent.elapsed().as_secs_f64() * 1000.0);
+                person::switch_to(someone);
+                pause(130);
+                all[n].0 += count().saturating_sub(was);
+            }
+        }
+        for ((way, ms), (heard, shown, mut took)) in ways.iter().zip(all) {
+            took.sort_by(f64::total_cmp);
+            if took.is_empty() { continue }
+            println!("  busy {load}, {way} {ms}: {heard} of {} arrived; shown {shown}; it took {:.2} ms, at most {:.2}", took.len(), took[took.len() / 2], took[took.len() - 1]);
         }
     }
-    for (way, (heard, mut took)) in ways.iter().zip(all) {
-        took.sort_by(f64::total_cmp);
-        println!("  {way}: {heard} of {} arrived; it took {:.2} ms, at most {:.2}", took.len(), took[took.len() / 2], took[took.len() - 1]);
-    }
-    println!("  field {:?}, address bar {:?}", says("Field"), says("Address and search bar"));
     let _ = browser.kill();
     let _ = server.kill();
 }
