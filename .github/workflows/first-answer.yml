@@ -20,4 +20,12 @@ jobs:
           for who in "$PWD/build/first/first-answer" /bin/bash; do for service in kTCCServiceAccessibility kTCCServicePostEvent; do sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('$service', '$who', 1, 2, 4, 1, 0, 'UNUSED', 0);"; done; done
           sudo pkill -x tccd || true
       - env: { APPS: Xcode }
-        run: proof/as-an-app.sh bench/first-answer/run.sh
+        run: |
+          sudo xcodebuild -runFirstLaunch
+          mkdir -p "$HOME/first-work" pictures
+          ( while sleep 0.3; do for w in "$HOME"/first-work/*.wanted; do [ -e "$w" ] || continue; n=$(basename "$w" .wanted); screencapture -x "pictures/$n.png"; rm -f "$w"; done; done ) & takes=$!
+          trap 'kill $takes' EXIT
+          proof/as-an-app.sh bench/first-answer/run.sh
+      - if: success() || failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: xcode, path: pictures, retention-days: 7 }
