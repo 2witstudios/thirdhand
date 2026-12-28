@@ -18,7 +18,7 @@ use crate::act::{Way, by, turn};
 use crate::desk::Win;
 use crate::read::{Key, Node, Walk};
 use crate::rows::{Lists, Tables};
-use crate::session::{Session, walk};
+use crate::session::walk;
 use crate::{No, clicks, clock, desk, ears, menus, quirks};
 
 /// Only what is in view, which menus are. Asking long lists for all their rows would take the time.
@@ -173,22 +173,20 @@ fn shortcut(walk: Walk, chord: &Chord) -> Vec<MenuItem> {
 }
 
 /// Opens the way to an item and chooses it.
-pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<Answer, No> {
+pub(crate) fn choose(
+    pid: u32,
+    windows: &dyn Fn() -> Vec<Win>,
+    item: &MenuItem,
+    in_front: bool,
+    until: Moment,
+) -> Result<Answer, No> {
     let (last, path) = item.path.split_last().ok_or(No::Gone)?;
-    // Its bar is the first with that menu, as below.
-    let bar =
-        items(look(s.in_order(), until)?).into_iter().find(|n| Some(&n.control.label) == item.path.first());
-    let window = desk::root(bar.ok_or(No::Gone)?.host);
-    s.sure(window)?;
-    let (level, opened) = under(s.pid, &|| s.in_order(), path, until)?;
+    let (level, opened) = under(pid, windows, path, until)?;
     let node = level.into_iter().find(|n| n.control.label == *last).ok_or(No::Gone)?;
     if node.control.disabled {
-        return Err(if s.in_front() { No::Disabled } else { No::Front });
+        return Err(if in_front { No::Disabled } else { No::Front });
     }
-    // The menu can have taken seconds to open.
-    s.sure(window)?;
     let answer = by(&node, &[Way::Invoke, Way::Toggle, Way::Select, Way::Default], until)?;
     opened.done();
-    s.sent(window, menus::closes(&node.element.text(UIA_AcceleratorKeyPropertyId)));
     Ok(answer)
 }

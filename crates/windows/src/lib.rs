@@ -13,7 +13,6 @@ use engine::view::View;
 mod act;
 mod apps;
 mod bars;
-mod claim;
 mod classic;
 mod clicks;
 mod clock;
@@ -57,14 +56,6 @@ pub(crate) enum No {
 
 impl No {
     const CHOOSING: No = No::Cannot("the person is just choosing a window");
-    /// Both in the same words as on the Mac.
-    const THEIRS: No = No::Cannot(
-        "The person was in that window last. Click or type into a control there first, then press the key.",
-    );
-    const UNSURE: No = No::Cannot(
-        "no key was sent: the app's cursor isn't known to be in the window you work in, and the person may be typing \
-         there. Click the field or a control in your window first, then press the key",
-    );
 
     fn trouble(self, permit: Permit) -> Trouble {
         if self == No::Front { Trouble::NeedsFront(permit) } else { self.reading() }
@@ -103,8 +94,8 @@ impl Windows {
         Windows::default()
     }
 
-    fn session(&self, run: u64) -> Result<Arc<Mutex<Session>>, No> {
-        let pid = u32::try_from(run).map_err(|_| No::Gone)?;
+    fn session(&self, app: &App) -> Result<Arc<Mutex<Session>>, No> {
+        let pid = u32::try_from(app.run).map_err(|_| No::Gone)?;
         let mut all = lock(&self.sessions);
         if !ears::listen(pid) {
             all.remove(&pid);
@@ -116,33 +107,20 @@ impl Windows {
     fn carry_out(&self, permit: &Permit, until: Moment) -> Result<Answer, No> {
         if let Action::Start(file) = permit.action() {
             let app = permit.app();
-            let (before, since) = (desk::windows(), ears::tick());
-            let pid = apps::start(app, file.as_deref(), permit.ticket())?;
-            // One that runs already can show a new window for it, whichever process was started.
-            for run in [Some(pid.into()), app.running.then_some(app.run)].into_iter().flatten() {
-                if let Ok(session) = self.session(run) {
-                    lock(&session).claim(whose(permit)).starts(&before, since);
-                }
-            }
+            let answer = apps::start(app, file.as_deref(), permit.ticket())?;
             if let Some(file) = file {
                 lock(&self.opened).push((app.key.clone(), PathBuf::from(file)));
             }
-            return Ok(Answer::Shown);
+            return Ok(answer);
         }
-        let session = self.session(permit.app().run)?;
+        let session = self.session(permit.app())?;
         let mut session = lock(&session);
-        session.whose = whose(permit);
         let answer = act::act(&mut session, permit, until);
         if answer.is_ok_and(|a| a != Answer::Silent) {
             front::answered(permit.app().run);
         }
         answer
     }
-}
-
-/// STAND-IN until a permit says whose it is.
-fn whose(_: &Permit) -> u64 {
-    0
 }
 
 impl Hands for Windows {
@@ -164,7 +142,7 @@ impl Hands for Windows {
     }
 
     fn read(&self, app: &App, scope: Scope, until: Moment) -> Result<View, Trouble> {
-        let session = self.session(app.run).map_err(No::reading)?;
+        let session = self.session(app).map_err(No::reading)?;
         let mut session = lock(&session);
         // A Store app's name is written one way in the Start menu and another by the running app.
         let same = |o: &&(String, PathBuf)| o.0.eq_ignore_ascii_case(&app.key);
@@ -175,21 +153,17 @@ impl Hands for Windows {
     }
 
     fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
-        let session = self.session(app.run).map_err(No::reading)?;
+        let session = self.session(app).map_err(No::reading)?;
         let session = lock(&session);
-        let windows = session.in_order();
+        let windows = session.windows();
         let list = if menus::has_bar(&windows) {
             menus::list(&windows, which, until)
         } else {
-            if session.in_front() && matches!(which, Menu::Under(_)) && !session.anyones() {
-                // It is opened to be read, and what the person types would go into it.
-                return Err(No::UNSURE.reading());
-            }
             if !session.in_front() && matches!(which, Menu::Under(_)) {
                 // It is opened to be read, and some bring their window forward with it.
                 front::watch(session.pid, front::READING);
             }
-            bars::list(session.pid, &|| session.in_order(), which, until)
+            bars::list(session.pid, &|| session.windows(), which, until)
         };
         list.map_err(No::reading)
     }
