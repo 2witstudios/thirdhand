@@ -5,6 +5,7 @@
 use engine::hands::{Answer, Moment, What};
 use engine::view::Role;
 
+use crate::keys::Does;
 use crate::read::Node;
 use crate::session::Session;
 use crate::{No, clock, ears, focus, quirks};
@@ -36,7 +37,7 @@ pub(crate) struct Typed {
     field: Node,
     /// Its text was written as a whole.
     whole: bool,
-    /// A key has gone to it since. It can have changed the text, or moved the focus on, as Tab does.
+    /// A key has gone to it since, and can have changed the text.
     keys: bool,
 }
 
@@ -47,16 +48,19 @@ fn limit(until: Moment) -> std::time::Duration {
 /// Moves the focus from a field on to the next control and back into it. Whether its app has the text by that, and whether it
 /// was tried. Nothing more is done once the person came.
 fn hand_over(s: &Session, field: &Node, until: Moment) -> (bool, bool) {
+    if focus::is_theirs(field) {
+        return (false, false);
+    }
     let step =
         |to: &Node| if focus::is_theirs(field) { Err(No::CAME) } else { focus::older(to, limit(until)) };
-    let Some(left) = after(s, field).filter(|_| focus::is_on(field)).map(|next| step(&next)) else {
-        return (false, false);
-    };
-    let back = if left == Ok(true) { step(field) } else { Ok(false) };
-    if [left, back].contains(&Err(No::CAME)) {
+    // Since its app went behind again, no control of it says that it has the focus.
+    let on = if focus::is_on(field) { Ok(true) } else { step(field) };
+    let left = after(s, field).filter(|_| on == Ok(true)).map(|next| step(&next));
+    let back = if left == Some(Ok(true)) { step(field) } else { Ok(false) };
+    if [Some(on), left, Some(back)].contains(&Some(Err(No::CAME))) {
         ears::tell(s.pid, What::KeyWent);
     }
-    (left == Ok(true), true)
+    (left == Some(Ok(true)), left.is_some())
 }
 
 /// Sets a field by `set`, so that its app takes the text where that can be done. While the person is in the app, and where no
@@ -82,11 +86,9 @@ pub(crate) fn write(
     Ok(if tried { Answer::Silent } else { answer })
 }
 
-/// Before anything else is done in the app: it gets what keys have changed in the field. If one has moved the focus on, it
-/// has that already.
+/// Before anything else is done in the app: it gets what keys have changed in the field.
 pub(crate) fn settle(s: &mut Session, until: Moment) {
     if let Some(typed) = s.typed.take().filter(|t| t.keys)
-        && (focus::is_theirs(&typed.field) || focus::is_on(&typed.field))
         && !hand_over(s, &typed.field, until).0
     {
         ears::tell(s.pid, What::LeaveUnheard);
@@ -100,15 +102,9 @@ pub(crate) fn is_fresh(s: &Session) -> bool {
 }
 
 /// Before a key goes to the app in front, with the focus on `at`. One for the whole window, as Return is, finds the text handed
-/// over. One that edits is refused after a whole text: the cursor needn't be behind it, and some fields select all whenever they
+/// over, and so does Tab, which leaves the field for good. One that edits is refused after a whole text: the cursor needn't be behind it, and some fields select all whenever they
 /// are entered, also when their window comes to the front.
-pub(crate) fn before_key(
-    s: &mut Session,
-    at: Option<&Node>,
-    for_window: bool,
-    edits: bool,
-    until: Moment,
-) -> Result<(), No> {
+pub(crate) fn before_key(s: &mut Session, at: Option<&Node>, does: Does, until: Moment) -> Result<(), No> {
     let on = at.filter(|n| n.control.role.writes() && is_one(n));
     match &s.typed {
         Some(t) if on.is_none_or(|n| n.key != t.field.key) => {
@@ -117,14 +113,17 @@ pub(crate) fn before_key(
             }
             s.typed = None;
         }
-        Some(t) if t.whole && edits => return Err(No::WHOLE),
+        Some(t) if t.whole && does == Does::Edits => return Err(No::WHOLE),
         _ => {}
     }
     let Some(field) = on else { return Ok(()) };
     let typed = s.typed.get_or_insert_with(|| Typed { field: field.clone(), whole: false, keys: false });
     let changed = std::mem::replace(&mut typed.keys, true);
-    if for_window && changed && !hand_over(s, field, until).0 {
+    if [Does::Command, Does::Leaves].contains(&does) && changed && !hand_over(s, field, until).0 {
         ears::tell(s.pid, What::LeaveUnheard);
+    }
+    if does == Does::Leaves {
+        s.typed = None;
     }
     Ok(())
 }

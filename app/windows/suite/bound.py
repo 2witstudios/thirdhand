@@ -4,7 +4,7 @@ app's own record decides. `PROOF` is a checkout with proof/apps built.  usage: b
 """
 import collections, json, os, pathlib, subprocess, sys, time
 import here, mcp
-from three import Three, u
+from order import Order, u
 if "CI" not in os.environ: sys.exit("this takes the front and the keyboard. Run it in CI")
 PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF / "proof/apps")); os.environ["PROOF_WINDOW"] = "bound"
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
@@ -16,10 +16,10 @@ c, wrong, table = mcp.start(full=True), [], collections.defaultdict(collections.
 
 def tries(kind, rounds, seconds):
     """What comes after the field: "Street" and a button that saves, "Town", which is bound as well and has something in it, and that button, one control that tells of whatever is done to it, a list whose rows do and such a button, nothing in this window, or a message once the field is left."""
-    os.environ["PROOF_BOUND"] = kind; app = check.App("wpf"); three = Three(u.FindWindowW(None, "Proof wpf"))
+    os.environ["PROOF_BOUND"] = kind; app = check.App("wpf"); order = Order(u.FindWindowW(None, "Proof wpf"))
     person = subprocess.Popen([here.WITNESS, str(seconds), "0.2", "0.2"], stdout=subprocess.PIPE, text=True); person.stdout.readline(); app.began = time.time()
     try:
-        time.sleep(.3); wrong.extend(f"{kind}: {w}" for w in [three.lay(u.GetForegroundWindow())] if w)
+        time.sleep(.3); wrong.extend(f"{kind}: {w}" for w in [order.lay(u.GetForegroundWindow())] if w)
         for n in range(rounds):
             city, before = f"Porto {n}", len(app.rows()); saves = kind in ("save", "field")
             ok, out, ms = c.act(app.id, ("type", "City", city), *[("click", "Save")] * saves); time.sleep(.3); rows = app.rows()[before:]
@@ -32,13 +32,13 @@ def tries(kind, rounds, seconds):
                 "the answer doesn't show the message": kind == "checks" and "Is that a town?" not in out, f"{sum(r['what'] == 'message' for r in rows)} messages": sum(r["what"] == "message" for r in rows) > 1,
                 "no message came, so this shows nothing": kind == "checks" and not any(r["what"] == "message" for r in rows), f"it held the call for {ms} ms": ms > 6000, "the step failed": not ok and kind != "checks", "a key of the person's went to it": WENT in out}.items() if so]
             wrong.extend(f"{kind}, round {n}: {w}: {out[:500]}" for w in bad)
-        moved = three.changed(); done = person.poll() is None; said = json.loads(person.stdout.readline()); person.wait(); came = [m for m in app.fronts(app.began) if "witness" not in m]
+        moved = order.changed(); done = person.poll() is None; said = json.loads(person.stdout.readline()); person.wait(); came = [m for m in app.fronts(app.began) if "witness" not in m]
         if moved and kind != "checks": wrong.append(f"{kind}: {moved}")  # a message of the app's own may raise it
         if not done: wrong.append(f"{kind}: it took longer than the person typed, so this shows less than it says")
         if len(said["typed"]) < seconds: wrong.append(f"{kind}: the person typed only {len(said['typed'])} keys: this shows nothing of them")
         if said["typed"] != said["arrived"]: wrong.append(f"{kind}: the person typed {said['typed']!r}, and {said['arrived']!r} arrived; in front: {came}")
         table[kind]["keys", f"{len(said['arrived'])} of {len(said['typed'])}"] += 1
-    finally: three.close(); person.kill(); app.close()
+    finally: order.close(); person.kill(); app.close()
 
 # "city" is a click into the field. After it a key may edit, and what is saved is what the field shows then.
 AFTER = ("x", "backspace", "end x", "x ctrl+s", "ctrl+s", "return", "ctrl+s x", "tab x", "city x ctrl+s", "city x return", "city x click", "city x ctrl+s x ctrl+s", "city x tab click")
