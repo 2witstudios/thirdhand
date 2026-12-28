@@ -37,6 +37,12 @@ fn chose(came: Moment, before: Hands, now: Hands) -> bool {
     clicked || paused && now.key < now.at.since(before.at)
 }
 
+/// Whether macOS has the front for a question of its own, such as the one after an app has crashed, or for the locked screen.
+/// The login window without a lock only says that the app in front has ended and no other came.
+fn macos_asks(system: Option<&str>, locked: bool) -> bool {
+    locked || system.is_some_and(|name| name != SYSTEM[0])
+}
+
 /// The app that came is theirs from here on: it isn't taken back any more, and the next lending goes back to it.
 fn kept(came: Front) {
     if let Some(run) = came.app {
@@ -63,7 +69,11 @@ pub fn see_it_back(to: u64, came: Front) {
             let known = look_from_anywhere();
             let hands = touch::hands();
             if now() != came || LENT.load(SeqCst) != lent {
-                return;
+                return clock::trace(&format!("the front: no longer asked for, {:?} has it", now().app));
+            }
+            // Asked for now, their app would cover what they have to answer.
+            if came.app.is_none() && macos_asks(*lock(&ASKING), quirks::locked()) {
+                return clock::trace("the front: macOS asks the person something, so nobody is asked for");
             }
             if came.app.is_some() && chose(came.since, before, hands) {
                 clock::trace("the front: they went on in the app that came, so it stays");
