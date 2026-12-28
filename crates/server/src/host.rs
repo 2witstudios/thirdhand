@@ -14,7 +14,7 @@ use engine::{Call, Engine};
 use serde_json::{Value, json};
 
 use crate::link::{self, Want};
-use crate::question::{IN_CHAT, OwnWindow, PATIENCE, Through, in_time};
+use crate::question::{IN_CHAT, OwnWindow, PATIENCE, TOO_LONG, Through, in_time};
 use crate::stop::Stop;
 use crate::tools;
 use crate::who::{Known, Peer, Who};
@@ -276,18 +276,20 @@ impl Program for Client<'_> {
         Tool::read(tool, given)
     }
 
-    /// Rules are only taken from a client that speaks for the person. Of anyone else the connection is the job, since
-    /// nobody says when its job ends, or keeps an "always".
+    /// Whoever speaks for the person says all the rules. Those of anyone else count beside this computer's own, so they
+    /// can only make it stricter. Their connection is the job, since nobody says when it ends, or keeps an "always".
     fn caller(&self, says: &str, given: Option<&Value>) -> Result<Known, String> {
         let Known { mut caller, speaks_for_person } = self.host.who.is(&self.peer, says);
-        if speaks_for_person {
-            // A rule that was left out could have been a "never".
-            let read = given.map_or_else(|| Err("`dev.purepoint/caller` is missing.".into()), Caller::read);
-            let read = read.map_err(|why| {
-                format!("The rules for this agent can't be read, so nothing is done. {why}")
-            })?;
-            caller = Caller { own: caller.layers, ..read };
+        // A rule that was left out could have been a "never".
+        let missing = || speaks_for_person.then(|| Err("`dev.purepoint/caller` is missing.".to_owned()));
+        let sent = given.map(Caller::read).or_else(missing).transpose();
+        let sent =
+            sent.map_err(|why| format!("The rules for this agent can't be read, so nothing is done. {why}"))?;
+        caller.own = std::mem::take(&mut caller.layers);
+        if let Some(sent) = sent.clone().filter(|_| speaks_for_person) {
+            caller = Caller { own: caller.own, ..sent };
         } else {
+            caller.layers = sent.map_or_else(Vec::new, |sent| sent.layers);
             caller.agent = Some(Whose::Connection(self.number));
             caller.job = Some(format!("connection {}", self.number));
             caller.until_closed = true;
@@ -302,14 +304,19 @@ impl Program for Client<'_> {
         // Before anything is done. This call is one of those that run.
         let lost = self.host.window.stop_key(self.host.work.running() > 1);
         let told = self.told.swap(lost.is_some(), Ordering::Relaxed);
+        // Who asks in the chat and is told of the window has a question that is too long.
+        let speaks = caller.speaks_for_person;
+        let why = || if speaks { TOO_LONG.to_owned() } else { self.host.who.why(&self.peer) };
+        let tells = |most| chat.asks_elsewhere(why, most);
         let through = Through {
             chat,
             in_chat: self.host.in_chat,
-            window: OwnWindow(&*self.host.window, self.host.patience),
+            window: OwnWindow(&*self.host.window, self.host.patience, &tells),
             newest: Mutex::default(),
         };
-        let asks = chat.says_it_asks() && caller.speaks_for_person;
+        let asks = chat.says_it_asks() && speaks;
         let person: &dyn Ask = if asks { &through } else { &through.window };
+        let sent = !caller.caller.layers.is_empty();
         let call = Call { caller: caller.caller, person, cancelled: &|| chat.ended() };
         let engine = &self.host.engine;
         let mut out = match what {
@@ -325,7 +332,7 @@ impl Program for Client<'_> {
             out.text = format!("{news}\n\n{}", out.text);
         }
         // Only who sent rules hears of them.
-        let used = Some(out.used).filter(|_| caller.speaks_for_person);
+        let used = Some(out.used).filter(|_| sent);
         Done { text: out.text, failed: out.failed, used }
     }
 }

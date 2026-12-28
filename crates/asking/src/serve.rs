@@ -10,7 +10,8 @@ use std::thread::Scope;
 
 use serde_json::{Value, json};
 
-use crate::question::{Chat, Reply, Talk, Waiting};
+use crate::chat::Chat;
+use crate::question::{Reply, Talk, Waiting};
 use crate::rpc::{
     self, Client, INVALID_PARAMS, INVALID_REQUEST, Kind, Message, NO_SUCH_METHOD, Request, Wrong,
 };
@@ -124,6 +125,9 @@ impl<'p, P: Program> Connection<'p, P> {
                 }
                 (waiting, Kind::Complete, result)
             }
+            Reply::Elsewhere { news: (token, count), why, most } => {
+                return self.send(&rpc::elsewhere(&token, count, self.about.name, &why, most.as_secs()));
+            }
         };
         lock(&self.calls).remove(&waiting.id.to_string());
         self.send(&rpc::result(&self.about, &waiting.id, waiting.modern, kind, result));
@@ -176,7 +180,11 @@ impl<'p, P: Program> Connection<'p, P> {
                 done(Kind::Lasting, result);
             }
             ("tools/list", _) => done(Kind::Lasting, json!({"tools": self.about.tools})),
-            ("tools/call", Some(about)) => self.call(scope, Waiting { id, modern }, &params, &about),
+            ("tools/call", Some(about)) => {
+                let token = &params["_meta"]["progressToken"];
+                let news = (token.is_string() || token.is_number()).then(|| (token.clone(), 0));
+                self.call(scope, Waiting { id, modern, news }, &params, &about);
+            }
             _ => self.refuse(&id, NO_SUCH_METHOD, "Method not found"),
         }
     }
