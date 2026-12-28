@@ -10,8 +10,9 @@ use std::time::Duration;
 use common::{Desk, confirmed};
 use engine::Limits;
 use engine::front::Back;
-use hands::Hands;
-use hands::fake::{Does, ELSEWHERE, apps};
+use engine::rules::{Caller, Level};
+use hands::fake::{Does, ELSEWHERE, FakeApp, apps, w};
+use hands::{Hands, Role};
 
 const KEPT: &str = "The front couldn't be given back";
 const UNSEEN: &str = "the system didn't say that it did";
@@ -160,6 +161,43 @@ fn it_is_asked_for_twice_and_then_said() {
         assert_eq!(confirmed(&out), 2, "{}", out.text);
         let line = out.text.lines().find(|l| l.contains(KEPT));
         assert!(line.is_none_or(|l| l.starts_with("2. ")), "it belongs to the step that borrowed it");
+    }
+}
+
+/// An app comes forward up to half a second after it was clicked, and the system says so up to a quarter later. Found by
+/// the random lists: seed 20815176764.
+#[test]
+fn an_app_that_comes_by_our_click_goes_back_however_late_that_is_told() {
+    let mut went = 0;
+    for (after, late) in (0..500).step_by(20).flat_map(|after| [0, 100, 225, 249].map(|late| (after, late))) {
+        let rises = vec![Does::Later(after, Box::new(Does::ComeForward))];
+        let widgets = vec![w(Role::Window, "Window"), w(Role::Button, "Rise").does(rises)];
+        let mut desk = Desk::new(vec![FakeApp::new(1, "App", widgets)]);
+        desk.caller = common::known(Caller::at(Level::Full));
+        desk.fake.world().late_reports = late;
+        let _ = desk.does(&[("click", "Rise", "")]);
+        desk.fake.pass(ms(2_000));
+        assert!(is_theirs(&desk), "{after} ms after it, told {late} ms late");
+        went += usize::from(desk.fake.world().fronts.len() == 3);
+    }
+    assert_eq!(went, 25 * 4, "each came and went back");
+}
+
+/// It hangs as it is asked, comes by itself, hangs again, and only then does what it was asked. They click in their own app
+/// in between. Found by the random lists: seed 7047877.
+#[test]
+fn an_app_that_comes_by_itself_can_still_do_what_it_was_asked() {
+    for again in (0..3_000).step_by(100) {
+        let desk = form();
+        {
+            let mut world = desk.fake.world();
+            world.dozes = 1_830;
+            world.by_itself(1, ms(700), Does::ComeForward);
+            world.by_itself(1, ms(1_100), Does::Nap(again));
+        }
+        let _ = desk.does(&[("front", "", "")]);
+        desk.fake.pass(ms(6_000));
+        assert!(is_theirs(&desk) && !desk.fake.world().is_lent(), "{again}: {:?}", desk.fake.world().fronts);
     }
 }
 

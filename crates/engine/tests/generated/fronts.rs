@@ -5,7 +5,7 @@ use std::time::Duration;
 use engine::front::Back;
 use engine::{Limits, Outcome};
 use hands::fake::{Does, Entry, FakeApp, Mischief, World};
-use hands::{Action, Moment};
+use hands::{Action, Moment, SETTLES};
 
 use crate::scenario::Scenario;
 use crate::truth::{Checked, THEIRS};
@@ -26,11 +26,7 @@ pub(crate) fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Ch
     let late = clings(2) && says("The app was asked to come forward, and the system didn't say that it did.");
     let told = clings(1) && says("The front couldn't be given back") || late;
     let itself = scenario.mischief.iter().any(|m| matches!(m, Mischief::Itself(_, Does::ComeForward)));
-    // It came by itself before it did what it was asked, and went back. Half a second after that, coming isn't our doing any
-    // more: nobody can tell which of the two it was.
-    let earlier = world.fronts.iter().rfind(|(at, app)| *app == Some(1) && *at < world.came);
-    let twice = itself && earlier.is_some_and(|(at, _)| world.came.since(*at) > Duration::from_millis(500));
-    if world.is_lent() && !told && !twice {
+    if world.is_lent() && !told {
         return Err("the front was never given back".into());
     }
     // One that was asked can still come, so each time is waited for and noted.
@@ -52,10 +48,10 @@ pub(crate) fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Ch
             ));
         }
     }
-    // One that hangs as it comes, and calls itself forward when it wakes. Later than half a second that isn't our doing.
+    // One that hangs as it comes, and calls itself forward when it wakes. Later than that it isn't our doing.
     let again = scenario.mischief.iter().any(|m| matches!(m, Mischief::Coming(Does::ComeForward)));
     let ended = world.borrowed.iter().map(|(at, took)| *at + *took).filter(|t| *t <= world.came).max();
-    let again = again && ended.is_some_and(|t| world.came.since(t) > Duration::from_millis(500));
+    let again = again && ended.is_some_and(|t| world.came.since(t) > SETTLES);
     // One that comes by itself when it is clicked wasn't borrowed. It is sent back if it comes within half a second, and
     // where the system won't, there is nothing to say it of.
     // By which control it is: it can be called something else by now.

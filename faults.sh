@@ -103,6 +103,9 @@ window-back-unseen@own_window ~ watch.rs ~ f.window == Window::Theirs }, until) 
 window-asked-is-there@own_window ~ receipt.rs ~ && person.front.window != Window::Asked; ~ ;
 window-never-came@own_window ~ watch.rs ~ is_none_or(|a| a == app) && front.window != Window::Asked; ~ is_none_or(|a| a == app);
 window-outlives-the-app@own_window ~ record.rs ~ = (Some(run), Window::Theirs); ~ = (Some(run), self.front.window);
+report-is-never-late@front ~ record.rs ~ SETTLES: Duration = Duration::from_millis(750) ~ SETTLES: Duration = Duration::from_millis(500)
+asked-comes-only-once@front ~ record.rs ~ if !ours.came && ours.behind { ~ if !ours.came {
+end-told-twice@record ~ record.rs ~ .or(self.ended); ~ ;
 LIST
 }
 

@@ -8,8 +8,9 @@ use std::time::Duration;
 
 use crate::hands::{Moment, Ticket};
 
-/// An app that comes forward this soon after we had it in front, or did something to it from behind, is our doing.
-pub const SETTLES: Duration = Duration::from_millis(500);
+/// An app that comes forward this soon after we had it in front, or did something to it from behind, is our doing: half a
+/// second, and what the report of it can be late. Once that was 183 ms.
+pub const SETTLES: Duration = Duration::from_millis(750);
 /// The same for one that was started, or had a file opened in it: that takes longer.
 pub const STARTS: Duration = Duration::from_secs(3);
 /// Whoever called an app this recently before one came forward is taken to have brought it.
@@ -132,7 +133,8 @@ impl FrontRecord {
             // Without knowing whose the front was, there is nobody to give it back to.
             if known && !theirs && ours.until.is_none_or(|t| at <= t) {
                 self.front.by = Who::Us(ours.ticket);
-                if !ours.came {
+                // One that was asked may have come by itself, and still do what it was asked: until it answers.
+                if !ours.came && ours.behind {
                     ours.until = ours.until.map(|_| at + SETTLES);
                 }
                 ours.came = true;
@@ -186,7 +188,8 @@ impl FrontRecord {
     /// This app has ended. Say so before the report of what is in front now, if both are there.
     pub fn ended(&mut self, run: u64, at: Moment) {
         let lent = self.front.app == Some(run) && self.front.theirs != Some(run);
-        self.ended = self.ours.iter().find(|o| lent && o.run == run).map(|o| o.ticket);
+        // The end can be told twice, and the second time it isn't ours any more.
+        self.ended = self.ours.iter().find(|o| lent && o.run == run).map(|o| o.ticket).or(self.ended);
         self.ours.retain(|o| o.run != run);
         if self.front.theirs == Some(run) {
             (self.front.theirs, self.front.window) = (None, Window::Theirs);
@@ -229,7 +232,7 @@ impl FrontRecord {
     /// This app has answered something it was asked after we gave up on it. So it isn't hanging, and what it
     /// was asked before that is done: if it didn't come forward, it won't any more.
     pub fn answered(&mut self, run: u64, at: Moment) {
-        for ours in self.ours.iter_mut().filter(|o| o.run == run && !o.came && !o.behind) {
+        for ours in self.ours.iter_mut().filter(|o| o.run == run && !o.behind) {
             ours.until = ours.until.map(|t| t.min(at + SETTLES));
         }
     }
