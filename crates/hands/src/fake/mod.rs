@@ -3,6 +3,7 @@
 
 mod app;
 pub mod apps;
+mod files;
 mod front;
 mod journal;
 mod keys;
@@ -13,6 +14,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 pub use app::{Does, FakeApp, Item, Known, Manner, Widget, w};
+pub use files::Opens;
 pub use journal::{Entry, Snapshot};
 pub use keys::of_a_list;
 pub use mischief::{Chance, Comes, Mischief, Twist};

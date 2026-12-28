@@ -1,18 +1,19 @@
 """The test page in a Chrome of its own, with an empty profile, so nobody's own browser is touched."""
-import http.server, json, pathlib, sys, tempfile, threading, time, shutil
+import http.server, json, pathlib, queue, sys, tempfile, threading, time, shutil
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent)); import here; from here import CHROME_ID, chrome_down, chrome_up, front_app, quiet
 HERE = pathlib.Path(__file__).parent
 class Web:
-    def __init__(self):
-        self.state, self.asked = {}, []; web = self; self.rest, self.picture = threading.Event(), threading.Event()
+    def __init__(self, page="", **browser):
+        self.state, self.asked, self.goes = {}, [], queue.Queue(); web = self; self.rest, self.picture = threading.Event(), threading.Event()
         class H(http.server.BaseHTTPRequestHandler):
             def log_message(self, *a): pass
             def do_GET(self):
                 web.asked.append((round(time.time(), 1), self.path))
                 if self.path in ("/slow", "/picture"): return self.slow()
+                if self.path == "/goes": where = web.goes.get(); self.send_response(200); self.end_headers(); return self.wfile.write(where.encode())
                 if self.path.startswith("/till"): self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); return self.wfile.write(b"<!doctype html><title>Till</title><button>Pay now</button>")
-                ok = self.path == "/"; self.send_response(200 if ok else 404); self.send_header("Content-Type", "text/html"); self.end_headers()
-                if ok: self.wfile.write((HERE / "page.html").read_bytes())
+                ok = {"/": "page.html", "/leaves": "away.html", "/new": "away.html"}.get(self.path); self.send_response(200 if ok else 404); self.send_header("Content-Type", "text/html"); self.end_headers()
+                if ok: self.wfile.write((HERE / ok).read_bytes())
             def slow(self):
                 # Half a page, the rest when the test says so, and then its picture.
                 if self.path == "/picture": web.picture.wait(30); self.send_response(404); return self.end_headers()
@@ -24,7 +25,7 @@ class Web:
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_port}/"; self.profile = tempfile.mkdtemp(prefix="thirdhand-chrome-")
         if not quiet(): raise SystemExit("someone is using the computer, and a new Chrome would come forward")
-        pid, hand_back = chrome_up(self.profile, self.url)
+        pid, hand_back = chrome_up(self.profile, self.url + page, **browser)
         end = time.time() + 20
         while not self.state and time.time() < end: time.sleep(.05)
         if not self.state: why = self.why(pid); self.close(); raise SystemExit(why)

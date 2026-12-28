@@ -182,6 +182,10 @@ pub(crate) fn along(case: &Case<'_>, mut found: Option<Found>) -> Option<Found> 
 /// Whether a step commits what is chosen: a button, an item or a key that isn't known to do no harm, or is called by it. Not
 /// what only goes somewhere, refuses, or chooses more.
 fn commits_it(app: &App, action: &Action, view: &View, found: Option<&Found>) -> bool {
+    // A file is only given to the form. The question for it says all there is to say, and none of what was chosen.
+    if found.is_some_and(|f| f.given.as_ref().is_some_and(|given| given.files.is_some())) {
+        return false;
+    }
     let harms = found.is_some_and(|f| f.risks.iter().any(|r| !matches!(r, Risk::Go | Risk::Unread)));
     reach(app, action, view).iter().any(|thing| match thing {
         Thing::Used(c) if picks(c) => false,

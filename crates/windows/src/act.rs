@@ -45,11 +45,12 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
             let _ = clicks::watch(s.pid);
         }
     }
+    s.still_opens(action)?;
     // What opens may come in front of them, and take what they type.
     if opens(action) && focus::is_elsewhere(s.worked) {
         return Err(No::THEIRS);
     }
-    match action {
+    let done = match action {
         Action::Press(c) => press(&s.same(c)?, until),
         Action::Open(c) => by(&s.same(c)?, &[Way::Invoke, Way::Default], until),
         Action::Focus(c) => cursor(s, c, until),
@@ -65,7 +66,11 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         Action::Keys(chord, at) => keys::press(s, &windows, chord, at.as_ref(), until),
         // Handled before: the first needs no running app.
         Action::Start(_) | Action::Front => Err(No::Gone),
+    };
+    if done.is_ok() {
+        s.asked.after(action);
     }
+    done
 }
 
 /// Whether it is known to open a menu or a dialog. The dots at the end of a name say so. Lists and the
@@ -198,7 +203,7 @@ fn press(node: &Node, until: Moment) -> Result<Answer, No> {
     let clicked = ["systabcontrol32", "listbox"].iter().any(|c| host.contains(c));
     if matches!(role, Role::Tab | Role::Row)
         && clicked
-        && (focus::click(node)? || scrolled_to(node) && focus::click(node)?)
+        && (focus::click(node)? || node.element.scrolled_to() && focus::click(node)?)
     {
         let own = ["systabcontrol32", "listbox"].contains(&host.as_str());
         return Ok(if own { Answer::Told } else { Answer::Shown });
@@ -220,13 +225,6 @@ fn press(node: &Node, until: Moment) -> Result<Answer, No> {
     Ok(if told { Answer::Told } else { answer })
 }
 
-/// Brings a row into view, where it can be clicked.
-fn scrolled_to(node: &Node) -> bool {
-    let scroll = node.element.can::<IUIAutomationScrollItemPattern>(UIA_ScrollItemPatternId);
-    // SAFETY: an ordinary call.
-    scroll.is_some_and(|s| unsafe { s.ScrollIntoView() }.is_ok())
-}
-
 fn cursor(s: &Session, c: &Control, until: Moment) -> Result<Answer, No> {
     let node = s.same(c)?;
     if classic::sort(&node).is_some() {
@@ -246,13 +244,13 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
     if node.control.secure {
         return Err(No::Cannot("it holds a password"));
     }
-    if let Some((Sort::Edit, own)) = classic::sort(&node) {
+    if let Some((field, own)) = classic::field(&node) {
         // Keys that come next go here. Where that fails they are refused, so nothing is lost.
         let without = focus::window(&node).err();
         if without == Some(No::CAME) {
             return Err(No::CAME);
         }
-        let answer = classic::write(&node, text, own, until)?;
+        let answer = classic::write(field, node.control.role == Role::Area, text, own, until)?;
         if without.is_some() {
             ears::tell(s.pid, What::LeaveUnheard);
         }
@@ -318,7 +316,7 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
         // A list that comes now could be the person's. Once this one is open that can't be told any more, and not every
         // list can be closed again. The engine asks again, so half the time is left for opening it.
         let theirs =
-            || ears::used_since(s.pid, ears::tick().saturating_sub(quirks::THEIRS.as_millis() as u64));
+            || crate::used::since(s.pid, ears::tick().saturating_sub(quirks::THEIRS.as_millis() as u64));
         if !pages::says_whose(&node) {
             let since = s.waits.take().filter(|w| w.0 == node.key).map_or_else(clock::now, |w| w.1);
             if !ears::until(s.pid, clock::left(until) / 2, || !theirs()) {
