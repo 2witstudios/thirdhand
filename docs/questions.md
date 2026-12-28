@@ -76,7 +76,7 @@ The person may be asleep. So a question in the chat, or on the phone as in part 
 | `time` | its 10 minutes are over |
 | `busy` | another question is open that the person opened, or that can't be put off |
 | `app` | another agent is at work in the app, and still was after a minute |
-| `locked` | the computer is locked |
+| `locked` | the computer is locked, and the step can't be asked about or done like that |
 
 A new question begins at rest if one of the last three holds.
 
@@ -88,7 +88,7 @@ A new question begins at rest if one of the last three holds.
 | something else is there now | the question as it is now. It begins with "The window has changed since. This is the question now:" | that |
 | the step can't be done any more, as the app, the window or the button is gone | the call's result, with `"dev.thirdhand/over": "gone"` in its `_meta` | "There is nothing to ask any more. What it was about is gone." |
 | a rule says "never" by now | the same, with `"never"` | "There is nothing to ask any more. A rule forbids it now." |
-| it can't be asked now | `dev.thirdhand/rests` once more, and why | "Another question is open. Answer that first.", "Another agent is using this app. Try again in a moment.", or "Your computer is locked. This can be asked once it is unlocked." |
+| it can't be asked now | `dev.thirdhand/rests` once more, and why | "Another question is open. Answer that first.", "Another agent is using this app. Try again in a moment.", or "Your PC is locked. This can be asked once it is unlocked." (on a Mac, "Your Mac") |
 
 - **`again` itself never does a step.** The person pressed "Open", and may want to say no. If a rule allows the step by now, it is asked about all the same, this once, and offers `once` alone.
 - **What the person opens goes first.** A question that is open and that nobody opened by `again` goes to rest at once, if it is in the way.
@@ -120,7 +120,7 @@ The last is PurePoint's to say, since no request is out that thirdhand could ans
 
 - A question that rests is only in thirdhand's memory, so that nothing on the disk can bring one back or change it.
 - A program with many connections can fill the 32. thirdhand shows how many questions wait, and the person can end them all there.
-- **Whoever is away from a locked computer can't say yes.** What can be read and done while it is locked is open until it is measured, on Windows and on macOS. If a step works then that needs no front, it may be asked about and done, but only if thirdhand can read the window anew after the yes. One that needs the front rests. Until that is measured, every question rests while the computer is locked.
+- **A locked computer. Open until measured on Windows and macOS**: what can be read and done while it is locked. If a step works then, a question about one that needs no front may be asked and done while it is locked, but only if thirdhand can read the window anew after the yes, with the same checks as when it is unlocked. If it can't, nothing is done and the question rests with `locked`. A step that needs the front always rests with `locked` while the computer is locked. **Whether it is locked is looked at again after the yes, right before the step**, since it can lock or unlock while the question is open. thirdhand never unlocks it, and never does anything on the lock screen or to a prompt for a password. If an agent's work can ever hold off the lock that comes by itself, that is a setting of its own, off until the person turns it on, since it leaves the computer open to whoever walks by. It never overrides a lock that the person made.
 
 **Tests.** Each has a planted fault that it has to notice.
 
@@ -136,6 +136,7 @@ The last is PurePoint's to say, since no request is out that thirdhand could ans
 | `again` in a call whose first step was done before the question | that step isn't done a second time |
 | another agent, while a question rests | it can work in that app, and ask |
 | `again` while a question is open that nobody opened, and while one is that somebody did | that one rests; `busy` |
+| the computer locks between the question and the yes, for a step that needs the front | nothing is done, and it rests with `locked` |
 | an update, while a question rests | it doesn't wait |
 | the person's stop, a cancelled call or the client's end, while a question rests, then `again` | nothing is asked |
 
