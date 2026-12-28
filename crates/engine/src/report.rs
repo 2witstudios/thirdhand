@@ -132,7 +132,7 @@ fn lines(run: &Run<'_>, steps: &[Step], receipts: &[Receipt]) -> Vec<(usize, Str
         if matches!(receipt, Some(Receipt::Confirmed(_))) && run.changed_since(n) {
             line.push_str(" Since then it has changed.");
         }
-        line.extend(run.more.iter().filter(|(step, _)| *step == n).map(|(_, said)| *said));
+        line.extend(run.more.iter().filter(|(step, _)| *step == n).map(|(_, said)| &**said));
         let more = line.len() > plain;
         (end(receipt), line, more)
     };

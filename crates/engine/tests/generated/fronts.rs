@@ -71,9 +71,12 @@ pub(crate) fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Ch
     }
     let limits = Limits::default();
     let late = Duration::from_millis(world.late_reports + 10);
+    // The platform says that an app can be silent for so long at first.
+    let silence = Duration::from_millis(world.silence);
     for (at, took) in &world.borrowed {
         // One that hung as it was asked, and comes once we have given up on it, goes back as soon as the system says so.
-        let asked = world.asked.iter().any(|asked| asked <= at && at.since(*asked) <= limits.borrow);
+        let asked =
+            world.asked.iter().any(|asked| asked <= at && at.since(*asked) <= limits.borrow + silence);
         if !asked && *took > late && !clings(1) {
             return Err(format!("an app that came late stayed in front for {} ms", took.as_millis()));
         }
@@ -83,7 +86,7 @@ pub(crate) fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Ch
         }
     }
     // It is asked once more after the time it may take to say so.
-    let most = limits.borrow + if clings(1) { Duration::from_millis(100) } else { Duration::ZERO };
+    let most = limits.borrow + silence + if clings(1) { Duration::from_millis(100) } else { Duration::ZERO };
     for (_, took) in &world.borrowed {
         // Where the system won't, twice, it is back only once the app goes, and then there is nothing to say any more.
         if *took > most && !told && !clings(2) {

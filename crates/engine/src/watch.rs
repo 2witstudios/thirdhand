@@ -249,12 +249,18 @@ impl<'a> Watch<'a> {
     /// too: waiting with the front borrowed doesn't compile.
     pub(crate) fn borrow<'w>(&'w mut self, forward: Permit, before: &Seen) -> Result<Lease<'w, 'a>, Undone> {
         let (began, from, ticket) = (self.are_still()?, self.person().front.theirs, forward.ticket());
-        let mut lease = Lease { watch: self, began, from, ticket, asked: true };
-        let end = lease.end();
-        let came = lease.watch.spend(forward, before, end, LATE);
+        let (time, silence) = (self.limits.in_front(), self.hands.silence().min(self.limits.borrow));
+        let mut lease = Lease { watch: self, began, end: began + time + silence, from, ticket, asked: true };
+        let came = lease.watch.spend(forward, before, lease.end, LATE);
         let late = |no: &Undone| matches!(no, Undone::Over(Receipt::Failed(why)) if why.words == LATE);
         lease.asked = came.as_ref().err().is_none_or(late);
-        came.map(|_| lease)
+        came?;
+        if !silence.is_zero() {
+            // Its time counts from its answer, and they may have begun to type before that.
+            lease.end = lease.end.min(lease.watch.now() + time);
+            lease.watch.go_on().map_err(Undone::Over)?;
+        }
+        Ok(lease)
     }
 
     /// Waits until the system says so of the app in front, until then at most. Not [`pause`](Self::pause),
@@ -299,6 +305,8 @@ pub(crate) enum Undone {
 pub(crate) struct Lease<'w, 'a> {
     watch: &'w mut Watch<'a>,
     began: Moment,
+    /// When to stop, so that the front is back within the limit.
+    end: Moment,
     from: Option<u64>,
     ticket: Ticket,
     /// Whether the app was asked to come, or may have been. Otherwise there is nothing to give back.
@@ -306,17 +314,12 @@ pub(crate) struct Lease<'w, 'a> {
 }
 
 impl Lease<'_, '_> {
-    /// When to stop, so that the front is back within the limit.
-    fn end(&self) -> Moment {
-        self.began + self.watch.limits.in_front()
-    }
-
     /// Does one thing in front. An app takes a moment to notice that it is there; past the limit on
     /// borrowing, it is given up. A window can change as it comes forward, so before each try it is read,
     /// and if it isn't as it was, what is about to be done is judged by that. Judging can't be broken off,
     /// so it begins only if there is twice the time it took before.
     pub(crate) fn act(self, mut permit: Permit, judged: Judged, judge: &Judge<'_>) -> Result<Acted, Undone> {
-        let end = self.end();
+        let end = self.end;
         let Judged { mut seen, takes, puts } = judged;
         loop {
             let mut now = self.watch.read_until(Scope::Visible, end).map_err(Undone::Over)?;
@@ -352,7 +355,7 @@ impl Lease<'_, '_> {
 
     /// Whether the app is where a `front` step wanted it.
     pub(crate) fn seen(self) -> Receipt {
-        let (app, end) = (self.watch.app.run, self.end());
+        let (app, end) = (self.watch.app.run, self.end);
         self.watch.front_is(|front| front.app == Some(app) && front.window != Window::Asked, end);
         match Evidence::front(&self.watch.person(), &self.watch.app, self.watch.now()) {
             Some(e) => Receipt::Confirmed(e),

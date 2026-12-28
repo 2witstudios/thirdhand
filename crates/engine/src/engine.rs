@@ -48,7 +48,7 @@ pub struct Limits {
     pub busy: Duration,
     /// For an app that was started to answer and show its window, and for a page to load what a step needs.
     pub open: Duration,
-    /// How long the front may be borrowed.
+    /// How long the front may be borrowed, and up to twice that where an app says nothing at first ([`Hands::silence`]).
     pub borrow: Duration,
     /// How long the person's hands have to be still before that, and before an app is started or a file opened, which can
     /// bring it in front though it isn't asked to. Whoever has paused for so long mostly goes on pausing.

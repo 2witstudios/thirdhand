@@ -116,6 +116,10 @@ impl Hands for Fake {
         Ok(found)
     }
 
+    fn silence(&self) -> Duration {
+        Duration::from_millis(self.world().silence)
+    }
+
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
         self.world().act(permit, until)
     }

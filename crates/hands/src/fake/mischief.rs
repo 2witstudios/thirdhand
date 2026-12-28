@@ -73,6 +73,9 @@ pub enum Mischief {
     /// The app hangs for this many milliseconds just as it is first asked to come forward. The person clicks in their own
     /// one just before it wakes.
     Dozes(u64),
+    /// The app says nothing for this many milliseconds once it is in front, and the platform waits that long for it.
+    #[allow(missing_docs)]
+    Silent { app: u64, platform: u64 },
     /// The app answers like this.
     Manner(Manner),
     /// The person presses a key this many milliseconds after something of ours got the keyboard for the first time, and it
@@ -140,7 +143,8 @@ impl Mischief {
             9..=11 => Mischief::Itself(when, whim(chance, app, nth)),
             12 => Mischief::Echo(nth),
             13 => Mischief::Shy(nth),
-            14 => match chance.below(6) {
+            14 => match chance.below(7) {
+                6 => Mischief::Silent { app: chance.below(700), platform: chance.below(2) * 250 },
                 0 => Mischief::Sluggish(chance.below(2000)),
                 3 => Mischief::Manner(Manner::Quiet),
                 1 => Mischief::Manner(Manner::Handled),
@@ -235,6 +239,7 @@ impl World {
             Mischief::Clings(n) => self.clings = *n,
             Mischief::Coming(does) => self.coming.push(does.clone()),
             Mischief::Sluggish(ms) => self.sluggish = *ms,
+            Mischief::Silent { app, platform } => (self.silent, self.silence) = (*app, *platform),
             Mischief::Dozes(ms) => self.dozes = *ms,
             Mischief::Busy(from, to) => self.busy.push((Moment(ms(*from)), Moment(ms(*to)))),
             Mischief::Key(ms, late) => self.key = Some((*ms, *late)),

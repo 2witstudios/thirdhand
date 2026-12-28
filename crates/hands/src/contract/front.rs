@@ -66,8 +66,10 @@ pub(super) fn lent(s: &dyn Stage, mut permit: Permit) -> Checked<(Answer, Ticket
     let theirs = behind_another(s)?;
     let (ticket, forward) = (permit.ticket(), super::permit(s, Action::Front)?);
     let from = h.now();
-    let end = from + Limits::default().in_front();
-    let done = h.act(forward, end).and_then(|_| {
+    let time = Limits::default().in_front();
+    let last = from + time + h.silence().min(Limits::default().borrow);
+    let done = h.act(forward, last).and_then(|_| {
+        let end = last.min(h.now() + time);
         loop {
             h.read(&app, Scope::Visible, end)?;
             match h.act(permit, end) {

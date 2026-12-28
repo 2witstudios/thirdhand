@@ -123,6 +123,25 @@ impl World {
         self.comes(run);
         self.pass_until(until, Duration::from_millis(5 + self.sluggish));
         self.arrives(run);
+        self.first_answer(run, until)
+    }
+
+    /// Once it is in front an app can say nothing for a while. A platform that knows of it waits, but not once they type.
+    fn first_answer(&mut self, run: u64, until: Moment) -> Result<Answer, Trouble> {
+        let wakes = self.now + Duration::from_millis(self.silent);
+        if let Some(app) = self.app(run) {
+            app.hangs = app.hangs.max(wakes);
+        }
+        while self.silence > 0 && self.now < wakes {
+            self.overhear();
+            if self.outbox.iter().any(|(_, due, e)| e.what == What::KeyWent && *due <= self.now) {
+                break;
+            }
+            if self.now >= until {
+                return Err(Trouble::Hung);
+            }
+            self.step_towards(until.min(self.now + Duration::from_millis(5)));
+        }
         Ok(Answer::Handled)
     }
 

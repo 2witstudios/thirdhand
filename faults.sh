@@ -53,7 +53,13 @@ unknown-runs ~ using.rs ~ (self.named.is_empty() && !known).then_some(Risk::Uncl
 sums-kept ~ deed.rs ~ n.what == Some(What::Pay)); ~ n.what == Some(What::Pay) && ruling.open.len() > 99);
 not-judged-in-front ~ watch.rs ~ if !now.alike(&seen) { ~ if false && !now.alike(&seen) {
 front-kept ~ watch.rs ~ self.watch.hands.give_back();\n        // A second ~ // A second
-front-kept-long ~ watch.rs ~ self.began + self.watch.limits.in_front() ~ self.began + LONGEST_CALL
+front-kept-long ~ watch.rs ~ end: began + time + silence ~ end: began + LONGEST_CALL
+front-silence-not-counted@front_silent ~ watch.rs ~ end: began + time + silence ~ end: began + time
+front-time-never-begins@front_silent ~ watch.rs ~ lease.end = lease.end.min(lease.watch.now() + time); ~
+front-any-silence@front_silent ~ watch.rs ~ self.hands.silence().min(self.limits.borrow) ~ self.hands.silence()
+front-key-in-the-silence@front_silent ~ watch.rs ~ lease.watch.go_on().map_err(Undone::Over)?; ~
+front-long-untold@front_silent ~ front.rs ~ worst.is_none() && took > self.watch.limits.borrow ~ false
+front-each-time-told@front_silent ~ front.rs ~ worst.is_none() && took > self.watch.limits.borrow ~ worst.is_none()
 stale-report-counts ~ watch.rs ~ |f: Front| f.since > began && f.app ~ |f: Front| f.app
 person-typing ~ front.rs ~ _ => (idle < still).then_some(BUSY) ~ _ => (idle < Duration::ZERO).then_some(BUSY)
 lines-pass ~ text.rs ~ .replace(BREAKS, "⏎") ~ .replace(&BREAKS[..1], "⏎")
@@ -88,13 +94,13 @@ late-list-lost-by-a-click@shut_late ~ steps.rs ~ self.unfolded.take().filter(|of
 menu-of-a-page-shut@shut_late ~ steps.rs ~ of.in_page() || of.role != Role::Popup ~ of.role != Role::Popup
 menu-of-an-app-shut@shut_late ~ steps.rs ~ of.in_page() || of.role != Role::Popup ~ of.in_page()
 menu-told-to-be-a-list@shut_late ~ steps.rs ~ !self.told.controls.iter().any(|c| c.role.acts() ~ !self.told.controls.iter().take(0).any(|c| c.role.acts()
-list-of-a-page-not-told@shut_late ~ steps.rs ~ self.more.push((self.at, LISTS[1])); ~ 
+list-of-a-page-not-told@shut_late ~ steps.rs ~ self.more.push((self.at, LISTS[1].into())); ~ 
 their-open-list-taken@shut_late ~ steps.rs ~ self.opened.contains_key(of) || ~ true ||
 silent-list-not-told@shut_late ~ steps.rs ~ self.unshown == Some(of.id) || quiet.is_err() && ours(of) ~ quiet.is_err() && ours(of)
 list-opened-again-for-nothing@shut_late ~ run.rs ~ self.unfolded.clone().filter(|of| self.unshown != Some(of.id)); ~ self.unfolded.clone();
 loading-list-takes-a-key@shut_late ~ steps.rs ~ while (self.unshown == Some(of.id) || self.seen ~ while (false || self.seen
 loading-list-lost-behind-another@shut_late ~ run.rs ~ self.unshown.filter(|of| self.seen.options(*of).next().is_none()) ~ self.unshown.filter(|_| self.seen.controls.iter().all(|c| c.of.is_none()))
-open-list-not-told@shut ~ steps.rs ~ self.more.extend(steps); ~ 
+open-list-not-told@shut ~ steps.rs ~ self.more.extend(steps.into_iter().map(|(n, said)| (n, said.into()))); ~ 
 asked-and-not-noted ~ watch.rs ~ is_none_or(late) ~ is_none()
 key-cut-for-length@keys_went ~ report.rs ~ clicks.iter().for_each( ~ clicks.iter().filter(|_| size <= RECEIPTS).for_each(
 key-pushed-out@keys_went ~ clicks.rs ~ self.all().extend(theirs ~ self.all().clear();\n        self.all().extend(theirs

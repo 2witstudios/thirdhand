@@ -39,9 +39,10 @@ pub const LONGEST_FILE: usize = 400;
 /// and "always" is for one folder. In these are 85 for a wide rule that says it covers no file, and for what an agent
 /// with only some websites is told of that window. And 5 for an app that we asked to come forward and that comes late: it
 /// goes back though something was done in it since. And 102 for "Save" on a page, which is a kind of its own: whoever lets go
-/// what isn't known is still asked about it, and what was said against that before holds for it too. A change that needs
-/// more finds something to take out first.
-pub const MOST_SHIPPED: usize = 14_041;
+/// what isn't known is still asked about it, and what was said against that before holds for it too. And 17 for
+/// an app that says nothing at first once it is in front, 253 ms at worst: its time counts from its first answer. A change
+/// that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 14_058;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -56,8 +57,9 @@ pub const MOST_SHIPPED: usize = 14_041;
 /// is lent the front: 13 of 408 clicks on the taskbar were undone, and their Windows key could do nothing, twice.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
-    // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
-    (&["crates/hands/"], 2_539),
+    // The fake desktop, for tests alone. The last 34 are for an app that says nothing at first once it is in
+    // front. `manifest` sees to it that nothing that ships uses it.
+    (&["crates/hands/"], 2_573),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),

@@ -60,6 +60,13 @@ pub trait Hands: Sync {
     /// the system who has it. If that is another app, or the system can't say, it is `Changed`.
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble>;
 
+    /// How long an app can say nothing once it is in front. A platform that has measured such a silence returns from
+    /// [`Action::Front`] only when the app has answered a question, or as soon as a key of the person's comes, and the time
+    /// in front counts from then. More than 250 ms isn't given.
+    fn silence(&self) -> Duration {
+        Duration::ZERO
+    }
+
     /// What happened in the app since the last call. Waits for something until then; returns at once
     /// when there is something.
     fn events(&self, app: &App, until: Moment) -> Vec<Event>;

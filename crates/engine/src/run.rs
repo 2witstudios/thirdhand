@@ -2,6 +2,7 @@
 //!
 //! find → judge → do → see. `steps` says what each kind of step does on that way.
 
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 
@@ -49,7 +50,7 @@ pub(crate) struct Run<'a> {
     /// What the steps set, each control once.
     pub(crate) set: Vec<Filled>,
     /// What else the receipts say: of the front, and of a list that stays open.
-    pub(crate) more: Vec<(usize, &'static str)>,
+    pub(crate) more: Vec<(usize, Cow<'static, str>)>,
     /// Whether a list of ours has had the person's keyboard since it was last listened for their keys.
     pub(crate) grabbed: bool,
     /// The control whose options are showing because of us.

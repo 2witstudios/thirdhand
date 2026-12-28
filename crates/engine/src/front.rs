@@ -143,7 +143,13 @@ impl<'a> Run<'a> {
     fn note_kept(&mut self, times: usize) {
         let since = self.watch.borrowed.borrow()[times..].to_vec();
         let worst = [Back::Kept, Back::NeverCame].into_iter().find(|b| since.iter().any(|s| s.back == *b));
-        self.more.extend(worst.and_then(Back::words).map(|said| (self.at, said)));
+        self.more.extend(worst.and_then(Back::words).map(|said| (self.at, said.into())));
+        let took: Duration = since.iter().map(|b| b.took).max().unwrap_or_default();
+        if worst.is_none() && took > self.watch.limits.borrow {
+            let ms = took.as_millis();
+            self.more
+                .push((self.at, format!(" The app was slow to answer, and in front for {ms} ms.").into()));
+        }
         self.watch.linger();
     }
 

@@ -75,7 +75,7 @@ impl<'a> Run<'a> {
         if late.take_if(|of| of.in_page() || of.role != Role::Popup).is_some()
             && !self.told.controls.iter().any(|c| c.role.acts() && before.get(c.id).is_none())
         {
-            self.more.push((self.at, LISTS[1]));
+            self.more.push((self.at, LISTS[1].into()));
         }
         self.unshown = late.as_ref().map(|of| of.id);
         self.unfolded = late.or(showing);
@@ -229,7 +229,7 @@ impl<'a> Run<'a> {
             if closed || quiet.is_err() || open.is_empty() {
                 let may = |of: &Control| usize::from(quiet.is_err() || self.unshown == Some(of.id));
                 let steps: BTreeSet<_> = open.iter().map(|(at, of)| (*at, LISTS[may(of)])).collect();
-                self.more.extend(steps);
+                self.more.extend(steps.into_iter().map(|(n, said)| (n, said.into())));
                 return quiet;
             }
             // Each of them, also if another can't be closed.

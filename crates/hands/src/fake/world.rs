@@ -88,6 +88,10 @@ pub struct World {
     pub late: HashMap<usize, u64>,
     /// Milliseconds an app takes to come forward.
     pub sluggish: u64,
+    /// Milliseconds an app says nothing once it is in front.
+    pub silent: u64,
+    /// The milliseconds that the platform says an app can do so. Then it waits for the first answer.
+    pub silence: u64,
     /// Milliseconds an app hangs once it is asked to.
     pub dozes: u64,
     /// Milliseconds the engine thinks before it asks what time it is.
