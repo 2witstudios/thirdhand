@@ -50,7 +50,7 @@ pub const MOST_SHIPPED: usize = 13_942;
 /// in the PR. The last 176 are for the person's keyboard: 850 of the 1,001 keys they typed in another window of an app went
 /// into the agent's. And 17 for a box that doesn't say whether it is on, and 4 for keys where nobody
 /// can say what has the cursor. And 162 for a message box that comes while an app is told something: neither it nor the app's
-/// window could be read, each look took 5 s, and nobody could press an answer.
+/// window could be read, each look took 5 s, and nobody could press an answer. And 8 for a step refused for a key that never went astray.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
@@ -58,7 +58,7 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 7_163),
+    (&["crates/windows/", "app/windows/"], 7_171),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
