@@ -37,18 +37,20 @@ for ($i = 0; $i -lt 60 -and $good -lt 12; $i++) {
 # Nobody has ever pressed a key here. Until someone does, Windows lets any app come forward.
 [W.U]::keybd_event(16, 0, 0, [UIntPtr]::Zero); [W.U]::keybd_event(16, 0, 2, [UIntPtr]::Zero)
 # The first Alt+Tab and the first Win+Tab here can take 10 s, or stay on the screen as long, whoever does what
-# meanwhile. Each once, before anything counts. It goes by the list itself: Explorer is in front without it too.
-function Listed { $c = [Text.StringBuilder]::new(80); [void][W.U]::GetClassName([W.U]::GetForegroundWindow(), $c, 80); "$c" -eq 'XamlExplorerHostIslandWindow' }
+# meanwhile. The first quick settings of Server 2025 can come back by themselves once closed, or leave nothing in front. Each
+# once, before anything counts. It goes by the list itself: Explorer is in front without it too.
+function Up($class) { $c = [Text.StringBuilder]::new(80); [void][W.U]::GetClassName([W.U]::GetForegroundWindow(), $c, 80); "$c" -eq $class }
 function Key($key, $does) { [W.U]::keybd_event($key, 0, $does, [UIntPtr]::Zero) }
-foreach ($first in @{ name = 'Alt+Tab'; key = 18 }, @{ name = 'Win+Tab'; key = 91 }) {
-  $since = Get-Date; Key $first.key 0; Key 9 0; Key 9 2
+$list = 'XamlExplorerHostIslandWindow'
+foreach ($first in @{ name = 'Alt+Tab'; key = 18; with = 9; class = $list }, @{ name = 'Win+Tab'; key = 91; with = 9; class = $list }, @{ name = 'Win+A'; key = 91; with = 65; class = 'ControlCenterWindow' }) {
+  $since = Get-Date; Key $first.key 0; Key $first.with 0; Key $first.with 2
   if ($first.key -eq 91) { Key 91 2 }
-  for ($i = 0; $i -lt 150 -and -not (Listed); $i++) { Start-Sleep -Milliseconds 100 }
-  $there = Listed; $came = [int]((Get-Date) - $since).TotalMilliseconds
+  for ($i = 0; $i -lt 150 -and -not (Up $first.class); $i++) { Start-Sleep -Milliseconds 100 }
+  $there = Up $first.class; $came = [int]((Get-Date) - $since).TotalMilliseconds
   if ($first.key -eq 18) { Key 18 2 }
   Start-Sleep -Milliseconds 700
-  for ($i = 0; $i -lt 60 -and (Listed); $i++) { Key 27 0; Key 27 2; Start-Sleep -Milliseconds 250 }
-  "the first $($first.name): its list came: $there, after $came ms, and is gone: $(-not (Listed))"
+  for ($i = 0; $i -lt 60 -and (Up $first.class); $i++) { Key 27 0; Key 27 2; Start-Sleep -Milliseconds 250 }
+  "the first $($first.name): it came: $there, after $came ms, and is gone: $(-not (Up $first.class))"
 }
 "in front: $n"
 exit 0
