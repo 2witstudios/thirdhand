@@ -271,12 +271,13 @@ fn came(window: isize, when: Moment) -> bool {
         let (last, new) = (s.record.front(), calls != s.calls);
         let call = last.since + called;
         let when = if new { when.max(call + Duration::from_nanos(1)) } else { when.min(call) };
+        let (called, late) = if new && s.kept(pid) { Seen::by_time(called) } else { (called, None) };
         let back = s.record.came(pid.into(), when, called);
         let front = s.record.front();
         if last.app != front.app {
             s.calls = calls;
         }
-        let seen = seen.or_else(|| Seen::near_the_end(called).filter(|_| new && back.is_some()));
+        let seen = seen.or(late.filter(|_| back.is_some()));
         if back.is_some() {
             // It may come once more, as when a dialog opens after a menu.
             if let Some((ticket, end)) = s.touched.get(&pid).filter(|t| t.1 > clock::now()) {

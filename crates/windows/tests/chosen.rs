@@ -162,6 +162,20 @@ fn what_they_chose_stays_and_what_they_left_goes_back() {
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
+/// Return chooses nothing in a start menu that was only just opened. Had it, the menu would close without another key of
+/// the person's. So this Escape says that it is ours.
+fn closed() -> bool {
+    let open = kind_in_front() == "Windows.UI.Core.CoreWindow";
+    if open {
+        for flags in [KEYBD_EVENT_FLAGS(0), KEYEVENTF_KEYUP] {
+            // SAFETY: takes numbers.
+            unsafe { keybd_event(VK_ESCAPE.0 as u8, 0, flags, 0x3368_6E64) };
+        }
+        std::thread::park_timeout(Duration::from_millis(200));
+    }
+    !open
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Calls {
     /// They click in their own app.
@@ -212,6 +226,8 @@ fn an_app_that_comes_a_while_after_they_called_one() {
             wait(&form.hands, "the start menu", || kind_in_front() == "Windows.UI.Core.CoreWindow");
             pass(&form, 300);
             tap(if calls == Calls::Left { VK_ESCAPE } else { VK_RETURN });
+            pass(&form, 100);
+            wait(&form.hands, "the end of the start menu", closed);
         }
         let called = form.hands.now();
         match calls {

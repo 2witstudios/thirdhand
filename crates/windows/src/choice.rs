@@ -36,8 +36,11 @@ pub(crate) struct Seen {
 }
 
 impl Seen {
-    pub(crate) fn near_the_end(called: Duration) -> Option<Self> {
-        near(called, TOUCHED).then(|| Self { late: true, ..Self::default() })
+    /// An app came this long after they had called one. The record says "theirs" up to a second. So near to it nobody can
+    /// tell, and it isn't to say that they called this one.
+    pub(crate) fn by_time(called: Duration) -> (Duration, Option<Self>) {
+        let late = near(called, TOUCHED).then(|| Self { late: true, ..Self::default() });
+        (if late.is_some() { called.max(TOUCHED) } else { called }, late)
     }
 }
 
