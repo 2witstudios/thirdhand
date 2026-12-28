@@ -15,7 +15,7 @@ check.App.how_it_opened = lambda app, shown: ""  # that story needs their own wa
 u.GetDlgItem.restype = u.GetShellWindow.restype = t.HWND
 ROUNDS, RACES, SOON = 4, 6, 3000
 SHOWN = re.compile(r'dialog "Check"\n \[e\d+\] button "Yes"\n \[(e\d+)\] button "No"\n \[e\d+\] button "Help"\n text "Delete these files\?"')
-wrong = []
+wrong, KEY = [], "A key of the person's came while the app had the keyboard"
 def says(name, bad, out): wrong.extend(f"{name}: {w}: {out}" for w, so in bad.items() if so)
 def answers_no():
     """The person: comes to the box and clicks on No."""
@@ -68,6 +68,16 @@ try:
                 seen = c.act(app.id, ("click", "Ask"))[1]; into(field); past = app.rows(); person = Person(); time.sleep(.3); ok, out, _ = c.act(app.id, ("click", "Yes")); time.sleep(.5); person.stop(); rows = app.rows()[len(past):]; got = [r["value"] for r in rows if r["what"] == "said"]; whole = arrived(past, past + rows, person.typed); away = set(person.front) - {"Theirs"}
                 print(f"beside, {n}: {got}, {len(person.typed)} keys, whole {whole}, in front {dict(person.front)}", flush=True)
                 says(f"{name}, beside, round {n}", {"no question, so this shows nothing": not SHOWN.search(seen), f"the box got {got}": got != ["Yes"], f"keys astray: {person.typed}": not whole, f"in front: {away}": away}, f"{out[:300]} {rows[-3:]}")
+            # They come as soon as the question is up. The tick was heard by then, so none of their keys went to the agent's window, and nobody is told so.
+            for n in range(ROUNDS):
+                switch_to(u.GetShellWindow()); time.sleep(.3); c.act(app.id, ("click", "Ask")); past = app.rows(); typed = []
+                def comes():
+                    end = time.time() + 5
+                    while not u.FindWindowW("#32770", "Check") and time.time() < end: time.sleep(.001)
+                    switch_to(u.FindWindowW(None, "Theirs")); person = Person(); time.sleep(.4); typed.append(person.stop().typed)
+                them = threading.Thread(target=comes); them.start(); out = c.act(app.id, ("click", "Ask"))[1]; them.join(); out += c.look(app.id)[1]; whole = arrived(past, app.rows(), typed[0]); c.act(app.id, ("click", "Yes"))
+                print(f"as it comes up, {n}: {len(typed[0])} keys, whole {whole}, told of a key {KEY in out}", flush=True)
+                says(f"{name}, as it comes up, round {n}", {"no question, so this shows nothing": not SHOWN.search(out), f"keys astray: {typed}": not whole, "it tells of a key that never went there": KEY in out}, out[:500])
         finally: app.close()
     # Asked about, "Yes" is called what it does there, by the title and the text of its box. Nobody answers here, so it isn't pressed.
     for name in sys.argv[1:]:
