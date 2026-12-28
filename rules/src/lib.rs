@@ -43,7 +43,7 @@ pub const MOST_SHIPPED: usize = 13_289;
 /// in the PR. The last 176 are for the person's keyboard: 850 of the 1,001 keys they typed in another window of an app went
 /// into the agent's. And 17 for a box that doesn't say whether it is on, and 4 for keys where nobody
 /// can say what has the cursor. And 162 for a message box that comes while an app is told something: neither it nor the app's
-/// window could be read, each look took 5 s, and nobody could press an answer. And 201 for what the person chooses while an app
+/// window could be read, each look took 5 s, and nobody could press an answer. And 214 for what the person chooses while an app
 /// is lent the front: 13 of 408 clicks on the taskbar were undone, and their Windows key could do nothing, twice.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
