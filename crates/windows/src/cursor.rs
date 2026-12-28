@@ -14,20 +14,27 @@ use crate::session::Session;
 const ELSEWHERE: Id = Id(u64::MAX);
 
 impl Session {
-    /// Which control has the app's focus. An app behind others has one too.
+    /// Which control of the window in use has the focus. Behind others hardly any app says: a page of a browser does, but
+    /// each of its windows says so of its own, and also while the cursor is in the address bar.
     pub(crate) fn focus(&self, windows: &[Win]) -> Option<Id> {
-        let page = |n: &&Node| n.focused && n.control.in_page() && n.control.role.acts();
-        let Some(window) = desk::focus_of(windows.first()?.handle) else {
-            // A browser behind others has no window with the focus, and its page still has a control.
-            return self.nodes.values().find(page).map(|n| n.control.id);
-        };
+        let window = desk::focus_of(windows.first()?.handle)?;
         let has = |n: &&Node| n.window == window && n.control.role.acts();
-        let drawn = |n: &&Node| n.focused && n.control.role.acts();
-        let node = self.nodes.values().find(has).or_else(|| self.nodes.values().find(drawn));
+        let node = self.nodes.values().find(has).or_else(|| self.drawn(desk::root(window)));
         // A list isn't told, only its rows are. Keys pressed in one go to the row that is selected.
         let mut rows = self.nodes.values().filter(|n| n.host == window && n.control.selected);
         let row = rows.next().filter(|n| n.control.role == Role::Row && rows.next().is_none());
         Some(node.or(row).map_or(ELSEWHERE, |n| n.control.id))
+    }
+
+    /// The one in this window that says itself that it has the focus. The browser's own say so only while it is true, so they
+    /// go before the page's. What lies in another goes before that, and two side by side tell nothing.
+    fn drawn(&self, window: isize) -> Option<&Node> {
+        let says = |n: &&Node| n.focused && n.control.role.acts() && desk::root(n.host) == window;
+        let how = |n: &&Node| (!n.control.in_page(), n.control.depth);
+        let mut all: Vec<&Node> = self.nodes.values().filter(says).collect();
+        all.sort_by_key(how);
+        let last = all.pop()?;
+        all.pop().is_none_or(|n| how(&n) != how(&last)).then_some(last)
     }
 
     /// Where the cursor is, for the rule. What isn't known to hold no text can be a canvas that is written in.

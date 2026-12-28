@@ -92,11 +92,16 @@ pub(crate) fn pause(ms: u64) {
 }
 
 pub(crate) fn scene(name: &str) -> Scene {
+    scene_of(name, "two")
+}
+
+/// The same with an app that shows something else.
+pub(crate) fn scene_of(name: &str, shows: &str) -> Scene {
     // The agent starts it again in some, which goes only from where apps get installed.
     let programs = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Programs");
     let folder = programs.join(format!("thirdhand-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
-    let form = open(&folder, 0, "two");
+    let form = open(&folder, 0, shows);
     let someone = shown(form.front().unwrap());
     // It asks for the front once more by itself, and a click that comes sooner is undone by that.
     pause(1000);

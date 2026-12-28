@@ -14,6 +14,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::w;
 
 mod cursor;
+mod drawn;
 mod person;
 mod scene;
 mod stage;
