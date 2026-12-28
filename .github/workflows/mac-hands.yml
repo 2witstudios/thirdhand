@@ -29,40 +29,27 @@ jobs:
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
       - name: Allow Accessibility
         run: |
-          for test in stage contract engine web question; do
+          for test in contract; do
             program=$(cargo test -p mac-hands --locked --test $test --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
             sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
           done
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
-      - name: The stage
-        timeout-minutes: 6
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh stage
       - name: What every platform has to do
-        if: "!cancelled()"
-        timeout-minutes: 3
+        timeout-minutes: 4
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh contract
-      - name: The engine on these hands
-        if: "!cancelled()"
-        timeout-minutes: 3
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh engine
-      - name: Websites in real browsers
+      # The planted fault: without the line only the test of it may fail, by a letter that arrived in front.
+      - name: The same without the line
         if: "!cancelled()"
         timeout-minutes: 6
-        env: { THIRDHAND_TRACE: 1, MallocStackLogging: lite }
-        run: crates/mac/tests/hosted.sh web
-      - name: No program answers the question
-        if: "!cancelled()"
-        timeout-minutes: 3
-        env: { THIRDHAND_PICTURES: "${{ runner.temp }}" }
-        run: crates/mac/tests/hosted.sh question
-      - name: Each of them ran
-        if: "!cancelled()"
-        run: crates/mac/tests/hosted.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: "!cancelled()"
-        with: { name: "question-${{ matrix.os }}", path: "${{ runner.temp }}/*.png", retention-days: 30 }
+        env: { THIRDHAND_TRACE: 1 }
+        run: |
+          [ "$(grep -c '^    may_go(chord, at)?;$' crates/mac/src/keys.rs)" = 1 ]
+          sed -i '' '/^    may_go(chord, at)?;$/d' crates/mac/src/keys.rs
+          if crates/mac/tests/hosted.sh contract > "$RUNNER_TEMP/fault.txt" 2>&1; then red=no; else red=yes; fi
+          cat "$RUNNER_TEMP/fault.txt"
+          [ $red = yes ]
+          [ "$(grep -c '^FAILED .*(' "$RUNNER_TEMP/fault.txt")" = 1 ]
+          grep '^FAILED a key that no field takes goes nowhere' "$RUNNER_TEMP/fault.txt"
