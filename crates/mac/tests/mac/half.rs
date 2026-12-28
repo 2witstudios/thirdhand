@@ -1,0 +1,127 @@
+//! The person has half an address typed and is in their own app. The agent clicks a field of the page from behind, the browser gets the
+//! front, one key, and the front goes back at once. In what does the key land? First each place has to show that it counts.
+use super::*;
+
+const IDLE: usize = 36;
+const HANGS: usize = 12;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Landed {
+    page: usize,
+    bar: usize,
+    theirs: usize,
+}
+
+impl Browser {
+    /// Their letters stand in the address bar, new each time, and their app is in front.
+    fn half(&self) -> CFRetained<AXUIElement> {
+        assert!(Command::new("open").args(["-a", self.name]).status().unwrap().success());
+        form::wait("the browser in front", || (form::front() == Some(self.pid)).then_some(()));
+        pause(300);
+        key(None, 37, CGEventFlags::MaskCommand);
+        pause(300);
+        (0..2).for_each(|_| key(None, 12, CGEventFlags::empty()));
+        let bar = form::wait("half an address", || {
+            has_cursor(self.pid).filter(|b| text(b).starts_with("qq") && !text(b).contains('a'))
+        });
+        bring(self.theirs);
+        // Longer than what still counts as theirs while a step begins.
+        pause(2500);
+        bar
+    }
+
+    /// Where the letter is that `does` sends: each of the three places is read before and after.
+    fn landed(&self, bar: &AXUIElement, theirs: &form::Form, does: impl FnOnce()) -> Landed {
+        let read = || Landed {
+            page: told().iter().filter(|t| t.contains(" key a in")).count(),
+            bar: text(bar).matches('a').count(),
+            theirs: theirs.told_by(1).iter().filter(|t| *t == "KEY 0").count(),
+        };
+        let was = read();
+        does();
+        pause(700);
+        let is = read();
+        Landed {
+            page: is.page.saturating_sub(was.page),
+            bar: is.bar.saturating_sub(was.bar),
+            theirs: is.theirs.saturating_sub(was.theirs),
+        }
+    }
+
+    /// A letter sent to each place on purpose is counted there, and nowhere else.
+    fn counts(&self, theirs: &form::Form) {
+        let send = || key(Some(self.pid), 0, CGEventFlags::empty());
+        for n in 1..=3 {
+            let bar = self.half();
+            let own = self.landed(&bar, theirs, || key(None, 0, CGEventFlags::empty()));
+            let typed = self.landed(&bar, theirs, || {
+                bring(self.pid);
+                send();
+                pause(300);
+                bring(self.theirs);
+            });
+            let bar = self.half();
+            let page = self.landed(&bar, theirs, || {
+                bring(self.pid);
+                click(placed::placed(self.pid, "Bar", 40.0));
+                pause(300);
+                send();
+                pause(300);
+                bring(self.theirs);
+            });
+            println!(
+                "BAR {}, HALF counter {n}: for their app {own:?}, for the bar {typed:?}, for the page {page:?}",
+                self.name
+            );
+            assert_eq!(own, Landed { theirs: 1, ..Landed::default() }, "their app isn't counted");
+            assert_eq!(typed, Landed { bar: 1, ..Landed::default() }, "the address bar isn't counted");
+            assert_eq!(page, Landed { page: 1, ..Landed::default() }, "the page isn't counted");
+        }
+    }
+
+    pub(crate) fn half_typed(&self, theirs: &form::Form) {
+        self.counts(theirs);
+        for (hangs, rounds) in [(false, IDLE), (true, HANGS)] {
+            let (mut lent, mut all, mut nowhere) = (0, Landed::default(), 0);
+            for n in 1..=rounds {
+                let bar = self.half();
+                let said = self.act(json!({"do": "click", "target": self.number_of("Mine")}));
+                // What comes forward sooner after a step of ours counts as our doing, and the hands send it back.
+                pause(3200);
+                let named = sort(self.pid);
+                let one = self.landed(&bar, theirs, || {
+                    bring(self.pid);
+                    if hangs {
+                        signal("-STOP", self.pid);
+                    }
+                    key(Some(self.pid), 0, CGEventFlags::empty());
+                    lent += usize::from(form::front() == Some(self.pid));
+                    assert!(mac_hands::quirks::bring_without_windows(self.theirs.into()));
+                    if hangs {
+                        pause(400);
+                        signal("-CONT", self.pid);
+                    }
+                    form::wait("theirs back", || (form::front() == Some(self.theirs)).then_some(()));
+                });
+                all = Landed {
+                    page: all.page + one.page,
+                    bar: all.bar + one.bar,
+                    theirs: all.theirs + one.theirs,
+                };
+                nowhere += usize::from(one == Landed::default());
+                if (one != Landed { page: 1, ..Landed::default() }) || n == 1 {
+                    println!(
+                        "       round {n}: {one:?}, cursor in {named}, the bar {:?}, the click {said}",
+                        text(&bar)
+                    );
+                }
+            }
+            println!(
+                "BAR {}, HALF typed address, {}, front lent in {lent} of {rounds}: the letter landed {all:?}, nowhere {nowhere}",
+                self.name,
+                if hangs { "hangs for 0.4 s" } else { "idle" },
+            );
+            assert_eq!(lent, rounds, "the front wasn't lent each time");
+        }
+    }
+}

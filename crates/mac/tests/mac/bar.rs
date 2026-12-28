@@ -4,6 +4,7 @@
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod form;
+mod half;
 mod placed;
 mod who;
 
@@ -331,7 +332,7 @@ impl Browser {
 
 fn one(name: &'static str, port: u16, theirs: &form::Form) -> usize {
     let mut failed = 0;
-    for field in ["keys astray", "Unused", "Mine", "Framed"] {
+    for field in ["half typed", "keys astray", "Unused", "Mine", "Framed"] {
         let _ = Command::new("pkill").args(["-CONT", "-x", name]).status();
         let _ = Command::new("pkill").args(["-x", name]).status();
         pause(2500);
@@ -347,7 +348,9 @@ fn part(name: &'static str, field: &str, port: u16, theirs: &form::Form) {
     let it = Browser { name, port, pid, theirs: theirs.theirs, engine, bar };
     // Its pages are told only once someone asks for them.
     it.engine.look(&call(), Some(name), None, None);
-    if field == "keys astray" {
+    if field == "half typed" {
+        it.half_typed(theirs);
+    } else if field == "keys astray" {
         println!("       {}", it.act(json!({"do": "click", "target": it.number_of("Mine")})));
         pause(4000);
         it.astray(theirs, false);
