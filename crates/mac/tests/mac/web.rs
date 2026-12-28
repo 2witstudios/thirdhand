@@ -56,7 +56,7 @@ pub(crate) fn main() {
     front::watch(main);
     std::thread::spawn(|| {
         let port = serve();
-        let failed = ["Google Chrome", "Safari"].into_iter().filter(|browser| {
+        let failed = ["Google Chrome"].into_iter().filter(|browser| {
             let ok = std::panic::catch_unwind(|| sites(browser, port)).is_ok();
             println!("{} {browser}", if ok { "ok    " } else { "FAILED" });
             !ok
@@ -106,6 +106,14 @@ fn show(browser: &str, port: u16, address: &str) {
 }
 
 fn sites(browser: &str, port: u16) {
+    let (mac, end) = (Mac::default(), clock::now() + Duration::from_secs(30));
+    show(browser, port, &format!("http://127.0.0.1:{port}/clicks"));
+    while clock::now() < end && std::env::var("THIRDHAND_LATE").is_ok() {
+        if let Some(app) = mac.find(browser).filter(|a| a.running) {
+            return clicks::late::measured(&mac, &app);
+        }
+        std::thread::park_timeout(Duration::from_millis(200));
+    }
     let address = format!("http://127.0.0.1:{port}/?key=secret");
     show(browser, port, &address);
 

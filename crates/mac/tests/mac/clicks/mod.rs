@@ -1,5 +1,8 @@
 //! Controls on a page that take no press: they are clicked, with the front lent for it, and nothing else is.
 
+pub(super) mod late;
+
+use std::process::Command;
 use std::time::Duration;
 
 use engine::view::Tick;
