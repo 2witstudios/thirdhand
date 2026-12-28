@@ -235,6 +235,7 @@ extern "system" fn collect(h: HWND, into: LPARAM) -> BOOL {
     true.into()
 }
 
+/// All windows inside one, whatever lies between.
 pub(crate) fn inside(handle: isize) -> Vec<isize> {
     let mut all: Vec<isize> = Vec::new();
     // SAFETY: the list outlives the enumeration, which is over when this returns.

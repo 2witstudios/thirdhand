@@ -43,7 +43,7 @@ fields-not-read-again ~ filled.rs ~ if !action.commits() || ~ if true || !action
 risk-ignored ~ guard.rs ~ .filter(|_| !looks) ~ .filter(|_| looks)
 place-not-asked ~ table.rs ~ std::iter::once(None).chain(deed.whats.iter().copied().map(Some)) ~ deed.whats.iter().copied().map(Some)
 never-is-nothing ~ table.rs ~ if answer > all.answer { ~ if answer > all.answer && answer != Answer::Never {
-kept-whatever-is-filled-in ~ table.rs ~ .any(|b| b == all) ~ .next().is_some()
+kept-whatever-is-filled-in ~ rules.rs ~ .any(|b| b == all) ~ .next().is_some()
 kept-from-another-window ~ deed.rs ~ .filter(|h| h.chars().count() <= LONGEST) ~ .map(|_| String::new())
 job-for-the-risky ~ deed.rs ~ Some(_) => (button(&deed.button.exactly), None), ~ Some(_) => (button(&deed.button.exactly), button(&deed.button.exactly)),
 no-is-yes ~ guard.rs ~ said => Err(said.no()), ~ _ => Ok(Yes { question, said: Said::Once }),
@@ -63,7 +63,7 @@ failed-called-refused ~ steps.rs ~ Err(failed(DISABLED)) } else { Ok(c) } ~ Err(
 sent-as-if-undone ~ receipt.rs ~ Receipt::Sent(Reason::new(said).done()) ~ Receipt::Sent(Reason::new(said))
 failed-as-if-undone ~ receipt.rs ~ return Receipt::Failed(Reason::new(words).done()), ~ return Receipt::Failed(Reason::new(words)),
 wrong-control ~ find.rs ~ [one] => Ok(one), ~ [one] => Ok(view.controls.iter().find(|c| c.id != one.id && c.role == one.role).unwrap_or(one)),
-done-twice ~ run.rs ~ let acted = self.carry_out(make)?;\n        self.before_last ~ self.carry_out(make)?;\n        let acted = self.carry_out(make)?;\n        self.before_last
+done-twice ~ run.rs ~ let acted = self.carry_out(make)?; ~ self.carry_out(make)?;\n        let acted = self.carry_out(make)?;
 front-always-confirmed ~ receipt.rs ~ there.then_some ~ (there || at.0 > std::time::Duration::ZERO).then_some
 breaks-off ~ steps.rs ~ let began = self.watch.now();\n        let end = began + limit; ~ assert!(self.at != 3);\n        let began = self.watch.now();\n        let end = began + limit;
 late-app-stays ~ record.rs ~ if ours.came { SETTLES } else { WAKES } ~ if ours.came { SETTLES } else { SETTLES }
@@ -210,6 +210,12 @@ window-back-unseen@own_window ~ watch.rs ~ f.window == Window::Theirs }, until) 
 window-asked-is-there@own_window ~ receipt.rs ~ && person.front.window != Window::Asked; ~ ;
 window-never-came@own_window ~ watch.rs ~ is_none_or(|a| a == app) && front.window != Window::Asked; ~ is_none_or(|a| a == app);
 window-outlives-the-app@own_window ~ record.rs ~ if known {\n            self.front.window ~ if false {\n            self.front.window
+asked-forgotten-by-the-next@woke ~ record.rs ~ if o.behind { o.asked } else { o.until } ~ None
+asked-forgotten-by-the-second@woke ~ record.rs ~ if o.behind { o.asked } else { o.until } ~ o.until.filter(|_| !o.behind)
+asked-for-longer-each-time@woke ~ record.rs ~ if o.behind { o.asked } else { o.until } ~ if o.behind { Some(until) } else { o.until }
+asked-though-it-answered-since@woke ~ record.rs ~ if ours.behind { &mut ours.asked } else { &mut ours.until } ~ if ours.behind { continue } else { &mut ours.until }
+asked-without-an-end@woke ~ record.rs ~ ours.asked.is_none_or(|t| at > t) ~ ours.asked.is_none()
+stirred-like-asked@woke ~ record.rs ~ until: Some(until), behind: true, asked } ~ until: Some(until), behind: asked.is_none(), asked }
 report-is-never-late@front ~ record.rs ~ SETTLES: Duration = Duration::from_millis(750) ~ SETTLES: Duration = Duration::from_millis(500)
 asked-comes-only-once@front ~ record.rs ~ if !ours.came && ours.behind { ~ if !ours.came {
 end-told-twice@record ~ record.rs ~ .or(self.ended); ~ ;
@@ -272,6 +278,7 @@ held-not-for-rows@held_seen ~ held.rs ~ c.in_page() && c.role == Role::Row ~ fal
 held-not-for-options@held_seen ~ held.rs ~ chooses(c) || c.role == Role::Option ~ chooses(c)
 held-not-for-the-menu@held_seen ~ held.rs ~ Thing::Item(path) => harms || saves(path) ~ Thing::Item(_) => harms
 held-not-for-return@held ~ held.rs ~ Thing::Sent(..) | Thing::Hidden(_) => true, ~ Thing::Sent(..) => false,
+file-counts-as-saving@file_window_held ~ held.rs ~ given.files.is_some() ~ given.files.is_none()
 LIST
 }
 

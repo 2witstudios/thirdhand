@@ -253,6 +253,15 @@ pub(crate) fn statement(text: &str) -> bool {
     harmless(bare) || SAYS.all().any(|e| says(e) || without_spaces(e) && beside(e))
 }
 
+/// What a question adds where a rule asks about the front.
+pub(crate) fn in_front(action: &Action) -> &'static str {
+    match action {
+        Action::Start(_) => ". It can come in front of you",
+        Action::Front => "",
+        _ => ". An app can come in front of you by it",
+    }
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/says.rs"]
 mod tests;

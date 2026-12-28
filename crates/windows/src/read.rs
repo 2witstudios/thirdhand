@@ -264,11 +264,12 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
         Role::Slider => c.value = rounded(e),
         Role::Stepper if c.value.is_empty() => c.value = rounded(e),
         Role::Popup if c.value.is_empty() && !secure => c.value = chosen(e),
+        Role::Combo if c.value.is_empty() && !secure && window != 0 => c.value = written(e),
         Role::Text if sort(e) == UIA_ProgressBarControlTypeId => c.value = rounded(e),
         Role::Text if c.value.is_empty() => c.value = std::mem::take(&mut c.label),
         // One that says itself that it holds nothing is believed.
         Role::Area if c.value.is_empty() && !secure && !(around.place.is_page() && valued) => {
-            c.value = document(e)
+            c.value = e.document()
         }
         _ => {}
     }
@@ -362,6 +363,12 @@ fn rounded(e: &Element) -> String {
     ((e.number(UIA_RangeValueValuePropertyId) * 100.0).round() / 100.0).to_string()
 }
 
+/// What the field inside a box holds. The one in Windows' file window says itself that it is empty.
+fn written(e: &Element) -> String {
+    let field = |k: &Element| sort(k) == UIA_EditControlTypeId && !k.secure();
+    e.kids().into_iter().find(field).map(|f| f.text(UIA_ValueValuePropertyId)).unwrap_or_default()
+}
+
 /// What a pop-up without a value of its own has selected.
 fn chosen(e: &Element) -> String {
     let Some(p) = e.can::<IUIAutomationSelectionPattern>(UIA_SelectionPatternId) else {
@@ -370,14 +377,6 @@ fn chosen(e: &Element) -> String {
     // SAFETY: ordinary calls.
     unsafe { p.GetCurrentSelection().and_then(|s| s.GetElement(0)).and_then(|one| one.CurrentName()) }
         .map(|name| name.to_string())
-        .unwrap_or_default()
-}
-
-fn document(e: &Element) -> String {
-    let Some(text) = e.can::<IUIAutomationTextPattern>(UIA_TextPatternId) else { return String::new() };
-    // SAFETY: ordinary calls.
-    unsafe { text.DocumentRange().and_then(|all| all.GetText(100_000)) }
-        .map(|t| t.to_string())
         .unwrap_or_default()
 }
 
