@@ -1,0 +1,101 @@
+"""What a Windows app saves after a text was written from behind into a field that is bound to its data. By default such a field
+hands its text over only once the focus leaves it (WPF, WinUI), or once it is validated (Windows Forms).
+
+  bound.py hands APP ROUNDS    our own hands write in it and press Save, as an agent would. Red if an old value was saved and the answer didn't say that this may be
+  bound.py ways APP ROUNDS     which ways reach the app, and what each costs the person: in another app, and in another window of the same one
+
+APP: wpf, winui, winforms. The app's own record decides. Hosted Windows machines only; `ways` needs `pip install comtypes`.
+"""
+import collections, ctypes, json, os, pathlib, re, sys, threading, time
+from ctypes import wintypes as t
+HERE = pathlib.Path(__file__).resolve().parent; mode, name, rounds = sys.argv[1], sys.argv[2], int(sys.argv[3])
+if mode == "ways":  # before the paths below: bench has a typing.py of its own
+    from comtypes.client import CreateObject, GetModule
+    GetModule("UIAutomationCore.dll")
+    import comtypes.gen.UIAutomationClient as U
+os.environ["PROOF_WINDOW"] = "bound"; sys.path[:0] = [str(HERE / "rivals")]
+from run import HOSTED, App, Witness, here
+from routes import TOOLS
+
+SAID = r"may (not have noticed|still have the old)"  # how an answer says that the field may not have handed its text over
+KEPT = HERE.parent / "build/bound.jsonl"; KEPT.parent.mkdir(exist_ok=True)
+def keep(rows): KEPT.open("a", encoding="utf-8").writelines(json.dumps({"app": name, **r}, ensure_ascii=False) + "\n" for r in rows)
+def saved(app, before):
+    end = time.time() + 1.5
+    while True:
+        if got := next((r["value"] for r in app.rows()[before:] if r["what"] == "saved"), None): return got
+        if time.time() > end: return {}
+        time.sleep(.02)
+
+def hands():
+    """In turn "City", which hands over late, is written first and last before Save."""
+    app, tool, rows = App(name, witnessed=True), TOOLS["thirdhand-new"](), []; w = Witness(1)
+    try:
+        time.sleep(1.5)
+        for n in range(rounds):
+            city, street = f"Porto {n}", f"Elm Street {n}"; steps = [("type", "City", city), ("type", "Street", street)][::-1 if n % 2 else 1]; before = len(app.rows())
+            w.step(f"round {n}"); answer = tool.once(app, *steps, ("click", "Save")); got = saved(app, before)
+            rows.append({"n": n, "last": bool(n % 2), "city": got.get("city"), "right": got.get("city") == city, "street right": got.get("street") == street, "pressed": bool(got), "said": bool(re.search(SAID, answer)), "answer": answer, "trace": tool.trace()})
+        w.step("nothing"); time.sleep(.5); report = w.end()
+    finally: w.p.kill(); tool.close(); app.close()
+    keep(rows); print("| App | City was written | Rounds | Save was pressed | City as written was saved | An older City was saved | The answer said so | Street, which hands over at once, was right |\n" + "|---" * 8 + "|")
+    for last in (False, True):
+        rs = [r for r in rows if r["last"] == last]; n = lambda f: sum(map(bool, map(f, rs)))
+        print(f"| {name} | {'just before Save' if last else 'before Street'} | {len(rs)} | {n(lambda r: r['pressed'])} | {n(lambda r: r['right'])} | {n(lambda r: r['pressed'] and not r['right'])} | {n(lambda r: r['said'])} | {n(lambda r: r['street right'])} |")
+    print("saved instead:", dict(collections.Counter(r["city"] for r in rows if r["pressed"] and not r["right"]).most_common(3))); print("one answer:\n" + rows[0]["answer"][:900])
+    print("lost of the person's:", [l["what"] for l in report["lost"]][:5] or "nothing", "of", report["did"]["keys"], "keys")
+    if not all(r["pressed"] and r["street right"] for r in rows): return "Save or Street went wrong, which has nothing to do with the binding: this shows nothing"
+    return f"{silent} times an old value was saved, and the answer didn't say so" if (silent := sum(not r["right"] and not r["said"] for r in rows)) else 0
+
+u = ctypes.WinDLL("user32"); u.FindWindowW.restype = u.GetForegroundWindow.restype = t.HWND; u.SetProcessDPIAware()
+def title(): text = ctypes.create_unicode_buffer(99); u.GetWindowTextW(t.HWND(u.GetForegroundWindow()), text, 99); return text.value
+class Typist(threading.Thread):
+    """Types letters, some eleven a second."""
+    def __init__(self): super().__init__(daemon=True); self.typed, self.on = 0, True
+    def run(self):
+        while self.on:
+            key = 65 + self.typed % 26; self.typed += 1
+            u.keybd_event(key, u.MapVirtualKeyW(key, 0), 0, 0); time.sleep(.03); u.keybd_event(key, u.MapVirtualKeyW(key, 0), 2, 0); time.sleep(.06)
+
+def ways():
+    uia = CreateObject(U.CUIAutomation8, interface=U.IUIAutomation2); uia.AutoSetFocus = False  # as our hands have it
+    def find(h, what): return uia.ElementFromHandle(h).FindFirst(4, uia.CreatePropertyCondition(30005, what))
+    def pattern(e, number, kind): return e.GetCurrentPattern(number).QueryInterface(kind)
+    def write(h, text): pattern(find(h, "City"), 10002, U.IUIAutomationValuePattern).SetValue(text)
+    def focus(h, what): pattern(find(h, what), 10018, U.IUIAutomationLegacyIAccessiblePattern).Select(1)
+    def press(h): pattern(find(h, "Save"), 10000, U.IUIAutomationInvokePattern).Invoke()
+    all_ = {"nothing": lambda h, x: None, "the text": lambda h, x: write(h, x), "the older focus, the text": lambda h, x: (focus(h, "City"), write(h, x)),
+            "the older focus, the text, the older focus to the next": lambda h, x: (focus(h, "City"), write(h, x), focus(h, "Street")), "the text, the older focus, the older focus to the next": lambda h, x: (write(h, x), focus(h, "City"), focus(h, "Street"))}
+    long = "the older focus, the text, the older focus to the next"; bad = 0
+    def tries(way, beside):
+        nonlocal bad
+        os.environ["PROOF_BESIDE"] = "1" if beside else "0"; app = App(name, witnessed=True); w = None if beside else Witness(1); rows = []; time.sleep(1.5); h = u.FindWindowW(None, f"Proof {name}")
+        try:
+            if beside: r = t.RECT(); u.GetWindowRect(t.HWND(u.FindWindowW(None, "Theirs")), ctypes.byref(r))
+            for n in range(10 if beside and way == "nothing" else rounds):
+                before, text, wrong, r_ = len(app.rows()), f"Porto {n}", "", {}
+                if beside: u.SetCursorPos((r.left + r.right) // 2, (r.top + r.bottom) // 2 + 20); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0); time.sleep(.3); p = Typist(); had = title(); p.start(); time.sleep(.4)
+                began = time.time()
+                try: all_[way](h, text)
+                except Exception as x: wrong = f"{type(x).__name__} {x}"[:120]
+                time.sleep(.05); after = title()
+                if beside: time.sleep(max(0, began + 2.5 - time.time())); p.on = False; p.join(); time.sleep(.2); end = title()
+                told = any((x["what"], x["value"]) == ("bound", text) for x in app.rows()[before:])
+                if beside: keys = [(x["at"] / 1e6 - began, x["control"]) for x in app.rows()[before:] if x["what"] == "key to"]; r_ = {"typed": p.typed, "arrived": sum(c == "theirs" for _, c in keys), "soon": sum(c == "ours" and at < 1 for at, c in keys), "later": sum(c == "ours" and at >= 1 for at, c in keys), "front": [had, after, end]}
+                try: press(h)
+                except Exception as x: wrong += f" Save: {type(x).__name__} {x}"[:120]
+                got = saved(app, before).get("city"); rows.append({"way": way, "beside": beside, "n": n, "told": told, "saved": got, "right": got == text, "wrong": wrong, **r_})
+            if w: time.sleep(.3); report = w.end()
+        finally: w and w.p.kill(); app.close()
+        keep(rows); n = lambda f: sum(map(bool, map(f, rows))); total = lambda k: sum(r[k] for r in rows)
+        if beside: cost = f"{total('typed')} typed, {total('arrived')} arrived, {total('soon')} in our window within 1 s, {total('later')} later; another window in front right after {n(lambda r: r['front'][1] != 'Theirs')}, at the end {n(lambda r: r['front'][2] != 'Theirs')}"
+        else: cost = f"{report['did']['keys']} typed; lost: {len(report['lost'])} {[l['what'][:50] for l in report['lost']][:3] or ''}"
+        print(f"| {name} | {way} | {'another window of this app' if beside else 'another app'} | {len(rows)} | {n(lambda r: r['told'])} | {n(lambda r: r['right'])} | {n(lambda r: r['wrong'])} | {cost} |", flush=True)
+        for x, c in collections.Counter(r["wrong"] for r in rows if r["wrong"]).most_common(2): print(f"  {c}x {x}", flush=True)
+        if way == "nothing" and beside and total("typed") != total("arrived"): bad = "the person's keys don't arrive even when nothing is done: this shows nothing"
+    print("| App | Way | The person is in | Tries | The app was told before Save | City as written was saved | Refused | The person's keys |\n" + "|---" * 8 + "|")
+    for way in list(all_)[1:]: tries(way, False)
+    for way in ("nothing", "the text", long): tries(way, True)
+    return bad
+
+here.put_away(*HOSTED); sys.exit({"hands": hands, "ways": ways}[mode]())

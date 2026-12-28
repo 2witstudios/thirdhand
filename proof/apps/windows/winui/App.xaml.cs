@@ -19,11 +19,11 @@ static class Program
 
 public sealed partial class App : Application
 {
-    MainWindow? window;
+    Window? window;
     public App() { UnhandledException += (_, e) => Log.Write("broke", "", e.Exception.ToString()); InitializeComponent(); }
     protected override void OnLaunched(LaunchActivatedEventArgs e)
     {
-        window = new(); window.AppWindow.MoveAndResize(new(80, 80, 560, 720)); 
+        window = Environment.GetEnvironmentVariable("PROOF_WINDOW") == "bound" ? new BoundWindow() : new MainWindow(); window.AppWindow.MoveAndResize(new(80, 80, 560, 720)); 
         Log.PutBehind(WinRT.Interop.WindowNative.GetWindowHandle(window)); window.AppWindow.Show(false);
     }
 }

@@ -42,3 +42,12 @@ static class Shared
     /// How long after its button is pressed a note is cleared. A next step that doesn't wait for it is wiped out.
     public static readonly int[] Clears = [50, 200, 700];
 }
+
+/// What the fields of a window opened with PROOF_WINDOW=bound are bound to. `bound` is written when the app itself hears of a value.
+public sealed partial class Data
+{
+    string city = "Lisbon", street = "Main Street";
+    public string City { get => city; set { city = value; Log.Write("bound", "City", value); } }
+    public string Street { get => street; set { street = value; Log.Write("bound", "Street", value); } }
+    public void Save() => Log.Write("saved", "Save", new { city, street });
+}
