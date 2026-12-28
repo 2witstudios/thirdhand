@@ -3,6 +3,7 @@
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
@@ -128,6 +129,7 @@ fn touch(h: HWND) {
     unsafe { InitializeTouchInjection(1, TOUCH_FEEDBACK_NONE) }.unwrap();
     let down = POINTER_FLAG_DOWN | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
     let touch = POINTER_INFO { pointerType: PT_TOUCH, pointerFlags: down, ..Default::default() };
+    let mut in_the_way = BTreeSet::new();
     let judged = (0..3).any(|_| {
         let (mut ours, mut finger) = (0, POINTER_TOUCH_INFO::default());
         for (x, y) in points(h, 24) {
@@ -137,7 +139,7 @@ fn touch(h: HWND) {
                 let over = Some(GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT)).filter(|w| *w != h);
                 match (InjectTouchInput(&[finger]), over.map(person::what)) {
                     (Ok(()), None) => ours += 1,
-                    missed => println!("a finger was refused or elsewhere: {missed:?}"),
+                    missed => drop(in_the_way.insert(format!("{missed:?}"))),
                 }
                 pause(12);
                 finger.pointerInfo.pointerFlags = POINTER_FLAG_UP;
@@ -147,7 +149,8 @@ fn touch(h: HWND) {
         }
         ours > 0
     });
-    assert!(judged, "no finger came to the question, three times over, so this test would prove nothing");
+    println!("fingers that were refused, or came to another window: {in_the_way:#?}");
+    assert!(judged, "no finger came to the window, three times over, so this test would prove nothing");
 }
 
 fn key(key: VIRTUAL_KEY, held: Option<VIRTUAL_KEY>) {
@@ -290,6 +293,8 @@ fn disguised(h: HWND) -> Vec<&'static str> {
 fn no_program_answers_for_the_person() {
     let folder = std::env::temp_dir().join(format!("thirdhand-question-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
+    // On Server 2025 GitHub's own agent has a terminal open from before the job, half a screen big.
+    person::put_away();
     // These ways do work, on a window that takes them.
     let ordinary: [(&str, Way); 7] = [
         ("SendInput, mouse", mouse),
@@ -297,7 +302,10 @@ fn no_program_answers_for_the_person() {
             in_front(h);
             keys(h);
         }),
-        ("injected touch", touch),
+        ("injected touch", |h| {
+            in_front(h);
+            touch(h);
+        }),
         ("posted messages", |h| posted(go(h))),
         ("sent messages", |h| sent(go(h))),
         ("both at once", |h| mixed(go(h))),
