@@ -1,6 +1,6 @@
 name: Proof on Windows
 # On this side branch only: which ways of using a WPF control its app hears.
-on: { workflow_dispatch: , push: { branches: [pu/wpf-ways] } }
+on: { workflow_dispatch: , push: { branches: [pu/wpf-beside] } }
 env: { PYTHONUTF8: 1 }
 permissions: { contents: read }
 concurrency: { group: "proof-windows-${{ github.ref }}", cancel-in-progress: true }
@@ -9,7 +9,7 @@ jobs:
     name: ${{ matrix.kinds }}, ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], kinds: [check, toggle radio, tab row field] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], kinds: [beside 0, beside 1] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
@@ -20,7 +20,7 @@ jobs:
           wait $a && wait $b && wait $c
       - run: ./.github/clear-desktop.ps1
       - run: python proof/ways.py 30 $("${{ matrix.kinds }}" -split ' ')
-        timeout-minutes: 10
+        timeout-minutes: 14
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: "ways, ${{ matrix.kinds }}, ${{ matrix.os }}", path: build/ways.jsonl, retention-days: 30 }

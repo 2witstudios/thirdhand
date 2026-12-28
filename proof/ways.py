@@ -1,10 +1,11 @@
 """Which ways of using a WPF control from behind are heard by its app, and what each costs the person who types in front.
 
   ways.py ROUNDS KIND...    KIND: check, toggle, radio, tab, row, field
+  ways.py ROUNDS beside 0|1   the person types in another window of that same app, and a checkbox is ticked in the first
 
 Each way is tried ROUNDS times on one app. The app's own record decides. Hosted Windows machines only; needs `pip install comtypes`.
 """
-import collections, ctypes, json, os, sys, time
+import collections, ctypes, json, os, sys, threading, time
 from ctypes import wintypes as t
 # Before the path below: bench has a typing.py of its own.
 from comtypes.client import CreateObject, GetModule
@@ -63,7 +64,43 @@ def tried(h, app, name, way, do, n):
     time.sleep(.05); rows = [(r["what"], r["control"]) for r in app.rows()[before:]]
     return {"kind": kind, "way": way, "n": n, "wrong": wrong, "rows": rows, **{w: sum(x == (w, name) for x in rows) for w in ("clicked", "changed", "told", "shown")}}
 
+def title(h): name = ctypes.create_unicode_buffer(99); u.GetWindowTextW(t.HWND(h), name, 99); return name.value or f"window {h}"
+class Typist(threading.Thread):
+    """Types letters only, some eleven a second, so each Space in the record is ours."""
+    def __init__(self): super().__init__(daemon=True); self.typed, self.on = [], True
+    def run(self):
+        while self.on:
+            key = 65 + len(self.typed) % 26; self.typed.append(time.time())
+            u.keybd_event(key, u.MapVirtualKeyW(key, 0), 0, 0); time.sleep(.03); u.keybd_event(key, u.MapVirtualKeyW(key, 0), 2, 0); time.sleep(.06)
+def beside(way, do, rounds):
+    """Each try: they click in their window and type for 3.5 s, and after half a second the box is ticked in the other."""
+    os.environ["PROOF_BESIDE"] = "1"; app, rs = App("wpf", witnessed=True), []; time.sleep(1.5)
+    try:
+        h, theirs = u.FindWindowW(None, "Proof wpf"), u.FindWindowW(None, "Theirs"); r = t.RECT(); u.GetWindowRect(t.HWND(theirs), ctypes.byref(r))
+        for n in range(rounds):
+            u.SetCursorPos((r.left + r.right) // 2, (r.top + r.bottom) // 2); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0); time.sleep(.3)
+            before, had, p, wrong = len(app.rows()), title(u.GetForegroundWindow()), Typist(), ""; p.start(); time.sleep(.5); began = time.time()
+            try: do(h, find(h, "Newsletter"), n)
+            except Exception as x: wrong = f"{type(x).__name__} {x}"[:120]
+            time.sleep(.05); after = title(u.GetForegroundWindow()); time.sleep(began + 3 - time.time()); p.on = False; p.join(); time.sleep(.3)
+            rows = app.rows()[before:]; keys = [(x["at"] / 1e6 - began, x["control"], x["value"]) for x in rows if x["what"] == "key to"]
+            astray = [round(at, 2) for at, where, key in keys if where == "Ways" and key != "Space"]
+            rs.append({"way": way, "n": n, "wrong": wrong, "front": [had, after, title(u.GetForegroundWindow())], "typed": len(p.typed), "arrived": sum(w == "Theirs" and x != "Space" for _, w, x in keys), "soon": sum(a < 1 for a in astray), "later": sum(a >= 1 for a in astray),
+                       "astray": astray, "ours": sum(w == "Theirs" and x == "Space" for _, w, x in keys), "clicked": sum(x["what"] == "clicked" for x in rows), "changed": sum(x["what"] == "changed" for x in rows)})
+    finally: app.close()
+    total, tries = lambda what: sum(r[what] for r in rs), lambda good: sum(map(bool, map(good, rs)))
+    print(f"| {way} | {rounds} | {tries(lambda r: r['clicked'])} | {tries(lambda r: r['changed'])} | {total('typed')} | {total('arrived')} | {total('soon')} | {total('later')} | {tries(lambda r: r['astray'])} | {total('ours')} | {tries(lambda r: r['front'][1] != 'Theirs')} | {tries(lambda r: r['front'][2] != 'Theirs')} | {tries(lambda r: r['wrong'])} |", flush=True)
+    for x, c in collections.Counter(str(r["front"]) for r in rs).most_common(3): print(f"  {c}x in front before, after, at the end: {x}", file=sys.stderr)
+    with open("build/ways.jsonl", "a", encoding="utf-8") as f: f.writelines(json.dumps(r) + "\n" for r in rs)
+    return rs
+
 here.put_away(*HOSTED); rounds, all_ = int(sys.argv[1]), []
+if sys.argv[2] == "beside":
+    print("| Way | Tries | Its Click was heard | Its change was heard | They typed | Arrived | In our window within 1 s | Later | Tries with a key astray | Our Space in theirs | Another window in front right after | At the end | Refused |\n" + "|---" * 13 + "|")
+    alone = beside("nothing is done", lambda *_: None, rounds)
+    parts = [{"the older focus, then Space": by_old_focus_and_space, "the older focus alone": lambda h, e, n: old(e).Select(1)}, {"Space alone": lambda h, e, n: space(h), "the pattern": by_pattern}]
+    for way, do in parts[int(sys.argv[3])].items(): beside(way, do, rounds)
+    sys.exit("their keys don't arrive even when nothing is done: this shows nothing" if any(r["typed"] != r["arrived"] for r in alone) else 0)
 print("| Control | Way | Tries | Its Click was heard | Its change was heard | A bound field's app was told | More than once | Refused | The person's loss |\n|---|---|---|---|---|---|---|---|---|")
 for kind in sys.argv[2:]:
     for i, (way, do) in enumerate(WAYS[kind].items()):

@@ -22,9 +22,18 @@ sealed class WaysWindow : Window
         city.TextChanged += (_, _) => Log.Write("shown", "City", city.Text); AutomationProperties.SetName(city, "City");
         var all = new StackPanel { Margin = new(6) };
         foreach (var e in new UIElement[] { Tick(new CheckBox(), "Newsletter"), Tick(new ToggleButton(), "Bold"), Tick(new RadioButton(), "Weekly"), Tick(new RadioButton(), "Monthly"), city, tabs, rows }) all.Children.Add(e);
-        Content = all;
+        Content = all; PreviewKeyDown += (_, e) => Log.Write("key to", "Ways", e.Key.ToString());
+        if (Environment.GetEnvironmentVariable("PROOF_BESIDE") == "1") ContentRendered += (_, _) => Theirs();
         Activated += (_, _) => Log.Activated(true); Deactivated += (_, _) => Log.Activated(false);
         SourceInitialized += (_, _) => Log.PutBehind(new System.Windows.Interop.WindowInteropHelper(this).Handle); ContentRendered += (_, _) => Log.Write("ready");
+    }
+
+    /// A second window of the same app, as somebody has two documents open. The person types in this one.
+    static void Theirs()
+    {
+        var text = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap }; AutomationProperties.SetName(text, "Letter");
+        text.PreviewKeyDown += (_, e) => Log.Write("key to", "Theirs", e.Key.ToString());
+        new Window { Title = "Theirs", Width = 380, Height = 240, Left = 600, Top = 80, Content = text }.Show();
     }
 
     static ToggleButton Tick(ToggleButton b, string name)
