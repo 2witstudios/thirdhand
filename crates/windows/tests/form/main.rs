@@ -7,6 +7,8 @@
 #[cfg(windows)]
 mod form;
 #[cfg(windows)]
+mod moves;
+#[cfg(windows)]
 mod own;
 
 fn main() {

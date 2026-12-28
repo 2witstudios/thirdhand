@@ -17,9 +17,13 @@ fn four(form: &Form) -> (Lying, u32) {
     assert!(quirks::bring_without_windows(form.theirs.into()));
     form::wait("the other app in front", || shows(form.theirs).then_some(()));
     signal("-USR1", form.theirs);
+    let from = clock::now();
     let all = form::wait("four windows", || {
         let all = lying();
         let of = |pid| all.iter().filter(|w| w.1 == pid).count();
+        if clock::now().since(from) > Duration::from_secs(9) {
+            println!("       {all:?}, theirs {}, Finder {finder}, the form {}", form.theirs, form.run);
+        }
         let ready = all[0].1 == form.theirs && of(form.theirs) == 2 && of(finder) > 0;
         (ready && all.last().is_some_and(|w| w.1 == form.run)).then_some(all)
     });

@@ -154,6 +154,77 @@ pub(crate) fn click_in(window: HWND) {
     }
 }
 
+/// The thread of this program that hears of the front, and of what the person does.
+pub(crate) fn ears() -> u32 {
+    let mut last = None;
+    loop {
+        // SAFETY: the name outlives the call.
+        let ears = unsafe { FindWindowExW(Some(HWND_MESSAGE), last, w!("thirdhand ears"), None) }.unwrap();
+        let mut pid = 0;
+        // SAFETY: the number is written here.
+        let thread = unsafe { GetWindowThreadProcessId(ears, Some(&mut pid)) };
+        if pid == std::process::id() {
+            return thread;
+        }
+        last = Some(ears);
+    }
+}
+
+/// The pointer goes there, and nothing is pressed.
+pub(crate) fn point_at(window: HWND) {
+    let mut place = RECT::default();
+    // SAFETY: the rectangle lives here.
+    unsafe {
+        GetWindowRect(window, &mut place).unwrap();
+        let _ = SetCursorPos(place.right - 20, place.bottom - 20);
+    }
+}
+
+fn button(does: MOUSE_EVENT_FLAGS) {
+    let mi = MOUSEINPUT { dwFlags: does, ..Default::default() };
+    // SAFETY: passed with its size.
+    unsafe {
+        SendInput(&[INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }], size_of::<INPUT>() as i32)
+    };
+}
+
+/// A button goes down in one window and stays so, while the pointer goes on over another.
+pub(crate) fn hold_over(from: HWND, to: HWND) {
+    point_at(from);
+    button(MOUSEEVENTF_LEFTDOWN);
+    point_at(to);
+}
+
+/// They move the mouse a little, back and forth, while this is done.
+pub(crate) fn moving<T>(does: impl FnOnce() -> T) -> T {
+    let over = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let mut dx = 1;
+            while !over.load(std::sync::atomic::Ordering::SeqCst) {
+                let mi = MOUSEINPUT { dx, dwFlags: MOUSEEVENTF_MOVE, ..Default::default() };
+                let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } };
+                // SAFETY: passed with its size.
+                unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
+                dx = -dx;
+                std::thread::park_timeout(std::time::Duration::from_millis(5));
+            }
+        });
+        let done = does();
+        over.store(true, std::sync::atomic::Ordering::SeqCst);
+        done
+    })
+}
+
+/// As thirdhand sends it after a step.
+pub(crate) fn move_by_nothing() {
+    button(MOUSEEVENTF_MOVE);
+}
+
+pub(crate) fn drop_it() {
+    button(MOUSEEVENTF_LEFTUP);
+}
+
 /// A click on the taskbar where it has nothing: between the apps in the middle and the clock.
 pub(crate) fn click_beside_the_apps() {
     let mut bar = RECT::default();
@@ -167,8 +238,8 @@ pub(crate) fn click_on_the_taskbar(app: &str) {
     click(on_the_taskbar(app));
 }
 
-/// Where the taskbar has the button of this name.
-pub(crate) fn on_the_taskbar(app: &str) -> (i32, i32) {
+/// The buttons on the taskbar, from left to right.
+fn buttons() -> Vec<IUIAutomationElement> {
     // SAFETY: ordinary calls on this thread.
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -177,7 +248,30 @@ pub(crate) fn on_the_taskbar(app: &str) -> (i32, i32) {
         let button = VARIANT::from(UIA_ButtonControlTypeId.0);
         let button = system.CreatePropertyCondition(UIA_ControlTypePropertyId, &button).unwrap();
         let all = bar.FindAll(TreeScope_Descendants, &button).unwrap();
-        let all: Vec<_> = (0..all.Length().unwrap()).map(|n| all.GetElement(n).unwrap()).collect();
+        (0..all.Length().unwrap()).map(|n| all.GetElement(n).unwrap()).collect()
+    }
+}
+
+/// The key that goes with the Windows key for this app: the apps' buttons are counted from the left.
+pub(crate) fn number_on_the_taskbar(app: &str) -> VIRTUAL_KEY {
+    // SAFETY: ordinary calls.
+    let is = |e: &IUIAutomationElement| unsafe { (e.CurrentAutomationId(), e.CurrentName()) };
+    let all: Vec<_> = buttons()
+        .iter()
+        .map(is)
+        .map(|(id, name)| (id.unwrap().to_string(), name.unwrap().to_string()))
+        .collect();
+    let apps = all.iter().filter(|(id, _)| id.starts_with("Appid: "));
+    let n = apps.map(|(_, name)| name).position(|name| name.starts_with(app));
+    assert!(n.is_some_and(|n| n < 9), "{app} has no number: {all:?}");
+    VIRTUAL_KEY(VK_1.0 + u16::try_from(n.unwrap()).unwrap())
+}
+
+/// Where the taskbar has the button of this name.
+pub(crate) fn on_the_taskbar(app: &str) -> (i32, i32) {
+    let all = buttons();
+    // SAFETY: ordinary calls.
+    unsafe {
         let called = |e: &IUIAutomationElement| e.CurrentName().unwrap_or_default().to_string();
         let one = all.iter().find(|e| called(e).starts_with(app));
         assert!(one.is_some(), "only {:?}", all.iter().map(called).collect::<Vec<_>>());
@@ -218,6 +312,28 @@ pub(crate) fn switch_to(window: HWND) {
     }
 }
 
+/// What marks thirdhand's own keys (`src/ears.rs`).
+#[allow(dead_code)]
+const OURS: usize = 0x3368_6E64;
+
+/// A key that isn't the person's for thirdhand.
+#[allow(dead_code)]
+pub(crate) fn unseen(key: VIRTUAL_KEY) {
+    for flags in [KEYBD_EVENT_FLAGS(0), KEYEVENTF_KEYUP] {
+        let ki = KEYBDINPUT { wVk: key, dwFlags: flags, dwExtraInfo: OURS, ..Default::default() };
+        let input = INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } };
+        // SAFETY: the input is passed with its size.
+        unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
+    }
+}
+
+/// An app comes by itself, whenever that is: Windows lets the one come that had the last key.
+#[allow(dead_code)]
+pub(crate) fn comes(window: HWND) -> bool {
+    unseen(VK_MENU);
+    to_front(window)
+}
+
 /// As an app does by itself. Whether Windows let it.
 #[allow(dead_code)]
 pub(crate) fn to_front(window: HWND) -> bool {
@@ -247,6 +363,12 @@ pub(crate) fn tap(key: VIRTUAL_KEY) {
 /// A form's window, by its process.
 pub(crate) fn shown(run: u64) -> HWND {
     if_shown(run).unwrap()
+}
+
+/// Whether its app looks at messages.
+pub(crate) fn answers(window: HWND) -> bool {
+    // SAFETY: a message without content, which nothing is done with.
+    unsafe { SendMessageTimeoutW(window, WM_NULL, WPARAM(0), LPARAM(0), SMTO_NORMAL, 1000, None) }.0 != 0
 }
 
 pub(crate) fn if_shown(run: u64) -> Option<HWND> {

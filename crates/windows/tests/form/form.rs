@@ -2,16 +2,17 @@
 
 use std::io::Write;
 use std::sync::OnceLock;
+use std::sync::atomic::Ordering::SeqCst;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Controls::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, VIRTUAL_KEY, VK_F5, VK_F6};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
+use crate::moves::{RAISE, SLOW, come_forward, raise, slow};
 use crate::own;
 
 const NAME: usize = 1;
@@ -167,13 +168,16 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
         WM_TIMER if w.0 == RISE => {
             // SAFETY: the timer of that button, which is for once.
             let _ = unsafe { KillTimer(Some(h), w.0) };
+            slow(h, false);
             come_forward(h);
         }
         // It raises its window, as an app may at any time.
-        WM_APP => {
-            let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
-            // SAFETY: a window of ours, and numbers.
-            let _ = unsafe { SetWindowPos(h, Some(HWND_TOP), 0, 0, 0, 0, how) };
+        RAISE => raise(h),
+        // For one click it is slow: it comes forward only a while after they pressed the button.
+        WM_APP => slow(h, true),
+        WM_LBUTTONDOWN if SLOW.swap(false, SeqCst) => {
+            // SAFETY: a timer of this window's.
+            unsafe { SetTimer(Some(h), RISE, 100, None) };
         }
         WM_NOTIFY => notified(l),
         // A second after these keys it starts a program, or opens a dialog. Both come up as any would.
@@ -272,19 +276,6 @@ fn fill(window: HWND) {
     add(window, label, "Ready", 0, READY, 250);
     add(window, w!("Button"), "Nap", tab, NAP, 280);
     add(window, w!("Button"), "Rise", tab, RISE, 310);
-}
-
-/// As the app a person is using.
-fn come_forward(window: HWND) {
-    // SAFETY: takes handles and numbers, and the threads are parted again.
-    unsafe {
-        let (me, them) = (GetCurrentThreadId(), GetWindowThreadProcessId(GetForegroundWindow(), None));
-        let joined = me != them && AttachThreadInput(me, them, true).as_bool();
-        let _ = SetForegroundWindow(window);
-        if joined {
-            let _ = AttachThreadInput(me, them, false);
-        }
-    }
 }
 
 /// A program the person has just started: a window and nothing else. It goes when it is closed.

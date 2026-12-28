@@ -3,6 +3,7 @@
 //! The two are kept apart on purpose. `control` is what a window shows; `knows` is what the app was
 //! told. Real apps let them drift, and a receipt has to be true of the second.
 
+use super::files::Opens;
 use super::keys::OPTIONS;
 use std::time::Duration;
 
@@ -123,6 +124,8 @@ pub struct FakeApp {
     /// The button that Return presses.
     pub default: Option<Id>,
     pub files: Vec<File>,
+    /// Its window for opening files.
+    pub opens: Option<Opens>,
     /// Whether it has more than is ever read.
     pub cut: bool,
     /// Until when its page says that it is still loading.
@@ -237,6 +240,7 @@ impl FakeApp {
             mum: None,
             default: None,
             files: Vec::new(),
+            opens: None,
             cut: false,
             loads: Moment::default(),
             manner: Manner::Promised,
@@ -357,14 +361,6 @@ impl FakeApp {
             Does::Later(..) | Does::ComeForward | Does::Heard(_) => return vec![does.clone()],
         }
         Vec::new()
-    }
-
-    /// Takes the page a control is on to another address.
-    pub(crate) fn lead(&mut self, id: Id, address: &str) {
-        let Some(from) = self.find(id).map(|w| w.control.place.clone()) else { return };
-        for w in self.widgets.iter_mut().filter(|w| w.control.place == from) {
-            w.control.place = Place::page(address, None);
-        }
     }
 
     /// Takes in a new value, as an app that was told of it does.

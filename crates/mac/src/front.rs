@@ -20,7 +20,7 @@ use objc2_foundation::{NSNotification, NSNotificationName, NSOperationQueue};
 
 use crate::ax::El;
 use crate::opening::Openings;
-use crate::{called, clock, ears, lock, quirks, touch, windows};
+use crate::{apps, called, clock, ears, lock, quirks, touch, typed, windows};
 
 pub mod back;
 
@@ -74,18 +74,20 @@ fn note(app: Option<&NSRunningApplication>) {
     let at = clock::now();
     // Before the record is taken, which others wait for. Looking closer takes a moment, and not for one we just asked for.
     let expected = lock(&EXPECTED).take_if(|(app, _)| Some(*app) == run);
-    let expected = expected.is_some_and(|(_, asked)| at.since(asked) < SETTLES);
+    let asked = expected.map(|(_, asked)| asked).filter(|asked| at.since(*asked) < SETTLES);
     let called = match run {
-        Some(run) if !expected => called::since(run),
+        Some(run) if asked.is_none() => called::since(run),
         _ => touch::since_click(),
     };
+    let ended;
     let back = {
         let mut record = record();
         let record = record.get_or_insert_default();
         let was = record.front().app.filter(|was| Some(*was) != run);
         LAST.with(was, at);
         // Its end may be told only after this, and the record has to know first.
-        if let Some(was) = was.filter(|was| i32::try_from(*was).is_ok_and(|pid| !has_app(pid))) {
+        ended = was.filter(|was| i32::try_from(*was).is_ok_and(|pid| !has_app(pid)));
+        if let Some(was) = ended {
             record.ended(was, at);
         }
         match run {
@@ -117,6 +119,10 @@ fn note(app: Option<&NSRunningApplication>) {
     };
     CAME.notify_all();
     let front = now();
+    if let Some(ended) = ended {
+        back::put_there_after(ended, front);
+    }
+    typed::by_front(front, asked.unwrap_or(at));
     if let Some(theirs) = front.app.filter(|_| front.app == front.theirs) {
         match front.by {
             Who::Us(_) => windows::put_back(i32::try_from(theirs).unwrap_or_default()),
@@ -174,8 +180,7 @@ fn gone(pid: i32) {
         };
         CAME.notify_all();
         if let Some(back) = back {
-            ask(back);
-            back::see_it_back(back, front);
+            back::after_its_end(run, back, front);
         }
     }
     ears::quit(pid);
@@ -314,9 +319,12 @@ pub(crate) fn nobody_can_come(until: Moment) -> Option<&'static str> {
 }
 
 /// Whether AppKit still has this app. One that quits is gone from there while its process may still be busy with that, and
-/// who comes in front then comes because it ended. For anything else [`apps::runs`] tells.
+/// who comes in front then comes because it ended. The other way round, one that was killed was still there 25 ms after its
+/// process had gone, and Finder came meanwhile (macOS 26, run 52215233225). So both have to say so.
 fn has_app(pid: i32) -> bool {
-    NSRunningApplication::runningApplicationWithProcessIdentifier(pid).is_some_and(|a| !a.isTerminated())
+    !apps::ended(pid)
+        && NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
+            .is_some_and(|a| !a.isTerminated())
 }
 
 /// Has macOS put all windows of the app in front on top, in the order they have, and leave the keys where they are.
@@ -338,23 +346,17 @@ fn ask(run: u64) {
     }
 }
 
-/// Lends an app the front by this permit, and says whether it was seen to have it in time. Either way
-/// [`give_back`] sets things right.
-pub fn lend(run: u64, ticket: Ticket, until: Moment) -> bool {
-    prepare(run);
-    lend_now(run, ticket, until)
-}
-
 /// What has to be known before this app comes forward. If it isn't lent the front then, [`windows::forget`].
-pub(crate) fn prepare(run: u64) {
+pub fn prepare(run: u64) {
     if let Ok(pid) = i32::try_from(run) {
         windows::remember(pid);
     }
     called::before();
 }
 
-/// The same as [`lend`], after [`prepare`].
-pub(crate) fn lend_now(run: u64, ticket: Ticket, until: Moment) -> bool {
+/// Lends an app the front by this permit, after [`prepare`], and says whether it was seen to have it in time. Either way
+/// [`give_back`] sets things right.
+pub fn lend(run: u64, ticket: Ticket, until: Moment) -> bool {
     LENT.fetch_add(1, SeqCst);
     ASKED.store(false, SeqCst);
     record().get_or_insert_default().borrowing(run, ticket);

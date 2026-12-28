@@ -7,7 +7,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use asking::{Answer, Button, Chat, Place, Rule, Why, Word, flat};
-use engine::guard::{Ask, Question, Said};
+use engine::guard::{Ask, FOR_FILES, Question, Said};
 use engine::hands::App;
 use engine::place::Site;
 use engine::risk::Risk;
@@ -22,6 +22,8 @@ pub use asking::IN_CHAT;
 pub const PATIENCE: Duration = Duration::from_secs(60);
 /// and this many times that is the most in all.
 pub const LONGEST: u32 = 5;
+/// Why a client that speaks for the person isn't asked in its chat.
+pub(crate) const TOO_LONG: &str = "the question is too long for a chat";
 /// The most of one step that our own window shows.
 const SHOWN: usize = 1000;
 
@@ -82,14 +84,24 @@ pub fn longer(question: &Question) -> Option<(&'static str, &'static str)> {
 fn line(question: &Question) -> Option<asking::Question> {
     let window = flat(&question.window).replace(['“', '”'], "\"");
     let place = if window.is_empty() { String::new() } else { format!(", in the window “{window}”") };
-    let (deed, along) = step(question);
-    let along = Some(along).filter(|t| !t.is_empty()).map(|t| format!("{t}."));
-    let line = [Some(heading(question)), Some(format!("{deed}{place}.")), reason(question), along];
-    let line = line.into_iter().flatten().collect::<Vec<_>>().join(" ");
+    let (deed, rest) = step(question);
+    // What is said of a rule is nothing that is agreed to, and gives way too.
+    let short = rest.trim_end_matches(FOR_FILES.trim_start_matches(". ")).trim_end_matches(". ").to_owned();
+    let along = |t: String| Some(t).filter(|t| !t.is_empty()).map(|t| format!("{t}."));
+    let line = |why: Option<String>, more: Option<String>| {
+        let line = [Some(heading(question)), Some(format!("{deed}{place}.")), why, more];
+        line.into_iter().flatten().collect::<Vec<_>>().join(" ")
+    };
     let new = |line: &str| asking::Question::new(line, &question.app);
     // Why there is no "Always" gives way to all that is agreed to.
-    let why = question.each_time.and_then(|why| new(&format!("{line} No “Always”: {why}.")));
-    let mut asked = why.or_else(|| new(&line))?;
+    let whole = line(reason(question), along(rest.clone()));
+    let why = question.each_time.and_then(|why| new(&format!("{whole} No “Always”: {why}.")));
+    let mut asked = why.or_else(|| new(&whole));
+    if question.risk == Risk::Upload {
+        // That it gives a website a file it says already, and a path can need the room.
+        asked = asked.or_else(|| new(&line(None, along(rest)))).or_else(|| new(&line(None, along(short))));
+    }
+    let mut asked = asked?;
     if question.for_job.is_some() {
         asked = asked.for_the_job();
     }
@@ -115,11 +127,16 @@ fn rule(question: &Question) -> Option<Rule> {
     })
 }
 
-/// The platform's window, which no longer counts once the time is up.
-pub(crate) struct OwnWindow<'a>(pub(crate) &'a dyn Window, pub(crate) Duration);
+/// The platform's window, which no longer counts once the time is up, and what tells the client that it asks for so long.
+pub(crate) struct OwnWindow<'a>(
+    pub(crate) &'a dyn Window,
+    pub(crate) Duration,
+    pub(crate) &'a (dyn Fn(Duration) + Sync),
+);
 
 impl Ask for OwnWindow<'_> {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
+        (self.2)(self.1);
         // That nobody saw it is true also once the time is up.
         let late =
             |said| if matches!(said, Said::Nobody | Said::Unanswered(_)) { said } else { Said::Nothing };

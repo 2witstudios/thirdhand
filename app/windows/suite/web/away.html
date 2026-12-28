@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Away Store</title>
+<h1 id="where"></h1><label>Screenshots <input type="file" id="shots"></label> <a href="/leaves">Once more</a>
+<script>
+// It leaves by itself when the test says so, whatever window is open over it. Wherever it is, it says what it got and by which event.
+const new_=location.pathname==="/new",shots=document.getElementById("shots"),S={at:location.host+location.pathname,heard:[],files:[]};
+document.getElementById("where").textContent=new_?"The new page":"The page that asks";
+const send=()=>{S.files=[...shots.files].map(f=>`${f.name} ${f.size}`);return fetch("/state",{method:"POST",body:JSON.stringify(S)}).catch(()=>{})};
+for(const t of ["input","change","cancel","drop","paste"])document.addEventListener(t,e=>{S.heard.push(t);send()},true);
+send();setInterval(send,200);
+if(!new_)fetch("/goes").then(r=>r.text()).then(to=>location=to);
+</script>

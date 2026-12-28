@@ -57,11 +57,11 @@ jobs:
       - name: What the person does goes first
         if: success() || failure()
         timeout-minutes: 5
-        run: cargo test -p windows-hands --locked --test theirs --test unreported -- --ignored --nocapture --test-threads 1
+        run: cargo test -p windows-hands --locked --test theirs --test unreported --test heard -- --ignored --nocapture --test-threads 1
       - name: What they choose with Alt+Tab goes first
         if: success() || failure()
-        timeout-minutes: 3
-        run: cargo test -p windows-hands --locked --test choice -- --ignored --nocapture
+        timeout-minutes: 5
+        run: cargo test -p windows-hands --locked --test choice -- --ignored --nocapture --test-threads 1
       - name: Nobody answers for the person
         if: success() || failure()
         timeout-minutes: 3
@@ -103,7 +103,7 @@ jobs:
     if: needs.what.outputs.runs == 'all'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, quick.py, beside.py] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, web/away.py, quick.py, beside.py] } }
     env: { PYTHONUTF8: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

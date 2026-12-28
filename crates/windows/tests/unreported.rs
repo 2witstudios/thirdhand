@@ -10,10 +10,7 @@ use hands::Hands;
 use hands::contract::Stage;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_A, VK_SHIFT};
-use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, GetWindowThreadProcessId, HWND_MESSAGE, PostThreadMessageW, WM_QUIT,
-};
-use windows::core::w;
+use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
 
 mod person;
 mod stage;
@@ -54,21 +51,10 @@ fn as_the_person() {
     }
 }
 
-/// Ends the thread that hears of the front, and of what the person does. It is this program's.
+/// Ends the thread that hears of the front, and of what the person does.
 fn deafen() {
-    // SAFETY: the name outlives the call, and the message carries nothing.
-    unsafe {
-        let mut last = None;
-        loop {
-            let ears = FindWindowExW(Some(HWND_MESSAGE), last, w!("thirdhand ears"), None).unwrap();
-            let mut pid = 0;
-            let thread = GetWindowThreadProcessId(ears, Some(&mut pid));
-            if pid == std::process::id() {
-                return PostThreadMessageW(thread, WM_QUIT, WPARAM(0), LPARAM(0)).unwrap();
-            }
-            last = Some(ears);
-        }
-    }
+    // SAFETY: the message carries nothing.
+    unsafe { PostThreadMessageW(person::ears(), WM_QUIT, WPARAM(0), LPARAM(0)).unwrap() }
 }
 
 /// After a step has made its window the active one in its own view, Windows says nothing when an app comes

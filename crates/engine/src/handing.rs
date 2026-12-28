@@ -1,0 +1,241 @@
+//! Giving a website a file, through the system's own window for opening files. The person sees which file it is, by its
+//! whole path and where a link leads, however its button is pressed: by a click, by Return, by a key that nobody can tell.
+
+use std::collections::HashMap;
+use std::hash::Hash;
+use std::time::Duration;
+
+use serde_json::json;
+
+use crate::found::Found;
+use crate::hands::{Action, App, Kind, Moment};
+use crate::names::{Answers, answers};
+use crate::own::hands_over;
+use crate::place::Place;
+use crate::reach::{Cursor, Thing};
+use crate::risk::{Risk, quoted_to, told};
+use crate::table::Table;
+use crate::text::plainly;
+use crate::view::{Control, Id, Role, View};
+use crate::watch::Acted;
+
+/// A window of the system's for opening files. The platform knows it by the system's own marks, never by what it says.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct FileWindow {
+    /// The field for the name of the file, if it has one.
+    pub field: Option<Id>,
+    /// The button that opens.
+    pub open: Id,
+    /// The files that this button would open now, by their whole paths and with links followed. Nothing unless each of
+    /// them is known to be there and to be the one.
+    pub files: Option<Vec<String>>,
+    /// The page that asked for them, which needn't be the one that shows now. Nothing if it can't be told.
+    pub page: Option<Place>,
+}
+
+impl FileWindow {
+    /// Whether this is what the page asks with: the field, and the buttons that open and refuse. All else in there is the
+    /// person's, their files and folders, and none of the page's.
+    pub(crate) fn asks_with(&self, c: &Control, view: &View) -> bool {
+        // Beside the one that opens: a folder can be called "No".
+        let beside = || view.get(self.open).is_some_and(|open| open.depth == c.depth);
+        let refuses = || c.role == Role::Button && answers(&c.label) == Some(Answers::Refuses);
+        Some(c.id) == self.field || c.id == self.open || beside() && refuses()
+    }
+}
+
+/// A page may ask for files this long after something was done to it, and no longer. Browsers do much the same.
+const ASKS: Duration = Duration::from_secs(5);
+/// And its window comes a while after that. What was done this lately on another page, or by the person, can have brought it.
+pub const COMES: Duration = Duration::from_secs(10);
+
+/// Which page asked for the files of each window that is open, by what the platform knows the window by. No system says
+/// it, and the tab that shows needn't be the one: a page can bring another in front. Where two pages could have, or the
+/// person was at it, it isn't known.
+#[derive(Debug)]
+pub struct Asked<W> {
+    /// What something was done to lately: a page, or nothing if it can be any.
+    lately: Vec<(Option<Place>, Moment)>,
+    /// Whether the last of it was a press, which brought no window yet.
+    pressed: bool,
+    known: HashMap<W, Option<Place>>,
+}
+
+impl<W> Default for Asked<W> {
+    fn default() -> Asked<W> {
+        Asked { lately: Vec::new(), pressed: false, known: HashMap::new() }
+    }
+}
+
+impl<W: Clone + Eq + Hash> Asked<W> {
+    /// Something is about to be done, and a window that comes isn't from what was done before.
+    pub fn before(&mut self, action: &Action, now: Moment) {
+        self.pressed = false;
+        self.lately.retain(|(_, at)| now.since(*at) < COMES);
+        let on = action.control();
+        // What is the browser's own lets no page ask.
+        if !matches!(action, Action::Front | Action::Start(_)) && on.is_none_or(Control::in_page) {
+            self.lately.push((on.map(|c| c.place.clone()), now));
+        }
+    }
+
+    /// That was done. What wasn't done brings no window.
+    pub fn after(&mut self, action: &Action) {
+        self.pressed = matches!(action, Action::Press(c) if c.in_page());
+    }
+
+    /// These were seen. One that wasn't can still be there, and it stays what it was as long as it is. `theirs` is whether
+    /// the person used the app in the last [`COMES`].
+    pub fn seen(&mut self, open: &[W], there: impl Fn(&W) -> bool, theirs: bool, now: Moment) {
+        self.known.retain(|window, _| there(window));
+        let new: Vec<&W> = open.iter().filter(|w| !self.known.contains_key(*w)).collect();
+        if new.is_empty() {
+            return;
+        }
+        let last = self.lately.last().filter(|(_, at)| self.pressed && now.since(*at) < ASKS);
+        let page = last.and_then(|(page, _)| page.clone());
+        let mut others = self.lately.iter().filter(|(other, at)| now.since(*at) < COMES && *other != page);
+        let one = others.next().is_none() && !theirs && new.len() == 1;
+        self.known.extend(new.into_iter().map(|w| (w.clone(), page.clone().filter(|_| one))));
+        self.pressed = false;
+    }
+
+    /// The page that this one is for, if that can be told.
+    pub fn by(&self, window: &W) -> Option<Place> {
+        self.known.get(window).cloned().flatten()
+    }
+}
+
+/// The most characters that name the files, and that name a folder. With the longest name of a website all of it then
+/// fits where a question is shown, which cuts what doesn't. Files that can't be told there aren't known.
+const MOST: usize = 480;
+const FOLDER: usize = 200;
+
+/// Between two of them.
+const AND: &str = " and the file ";
+
+/// What the person and the agent hear if a rule allows `upload`: nobody is to believe that it allows every file.
+pub const FOR_FILES: &str = ". The `upload` rule covers no file: that takes one for a folder and website";
+
+/// Another tab can have come in front since, and a page can bring one there.
+const ASKED: &str = ", and it can't be told which website asked for it. The window is";
+
+/// What a website would be given.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct Given {
+    /// The whole paths. Nothing if it can't be told which files.
+    pub(crate) files: Option<Vec<String>>,
+    /// The page that gets them, if it can be told.
+    pub(crate) page: Option<Place>,
+    /// What the button is called.
+    pub(crate) button: String,
+}
+
+impl Given {
+    /// Whether the person can be told which files they are, and which website gets them.
+    pub(crate) fn is_known(&self) -> bool {
+        self.files.is_some() && self.page.is_some()
+    }
+
+    /// The one folder that all of them are in themselves, with what a rule for it says.
+    pub(crate) fn folder(&self) -> Option<(&str, String)> {
+        let of = |path: &'_ str| path.rfind(if path.starts_with('/') { '/' } else { '\\' });
+        let files = self.files.as_ref().filter(|_| self.page.is_some())?;
+        let folder = files.first().and_then(|path| path.get(..=of(path)?))?;
+        let same = folder.chars().count() <= FOLDER
+            && files.iter().all(|path| path.get(..=of(path).unwrap_or(0)) == Some(folder));
+        same.then(|| (folder, json!({ "folder": folder }).to_string()))
+    }
+}
+
+/// Where a step is done: on the page that gets the files. If it can't be told which files, it can be about the person's own
+/// as well, so then it is on these too.
+pub(crate) fn on(found: Option<&Found>, places: Vec<Place>) -> Vec<Place> {
+    let Some(given) = found.and_then(|f| f.given.as_ref()) else { return places };
+    match (&given.page, &given.files) {
+        (Some(page), Some(_)) => vec![page.clone()],
+        (page, _) => page.iter().cloned().chain(places).collect(),
+    }
+}
+
+/// Says of a step that it gives a website files, if it can.
+pub(crate) fn note(app: &App, action: &Action, view: &View, things: &[Thing], found: &mut Found) {
+    let Some(given) = given(app, action, view, things, found) else { return };
+    let marked = found.risks.contains(&Risk::Marked);
+    match &given.files {
+        // The window behind it is a page's, which can say anything of it.
+        Some(files) => {
+            let all: Vec<String> = files.iter().map(|path| quoted_to(path, MOST)).collect();
+            let asked = if given.page.is_some() { "" } else { ASKED };
+            found.title = format!("give the website the file {}{asked}", all.join(AND));
+            found.risks = [Risk::Upload].into_iter().chain(marked.then_some(Risk::Marked)).collect();
+            found.says.clear();
+            // A sum in a path is none.
+            found.sale = true;
+        }
+        None => {
+            found.title =
+                format!("{}, which can give the website a file, and it can't be told which", found.title);
+            found.risks.retain(|risk| *risk != Risk::Upload);
+            found.risks.insert(0, Risk::Upload);
+            if !found.risks.contains(&Risk::Unclear) {
+                found.risks.push(Risk::Unclear);
+            }
+        }
+    }
+    found.habit = None;
+    found.given = Some(given);
+}
+
+fn given(app: &App, action: &Action, view: &View, things: &[Thing], found: &Found) -> Option<Given> {
+    // Escape only ever closes such a window.
+    if app.kind != Kind::Browser || matches!(action, Action::Keys(chord, _) if chord.key == "escape") {
+        return None;
+    }
+    // What nobody can tell goes to the window in use, and that is this one: the page behind it is off.
+    let blind = |thing: &Thing| {
+        matches!(
+            thing,
+            Thing::Dark(_)
+                | Thing::Hidden(_)
+                | Thing::Sent(None, _)
+                | Thing::Written(Cursor::Unseen | Cursor::Nowhere)
+        )
+    };
+    let open = || view.controls.iter().any(|c| hands_over(app, c, view));
+    if !(found.risks.contains(&Risk::Upload) || things.iter().any(blind) && open()) {
+        return None;
+    }
+    // Its button and nothing else, or Return in its field.
+    let does = |w: &FileWindow, thing: &Thing| match thing {
+        Thing::Used(c) => c.id == w.open,
+        Thing::Sent(Some(c), by) => Some(c.id) == w.field && by.iter().all(|b| b.id == w.open),
+        _ => false,
+    };
+    let window = view.file_windows.iter().find(|w| !things.is_empty() && things.iter().all(|t| does(w, t)));
+    let shown = |files: &Vec<String>| {
+        let long: usize = files.iter().map(|path| path.chars().count() + AND.len()).sum();
+        !files.is_empty() && long <= MOST && files.iter().all(|path| told(path) && plainly(path) == *path)
+    };
+    let button = window.and_then(|w| view.get(w.open)).map_or(String::new(), |c| c.label.clone());
+    // Whatever it is that opens them: with one such window it is for the page of that.
+    let page = window.or(view.file_windows.first().filter(|_| view.file_windows.len() == 1));
+    let page = page.and_then(|w| w.page.clone());
+    Some(Given { files: window.and_then(|w| w.files.clone()).filter(shown), page, button })
+}
+
+/// Notes what an agent typed as the name of a file, so that it is told that much of the field.
+pub(crate) fn typed(table: &Table, acted: &Acted) {
+    if let Action::Write(c, text) = &acted.action
+        && acted.before.file_windows.iter().any(|w| w.field == Some(c.id))
+        && let Some((jobs, agent)) = table.typist()
+    {
+        jobs.typed(agent, c.id, text);
+    }
+}
+
+/// What the agent hears of a question, all of it or only that there was one, and that a rule for every file covers none.
+pub(crate) fn heard(what: &str, whole: bool) -> String {
+    let files = if what.contains(FOR_FILES) { FOR_FILES } else { "" };
+    if whole { what.to_owned() } else { format!("more than you may see{files}") }
+}

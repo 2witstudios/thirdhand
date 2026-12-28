@@ -5,6 +5,7 @@ use std::sync::mpsc::channel;
 use std::time::Duration;
 
 use engine::view::Tick;
+use windows::Win32::Foundation::POINT;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoIncrementMTAUsage};
 use windows::Win32::System::Ole::{
     SafeArrayDestroy, SafeArrayGetElement, SafeArrayGetLBound, SafeArrayGetUBound,
@@ -157,6 +158,17 @@ impl Element {
         BSTR::try_from(&self.get(id)).map(|b| b.to_string()).unwrap_or_default()
     }
 
+    /// The whole text of what has no value but a text.
+    pub(crate) fn document(&self) -> String {
+        let Some(text) = self.can::<IUIAutomationTextPattern>(UIA_TextPatternId) else {
+            return String::new();
+        };
+        // SAFETY: ordinary calls.
+        unsafe { text.DocumentRange().and_then(|all| all.GetText(100_000)) }
+            .map(|t| t.to_string())
+            .unwrap_or_default()
+    }
+
     /// Whether a box or a radio button is on. Nothing if it doesn't say: taken for off, it would be pressed the wrong way.
     /// The other ways to ask give what Windows holds for usual then.
     pub(crate) fn tick(&self, radio: bool) -> Option<Tick> {
@@ -250,6 +262,13 @@ impl Element {
         // SAFETY: an ordinary call; the type is checked by the interface's own query.
         self.ask(|e| unsafe { e.GetCurrentPatternAs::<T>(pattern) }).ok()
     }
+
+    /// Brings a row into view, where it can be clicked.
+    pub(crate) fn scrolled_to(&self) -> bool {
+        let scroll = self.can::<IUIAutomationScrollItemPattern>(UIA_ScrollItemPatternId);
+        // SAFETY: an ordinary call.
+        scroll.is_some_and(|s| unsafe { s.ScrollIntoView() }.is_ok())
+    }
 }
 
 /// A window with everything in it, or with what is in view.
@@ -269,6 +288,15 @@ pub(crate) fn answers(handle: isize, most: Duration) -> bool {
         let _ = tell.send(uia().and_then(one).is_ok());
     });
     said.recv_timeout(most).unwrap_or(false)
+}
+
+/// What a program calls the control at this place, for itself. That is no text on the screen, so it isn't translated.
+pub(crate) fn id_at((x, y): (i32, i32)) -> Option<String> {
+    // SAFETY: ordinary calls.
+    unsafe { uia().ok()?.api.ElementFromPoint(POINT { x, y }).ok()?.CurrentAutomationId() }
+        .ok()
+        .map(|id| id.to_string())
+        .filter(|id| !id.is_empty())
 }
 
 /// The control with the keyboard, whichever app it is in.

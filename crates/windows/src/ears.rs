@@ -15,7 +15,7 @@ use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_ESCAPE, VK_LWIN, VK_MENU, VK_RWIN,
+    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
     VK_SHIFT,
 };
 use windows::Win32::UI::Input::{
@@ -32,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::process::Process;
-use crate::{clicks, clock, desk, front, held, order};
+use crate::{choice, clicks, clock, desk, front, held, order, used};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -47,8 +47,6 @@ struct Line {
     events: Vec<Event>,
     /// How many things were heard, ever.
     count: u64,
-    /// When the person last pressed a key or a button in it, in the system's milliseconds.
-    used: u64,
 }
 
 #[derive(Default)]
@@ -60,10 +58,8 @@ struct Ears {
     touched: AtomicU64,
     /// When they last clicked, or pressed a key that can bring an app forward.
     switched: AtomicU64,
-    /// The app they last clicked in, unless they have pressed a key since.
-    clicked: AtomicU32,
-    /// Whether the last key they pressed was Escape, which leaves a list of windows without a choice.
-    escaped: AtomicBool,
+    /// When we last heard of anything of the keyboard or a mouse, a move or what we send ourselves too.
+    heard: AtomicU64,
     /// Since when we listen.
     began: AtomicU64,
     started: AtomicBool,
@@ -78,6 +74,8 @@ fn ears() -> &'static Ears {
         let (ready, is_ready) = channel();
         std::thread::spawn(move || run(&ready));
         let _ = is_ready.recv();
+        // What came until now can have been missed.
+        used::begins(last_input());
         front::missed();
     }
     ears
@@ -98,8 +96,20 @@ fn last_input() -> u64 {
     let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
     // SAFETY: the structure says its own size.
     let known = unsafe { GetLastInputInfo(&mut last) }.as_bool();
-    let now = tick();
-    if known { now - u64::from((now as u32).wrapping_sub(last.dwTime)) } else { now }
+    in_full(known.then_some(last.dwTime), tick())
+}
+
+/// That time has 32 bits and begins anew after 49.7 days. One that isn't known, or lies ahead, is taken for now.
+fn in_full(time: Option<u32>, now: u64) -> u64 {
+    let ago = time.map_or(0, |t| (now as u32).wrapping_sub(t));
+    if ago <= i32::MAX as u32 { now.saturating_sub(ago.into()) } else { now }
+}
+
+/// Whether something was done just now that we may not have heard of. Windows' clock goes in steps of 16 ms, so of two things in
+/// one step it can be the second.
+pub(crate) fn unheard() -> bool {
+    let last = last_input();
+    last >= ears().heard.load(SeqCst) && last + crate::quirks::HEARD.as_millis() as u64 > tick()
 }
 
 /// Begins to listen, before anything else touches an app.
@@ -124,7 +134,7 @@ pub(crate) fn listen(pid: u32) -> bool {
         request(pid, false);
     }
     let Some(process) = Process::open(pid).filter(|p| !p.over()) else { return false };
-    lines.insert(pid, Line { process, events: Vec::new(), count: 0, used: 0 });
+    lines.insert(pid, Line { process, events: Vec::new(), count: 0 });
     request(pid, true);
     true
 }
@@ -223,29 +233,14 @@ pub(crate) fn since_touched() -> Duration {
     Duration::from_millis(tick().saturating_sub(ears().touched.load(SeqCst)))
 }
 
-/// Whether the person pressed a key or a button in this app since then.
-pub(crate) fn used_since(pid: u32, tick: u64) -> bool {
-    lines().get(&pid).is_some_and(|l| l.used >= tick)
-}
-
 /// Since when we know what the person touches.
 pub(crate) fn began() -> u64 {
     ears().began.load(SeqCst)
 }
 
-/// Whether an app got the last of what the person did.
-pub(crate) fn clicked_last(pid: u32) -> bool {
-    ears().clicked.load(SeqCst) == pid
-}
-
 /// How long ago the person last did something that can bring an app forward. Typing isn't that.
 pub(crate) fn since_called() -> Duration {
     Duration::from_millis(tick().saturating_sub(ears().switched.load(SeqCst)))
-}
-
-/// Whether they left it at that: Escape was the last key.
-pub(crate) fn escaped() -> bool {
-    ears().escaped.load(SeqCst)
 }
 
 /// Whether the person may have chosen a window since then.
@@ -354,22 +349,21 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             let key = unsafe { raw.data.keyboard };
             if key.ExtraInformation as usize != OURS {
                 let switches = [VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey) || desk::in_a_launcher();
-                touched(switches, desk::front().map(desk::app_of));
-                ears().clicked.store(0, SeqCst);
-                let was = ears().escaped.load(SeqCst) && u32::from(key.Flags) & RI_KEY_BREAK != 0;
-                ears().escaped.store(was || key.VKey == VK_ESCAPE.0, SeqCst);
+                touched(switches, used::whose(key.VKey, desk::front().map(desk::app_of)));
+                choice::pressed(VIRTUAL_KEY(key.VKey), u32::from(key.Flags) & RI_KEY_BREAK != 0);
             }
         } else if got != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE.0 {
             // SAFETY: the type says which of the union it is.
             let buttons = unsafe { raw.data.mouse.Anonymous.Anonymous.usButtonFlags };
             // 1, 4 and 16: the left, right and middle button went down.
             if buttons & 21 != 0 {
-                let app = desk::app_of(clicks::under_the_pointer());
+                let (spot, window) = clicks::under_the_pointer();
+                let app = desk::app_of(window);
                 touched(true, Some(app));
-                ears().clicked.store(app, SeqCst);
-                ears().escaped.store(false, SeqCst);
+                choice::clicked(window, spot);
             }
         }
+        ears().heard.store(tick(), SeqCst);
     }
     // SAFETY: passed on as it came.
     unsafe { DefWindowProcW(window, message, w, l) }
@@ -378,9 +372,13 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
 /// While the front changes nobody has it, and what they press can be for any app.
 fn touched(switches: bool, app: Option<u32>) {
     ears().touched.store(tick(), SeqCst);
-    lines().iter_mut().filter(|(pid, _)| app.is_none_or(|a| a == **pid)).for_each(|(_, l)| l.used = tick());
+    used::touched(app, tick());
     held::let_go();
     if switches {
         ears().switched.store(tick(), SeqCst)
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/ears.rs"]
+mod tests;

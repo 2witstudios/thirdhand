@@ -1,6 +1,7 @@
 //! What was found out about a step: every risk in it, what it is called and where it leads.
 
 use crate::habit::Habit;
+use crate::handing::Given;
 use crate::list::distinct;
 use crate::place::Site;
 use crate::risk::Risk;
@@ -21,6 +22,8 @@ pub(crate) struct Found {
     pub(crate) to: Vec<Site>,
     /// Whether a sum in its name is what something costs that is only looked at.
     pub(crate) sale: bool,
+    /// What it gives a website, if it can be files.
+    pub(crate) given: Option<Given>,
 }
 
 impl Found {
@@ -68,7 +71,7 @@ impl Found {
         if risks.contains(&Risk::Unread) {
             risks.push(Risk::Unclear);
         }
-        let last = |r: &Risk| matches!(r, Risk::Marked | Risk::Unclear | Risk::Unread);
+        let last = |r: &Risk| matches!(r, Risk::Marked | Risk::Keep | Risk::Unclear | Risk::Unread);
         risks.sort_by_key(|r| if last(r) { *r as u8 } else { 0 });
         (!risks.is_empty()).then(|| Found { risks: distinct(risks), title, ..Found::default() })
     }

@@ -7,6 +7,7 @@ use crate::choosing::{choice, command, opened, pick, row};
 use crate::deeds::{CLOSES, acts};
 use crate::found::Found;
 use crate::habit::habit;
+use crate::handing;
 use crate::hands::{Action, App, Kind};
 use crate::known::{FORMATS, LOOKING, OPENS, SORTS};
 use crate::letters::{disguised, readable, spaced};
@@ -48,6 +49,8 @@ pub enum Risk {
     Ruled,
     /// The agent says so.
     Marked,
+    /// A website keeps what was filled in there.
+    Keep,
     /// It isn't known to do no harm.
     Unclear,
     /// Its name, a warning or an address couldn't be read. Always with `Unclear`, and after it.
@@ -68,6 +71,7 @@ impl fmt::Display for Risk {
             Risk::Go => "opens a website",
             Risk::New => "hasn't been allowed before",
             Risk::Ruled => "is something you want to be asked about",
+            Risk::Keep => "may keep something for others to see",
             Risk::Unclear => "isn't known what this does",
             Risk::Marked => "is risky, the agent says",
             Risk::Unread => "couldn't be read",
@@ -86,6 +90,7 @@ impl Risk {
             Risk::Share => What::Share,
             Risk::Upload => What::Upload,
             Risk::Install => What::Install,
+            Risk::Keep => What::Keep,
             Risk::Open | Risk::Go | Risk::New | Risk::Ruled => What::Unclear,
             Risk::Marked | Risk::Unclear | Risk::Unread => What::Unclear,
         }
@@ -94,8 +99,15 @@ impl Risk {
 
 /// Why a person should decide on this. Nothing if all of it is known to do no harm.
 pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Option<Found> {
-    let mut found = distinct(reach(app, action, view).iter().filter_map(|thing| {
-        let mut one = judged(app, thing, view)?;
+    let things = reach(app, action, view);
+    let mut found = distinct(things.iter().filter_map(|thing| {
+        // A button that opens files does that also if its name is one that does no harm.
+        let opens = |c: &Control| view.file_windows.iter().any(|w| w.open == c.id);
+        let by_mark = || match thing {
+            Thing::Used(c) if opens(c) => Some(Found::new(Risk::Upload, format!("click {}", title(c)))),
+            _ => None,
+        };
+        let mut one = judged(app, thing, view).or_else(by_mark)?;
         let hands_over = thing.controls().iter().any(|c| hands_over(app, c, view));
         one.risks.extend(hands_over.then_some(Risk::Upload));
         Some(one)
@@ -112,6 +124,7 @@ pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Optio
     let mut all = Found::all(risks, titles.join(" and "))?;
     (all.habit, all.to, all.sale) = (habit, to, sale);
     all.says = distinct(found.into_iter().flat_map(|f| f.says));
+    handing::note(app, action, view, &things, &mut all);
     Some(all)
 }
 
@@ -226,7 +239,14 @@ fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
     // It is the Save button of this window, whether that is there or not.
     let around = at_cursor(app, view);
     let there = save_button(app, path, view);
-    let none = || Control { role: Role::Button, label: "Save".to_owned(), ..Control::default() };
+    // On a page the key can be for a button that isn't shown, or for no button at all.
+    let page = view.controls.iter().find(|c| app.kind == Kind::Browser && c.in_page());
+    let none = || Control {
+        role: page.map_or(Role::Button, |_| Role::MenuItem),
+        label: "Save".to_owned(),
+        place: page.map(|c| c.place.clone()).unwrap_or_default(),
+        ..Control::default()
+    };
     let button = there.cloned().unwrap_or_else(none);
     let kept = saves.then(|| used_in(app, &button, view, around)).flatten();
     // The same yes is for both.
