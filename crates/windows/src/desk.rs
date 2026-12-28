@@ -12,7 +12,7 @@ use windows::Win32::System::Threading::{
     AttachThreadInput, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
+    GetAsyncKeyState, VIRTUAL_KEY, VK_CONTROL, VK_LBUTTON, VK_LWIN, VK_MBUTTON, VK_MENU, VK_RBUTTON, VK_RWIN,
 };
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -146,10 +146,19 @@ pub(crate) fn choosing() -> bool {
     listed() || held(VK_LWIN) || held(VK_RWIN) || held(VK_MENU) && !held(VK_CONTROL)
 }
 
-/// Whether the Windows key is down, or was since this was last asked. The start menu comes up to 70 ms after it.
-pub(crate) fn windows_key() -> bool {
+/// Whether one of these is down, or was since this was last asked.
+fn pressed<const N: usize>(keys: [VIRTUAL_KEY; N]) -> bool {
     // SAFETY: takes a key's number.
-    [VK_LWIN, VK_RWIN].map(|k| unsafe { GetAsyncKeyState(k.0.into()) }) != [0; 2]
+    keys.map(|k| unsafe { GetAsyncKeyState(k.0.into()) }) != [0; N]
+}
+
+/// The start menu comes up to 70 ms after it.
+pub(crate) fn windows_key() -> bool {
+    pressed([VK_LWIN, VK_RWIN])
+}
+
+pub(crate) fn mouse_button() -> bool {
+    pressed([VK_LBUTTON, VK_RBUTTON, VK_MBUTTON])
 }
 
 /// Whether the person has something of Windows' own open: any key there can start an app or bring one forward.
