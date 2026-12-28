@@ -241,9 +241,12 @@ fn came(window: isize, when: Moment) -> bool {
         choice::read(pid);
         return true;
     }
-    // What they left without this app doesn't call it.
-    let left = state(|s| s.lent.chosen(pid)) == Some(false);
-    let called = if left { Duration::MAX } else { ears::since_called() };
+    let called = match state(|s| s.lent.chosen(pid)) {
+        Some(true) => Duration::ZERO,
+        // What they left without this app doesn't call it.
+        Some(false) => Duration::MAX,
+        None => ears::since_called(),
+    };
     let noted = state(|s| {
         // Asked while nobody else can note anything. That the person's own app was back counts even if it is over.
         if !is_front(window) && s.record.front().theirs != Some(pid.into()) {

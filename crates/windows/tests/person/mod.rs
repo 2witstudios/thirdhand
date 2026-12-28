@@ -270,6 +270,28 @@ pub(crate) fn switch_to(window: HWND) {
     }
 }
 
+/// What marks thirdhand's own keys (`src/ears.rs`).
+#[allow(dead_code)]
+const OURS: usize = 0x3368_6E64;
+
+/// A key that isn't the person's for thirdhand.
+#[allow(dead_code)]
+pub(crate) fn unseen(key: VIRTUAL_KEY) {
+    for flags in [KEYBD_EVENT_FLAGS(0), KEYEVENTF_KEYUP] {
+        let ki = KEYBDINPUT { wVk: key, dwFlags: flags, dwExtraInfo: OURS, ..Default::default() };
+        let input = INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } };
+        // SAFETY: the input is passed with its size.
+        unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
+    }
+}
+
+/// An app comes by itself, whenever that is: Windows lets the one come that had the last key.
+#[allow(dead_code)]
+pub(crate) fn comes(window: HWND) -> bool {
+    unseen(VK_MENU);
+    to_front(window)
+}
+
 /// As an app does by itself. Whether Windows let it.
 #[allow(dead_code)]
 pub(crate) fn to_front(window: HWND) -> bool {

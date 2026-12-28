@@ -20,24 +20,33 @@ struct Last {
     taskbar: Option<(i32, i32)>,
     /// Whether it was Escape or the Windows key. Both leave what is open without a choice.
     escaped: bool,
+    /// Whether it was the Windows key.
+    windows: bool,
 }
 
-static LAST: Mutex<Last> = Mutex::new(Last { clicked: 0, taskbar: None, escaped: false });
+static LAST: Mutex<Last> = Mutex::new(Last { clicked: 0, taskbar: None, escaped: false, windows: false });
+
+/// The preview above it and the windows of folders are Explorer's too.
+fn is_taskbar(window: isize) -> bool {
+    ["Shell_TrayWnd", "Shell_SecondaryTrayWnd"].contains(&desk::class(window).as_str())
+}
 
 /// They clicked there.
 pub(crate) fn clicked(window: isize, spot: (i32, i32)) {
-    // The preview above it and the windows of folders are Explorer's too.
-    let taskbar = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd"].contains(&desk::class(window).as_str());
-    let taskbar = taskbar.then_some(spot);
-    *lock(&LAST) = Last { clicked: desk::app_of(window), taskbar, escaped: false };
+    let taskbar = is_taskbar(window).then_some(spot);
+    *lock(&LAST) = Last { clicked: desk::app_of(window), taskbar, escaped: false, windows: false };
 }
 
 /// They pressed a key, or let go of it.
 pub(crate) fn pressed(key: VIRTUAL_KEY, up: bool) {
     let mut last = lock(&LAST);
-    // In Win+1 the Windows key goes up last, and that leaves nothing.
-    let escaped = if up { last.escaped } else { [VK_LWIN, VK_RWIN, VK_ESCAPE].contains(&key) };
-    *last = Last { clicked: 0, taskbar: None, escaped };
+    if up {
+        // Whatever goes up last, it is what went down that did something.
+        (last.clicked, last.taskbar) = (0, None);
+        return;
+    }
+    let windows = [VK_LWIN, VK_RWIN].contains(&key);
+    *last = Last { clicked: 0, taskbar: None, escaped: windows || key == VK_ESCAPE, windows };
 }
 
 /// Whether an app got the last of what they did.
@@ -81,6 +90,10 @@ impl Lent {
         // comes after it. But what they did there a while ago is over, and called nothing that comes now.
         if self.over && (lock(&LAST).taskbar.is_none() || !just_now()) {
             (self.seen, self.chosen) = (None, None);
+            // The Windows key with a number shows nothing in between then. Without one, the start menu would be in front.
+            if lock(&LAST).windows && just_now() {
+                (self.chosen, self.over) = (Some(true), false);
+            }
         }
         self.seen.is_some() && self.chosen.is_none()
     }
@@ -208,8 +221,12 @@ fn chose(app: u32) -> bool {
         return chosen;
     }
     let seen = lent.seen.filter(|_| lent.pid == app);
+    // With a number, the Windows key brings what has that place on the taskbar. We never hear of the number, but the taskbar
+    // is in front for a moment, and nobody clicked there. Without one, the start menu is.
+    let number = last.windows && now && seen.is_some_and(is_taskbar);
+    let list = number || seen.is_some_and(desk::is_list);
     let chosen = last.clicked == app
-        || seen.is_some_and(|seen| how(desk::is_list(seen), last.escaped, now, last.taskbar.map(uia::id_at)));
+        || seen.is_some() && how(list, last.escaped && !number, now, last.taskbar.map(uia::id_at));
     if seen.is_some() {
         state(|s| s.lent.chosen = Some(chosen));
     }
