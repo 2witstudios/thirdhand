@@ -7,7 +7,7 @@ use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType, CG
 
 use super::form;
 
-fn ask(el: &AXUIElement, name: &'static str) -> Option<CFRetained<CFType>> {
+pub(crate) fn ask(el: &AXUIElement, name: &'static str) -> Option<CFRetained<CFType>> {
     let mut got: *const CFType = std::ptr::null();
     // SAFETY: a name, and a place of ours to write to. What it gives is ours to let go of.
     unsafe {

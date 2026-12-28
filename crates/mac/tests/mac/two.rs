@@ -6,6 +6,8 @@
 #[path = "dialogs.rs"]
 mod dialogs;
 mod form;
+#[path = "left.rs"]
+mod left;
 #[path = "ours.rs"]
 mod ours;
 mod placed;
@@ -358,7 +360,8 @@ pub(crate) fn main() {
     front::watch(main);
     std::thread::spawn(|| {
         let port = serve();
-        let each: [(&str, Try); 5] = [
+        let each: [(&str, Try); 6] = [
+            ("fields that are left", Box::new(left::fields)),
             ("whose window it is", Box::new(ours::windows)),
             ("real dialogs", Box::new(dialogs::real)),
             ("the form", Box::new(native)),
