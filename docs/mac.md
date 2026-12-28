@@ -454,6 +454,12 @@ can be the person's, with their draft in it. So a key or a command goes only whe
   and an app of our own did it in none, nor did buttons, boxes and a slider in Safari. So while Safari is in front with
   another window in use, no field takes a click or a text. It works once they are in another app.
 
+- **Known limit: a click on a field moves the person's cursor in that window.** They typed half an address and went to another app, a step
+  clicked a field of that window's page from behind, and they came back and typed on: their next letter went into the page's field, 5 of 5
+  times in Chrome and 5 of 5 in Safari, on macOS 15 and on 26 (run 52278363640). The half address stayed as it was. The same goes for the
+  typing that begins with such a click. No key of ours went astray there: 192 of 192 landed in the page's field, with the front lent and
+  given back at once, also while the browser hung for 0.4 s.
+
 ## A field that its app reads only once it is left
 
 Some fields give their app what was typed only when the cursor leaves them. If Save is pressed with the cursor still in one, the app
