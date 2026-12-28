@@ -6,10 +6,16 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 repository.workspace = true
+autotests = false
 
 [[bin]]
 name = "thirdhand"
 path = "src/main.rs"
+
+# For the test suites alone: thirdhand for a caller with the person's full trust. Built as an example, so it never ships.
+[[example]]
+name = "at-full"
+path = "tests/at-full.rs"
 
 [dependencies]
 engine.workspace = true

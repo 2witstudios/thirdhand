@@ -173,3 +173,15 @@ Later runs of the front's tests and the suites on 2026-12-27:
 - Windows' folder is read from the environment here, not asked from Windows. The next change mends it.
 
 **The console.** GitHub's own agent on the ARM machines (`provjobd`, started by `hosted-compute-agent`) runs `wsl.exe` about every 30 s. Where WSL isn't installed, that opens a console with "Press any key to install", over whatever is in front, for up to 60 s ([run 52129468139](https://github.com/2witstudios/thirdhand/actions/runs/52129468139)). `.github/clear-desktop.ps1` now has `wsl.exe` start nothing on these machines: none came in 230 s, where there had been one every 30 to 90 s ([run 52130512218](https://github.com/2witstudios/thirdhand/actions/runs/52130512218)). It had a part in at least three of these rows, and in all known cases of the typing fault.
+
+## A click with a key held, that came without it
+
+One click of the person's reached their window without the Alt they held (job 161410684572). It was one we had held back and sent again.
+
+- **When.** With the key let go 54 to 74 ms after the click, right around the sending, 7 of 1,222 clicks came without it. Each time the key had gone up 1.2 to 2.6 ms before the click arrived ([run](https://github.com/2witstudios/thirdhand/actions/runs/52201085981), Electron, Server 2025 and Windows 11 on ARM). It happens with Shift, Control and Alt alike.
+- **Why.** Our last look at the held keys, in the mouse hook, came before two slower ones: at the order of the windows, and at what lies under the click. The key could go up meanwhile.
+- **Now** the keys are looked at last. That makes the gap smaller and doesn't close it. Closing it would take a hook that shows us every key the person presses, which is more than this is worth.
+
+## GitHub's terminal on Server 2025
+
+The touch part of `no_program_answers_for_the_person` failed now and then, with "injected touch presses nothing here". A terminal lay over the test's form. It is that of GitHub's own agent, `hosted-compute-agent`, open from about a minute before the job, and in front as the tests begin in all 179 job logs looked at ([run](https://github.com/2witstudios/thirdhand/actions/runs/52200470588)). The test puts it away first now, and names what still lies over its form. It isn't closed, as that could end the agent and the job.

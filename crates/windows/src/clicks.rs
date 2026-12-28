@@ -182,7 +182,8 @@ fn too_late(message: u32, spot: POINT) -> bool {
         return false;
     }
     *lock(&STOPPED).get_or_insert_with(|| {
-        held() != *lock(&WITH) || order::laid() != before || in_the_way(spot).is_some()
+        // The keys last: the click comes to its window with what is held then, and the others take a while.
+        order::laid() != before || in_the_way(spot).is_some() || held() != *lock(&WITH)
     })
 }
 

@@ -18,7 +18,7 @@ use crate::jobs::Jobs;
 use crate::place::Place;
 use crate::receipt::{Receipt, failed};
 use crate::report;
-use crate::rules::Caller;
+use crate::rules::{Caller, Level};
 use crate::run::Run;
 use crate::step;
 use crate::table::{Ruled, Table};
@@ -159,6 +159,10 @@ impl Ask for Asking<'_> {
 
     fn newest(&self) -> Option<Caller> {
         self.person.newest()
+    }
+
+    fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
+        self.person.allows(app, level, over)
     }
 }
 
@@ -336,16 +340,6 @@ impl Engine {
                 Ok(Outcome { text, failed, receipts, began: run.began, borrowed, ..Outcome::default() })
             })
         })
-    }
-
-    /// The app a name means, if this agent may use it.
-    pub(crate) fn admitted(&self, call: &Going<'_>, table: &mut Table, name: &str) -> Result<App, String> {
-        if let Some(why) = self.halted(call) {
-            return Err(why.to_owned());
-        }
-        let app = self.hands.find(name).ok_or_else(|| format!("There is no app called {}.", shown(name)))?;
-        self.enter(call, table, &app, &Place::App)?;
-        Ok(app)
     }
 
     /// Runs `work` as the only one using the app.
