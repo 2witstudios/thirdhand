@@ -23,7 +23,8 @@ use crate::view::{Control, Role, Tick, View};
 /// counts at once anywhere but in a dialog. What is in a window inside this one is about that one.
 fn waits(c: &Control, view: &View) -> bool {
     let around = view.own(c.id);
-    let button = |is: &dyn Fn(&str) -> bool| around.iter().any(|b| b.role == Role::Button && is(&b.label));
+    let own = |b: &Control| b.role == Role::Button && b.place == c.place;
+    let button = |is: &dyn Fn(&str) -> bool| around.iter().any(|b| own(b) && is(&b.label));
     let dialog = around.first().is_some_and(|w| w.role == Role::Dialog);
     let whole = dialog || !c.in_page() && c.role != Role::Switch;
     let cancels = || button(&|l| answers(l) == Some(Answers::Refuses));

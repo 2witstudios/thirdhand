@@ -29,8 +29,9 @@ pub fn page(widgets: Vec<Widget>) -> Desk {
     let mut desk = Desk::new(vec![app]);
     desk.caller = known(Caller::default());
     let site = || Where::Site(Site::Host(SITE.into()));
-    let places =
-        [site(), Where::AnyApp].into_iter().flat_map(|p| [(p.clone(), What::Unclear), (p, What::Send)]);
+    let places = [site(), Where::AnyApp]
+        .into_iter()
+        .flat_map(|p| [What::Unclear, What::Keep, What::Send].map(|what| (p.clone(), what)));
     desk.caller.kept.extend(places.map(|(place, what)| allows("kept", Some(what), place)));
     desk.person.yes.store(true, Ordering::SeqCst);
     desk
