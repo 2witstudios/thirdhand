@@ -31,7 +31,7 @@ pub const MOST_SHIPPED: usize = 13_040;
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
 /// Windows' went to 6,500 when the tests under `app/windows/suite` were no longer counted, some 900 lines that
 /// nobody gets. That leaves room for the mends of what was found wrong before the release. 100 more are for what an agent
-/// does in the app the person is using. 382 more keep an agent's keys and menu commands out of a window that may be the
+/// does in the app the person is using. 427 more keep an agent's keys and menu commands out of a window that may be the
 /// person's: they deleted from the text they were writing.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_010),
