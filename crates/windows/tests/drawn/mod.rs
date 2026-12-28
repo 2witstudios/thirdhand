@@ -11,7 +11,7 @@ use engine::table::Table;
 use hands::{Action, Hands, LONGEST_CALL, Scope};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_RETURN;
 
-use crate::person::{click_in, switch_to, tap};
+use crate::person::{click_in, tap};
 use crate::scene::*;
 
 /// What reached the app, by its own record.
@@ -77,8 +77,9 @@ fn the_hands_send_no_text_without_a_control() {
         (&s.form.hands, Caller { agent: Some(Whose::Connection(1)), ..Caller::at(Level::Full) });
     let table = Table::new(caller, Vec::new());
     let app = hands.find("Contract").unwrap();
-    switch_to(window("Contract").unwrap());
-    s.is_there("Contract");
+    // Long ago by the time that the agent comes.
+    s.they_click_its_title("Contract");
+    pause(2200);
     let mut view = hands.read(&app, Scope::Visible, hands.now() + LONGEST_CALL).unwrap();
     // As from an app that doesn't say, which the engine lets go in front.
     view.focus = None;

@@ -81,6 +81,10 @@ pub(crate) fn press(
     let closes = keys.ctrl && [VK_W, VK_F4].contains(&keys.key);
     if let Some(front) = desk::front().filter(|_| s.in_front()) {
         s.sure(front)?;
+        // An app that draws its own fields names its window alone, for a password too.
+        if chord.puts() && !at.is_some_and(|c| c.role.acts()) {
+            return Err(No::UNTOLD);
+        }
     }
     if let Some(c) = at {
         s.same(c)?;
@@ -94,10 +98,6 @@ pub(crate) fn press(
         s.sure_of_default()?;
     }
     if s.in_front() {
-        // An app that draws its own fields names its window alone, for a password too.
-        if chord.puts() && !at.is_some_and(|c| c.role.acts()) {
-            return Err(No::UNTOLD);
-        }
         // The keys would go to their list, or with the Alt they hold.
         if desk::choosing() {
             return Err(No::CHOOSING);

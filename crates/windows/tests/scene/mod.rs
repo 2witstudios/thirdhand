@@ -157,6 +157,13 @@ impl Scene {
         click((r.right - 20, (r.top + r.bottom) / 2));
         self.is_there(title);
     }
+    pub(crate) fn they_click_its_title(&self, title: &str) {
+        let mut r = RECT::default();
+        // SAFETY: the rectangle lives here.
+        unsafe { GetWindowRect(window(title).unwrap(), &mut r) }.unwrap();
+        click((r.left + 60, r.top + 12));
+        self.is_there(title);
+    }
     /// The person goes back to their other app.
     pub(crate) fn they_leave(&self) {
         click_in(self.someone);
