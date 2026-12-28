@@ -276,3 +276,39 @@ pub(crate) fn last_input() -> u32 {
     unsafe { GetLastInputInfo(&mut last) }.ok().unwrap();
     last.dwTime
 }
+
+/// Throwaway: writes down whatever changes about the terminal, from its own thread.
+pub(crate) fn watch_the_terminal() {
+    std::thread::spawn(|| {
+        let began = std::time::Instant::now();
+        let mut was: Vec<String> = Vec::new();
+        loop {
+            let mut now = Vec::new();
+            for class in [w!("CASCADIA_HOSTING_WINDOW_CLASS"), w!("ConsoleWindowClass"), w!("PseudoConsoleWindow")] {
+                let mut last = None;
+                // SAFETY: handles and buffers of ours.
+                while let Ok(h) = unsafe { FindWindowExW(None, last, class, None) } {
+                    let mut title = [0; 200];
+                    let mut place = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+                    unsafe {
+                        let n = GetWindowTextW(h, &mut title);
+                        let _ = GetWindowPlacement(h, &mut place);
+                        let owner = GetWindow(h, GW_OWNER).ok();
+                        now.push(format!(
+                            "{h:?} {} title {:?} (length {}) visible {} iconic {} show {} owner {:?} top {} front {}",
+                            what(h), String::from_utf16_lossy(&title[..n.max(0) as usize]), GetWindowTextLengthW(h),
+                            IsWindowVisible(h).as_bool(), IsIconic(h).as_bool(), place.showCmd, owner.map(what),
+                            GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0, GetForegroundWindow() == h
+                        ));
+                    }
+                    last = Some(h);
+                }
+            }
+            if now != was {
+                println!("TERMINAL {} ms, in front {}: {now:#?}", began.elapsed().as_millis(), what_is_in_front());
+                was = now;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    });
+}

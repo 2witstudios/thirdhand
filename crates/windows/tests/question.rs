@@ -263,6 +263,8 @@ fn disguised(h: HWND) -> Vec<&'static str> {
 fn no_program_answers_for_the_person() {
     let folder = std::env::temp_dir().join(format!("thirdhand-question-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
+    person::watch_the_terminal();
+    pause(100);
     // On Server 2025 GitHub's own agent has a terminal open from before the job, half a screen big.
     person::put_away();
     // These ways do work, on a window that takes them.
@@ -282,6 +284,7 @@ fn no_program_answers_for_the_person() {
         ("UI Automation", automation),
     ];
     for (name, way) in ordinary {
+        println!("NOW {name}");
         let form = Program::start(&folder, "Contract.exe", "");
         way(window("ContractForm", Some("Contract")));
         // It notes one click after the other, and this button is far down.

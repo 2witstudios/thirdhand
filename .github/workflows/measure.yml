@@ -1,0 +1,20 @@
+name: Measure
+on: { push: { branches: ['pu/measure-**'] } }
+permissions: { contents: read }
+jobs:
+  contract:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { os: [windows-2025], time: [1, 2] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: The Rust version this repository names
+        run: rustup toolchain install
+      - run: cargo test -p windows-hands --locked --test question --no-run
+      - name: Clear the desktop
+        run: ./.github/clear-desktop.ps1
+      - name: Ten times
+        run: |
+          $red = 0
+          foreach ($n in 1..10) { "ROUND $n"; cargo test -q -p windows-hands --locked --test question -- --ignored --nocapture --test-threads 1 no_program 2>&1 | Out-String -Stream; if ($LASTEXITCODE) { $red++; "ROUND $n RED" } else { "ROUND $n GREEN" } }
+          "$red of 10 red"; exit $red
