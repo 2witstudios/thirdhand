@@ -14,6 +14,7 @@ struct Lists: View {
             #if targetEnvironment(macCatalyst)
                 .onChange(of: name) { _, v in note("key in the field") }
             #endif
+            HStack { Button("Cancel") { note("pressed Cancel") }.keyboardShortcut(.cancelAction); Button("Save") { note("pressed Save") }.keyboardShortcut(.defaultAction) }
         }.pickerStyle(.menu).padding().frame(width: 380, height: 240)
     }
 }
@@ -21,7 +22,7 @@ struct Lists: View {
 @main struct Form: App { init() { note("up") }; var body: some Scene { WindowGroup { Lists() } } }
 #else
 import AppKit
-final class Hears: NSObject { @objc func chose(_ p: NSPopUpButton) { note("chose \(p.accessibilityLabel() ?? "") \(p.titleOfSelectedItem ?? "")") } }
+final class Hears: NSObject, NSTextFieldDelegate { func controlTextDidEndEditing(_ n: Notification) { note("left the field") }; @objc func save() { note("pressed Save") }; @objc func cancel() { note("pressed Cancel") }; @objc func chose(_ p: NSPopUpButton) { note("chose \(p.accessibilityLabel() ?? "") \(p.titleOfSelectedItem ?? "")") } }
 @main struct Start {
     static let hears = Hears()
     static func main() {
@@ -31,10 +32,15 @@ final class Hears: NSObject { @objc func chose(_ p: NSPopUpButton) { note("chose
         for (n, (name, all)) in [("Plan", plans), ("Many", long)].enumerated() {
             let p = NSPopUpButton(frame: NSRect(x: 20, y: 180 - n * 50, width: 200, height: 26)); p.addItems(withTitles: all); p.setAccessibilityLabel(name); p.target = hears; p.action = #selector(Hears.chose); w.contentView!.addSubview(p)
         }
-        let field = NSTextField(frame: NSRect(x: 20, y: 60, width: 200, height: 24)); w.contentView!.addSubview(field); w.initialFirstResponder = field; w.makeFirstResponder(field)
+        let field = NSTextField(frame: NSRect(x: 20, y: 60, width: 200, height: 24)); w.contentView!.addSubview(field); field.delegate = hears; w.initialFirstResponder = field; w.makeFirstResponder(field)
+        for (n, (title, key, does)) in [("Cancel", "\u{1b}", #selector(Hears.cancel)), ("Save", "\r", #selector(Hears.save))].enumerated() {
+            let b = NSButton(title: title, target: hears, action: does); b.keyEquivalent = key; b.frame = NSRect(x: 20 + n * 100, y: 15, width: 90, height: 30); w.contentView!.addSubview(b)
+        }
         #else
         w.contentView = NSHostingView(rootView: Lists())
         #endif
+        let bar = NSMenu(), edit = NSMenu(title: "Edit"), own = NSMenuItem(), its = NSMenuItem(); own.submenu = NSMenu(title: "Form"); its.submenu = edit; bar.addItem(own); bar.addItem(its); app.mainMenu = bar
+        for (t, k, a) in [("Copy", "c", #selector(NSText.copy(_:))), ("Paste", "v", #selector(NSText.paste(_:))), ("Select All", "a", #selector(NSText.selectAll(_:)))] { edit.addItem(withTitle: t, action: a, keyEquivalent: k) }
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in note("key \(e.cgEvent?.getIntegerValueField(.eventSourceUserData) ?? -1)"); return e }
         w.orderFront(nil); note("up"); app.run()
     }

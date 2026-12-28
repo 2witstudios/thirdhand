@@ -54,6 +54,7 @@ func items(_ el: AXUIElement) -> [AXUIElement] { menu(el).map { kids($0).filter 
 let source = CGEventSource(stateID: .privateState), hid = CGEventSource(stateID: .hidSystemState)
 func escape() { for down in [true, false] { let e = CGEvent(keyboardEventSource: source, virtualKey: 53, keyDown: down)!; e.flags = []; e.postToPid(pid) } }
 func theirKey(_ code: CGKeyCode, _ n: Int64) { for down in [true, false] { let e = CGEvent(keyboardEventSource: hid, virtualKey: code, keyDown: down)!; e.flags = []; e.setIntegerValueField(.eventSourceUserData, value: n); e.post(tap: .cghidEventTap) } }
+func theirCommand(_ code: CGKeyCode, _ n: Int64) { for down in [true, false] { let e = CGEvent(keyboardEventSource: hid, virtualKey: code, keyDown: down)!; e.flags = .maskCommand; e.setIntegerValueField(.eventSourceUserData, value: n); e.post(tap: .cghidEventTap) } }
 func person() {
     NSRunningApplication(processIdentifier: writer)?.activate(options: []); if front() != writer { until(2000) { front() == writer } }
     if look().over { kids(theirs, "AXWindows").forEach { _ = act($0, "AXRaise") }; until(500) { !look().over } }
@@ -146,5 +147,48 @@ func all() {
         say("their Return just before it is asked for, \(lent ? "front lent" : "from behind"): theirs and nothing chosen \(right) of 5")
     }
 }
-DispatchQueue.global(qos: .userInteractive).async { all(); exit(0) }
-RunLoop.main.run()
+// Where one key of theirs goes while the front is lent for 150 ms and nothing else is done, and what keeps it out.
+final class Holds: NSPanel { override var canBecomeKey: Bool { true } }
+let nsapp = NSApplication.shared; nsapp.setActivationPolicy(.accessory)
+let holds = Holds(contentRect: NSRect(x: 40, y: 40, width: 40, height: 40), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false); holds.level = .screenSaver
+var held = 0; NSEvent.addLocalMonitorForEvents(matching: .keyDown) { _ in held += 1; return nil }
+func field() -> AXUIElement? {
+    func go(_ el: AXUIElement, _ d: Int) -> AXUIElement? { if d > 25 { return nil }; if text(el, "AXRole") == "AXTextField" { return el }; for c in kids(el) { if let f = go(c, d + 1) { return f } }; return nil }
+    for w in kids(app, "AXWindows") { if let f = go(w, 0) { return f } }; return nil
+}
+func focus() -> String { get(app, "AXFocusedUIElement").map { text($0 as! AXUIElement, "AXRole") } ?? "nothing" }
+func whileLent() {
+    guard let f = field() else { say("no field"); return }
+    let board = NSPasteboard.general, keys: [(String, CGKeyCode, Bool)] = [("x", 7, false), ("Return", 36, false), ("Space", 49, false), ("Tab", 48, false), ("Escape", 53, false), ("Delete", 51, false), ("Cmd+C", 8, true), ("Cmd+V", 9, true)]
+    for way in ["just lent", "focus taken off the field first", "focus put on the list first", "a window of ours has the keyboard, before", "a window of ours has the keyboard, after"] {
+        var notes: [String] = []
+        for (name, code, command) in keys {
+            var seen: [String: Int] = [:], put = ""
+            for _ in 0..<3 {
+                AXUIElementSetAttributeValue(f, "AXValue" as CFString, "abc" as CFString)
+                // As a form is left: the cursor is in the field, all of it chosen.
+                NSRunningApplication(processIdentifier: pid)?.activate(options: []); until(1500) { front() == pid }; AXUIElementSetAttributeValue(f, "AXFocused" as CFString, kCFBooleanTrue); nap(60)
+                var all = CFRange(location: 0, length: 3); AXUIElementSetAttributeValue(f, "AXSelectedTextRange" as CFString, AXValueCreate(.cfRange, &all)!)
+                person(); board.clearContents(); board.setString("PASTED", forType: .string); let count = board.changeCount
+                if way.contains("off the field") { let e = AXUIElementSetAttributeValue(f, "AXFocused" as CFString, kCFBooleanFalse).rawValue; nap(20); put = " (said \(e), focus on \(focus()))" }
+                if way.contains("on the list") { let e = AXUIElementSetAttributeValue(find("Plan")!, "AXFocused" as CFString, kCFBooleanTrue).rawValue; nap(20); put = " (said \(e), focus on \(focus()))" }
+                if way.hasSuffix("before") { DispatchQueue.main.sync { holds.orderFrontRegardless(); holds.makeKey() }; nap(30) }
+                let known = lines(log).count, had = Set(lines(typed)), was = held, choice = shown(find("Plan")!), n = Int64.random(in: 1...1_000_000) * 1000
+                NSRunningApplication(processIdentifier: pid)?.activate(options: []); until(1000) { front() == pid }
+                if way.hasSuffix("after") { DispatchQueue.main.sync { holds.orderFrontRegardless(); holds.makeKey() }; nap(20) }
+                nap(40); command ? theirCommand(code, n) : theirKey(code, n); nap(110)
+                NSRunningApplication(processIdentifier: writer)?.activate(options: []); DispatchQueue.main.sync { holds.orderOut(nil) }; until(1000) { front() == writer }; nap(200)
+                var what: [String] = []
+                if Set(lines(typed)).subtracting(had).contains("\(n)") { what.append("THEIR APP") }
+                let told = lines(log).dropFirst(known).filter { !$0.hasPrefix("key") }; if lines(log).dropFirst(known).contains(where: { $0.hasPrefix("key") }) { what.append("the form's window") }
+                what += told; let v = text(f, "AXValue"); if v != "abc" { what.append("field '\(v)'") }; if shown(find("Plan")!) != choice { what.append("list \(shown(find("Plan")!))") }
+                if held != was { what.append("our window") }; if board.changeCount != count { what.append("clipboard '\(board.string(forType: .string) ?? "")'") }
+                seen[what.isEmpty ? "nowhere" : what.joined(separator: " + "), default: 0] += 1
+            }
+            notes.append("\(name)\(put): \(seen.map { "\($0.value)× \($0.key)" }.sorted().joined(separator: ", "))")
+        }
+        say("lent, \(way):"); notes.forEach { say("   \($0)") }
+    }
+}
+DispatchQueue.global(qos: .userInteractive).async { all(); whileLent(); exit(0) }
+nsapp.run()
