@@ -49,6 +49,7 @@ fn look<T: Tree>(tree: &T, kept: &mut Kept<T::El>, el: &T::El) -> Result<(Contro
     let outermost = around.last().map_or(el, |(el, _)| el).clone();
     let mut walk = Walk {
         tree,
+        windows: &[],
         kept,
         scope: Scope::Visible,
         seen: 0,

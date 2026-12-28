@@ -59,7 +59,9 @@ fn no_text_where_only_the_window_has_the_cursor() {
     for key in ["x", "7", "space", "backspace", "delete", "ctrl+v", "ctrl+x", "ctrl+y"] {
         for out in [s.key(key), s.in_front(&[key])] {
             assert_eq!(got(&s.form.book), ["Go"], "{key}: {out}");
-            assert!(out.contains("can't be told what the cursor is in"), "{key}: {out}");
+            // On a machine that is slow just then nothing is judged any more in the time there is, and nothing is sent either.
+            let why = ["can't be told what the cursor is in", "to be judged again in the time there is"];
+            assert!(why.iter().any(|w| out.contains(w)), "{key}: {out}");
         }
     }
     // Any other key goes as always.

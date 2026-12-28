@@ -91,6 +91,7 @@ pub(crate) fn read<T: Tree>(
 ) -> Result<(Vec<Control>, bool, bool), Lost> {
     let mut walk = Walk {
         tree,
+        windows,
         kept,
         scope,
         seen: 0,
@@ -174,6 +175,7 @@ struct Spot {
 
 struct Walk<'a, T: Tree> {
     tree: &'a T,
+    windows: &'a [T::El],
     kept: &'a mut Kept<T::El>,
     scope: Scope,
     seen: usize,
@@ -237,7 +239,8 @@ impl<T: Tree> Walk<'_, T> {
         if matches!(inside.parent.as_str(), "AXMenuBar" | "AXScrollBar") {
             return Ok(());
         }
-        for child in &f.children {
+        // A sheet that is in use is a window of its own and in another one too, and is told once.
+        for child in f.children.iter().filter(|child| !self.windows.contains(child)) {
             match &table {
                 Some(in_view) if !at.row && !in_view.contains(child) => self.later(child, &inside),
                 Some(_) if !at.row => {

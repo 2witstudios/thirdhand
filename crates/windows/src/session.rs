@@ -16,7 +16,7 @@ use crate::desk::Win;
 use crate::popups::Popups;
 use crate::read::{self, Key, Node, Walk};
 use crate::rows::{Lists, Tables};
-use crate::{No, apps, boxes, classic, clock, desk, ears, order, pages, preview, quirks, uia};
+use crate::{No, apps, boxes, classic, clock, desk, ears, focus, order, pages, preview, quirks, uia};
 
 /// Two reads in a row, with nothing done or heard between, are one read.
 const FRESH: Duration = Duration::from_millis(30);
@@ -185,7 +185,8 @@ impl Session {
     /// The app's windows. Behind, the one the agent used last comes first.
     pub(crate) fn in_order(&self) -> Vec<Win> {
         let mut windows = self.windows();
-        let last = self.facts.last().filter(|_| !self.in_front());
+        // In front the app's own order holds, unless the person has another window there than the agent's.
+        let last = self.facts.last().filter(|w| !self.in_front() || focus::is_elsewhere(*w));
         windows.sort_by_key(|w| Some(w.handle) != last);
         windows
     }

@@ -21,6 +21,8 @@ const CLOSES: usize = 6;
 const CUT: usize = 5;
 /// In the menu too, as text goes in with most apps.
 const PASTE: usize = 7;
+/// In each menu, under one of its own: touches no text, and shows in that window alone that it was chosen.
+const REFRESH: usize = 9;
 /// The password, in the agent's window.
 const SECRET: usize = 8;
 const PASSWORD: &str = "hunter2";
@@ -41,10 +43,12 @@ fn child(window: HWND, class: PCWSTR, words: &str, style: u32, id: usize, y: i32
 fn menu() -> windows::core::Result<HMENU> {
     // SAFETY: menus made here; each belongs to the next once added, the last to the window.
     unsafe {
-        let (bar, edit) = (CreateMenu()?, CreatePopupMenu()?);
+        let (bar, edit, view) = (CreateMenu()?, CreatePopupMenu()?, CreatePopupMenu()?);
         AppendMenuW(edit, MF_STRING, CUT, w!("Cu&t"))?;
         AppendMenuW(edit, MF_STRING, PASTE, w!("&Paste\tCtrl+V"))?;
         AppendMenuW(bar, MF_POPUP, edit.0 as usize, w!("&Edit"))?;
+        AppendMenuW(view, MF_STRING, REFRESH, w!("&Refresh"))?;
+        AppendMenuW(bar, MF_POPUP, view.0 as usize, w!("&Actions"))?;
         Ok(bar)
     }
 }
@@ -104,6 +108,8 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
         },
         WM_COMMAND if w.0 == PASTE => paste(h),
         WM_COMMAND if w.0 == CUT => cut(h),
+        // SAFETY: a window of ours, and the words outlive the call.
+        WM_COMMAND if w.0 == REFRESH => drop(unsafe { SetWindowTextW(h, w!("Refreshed")) }),
         WM_COMMAND if w.0 == NOW => {
             if let Some(new) = show("Now", "Now", "new words", (420, 240), None) {
                 child(new, w!("Button"), "Closes", WS_TABSTOP.0, CLOSES, 40);
