@@ -42,17 +42,21 @@ def one_version(system, runs):
 
 LOOKS = {"find", "list-windows", "snapshot", "wait"}  # of agent-desktop's commands, those that only read
 
+def results(text):
+    """What agent-desktop said of each command, in order."""
+    at, all_, read = 0, [], json.JSONDecoder()
+    while (at := text.find("{", at)) >= 0:
+        try: doc, at = read.raw_decode(text, at)
+        except ValueError: at += 1; continue
+        all_ += (doc.get("data") or {}).get("results", ())
+    return all_
+
 def last_answer(run):
     """What the tool said when it was last told to do something. An error that it got past before isn't its verdict, and neither is a look afterwards."""
     text, tool = run["answer"], run["tool"]
     if tool == "agent-desktop":
-        at, said, read = 0, "", json.JSONDecoder()
-        while (at := text.find("{", at)) >= 0:
-            try: doc, at = read.raw_decode(text, at)
-            except ValueError: at += 1; continue
-            did = [r for r in (doc.get("data") or {}).get("results", ()) if r["command"] not in LOOKS]
-            if did: said = f"{did[-1]['command']} ERROR: {did[-1]['error']['message']}" if not did[-1]["ok"] else f"{did[-1]['command']}: ok"
-        return said
+        did = [r for r in results(text) if r["command"] not in LOOKS]
+        return "" if not did else f"{did[-1]['command']}: ok" if did[-1]["ok"] else f"{did[-1]['command']} ERROR: {did[-1]['error']['message']}"
     begins = {"thirdhand, new": r"\d+ steps?: ", "thirdhand, prototype": r"(?m)^step \d+ \("}.get(tool, r"run_steps: |input may have been sent|menu path segment")
     heads = [m.start() for m in re.finditer(begins, text)]
     return text[heads[-1]:] if heads else text
@@ -170,6 +174,19 @@ def lists(runs):
     for (job, tool), rs in by(in_order(runs), "job", "tool").items(): row(job, tool, rs)
     for (tool,), rs in by(runs, "tool").items(): row("both native ones", tool, [r for r in rs if r["job"] in ("form, native", "three forms")])
 
+def ours_says(text): return ["SENT" in w for w in re.findall(r"(?m)^\d+\. (confirmed: (?!wait)|SENT, NOT CONFIRMED: )", text)]
+def cua_says(text): return ["effect not verified" in l for l in re.findall(r"(?m)^\d+\. \w+ ok: .*", text)]
+def desktop_says(text): return [r["data"]["disposition"]["delivery"] != "delivered_verified" for r in results(text) if r["ok"] and r["command"] not in LOOKS]
+SAYS = {"thirdhand, new": ours_says, "Cua Driver": cua_says, "Cua Driver, allowed the front": cua_says, "agent-desktop": desktop_says}  # for each step that the tool says it did, whether it adds that it isn't sure of it. To look or to wait does nothing to the app
+
+def sure(runs):
+    """Of the steps a tool says it did, how often it told the agent that it doesn't know whether they took."""
+    print("| System | Tool | Records | Steps it says it did | Of those, it said it wasn't sure | Share | Of those, in a job that came out right |\n|---|---|---|---|---|---|---|")
+    for (system, tool), rs in sorted(by(runs, "system", "tool").items(), key=lambda x: (not x[0][0].startswith("Windows"), FIRST.index(x[0][1]))):
+        if tool not in SAYS: continue
+        said = [(unsure, r["right"]) for r in rs for unsure in SAYS[tool](r["answer"])]; not_sure = [right for unsure, right in said if unsure]
+        print(f"| {system.split()[0]} | {tool} | {', '.join(f'`{f}.jsonl`' for f in dict.fromkeys(r['from'] for r in rs))} | {len(said)} | {len(not_sure)} | {pct(len(not_sure) / max(len(said), 1))}% | {sum(not_sure)} |")
+
 def no_answer(runs):
     """How often the new thirdhand ended the native form with "The app doesn't answer."."""
     print("| Records | Commit | Single native forms | Of those, ended so |\n|---|---|---|---|"); of = [r for r in runs if r["tool"] == "thirdhand, new" and r["job"] == "form, native"]
@@ -203,16 +220,16 @@ def lent(of):
             print(f"| {name} | {int(long) / 1000:g} s | {cell('50')} | {cell('100')} | {cell('235')} | {v['waits, s'][0]:.1f} s ({v['waits, s'][1]:.1f}) | {pct(v['gives up'][0])}% ({pct(v['gives up'][1])}) | {v['people with enough']} |")
 
 OF_PAUSES = {"pauses": pauses, "first wait": first_wait, "front lent": lent}
-BLOCKS = {"jobs": jobs, "tools": tools, "made on": made_on, "wrong": wrong, "not clean": unclean, "lists": lists, "no answer": no_answer, "taken out": taken_out, **OF_PAUSES}
+BLOCKS = {"jobs": jobs, "tools": tools, "made on": made_on, "wrong": wrong, "not clean": unclean, "lists": lists, "sure": sure, "no answer": no_answer, "taken out": taken_out, **OF_PAUSES}
 BLOCK = re.compile(r"(<!-- table\.py (" + "|".join(BLOCKS) + r")([^>]*?) -->\n)(.*?)(<!-- end -->)", re.S)
 
 def filled(text):
-    """The page, with every block as the records have it. "all" takes every run of all files, as "taken out" does, and otherwise a later file replaces a tool's runs in an earlier one."""
+    """The page, with every block as the records have it. A "/" between files keeps those before it apart from those after. "all" takes every run of all files, as "taken out" does, and otherwise a later file replaces a tool's runs in an earlier one."""
     def block(m):
         said = io.StringIO(); files = m[3].split()
         with contextlib.redirect_stdout(said):
             if m[2] in OF_PAUSES: BLOCKS[m[2]](json.loads(PAUSES.read_text("utf-8")))
-            else: BLOCKS[m[2]]([r for r in ([r for f in files for r in load([f], True)] if m[2] == "taken out" else [r for f in files[1:] for r in load([f])] if files[0] == "all" else load(files)) if not r.get("past")])
+            else: BLOCKS[m[2]]([r for r in ([r for f in files for r in load([f], True)] if m[2] == "taken out" else [r for f in files[1:] for r in load([f])] if files[0] == "all" else [r for part in " ".join(files).split(" / ") for r in load(part.split())]) if not r.get("past")])
         return f"{m[1]}\n{said.getvalue()}\n{m[5]}"
     return BLOCK.sub(block, text)
 
