@@ -50,8 +50,8 @@ fn own_or_untold(p: &Place) -> bool {
 }
 
 fn seen(app: &App, action: &Action, things: &[Thing], view: &View) -> Vec<Place> {
-    // A window that is all an app names is shown with whatever page is in it.
-    let inside = |c: &Control| c.in_page() || !matches!(c.role, Role::Window | Role::Dialog);
+    // A window or a frame that is all an app names is shown with whatever page is in it.
+    let inside = |c: &Control| c.in_page() || c.role.acts();
     let itself = || match (action, action.control().filter(|c| inside(c))) {
         (_, Some(c)) => view.get(c.id).unwrap_or(c).place.clone(),
         (Action::Menu(_) | Action::Keys(..), None) => match cursor(view) {
