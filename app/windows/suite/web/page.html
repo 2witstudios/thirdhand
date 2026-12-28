@@ -21,7 +21,7 @@
 <input id="county" aria-label="County" list="counties" value="Oslo"><datalist id="counties"><option>Bergen</option><option>Oslo</option></datalist>
 <div id="quay" role="combobox" aria-label="Quay" aria-expanded="false" aria-controls="quays" tabindex="0" contenteditable="true">Oslo</div><div id="quays" role="listbox" hidden><div role="option">Bergen</div><div role="option">Oslo</div></div>
 <label>Screenshots <input type="file" id="shots" multiple></label>
-<div id="save" role="button" tabindex="0">Save draft</div> <button id="submit">Add for Review</button>
+<input  aria-label="probe input"><textarea  aria-label="probe area"></textarea><input required aria-label="probe required input"><textarea required aria-label="probe required area"></textarea><input type=email value=x aria-label="probe bad email"><input aria-invalid=true aria-label="probe called invalid"><div contenteditable=true aria-label="probe rich"></div><div contenteditable=true role=textbox aria-label="probe richrole"></div><div contenteditable=true role=textbox aria-multiline=false aria-label="probe rich single"></div><div contenteditable=true role=searchbox aria-label="probe rich search"></div><div contenteditable=true role=textbox aria-invalid=false aria-label="probe rich valid"></div><div contenteditable=true role=textbox aria-invalid=true aria-label="probe rich invalid"></div><div contenteditable=true role=textbox aria-label="probe richp"><p><br></p></div><div id="save" role="button" tabindex="0">Save draft</div> <button id="submit">Add for Review</button>
 <p id="status" role="status"></p>
 <div id="far"><button id="below">Below the fold</button></div><a href="/slow">Slow Store</a>
 <script>
@@ -30,7 +30,7 @@ const S={version:"",notes:"",description:"",category:"Games",phased:false,when:"
 let q=Promise.resolve();const send=()=>{const b=JSON.stringify(S);q=q.then(()=>fetch("/state",{method:"POST",body:b}).catch(()=>{}))};
 for(const t of ["pointermove","mousedown","mouseup","click","keydown","beforeinput","input","change","focusin","visibilitychange"])document.addEventListener(t,e=>{
  if(t==="pointermove"&&S.events.at(-1)?.t===t)return;
- if(t==="keydown"&&e.key==="Escape")S.escapes++;
+ if(t==="keydown"&&e.key==="Escape")S.escapes++;if(t==="keydown"&&["e","Enter"," "].includes(e.key)){S.leaked??={};S.leaked[e.key]=(S.leaked[e.key]||0)+1}if(t==="input"||t==="change"){S.heard??={};const k=t+" "+e.target.id+(e.isTrusted?"":" made up");S.heard[k]=(S.heard[k]||0)+1}
  S.events.push({t,on:e.target.id||e.target.tagName||"",trusted:e.isTrusted,detail:e.detail,x:e.clientX,y:e.clientY,pointer:e.pointerType,key:e.key,how:e.inputType});S.events=S.events.slice(-80);send()},true);
 for(const i of ["version","notes"])$(i).addEventListener("input",e=>S[i]=e.target.value);
 $("description").addEventListener("input",e=>S.description=e.target.innerText);
