@@ -58,8 +58,6 @@ struct Ears {
     touched: AtomicU64,
     /// When they last clicked, or pressed a key that can bring an app forward.
     switched: AtomicU64,
-    /// How often they did.
-    called: AtomicU64,
     /// Since when we listen.
     began: AtomicU64,
     started: AtomicBool,
@@ -231,11 +229,6 @@ pub(crate) fn since_called() -> Duration {
     Duration::from_millis(tick().saturating_sub(ears().switched.load(SeqCst)))
 }
 
-/// How often they did so.
-pub(crate) fn called() -> u64 {
-    ears().called.load(SeqCst)
-}
-
 /// Whether the person may have chosen a window since then.
 pub(crate) fn switched_since(tick: u64) -> bool {
     ears().switched.load(SeqCst) >= tick
@@ -367,7 +360,6 @@ fn touched(switches: bool, app: Option<u32>) {
     used::touched(app, tick());
     held::let_go();
     if switches {
-        ears().switched.store(tick(), SeqCst);
-        ears().called.fetch_add(1, SeqCst);
+        ears().switched.store(tick(), SeqCst)
     }
 }
