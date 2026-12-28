@@ -72,11 +72,13 @@ Nothing of ours is in their environment, and they run only on GitHub's hosted ma
 **How each is started on the Mac.** Their makers have an MCP server started by the agent's program, which itself is an app in use or runs in one, such as Terminal. So the whole comparison runs as one job that launchd starts in the way it starts such an app (`proof/as-an-app.sh`, `ProcessType` `Interactive`), and the comparison starts every tool from there, as an agent would, and the simulated person too. The one exception is the prototype's own app, which macOS starts, as on a person's Mac. Each run first measures how late its waits end in each of these ways, and stops if one is more than 10 ms late in the middle (`proof/waits.py`). The runs from before this are named below.
 
 <!-- runs -->
+**Before you read the tables.** Everything is from GitHub's hosted machines, with a simulated person. On Windows every tool did five runs of each job, on one commit. On the Mac it did each job once, all with person 1, and not all tools ran at the same time: our own two are from [run 52196499075](https://github.com/2witstudios/thirdhand/actions/runs/52196499075), commit `77727be5`, before the mends that these runs led to, and the rivals' are newer. One run of a job shows what can happen. It is no ranking of anybody.
+
 ## Mac, before the mends
 
 This isn't the Mac's table. That will be five runs of each job, on one commit, after the mends to our Mac hands that these runs led to.
 
-**Each job once, all with person 1.** It shows what can happen and not how often. Ours are from [run 52196499075](https://github.com/2witstudios/thirdhand/actions/runs/52196499075), and the rivals' are from [run 52217818753](https://github.com/2witstudios/thirdhand/actions/runs/52217818753), but for those of Cua Driver allowed the front, which are from [run 52221191849](https://github.com/2witstudios/thirdhand/actions/runs/52221191849), with our faults named above put right. The radio is among the jobs.
+**Each job once, all with person 1.** Ours are from [run 52196499075](https://github.com/2witstudios/thirdhand/actions/runs/52196499075), commit `77727be5`. The rivals' are from [run 52217818753](https://github.com/2witstudios/thirdhand/actions/runs/52217818753), but for those of Cua Driver allowed the front, which are from [run 52221191849](https://github.com/2witstudios/thirdhand/actions/runs/52221191849), with our faults named above put right. The radio is among the jobs.
 
 <!-- table.py tools mac-52196499075.jsonl mac-52217818753.jsonl mac-52221191849.jsonl -->
 
@@ -92,7 +94,7 @@ This isn't the Mac's table. That will be five runs of each job, on one commit, a
 
 <!-- end -->
 
-On these runs Cua Driver does more of the jobs right and clean than either of ours. The last columns are sums over all of a tool's jobs, right and wrong, from the start of its app to the end. The down and the up of a mouse button are counted each. Cua Driver's own pointer, which it draws over the screen, is left out.
+Cua Driver had more jobs right than either of ours. The last columns are sums over all of a tool's jobs, right and wrong, from the start of its app to the end. The down and the up of a mouse button are counted each. Cua Driver's own pointer, which it draws over the screen, is left out.
 
 Right, and not clean, or not known:
 
@@ -195,7 +197,7 @@ The new one can't choose in a page's own list yet. In the native jobs it costs t
 
 <!-- end -->
 
-One of those in `mac-52207889471.jsonl` had a fault put into it on purpose, a key of the person's in Email, which has nothing to do with this. The words are wrong: the app does answer, and our own time runs out. [Run 52210174424](https://github.com/2witstudios/thirdhand/actions/runs/52210174424), the Mac lane's, has the only failure with a trace: half the time went by until the app was in front, the rest on reading the window, and the list was never opened. Ours had no trace, and look the same from outside.
+One of those in `mac-52207889471.jsonl` had a fault put into it on purpose, a key of the person's in Email, which has nothing to do with this. The words are wrong: the app does answer, and our own time runs out. [Run 52210174424](https://github.com/2witstudios/thirdhand/actions/runs/52210174424), the Mac lane's, has the only failure with a trace: half the time went by until the app was in front, the rest on reading the window, and the list was never opened. Ours had no trace. In run 52196499075 the witness saw the list open for a moment before the time was up, so there it got further than that; in the others not made with a planted fault it saw no list.
 
 **What is left out of these files.** Our check for personal data takes a made-up address that isn't quite the known one for somebody's. So the app's note of the moment when the address in Email was typed all but its last letter is left out, and where a letter of the person's had got into it, the files say that in words.
 
