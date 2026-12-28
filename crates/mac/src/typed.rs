@@ -3,64 +3,102 @@
 
 use std::sync::Mutex;
 
-use engine::hands::Moment;
+use engine::hands::{Event, Moment, What};
 use engine::record::{Front, Who};
 
 use crate::{clock, ears, lock, quirks, touch};
 
 /// A time in which an app has the person's keyboard.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Typed {
+struct Holds {
     pid: i32,
+    /// By a list of its own that is open, or else by being in front.
+    list: bool,
     from: Moment,
-    /// How many keys they had pressed before it.
+    to: Option<Moment>,
+    /// How many keys they had pressed when this was last looked at.
     had: u32,
 }
 
-impl Typed {
-    /// It has it since then, or will have it in a moment.
-    pub(crate) fn since(pid: i32, from: Moment) -> Typed {
-        let already = touch::last_key() >= from;
-        Typed { pid, from, had: touch::keys().wrapping_sub(already.into()) }
-    }
+/// Those that go on, or were over only just now.
+static HOLDS: Mutex<Vec<Holds>> = Mutex::new(Vec::new());
+/// When a key came that may have gone to this app, until somebody takes it. It outlives what is known of the app, which can have
+/// ended by that very key.
+static WENT: Mutex<Vec<(i32, Moment)>> = Mutex::new(Vec::new());
 
-    /// It hasn't any more. Goes on looking for a while, and nobody waits for that.
-    pub(crate) fn over(mut self) {
-        let to = clock::now();
-        std::thread::spawn(move || {
-            while clock::now().since(to) < quirks::KEY_COUNTS {
-                let now = touch::keys();
-                if let Some(at) = went(self.from, to, now.wrapping_sub(self.had), touch::last_key()) {
-                    clock::trace("a key of the person's may have gone to the app");
-                    return ears::key_went(self.pid, at);
-                }
-                self.had = now;
+/// The app has it since then. From now on it is looked at again and again, and nobody waits for that.
+fn begins(all: &mut Vec<Holds>, pid: i32, list: bool, from: Moment) {
+    let already = touch::last_key() >= from;
+    all.push(Holds { pid, list, from, to: None, had: touch::keys().wrapping_sub(already.into()) });
+    if all.len() == 1 {
+        std::thread::spawn(|| {
+            while look() {
                 ears::next(clock::now() + quirks::WINDOW_SERVER);
             }
         });
     }
 }
 
+/// Its list came up, after this moment at the earliest.
+pub(crate) fn list_opened(pid: i32, after: Moment) {
+    begins(&mut lock(&HOLDS), pid, true, after);
+}
+
+pub(crate) fn list_closed(pid: i32) {
+    over(&mut lock(&HOLDS), |h| h.list && h.pid == pid);
+}
+
+fn over(all: &mut [Holds], which: impl Fn(&Holds) -> bool) {
+    let now = clock::now();
+    all.iter_mut().filter(|h| h.to.is_none() && which(h)).for_each(|h| h.to = Some(now));
+}
+
 /// An app came forward, asked for at `asked` if it was. Until the person's app is back, or this one is theirs, it has their keys.
 pub(crate) fn by_front(front: Front, asked: Moment) {
-    static LENT: Mutex<Option<Typed>> = Mutex::new(None);
     let Some(pid) = front.app.and_then(|run| i32::try_from(run).ok()) else { return };
-    let mut lent = lock(&LENT);
+    let mut all = lock(&HOLDS);
     if front.app == front.theirs {
         // In an app that is theirs now their keys are where they belong.
-        lent.take().filter(|t| t.pid != pid).into_iter().for_each(Typed::over);
-    } else if matches!(front.by, Who::Us(_)) {
-        lent.get_or_insert_with(|| Typed::since(pid, asked));
+        all.retain(|h| h.list || h.pid != pid || h.to.is_some());
+        over(&mut all, |h| !h.list);
+    } else if matches!(front.by, Who::Us(_)) && !all.iter().any(|h| !h.list && h.to.is_none()) {
+        begins(&mut all, pid, false, asked);
     }
+}
+
+/// Notes the keys that came since the last look. Says whether there is anything left to look at.
+fn look() -> bool {
+    let mut all = lock(&HOLDS);
+    let (keys, last, now) = (touch::keys(), touch::last_key(), clock::now());
+    let before = all.len();
+    all.retain_mut(|h| {
+        let new = keys.wrapping_sub(std::mem::replace(&mut h.had, keys));
+        let went = went(h.from, h.to.unwrap_or(now), new, last);
+        lock(&WENT).extend(went.map(|at| (h.pid, at)));
+        went.is_none() && h.to.is_none_or(|to| now.since(to) < quirks::KEY_COUNTS)
+    });
+    let (fewer, any) = (all.len() < before, !all.is_empty());
+    drop(all);
+    if fewer {
+        ears::ring();
+    }
+    any
+}
+
+/// What there is to tell of this app, as of now.
+pub(crate) fn take(pid: i32) -> Vec<Event> {
+    look();
+    let went = lock(&WENT).extract_if(.., |(of, _)| *of == pid).collect::<Vec<_>>();
+    went.into_iter().map(|(_, at)| Event { at, what: What::KeyWent }).collect()
 }
 
 /// When a key came between these two, if `new` were counted since the last look and the last of all came at `last`. Of several only
 /// that one's time is known, so an earlier one may have come then.
 fn went(from: Moment, to: Moment, new: u32, last: Moment) -> Option<Moment> {
+    let within = (from..=to).contains(&last);
     match new {
         0 => None,
-        1 if last > to => None,
-        _ => Some(if last > to { from } else { last.max(from) }),
+        1 if !within => None,
+        _ => Some(if within { last } else { from }),
     }
 }
 
@@ -74,7 +112,9 @@ mod tests {
     fn a_key_goes_by_its_own_time() {
         let at = |ms| Moment(Duration::from_millis(ms));
         let went = |new, last| went(at(100), at(200), new, at(last));
-        assert_eq!([went(0, 150), went(1, 150), went(1, 201)], [None, Some(at(150)), None]);
+        assert_eq!([went(0, 150), went(1, 150)], [None, Some(at(150))]);
+        // Counted late, though it came before or after.
+        assert_eq!([went(1, 99), went(1, 201)], [None; 2]);
         // Two at once, of which the second was after it.
         assert_eq!(went(2, 300), Some(at(100)));
     }

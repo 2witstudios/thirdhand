@@ -12,7 +12,7 @@ use objc2_application_services::{AXError, AXObserver, AXUIElement};
 use objc2_core_foundation::{CFRetained, CFRunLoop, CFString, kCFRunLoopCommonModes};
 
 use crate::ax::El;
-use crate::{apps, called, clock, lock};
+use crate::{apps, called, clock, lock, typed};
 
 /// Asked of the app itself, which then tells it of everything in it.
 const NAMES: [&str; 26] = [
@@ -174,14 +174,6 @@ pub(crate) fn ring() {
     BELL.notify_all();
 }
 
-/// A key of the person's came at this time, and may have gone to that app.
-pub(crate) fn key_went(pid: i32, at: Moment) {
-    for heard in lock(&BOOK).apps.values_mut().filter(|h| h.pid == pid) {
-        heard.events.push(Event { at, what: What::KeyWent });
-    }
-    ring();
-}
-
 /// An app has ended.
 pub(crate) fn quit(pid: i32) {
     for heard in lock(&BOOK).apps.values_mut().filter(|h| h.pid == pid) {
@@ -223,7 +215,9 @@ pub(crate) fn take(key: usize, until: Moment) -> Vec<Event> {
         quit(pid);
     }
     let heard = wait(until, || {
-        let events = std::mem::take(&mut lock(&BOOK).apps.get_mut(&key)?.events);
+        // First, since the app can have ended by that key.
+        let mut events = pid.map(typed::take).unwrap_or_default();
+        events.append(&mut lock(&BOOK).apps.get_mut(&key)?.events);
         (!events.is_empty()).then_some(events)
     });
     heard.unwrap_or_default()
