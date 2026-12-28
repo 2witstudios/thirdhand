@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{LazyLock, Mutex};
 
-use engine::claims::{Agent, Claim, Cursor, InUse, UNTOLD};
+use engine::claims::{Claim, Cursor, InUse, UNTOLD};
 use engine::hands::Moment;
 use engine::view::Id;
 
@@ -27,11 +27,11 @@ type Step = (isize, Tabs, bool);
 #[derive(Default)]
 pub(crate) struct Facts {
     /// The agent that did something last is at the end, with its claim and the window it used something in last.
-    agents: Vec<(Agent, Claim, Option<isize>)>,
+    agents: Vec<(u64, Claim, Option<isize>)>,
     /// Whose step this is.
-    pub(crate) whose: Agent,
+    pub(crate) whose: u64,
     /// The last step, and whose.
-    step: Option<(Agent, Step)>,
+    step: Option<(u64, Step)>,
     /// When it was last looked which windows there are, in the system's milliseconds.
     looked: u64,
     /// Windows didn't say then which there are.
@@ -82,7 +82,7 @@ pub(crate) fn number(window: isize) -> u64 {
 impl Facts {
     /// The agent whose step this is. From its first one on, a window that is there already isn't its own before it uses
     /// something in it.
-    fn mine(&mut self) -> Option<&mut (Agent, Claim, Option<isize>)> {
+    fn mine(&mut self) -> Option<&mut (u64, Claim, Option<isize>)> {
         let new = || Some((self.whose, Claim::new(clock::now(), desk::open()?), None));
         let known = self.agents.iter().position(|a| a.0 == self.whose);
         let mine = known.map(|i| self.agents.remove(i)).or_else(new)?;

@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use engine::claims::Agent;
 use engine::guard::Permit;
 use engine::hands::{Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble};
 use engine::view::View;
@@ -121,7 +120,7 @@ impl Windows {
             for run in [Some(pid.into()), app.running.then_some(app.run)].into_iter().flatten() {
                 if let Ok(session) = self.session(run) {
                     let facts = &mut lock(&session).facts;
-                    facts.whose = Agent(permit.agent());
+                    facts.whose = permit.agent();
                     facts.opens(before.clone());
                 }
             }
@@ -132,7 +131,7 @@ impl Windows {
         }
         let session = self.session(permit.app().run)?;
         let mut session = lock(&session);
-        session.facts.whose = Agent(permit.agent());
+        session.facts.whose = permit.agent();
         let answer = act::act(&mut session, permit, until);
         if answer.is_ok_and(|a| a != Answer::Silent) {
             front::answered(permit.app().run);
