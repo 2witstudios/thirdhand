@@ -64,7 +64,7 @@ impl Reader {
         let mut items = Vec::new();
         for el in menu.get("AXChildren", self.until)?.elements() {
             match el.ask(&self.facts, self.until) {
-                Err(Lost::Late) => return Err(Lost::Late),
+                Err(lost @ (Lost::Late | Lost::Refused)) => return Err(lost),
                 Err(_) => {}
                 Ok(all) => items.extend(self.item(el, &all)?.filter(|i| !i.title.is_empty())),
             }
@@ -154,7 +154,8 @@ pub(crate) struct Known {
 /// Items of the menu bar.
 pub(crate) fn read(s: &mut Session, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Lost> {
     if let Menu::Keys(chord) = which
-        && keys::is_for_a_dialog(s, chord, until).map_err(|_| Lost::Late)?
+        && keys::is_for_a_dialog(s, chord, until)
+            .map_err(|no| if no == No::NotAllowed { Lost::Refused } else { Lost::Late })?
     {
         // No item is meant. Pressed as keys, they are refused, and why is said.
         return Ok(Vec::new());
@@ -199,13 +200,15 @@ fn look(app: &El, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Lost>
     }
 }
 
+const PASSWORD: &str = "the cursor is in a password field";
+
 /// Chooses an item. Its menu stays shut. A press works only if macOS was asked just before and says that the item is
 /// enabled; otherwise it does nothing and still answers "done".
 pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<Answer, No> {
     let Some((name, path)) = item.path.split_last() else { return Err(No::Gone) };
     if s.in_password(until)? {
         // Its commands would work on what the field holds.
-        return Err(No::Cannot("the cursor is in a password field"));
+        return Err(No::Cannot(PASSWORD));
     }
     let run = u64::try_from(s.pid).map_err(|_| No::Gone)?;
     let find = || {
@@ -218,6 +221,10 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
         // That could be from when its app was in front.
         ears::wait(until.min(end), || None::<()>);
         found = find()?;
+        // The cursor may have gone there meanwhile.
+        if s.in_password(until)? {
+            return Err(No::Cannot(PASSWORD));
+        }
     }
     if found.menu.is_some() {
         return Err(No::Changed);

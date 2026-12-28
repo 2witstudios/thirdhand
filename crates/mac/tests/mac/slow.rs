@@ -40,7 +40,7 @@ pub(crate) fn loads(mac: &Mac, app: &App, show: impl FnOnce(&str)) {
     });
     let from = clock::now();
     show(&format!("http://127.0.0.1:{port}/slow"));
-    let (mut last, mut wrong) = (String::new(), Vec::new());
+    let (mut last, mut wrong, mut known) = (String::new(), Vec::new(), false);
     let ours = format!("127.0.0.1:{port}");
     while clock::now().since(from) < Duration::from_secs(12) {
         let read = mac.read(app, Scope::Whole, clock::now() + LONGEST_CALL);
@@ -48,6 +48,12 @@ pub(crate) fn loads(mac: &Mac, app: &App, show: impl FnOnce(&str)) {
             Ok(view) => {
                 let has = |name: &str| view.controls.iter().any(|c| c.label == name);
                 if has("First") && !has("Last") && !view.loading {
+                    wrong.push(clock::now().since(from));
+                }
+                // Before the browser has the address, no page is to come, and it says so rightly.
+                let asked = view.controls.iter().any(|c| !c.place.is_page() && c.value.contains(&ours));
+                known |= asked;
+                if asked && state(view, &ours) == "no page" && !view.loading {
                     wrong.push(clock::now().since(from));
                 }
                 format!("{}, {}", state(view, &ours), if view.loading { "loading" } else { "done" })
@@ -60,7 +66,8 @@ pub(crate) fn loads(mac: &Mac, app: &App, show: impl FnOnce(&str)) {
         }
         pause(10);
     }
-    assert!(wrong.is_empty(), "half of it was passed off as the whole page: {wrong:?}");
+    assert!(known, "the browser never showed the address, so nothing was tested");
+    assert!(wrong.is_empty(), "none or half of it was passed off as the whole page: {wrong:?}");
     assert_eq!(last, "First Last, done");
 }
 

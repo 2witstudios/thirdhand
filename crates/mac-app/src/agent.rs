@@ -1,5 +1,6 @@
 //! The launch agent: launchd starts the process that stays from this app, when it is first asked for.
 
+use std::process::{Command, Stdio};
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
@@ -7,7 +8,7 @@ use block2::RcBlock;
 use objc2_foundation::{NSError, NSString};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
-use crate::place;
+use crate::{place, socket};
 
 fn service() -> Result<objc2::rc::Retained<SMAppService>, String> {
     let name = NSString::from_str(&format!("{}.plist", place::id()?));
@@ -17,6 +18,7 @@ fn service() -> Result<objc2::rc::Retained<SMAppService>, String> {
 
 /// Has launchd know this app's agent. Again after each change of the app, or it may not start.
 pub fn register() -> Result<(), String> {
+    place::placed(&place::app())?;
     let service = service()?;
     // SAFETY: neither takes anything.
     let (said, status) = unsafe { (service.registerAndReturnError(), service.status()) };
@@ -48,4 +50,24 @@ pub fn unregister() -> Result<(), String> {
         Ok(Some(why)) => Err(format!("macOS doesn't let go of the launch agent: {why}")),
         Err(_) => Err("the process that runs didn't end".to_owned()),
     }
+}
+
+/// Has launchd do something with the agent. False if it didn't.
+pub(crate) fn launchctl(what: &[&str]) -> Result<bool, String> {
+    // SAFETY: it only gives a number.
+    let job = format!("gui/{}/{}", unsafe { libc::getuid() }, place::id()?);
+    let done = Command::new("/bin/launchctl").args(what).arg(job).stdin(Stdio::null()).output();
+    Ok(done.is_ok_and(|done| done.status.success()))
+}
+
+/// Ends the process that stays when it can't be asked to: first so that it leaves everything as the person had it, then at
+/// once. It begins again when it is next needed.
+pub fn end() -> Result<(), String> {
+    for (signal, seconds) in [("SIGTERM", 7), ("SIGKILL", 3)] {
+        launchctl(&["kill", signal])?;
+        if socket::until(Duration::from_secs(seconds), || (!socket::serves()).then_some(())).is_some() {
+            return Ok(());
+        }
+    }
+    Err("the process that runs didn't end".to_owned())
 }

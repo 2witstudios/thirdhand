@@ -5,6 +5,7 @@
 mod common;
 
 use common::Desk;
+use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use hands::Role;
 use hands::fake::{Does, FakeApp, Widget, w};
 
@@ -26,9 +27,19 @@ fn list(names: &[&str]) -> Vec<Widget> {
 
 /// How often a click on the row asks in a window with all this.
 fn click(all: Vec<Widget>, row: &str) -> usize {
-    let desk = Desk::new(vec![FakeApp::new(1, "App", all)]);
+    let desk = Desk::new(vec![FakeApp::new(1, "App", all.clone())]);
     desk.does(&[("click", row, "")]);
-    desk.person.asked.lock().unwrap().len()
+    let asked = desk.person.asked.lock().unwrap().len();
+    // At Full nobody is asked, and "delete: never" stops what is asked about here.
+    if row == "Trash" {
+        let mut desk = Desk::new(vec![FakeApp::new(1, "App", all)]);
+        desk.caller = Caller::at(Level::Full);
+        let never = Rule { answer: Answer::Never, ..common::allows("no", Some(What::Delete), Where::AnyApp) };
+        desk.caller.layers[0].rules.push(never);
+        let out = desk.does(&[("click", row, "")]);
+        assert_eq!(desk.fake.world().journal.is_empty(), asked > 0, "{}", out.text);
+    }
+    asked
 }
 
 fn asks(before: Vec<Widget>, row: &str) -> usize {
@@ -170,4 +181,16 @@ fn a_page_that_is_still_coming_and_a_risky_step_ask() {
     let desk = Desk::new(vec![FakeApp::new(1, "App", [window("Mail"), list(&["Inbox", "Trash"])].concat())]);
     desk.act("App", &serde_json::json!([{"do": "click", "target": "Trash", "risky": true}]));
     assert_eq!(desk.person.asked.lock().unwrap().len(), 1);
+}
+
+/// An app can use a row again for another list.
+#[test]
+fn a_row_that_was_called_something_else_asks() {
+    for (was, times) in [("Zorp", 1), ("Trash 3", 0)] {
+        let show = w(Role::Button, "Show").does(vec![Does::Rename(5, "Trash".into())]);
+        let all = [window("Mail"), vec![show, w(Role::Text, "Favorites")], list(&["Inbox", was])].concat();
+        let desk = Desk::new(vec![FakeApp::new(1, "App", all)]);
+        desk.does(&[("click", "Show", ""), ("click", "Trash", "")]);
+        assert_eq!(desk.person.asked.lock().unwrap().len(), times, "{was}");
+    }
 }

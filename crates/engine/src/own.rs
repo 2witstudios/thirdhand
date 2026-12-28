@@ -3,7 +3,7 @@
 use crate::hands::{App, Kind};
 use crate::known::*;
 use crate::letters::{readable, spaced};
-use crate::names::{self, answers, known, one};
+use crate::names::{self, Answers, answers, known, one};
 use crate::phrases::*;
 use crate::view::{Control, Role, View};
 
@@ -20,20 +20,34 @@ pub(crate) fn address(field: &str) -> bool {
     ADDRESSES.has(&spaced(&readable(field)))
 }
 
+/// What a browser's own field stands in if a page asks something with it: the words, the field, OK and Cancel. What the
+/// field is called says nothing, since it can be the page's own text, or no name at all. The browser's field for
+/// addresses can stand around such a question, and never with its buttons: they are together in something else.
+pub(crate) fn asks_with<'v>(app: &App, c: &Control, view: &'v View) -> Option<&'v [Control]> {
+    let own = app.kind == Kind::Browser && c.role.writes() && !c.in_page();
+    let at = view.controls.iter().position(|o| o.id == c.id).filter(|_| own)?;
+    let button = |b: &Control| b.role == Role::Button && !b.in_page();
+    let is = |b: &Control, what| button(b) && answers(&b.label) == Some(what);
+    let both = |all: &[Control]| {
+        [Answers::Agrees, Answers::Refuses].map(|a| all.iter().any(|b| is(b, a))) == [true; 2]
+    };
+    let around = view.enclosing(at).find(|all| both(all))?;
+    let together = |b| view.enclosing(b).find(|all| both(all)).is_some_and(|all| all[0].id == around[0].id);
+    let theirs = || (0..view.controls.len()).any(|b| is(&view.controls[b], Answers::Agrees) && together(b));
+    // Where the hands tell nothing around the question, it is the field without a name.
+    let alone = || c.label.is_empty() || !around.iter().any(|b| button(b) && answers(&b.label).is_none());
+    (around[0].role == Role::Dialog || theirs() && alone()).then_some(around)
+}
+
+/// Whether a browser's own field is one that a page asks something with.
+pub(crate) fn asked(app: &App, c: &Control, view: &View) -> bool {
+    asks_with(app, c, view).is_some()
+}
+
 /// Whether it speaks of handing over a file.
 pub(crate) fn uploads(label: &str) -> bool {
     let words = spaced(&readable(label));
-    UPLOADS.has(&words) || UPLOADS_UNSPACED.holds(&words)
-}
-
-/// Whether a field takes the name of a file.
-pub(crate) fn file_name(field: &str) -> bool {
-    FILE_NAMES.is(&spaced(&readable(field)))
-}
-
-/// Whether a button prints.
-pub(crate) fn prints(label: &str) -> bool {
-    PRINTS.is(&spaced(&readable(label)))
+    UPLOADS.has(&words)
 }
 
 /// Whether it is in a browser's own dialog for opening a file, which is chosen there for the website that asked. It is
@@ -49,12 +63,12 @@ pub(crate) fn hands_over(app: &App, c: &Control, view: &View) -> bool {
     if buttons().any(|b| uploads(&b.label)) {
         return true;
     }
-    if buttons().any(|b| names::saves(&b.label) || prints(&b.label)) {
+    if buttons().any(|b| SAVES.names(&b.label) || PRINTS.names(&b.label)) {
         return false;
     }
     let holds = |o: &Control| match o.role {
         Role::Dialog => uploads(&o.label),
-        Role::Field | Role::Combo => file_name(&o.label),
+        Role::Field | Role::Combo => FILE_NAMES.names(&o.label) || FILES.names(&o.label),
         Role::Text | Role::Heading => false,
         _ => names::file(&o.label),
     };
@@ -67,7 +81,7 @@ pub(crate) fn hands_over(app: &App, c: &Control, view: &View) -> bool {
     let choice = dialog.iter().any(|o| matches!(o.role, Role::Row | Role::Image));
     let named = dialog.first().is_some_and(|d| takes(&d.label));
     let else_ = dialog.iter().any(|o| {
-        matches!(o.role, Role::Text | Role::Checkbox) || o.role.writes() && !names::searches(&o.label)
+        matches!(o.role, Role::Text | Role::Checkbox) || o.role.writes() && !SEARCHES.names(&o.label)
     });
     choice && buttons().any(|b| takes(&b.label) || other(&b.label))
         || buttons().any(|b| takes(&b.label)) && (named || !else_)

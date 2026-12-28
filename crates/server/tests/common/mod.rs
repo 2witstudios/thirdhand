@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use engine::guard::{Question, Said};
-use engine::rules::Caller;
+use engine::rules::{Caller, Level};
 use engine::{Engine, Limits};
 use hands::fake::{Fake, FakeApp};
 use hands::*;
@@ -76,11 +76,35 @@ pub struct Person {
     pub asked: Mutex<Vec<Question>>,
     /// Never answers: the question stays until it is over.
     pub away: AtomicBool,
+    /// Has the focus in the window.
+    pub reached: AtomicBool,
+    /// Comes to it only once it is over.
+    pub late: AtomicBool,
     /// What it was asked about thirdhand itself.
     pub confirms: Mutex<Vec<String>>,
     /// Hasn't let it use the apps yet.
     pub forbids: AtomicBool,
+    /// That goes for the app "Form" only.
+    pub only: AtomicBool,
+    /// Each time it was asked for that: for which app, and at which level.
+    pub lacked: Mutex<Vec<(String, Level)>>,
+    /// A version from before is there.
+    pub kept: AtomicBool,
     pub pace: Arc<Pace>,
+}
+
+impl Person {
+    fn waits(&self, over: &dyn Fn() -> bool) {
+        while self.away.load(Ordering::SeqCst) {
+            if over() {
+                self.reached.fetch_or(self.late.load(Ordering::SeqCst), Ordering::SeqCst);
+                // It asks again as it closes.
+                over();
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
 }
 
 pub struct TheirWindow(pub Arc<Person>);
@@ -88,22 +112,39 @@ pub struct TheirWindow(pub Arc<Person>);
 impl Window for TheirWindow {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
         self.0.asked.lock().unwrap().push(question.clone());
-        while self.0.away.load(Ordering::SeqCst) && !over() {
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        self.0.waits(over);
         match (self.0.yes.load(Ordering::SeqCst), self.0.job.load(Ordering::SeqCst)) {
             (true, true) => Said::Job,
             (true, false) => Said::Once,
             _ => Said::No,
         }
     }
-    fn confirm(&self, heading: &str, words: &str, _: &dyn Fn() -> bool) -> bool {
+    fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool {
         assert!(words.ends_with("Allow only if it was you who asked for this just now."));
         self.0.confirms.lock().unwrap().push(heading.to_owned());
+        self.0.waits(over);
         self.0.yes.load(Ordering::SeqCst)
     }
-    fn missing(&self) -> Option<&'static str> {
-        self.0.forbids.load(Ordering::SeqCst).then_some("The person has to allow it.")
+    fn before(&self) -> Option<String> {
+        self.0.kept.load(Ordering::SeqCst).then(|| "0.0.9".to_owned())
+    }
+    fn reached(&self) -> bool {
+        self.0.reached.load(Ordering::SeqCst)
+    }
+    fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
+        let open = self.0.only.load(Ordering::SeqCst) && app.name != "Form";
+        if open || !self.0.forbids.load(Ordering::SeqCst) {
+            return Ok(false);
+        }
+        self.0.lacked.lock().unwrap().push((app.name.clone(), level));
+        self.0.waits(over);
+        if self.0.forbids.load(Ordering::SeqCst) {
+            return Err("The person has to allow it.".into());
+        }
+        Ok(true)
+    }
+    fn allowed(&self) -> Option<String> {
+        self.0.forbids.load(Ordering::SeqCst).then(|| "It may use no app.".to_owned())
     }
 }
 

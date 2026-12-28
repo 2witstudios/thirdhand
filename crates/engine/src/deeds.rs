@@ -4,12 +4,12 @@
 //! off on a link or a tab are in the lists here, and in [`place`].
 
 use crate::again::once;
-use crate::letters::{disguised, humps, readable, spaced, unmasked};
+use crate::letters::{disguised, humps, readable, spaced, unmasked, without_spaces};
 use crate::lexicon::{Hit, NAMES as RISKY};
-use crate::list::List;
+use crate::list::{List, distinct};
 use crate::money::amounts;
 use crate::names::{agrees, answers, one, place, worded};
-use crate::phrases::THINGS_UNSPACED;
+use crate::phrases::{LOSES, THINGS};
 use crate::risk::Risk;
 
 /// Verbs that do something and speak of no risk by themselves: what they come to isn't known. Only as the first word.
@@ -26,11 +26,7 @@ static DEEDS: List = List::new(
     annuleer, annuleren, toestaan, bekräfta, acceptera, gå med, lämna, avböj, avbryt, bekræft, accepter, deltag, forlad, \
     afvis, annuller, bekreft, godta, bli med, forlat, avslå, avbryt, potwierdź, akceptuj, dołącz, opuść, odrzuć, anuluj, \
     onayla, kabul et, katıl, ayrıl, reddet, iptal et, подтвердить, принять, присоединиться, покинуть, отклонить, отменить, \
-    получить, تأكيد, قبول, انضمام, مغادرة, رفض, إلغاء",
-);
-/// The same in languages without spaces, wherever it stands.
-static DEEDS_UNSPACED: List = List::new(
-    "\
+    получить, تأكيد, قبول, انضمام, مغادرة, رفض, إلغاء, \
     确认, 確認, 接受, 同意, 加入, 退出, 拒绝, 拒絕, 取消, 領取, 领取, 承諾, 参加, 退会, 辞退, 拒否, 확인하기, 수락, 참여하기, 탈퇴, 거절, ยืนยัน, ยอมรับ, เข้าร่วม",
 );
 /// What stands before a deed and says nothing of its own: "Permanently delete", "Yes, delete everything".
@@ -58,6 +54,10 @@ const GIVES: [(&str, &str); 14] = [
     ("set", "owner"),
     ("set", "admin"),
 ];
+/// What is erased by formatting it, as is whatever has a drive's letter. Cells and text only look different after it.
+static DRIVES: List = List::new(
+    "drive, drives, disk, disks, volume, partition, usb, stick, card, sd, microsd, ssd, hdd, storage",
+);
 /// A name that begins with one of these and says one thing is a title: "How to pay", "How do I delete my account?", "The
 /// history of trade". Nothing that a control does is called so. "Come" and "comment" would be Italian and French for "how",
 /// and are deeds in English: "Come buy now".
@@ -75,11 +75,19 @@ static PAYS: List = List::new(
     abonnieren, verlängern, aufladen, bieten, faire un don, s'abonner, renouveler, recharger, donar, suscribirse, renovar, \
     recargar, doar, assinar, dona, abbonati, rinnova, ricarica, doneren, abonneren, verlengen, opwaarderen",
 );
-/// Answers that on a link only turn a page.
+/// What leads from one page of a form to the next.
 static TURNS: List = List::new(
     "\
-    next, close, weiter, suivant, siguiente, seguinte, avanti, volgende, nästa, næste, neste, dalej, ileri, далее, 下一步, \
-    次へ, 다음, التالي, schließen, fermer, cerrar, fechar, chiudi, sluiten, stäng, luk, lukk, zamknij, kapat, закрыть, 关闭, 關閉, \
+    next, weiter, suivant, siguiente, seguinte, avanti, volgende, nästa, næste, neste, dalej, ileri, далее, 下一步, \
+    次へ, 다음, التالي",
+);
+static GOES_ON: List = List::new(
+    "continue, continuer, continuar, avançar, continua, doorgaan, fortsätt, fortsæt, fortsett, kontynuuj, devam, продолжить, 继续, \
+    繼續, 続行, 続ける, 계속",
+);
+static CLOSES: List = List::new(
+    "\
+    close, schließen, fermer, cerrar, fechar, chiudi, sluiten, stäng, luk, lukk, zamknij, kapat, закрыть, 关闭, 關閉, \
     閉じる, 닫기, إغلاق",
 );
 
@@ -103,6 +111,33 @@ pub(crate) fn gives(words: &str) -> bool {
     })
 }
 
+/// Whether something is gone after it: "Don't save", "Format USB Drive (E:)". Only what stands before a colon is a drive's
+/// letter, which these words no longer have.
+pub(crate) fn loses(text: &str, words: &str) -> bool {
+    let words_of_it = bare(words);
+    let what = [" format ", " quick format "].iter().find_map(|formats| words_of_it.strip_prefix(formats));
+    let drive = what.is_some_and(|what| DRIVES.has(&format!(" {what}")));
+    drive || words.contains(" format") && letter(&readable(text)) || LOSES.has(words)
+}
+
+/// Whether a drive's letter is in it: one that stands alone, with a colon after it or after the marks around it, and no
+/// more of a word after that, as a time or a path has: "h:mm", "C:\Reports".
+fn letter(text: &str) -> bool {
+    text.match_indices([':', '∶', '꞉', 'ː']).any(|(at, colon)| {
+        if text[at + colon.len()..].trim_start_matches(['\\', '/']).starts_with(char::is_alphanumeric) {
+            return false;
+        }
+        let mut before =
+            text[..at].chars().rev().skip_while(|c| !c.is_alphanumeric()).take_while(|c| c.is_alphanumeric());
+        before.next().is_some_and(|c| c.is_ascii_alphabetic()) && before.next().is_none()
+    })
+}
+
+/// Whether a button of this name is on every page of a form but the last.
+pub(crate) fn turns(label: &str) -> bool {
+    TURNS.names(label) || GOES_ON.names(label)
+}
+
 /// Whether this is a verb that does something by itself.
 pub(crate) fn verb(word: &str) -> bool {
     DEEDS.is(word)
@@ -112,9 +147,9 @@ pub(crate) fn verb(word: &str) -> bool {
 fn begins(words: &str) -> bool {
     let words = bare(words);
     let first = |e: &str| words[1..].strip_prefix(e).is_some_and(|rest| rest.starts_with(' '));
-    let verb =
-        |h: &Hit| h.from == 1 && !TITLES.is(&words[h.from..h.to]) && !THINGS_UNSPACED.is(&words[h.to..]);
-    DEEDS.all().any(first) || DEEDS_UNSPACED.holds(words) || RISKY.find(words).iter().any(|(_, h)| verb(h))
+    let thing = |rest: &str| without_spaces(rest) && THINGS.is(rest);
+    let verb = |h: &Hit| h.from == 1 && !TITLES.is(&words[h.from..h.to]) && !thing(&words[h.to..]);
+    DEEDS.all().any(first) || DEEDS.within(words) || RISKY.find(words).iter().any(|(_, h)| verb(h))
 }
 
 /// Whether what a button of this name is known by is only spoken of on a link.
@@ -146,10 +181,11 @@ pub(crate) fn acts(label: &str) -> bool {
     let sums = amounts(label);
     // "Yes, continue" is one as much as "Yes".
     let first = clear.split([',', '.', '!', ':', ';', '–', '—']).next().unwrap_or("");
-    let answer = [&clear, first, bare(&words)]
-        .into_iter()
-        .any(|name| (answers(name).is_some() || agrees(name)) && !TURNS.is(&spaced(name)));
-    let ways = [clear.clone(), humps(&clear), unmasked(&clear)].map(|way| spaced(&way));
+    let answer = [&clear, first, bare(&words)].into_iter().any(|name| {
+        (answers(name).is_some() || agrees(name))
+            && ![&TURNS, &CLOSES].iter().any(|list| list.is(&spaced(name)))
+    });
+    let ways = distinct([clear.clone(), humps(&clear), unmasked(&clear)].map(|way| spaced(&way)));
     answer
         || sums.iter().any(|sum| spaced(sum) == words)
         || !sums.is_empty() && PAYS.has(&words)

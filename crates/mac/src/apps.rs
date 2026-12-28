@@ -12,20 +12,73 @@ use objc2_foundation::{NSBundle, NSOperationQueue, NSString};
 
 use crate::{clock, kinds, quirks};
 
-/// The running apps. AppKit brings its list up to date only as the main thread turns, so it is asked there.
-fn running() -> Vec<Retained<NSRunningApplication>> {
-    let list = || NSWorkspace::sharedWorkspace().runningApplications().to_vec();
+/// Has the main thread ask AppKit, which brings up to date what it knows only as that one turns. Nothing if it is busy.
+fn by_main<T: Send + 'static>(ask: impl Fn() -> T + Send + 'static) -> Option<T> {
     if MainThreadMarker::new().is_some() {
-        return list();
+        return Some(ask());
     }
     let (tell, told) = mpsc::channel();
-    let ask = RcBlock::new(move || drop(tell.send(list())));
-    // SAFETY: the block holds nothing but the sending end of a channel, which may go to another thread.
+    let ask = RcBlock::new(move || drop(tell.send(ask())));
+    // SAFETY: all that the block holds may go to another thread.
     unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&ask) };
-    told.recv_timeout(quirks::MAIN_THREAD).unwrap_or_else(|_| {
+    told.recv_timeout(quirks::MAIN_THREAD).ok()
+}
+
+/// The running apps.
+fn running() -> Vec<Retained<NSRunningApplication>> {
+    let list = || NSWorkspace::sharedWorkspace().runningApplications().to_vec();
+    by_main(list).unwrap_or_else(|| {
         clock::trace("the main thread is busy: the list of apps may be old");
         list()
     })
+}
+
+/// When a process began, in seconds and what is left in millionths. Nothing if it can't be known.
+pub(crate) type Began = Option<(u64, u64)>;
+
+/// When the process with this number began.
+pub(crate) fn started(pid: i32) -> Began {
+    /// `proc_bsdinfo` in `sys/proc_info.h`, of which only the end matters here.
+    #[repr(C)]
+    struct Info([u32; 30], u64, u64);
+    unsafe extern "C" {
+        fn proc_pidinfo(pid: i32, what: i32, arg: u64, to: *mut Info, size: i32) -> i32;
+    }
+    /// `PROC_PIDTBSDINFO`.
+    const ABOUT: i32 = 3;
+    let mut info = Info([0; 30], 0, 0);
+    let size = i32::try_from(size_of::<Info>()).ok()?;
+    // SAFETY: the place is ours and as large as is said, and any bytes make such numbers.
+    let given = unsafe { proc_pidinfo(pid, ABOUT, 0, &raw mut info, size) };
+    (given == size).then_some((info.1, info.2))
+}
+
+/// Whether this process is still a running app. For a moment AppKit can know nothing of one that runs (`docs/mac.md`). Then
+/// the process itself tells.
+pub(crate) fn runs(pid: i32) -> bool {
+    let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid);
+    app.map_or_else(|| there(pid), |a| !a.isTerminated())
+}
+
+/// Whether there is a process with this number, of which AppKit knows nothing.
+fn there(pid: i32) -> bool {
+    let there = started(pid).is_some();
+    if there {
+        clock::trace(&format!("AppKit knows nothing of process {pid}, which runs"));
+    }
+    there
+}
+
+/// Whether the process with this number is the app with this name. Nothing if AppKit doesn't know it.
+pub(crate) fn is(pid: i32, key: &str) -> Option<bool> {
+    let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid)?;
+    Some(text(app.bundleIdentifier()) == key)
+}
+
+/// The same of one that nothing is known of yet. The main thread is asked as well before it is said that it isn't there.
+pub(crate) fn is_surely(pid: i32, key: &str) -> bool {
+    let its = key.to_owned();
+    is(pid, key).or_else(|| by_main(move || is(pid, &its)).flatten()) == Some(true)
 }
 
 fn text(s: Option<Retained<NSString>>) -> String {
@@ -122,5 +175,32 @@ mod tests {
         assert!(app.installed && !app.running && app.kind == Kind::Ordinary);
         assert_eq!(installed_as("no app has this name"), None);
         assert_eq!(installed_as("../TextEdit"), None);
+    }
+
+    #[test]
+    fn a_process_is_known_by_when_it_began() {
+        let own = i32::try_from(std::process::id()).unwrap();
+        let (began, _) = started(own).unwrap();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        assert!((now - 3600..=now).contains(&began), "{began} and it is {now}");
+        assert_eq!(started(own), started(own));
+        assert_eq!(started(i32::MAX), None);
+        assert_ne!(is(own, "com.apple.finder"), Some(true));
+    }
+
+    #[test]
+    fn a_process_that_ended_is_not_there() {
+        assert!(there(std::process::id().try_into().unwrap()));
+        let mut child = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+        let pid = child.id().try_into().unwrap();
+        assert!(there(pid));
+        child.kill().unwrap();
+        // Nobody has asked yet what became of it, so its number is still taken.
+        let end = clock::now() + std::time::Duration::from_secs(5);
+        while there(pid) && clock::now() < end {
+            std::thread::park_timeout(std::time::Duration::from_millis(1));
+        }
+        assert!(!there(pid));
+        child.wait().unwrap();
     }
 }

@@ -2,21 +2,26 @@
 //!
 //! What is sent there and what counts as a yes is in the crate `asking`, and told in `docs/questions.md`.
 
+use std::cell::Cell;
 use std::sync::{Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use asking::{Answer, Button, Chat, Place, Rule, Why, Word, flat};
 use engine::guard::{Ask, Question, Said};
+use engine::hands::App;
 use engine::place::Site;
 use engine::risk::Risk;
-use engine::rules::{Caller, Where};
+use engine::rules::{Caller, Level, Where};
 
-use crate::host::{Calls, OwnWindow};
+use crate::host::Window;
+use crate::who::Known;
 
 pub use asking::IN_CHAT;
 
-/// No answer in this time, in our own window, is a no.
+/// No answer in this time, in our own window, is a no. It doesn't run while the person's focus is in the window,
 pub const PATIENCE: Duration = Duration::from_secs(60);
+/// and this many times that is the most in all.
+pub const LONGEST: u32 = 5;
 /// The most of one step that our own window shows.
 const SHOWN: usize = 1000;
 
@@ -81,7 +86,10 @@ fn line(question: &Question) -> Option<asking::Question> {
     let along = Some(along).filter(|t| !t.is_empty()).map(|t| format!("{t}."));
     let line = [Some(heading(question)), Some(format!("{deed}{place}.")), reason(question), along];
     let line = line.into_iter().flatten().collect::<Vec<_>>().join(" ");
-    let mut asked = asking::Question::new(&line, &question.app)?;
+    let new = |line: &str| asking::Question::new(line, &question.app);
+    // Why there is no "Always" gives way to all that is agreed to.
+    let why = question.each_time.and_then(|why| new(&format!("{line} No “Always”: {why}.")));
+    let mut asked = why.or_else(|| new(&line))?;
     if question.for_job.is_some() {
         asked = asked.for_the_job();
     }
@@ -107,9 +115,43 @@ fn rule(question: &Question) -> Option<Rule> {
     })
 }
 
+/// The platform's window, which no longer counts once the time is up.
+pub(crate) struct OwnWindow<'a>(pub(crate) &'a dyn Window, pub(crate) Duration);
+
+impl Ask for OwnWindow<'_> {
+    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
+        in_time(self.0, self.1, over, |over| self.0.ask(question, over)).unwrap_or(Said::Nothing)
+    }
+
+    fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
+        self.0.allows(app, level, over)
+    }
+}
+
+/// Asks in this window, and takes only what came before the time was up: this long after the person's focus was last in
+/// it, or after the start, and [`LONGEST`] times that in all.
+pub(crate) fn in_time<T>(
+    window: &dyn Window,
+    most: Duration,
+    over: &dyn Fn() -> bool,
+    ask: impl FnOnce(&dyn Fn() -> bool) -> T,
+) -> Option<T> {
+    let began = Instant::now();
+    let since = Cell::new(began);
+    let late = || {
+        let late = since.get().elapsed() >= most || began.elapsed() >= most * LONGEST;
+        if !late && window.reached() {
+            since.set(Instant::now());
+        }
+        late
+    };
+    let said = ask(&|| over() || late());
+    (!late()).then_some(said)
+}
+
 /// Asks where the agent's chat is, or in our own window what can't be asked there.
 pub(crate) struct Through<'a> {
-    pub(crate) chat: &'a Chat<'a, Calls>,
+    pub(crate) chat: &'a Chat<'a, Known>,
     pub(crate) in_chat: Duration,
     pub(crate) window: OwnWindow<'a>,
     /// What came with their last answer.
@@ -138,5 +180,9 @@ impl Ask for Through<'_> {
 
     fn newest(&self) -> Option<Caller> {
         self.newest.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+
+    fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
+        self.window.allows(app, level, over)
     }
 }

@@ -79,7 +79,11 @@ fn a_closed_website_is_not_named_by_the_rest_of_the_browser() {
     let out = desk.does(&[("click", "Share", "")]);
     let asked = desk.person.asked.lock().unwrap();
     assert!(asked.len() == 1 && asked[0].what.contains("secret"), "{asked:?}");
-    assert!(out.text.contains("asked to do this") && !out.text.contains("secret"), "{}", out.text);
+    assert!(
+        out.text.contains("asked: more than you may see") && !out.text.contains("secret"),
+        "{}",
+        out.text
+    );
 }
 
 #[test]

@@ -6,12 +6,34 @@ use std::ptr::NonNull;
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use engine::hands::Moment;
 use objc2_application_services::AXUIElement;
-use objc2_core_foundation::{CFArray, CFBoolean, CFData, CFDictionary, CFRetained, CFString, CFType};
+use objc2_core_foundation::{
+    CFArray, CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType,
+};
+use objc2_core_graphics::CGSessionCopyCurrentDictionary;
 
 /// How long to wait for the main thread to give the list of apps. It answers at once unless it is busy, and
 /// nothing slow may run there; the front was reported 1 s late when something did (`docs/mac.md`).
 pub(crate) const MAIN_THREAD: Duration = Duration::from_millis(250);
+
+/// For how long the words we wrote may take to show in their field. The engine waits
+/// 1 s for what proves a step.
+pub(crate) const COMES_OF_IT: Duration = Duration::from_secs(2);
+
+/// How long to wait for the main thread to say who is in front, as the front is asked back a second time. The person is
+/// waiting for it, and there is another way to ask that needs no answer first.
+pub(crate) const WHO_IS_IN_FRONT: Duration = Duration::from_millis(50);
+
+/// The longest that the call made on purpose waits for an app. The answer isn't needed, only that macOS sees the call.
+pub(crate) const KNOCK: Duration = Duration::from_millis(500);
+
+/// When a read has to be over inside, so that it is over in time outside. macOS is told how long each question may take
+/// and goes over that: an app that hung was given 250 ms, and the read took 350.2 (macOS 15, run 52125777032).
+pub(crate) fn sooner(until: Moment) -> Moment {
+    const EARLIER: Duration = Duration::from_millis(20);
+    Moment(until.0.saturating_sub(EARLIER))
+}
 
 /// How long an app may still take to answer a press once a window has opened. A button that opens an alert
 /// answers only when that is closed; one that opens a window answers a moment after.
@@ -29,6 +51,20 @@ pub(crate) const MENU_KNOWN: Duration = Duration::from_secs(25);
 /// How long an open menu gets to shut after it was told to, before Escape is tried. Chrome's take no word but the
 /// key (measured by the proof lane, runs 52070513944 and 52072326259).
 pub(crate) const MENU_CLOSES: Duration = Duration::from_millis(400);
+
+/// How long after macOS has said that an app has finished starting we can hear that it comes forward by that. Chrome with a
+/// used profile came 0.41 s after, and we heard of it only 0.78 s after (macOS 15, run 52172861270). This is twice that [guess].
+pub(crate) const COMES_AGAIN: Duration = Duration::from_millis(1500);
+
+/// How often the windows are looked at while an app is being started. Nothing says when its first one is on the screen: as
+/// macOS said that the app had finished, it wasn't yet (macOS 15 and 26, run 52181220417).
+pub(crate) const LOOKS_AGAIN: Duration = Duration::from_millis(100);
+
+/// How long after the press a list can come up and be shut again, however soon the app has answered. It came after 46 ms at most
+/// in 83 openings on macOS 15, and after 117 ms in 71 on macOS 26, and was shut some 30 ms after it was told to (run 52164472338).
+pub(crate) const LIST_COMES: Duration = Duration::from_millis(200);
+/// For how long one that didn't come by then is looked out for, so that it doesn't stay over the person's work [guess].
+pub(crate) const LIST_LATE: Duration = Duration::from_secs(10);
 
 /// How long a browser that was just asked for its pages may take to bring them. Usually 2.3 s; one just started on
 /// a slow machine took more than 4 (`FINDINGS.md`). Until then its page counts as loading.
@@ -62,10 +98,6 @@ pub(crate) const WINDOW_SERVER: Duration = Duration::from_millis(5);
 /// How long our own second process may take to say that it knows of a list. It only reads a line.
 pub(crate) const HELPER: Duration = Duration::from_millis(250);
 
-/// For how long an app that we opened behind the others may come forward by itself. It was seen to after up to
-/// 0.8 s (`docs/mac.md`); starting takes longer on a busy machine.
-pub(crate) const OPENING: Duration = Duration::from_secs(10);
-
 /// Brings an app forward without any of its windows, by the window server's own call. False if there is no
 /// such call or it says no; whether the app came is for the report to say.
 ///
@@ -89,10 +121,7 @@ pub fn bring_without_windows(run: u64) -> bool {
             c"/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight",
             c"_SLPSSetFrontProcessWithOptions",
         )?;
-        let of = symbol(
-            c"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
-            c"GetProcessForPID",
-        )?;
+        let of = symbol(ACCESSIBILITY, c"GetProcessForPID")?;
         // SAFETY: these are the shapes the two have had since before macOS 10.9. The first takes a process, a
         // window or 0, and options; the second a process number and where to write.
         Some(unsafe {
@@ -129,7 +158,7 @@ pub(crate) fn whole(el: &AXUIElement, names: &CFArray) -> Option<CFRetained<CFDi
     unsafe impl Send for Call {}
     // SAFETY: the same.
     unsafe impl Sync for Call {}
-    const LIBRARY: &CStr = c"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices";
+    const LIBRARY: &CStr = ACCESSIBILITY;
     static CALL: OnceLock<Option<Call>> = OnceLock::new();
     let Call(call, why) = CALL
         .get_or_init(|| {
@@ -155,6 +184,23 @@ pub(crate) fn whole(el: &AXUIElement, names: &CFArray) -> Option<CFRetained<CFDi
     let given = given.downcast::<CFDictionary>().ok().filter(|_| error == 0)?;
     // SAFETY: Accessibility gives CF objects only, and each is looked at before it is used.
     Some(unsafe { CFRetained::cast_unchecked(given) })
+}
+
+/// Whether the screen is locked, as this session says. If it says nothing at all, it is taken to be. Who is in front
+/// doesn't tell: macOS 15 names the login window also when the app in front has ended, and macOS 26 names it 0.8 s after
+/// the session has said that it is locked (run 52172868782).
+pub(crate) fn locked() -> bool {
+    let said = CGSessionCopyCurrentDictionary();
+    // SAFETY: its documentation says that the keys are strings, and the value is looked at before it is used.
+    said.is_none_or(|said| locked_by(&*unsafe { CFRetained::cast_unchecked(said) }))
+}
+
+/// The same by what the session said. Apple doesn't document this name. It is there only while the screen is locked.
+fn locked_by(said: &CFDictionary<CFString, CFType>) -> bool {
+    said.get(&CFString::from_static_str("CGSSessionScreenIsLocked")).is_some_and(|is| {
+        let no = is.downcast_ref::<CFBoolean>().map(|is| !is.as_bool());
+        no.or_else(|| Some(is.downcast_ref::<CFNumber>()?.as_i64()? == 0)) != Some(true)
+    })
 }
 
 /// Where each character is on the keyboard in use: the key, and whether shift is held for it. Only the main
@@ -228,10 +274,7 @@ pub(crate) fn window_number(el: &AXUIElement) -> Option<i64> {
     type GetWindow = unsafe extern "C" fn(*const AXUIElement, *mut u32) -> i32;
     static CALL: OnceLock<Option<GetWindow>> = OnceLock::new();
     let call = CALL.get_or_init(|| {
-        let found = symbol(
-            c"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
-            c"_AXUIElementGetWindow",
-        )?;
+        let found = symbol(ACCESSIBILITY, c"_AXUIElementGetWindow")?;
         // SAFETY: it takes an element and where to write the number, as every window manager for the Mac uses it.
         Some(unsafe { std::mem::transmute::<NonNull<c_void>, GetWindow>(found) })
     });
@@ -241,8 +284,12 @@ pub(crate) fn window_number(el: &AXUIElement) -> Option<i64> {
     (error == 0).then_some(number.into())
 }
 
-/// Looks up a call by its name, in a library that is there on every Mac.
-fn symbol(library: &CStr, name: &CStr) -> Option<NonNull<c_void>> {
+/// The library that Accessibility is in.
+pub(crate) const ACCESSIBILITY: &CStr =
+    c"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices";
+
+/// Looks up a call or a constant by its name, in a library that is there on every Mac.
+pub(crate) fn symbol(library: &CStr, name: &CStr) -> Option<NonNull<c_void>> {
     unsafe extern "C" {
         fn dlopen(path: *const c_char, mode: c_int) -> *mut c_void;
         fn dlsym(library: *mut c_void, name: *const c_char) -> *mut c_void;
@@ -266,5 +313,17 @@ mod tests {
         assert!(symbol(c"/usr/lib/libSystem.B.dylib", c"dlsym").is_some());
         // No process has this number, so nothing is brought forward.
         assert!(!bring_without_windows(u64::MAX));
+    }
+
+    #[test]
+    fn it_is_locked_if_the_session_says_so() {
+        let says = |name, is: &CFType| {
+            locked_by(&CFDictionary::from_slices(&[&*CFString::from_static_str(name)], &[is]))
+        };
+        let key = "CGSSessionScreenIsLocked";
+        assert!(says(key, CFBoolean::new(true).as_ref()) && says(key, CFNumber::new_i32(1).as_ref()));
+        assert!(!says(key, CFBoolean::new(false).as_ref()) && !says(key, CFNumber::new_i32(0).as_ref()));
+        // Unlocked, it isn't there.
+        assert!(!says("kCGSSessionOnConsoleKey", CFBoolean::new(true).as_ref()));
     }
 }

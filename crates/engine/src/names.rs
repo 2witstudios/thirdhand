@@ -1,7 +1,7 @@
 //! What one name means: whether it is known to do no harm, and what it is called if it isn't.
 
 use crate::again::once;
-use crate::deeds::gives;
+use crate::deeds::{gives, loses};
 use crate::known::*;
 use crate::letters::{disguised, humps, readable, spaced, spelled, unmasked};
 use crate::lexicon::{Hit, Lexicon, NAMES as RISKY, WINDOWS};
@@ -17,10 +17,8 @@ pub(crate) fn risks(label: &str) -> Vec<Risk> {
     let words = spaced(&readable(label));
     // "Reshare" shares as well.
     let again = once(&words).unwrap_or_default();
-    for (risk, list, unspaced) in
-        [(Risk::Share, &SHARES, &SHARES_UNSPACED), (Risk::Upload, &UPLOADS, &UPLOADS_UNSPACED)]
-    {
-        if !risks.is_empty() && (list.has(&words) || list.has(&again) || unspaced.holds(&words)) {
+    for (risk, list) in [(Risk::Share, &SHARES), (Risk::Upload, &UPLOADS)] {
+        if !risks.is_empty() && (list.has(&words) || list.has(&again)) {
             risks.push(risk);
         }
     }
@@ -35,7 +33,8 @@ pub(crate) fn worded(label: &str) -> Vec<Risk> {
     let clear = readable(label);
     let words = spaced(&clear);
     let mut risks = spoken(&clear, &words);
-    let hidden = spoken(&unmasked(&clear), &spaced(&unmasked(&clear)));
+    let bare = unmasked(&clear);
+    let hidden = if bare == clear { Vec::new() } else { spoken(&bare, &spaced(&bare)) };
     // Whoever hides what it is called may hide more than can be read.
     if disguised(&words) {
         risks.extend(hidden.into_iter().chain([Risk::Unread]));
@@ -48,15 +47,16 @@ pub(crate) fn worded(label: &str) -> Vec<Risk> {
 }
 
 fn spoken(clear: &str, words: &str) -> Vec<Risk> {
-    let loses = LOSES.has(words) || LOSES_UNSPACED.holds(words);
+    let loses = loses(clear, words);
     if !loses && (HARMLESS.is(words) || NAMES.is(words) || STYLES.is(words))
         || !loses && one(clear) && shows(words) && !RISKY.begins(words)
     {
         return Vec::new();
     }
     let mut risks = said(&RISKY, words);
-    if risks.is_empty() {
-        risks = said(&RISKY, &spaced(&humps(clear)));
+    let apart = humps(clear);
+    if risks.is_empty() && apart != clear {
+        risks = said(&RISKY, &spaced(&apart));
     }
     if risks.is_empty() {
         risks.extend(spelled(words).and_then(|letters| RISKY.spelled(&letters)));
@@ -72,13 +72,28 @@ fn spoken(clear: &str, words: &str) -> Vec<Risk> {
 
 /// The risks in these words, without what only names a thing: "Send settings", "付款日期".
 pub(crate) fn said(lexicon: &Lexicon, words: &str) -> Vec<Risk> {
-    let thing = |rest: &str| THINGS.all().chain(THINGS_UNSPACED.all()).any(|t| t == rest.trim());
     let mut risks = Vec::new();
-    for words in std::iter::once(words.to_owned()).chain(once(words)) {
+    for words in [Some(words.to_owned()), once(words), plain(words)].into_iter().flatten() {
         let hits = lexicon.find(&words).into_iter();
-        risks.extend(hits.filter(|(r, hit)| *r == Risk::Delete || !thing(&words[hit.to..])).map(|(r, _)| r));
+        risks.extend(
+            hits.filter(|(r, hit)| *r == Risk::Delete || !THINGS.is(&words[hit.to..])).map(|(r, _)| r),
+        );
     }
     distinct(risks)
+}
+
+/// The same words without "the", "your" and the like between them: whoever confirms "your order" confirms an order.
+fn plain(words: &str) -> Option<String> {
+    let all: Vec<&str> = words.split_whitespace().collect();
+    let [first, between @ .., last] = &all[..] else { return None };
+    let kept = between.iter().copied().filter(|w| !WHOSE.all().any(|whose| whose == *w));
+    let kept: Vec<&str> = [*first].into_iter().chain(kept).chain([*last]).collect();
+    (kept.len() < all.len()).then(|| format!(" {} ", kept.join(" ")))
+}
+
+/// Whether it is only the name of a thing where it is no button's: "Format", "Order".
+pub(crate) fn thing(label: &str) -> bool {
+    RISKY.alone(&spaced(&readable(label)))
 }
 
 /// Whether its only risky words are ones that mostly mean something milder: "Reset", "Merge". They still
@@ -95,7 +110,7 @@ pub(crate) fn harmless(label: &str) -> bool {
     let clear = readable(label);
     let words = spaced(&clear);
     let known = known(label);
-    let secret = PASSWORDS.has(&words) || PASSWORDS_UNSPACED.holds(&words);
+    let secret = PASSWORDS.has(&words);
     // "Show profile publicly" does more than show.
     let open = |r: &Risk| matches!(r, Risk::Publish | Risk::Pay | Risk::Install);
     let shows = shows(&words) && said(&RISKY, &words).is_empty() && !said(&WINDOWS, &words).iter().any(open);
@@ -112,7 +127,7 @@ pub(crate) fn known(label: &str) -> bool {
 
 /// Whether a link of this name only leads somewhere.
 pub(crate) fn place(label: &str) -> bool {
-    one(&readable(label)) && PLACES.is(&spaced(&readable(label)))
+    one(&readable(label)) && PLACES.names(label)
 }
 
 /// Whether a menu's item saves the open file.
@@ -120,33 +135,19 @@ pub(crate) fn saves_in(menu: &str, item: &str) -> bool {
     let clear = readable(item);
     let words = spaced(&clear);
     let dots = if opens_more(&clear) { "... " } else { "" };
-    FILES.is(&spaced(&readable(menu))) && SAVES_IN_MENUS.is(&format!("{}{dots}", words.trim_end()))
+    FILES.names(menu) && SAVES_IN_MENUS.is(&format!("{}{dots}", words.trim_end()))
 }
 
 /// Whether a menu's item takes back what was done last, whatever that was.
 pub(crate) fn undoes(menu: &str, item: &str) -> bool {
     let words = spaced(&readable(item));
     let first = |e: &str| words[1..].strip_prefix(e).is_some_and(|rest| rest.starts_with(' '));
-    EDITS.is(&spaced(&readable(menu)))
-        && one(&readable(item))
-        && UNDOES.all().any(first)
-        && !JOINS.has(&words)
-        && !JOINS_UNSPACED.holds(&words)
-}
-
-/// Whether a menu of the menu bar is the one for how text looks, and no command that erases a disk.
-pub(crate) fn formats(menu: &str) -> bool {
-    FORMATS.is(&spaced(&readable(menu)))
+    EDITS.names(menu) && one(&readable(item)) && UNDOES.all().any(first) && !JOINS.has(&words)
 }
 
 /// Whether a list of this name only orders or shows, or sets how something looks.
 pub(crate) fn views(list: &str) -> bool {
-    sorts(list) || VIEWS.is(&spaced(&readable(list)))
-}
-
-/// Whether it saves what is open, and says nothing else.
-pub(crate) fn saves(label: &str) -> bool {
-    SAVES.is(&spaced(&readable(label)))
+    SORTS.names(list) || VIEWS.names(list)
 }
 
 /// Whether it only keeps a draft.
@@ -163,7 +164,8 @@ fn opens_more(clear: &str) -> bool {
 pub(crate) fn one(clear: &str) -> bool {
     let bare = clear.trim().trim_end_matches(['.', ':']);
     // "View/Sign": a sign with no space beside it is as long as the space it turns into.
-    if bare.contains(|c: char| !c.is_whitespace() && c != '-' && spaced(&c.to_string()).trim().is_empty()) {
+    let word = |c: char| c.is_ascii_alphanumeric() || c.is_whitespace() || c == '-';
+    if bare.contains(|c: char| !word(c) && spaced(&c.to_string()).trim().is_empty()) {
         return false;
     }
     spaced(bare).trim().chars().count()
@@ -196,17 +198,12 @@ pub(crate) fn answers(label: &str) -> Option<Answers> {
 
 /// Whether it agrees to something, though it calls itself a list or a tab.
 pub(crate) fn agrees(label: &str) -> bool {
-    AGREES.is(&spaced(&readable(label)))
-}
-
-/// Whether nothing chosen in its window counts until this button is pressed.
-pub(crate) fn applies(label: &str) -> bool {
-    APPLIES.is(&spaced(&readable(label)))
+    AGREES.names(label)
 }
 
 /// The same for one in a dialog, or beside one that cancels.
 pub(crate) fn commits(label: &str) -> bool {
-    COMMITS.is(&spaced(&readable(label))) || applies(label) || agrees(label)
+    COMMITS.names(label) || APPLIES.names(label) || agrees(label)
 }
 
 /// Whether buttons are called that everywhere, so that it says nothing of what goes along.
@@ -214,20 +211,16 @@ pub(crate) fn everywhere(label: &str) -> bool {
     crate::own::everyday(label) || harmless(label) || answers(label).is_some()
 }
 
-/// Whether it only sets how a text or a view looks.
-pub(crate) fn styles(label: &str) -> bool {
-    STYLES.is(&spaced(&readable(label)))
-}
-
-/// Whether it leaves the page that a browser shows, or lets it be.
-pub(crate) fn leaves(label: &str) -> bool {
-    LEAVES.is(&spaced(&readable(label)))
+/// Whether it confirms something, wherever the word stands in its name. In Korean that alone is every "OK".
+pub(crate) fn confirms(label: &str) -> bool {
+    let words = spaced(&readable(label));
+    CONFIRMS.holds(&words) && words.trim() != "확인"
 }
 
 /// Whether it binds somebody, gives access or rings, which is no kind of sending or publishing.
 pub(crate) fn binds(label: &str) -> bool {
     let words = spaced(&readable(label));
-    BINDS.has(&words) || BINDS_UNSPACED.holds(&words)
+    BINDS.has(&words)
 }
 
 /// Whether a text says that something is under way.
@@ -261,58 +254,28 @@ fn works_here(text: &str) -> bool {
 
 /// Whether a file of this name is plain text, which runs nothing when it is opened.
 pub(crate) fn plain_text(label: &str) -> bool {
-    let clear = readable(label);
-    let kind = clear.trim().rsplit_once('.').map(|(_, kind)| kind.to_lowercase());
-    kind.is_some_and(|k| ["txt", "md", "log"].contains(&k.as_str()))
+    ["txt", "md", "log"].iter().any(|kind| ends_in(label, kind))
 }
 
 /// Whether a file of this name is only read when it is opened.
 pub(crate) fn document(label: &str) -> bool {
-    let clear = readable(label);
-    let kind = clear.trim().rsplit_once('.').map(|(_, kind)| kind.to_lowercase());
-    kind.is_some_and(|k| DOCUMENTS.all().any(|d| d == k))
+    DOCUMENTS.all().any(|kind| ends_in(label, kind))
+}
+
+fn ends_in(label: &str, kind: &str) -> bool {
+    readable(label).trim().rsplit_once('.').is_some_and(|(_, last)| last.to_lowercase() == kind)
 }
 
 /// Whether a field holds a password, though it may show it.
 pub(crate) fn password(label: &str) -> bool {
     let words = spaced(&readable(label));
-    PASSWORDS.holds(&words) || PASSWORDS_UNSPACED.holds(&words) || PINS.is(&words)
+    PASSWORDS.holds(&words) || PINS.is(&words)
 }
 
 /// Whether it types what is on the clipboard, or was kept, where the cursor is.
 pub(crate) fn pastes(label: &str) -> bool {
     let words = spaced(&readable(label));
-    PASTES.has(&words) || PASTES_UNSPACED.holds(&words)
-}
-
-/// Whether a field of this name takes somebody's own address, and sends nothing to it: "Email".
-pub(crate) fn detail(field: &str) -> bool {
-    DETAILS.is(&spaced(&readable(field)))
-}
-
-/// Whether a field only looks for something.
-pub(crate) fn searches(field: &str) -> bool {
-    SEARCHES.is(&spaced(&readable(field)))
-}
-
-/// Whether a browser's field looks on the page only, and takes no address.
-pub(crate) fn on_page(field: &str) -> bool {
-    ON_PAGE.is(&spaced(&readable(field)))
-}
-
-/// Whether Return begins a new line in this large field of a page.
-pub(crate) fn paper(field: &str) -> bool {
-    PAPER.is(&spaced(&readable(field)))
-}
-
-/// Whether everything in a menu of this name only shows or orders something.
-pub(crate) fn sorts(menu: &str) -> bool {
-    SORTS.is(&spaced(&readable(menu)))
-}
-
-/// The same for a menu of the menu bar.
-pub(crate) fn looking(menu: &str) -> bool {
-    LOOKING.is(&spaced(&readable(menu)))
+    PASTES.has(&words)
 }
 
 /// Whether a word in it looks like a file's name: "invoice.pdf.exe · 2 MB".

@@ -64,8 +64,9 @@ fn layer((at, said): (usize, &Value)) -> Result<Layer, String> {
         _ => return Err("`level` has to be `ask` or `full`.".into()),
     };
     let rules = list(said, "rules")?.iter().map(rule).collect::<Result<Vec<_>, _>>()?;
-    if let Some(odd) = rules.iter().find(|r| r.times.is_some() || r.exactly.is_some()) {
-        return Err(format!("The rule {:?} has `times` or `exactly`, and isn't kept.", odd.id));
+    // The person's own rules for this computer can count a number of times. A role is a file, and nothing in it runs out.
+    if let Some(odd) = rules.iter().find(|r| r.exactly.is_some() || at > 0 && r.times.is_some()) {
+        return Err(format!("The rule {:?} has `times` or `exactly`, which can't be there.", odd.id));
     }
     Ok(Layer { name: text(said, "name")?.unwrap_or_default(), level, rules })
 }

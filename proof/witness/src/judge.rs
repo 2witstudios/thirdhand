@@ -1,20 +1,32 @@
 //! Compares what the person did with what arrived, and says what an agent took from them.
-use crate::story::{Did, Got, NOBODY, Seen, Story};
+use crate::story::{Did, Got, NOBODY, Seen, Story, THE_NOTES};
 use serde_json::{Value, json};
 
-/// The longest an agent may have the front, or the keyboard, in milliseconds. An open menu counts as the keyboard,
-/// which it has on the Mac. A key or click lost is never allowed.
+/// The longest an agent may have the front, or a menu open, in milliseconds: on the Mac a menu has the keyboard. A keyboard lost
+/// without one is held to what the front is. A key or click lost is never allowed.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
     pub front: u64,
     pub keyboard: u64,
+    /// How many keys may be lost to one opening of a list, and with it the window that comes over theirs. macOS gives an open
+    /// list the keyboard, and an app's own list can be read no other way. 0 holds an opening to what everything else is held to.
+    pub opening: usize,
 }
 
 /// How long a change of window may take to show, and a pointer to come to rest.
 const SETTLE: u64 = 500_000;
 const REST: u64 = 60_000;
+/// How long a key may be on its way. It is written down before it is sent, and took up to 121 ms to arrive on
+/// macOS 26. A list that opens meanwhile takes it. Clicks get no such leave: one lost is always a loss.
+const ON_ITS_WAY: u64 = 125_000;
+/// How soon after a list has shut their windows have to be back over the app's. They are raised one by one, from the lowest, so
+/// until then their other apps pass over each other too. No longer than any other change of window may take.
+const BACK: u64 = SETTLE;
 /// A longer time without a look could hide something.
 const BLIND: u64 = 500_000;
+
+/// How a line begins that is no step of the agent's, but what thirdhand said of the last one.
+const SAID: &str = "thirdhand said";
 
 struct Loss {
     at: u64,
@@ -26,6 +38,15 @@ struct Borrowed {
     by: String,
     from: u64,
     to: u64,
+    /// Or only known by what it left behind.
+    seen: bool,
+}
+
+struct Opening<'a> {
+    list: &'a Borrowed,
+    keys: usize,
+    /// When those of them were pressed that should have copied something.
+    copies: Vec<u64>,
 }
 
 pub fn judge(story: &Story, limits: Limits) -> Value {
@@ -34,11 +55,20 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
     for desk in 0..2 {
         slowest = slowest.max(compare(story, desk, &mut losses));
     }
-    let borrowed = borrowings(story, &mut losses);
+    let mut borrowed = borrowings(story, &mut losses);
+    if limits.opening > 0 {
+        unseen(story, &mut borrowed);
+    }
+    from_the_keyboard_on(&mut borrowed);
+    let openings = openings(&borrowed, limits, &mut losses);
+    older_text(story, &openings, &mut losses);
     for b in &borrowed {
-        let (ms, limit) = ((b.to - b.from) / 1000, if b.what == "front" { limits.front } else { limits.keyboard });
+        if matches!(b.what, "window" | "order") && openings.iter().any(|Opening { list: o, .. }| b.from + REST >= o.from && b.to <= o.to + BACK) {
+            continue;
+        }
+        let (ms, limit) = ((b.to - b.from) / 1000, if matches!(b.what, "front" | "window" | "order" | "keyboard") { limits.front } else { limits.keyboard });
         if ms > limit {
-            losses.push(Loss { at: b.from, what: format!("{} {} for {ms} ms; {limit} is allowed", b.by, if b.what == "menu" { "had a menu open".into() } else { format!("had the {}", b.what) }) });
+            losses.push(Loss { at: b.from, what: format!("{} {} for {ms} ms; {limit} is allowed", b.by, held(b.what)) });
         }
     }
     if slowest / 1000 > limits.keyboard.max(250) {
@@ -53,15 +83,33 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
     losses.sort_by_key(|l| l.at);
     let ms = |t: u64| t.saturating_sub(story.began) / 1000;
     let count = |kind: &str| story.did.iter().filter(|d| d.what.starts_with(kind)).count();
-    json!({
+    let mut report = json!({
         "ok": losses.is_empty(),
         "seconds": ms(story.ended) as f64 / 1000.0,
         "did": { "keys": count("key"), "clicks and drags": count("down"), "copies": count("copy"), "pastes": count("paste"), "switches": story.switched.len() },
         "slowest_ms": slowest / 1000,
         "blind_ms": blind / 1000,
+        "gaps": story.blind.iter().map(|(from, to)| json!([ms(*from), (to - from) / 1000])).collect::<Vec<_>>(),
         "lost": losses.iter().map(|l| json!({ "at_ms": ms(l.at), "what": l.what, "during": story.step(l.at) })).collect::<Vec<_>>(),
+        "said": story.steps.iter().filter(|(_, s)| s.starts_with(SAID)).map(|(at, s)| json!([ms(*at), s])).collect::<Vec<_>>(),
+        "openings": openings.iter().map(|Opening { list: o, keys, copies }| json!({ "by": o.by, "at_ms": ms(o.from), "ms": (o.to - o.from) / 1000, "keys": keys, "copies": copies.len(), "seen": o.seen, "during": story.step(o.from) })).collect::<Vec<_>>(),
         "borrowed": borrowed.iter().map(|b| json!({ "what": b.what, "by": b.by, "at_ms": ms(b.from), "ms": (b.to - b.from) / 1000, "during": story.step(b.from) })).collect::<Vec<_>>(),
-    })
+    });
+    if !losses.is_empty() {
+        report["record"] = record(story);
+    }
+    report
+}
+
+/// All that was done, told and seen, in order, to find out how something was lost.
+fn record(story: &Story) -> Value {
+    let mut all: Vec<(u64, String)> = Vec::new();
+    all.extend(story.did.iter().map(|d| (d.at, format!("did, window {}: {}", d.desk, d.what))));
+    all.extend(story.got.iter().map(|g| (g.at, format!("got, window {}: {}", g.desk, g.what))));
+    all.extend(story.seen.iter().filter(|(_, s)| !matches!(s, Seen::Pointer(..))).map(|(at, s)| (*at, format!("seen: {s:?}"))));
+    all.extend(story.steps.iter().map(|(at, s)| (*at, format!("agent: {s}"))));
+    all.sort();
+    all.into_iter().map(|(at, what)| json!([at.saturating_sub(story.began) as f64 / 1000.0, what])).collect()
 }
 
 /// Lines up what was done in one window with what it got. Answers with the longest delay.
@@ -91,14 +139,90 @@ fn compare(story: &Story, desk: usize, losses: &mut Vec<Loss>) -> u64 {
     slowest
 }
 
-/// Every time another app had the front, or a menu that took the keyboard, or their window lost the keyboard.
+/// A list can open and shut between two looks. The app's window is then over theirs at the next one, and no list was seen. That is an
+/// opening too, and counts as long as nobody looked. What an earlier opening left behind isn't one, unless the keyboard went again.
+fn unseen(story: &Story, all: &mut Vec<Borrowed>) {
+    let keyboard: Vec<u64> = all.iter().filter(|b| b.what == "keyboard").map(|b| b.from).collect();
+    let mut lists: Vec<(u64, u64)> = all.iter().filter(|b| b.what == "menu").map(|b| (b.from, b.to)).collect();
+    let mut more = Vec::new();
+    for b in all.iter().filter(|b| b.what == "window" && story.since(b.from) < b.from) {
+        let left_behind = |(from, to): &(u64, u64)| *from <= b.from + REST && b.from <= to + BACK && !keyboard.iter().any(|k| to < k && *k <= b.from);
+        if !lists.iter().any(left_behind) {
+            lists.push((story.since(b.from), b.from));
+            more.push(Borrowed { what: "menu", by: b.by.clone(), from: story.since(b.from), to: b.from, seen: false });
+        }
+    }
+    all.extend(more);
+    all.sort_by_key(|b| b.from);
+}
+
+/// A list takes their keyboard before it can be seen, so it is open from then on. A lost keyboard that no list follows, or that isn't
+/// back in time after one, stands for itself.
+fn from_the_keyboard_on(all: &mut Vec<Borrowed>) {
+    let (mut away, mut rest): (Vec<_>, Vec<_>) = std::mem::take(all).into_iter().partition(|b| b.what == "keyboard");
+    away.retain_mut(|k| {
+        let Some(list) = rest.iter_mut().find(|m| m.what == "menu" && m.from <= k.from + SETTLE && k.from <= m.to + REST) else { return true };
+        list.from = list.from.min(k.from);
+        k.from = list.to;
+        k.to > list.to + BACK
+    });
+    rest.extend(away);
+    rest.sort_by_key(|b| b.from);
+    *all = rest;
+}
+
+/// Each opening of a list, with the keys it took. As many as one may take are no loss; a click always is.
+fn openings<'a>(borrowed: &'a [Borrowed], limits: Limits, losses: &mut Vec<Loss>) -> Vec<Opening<'a>> {
+    let mut all: Vec<_> = borrowed.iter().filter(|b| b.what == "menu" && limits.opening > 0).map(|list| Opening { list, keys: 0, copies: Vec::new() }).collect();
+    losses.retain(|l| {
+        let key = ["“key", "“copy", "“paste"].iter().any(|k| l.what.starts_with(k)) && l.what.ends_with("never arrived");
+        let by = all.iter_mut().find(|o| key && o.keys < limits.opening && l.at + ON_ITS_WAY >= o.list.from && l.at <= o.list.to + REST);
+        let Some(o) = by else { return true };
+        o.keys += 1;
+        if l.what.starts_with("“copy") {
+            o.copies.push(l.at);
+        }
+        false
+    });
+    all
+}
+
+/// After a copy that an opening took, a paste gives the text copied before. That follows from the one key already counted, and is no
+/// second loss. Any other text is. If they had copied nothing yet, it is whatever they had: writing over that is noticed by itself.
+fn older_text(story: &Story, openings: &[Opening], losses: &mut Vec<Loss>) {
+    let taken = |at: &u64| openings.iter().any(|o| o.copies.contains(at));
+    let copied = |before: u64| story.did.iter().filter(move |d| d.at < before).filter_map(|d| d.what.strip_prefix("copy ").map(|text| (d.at, text)));
+    for d in story.did.iter().filter(|d| d.what.starts_with("paste ")) {
+        if !copied(d.at).next_back().is_some_and(|(at, _)| taken(&at)) {
+            continue;
+        }
+        let older = copied(d.at).filter(|(at, _)| !taken(at)).next_back().map(|(_, text)| text);
+        let got = story.got.iter().find(|g| g.desk == d.desk && g.at >= d.at && g.what.starts_with("paste "));
+        if let Some(g) = got.filter(|g| older.is_none_or(|text| g.what[6..] == *text)) {
+            let (never, instead) = (format!("“{}” never arrived", d.what), format!("the person's window got “{}”", g.what));
+            losses.retain(|l| !(l.at == d.at && l.what == never || l.at == g.at && l.what.starts_with(&instead)));
+        }
+    }
+}
+
+fn held(what: &str) -> String {
+    match what {
+        "menu" => "had a menu open".into(),
+        "window" => "had a window over theirs".into(),
+        "order" => "had their windows in another order".into(),
+        _ => format!("had the {what}"),
+    }
+}
+
+/// Every time another app had the front, a window over theirs, or a menu that took the keyboard, or their window lost the keyboard.
 fn borrowings(story: &Story, losses: &mut Vec<Loss>) -> Vec<Borrowed> {
     let mut all = Vec::new();
     let mut front: Option<(u64, String)> = None;
     let mut menu: Option<(u64, String)> = None;
+    let mut cover: Option<(u64, String)> = None;
     let mut end = |open: &mut Option<(u64, String)>, what, to| {
         if let Some((from, by)) = open.take() {
-            all.push(Borrowed { what, by, from, to });
+            all.push(Borrowed { what, by, from, to, seen: true });
         }
     };
     for (at, seen) in story.seen.iter().filter(|(at, _)| (story.began..=story.ended).contains(at)) {
@@ -122,11 +246,17 @@ fn borrowings(story: &Story, losses: &mut Vec<Loss>) -> Vec<Borrowed> {
                 end(&mut menu, "menu", *at);
                 menu = open.clone().map(|by| (*at, by));
             }
+            Seen::Cover(by) => {
+                end(&mut cover, "window", *at);
+                cover = by.clone().map(|by| (*at, by));
+            }
             _ => {}
         }
     }
     end(&mut front, "front", story.ended);
     end(&mut menu, "menu", story.ended);
+    end(&mut cover, "window", story.ended);
+    disorder(story, &mut all);
     // A window that says it lost the keyboard, though the person didn't leave it. With the front gone too, that is the same event.
     let mut away: [Option<u64>; 2] = [None, None];
     for g in story.got.iter().filter(|g| g.at >= story.began) {
@@ -145,9 +275,30 @@ fn borrowings(story: &Story, losses: &mut Vec<Loss>) -> Vec<Borrowed> {
     all
 }
 
+/// Whenever their windows didn't lie as they left them: the one they work in on top, then the other app's, then the notes.
+fn disorder(story: &Story, all: &mut Vec<Borrowed>) {
+    let orders: Vec<_> = story.seen.iter().filter_map(|(at, s)| if let Seen::Order(o) = s { Some((*at, o)) } else { None }).collect();
+    let end = |next: Option<u64>| next.unwrap_or(story.ended).min(story.ended);
+    let mut wrong: Vec<(u64, u64)> = Vec::new();
+    for (i, (at, order)) in orders.iter().enumerate() {
+        for (k, (turned, desk)) in story.switched.iter().enumerate() {
+            // While they change windows, either order is right.
+            let from = if k == 0 { *at } else { (*at).max(turned + SETTLE) };
+            let to = end(orders.get(i + 1).map(|o| o.0)).min(end(story.switched.get(k + 1).map(|s| s.0)));
+            if from < to && **order != [*desk, 1 - desk, THE_NOTES] {
+                match wrong.last_mut() {
+                    Some(last) if last.1 == from => last.1 = to,
+                    _ => wrong.push((from, to)),
+                }
+            }
+        }
+    }
+    all.extend(wrong.into_iter().map(|(from, to)| Borrowed { what: "order", by: "something".into(), from, to, seen: true }));
+}
+
 fn note_away(all: &mut Vec<Borrowed>, from: u64, to: u64) {
-    if !all.iter().any(|b| b.from < to + REST && from < b.to + REST) {
-        all.push(Borrowed { what: "keyboard", by: "something".into(), from, to: to.max(from) });
+    if !all.iter().any(|b| b.what == "front" && b.from < to + REST && from < b.to + REST) {
+        all.push(Borrowed { what: "keyboard", by: "something".into(), from, to: to.max(from), seen: true });
     }
 }
 

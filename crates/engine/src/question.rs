@@ -1,8 +1,9 @@
 //! What the person is asked, and what they said.
 
 use crate::asking::Exactly;
+use crate::hands::App;
 use crate::risk::Risk;
-use crate::rules::{Caller, Rule};
+use crate::rules::{Caller, Level, Rule};
 
 /// What the person is asked. The app's own words are in it: show them as text, never as anything else.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -30,6 +31,8 @@ pub struct Question {
     pub until_closed: bool,
     /// What "never" would forbid, if it can be said. Whoever asks keeps it, like "always".
     pub never: Option<Rule>,
+    /// Why there is no "always", if there is none: "it is about money".
+    pub each_time: Option<&'static str>,
     /// What a yes allows for the rest of this call: being on a website, in an app or in front.
     pub(crate) now: Option<Rule>,
     /// Stands for everything it is about: words, fields, ticks, what is chosen and selected.
@@ -40,8 +43,8 @@ impl Question {
     /// Whether a yes to this is one to that, which would be asked now.
     pub(crate) fn still(&self, now: &Question) -> bool {
         // What is read is made of what was judged, and has the clocks in it.
-        let Question { exactly, what, first, always, for_job, never, .. } = now.clone();
-        let same = Question { exactly, what, first, always, for_job, never, ..self.clone() };
+        let Question { exactly, what, first, always, for_job, never, each_time, .. } = now.clone();
+        let same = Question { exactly, what, first, always, for_job, never, each_time, ..self.clone() };
         same == *now && self.exactly.still(&now.exactly)
     }
 }
@@ -91,5 +94,12 @@ pub trait Ask: Sync {
     /// The rules that came along with their last answer, if any did. From then on they hold, and none from before.
     fn newest(&self) -> Option<Caller> {
         None
+    }
+
+    /// Whether the system lets us use this app, or what the agent hears if not. Asked before anything is done with it, and once
+    /// the rules let the agent in. It may have the person allow it first, until `over` is true, in the way that fits the level.
+    /// True if that took a while, so that what was known before may not be so any more.
+    fn allows(&self, _app: &App, _level: Level, _over: &dyn Fn() -> bool) -> Result<bool, String> {
+        Ok(false)
     }
 }

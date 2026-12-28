@@ -27,6 +27,11 @@ Measured on hosted macOS 15 and 26 (runs 52052570293 and 52053460920, branch `pu
   - `activate` from a bare process: 4 of 4 with a stopped app (run 52054939310). The same stage as an app: none of 8 (run 52055321044).
   - `AXFrontmost`: 10 of 10. It waits for the app and gives up.
 - **Going back is quick**, also from an app that hangs: 10 ms at most (20 tries), and 26 ms on the stage with the waiting (40 tries).
+- **Open: on macOS 26 going back can take longer than the 350 ms that the contract allows.** Twice in one run on the stage (run
+  52184939137): once theirs wasn't back after 381 ms, and once it took 361 ms. In nine full runs, with about 500 returns on macOS 15 and
+  26 together, there was no other. In the first the trace shows no second request before the test gave up, though that is due after
+  100 ms: either the call for the first one came back late or the thread wasn't run, and which isn't known. In the second the main
+  thread was busy. Such a failure now says when each request was made.
 - **When the app in front ends, macOS picks the next one**, and once that wasn't the one that was there before.
 - **Judge by the record, not by the answer.** `AXFrontmost` on a hidden app answered 0 and did nothing.
 - **The app in front isn't always the one that gets the keys.** Spotlight, or a panel that doesn't activate its app, isn't in the record. The system-wide `AXFocusedApplication` names it, in under 1 ms mostly (10 ms at most seen). It has no event, so it is asked just before keys are sent. An error means "not known", and then nothing is typed. For about 0.1 s after a hanging app gave up the front, it wasn't right yet.
@@ -47,6 +52,32 @@ Measured on hosted macOS 15 and 26 (runs 52052570293 and 52053460920, branch `pu
 A Chrome that a person has set up came forward every time it was started, also when asked to stay hidden (24 of 24, proof
 lane). So starting it has to count as taking the front. The hands give the front back once, but don't ask for leave yet.
 
+**An app being started is ours until macOS says that it has finished, and 1.5 s more**, but for at least 3 s and at most 60 s.
+Started 16 times on macOS 15 (proof lane, run 52145268837), Chrome came after 0.5 to 4 s, each time 0.04 to 1.02 s before that
+notice; it orders its first window front itself. Four of five cold starts came after more than 3 s, which was the limit once, and
+kept the front. With this rule all of 16 went back, 1.27 s in front at the longest (run 52157364535). A Chrome with a profile
+that had been used came forward again after the notice in 18 of 20 starts (run 52163320470). The limit was 0.5 s then, and that failed once
+in 60 openings (run 52172861270): Chrome came for the third time 0.41 s after the notice, the hands heard of it 0.78 s after, and it kept the front for
+9.4 s and 46 keys. So the late report has to fit in too. The 1.5 s are twice that [guess]; with `THIRDHAND_TRACE` the hands say it of every app they start. Until the notice
+macOS puts no other app in front, however often and whichever way it is asked (0 of 20, the same run). A Chrome that runs
+without a window came 0.56 to 1.08 s after the notice, as a file opened in it, 0.1 s after the notice (5 of 5). That is within the 3 s that
+such a call has of its own. The front is back 0.05 to 1.05 s after Chrome came, mostly just after the notice, so macOS seems to put the change off until then [guess].
+It goes back each time the app comes in that time, not only once. It is over early when the person calls the app, when the app ends and
+when macOS says that it didn't start. A click in the window of an app that starts calls it, if the window had been there for 0.4 s
+(up to 0.5 s by how often is looked): one that came up under their pointer just before isn't what they meant, and the app goes back. That
+window comes up at any time, also after the notice (macOS 15 and 26, run 52181220417), so the hands look at which windows there are every 0.1 s for as long as the
+app counts as started by them. Three weak places, all from reading the code: a Command-Tab to the starting app that the hands
+missed looks like the app's own doing and is taken back; so is an app that they call by Return in Spotlight or another launcher, since thirdhand
+listens to no key, and the 1.5 s make that a second longer than it was;
+and New Window, chosen in the menu of an app that runs without one, counts only for the 0.5 s of any other step, so an app that takes longer
+to open it would keep the front [not tried].
+
+**An app that came by our doing and stays is asked back again**, 0.1, 0.4, 1, 2.2 and 4.6 s after the first request, the other
+way (SkyLight). On macOS 15 one kept the front for 10 s after a single request (run 52157249970); why isn't known yet. It stops as soon
+as another app comes, the front is lent anew, or the person goes on in the app that is there: a click, or a key after they
+had paused for 1 s, each once it had been there for 0.4 s [guess]. While the main thread is busy nothing is asked, since they
+may have gone elsewhere. Whoever just goes on typing still means their own app.
+
 Apple calls `activate` a request that macOS may refuse, so its report decides. Open: how often it refuses while a person works in another app; nobody is at a hosted Mac.
 
 ## What macOS announces
@@ -63,12 +94,16 @@ For the record of the desk (HAND-2.7). Measured on hosted macOS 15 and 26 (runs 
 | A second question of the same kind while one is open | nothing seen | |
 | The question is answered | an activation notification for the app that was there before; macOS puts it back by itself | within 100 ms |
 | The screen is locked | an activation notification for `loginwindow` | macOS 15: 52 and 68 ms after the keys. `com.apple.screenIsLocked`, which Apple doesn't document, came only after 1.2 and 1.6 s |
+| The same, asked of the session (`CGSessionCopyCurrentDictionary`) | `CGSSessionScreenIsLocked`, which Apple doesn't document either, is there | 67 ms after the call to lock on macOS 15 and 123 ms on 26, once each (run 52172868782) |
+| The app in front is quit and no other comes | macOS 15: an activation notification for `loginwindow`, as in a lock. macOS 26: one for Finder | 20 to 33 ms (5 of 5), 50 to 89 ms (4 of 5, once 1.8 s) |
 | It is unlocked | an activation notification for the app in front, and `com.apple.screenIsUnlocked` | together, seen once (macOS 26) |
 | The display sleeps, wakes | `screensDidSleepNotification`, `screensDidWakeNotification` | 122 and 190 ms after the command to sleep |
 
 - On macOS 26 the display's sleep also locked the screen: `loginwindow` came 0.8 s after the notice about the sleep.
+- So `loginwindow` in front doesn't mean that the screen is locked; only the session says that, and in the first 67 to 123 ms of a lock it doesn't yet. On macOS 26 `loginwindow` came 0.8 s later than the session said so. Without a lock the name isn't there at all. Mostly the answer takes under 5 ms, and at worst it took 44 ms, or 184 ms during a lock (asked every 2 ms).
+- For a moment AppKit can know nothing of an app that runs, asked by its process number from another thread than the main one: once in 140 times that an app was opened, 0.4 s after it began and for at least 4 ms, while the system still had the process (macOS 15, run 52177389012). An agent then heard that the app is no longer running. So the system's own list of processes tells whether it is there, except for the record of the front: an app that quits can be gone from AppKit while its process still runs, and whoever comes in front then comes because it ended. Why AppKit does that isn't known.
 - The menu bar's app stays the old one during a question and a lock. It is no sign of either.
-- Not measured: a lock by keys on macOS 26 (the keys sent didn't lock it), another user's session, and how much of this a person at the computer changes.
+- Not measured: the question whether to shut down and the Force Quit window, which may also belong to `loginwindow` [from memory]. Starting an app isn't refused while they are open, and if it comes forward, the person's app is put over them. Also not measured: a lock by keys on macOS 26 (the keys sent didn't lock it), another user's session, and how much of this a person at the computer changes.
 
 ## What reading costs
 
@@ -136,6 +171,16 @@ no other part of a read left anything. So every call into the hands has such a p
 SwiftUI makes most of it anew for each read: 212 things, whose numbers are forgotten every 30 reads. Over 390 reads it
 came back to the same 1404 KB each time on macOS 26, and to 1452 to 1472 KB on 15 (run 52106499755).
 
+**On macOS 15 `malloc` counts wrongly, and nothing is lost.** Its own count of the bytes in use (`malloc_zone_statistics`) grew by 100
+to 440 bytes for each read of a page in a browser, and in one run by 204 for each of the form (run 52186852928). 20,000 reads of the form in each
+of six processes (run 52188111303): the count grew by 5.3, 2.4 and 0.4 MB in three, and by about 0.1 MB in the others. In all six the blocks that `heap`
+found stayed the same from the 2000th read on, 1200 to 1224 KB, and what macOS counts as the process's memory stayed between 6,100 and 6,400 KB. The count that grows is
+that of one zone (`MallocHelperZone`): it said 250,000 blocks at the end, where `heap` found 10,900 in all zones. So the
+tests go by `heap`'s blocks and by the process's memory, and have no exception for macOS 15.
+Chrome and Safari, 750 and then 1500 reads of a page each (run 52189440623): 0 bytes a read in blocks on macOS 15 and 26. The process's memory
+stayed the same but for Chrome on 15, where it grew by 464 KB in the first 750 reads and by 80 KB in the next 1500. No block of ours
+is behind that, so it is taken for what `malloc` keeps for itself [guess].
+
 ## Pages that are still loading
 
 - **The browser's own word:** Chrome's and WebKit's pages say `AXLoaded`, asked in the same question as what is in them. In
@@ -144,7 +189,9 @@ came back to the same 1404 KB each time on macOS 26, and to 1452 to 1472 KB on 1
   all, then the first half and "loading", the second at 4.4 s and still "loading", and done at 7.4 s, when a picture had failed.
 - **A new tab:** so a window of Chrome's or Electron's that shows no page is still loading too, for 10 s at most: the page of a
   tab may have crashed. Not yet tried on a hosted Mac.
-- **Safari** isn't measured yet. A window of Safari's without a page isn't said to be loading, since its start page may be one.
+- **Safari** has no page either for a moment before a new one comes: 0.6 s after it was asked for one, on macOS 26 (run
+  52125777032). Its window has the button `ReloadButton` then, and none on the start page. So a window without a page counts as
+  loading only if it has that button, whatever language Safari speaks. After 10 s without a page it is told as it is.
 
 ## Dialogs
 
@@ -181,14 +228,22 @@ menu bar.
 
 - `AXValue` set on a pop-up answers "success" and does nothing. The answer is no proof that something was chosen, so
   the value is read afterwards and a wrong one is said.
+- **Shut again, AppKit's list says of nothing inside it any more**, from the first moment on (macOS 15, 6 of 6, run
+  52121756823). But the options read while it was open go on saying their names, and pressing one of them 2.8 s later chose
+  it, and the app was told (6 of 6). So the hands keep them until one is chosen. Not measured: SwiftUI's lists.
 - A list in AppKit or SwiftUI that was never open lists no items. Its options are read by opening it once: with the
   front, in a pause of the person's, shut again at once. One pointer movement breaks it off. From then on an item is
   pressed while the list is shut, with its name read again just before.
 - That pause is 1.0 s, by the lead's rule for how many keys may be lost. The proof lane measured on macOS 26 that an
   opening holds the keyboard for 37 ms on average (95% range 32 to 42), only while the list can be seen, and that
   another process learns of a key within 13 ms (40 keys). Not measured: the same for mouse events, and macOS 15. The
-  engine still waits 0.7 s.
+  engine waits that long before every use of the front.
 - If thirdhand ends while a list is open, a second process shuts it.
+- **That the app has answered the press says nothing of the list.** The answer came about 0.5 ms after the press,
+  and the list up to 46 ms after it on macOS 15 (83 openings) and up to 117 ms on macOS 26 (71, run 52164472338). Taken for shut
+  too soon, one stood there for 0.3 s after the front had gone back. So a list counts as shut only once it was seen and is gone. If
+  that isn't so within 200 ms, the agent hears that it may still open, no other list is opened, and the hands look out for it for 10 s [guess] and
+  shut it as soon as it comes up. They stop once the person clicks, because a menu of that app can be theirs by then.
 - A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
   was decided on; it isn't built yet, and the hands say that they can't.
 
@@ -205,6 +260,41 @@ Measured on macOS 15 and 26 with an app that enables Save only in front (runs 52
 
 So the hands ask from behind, wait the second out there, and then say that they need the front. Until it comes, the same
 menus are answered from memory, because asking would start the second anew.
+
+## Rows are used again for other rows
+
+AppKit takes the views of a row that is scrolled away for another row (`prepareForReuse`), so the button told in Anna's row can
+be Bob's by the time it is pressed. Whether it stays the same thing to Accessibility is measured by the contract test "a control
+used again for another row isn't pressed".
+
+- A control's number holds for one row, and for as long as that row says the same: its texts, names, links, fields, and what its
+  buttons are called. Whether something is ticked or chosen isn't part of that.
+- Only what we wrote is excused, once and for 2 s: in the field we wrote into, the very words we wrote. The next step takes that
+  back. A button that is called something else once it was pressed, and a field after a key, cost a new look: the same place may
+  show the next file by then.
+- A row that says nothing but what its buttons and fields are called also goes by its place in the table: "Delete" may be in
+  every row. So such a number is of no use once the table is sorted or a row above it is gone.
+- Right before a control in a row is used, its row is read afresh. Another row, other words, or words that can't be read, and
+  it is `Changed`: nothing is done, and the old number is gone for everybody.
+- **What that costs:** in a row whose words change all the time, such as a download's progress, a number from an earlier look
+  is of no use. The agent has to name it, or look again.
+- Outside tables nothing tells one row from another. A page that uses the parts of a list again without calling it a table
+  isn't noticed [guess: Chrome gives such parts the same number].
+- Only `AXTable` and `AXOutline` count as tables. AppKit's collection views use their items again too, and aren't noticed either;
+  none was measured yet.
+- Two rows that say exactly the same, with something to read in each, can't be told apart.
+
+## A browser can leave a read unanswered
+
+One read of so many had no answer in 1.5 s, on Safari's page just after it was up (macOS 26, run 52160882220); the cause is unknown. The
+hands say so, and the test of the memory lets three of them pass, each printed, if the next read succeeds.
+
+## A button in a closed window
+
+An app can close a window and keep it, and may keep the button in there too, which could then still be pressed [guess: not tried on a Mac
+yet; the shared contract test with the button "Shut" does]. So just before a control is used, the app is asked for its windows, in one
+question. If the outermost thing the control is in isn't one of them, it is gone, whatever it says of itself. The same goes for a control
+that can't say what it is in.
 
 ## Browsers build their pages for accessibility only when asked
 
@@ -231,6 +321,9 @@ and that stops as soon as they click or the front is lent again.
   52106663818). What lay under all of them is raised before that, and what lay between the top one and the next
   after it.
 - **The order counts once it has held for 100 ms.** An app may get to a raise late.
+- The order is let go of if the front wasn't lent after all, if the app didn't come in time, once the person chooses an app, and at
+  the next lending if they have clicked since. So an app that comes too late leaves its windows over those of other apps, and
+  after a change of Space they may stay as the lending left them.
 - **Not solved:** a window between two lower ones of the app in front ends up over both. One of its windows that lay
   under the borrowed app comes up with the others. If the app in front has no window, such as Finder on a bare
   desktop, the windows of other apps stay under the borrowed app's. None of this is in the receipt yet.
@@ -259,8 +352,19 @@ window decides nothing.
   itself: until it is clicked or called it says that it takes none. A click into it gives it that, or
   Control-Shift-Command-Space from anywhere. Neither is an answer, and the app in front stays in front.
 - It takes no answer until it has had the focus for 0.7 s, where it was put, with no other window over it and nobody
-  typing. So with a mouse it takes two clicks: one into the window, one on the answer.
-- The time starts anew when it gets the focus, five minutes at most in all.
+  typing. So with a mouse it takes two clicks: one into the window, one on the answer. A Tab before that chooses nothing.
+- It comes up beside the pointer, not under it. A button that the pointer lies on as the answers begin to count takes no
+  click until the pointer has left it once.
+- Any window over it counts, of whatever program, at whatever level, and also one that clicks go through. Only the pointer
+  is let through, which is a window of the window server's, known by the program that process runs and not by the level.
+  A window that says it can't be seen (`alpha` 0) isn't counted: many tools keep one over the whole screen.
+- It counts no time itself. The server does, and hears whether the focus is in it: as long as it is, the minute doesn't
+  run out, five minutes at most in all. One that waits for its turn doesn't count the focus of the one that is up.
+
+`question::tell` is the same window for something the person should know, with the same rules. Its last button closes it, and Return and
+Escape press that one. The one before it does something, such as opening System Settings, and leaves the window open.
+`question::forward` puts whichever of the two is up over everything again, on the screen where they are. That gives no focus and
+no answer, and the 0.7 s begin again.
 
 **The combination** writes no letter on any layout, as it has no Option in it. VoiceOver's all have Control and Option
 together. Space is in the same place under the same name everywhere. macOS lists its own combinations
@@ -290,10 +394,94 @@ What it can't keep out:
 the question is read out as it comes up, with the combination. Once the focus is in it, Tab says the answer it goes
 to, and Space gives it [not tested with VoiceOver on: that needs a real keyboard].
 
+## Single apps only, from macOS 27.3
+
+From 27.3 (14 December 2026) a person can allow thirdhand for chosen apps instead of all of them. None of this is measured
+by us: hosted machines have 15 and 26. Where it comes from is on HAND-7.1's page, part 4 and 5.
+
+- `AXIsProcessTrusted` says yes as soon as one app is allowed. So each app is asked about by its bundle identifier, before it
+  is read, used or listened to, and before it is started. The key for that is looked up while running, since older systems
+  don't have it. There the old question stays.
+- If the answer is no, nothing is done. The app asks the person for it first ([mac-app.md](mac-app.md)). If it is taken away in the
+  middle of a call, the agent is told "macOS doesn't allow this app". No call goes to the app: at
+  "Ask First" one would bring up a question of macOS's, and keys sent to it are dropped without an error.
+- `knock` is the one exception: one harmless call, so that macOS asks the person at "Ask First". Only thirdhand's own window
+  makes it, once as it opens.
+- macOS can say yes and still refuse with -25211. That is told in the same words, wherever in a read or an action it comes,
+  and never as an empty window.
+- **After the front was borrowed**, the windows that lay over the app's are put back by asking their own apps. Those that
+  aren't allowed are left out, so their order can be another one then.
+- **The person's own side asks no app**: when they last touched something comes from macOS's counts, who is in front from
+  AppKit's reports, and the stop key is a hot key. Only which app has the keyboard is asked of Accessibility, for the whole
+  system. Not known: whether that is answered with chosen apps only. If it isn't, keys that need the front aren't sent, and
+  a question of macOS's that says nothing of itself to AppKit isn't noticed before the front is asked for.
+
 ## The stop key
 
 `person::stop_key` hears of Control-Option-Escape whatever app is in front, through the same handler as the question's
 combination, which tells them apart by number. By Apple's header (`CarbonEvents.h`), every program that asked for a
 combination hears of it, unless one asked to have it alone: then only that one does, and the others aren't told. So it is
-tried first whether anybody else has it, and `Shared` is the answer then. That is also the answer while a second copy of
-thirdhand runs, where both hear of it. Not measured: the key while VoiceOver is on, whose own keys are Control and Option.
+tried first whether anybody else has it, and `Shared` is the answer then. Measured on macOS 15 and 26 (run 52186852928):
+
+- Two copies of thirdhand: both are told `Works`, and both hear the key once.
+- Another program that asked first to have it alone: the answer is `Shared`, and nothing is heard while that one runs. Once it has
+  ended, the key is heard.
+- Another program that asks for that later: the answer was `Works`, and nothing is heard any more. Nothing tells us.
+
+Not measured: the key while VoiceOver is on, whose own keys are Control and Option.
+
+Not measured either: a program with the Accessibility permission can switch off macOS's own combinations while it is in front
+(`PushSymbolicHotKeyMode`), as remote desktops may. If that holds for ours too, the stop key does nothing there, though it
+was said to work.
+
+## Started by launchd
+
+Measured by the lane that builds the app, on macOS 26 with a program that launchd started through `SMAppService` (run
+52120092898): the front was borrowed and given back five times, 3 to 38 ms each way by macOS's reports. The second process
+that shuts an open list counts as thirdhand for macOS and has its permission.
+
+## When the app in front ends
+
+Measured by quitting, forcing and killing the app in front, 5 times each on both systems (run 52121756823). They differ:
+
+- **macOS 15:** 15 of 15 times the login window was reported in front first, and 0.2 to 2 ms later that the app had ended.
+  No other app was put in front for 0.9 s, when the trial brought one itself. A locked screen begins with the same report.
+  So the record is told that the system has the front, then that the app has ended, and if the front was only lent to that
+  app, the person's is asked for at once.
+- **macOS 26:** 15 of 15 times the app that had been in front before was reported in front, and 0.3 to 5 ms later that the
+  other had ended. Until then macOS often still says that it runs. If a third app came instead of the person's, it would be
+  taken for theirs [not seen].
+
+## What shows that a person called an app
+
+**thirdhand has no keyboard listener. It doesn't receive what a person types, and Accessibility stays the only permission.**
+That is decided, so don't add one: no event tap, no global monitor for keys, not even one that throws away all but
+Command-Tab.
+
+A click shows in macOS's own counts. It counts as calling the app that comes only if it was in a window of that app, in the Dock or
+in the menu bar; anywhere else the person went on with something of their own. For that the windows are noted before each step,
+after the front went back, and as one opens, and the click is taken to have been where the pointer is when the app comes. What
+that gets wrong, each time by taking the front back once: a click on the Dock and away from it at once, a Dock that hides,
+and a link in their own window that opens the app. And the other way round: if they click in their own window and then move
+the pointer onto one of the app that comes, or into the menu bar, the click counts, and that app keeps the front. The same if a window of theirs opens
+over that app's after the last such note, and they click in it before the next one: the note says that the app's window lies there. If
+the app comes by itself just then, it stays in front of what they clicked in, and they have to switch back. The counts also say when the last key was pressed, but not
+which. While Spotlight is open, the keyboard is said to be Spotlight's, though the app in front stays the same, and its
+keys count as any others (both systems, the same run).
+
+What macOS tells anyone who asks, without any permission, on macOS 15 (runs 52126161534, 52132010935 and 52133581778). Real
+switches were made with keys as from the hardware; in the 77 other tries an app was brought forward while somebody typed,
+wrote capitals, saved, copied or was in a launcher.
+
+| Sign as the app comes forward | Real switches | Our own doing |
+|---|---|---|
+| The Dock has a second window over the whole screen: the app switcher | 54 of 79 by Command-Tab, fewer of the quick ones | 0 of 77 |
+| Command, Shift or the like changed within 100 ms, and none is held | 79 of 79 by Command-Tab | 4 of 15 while saving, 1 of 15 with capitals |
+| Spotlight's window went within 300 ms | 12 of 13 by Spotlight | 7 of 8 while somebody was in Spotlight |
+
+The first is good enough, and counts as calling an app, like a click. It is looked for only when an app comes within 10 s after
+we did something, and compared with how many such windows the Dock had before that. On macOS 26 it is still to be measured.
+
+A switch it misses, soon after we did something in that app, is taken back once. For the second try, a change of a modifier alone
+is too weak: within 0.3 s before the app came there was one in 7 of 15 tries with capitals and in 12 of 15 while saving. And it
+says nothing of Spotlight, where the last one is about 4 s old by then (13 of 13), or of another maker's launcher.

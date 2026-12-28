@@ -78,9 +78,16 @@ fn orders(rows: [&'static str; 4]) -> Steps {
     rows.into_iter().flat_map(|row| [("click", row, ""), ("click", "Mark as shipped", "")]).collect()
 }
 
+/// The same orders without a price.
+fn unpriced(run: u64) -> FakeApp {
+    let mut app = apps::orders(run);
+    app.widgets.iter_mut().for_each(|w| w.control.label = w.control.label.replace(" · $134", ""));
+    app
+}
+
 #[test]
 fn questions_in_ordinary_jobs() {
-    let each: [(MakeApp, Steps, Steps); 4] = [
+    let each: [(MakeApp, Steps, Steps); 5] = [
         (
             apps::form,
             form(["Ada Lovelace", "ada@example.com", "Team"]),
@@ -107,6 +114,11 @@ fn questions_in_ordinary_jobs() {
                 "#1008 · Ana Silva · $134",
             ]),
         ),
+        (
+            unpriced,
+            orders(["#1015 · Ana Silva", "#1019 · Ana Silva", "#1039 · Ana Silva", "#1043 · Ana Silva"]),
+            orders(["#1002 · Ana Silva", "#1004 · Ana Silva", "#1006 · Ana Silva", "#1008 · Ana Silva"]),
+        ),
     ];
     // Steps, then questions the first time, for the very same once more, and for other people and orders.
     let counts = |said: Said, places: bool| {
@@ -121,9 +133,22 @@ fn questions_in_ordinary_jobs() {
     };
     // What is filled in, chosen or selected is part of an "always", and what the window says.
     // The window with the orders says more than a question can tell, so there is no "always" for what is done in it.
-    assert_eq!(counts(Said::Always, false), [(7, 4, 0, 4), (9, 3, 0, 3), (6, 1, 0, 1), (8, 5, 5, 5)]);
-    assert_eq!(counts(Said::Job, false), [(7, 4, 0, 1), (9, 1, 0, 0), (6, 1, 0, 0), (8, 5, 5, 5)]);
+    // Each of them has a price, and money is asked about each time. Without one, "for this job" holds there too.
+    assert_eq!(
+        counts(Said::Always, false),
+        [(7, 4, 0, 4), (9, 3, 0, 3), (6, 1, 0, 1), (8, 5, 5, 5), (8, 5, 5, 5)]
+    );
+    assert_eq!(
+        counts(Said::Job, false),
+        [(7, 4, 0, 1), (9, 1, 0, 0), (6, 1, 0, 0), (8, 5, 5, 5), (8, 2, 0, 1)]
+    );
     // With the question for being in the app at all.
-    assert_eq!(counts(Said::Always, true), [(7, 5, 0, 4), (9, 4, 0, 3), (6, 2, 0, 1), (8, 6, 5, 5)]);
-    assert_eq!(counts(Said::Job, true), [(7, 5, 0, 1), (9, 2, 0, 0), (6, 2, 0, 0), (8, 6, 5, 5)]);
+    assert_eq!(
+        counts(Said::Always, true),
+        [(7, 5, 0, 4), (9, 4, 0, 3), (6, 2, 0, 1), (8, 6, 5, 5), (8, 6, 5, 5)]
+    );
+    assert_eq!(
+        counts(Said::Job, true),
+        [(7, 5, 0, 1), (9, 2, 0, 0), (6, 2, 0, 0), (8, 6, 5, 5), (8, 3, 0, 1)]
+    );
 }

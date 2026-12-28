@@ -1,0 +1,98 @@
+//! The window that tells something, and has a button that leads elsewhere: no program presses that one either.
+
+use std::path::Path;
+use std::time::Duration;
+
+use mac_hands::clock;
+use mac_hands::question::{awaited, forward, is_up, tell};
+
+use super::{Asker, accessibility, at_hardware, clicks, keys, no_answer, pause, wait};
+use objc2_application_services::AXUIElement;
+
+/// What the program with that name does, if it is one of these.
+pub(super) fn program(how: &str) -> Option<fn(&Path)> {
+    match how {
+        "tell" => Some(tells),
+        "two" => Some(gives_way),
+        _ => None,
+    }
+}
+
+/// The program that has the window. It brings it forward again and again, as if the person opened the app each time.
+fn tells(book: &Path) {
+    assert!(!forward(), "no window is up yet");
+    std::thread::spawn(|| {
+        loop {
+            pause(2000);
+            eprintln!("brought forward: {}", forward());
+        }
+    });
+    let lead = Some(("Open System Settings", (|| eprintln!("IT LED THERE")) as fn()));
+    let said = tell("Allow Photos?", "Turn on “Photos” in System Settings.", lead, "Not Now", &|| false);
+    std::fs::write(book, format!("{said:?}")).unwrap();
+}
+
+/// The program that has two of them. The first gives way as soon as the second waits, and comes back after it.
+fn gives_way(book: &Path) {
+    std::thread::spawn(|| {
+        pause(3000);
+        let since = std::cell::Cell::new(None);
+        let over = || {
+            eprintln!("the second: up {}", is_up());
+            if is_up() && since.get().is_none() {
+                since.set(Some(clock::now()));
+            }
+            since.get().is_some_and(|up| clock::now().since(up) > Duration::from_secs(2))
+        };
+        tell("The second", "It waited.", None, "Not Now", &over);
+    });
+    let over = || {
+        eprintln!("the first: up {}", is_up());
+        awaited()
+    };
+    let said = tell("The first", "It gives way.", None, "Not Now", &over);
+    std::fs::write(book, format!("{said:?}")).unwrap();
+    let back = || {
+        eprintln!("the first again: up {}", is_up());
+        false
+    };
+    tell("The first", "It is back.", None, "Not Now", &back);
+}
+
+/// One that is up hears that another waits, and has its turn again after that one.
+fn one_gives_way(folder: &Path) {
+    let asker = Asker::start(folder, "two", "two");
+    let first = asker.window().unwrap();
+    assert!(!asker.log().contains("the second"), "it was too late to see the first:\n{}", asker.log());
+    let said = wait("the first to give way", || asker.said().filter(|s| !s.is_empty()));
+    assert_eq!(said, "Nothing");
+    let says = |what: &'static str| wait(what, || asker.log().contains(what).then_some(()));
+    says("the second: up true");
+    let second = asker.window().unwrap();
+    assert!(second.0 != first.0 && asker.log().contains("the second: up false"), "{}", asker.log());
+    assert!(!asker.log().contains("the first again: up true"), "it didn't wait:\n{}", asker.log());
+    says("the first again: up true");
+    wait("the first to be back", || (asker.window()?.0 != second.0).then_some(()));
+    println!("ok     a window hears that another waits, and gives way to it, and comes back after it");
+}
+
+pub(super) fn tries(folder: &Path) {
+    one_gives_way(folder);
+    let asker = Asker::start(folder, "tell", "tell");
+    let before = asker.window().unwrap();
+    super::picture(&asker, "tells");
+    wait("it to be brought forward", || asker.log().contains("brought forward: true").then_some(()));
+    assert!(!asker.log().contains("it has the focus"), "coming forward took the focus:\n{}", asker.log());
+    assert_eq!(asker.window(), Some(before), "it stays where it was");
+    asker.focus();
+    clicks(&asker, at_hardware);
+    keys(&asker, at_hardware);
+    // SAFETY: a number.
+    accessibility(&*unsafe { AXUIElement::new_application(asker.pid()) }, 0);
+    let log = asker.log();
+    for name in ["Open System Settings", "Not Now"] {
+        assert!(log.contains(&format!("“{name}” doesn't count: a program made it")), "{name}:\n{log}");
+    }
+    assert!(!log.contains("IT LED THERE"), "{log}");
+    no_answer("a window that tells something, by clicks, keys and Accessibility", &asker);
+}

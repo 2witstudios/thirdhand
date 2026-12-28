@@ -33,6 +33,16 @@ fn comes(what: Option<What>, view: &View, c: &Control) -> &'static str {
     }
 }
 
+/// Signs that pass for letters can spell something that a rule stops. A name that is only unknown runs at Full.
+#[test]
+fn a_disguised_name_passes_no_never() {
+    for (name, came) in [("Zorp", "runs"), ("De1ete", "asks"), ("DeIete it", "asks"), ("P@y now", "asks")] {
+        let c = named(Role::Button, name);
+        assert_eq!(comes(Some(What::Delete), &plain(&[], &c), &c), came, "{name}");
+        assert_eq!(comes(None, &plain(&[], &c), &c), "runs", "{name}, and nothing is at never");
+    }
+}
+
 /// At Full, with one deed at "never", for a name that isn't known.
 #[test]
 fn what_is_unread_counts_only_as_close_as_five_things() {
@@ -237,9 +247,18 @@ fn joining_again_is_joining() {
         let c = Control { id: Id(IT), ..named(role, name) };
         click(&plain(&[], &c), &c).asked.is_some()
     };
-    for name in
-        ["Rejoin", "Reactivate", "Reapply", "Rejoin the meeting", "Re-enable", "Join again", "Resubmit"]
-    {
+    for name in [
+        "Rejoin",
+        "Reactivate",
+        "Reapply",
+        "Rejoin the meeting",
+        "Re-enable",
+        "Join again",
+        "Resubmit",
+        "Reconfirm",
+        "Re-join",
+        "Re-confirm",
+    ] {
         for role in [Role::Button, Role::Link, Role::Tab] {
             assert!(asked(role, name), "{role:?} {name}");
         }

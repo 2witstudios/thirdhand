@@ -138,11 +138,7 @@ pub(crate) static SORTS: List = List::new(
 pub(crate) static JOINS: List = List::new(
     "\
     and, then, or, to buy, to pay, to send, und, dann, et, puis, y, e, luego, ed, poi, en, och, og, i, \
-    oraz, ve, и, затем, و, oder, ou, o, of, eller, lub, veya, или, to, for, from, with",
-);
-/// The same without spaces.
-pub(crate) static JOINS_UNSPACED: List = List::new(
-    "\
+    oraz, ve, и, затем, و, oder, ou, o, of, eller, lub, veya, или, to, for, from, with, \
     并, 並且, 和, 后, 後, して, 하고, 및, 한 후",
 );
 /// Buttons that agree to whatever the window says, and end it if that is nothing.
@@ -158,7 +154,7 @@ pub(crate) static NOTED: List = List::new(
 /// Buttons that refuse what the window asks.
 pub(crate) static REFUSES: List = List::new(
     "\
-    cancel, no, no thanks, not now, later, maybe later, skip, keep editing, abbrechen, nein, nein danke, \
+    cancel, no, no thanks, not now, later, maybe later, skip, skip this file, keep editing, abbrechen, nein, nein danke, \
     nicht jetzt, später, annuler, non, non merci, plus tard, pas maintenant, cancelar, no gracias, \
     ahora no, más tarde, não, agora não, mais tarde, annulla, no grazie, non ora, più tardi, annuleren, \
     annuleer, nee, niet nu, avbryt, nej, inte nu, senare, annuller, ikke nu, senere, nei, ikke nå, \
@@ -181,11 +177,7 @@ pub(crate) static SAYS: List = List::new(
     ingen resultater, ikke fundet, er gemt, ikke funnet, er lagret, brak wyników, nie znaleziono, \
     został zapisany, güncel, sonuç yok, bulunamadı, kaydedildi, нет результатов, не найден, не найдено, \
     сохранен, сохранён, لا توجد نتائج, تم الحفظ, you have # new messages, you have # new message, \
-    # new messages",
-);
-/// The same without spaces.
-pub(crate) static SAYS_UNSPACED: List = List::new(
-    "\
+    # new messages, \
     没有结果, 未找到, 已保存, 已是最新, 欢迎, 沒有結果, 見つかりません, 保存しました, 最新です, 결과 없음, 찾을 수 없습니다, 저장되었습니다",
 );
 /// How a question begins that is about what comes right after.
@@ -217,11 +209,7 @@ pub(crate) static CONDITIONS: List = List::new(
     ok, press, click, tap, if, when, once, unless, until, after, by, will, be, this, everyone, all, \
     wenn, falls, sobald, wird, werden, si, quand, dès que, sera, cuando, será, serán, se, quando, sarà, \
     als, zodra, wordt, om, när, hvis, når, jeśli, gdy, zostanie, eğer, если, когда, будет, إذا, عند, \
-    سيتم",
-);
-/// The same without spaces.
-pub(crate) static CONDITIONS_UNSPACED: List = List::new(
-    "\
+    سيتم, \
     如果, 将, 將, 会, 點, 点按, 点击, すると, ます, 되면, 됩니다, 전부, 所有, 全部",
 );
 /// Fields that look for something. By the whole name: "Search the menus" does what it finds.
@@ -258,11 +246,7 @@ pub(crate) static BINDS: List = List::new(
     appeler, soumettre, postuler, autoriser, firmar, aprobar, llamar, presentar, autorizar, postular, \
     assinar, aprovar, ligar, submeter, firma, approva, chiama, presenta, autorizza, ondertekenen, \
     goedkeuren, bellen, indienen, signera, godkänn, ring, underskriv, godkend, signér, godkjenn, \
-    podpisz, zatwierdź, zadzwoń, złóż, imzala, onayla, ara, подписать, одобрить, позвонить, подать",
-);
-/// The same without spaces.
-pub(crate) static BINDS_UNSPACED: List = List::new(
-    "\
+    podpisz, zatwierdź, zadzwoń, złóż, imzala, onayla, ara, подписать, одобрить, позвонить, подать, \
     签署, 签名, 簽署, 批准, 授权, 授權, 呼叫, 拨打, 提交, 申请, 申請, 署名, 承認, 許可, 発信, 電話, 서명, 승인, 전화, 제출, 신청",
 );
 /// What a window says while something is under way.
@@ -312,11 +296,7 @@ pub(crate) static PASSWORDS: List = List::new(
     salasana, heslo, jelszó, lozinka, parolă, geslo, slaptažodis, parole, mật khẩu, kata sandi, κωδικός, \
     password, passwords, passcode, passphrase, passwort, kennwort, mot de passe, contraseña, clave, \
     senha, palavra passe, parola d'ordine, wachtwoord, lösenord, adgangskode, kodeord, passord, hasło, \
-    şifre, parola, пароль, كلمة المرور, كلمة السر, סיסמה, पासवर्ड",
-);
-/// The same without spaces.
-pub(crate) static PASSWORDS_UNSPACED: List = List::new(
-    "\
+    şifre, parola, пароль, كلمة المرور, كلمة السر, סיסמה, पासवर्ड, \
     密码, 密碼, パスワード, 비밀번호, 암호, รหัสผ่าน",
 );
 /// The same, only as the whole name.
@@ -329,11 +309,7 @@ pub(crate) static PASTES: List = List::new(
     "\
     paste, autofill, einfügen, einsetzen, coller, pegar, colar, incolla, plakken, klistra in, indsæt, \
     sæt ind, lim inn, wklej, yapıştır, вставить, لصق, הדבק, चिपकाएं, paste and match style, \
-    paste special",
-);
-/// The same without spaces.
-pub(crate) static PASTES_UNSPACED: List = List::new(
-    "\
+    paste special, \
     粘贴, 貼上, 貼り付け, ペースト, 붙여넣기, วาง",
 );
 /// A window that says a choice counts at once.
@@ -343,11 +319,7 @@ pub(crate) static AT_ONCE: List = List::new(
     immédiatement, aussitôt, tout de suite, automatiquement, inmediatamente, de inmediato, al instante, \
     automáticamente, imediatamente, automaticamente, na hora, subito, immediatamente, direct, meteen, \
     onmiddellijk, direkt, genast, omedelbart, straks, umiddelbart, natychmiast, od razu, hemen, anında, \
-    сразу, немедленно, мгновенно, فورا, فورًا, على الفور",
-);
-/// The same without spaces.
-pub(crate) static AT_ONCE_UNSPACED: List = List::new(
-    "\
+    сразу, немедленно, мгновенно, فورا, فورًا, على الفور, \
     立即, 立刻, 马上, 即时生效, すぐに, 直ちに, 即座に, 즉시, 바로",
 );
 /// Names that agree to something, whatever role they have.
@@ -381,19 +353,19 @@ pub(crate) static DOCUMENTS: List = List::new(
 
 /// Words for giving somebody else access. Each is on a list of what is sent or made public as well.
 pub(crate) static SHARES: List = List::new(
-    "share, sharing, shared, invite, invites, grant access, give access, give them access, make owner, make admin, make editor, as admin, as administrator, as owner, as editor, transfer ownership, zugriff geben, zum administrator machen, zum eigentümer machen, donner accès, donner l accès, nommer administrateur, dar acceso, hacer administrador, dar acesso, tornar administrador, dai accesso, add people, add member, add collaborator, \
+    "\
+    share, sharing, shared, invite, invites, grant access, give access, give them access, make owner, make admin, make editor, as admin, as administrator, as owner, as editor, transfer ownership, zugriff geben, zum administrator machen, zum eigentümer machen, donner accès, donner l accès, nommer administrateur, dar acceso, hacer administrador, dar acesso, tornar administrador, dai accesso, add people, add member, add collaborator, \
     accept request, anyone with, teilen, freigeben, einladen, partager, inviter, compartir, invitar, condividi, \
     condividere, invita, invitare, compartilhar, partilhar, convidar, delen, uitnodigen, dela, bjud in, \
     invitér, udostępnij, udostępnij to, zaproś, поделиться, пригласить, paylaş, davet et, bagikan, undang, chia sẻ, \
-    mời",
+    mời, \
+    共有, 招待, 分享, 共享, 邀请, 邀請, 공유, 초대, แชร์, เชิญ",
 );
-pub(crate) static SHARES_UNSPACED: List =
-    List::new("共有, 招待, 分享, 共享, 邀请, 邀請, 공유, 초대, แชร์, เชิญ");
 /// Words for handing over a file.
 pub(crate) static UPLOADS: List = List::new(
-    "upload, uploads, attach, attach file, hochladen, anhängen, téléverser, mettre en ligne, joindre, subir, \
+    "\
+    upload, uploads, attach, attach file, hochladen, anhängen, téléverser, mettre en ligne, joindre, subir, \
     cargar, adjuntar, carica, caricare, allega, enviar arquivo, carregar, anexar, uploaden, bijvoegen, ladda upp, \
-    bifoga, last opp, legg ved, prześlij, załącz, загрузить, прикрепить, yükle, unggah, lampirkan, tải lên",
+    bifoga, last opp, legg ved, prześlij, załącz, загрузить, прикрепить, yükle, unggah, lampirkan, tải lên, \
+    アップロード, 添付, 上传, 上傳, 附加, 업로드, 첨부, อัปโหลด, แนบ",
 );
-pub(crate) static UPLOADS_UNSPACED: List =
-    List::new("アップロード, 添付, 上传, 上傳, 附加, 업로드, 첨부, อัปโหลด, แนบ");

@@ -9,8 +9,9 @@ use engine::view::{Control, Role};
 use objc2_core_foundation::{CFBoolean, CFNumber, CFString, CFType};
 
 use crate::ax::{El, Lost};
-use crate::session::Session;
-use crate::{clock, ears, front, keys, menus, popups, quirks};
+use crate::session::{self, Session};
+use crate::walk::Wrote;
+use crate::{clock, ears, front, keys, menus, popups, quirks, touch, windows};
 
 /// Why something wasn't done. Nothing was asked of the app yet, or it said that it has no such thing: after that nobody
 /// knows, and the answer is `Silent`.
@@ -21,6 +22,7 @@ pub(crate) enum No {
     Disabled,
     Front,
     Hung,
+    NotAllowed,
     Cannot(&'static str),
 }
 
@@ -33,6 +35,7 @@ impl No {
             No::Disabled => Trouble::Disabled,
             No::Front => Trouble::NeedsFront(permit),
             No::Hung => Trouble::Hung,
+            No::NotAllowed => session::trouble(Lost::Refused),
             No::Cannot(why) => Trouble::Cannot(why),
         }
     }
@@ -44,6 +47,7 @@ impl From<Lost> for No {
         match lost {
             Lost::Late => No::Hung,
             Lost::Gone => No::Gone,
+            Lost::Refused => No::NotAllowed,
             Lost::Nothing | Lost::Unclear => No::Cannot("the app doesn't say what this is"),
         }
     }
@@ -54,6 +58,7 @@ const OPENS_A_MENU: &str = "it opens a menu, which would take the person's keybo
 /// Does what the permit says.
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     s.listen(until);
+    s.wrote(None);
     match permit.action() {
         Action::Press(c) => press(s, c, until),
         Action::Open(c) => {
@@ -68,19 +73,27 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         Action::Pick { of, option } => popups::pick(s, of, option, until),
         Action::Menu(item) => menus::choose(s, item, until),
         Action::Keys(chord, at) => keys::press(s, chord, at.as_ref(), until),
-        Action::Front => lend(s.pid, permit, until),
-        // Done without a session, since nothing may be running yet.
-        Action::Start(_) => Err(No::Gone),
+        // Done without these: nothing may be running yet, and the person can begin again while the app is asked things.
+        Action::Front | Action::Start(_) => Err(No::Gone),
     }
 }
 
-/// Lends the app the front. Whether it has it is for macOS to say.
-fn lend(pid: i32, permit: &Permit, until: Moment) -> Result<Answer, No> {
+/// Lends the app the front. Whether it has it is for macOS to say. Not if the person did anything since the engine saw that
+/// they pause, which was just before `began`: what they type now would go to this app.
+pub(crate) fn lend(pid: i32, permit: &Permit, began: Moment, until: Moment) -> Result<Answer, No> {
     if let Some(why) = front::nobody_can_come(until) {
         return Err(No::Cannot(why));
     }
     let run = u64::try_from(pid).map_err(|_| No::Gone)?;
-    if front::lend(run, permit.ticket(), until) { Ok(Answer::Shown) } else { Err(No::Hung) }
+    // All that takes a moment comes before the look at the person's hands.
+    front::prepare(run);
+    let since = clock::now().since(began);
+    if touch::still() < since || clock::left(until).is_zero() {
+        clock::trace("the front: not asked for, the person has begun again or the time is over");
+        windows::forget();
+        return Err(No::Changed);
+    }
+    if front::lend_now(run, permit.ticket(), until) { Ok(Answer::Shown) } else { Err(No::Hung) }
 }
 
 fn press(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
@@ -130,6 +143,7 @@ pub(crate) fn perform(
         // A window opened in the meantime, which another part of the app could have done.
         None if opened() => Ok(Answer::Shown),
         // It was asked. A button that closes its own window is gone when its app wants to say that it is done.
+        Some(Err(lost @ Lost::Refused)) => Err(lost.into()),
         Some(Err(Lost::Late | Lost::Gone | Lost::Unclear)) | None => Ok(Answer::Silent),
     }
 }
@@ -160,6 +174,7 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
         return Ok(Answer::Silent);
     }
     let done = el.set("AXValue", &CFString::from_str(text), until);
+    s.wrote(Some(Wrote { field: c.id, text: text.to_owned() }));
     Ok(if done.is_ok() { Answer::Shown } else { Answer::Silent })
 }
 
@@ -177,6 +192,9 @@ fn set(el: &El, want: f64, until: Moment) -> Result<Answer, No> {
     let (mut asked, mut known) = (false, true);
     if el.takes("AXValue", until)? {
         let outright = el.set("AXValue", &CFNumber::new_f64(want), until);
+        if let Err(lost @ Lost::Refused) = outright {
+            return Err(lost.into());
+        }
         if matches!(outright, Err(Lost::Late | Lost::Gone)) {
             return Ok(Answer::Silent);
         }
@@ -188,6 +206,7 @@ fn set(el: &El, want: f64, until: Moment) -> Result<Answer, No> {
         match el.perform(if up { "AXIncrement" } else { "AXDecrement" }, until) {
             Ok(()) => known = true,
             Err(Lost::Nothing) if !asked => return Err(No::Cannot("it takes no number from behind")),
+            Err(lost @ Lost::Refused) if !asked => return Err(lost.into()),
             Err(Lost::Nothing) => break,
             Err(_) => return Ok(Answer::Silent),
         }

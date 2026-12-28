@@ -10,10 +10,14 @@ use crate::hands::{App, Kind};
 use crate::list::distinct;
 use crate::own;
 use crate::place::{Place, Site};
+use crate::report::fitting;
 use crate::rules::{Answer, By, What};
-use crate::table::{Button, Deed, Ruling, Table, sites};
+use crate::table::{Deed, Ruling, Table, sites};
 use crate::view::{Control, Id, Role, View};
 use crate::watch::Seen;
+
+/// Characters for the names of websites that aren't shown.
+const NAMED: usize = 1_000;
 
 /// A window without what the agent may not hear of it.
 #[derive(Clone, Debug)]
@@ -44,14 +48,7 @@ impl Deref for Told {
 /// Being on a website, and reading it.
 pub(crate) fn reading(app: &App, place: &Place) -> Deed {
     let sites = sites(app, place);
-    Deed {
-        app: app.key.clone(),
-        sites,
-        to: Vec::new(),
-        whats: vec![What::See],
-        unread: false,
-        button: Button::default(),
-    }
+    Deed { app: app.key.clone(), sites, whats: vec![What::See], ..Deed::default() }
 }
 
 /// Whether a browser may say what a page is called without saying whose it is.
@@ -109,7 +106,7 @@ impl Told {
             veil(&Place::page("", None));
         }
         let mut view = View { controls, ..View::clone(seen) };
-        hush(&mut view, &withheld, app.kind == Kind::Browser, names_pages(app, table));
+        hush(&mut view, &withheld, app, names_pages(app, table));
         let whole = view.controls == seen.controls;
         Told { view, withheld, by: distinct(by), whole }
     }
@@ -131,7 +128,14 @@ impl Told {
             let name = sites.first().map(ToString::to_string).unwrap_or_default();
             names[usize::from(w.ruling.answer == Answer::Never)].push(name);
         }
-        let [ask, never] = names.map(|n| distinct(n).join(", "));
+        // A page can have any number of others in it.
+        let [ask, never] = names.map(|all| {
+            let all = distinct(all);
+            let shown = fitting(all.iter(), NAMED);
+            let more = all.len() - shown;
+            let more = (more > 0).then(|| format!("{more} more"));
+            all[..shown].iter().cloned().chain(more).collect::<Vec<_>>().join(", ")
+        });
         let mut all = Vec::new();
         if !ask.is_empty() {
             all.push(format!(
@@ -149,7 +153,11 @@ impl Told {
 /// history, bookmarks, tabs and downloads, whatever they are made of. So there only what is known to be the browser's
 /// own is told, unless every page may be read; and in a window that shows a page that is withheld not even whether it
 /// is on, or that there is a dialog, which that page may have opened.
-fn hush(view: &mut View, withheld: &[Withheld], browser: bool, names: bool) {
+fn hush(view: &mut View, withheld: &[Withheld], app: &App, names: bool) {
+    let browser = app.kind == Kind::Browser;
+    // What a page asks there can call the field an address too.
+    let asked: HashSet<Id> =
+        view.controls.iter().filter(|c| own::asked(app, c, view)).map(|c| c.id).collect();
     let mut gone: HashSet<Id> = HashSet::new();
     for window in view.controls.chunk_by_mut(|_, next| next.depth > 0) {
         // What it says is of the page itself, and not of a frame in it.
@@ -174,7 +182,7 @@ fn hush(view: &mut View, withheld: &[Withheld], browser: bool, names: bool) {
             let other = !names && tab.is_some_and(|(_, told)| !told);
             // By its whole name: a page can call itself "View" and whatever it likes.
             let own = if c.role.writes() {
-                own::address(&c.label)
+                own::address(&c.label) && !asked.contains(&c.id)
             } else {
                 c.role.acts() && c.role != Role::Tab && own::everyday(&c.label)
             };

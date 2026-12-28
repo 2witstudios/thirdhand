@@ -27,6 +27,8 @@ pub(crate) enum Lost {
     Nothing,
     /// It couldn't say, for a reason of its own.
     Unclear,
+    /// macOS doesn't let us use the app. It can say so after it said that we may (`docs/mac.md`).
+    Refused,
 }
 
 /// Something in an app's window, as long as it lives. The same one is equal however often it is found.
@@ -261,6 +263,8 @@ impl El {
     fn done(error: AXError, until: Moment) -> Result<(), Lost> {
         match error {
             AXError::CannotComplete | AXError::Failure => Err(Lost::Late),
+            // Only of the action itself does it say that there is none. These are about something else, and it may be done.
+            AXError::NoValue | AXError::AttributeUnsupported => Err(Lost::Unclear),
             other => Self::answer(other, until),
         }
     }
@@ -281,6 +285,7 @@ impl El {
             AXError::Success => Ok(()),
             AXError::CannotComplete if clock::left(until) < Duration::from_millis(5) => Err(Lost::Late),
             AXError::InvalidUIElement => Err(Lost::Gone),
+            AXError::APIDisabled => Err(Lost::Refused),
             AXError::NoValue
             | AXError::AttributeUnsupported
             | AXError::ActionUnsupported

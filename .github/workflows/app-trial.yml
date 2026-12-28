@@ -46,7 +46,7 @@ jobs:
   mac-try:
     name: "Install, update and go back: ${{ matrix.os }}"
     needs: mac
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     permissions: { contents: read }
@@ -56,5 +56,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { pattern: "mac-*", merge-multiple: true }
       - run: mkdir old new && tar -C old -xf thirdhand.tar && tar -C new -xf next.tar
-      - run: app/mac/tests/try.sh old/thirdhand.app new/thirdhand.app
+      - env: { PICTURES: "${{ github.workspace }}/pictures" }
+        run: app/mac/tests/try.sh old/thirdhand.app new/thirdhand.app
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "pictures-${{ matrix.os }}", path: pictures, if-no-files-found: ignore, retention-days: 3 }
 

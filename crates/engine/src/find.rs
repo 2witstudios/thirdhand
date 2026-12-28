@@ -13,7 +13,7 @@ pub(crate) struct Refs {
     known: HashMap<Id, Known>,
     last: u32,
     /// The rows that were there before anything was done in the app for an agent.
-    stood: HashSet<Id>,
+    stood: HashSet<(Id, String, u8, Place)>,
     /// Whether something was.
     acted: bool,
 }
@@ -24,11 +24,22 @@ struct Known {
     looks: Looks,
 }
 
+/// A row, as what it is called and where it stands: an app can use one again for another list. How much is in it may change.
+fn row(c: &Control) -> (Id, String, u8, Place) {
+    let name = c.label.trim_end_matches(|c: char| c.is_numeric() || " ()".contains(c));
+    (c.id, name.to_owned(), c.depth, c.place.clone())
+}
+
 /// What makes a control the same to a person: its sort, its name, and what stands before and after it, and
 /// whose page it is on. Two buttons called "Archive" are told apart by what they stand beside.
 type Looks = (Role, String, [String; 2], Place);
 
-/// How everything in a window that can be used looks.
+/// Whether it has a ref: what can be used, and a text that is too long for its line.
+fn has_ref(c: &Control) -> bool {
+    c.role.acts() || c.is_cut()
+}
+
+/// How everything in a window that has a ref looks.
 fn looks(view: &View) -> Vec<(Id, Looks)> {
     let all = &view.controls;
     let beside = |i: Option<usize>| {
@@ -37,7 +48,7 @@ fn looks(view: &View) -> Vec<(Id, Looks)> {
             format!("{} {} {says}", c.role.word(), c.label)
         })
     };
-    let acts = all.iter().enumerate().filter(|(_, c)| c.role.acts());
+    let acts = all.iter().enumerate().filter(|(_, c)| has_ref(c));
     acts.map(|(i, c)| {
         (c.id, (c.role, c.label.clone(), [beside(i.checked_sub(1)), beside(Some(i + 1))], c.place.clone()))
     })
@@ -49,7 +60,7 @@ impl Refs {
     /// has gone and only one has come that look like it.
     pub(crate) fn learn(&mut self, view: &View, whole: &View) {
         if !self.acted {
-            self.stood.extend(whole.controls.iter().filter(|c| c.role == Role::Row).map(|c| c.id));
+            self.stood.extend(whole.controls.iter().filter(|c| c.role == Role::Row).map(row));
         }
         let now = looks(view);
         let here: HashSet<Id> = now.iter().map(|(id, _)| *id).collect();
@@ -93,12 +104,12 @@ impl Refs {
 
     /// Whether this row was there before.
     pub(crate) fn stood(&self, c: Option<&Control>) -> bool {
-        c.is_some_and(|c| self.stood.contains(&c.id))
+        c.is_some_and(|c| self.stood.contains(&row(c)))
     }
 
     /// Its line with its ref: `[e12] button "Save"`.
     pub(crate) fn line(&self, c: &Control) -> String {
-        match self.known.get(&c.id).filter(|_| c.role.acts()) {
+        match self.known.get(&c.id).filter(|_| has_ref(c)) {
             Some(k) => format!("[e{}] {}", k.number, c.line()),
             None => c.line(),
         }
@@ -109,12 +120,19 @@ impl Refs {
         view.controls.iter().map(|c| " ".repeat(usize::from(c.depth.min(12))) + &self.line(c)).collect()
     }
 
+    /// The control with this number.
+    pub(crate) fn numbered<'v>(&self, number: u32, view: &'v View) -> Option<&'v Control> {
+        view.controls.iter().find(|c| self.known.get(&c.id).is_some_and(|k| k.number == number))
+    }
+
     /// The control a ref or an exact label means.
     pub(crate) fn find<'v>(&self, target: &str, view: &'v View) -> Result<&'v Control, Missing> {
         let usable = || view.controls.iter().filter(|c| c.role.acts());
         if let Some(number) = target.trim().strip_prefix('e').and_then(|n| n.parse::<u32>().ok()) {
-            let is = |c: &&Control| self.known.get(&c.id).is_some_and(|k| k.number == number);
-            return usable().find(is).ok_or(Missing::new("It isn't in the window now.", Vec::new()));
+            let c = self.numbered(number, view);
+            let c = c.ok_or_else(|| Missing::new("It isn't in the window now.", Vec::new()))?;
+            let text = || Missing::new("It is only a text, and nothing that can be used.", Vec::new());
+            return Some(c).filter(|c| c.role.acts()).ok_or_else(text);
         }
         let want = plain(target);
         let hits: Vec<&Control> = usable().filter(|c| plain(&c.label) == want).collect();

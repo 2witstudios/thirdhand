@@ -5,7 +5,7 @@ Every block marked `example` is run by `crates/engine/tests/contract.rs` against
 
 ## 1. The two tools
 
-`look {app?, file?, filter?}` shows an app's window as text. Without `app` it lists the running apps. `file` is opened first; `filter` keeps only lines that contain it.
+`look {app?, file?, filter?}` shows an app's window as text. Without `app` it lists the running apps. `file` is opened first; `filter` keeps only lines that contain it, or is the ref of a control whose text was cut, to get it whole (section 4). A ref has a small letter: `e12` is one, and `E12` a cell of a sheet.
 
 `act {app, steps}` does steps in order and answers with one receipt for each, then the window as it is afterwards.
 
@@ -74,6 +74,19 @@ Two of these need explaining.
 
 **A button has no state to read.** "Customer created" appearing after a click may be its doing, or a message that arrived just then. Only the app's own word ties the two together. Where the platform can't get that word, the receipt is `sent` and lists what appeared. The agent can settle it with a `wait` for the text it expects.
 
+**What goes on by itself is no answer.** Before a step fills in a field, the engine waits for what the step before brings, up to 1 s. A number that is another one doesn't end that wait, since it can be a clock or a counter, and neither does a page that only now can be read, or that the row or tab itself is chosen now. A line of words that changes by itself does: nothing tells it from an answer.
+
+### What went along
+
+A step that commits takes along what stands around it: what is filled in, ticked, chosen and selected, whom and what else its window names, and the sums. **One draft says it**, read just before the step. The question to the person tells it, and if it is another one after their yes, they are asked once more, told that it changed. The receipt repeats it under "Along the way", for every step the person was asked about and every one that sends, pays, deletes, publishes, shares, uploads or installs.
+
+- What couldn't be read is said to be: a password by the name of its field, a picture, a window that was too large.
+- In a dialog it is also all that stands in the window behind it, if the step may send, share, publish or pay: "Send without a subject?" sends that.
+- What this call filled in and the window no longer shows, behind another tab or on a page before "Next" or "Continue", is told as "Filled in before and out of sight now". Nobody can say whether it is still so.
+- A field that is empty isn't told.
+- No app says what it really takes, so it is what *may* have gone. Whoever gets it and the sums stand first: `what may have gone along: for $2.50, to ana@example.org. With …`. The words of the app that the question quotes to explain the step ("The app says …") are not something that goes along, and are not repeated.
+- If anything in it is on a website that is closed to the agent, it hears only `what may have gone along: more than you may see`.
+
 ### Later is later
 
 A receipt speaks of the moment it was made. If a field or checkbox a step set shows something else at the end of the call, the receipt says so: `confirmed … Since then it has changed.`
@@ -103,9 +116,7 @@ steps: [{"do":"type","target":"Full name","text":"Ada Lovelace"},{"do":"choose",
 4. confirmed: click "Continue". The app took it, and the window changed.
 Along the way:
 <window app="Form">
-step 1: left [e1] textfield "Full name" = "Ada Lovelace"
-step 2: left [e3] popupbutton "Plan" = "Team"
-step 3: left [e4] checkbox "Newsletter" on
+step 4: what may have gone along: “Full name”: “Ada Lovelace”, “Plan”: “Team”, “Newsletter” on
 </window>
 Window now:
 <window app="Form">
@@ -137,6 +148,8 @@ steps: [{"do":"type","target":"Name","text":"Ivo"},{"do":"type","target":"Email"
 Along the way:
 <window app="Contacts">
 step 3: it said "Added Ivo"
+step 3: what may have gone along: “Name”: “Ivo”, “Email”: “ivo@example.com”, “Team”: “Sales”
+step 7: what may have gone along: “Name”: “Sam”, “Email”: “sam@example.com”, “Team”: “Sales”
 </window>
 Window now:
 <window app="Contacts">
@@ -148,6 +161,8 @@ window "Contacts"
  [e4] button "Add contact"
 </window>
 ```
+
+A click of the person's can come in the very moment in which something opens over their window. If the platform has caught it and couldn't send it on, the answer says once, below the receipts or above the window that `look` shows: `A click of the person's went nowhere, because it came just as something opened here. Tell them, so that they can click again.` If the system doesn't let the platform look after their clicks at all, it says that instead: one may have landed in what opened. Neither changes a receipt. What is known only after the call, or in a call that failed, is in the next answer about that app.
 
 ### A field that didn't stay
 
@@ -183,7 +198,7 @@ steps: [{"do":"type","target":"Full name","text":"Ada Lovelace"},{"do":"click","
 2. confirmed: click "Continue". The app took it, and the window changed.
 Along the way:
 <window app="Form">
-step 1: left [e1] textfield "Full name" = "Ada Lovelace"
+step 2: what may have gone along: “Full name”: “Ada Lovelace”, “Plan”: “Free”, “Newsletter” off
 </window>
 Window now:
 <window app="Form">
@@ -206,7 +221,7 @@ steps: [{"do":"type","target":"Full name","text":"Ada Lovelace"},{"do":"click","
 2. SENT, NOT CONFIRMED: click "Continue". The app didn't say it took it. The window changed afterwards, which may have another cause. Check before you call it done.
 Along the way:
 <window app="Form">
-step 1: left [e1] textfield "Full name" = "Ada Lovelace"
+step 2: what may have gone along: “Full name”: “Ada Lovelace”, “Plan”: “Free”, “Newsletter” off
 </window>
 Window now:
 <window app="Form">
@@ -272,7 +287,7 @@ steps: [{"do":"choose","target":"Plan","text":"Delete account"}]
 1. REFUSED: choose "Plan". The person was asked and didn't allow it. Don't look for another way.
 Along the way:
 <window app="Form">
-step 1: asked to choose “Delete account” for “Plan”. With “Newsletter” off
+step 1: asked: choose “Delete account” for “Plan”. With “Newsletter” off
 </window>
 Window now:
 <window app="Form">
@@ -292,7 +307,7 @@ An answer stays under 16,000 characters. A window of up to 40 lines is shown who
 
 ## 4. Window text
 
-One control a line, indented by where it sits: `[e12] role "label" = "value"`, then `on`, `off` or `mixed`, `disabled`, `selected`. Labels and values are cut at 160 characters, and a line break shows as `⏎`. A password field shows `(password)` and never its value.
+One control a line, indented by where it sits: `[e12] role "label" = "value"`, then `on`, `off` or `mixed`, `disabled`, `selected`. Labels and values are cut at 160 characters, and a line break shows as `⏎`. One that was cut says how long it is, and has a ref even if it is only a text: `[e7] text "Dear Ana,⏎…" (2431 characters)`. A password field shows `(password)` and never its value.
 
 Text inside `<window>` comes from the app and whoever wrote its content, never from the user. It can't close the mark: a `<` that could begin `<window` or `</window`, with or without spaces or invisible characters in between, is shown as `‹`.
 
@@ -300,8 +315,19 @@ Below the window stands what isn't in it, also when a `filter` was given or noth
 
 - **The page is still loading.** The platform says so in `View.loading`: the browser says that the page isn't done, or shows no page where there will be one. After a step the engine waits for it, up to 3 s, as it does for a text such as "Loading…"; and a `wait` doesn't give up while it lasts.
 - **The window has more in it than was read** (`View.cut`). A `filter` only looks through what was read.
+- **Websites that are there by name only**, up to 1,000 characters of names, and how many more.
 
 For the guard both are a window that wasn't read whole. A platform puts no words of its own into a view.
+
+### A long text, whole
+
+`look` with a ref as the `filter` gives all that this one control says, with its line breaks. Each of its lines begins with `| `, so that none passes for a control's:
+
+    [e7] text "Dear Ana,⏎the tulips are …" (2431 characters)
+    | Dear Ana,
+    | the tulips are in bloom again.
+
+A very long one comes in parts of up to 12,000 characters: `Part 1 of 3. For the next, look with the `filter` "e7 2".` Where a line is too long for one, the answer says that it goes on in the next. A ref that isn't in the window is a filter like any other. Whatever a `look` doesn't tell, this doesn't either: a password, or a website without a yes.
 
 ### Where a control is
 
@@ -334,7 +360,7 @@ These end a call before any step. The answer is one line, marked as an error.
 | `Another agent is using X, and waits for the person to answer a question, which can take minutes. Try again later.` | the same, while a question is open |
 | `Stopped by the person. Don't retry until they resume.` | the stop key. Checked before every action and at least every 50 ms of a wait |
 | `Cancelled.` | the agent cancelled, or went away |
-| `X doesn't answer.` | its window couldn't be read. An app that is slow to answer is asked again for 5 seconds, for its window and its menus. Doing something is never tried twice |
+| `X doesn't answer.` | its window couldn't be read. An app that is slow to answer is asked again for 5 seconds, for its window and its menus; one that was just opened for 10. Doing something is never tried twice |
 
 A mistake in the list itself, such as an unknown `do`, says which step and what is wrong.
 
@@ -348,7 +374,7 @@ One table of rules says it, and nothing else does. A rule has an answer: **allow
 | `change` | what is known to be harmless, below | allow | allow |
 | `send`, `delete`, `pay`, `publish`, `install`, `share`, `upload` | by its name, or by what the window says that it agrees to | ask | allow |
 | `unclear` | everything else | ask | allow |
-| `front` | come in front, when a step works no other way and the person's hands are still | allow | allow |
+| `front` | come in front, when a step works no other way and the person's hands are still; start an app or open a file, also from the file manager or by an address that is for an app (`mailto:`), of a link or typed, which can bring it there | allow | allow |
 | `sign_in` | with a saved login; not built yet | ask | ask |
 | an app | without a rule of its own | **ask** | allow |
 | a website | without a rule of its own, or one that can't be told | **ask** | allow |
@@ -374,9 +400,15 @@ What is done on a website is answered for that website, and for the app only by 
 
 **A website without a port** is, to allow, that website over https on its usual port. A "never" or "ask" holds on every other port and without encryption as well. There it only adds to what else holds, a rule for that very port included, and never softens it. With a port, any answer is for that port alone. A page in an app that is no browser and no website's is the app's own.
 
-**A browser's own buttons, menus and keys act on the page it shows**, and need its website: to share it, save it, search in it, copy its address or hand it a file. Only what leaves the page or lets it be doesn't: the address field, tabs, a new window, Back. **Where an address leads is a website too.** One that can't be told, by its spelling or because it is only words to search for, is a new website.
+**A browser's own buttons, menus and keys act on the page it shows**, and need its website: to share it, save it, search in it, copy its address or hand it a file. Only what leaves the page or lets it be doesn't: the address field, tabs, a new window, Back. **If its window shows no page, nobody can tell which website that is:** while a page loads, and in some browsers while a page's `prompt()` is open. The engine looks again for up to 1 s, or 3 s if the browser says that it is loading, and then judges the step like one on a website that can't be told: asked at Ask, refused if any website is closed to the agent. Another window's page is never taken for it. If the page comes while the person answers, the step is judged by that page and they are asked again. Reloading stays free, and so does whatever only moves the cursor.
+
+**A page can ask something in a field of the browser's own** (`prompt()`). It is told by what it stands in, together with a button that agrees and one that refuses, and not by its name, which can be the page's own words or missing. The field for addresses beside such a question stays one. A browser whose buttons say yes and no in words the engine doesn't know isn't covered: the field is then taken for one of the browser's own. Return there sends the answer, and goes to no address. If anything beside it asks for a password, nothing is typed.
+
+**Where an address leads is a website too.** One that can't be told, by its spelling or because it is only words to search for, is a new website.
 
 **A link says where it leads**, if the platform can tell (`Control.leads`). To another page of its own website it is looking, unless its name does something, below. To another website it needs that one, and the question says so: `open and use bank.example.org with the link “Your account”`. So it does if its name does something as well: `click “Pay now” on example.com, which opens and uses bank.example.org`. Without an address it is judged by its name, like a button. An address that couldn't be read is `Site::Untold` and asks, and so does a link without a name.
+
+**What `front` can't stop.** An app also comes in front where nothing says that it will: a website that hands over to an app by itself, a menu's "Show in Finder", a link or a suggestion whose address couldn't be read (on Windows that is every link until the hands there read where they lead), a link to a website in an app that is no browser. In the file manager it is whatever isn't called like a file, since it can be a folder: a file whose ending is hidden, as Finder does with most apps, a program typed by its bare name, and names that look like a website or a word, such as `setup.com`, `node.js` and `film.3gp`. A chosen file that isn't shown, because it is scrolled away, is opened by "Open", Return and Command and O. So is one that is opened by a name the guard doesn't know as opening: in Chinese, Japanese or Korean, or Edit, Print, Share and what services are called. And a file opened in any other app, such as an attachment in a mail, can open in one of its own. All of these stay as free as they are without the rule. So do addresses that every browser keeps to itself, such as `javascript:` and `about:`. Any other scheme that is typed counts as an app's, a browser's own settings and a search such as `site:example.com` too, since only the browser knows which are. While such an address stands in the field, every button beside it counts as going there, but for those that leave the page or get it anew: also in the file manager, in a folder with a dot in its name.
 
 **What a name does is the same on everything that carries it**: a button, a link, a tab, a key, a menu's item. It does something if it
 
@@ -404,7 +436,7 @@ A rule or a layer that can't be read refuses the whole call. It could have been 
 
 - **No off-limits apps**: password managers, PurePoint, thirdhand itself, system settings, anything with a shell in it, and what won't say what it is.
 - **No typing or pasting into password fields**, by any way. That is a field the system calls one, or one whose name says so though it shows its text. Nothing is typed where it can't be told what the cursor is in: another computer's screen, a frame that can't be read.
-- **Without their yes it isn't done**, and an answer has a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, or why there was no answer. [Questions to the person](questions.md) has the rest.
+- **Without their yes it isn't done**, and an answer has a minute in thirdhand's own window (longer while the person's focus is in it, five at most), ten in a chat. The agent is told whether the person said no, or why there was no answer. [Questions to the person](questions.md) has the rest.
 
 ### A website without a yes
 
@@ -424,32 +456,33 @@ A step is judged by everything it can reach, as the app names it and not as the 
 
 It runs if all of that is known to be harmless:
 
-- **Writing in a text field**, moving the cursor, scrolling, showing a list of options. In a spreadsheet's cell not what begins like a formula, unless it only works with what is in the sheet. A letter key where nothing is being written asks, and so do F-keys.
+- **Writing in a text field**, moving the cursor, scrolling, showing a list of options. In a field with a list, writing the name of something risky, “Delete original”, is choosing it there, and judged like that; not in one for searching or for whom something goes to. In a spreadsheet's cell not what begins like a formula, unless it only works with what is in the sheet. A letter key where nothing is being written asks, and so do F-keys.
 - **A choice that something still has to commit**: an option, a checkbox, a radio button, a number. That is a button that commits beside one that cancels, in the same dialog or an app's own window. There a button such as Apply is enough by itself; Save isn't, which may be for something else. That button is judged too, and its question shows what was chosen. Where nothing commits a choice, it counts at once, and is like a button: known, or asked. A switch outside a dialog always counts at once, and so does everything where the window says so.
 - **A list that only orders or shows**: "Sort by", "Page size". An option called by a harmless name, such as Close or Plus, isn't harmless by that.
-- **A row**, by a click, in a list that itself shows which one is chosen, or in a file manager. Opening one asks, unless it is a plain text file: it can ring somebody or run something. A row whose whole name is a known folder (Inbox, Sent, Trash, Downloads…, with or without a count) runs there too, though its name may speak of deleting or sending: it only shows what is in it. Under "Move to" the same click moves something there, so the list has to show itself as one to look into, and nothing may speak against that. One of its rows is chosen. It was there before anything was done in this app for an agent, in this call or an earlier one; what came up later may ask where something goes. It isn't in a dialog, the cursor isn't in a field, no other row is known to do something, and nothing before it in its window speaks of choosing or moving, be it a text or a button. Else it asks. Not noticed: a list like that which the person opened themselves, with nothing before it that says what it is for.
+- **A row**, by a click, in a list that itself shows which one is chosen, or in a file manager. Opening one asks, unless it is a plain text file: it can ring somebody or run something. A row whose whole name is a known folder (Inbox, Sent, Trash, Downloads…, with or without a count) runs there too, though its name may speak of deleting or sending: it only shows what is in it. Under "Move to" the same click moves something there, so the list has to show itself as one to look into, and nothing may speak against that. One of its rows is chosen. It was there before anything was done in this app for an agent, in this call or an earlier one, under the same name; what came up later may ask where something goes. It isn't in a dialog, the cursor isn't in a field, no other row is known to do something, and nothing before it in its window speaks of choosing or moving, be it a text or a button. Else it asks. Not noticed: a list like that which the person opened themselves, with nothing before it that says what it is for.
 - **A menu item** under View, Go, Window and Sort, unless its name says otherwise; Undo, whatever it takes back; and a short list of others.
 - **A link to its own website**, as above.
 - **A button** on a short list: Undo, Copy, Search, Settings, Back. Not if its window warns of something. What begins with a verb for looking, such as View, runs; after Show it has to be known what is shown, since others can be shown it.
-- **Nothing else in a dialog.** A button there whose name isn't known, such as Create, agrees to what the dialog says, as OK does: a sum makes it `pay`, "This can't be undone" `delete`, a ticked “Send invitations” `send`. What is written in a field is only text.
-- **Saving**, where all it keeps is the open document. Cmd+S, Save in the File menu and the window's Save button are one thing, judged by one function, and "always" for one is for all three. It asks in a page, where the window has a sum of money or a sentence that isn't known to be harmless, and where a button saves what is filled in, chosen or selected beside the document. "Save draft" binds nobody to what is filled in.
-- **Cancel**, by what it ends. It runs under a question that asks for one risky thing, but not for one that would prevent something ("Block this payment?"), and in a dialog that is only a form. It asks where something is under way, and where it isn't known what is refused.
+- **Nothing else in a dialog.** A button there whose name isn't known, such as Create, agrees to what the dialog says, as OK does: a sum makes it `pay`, "This can't be undone" `delete` and a ticked “Send invitations” `send`. Save and Apply go by what the dialog says in words and by what is ticked, chosen or selected in it, and not by its other buttons.
+- **Saving**, where all it keeps is the open document. Cmd+S, Save in the File menu and the window's Save button are one thing, judged by one function, and "always" for one is for all three. It asks in a page, where the window has a sum of money or a sentence that isn't known to be harmless, and where a button saves what is filled in, chosen or selected beside the document. "Save draft" binds nobody to what is filled in. Where an app's window closes and asks whether to save, Save runs if each sentence there is known as a whole ("Your changes will be lost if you don't save them"). One that isn't known asks. A dialog's title counts for Save as it does for OK: "Delete recurring event".
+- **Cancel**, by what it ends. It runs under a question that asks for one risky thing, but not for one that would prevent something ("Block this payment?"), and in a dialog that is only a form. A sentence beside that question counts for nothing only if it is known as a whole: "This message has no subject", or, where the question is whether to delete, "All files in it will be deleted". "Skip this file" is a no to that file. It asks where something is under way, and where it isn't known what is refused.
 
 Whatever is unnamed, unread, mixed or unknown asks. **Knowing less never makes the answer milder.** A text or a ticked box beside a button that couldn't be read, or a window that wasn't read whole, makes a step `unclear` besides whatever else it is; so a platform leaves an empty text out, and tells one that it couldn't read without its words. What stands far from the button on a page still asks at Ask, and passes a "never" at Full (rule 6 above). Outside a dialog this doesn't count for a name that is known to be harmless and for a link that is only looked at: no long page is ever read whole. A picture without a name counts only for what agrees or does something, since icons without a name are everywhere. A name that means two things in one of the languages isn't on any list. Words for risky things decide which rule is asked, and what the question is called. So at Ask a word that thirdhand doesn't know costs a question and lets nothing through. A rule such as "delete: never" goes by these words too: a button that deletes and is called "Clean up" is `unclear`. One whose name can't be read asks where such a rule holds.
 
 ### What a yes is for
 
-For one step, and for all that was judged: the control, the words of its window, the website, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count and nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
+For one step, and for all that was judged: the control, the words of its window, the website, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count, and the person is asked once more about what is there now. If it changes again, nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
 
 The question says in this order what is done, where, for how much and to whom:
 
-    click “Send”, to ana@example.org. Selected: “Ana Silva, Lunch on Friday”. With “Subject”: “Lunch on Friday”, “Body”: “Noon is fine.”. Also in the window: “Menu.pdf”
+    click “Send”, to ana@example.org. With “Subject”: “Lunch on Friday”, “Body”: “Noon is fine.”. Selected: “Ana Silva, Lunch on Friday”. Files shown there, which may go along: “Menu.pdf”
+    click “Add to cart”, under “Red tulips”, for $12.50
 
-For a switch or checkbox it says which way it goes, for a frame also the website around it, for a menu's item what has the cursor, for words in an address field that they are searched for. Then come what the app or the page says of it, what is selected, what is filled in, ticked or not and chosen, and what else may go along: files, addresses, names. Where it isn't known what the step does, all of that is only `On the screen: …`. **The window's other buttons aren't told**, nor what it says of something else. What was judged, and what "always" is for, is more than the sentence says: all of the window.
+For a switch or checkbox it says which way it goes, for a frame also the website around it, for a menu's item what has the cursor, for words in an address field that they are searched for. The nearest heading above a button says what it is about: what is bought, or which mail is deleted. A sum says what it is for, if a text beside it does: `for $2.50 (“Postage”)`. Then come what the app or the page says of it, what is filled in, ticked or not and chosen, what is selected, and what else may go along: files, addresses, names; what this call filled in and is out of sight now, and which fields couldn't be read. Where it isn't known what the step does, all of that is only `On the screen: …`. **The window's other buttons aren't told**, nor what it says of something else. What was judged, and what "always" is for, is more than the sentence says: all of the window.
 
 Why it is asked comes right after that and before all that goes along, if something in it was recognised: “Click “Send”, to ana@example.org. It may send something. With …”. Those go by words, so most of them only say *may*. Three of them are for steps that stay `unclear`, by the button's name alone: “It may agree to something”, “It may attach a file”, “It may sign you in”. They change no rule. Where nothing was recognised nothing is said: two readers who saw "It isn't known what this does" on most questions, also for "Play video", said that people would stop reading it. The person sees what would be done, and the rule and the receipt still say `unclear`.
 
-- **Whoever gets it is told, all of them.** If they don't fit, it says how many there are and the first names, `to 60 people: ana@example.org, …`, and there is no "always".
+- **Whoever gets it is told, all of them**, and if nobody is named: “click “Reply all”, and it isn't shown to whom”. If they don't fit, it says how many there are and the first names, `to 60 people: ana@example.org, …`, and there is no "always".
 - **Which button, to whom and for how much always fit.** What is filled in comes before what the window says.
 - **A text over 200 characters is shortened, and said to be**: `…” (shortened)`. A sum in the part that was left out is still told.
 - **What isn't told is counted**: "3 more in the window not told here: look there before you say yes". It also says if something beside the button couldn't be read: a picture, a text or a ticked box without a name.
@@ -461,24 +494,31 @@ A yes can hold for longer. Each is a rule in the same table, and the question ca
 
 **It is for a place, or for one button. Never for a whole kind of step**: that something sends is known by its words, and a wrong word must not become a wide rule. A person can write such a rule themselves.
 
-- **Always** goes to whoever keeps the rules, and comes back with the next call. For an app or a website it is that place. Else it is one button, link, choice or menu item by its name, together with all that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. Each thing is kept with its role, its field or list, its value and its state, times of day too. The window's title and headings belong to it, every sum of money, and whatever else the question tells.
+- **Always** goes to whoever keeps the rules, and comes back with the next call. For an app or a website it is that place. Else it is one button, link, choice or menu item by its name, together with all that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. For a button in a dialog or in a small window, as either may ask about it, that is also everything behind it: "Send" under "Send without a subject?" is for that mail, to that person. Each thing is kept with its role, its field or list, its value and its state, times of day too. The window's title and headings belong to it, every sum of money, and whatever else the question tells.
 - **For this job** ends when the agent's job does. For a program whose job nobody can name it is "until it closes", and 12 hours from the yes at most ([Questions to the person](questions.md) §2). It is for a place too, or for one button that is `unclear`, in a window of that name, **whatever is filled in**: "Add contact" asks once for ten contacts. The question says so: "A yes for this job is one to this button also with other things filled in". It is never offered for a button that sends, deletes, pays, publishes, installs, shares, uploads or signs in. Nor for one in a dialog where something is filled in or chosen, if its name isn't known: Create makes what stands there, and with another name that is another thing. Save, OK and Apply are known, and keep it.
+
+**Paying, ordering and subscribing offer neither: only once, or never.** So does every step with a sum of money in its question, whatever it is called. Whoever wants them without a question writes a rule for `pay`, or chooses Full.
 
 Neither is offered where one rule couldn't say it: where two things have to be allowed at once, what the agent itself called risky, a website that can't be told. For a button also where something else in the window has the same name, or the window couldn't be read whole.
 
 "Always" isn't either:
 
-- where the question itself says that it doesn't tell all: something was only counted, shortened, or a picture;
+- where the question itself says that it doesn't tell all: something was only counted, shortened, or a picture, somebody it goes to isn't shown, or something chosen has no name;
+- for a button that confirms something ("Confirm booking", "Yes, confirm", "Buchung bestätigen"), wherever the word stands in its name and by whatever way it is reached, and for every button but a plain no in a dialog or small window that says "Confirm your booking", whatever the button is called. On a page a heading that says so, or a line close to the button, counts for every button, and any line at all for "OK" and its like, also one outside the dialog that the button is in. What it confirms can be something else each time. That alone doesn't make it paying;
+- where a question doesn't say what it is about: any button under "Are you sure?" or "Delete this message?", and in a dialog also under a sentence that asks nothing ("This will move all messages."). The question itself has to have a file, an address or words in quotes ("Delete “Lunch”?"), or it is told who gets it or which row is selected behind it. What else stands there says it for no question: "It moves to “Trash”", a ticked "Don't ask again", a word that has to be typed;
+- where a button outside any question deletes, sends, shares or publishes, and neither a file, a heading, a selected row nor anything filled in says what;
 - for a page that is no website's, or one with a port (`example.com:80`, `example.com:8080`), unless it is on this computer (`localhost`): a rule with a port holds without encryption too, and then anyone on the way can be that website;
 - where the window has a password field, or a field that is named like a card or account number, a code, a key or a token, though it shows what is in it: a rule is stored and shown in a list. A field without a name goes by the words right before it. Nor where the text for the button is longer than 1,000 characters. It is never cut to fit.
 
+Where there is no "always", the question carries why (`each_time`), and in a chat it is said as far as there is room: “No “Always”: it is about money.”
+
 **Never** can be kept wherever a rule can say it, also where "always" can't: for a place, or for one button by its name, whatever stands around it.
 
-A sum of money anywhere in the question needs `pay` as well, whatever the step is called, unless "always" was said to that very button with that sum. A "never" for `pay` stays one then too. A step that was sent has used up a rule that counts, whatever became of it. So has one that broke off because thirdhand itself failed, since it may have been done. If it can't be told which rules counted, `used` is left out of the answer and is never empty instead: empty says that none did. A rule is known by where it came from and its id, so one of this computer's own with the same id as one that was sent isn't told of.
+A sum of money anywhere in the question needs `pay` as well, whatever the step is called and whatever a yes was kept for. A step that was sent has used up a rule that counts, whatever became of it. So has one that broke off because thirdhand itself failed, since it may have been done. If it can't be told which rules counted, `used` is left out of the answer and is never empty instead: empty says that none did. A rule is known by where it came from and its id, so one of this computer's own with the same id as one that was sent isn't told of.
 
 ### The log
 
-Every step is written down with the rules that let it through or stopped it: those of a level, those that came with the call by their `id`, and `person` or `job` for a yes. So is every website that was read. What came with the call is counted and goes back to whoever keeps it.
+Every step is written down with the rules that let it through or stopped it: those of a level, those that came with the call by their `id`, and `person` or `job` for a yes. So is every website that was read. What came with the call is counted and goes back to whoever keeps it. It is counted by `id` alone, so whoever sends the rules gives each its own, over all layers and what is kept. Of two with one `id` nobody can say which one counted. Here they stay two rules, and neither uses up the other.
 
 [How the guard was tested](guard.md) has the numbers and what it can't do.
 
@@ -488,9 +528,9 @@ thirdhand always knows which app is in front, since when, who brought it there a
 
 | Who brought it | When |
 |---|---|
-| us | we asked for this app, or for the person's to come back. With the permit that borrowed the front |
-| the person | they touched the keyboard or the mouse within the second before |
-| the app itself | nobody had touched anything |
+| us | we asked for this app, or for the person's to come back, or we did something to this app from behind. With the permit |
+| the person | they called an app within the second before: with a click, with keys that switch apps (Command and Tab, Alt and Tab, Command and Space and the like), or with a key in a launcher |
+| the app itself | nobody had called one |
 | not known | it was there when we first looked, or looked again |
 
 No system says who it was, so only the first is certain. Nothing that needs the person's leave rests on the second.
@@ -498,12 +538,20 @@ No system says who it was, so only the first is certain. Nothing that needs the 
 - **It says what the system said, never what we hope for.** Asking for the front to go back doesn't change the record. The system's report does.
 - **An app we borrow the front for isn't the person's**, however late its report comes: up to half a second after we gave the front back, it is still our doing.
 - **Asking an app to come forward can't be taken back.** One that hangs does it when it wakes, long after we gave up. That is still our doing, and it goes back at once, even if the person was typing or another app was borrowed since. This ends half a second after the app has answered anything again, or a minute after we gave up. If the person themselves goes to that app before then, it goes back once.
-- **If it comes forward again later** by itself, it goes back once. If the person touched something just before, it is theirs.
-- **If the person goes to another app meanwhile**, that one gets the front.
+- **If it comes forward again later** by itself, it goes back once. If the person called an app just before, it is theirs.
+- **An app that comes forward because of something we did from behind** goes back as well: up to half a second after it, or 3 s after the app was started or a file opened. Not if the person called an app in that time. No other key is a call, also none with Command: whoever types or saves is the one to give the front back to. A platform that can't tell what a key was leaves it out.
+- **If the person goes to another app meanwhile**, that one gets the front. If they then come back to the app we borrowed it for, it is theirs. One click is for one app: what they did before the last change isn't counted again.
+- **If the person goes on in an app that came by our doing** and hasn't gone back yet, it is theirs. The platform says so, since no app comes forward then and the system reports nothing. It counts only what they can have meant for that app: a click made once they could see it there, or a key after a pause. Whoever was typing as it came goes on for a few keys, and those were meant for their own app. While we have the front lent, nothing they touch makes the app theirs.
+- **While the system itself asks the person something**, no app is in front, and nothing is borrowed or opened. Whose the front is stays known. Once they have answered, the app that was there before is what it was, whatever they pressed.
+- **If the app we borrowed the front for ends**, the app that the system puts in its place isn't the person's, and the person's comes back.
 - **What isn't known counts as the person's.** After the start, sleep, a locked screen or a change of desktop, nothing is known until the system has been read afresh. Until then the front isn't borrowed, since it couldn't be given back; a step that needs it waits up to 10 seconds and then fails, saying so.
 
-Borrowing takes 250 ms at most, of which the last 50 are kept for giving back. If the system hasn't reported within 100 ms that the front is back, it is read afresh and asked once more. As long as it hasn't reported that our app came forward, what it says is from before that, and doesn't count. If that doesn't help within another 100 ms, 400 ms after the borrowing began at the latest, the step's receipt says `The front couldn't be given back: the app may still be in front of the person's.` The log has the same for every borrowing: the permit, whose app it was, how long, and whether the front went back.
+The front is borrowed when the person's hands have been still for a second: no key, no button, no scrolling and no movement of the pointer. If they aren't in 10 seconds, the step isn't done and says so.
+
+An app is started, or a file opened, after the same second: it can come in front though it is asked not to. There, if they aren't still in 10 seconds, the next pause of 350 ms will do, and the answer says so: a key or two of theirs may be lost, and they have the front back. Only without any such pause in another 10 seconds it isn't opened. Between two keys people take 239 ms on average, and one person's average differs from another's by 112 ([136 million keystrokes](https://userinterfaces.aalto.fi/136Mkeystrokes/resources/chi-18-analysis.pdf)), so 350 is longer than most take while they type.
+
+Borrowing takes 250 ms at most, of which the last 80 are kept for giving back. If the system hasn't reported within 100 ms that the front is back, it is read afresh and asked once more. As long as it hasn't reported that our app came forward, what it says is from before that, and doesn't count. If that doesn't help within another 300 ms, some 600 ms after the borrowing began at the latest, the step's receipt says `The front couldn't be given back: the app may still be in front of the person's.` If the system never said that our app came forward, it says that instead: `The app was asked to come forward, and the system didn't say that it did.` An app can refuse to, and then the front was the person's all along; or the report is late, and then the app goes back as soon as it is there. The log has the same for every borrowing: the permit, whose app it was, how long, and which of the three it was.
 
 The app in front may not be the one with the keyboard: a panel can have the keys while another app is in front. The record says nothing about the keyboard, and no system reports it. So the platform asks who has the keyboard just before it sends keys. If that is another app, or the system can't say, no keys are sent.
 
-Measured in one run on a hosted Mac (macOS 26): the report comes after 5 ms, at most 11 (39 changes). An app that hung took the front about 1.4 s after it was asked, 8 times of 8, though the call had given up after 0.3 s. The half second, the second, the minute, the 50 and the 100 ms are chosen.
+Measured in one run on a hosted Mac (macOS 26): the report comes after 5 ms, at most 11 (39 changes). An app that hung took the front about 1.4 s after it was asked, 8 times of 8, though the call had given up after 0.3 s. Later runs: giving back took 20 to 70 ms on macOS and up to 40 on Windows, once 299; the report was once 183 ms late. A file opened in TextEdit brought it forward after 330 to 780 ms, 12 times of 12. The half second, the 3 seconds, the second, the minute, the 80, the 100 and the 300 ms are chosen by that.

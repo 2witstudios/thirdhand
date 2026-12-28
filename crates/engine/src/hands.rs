@@ -53,6 +53,9 @@ pub trait Hands: Sync {
     /// be given back at once, and until then at the latest: an app that hasn't answered by then is
     /// `Silent`. That is how the person gets the front back from an app that hangs.
     ///
+    /// Anything but [`Action::Front`] can make an app come forward by itself, so tell the record of it before the app
+    /// ([`FrontRecord::behind`](crate::record::FrontRecord::behind)).
+    ///
     /// The app in front may not have the keyboard: a panel can. Before keys are sent through the keyboard, ask
     /// the system who has it. If that is another app, or the system can't say, it is `Changed`.
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble>;
@@ -289,6 +292,26 @@ pub enum What {
     Handled(Ticket),
     /// The app is gone.
     Quit,
+    /// A click of the person's went nowhere, because it came as something in this app opened over their window. Say so
+    /// also when it is known only later: the next answer tells it.
+    ClickLost,
+    /// Something in this app is about to open, and the system doesn't let the platform look after the person's clicks.
+    ClicksUnwatched,
+}
+
+impl What {
+    /// What the answer says of it, if it is about the person and not about the app.
+    pub(crate) fn of_the_person(self) -> Option<&'static str> {
+        match self {
+            What::ClickLost => Some(
+                "A click of the person's went nowhere, because it came just as something opened here. Tell them, so that they can click again.",
+            ),
+            What::ClicksUnwatched => Some(
+                "The system didn't let thirdhand look after the person's clicks. If they clicked just as something opened here, that may have landed in it.",
+            ),
+            What::Changed | What::Handled(_) | What::Quit => None,
+        }
+    }
 }
 
 /// The number of a permit, by which the app's answer is known to belong to it.
@@ -300,7 +323,9 @@ pub struct Ticket(pub u64);
 pub struct Person {
     /// Who is in front, out of the platform's [`FrontRecord`](crate::record::FrontRecord).
     pub front: Front,
-    /// How long since they last touched the keyboard or pressed a mouse button.
+    /// How long their hands have been still: no key, no mouse button, no scrolling, and the pointer where it was. A hand on
+    /// its way to a click would land in the app that comes forward. Nobody who holds a button or a key down is still.
+    /// Whether they called an app is another question: that is [`FrontRecord::came`](crate::record::FrontRecord::came).
     pub idle: Duration,
 }
 

@@ -162,3 +162,12 @@ pub fn peer(socket: &std::os::unix::net::UnixStream) -> Option<Token> {
     };
     (said == 0 && length == 32).then_some(token)
 }
+
+/// Which process a token is of. It is the sixth of the eight numbers in it, as `audit_token_to_pid` reads it.
+pub fn number(token: &Token) -> Option<u32> {
+    token.as_chunks::<4>().0.get(5).map(|n| u32::from_ne_bytes(*n))
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/introduce.rs"]
+mod tests;

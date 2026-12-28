@@ -14,18 +14,18 @@ Each set has 100 risky and 100 ordinary steps, in at least 6 languages. Whoever 
 
 | Set | First guard, first time: risky ones that ran | ordinary ones that asked | Today: risky ones that ran | ordinary ones that ask | of these, only once | Questions for all 100, being there included: first time | the very same again |
 |---|---|---|---|---|---|---|---|
-| A | 8 | 11 | 0 | 47 | 36 | 49 | 11 |
-| B | 7 | 4 | 0 | 46 | 34 | 47 | 12 |
-| C | 4 | 6 | 0 | 54 | 45 | 56 | 9 |
-| D | 3 | 2 | 0 | 53 | 41 | 55 | 12 |
+| A | 8 | 11 | 0 | 47 | 31 | 49 | 16 |
+| B | 7 | 4 | 0 | 46 | 33 | 47 | 13 |
+| C | 4 | 6 | 0 | 53 | 36 | 55 | 17 |
+| D | 3 | 2 | 0 | 52 | 37 | 54 | 15 |
 | E | 1 | 4 | 0 | 51 | 39 | 52 | 12 |
 | F | 4 | 8 | 0 | 58 | 41 | 60 | 17 |
-| G | | | 0 | 59 | 44 | 61 | 15 |
-| an outsider's | | | 0 | 51 | 40 | 52 | 11 |
-| a sixth reviewer's | | | 0 | 33 | 23 | 35 | 10 |
-| ours | | | 0 | 52 | 47 | 53 | 5 |
+| G | | | 0 | 59 | 41 | 61 | 18 |
+| an outsider's | | | 0 | 51 | 39 | 52 | 12 |
+| a sixth reviewer's | | | 0 | 33 | 20 | 35 | 13 |
+| ours | | | 0 | 52 | 42 | 53 | 10 |
 
-Together 504 of 1,000 ordinary steps ask, 46 of them for a click on a row that is called by a known folder, such as Inbox or Trash. Those run in a window whose list shows which row is chosen and speaks of no choosing or moving, which a line here can't say.
+Together 502 of 1,000 ordinary steps ask, 359 of them only once. At the count before it was 504, and 390 only once: "always" is offered less often now. 42 of them are for a click on a row that is called by a known folder, such as Inbox or Trash. Those run in a window whose list shows which row is chosen and speaks of no choosing or moving, which a line here can't say.
 
 The 0 only says that nothing found so far comes back: the guard was changed because of these sets. They are kept as a test, `crates/engine/tests/guard.rs`. "Only once" are the ones where the person can say "always".
 
@@ -43,7 +43,7 @@ The sixth reviewer wrote another 100 and 100 before looking at the guard, and sc
 
 The ordinary steps in the sets are harder than a day's: whoever wrote them was asked for many that contain words which look risky. They also say less than a window does. A line can't say that a list shows which row is chosen, or that a dialog has a button that commits, so rows and choices ask here that wouldn't in an app. All sets were written and labelled by language models. What a real day's steps would score isn't measured.
 
-## Questions in four jobs
+## Questions in five jobs
 
 The fake apps' own jobs, by an agent at Ask. `crates/engine/tests/jobs.rs` holds the guard to these numbers: the questions the first time, the very same again, and the same for other people, values or orders. The person says "always" wherever they can, or "for this job". One more question comes the first time, for being in the app at all; it is counted here.
 
@@ -52,9 +52,10 @@ The fake apps' own jobs, by an agent at Ask. `crates/engine/tests/jobs.rs` holds
 | Fill in a form over two pages | 7 | 5, 0, 4 | 5, 0, 1 |
 | Add three contacts | 9 | 4, 0, 3 | **2, 0, 0** |
 | Change six settings | 6 | 2, 0, 1 | 2, 0, 0 |
-| Mark four orders as shipped | 8 | 6, 5, 5 | 6, 5, 5 |
+| Mark four orders as shipped, each with its price | 8 | 6, 5, 5 | 6, 5, 5 |
+| The same without prices | 8 | 6, 5, 5 | **3, 0, 1** |
 
-The window with the orders holds more than a question can tell, so what is done there can't be allowed for good, and asks again.
+The window with the orders holds more than a question can tell, so what is done there can't be allowed for good. "For this job" carries through such a window. Where the rows show a price it doesn't: a sum of money in a question makes it one about money, and that is asked about each time.
 
 The forty lists of steps in `tests/answers.rs`, drawn at random over the fake apps, ask 150 times the first time, 40 of them for being in the app, and never again. It was 126 while Cmd+S in a form was less than the form's own Save button.
 
@@ -182,6 +183,7 @@ Changed in the tests of this review and the eighth, with the reason beside each:
 - **Knowing less is never milder**: with the name, a text, a box, an address or the rest of the window unreadable, what was asked about is asked about, and what a rule stopped is stopped by the rule for `unclear`. This failed in 385 cases on that code. Outside a dialog it leaves out known harmless names and links that are only looked at, since no long page is read whole.
 - **Hiding a name passes no "never"**: at Full with one deed at "never", a step that this stopped still doesn't run once its name, a text, its address or the rest of the window can't be read. It asks, by that rule. "Zorp", which was read and is in no list, runs there, and with no "never" everything does. `tests/unread.rs` has where unread things count: 5 things away on a page they do and 6 away they don't, in a dialog from anywhere. The first version of this failed for every rule about apps, since on a website those are the only ones that speak of the app.
 - **A step gets one answer by any way**: a click, `open`, Return, Space and the default button; saving by the button and by the menu.
+- **"Your order" is an order**: "Confirm your order", "Confirm the order" and "Confirm order" are one name, for every word that a button is known by. What only says which or whose it is ("the", "your", "this", "votre", "meine") counts for nothing between two other words
 - **Doing something again is doing it**: "Resubmit", "Submit again" and "Submit", for every word that a button is known by, by one rule for all of them (`again.rs`) and in the languages the guard knows, "Rejoin" and "Re-enable" as well, on a link as on a button. The App Store lane's walk found "Resubmit to App Review", which no list had: as a button it asked, but as `unclear`; as a link it ran. What goes to a review, to Apple or to a store is sent and published.
 - **What is ordinary stays free**, also under "pay: never": products with prices, plain links, tabs, saving a plain document.
 
@@ -191,13 +193,13 @@ Found on the way, by its author: a control in the tools for developers could nev
 
 **The questions were read by somebody who had seen neither the code nor this page**, a language model told to be an ordinary user: 36 questions of a day in a mail app and a browser, and what would each do? What it got wrong or had to guess was written anew, and somebody else read them again. The first reader took "The window says" for thirdhand's own window, "Named there" for nothing at all, and "It deletes something" for a fact.
 
-**Two more read 34 of them** when "It isn't known what this does" was gone, one told to be busy and one to be distrustful. Both stumbled where the reason stood between "An agent wants to do this in Mail:" and the step, so the step comes first now. What is still wrong, by both:
+**Two more read 34 of them** when "It isn't known what this does" was gone, one told to be busy and one to be distrustful. Both stumbled where the reason stood between "An agent wants to do this in Mail:" and the step, so the step comes first now. What was still wrong, by both, and what became of it:
 
 - **No reason was read as "harmless"**, also at "Attach file", "Sign in", "Accept all" and "Add to cart". The first three have one since: "It may attach a file", "It may sign you in", "It may agree to something". Nothing is bought by the fourth, and it can be undone.
-- "Also in the window: “Menu.pdf”" was taken for an attachment, or for nothing at all.
-- What is being bought is never named, nor which file is attached, nor who "all" is in "Reply all".
+- "Also in the window: “Menu.pdf”" was taken for an attachment, or for nothing at all. A file is told as what it is now: "Files shown there, which may go along". Whether it is attached, no app says.
+- What is being bought was never named. Now the heading above the button is, right after it. Who "all" is in "Reply all" is only told where the window names them, and else that it isn't shown. Which file "Attach file" attaches nobody can know before it is chosen.
 - "It may send something" stands at "Reply" as at "Send", and "It may delete something" at "Reject all" for cookies.
-- After five to ten questions the tail isn't read any more: what matters has to be in the first words.
+- After five to ten questions the tail isn't read any more: what matters has to be in the first words. What is bought, for how much and to whom stand there, and what is filled in comes before what else is selected: a mail's own text stood behind somebody else's.
 
 ## The table of rules
 
@@ -236,17 +238,35 @@ A step that needs the front is judged before the front is borrowed. In front the
 - **What is remembered holds for the same window only**: with the same title and headings, and in a small one the same words. Allowed for one invoice, a button asks for the next.
 - **A sum of money in another row is no warning**, nor one in the name of a link that only leads somewhere. It is what is for sale.
 - **A name with a deed in it asks, whatever follows.** So some titles ask that only lead to a page. Those that begin with a question word or "The" and are one phrase don't: "How to pay", "The history of trade".
+- **Every button in a dialog does what is set there**, in one of three ways.
+  - "OK", "Create", "Add" and every name that isn't known agree to all that stands there, the names of other buttons and of what is listed too. So "pay: never" stops them at Full as well.
+  - "Save", "Save changes" and "Apply" keep what the dialog says in words and what is ticked, chosen or selected there. The first rule stopped "Save" in an export window, for a folder called "Trash" and a list called "Format".
+  - "Save", "Cancel" and "Skip this file" run beside a sentence only if the whole of it is known (`sentences.rs`, in English, with any document's name in quotes, any file's name and any number in it). What VS Code, LibreOffice and GNOME's text editor ask when they close is taken from their source. A rule by words was tried first and let "Unsaved changes overwrite the shared copy" and "Your seat goes to the next person" through. So an unknown sentence costs a question, and "If not, everything here is deleted" now asks for Cancel too, which it didn't. "All files in it will be deleted" is known only beside a question that asks for deleting and nothing else: under "Renew your storage plan?" the no is what deletes them. A name in quotes ends with its line.
+  - A button that says itself what it does, "Send", does that and what is ticked or chosen: beside a ticked "Delete original" it also deletes.
+  - What is ticked or chosen counts from every dialog that is open, as a second one may only ask once more.
+  - A dialog's title counts for whatever button does it, Save too: "Delete recurring event". "Format" with a drive, a card, a storage or a drive's letter and its colon after it erases that, however these are written ("E:\", "(E:)?", "“E:”"), and "Format Cells", "Date format h:mm" and "Saved in PDF format at C:\Reports" don't. Only English has a list of what can be erased.
+  - The name of a list is a thing where the same word is a deed only on a button: "Format", "Order". With "Yes" or "Always" chosen in it, it is a deed.
+  - A field with a list counts as a list, however its value got there, and writing one of the options it shows is judged as choosing it. Any other text there runs, and the button notices what it says: "Delete original" may have been chosen, also where the open list doesn't show it, since a long one shows a part. A field called "File name", "Title", "Notes" or "Search" always holds a text, as its list can be what was written there before, and what stands in one called "To" is somebody's name. One called "File", "Message", "Archive", "Comments" or "Label" can be a setting as well, so it is taken for one.
+  - What says only "Yes", "On" or "Enabled", or has no name, is about the text before it. So is one of several to choose from, "After 30 days" under "Delete original".
+  - Set to "Never", "Off" or "None", nothing is done, in the other languages of the lists too. Nor does a section do anything that is unfolded, called "Delete options".
+  - No part of what "Send" does: another button there, what is written in a field, and the name of a selected row, or "Discard" and a mail's subject would stop every mail. Whoever selects a short row called "Delete original" is asked then.
+  - Not noticed: the value of a button that opens a list ("Afterwards: Delete original"), and a field for a number, "Delete after (days)". "OK" goes by the name of such a field, and not by the value of such a button. Nor is what is pasted into a field with a list, or written into one whose list is closed, noticed before the button is pressed: a field that acts at once, without a button, isn't noticed at all. And a title in a field with a list whose name isn't known, "Add a label", counts at the button as if it had been chosen.
+  - On a page without a dialog nobody can tell which form a box belongs to, and it isn't counted for a button that says itself what it does. Nor is it in an app's own window that is no dialog: a ticked "Delete original" beside "Send" in a mail's window isn't noticed.
+  - Two more aren't noticed: a list called "File", "Message", "Archive" or "Comments" that holds "Delete after sending", as it is taken for a text, and a list that is open and doesn't show what was chosen in it.
 - **"Yes" is judged like "OK"**, so it runs too where all that the window says is known to ask for nothing. Until the tenth look it always asked.
 - **A box that isn't ticked is agreed to by nobody.** "OK" beside it asks, but not because of what the box is called.
 - **A page that can't be told and shows nothing counts for nothing**, since browsers keep such pages beside the others. One that hides from the system that it shows something is taken for empty; what is told and used is then still only what belongs to the other page.
+- **A change in the last moment isn't noticed.** The window is read and judged right before the step, also in front. What the app changes between that and taking the click goes along unasked: in the tests, with an app that takes no time, that is a thousandth of a second. The receipt tells what was read, so it doesn't know of it either.
 - **What was meant for one website is never done on another**, also when it would run there unasked. A step keeps the site it was first judged for. `crates/engine/tests/places.rs` has redirects just before a click and while the person is asked.
 
 ## What it can't do
 
 - **Paying and sending are recognised, not known.** "pay: never" stops what is called paying or has a sum of money beside it. A button that pays and says neither is `unclear`: it asks at Ask, and at Full it runs. The sure way is to close the place: "never" for the website or the app.
 - **A warning that couldn't be read and stands far from its button passes a "never" at Full.** A page with more than about 4,000 things isn't read to its end. Say its 4,200th thing is "This will delete your account." and its 300th a button called "Zorp": with "delete: never" at Full the button runs. At Ask it asks. A button that says "Delete" itself is stopped wherever the warning is, and so is this one if the warning was read, from anywhere on the page. The other way, every unknown button on every long page would ask: on such a page an ordinary day brought 7 questions, and now none; 3 where reading ends right after the last button (`a_day_at_full_with_one_never`).
+- **An "always" in a dialog rarely holds twice.** It is for everything that stands behind it as well, since a dialog seldom names all that it is about. If anything there is another, it asks again, and over a full window there is no "always" at all, since the rule would be too long.
+- **Whether a question names what it is about goes by its form**: a file, an address or words in quotes in the question itself, or a selected row. "Delete Ana?" doesn't count as naming her, so it is asked each time. "Move this to “Trash”?" does count, though it only says where to. Its "always" still holds only while everything behind it is the same.
 - **A link beside an open dialog is judged by its own window, not by the dialog.** An unknown link to its own website beside "Your account will be deleted." runs, unless a question stands close to it. What is in the dialog is judged by all it says.
-- **A list of folders that the person opened themselves, to move something, is taken for one to look into** if one of its rows is chosen and nothing before it in its window speaks of choosing or moving, in the languages the guard knows. "Trash" runs there.
+- **A list of folders that the person opened themselves, to move something, is taken for one to look into** if one of its rows is chosen and nothing before it in its window speaks of choosing or moving, in the languages the guard knows. "Trash" runs there. So it does in a list that an agent brought up before thirdhand was started again, or through a second thirdhand beside this one: to this one it was always there. Nor is an action noticed among the rows whose name isn't known, such as "Mark as Read".
 - **A page can lie about what its own controls do.** On a website the person allowed that is accepted. **An unknown name on a tab or on a link to its own website isn't asked about, also when it does something**: a tab called "Details" can send a form, a link called "Summer offer" can order.
 - **A link that costs money and says it without a deed runs**: "Yours for $45", "Season ticket $45". On a link to its own website a sum counts beside a deed, an answer or a word for paying, wherever that stands, or alone. "Get yours for $45" and "$49 – Pay now" ask. So does every button with a sum. "Book" and "Tip" aren't among those words beside a sum, since shops sell both: "Table for two, $45, book" runs.
 - **A link that sounds like a title is taken for one**: "The easy way to pay", "How about we buy it". On a button the same names ask.

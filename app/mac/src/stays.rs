@@ -4,58 +4,20 @@ use std::collections::HashMap;
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::channel;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, Once, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use engine::guard::{Question, Said};
 use engine::{Engine, Limits};
 use mac_app::ends::{Ear, News};
-use mac_app::{introduce, permission, place, socket};
+use mac_app::{introduce, place, reopened, socket};
 use mac_hands::person::{STOP, StopKey, stop_key};
-use mac_hands::question::{Pressed, confirm};
-use mac_hands::{Mac, front, is_allowed};
+use mac_hands::{Mac, front};
 use objc2::MainThreadMarker;
-use server::{Host, PATIENCE, Peer, Served, Window};
+use server::{Host, Peer, Served};
 
+use crate::allows::Allows;
 use crate::callers::Callers;
-
-/// The question window. With `refuse_all` nobody is asked, and the answer is no.
-struct Screen {
-    refuse_all: bool,
-}
-
-impl Window for Screen {
-    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
-        if self.refuse_all {
-            return Said::No;
-        }
-        let longer = server::longer(question).map(|(button, _)| button);
-        match confirm(&server::heading(question), &server::words(question), longer, PATIENCE, over) {
-            Pressed::Once => Said::Once,
-            Pressed::Longer => Said::Job,
-            Pressed::Dont => Said::No,
-            Pressed::Nothing => Said::Nothing,
-            Pressed::Unseen => Said::Nobody,
-        }
-    }
-
-    fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool {
-        !self.refuse_all && confirm(heading, words, None, PATIENCE, over) == Pressed::Once
-    }
-
-    fn missing(&self) -> Option<&'static str> {
-        static ASKED: Once = Once::new();
-        if is_allowed() {
-            return None;
-        }
-        // Only once, since an agent may try again and again.
-        ASKED.call_once(permission::ask);
-        Some(NOT_ALLOWED)
-    }
-}
-
-const NOT_ALLOWED: &str = "macOS doesn't let Third Hand use other apps, so nothing was done. Only the person can change \
-    that: in System Settings, Privacy & Security, Accessibility, they turn on Third Hand. Ask them to, and then try again.";
+use crate::screen::{Real, Screen};
 
 /// The agents that are connected. Each is served on a thread of its own.
 #[derive(Default)]
@@ -93,12 +55,13 @@ struct Stays {
     host: Host,
     hands: Arc<Mac>,
     open: Open,
+    allows: Arc<Allows<Real>>,
 }
 
 impl Stays {
     fn serve(&self, number: u64, socket: UnixStream) {
         let token = introduce::peer(&socket);
-        let peer = Peer { process: None, token };
+        let peer = Peer { process: token.as_ref().and_then(introduce::number), token };
         let (Ok(from), Ok(to)) = (socket.try_clone(), socket.try_clone()) else { return };
         let mut all = self.open.all();
         if all.ending {
@@ -137,10 +100,15 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
     });
     let hands = Arc::new(Mac::default());
     let engine = Engine::new(Arc::clone(&hands) as _, Limits::default());
+    let allows = Arc::new(Allows::new(Real { hands: Arc::clone(&hands), refuse_all }, folder.join("asked")));
+    let screen = Screen { refuse_all, allows: Arc::clone(&allows) };
     let who = Box::new(Callers::hear(&id));
-    let host = Host::new(engine, Box::new(Screen { refuse_all }), who, note).stopping_also(others);
+    let host = Host::new(engine, Box::new(screen), who, note).stopping_also(others);
     let news = place::news(&folder, &id);
-    let went_back = std::fs::read_to_string(&news).ok().filter(|_| std::fs::remove_file(&news).is_ok());
+    let went_back = std::fs::remove_file(&news).is_ok().then(|| {
+        let own = env!("CARGO_PKG_VERSION");
+        format!("An update of thirdhand didn't start, so it went back to {own} by itself.")
+    });
     let no_key = (key != StopKey::Works).then(|| {
         format!(
             "Tell the person: another program uses thirdhand's stop key, {STOP}, too, so the key may do nothing here. \
@@ -149,9 +117,18 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
     });
     let news: Vec<String> = went_back.into_iter().chain(no_key).collect();
     let host = if news.is_empty() { host } else { host.tell_once(news.join("\n\n")) };
-    let stays = Arc::new(Stays { host, hands, open: Open::default() });
+    let stays = Arc::new(Stays { host, hands, open: Open::default(), allows });
     let stops = Arc::clone(&stays);
-    std::thread::spawn(move || pressed.iter().for_each(|()| stops.host.stop()));
+    std::thread::spawn(move || {
+        for () in pressed {
+            // This one stops. That another copy couldn't be told has nobody to hear it here.
+            let _ = stops.host.stop();
+        }
+    });
+    // However it was opened, the news come by this file.
+    let opened = place::opened(&folder, &id);
+    let again = opened.clone();
+    reopened::hear(main, move || drop(place::write(&again)));
     let serves = Arc::clone(&stays);
     std::thread::spawn(move || {
         for (number, socket) in (0..).zip(taken.listener.incoming().flatten()) {
@@ -161,8 +138,17 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
     });
     std::thread::spawn(move || {
         loop {
+            // Also before anything is heard: it can have been opened while this one started.
+            if std::fs::remove_file(&opened).is_ok() {
+                let stays = Arc::clone(&stays);
+                std::thread::spawn(move || stays.allows.opened(stays.host.is_stopped()));
+            }
             match ear.next() {
-                News::End => stays.end(),
+                News::End => {
+                    // It ends all the same: the system won't wait.
+                    let _ = stays.host.keep_stop();
+                    stays.end();
+                }
                 News::Folder => stays.host.look_at_note(),
             }
         }

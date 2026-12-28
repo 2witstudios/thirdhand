@@ -40,14 +40,28 @@ pub fn folder() -> Result<PathBuf, String> {
     Ok(at)
 }
 
-/// What the next one to start tells its first agent.
+/// There if an update went back by itself: the next one to start tells its first agent. Nothing in it is read, since any
+/// program can write it.
 pub fn news(folder: &Path, id: &str) -> PathBuf {
     folder.join(format!("{id}.news"))
+}
+
+/// There while somebody has opened the app and the process that stays hasn't shown them anything yet. Any program can write
+/// it, as any can open the app: all that comes of it is the window about macOS's permission.
+pub fn opened(folder: &Path, id: &str) -> PathBuf {
+    folder.join(format!("{id}.opened"))
 }
 
 /// The app this program is in.
 pub fn app() -> PathBuf {
     PathBuf::from(NSBundle::mainBundle().bundlePath().to_string())
+}
+
+/// Refuses an app that isn't in Applications itself. Behind a link it would be in somebody's folder, who could exchange it.
+pub fn placed(app: &Path) -> Result<(), String> {
+    let there = app.parent() == Some(Path::new("/Applications"));
+    let there = there && app.canonicalize().is_ok_and(|real| real == app);
+    there.then_some(()).ok_or_else(|| format!("move {} into /Applications first", app.display()))
 }
 
 /// Where the version before this one is kept.
@@ -71,20 +85,18 @@ pub fn notes(folder: &Path, id: &str) -> (PathBuf, Vec<PathBuf>) {
     (note(id), [STABLE, TEST].into_iter().filter(|other| *other != id).map(note).collect())
 }
 
+/// Writes a note as a new file in its place. The folder changes with that, so a running copy looks.
+pub fn write(note: &Path) -> std::io::Result<()> {
+    let new = note.with_extension(format!("{}.new", std::process::id()));
+    std::fs::write(&new, "")?;
+    std::fs::rename(&new, note).inspect_err(|_| drop(std::fs::remove_file(&new)))
+}
+
 /// Where this copy is joined.
 pub fn socket(folder: &Path, id: &str) -> PathBuf {
     folder.join(format!("{id}.sock"))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn each_copy_has_a_note_and_knows_the_others() {
-        let notes = |id| notes(Path::new("/f"), id);
-        let (stable, test) = (Path::new("/f/stopped"), Path::new("/f/dev.purepoint.thirdhand.test.stopped"));
-        assert_eq!(notes(STABLE), (stable.to_owned(), vec![test.to_owned()]));
-        assert_eq!(notes(TEST), (test.to_owned(), vec![stable.to_owned()]));
-    }
-}
+#[path = "../tests/unit/place.rs"]
+mod tests;

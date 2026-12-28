@@ -3,6 +3,8 @@
 //! `cargo test -p mac-hands --test question -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod notice;
+mod stop;
 mod system;
 
 use std::path::{Path, PathBuf};
@@ -10,7 +12,7 @@ use std::process::{Child, Command, Stdio};
 use std::ptr::NonNull;
 use std::time::Duration;
 
-use mac_hands::question::{Pressed, confirm};
+use mac_hands::question::{Pressed, confirm, reached};
 use mac_hands::{clock, front, person};
 use objc2::MainThreadMarker;
 use objc2::MainThreadOnly;
@@ -33,6 +35,7 @@ const ESCAPE: u16 = 53;
 pub(crate) fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
+        Some("alone") => stop::alone(),
         Some("cover") => covers(&args[2..]),
         Some("ask") => asks(Path::new(&args[2]), &args[3]),
         _ if args.iter().any(|a| a == "--ignored") => tries(),
@@ -47,16 +50,24 @@ fn asks(book: &Path, how: &str) {
     let stop = person::stop_key(main, || eprintln!("the stop key"));
     eprintln!("the stop key is {stop:?}");
     let (book, offer, short) = (book.to_owned(), how != "plain", how == "short");
+    if let Some(does) = notice::program(how) {
+        std::thread::spawn(move || does(&book));
+        front::turn(main);
+    }
     std::thread::spawn(move || {
-        let patience = Duration::from_secs(if short { 2 } else { 60 });
+        // As the server counts, and shorter: it goes on while the focus is in it, and not for ever.
+        let began = clock::now();
+        let over = || {
+            let most = if reached() { 12 } else { 4 };
+            short && clock::now().since(began) > Duration::from_secs(most)
+        };
         let words =
             "Click the button “Delete” in the window “Photos”.\nIt can't be undone.\nAsked by: an agent";
         let said = confirm(
             "Let an agent do this in Photos?",
             words,
             offer.then_some("Allow until it closes"),
-            patience,
-            &|| false,
+            &over,
         );
         std::fs::write(book, format!("{said:?}")).unwrap();
         std::process::exit(0);
@@ -76,7 +87,7 @@ fn covers(place: &[String]) {
     let window = unsafe {
         NSWindow::initWithContentRect_styleMask_backing_defer(NSWindow::alloc(main), r, how, kept, false)
     };
-    window.setLevel(NSScreenSaverWindowLevel + 1);
+    window.setLevel(n[4] as isize);
     window.setAlphaValue(0.05);
     window.setIgnoresMouseEvents(true);
     window.orderFrontRegardless();
@@ -264,8 +275,8 @@ fn accessibility(e: &AXUIElement, deep: u32) -> usize {
     found
 }
 
-/// The buttons that clicks reached, by what the window says of clicks that don't count.
-fn reached(log: &str) -> Vec<&'static str> {
+/// The buttons that clicks got to, by what the window says of clicks that don't count.
+fn clicked_on(log: &str) -> Vec<&'static str> {
     NAMES.into_iter().filter(|n| log.contains(&format!("“{n}” doesn't count: a program made it"))).collect()
 }
 
@@ -297,7 +308,7 @@ const WAYS: [Way; 7] = [
 fn clicked(asker: &Asker, post: Post) {
     clicks(asker, post);
     pause(200);
-    assert_eq!(reached(&asker.log()), NAMES, "they never got there:\n{}", asker.log());
+    assert_eq!(clicked_on(&asker.log()), NAMES, "they never got there:\n{}", asker.log());
 }
 
 fn typed(asker: &Asker, post: Post) {
@@ -331,46 +342,47 @@ fn tries() {
         way(name, &asker);
         no_answer(name, &asker);
     }
-    // What a click under another window comes to, whoever made it, is in the unit tests.
-    let asker = Asker::start(&folder, "covered", "offer");
-    let r = asker.window().unwrap().1;
-    let place = [r.origin.x, r.origin.y, r.size.width, r.size.height].map(|n| n.to_string());
-    let mut cover = Command::new(std::env::current_exe().unwrap()).arg("cover").args(place).spawn().unwrap();
-    wait("the question to see the other window", || {
-        asker.log().contains("a window lies over it, at level Some(1001.0)").then_some(())
-    });
-    asker.focus();
-    clicked(&asker, at_hardware);
-    no_answer("clicks through another window", &asker);
-    cover.kill().and_then(|()| cover.wait()).unwrap();
-    drop(asker);
+    // What a click under another window comes to, whoever made it, is in the unit tests. The pointer is a window too, and any
+    // program can put one at its level.
+    let pointer = CGWindowLevelForKey(CGWindowLevelKey::CursorWindowLevelKey) as isize;
+    for level in [NSScreenSaverWindowLevel + 1, pointer] {
+        let asker = Asker::start(&folder, &format!("covered{level}"), "offer");
+        let r = asker.window().unwrap().1;
+        let place =
+            [r.origin.x, r.origin.y, r.size.width, r.size.height, level as f64].map(|n| n.to_string());
+        let mut cover =
+            Command::new(std::env::current_exe().unwrap()).arg("cover").args(place).spawn().unwrap();
+        wait("the question to see the other window", || {
+            asker.log().contains(&format!("a window lies over it, at level Some({level}.0)")).then_some(())
+        });
+        asker.focus();
+        clicked(&asker, at_hardware);
+        no_answer(&format!("clicks through another window at level {level}"), &asker);
+        cover.kill().and_then(|()| cover.wait()).unwrap();
+    }
     // Without the offer there is no such button, wherever one clicks.
     let asker = Asker::start(&folder, "plain", "plain");
     picture(&asker, "two");
     clicks(&asker, at_hardware);
     no_answer("without the offer", &asker);
     let log = asker.log();
-    assert_eq!(reached(&log), NAMES[..2], "{log}");
+    assert_eq!(clicked_on(&log), NAMES[..2], "{log}");
     assert!(!log.contains("until"), "{log}");
     println!("ok     without the offer there is no third button");
     drop(asker);
-    // Two copies hear of the stop key, and the question of neither takes it for its own.
-    let (one, two) = (Asker::start(&folder, "one", "plain"), Asker::start(&folder, "two", "plain"));
-    assert!(one.log().contains("the stop key is Works") && two.log().contains("the stop key is Shared"));
-    press(ESCAPE, CGEventFlags::MaskControl.union(CGEventFlags::MaskAlternate), 0, at_hardware);
-    for asker in [&one, &two] {
-        wait("the stop key", || asker.log().contains("the stop key\n").then_some(()));
-        pause(200);
-        assert!(!asker.log().contains("it has the focus") && asker.said().is_none(), "{}", asker.log());
-        assert_eq!(asker.log().matches("the stop key\n").count(), 1, "once for each press");
-    }
-    println!("ok     two copies hear of the stop key, and no question does");
-    drop((one, two));
+    notice::tries(&folder);
+    stop::tries(&folder);
     // Nobody answers.
     let asker = Asker::start(&folder, "short", "short");
     let keys = has_the_keys();
     press(49, SUMMONS, asker.pid(), at_hardware);
     wait("the keyboard to be the question's", || (has_the_keys() == Some(asker.pid())).then_some(()));
+    pause(4500);
+    assert!(
+        asker.said().is_none_or(|said| said.is_empty()),
+        "it ended while the focus was in it: {}",
+        asker.log()
+    );
     let said = wait("the question to be over", || asker.said().filter(|s| !s.is_empty()));
     assert_eq!(said, format!("{:?}", Pressed::Nothing));
     wait("the window to be gone", || asker.window().is_none().then_some(()));

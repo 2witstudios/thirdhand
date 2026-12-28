@@ -2,18 +2,24 @@
 //! starts from this same app.
 
 #[cfg(target_os = "macos")]
+mod allows;
+#[cfg(target_os = "macos")]
 mod asks;
 #[cfg(target_os = "macos")]
 mod callers;
 #[cfg(target_os = "macos")]
 mod changes;
 #[cfg(target_os = "macos")]
+mod opens;
+#[cfg(target_os = "macos")]
+mod screen;
+#[cfg(target_os = "macos")]
 mod stays;
 
 const HELP: &str = "thirdhand: lets agents use this Mac's apps in the background, over MCP.
 
   thirdhand mcp       the MCP server, for an agent's MCP settings
-  thirdhand status    whether it is stopped
+  thirdhand status    whether it is stopped, and what macOS lets it use
   thirdhand stop      refuse everything until resumed (also ctrl+option+escape)
   thirdhand resume    asks you on screen first
   thirdhand quit
@@ -32,6 +38,8 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let done = match args.as_slice() {
+        #[cfg(target_os = "macos")]
+        [] if opens::is_opened() => opens::opened(),
         [] | ["help" | "--help" | "-h"] => Ok(HELP.to_owned()),
         #[cfg(target_os = "macos")]
         ["serve"] => stays::serve(false),
@@ -39,7 +47,7 @@ fn main() {
         #[cfg(target_os = "macos")]
         ["serve", "--refuse-all"] => stays::serve(true),
         #[cfg(target_os = "macos")]
-        all => changes::change(all).or_else(|| asks::ask(all)).unwrap_or_else(|| Err(HELP.to_owned())),
+        all => changes::change(all).or_else(|| asks::command(all)).unwrap_or_else(|| Err(HELP.to_owned())),
         #[cfg(not(target_os = "macos"))]
         _ => Err(HELP.to_owned()),
     };

@@ -7,7 +7,9 @@ Before a risky step the person is asked. This page says where, what counts as th
 | Who calls | Where | How long |
 |---|---|---|
 | A client that is vouched for ([`Who`](../crates/server/src/host.rs) says `speaks_for_person`), and names the extension `dev.purepoint/person-only` | in the chat of the agent that called, by way of PurePoint | 10 minutes, and half a minute for its word to arrive |
-| Everyone else | in thirdhand's own window | 1 minute |
+| Everyone else | in thirdhand's own window | 1 minute, and longer while the person is at it |
+
+In the window the minute doesn't run out while the person's focus is in it, since whoever answers with keys or has it read out needs longer. A minute after the focus has gone, or five minutes after the question came, it ends without an answer. A window that can't say where the focus is ends after the minute. Windows come up one at a time, and the time of one that waits for another runs all the same: it can be over before anyone has seen it, or soon after. Then nothing is done, and the agent hears that nobody answered.
 
 Any program can name the extension. That alone changes nothing.
 
@@ -36,7 +38,7 @@ Besides `once` a question can offer:
 
 - **`job`**, if one rule can say it and it is known which job this is. thirdhand keeps that until the job ends.
 - **`always`**, together with the rule that it makes. thirdhand keeps nothing: whoever showed the question keeps the rule and sends it with the next call. "Never" comes back as `decline`, and is kept there too. For a rule about an app or a website alone the message is there and empty (`""`), and the chat puts the question in its own words.
-- **The rule without `always`**, where only "never" can be kept: for a website with a port (`example.com:80`), and where the question left something out or the text for the button is too long. Such a rule has no `exactly`.
+- **The rule without `always`**, where only "never" can be kept: for a website with a port (`example.com:80`), and where the question left something out or doesn't say what the step is done to, for everything that costs money, and where the text for the button is too long. The message then says why, if it still fits: “No “Always”: it is about money.” Such a rule has no `exactly`.
 
 In thirdhand's own window nobody keeps an "always" or a "never". The third button there is **"Allow until it closes"**. It holds until the program that asked disconnects, and **12 hours from that yes** at the latest, since some programs stay connected for weeks. Another connection begins with nothing, also from the same program. The 12 hours are measured twice: by the clock on the wall, and by one that nobody can set and that goes on while the computer sleeps. Whichever says 12 hours first ends the yes. If the two disagree by more than a minute on how long ago it was, somebody set the clock, forward or back, and the yes has ended: nobody could say any more how long ago it was given. On a platform without the second clock the button isn't offered.
 
@@ -51,7 +53,7 @@ PurePoint shows the same question only once after a no or after no answer: asked
 ## 3. What a yes is for
 
 - **One question.** Each has a `requestState` of its own that can't be guessed. It works once, and only for the same call with the same arguments. An answer to one question is no answer to the next.
-- **What was asked.** After the answer the window is read again and the step is judged again. Everything the step was judged by has to be what it was: the control, the kind of risk, and in its window every word, field, tick, choice and selection. Only a clock may go on, if it is no part of what is asked. Otherwise nothing is done, and the agent is told that the yes was for something else.
+- **What was asked.** After the answer the window is read again and the step is judged again. Everything the step was judged by has to be what it was: the control, the kind of risk, and in its window every word, field, tick, choice and selection. Only a clock may go on, if it is no part of what is asked. Otherwise the yes doesn't count. The person is asked once more, about what is there now, and the question begins with "Something changed since your yes, so once more". If it changes again meanwhile, nothing is done, and the agent is told that the yes was for something else.
 
 ## 4. While the person thinks
 
@@ -61,7 +63,7 @@ PurePoint shows the same question only once after a no or after no answer: asked
 
 ## 5. Knowing that the client is PurePoint
 
-Not built. It comes with `app/mac` (HAND-3.1), behind `Who`. Until then nobody is vouched for, nothing is let through in between, and every question goes to thirdhand's window. What follows is the plan. What is marked [tested] was tried on a hosted Mac with macOS 26.7.3 and PurePoint 0.21.0, as it is delivered ([run 52047872295](https://github.com/2witstudios/thirdhand/actions/runs/52047872295), branch `pu/mac-gate`).
+Built on the Mac, in `crates/mac-app` (`introduce.rs`, `signature.rs`) and `app/mac/src/callers.rs`, and switched off: `SINCE` there names no version of PurePoint yet, because none starts its daemon as the second point below asks. Until one does, nobody is vouched for, and every question goes to thirdhand's window. On Windows none of it is built. What follows is the plan it was built by. What is marked [tested] was tried on a hosted Mac with macOS 26.7.3 and PurePoint 0.21.0, as it is delivered ([run 52047872295](https://github.com/2witstudios/thirdhand/actions/runs/52047872295), branch `pu/mac-gate`).
 
 **PurePoint's daemon connects to thirdhand's socket itself** for questions that go to a chat. The first line of [`link`](../crates/server/src/link.rs) allows that already. The relay, `thirdhand mcp`, stays for everyone else. Its signature is thirdhand's own, whoever started it, so nothing that comes through it is vouched for.
 
@@ -104,6 +106,25 @@ So no single check is enough. An introduction counts only if all of these hold:
 2. It started it with an environment it made itself, and with the home from the user's account, not from `HOME`. This closes the first.
 3. thirdhand checks the introduced process by its token, against PurePoint's team and the identifier `pu-engine`, and checks the app on disk too (`SecStaticCodeCheckValidity`). This closes the third.
 
-The first two are PurePoint's to build, and thirdhand can't check the second from outside. So it takes introductions only from a version of the app that has both. None of this has been tried yet: when it is built, the three ways are tried again and each must be refused.
+The first two are PurePoint's to build, and thirdhand can't check the second from outside. So it takes introductions only from a version of the app that has both. It hasn't been tried with the real app yet: before `SINCE` names a version, the three ways are tried again and each must be refused.
 
 One thing no introduction closes. PurePoint counts a process it can't trace to an agent as the person, for example one started through `launchctl` or `ssh localhost`, and its contract says so. An agent with a full shell can answer the real daemon that way.
+
+## 6. thirdhand's own window on Windows, and what it can't keep out
+
+The window takes a click only from the person's own mouse, pen or finger. A click that another program made, a message sent to the window, a key, and UI Automation all answer nothing. A key the person was already typing doesn't either. On hosted machines each of these ways is tried against it, and first against an ordinary form, where it has to press a button.
+
+**The limit: a program with the person's own rights.** Windows keeps apart what belongs to different people, not what one person runs. The ways above don't answer the question, and the window doesn't take a click while something lies over it. But such a program can go around it:
+
+- write into thirdhand's memory, or load code of its own into it
+- end thirdhand, or start a changed copy of it
+- show a window that looks like thirdhand's, so that the person presses something they don't understand
+- do the thing itself: work the other app directly, without thirdhand
+
+So the question holds back an agent that uses thirdhand's tools, and stray clicks and keys. It doesn't hold back a hostile program that already runs as the person. No window of ours could, and running thirdhand with more rights than the person has would only make it a better target.
+
+**Not tested yet:**
+
+- **A real click on Allow.** Hosted machines have no real mouse. It is on the owner's list of checks by hand.
+- **Remote Desktop.** Whether a click made at the other end counts as the person's isn't known. If it doesn't count, nobody can say yes that way until there is another way to answer.
+- **People who use only the keyboard, or software that clicks for them,** can't say yes here yet. For them every question ends as a no.

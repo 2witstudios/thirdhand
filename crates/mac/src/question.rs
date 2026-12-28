@@ -8,6 +8,9 @@
 //! It comes up without the focus, so nothing that someone is typing ends up in it. A click into it or
 //! [`summon::KEYS`] gives it that.
 
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -43,8 +46,6 @@ pub enum Pressed {
 const NOT_YET: Duration = Duration::from_millis(700);
 /// How often it looks whether it still stands, and whether it is over.
 const LOOK: Duration = Duration::from_millis(50);
-/// The longest it stays, however often the time starts anew.
-const LONGEST: Duration = Duration::from_secs(5 * 60);
 /// How long the main thread may take to put it up.
 const SHOWN_BY: Duration = Duration::from_secs(5);
 
@@ -70,6 +71,9 @@ struct Buttons {
     /// The one that Space presses.
     chosen: usize,
     down: Option<usize>,
+    /// The button the pointer lay on as they went live. Nobody has aimed at it, so it takes no click until the pointer has
+    /// left it. Nothing if that hasn't been looked at yet.
+    under: Option<Option<usize>>,
     focused: bool,
     /// Since when it has had the focus and stood as it should, with nobody typing.
     since: Moment,
@@ -84,7 +88,7 @@ fn inside(r: &CGRect, at: CGPoint) -> bool {
 
 impl Buttons {
     fn new(all: Vec<(Pressed, &'static str, CGRect)>, now: Moment) -> Buttons {
-        Buttons { all, chosen: 0, down: None, focused: false, since: now }
+        Buttons { all, chosen: 0, down: None, under: None, focused: false, since: now }
     }
 
     fn at(&self, at: CGPoint) -> Option<usize> {
@@ -95,20 +99,36 @@ impl Buttons {
         self.focused && now.since(self.since) > NOT_YET
     }
 
+    /// Whether this one would take a click now.
+    fn takes(&self, n: usize, now: Moment) -> bool {
+        self.ready(now) && self.under != Some(Some(n))
+    }
+
     /// The focus came or went. It begins at the no again.
     fn focus(&mut self, has: bool, now: Moment) {
-        (self.focused, self.chosen) = (has, 0);
+        let no = self.all.iter().position(|(answer, ..)| *answer == Pressed::Dont);
+        (self.focused, self.chosen) = (has, no.unwrap_or_default());
         self.again(now);
     }
 
     /// It has to stand for a while again.
     fn again(&mut self, now: Moment) {
-        (self.since, self.down) = (now, None);
+        (self.since, self.down, self.under) = (now, None, None);
+    }
+
+    /// Where the pointer is now.
+    fn pointer(&mut self, at: CGPoint, now: Moment) {
+        let on = self.at(at);
+        if self.ready(now) && self.under.is_none_or(|under| under.is_some() && under != on) {
+            self.under = Some(if self.under.is_none() { on } else { None });
+        }
     }
 
     /// A mouse button went down or up here. `good` is whether the person did it, in plain sight.
     fn mouse(&mut self, down: bool, at: CGPoint, good: bool, now: Moment) -> Option<Pressed> {
-        let on = self.at(at).filter(|_| good && self.ready(now));
+        self.pointer(at, now);
+        let aimed = |on: &usize| self.under.is_some_and(|under| under != Some(*on));
+        let on = self.at(at).filter(|on| good && self.ready(now) && aimed(on));
         if down {
             self.down = on;
             return None;
@@ -128,6 +148,11 @@ impl Buttons {
             Key::Return | Key::Escape => ready.then_some(Pressed::Dont),
             Key::Space => ready.then(|| self.all[self.chosen].0),
             Key::Tab { .. } if !self.focused => None,
+            // Nor is a Tab that was meant for where they were typing, or the Space after it would say yes.
+            Key::Tab { .. } if !ready => {
+                self.again(now);
+                None
+            }
             Key::Tab { back } => {
                 let next = if back { self.chosen.checked_sub(1) } else { Some(self.chosen + 1) };
                 self.chosen = next.map_or(last, |n| if n > last { 0 } else { n });
@@ -159,40 +184,60 @@ impl Stand {
 
 struct State {
     stand: Stand,
-    /// When it came up, and when the time last started anew.
-    up: Moment,
-    since: Moment,
+    /// When it was asked for.
+    asked: Moment,
+    /// Whether the person's focus is in it.
+    focused: bool,
+    /// What [`tell`]'s first button does. That button is the [`Pressed::Once`] of a window that has this, which it doesn't end by.
+    lead: Option<fn()>,
 }
 
 type Shared = Arc<(Mutex<State>, Condvar)>;
 
-fn shared() -> Shared {
-    let now = clock::now();
-    Arc::new((Mutex::new(State { stand: Stand::Waits, up: now, since: now }), Condvar::new()))
+fn shared(lead: Option<fn()>) -> Shared {
+    let state = State { stand: Stand::Waits, asked: clock::now(), focused: false, lead };
+    Arc::new((Mutex::new(state), Condvar::new()))
 }
 
-impl State {
-    /// Whether nobody answered in this time, or in the longest there is.
-    fn late(&self, patience: Duration, now: Moment) -> bool {
-        now.since(self.since) >= patience || now.since(self.up) >= LONGEST
-    }
+thread_local! {
+    /// The question that this thread asks and that is up, not one that waits for its turn.
+    static OWN: RefCell<Option<Shared>> = const { RefCell::new(None) };
 }
 
-fn tell(shared: &Shared, stand: Stand) {
+/// Whether the person's focus is in the question that this thread asks. For `over` in [`confirm`].
+pub fn reached() -> bool {
+    OWN.with_borrow(|own| own.as_ref().is_some_and(|shared| lock(&shared.0).focused))
+}
+
+/// Whether the window that this thread asks for is up. Not while it waits for its turn, nor until the main thread has put it
+/// there. For `over` too.
+pub fn is_up() -> bool {
+    OWN.with_borrow(|own| own.as_ref().is_some_and(|shared| lock(&shared.0).stand == Stand::Up))
+}
+
+/// The numbers of those who want the window, in the order they came, and the last number given. The first has the turn.
+static LINE: Mutex<(VecDeque<u64>, u64)> = Mutex::new((VecDeque::new(), 0));
+/// Rings when someone leaves the line.
+static MOVED: Condvar = Condvar::new();
+
+/// Whether another question waits behind this thread's window, which is up. Never to one that waits itself, or it would give way
+/// to itself. For `over` too.
+pub fn awaited() -> bool {
+    is_up() && lock(&LINE).0.len() > 1
+}
+
+fn comes_to(shared: &Shared, stand: Stand) {
     let mut now = lock(&shared.0);
+    if let (Stand::Over(Pressed::Once), Some(lead), true) = (stand, now.lead, now.stand.is_open()) {
+        // It may take a while, and the window goes on meanwhile.
+        std::thread::spawn(lead);
+        return;
+    }
     if now.stand.is_open() {
         now.stand = stand;
     }
-    if stand == Stand::Up {
-        (now.up, now.since) = (clock::now(), clock::now());
-    }
     drop(now);
     shared.1.notify_all();
-}
-
-/// Someone has come to answer it, so they get the whole time.
-fn anew(shared: &Shared) {
-    lock(&shared.0).since = clock::now();
 }
 
 /// Has the main thread do something. These are done in the order they are asked for.
@@ -201,65 +246,108 @@ fn on_main(what: impl Fn() + Send + 'static) {
     unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&RcBlock::new(what)) };
 }
 
-/// Asks the person, and waits until they have answered, `over` is true, or nobody has come to answer it in this
-/// time. That starts anew when the window gets the focus, up to five minutes in all. One question at a time.
+/// Asks the person, and waits until they have answered or `over` is true. How long that is, is for `over` to say: it is asked
+/// every now and then on this thread, also while another question is up, and can go by [`reached`]. One question at a time, in the
+/// order they came.
 /// `longer` is the name of the button for a yes that holds longer, which is there only then. The words say what it means.
 ///
 /// Never from the main thread, which has to be in [`front::turn`](crate::front::turn).
-pub fn confirm(
+pub fn confirm(heading: &str, words: &str, longer: Option<&'static str>, over: &dyn Fn() -> bool) -> Pressed {
+    ask(heading, words, offered(longer), None, over)
+}
+
+/// Tells the person something, in the same window and by the same rules as [`confirm`]. `lead` is a button that does something,
+/// on a thread of its own, each time it is pressed, and leaves the window open. `close` is the last button, which Return and Escape press:
+/// that gives [`Pressed::Dont`]. Neither [`Pressed::Once`] nor [`Pressed::Longer`] is ever given.
+pub fn tell(
     heading: &str,
     words: &str,
-    longer: Option<&'static str>,
-    patience: Duration,
+    lead: Option<(&'static str, fn())>,
+    close: &'static str,
     over: &dyn Fn() -> bool,
 ) -> Pressed {
-    static TAKEN: Mutex<bool> = Mutex::new(false);
-    static FREE: Condvar = Condvar::new();
-    struct Turn;
-    impl Drop for Turn {
-        fn drop(&mut self) {
-            *lock(&TAKEN) = false;
-            FREE.notify_one();
-        }
-    }
-    let mut taken = lock(&TAKEN);
-    while *taken {
-        if over() {
-            return Pressed::Nothing;
-        }
-        taken = FREE.wait_timeout(taken, LOOK).unwrap_or_else(PoisonError::into_inner).0;
-    }
-    *taken = true;
-    drop(taken);
-    let _turn = Turn;
+    let first = lead.map(|(name, _)| (Pressed::Once, name));
+    let offered = first.into_iter().chain([(Pressed::Dont, close)]).collect();
+    ask(heading, words, offered, lead.map(|(_, does)| does), over)
+}
 
-    let shared = shared();
+/// Whether a window is up.
+static UP: AtomicBool = AtomicBool::new(false);
+
+/// Has the person see the window that is up, whichever it is, and says whether there is one. That answers nothing and gives it no
+/// focus, and it has to stand for a while again before it takes an answer.
+pub fn forward() -> bool {
+    on_main(panel::forward);
+    UP.load(SeqCst)
+}
+
+/// A place in the line, until it is dropped.
+struct Turn(u64);
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        OWN.set(None);
+        lock(&LINE).0.retain(|n| *n != self.0);
+        MOVED.notify_all();
+    }
+}
+
+/// Waits at the end of the line until it is the first. Nothing if it is over by then: `over` is asked again just before.
+fn turn(over: &dyn Fn() -> bool) -> Option<Turn> {
+    let mine = {
+        let (line, last) = &mut *lock(&LINE);
+        *last += 1;
+        line.push_back(*last);
+        Turn(*last)
+    };
+    while !over() {
+        let line = lock(&LINE);
+        if line.0.front() == Some(&mine.0) {
+            return Some(mine);
+        }
+        drop(MOVED.wait_timeout(line, LOOK).unwrap_or_else(PoisonError::into_inner));
+    }
+    None
+}
+
+fn ask(
+    heading: &str,
+    words: &str,
+    offered: Vec<(Pressed, &'static str)>,
+    lead: Option<fn()>,
+    over: &dyn Fn() -> bool,
+) -> Pressed {
+    let Some(_turn) = turn(over) else { return Pressed::Nothing };
+    let shared = shared(lead);
+    OWN.set(Some(Arc::clone(&shared)));
     let (heading, words, theirs) = (heading.to_owned(), words.to_owned(), Arc::clone(&shared));
-    on_main(move || panel::show(&heading, &words, &offered(longer), &theirs));
-    let answer = wait(&shared, patience, over);
+    on_main(move || panel::show(&heading, &words, &offered, &theirs));
+    let answer = wait(&shared, over);
     // It is over even if it isn't up yet: then it closes as soon as it is.
-    tell(&shared, Stand::Over(answer));
+    comes_to(&shared, Stand::Over(answer));
     on_main(panel::close);
     answer
 }
 
-fn wait(shared: &Shared, patience: Duration, over: &dyn Fn() -> bool) -> Pressed {
-    let mut state = lock(&shared.0);
+fn wait(shared: &Shared, over: &dyn Fn() -> bool) -> Pressed {
     loop {
-        let now = clock::now();
+        let state = lock(&shared.0);
         match state.stand {
             Stand::Over(answer) => return answer,
-            Stand::Waits if now.since(state.up) > SHOWN_BY => return Pressed::Unseen,
-            Stand::Up if state.late(patience, now) => return Pressed::Nothing,
+            Stand::Waits if clock::now().since(state.asked) > SHOWN_BY => return Pressed::Unseen,
             Stand::Up => on_main(panel::look),
             Stand::Waits => {}
         }
-        state = shared.1.wait_timeout(state, LOOK).unwrap_or_else(PoisonError::into_inner).0;
-        if state.stand.is_open() && over() {
+        let state = shared.1.wait_timeout(state, LOOK).unwrap_or_else(PoisonError::into_inner).0;
+        let open = state.stand.is_open();
+        // `over` may look at the state by `reached`.
+        drop(state);
+        if open && over() {
             return Pressed::Nothing;
         }
     }
 }
 
 #[cfg(test)]
+#[path = "../tests/unit/question.rs"]
 mod tests;

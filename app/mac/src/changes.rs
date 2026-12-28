@@ -1,15 +1,19 @@
 //! Installing thirdhand, updating it, and going back.
 
-use std::io::BufReader;
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use mac_app::exchange::{self, Next};
 use mac_app::{agent, place, socket};
-use server::link::{self, Want};
+use server::link::{GONE, Want};
+
+use crate::asks::ask;
 
 type Said = Result<String, String>;
+
+/// How long after it left off the app may still be exchanged. The process that stays begins again after 2 minutes.
+const LEFT: Duration = Duration::from_secs(60);
 
 const OWN: &str = env!("CARGO_PKG_VERSION");
 const NEWEST: &str = "https://github.com/2witstudios/thirdhand/releases/latest/download/thirdhand-mac.zip";
@@ -24,17 +28,14 @@ pub(crate) fn change(args: &[&str]) -> Option<Said> {
         // What one version has the other do while they are exchanged.
         ["register"] => agent::register().map(|()| String::new()),
         ["unregister"] => agent::unregister().map(|()| String::new()),
-        ["running"] => socket::started().and_then(|socket| ask(Want::Version, &socket)),
+        ["running"] => socket::started().and_then(|s| ask(Want::Version, &s).unwrap_or(Err(GONE.to_owned()))),
         _ => return None,
     })
 }
 
 fn install() -> Said {
     let app = place::app();
-    // From a download macOS may run it at a place that is gone the next time.
-    if !app.parent().is_some_and(|folder| folder.ends_with("Applications")) {
-        return Err(format!("move {} into Applications first", app.display()));
-    }
+    // It refuses one that is elsewhere: from a download macOS may run it at a place that is gone the next time.
     agent::register()?;
     Ok(format!("claude mcp add thirdhand -- {}/Contents/MacOS/thirdhand mcp", app.display()))
 }
@@ -74,16 +75,25 @@ fn back() -> Said {
 
 /// Exchanges it once the process that stays has left off, which it holds for as long as we are connected.
 fn with(next: &Next, want: Want, turn: &exchange::Turn) -> Said {
+    place::placed(&place::app())?;
+    exchange::settle(next)?;
+    if socket::connect()?.is_none() && socket::serves() {
+        return Err(
+            "thirdhand runs and can't be reached; end it with `thirdhand quit` and try again".to_owned()
+        );
+    }
     // Going back is asked about, so then it has to run.
     let runs = if want == Want::Back { Some(socket::started()?) } else { socket::connect()? };
-    if let Some(socket) = &runs {
-        ask(want, socket)?;
+    // The connection is kept until the exchange is over. One that hangs is ended by launchd.
+    let left = runs.and_then(|socket| Some((ask(want, &socket)?, socket)));
+    let said = left.as_ref().map(|(said, _)| said.clone()).transpose()?;
+    if want == Want::Back {
+        let agreed = said.ok_or(GONE)?;
+        if agreed != next.version {
+            return Err(format!("the person agreed to {agreed}, and {} is kept now", next.version));
+        }
     }
-    exchange::exchange(next, OWN, turn)?;
+    exchange::exchange(next, OWN, Instant::now() + LEFT, turn)?;
+    drop(left);
     Ok(format!("thirdhand {} is here, and {OWN} is kept: `thirdhand back`", next.version))
-}
-
-fn ask(want: Want, socket: &UnixStream) -> Said {
-    let mut to = socket;
-    link::ask(want, &mut BufReader::new(socket), &mut to)
 }

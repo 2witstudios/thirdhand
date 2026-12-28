@@ -32,13 +32,17 @@ pub(crate) fn start(app: &App, file: Option<&str>, ticket: Ticket, until: Moment
     // It would ask in a window that takes the front and waits for the person. This way it says no instead.
     how.setPromptsUserIfNeeded(false);
     let (tell, told) = channel();
+    let with_file = file.is_some();
     let done = RcBlock::new(move |app: *mut NSRunningApplication, _: *mut NSError| {
+        // With a file, it may have started the app and failed at the file.
+        if app.is_null() && !with_file {
+            front::not_opened(ticket);
+        }
         let _ = tell.send(!app.is_null());
         ears::ring();
     });
-    front::opening(&app.key, ticket);
+    front::opening(&app.key, app.run, ticket);
     let desk = NSWorkspace::sharedWorkspace();
-    let with_file = file.is_some();
     match file {
         Some(file) => {
             let files = NSArray::from_retained_slice(&[file]);
@@ -53,7 +57,6 @@ pub(crate) fn start(app: &App, file: Option<&str>, ticket: Ticket, until: Moment
     }
     match ears::wait(until, || told.try_recv().ok()) {
         Some(true) => Ok(Answer::Told),
-        // It may have started the app and failed at the file.
         Some(false) if with_file => Ok(Answer::Silent),
         Some(false) => Err(No::Cannot("macOS didn't open it")),
         None => Ok(Answer::Silent),

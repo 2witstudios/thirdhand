@@ -21,8 +21,10 @@ block2 = "0.6.2"
 objc2-service-management = { version = "0.3.2", default-features = false, features = ["std", "SMAppService", "SMErrors", "block2", "objc2", "objc2-foundation"] }
 # Talking to Apple's frameworks.
 objc2 = "0.6.3"
-# Which app this is.
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSBundle", "NSError", "NSString"] }
+# Hearing that the app was opened again.
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder"] }
+# Which app this is, and which macOS.
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSBundle", "NSError", "NSObject", "NSProcessInfo", "NSString"] }
 
 # It has a `main` of its own: it starts itself again, before any thread.
 [[test]]

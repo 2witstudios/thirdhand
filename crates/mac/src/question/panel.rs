@@ -1,20 +1,21 @@
 //! The window itself. All of this is on the main thread.
 
 use std::cell::{Cell, RefCell};
+use std::sync::atomic::Ordering::SeqCst;
 
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::*;
 use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGEvent, CGEventField};
-use objc2_foundation::{NSDictionary, NSString};
+use objc2_foundation::NSString;
 
 use super::sight::{covered, on_a_screen, place};
 use super::summon::{KEYS, summons};
-use super::words::{head, measure, plain, write};
-use super::{Buttons, Key, Pressed, Shared, Stand, anew, tell};
-use crate::clock;
+use super::words::{head, measure, plain, read_out, write};
+use super::{Buttons, Key, Pressed, Shared, Stand, UP, comes_to, inside};
 use crate::hotkeys::HotKey;
+use crate::{clock, lock};
 
 const WIDTH: CGFloat = 480.0;
 const MARGIN: CGFloat = 20.0;
@@ -185,7 +186,7 @@ impl View {
 
     fn said(&self, said: Option<Pressed>) {
         if let Some(said) = said {
-            tell(&self.ivars().shared, Stand::Over(said));
+            comes_to(&self.ivars().shared, Stand::Over(said));
         }
         self.setNeedsDisplay(true);
     }
@@ -203,7 +204,7 @@ impl View {
         text(heading, MARGIN, &head());
         text(words, *below, &plain());
         let buttons = buttons.borrow();
-        let ready = buttons.ready(clock::now());
+        let now = clock::now();
         for (n, (_, name, r)) in buttons.all.iter().enumerate() {
             let shape = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(*r, 6.0, 6.0);
             NSColor::controlColor().setFill();
@@ -216,7 +217,11 @@ impl View {
             let size = measure(name, WIDTH, &plain());
             let left = r.origin.x + (r.size.width - size.width) / 2.0;
             let top = r.origin.y + (r.size.height - size.height) / 2.0;
-            let color = if ready { NSColor::labelColor() } else { NSColor::disabledControlTextColor() };
+            let color = if buttons.takes(n, now) {
+                NSColor::labelColor()
+            } else {
+                NSColor::disabledControlTextColor()
+            };
             write(name, CGRect::new(CGPoint::new(left, top), size), &plain(), &color);
         }
     }
@@ -231,32 +236,14 @@ impl Panel {
         let Some(view) = self.view() else { return };
         clock::trace(if has { "question: it has the focus" } else { "question: the focus left" });
         view.ivars().buttons.borrow_mut().focus(has, clock::now());
-        if has {
-            anew(&view.ivars().shared);
-        }
+        lock(&view.ivars().shared.0).focused = has;
         view.setNeedsDisplay(true);
     }
 
-    /// Whether all of it is there to be read: where it was put, and under nothing.
+    /// Whether all of it is there to be read: where it was put, on a screen, and under nothing.
     fn stands(&self) -> bool {
-        self.isVisible() && self.frame() == self.ivars().place.get() && !covered(self)
-    }
-}
-
-/// Has a screen reader say it, if one is on.
-fn read_out(text: &str) {
-    let Some(main) = MainThreadMarker::new() else { return };
-    // SAFETY: names that AppKit defines and never changes. The words are text, as the first of them asks for.
-    unsafe {
-        let what = NSDictionary::from_slices::<NSString>(
-            &[NSAccessibilityAnnouncementKey],
-            &[NSString::from_str(text).as_ref()],
-        );
-        NSAccessibilityPostNotificationWithUserInfo(
-            NSApplication::sharedApplication(main).as_ref(),
-            NSAccessibilityAnnouncementRequestedNotification,
-            Some(&what),
-        );
+        let r = self.frame();
+        self.isVisible() && r == self.ivars().place.get() && on_a_screen(self.mtm(), &r) && !covered(self)
     }
 }
 
@@ -347,7 +334,8 @@ pub(super) fn show(heading: &str, words: &str, offered: &[(Pressed, &'static str
         read_out(&all.to_string());
     }
     ASKING.set(Some((window, summons)));
-    tell(shared, Stand::Up);
+    UP.store(true, SeqCst);
+    comes_to(shared, Stand::Up);
 }
 
 fn asking() -> Option<Retained<Panel>> {
@@ -362,6 +350,21 @@ pub(super) fn focus() {
     }
 }
 
+/// Puts it over everything again, and on the screen where they are.
+pub(super) fn forward() {
+    let (Some(main), Some(window)) = (MainThreadMarker::new(), asking()) else { return };
+    let was = window.ivars().place.get();
+    let here = NSScreen::mainScreen(main).is_some_and(|s| inside(&s.frame(), was.origin));
+    let r = if here { was } else { place(main, was.size) };
+    window.ivars().place.set(r);
+    window.setFrame_display(r, true);
+    window.orderFrontRegardless();
+    if let Some(view) = window.view() {
+        view.ivars().buttons.borrow_mut().again(clock::now());
+        view.setNeedsDisplay(true);
+    }
+}
+
 /// Every now and then: whether it still stands, and whether it can be answered now.
 pub(super) fn look() {
     let (Some(main), Some(window)) = (MainThreadMarker::new(), asking()) else {
@@ -370,7 +373,7 @@ pub(super) fn look() {
     let Some(view) = window.view() else { return };
     if !window.isVisible() {
         // Something closed it, and that is a no.
-        tell(&view.ivars().shared, Stand::Over(Pressed::Dont));
+        comes_to(&view.ivars().shared, Stand::Over(Pressed::Dont));
         return;
     }
     if !window.stands() {
@@ -381,12 +384,16 @@ pub(super) fn look() {
         window.setFrame_display(r, true);
         window.orderFrontRegardless();
     }
+    let pointer = window.convertPointFromScreen(NSEvent::mouseLocation());
+    let pointer = view.convertPoint_fromView(pointer, None);
+    view.ivars().buttons.borrow_mut().pointer(pointer, clock::now());
     view.setNeedsDisplay(true);
 }
 
 /// Takes it away.
 pub(super) fn close() {
     if let Some((window, _)) = ASKING.take() {
+        UP.store(false, SeqCst);
         window.close();
     }
 }

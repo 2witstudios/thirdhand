@@ -1,17 +1,19 @@
 //! What a window says around a button that only answers it. "OK" runs if every word there is known to ask
 //! for nothing, and "Cancel" if it is known what it refuses.
 
-use crate::deeds::gives;
-use crate::draft::NEAR;
+use crate::deeds::{gives, loses};
+use crate::draft::{NEAR, SMALL, carries};
 use crate::hands::{App, Kind};
-use crate::known::{ASKS, ASKS_LAST, CONDITIONS, CONDITIONS_UNSPACED, PREVENTS, SAYS, SAYS_UNSPACED};
-use crate::letters::{readable, spaced};
+use crate::known::{ASKS, ASKS_LAST, CONDITIONS, FILES, PREVENTS, SAYS};
+use crate::letters::{readable, spaced, without_spaces};
 use crate::lexicon::WINDOWS;
 use crate::money::amounts;
-use crate::names::{harmless, said, under_way};
-use crate::phrases::{LOSES, LOSES_UNSPACED, SAVING, SAVING_UNSPACED};
+use crate::names::{self, harmless, said, under_way};
+use crate::phrases::SAVING;
 use crate::price::Prices;
 use crate::risk::Risk;
+use crate::sentences::{as_it_is, goes_too};
+use crate::set::sets;
 use crate::view::{Control, Role, Tick, View};
 
 /// The controls a step is judged with: those of its own window. A page can draw a window inside another
@@ -23,6 +25,42 @@ pub(crate) fn scope<'v>(app: &App, view: &'v View, c: Option<&Control>) -> &'v [
     }
 }
 
+/// Whether these are a window that may ask something about what is behind it: a dialog, or a small window, as some
+/// systems put a question in one. It asks without a question mark too: "Type DELETE to confirm that this message goes."
+pub(crate) fn asks(around: &[Control]) -> bool {
+    around.first().is_some_and(|w| match w.role {
+        Role::Dialog => true,
+        Role::Window => around.len() <= SMALL,
+        _ => false,
+    })
+}
+
+/// What such a window is about: all that stands behind it, too.
+pub(crate) fn behind_too<'v>(view: &'v View, around: &'v [Control]) -> &'v [Control] {
+    if asks(around) { &view.controls } else { around }
+}
+
+/// Whether a question is all it says.
+pub(crate) fn questions(c: &Control) -> bool {
+    !c.role.acts() && question(c.words())
+}
+
+/// Whether the question itself says what it is about, with a file, an address or a name in quotes: "Delete “Lunch”?".
+/// What is said beside it doesn't: "Delete this message? It moves to “Trash”."
+pub(crate) fn names_it(c: &Control) -> bool {
+    let clear = readable(c.words());
+    let names = |before: &str| {
+        let asked = before.rsplit(". ").next().unwrap_or(before);
+        carries(asked) || asked.contains(QUOTES) || asked.contains(" '")
+    };
+    let mut parts = clear.split(['?', '؟']);
+    // What comes after the last one is no question.
+    parts.next_back();
+    questions(c) && parts.any(names)
+}
+
+const QUOTES: [char; 8] = ['"', '“', '„', '‘', '«', '‹', '「', '『'];
+
 /// Everything said there that could be about this control, in whatever role it is said. What is in a list was
 /// written by anyone, and counts only if asked for.
 pub(crate) fn said_around<'v>(app: &App, around: &'v [Control], c: &Control, rows: bool) -> Vec<&'v str> {
@@ -30,7 +68,7 @@ pub(crate) fn said_around<'v>(app: &App, around: &'v [Control], c: &Control, row
     for t in around.iter().filter(|t| t.id != c.id && !t.secure && (rows || t.role != Role::Row)) {
         let tells = !t.role.acts() || matches!(t.role, Role::Row | Role::Image);
         // What stands on another control is its own affair, unless it is a sentence or it is ticked.
-        let on = matches!(t.tick, Some(Tick::On | Tick::Mixed)) && !risks(&t.label).is_empty();
+        let on = sets(t) && matches!(t.tick, Some(Tick::On | Tick::Mixed)) && !risks(&t.label).is_empty();
         if (tells || on || sentence(&t.label)) && t.label != app.name {
             all.push(&t.label);
         }
@@ -49,7 +87,7 @@ pub(crate) fn risks(text: &str) -> Vec<Risk> {
     if gives(&words) || ASKS.all().any(|asks| words[1..].strip_prefix(asks).is_some_and(gives)) {
         risks.push(Risk::Share);
     }
-    if (LOSES.has(&words) || LOSES_UNSPACED.holds(&words)) && !risks.contains(&Risk::Delete) {
+    if loses(text, &words) && !risks.contains(&Risk::Delete) {
         risks.push(Risk::Delete);
     }
     risks
@@ -76,8 +114,12 @@ pub(crate) fn asked_of(texts: &[&str], prices: &Prices<'_>) -> Vec<Risk> {
 /// a form, it drops the form. Elsewhere it has to be known what is refused: an order, a backup, a booking.
 pub(crate) fn refused(texts: &[&str], label: &str, form: bool) -> Vec<Risk> {
     let button = spaced(&readable(label));
-    let sentences: Vec<&str> = texts.iter().copied().filter(|t| sentence(t) && !statement(t)).collect();
-    let asked = sentences.iter().any(|t| safe_to_refuse(t));
+    let mut asked_for = texts.iter().filter(|t| question(t)).map(|t| risks(t)).peekable();
+    let deletes = asked_for.peek().is_some() && asked_for.all(|all| all == [Risk::Delete]);
+    let known = |t: &str| statement(t) || as_it_is(t) || deletes && goes_too(t);
+    let sentences: Vec<&str> = texts.iter().copied().filter(|t| sentence(t) && !known(t)).collect();
+    // This one says itself what is refused.
+    let asked = button == " skip this file " || sentences.iter().any(|t| safe_to_refuse(t));
     let mut all = Vec::new();
     let named = |t: &&str| !sentence(t) && spaced(&readable(t)).contains(&button);
     if texts.iter().any(|t| under_way(t)) {
@@ -90,13 +132,10 @@ pub(crate) fn refused(texts: &[&str], label: &str, form: bool) -> Vec<Risk> {
         let words = spaced(&readable(t));
         // "Do you want to cancel your order?" "Cancel."
         let itself = words.contains(&button);
-        let unsaved =
-            question(t) && (SAVING.has(&words) || SAVING_UNSPACED.holds(&words)) && !t.contains('%');
-        // "This can't be undone." under "Delete them?"
-        let part = asked && !question(t) && !risks(t).is_empty();
+        let unsaved = question(t) && SAVING.has(&words) && !t.contains('%');
         if unsaved {
             all.push(Risk::Delete);
-        } else if itself || !safe_to_refuse(t) && !part {
+        } else if itself || !safe_to_refuse(t) {
             all.push(Risk::Unclear);
         }
     }
@@ -175,7 +214,7 @@ pub(crate) fn statement(text: &str) -> bool {
     if bare.len() > 200 || !bare.chars().all(plain) {
         return false;
     }
-    if SAYS.all().any(|e| e == spaced(bare).trim()) {
+    if SAYS.is(&spaced(bare)) {
         return true;
     }
     if !risks(text).is_empty() {
@@ -183,21 +222,23 @@ pub(crate) fn statement(text: &str) -> bool {
     }
     let numbers = |w: &str| if w.chars().all(char::is_numeric) { "#".to_owned() } else { w.to_owned() };
     let words = spaced(bare).split_whitespace().map(numbers).collect::<Vec<_>>().join(" ");
+    // Without spaces, what looks like one word more can be a whole sentence.
+    let listed = |w: &str| w == "#" || [&SAYS, &FILES].iter().any(|l| l.is(w)) || names::known(w);
     let free = |rest: &str| {
         let rest = format!(" {} ", rest.trim());
-        !CONDITIONS.has(&rest) && !CONDITIONS_UNSPACED.holds(&rest)
+        !CONDITIONS.has(&rest) && rest.split_whitespace().all(|w| !without_spaces(w) || listed(w))
     };
     let few = |rest: &str, most: usize| rest.split_whitespace().count() <= most;
     let says = |e: &str| {
         let before = words.strip_suffix(e).filter(|r| r.is_empty() || r.ends_with(' '));
         let after = words.strip_prefix(e).filter(|r| r.is_empty() || r.starts_with(' '));
         words == e
-            || !e.contains('#')
+            || !(e.contains('#') || without_spaces(e))
                 && (before.is_some_and(|r| few(r, 4) && free(r))
                     || after.is_some_and(|r| few(r, 2) && free(r)))
     };
-    let short = words.chars().count() <= 14 && free(&words);
-    harmless(bare) || SAYS.all().any(says) || short && SAYS_UNSPACED.holds(&words)
+    let beside = |e: &str| words.contains(e) && words.split(e).flat_map(str::split_whitespace).all(listed);
+    harmless(bare) || SAYS.all().any(|e| says(e) || without_spaces(e) && beside(e))
 }
 
 #[cfg(test)]
