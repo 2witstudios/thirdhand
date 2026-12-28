@@ -314,8 +314,8 @@ impl Site {
         Ok(())
     }
 
-    /// App Review accepts what waits for it, and it goes on the store.
-    pub(super) fn approve(&self) -> Result<(), Refused> {
+    /// App Review accepts what waits for it, and it goes on the store, or `waits` until somebody releases it.
+    pub(super) fn approve(&self, waits: bool) -> Result<(), Refused> {
         let mut store = self.apple.store.borrow_mut();
         let of = waiting(&store)?;
         set(&mut store, "reviewSubmissions", &of.id, "state", "COMPLETE");
@@ -323,17 +323,26 @@ impl Site {
             set(&mut store, "reviewSubmissionItems", &item.id, "state", "APPROVED");
         }
         for id in versions(&store, &of.id) {
-            for old in store.things.iter_mut().filter(|t| {
-                t.kind == "appStoreVersions" && t.app == of.app && t.text("platform") == of.text("platform")
-            }) {
-                if old.text("appVersionState") == "READY_FOR_DISTRIBUTION" {
-                    old.attributes.insert("appVersionState".to_owned(), json!("REPLACED_WITH_NEW_VERSION"));
-                }
+            if waits {
+                follow(&mut store, &id, "PENDING_DEVELOPER_RELEASE");
+            } else {
+                let version = known(&mut store, "appStoreVersions", &id)?;
+                on_the_store(&mut store, &version);
             }
-            follow(&mut store, &id, "READY_FOR_DISTRIBUTION");
         }
         Ok(())
     }
+}
+
+/// It takes the place of the one that is there.
+pub(super) fn on_the_store(store: &mut Store, version: &Thing) {
+    let same = |t: &Thing| t.app == version.app && t.text("platform") == version.text("platform");
+    for old in store.things.iter_mut().filter(|t| t.kind == "appStoreVersions" && same(t)) {
+        if old.text("appVersionState") == "READY_FOR_DISTRIBUTION" {
+            old.attributes.insert("appVersionState".to_owned(), json!("REPLACED_WITH_NEW_VERSION"));
+        }
+    }
+    follow(store, &version.id, "READY_FOR_DISTRIBUTION");
 }
 
 fn waiting(store: &Store) -> Result<Thing, Refused> {
