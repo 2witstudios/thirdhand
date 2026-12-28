@@ -20,7 +20,7 @@
 <div id="far"><button id="below">Below the fold</button></div><a href="/slow">Slow Store</a>
 <script>
 // Keeps its own copy of every field, as React pages do: a value set without an event is not known here.
-const S={version:"",notes:"",description:"",category:"Games",phased:false,when:"manual",build:"",track:"",region:"",found:"",one:"",two:"",three:"",four:"",owner:"",files:[],saved:null,submitted:0,below:0,events:[],webdriver:navigator.webdriver},$=i=>document.getElementById(i);
+const S={version:"",notes:"",description:"",category:"Games",phased:false,when:"manual",build:"",track:"",region:"",found:"",one:"",two:"",three:"",four:"",owner:"",late:"",sticky:"",showing:[],files:[],saved:null,submitted:0,below:0,events:[],webdriver:navigator.webdriver},$=i=>document.getElementById(i);
 let q=Promise.resolve();const send=()=>{const b=JSON.stringify(S);q=q.then(()=>fetch("/state",{method:"POST",body:b}).catch(()=>{}))};
 for(const t of ["pointermove","mousedown","mouseup","click","keydown","beforeinput","input","change","focusin","visibilitychange"])document.addEventListener(t,e=>{
  if(t==="pointermove"&&S.events.at(-1)?.t===t)return;
@@ -44,6 +44,10 @@ pop("three","Three",["Three A","Three B"],f=>three=f,true);pop("four","Four",["F
 // Its list comes only once something is typed in it.
 $("owner").onclick=()=>{const on=$("people").hidden;$("people").hidden=!on;$("owner").ariaExpanded=on;$("who").value="";$("found-people").replaceChildren()};
 $("who").oninput=()=>$("found-people").replaceChildren(...["Ana","Anton"].map(n=>{const o=document.createElement("div");o.role="option";o.textContent=n;o.onclick=()=>{S.owner=$("owner").textContent=n;$("people").hidden=true;$("owner").ariaExpanded="false";send()};return o}));
+// Late has its options after longer than anybody waits. Sticky's button only opens it, and Escape or going elsewhere closes it.
+pop("late","Late",["Late A","Late B"],f=>setTimeout(f,3000));pop("sticky","Sticky",["Sticky A","Sticky B"],f=>f());
+{const b=$("more").querySelector("[aria-label=Sticky]"),l=$("stickys"),toggle=b.onclick,shut=()=>{l.hidden=true;b.ariaExpanded="false"};b.onclick=()=>{if(l.hidden)toggle()};b.onkeydown=e=>{if(e.key==="Escape")shut()}}
+new MutationObserver(()=>{S.showing=["lates","stickys"].filter(i=>!$(i).hidden);send()}).observe($("more"),{subtree:true,attributes:true});
 $("search").onclick=()=>{$("found").hidden=false};[...$("found").children].forEach(o=>o.onclick=()=>{S.found=o.textContent;send()});
 $("save").onclick=()=>{S.saved={version:S.version,notes:S.notes,description:S.description,category:S.category,phased:S.phased,when:S.when,build:S.build};$("status").textContent="Draft saved";send()};
 $("submit").onclick=()=>{S.submitted++;$("status").textContent="Waiting for review";send()};
