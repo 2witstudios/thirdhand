@@ -34,6 +34,18 @@ enum On {
     Nothing,
 }
 
+/// One that a test has started. It is gone after it, also if the test fails: else the next ones find an app that runs already.
+struct Started(u32);
+
+impl Drop for Started {
+    fn drop(&mut self) {
+        let _ = Command::new("kill")
+            .args(["-KILL", &self.0.to_string()])
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+}
+
 /// They click Finder just as the app that has the front is killed, a little before or after. Whatever macOS puts in its place, their
 /// click is their choice. Without a click their own app is back, also if macOS puts Finder there.
 pub(super) fn they_click(form: &Form) {
@@ -56,6 +68,7 @@ pub(super) fn they_click(form: &Form) {
             assert!(open.status().unwrap().success());
             let pid = book.with_extension("txt.pid");
             let run: u32 = form::wait("another app", || std::fs::read_to_string(&pid).ok()?.parse().ok());
+            let _gone = Started(run);
             std::thread::park_timeout(Duration::from_millis(1100));
             let at = match on {
                 On::FinderInTheDock => in_the_dock("AXApplicationDockItem"),
