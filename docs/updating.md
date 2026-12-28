@@ -19,6 +19,8 @@ What the shared code (`crates/server`) does for it, and what each platform still
 
 ## What is missing on Windows
 
+A release has `thirdhand-windows-x64.zip` and `thirdhand-windows-arm64.zip`, signed by nobody for now. They need nothing installed beside them. There is no `thirdhand update` or `back` there yet: whoever wants a newer version replaces the programs in the same folder.
+
 The claims about updating are for the Mac. `app/windows` joins agents to the next process, and has none of the rest:
 
 - **Stop doesn't reach the other running copies.** All copies share one note, `~/.thirdhand/stopped`, which each reads only when it starts. A yes to go on in one copy takes away what would stop another at its next start. `Host::stopping_also` and `Host::look_at_note` are there for it, with a note for each copy. Then the stop key also needs a way to tell the person that another copy couldn't be told: `thirdhand stop` says so, the key can't yet.

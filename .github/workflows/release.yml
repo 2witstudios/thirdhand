@@ -97,10 +97,34 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: release-mac, path: "${{ env.ZIP }}", if-no-files-found: error, retention-days: 7 }
 
+  # Signed by nobody for now, so Windows warns whoever starts it. Whoever checks the proof below knows where it was built.
+  windows:
+    name: "Build for Windows: ${{ matrix.chip }}"
+    needs: version
+    strategy: { fail-fast: false, matrix: { include: [{ os: windows-2025, chip: x64 }, { os: windows-11-arm, chip: arm64 }] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions: { contents: read }
+    # The C runtime goes into the programs: a new Windows may not have it, and nobody should have to install it first.
+    env: { RUSTFLAGS: "-C target-feature=+crt-static", ZIP: "thirdhand-windows-${{ matrix.chip }}.zip" }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { persist-credentials: false }
+      - run: rustup toolchain install
+      - run: cargo build --release --locked -p thirdhand-windows -p app-store --bins
+      - run: |
+          New-Item -ItemType Directory thirdhand | Out-Null
+          Copy-Item target/release/thirdhand.exe, target/release/app-store.exe, LICENSE thirdhand
+          Compress-Archive thirdhand/* $env:ZIP
+      # What is in the archive, and not what was built.
+      - run: Expand-Archive $env:ZIP tried; python .github/try-windows.py tried ${{ needs.version.outputs.version }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "release-windows-${{ matrix.chip }}", path: "${{ env.ZIP }}", if-no-files-found: error, retention-days: 7 }
+
   # Says where each file was built, so that anyone can check it: gh attestation verify <file> -R 2witstudios/thirdhand
   proof:
     name: Checksums, and proof of where it was built
-    needs: mac-sign
+    needs: [mac-sign, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: { id-token: write, attestations: write, contents: read }
