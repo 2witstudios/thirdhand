@@ -10,7 +10,7 @@ use windows::Win32::UI::Accessibility::*;
 use windows::core::{BSTR, Error};
 
 use crate::classic::{self, Sort};
-use crate::read::Node;
+use crate::read::{self, Node};
 use crate::session::Session;
 use crate::uia::Element;
 use crate::{No, bars, clicks, clock, desk, ears, front, held, keys, menus, pages, quirks, uia};
@@ -270,12 +270,14 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
     let node = s.same(c)?;
     if node.open && s.popups.unsure(&node.key) && node.element.lists().is_empty() {
         let waiting = s.popups.give_up();
-        for n in s.nodes.values().filter(|n| n.open && waiting.contains(&n.key)) {
-            let _ = by(n, &[Way::Collapse], until);
-        }
-        return Err(No::Cannot(
-            "nobody can tell which options are its: something else was opened or done before they came; try again",
-        ));
+        let mut open = s.nodes.values().filter(|n| n.open && waiting.contains(&n.key));
+        // All of them, whatever becomes of one.
+        let left = open.by_ref().filter(|n| !shut(s, n, until)).count();
+        return Err(No::Cannot(if left == 0 {
+            "nobody can tell which options are its: something else was opened or done before they came; try again"
+        } else {
+            "nobody can tell which options are its: another list is still open and doesn't close; choose from that first"
+        }));
     }
     if node.open || s.unfolded.contains(&c.id) {
         return Ok(Answer::Shown);
@@ -299,7 +301,22 @@ fn fold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
         s.unfolded.retain(|id| *id != c.id);
         classic::fold(&node);
     }
-    if node.open { by(&node, &[Way::Collapse], until) } else { Ok(Answer::Shown) }
+    if node.open && !shut(s, &node, until) { Ok(Answer::Silent) } else { Ok(Answer::Shown) }
+}
+
+/// Closes a pop-up, and says whether it is closed. A page's control may only know how to open its list. Then it is
+/// Escape that closes it, as for the person; the browser's window gets that key, and nobody else.
+fn shut(s: &Session, node: &Node, until: Moment) -> bool {
+    let closed = || read::again(node).is_none_or(|n| !n.open);
+    let done = by(node, &[Way::Collapse], until);
+    let browser = pages::browser_of(node, &s.windows()).filter(|_| node.control.in_page());
+    let Some(browser) = browser else { return done.is_ok() };
+    let most = quirks::SHUTS.min(clock::left(until));
+    if ears::until(s.pid, most, closed) {
+        return true;
+    }
+    let focused = pages::focus(s.pid, node, until);
+    focused.is_ok() && pages::escape(browser, until) && ears::until(s.pid, most, closed)
 }
 
 fn pick(s: &mut Session, of: &Control, option: &Control, until: Moment) -> Result<Answer, No> {

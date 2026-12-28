@@ -12,7 +12,7 @@ use windows::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindo
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyboardState, SetKeyboardState, VK_BACK, VK_LSHIFT, VK_RETURN, VK_SHIFT,
+    GetKeyboardState, SetKeyboardState, VK_BACK, VK_ESCAPE, VK_LSHIFT, VK_RETURN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GA_ROOT, GetAncestor, GetWindowPlacement, HWND_BOTTOM, IsIconic, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
@@ -252,6 +252,11 @@ fn tap(browser: isize, key: u16, scan: u32, char: Option<u16>, until: Moment) ->
     say(browser, WM_KEYDOWN, key.into(), down, until)
         && char.is_none_or(|c| say(browser, WM_CHAR, c.into(), down, until))
         && say(browser, WM_KEYUP, key.into(), up, until)
+}
+
+/// The Escape key, for the page alone.
+pub(crate) fn escape(browser: isize, until: Moment) -> bool {
+    tap(browser, VK_ESCAPE.0, 1, None, until)
 }
 
 /// A new line with Shift held, as only the browser sees it: Return alone sends in many boxes.
