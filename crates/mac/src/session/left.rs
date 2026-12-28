@@ -115,9 +115,10 @@ impl Session {
         self.cursors.left.is_some()
     }
 
-    /// This has the agent's cursor from now on, though the real one didn't move.
-    pub(crate) fn aims(&mut self, el: &El, until: Moment) {
-        let spot = Spot { el: el.clone(), at: el.range(until) };
+    /// This has the agent's cursor from now on, after what it wrote there, though the real one didn't move.
+    pub(crate) fn aims(&mut self, el: &El, wrote: &str) {
+        let end = isize::try_from(wrote.encode_utf16().count()).ok();
+        let spot = Spot { el: el.clone(), at: end.map(|end| (end, 0)) };
         self.cursors.aim = Some(Aim { who: self.ours.who(), spot, since: clock::now() });
     }
 

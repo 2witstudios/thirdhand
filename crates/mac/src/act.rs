@@ -213,7 +213,7 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
     // same (macOS 15 and 26, run 52200044554), so there the person's cursor stays where it is.
     let stays = s.in_theirs() && c.place.is_page() && s.is_chromium();
     if stays {
-        s.aims(&el, until);
+        s.aims(&el, text);
     } else if el.set("AXFocused", CFBoolean::new(true), until) == Err(Lost::Late) {
         return Ok(Answer::Silent);
     }
