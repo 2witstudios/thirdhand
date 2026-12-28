@@ -3,6 +3,8 @@
 //! `cargo test -p mac-hands --test two -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "draws.rs"]
+mod draws;
 mod form;
 #[path = "ours.rs"]
 mod ours;
@@ -356,8 +358,9 @@ pub(crate) fn main() {
     front::watch(main);
     std::thread::spawn(|| {
         let port = serve();
-        let each: [(&str, Try); 4] = [
+        let each: [(&str, Try); 5] = [
             ("whose window it is", Box::new(ours::windows)),
+            ("an app that draws its text", Box::new(draws::first_return)),
             ("the form", Box::new(native)),
             ("Google Chrome", Box::new(move || browser("Google Chrome", port))),
             ("Safari", Box::new(move || browser("Safari", port))),

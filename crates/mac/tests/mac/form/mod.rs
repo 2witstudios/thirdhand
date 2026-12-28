@@ -93,15 +93,20 @@ pub(crate) fn front() -> Option<u32> {
 
 /// Three apps from one program, with names of their own as every app has. Not thirdhand's: those are off limits. Gives the folder they are in.
 pub(crate) fn build(folder: &Path) {
+    build_one(folder, "form/main.swift", &["Contract", "Someone", "Slow"]);
+}
+
+/// The same from this program, with these names.
+pub(crate) fn build_one(folder: &Path, program: &str, names: &[&str]) {
     let hosted = std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted");
     assert!(hosted, "this takes the front: only on a hosted machine");
-    let program = folder.join("form");
-    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mac/form/main.swift");
-    run(Command::new("swiftc").args(["-O", "-swift-version", "5", source, "-o"]).arg(&program));
-    for name in ["Contract", "Someone", "Slow"] {
+    let built = folder.join("form");
+    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mac/").to_owned() + program;
+    run(Command::new("swiftc").args(["-O", "-swift-version", "5", &source, "-o"]).arg(&built));
+    for name in names {
         let contents = folder.join(format!("{name}.app/Contents"));
         std::fs::create_dir_all(contents.join("MacOS")).unwrap();
-        std::fs::copy(&program, contents.join("MacOS").join(name)).unwrap();
+        std::fs::copy(&built, contents.join("MacOS").join(name)).unwrap();
         let info = format!(
             r#"<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
