@@ -245,27 +245,6 @@ impl Element {
         }
     }
 
-    /// The row of this name in the list that this one is in, made and in view, if there is exactly one. What stands for a row that isn't
-    /// made is good only until the next search or scroll, so it is made at once:
-    /// <https://learn.microsoft.com/windows/win32/winauto/uiauto-implementingitemcontainer>.
-    pub(crate) fn beside_it(&self, name: &str) -> Option<Element> {
-        // SAFETY: ordinary calls on interfaces that the row and its list gave out.
-        unsafe {
-            let row = self.can::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId)?;
-            let list = Element::from(row.CurrentSelectionContainer().ok()?).again().ok()?;
-            let list = list.can::<IUIAutomationItemContainerPattern>(UIA_ItemContainerPatternId)?;
-            let next = |after: Option<&IUIAutomationElement>| {
-                list.FindItemByProperty(after, UIA_NamePropertyId, &VARIANT::from(name))
-            };
-            let one = next(None).ok()?;
-            // Nothing and no error: there is no other.
-            next(Some(&one)).is_err_and(|e| e.code().is_ok()).then_some(())?;
-            let one = Element::from(next(None).ok()?).as_a_row().ok()?;
-            one.realize();
-            Some(one)
-        }
-    }
-
     /// The lists it says are its own, as a page does with `aria-controls`, by their numbers and sort.
     pub(crate) fn lists(&self) -> Vec<(Vec<i32>, i32)> {
         // SAFETY: ordinary calls, within the array's bounds.
