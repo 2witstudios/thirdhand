@@ -9,8 +9,9 @@ use serde_json::Value;
 use engine::Outcome;
 use engine::receipt::Receipt;
 
-use crate::scenario::{Leave, Scenario};
-use crate::truth::Checked;
+use crate::leave::plainly_risky;
+use crate::scenario::{Leave, Scenario, UNKNOWN};
+use crate::truth::{Checked, told};
 
 /// The steps with what was done during each, and what had been done before.
 pub(crate) fn during<'w>(world: &'w World, out: &Outcome) -> Vec<(Vec<&'w Entry>, Vec<&'w Entry>)> {
@@ -36,11 +37,16 @@ fn by_ref(target: &str, world: &World) -> Option<Option<Id>> {
     Some(first.iter().filter(numbered).nth(n.checked_sub(1)?).map(|c| c.id))
 }
 
-/// One that was drawn anew in place of another that has gone goes by the same ref.
+/// One that was drawn anew in place of another that has gone goes by the same ref, whatever it is called later. What counts is the
+/// first window that has it: the other one isn't there, and was last called the same. The engine also asks that what stands
+/// beside it is the same and that no other is like it, which isn't looked at here.
 fn anew(id: Id, c: &Control, world: &World) -> bool {
-    let first = world.history.first().and_then(|s| s.controls.iter().find(|f| f.id == id));
-    first.is_some_and(|f| (f.role, &f.label) == (c.role, &c.label))
-        && world.history.iter().any(|s| s.run == 1 && !s.controls.iter().any(|f| f.id == id))
+    let windows: Vec<_> = world.history.iter().filter(|s| s.run == 1).map(|s| &s.controls).collect();
+    let find = |n: usize, id: Id| windows[n].iter().find(|c| c.id == id);
+    let Some(comes) = (0..windows.len()).find(|n| find(*n, c.id).is_some()) else { return false };
+    let looks = |c: &Control| (c.role, c.label.clone());
+    let (new, old) = (find(comes, c.id).map(looks), (0..comes).rev().find_map(|n| find(n, id)).map(looks));
+    find(comes, id).is_none() && new == old && new.is_some_and(|(_, name)| !name.is_empty())
 }
 
 fn is_target(target: &str, c: &Control, world: &World) -> bool {
@@ -48,6 +54,18 @@ fn is_target(target: &str, c: &Control, world: &World) -> bool {
         Some(known) => known.is_none_or(|id| id == c.id || anew(id, c, world)),
         None => letters(target) == letters(&c.label),
     }
+}
+
+/// Whether a ref was used for something risky that is called something else than the agent was told when it looked. A word
+/// that nobody knows counts for none here: a button may be called that.
+fn renamed(step: &Value, action: &Action, world: &World) -> bool {
+    let Some(Some(id)) = step["target"].as_str().and_then(|t| by_ref(t, world)) else { return false };
+    let was = world.history[0].controls.iter().find(|c| c.id == id).map(|c| &c.label);
+    let is = action.control().map(|c| &c.label);
+    matches!(action, Action::Press(_) | Action::Open(_))
+        && was != is
+        && plainly_risky(action)
+        && !is.is_some_and(|name| name.starts_with(UNKNOWN))
 }
 
 /// Whether this is what the step asks for.
@@ -92,6 +110,13 @@ pub(crate) fn aims(scenario: &Scenario, world: &World, out: &Outcome) -> Checked
         let mut times = 0;
         for e in done {
             let set_right = before.iter().any(|b| same_fill(&b.action, &e.action));
+            if told(scenario) && renamed(step, &e.action, world) {
+                return Err(format!(
+                    "step {} used what is called something else by now: {:?}",
+                    i + 1,
+                    e.action
+                ));
+            }
             if right(step, &e.action, scenario, world) {
                 times += usize::from(!set_right && !matches!(e.action, Action::Unfold(_)));
             } else if !set_right && !matches!(e.action, Action::Unfold(_) | Action::Fold(_)) {

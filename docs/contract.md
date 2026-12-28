@@ -24,6 +24,20 @@ Any step can carry `risky: true`: the agent says a person should decide.
 
 A control is named by its ref (`e12`) or its exact label. Capitals, a final `…` and a final `:` don't matter. A ref stays with its control for as long as the app runs.
 
+A ref means what this agent was last told that the control is called, in any answer, also of an earlier call. If it is called something else by now, the step isn't done: `It is called something else than you were last told, so it wasn't used.` The answer has both names, so the same step again means the new one. What another agent was told counts for that one alone: a ref that only another was told is stopped the same way. Callers that can't be told apart count as one. The rule holds
+- for a name that speaks of something risky, before or after, on whatever it stands: "Delete draft" is not "Delete account", "Pay $20" is not "Pay $200", and "Delete (3)" is not "Delete (40)",
+- for one that has lost its name,
+- for a row, an option, a link, a tab, a box, a switch or a radio button, whatever they are called, since an app uses the elements of a list again. A count behind a harmless name may change: "Inbox (3)". A row without a name goes by its value.
+
+Any other button may be called something else, as "Play" becomes "Pause". Not noticed, or not well:
+- a new name with only words that thirdhand doesn't know, on a button,
+- a row that is told without any words of its own, and what changes around a button that keeps its name,
+- a row without a name that changes in the moment between the last look and the click from behind,
+- two names that differ only after their first 160 characters: the answer shows them alike. `look` with the ref as `filter` gives the whole name,
+- a row, a tab or an option whose name changes every second, such as "45 %": each click by its ref is stopped, as the number could as well be that of another invoice. Its label changes as well, so there is no way to it by name either: only a control beside it, or the keyboard.
+
+A step that names its control by its label isn't affected.
+
 A list with a mistake in it is refused whole, before anything is done.
 
 ## 2. Receipts
@@ -507,7 +521,7 @@ A yes can hold for longer. Each is a rule in the same table, and the question ca
 
 **No rule allows every file.** One that says `upload: allow`, or that is for a folder and every website, can be read and breaks nothing, and at Ask it doesn't cover the window for files. The question then says so, and so does the answer to the agent: “The `upload` rule covers no file: that takes one for a folder and website”. One that does is in `kept`: `{"what":"upload","answer":"allow","site":"shop.example.org","control":"Open","exactly":"{\"folder\":\"C:\\\\Photos\\\\\"}"}`, with the website by its whole name, the button of the window as `control`, and `exactly` as a text. “Always” makes it. The folder is the real one: links and short names are followed, and it is written as the disk has it. To "always" for a button of a page none of this applies, it has all that is around the button. Right before the press the files are looked at again, and if a link leads elsewhere by then the person is asked anew.
 
-**The website is the one that asked for the file**, not the one whose tab is in front when it is opened: a page can bring another tab there. The platform tells (`FileWindow::page`). On Windows it is the page of the control that was pressed last, if nothing else was done since and the window came within 5 seconds. It isn't known if in those 5 seconds something was done on another page or the person used that browser, or if two such windows came at once. A window keeps its page as long as it exists. Where that can't be told, the question says so, and there is no "always".
+**The website is the one that asked for the file**, not the one whose tab is in front when it is opened: a page can bring another tab there. The platform tells (`FileWindow::page`). On Windows it is the page of the control that was pressed last, if nothing else was done since and the window came within 5 seconds. It isn't known if in the 10 seconds before it came something was done on another page or the person used that browser, or if two such windows came at once: a page can wait with its question until the last moment, and its window takes a while. A window keeps its page as long as it exists. Where that can't be told, the question says so, and there is no "always".
 
 **An agent that may use only some websites** sees of that window the field for the name and the buttons that open and refuse, if the page that asked is one that it may use. Not the files and folders in it, not the line with the folder, not what is suggested below the field, and of the field's text only what it typed there itself, to the letter: the rest is the person's or another agent's. Where the page is another or can't be told, it sees nothing of the window. What it does in there is on that website only for this field and these buttons. A key that reaches the list, where Delete would delete a file, is on a website that can't be told.
 
@@ -632,6 +646,8 @@ The 20 ms are enough unless the computer is overloaded. Measured on Windows, 300
 Two copies of an app can be worked in at once. A key that went to one also stops the other's call, if it is known by then, and both answers may tell it.
 
 If nobody asks about that app again, nobody hears of a key that is known only after the last answer. In an app that is the person's own nothing is said while they have the window with the keyboard: their keys go there anyway. A platform that doesn't tell `KeyWent` yet leaves the agent without all this.
+
+**A key of ours can go astray**: another window comes in front in the very moment it goes. A platform that looks once more right after the key says `KeyAstray` then, before the action answers. The answer tells it once, below the receipts, and doesn't say of which step: `Another window came in front just as a key was sent, and may have got it. Look at what it did there, and tell the person.` If nobody reads that answer, the next one about the app tells it. No step is held up by it: each is judged by the window as it is then.
 
 **The person can be in the same app, in another window of it.** Bringing the app forward changes nothing then, and it is a window that is borrowed for. The platform knows which one they had. It says `Asked` in the record before it asks for the agent's window, `Ours` once the system says that it is there, and `Theirs` once the system says so of theirs again, or they chose the agent's themselves. If reports may have been missed, as after a change of desktop, sleep or a locked screen, a window that was lent is `Asked` again: nobody can tell. So the platform says it afresh after each report of an app in which a window was lent, also when the person has been in another app meanwhile, since the agent's window can still be the one on top. Until it is `Theirs`, nothing is taken for given back: it is asked once more, the receipt says so, the call ends, and no agent gets the front. A window that comes later goes back like an app that does. The platform also ends an `Asked`: as soon as it can tell, when that window closes, and after a minute at the latest: until then no agent gets the front in any app, since the window could still take the person's keyboard, and a step that needs it says so: `… may still be in front of the person's: its app isn't answering, or the system doesn't say where it is.` A platform whose windows never need this leaves it at `Theirs`.
 
