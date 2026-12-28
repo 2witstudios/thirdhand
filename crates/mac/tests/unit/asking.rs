@@ -1,0 +1,142 @@
+use objc2_application_services::AXError;
+
+use super::*;
+
+/// What a field of this name says, with this for its sort and "words" in it.
+fn field(sort: Value, name: &str) -> Vec<Value> {
+    let mut all = vec![Value::of(Some("AXTextField")), sort];
+    all.extend((2..FACTS.len()).map(|n| Value::of((FACTS[n] == "AXValue").then_some("words"))));
+    all.push(Value::of(Some(name)));
+    all
+}
+
+#[test]
+fn a_field_that_leaves_out_its_sort_counts_only_by_a_plain_fields_name() {
+    let mut sorts = Sorts::default();
+    let silent = |name| field(Value::of(None), name);
+    assert!(sorts.sure(&silent("text field")).is_none(), "nothing is known yet");
+    // It couldn't say, so nothing is learnt from it.
+    sorts.learn(&field(Value::why(AXError::CannotComplete), "odd"));
+    assert!(sorts.sure(&silent("odd")).is_none());
+    sorts.learn(&field(Value::why(AXError::AttributeUnsupported), "text field"));
+    assert_eq!(sorts.sure(&silent("text field")).map(|f| f.value), Some("words".into()));
+    sorts.learn(&field(Value::of(Some(SECRET)), "secure text field"));
+    assert!(sorts.sure(&silent("secure text field")).is_none());
+    assert!(sorts.sure(&silent("")).is_none());
+    // One for a password goes by the same name: no longer to be trusted, whatever comes after.
+    sorts.learn(&field(Value::of(Some(SECRET)), "text field"));
+    sorts.learn(&field(Value::why(AXError::AttributeUnsupported), "text field"));
+    assert!(sorts.sure(&silent("text field")).is_none());
+    // One that says its sort is known by that.
+    assert!(sorts.sure(&field(Value::of(Some(SECRET)), "text field")).is_some());
+}
+
+/// What something says for each of [`FACTS`], where this names one of them. All else it has not.
+fn said(role: &str, of: &str, says: fn() -> Value) -> Vec<Value> {
+    let none = || Value::why(AXError::NoValue);
+    let mut all: Vec<_> = FACTS.iter().map(|name| if *name == of { says() } else { none() }).collect();
+    all[0] = Value::of(Some(role));
+    all
+}
+
+#[test]
+fn what_was_left_out_without_a_word_is_asked_again_and_what_could_not_be_told_is_known() {
+    let sure = |all: &[Value]| Sorts::default().sure(all);
+    for (role, of) in [("AXStaticText", "AXValue"), ("AXLink", "AXURL"), ("AXWebArea", "AXURL")] {
+        assert!(sure(&said(role, of, || Value::of(None))).is_none(), "{role}");
+        assert!(sure(&said(role, of, || Value::why(AXError::NoValue))).is_some(), "{role} has none");
+        let refused = sure(&said(role, of, || Value::why(AXError::Failure))).unwrap().unread;
+        assert_eq!((refused.value, refused.address), (of == "AXValue", of == "AXURL"));
+    }
+    assert!(sure(&said("AXButton", "AXURL", || Value::of(None))).is_some(), "a button has none");
+    // A description doesn't stand for a title that it couldn't tell.
+    let mut all = said("AXButton", "AXTitle", || Value::why(AXError::Failure));
+    all[3] = Value::of(Some("blue"));
+    assert!(sure(&all).unwrap().unread.name);
+    all[2] = Value::of(Some("Buy"));
+    assert!(!sure(&all).unwrap().unread.name);
+    // The text that names it counts if only what describes it couldn't be told, and not if its title couldn't.
+    let switch = |of| said("AXCheckBox", of, || Value::why(AXError::Failure));
+    assert!(untitled(&switch("AXDescription")) && !untitled(&switch("AXTitle")));
+    assert!(untitled(&said("AXCheckBox", "AXTitle", || Value::of(Some("")))), "an empty one is none");
+    assert!(sure(&switch("AXDescription")).unwrap().unread.name, "it is unread without that text");
+}
+
+/// Asks about something of an app that isn't there, so every question of its own fails.
+fn whole(all: &[Value]) -> Result<Facts<El>, Lost> {
+    let (questions, rows, sorts) = (Questions::new(), Names::new(&[]), RefCell::default());
+    let (ahead, early, texts) = Default::default();
+    let until = clock::now() + std::time::Duration::from_secs(1);
+    let asking = Asking { questions: &questions, rows: &rows, sorts: &sorts, until, ahead, early, texts };
+    asking.whole(&El::app(99_999_999), all, facts(all).unwrap())
+}
+
+/// Something without a title that has this to help with it, and says this of its label. With what a field shows when it is
+/// empty, if it is asked by itself.
+fn helped(role: &str, label: Value, hint: Option<&str>) -> Vec<Value> {
+    let mut all = said(role, "AXHelp", || Value::of(Some("choose how you pay")));
+    all[LABEL] = label;
+    if let Some(hint) = hint {
+        all.extend([Value::of(None), Value::of(Some(hint))]);
+    }
+    all
+}
+
+#[test]
+fn a_label_that_could_not_be_told_has_nothing_in_its_place() {
+    for role in ["AXPopUpButton", "AXTextField"] {
+        // By itself and in a whole window.
+        for hint in [Some("you@example.com"), None] {
+            let about = whole(&helped(role, Value::why(AXError::Failure), hint)).unwrap();
+            assert!(about.unread.name, "{role}, {hint:?}");
+        }
+    }
+    // That it has none is an answer.
+    let none = || Value::why(AXError::NoValue);
+    let popup = whole(&helped("AXPopUpButton", none(), Some(""))).unwrap();
+    assert_eq!((popup.label.as_str(), popup.unread.name), ("choose how you pay", false));
+    assert_eq!(
+        whole(&helped("AXTextField", none(), Some("you@example.com"))).unwrap().label,
+        "you@example.com"
+    );
+}
+
+#[test]
+fn a_label_that_does_not_answer_is_not_told_and_what_is_no_text_here_is_none() {
+    let role = |role: &str| Ok(role.to_owned());
+    let says = || Ok(Value::of(Some("Plan")));
+    let never = || panic!("it isn't asked for what it holds");
+    for lost in [Lost::Unclear, Lost::Gone, Lost::Nothing] {
+        assert_eq!(words(|| Err(lost), || Ok(true), never), Ok(None), "{lost:?}");
+        assert_eq!(words(|| role(TEXT), || Err(lost), never), Ok(None), "{lost:?}");
+    }
+    for lost in [Lost::Unclear, Lost::Gone] {
+        assert_eq!(words(|| role(TEXT), || Ok(true), || Err(lost)), Ok(None), "{lost:?}");
+    }
+    assert_eq!(words(|| role(TEXT), || Ok(true), || Err(Lost::Late)), Err(Lost::Late));
+    let nothing = Ok(Some(String::new()));
+    assert_eq!(words(|| role("AXTextField"), || Ok(true), never), nothing);
+    assert_eq!(words(|| role(TEXT), || Ok(false), never), nothing);
+    assert_eq!(words(|| role(TEXT), || Ok(true), || Err(Lost::Nothing)), nothing);
+    assert_eq!(words(|| role(TEXT), || Ok(true), says), Ok(Some("Plan".to_owned())));
+}
+
+#[test]
+fn a_text_that_left_out_its_words_is_not_kept_as_an_empty_one() {
+    assert_eq!(text(&said(TEXT, "AXValue", || Value::of(Some("Plan")))), Some("Plan".to_owned()));
+    assert_eq!(text(&said(TEXT, "AXValue", || Value::of(None))), None);
+    assert_eq!(text(&said(TEXT, "AXValue", || Value::why(AXError::Failure))), None);
+    assert_eq!(text(&said("AXTextField", "AXValue", || Value::of(Some("hunter2")))), None);
+}
+
+#[test]
+fn a_label_left_out_without_a_word_is_asked_for_again_where_something_else_would_be_the_name() {
+    let left_out = || Value::of(None);
+    for role in ["AXPopUpButton", "AXTextField"] {
+        assert!(whole(&helped(role, left_out(), None)).is_err(), "{role}");
+    }
+    assert!(whole(&said("AXTextField", "AXTitleUIElement", left_out)).is_err());
+    // There can be hundreds that nothing names, and nothing false would be said of them.
+    let bare = whole(&said("AXPopUpButton", "AXTitleUIElement", left_out)).unwrap();
+    assert!(bare.label.is_empty() && !bare.unread.name);
+}

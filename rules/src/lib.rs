@@ -33,7 +33,7 @@ pub const MOST_SHIPPED: usize = 12_850;
 /// does in the app the person is using. Since then the limit is what is used, and it rises only for a measured reason named
 /// in the PR. The last 153 are for the person's keyboard: 850 of the 1,001 keys they typed in another window of an app went
 /// into the agent's.
-const APART: [(&[&str], usize); 7] = [
+const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_010),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
     (&["crates/hands/"], 2_500),
@@ -42,8 +42,11 @@ const APART: [(&[&str], usize); 7] = [
     (&["crates/asking/"], 1_300),
     (&["crates/windows/", "app/windows/"], 6_753),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
-    // another program has. What can go is taken out next, and the limit is what is left.
-    (&["crates/mac/"], 7_312),
+    // another program has. What can go is taken out next, and the limit is what is left. 21 more are for the name that a
+    // person sees beside a control which has none itself.
+    (&["crates/mac/"], 7_333),
+    // What people run to have the app on their Mac. Each release has it as a file of its own.
+    (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
     (&["crates/mac-app/", "app/mac/"], 2_186),
 ];
