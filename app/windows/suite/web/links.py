@@ -26,15 +26,17 @@ for browser, exe in (("Chrome", "Google/Chrome/Application/chrome.exe"), ("Edge"
         return "REFUSED" in said and "asked:" in said and (site is None or any((rule or {}).get("site") == site for _, rule, _ in c.asked))
     try:
         may(own); shown = lambda: c.look(a)[1]; until(lambda: '"Near other"' in shown()); print("\n".join(l for l in shown().splitlines() if "link " in l or "page " in l), flush=True)
-        for name in ("Kestrel", "Osprey", "Near own", "Whimbrel"):
+        for name in ("Kestrel", "Osprey", "Near own", "Whimbrel", "Dotterel"):
             said, heard = click(name); check(f"{browser}: {name} leads to its own website, and nobody is asked", heard and not c.asked, said)
         for name, to in (("Plover", other), (f"http://{own}/there", other), ("Near other", other)):
             said, heard = click(name); check(f"{browser}: {name} leads to another website, and that is asked about by its name", not heard and asks_for(to, said), said)
         for name in ("Merlin", "Dunlin", "Curlew", "Avocet"):
             said, heard = click(name); check(f"{browser}: {name} leads to no website, and is asked about", not heard and asks_for(None, said) and not asks_for(other, said), said)
-        # The address changes and nothing else. The browser tells it a moment later: until then the old one is all that anybody can know.
-        w.goes.put(f"http://{other}/there"); until(lambda: w.state.get("shifted")); since = time.time(); told = until(lambda: f'link "Whimbrel" = "http://{other}/there"' in shown())
-        print(f"took {browser}: {(time.time() - since) * 1000:.0f} ms until a new address was told", flush=True); check(f"{browser}: a new address is told", told, shown())
+        # A page gives a link another address and changes nothing else. Chromium doesn't pass that on, so the old one is all that anybody can know: FINDINGS, "Where a link leads".
+        leads = lambda name: until(lambda: f'link "{name}" = "http://{other}/there"' in shown(), 3)
+        w.goes.put(f"http://{other}/there"); until(lambda: w.state.get("alone")); print(f"known {browser}: with only its address changed, a link's new one is {'told now: the finding is out of date' if leads('Dotterel') else 'not told in 3 s'}", flush=True)
+        # With something else about it, here its language, the browser tells both.
+        w.goes.put(f"http://{other}/there"); until(lambda: w.state.get("shifted")); check(f"{browser}: a new address is told along with another change", leads("Whimbrel"), shown())
         said, heard = click("Whimbrel"); check(f"{browser}: one whose address is another by now isn't pressed as what it was", not heard and asks_for(other, said), said)
         # In a frame of the other website, for one who may use both.
         may(own, other); w.goes.put("far"); until(lambda: '"Far other"' in shown())

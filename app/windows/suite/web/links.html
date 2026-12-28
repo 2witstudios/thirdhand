@@ -9,9 +9,9 @@ document.addEventListener("click",e=>{const a=e.target.closest("a");if(!a)return
 if(top_){
  onmessage=e=>{S.went.push(e.data);send()};
  add("Kestrel","/there");add("Osprey",location.origin+"/there?a=1#b");add("Plover",other+"/there");add("Merlin","#below");add("Dunlin","javascript:void 0");add("Curlew",null);add("Avocet","mailto:someone@example.com");
- add(location.origin+"/there",other+"/there");const shifts=add("Whimbrel","/there");
+ add(location.origin+"/there",other+"/there");const shifts=add("Whimbrel","/there"),alone=add("Dotterel","/there");
  near.src="/links?in=Near";
  const next=()=>fetch("/goes").then(r=>r.text());send();
- next().then(to=>{shifts.href=to;S.shifted=true;send();return next()}).then(()=>far.src=other+"/links?in=Far");
+ next().then(to=>{alone.href=to;S.alone=true;send();return next()}).then(to=>{shifts.href=to;shifts.lang="en";S.shifted=true;send();return next()}).then(()=>far.src=other+"/links?in=Far");
 }else{near.remove();far.remove();add(q+" own","/there");add(q+" other",(location.hostname==="localhost"?`http://127.0.0.1:${location.port}`:other)+"/there")}
 </script>
