@@ -262,7 +262,7 @@ impl Guard {
                     ..question(table, app, found.risks[0], what, offer, exactly)
                 };
                 question.what += &question.lasts(found.given.as_ref().and_then(Given::folder).is_some());
-                question.what += if ruling.by.iter().any(|by| by.id == FILES) { FOR_FILES } else { "" };
+                question.what += if ruling.by.contains(&By::here(FILES)) { FOR_FILES } else { "" };
                 let open = |what| ruling.open.iter().any(|n| n.what == Some(what));
                 question.what += if open(What::Keep) && open(What::Unclear) { NOT_ALL } else { "" };
                 question.what += if open(What::Front) { in_front(action) } else { "" };

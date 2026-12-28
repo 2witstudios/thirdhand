@@ -7,6 +7,7 @@
 //! a yes that counts once; the rest is in contract C5, "Permissions — thirdhand".
 
 mod answer;
+mod chat;
 mod flat;
 mod lines;
 mod plan;
@@ -15,10 +16,11 @@ mod rpc;
 mod serve;
 
 pub use answer::{Answer, Why, Word};
+pub use chat::Chat;
 pub use flat::flat;
 pub use lines::{line, say};
 pub use plan::{plan_fits, texts_that_fit};
-pub use question::{Button, Chat, IN_CHAT, LONGEST_QUESTION, Place, Question, Rule};
+pub use question::{Button, IN_CHAT, LONGEST_QUESTION, Place, Question, Rule};
 pub use serve::serve;
 
 use std::collections::BTreeMap;
@@ -59,6 +61,11 @@ pub trait Program: Sync {
     /// (`dev.purepoint/caller`). Neither proves anything. It is asked with every request to use a tool, also one that
     /// brings an answer. An error is why nothing is done for it, and what the agent hears.
     fn caller(&self, says: &str, given: Option<&Value>) -> Result<Self::Caller, String>;
+
+    /// Why this client can't be asked in its chat, for a person to read. It may take a while to find out.
+    fn why_elsewhere(&self) -> String {
+        "it can't tell that this client speaks for you".to_owned()
+    }
 
     /// Carries out a tool, on a thread of its own. It has to end soon after [`Chat::ended`]. If it
     /// panics, the agent hears that it failed.
