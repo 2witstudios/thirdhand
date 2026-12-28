@@ -163,7 +163,8 @@ fn late(folder: &Path) {
         };
         let soon = came >= Duration::from_millis(after) && went - came < Duration::from_millis(300);
         let front = form::front() == Some(form.theirs) && !told.iter().any(|t| t.ends_with("active: true"));
-        if !(ended && right && soon && front && out.borrowed.is_empty()) {
+        // A key from before the list was there went to their own app.
+        if !(ended && right && soon && front && out.borrowed.is_empty() && !out.text.contains(KEY_WENT)) {
             wrong.push(format!("{name}, typing {typing}: {ended} {right} {soon} {front} {:?}", out.receipts));
         }
         std::thread::park_timeout(Duration::from_millis(1100));
@@ -174,6 +175,9 @@ fn late(folder: &Path) {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// How the engine says that a key of the person's may have gone to the app.
+const KEY_WENT: &str = "A key of the person's came";
 
 /// Down and Return of theirs choose in the list that we opened. That is never taken for our choice.
 fn theirs_in_our_list(folder: &Path) {
@@ -202,10 +206,9 @@ fn theirs_in_our_list(folder: &Path) {
         let told: Vec<_> =
             form.told().split_off(told).into_iter().filter(|t| !t.starts_with("menu ")).collect();
         println!("       {n}: the form says {told:?}, {:?}\n{}", out.receipts, text(&out));
-        let confirmed = matches!(out.receipts.last(), Some(Receipt::Confirmed(_)));
-        chosen += usize::from(!told.is_empty() && !confirmed);
-        assert!(!confirmed || told.last().is_some_and(|t| t == "Quick=Business"), "it wasn't ours");
-        assert!(confirmed || out.failed, "nobody was told");
+        chosen += usize::from(!told.is_empty());
+        assert!(!out.receipts.iter().any(|r| matches!(r, Receipt::Confirmed(_))), "it may be theirs");
+        assert!(out.text.contains(KEY_WENT), "nobody was told");
         assert_eq!(form::front(), Some(form.theirs));
         engine.act(&call(), "Contract", &json!([{"do": "choose", "target": "Quick", "text": "Free"}]));
         std::thread::park_timeout(Duration::from_millis(1100));
