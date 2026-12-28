@@ -59,22 +59,30 @@ pub(crate) fn tab(app: &str, window: CGPoint) -> usize {
     };
     let first = does(json!({"do": "press", "target": "delete"}));
     // The window in use comes first in a look.
-    let click_on = |is: &dyn Fn(&str) -> bool| {
+    let click_on = |is: &dyn Fn(&str) -> bool, then: &[Value]| {
         let look = engine.look(&call(), Some(app), None, None).text;
         let own = look.lines().skip_while(|l| !(l.contains("tab \"") && l.contains("selected")));
         let found = own.clone().find(|l| is(l)).and_then(number_of);
-        does(json!({"do": "click", "target": found.unwrap_or_else(|| panic!("not in {look}"))}))
+        let click = json!({"do": "click", "target": found.unwrap_or_else(|| panic!("not in {look}"))});
+        let out = engine.act(&call(), app, &json!([&[click][..], then].concat()));
+        println!("       {app}, a click and then {then:?}: {:?}", out.receipts);
+        pause(1000);
+        out.receipts.iter().map(|r| format!("{r:?}")).collect::<Vec<_>>()
     };
-    click_on(&|l| l.contains("button \"New Tab\""));
+    click_on(&|l| l.contains("button \"New Tab\""), &[]);
     let closed = does(json!({"do": "press", "target": "cmd+w"}));
     let after = [(); 2].map(|()| does(json!({"do": "press", "target": "delete"})));
-    click_on(&|l| l.contains("button \"New Tab\""));
-    let shut = click_on(&|l| l.contains("button \"Close\"") || l.contains("button \"close tab\""));
+    click_on(&|l| l.contains("button \"New Tab\""), &[]);
+    // At once, since the browser can list the tab for a moment after it closed.
+    let delete = json!({"do": "press", "target": "delete"});
+    let close = |l: &str| l.contains("button \"Close\"") || l.contains("button \"close tab\"");
+    let shut = click_on(&close, &[delete]);
     let clicked = [(); 2].map(|()| does(json!({"do": "press", "target": "delete"})));
     let checks = [
         ("no key into their tab at first", first.contains(ELSEWHERE)),
-        ("our tab closes", !shut.contains("Failed") && !closed.contains("Click or type into a control")),
+        ("our tab closes", !shut[0].contains("Failed") && !closed.contains("Click or type into a control")),
         ("no key into the tab under it", after.iter().all(|said| said.contains(ELSEWHERE))),
+        ("nor right after a click closed ours", shut.get(1).is_some_and(|said| said.contains(ELSEWHERE))),
         ("nor once a click closed ours", clicked.iter().all(|said| said.contains(ELSEWHERE))),
         ("their draft was told no key of ours", deleted() == had),
     ];

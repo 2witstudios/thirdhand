@@ -65,8 +65,12 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     // Before it is done, since that can close it.
     let used = permit.action().control().filter(|_| !matches!(permit.action(), Action::Keys(..)));
     let window = used.map(|c| s.window_of(c, until));
+    let shuts = used.is_some_and(|c| s.may_shut_a_tab(c, until));
     let done = carry_out(s, permit, until);
-    if let (Some(window), Ok(_)) = (window, &done) {
+    if shuts {
+        // Whatever became of it.
+        s.closed();
+    } else if let (Some(window), Ok(_)) = (window, &done) {
         s.used(window, began);
     }
     done

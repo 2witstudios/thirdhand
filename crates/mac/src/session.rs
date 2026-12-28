@@ -134,8 +134,7 @@ impl Session {
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
-        let tabs = controls.iter().filter(|c| c.role == Role::Tab && !c.place.is_page()).count();
-        self.saw(front, tabs, &real);
+        self.saw(front, &controls, &real);
         let mut view = View { at, controls, focus, default, files, cut, loading };
         view.loading |=
             self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));

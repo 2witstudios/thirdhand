@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use engine::claims::{Agent, Claim, Cursor, InUse, UNTOLD};
 use engine::hands::Moment;
-use engine::view::Control;
+use engine::view::{Control, Id, Role};
 
 use super::Session;
 use crate::act::No;
@@ -25,8 +25,18 @@ pub(crate) struct Ours {
     sent: bool,
     /// Those that agents used something in, with their numbers.
     used: Vec<(El, u64)>,
-    /// Which window was in use at the last read, how many tabs that had, and how many windows there were.
-    saw: Option<(El, usize, usize)>,
+    /// What the last read showed.
+    saw: Option<Saw>,
+    /// The tab that the agent chose itself.
+    chose: Option<Id>,
+}
+
+/// Which window was in use, how many tabs it had and which one was up, and how many windows there were.
+struct Saw {
+    window: El,
+    tabs: usize,
+    up: Option<Id>,
+    windows: usize,
 }
 
 impl Session {
@@ -37,12 +47,40 @@ impl Session {
 
     /// Something in this window was used by the step that began then.
     pub(crate) fn used(&mut self, window: Option<(El, u64)>, began: Moment) {
-        self.claim(|c| c.used(window.as_ref().map(|(_, n)| *n), began));
+        if let Some(claim) = self.ours.claims.get_mut(&self.ours.who) {
+            claim.used(window.as_ref().map(|(_, n)| *n), began);
+        }
         self.ours.used.extend(window.filter(|w| !self.ours.used.contains(w)));
     }
 
-    fn claim(&mut self, does: impl FnMut(&mut Claim)) {
-        self.ours.claims.get_mut(&self.ours.who).into_iter().for_each(does);
+    /// Before a control is used: whether that can close a tab, since it is in the tab's own item, as its Close is. The app can go on listing
+    /// that tab for a moment. A tab that is chosen is no other's doing.
+    pub(crate) fn may_shut_a_tab(&mut self, c: &Control, until: Moment) -> bool {
+        if c.place.is_page() {
+            return false;
+        }
+        if c.role == Role::Tab {
+            self.ours.chose = Some(c.id);
+            return false;
+        }
+        let mut el = self.kept.el(c.id);
+        for _ in 0..2 {
+            el = match el.map(|el| el.get("AXParent", until)) {
+                Some(Ok(parent)) => parent.element(),
+                None | Some(Err(Lost::Nothing)) => return false,
+                Some(Err(_)) => return true,
+            };
+            let is_tab = |el: &El| el.get("AXSubrole", until).is_ok_and(|r| r.text() == "AXTabButton");
+            if el.as_ref().is_some_and(is_tab) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// What was under a tab or a window that closed can be the person's, whichever agent goes there next.
+    pub(crate) fn closed(&mut self) {
+        self.ours.claims.values_mut().for_each(Claim::closed);
     }
 
     /// A step of this agent's begins. If the window server doesn't say what is open, no key goes in it: one of theirs could have come.
@@ -72,18 +110,24 @@ impl Session {
         others.flatten().is_some_and(|w| w.is_empty())
     }
 
-    /// What a read shows. With a tab less in the same window another one is up, which can be the person's, whatever closed it. A window
+    /// What a read shows. With a tab less in the same window another one is up, which can be the person's, whatever closed it. So it is
+    /// with another tab up than before, unless the agent chose that: the list can be late. A window
     /// less counts if a key or a command did that: a dialog is answered by a click. The app can keep that one and show it again, for the
     /// person, so nothing that was used in it counts any more.
-    pub(super) fn saw(&mut self, window: Option<El>, tabs: usize, windows: &[El]) {
+    pub(super) fn saw(&mut self, window: Option<El>, controls: &[Control], windows: &[El]) {
         for (_, shut) in self.ours.used.extract_if(.., |(w, _)| !windows.contains(w)) {
             self.ours.claims.values_mut().for_each(|c| c.shut(shut));
         }
-        let now = window.map(|w| (w, tabs, windows.len()));
-        if let (Some(was), Some(now)) = (&self.ours.saw, &now)
-            && (was.0 == now.0 && now.1 < was.1 || self.ours.sent && now.2 < was.2)
-        {
-            self.claim(Claim::closed);
+        let tabs = || controls.iter().filter(|c| c.role == Role::Tab && !c.place.is_page());
+        let up = tabs().find(|c| c.selected).map(|c| c.id);
+        let now = window.map(|window| Saw { window, tabs: tabs().count(), up, windows: windows.len() });
+        if let (Some(was), Some(now)) = (&self.ours.saw, &now) {
+            let another = now.tabs == was.tabs && now.up != was.up && now.up != self.ours.chose;
+            if was.window == now.window && (now.tabs < was.tabs || another)
+                || self.ours.sent && now.windows < was.windows
+            {
+                self.closed();
+            }
         }
         self.ours.saw = now;
     }
@@ -122,7 +166,7 @@ impl Session {
         clock::trace(&format!("may it go there: {may:?}, {window:?}, {cursor:?}, they used {theirs:?}"));
         may.map_err(No::Cannot)?;
         if closes {
-            self.claim(Claim::closed);
+            self.closed();
         }
         self.ours.sent = true;
         Ok(())

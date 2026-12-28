@@ -420,8 +420,9 @@ can be the person's, with their draft in it. So a key or a command goes only whe
 - **"No window" has to be known.** A menu's command goes to an app that has none open. `AXMainWindow` gives nothing for a minimised window
   either, and `AXWindows` leaves out those on another desktop, so the window server has to have no ordinary one of the app's too. It also
   lists windows that an app closed and kept, so this is refused more often than it need be [how often: not measured yet].
-- **A tab that closed shows as a tab less** in the same window from one read to the next, whether a key or a click closed it. Then nothing
-  is ours any more, because the tab that comes up can be theirs.
+- **After a tab closed nothing is ours any more,** for no agent, because the tab that comes up can be theirs. A click on something in a
+  tab's own item, such as its Close, counts as that at once: Chrome on Windows went on listing the tab for a moment [on the Mac: not
+  measured yet]. Else it shows from one read to the next as a tab less in the same window, or as another one up that no agent chose.
 - **Known limit:** their file that they open from another app comes up in the app we work in. No key goes into its text, but one can go to a
   list in it, where Delete does something.
 - **Known price:** a key as the very first thing in an app that was open, such as Space in a player, is refused. So is Return in a dialog
