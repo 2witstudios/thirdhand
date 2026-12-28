@@ -327,6 +327,9 @@ listener for the click is outside that root, and does nothing. Chrome's own sett
   it last found there and looks again only then: just after a page was scrolled it still named what had been there before. So two
   answers in a row, 20 ms apart, have to say it. The top window there has to be Chrome's. If not there is no click, and the agent hears that
   something lies over it. If there was no time left for the second answer, there is no click either, and it is tried again.
+- **Open: Chrome guesses until the page has answered.** On a quiet page a covered control is refused, and the app may have come to the front for
+  about 0.1 s before that. If the page is busy at that moment, the click can land on what covers the control: 15 of 30 tries with pages busy for
+  50, 200 and 1,000 ms (macOS 15, run 52319249323).
 - **It needs waits that end in time.** What launchd starts as `Interactive`, as it does the app (`agent.plist`), has them end up to 15 ms
   late; as `Standard`, or from a hosted runner, up to 85, whatever class the thread has (macOS 15 and 26, run
   52197548466). There, 5 of 15 clicks with the front ran out of time (run 52195187839). So the hosted tests are started by launchd too.
@@ -502,7 +505,9 @@ by us: hosted machines have 15 and 26. Where it comes from is on HAND-7.1's page
 - macOS can say yes and still refuse with -25211. That is told in the same words, wherever in a read or an action it comes,
   and never as an empty window.
 - **After the front was borrowed**, the windows that lay over the app's are put back by asking their own apps. Those that
-  aren't allowed are left out, so their order can be another one then.
+  aren't allowed are left out, so their order can be another one then. So is a window whose app takes no question at all: **the agent's
+  window lies over it afterwards.** The others were once held up by it for up to 0.5 s each, until the 2 s for all were over (macOS 26, run
+  52321195628). One whose app is only slow is asked once more at the end.
 - **The person's own side asks no app**: when they last touched something comes from macOS's counts, who is in front from
   AppKit's reports, and the stop key is a hot key. Only which app has the keyboard is asked of Accessibility, for the whole
   system. Not known: whether that is answered with chosen apps only. If it isn't, keys that need the front aren't sent, and
@@ -561,9 +566,11 @@ Measured by quitting, forcing and killing the app in front, 5 times each on both
   process was gone by then, so now that counts too.
 - **What the person clicks just then is their choice, and stays.** On both systems their click on Finder's window was lost: on macOS 15
   because their app was asked for at once, on macOS 26 because macOS itself put their app there up to 90 ms after the end, over a click
-  made 40 ms after it (run 52218294024). So it is looked up what lay under the click, as the windows lay before it. On another app's
+  made about 20 ms after it (run 52218294024). So it is looked up what lay under the click, as the windows lay before it. On another app's
   window or on something in the Dock, nobody else is asked for; and if macOS then puts theirs there after all, the app whose window they
   clicked is asked for. If it can't be known, theirs is asked for only after 0.1 s without a change.
+  They can also click after theirs was asked for and before it is there. It came over a click on Finder made 1 ms after that (macOS 15, run
+  52338058241). So the click is looked up once more as theirs arrives. One in their own window changes nothing.
   Where they clicked is noted within some 5 ms while the front is lent, so a hand that goes on at once changes nothing. If what they clicked in the
   Dock is no running app, such as a folder, and nobody has come 1.5 s later [guess], theirs is asked for: else what they type goes nowhere.
 - **A process that was killed is still there for up to 69 ms,** and says anything of its windows meanwhile. macOS marks it as ending, and that

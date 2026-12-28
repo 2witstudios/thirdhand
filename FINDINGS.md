@@ -42,6 +42,11 @@ Measured on hosted macOS 26.7 on 2026-12-27, judged by the window server.
 - **`open -g` doesn't keep TextEdit behind.** Not running before, it came forward by itself 12 of 12 times, 160 to 290 ms after the command, with a file or without. `NSWorkspace` with `activates = false` didn't stop it either (6 of 6), with Finder in front. With a test app of ours in front it stayed behind, in one try. What decides it isn't known.
 - **An answer isn't proof.** Others report `activate` ignored on macOS 27 as well, so read who is in front afterwards.
 
+## Clicks on a page in Chrome
+
+- 2026-12-28 [M] **Open: a click can land on what covers the control if the page is busy just then.** Chrome guesses what lies at a place until the page has answered. On macOS 15 the hands clicked in 15 of 30 tries at a covered button, with pages busy for 50, 200 and 1,000 ms ([run 52319249323](https://github.com/2witstudios/thirdhand/actions/runs/52319249323)); the page wasn't asked what it heard. On a quiet page a covered control is refused, and our app may have come to the front for about 0.1 s before that.
+- 2026-12-28 [M] **Looking from behind until the page had surely answered was tried and dropped.** On macOS 26 it clicked 0 of 160 times where nothing lay over the control, and the hands as they are 160 of 160 ([run 52336119911](https://github.com/2witstudios/thirdhand/actions/runs/52336119911)). A mend that worked in a model took 65 to 270 ms more for each such click.
+
 ## Pop-ups behind someone
 
 Measured on hosted macOS 26 on 2026-12-27, 30 choices for each way, while a simulated person typed in front. Their typing is made up; the pause below comes from people.
