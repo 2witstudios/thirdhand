@@ -347,7 +347,7 @@ Each control is in the app's own window or on a website. The website is the exac
 
 A page's line says whose it is: `page "Cart" on shop.example.com`. The rest of its address isn't told to the agent, since it can hold a password.
 
-The site is part of what a step was judged by. If a page goes to another one before the step is done, nothing is done: `The page went to another website meanwhile, so this wasn't done.` Its refs mean nothing on the new site.
+The site is part of what a step was judged by. If a page goes to another one before the step is done, nothing is done: `The page went to another website meanwhile, so this wasn't done.` Its refs mean nothing on the new site. For a key, where the cursor is in front counts too, and then it says that: `What has the cursor is on another website, so this wasn't done.`, or `It can't be told which website the cursor is on, so this wasn't done.`
 
 ## 5. Errors
 

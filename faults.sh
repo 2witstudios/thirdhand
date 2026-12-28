@@ -97,6 +97,7 @@ stop-unheard@openings ~ opening.rs ~ if let Some(why) = halt() {\n              
 cursor-in-front-unjudged@cursor ~ front.rs ~ view.aim(&mut action); ~
 cursor-forgotten@cursor ~ front.rs ~ on_cursor(&action).then(|| self.cursor.set(view.focus)); ~
 cursor-kept-too-long@cursor ~ run.rs ~ (self.cursor, self.puts) = (Cell::default(), false); ~ self.puts = false;
+cursor-taken-for-the-page@cursor ~ run.rs ~ _ if self.cursor.get().is_none() => ~ _ =>
 text-keys-kept-too-long@text_keys ~ run.rs ~ (self.cursor, self.puts) = (Cell::default(), false); ~ self.cursor = Cell::default();
 text-key-by-the-name-beside-it@text_keys ~ steps.rs ~ self.puts = chord.puts(); ~
 text-key-where-nobody-says@text_keys ~ front.rs ~ let told = !puts || cursor(view) != Cursor::Unseen; ~ let told = true;

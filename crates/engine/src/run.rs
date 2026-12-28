@@ -23,6 +23,7 @@ use crate::watch::{Acted, Seen, Undone, Watch};
 
 /// Before a question whose first yes no longer counts.
 const AGAIN: &str = "Something changed since your yes, so once more: ";
+const MOVED: &str = "The page went to another website meanwhile, so this wasn't done.";
 
 /// The state of a list being carried out.
 pub(crate) struct Run<'a> {
@@ -230,7 +231,11 @@ impl<'a> Run<'a> {
         let now: Vec<Site> = places.iter().flat_map(Place::sites).cloned().collect();
         let first = self.on.get_or_insert_with(|| now.clone());
         if now.iter().any(|site| !first.contains(site)) {
-            return Err(failed("The page went to another website meanwhile, so this wasn't done."));
+            return Err(failed(match cursor(&self.seen) {
+                _ if self.cursor.get().is_none() => MOVED,
+                Cursor::Unseen => "It can't be told which website the cursor is on, so this wasn't done.",
+                _ => "What has the cursor is on another website, so this wasn't done.",
+            }));
         }
         Ok(action)
     }
