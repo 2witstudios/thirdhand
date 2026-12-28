@@ -96,11 +96,14 @@ A new question begins at rest if it is `busy`, `app` or `locked`. One that is to
 - **`again` itself never does a step.** The person pressed "Open", and may want to say no. If a rule allows the step by now, or "Never ask me" was turned on, it is asked about all the same, this once, and offers `once` alone.
 - **What the person opens goes first.** A question that is open and that nobody opened goes to rest at once, if it is in the way. Three can't be put off, and then the one that was just opened gets `busy`: one that was opened itself, one that is in thirdhand's window alone, and one whose window the person is at. On Windows any program can send `again` for a question of its own, and so send away one that nobody opened. That costs an answer and never makes a yes.
 - PurePoint sends `again` only if it has no request out for this question, with the newest `id` and `requestState`. Whoever opens it meanwhile, on another phone, gets the question that comes. **An `again` that doesn't fit is refused and changes nothing**: it ends no question. Nor does one fit that comes without rules or with some that can't be read, where they are needed, or from a client that isn't vouched for any more. The question stays at rest.
+- **Refused means a JSON-RPC error** with `"dev.thirdhand/refused": true` in its `data`, never a result. PurePoint gives it to nobody as the end of the call: the agent's call goes on waiting, and the card stays as it was.
 - **What ends an open question first counts**: an answer, or the 10 minutes. A yes that comes later is none, and is answered with `dev.thirdhand/rests`, a new `id` and a new `requestState`. The person reads "That was too late. Open it again." While a newer one of the same question is open, a late yes is refused and changes nothing. A no counts whenever it comes.
 - A yes counts at once or not at all. It is never kept for later.
 - A question that was opened just before the 8 hours end keeps its 10 minutes, and is over then. Each question has 8 hours of its own, also the next one of the same call.
 - **Until it is opened, the person sees fixed words**: "A question is waiting. Open it to see what it is." The buttons are "Open" and "Don't allow". Once a question rests, none of its words are shown any more. They are notified once for a question, and not each time it is opened.
 - **At the computer** thirdhand lists the questions that wait. One that the person opens there is judged anew like any other, and is asked in thirdhand's window, for 10 minutes. What came of it reaches PurePoint by `ended` with `window`, as in part 7, on the Mac too.
+  - **It keeps the `id` and `requestState` that PurePoint has.** If `again` comes for it meanwhile, that gets `rests` with `busy` and new ones, and the question at the computer goes on under these. The person reads "This question is open at your computer." `ended` names the newest `id` that PurePoint was sent.
+  - **It is judged by the last rules that came.** The yes counts only by those that come with `ended`: a "never" in them refuses.
 - An agent has one question, open or at rest. Where nobody can say which agent it is, its connection counts as one. A computer has 32.
 
 **What ends it, and what the agent hears.** Nothing is done at that step then.
@@ -119,7 +122,7 @@ A new question begins at rest if it is `busy`, `app` or `locked`. One that is to
 
 The last is PurePoint's to say, since no request is out that thirdhand could answer. It says so only if the last it heard of the question is that it rests. Any other time it isn't known whether something was done.
 
-The card stays and says what became of it, also for the two ends that are the likeliest by morning: "Nobody answered within 8 hours. Nothing was done.", and "thirdhand was restarted while this waited. Nothing was done at that step."
+The card stays and says what became of it, also for the two ends that are the likeliest by morning: "Nobody answered within 8 hours. Nothing was done at that step.", and "thirdhand was restarted while this waited. Nothing was done at that step."
 
 **What PurePoint has to do.** It keeps the agent's call for the 8 hours, and a question that rests counts as use: neither the end of a copy that nobody used nor a limit of its own for answers ends it sooner. The time limit that it gives the agent's program for a tool is longer than the 8 hours. If a program can't be given one, its question ends when it gives up, and the card says so. Whether each program keeps so long a limit has to be tried.
 
@@ -127,7 +130,7 @@ The card stays and says what became of it, also for the two ends that are the li
 
 - A question that rests is only in thirdhand's memory, so that nothing on the disk can bring one back or change it.
 - A program with many connections can fill the 32. The list at the computer shows how many wait, and the person can end them all there.
-- **A locked computer. Open until measured on Windows and macOS**: what can be read and done while it is locked. If a step works then, a question about one that needs no front may be asked and done while it is locked, but only if thirdhand can read the window anew after the yes, with the same checks as when it is unlocked. A step that needs the front always rests with `locked` while the computer is locked. **Whether it is locked is looked at again after the yes, right before the step**, since it can lock or unlock while the question is open. If the step can't be done then, nothing is done, that yes is used up, and the question rests with `locked`. thirdhand never unlocks it, and does nothing on the lock screen or at a prompt for a password.
+- **A locked computer. Open until measured on Windows and macOS**: what can be read and done while it is locked. Until it is measured, a question rests with `locked`. If a step works then, a question about one that needs no front may be asked and done while it is locked, but only if thirdhand can read the window anew after the yes, with the same checks as when it is unlocked. A step that needs the front always rests with `locked` while the computer is locked. **Whether it is locked is looked at again after the yes, right before the step**, since it can lock or unlock while the question is open. If the step can't be done then, nothing is done, that yes is used up, and the question rests with `locked`. thirdhand never unlocks it, and does nothing on the lock screen or at a prompt for a password.
 
 **Tests.** Each has a planted fault that it has to notice.
 
@@ -139,6 +142,9 @@ The card stays and says what became of it, also for the two ends that are the li
 | `again` with the window as it was, after a `timeout` | the person is shown the question |
 | `again` where the question is over 300 characters now | `long`, and it can be answered at the computer |
 | `again` without rules, or from a client that isn't vouched for any more | refused, and the question stays at rest |
+| a refused `again`, then the right one | the question comes, and the agent has heard nothing in between |
+| opened at the computer, `again` from a phone, then a yes in the window | done once |
+| opened at the computer, a "never" set meanwhile, then a yes in the window | nothing is done |
 | a no for a question that rests | it is over |
 | `again` after 7 hours, with the window as it was, with another text in it, and with the button gone | the question, the one that is there now marked as changed, and "gone" |
 | `again` once a rule allows the step, and once one says "never" | it is asked about, with `once` alone; "never" |
