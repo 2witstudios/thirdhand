@@ -19,12 +19,15 @@ use engine::{Call, Engine, Limits};
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
 use objc2_application_services::AXUIElement;
-use objc2_core_foundation::{CFRetained, CFString};
-use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation};
+use objc2_core_foundation::{CFRetained, CFString, CGPoint};
+use objc2_core_graphics::{
+    CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType,
+    CGMouseButton,
+};
 use serde_json::{Value, json};
 
-const PAGE: &str = r#"<!doctype html><title>Bar</title><input aria-label=Unused><br><input autofocus aria-label=Mine><br>
-<iframe title=Frame width=300 height=80 src="http://localhost:PORT/frame"></iframe><script>WHO='page';TELL</script>"#;
+const PAGE: &str = r#"<!doctype html><title>Bar</title><input aria-label=Unused><textarea aria-label=Mine style="position:fixed;left:0;top:100px;width:95%;height:160px"></textarea>
+<iframe title=Frame style="position:fixed;left:0;top:275px" width=300 height=80 src="http://localhost:PORT/frame"></iframe><script>WHO='page';TELL</script>"#;
 const FRAME: &str =
     "<!doctype html><title>Frame</title><input aria-label=Framed><script>WHO='frame';TELL</script>";
 const TELL: &str = r#"let n=0;function tell(s){new Image().src='/told?'+encodeURIComponent(WHO+' '+s)+'&'+(++n)}
@@ -102,6 +105,14 @@ fn key(to: Option<u32>, code: u16, flags: CGEventFlags) {
     }
 }
 
+fn click(at: CGPoint) {
+    for sort in [CGEventType::MouseMoved, CGEventType::LeftMouseDown, CGEventType::LeftMouseUp] {
+        let event = CGEvent::new_mouse_event(None, sort, at, CGMouseButton::Left);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+        pause(30);
+    }
+}
+
 fn bring(pid: u32) {
     assert!(mac_hands::quirks::bring_without_windows(pid.into()));
     form::wait("it to be in front", || (form::front() == Some(pid)).then_some(()));
@@ -150,9 +161,15 @@ fn left(name: &str, port: u16, theirs: u32) -> (u32, CFRetained<AXUIElement>) {
     let at = format!("http://127.0.0.1:{port}/page");
     assert!(Command::new("open").args(["-a", name, &at]).status().unwrap().success());
     let both = || ["page up", "frame up"].iter().all(|up| told().iter().any(|t| t == up)).then_some(());
-    form::wait("the page and its frame", both);
+    let end = clock::now() + Duration::from_secs(45);
+    while both().is_none() {
+        assert!(clock::now() < end, "{name}: the page and its frame didn't come: {:?}", told());
+        pause(50);
+    }
     let pid = form::wait("the browser in front", || form::front().filter(|f| *f != theirs));
     pause(1500);
+    click(placed::placed(pid, "Bar", 40.0));
+    pause(500);
     key(None, 46, CGEventFlags::empty());
     form::wait("the person's letter in their field", || {
         told().iter().any(|t| t == "page Mine holds m").then_some(())
@@ -340,6 +357,7 @@ pub(crate) fn main() {
             let _ = Command::new("pkill").args(["-CONT", "-x", name]).status();
             let _ = Command::new("pkill").args(["-x", name]).status();
         }
+        drop(theirs);
         println!("{} the address bar was measured", if failed == 0 { "ok    " } else { "FAILED" });
         std::process::exit(i32::from(failed > 0));
     });
