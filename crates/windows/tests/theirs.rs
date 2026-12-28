@@ -184,7 +184,7 @@ fn after_it_the_person_goes_where_they_want() {
         vec!["after a step", "when it is ended", "while it works on"]
     } {
         for what in if many {
-            vec!["a quick Alt+Tab"; 100]
+            vec!["a quick Alt+Tab"; 50]
         } else {
             vec![
                 "a click",

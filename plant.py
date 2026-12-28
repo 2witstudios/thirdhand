@@ -2,8 +2,15 @@ import sys
 def r(p,a,b):
     t=open(p).read(); assert t.count(a)==1,a; open(p,"w").write(t.replace(a,b))
 C="crates/windows/src/choice.rs";E="crates/windows/src/ears.rs"
+def too():
+    r(E,"/// Begins to listen, before","pub(crate) fn last_input_too() -> u64 { last_input() }\npub(crate) fn heard_too() -> u64 { ears().heard.load(SeqCst) }\n/// Begins to listen, before")
+def waits():
+    r(C,"    *awaited = Some((pid, now + quirks::HEARD));\n","    *awaited = Some((pid, now + quirks::HEARD));\n    eprintln!(\"WAIT begins, last input {last} heard {}\", ears::heard_too());\n")
+    r(C,"        *lock(&AWAITED) = Some((pid, clock::now()));\n","        *lock(&AWAITED) = Some((pid, clock::now()));\n        eprintln!(\"WAIT ends after {:?}\", clock::now().since(now));\n"); too()
 {"never":lambda:r(C,"    let new = state(|s| s.kept(pid) && s.now != pid && goes(s));\n","    let new = state(|s| s.kept(pid) && s.now != pid && goes(s)) && false;\n"),
  "goes":lambda:r(C," && goes(s));\n"," && (goes(s) || true));\n"),
  "always":lambda:r(E,"    by >= heard && ","    true || by >= heard && "),
  "key":lambda:r(E,"at + u64::from(raw.header.dwType == RIM_TYPEKEYBOARD.0)","at"),
- "clock":lambda:r(E,"        // Hardly anybody clicks","        { static N: AtomicU64 = AtomicU64::new(0); let now = last_input(); if N.fetch_add(1, SeqCst) < 400 { eprintln!(\"CLOCK {} message {at} last {now} tick {}\", if raw.header.dwType == RIM_TYPEKEYBOARD.0 { \"key\" } else { \"mouse\" }, tick()); } }\n        // Hardly anybody clicks")}[sys.argv[1]]()
+ "clock":lambda:(r(E,"        // Hardly anybody clicks","        { static N: AtomicU64 = AtomicU64::new(0); let now = last_input(); let key = raw.header.dwType == RIM_TYPEKEYBOARD.0; if N.fetch_add(1, SeqCst) < 300 { eprintln!(\"CLOCK {} message {at} last {now} tick {}\", if key { \"key\" } else { \"mouse\" }, tick()); }\n        // SAFETY: the type says which of the union it is.\n        if !key && unsafe { raw.data.mouse.Anonymous.Anonymous.usButtonFlags } & 21 != 0 { eprintln!(\"PRESS {at}\"); } }\n        // Hardly anybody clicks"),waits()),
+ "waits":lambda:waits(),
+ "old":lambda:r(C,"    *awaited = Some((pid, now + quirks::HEARD));\n","    *awaited = Some((pid, now + quirks::HEARD));\n    eprintln!(\"WAIT begins, last input {} heard {}\", ears::last_input_too(), ears::heard_too());\n") or r(C,"        *lock(&AWAITED) = Some((pid, clock::now()));\n","        *lock(&AWAITED) = Some((pid, clock::now()));\n        eprintln!(\"WAIT ends\");\n") or too()}[sys.argv[1]]()

@@ -4,11 +4,33 @@ on: { push: { branches: ["pu/choice-still"] } }
 permissions: { contents: read }
 concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
 jobs:
-  new:
+  turns:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], part: [main, clicks, faults] } }
-    env: { T: "cargo test -p windows-hands --locked" }
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm], n: [1, 2, 3, 4], include: [{ os: windows-2025, n: 5 }] } }
+    env: { MANY: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - run: ./.github/clear-desktop.ps1
+      - name: Old and new, in turns
+        run: |
+          git config user.email x@example.com; git config user.name x
+          git worktree add -q ../old HEAD
+          python plant.py waits; cargo test -p windows-hands --locked --test theirs --no-run; if ($LASTEXITCODE) { exit 1 }
+          Push-Location ../old; git rm -rq crates/windows/src; git checkout 7b1c5c719f658613c57a2a21ec130725d2d5c52c -- crates/windows/src; python plant.py old
+          cargo test -p windows-hands --locked --test theirs --no-run; if ($LASTEXITCODE) { exit 1 }; Pop-Location
+          foreach ($turn in 1, 2, 3) { foreach ($which in "old", "new") {
+            echo "TURN $turn $which"
+            if ($which -eq "old") { Push-Location ../old }
+            cargo test -p windows-hands --locked --test theirs -- --ignored --nocapture --test-threads 1 after_it
+            if ($which -eq "old") { Pop-Location } } }
+          exit 0
+  rows:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], part: [clicks, faults] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { fetch-depth: 0 }
@@ -18,29 +40,16 @@ jobs:
         if: matrix.part == 'clicks'
         run: |
           python plant.py clock
-          cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1 only_a letters
-          git checkout crates
-      - name: Many clicks, new
+          cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1 only_a letters in_the
+      - name: Many clicks, new, with the time of each
         if: matrix.part == 'clicks' && !cancelled()
         env: { MANY: 1 }
         run: cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1 a_click
-      - name: Alt+Tab, new
+      - name: The letters, main
         if: matrix.part == 'clicks' && !cancelled()
-        env: { MANY: 1 }
-        run: cargo test -p windows-hands --locked --test theirs -- --ignored --nocapture --test-threads 1 after_it
-      - name: Alt+Tab, new, on another machine
-        if: matrix.part == 'main' && !cancelled()
-        env: { MANY: 1 }
-        run: cargo test -p windows-hands --locked --test theirs -- --ignored --nocapture --test-threads 1 after_it
-      - name: Alt+Tab, main
-        if: matrix.part == 'main' && !cancelled()
-        env: { MANY: 1 }
         run: |
-          git rm -rq crates/windows/src; git checkout origin/main -- crates/windows/src
-          cargo test -p windows-hands --locked --test theirs -- --ignored --nocapture --test-threads 1 after_it
-      - name: The rows and the letters, main
-        if: matrix.part == 'main' && !cancelled()
-        run: cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1 letters only_a
+          git checkout crates; git rm -rq crates/windows/src; git checkout origin/main -- crates/windows/src
+          cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1 letters
       - name: Faults
         if: matrix.part == 'faults'
         run: |

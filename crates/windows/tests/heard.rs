@@ -258,3 +258,55 @@ fn letters_that_land() {
     stays.sort();
     println!("LETTERS landed {landed} in 40 rounds, in front for {stays:?}");
 }
+
+/// A move of ours is heard, then they click in the same step of the clock, and that is heard only so much later.
+#[test]
+#[ignore = "measuring"]
+fn in_the_same_step() {
+    let folder = folder("step");
+    let form = open(&folder, 0, "form");
+    let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+    let (engine, call) = at_full();
+    for ms in [0, 20, 30, 40, 60] {
+        let (mut stayed, mut rounds, mut tries) = (0, 0, 0);
+        while rounds < 15 && tries < 60 {
+            tries += 1;
+            switch_to(shown(theirs));
+            wait(&form.hands, "their app", || form.hands.person().front.theirs == Some(theirs));
+            pass(&form, 1300);
+            engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }]));
+            pass(&form, 100);
+            person::point_at(shown(other));
+            pass(&form, 100);
+            // SAFETY: opens a thread of this program, and is closed below.
+            let ears = unsafe { OpenThread(THREAD_SUSPEND_RESUME, false, person::ears()).unwrap() };
+            // Just as a step of the clock begins.
+            // SAFETY: takes nothing.
+            let tick = || unsafe { windows::Win32::System::SystemInformation::GetTickCount() };
+            let from = tick();
+            while tick() == from {}
+            person::move_by_nothing();
+            let moved = person::last_input();
+            pass(&form, 3);
+            // SAFETY: as above.
+            assert!(unsafe { SuspendThread(ears) } != u32::MAX);
+            person::click_in(shown(other));
+            let same = person::last_input() == moved;
+            let clicked = form.hands.now();
+            while form.hands.now() < clicked + Duration::from_millis(ms) {}
+            // SAFETY: as above.
+            unsafe {
+                assert!(ResumeThread(ears) != u32::MAX);
+                CloseHandle(ears).unwrap();
+            }
+            pass(&form, 500);
+            let stays = in_front() == Some(other);
+            println!("STEP held back {ms} ms, same step {same}, stayed {stays}");
+            if same {
+                rounds += 1;
+                stayed += u32::from(stays);
+            }
+        }
+        println!("STEPS held back {ms} ms: stayed {stayed} of {rounds}, {tries} tries");
+    }
+}
