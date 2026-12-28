@@ -34,6 +34,9 @@ test = false
 name = "choice"
 
 [[test]]
+name = "chosen"
+
+[[test]]
 name = "contract"
 
 [[test]]

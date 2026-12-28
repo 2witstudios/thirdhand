@@ -2,6 +2,7 @@
 
 use std::sync::OnceLock;
 
+use windows::Win32::Foundation::POINT;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoIncrementMTAUsage};
 use windows::Win32::System::Ole::{
     SafeArrayDestroy, SafeArrayGetElement, SafeArrayGetLBound, SafeArrayGetUBound,
@@ -231,6 +232,14 @@ pub(crate) fn window(handle: isize, near: bool) -> Result<Element> {
 }
 
 /// The control with the keyboard, whichever app it is in.
+/// What a program calls the control at this place, for itself. The same in every language.
+pub(crate) fn id_at((x, y): (i32, i32)) -> Option<String> {
+    // SAFETY: ordinary calls.
+    unsafe { uia().ok()?.api.ElementFromPoint(POINT { x, y }).ok()?.CurrentAutomationId() }
+        .ok()
+        .map(|id| id.to_string())
+}
+
 pub(crate) fn focused() -> Option<Element> {
     let uia = uia().ok()?;
     // SAFETY: an ordinary call.

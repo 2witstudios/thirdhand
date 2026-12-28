@@ -148,6 +148,13 @@ pub(crate) fn in_a_launcher() -> bool {
     is_launcher(unsafe { GetForegroundWindow() }.0 as isize)
 }
 
+/// The start menu, and the search in it.
+pub(crate) const MENU: &str = "Windows.UI.Core.CoreWindow";
+
+pub(crate) fn is_taskbar(window: isize) -> bool {
+    ["Shell_TrayWnd", "Shell_SecondaryTrayWnd"].contains(&class(window).as_str())
+}
+
 /// Whether this is one of Windows' own surfaces: the start menu, the search, the taskbar, the lists of windows, the
 /// notifications, the quick settings and whatever comes next. All of them lie on top of everything, have no title
 /// bar, and belong to a program in Windows' own folder. Folders and the box of Win+R have one, and are windows

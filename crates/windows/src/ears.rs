@@ -4,7 +4,7 @@
 //! for them. The person's keys and clicks come as raw input. Which one is asked only for changing windows.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
@@ -15,8 +15,7 @@ use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_ESCAPE, VK_LWIN, VK_MENU, VK_RWIN,
-    VK_SHIFT,
+    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::Input::{
     GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT, RIDEV_INPUTSINK,
@@ -31,8 +30,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::w;
 
+use crate::lock;
 use crate::process::Process;
-use crate::{clicks, clock, desk, front, held, order};
+use crate::{choice, clicks, clock, desk, front, held, order};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -60,10 +60,12 @@ struct Ears {
     touched: AtomicU64,
     /// When they last clicked, or pressed a key that can bring an app forward.
     switched: AtomicU64,
+    /// The same by our own clock. The system's goes in steps of 16 ms, and a click can bring an app sooner.
+    called: Mutex<Moment>,
     /// The app they last clicked in, unless they have pressed a key since.
     clicked: AtomicU32,
-    /// Whether the last key they pressed was Escape, which leaves a list of windows without a choice.
-    escaped: AtomicBool,
+    /// The key they pressed last if it is one of [`choice::KEYS`], 0 if they have clicked since, or else 1.
+    last_key: AtomicU16,
     /// Since when we listen.
     began: AtomicU64,
     started: AtomicBool,
@@ -240,12 +242,11 @@ pub(crate) fn clicked_last(pid: u32) -> bool {
 
 /// How long ago the person last did something that can bring an app forward. Typing isn't that.
 pub(crate) fn since_called() -> Duration {
-    Duration::from_millis(tick().saturating_sub(ears().switched.load(SeqCst)))
+    clock::now().since(*lock(&ears().called))
 }
 
-/// Whether they left it at that: Escape was the last key.
-pub(crate) fn escaped() -> bool {
-    ears().escaped.load(SeqCst)
+pub(crate) fn last_key() -> u16 {
+    ears().last_key.load(SeqCst)
 }
 
 /// Whether the person may have chosen a window since then.
@@ -356,18 +357,22 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 let switches = [VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey) || desk::in_a_launcher();
                 touched(switches, desk::front().map_or(0, desk::app_of));
                 ears().clicked.store(0, SeqCst);
-                let was = ears().escaped.load(SeqCst) && u32::from(key.Flags) & RI_KEY_BREAK != 0;
-                ears().escaped.store(was || key.VKey == VK_ESCAPE.0, SeqCst);
+                if u32::from(key.Flags) & RI_KEY_BREAK == 0 {
+                    let known = choice::KEYS.iter().any(|k| k.0 == key.VKey);
+                    ears().last_key.store(if known { key.VKey } else { 1 }, SeqCst);
+                }
             }
         } else if got != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE.0 {
             // SAFETY: the type says which of the union it is.
             let buttons = unsafe { raw.data.mouse.Anonymous.Anonymous.usButtonFlags };
             // 1, 4 and 16: the left, right and middle button went down.
             if buttons & 21 != 0 {
-                let app = desk::app_of(clicks::under_the_pointer());
-                touched(true, app);
-                ears().clicked.store(app, SeqCst);
-                ears().escaped.store(false, SeqCst);
+                let (x, y) = clicks::pointer().unwrap_or_default();
+                let on = clicks::under((x, y));
+                touched(true, desk::app_of(on));
+                ears().clicked.store(desk::app_of(on), SeqCst);
+                ears().last_key.store(0, SeqCst);
+                choice::clicked(on, (x, y));
             }
         }
     }
@@ -382,6 +387,7 @@ fn touched(switches: bool, app: u32) {
     }
     held::let_go();
     if switches {
-        ears().switched.store(tick(), SeqCst)
+        *lock(&ears().called) = clock::now();
+        ears().switched.store(tick(), SeqCst);
     }
 }

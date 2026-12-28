@@ -10,26 +10,29 @@ use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, BringWindowToTop, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindowAsync,
 };
 
+use crate::choice::{self, Choice, Left};
 use crate::desk::{self, at};
 use crate::{clock, ears, held, lock, look, order, quirks};
 
 #[derive(Default)]
 pub(crate) struct State {
     /// Who is in front, by the system's reports. The rules are the engine's.
-    record: FrontRecord,
+    pub(crate) record: FrontRecord,
     /// The window last in front that nobody of ours put there.
-    last: isize,
+    pub(crate) last: isize,
     /// The app in front, and until when each other one was.
     pub(crate) now: u32,
     pub(crate) until: HashMap<u32, u64>,
     /// How often an app was sent back or lent the front so far.
-    turns: u64,
+    pub(crate) turns: u64,
     /// Apps something was done in, by whose permit, and until when they are kept back.
     pub(crate) touched: HashMap<u32, (Ticket, Moment)>,
     /// Their windows that lay over the one in front before that, which is nobody's fault.
     pub(crate) above: HashMap<u32, Vec<isize>>,
     /// Apps opened for an agent, what was in front then, and since when.
     pub(crate) opened: HashMap<u32, (isize, u64)>,
+    /// What the person chose since the front was lent.
+    pub(crate) choice: Choice,
 }
 
 impl State {
@@ -59,7 +62,7 @@ pub(crate) fn theirs() -> Option<isize> {
 
 /// Asks the system to bring a window forward. Waits for nobody: an app in front that hangs would hold
 /// whoever joins it, so that is left to another thread.
-fn ask_for(window: isize) {
+pub(crate) fn ask_for(window: isize) {
     held::let_go();
     // SAFETY: calls that take handles and numbers.
     unsafe {
@@ -161,6 +164,7 @@ pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     state(|s| {
         s.turns += 1;
         s.record.borrowing(pid.into(), ticket);
+        s.choice.anew();
     });
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
         return true;
@@ -181,7 +185,16 @@ pub(crate) fn answered(run: u64) {
 /// Asks for the front to go back. Waits for nobody.
 pub(crate) fn give_back() {
     afresh();
-    let back = state(|s| s.record.giving_back(clock::now()));
+    let (back, chose) = state(|s| {
+        let back = s.record.giving_back(clock::now());
+        let app = s.record.front().app.and_then(|a| u32::try_from(a).ok());
+        (back, app.and_then(|app| Some((app, s.choice.of(app)?))))
+    });
+    match chose {
+        Some((app, Left::Chose)) => return choice::keep(app),
+        Some((_, Left::Unclear)) => return,
+        Some((_, Left::Without)) | None => {}
+    }
     let lent = state(|s| matches!(s.record.front().by, Who::Us(_)));
     if let Some(window) = back.and_then(|run| if lent { Some(back_to(run)) } else { window_of(run) }) {
         put_back(window, false);
@@ -194,42 +207,11 @@ pub(crate) fn give_back() {
 fn put_back(window: isize, sees: bool) {
     // The start menu may be just coming up, and then nothing is in front.
     let opening = || desk::front().is_none() && ears::since_called() < quirks::FRONT;
-    if desk::choosing() || desk::in_a_launcher() || opening() {
+    if desk::choosing() || desk::in_a_launcher() || opening() || choice::coming() {
         let turn = state(|s| s.turns);
-        drop(std::thread::spawn(move || after_the_choice(window, turn)));
+        drop(std::thread::spawn(move || choice::after(window, turn)));
     } else if sees {
         to_front(window);
-    } else {
-        ask_for(window);
-    }
-}
-
-/// The person is just choosing a window with Alt+Tab, and what they choose goes before what they had. To ask for
-/// the front while the list is up closes it, and they would be back where they were. If they choose the app
-/// that the front was lent to, it is theirs. If they chose nothing, the front is given back. The same goes for the
-/// start menu, the taskbar and all else of Windows' own that they open: what they type is for that. After those, the
-/// lent app is theirs only if they clicked in it: they may have closed what they opened with a click, too.
-fn after_the_choice(window: isize, turn: u64) {
-    let (lent, mut listed) = (state(|s| s.record.front().app), false);
-    let mut shown = None;
-    let ours = || state(|s| s.turns) == turn;
-    // Between the list and what they chose, the app before can be there once more.
-    while ours()
-        && (desk::choosing()
-            || desk::in_a_launcher()
-            || desk::front().is_none()
-            || shown.is_some_and(|at| clock::now().since(at) < quirks::CHOSEN))
-    {
-        if desk::listed() || desk::in_a_launcher() {
-            (listed, shown) = (listed || desk::listed(), Some(clock::now()));
-        }
-        std::thread::park_timeout(quirks::UNANNOUNCED);
-    }
-    let there = desk::front().map(desk::app_of).filter(|app| Some(u64::from(*app)) == lent);
-    let Some(app) = there.filter(|_| ours()) else { return };
-    if listed && !ears::escaped() || ears::clicked_last(app) {
-        // Read as if for the first time: whoever is there is the person's.
-        missed();
     } else {
         ask_for(window);
     }
@@ -268,7 +250,11 @@ fn came(window: isize, when: Moment) -> bool {
     let pid = desk::app_of(window);
     // From a list of apps, the taskbar or the start menu they go on to what they want, and that is what they
     // called.
-    if pid == 0 || desk::is_launcher(window) {
+    if pid == 0 {
+        return true;
+    }
+    if desk::is_launcher(window) {
+        state(|s| s.choice.opened(window));
         return true;
     }
     let called = ears::since_called();
@@ -290,6 +276,8 @@ fn came(window: isize, when: Moment) -> bool {
             }
             s.record.ended(gone, when);
         }
+        let own = s.record.front().theirs == Some(pid.into());
+        let seen = s.choice.over(pid, own);
         let back = s.record.came(pid.into(), when, called);
         let front = s.record.front();
         if back.is_some() {
@@ -297,21 +285,36 @@ fn came(window: isize, when: Moment) -> bool {
             if let Some((ticket, end)) = s.touched.get(&pid).filter(|t| t.1 > clock::now()) {
                 s.record.behind(pid.into(), *ticket, *end);
             }
-            return Some((back, false));
+            return Some((back, false, seen));
         }
         if matches!(front.by, Who::Us(_)) && front.theirs != Some(pid.into()) {
-            return Some((None, false));
+            return Some((None, false, seen));
         }
         // The person went there, so it is let go at once.
         let went = s.touched.remove(&pid).is_some_and(|t| t.1 > clock::now());
         s.last = window;
-        Some((None, went))
+        Some((None, went, None))
     });
-    let Some((back, went)) = noted else { return false };
+    let Some((back, went, seen)) = noted else { return false };
     CAME.notify_all();
     if went {
         order::raise(window);
     }
+    // It is there by our doing, or they have just chosen it.
+    if let Some(how) = seen.map(|seen| choice::how(pid, seen)) {
+        state(|s| s.choice.is(pid, how));
+        match how {
+            Left::Chose => choice::keep(pid),
+            Left::Unclear => {}
+            Left::Without => return back.is_none() || send_back(pid, back),
+        }
+        return true;
+    }
+    send_back(pid, back)
+}
+
+/// Whoever it was taken from gets the front back, if anybody.
+fn send_back(pid: u32, back: Option<u64>) -> bool {
     // What had it may be gone, and then nothing was in front but the desktop.
     let back = back.map(back_to).map(|b| if desk::app_of(b) == 0 { desk::shell() } else { b });
     if let Some(back) = back.filter(|b| desk::app_of(*b) != pid) {
