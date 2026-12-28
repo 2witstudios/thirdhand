@@ -201,6 +201,7 @@ fn chose(app: u32) -> bool {
     let list = number || seen.is_some_and(desk::is_list);
     let chosen = last.clicked == app
         || seen.is_some() && how(list, last.escaped && !number, now, last.taskbar.map(uia::id_at));
+    clock::trace(&format!("CHOSE {app}: {chosen}, {}", said()));
     if seen.is_some() {
         state(|s| s.lent.chosen = Some(chosen));
     }
@@ -223,6 +224,12 @@ fn how(list: bool, escaped: bool, now: bool, part: Option<Option<String>>) -> bo
         // Nobody can tell. To take away what they may have chosen is worse than to leave it.
         _ => true,
     }
+}
+
+pub(crate) fn said() -> String {
+    let (l, s) = (*lock(&LAST), state(|s| s.lent));
+    let seen = s.seen.map(desk::class);
+    format!("last: clicked {} taskbar {:?} escaped {} windows {}; lent {} seen {seen:?} over {} chosen {:?}", l.clicked, l.taskbar, l.escaped, l.windows, s.pid, s.over, s.chosen)
 }
 
 #[cfg(test)]
