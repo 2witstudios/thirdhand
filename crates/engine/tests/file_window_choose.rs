@@ -192,6 +192,22 @@ fn a_page_that_went_elsewhere_gets_no_file() {
     }
 }
 
+/// The first such window of all can take a system seconds, and its app answers nothing meanwhile.
+#[test]
+fn a_window_that_takes_long_is_waited_for_and_the_press_is_not_called_undone() {
+    for (naps, comes) in [(4_000, true), (9_000, true), (30_000, false)] {
+        let mut desk = desk();
+        desk.caller = Caller::at(Level::Full);
+        desk.fake.world().apps[0].nth(BUTTON).unwrap().does.push(Does::Nap(naps));
+        let out = choose(&desk, "Photo: No file chosen", TAXES);
+        assert_eq!(desk.record() == [format!("opened {TAXES}")], comes, "{naps}: {}", out.text);
+        if !comes {
+            assert!(matches!(out.receipts[..], [Receipt::Sent(_)]), "{}", out.text);
+            assert!(out.text.contains("It was pressed, and the app doesn't answer since"), "{}", out.text);
+        }
+    }
+}
+
 /// Where the window takes no path the agent hears how it goes, and that way is asked about like every other.
 #[test]
 fn without_a_field_it_says_to_click_the_rows() {

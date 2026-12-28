@@ -9,6 +9,8 @@ use crate::view::{Control, FileWindow, Id};
 const OTHER: &str =
     "A window for files is open already. Choose the file with its button that opens, or cancel it.";
 const NONE: &str = "It was pressed, and no window for files came up.";
+const LATE: &str =
+    "It was pressed, and the app doesn't answer since. Its window for files can still come: look again.";
 const ROWS: &str = "The window for files is open, and nothing was chosen in it: on this system it takes no \
      path yet. Click the folders and the file in its rows, and then its button that opens.";
 const NOT_IT: &str =
@@ -33,12 +35,20 @@ impl Run<'_> {
             if !self.seen.file_windows.is_empty() {
                 return Err(failed(OTHER));
             }
-            let pressed = self.do_and_see(&|_| Ok(Action::Press(of.clone())))?;
-            if pressed.stops() {
-                return Ok(pressed);
-            }
-            let end = self.watch.now() + self.watch.limits.appear;
+            self.carry_out(&|_| Ok(Action::Press(of.clone())))?;
+            let pressed = self.watch.now();
+            let mut end = pressed + self.watch.limits.appear;
             open = loop {
+                // Bringing up its first one, an app can answer nothing for seconds.
+                if self.look(Scope::Visible).is_err() {
+                    self.watch.check()?;
+                    if self.watch.now() >= pressed + self.watch.limits.open {
+                        return Ok(Receipt::Sent(Reason::new(LATE).done().stopping()));
+                    }
+                    end = self.watch.now() + self.watch.limits.appear;
+                    self.watch.pause(end)?;
+                    continue;
+                }
                 let button = self
                     .seen
                     .file_windows
@@ -52,7 +62,6 @@ impl Run<'_> {
                     return Ok(Receipt::Sent(Reason::new(NONE).done().stopping()));
                 }
                 self.watch.pause(end)?;
-                self.look(Scope::Visible)?;
             };
         }
         let files = self.put(&open, path)?;
