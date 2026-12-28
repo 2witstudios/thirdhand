@@ -39,11 +39,15 @@ def find_field():
         before = len(app.rows()); click(box.left + 60, y); time.sleep(.1); u.keybd_event(65, 0, 0, 0); u.keybd_event(65, 0, 2, 0); time.sleep(.15)
         if any(r["control"] == "Theirs" for r in app.rows()[before:]): field = box.left + 60, y; return
     sys.exit("the person's own field wasn't found: this shows nothing")
-def arrived(rows, typed): last = [r["value"] for r in rows if r["control"] == "Theirs"]; return bool(last) and last[-1].endswith(typed)
+def shown(rows): return next((r["value"] for r in reversed(rows) if r["control"] == "Theirs"), "")
+def arrived(before, after, typed):
+    """Every letter once and in order, at the one place where their click had put the cursor, and all else as it was."""
+    old, new = shown(before), shown(after); return any(new == old[:i] + typed + old[i:] for i in range(len(old) + 1))
 
 ON = False
 def steps(n):
     """Name, steps, what the app has to have heard exactly once, and whether the step can do without the focus and so has to be done."""
+    # The engine takes a tick to be off after on. Here it is neither first, and the answer is then "It didn't change", which is wrong but nothing of the focus's.
     if NAME in ("win32", "winforms"): yield "three states", [("click", "Updates")], ("changed", "Updates", (n + 1) % 3), True
     global ON
     ON, plan = not ON, ("Team", "Enterprise", "Free")[n % 3]
@@ -62,22 +66,22 @@ try:
     for n in range(ROUNDS):
         for name, do, want, must in steps(n):
             if name == "key": c.act(app.id, ("type", "Email", f"eve{n}@example.com"))
-            into_theirs(); before = len(app.rows()); person = Person(); time.sleep(.3); ok, out, ms = c.act(app.id, *do); time.sleep(.3); person.stop(); rows = app.rows()[before:]
-            heard = want and sum((r["what"], r["control"]) == want[:2] and want[2] in (..., r["value"]) for r in rows); whole = arrived(rows, person.typed); away = {w: k for w, k in person.front.items() if w != theirs}
+            into_theirs(); past = app.rows(); before = len(past); person = Person(); time.sleep(.3); ok, out, ms = c.act(app.id, *do); time.sleep(.3); person.stop(); rows = app.rows()[before:]
+            heard = want and sum((r["what"], r["control"]) == want[:2] and want[2] in (..., r["value"]) for r in rows); whole = arrived(past, past + rows, person.typed); away = {w: k for w, k in person.front.items() if w != theirs}
             strays = max([str(r["value"]).count("z") for r in rows if r["control"] == "Theirs"], default=0) - zs; zs += strays
             how = "refused" if WHY in out else "failed" if "FAILED" in out else "confirmed" if "confirmed:" in out and "NOT CONFIRMED" not in out else "sent"
             table[name][how, {None: "–", 0: "NO", 1: "yes"}.get(heard, f"{heard} times"), "yes" if whole else "NO", "yes" if away else "no"] += 1
             if strays: table[name + ", and the agent's key went into THEIR window"]["", "", "", ""] += strays
-            bad = [w for w, so in {f"{strays} of the agent's keys went into the person's window": strays, f"keys astray: typed {person.typed}, there is {[r for r in rows if r['what'] in ('changed', 'key')][-3:]}": not whole, f"another window in front: {away}": away, "not refused with the reason, and it can't have been done": how == "failed",
+            bad = [w for w, so in {f"{strays} of the agent's keys went into the person's window": strays, f"keys astray: typed {person.typed}, there is {[r for r in rows if r['what'] in ('changed', 'key')][-3:]}": not whole, f"another window in front: {away}": away, "not refused with the reason, and it can't have been done": how == "failed" and not (name == "three states" and "It didn't change" in out),
                 "refused, and it can do without the focus": must and how == "refused", f"the app heard it {heard} times": want and heard != (how != "refused")}.items() if so]
             if name == "type" and how != "refused" and "field was left" not in out: bad.append("the answer doesn't say that the app may still go by the old text")
             wrong += [f"{name}, round {n}: {w}: {out[:400]}" for w in bad]
     # They come there just as the agent works. Then a key can still go astray, and the answer has to say so.
     seed = random.randrange(1 << 30); when = random.Random(seed)
     for n in range(3 * ROUNDS):
-        click(box.left + 60, box.bottom + 150); time.sleep(.3); away = title(); before = len(app.rows()); got = {}
+        click(box.left + 60, box.bottom + 150); time.sleep(.3); away = title(); past = app.rows(); before = len(past); got = {}
         agent = threading.Thread(target=lambda: got.update(out=c.act(app.id, ("type", "Full name", f"Eve {n}"), ("click", "Email"))[1])); agent.start(); time.sleep(when.uniform(0, .5))
-        click(*field); time.sleep(.05); person = Person(); agent.join(); time.sleep(.5); person.stop(); rows, out = app.rows()[before:], got["out"]; whole = arrived(rows, person.typed); told = any(w in out for w in CAME)
+        click(*field); time.sleep(.05); person = Person(); agent.join(); time.sleep(.5); person.stop(); rows, out = app.rows()[before:], got["out"]; whole = arrived(past, past + rows, person.typed); told = any(w in out for w in CAME)
         table["they come"]["it says so" if told else "refused" if WHY in out else "done", "–", "yes" if whole else "NO", "yes" if set(person.front) - {theirs} else "no"] += 1
         if away == theirs: wrong.append(f"they come, try {n}: they were there already, so this shows nothing")
         if not whole and not told: wrong.append(f"they come, try {n} of seed {seed}: keys astray, and the answer doesn't say so: {person.typed}, {rows[-3:]}: {out[:400]}")
