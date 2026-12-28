@@ -173,10 +173,13 @@ came back to the same 1404 KB each time on macOS 26, and to 1452 to 1472 KB on 1
 
 **On macOS 15 `malloc` counts wrongly, and nothing is lost.** Its own count of the bytes in use (`malloc_zone_statistics`) grew by 100
 to 440 bytes for each read of a page in a browser, and in one run by 204 for each of the form (run 52186852928). 20,000 reads of the form in each
-of six processes (run 52188111303): the count grew by 5.3 MB in one, by 2.4 MB in another, once by 0.3 MB in a third, and by nothing in three. In all six the blocks that `heap`
+of six processes (run 52188111303): the count grew by 5.3, 2.4 and 0.4 MB in three, and by about 0.1 MB in the others. In all six the blocks that `heap`
 found stayed the same from the 2000th read on, 1200 to 1224 KB, and what macOS counts as the process's memory stayed between 6,100 and 6,400 KB. The count that grows is
 that of one zone (`MallocHelperZone`): it said 250,000 blocks at the end, where `heap` found 10,900 in all zones. So the
 tests go by `heap`'s blocks and by the process's memory, and have no exception for macOS 15.
+Chrome and Safari, 750 and then 1500 reads of a page each (run 52189440623): 0 bytes a read in blocks on macOS 15 and 26. The process's memory
+stayed the same but for Chrome on 15, where it grew by 464 KB in the first 750 reads and by 80 KB in the next 1500. No block of ours
+is behind that, so it is taken for what `malloc` keeps for itself [guess].
 
 ## Pages that are still loading
 
