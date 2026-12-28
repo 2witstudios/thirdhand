@@ -288,6 +288,7 @@ impl<'a> Run<'a> {
         loop {
             tries += 1;
             let permit = self.permit(make, &mut said)?;
+            self.still_behind(lent)?;
             self.refs.borrow_mut().acts();
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);

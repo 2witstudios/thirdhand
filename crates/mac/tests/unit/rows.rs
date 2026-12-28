@@ -232,6 +232,29 @@ fn any_other_part_that_says_nothing_leaves_its_row_unknown() {
     }
 }
 
+/// Among search results a file can be there twice. Its name tells no more then, unless something else does.
+#[test]
+fn two_rows_of_one_file_are_not_known_by_it() {
+    for (second, same) in [("/made-up/proof.txt", false), ("/made-up/real/proof.txt", true)] {
+        let mut w = Fake::default();
+        w.has(0, "AXTable", "Files", "", &[1, 2]);
+        w.rows.insert(0, Rows { all: vec![1, 2], in_view: vec![1, 2] });
+        for (row, file) in [(1, "/made-up/proof.txt"), (2, second)] {
+            w.has(row, "AXRow", "", "", &[row * 10, row * 10 + 1]);
+            w.has(row * 10, "AXImage", "", "", &[]).unread = FAILS;
+            w.has(row * 10 + 1, "AXStaticText", "", "proof.txt", &[]);
+            w.files.insert(row, file.into());
+        }
+        let mut kept = Kept::new();
+        w.read(&mut kept, Scope::Whole);
+        for row in [1, 2] {
+            let was = number(&mut kept, row);
+            let is = again(&w, &mut kept, &row).map(|c| c.id == was);
+            assert_eq!(is.unwrap_or(false), same, "{row} beside {second}");
+        }
+    }
+}
+
 #[test]
 fn a_long_table_says_which_rows_these_are() {
     let mut w = Fake::default();

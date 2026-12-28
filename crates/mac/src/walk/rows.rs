@@ -31,13 +31,14 @@ impl<T: Tree> Walk<'_, T> {
         done?;
         let held: Vec<Control> = held.iter().filter_map(Part::told).cloned().collect();
         let mut words = std::mem::take(&mut self.words);
-        // Its picture may never say what it is called. Which file it is says whose row it is as well, and more surely.
+        // Its picture may never say what it is called. Which file it is says whose row it is, if no other row is of that file.
         let mut silent = words
             .iter_mut()
             .filter(|w| w.words.is_none() && !at.place.is_page() && self.silent.contains(&w.of))
             .peekable();
         if silent.peek().is_some()
             && let Some(file) = self.tree.file(row)
+            && self.kept.only(row, &file)
         {
             silent.for_each(|w| w.words = Some((String::new(), file.clone())));
         }

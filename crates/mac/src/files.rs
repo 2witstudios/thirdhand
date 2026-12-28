@@ -71,17 +71,16 @@ impl Files {
             };
             let since = self.open.iter().find(|o| o.panel == panel).map_or_else(clock::now, |o| o.since);
             let files = chosen(&panel, until);
-            let told = FileWindow { field: None, open, files, page: None, rows: vec![], folders: vec![] };
+            let told = FileWindow::found(None, open, files);
             now.push(Open { panel, since, told, entries: Vec::new() });
             panels.push(i);
         }
         for (i, o) in panels.into_iter().zip(&mut now) {
             // What Safari says of its button from behind is from before the file was selected: asked once more in front.
             let old = o.told.files.is_some() && !front::has(app);
-            view.controls[i..]
-                .iter_mut()
-                .filter(|c| old && c.id == o.told.open)
-                .for_each(|c| c.disabled = false);
+            for c in view.controls[i..].iter_mut().filter(|c| old && c.disabled && c.id == o.told.open) {
+                (c.disabled, o.told.asleep) = (false, true);
+            }
             o.entries(&mut view.controls[i..], &el, until);
         }
         let seen: Vec<El> = now.iter().map(|o| o.panel.clone()).collect();

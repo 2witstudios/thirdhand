@@ -57,6 +57,7 @@ impl Back {
 /// How long the button of a window for files is waited for once its app was in front: 0.2 to 0.6 s (run 52330135417).
 const SEES: Duration = Duration::from_secs(1);
 
+const THERE: &str = "Its app is in front now, so the button wasn't pressed. Try again.";
 const FRONT: &str = "It works only in front";
 pub(crate) const BUSY: &str = "the person is busy at the computer. Try again in a few seconds.";
 const UNKNOWN: &str = "the system doesn't say which app is, so it couldn't be given back.";
@@ -135,7 +136,8 @@ impl<'a> Run<'a> {
     }
 
     /// The same, where the button of a window for files can have to see what is chosen in front before it works, and then does
-    /// from behind too, a moment later. It gets the front once. `lent` is until when it is waited for after that.
+    /// from behind too, a moment later. It gets the front once. What was sent and got no answer
+    /// is done, and never comes here. `lent` is until when it is waited for after that.
     pub(crate) fn lent_once(
         &mut self,
         permit: Permit,
@@ -148,7 +150,7 @@ impl<'a> Run<'a> {
             let over = self.watch.now() >= until;
             return Err(if over { Undone::Over(failed(DISABLED)) } else { Undone::Changed });
         }
-        let opens = |w: &FileWindow| permit.action().control().is_some_and(|c| c.id == w.open);
+        let opens = |w: &FileWindow| w.asleep && permit.action().control().is_some_and(|c| c.id == w.open);
         let opens = front && self.seen.file_windows.iter().any(opens);
         let times = self.watch.borrowed.borrow().len();
         let done = self.later(permit, make, front);
@@ -157,6 +159,12 @@ impl<'a> Run<'a> {
             return Err(Undone::Changed);
         }
         done
+    }
+
+    /// Whether such a button may still be pressed from behind. Not once its app is in front again: the person is there now.
+    pub(crate) fn still_behind(&self, lent: Option<Moment>) -> Result<(), Receipt> {
+        let there = lent.is_some() && self.watch.person().front.app == Some(self.watch.app.run);
+        if there { Err(failed(THERE)) } else { Ok(()) }
     }
 
     /// Whether it isn't even tried from behind.

@@ -28,7 +28,7 @@ impl FakeApp {
     /// That window as a platform tells it, while it shows.
     pub(super) fn file_windows(&self) -> Vec<FileWindow> {
         let shown = |n| self.controls().into_iter().find(|c| c.id == self.id(n));
-        let told = self.opens.as_ref().and_then(|Opens { by, disk, page, bare, rows, folders, .. }| {
+        let told = self.opens.as_ref().and_then(|Opens { by, disk, page, bare, rows, folders, sees }| {
             let (field, open) = (shown(by.0)?, shown(by.1)?.id);
             let names: Vec<&str> = match field.value.contains('"') {
                 true => field.value.split('"').skip(1).step_by(2).collect(),
@@ -40,6 +40,7 @@ impl FakeApp {
             Some(FileWindow {
                 field: (!bare).then_some(field.id),
                 open,
+                asleep: sees.is_some(),
                 files,
                 page: page.clone(),
                 rows,

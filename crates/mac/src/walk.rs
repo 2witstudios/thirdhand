@@ -55,7 +55,7 @@ pub(crate) struct Facts<E> {
 pub(crate) struct Unread {
     pub(crate) name: bool,
     pub(crate) value: bool,
-    /// It failed to say what of these it couldn't, each time, and wasn't late with any.
+    /// It failed to say what describes it, and said all else, or that it has none.
     pub(crate) fails: bool,
     pub(crate) address: bool,
     /// What is in it.

@@ -29,6 +29,8 @@ pub struct FileWindow {
     pub field: Option<Id>,
     /// The button that opens.
     pub open: Id,
+    /// Whether that is disabled still, though files are chosen: it can have to see them in front first, and works from behind then.
+    pub asleep: bool,
     /// The files that this button would open now, by their whole paths and with links followed. Nothing unless each of
     /// them is known to be there and to be the one.
     pub files: Option<Vec<String>>,
@@ -53,6 +55,11 @@ pub(crate) fn around<'v>(action: &Action, view: &'v View) -> Option<(&'v FileWin
 }
 
 impl FileWindow {
+    /// One as it is found. Whose it is and what is in it comes after.
+    pub fn found(field: Option<Id>, open: Id, files: Option<Vec<String>>) -> FileWindow {
+        FileWindow { field, open, asleep: false, files, page: None, rows: Vec::new(), folders: Vec::new() }
+    }
+
     /// Whether this is what the page asks with: the field, and the buttons that open and refuse. All else in there is the
     /// person's, their files and folders, and none of the page's.
     pub(crate) fn asks_with(&self, c: &Control, view: &View) -> bool {

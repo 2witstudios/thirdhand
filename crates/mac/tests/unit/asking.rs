@@ -143,24 +143,26 @@ fn a_label_left_out_without_a_word_is_asked_for_again_where_something_else_would
 
 /// Apple's picture beside a file's name says so of its description, every time (run 52330135417).
 #[test]
-fn only_what_failed_to_say_is_silent_and_never_what_was_late() {
-    let (late, failure, none) = (AXError::CannotComplete, AXError::Failure, AXError::NoValue);
-    let picture = |title, describes, value| {
-        let mut all = said("AXImage", "AXTitle", || Value::of(None));
-        let at = |name| FACTS.iter().position(|n| *n == name).unwrap();
-        all[at("AXTitle")] = Value::why(title);
-        all[at("AXDescription")] = Value::why(describes);
-        all[at("AXValue")] = Value::why(value);
-        let unread = facts(&all).unwrap().unread;
-        (unread.name || unread.value, unread.fails)
+fn a_picture_is_silent_only_if_nothing_but_its_description_failed() {
+    let picture = |failed: &str, how: Option<AXError>| {
+        let mut all = said("AXImage", "AXDescription", || Value::why(AXError::Failure));
+        let at = FACTS.iter().position(|name| *name == failed).unwrap();
+        all[at] = how.map_or(Value::of(None), Value::why);
+        facts(&all).unwrap().unread
     };
-    assert_eq!(picture(none, failure, none), (true, true));
-    for told in [
-        picture(late, failure, none),
-        picture(none, late, none),
-        picture(none, failure, late),
-        picture(none, AXError::InvalidUIElement, none),
-    ] {
-        assert_eq!(told, (true, false));
+    let (failure, late) = (Some(AXError::Failure), Some(AXError::CannotComplete));
+    let silent = picture("AXDescription", failure);
+    assert!(silent.name && silent.fails);
+    assert!(!picture("AXDescription", late).fails && !picture("AXDescription", None).fails);
+    for other in FACTS.iter().filter(|name| **name != "AXDescription") {
+        assert!(picture(other, Some(AXError::AttributeUnsupported)).fails, "{other}: it has none");
+        for how in [failure, late, Some(AXError::InvalidUIElement), None] {
+            assert!(!picture(other, how).fails, "{other} {how:?}");
+        }
     }
+    // One that left something out is asked by itself.
+    let mut all = said("AXImage", "AXDescription", || Value::why(AXError::Failure));
+    assert!(Sorts::default().sure(&all).is_some());
+    all[2] = Value::of(None);
+    assert!(Sorts::default().sure(&all).is_none());
 }
