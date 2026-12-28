@@ -21,11 +21,12 @@
 <form id="ask"><input id="phrase" aria-label="Phrase"><button>Send off</button></form>
 <script>
 // Keeps its own copy of every field, as React pages do: a value set without an event is not known here.
-const S={version:"",notes:"",description:"",category:"Games",phased:false,when:"manual",build:"",track:"",region:"",found:"",one:"",two:"",three:"",four:"",owner:"",files:[],saved:null,submitted:0,keys:0,sent:0,phrase:"",below:0,events:[],webdriver:navigator.webdriver},$=i=>document.getElementById(i);
+const S={version:"",notes:"",description:"",category:"Games",phased:false,when:"manual",build:"",track:"",region:"",found:"",one:"",two:"",three:"",four:"",owner:"",files:[],saved:null,submitted:0,keys:0,sent:0,phrase:"",heard:[],below:0,events:[],webdriver:navigator.webdriver},$=i=>document.getElementById(i);
 let q=Promise.resolve();const send=()=>{const b=JSON.stringify(S);q=q.then(()=>fetch("/state",{method:"POST",body:b}).catch(()=>{}))};
-for(const t of ["pointermove","mousedown","mouseup","click","keydown","beforeinput","input","change","focusin","visibilitychange"])document.addEventListener(t,e=>{
+for(const t of ["pointermove","mousedown","mouseup","click","keydown","beforeinput","input","change","focusin","focusout","visibilitychange"])document.addEventListener(t,e=>{
  if(t==="pointermove"&&S.events.at(-1)?.t===t)return;
  if(t==="keydown")S.keys++;
+ if(t==="focusin"||t==="focusout")S.heard.push(t+" "+(e.target.id||""));
  S.events.push({t,on:e.target.id||e.target.tagName||"",trusted:e.isTrusted,detail:e.detail,x:e.clientX,y:e.clientY,pointer:e.pointerType,key:e.key,how:e.inputType});S.events=S.events.slice(-80);send()},true);
 for(const i of ["version","notes"])$(i).addEventListener("input",e=>S[i]=e.target.value);
 $("description").addEventListener("input",e=>S.description=e.target.innerText);

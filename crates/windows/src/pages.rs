@@ -6,7 +6,7 @@
 
 use std::sync::Mutex;
 
-use engine::hands::{Answer, LONGEST_CALL, Moment};
+use engine::hands::{Answer, LONGEST_CALL, Moment, What};
 use engine::view::Role;
 use windows::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute};
 use windows::Win32::System::Threading::GetCurrentThreadId;
@@ -141,28 +141,41 @@ pub(crate) fn theirs(node: &Node) -> bool {
     front::theirs().is_some_and(|w| w != root(node) && desk::app_of(w) == desk::app_of(node.host))
 }
 
-/// Puts the page's focus on a control. The browser stays behind. Only for what doesn't work without it, and it stays
-/// there: given back to the person's window from behind, it would be nowhere once they come there with Alt+Tab, and
-/// their first keys would be lost (https://github.com/2witstudios/thirdhand/actions/runs/52225678125).
+/// Puts the page's focus on a control. The browser stays behind. While the person is in another window of that browser
+/// it is [`No::THEIRS`], and what can do without the focus goes on. Whether they are is asked right before the call and
+/// right after it: if they came in between, it ends there.
+///
+/// The focus stays where it was put: given back to the person's window from behind, it would be nowhere once they come
+/// there with Alt+Tab, and their first keys would be lost
+/// (https://github.com/2witstudios/thirdhand/actions/runs/52225678125).
 pub(crate) fn focus(pid: u32, node: &Node, until: Moment) -> Result<Answer, No> {
+    let has = has_focus(node) && !lock(&UNFOLDED).contains(&pid);
+    let old = node.element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
     if theirs(node) {
         return Err(No::THEIRS);
     }
-    let unfolded = std::mem::take(&mut *lock(&UNFOLDED));
-    let anew = unfolded.contains(&pid);
-    lock(&UNFOLDED).extend(unfolded.into_iter().filter(|p| *p != pid));
-    if !anew && has_focus(node) {
+    if has {
         return Ok(Answer::Shown);
     }
-    let old = node.element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
     let old = old.ok_or(No::Cannot("it doesn't take the cursor"))?;
+    lock(&UNFOLDED).retain(|p| *p != pid);
     // SAFETY: an ordinary call. 1 is "take the focus".
-    if let Err(e) = unsafe { old.Select(1) }
+    let said = unsafe { old.Select(1) };
+    let mut came = theirs(node);
+    if let Err(e) = said
+        && !came
         && !has_focus(node)
     {
         return after(&e);
     }
-    if !ears::until(pid, clock::left(until), || has_focus(node)) {
+    let there = ears::until(pid, clock::left(until), || {
+        came = came || theirs(node);
+        came || has_focus(node)
+    });
+    if came {
+        return Err(No::CAME);
+    }
+    if !there {
         // It took the call, so the cursor may still come.
         return Ok(Answer::Silent);
     }
@@ -208,29 +221,39 @@ fn is_field(node: &Node) -> bool {
 /// Replaces what a field of a page holds. What is typed next goes to its end.
 pub(crate) fn write(pid: u32, browser: isize, node: &Node, text: &str, until: Moment) -> Result<Answer, No> {
     let field = is_field(node) && !in_parts(node);
-    if !field && focus(pid, node, until)? == Answer::Silent {
-        return Ok(Answer::Silent);
-    }
+    let without = match focus(pid, node, until) {
+        Err(No::THEIRS) if field => true,
+        Ok(Answer::Silent) => return Ok(Answer::Silent),
+        other => other.map(|_| false)?,
+    };
     let text = text.replace("\r\n", "\n");
     let holds = || held(node) == text.trim_end_matches('\n');
+    let unheard = || {
+        if without {
+            ears::tell(pid, What::LeaveUnheard)
+        }
+    };
     let mut given = false;
     let value = node.element.can::<IUIAutomationValuePattern>(UIA_ValuePatternId);
     if let Some(value) = value.filter(|_| !in_parts(node)) {
         // SAFETY: an ordinary call.
         if let Err(e) = unsafe { value.SetValue(&BSTR::from(text.as_str())) } {
             // What it holds says more than the error does.
-            return after(&e).map(|answer| if holds() { Answer::Shown } else { answer });
+            let answer = after(&e)?;
+            unheard();
+            return Ok(if holds() { Answer::Shown } else { answer });
         }
+        unheard();
         let there = ears::until(pid, clock::left(until), holds);
         if text.is_empty() || !in_parts(node) {
-            if has_focus(node) && !theirs(node) {
+            if !without && !theirs(node) {
                 to_the_end(pid, node, until);
             }
             return Ok(if there { Answer::Shown } else { Answer::Silent });
         }
         given = true;
         // It was a rich text box after all.
-        if field && focus(pid, node, until) != Ok(Answer::Shown) {
+        if without {
             return Ok(Answer::Silent);
         }
     }

@@ -285,9 +285,11 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
         return Ok(Answer::Shown);
     }
     if node.control.in_page() {
-        // Without the page's focus the list of a real one closes again at once.
-        if pages::real(&node) && pages::focus(s.pid, &node, until) == Err(No::THEIRS) {
-            return Err(No::THEIRS);
+        match pages::focus(s.pid, &node, until) {
+            // Without the page's focus the list of a real one closes again at once. One the page draws stays.
+            Err(No::THEIRS) if pages::real(&node) => return Err(No::THEIRS),
+            Err(No::CAME) => return Err(No::CAME),
+            _ => {}
         }
     }
     s.opens(&node);

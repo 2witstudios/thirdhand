@@ -60,6 +60,10 @@ impl No {
         "it takes the browser's keyboard focus, and the person is in another window of that browser: what they type \
          would go to this page",
     );
+    const CAME: No = No::Cannot(
+        "the person came to another window of that browser just as this page took the keyboard focus, so it ended \
+         there: what they typed in that moment may be in this page; check it, and tell them",
+    );
 
     fn trouble(self, permit: Permit) -> Trouble {
         if self == No::Front { Trouble::NeedsFront(permit) } else { self.reading() }
