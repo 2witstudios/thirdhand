@@ -11,7 +11,8 @@ use hands::contract::Stage;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_A, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, GetWindowThreadProcessId, HWND_MESSAGE, PostThreadMessageW, WM_QUIT,
+    FindWindowExW, GUITHREADINFO, GetGUIThreadInfo, GetWindowThreadProcessId, HWND_MESSAGE,
+    PostThreadMessageW, WM_QUIT,
 };
 use windows::core::w;
 
@@ -20,14 +21,30 @@ mod stage;
 use person::{click_in, in_front, shown, tap, to_front};
 use stage::{Form, at_full, folder, open};
 
+const SAYS: &str = "their key: ";
 const HOW: [&str; 2] = ["as ever", "without reports"];
 
-/// The person does something, or an app comes by itself, in a program of its own.
-fn person(does: &str) {
+/// The person does something, or an app comes by itself, in a program of its own. What that says.
+fn person(does: &str) -> String {
     let me = std::env::current_exe().unwrap();
     let done = Command::new(me).args(["--ignored", "--exact", "as_the_person"]).env("DOES", does).output();
     let done = done.unwrap();
-    assert!(done.status.success(), "{does}: {}", String::from_utf8_lossy(&done.stdout));
+    let says = String::from_utf8_lossy(&done.stdout).into_owned();
+    assert!(done.status.success(), "{does}: {says}");
+    says.lines().filter(|l| l.starts_with(SAYS)).collect()
+}
+
+/// Who is in front, and which window there has the keyboard.
+fn keys_go_to() -> String {
+    let mut there = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+    // SAFETY: the structure says how large it is. 0 is the thread in front.
+    let asked = unsafe { GetGUIThreadInfo(0, &mut there) };
+    format!(
+        "{:?} in front, active {:?}, focus {:?}, {asked:?}",
+        in_front(),
+        there.hwndActive,
+        there.hwndFocus
+    )
 }
 
 fn pass(form: &Form, ms: u64) {
@@ -45,7 +62,11 @@ fn as_the_person() {
     let Some((what, run)) = does.split_once(' ') else { return };
     match what {
         "clicks" => click_in(shown(run.parse().unwrap())),
-        "types" => tap(VK_A),
+        "types" => {
+            let before = keys_go_to();
+            tap(VK_A);
+            println!("\n{SAYS}{before}; just after it {}", keys_go_to());
+        }
         // Whoever sent the last input may come forward, and Shift calls no app.
         _ => {
             tap(VK_SHIFT);
@@ -117,10 +138,17 @@ fn an_app_goes_back_though_nothing_reports_it() {
         }
         comes.join().unwrap();
         let before = typed();
-        person("types something");
-        pass(&form, 200);
-        let arrived = typed() > before;
-        println!("{how}: it was there for {there:?}, their key arrived: {arrived}");
+        let says = person("types something");
+        let sent = form.hands.now();
+        while typed() == before && form.hands.now() < sent + Duration::from_secs(2) {
+            std::thread::yield_now();
+        }
+        let took = form.hands.now().since(sent);
+        let arrived = took < Duration::from_millis(200);
+        println!("{how}: it was there for {there:?}, their key arrived: {arrived}, after {took:?}");
+        if !arrived {
+            println!("{theirs} is theirs, {other} the other. {says}; now {}", keys_go_to());
+        }
         if there > Duration::from_millis(150) || !arrived {
             wrong.push((round, there, arrived));
         }
