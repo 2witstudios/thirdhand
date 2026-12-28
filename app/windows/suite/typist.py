@@ -27,5 +27,7 @@ def into(field):
     click(*field); time.sleep(.05); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 1, 0); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 3, 0); time.sleep(.2)
 def shown(rows): return next((r["value"] for r in reversed(rows) if r["control"] == "Theirs"), "")
 def arrived(before, after, typed):
-    """Every letter once and in order, after what was there. The app notes the last 200."""
-    return shown(after) == (shown(before) + typed)[-200:]
+    """Every letter once and in order, in one piece, and nothing else changed. The app notes the last 200. Mostly it stands at the end. But a menu that was open in the
+    app can take their End key as it closes, and then they write on where they clicked."""
+    was, now = shown(before), shown(after)
+    return any(now == (was[:at] + typed + was[at:])[-200:] for at in range(len(was) + 1))
