@@ -13,7 +13,7 @@ use crate::clicks::Clicks;
 use crate::find::Refs;
 use crate::front::{Borrowed, OneFront};
 use crate::guard::{Ask, Guard, Question, Said, Verdict};
-use crate::hands::{App, Hands, Scope};
+use crate::hands::{App, Hands, Moment, Scope};
 use crate::jobs::Jobs;
 use crate::place::Place;
 use crate::receipt::{Receipt, failed};
@@ -119,6 +119,8 @@ pub struct Outcome {
     pub failed: bool,
     /// How each step ended that was started.
     pub receipts: Vec<Receipt>,
+    /// When each of them began, for the log.
+    pub began: Vec<Moment>,
     /// Each time the front was borrowed, for the log.
     pub borrowed: Vec<Borrowed>,
     /// The rules that let each thing through or stopped it, for the log.
@@ -335,7 +337,7 @@ impl Engine {
                 let failed =
                     early || receipts.iter().any(|r| matches!(r, Receipt::Failed(_) | Receipt::Refused(_)));
                 let borrowed = run.watch.borrowed.take();
-                Ok(Outcome { text, failed, receipts, borrowed, ..Outcome::default() })
+                Ok(Outcome { text, failed, receipts, began: run.began, borrowed, ..Outcome::default() })
             })
         })
     }

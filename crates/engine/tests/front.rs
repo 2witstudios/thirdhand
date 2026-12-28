@@ -196,6 +196,11 @@ fn a_system_that_reports_late_is_waited_for() {
     assert!(out.text.contains(UNSEEN) && out.borrowed[0].back == Back::NeverCame, "{}", out.text);
     desk.fake.pass(ms(3_000));
     assert!(is_theirs(&desk));
+    // Later than there is time to wait for: what it says then is from before, and proves nothing.
+    let desk = form();
+    (desk.fake.world().late_reports, desk.fake.world().clings) = (234, 9);
+    let out = desk.does(&[("press", "cmd+s", "")]);
+    assert!(out.text.contains(KEPT) && out.borrowed[0].back == Back::Kept, "{}", out.text);
     // Coming forward, too, is what the system says.
     let desk = form();
     desk.fake.world().late_reports = 30;
