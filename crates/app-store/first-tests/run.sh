@@ -6,6 +6,10 @@
 #   KEY_FILE=AuthKey_X.p8 KEY_ID=X ISSUER_ID=… BUNDLE_ID=… TEAM_ID=… BUILD=1   run.sh upload   a Mac with Xcode
 #
 # Each says what it will change, and waits for a yes that is typed. None submits anything. Only `upload` uploads.
+#
+# That yes doesn't stop an agent: it can open a terminal of its own and type it there. What stops one is the key. So the
+# key's file stays where no agent on this Mac can read it, such as in a password manager or on a stick that isn't
+# plugged in, until you run this yourself, and goes back there afterwards.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 for name in KEY_FILE KEY_ID ISSUER_ID BUNDLE_ID; do
@@ -44,6 +48,7 @@ case ${1:-} in
 esac
 printf 'This finds out %s.\nWhat it changes:\n  %s.\n' "$asks" "$changes"
 [ -t 0 ] || { echo "The yes has to be typed in a terminal, by the account's owner. Nothing was done." >&2; exit 2; }
+echo "An agent that can read the key's file could type the yes too. Put the file away again after this."
 printf 'Type yes to go on: '
 read -r answer
 [ "$answer" = yes ] || { echo "Nothing was done."; exit 0; }
