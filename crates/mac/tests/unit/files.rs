@@ -88,3 +88,22 @@ fn only_a_plain_folder_leads_on() {
     assert_eq!((is("real"), is("real/proof.txt"), is("holiday.png")), (Some(true), Some(false), Some(false)));
     assert_eq!((is("Notes.app"), is("way"), is("none")), (None, None, None));
 }
+
+#[test]
+fn a_window_that_answers_late_may_be_one_for_files() {
+    // Two windows, the second with a sheet and a button in it.
+    let windows = || Ok(vec![1, 2]);
+    let inside = |w: &i32| if *w == 2 { Ok(vec![20, 21]) } else { Err(Lost::Nothing) };
+    let named = |w: &i32| if *w == 20 { Ok(true) } else { Err(Lost::Nothing) };
+    assert_eq!(panels(windows(), inside, named), Ok(vec![20]));
+    assert_eq!(panels(Err(Lost::Nothing), inside, named), Ok(vec![]), "an app without windows");
+    for lost in [Lost::Late, Lost::Refused, Lost::Gone, Lost::Unclear] {
+        assert!(panels(Err(lost), inside, named).is_err(), "{lost:?}");
+    }
+    for lost in [Lost::Late, Lost::Refused] {
+        assert!(panels(windows(), |w| if *w == 2 { Err(lost) } else { Ok(vec![]) }, named).is_err());
+        assert!(panels(windows(), inside, |w| if *w == 21 { Err(lost) } else { Ok(false) }).is_err());
+    }
+    // What closes meanwhile brings no window.
+    assert_eq!(panels(windows(), |_| Err(Lost::Gone), |_| Err(Lost::Gone)), Ok(vec![]));
+}

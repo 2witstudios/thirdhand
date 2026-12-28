@@ -77,6 +77,12 @@ impl Files {
             panels.push(i);
         }
         for (i, o) in panels.into_iter().zip(&mut now) {
+            // What Safari says of its button from behind is from before the file was selected: asked once more in front.
+            let old = o.told.files.is_some() && !front::has(app);
+            view.controls[i..]
+                .iter_mut()
+                .filter(|c| old && c.id == o.told.open)
+                .for_each(|c| c.disabled = false);
             o.entries(&mut view.controls[i..], &el, until);
         }
         let seen: Vec<El> = now.iter().map(|o| o.panel.clone()).collect();
@@ -114,11 +120,10 @@ impl Files {
 
     /// Looks whether one came since the last read. A key would go to it unjudged, and it isn't from what is done next.
     fn come(&mut self, app: i32, until: Moment) -> Result<(), No> {
-        let mut all = some(&El::app(app), "AXWindows", until)?;
-        for window in all.clone() {
-            all.extend(some(&window, "AXChildren", until)?);
-        }
-        all.retain(|w| is(w, "open-panel", until));
+        let of = |el: &El, name| el.get(name, until).map(|all| all.elements());
+        let windows = of(&El::app(app), "AXWindows");
+        let named = |w: &El| w.get("AXIdentifier", until).map(|id| id.text() == "open-panel");
+        let all = panels(windows, |w| of(w, "AXChildren"), named)?;
         self.asked.seen(&all, |w| all.contains(w) || there(w, until), theirs(app), clock::now());
         let known = |w: &El| self.there.contains(w) || self.open.iter().any(|o| o.panel == *w);
         let same = all.iter().all(known);
@@ -240,12 +245,28 @@ fn there(window: &El, until: Moment) -> bool {
     !matches!(window.get("AXRole", until), Err(Lost::Gone))
 }
 
-/// These of an app or a window. An app that is busy may have more than it says.
-fn some(el: &El, name: &'static str, until: Moment) -> Result<Vec<El>, No> {
-    match el.get(name, until) {
-        Err(lost @ (Lost::Late | Lost::Refused)) => Err(lost.into()),
-        all => Ok(all.map(|all| all.elements()).unwrap_or_default()),
+/// The windows for files among an app's windows and what is in them. An app that is busy may have one more than it says.
+fn panels<W>(
+    windows: Result<Vec<W>, Lost>,
+    inside: impl Fn(&W) -> Result<Vec<W>, Lost>,
+    named: impl Fn(&W) -> Result<bool, Lost>,
+) -> Result<Vec<W>, No> {
+    let mut all = match windows {
+        Err(Lost::Nothing) => Vec::new(),
+        Err(Lost::Gone | Lost::Unclear) => return Err(No::Changed),
+        all => all?,
+    };
+    let known = |lost: &Lost| matches!(lost, Lost::Late | Lost::Refused);
+    for at in 0..all.len() {
+        all.extend(inside(&all[at]).or_else(|lost| if known(&lost) { Err(lost) } else { Ok(Vec::new()) })?);
     }
+    let mut found = Vec::new();
+    for w in all {
+        if named(&w).or_else(|lost| if known(&lost) { Err(lost) } else { Ok(false) })? {
+            found.push(w);
+        }
+    }
+    Ok(found)
 }
 
 fn is(el: &El, name: &str, until: Moment) -> bool {
@@ -295,6 +316,11 @@ fn lists(panel: &El, until: Moment) -> Option<Vec<El>> {
         }
     }
     Some(found)
+}
+
+/// Which file or folder stands in this row, if that can be told.
+pub(crate) fn file(row: &El, until: Moment) -> Option<String> {
+    entry(row, until)?.1.to_str().map(str::to_owned)
 }
 
 /// The entry in this row, cell or group, and which file or folder it is.

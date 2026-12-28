@@ -15,8 +15,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use engine::guard::{Ask, Case, Guard, Question, Said, Verdict};
-use engine::rules::{Answer, Caller, Level, Rule, What, Where, Whose};
+use engine::guard::{Case, Guard, Verdict};
+use engine::rules::{Caller, Level, What, Where, Whose};
 use engine::table::Table;
 use engine::view::{Control, Role};
 use engine::{Call, Engine, Limits, Outcome};
@@ -24,20 +24,7 @@ use hands::{Action, Chord, Hands, LONGEST_CALL, Scope, Site, Trouble, View};
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
 use serde_json::{Value, json};
-
-/// The browser is known, and so is what its button does: only the file is asked about.
-struct Person {
-    yes: AtomicBool,
-    asked: Mutex<Vec<String>>,
-}
-
-impl Ask for Person {
-    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
-        println!("       asked: {}", question.what);
-        self.asked.lock().unwrap().push(question.what.clone());
-        if self.yes.load(Ordering::Relaxed) { Said::Once } else { Said::No }
-    }
-}
+use shop::{Person, allows};
 
 pub(crate) fn main() {
     if helper::served() {
@@ -70,11 +57,6 @@ pub(crate) fn main() {
     front::turn(main);
 }
 
-fn allows(id: &str, what: Option<What>, place: Where) -> Rule {
-    let (control, exactly, until, times) = (None, None, None, None);
-    Rule { id: id.into(), answer: Answer::Allow, what, place: Some(place), control, exactly, until, times }
-}
-
 /// One round in a browser.
 struct Try {
     browser: &'static str,
@@ -84,7 +66,7 @@ struct Try {
     person: Person,
     caller: Caller,
     got: Arc<Mutex<Vec<String>>>,
-    whole: Arc<AtomicBool>,
+    wants: shop::Wants,
     theirs: u32,
     theirs_at: PathBuf,
     wrong: Vec<String>,
@@ -194,8 +176,10 @@ impl Try {
         self.check(&format!("a no, {view}"), right, &(&asked, &none, &out.text));
         let (out, asked) = self.act(true, &open);
         let came = self.came();
-        let right = self.once(&asked, file) && came == ["proof.txt 1"];
-        self.check(&format!("a yes, {view}"), right, &(&asked, &came, &out.text));
+        // Safari's button stays disabled until it has been in front, and one lending has to do.
+        let lent = out.borrowed.len() <= usize::from(self.browser == "Safari");
+        let right = self.once(&asked, file) && came == ["proof.txt 1"] && lent;
+        self.check(&format!("a yes, {view}"), right, &(&asked, &came, &out.borrowed, &out.text));
     }
 
     /// What the page got since it was asked last, once it has had the time.
@@ -215,8 +199,8 @@ impl Try {
 
 fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     let got = Arc::<Mutex<Vec<String>>>::default();
-    let whole = Arc::<AtomicBool>::default();
-    let port = shop::serve(&got, &whole);
+    let wants = shop::Wants::default();
+    let port = shop::serve(&got, &wants);
     let mut open = Command::new("open");
     open.args(["-g", "-a", browser]);
     let address = format!("http://127.0.0.1:{port}/");
@@ -245,7 +229,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         person: Person { yes: AtomicBool::new(false), asked: Mutex::default() },
         caller,
         got,
-        whole,
+        wants,
         theirs: form.theirs,
         theirs_at: apps.join("Someone.app"),
         wrong: Vec::new(),
@@ -289,6 +273,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     unread(&mut t);
     by_hand(&mut t, &one);
     a_folder(&mut t, &made);
+    not_that_kind(&mut t);
     let _ = std::fs::remove_dir_all(at);
     t.wrong
 }
@@ -347,7 +332,7 @@ fn by_hand(t: &mut Try, one: &Path) {
 
 /// Where a whole folder is chosen, opening one would give it to the page. A click only selects it.
 fn a_folder(t: &mut Try, made: &str) {
-    t.whole.store(true, Ordering::Relaxed);
+    *t.wants.lock().unwrap() = "folder";
     std::thread::park_timeout(Duration::from_secs(3));
     let (open, _) = t.opens();
     t.row("Downloads");
@@ -359,6 +344,19 @@ fn a_folder(t: &mut Try, made: &str) {
     let came = t.came();
     let right = came.is_empty() && asked.len() == 1 && asked[0].contains("it can't be told which");
     t.check("a whole folder is asked about", right, &(&asked, &came, &out.text));
+    t.cancels();
+}
+
+/// The page takes pictures alone, so the button has to stay disabled, however often the front is asked for.
+fn not_that_kind(t: &mut Try) {
+    *t.wants.lock().unwrap() = "picture";
+    std::thread::park_timeout(Duration::from_secs(3));
+    let (open, _) = t.opens();
+    t.row("proof.txt");
+    let (out, asked) = t.act(true, &json!({"do": "click", "target": open}));
+    let came = t.came();
+    let right = came.is_empty() && out.failed && out.borrowed.len() <= 1;
+    t.check("no file that the page doesn't take", right, &(&asked, &came, &out.borrowed, &out.text));
     t.cancels();
 }
 

@@ -31,6 +31,14 @@ impl<T: Tree> Walk<'_, T> {
         done?;
         let held: Vec<Control> = held.iter().filter_map(Part::told).cloned().collect();
         let mut words = std::mem::take(&mut self.words);
+        // Its picture may never say anything. Which file it is says whose row it is as well, and more surely.
+        if words.iter().any(|w| w.words.is_none())
+            && !at.place.is_page()
+            && let Some(file) = self.tree.file(row)
+        {
+            let silent = words.iter_mut().filter(|w| w.words.is_none());
+            silent.for_each(|w| w.words = Some((String::new(), file.clone())));
+        }
         if !self.named {
             // Nothing in it says whose row it is but what its buttons and fields are called, which may be the same in all.
             let place = self.tree.place(row).map(|n| (String::new(), n.to_string()));

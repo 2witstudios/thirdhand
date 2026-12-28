@@ -326,6 +326,8 @@ used again for another row isn't pressed".
   every row. So such a number is of no use once the table is sorted or a row above it is gone.
 - Right before a control in a row is used, its row is read afresh. Another row, other words, or words that can't be read, and
   it is `Changed`: nothing is done, and the old number is gone for everybody.
+  A row that says which file it stands for is known by that file where a part of it says nothing, as the pictures in a window
+  for files do in list view (run 52324366217). Not on a page.
 - **What that costs:** in a row whose words change all the time, such as a download's progress, a number from an earlier look
   is of no use. The agent has to name it, or look again.
 - Outside tables nothing tells one row from another. A page that uses the parts of a list again without calling it a table

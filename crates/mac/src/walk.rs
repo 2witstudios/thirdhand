@@ -76,6 +76,8 @@ pub(crate) trait Tree {
     fn ahead(&self, el: &Self::El, window: bool);
     /// Which row of its table this is.
     fn place(&self, row: &Self::El) -> Option<usize>;
+    /// Which file of this computer's a row stands for.
+    fn file(&self, row: &Self::El) -> Option<String>;
     /// What this is in.
     fn parent(&self, el: &Self::El) -> Result<Self::El, Lost>;
 }

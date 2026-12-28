@@ -163,3 +163,50 @@ fn a_pressed_name_excuses_no_other_file_in_its_place() {
         assert_ne!(now.id, olds, "{kind:?}: the number of the old folder's Delete is the contract's now");
     }
 }
+
+/// In a window for files the picture beside a name says nothing at all. The row is the same as long as its file is.
+#[test]
+fn a_row_with_a_silent_picture_is_known_by_its_file() {
+    for (file, now, same) in [
+        (Some("/made-up/proof.txt"), Some("/made-up/proof.txt"), true),
+        (Some("/made-up/proof.txt"), Some("/made-up/real/proof.txt"), false),
+        (Some("/made-up/proof.txt"), None, false),
+        (None, None, false),
+    ] {
+        for page in [false, true] {
+            let mut w = Fake::default();
+            w.has(0, "AXWindow", "Files", "", &[5]);
+            if page {
+                w.has(5, "AXWebArea", "", "", &[6]).address = "file:///made-up/index.html".into();
+            }
+            let table = if page { 6 } else { 5 };
+            w.has(table, "AXTable", "Files", "", &[1]);
+            w.rows.insert(table, Rows { all: vec![1], in_view: vec![1] });
+            w.has(1, "AXRow", "", "", &[10, 11]);
+            w.has(10, "AXImage", "", "", &[]).unread.name = true;
+            w.has(11, "AXStaticText", "", "proof.txt", &[]);
+            w.files.extend(file.map(|file| (1, file.to_owned())));
+            let mut kept = Kept::new();
+            w.read(&mut kept, Scope::Whole);
+            let was = number(&mut kept, 1);
+            w.files.clear();
+            w.files.extend(now.map(|file| (1, file.to_owned())));
+            let is = again(&w, &mut kept, &1).map(|c| c.id == was);
+            assert_eq!(is, Ok(same && !page), "{file:?}, then {now:?}, on a page: {page}");
+        }
+    }
+}
+
+#[test]
+fn a_long_table_says_which_rows_these_are() {
+    let mut w = Fake::default();
+    w.has(0, "AXTable", "Log", "", &[]);
+    w.rows.insert(0, Rows { all: (1..=1000).collect(), in_view: (500..520).collect() });
+    for n in 1..=1000 {
+        w.has(n, "AXRow", &format!("Row {n}"), "", &[]);
+    }
+    let all = w.read(&mut Kept::new(), Scope::Whole);
+    assert_eq!(all[0].value, "table of 1000 rows; these are 500 to 799");
+    assert_eq!(all.len(), 302);
+    assert_ne!(all[0].id, all[1].id, "what we say about the table isn't the table");
+}

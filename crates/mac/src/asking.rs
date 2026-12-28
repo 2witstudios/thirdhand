@@ -317,6 +317,10 @@ impl Tree for Asking<'_> {
         row.get("AXIndex", self.until).ok()?.text().parse().ok()
     }
 
+    fn file(&self, row: &El) -> Option<String> {
+        crate::files::file(row, self.until)
+    }
+
     fn parent(&self, el: &El) -> Result<El, Lost> {
         el.get("AXParent", self.until)?.element().ok_or(Lost::Nothing)
     }

@@ -6,33 +6,42 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-/// It says which files it got, and is as before then. When the test says so, its button is one for a whole folder.
+use engine::guard::{Ask, Question, Said};
+use engine::rules::{Answer, Rule, What, Where};
+
+/// It says which files it got, and is as before then. When the test says so, its button is one for a whole folder or for a picture.
 const PAGE: &str = r#"<!doctype html><title>Shop</title><p>Photos for the shop</p><input type=file id=f aria-label=Photo>
 <script>f.onchange = async () => {
   const got = [...f.files].map(x => x.name + " " + x.size).join(", ");
   await fetch("/got?" + encodeURIComponent(got)); f.value = "";
 }
-setInterval(async () => { f.webkitdirectory = await (await fetch("/whole")).text() == "true"; }, 300)</script>"#;
+setInterval(async () => {
+  const wants = await (await fetch("/wants")).text();
+  f.webkitdirectory = wants == "folder"; f.accept = wants == "picture" ? "image/png" : "";
+}, 300)</script>"#;
 
-/// Serves it, and keeps what it got. `whole` is whether it wants a whole folder.
-pub(crate) fn serve(got: &Arc<Mutex<Vec<String>>>, whole: &Arc<AtomicBool>) -> u16 {
+/// What it takes.
+pub(crate) type Wants = Arc<Mutex<&'static str>>;
+
+/// Serves it, and keeps what it got. `wants` is what it takes: "folder", "picture" or any file.
+pub(crate) fn serve(got: &Arc<Mutex<Vec<String>>>, wants: &Wants) -> u16 {
     let at = TcpListener::bind("127.0.0.1:0").unwrap();
-    let (port, got, whole) = (at.local_addr().unwrap().port(), got.clone(), whole.clone());
-    let answer = move |mut to: TcpStream, got: &Mutex<Vec<String>>, whole: bool| {
+    let (port, got, wants) = (at.local_addr().unwrap().port(), got.clone(), wants.clone());
+    let answer = move |mut to: TcpStream, got: &Mutex<Vec<String>>, wants: &str| {
         let mut asked = String::new();
         let _ = BufReader::new(&to).read_line(&mut asked);
         let file = asked.split_once("/got?").and_then(|(_, more)| more.split(' ').next());
         if let Some(file) = file {
             got.lock().unwrap().push(file.replace("%20", " ").replace("%2C", ","));
         }
-        let says = if asked.contains("/whole") { whole.to_string() } else { PAGE.to_owned() };
+        let says = if asked.contains("/wants") { wants.to_owned() } else { PAGE.to_owned() };
         let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close";
         let _ = write!(to, "{head}\r\nContent-Length: {}\r\n\r\n{says}", says.len());
     };
     std::thread::spawn(move || {
         for to in at.incoming().flatten() {
-            let (got, whole) = (got.clone(), whole.load(Ordering::Relaxed));
-            std::thread::spawn(move || answer(to, &got, whole));
+            let (got, wants) = (got.clone(), *wants.lock().unwrap());
+            std::thread::spawn(move || answer(to, &got, wants));
         }
     });
     port
@@ -45,4 +54,23 @@ pub(crate) fn folder(within: &str) -> PathBuf {
     std::fs::create_dir_all(at.join("real")).unwrap();
     std::fs::write(at.join("real/proof.txt"), "x").unwrap();
     at.canonicalize().unwrap()
+}
+
+/// The browser is known, and so is what its button does: only the file is asked about.
+pub(crate) struct Person {
+    pub(crate) yes: AtomicBool,
+    pub(crate) asked: Mutex<Vec<String>>,
+}
+
+impl Ask for Person {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
+        println!("       asked: {}", question.what);
+        self.asked.lock().unwrap().push(question.what.clone());
+        if self.yes.load(Ordering::Relaxed) { Said::Once } else { Said::No }
+    }
+}
+
+pub(crate) fn allows(id: &str, what: Option<What>, place: Where) -> Rule {
+    let (control, exactly, until, times) = (None, None, None, None);
+    Rule { id: id.into(), answer: Answer::Allow, what, place: Some(place), control, exactly, until, times }
 }
