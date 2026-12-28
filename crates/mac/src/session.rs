@@ -122,7 +122,7 @@ impl Session {
             texts: RefCell::default(),
         };
         let (controls, cut, loading) = walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
-        let focus = self.focus(focus);
+        let focus = self.focus(focus).filter(|id| !is_window(*id, &controls));
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
@@ -276,6 +276,12 @@ impl Drop for Session {
     }
 }
 
+/// Whether this is a window, and not something in one. An app names the window if nothing in it has the cursor, and one that
+/// draws itself may do so while its text has it. Nobody has measured how to tell these apart, so then it isn't told.
+fn is_window(id: Id, controls: &[Control]) -> bool {
+    controls.iter().any(|c| c.id == id && matches!(c.role, Role::Window | Role::Dialog))
+}
+
 /// An app's windows, the one in use first.
 fn roots(in_use: &Value, windows: &Value) -> Vec<El> {
     let first = in_use.element();
@@ -307,3 +313,7 @@ fn file(document: &str) -> Option<File> {
     let written = std::fs::metadata(&path).and_then(|m| m.modified()).ok()?;
     Some(File { path, written: clock::written(written) })
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/session.rs"]
+mod tests;
