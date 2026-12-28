@@ -58,40 +58,64 @@ pub(crate) fn tab(app: &str, window: CGPoint) -> usize {
         format!("{:?}", out.receipts)
     };
     let first = does(json!({"do": "press", "target": "delete"}));
-    // The window in use comes first in a look.
-    let click_on = |is: &dyn Fn(&str) -> bool, then: &[Value]| {
+    // The lines of the window with their page, in front or as a tab. Safari's come in another order on 15 (run 52245290587).
+    let own = |when: &str| {
         let look = engine.look(&call(), Some(app), None, None).text;
-        let own = look.lines().skip_while(|l| !(l.contains("tab \"") && l.contains("selected")));
-        let found = own.clone().find(|l| is(l)).and_then(number_of);
-        let click = json!({"do": "click", "target": found.unwrap_or_else(|| panic!("not in {look}"))});
-        let out = engine.act(&call(), app, &json!([&[click][..], then].concat()));
-        println!("       {app}, a click and then {then:?}: {:?}", out.receipts);
+        let text = look.replace("\nwindow \"", "\n\u{0}window \"");
+        let mut windows =
+            text.split('\u{0}').skip(1).map(|w| w.lines().map(str::to_owned).collect::<Vec<_>>());
+        let own = windows.find(|w| w.iter().any(|l| l.contains("Theirs"))).unwrap_or_default();
+        let tabs = |l: &&String| l.contains("window \"") || l.contains(" tab \"") || l.contains("close tab");
+        println!("       TABS {app}, {when}: {:?}", own.iter().filter(tabs).collect::<Vec<_>>());
+        own
+    };
+    let click_on = |line: Option<&String>, then: &[Value]| {
+        let Some(number) = line.and_then(|l| number_of(l)) else {
+            return vec!["nothing to click".to_owned()];
+        };
+        let out = engine.act(
+            &call(),
+            app,
+            &json!([&[json!({"do": "click", "target": number})][..], then].concat()),
+        );
+        println!("       {app}, a click on {line:?} and then {then:?}: {:?}", out.receipts);
         pause(1000);
         out.receipts.iter().map(|r| format!("{r:?}")).collect::<Vec<_>>()
     };
     // Safari has no such button in a narrow window on macOS 26. There the window is used first, and then a key opens the tab.
     let opens = || {
-        let new = engine.look(&call(), Some(app), None, None).text.contains("button \"New Tab\"");
-        if new {
-            return drop(click_on(&|l| l.contains("button \"New Tab\""), &[]));
+        let own = own("before ours opens");
+        if let Some(new) = own.iter().find(|l| l.contains("button \"New Tab\"")) {
+            return drop(click_on(Some(new), &[]));
         }
-        click_on(&|l| l.contains("smart search field"), &[json!({"do": "press", "target": "cmd+t"})]);
+        let field = own.iter().find(|l| l.contains("smart search field"));
+        click_on(field, &[json!({"do": "press", "target": "cmd+t"})]);
     };
     opens();
+    let opened = own("ours is open");
     let closed = does(json!({"do": "press", "target": "cmd+w"}));
+    own("closed by our key");
     let after = [(); 2].map(|()| does(json!({"do": "press", "target": "delete"})));
     opens();
-    // At once, since the browser can list the tab for a moment after it closed.
-    let delete = json!({"do": "press", "target": "delete"});
-    let close = |l: &str| l.contains("button \"Close\"") || l.contains("button \"close tab\"");
-    let shut = click_on(&close, &[delete]);
+    // The button in the tab that is chosen, and that has to be ours. At once, since the browser can list the tab for a moment after.
+    let open = own("ours is open again");
+    let mut tab = open.iter().skip_while(|l| !(l.contains(" tab \"") && l.contains("selected")));
+    let ours = tab.next().is_some_and(|l| !l.contains("Theirs"));
+    let close = tab.find(|l| l.contains("button \"Close\"") || l.contains("button \"close tab\""));
+    let shut = click_on(close.filter(|_| ours), &[json!({"do": "press", "target": "delete"})]);
     let clicked = [(); 2].map(|()| does(json!({"do": "press", "target": "delete"})));
+    let left = own("closed by our click");
+    // Refused by the rule, or before it because the look doesn't show what has the cursor.
+    let refused =
+        |said: &str| said.contains(ELSEWHERE) || said.contains("The cursor is somewhere that isn't shown");
     let checks = [
-        ("no key into their tab at first", first.contains(ELSEWHERE)),
-        ("our tab closes", !shut[0].contains("Failed") && !closed.contains("Click or type into a control")),
-        ("no key into the tab under it", after.iter().all(|said| said.contains(ELSEWHERE))),
-        ("nor right after a click closed ours", shut.get(1).is_some_and(|said| said.contains(ELSEWHERE))),
-        ("nor once a click closed ours", clicked.iter().all(|said| said.contains(ELSEWHERE))),
+        ("no key into their tab at first", refused(&first)),
+        ("our tab closes", !opened.is_empty() && !closed.contains("Failed") && !closed.contains("Refused")),
+        ("and by a click", shut[0].contains("Sent") || shut[0].contains("Confirmed")),
+        ("their tab is still there", !left.is_empty()),
+        ("no key into the tab under it", after.iter().all(|said| refused(said))),
+        ("nor right after a click closed ours", shut.get(1).is_none_or(|said| refused(said))),
+        ("nor once a click closed ours", clicked.iter().all(|said| refused(said))),
         ("their draft was told no key of ours", deleted() == had),
     ];
     for (what, ok) in checks {

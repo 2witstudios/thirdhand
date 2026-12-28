@@ -101,5 +101,8 @@ pub(crate) fn real() -> usize {
             );
         }
     }
+    // It starts again by itself. Its windows lay over the form of the next test on macOS 15, and the click went into them.
+    let _ = Command::new("pkill").args(["-x", "Finder"]).status();
+    pause(3000);
     0
 }
