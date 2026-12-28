@@ -166,6 +166,7 @@ pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
         return true;
     }
     let came = to_front(window);
+    clock::trace(format_args!("the front: lent, it came {came}"));
     if !came {
         // It may still come, once it wakes.
         look::out(engine::record::WAKES);
@@ -184,6 +185,7 @@ pub(crate) fn give_back() {
     let back = state(|s| s.record.giving_back(clock::now()));
     let lent = state(|s| matches!(s.record.front().by, Who::Us(_)));
     if let Some(window) = back.and_then(|run| if lent { Some(back_to(run)) } else { window_of(run) }) {
+        clock::trace(format_args!("the front: given back"));
         put_back(window, false);
     }
     // It may come once more, and its window was just the active one.
@@ -315,6 +317,7 @@ fn came(window: isize, when: Moment) -> bool {
     // What had it may be gone, and then nothing was in front but the desktop.
     let back = back.map(back_to).map(|b| if desk::app_of(b) == 0 { desk::shell() } else { b });
     if let Some(back) = back.filter(|b| desk::app_of(*b) != pid) {
+        clock::trace(format_args!("the front: an app came by itself and is sent back"));
         // Before anything else can be done with the front.
         let turn = state(|s| {
             s.turns += 1;
