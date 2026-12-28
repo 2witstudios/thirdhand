@@ -112,12 +112,7 @@ fn where_the_cursor_is() {
     let chrome = r"C:\Program Files\Google\Chrome\Application\chrome.exe".to_owned();
     let page = format!("file:///{}", file("page.html").replace('\\', "/"));
     let apps: Vec<(&str, &str, Vec<String>)> = vec![
-        ("Win32", "Contract", vec![]),
-        ("Windows Forms", "Probe Forms", vec!["pwsh".into(), "-STA".into(), "-File".into(), file("forms.ps1")]),
-        ("WPF", "Probe Wpf", vec!["pwsh".into(), "-STA".into(), "-File".into(), file("wpf.ps1")]),
-        ("Notepad", "probe-note", vec!["notepad".into(), note.to_str().unwrap().into()]),
         ("Calculator", "Calculator", vec!["cmd".into(), "/c".into(), "start calculator:".into()]),
-        ("Chrome", "Probe Page", vec![chrome, format!("--user-data-dir={profile}"), "--no-first-run".into(), "--new-window".into(), page]),
     ];
     for (app, title, start) in apps {
         println!("\n=== {app}");
@@ -154,6 +149,19 @@ fn where_the_cursor_is() {
         };
         let report = |state: &str| {
             let there = unsafe { GetForegroundWindow() } == window;
+            if let Some(app) = &name {
+                println!("  run {} {:?}, window's process {:?}", app.run, app.name, person::run_of(window));
+                let mut last = None;
+                while let Ok(next) = unsafe { FindWindowExW(None, last, None, None) } {
+                    last = Some(next);
+                    let kids = { let mut k = Vec::new(); let mut l = None; while let Ok(c) = unsafe { FindWindowExW(Some(next), l, None, None) } { k.push(format!("{} of {:?}", class(c), person::run_of(c))); l = Some(c); } k };
+                    let of = person::run_of(next);
+                    if of != Some(app.run) && of != person::run_of(window) { continue }
+                    let mut i = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+                    let ok = unsafe { GetGUIThreadInfo(GetWindowThreadProcessId(next, None), &mut i) };
+                    println!("    {next:?} {} of {of:?} visible {} focus {ok:?} {:?} {} inside {kids:?}", class(next), unsafe { IsWindowVisible(next) }.as_bool(), i.hwndFocus, class(i.hwndFocus));
+                }
+            }
             println!("  -- {state} (in front: {there})\n      {}\n      ours: {}", says(&u, window), ours("read"));
         };
         let leave = || {
