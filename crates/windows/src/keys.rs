@@ -90,8 +90,9 @@ pub(crate) fn press(
         s.same(c)?;
     }
     // Without a control it was judged by what was told instead: that something has the cursor which can't be shown.
+    // From behind no such key goes, so there only the front is asked for.
     let judged = at.map(|c| c.id).or(s.told);
-    if s.focus(windows) != judged {
+    if (at.is_some() || s.in_front()) && s.focus(windows) != judged {
         return Err(No::Changed);
     }
     if keys.key == VK_RETURN && !at.is_some_and(|c| c.in_page() || c.role == Role::Button) {
