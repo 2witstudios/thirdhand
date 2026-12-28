@@ -125,12 +125,16 @@ pub(crate) fn click_awaited(pid: u32) -> bool {
     if let Some((_, until)) = awaited.filter(|a| a.0 == pid) {
         return now < until;
     }
+    if state(|s| s.kept(pid) && s.now != pid) {
+        clock::trace(&format!("AWAITED {} for {pid}, called {:?} ago", ears::unheard(), ears::since_called()));
+    }
     if !state(|s| s.kept(pid) && s.now != pid) || !ears::unheard() {
         return false;
     }
     *awaited = Some((pid, now + quirks::HEARD));
     drop(std::thread::spawn(move || {
         ears::until(pid, quirks::HEARD, || !ears::unheard());
+        clock::trace(&format!("AWAITED ended after {:?}, unheard {}, called {:?} ago", clock::now().since(now), ears::unheard(), ears::since_called()));
         *lock(&AWAITED) = Some((pid, clock::now()));
         afresh();
         *lock(&AWAITED) = None;
