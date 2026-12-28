@@ -231,7 +231,7 @@ extern "system" fn collect(h: HWND, into: LPARAM) -> BOOL {
     true.into()
 }
 
-pub(crate) fn inside(handle: isize) -> Vec<isize> {
+fn inside(handle: isize) -> Vec<isize> {
     let mut all: Vec<isize> = Vec::new();
     // SAFETY: the list outlives the enumeration, which is over when this returns.
     let _ = unsafe { EnumChildWindows(Some(at(handle)), Some(collect), LPARAM(&raw mut all as isize)) };

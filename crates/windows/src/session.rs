@@ -15,7 +15,7 @@ use crate::desk::Win;
 use crate::popups::Popups;
 use crate::read::{self, Key, Node, Walk};
 use crate::rows::{Lists, Tables};
-use crate::{No, apps, boxes, classic, clock, desk, ears, order, pages, preview, quirks, uia};
+use crate::{No, apps, classic, clock, desk, ears, order, pages, preview, quirks, uia};
 
 /// Two reads in a row, with nothing done or heard between, are one read.
 const FRESH: Duration = Duration::from_millis(30);
@@ -83,11 +83,6 @@ pub(crate) fn walk(
         let near = held.is_some();
         let mut walk = Walk::new(held, used, lists, until);
         let read = windows.iter().try_for_each(|w| {
-            if let Some(all) = boxes::read(w.handle) {
-                walk.seen.extend(all.iter().map(|n| n.key.0.clone()));
-                walk.nodes.extend(all);
-                return Ok(());
-            }
             // None of a window that closed since they were listed.
             let Some(root) = root(w, near, full.contains(&w.handle), until)? else { return Ok(()) };
             walk.full.extend(says(&root).then_some(w.handle));
@@ -317,11 +312,7 @@ impl Session {
                 read::again(node)
             })
         };
-        let now = match node.element.0 {
-            None => boxes::again(node, &self.nodes),
-            _ if classic::is_option(node) => classic::again(node),
-            _ => read(),
-        };
+        let now = if classic::is_option(node) { classic::again(node) } else { read() };
         let now = now.ok_or(No::Gone)?;
         let is = &now.control;
         if is.role != control.role || is.label != control.label || is.secure != control.secure {

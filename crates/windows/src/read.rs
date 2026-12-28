@@ -75,7 +75,7 @@ pub(crate) struct Walk {
     pub(crate) busy: bool,
     pub(crate) full: Vec<isize>,
     visited: usize,
-    pub(crate) seen: HashSet<Vec<i32>>,
+    seen: HashSet<Vec<i32>>,
 }
 
 const SKIPPED: [UIA_CONTROLTYPE_ID; 5] = [

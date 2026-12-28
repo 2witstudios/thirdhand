@@ -10,9 +10,9 @@ use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
 use windows::core::{BSTR, Interface, Result};
 
-/// A control, as the system hands it out. Nothing for one that was read without UI Automation.
+/// A control, as the system hands it out.
 #[derive(Clone)]
-pub(crate) struct Element(pub(crate) Option<IUIAutomationElement>);
+pub(crate) struct Element(pub(crate) IUIAutomationElement);
 // SAFETY: every thread is in the process's one multithreaded apartment, which `start` keeps open.
 unsafe impl Send for Element {}
 // SAFETY: as above.
@@ -121,21 +121,10 @@ fn make() -> Result<Uia> {
     }
 }
 
-impl From<IUIAutomationElement> for Element {
-    fn from(e: IUIAutomationElement) -> Element {
-        Element(Some(e))
-    }
-}
-
 impl Element {
-    /// Asks the system's own. One that was read without it is as one that is gone.
-    pub(crate) fn ask<T>(&self, what: impl FnOnce(&IUIAutomationElement) -> Result<T>) -> Result<T> {
-        what(self.0.as_ref().ok_or(windows::core::HRESULT(UIA_E_ELEMENTNOTAVAILABLE as i32))?)
-    }
-
     fn get(&self, id: UIA_PROPERTY_ID) -> VARIANT {
         // SAFETY: reads what was brought already.
-        self.ask(|e| unsafe { e.GetCachedPropertyValue(id) }).unwrap_or_default()
+        unsafe { self.0.GetCachedPropertyValue(id) }.unwrap_or_default()
     }
 
     pub(crate) fn yes(&self, id: UIA_PROPERTY_ID) -> bool {
@@ -162,14 +151,14 @@ impl Element {
     /// Its own window, 0 if it is drawn in another's.
     pub(crate) fn window(&self) -> isize {
         // SAFETY: reads what was brought already.
-        self.ask(|e| unsafe { e.CachedNativeWindowHandle() }).map_or(0, |h| h.0 as isize)
+        unsafe { self.0.CachedNativeWindowHandle() }.map_or(0, |h| h.0 as isize)
     }
 
     pub(crate) fn kids(&self) -> Vec<Element> {
         // SAFETY: reads what was brought already.
         unsafe {
-            let Ok(all) = self.ask(|e| e.GetCachedChildren()) else { return Vec::new() };
-            (0..all.Length().unwrap_or(0)).filter_map(|i| all.GetElement(i).ok()).map(Element::from).collect()
+            let Ok(all) = self.0.GetCachedChildren() else { return Vec::new() };
+            (0..all.Length().unwrap_or(0)).filter_map(|i| all.GetElement(i).ok()).map(Element).collect()
         }
     }
 
@@ -177,7 +166,7 @@ impl Element {
     pub(crate) fn number_in_system(&self) -> Vec<i32> {
         // SAFETY: the array is ours to read and to destroy, and only read within its bounds.
         unsafe {
-            let Ok(a) = self.ask(|e| e.GetRuntimeId()) else { return Vec::new() };
+            let Ok(a) = self.0.GetRuntimeId() else { return Vec::new() };
             let bounds = (SafeArrayGetLBound(a, 1).unwrap_or(0), SafeArrayGetUBound(a, 1).unwrap_or(-1));
             let one = |i: i32| {
                 let mut n = 0i32;
@@ -193,13 +182,13 @@ impl Element {
     /// The same control as it is now, or nothing if it is gone.
     pub(crate) fn again(&self) -> Result<Element> {
         // SAFETY: an ordinary call.
-        self.ask(|e| unsafe { e.BuildUpdatedCache(&uia()?.whole) }).map(Element::from)
+        unsafe { self.0.BuildUpdatedCache(&uia()?.whole) }.map(Element)
     }
 
     /// The same row, with what one that isn't made yet can say.
     pub(crate) fn as_a_row(&self) -> Result<Element> {
         // SAFETY: an ordinary call.
-        self.ask(|e| unsafe { e.BuildUpdatedCache(&uia()?.row) }).map(Element::from)
+        unsafe { self.0.BuildUpdatedCache(&uia()?.row) }.map(Element)
     }
 
     /// Whether its list keeps it back: named, but not made yet.
@@ -219,17 +208,17 @@ impl Element {
     pub(crate) fn lists(&self) -> Vec<(Vec<i32>, i32)> {
         // SAFETY: ordinary calls, within the array's bounds.
         unsafe {
-            let Ok(all) = self.ask(|e| e.CurrentControllerFor()) else { return Vec::new() };
+            let Ok(all) = self.0.CurrentControllerFor() else { return Vec::new() };
             let each = (0..all.Length().unwrap_or(0)).filter_map(|i| all.GetElement(i).ok());
             let lists = each.filter(|e| e.CurrentControlType() == Ok(UIA_ListControlTypeId));
-            lists.map(|e| (Element::from(e).number_in_system(), UIA_ListControlTypeId.0)).collect()
+            lists.map(|e| (Element(e).number_in_system(), UIA_ListControlTypeId.0)).collect()
         }
     }
 
     /// Something it can do, if it can.
     pub(crate) fn can<T: Interface>(&self, pattern: UIA_PATTERN_ID) -> Option<T> {
         // SAFETY: an ordinary call; the type is checked by the interface's own query.
-        self.ask(|e| unsafe { e.GetCurrentPatternAs::<T>(pattern) }).ok()
+        unsafe { self.0.GetCurrentPatternAs::<T>(pattern) }.ok()
     }
 }
 
@@ -238,12 +227,12 @@ pub(crate) fn window(handle: isize, near: bool) -> Result<Element> {
     let uia = uia()?;
     let request = if near { &uia.near } else { &uia.whole };
     // SAFETY: an ordinary call; a window that is gone gives an error.
-    unsafe { uia.api.ElementFromHandleBuildCache(crate::desk::at(handle), request) }.map(Element::from)
+    unsafe { uia.api.ElementFromHandleBuildCache(crate::desk::at(handle), request) }.map(Element)
 }
 
 /// The control with the keyboard, whichever app it is in.
 pub(crate) fn focused() -> Option<Element> {
     let uia = uia().ok()?;
     // SAFETY: an ordinary call.
-    unsafe { uia.api.GetFocusedElementBuildCache(&uia.whole) }.ok().map(Element::from)
+    unsafe { uia.api.GetFocusedElementBuildCache(&uia.whole) }.ok().map(Element)
 }

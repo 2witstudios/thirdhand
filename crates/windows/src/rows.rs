@@ -42,14 +42,10 @@ fn named(list: &Element, mut all: Vec<Element>, until: Moment) -> Option<(Vec<El
     while !clock::left(end).is_zero() && all.len() < 4 * ROWS {
         // SAFETY: an ordinary call. No property means every item.
         let next = unsafe {
-            p.FindItemByProperty(
-                last.as_ref().and_then(|l| l.0.as_ref()),
-                UIA_PROPERTY_ID(0),
-                &VARIANT::default(),
-            )
+            p.FindItemByProperty(last.as_ref().map(|l| &l.0), UIA_PROPERTY_ID(0), &VARIANT::default())
         };
-        let next: Element = match next {
-            Ok(next) => next.into(),
+        let next = match next {
+            Ok(next) => Element(next),
             // Nothing, and no error: that was the last one.
             Err(e) if e.code().is_ok() => return Some((all, true)),
             // Chrome's lists fail at once, every time. They have made all they show.

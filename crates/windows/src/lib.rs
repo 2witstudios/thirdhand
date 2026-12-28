@@ -13,7 +13,6 @@ use engine::view::View;
 mod act;
 mod apps;
 mod bars;
-mod boxes;
 mod classic;
 mod clicks;
 mod clock;
