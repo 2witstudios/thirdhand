@@ -5,7 +5,7 @@ use std::time::Duration;
 use engine::receipt::Receipt;
 use engine::{Limits, Outcome};
 use hands::fake::{Snapshot, World};
-use hands::{Control, Moment};
+use hands::{Action, Control, Moment};
 use serde_json::Value;
 
 use crate::scenario::Scenario;
@@ -37,8 +37,8 @@ pub(crate) fn pages(scenario: &Scenario, world: &World, asked: &[Moment], out: &
         let wrong = |what: String| Err(format!("step {} {what}", i + 1));
         let within = |at: Moment| *began <= at && at < end;
         let done: Vec<_> = world.journal.iter().filter(|e| within(e.asked)).collect();
-        // An option is chosen from the list that was opened, whatever has come since.
-        for e in done.iter().take(1) {
+        // An option is chosen from the list that was opened, whatever has come since. That list is also closed again.
+        for e in done.iter().filter(|e| !matches!(e.action, Action::Fold(_))).take(1) {
             let alike = before(world, e.asked).map(|s| of_that_name(name, s)).unwrap_or_default();
             let its = e.action.control().is_some_and(|c| alike.iter().any(|a| a.id == c.id));
             // `choose` finds its control once, and then opens that one.

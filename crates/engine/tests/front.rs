@@ -338,3 +338,23 @@ fn another_of_that_name_that_comes_in_front_is_told() {
         assert!(holds == done && out.failed != done, "{}", out.text);
     }
 }
+
+/// The one it found goes just as the app comes forward, and one of the same name is there instead.
+#[test]
+fn another_of_that_name_is_not_taken_for_one_that_went() {
+    let mut desk = form();
+    desk.caller = common::known(engine::rules::Caller::at(engine::rules::Level::Full));
+    {
+        let mut world = desk.fake.world();
+        let app = &mut world.apps[0];
+        app.widgets[2].shy = true;
+        let mut twin = app.widgets[2].clone().hidden();
+        twin.control.id = app.id(11);
+        app.widgets.push(twin);
+        world.coming = vec![Does::Show(3, false), Does::Show(11, true)];
+    }
+    let out = desk.does(&[("type", "Email", "ana@example.com")]);
+    assert!(out.failed && out.text.contains("It went away as it was being used."), "{}", out.text);
+    let world = desk.fake.world();
+    assert!(!world.journal.iter().any(|e| matches!(e.action, hands::Action::Write(..))), "{}", out.text);
+}
