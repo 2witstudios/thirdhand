@@ -140,3 +140,27 @@ fn a_label_left_out_without_a_word_is_asked_for_again_where_something_else_would
     let bare = whole(&said("AXPopUpButton", "AXTitleUIElement", left_out)).unwrap();
     assert!(bare.label.is_empty() && !bare.unread.name);
 }
+
+/// Apple's picture beside a file's name says so of its description, every time (run 52330135417).
+#[test]
+fn only_what_failed_to_say_is_silent_and_never_what_was_late() {
+    let (late, failure, none) = (AXError::CannotComplete, AXError::Failure, AXError::NoValue);
+    let picture = |title, describes, value| {
+        let mut all = said("AXImage", "AXTitle", || Value::of(None));
+        let at = |name| FACTS.iter().position(|n| *n == name).unwrap();
+        all[at("AXTitle")] = Value::why(title);
+        all[at("AXDescription")] = Value::why(describes);
+        all[at("AXValue")] = Value::why(value);
+        let unread = facts(&all).unwrap().unread;
+        (unread.name || unread.value, unread.fails)
+    };
+    assert_eq!(picture(none, failure, none), (true, true));
+    for told in [
+        picture(late, failure, none),
+        picture(none, late, none),
+        picture(none, failure, late),
+        picture(none, AXError::InvalidUIElement, none),
+    ] {
+        assert_eq!(told, (true, false));
+    }
+}

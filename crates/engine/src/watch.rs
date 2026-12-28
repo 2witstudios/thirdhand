@@ -30,6 +30,7 @@ pub(crate) const HANGS: &str = "The app doesn't answer.";
 const LATE: &str = "The app didn't come forward in time.";
 /// While the front is borrowed the time can also be too short for an app that is only slow.
 const NO_TIME: &str = "There wasn't enough time in front; nothing was done. Try again.";
+pub(crate) const DISABLED: &str = "It stayed disabled, even with the app in front.";
 const TOO_LARGE: &str =
     "Its window changed as it came forward, and is too large to be judged again in the time there is.";
 
@@ -337,7 +338,7 @@ impl Lease<'_, '_> {
             match self.watch.spend(permit, &seen, end, NO_TIME) {
                 Err(Undone::Needs { permit: unused, .. }) if self.watch.now() < end => permit = unused,
                 Err(Undone::Needs { .. }) => {
-                    return Err(Undone::Over(failed("It stayed disabled, even with the app in front.")));
+                    return Err(Undone::Over(failed(DISABLED)));
                 }
                 done => return done,
             }

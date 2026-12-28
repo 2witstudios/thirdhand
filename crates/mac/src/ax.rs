@@ -129,14 +129,19 @@ impl Value {
 
     /// Whether the app couldn't say. That it has no such thing is an answer.
     pub(crate) fn unclear(&self) -> bool {
-        let Some(v) = self.0.as_ref().and_then(|v| v.downcast_ref::<AXValue>()) else { return false };
+        self.error().is_some_and(|e| !matches!(e, AXError::NoValue | AXError::AttributeUnsupported))
+    }
+
+    /// Why there is none, if it said that.
+    pub(crate) fn error(&self) -> Option<AXError> {
+        let v = self.0.as_ref()?.downcast_ref::<AXValue>()?;
         let mut error = AXError::Success;
         // SAFETY: the type is asked for first, and an AXError is what a value of this type holds.
         let is = unsafe {
             v.r#type() == AXValueType::AXError
                 && v.value(AXValueType::AXError, NonNull::from(&mut error).cast())
         };
-        is && !matches!(error, AXError::NoValue | AXError::AttributeUnsupported)
+        is.then_some(error)
     }
 }
 

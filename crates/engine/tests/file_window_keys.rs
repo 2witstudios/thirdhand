@@ -6,7 +6,7 @@ mod common;
 
 use common::{Desk, allows};
 use engine::rules::{Rule, What, Where};
-use hands::fake::{Does, FakeApp, Widget, w};
+use hands::fake::{Does, FakeApp, Opens, Widget, w};
 use hands::{Id, Kind, Place, Role};
 
 const FIELD: Option<Id> = Some(Id(1004));
@@ -70,4 +70,32 @@ fn no_key_and_no_click_opens_it_unasked() {
         }
     }
     assert!(wrong.is_empty(), "{} unasked:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// A button can work only once its app was in front with the file chosen, and a moment later. `sees` is when, counted
+/// from when the app was asked to come.
+fn sees(after: u64) -> Desk {
+    let desk = desk(FIELD, OPEN);
+    let path = "C:\\made-up\\papers\\taxes.pdf".to_owned();
+    let page = Some(Place::page("https://example.com/", None));
+    let opens =
+        Opens { by: (4, 6), disk: vec![(path.clone(), path)], page, sees: Some(after), ..Opens::default() };
+    desk.fake.world().apps[0].opens = Some(opens);
+    desk.person.yes.store(true, std::sync::atomic::Ordering::Relaxed);
+    desk
+}
+
+#[test]
+fn a_button_that_has_to_see_the_file_in_front_gets_the_front_once() {
+    // Before the front is back, a moment after, and as late as it is waited for.
+    for after in [20, 400, 900] {
+        let desk = sees(after);
+        let out = desk.does(&[("click", "Open", "")]);
+        assert_eq!(desk.record(), ["opened"], "{after} ms: {}", out.text);
+        assert_eq!((desk.person.asked.lock().unwrap().len(), out.borrowed.len()), (1, 1), "{after} ms");
+    }
+    let desk = sees(60_000);
+    let out = desk.does(&[("click", "Open", "")]);
+    assert!(out.text.contains("It stayed disabled, even with the app in front."), "{}", out.text);
+    assert_eq!((desk.record().len(), out.borrowed.len()), (0, 1), "{}", out.text);
 }

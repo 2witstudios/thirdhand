@@ -1,5 +1,7 @@
 //! What an app opens: files, through the system's own window for them, and pages.
 
+use std::time::Duration;
+
 use super::FakeApp;
 use crate::{FileWindow, Id, Place};
 
@@ -18,13 +20,15 @@ pub struct Opens {
     pub rows: Vec<u64>,
     #[allow(missing_docs)]
     pub folders: Vec<u64>,
+    /// So many milliseconds after its app was first asked to come in front its button works, wherever the app is then.
+    pub sees: Option<u64>,
 }
 
 impl FakeApp {
     /// That window as a platform tells it, while it shows.
     pub(super) fn file_windows(&self) -> Vec<FileWindow> {
         let shown = |n| self.controls().into_iter().find(|c| c.id == self.id(n));
-        let told = self.opens.as_ref().and_then(|Opens { by, disk, page, bare, rows, folders }| {
+        let told = self.opens.as_ref().and_then(|Opens { by, disk, page, bare, rows, folders, .. }| {
             let (field, open) = (shown(by.0)?, shown(by.1)?.id);
             let names: Vec<&str> = match field.value.contains('"') {
                 true => field.value.split('"').skip(1).step_by(2).collect(),
@@ -43,6 +47,12 @@ impl FakeApp {
             })
         });
         told.into_iter().collect()
+    }
+
+    /// Whether this is its button and hasn't seen yet what is chosen, so long after its app was asked to come in front.
+    pub(super) fn blind(&self, id: Id, since: Option<Duration>) -> bool {
+        let sees = self.opens.as_ref().filter(|opens| self.id(opens.by.1) == id).and_then(|opens| opens.sees);
+        sees.is_some_and(|sees| since.is_none_or(|since| since < Duration::from_millis(sees)))
     }
 
     /// The person chooses another file in that window.

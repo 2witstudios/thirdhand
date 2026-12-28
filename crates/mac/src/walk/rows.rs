@@ -25,16 +25,17 @@ impl<T: Tree> Walk<'_, T> {
     /// What a row holds, which is kept too.
     pub(super) fn row(&mut self, row: &T::El, at: &Spot) -> Result<Vec<Control>, Lost> {
         let before = std::mem::take(&mut self.out);
-        (self.words, self.named) = (Vec::new(), false);
+        (self.words, self.silent, self.named) = (Vec::new(), Vec::new(), false);
         let done = self.go(row, at);
         let held = std::mem::replace(&mut self.out, before);
         done?;
         let held: Vec<Control> = held.iter().filter_map(Part::told).cloned().collect();
         let mut words = std::mem::take(&mut self.words);
         // Its picture may never say what it is called. Which file it is says whose row it is as well, and more surely.
-        let picture = |of| held.iter().any(|c| c.id == of && c.role == Role::Image);
-        let mut silent =
-            words.iter_mut().filter(|w| w.words.is_none() && !at.place.is_page() && picture(w.of)).peekable();
+        let mut silent = words
+            .iter_mut()
+            .filter(|w| w.words.is_none() && !at.place.is_page() && self.silent.contains(&w.of))
+            .peekable();
         if silent.peek().is_some()
             && let Some(file) = self.tree.file(row)
         {

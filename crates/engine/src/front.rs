@@ -13,7 +13,8 @@ use crate::record::Window;
 use crate::rules::By;
 use crate::run::{Make, Run};
 use crate::turns::{NoTurn, Turn, Turns};
-use crate::watch::{Acted, Judged, Lease, NOTICE, Seen, Undone, Watch};
+use crate::view::FileWindow;
+use crate::watch::{Acted, DISABLED, Judged, Lease, NOTICE, Seen, Undone, Watch};
 
 /// One time the front was borrowed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -52,6 +53,9 @@ impl Back {
         })
     }
 }
+
+/// How long the button of a window for files is waited for once its app was in front: 0.2 to 0.6 s (run 52330135417).
+const SEES: Duration = Duration::from_secs(1);
 
 const FRONT: &str = "It works only in front";
 pub(crate) const BUSY: &str = "the person is busy at the computer. Try again in a few seconds.";
@@ -128,6 +132,31 @@ impl<'a> Run<'a> {
         });
         self.note_kept(times);
         acted
+    }
+
+    /// The same, where the button of a window for files can have to see what is chosen in front before it works, and then does
+    /// from behind too, a moment later. It gets the front once. `lent` is until when it is waited for after that.
+    pub(crate) fn lent_once(
+        &mut self,
+        permit: Permit,
+        make: &Make<'_, 'a>,
+        front: bool,
+        lent: &mut Option<Moment>,
+    ) -> Result<Acted, Undone> {
+        if let Some(until) = *lent {
+            self.watch.pause(self.watch.now() + NOTICE).map_err(Undone::Over)?;
+            let over = self.watch.now() >= until;
+            return Err(if over { Undone::Over(failed(DISABLED)) } else { Undone::Changed });
+        }
+        let opens = |w: &FileWindow| permit.action().control().is_some_and(|c| c.id == w.open);
+        let opens = front && self.seen.file_windows.iter().any(opens);
+        let times = self.watch.borrowed.borrow().len();
+        let done = self.later(permit, make, front);
+        if opens && done.is_err() && self.watch.borrowed.borrow().len() > times {
+            *lent = Some(self.watch.now() + SEES);
+            return Err(Undone::Changed);
+        }
+        done
     }
 
     /// Whether it isn't even tried from behind.

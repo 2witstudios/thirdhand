@@ -284,14 +284,14 @@ impl<'a> Run<'a> {
 
     /// Gets leave and does it, in front if it has to be.
     pub(crate) fn carry_out(&mut self, make: &Make<'_, 'a>) -> Result<Acted, Receipt> {
-        let (mut tries, mut said) = (0, (None, false));
+        let (mut tries, mut said, mut lent) = (0, (None, false), None);
         loop {
             tries += 1;
             let permit = self.permit(make, &mut said)?;
             self.refs.borrow_mut().acts();
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
-            let done = if self.only_in_front(permit.action()) {
+            let done = if lent.is_none() && self.only_in_front(permit.action()) {
                 Err(Undone::Needs { permit, front: true })
             } else {
                 self.watch.act(permit, &self.seen)
@@ -299,7 +299,7 @@ impl<'a> Run<'a> {
             let mut done = done.inspect_err(|_| self.table.take_back(noted));
             // What takes the keyboard for a moment can still turn out to need the front.
             while let Err(Undone::Needs { permit, front }) = done {
-                done = self.later(permit, make, front);
+                done = self.lent_once(permit, make, front, &mut lent);
             }
             self.opened.extend(self.watch.opened.take().map(|of| (of.id, (self.at, of))));
             match done {
@@ -309,7 +309,9 @@ impl<'a> Run<'a> {
                 }
                 Err(Undone::Over(receipt)) => return Err(receipt),
                 // It isn't what was judged: judge what it is now.
-                Err(_) if tries < 3 => self.look(Scope::Visible)?,
+                Err(_) if tries < 3 || lent.is_some_and(|until| self.watch.now() < until) => {
+                    self.look(Scope::Visible)?
+                }
                 Err(_) => return Err(failed("It keeps changing, so it wasn't used.")),
             }
         }

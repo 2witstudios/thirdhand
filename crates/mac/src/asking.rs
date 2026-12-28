@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 
 use engine::hands::Moment;
+use objc2_application_services::AXError;
 
 use crate::ax::{El, Lost, Names, Value, Whole};
 use crate::clock;
@@ -129,6 +130,11 @@ pub(crate) fn facts(all: &[Value]) -> Option<Facts<El>> {
             // A worse name than the one it couldn't tell would be taken for it.
             name: names.iter().take_while(|n| n.text().is_empty()).any(Value::unclear),
             value: value.unclear(),
+            fails: names
+                .iter()
+                .chain([value])
+                .filter(|v| v.unclear())
+                .all(|v| v.error() == Some(AXError::Failure)),
             inside: children.unclear(),
             address: address.unclear(),
         },

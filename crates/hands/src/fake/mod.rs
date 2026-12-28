@@ -255,7 +255,10 @@ impl World {
         }
         self.sound(&permit)?;
         let nowhere = matches!(permit.action(), Action::Keys(chord, None) if chord.puts());
-        if nowhere || self.shy(&permit) && !self.noticed_front(run) {
+        let since = self.asked.first().map(|at| self.now.since(*at));
+        let button = permit.action().control().map(|c| c.id);
+        let blind = self.app(run).zip(button).is_some_and(|(app, id)| app.blind(id, since));
+        if nowhere || blind || self.shy(&permit) && !self.noticed_front(run) {
             return Err(Trouble::NeedsFront(permit));
         }
         if self.grabs(&permit) {

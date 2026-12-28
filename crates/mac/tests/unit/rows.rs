@@ -164,6 +164,9 @@ fn a_pressed_name_excuses_no_other_file_in_its_place() {
     }
 }
 
+/// What such a picture says: that it failed to tell what it is called.
+const FAILS: Unread = Unread { name: true, value: false, fails: true, address: false, inside: false };
+
 /// In a window for files the picture beside a name says nothing at all. The row is the same as long as its file is.
 #[test]
 fn a_row_with_a_silent_picture_is_known_by_its_file() {
@@ -183,7 +186,7 @@ fn a_row_with_a_silent_picture_is_known_by_its_file() {
             w.has(table, "AXTable", "Files", "", &[1]);
             w.rows.insert(table, Rows { all: vec![1], in_view: vec![1] });
             w.has(1, "AXRow", "", "", &[10, 11]);
-            w.has(10, "AXImage", "", "", &[]).unread.name = true;
+            w.has(10, "AXImage", "", "", &[]).unread = FAILS;
             w.has(11, "AXStaticText", "", "proof.txt", &[]);
             w.files.extend(file.map(|file| (1, file.to_owned())));
             let mut kept = Kept::new();
@@ -200,18 +203,20 @@ fn a_row_with_a_silent_picture_is_known_by_its_file() {
 /// Only a picture may never say what it is called. What is lost, late or without its words may say something else the next time.
 #[test]
 fn any_other_part_that_says_nothing_leaves_its_row_unknown() {
-    for (role, lost) in [
-        ("AXImage", None),
-        ("AXStaticText", None),
-        ("AXButton", None),
-        ("AXImage", Some(Lost::Unclear)),
-        ("AXImage", Some(Lost::Late)),
+    let late = Unread { fails: false, ..FAILS };
+    for (role, says, lost) in [
+        ("AXImage", FAILS, None),
+        ("AXImage", late, None),
+        ("AXStaticText", FAILS, None),
+        ("AXButton", FAILS, None),
+        ("AXImage", FAILS, Some(Lost::Unclear)),
+        ("AXImage", FAILS, Some(Lost::Late)),
     ] {
         let mut w = Fake::default();
         w.has(0, "AXTable", "Files", "", &[1]);
         w.rows.insert(0, Rows { all: vec![1], in_view: vec![1] });
         w.has(1, "AXRow", "", "", &[10, 11]);
-        w.has(10, role, "", "", &[]).unread.name = true;
+        w.has(10, role, "", "", &[]).unread = says;
         w.has(11, "AXStaticText", "", "proof.txt", &[]);
         w.files.insert(1, "/made-up/proof.txt".into());
         let mut kept = Kept::new();
@@ -219,7 +224,11 @@ fn any_other_part_that_says_nothing_leaves_its_row_unknown() {
         let was = number(&mut kept, 1);
         w.lost.extend(lost.map(|lost| (10, lost)));
         let is = again(&w, &mut kept, &1).map(|c| c.id == was);
-        assert_eq!(is.unwrap_or(false), role == "AXImage" && lost.is_none(), "{role} {lost:?}");
+        assert_eq!(
+            is.unwrap_or(false),
+            role == "AXImage" && says.fails && lost.is_none(),
+            "{role} {says:?} {lost:?}"
+        );
     }
 }
 
