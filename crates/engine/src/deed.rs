@@ -178,7 +178,7 @@ pub(crate) fn offer(
     let (always, for_job) = match need.what {
         None => (Some(yes_to(need, None)), Some(yes_to(need, None))),
         // Whatever is filled in. The other kinds are somebody else's too.
-        Some(What::Unclear) => (button(&deed.button.exactly), button(&deed.button.anyhow)),
+        Some(What::Unclear | What::Keep) => (button(&deed.button.exactly), button(&deed.button.anyhow)),
         Some(_) => (button(&deed.button.exactly), None),
     };
     // Its name is enough, whatever stands around it.
@@ -189,12 +189,15 @@ pub(crate) fn offer(
         ..yes_to(need, None)
     });
     let pays = ruling.open.iter().any(|n| n.what == Some(What::Pay));
+    // That a page keeps it, and that nobody knows what else it does, is one question about one button.
+    let keeps = |n: &Need| n.spot == need.spot && matches!(n.what, Some(What::Keep | What::Unclear));
+    let one = |n: &Need| n == need || need.what == Some(What::Keep) && keeps(n);
     let once = match &need.spot {
         _ if pays => Some("it is about money"),
         _ if marked => Some("the agent itself calls it risky"),
         _ if confirms => Some("what it confirms can be something else each time"),
         Where::Site(Site::Untold) | Where::AnySite => Some("it can't be told which website that is"),
-        _ if ruling.open.len() > 1 => Some("it does more than one thing"),
+        _ if !ruling.open.iter().all(one) => Some("it does more than one thing"),
         _ => None,
     };
     let each_time = once.or(match &need.spot {
