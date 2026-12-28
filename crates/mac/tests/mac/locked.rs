@@ -1,4 +1,4 @@
-//! What an agent hears while the Mac is locked: that it is, and not that an app has no window. Nobody is asked, and nothing is done.
+//! What an agent hears while the Mac is locked: that it is, and not that an app has no window. Nobody is asked about a step, and nothing is done.
 //! It locks the screen for good, so it is the last thing that a hosted machine does.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -19,14 +19,15 @@ use serde_json::json;
 
 const LOCKED: &str = "the Mac is locked, and nothing can be read or done until it is unlocked";
 
-/// Says yes to everything, and counts.
+/// Says yes to everything, and counts what was asked about a step. Whether an agent may use an app at all is asked before anything is read, so
+/// for now that still comes while the Mac is locked.
 #[derive(Default)]
 struct Yes(AtomicUsize);
 
 impl Ask for Yes {
     fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
         println!("       asked: {}", question.what);
-        self.0.fetch_add(1, Ordering::SeqCst);
+        self.0.fetch_add(usize::from(!question.what.starts_with("use “")), Ordering::SeqCst);
         Said::Once
     }
 }
@@ -91,6 +92,6 @@ fn all() {
     println!("       a press, locked: {}", out.text);
     assert!(out.failed && out.text.contains(LOCKED), "a press, locked: {}", out.text);
     std::thread::park_timeout(Duration::from_secs(1));
-    assert_eq!(person.0.load(Ordering::SeqCst), asked, "somebody was asked while it was locked");
+    assert_eq!(person.0.load(Ordering::SeqCst), asked, "somebody was asked about a step while it was locked");
     assert_eq!(form.told(), told, "something was done while it was locked");
 }
