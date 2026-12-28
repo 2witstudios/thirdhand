@@ -4,7 +4,7 @@
 mod common;
 
 use engine::guard::{Guard, Verdict};
-use engine::rules::{Caller, Level};
+use engine::rules::{Caller, Level, Whose};
 use hands::{Action, View};
 use serde_json::{Value, json};
 
@@ -46,15 +46,20 @@ fn an_agent_is_the_same_from_one_job_to_the_next_and_without_one() {
 #[test]
 fn a_program_is_known_by_its_connection_and_never_by_its_name() {
     let guard = Guard::default();
-    let of = |name: &str, connection: &str| {
-        let agent = Some(connection.to_owned());
-        Caller { name: name.into(), job: agent.clone(), agent, until_closed: true, ..Caller::at(Level::Full) }
+    let of = |name: &str, connection: u64| {
+        let agent = Some(Whose::Connection(connection));
+        Caller { name: name.into(), agent, until_closed: true, ..Caller::at(Level::Full) }
     };
-    let one = number(&guard, &of("Ada", "connection 1"));
-    assert_eq!(one, number(&guard, &of("Another name", "connection 1")));
+    let one = number(&guard, &of("Ada", 1));
+    assert_eq!(one, number(&guard, &of("Another name", 1)));
     // Whichever guard judges: a platform hears of all of them.
-    assert_eq!(one, number(&Guard::default(), &of("Ada", "connection 1")));
-    assert_ne!(one, number(&guard, &of("Ada", "connection 2")));
+    assert_eq!(one, number(&Guard::default(), &of("Ada", 1)));
+    assert_ne!(one, number(&guard, &of("Ada", 2)));
+    // Whatever an agent and its machine are called.
+    let says = |machine: &str, agent: &str| said(json!({"machine": machine, "agent": agent}));
+    for caller in [says("connection", "1"), says("1", "1"), says("connection 1", "connection 1")] {
+        assert_ne!(one, number(&guard, &caller));
+    }
 }
 
 #[test]

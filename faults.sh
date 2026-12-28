@@ -92,6 +92,7 @@ stop-unheard@openings ~ opening.rs ~ if let Some(why) = halt() {\n              
 nobody-is-one-agent@agents ~ table.rs ~ agent.is_none().then_some(ticket) ~ agent.is_none().then_some(0)
 agents-by-their-name@agents ~ table.rs ~ let agent = self.caller.agent.as_ref(); ~ let agent = Some(&self.caller.name);
 agents-by-their-job@agents ~ table.rs ~ let agent = self.caller.agent.as_ref(); ~ let agent = self.caller.job.as_ref();
+connection-looks-like-an-agent@agents ~ table.rs ~ let agent = self.caller.agent.as_ref(); ~ let agent = self.caller.agent.as_ref().map(|a| format!("{a:?}").contains('1'));
 LIST
 }
 

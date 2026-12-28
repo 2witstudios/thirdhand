@@ -568,7 +568,7 @@ Two copies of an app can be worked in at once. A key that went to one also stops
 
 If nobody asks about that app again, nobody hears of a key that is known only after the last answer. In an app that is the person's own nothing is said: their keys go there anyway. A platform that doesn't tell `KeyWent` yet leaves the agent without all this.
 
-**One process works for several agents.** Each permit says whose it is, by a number: the same for one agent from one job to the next, if a client that speaks for the person names it and its machine, and the same for one connection of any other program. If neither is known it is another each time. What one agent used is never taken for another's.
+**One process works for several agents.** Each permit says whose it is, by a number: the same for one agent from one job to the next, if a client that speaks for the person names both it and its machine, and the same for one connection of any other program, also where no date is known. An agent and a connection never have the same one. If neither is known it is another each time. What one agent used is never taken for another's.
 
 **What only takes the keyboard for a moment is done from behind.** The platform answers `NeedsPause`, as for a list of options that takes the keyboard while it opens. Then the same rule for the front holds, the person's hands have to be still as for a borrowing, and what is done is judged again. Nothing is borrowed and nothing given back. It is never the answer to closing a list, which would have the keyboard while the engine waits. The permit then says since when they were known to be still, and if they have done anything since, nothing is done.
 
