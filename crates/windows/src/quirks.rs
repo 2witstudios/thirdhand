@@ -28,9 +28,9 @@ pub(crate) const FRONT: Duration = Duration::from_millis(300);
 
 /// Windows, all versions. An app that shows a message box while it handles a request of UI Automation, as WPF and WinUI do
 /// when a tick brings one up, answers no other until the box is closed, and each one ends only after 5 s. So while a box is
-/// up, a window that says nothing for this long is left out of a look, and the look says that there is more. An app that
-/// is only slow is read a little later. Test: `boxes.py`. Goes if UI Automation tells that an app is at a request.
-pub(crate) const BESIDE: Duration = Duration::from_millis(300);
+/// up, a window that says nothing for this long is left out of a look, and the look says that there is more. A step looks
+/// several times, and waits as often. An app that is only slow is read a little later. Test: `boxes.py`. Goes if UI Automation tells that an app is at a request.
+pub(crate) const BESIDE: Duration = Duration::from_millis(150);
 
 /// Chrome 159. A minimised window that is put back may come forward by itself a moment later.
 /// Test: the web suite's minimised window. Ends when it does. Goes when Chrome stays behind.
