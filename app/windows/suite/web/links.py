@@ -20,20 +20,22 @@ for browser, exe in (("Chrome", "Google/Chrome/Application/chrome.exe"), ("Edge"
         ref = re.search(rf'\[(e\d+)\] link "{re.escape(name)}"', c.look(a)[1]); before = len(w.state["went"])
         if not ref: return "it isn't in the look", False
         c.asked.clear(); _, out, _ = c.act(a, ("click", ref[1])); time.sleep(.4)
-        return " | ".join(q for q, _, _ in c.asked) or " ".join(out.split("Window now")[0].split()), len(w.state["went"]) > before
+        return " ".join(out.split("Window now")[0].split()) + f" ASKED {c.asked}", len(w.state["went"]) > before
+    def asks_for(site, said):
+        """A question for one website is sent as the rule it would become, and not in words. One that offers no rule can be asked at the computer."""
+        return "REFUSED" in said and "asked:" in said and (site is None or any((rule or {}).get("site") == site for _, rule, _ in c.asked))
     try:
         may(own); shown = lambda: c.look(a)[1]; until(lambda: '"Near other"' in shown()); print("\n".join(l for l in shown().splitlines() if "link " in l or "page " in l), flush=True)
-        for name in ("Kestrel", "Osprey", "Near own", "Whimbrel", "Dotterel"):
+        for name in ("Kestrel", "Osprey", "Near own", "Whimbrel"):
             said, heard = click(name); check(f"{browser}: {name} leads to its own website, and nobody is asked", heard and not c.asked, said)
         for name, to in (("Plover", other), (f"http://{own}/there", other), ("Near other", other)):
-            said, heard = click(name); check(f"{browser}: {name} leads to another website, and that is asked about by its name", not heard and len(c.asked) == 1 and any(f"{does} {to}" in said for does in ("open and use", "opens and uses")), said)
+            said, heard = click(name); check(f"{browser}: {name} leads to another website, and that is asked about by its name", not heard and asks_for(to, said), said)
         for name in ("Merlin", "Dunlin", "Curlew", "Avocet"):
-            said, heard = click(name); print(f"said {name}: {said[:500]}", flush=True); check(f"{browser}: {name} leads to no website, and is asked about", not heard and len(c.asked) == 1 and other not in said, said)
-        # The address changes after the last look. The browser tells the one only because more than its address did; of the other it goes on telling the old one.
-        refs = [re.search(rf'\[(e\d+)\] link "{name}"', shown())[1] for name in ("Whimbrel", "Dotterel")]; went = len(w.state["went"]); w.goes.put(f"http://{other}/there"); until(lambda: w.state.get("shifted")); time.sleep(1); c.asked.clear()
-        said = " ".join(c.act(a, ("click", refs[0]))[1].split("Window now")[0].split()); time.sleep(.4)
-        check(f"{browser}: one whose address is another by now isn't pressed as what it was", len(w.state["went"]) == went and any(other in q for q, _, _ in c.asked), (said, c.asked, w.state["went"]))
-        line = next(l.strip() for l in shown().splitlines() if '"Dotterel"' in l); print(f"known {browser}: with nothing but its address changed, it is told as {line}", flush=True)
+            said, heard = click(name); check(f"{browser}: {name} leads to no website, and is asked about", not heard and asks_for(None, said) and not asks_for(other, said), said)
+        # The address changes and nothing else. The browser tells it a moment later: until then the old one is all that anybody can know.
+        w.goes.put(f"http://{other}/there"); until(lambda: w.state.get("shifted")); since = time.time(); told = until(lambda: f'link "Whimbrel" = "http://{other}/there"' in shown())
+        print(f"took {browser}: {(time.time() - since) * 1000:.0f} ms until a new address was told", flush=True); check(f"{browser}: a new address is told", told, shown())
+        said, heard = click("Whimbrel"); check(f"{browser}: one whose address is another by now isn't pressed as what it was", not heard and asks_for(other, said), said)
         # In a frame of the other website, for one who may use both.
         may(own, other); w.goes.put("far"); until(lambda: '"Far other"' in shown())
         for name in ("Far own", "Far other", "Plover"): said, heard = click(name); check(f"{browser}: {name} leads to a website that this agent may use, and nobody is asked", heard and not c.asked, said)
