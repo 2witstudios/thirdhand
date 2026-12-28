@@ -21,58 +21,41 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: The Rust version this repository names
         run: rustup toolchain install
-      - name: Build and lints
-        run: cargo clippy -p mac-hands -p mac-app -p thirdhand-mac --all-targets --locked --quiet -- -D warnings
-      # They open no window. Among them: who may be vouched for, by its signature. Elsewhere they are empty.
-      - name: The app's own tests
-        run: cargo test -p mac-app -p thirdhand-mac --locked
+      # The same trial on the main before #149, from a branch that is that main and the trial.
+      - name: Build both, side by side
+        run: |
+          git fetch -q --depth 1 origin pu/mac-escape-old
+          git worktree add -q "$RUNNER_TEMP/old" FETCH_HEAD
+          (cd "$RUNNER_TEMP/old" && cargo test -p mac-hands --locked --test contract --no-run -q) & old=$!
+          swiftc -O -swift-version 5 probe/panel/main.swift -o "$RUNNER_TEMP/panel" & panel=$!
+          cargo test -p mac-hands --locked --test bar --test contract --no-run -q
+          wait $old; wait $panel
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
       - name: Allow Accessibility
         run: |
-          for test in stage contract engine web question two bar; do
-            program=$(cargo test -p mac-hands --locked --test $test --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
-            sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
-          done
+          allow() {
+            program=$(cargo test -p mac-hands --locked --test $1 --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
+            sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
+          }
+          allow bar; allow contract
+          cd "$RUNNER_TEMP/old"; allow contract
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
-      - name: The stage
-        timeout-minutes: 8
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh stage
-      - name: What every platform has to do
-        if: "!cancelled()"
+      - name: How long a panel stays on the window server's list
         timeout-minutes: 3
+        run: '"$RUNNER_TEMP/panel"'
+      - name: Whether Escape arrives, today
+        if: "!cancelled()"
+        timeout-minutes: 5
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh contract
-      - name: The engine on these hands
+      - name: Whether Escape arrives, before 149
         if: "!cancelled()"
-        timeout-minutes: 3
+        timeout-minutes: 5
         env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh engine
-      - name: Websites in real browsers
+        run: cd "$RUNNER_TEMP/old" && crates/mac/tests/hosted.sh contract
+      - name: The cursor put back
         if: "!cancelled()"
-        timeout-minutes: 9
-        env: { THIRDHAND_TRACE: 1, MallocStackLogging: lite }
-        run: crates/mac/tests/hosted.sh web
-      - name: No program answers the question
-        if: "!cancelled()"
-        timeout-minutes: 3
-        env: { THIRDHAND_PICTURES: "${{ runner.temp }}" }
-        run: crates/mac/tests/hosted.sh question
-      - name: They type in another window of the same app
-        if: "!cancelled()"
-        timeout-minutes: 16
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh two
-      - name: Their half text in the address bar
-        if: "!cancelled()"
-        timeout-minutes: 14
-        env: { THIRDHAND_TRACE: 1 }
+        timeout-minutes: 24
         run: crates/mac/tests/hosted.sh bar
-      - name: Each of them ran
-        if: "!cancelled()"
-        run: crates/mac/tests/hosted.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: "!cancelled()"
-        with: { name: "question-${{ matrix.os }}", path: "${{ runner.temp }}/*.png", retention-days: 30 }

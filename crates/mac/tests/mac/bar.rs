@@ -1,7 +1,7 @@
-//! The person left the cursor in a field of the browser's own, the address bar or the one that finds in the page, with half a text of
+//! For a trial only. The person left the cursor in a field of the browser's own, the address bar or the one that finds in the page, with half a text of
 //! theirs in it. No key of ours may go there, unless we put the cursor there ourselves. By what the bar, the page and their app hold
 //! afterwards, in Chrome and in Safari. It opens windows and takes the front: `cargo test -p mac-hands --test bar -- --ignored`.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 // Other tests use more of these.
 #[allow(dead_code)]
@@ -13,6 +13,7 @@ mod who;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::Command;
+use std::ptr::NonNull;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -20,25 +21,24 @@ use engine::guard::{Ask, Question, Said};
 use engine::{Call, Engine, Limits};
 use mac_hands::{Mac, clock, front, helper, quirks};
 use objc2::MainThreadMarker;
-use objc2_application_services::AXUIElement;
-use objc2_core_foundation::{CFRetained, CFString, CGPoint};
+use objc2_application_services::{AXUIElement, AXValue, AXValueType};
+use objc2_core_foundation::{CFArray, CFBoolean, CFRange, CFRetained, CFString, CFType, CGPoint, CGSize};
 use objc2_core_graphics::{
     CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType,
     CGMouseButton,
 };
-use serde_json::{Value, json};
 
 const PAGE: &str = r#"<!doctype html><title>Page</title><input aria-label=City><button onclick="tell('did Buy')">Buy</button>
-<button onclick="tell('said '+prompt('Which one?'))">Asks</button>
-<textarea aria-label=Mine style="position:fixed;left:0;top:100px;width:95%;height:250px"></textarea>
+<button onclick="tell('did Busy');setTimeout(()=>{let e=Date.now()+400;while(Date.now()<e);},30)">Busy</button>
+<div contenteditable role=textbox aria-label=Rich style="position:fixed;left:0;top:60px;width:95%;height:70px;border:1px solid"></div>
+<textarea aria-label=Mine style="position:fixed;left:0;top:150px;width:95%;height:150px"></textarea>
 <script>let n=0;function tell(s){new Image().src='/told?'+encodeURIComponent(s)+'&'+(++n)}
-addEventListener('keydown',e=>tell('key '+e.key+' in '+(document.activeElement.ariaLabel||document.activeElement.tagName)),true);
-addEventListener('input',e=>tell(e.target.ariaLabel+' holds '+e.target.value),true);tell('up');</script>"#;
+for(const what of ['focus','blur','change','keydown','input'])addEventListener(what,e=>{if(!e.target.ariaLabel&&what!='keydown')return;
+tell(what+' '+(what=='keydown'?e.key+' in '+document.activeElement.ariaLabel:e.target.ariaLabel)+(what=='input'?' = '+(e.target.value??e.target.innerText):''))},true);tell('up');</script>"#;
 
 /// Letters, by where they are on the keyboard.
 const F: u16 = 3;
 const L: u16 = 37;
-const M: u16 = 46;
 const Q: u16 = 12;
 
 static TOLD: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -129,176 +129,6 @@ fn has_cursor(pid: u32) -> Option<CFRetained<AXUIElement>> {
     placed::ask(&app, "AXFocusedUIElement")?.downcast::<AXUIElement>().ok()
 }
 
-struct Browser<'a> {
-    name: &'static str,
-    pid: u32,
-    /// The middle of its page.
-    page: CGPoint,
-    theirs: &'a form::Form,
-    engine: Engine,
-    wrong: usize,
-}
-
-impl Browser<'_> {
-    fn check(&mut self, what: &str, ok: bool) {
-        println!("{} {}: {what}", if ok { "ok    " } else { "WRONG " }, self.name);
-        self.wrong += usize::from(!ok);
-    }
-
-    /// A new agent, and one line about what each step of it did.
-    fn anew(&mut self) {
-        self.engine = Engine::new(Arc::new(Mac::default()), Limits::default());
-        self.engine.look(&call(), Some(self.name), None, None);
-    }
-
-    /// The receipt, and how often the front was lent for it.
-    fn act(&self, step: Value) -> (String, usize) {
-        let out = self.engine.act(&call(), self.name, &json!([step]));
-        println!("       {step}: lent {} times, {:?}", out.borrowed.len(), out.receipts);
-        pause(700);
-        (format!("{:?}", out.receipts), out.borrowed.len())
-    }
-
-    /// They write a letter in the page, go to this field of the browser's own by its key, write "qq" there, and go to their own app.
-    fn half(&self, field: u16) -> CFRetained<AXUIElement> {
-        bring(self.pid);
-        click(self.page);
-        pause(300);
-        let had = told().len();
-        key(M, CGEventFlags::empty());
-        form::wait("the person's letter in their field", || {
-            told()[had..].iter().any(|t| t.starts_with("Mine holds")).then_some(())
-        });
-        key(field, CGEventFlags::MaskCommand);
-        pause(500);
-        (0..2).for_each(|_| key(Q, CGEventFlags::empty()));
-        let bar = form::wait("their two letters in the browser's field", || {
-            has_cursor(self.pid).filter(|el| text(el).starts_with("qq"))
-        });
-        self.goes();
-        bar
-    }
-
-    fn goes(&self) {
-        bring(self.theirs.theirs);
-        // Longer than what still counts as theirs while a step begins.
-        pause(2500);
-    }
-
-    /// Nothing of ours is in their half text, in the field that they wrote in, or in their app, and no page was opened.
-    fn untouched(&self, bar: &AXUIElement, had: usize, apps: usize) -> bool {
-        let told = told().split_off(had);
-        let page = told.iter().any(|t| t == "up" || t.contains("Mine"));
-        let holds = text(bar);
-        let app = self.theirs.told_by(1).split_off(apps);
-        println!("       their field holds {holds:?}, the page was told {told:?}, their app {app:?}");
-        holds.starts_with("qq")
-            && !holds.contains('z')
-            && !holds.contains("PASTED")
-            && !page
-            && app.is_empty()
-    }
-
-    fn refused(&mut self, field: u16, called: &str) {
-        for before in ["Buy", "City"] {
-            for press in ["z", "return", "escape", "cmd+v"] {
-                let bar = self.half(field);
-                self.anew();
-                // Something of the page is used first, so that only the cursor speaks against the key.
-                if before == "Buy" {
-                    self.act(json!({"do": "click", "target": "Buy"}));
-                } else {
-                    self.act(json!({"do": "type", "target": "City", "text": "Oslo"}));
-                }
-                let (had, apps) = (told().len(), self.theirs.told_by(1).len());
-                let (said, lent) = self.act(json!({"do": "press", "target": press}));
-                let whole = self.untouched(&bar, had, apps);
-                self.check(
-                    &format!("{press} leaves what they typed in {called} alone, after {before}"),
-                    whole,
-                );
-                // After typing the cursor can be in our own field, and there the key may go.
-                if before == "Buy" {
-                    let no = said.contains("Refused") || said.contains("Nothing was pressed");
-                    self.check(
-                        &format!("{press} is refused, and the front isn't lent for it"),
-                        no && lent == 0,
-                    );
-                }
-            }
-        }
-    }
-
-    /// The cursor is in a field of the browser's own by our doing, so there our keys go.
-    fn ours(&mut self) {
-        let holds = |it: &Self| has_cursor(it.pid).map_or("nothing named".into(), |el| text(&el));
-        for opens in ["cmd+l", "cmd+n"] {
-            self.fresh();
-            self.act(json!({"do": "press", "target": opens}));
-            self.act(json!({"do": "press", "target": "z"}));
-            bring(self.pid);
-            pause(500);
-            let now = holds(self);
-            self.check(
-                &format!("after our {opens} our letter is in the address bar: {now:?}"),
-                now.starts_with('z'),
-            );
-        }
-
-        self.fresh();
-        let had = told().len();
-        self.act(json!({"do": "click", "target": "Asks"}));
-        for press in ["z", "return"] {
-            self.act(json!({"do": "press", "target": press}));
-        }
-        let said = told().split_off(had);
-        self.check(
-            &format!("the page's question gets our answer: {said:?}"),
-            said.iter().any(|t| t == "said z"),
-        );
-
-        // They write in the address bar after we brought the cursor there.
-        self.fresh();
-        self.act(json!({"do": "press", "target": "cmd+l"}));
-        bring(self.pid);
-        pause(500);
-        (0..2).for_each(|_| key(Q, CGEventFlags::empty()));
-        let bar = form::wait("their two letters in the address bar", || {
-            has_cursor(self.pid).filter(|el| text(el).starts_with("qq"))
-        });
-        self.goes();
-        let (had, apps) = (told().len(), self.theirs.told_by(1).len());
-        let (said, lent) = self.act(json!({"do": "press", "target": "z"}));
-        let whole = self.untouched(&bar, had, apps);
-        let no = said.contains("Refused") || said.contains("The person was in that window last");
-        self.check("once they wrote there too, no key goes", whole && no && lent == 0);
-    }
-
-    /// We use a button of the page, with nothing of theirs half typed.
-    fn fresh(&mut self) {
-        bring(self.pid);
-        click(self.page);
-        self.goes();
-        self.anew();
-        self.act(json!({"do": "click", "target": "Buy"}));
-    }
-
-    /// Finding in the page brings the cursor away from their half text, which has to stay.
-    fn finds(&mut self) {
-        let bar = self.half(L);
-        self.anew();
-        self.act(json!({"do": "click", "target": "Buy"}));
-        self.act(json!({"do": "press", "target": "cmd+f"}));
-        self.act(json!({"do": "press", "target": "z"}));
-        let kept = text(&bar);
-        bring(self.pid);
-        pause(500);
-        let found = has_cursor(self.pid).map_or("nothing named".into(), |el| text(&el));
-        self.check(&format!("what we look for is in the field for it: {found:?}"), found.starts_with('z'));
-        self.check(&format!("and their half address is still there: {kept:?}"), kept.starts_with("qq"));
-    }
-}
-
 fn ends(name: &str) {
     let _ = Command::new("pkill").args(["-x", name]).status();
     form::wait("the browser to have ended", || {
@@ -319,12 +149,369 @@ fn shows(name: &str, page: &str) {
     assert!(open.arg(page).status().unwrap().success());
 }
 
-/// Gives how many of these went wrong. One that can't be done is one of them, and doesn't keep the others from being tried.
+/// Where they leave the cursor.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Place {
+    BarEnd,
+    BarMiddle,
+    BarChosen,
+    Find,
+    MineMiddle,
+    MineChosen,
+    RichMiddle,
+}
+
+const PLACES: [Place; 7] = [
+    Place::BarEnd,
+    Place::BarMiddle,
+    Place::BarChosen,
+    Place::Find,
+    Place::MineMiddle,
+    Place::MineChosen,
+    Place::RichMiddle,
+];
+
+/// What is done in the page from behind.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Does {
+    Nothing,
+    ValueAlone,
+    CursorThenValue,
+    ChosenTextAlone,
+    Buy,
+    RichAlone,
+    RichWithCursor,
+}
+
+const LEFT: u16 = 123;
+const DELETE: u16 = 51;
+const ESCAPE: u16 = 53;
+const A: u16 = 0;
+const K: u16 = 40;
+
+type Held = CFRetained<AXUIElement>;
+
+struct Tab {
+    name: &'static str,
+    pid: u32,
+    theirs: u32,
+}
+
+fn words(el: &AXUIElement, name: &'static str) -> String {
+    placed::ask(el, name).and_then(|v| Some(v.downcast_ref::<CFString>()?.to_string())).unwrap_or_default()
+}
+
+fn flag(el: &AXUIElement, name: &'static str) -> Option<bool> {
+    placed::ask(el, name)?.downcast_ref::<CFBoolean>().map(CFBoolean::as_bool)
+}
+
+fn inside(el: &AXUIElement) -> Vec<Held> {
+    let Some(all) = placed::ask(el, "AXChildren").and_then(|a| a.downcast::<CFArray>().ok()) else {
+        return Vec::new();
+    };
+    // SAFETY: Accessibility gives arrays of CF objects only, and each is looked at.
+    let all: CFRetained<CFArray<CFType>> = unsafe { CFRetained::cast_unchecked(all) };
+    all.iter().filter_map(|e| e.downcast::<AXUIElement>().ok()).collect()
+}
+
+/// All of these outside the page, or in it.
+fn find(el: &AXUIElement, page: bool, within: bool, deep: usize, out: &mut Vec<Held>) {
+    if deep > 40 || out.len() > 400 {
+        return;
+    }
+    for c in inside(el) {
+        let role = words(&c, "AXRole");
+        let web = within || role == "AXWebArea";
+        if web && !page {
+            continue;
+        }
+        find(&c, page, web, deep + 1, out);
+        if within == page {
+            out.push(c);
+        }
+    }
+}
+
+fn set(el: &AXUIElement, name: &'static str, to: &CFType) -> i32 {
+    // SAFETY: the value is of the sort this name takes, or the app says no.
+    unsafe { el.set_attribute_value(&CFString::from_static_str(name), to) }.0
+}
+
+fn range(el: &AXUIElement) -> Option<(isize, isize)> {
+    let value = placed::ask(el, "AXSelectedTextRange")?.downcast::<AXValue>().ok()?;
+    let mut range = CFRange { location: 0, length: 0 };
+    // SAFETY: it says no if it is of another sort, and the place is ours.
+    unsafe { value.value(AXValueType::CFRange, NonNull::from(&mut range).cast()) }
+        .then_some((range.location, range.length))
+}
+
+/// What is known of the cursor from behind, before anything is done.
+struct Left {
+    named: String,
+    el: Option<Held>,
+    range: Option<CFRetained<CFType>>,
+    marks: Option<CFRetained<CFType>>,
+    text: String,
+    says: String,
+}
+
+impl Tab {
+    fn app(&self) -> Held {
+        // SAFETY: a number.
+        unsafe { AXUIElement::new_application(self.pid as i32) }
+    }
+
+    fn window(&self) -> Held {
+        form::wait("the browser's window", || {
+            let front = placed::ask(&self.app(), "AXFocusedWindow")
+                .or_else(|| placed::ask(&self.app(), "AXMainWindow"));
+            front?.downcast::<AXUIElement>().ok()
+        })
+    }
+
+    fn part(&self, label: &str) -> Held {
+        form::wait(label, || {
+            let mut all = Vec::new();
+            find(&self.window(), true, false, 0, &mut all);
+            all.into_iter().find(|el| words(el, "AXDescription") == label || words(el, "AXTitle") == label)
+        })
+    }
+
+    fn middle(&self, label: &str) -> CGPoint {
+        let el = self.part(label);
+        let (mut at, mut size) = (CGPoint::ZERO, CGSize::ZERO);
+        for (name, sort, to) in [
+            ("AXPosition", AXValueType::CGPoint, NonNull::from(&mut at).cast()),
+            ("AXSize", AXValueType::CGSize, NonNull::from(&mut size).cast()),
+        ] {
+            let value = placed::ask(&el, name).and_then(|v| v.downcast::<AXValue>().ok()).expect("a place");
+            // SAFETY: it says no if it is of another sort, and the place is ours.
+            assert!(unsafe { value.value(sort, to) });
+        }
+        CGPoint::new(at.x + size.width / 2.0, at.y + size.height / 2.0)
+    }
+
+    /// They empty this field of the page, so that each round begins alike.
+    fn empty(&self, label: &str) {
+        click(self.middle(label));
+        pause(150);
+        key(A, CGEventFlags::MaskCommand);
+        key(DELETE, CGEventFlags::empty());
+        pause(100);
+    }
+
+    /// They leave it there, and go to their own app. Gives what had the cursor.
+    fn leaves(&self, place: Place) -> Held {
+        bring(self.pid);
+        pause(200);
+        for _ in 0..2 {
+            key(ESCAPE, CGEventFlags::empty());
+        }
+        for label in ["City", "Rich", "Mine"] {
+            self.empty(label);
+        }
+        match place {
+            Place::BarEnd | Place::BarMiddle | Place::BarChosen => key(L, CGEventFlags::MaskCommand),
+            Place::Find => key(F, CGEventFlags::MaskCommand),
+            Place::MineMiddle | Place::MineChosen => click(self.middle("Mine")),
+            Place::RichMiddle => click(self.middle("Rich")),
+        }
+        pause(500);
+        for _ in 0..3 {
+            key(Q, CGEventFlags::empty());
+        }
+        pause(300);
+        match place {
+            Place::BarMiddle | Place::MineMiddle | Place::RichMiddle => key(LEFT, CGEventFlags::empty()),
+            Place::BarChosen | Place::MineChosen => key(LEFT, CGEventFlags::MaskShift),
+            Place::BarEnd | Place::Find => {}
+        }
+        pause(400);
+        let has = form::wait("what has the cursor in front", || has_cursor(self.pid));
+        bring(self.theirs);
+        pause(900);
+        has
+    }
+
+    /// What can be told from behind. If nothing is named, the browser's own fields are asked.
+    fn left(&self, truly: &Held) -> Left {
+        let began = clock::now();
+        let sort = |el: &AXUIElement| ["AXRole", "AXDescription", "AXTitle"].map(|n| words(el, n)).join("/");
+        let named = has_cursor(self.pid);
+        let says = named.as_ref().map_or("nothing".into(), |el| sort(el));
+        let is_field = named.as_ref().is_some_and(|el| {
+            ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"].contains(&&*words(el, "AXRole"))
+        });
+        let (mut own, mut el) = (Vec::new(), named.filter(|_| is_field));
+        if el.is_none() {
+            let mut all = Vec::new();
+            find(&self.window(), false, false, 0, &mut all);
+            for f in all {
+                if !["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"]
+                    .contains(&&*words(&f, "AXRole"))
+                {
+                    continue;
+                }
+                own.push(format!(
+                    "{} has the cursor {:?}, {:?} at {:?}{}",
+                    sort(&f),
+                    flag(&f, "AXFocused"),
+                    text(&f),
+                    range(&f),
+                    if f == *truly { " THE ONE" } else { "" }
+                ));
+                if flag(&f, "AXFocused") == Some(true) {
+                    el = Some(f);
+                }
+            }
+        }
+        let el = el.or_else(|| {
+            own.push("NOT TOLD FROM BEHIND, taken from before".into());
+            Some(truly.clone())
+        });
+        let of = |name| el.as_ref().and_then(|el| placed::ask(el, name));
+        Left {
+            named: says,
+            range: of("AXSelectedTextRange"),
+            marks: of("AXSelectedTextMarkerRange"),
+            text: el.as_ref().map_or(String::new(), |el| text(el)),
+            says: format!(
+                "right {}, at {:?}, {own:?}, asked for {:?}",
+                el.as_ref() == Some(truly),
+                el.as_ref().and_then(|e| range(e)),
+                clock::now().since(began)
+            ),
+            el,
+        }
+    }
+
+    /// Puts it back as it was, and says what the app answered.
+    fn back(&self, left: &Left) -> String {
+        let began = clock::now();
+        let Some(el) = &left.el else { return "nothing to put back".into() };
+        let cursor = set(el, "AXFocused", CFBoolean::new(true));
+        let after = range(el);
+        let at = left.range.as_ref().map(|r| set(el, "AXSelectedTextRange", r));
+        let marks = if range(el).is_none() || words(el, "AXRole") == "AXTextArea" {
+            left.marks.as_ref().map(|r| set(el, "AXSelectedTextMarkerRange", r))
+        } else {
+            None
+        };
+        format!(
+            "cursor {cursor}, then at {after:?}, place {at:?}, marks {marks:?}, now at {:?}, took {:?}",
+            range(el),
+            clock::now().since(began)
+        )
+    }
+
+    fn does(&self, does: Does) -> String {
+        let value = |label: &str, cursor: bool, name: &'static str| {
+            let el = self.part(label);
+            let cursor = cursor.then(|| set(&el, "AXFocused", CFBoolean::new(true)));
+            let done = set(&el, name, &CFString::from_static_str("Oslo"));
+            pause(150);
+            format!(
+                "cursor {cursor:?}, {name} {done}, it holds {:?}, ChromeAXNodeId {}",
+                text(&el),
+                placed::ask(&el, "ChromeAXNodeId").is_some()
+            )
+        };
+        match does {
+            Does::Nothing => String::new(),
+            Does::ValueAlone => value("City", false, "AXValue"),
+            Does::CursorThenValue => value("City", true, "AXValue"),
+            Does::ChosenTextAlone => value("City", false, "AXSelectedText"),
+            Does::RichAlone => value("Rich", false, "AXValue"),
+            Does::RichWithCursor => value("Rich", true, "AXValue"),
+            Does::Buy => {
+                let el = self.part("Buy");
+                // SAFETY: any name may be given.
+                let done = unsafe { el.perform_action(&CFString::from_static_str("AXPress")) }.0;
+                pause(150);
+                format!("AXPress {done}")
+            }
+        }
+    }
+
+    fn texts(&self, truly: &Held) -> String {
+        let page = ["City", "Rich", "Mine"].map(|l| format!("{l} {:?}", text(&self.part(l)))).join(", ");
+        format!("their field {:?}, {page}", text(truly))
+    }
+
+    fn round(&self, place: Place, does: Does, puts: bool) {
+        let truly = self.leaves(place);
+        let left = self.left(&truly);
+        let had = told().len();
+        let done = self.does(does);
+        let moved = has_cursor(self.pid).map_or("nothing".into(), |el| words(&el, "AXDescription"));
+        let back = if puts { self.back(&left) } else { "left alone".into() };
+        pause(400);
+        let front = form::front() == Some(self.theirs);
+        let before = text(&truly);
+        let heard = told().split_off(had);
+        bring(self.pid);
+        pause(300);
+        key(K, CGEventFlags::empty());
+        pause(500);
+        println!(
+            "BACK {} {place:?} {does:?} puts {puts}: named {:?}, {}; {done}; cursor then in {moved:?}; {back}; theirs still in front {front}; their text {:?} then {before:?}; the page heard {heard:?}; after their k: {}, {:?} at {:?}",
+            self.name,
+            left.named,
+            left.says,
+            left.text,
+            self.texts(&truly),
+            has_cursor(self.pid).map(|e| words(&e, "AXRole")),
+            range(&truly),
+        );
+    }
+
+    /// The cursor into our field, a key, and the cursor back, as one step. `wait` is how long after the key, or nothing: until our field
+    /// shows it.
+    fn key_between(&self, place: Place, wait: Option<u64>, busy: bool) {
+        let truly = self.leaves(place);
+        let city = self.part("City");
+        let left = self.left(&truly);
+        if busy {
+            self.does(Does::Buy);
+            let el = self.part("Busy");
+            // SAFETY: any name may be given.
+            unsafe { el.perform_action(&CFString::from_static_str("AXPress")) };
+            pause(60);
+        }
+        let had = told().len();
+        let began = clock::now();
+        set(&city, "AXFocused", CFBoolean::new(true));
+        let there = clock::now().since(began);
+        let source = CGEventSource::new(CGEventSourceStateID::Private);
+        for down in [true, false] {
+            let event = CGEvent::new_keyboard_event(source.as_deref(), A, down);
+            CGEvent::post_to_pid(self.pid as i32, event.as_deref());
+        }
+        let sent = clock::now();
+        match wait {
+            Some(ms) => pause(ms),
+            None => {
+                while text(&city).is_empty() && clock::now().since(sent) < Duration::from_secs(1) {
+                    pause(5);
+                }
+            }
+        }
+        let waited = clock::now().since(sent);
+        let back = self.back(&left);
+        pause(900);
+        println!(
+            "KEY {} {place:?} wait {wait:?} busy {busy}: cursor there in {there:?}, waited {waited:?}, {back}; {}; the page heard {:?}",
+            self.name,
+            self.texts(&truly),
+            told().split_off(had)
+        );
+    }
+}
+
 fn part(name: &'static str, part: &str, port: u16, theirs: &form::Form) -> usize {
     ends(name);
     let had = told().len();
-    let at = format!("http://127.0.0.1:{port}/page");
-    shows(name, &at);
+    shows(name, &format!("http://127.0.0.1:{port}/page"));
     let end = clock::now() + Duration::from_secs(45);
     while !told()[had..].iter().any(|t| t == "up") {
         assert!(clock::now() < end, "{name}: the page didn't come: {:?}", told());
@@ -332,16 +519,38 @@ fn part(name: &'static str, part: &str, port: u16, theirs: &form::Form) -> usize
     }
     let pid = form::wait("the browser in front", || form::front().filter(|f| *f != theirs.theirs));
     pause(1500);
-    let page = placed::placed(pid, "Page", 40.0);
-    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
-    let mut it = Browser { name, pid, page, theirs, engine, wrong: 0 };
-    match part {
-        "the address bar" => it.refused(L, part),
-        "the field that finds" => it.refused(F, part),
-        "ours" => it.ours(),
-        _ => it.finds(),
+    placed::placed(pid, "Page", 40.0);
+    // Its pages are told only once someone asks for them.
+    Engine::new(Arc::new(Mac::default()), Limits::default()).look(&call(), Some(name), None, None);
+    let tab = Tab { name, pid, theirs: theirs.theirs };
+    if part == "back" {
+        for place in PLACES {
+            tab.round(place, Does::Nothing, false);
+            for does in [Does::ValueAlone, Does::CursorThenValue, Does::Buy] {
+                tab.round(place, does, true);
+            }
+        }
+        for does in [Does::RichAlone, Does::RichWithCursor, Does::ChosenTextAlone] {
+            tab.round(Place::MineMiddle, does, true);
+        }
+        // What no put-back is needed for shows only without one.
+        for does in [Does::ValueAlone, Does::RichAlone, Does::ChosenTextAlone] {
+            for place in [Place::MineMiddle, Place::BarEnd] {
+                tab.round(place, does, false);
+            }
+        }
+    } else {
+        for place in [Place::BarEnd, Place::MineMiddle] {
+            for (wait, busy) in
+                [(Some(0), false), (Some(100), false), (None, false), (Some(0), true), (None, true)]
+            {
+                for _ in 0..3 {
+                    tab.key_between(place, wait, busy);
+                }
+            }
+        }
     }
-    it.wrong
+    0
 }
 
 pub(crate) fn main() {
@@ -365,7 +574,7 @@ pub(crate) fn main() {
         let port = serve();
         let mut failed = 0;
         for name in ["Google Chrome", "Safari"] {
-            for what in ["the address bar", "the field that finds", "ours", "finding"] {
+            for what in ["key", "back"] {
                 let tried = std::panic::AssertUnwindSafe(|| part(name, what, port, &theirs));
                 let wrong = std::panic::catch_unwind(tried).unwrap_or(1);
                 println!(
