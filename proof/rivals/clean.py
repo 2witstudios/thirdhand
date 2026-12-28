@@ -1,13 +1,13 @@
 """The round that guards the new thirdhand: it fills in forms behind somebody who types, and nothing of theirs may ever have been in the app.
 
   clean.py PERSONS             persons 1 to PERSONS, on a hosted Mac
-  clean.py PERSONS --planted   the same, but in the first form the app takes the front until one key of the person's is in it, and the key is taken out again.
+  clean.py PERSONS --planted   the same, but in the first form the app is given the front until a key of the person's is in Email, and that is put right again.
                                It must come out red for that: a round that can't fail shows nothing
   clean.py check               only the verdict, tried with made-up runs. Anywhere
 
 Red too: a form that comes out wrong, and a round that shows nothing, because a run is missing or the person hardly typed. A program that doesn't start ends it.
 """
-import json, sys
+import json, sys, time
 from jobs import clean, dirt, theirs
 
 JOBS = ("form, native", "form, page")
@@ -47,15 +47,27 @@ def round_(persons, planted):
     return runs
 
 class Planted:
-    """The new thirdhand, with a fault that isn't its own: see `ProofAppKit`, which takes the front at this signal and gives it back after one key."""
+    """The new thirdhand, with a fault that isn't its own: once its text is in Email, the app is given the front until a key of the person's has changed that."""
     def __init__(self, tool): self.tool = tool
     def __getattr__(self, name): return getattr(self.tool, name)
     def do(self, job, app):
-        import os, signal
-        from jobs import PEOPLE
-        email = ("type", "Email", PEOPLE[0]["email"]); text = self.tool.act(app, email); os.kill(int(app.id), signal.SIGUSR1)
-        if not app.told("key", seconds=10): sys.exit("no key got into the app, so nothing was planted")
+        from here import front_app
+        from jobs import PEOPLE, asked
+        email = ("type", "Email", PEOPLE[0]["email"]); text = self.tool.act(app, email); theirs = front_app(); bring(app.id); end = time.time() + 10
+        while not any(r["what"] == "changed" and not asked(job, r) for r in app.rows()):
+            if time.time() > end: sys.exit(f"nothing was planted. In front before: {theirs}, now: {front_app()}, and the app {app.id} was told {app.rows()[-8:]}")
+            time.sleep(.005)
+        bring(theirs.rsplit(" ", 1)[-1])
         return text + self.tool.act(app, email) + self.tool.do(job, app)
+
+def bring(pid):
+    """Gives an app the front through Accessibility. When the app asked macOS for it itself, no key got into it (run 52206849181)."""
+    import ctypes
+    ax = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"); cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"); ref = ctypes.c_void_p
+    ax.AXUIElementCreateApplication.restype, ax.AXUIElementCreateApplication.argtypes = ref, [ctypes.c_int]; ax.AXUIElementSetAttributeValue.argtypes = [ref] * 3
+    cf.CFStringCreateWithCString.restype, cf.CFStringCreateWithCString.argtypes = ref, [ref, ctypes.c_char_p, ctypes.c_uint32]
+    code = ax.AXUIElementSetAttributeValue(ax.AXUIElementCreateApplication(int(pid)), cf.CFStringCreateWithCString(None, b"AXFrontmost", 0x08000100), ref.in_dll(cf, "kCFBooleanTrue"))
+    if code: sys.exit(f"process {pid} wasn't given the front: Accessibility answers {code}")
 
 def check():
     """Each fault alone has to be found, for what it is, and nothing in a round that is as it should be."""
