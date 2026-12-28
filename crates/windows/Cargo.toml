@@ -34,6 +34,12 @@ test = false
 name = "choice"
 
 [[test]]
+name = "nobody"
+
+[[test]]
+name = "buttons"
+
+[[test]]
 name = "chosen"
 
 [[test]]
