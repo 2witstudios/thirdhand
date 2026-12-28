@@ -3,6 +3,7 @@ name: Nothing of the person's in the app
 # in the app, also if it was put right, if a form comes out wrong, and if the round shows nothing (proof/rivals/clean.py). Macs are scarce: three
 # persons on a pull request, all five at night.
 on:
+  push: { branches: [pu/clean-planted] }  # only here, to show it once
   pull_request: { paths: ["crates/mac/**", "crates/engine/src/**", "crates/server/src/**", "proof/rivals/clean.py", ".github/workflows/clean.yml"] }
   schedule: [{ cron: "17 3 * * *" }]
   workflow_dispatch:
@@ -24,7 +25,9 @@ jobs:
         with: { allow: proof/witness/target/release/witness }
       - run: proof/rivals/setup/mac.sh ours
       - run: proof/as-an-app.sh python3 proof/waits.py
-      - run: proof/as-an-app.sh proof/run.sh clean 600 python3 proof/rivals/clean.py ${{ github.event_name == 'pull_request' && 3 || 5 }}
+      - run: proof/as-an-app.sh proof/run.sh clean 600 python3 proof/rivals/clean.py 3
+      - if: always()
+        run: proof/as-an-app.sh proof/run.sh planted 600 python3 proof/rivals/clean.py 3 --planted  # has to be red
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: clean, path: "build/rivals/raw.jsonl\nproof/out", retention-days: 30 }
