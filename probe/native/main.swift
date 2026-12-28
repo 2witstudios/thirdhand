@@ -117,14 +117,14 @@ func all() {
         say("   a key each 10 ms: lost \(median(x.map { Double($0.lost) })), to the form \(median(x.map { Double($0.inForm) })), did something in \(x.filter { !$0.what.isEmpty }.count): \(Array(Set(x.flatMap { $0.what })).sorted())")
     } }
     // One key, at a time from the press on.
-    for onList in [false, true] { for (name, code, command) in [("x", CGKeyCode(7), false), ("Return", 36, false), ("Space", 49, false), ("Tab", 48, false), ("Escape", 53, false), ("Down", 125, false), ("Cmd+V", 9, true)] {
+    for onList in [false, true] { for (name, code, command) in [("x", CGKeyCode(7), false), ("Return", 36, false), ("Space", 49, false), ("Tab", 48, false), ("Escape", 53, false), ("Delete", 51, false), ("Cmd+C", 8, true), ("Cmd+V", 9, true), ("Down+Return", 125, false)] {
         var said: [String: Int] = [:], taken = 0
-        for i in 0..<14 {
-            NSPasteboard.general.clearContents(); NSPasteboard.general.setString("PASTED", forType: .string)
-            let was = shown(find("Plan")!), x = trial("Plan", onList: onList) { t in let n = Int64.random(in: 1...1_000_000) * 1000; while ms() - t < Double(i * 8) { usleep(300) }; command ? theirCommand(code, n) : theirKey(code, n); return [n] }
-            taken += x.lost; let v = shown(find("Plan")!); for w in x.what + (v == was ? [] : ["LIST NOW ANOTHER"]) { said[w, default: 0] += 1 }
+        let times = onList ? 20 : 10; for i in 0..<times {
+            NSPasteboard.general.clearContents(); NSPasteboard.general.setString("PASTED", forType: .string); let board = NSPasteboard.general.changeCount
+            let was = shown(find("Plan")!), x = trial("Plan", onList: onList) { t in let n = Int64.random(in: 1...1_000_000) * 1000; while ms() - t < Double(i * (onList ? 4 : 8)) { usleep(300) }; command ? theirCommand(code, n) : theirKey(code, n); if name.hasPrefix("Down") { theirKey(36, n + 1); return [n, n + 1] }; return [n] }
+            taken += x.lost > 0 ? 1 : 0; let v = shown(find("Plan")!); for w in x.what + (v == was ? [] : ["LIST NOW ANOTHER"]) + (NSPasteboard.general.changeCount == board ? [] : ["CLIPBOARD"]) { said[w, default: 0] += 1 }
         }
-        say("their \(name)\(onList ? ", focus on the list first" : ""): taken from them in \(taken) of 14; did: \(said.map { "\($0.value)× \($0.key)" }.sorted())")
+        say("their \(name)\(onList ? ", focus on the list first" : ""): taken from them in \(taken) of \(times); did: \(said.map { "\($0.value)× \($0.key)" }.sorted())")
     } }
 }
 // Where one key of theirs goes while the front is lent for 150 ms and nothing else is done, and what keeps it out.
