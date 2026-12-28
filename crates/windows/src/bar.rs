@@ -32,7 +32,7 @@ pub(crate) fn loses(s: &Session, at: Option<&Control>) -> bool {
         && s.in_order().first().is_some_and(|w| browser(w.handle))
 }
 
-pub(crate) fn browser(window: isize) -> bool {
+fn browser(window: isize) -> bool {
     desk::class(window).starts_with("Chrome_WidgetWin")
 }
 

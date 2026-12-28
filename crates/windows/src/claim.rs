@@ -4,14 +4,14 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{LazyLock, Mutex};
 
-use engine::claims::{Claim, Cursor, InUse, Own, UNTOLD};
+use engine::claims::{Claim, Cursor, ELSEWHERE, InUse, Own, UNTOLD};
 use engine::hands::Moment;
 use engine::view::Id;
 
 use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow};
 
-use crate::{No, bar, clock, desk, ears, lock};
+use crate::{No, apps, bar, clock, desk, ears, kinds, lock};
 
 /// So many agents are kept. One whose claim is gone has to use something again.
 const MOST: usize = 64;
@@ -32,8 +32,12 @@ pub(crate) struct Facts {
     pub(crate) whose: u64,
     /// The last step, and whose.
     step: Option<(u64, Step)>,
-    /// Steps after which the window didn't tell its tabs. Until it does it isn't known what is up in it: the answer to the page's
-    /// question can have closed the agent's tab. In other apps than browsers until the agent uses something there again.
+    /// Which tab was up in a window when that agent used something there last. Nothing if that wasn't told, as while a page asks.
+    up: HashMap<(u64, isize), Option<Id>>,
+    /// The tabs of each window at the last look.
+    tabs: HashMap<isize, Tabs>,
+    /// Steps after which the window didn't tell its tabs. Until it does, or the agent uses something there again, it isn't known
+    /// what is up in it: the answer to the page's question can have closed the agent's tab.
     waits: Vec<(u64, Step)>,
     /// When it was last looked which windows there are, in the system's milliseconds.
     looked: u64,
@@ -83,16 +87,29 @@ fn another_tab((had, up): Tabs, (has, now): Tabs) -> bool {
     has > 0 && (has < had || has == had && now != up)
 }
 
+/// Whether the tab that is up in a browser is the one the agent used, if it used any there.
+fn of_the_agent(used: Option<&Option<Id>>, (tabs, up): Tabs) -> Result<(), &'static str> {
+    match used {
+        _ if tabs == 0 => Err(bar::ASKS),
+        Some(used) if used.is_none() || *used != up => Err(ELSEWHERE),
+        _ => Ok(()),
+    }
+}
+
+fn owner(window: isize) -> Option<isize> {
+    // SAFETY: takes a handle; one that is gone has no owner.
+    unsafe { GetWindow(desk::at(window), GW_OWNER) }.ok().map(|o| o.0 as isize)
+}
+
 /// This window, or the one that can't be used as long as this is there: a dialog's owner. One that leaves its owner
 /// usable stands for itself, as the person can have a text in it while an agent works in the other.
 pub(crate) fn number(window: isize) -> u64 {
-    let owner = |w: isize| {
-        // SAFETY: takes a handle; one that is gone has no owner.
-        let owner = unsafe { GetWindow(desk::at(w), GW_OWNER) }.ok()?;
-        // SAFETY: as above.
-        (!unsafe { IsWindowEnabled(owner) }.as_bool()).then_some(owner.0 as isize)
-    };
-    std::iter::successors(Some(window), |w| owner(*w)).take(20).last().unwrap_or(window) as u64
+    // SAFETY: takes a handle.
+    let usable = |w: isize| unsafe { IsWindowEnabled(desk::at(w)) }.as_bool();
+    std::iter::successors(Some(window), |w| owner(*w).filter(|o| !usable(*o)))
+        .take(20)
+        .last()
+        .unwrap_or(window) as u64
 }
 
 impl Facts {
@@ -139,6 +156,15 @@ impl Facts {
             open.iter().filter(|w| !stayed(**w as isize)).for_each(|w| claim.shut(*w));
             *last = last.filter(|w| there(*w));
         }
+        // The tab that its step opened is the agent's too.
+        if let Some((agent, (window, had, _))) = self.step
+            && had.0 > 0
+            && told(window).0 > had.0
+        {
+            self.up.insert((agent, window), told(window).1);
+        }
+        self.up.retain(|(_, w), _| open.contains(&(*w as u64)));
+        self.tabs = tabs.clone();
         self.mine();
     }
 
@@ -158,9 +184,11 @@ impl Facts {
         {
             claim.used(number, field, began);
             *last = Some(step.0);
-            // The question's own button is no sign of which tab is up.
-            let asks = step.1.0 == 0 && bar::browser(step.0);
-            self.waits.retain(|(_, (window, ..))| *window != step.0 || asks);
+            self.waits.retain(|(_, (window, ..))| *window != step.0);
+            // The button of a page's question is no sign of which tab is up.
+            let (at, (tabs, up)) = ((self.whose, step.0), step.1);
+            let before = self.up.get(&at).copied().flatten();
+            self.up.insert(at, if tabs > 0 { up } else { before });
         }
         self.step = Some((self.whose, step));
     }
@@ -215,6 +243,11 @@ impl Facts {
         let known = self.open.as_ref().is_some_and(|open| open.contains(&(window as u64)));
         if self.waits.iter().any(|(_, (w, ..))| *w == window) {
             return Err(No::Cannot(bar::ASKS));
+        }
+        // Whatever became of the steps: in a browser the tab that is up has to be told, and be the one the agent used.
+        if owner(window).is_none() && apps::runs(pid, kinds::BROWSERS) {
+            let told = self.tabs.get(&window).copied().unwrap_or_default();
+            of_the_agent(self.up.get(&(self.whose, window)), told).map_err(No::Cannot)?;
         }
         let window = number(window);
         let born = self.born.get(&window).copied();

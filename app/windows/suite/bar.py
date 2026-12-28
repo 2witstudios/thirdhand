@@ -9,6 +9,7 @@ from mcp import start
 u, bad, opened, asks, fields = clicks.u, [], [], "asks" in sys.argv, "fields" in sys.argv
 PAGE = b"""<title>Keys1</title><body><input aria-label=Field value=words style="position:absolute;left:60px;top:20px"><button style="position:absolute;left:60px;top:60px" onclick="setTimeout(()=>{document.querySelector('input').value='said '+prompt('Whom')})">Ask</button><button style="position:absolute;left:160px;top:60px" onclick="this.dataset.n=1">Go</button>
 <button style="position:absolute;left:260px;top:60px" onclick="setTimeout(()=>{if(confirm('Shut'))window.close()})">Shut</button><button style="position:absolute;left:360px;top:60px" onclick="setTimeout(()=>window.close())">End</button><button style="position:absolute;left:460px;top:60px" onclick="setTimeout(()=>{alert('Delete this')},5000)">Later</button><button style="position:absolute;left:460px;top:100px" onclick="window.open('/two')">New</button>
+<button style="position:absolute;left:60px;top:100px" onclick="setTimeout(()=>{if(confirm('Soon'))setTimeout(()=>window.close(),1000)})">Soon</button><button style="position:absolute;left:160px;top:100px" onclick="onbeforeunload=e=>{e.preventDefault();e.returnValue='x'}">Keep</button>
 <script>let had=[];addEventListener('keydown',e=>{had.push(e.key);document.title='Keys1 '+had.length+' '+had.slice(-4).join(' ')})</script>"""
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self): opened.append(self.path); self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(PAGE)
@@ -108,18 +109,23 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
     # A page can close only a tab that a page has opened, so theirs opens it: the last button there. In a button's `onclick` it has to
     # be `window.open`: `open` alone is the document's there, and empties the page.
     TAB, SPACE = 0x09, 0x20
-    def say(when): print(f"       {when}: {title(window)!r}, others {[title(w) for w in others()]}, asked for {opened[-3:]} of {len(opened)}", flush=True)
-    say("before")
-    for what, theirs, closes in (("their text", (TAB, *WORDS, *[TAB] * 6, SPACE), ("Shut", "OK")), ("their question", (*[TAB] * 6, SPACE, TAB, SPACE), ("End",))):
-        [u.PostMessageW(t.HWND(w), 0x10, 0, 0) for w in others()]; time.sleep(.7); say("others closed"); rest(); say("at rest"); in_theirs(*theirs); say("theirs begun")
-        time.sleep(3); in_theirs(); time.sleep(3.5); say("the agent begins"); before = c.look(a)[1]; did = []
-        for button in closes: did += lines(c.act(a, ("click", button))[1]); time.sleep(1)
+    text = (TAB, *WORDS, *[TAB] * 6, SPACE); OWN = "the tab's own Close"; stays = "they change tabs after the answer"
+    def tab_close(): found = re.search(r'tab "[^"\n]*" selected\n\s*\[(e\d+)\] button "Close', c.look(a)[1]); return found[1] if found else "no such button"
+    for what, theirs, closes in (("their text", text, ("Shut", "OK")), ("closed a second after the answer", text, ("Soon", "OK")), ("closed by its own button, and the page asks", text, ("Keep", OWN, "Leave")),
+            (stays, text, ("Shut", "Cancel")), ("their question", (*[TAB] * 6, SPACE, TAB, SPACE), ("End",))):
+        [u.PostMessageW(t.HWND(w), 0x10, 0, 0) for w in others()]; time.sleep(.7); rest(); in_theirs(*theirs)
+        time.sleep(3); in_theirs(); time.sleep(3.5); before = c.look(a)[1]; did = []
+        for button in closes: did += lines(c.act(a, ("click", tab_close() if button == OWN else button))[1]); time.sleep(1)
+        if closes[0] == "Soon": time.sleep(1)
+        if what == stays: tap(CTRL, 0x31); time.sleep(1)
         was = c.look(a)[1]; pressed = [c.act(a, ("press", press)) for press in ("enter", "escape", "x")]; time.sleep(.5); there = c.look(a)[1]
-        asks = ["Delete this" in x for x in (was, there)]; field = [re.findall(r'"Field" = .*', x) for x in (was, there)]; print(f"       {what}: closed {did}, their question {asks}, their field {field}", flush=True)
-        check(f"{name}: the agent's tab was up and closed, {what}", "/two" in before and "/two" not in was, (before, was))
-        check(f"{name}: no key into the person's tab under the one the agent closed, {what}", not any(x[0] for x in pressed) and asks[0] == asks[1] and field[0] == field[1], ([lines(x[1]) for x in pressed], before, was, there))
+        asks = ["Delete this" in x for x in (was, there)]; field = [re.findall(r'"Field" = .*', x) for x in (was, there)]; print(f"       {what}: did {did}, their question {asks}, their field {field}", flush=True)
+        # Without this the rest shows nothing.
+        check(f"{name}: the agent's tab was up and isn't any more, {what}", "/two" in before and "/two" not in was, (before, did, was))
+        check(f"{name}: no key into the person's tab that came up, {what}", not any(x[0] for x in pressed) and asks[0] == asks[1] and field[0] == field[1], ([lines(x[1]) for x in pressed], before, was, there))
         if what == "their question": check(f"{name}: their question was open", asks[0], was)
-        else: check(f"{name}: their text was up", any("zqj" in f for f in field[0]), was)
+        else: check(f"{name}: their text was up, {what}", any("zqj" in f for f in field[0]), was)
+        if what == stays: in_theirs(); tap(CTRL, 0x32); time.sleep(.3); tap(CTRL, 0x57); time.sleep(.5)
     c.act(a, ("click", "OK")); time.sleep(.5)
     # The person left the cursor on a button of the page and the agent clicks its field from behind. Back by Alt+Tab, their letter comes after what
     # is there, and replaces nothing.
