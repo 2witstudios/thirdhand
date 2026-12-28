@@ -11,7 +11,7 @@ const UNKNOWN: u32 = u32::MAX - 3;
 #[test]
 fn a_touch_counts_for_the_app_that_got_it_and_for_all_if_nobody_knows() {
     crate::ears::start();
-    assert!(BEFORE.load(SeqCst) > 0, "the last touch before we listened is taken in");
+    assert_ne!(BEFORE.load(SeqCst), u64::MAX, "the last touch before we listened is taken in");
 
     let at = u64::MAX / 2;
     touched(Some(OTHER), at);

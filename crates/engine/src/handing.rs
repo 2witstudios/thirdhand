@@ -130,6 +130,11 @@ pub(crate) struct Given {
 }
 
 impl Given {
+    /// Whether the person can be told which files they are, and which website gets them.
+    pub(crate) fn is_known(&self) -> bool {
+        self.files.is_some() && self.page.is_some()
+    }
+
     /// The one folder that all of them are in themselves, with what a rule for it says.
     pub(crate) fn folder(&self) -> Option<(&str, String)> {
         let of = |path: &'_ str| path.rfind(if path.starts_with('/') { '/' } else { '\\' });

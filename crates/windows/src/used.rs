@@ -10,8 +10,8 @@ use crate::lock;
 
 /// In the system's milliseconds. Without an app it can have been any.
 static USED: Mutex<BTreeMap<Option<u32>, u64>> = Mutex::new(BTreeMap::new());
-/// The last touch before we listened. Nobody knows in which app.
-static BEFORE: AtomicU64 = AtomicU64::new(0);
+/// The last touch before we listened. Nobody knows in which app. Until we do, it can be any at any time.
+static BEFORE: AtomicU64 = AtomicU64::new(u64::MAX);
 
 /// Now we listen, and this was the last touch until then.
 pub(crate) fn begins(last: u64) {
