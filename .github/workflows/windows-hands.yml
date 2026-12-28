@@ -61,7 +61,7 @@ jobs:
       - name: What they choose goes first
         if: success() || failure()
         timeout-minutes: 5
-        run: cargo test -p windows-hands --locked --test choice --test chosen -- --ignored --nocapture
+        run: cargo test -p windows-hands --locked --test choice --test chosen -- --ignored --nocapture --test-threads 1
       - name: Nobody answers for the person
         if: success() || failure()
         timeout-minutes: 3
