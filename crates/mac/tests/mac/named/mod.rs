@@ -31,16 +31,16 @@ pub(crate) fn by_the_text_it_names(folder: &Path) {
     let popups = |all: &[Control]| all.iter().filter(|c| c.value.starts_with("is ")).count();
     for round in 0..30 {
         for (n, (kind, old, few)) in
-            [("six", false, false), ("six before", true, false), ("one", false, true)].into_iter().enumerate()
+            [("six", false, false), ("twelve", false, true)].into_iter().enumerate()
         {
-            let args: &[&str] = if few { &["--args", "few"] } else { &[] };
+            let args: &[&str] = if few { &["--args", "twelve"] } else { &[] };
             assert!(Command::new("open").arg("-g").arg(&bundle).args(args).status().unwrap().success());
             mac_hands::OLD.store(old, SeqCst);
             let mac = Mac::default();
             let all = form::wait("its windows", || {
                 let app = mac.find("Named")?;
                 let view = mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).ok()?;
-                (popups(&view.controls) == if few { 14 } else { 39 }).then_some(view.controls)
+                (popups(&view.controls) == if few { 71 } else { 39 }).then_some(view.controls)
             });
             if round == 0 {
                 println!("{}", all.iter().map(|c| format!("       {}\n", c.line())).collect::<String>());

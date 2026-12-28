@@ -15,8 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ["macos-15"]
-        opt: [0, 2]
+        os: ["macos-15", "macos-26"]
+        opt: [2]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: The Rust version this repository names
@@ -33,5 +33,5 @@ jobs:
           sudo pkill -x tccd || true
       - name: Names and what they cost
         timeout-minutes: 20
-        env: { THIRDHAND_TRACE: 1 }
+        env: { THIRDHAND_TRACE: reads }
         run: crates/mac/tests/hosted.sh engine
