@@ -107,7 +107,10 @@ pub(crate) const WINDOW_SERVER: Duration = Duration::from_millis(5);
 
 /// How long a page may take to bring something into view and to say that it is there [guess].
 pub(crate) const SCROLLS: Duration = Duration::from_millis(500);
-/// How long Chrome gets to look what lies somewhere, once it was asked [guess].
+/// How long a page gets at first to answer what lies somewhere. One with nothing else to do took 4 ms, 8 at most (macOS 15, run
+/// 52310940523).
+pub(crate) const ANSWERS: Duration = Duration::from_millis(8);
+/// How long an app gets to look what lies somewhere, once it was asked [guess].
 pub(crate) const LOOKS_THERE: Duration = Duration::from_millis(20);
 /// How long the front may be waited for after something was made ready to be clicked. The engine gives up before.
 pub(crate) const AIMED: Duration = Duration::from_secs(15);

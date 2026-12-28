@@ -12,7 +12,15 @@ use objc2_core_graphics::{
 
 use super::{act, lines, named, until};
 
+mod through;
+
 pub(super) const PAGE: &str = include_str!("page.html");
+
+/// How many clicks went to what lies over something.
+fn hits(view: &View) -> u32 {
+    let title = lines(view).into_iter().find(|l| l.contains("H=")).unwrap();
+    title.split("H=").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap()
+}
 
 /// What the page says that it did, how many clicks it heard, and what the last thing was.
 fn book(view: &View) -> (u32, u32, String) {
@@ -195,12 +203,10 @@ pub(super) fn tries(browser: &str, mac: &Mac, app: &App) {
     if !chrome {
         return;
     }
-    // What lies under something else gets no click, and that it heard none is seen below. The front may have been lent for that: Chrome
-    // can name twice what it guesses lies there. If it was, `press` sees it back.
+    // What lies under something else gets no click, and that it heard none is seen below. The page says so from behind.
     let before = book(&read(mac, app));
     let covered = press(mac, app, "Covered button", nothing);
-    println!("       the covered button is refused, and the front was lent for it: {}", covered.front);
-    assert!(matches!(covered.said, Err(Trouble::Cannot(_))), "{:?}", covered.said);
+    assert!(matches!(covered.said, Err(Trouble::Cannot(_))) && !covered.front, "{:?}", covered.said);
     // The person takes the mouse just before: no click, and the engine waits for them.
     let begun = press(mac, app, "Shadow button", || moves(40.0));
     assert!(begun.front && matches!(begun.said, Err(Trouble::Changed)), "{:?}", begun.said);
@@ -231,4 +237,5 @@ pub(super) fn tries(browser: &str, mac: &Mac, app: &App) {
     took.sort();
     println!("       a plain button, 40 presses: median {:?}, longest {:?}", took[20], took[39]);
     late(mac, app);
+    through::tries(mac, app);
 }

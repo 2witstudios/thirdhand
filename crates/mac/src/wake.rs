@@ -98,6 +98,11 @@ impl Wake {
         !self.done
     }
 
+    /// Whether it is built on Chrome, whose word for what lies at a place can be a guess.
+    pub(crate) fn guesses(&self) -> bool {
+        self.pages
+    }
+
     /// Undoes it: it slows a browser a little, and window managers move its windows less smoothly.
     pub(crate) fn rest(&mut self, app: &El, until: Moment) {
         if std::mem::take(&mut self.undo) {

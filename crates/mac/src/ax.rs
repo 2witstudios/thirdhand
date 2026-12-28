@@ -11,7 +11,7 @@ use objc2_application_services::{
 };
 use objc2_core_foundation::{
     CFArray, CFAttributedString, CFBoolean, CFDictionary, CFEqual, CFHash, CFNumber, CFRetained, CFString,
-    CFType, CFURL, CGPoint, CGSize,
+    CFType, CFURL, CGPoint, CGRect, CGSize,
 };
 
 use crate::{clock, quirks};
@@ -292,8 +292,8 @@ impl El {
         found.map(El).ok_or(Lost::Nothing)
     }
 
-    /// Its middle, on the screen.
-    pub(crate) fn middle(&self, until: Moment) -> Result<CGPoint, Lost> {
+    /// Where it stands on the screen.
+    pub(crate) fn stands(&self, until: Moment) -> Result<CGRect, Lost> {
         let (mut at, mut size) = (CGPoint::ZERO, CGSize::ZERO);
         let (corner, all) = (self.get("AXPosition", until)?, self.get("AXSize", until)?);
         // SAFETY: each is given only if it is of the sort that is named, and the places are ours.
@@ -301,8 +301,7 @@ impl El {
             corner.write(AXValueType::CGPoint, NonNull::from(&mut at).cast())
                 && all.write(AXValueType::CGSize, NonNull::from(&mut size).cast())
         };
-        let middle = CGPoint::new(at.x + size.width / 2.0, at.y + size.height / 2.0);
-        if known { Ok(middle) } else { Err(Lost::Unclear) }
+        if known { Ok(CGRect::new(at, size)) } else { Err(Lost::Unclear) }
     }
 
     /// Has the app say when this happens, under this number. False if it couldn't be asked.
