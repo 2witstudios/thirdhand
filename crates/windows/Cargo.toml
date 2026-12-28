@@ -43,6 +43,9 @@ name = "ours"
 name = "question"
 
 [[test]]
+name = "probe"
+
+[[test]]
 name = "theirs"
 
 [[test]]
