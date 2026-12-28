@@ -261,7 +261,8 @@ fn saving_is_the_same_however_it_is_done() {
         click("Save"),
         json!([{"do": "press", "target": "cmd+s"}]),
         json!([{"do": "menu", "target": "File > Save"}]),
-    ];
+    ]
+    .map(|steps| common::after("Subject", &steps));
     for first in &ways {
         let (out, asked) = does(&desk(common::here()), Said::No, first);
         assert_eq!(asked.len(), 1, "{first}: {}", out.text);
