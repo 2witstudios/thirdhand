@@ -87,6 +87,7 @@ impl Ask for Nobody {
 }
 
 /// A new folder for the files of one test.
+#[allow(dead_code)]
 pub(crate) fn folder(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("thirdhand-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();

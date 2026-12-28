@@ -15,7 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, w};
 
 use crate::person::{click, click_in, run_of, shown};
-use crate::stage::{Form, at_full, folder, open, wait};
+use crate::stage::{Form, at_full, open, wait};
 
 /// The numbers of the form's controls.
 pub(crate) const FIELD: i32 = 1;
@@ -89,7 +89,10 @@ pub(crate) fn pause(ms: u64) {
 }
 
 pub(crate) fn scene(name: &str) -> Scene {
-    let folder = folder(name);
+    // The agent starts it again in some, which goes only from where apps get installed.
+    let programs = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Programs");
+    let folder = programs.join(format!("thirdhand-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
     let form = open(&folder, 0, "two");
     let someone = shown(form.front().unwrap());
     let (engine, call) = at_full();
