@@ -1,6 +1,6 @@
 //! What is known of one running app: the numbers of its controls, and which lists were asked for.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::channel;
@@ -9,7 +9,10 @@ use std::time::Duration;
 use engine::hands::{Moment, Scope};
 use engine::view::{Control, File, Id, Role, View};
 
+use windows::Win32::UI::Accessibility::{UIA_NamePropertyId, UIA_PaneControlTypeId};
+
 use crate::desk::Win;
+use crate::popups::Popups;
 use crate::read::{self, Key, Node, Walk};
 use crate::rows::{Lists, Tables};
 use crate::{No, apps, classic, clock, desk, ears, order, pages, preview, quirks, uia};
@@ -39,8 +42,10 @@ pub(crate) struct Session {
     /// Classic pop-ups whose options were asked for. They are read without opening the list, which
     /// would lie over the person's windows.
     pub(crate) unfolded: Vec<Id>,
-    /// The pop-up last opened, and the rows that were there before.
-    opened: Option<(Key, HashSet<Key>)>,
+    /// The pop-ups that were opened here. A page can leave one open.
+    pub(crate) popups: Popups,
+    /// The windows that had something in them.
+    full: Vec<isize>,
     /// The rows of long tables, if reading only what is in view loses nothing else.
     tables: Option<Tables>,
     lists: Lists,
@@ -66,6 +71,7 @@ pub(crate) fn walk(
     held: Option<Tables>,
     used: Option<Key>,
     lists: Lists,
+    full: Vec<isize>,
     until: Moment,
 ) -> Result<Walk, No> {
     let (tell, done) = channel();
@@ -74,7 +80,8 @@ pub(crate) fn walk(
         let mut walk = Walk::new(held, used, lists, until);
         let read = windows.iter().try_for_each(|w| {
             // None of a window that closed since they were listed.
-            let Some(root) = root(w, near, until)? else { return Ok(()) };
+            let Some(root) = root(w, near, full.contains(&w.handle), until)? else { return Ok(()) };
+            walk.full.extend(says(&root).then_some(w.handle));
             read::everything(&mut walk, &root);
             Ok(())
         });
@@ -83,15 +90,25 @@ pub(crate) fn walk(
     done.recv_timeout(clock::left(until)).unwrap_or(Err(No::Hung))
 }
 
-/// Where reading a window begins. Nothing if it closed.
-fn root(w: &Win, near: bool, until: Moment) -> Result<Option<uia::Element>, No> {
-    let mut root = None;
-    let most = quirks::CLOSING.min(clock::left(until));
+/// Whether there is anything in it but frames without a name.
+fn says(e: &uia::Element) -> bool {
+    let own = |k| read::sort(k) != UIA_PaneControlTypeId || !k.text(UIA_NamePropertyId).is_empty();
+    e.kids().iter().any(|k| own(k) || says(k))
+}
+
+/// Where reading a window begins. Nothing if it closed. One that was `full` and says nothing is asked again.
+fn root(w: &Win, near: bool, full: bool, until: Moment) -> Result<Option<uia::Element>, No> {
+    let (mut root, most) = (None, quirks::CLOSING.min(clock::left(until)));
+    let ask = |near| desk::answers(w.handle, until).then(|| uia::window(w.handle, near).ok())?;
     let known = ears::until(w.pid, most, || {
-        root = desk::answers(w.handle, until).then(|| uia::window(w.handle, near).ok()).flatten();
+        root = ask(near);
+        if full && root.as_ref().is_some_and(|r| !says(r)) {
+            // All of it can be out of view. And by now it can have everything again.
+            root = ask(false).filter(says).and_then(|_| ask(near));
+        }
         root.is_some() || !desk::shown(w.handle)
     });
-    if known { Ok(root) } else { Err(No::Hung) }
+    if known { Ok(root) } else { full.then(|| ask(near)).flatten().map(Some).ok_or(No::Hung) }
 }
 
 impl Session {
@@ -103,7 +120,8 @@ impl Session {
             ids: HashMap::new(),
             nodes: HashMap::new(),
             unfolded: Vec::new(),
-            opened: None,
+            popups: Popups::default(),
+            full: Vec::new(),
             tables: None,
             lists: Lists::new(),
             last: None,
@@ -117,6 +135,7 @@ impl Session {
     pub(crate) fn touch(&mut self, control: Option<Id>) {
         self.last = None;
         self.used = control.and_then(|id| self.nodes.get(&id)).map(|n| n.key.clone());
+        self.popups.done_to(self.used.as_ref());
     }
 
     /// Files that were opened in this app.
@@ -151,10 +170,11 @@ impl Session {
         let waking = pages::wake(self.pid, &windows);
         let held = (scope == Scope::Visible).then(|| self.tables.take()).flatten();
         let whole = held.is_none();
-        // Looking again at what is in view, the rows nobody has made yet are the ones known.
-        let lists = std::mem::take(&mut self.lists);
-        let lists = if scope == Scope::Visible { lists } else { Lists::new() };
-        let mut all = walk(windows.clone(), held, self.used.clone(), lists, until)?;
+        // Looking again at what is in view, the rows nobody has made yet are the ones known. A look at
+        // everything asks for them anew, but where the last one ran out of time it reads on.
+        let mut lists = std::mem::take(&mut self.lists);
+        lists.retain(|_, (_, all)| scope == Scope::Visible || !*all);
+        let mut all = walk(windows.clone(), held, self.used.clone(), lists, self.full.clone(), until)?;
         if self.waited == Some(None) && all.page.is_some() {
             self.waited = None;
         }
@@ -163,11 +183,13 @@ impl Session {
             self.await_page(&windows, &mut all, until);
         }
         let loading = pages::loading(&all, &windows);
-        let Walk { mut nodes, cut, tables, hidden, named, .. } = all;
+        let Walk { mut nodes, cut, tables, hidden, named, full, .. } = all;
+        self.full = full;
         let long = tables.values().any(|t| t.len() > LONG);
         self.tables = (long && !(whole && hidden)).then_some(tables);
         self.lists = named;
-        self.adopt(&mut nodes);
+        self.popups.person(|since| ears::used_since(self.pid, since));
+        self.popups.adopt(&mut nodes);
         let mut ids = HashMap::new();
         let numbered: Vec<(Id, Node)> = nodes
             .into_iter()
@@ -210,7 +232,8 @@ impl Session {
         let mut again = clock::now() + quirks::MISSED;
         let mut renewed = false;
         ears::until(self.pid, clock::left(until), || {
-            let Ok(now) = walk(windows.to_vec(), None, None, Lists::new(), until) else { return true };
+            let (these, none) = (windows.to_vec(), Vec::new());
+            let Ok(now) = walk(these, None, None, Lists::new(), none, until) else { return true };
             *all = now;
             let was = std::mem::replace(&mut size, pages::size(all));
             // One that has loaded and still has nothing in it after that is empty.
@@ -228,30 +251,10 @@ impl Session {
         }
     }
 
-    /// Some apps show a pop-up's options somewhere else: in a window of their own, or further down the
-    /// page. The one list that wasn't there before the pop-up opened is its list.
-    fn adopt(&self, nodes: &mut [Node]) {
-        let Some((popup, before)) = &self.opened else { return };
-        let open = nodes.iter().any(|n| n.key == *popup && n.open);
-        if !open || nodes.iter().any(|n| n.of.as_ref() == Some(popup)) {
-            return;
-        }
-        let new = |n: &Node| n.control.role == Role::Row && !before.contains(&n.key);
-        let mut lists = nodes.iter().filter(|n| new(n)).map(|n| n.list.clone());
-        let Some(list) = lists.next().flatten() else { return };
-        if lists.any(|l| l.as_ref() != Some(&list)) {
-            return;
-        }
-        for n in nodes.iter_mut().filter(|n| new(n)) {
-            n.control.role = Role::Option;
-            n.of = Some(popup.clone());
-        }
-    }
-
     /// Notes which lists there are before a pop-up opens.
     pub(crate) fn opens(&mut self, popup: &Node) {
-        let rows = self.nodes.values().filter(|n| n.control.role == Role::Row);
-        self.opened = Some((popup.key.clone(), rows.map(|n| n.key.clone()).collect()));
+        let rows = self.nodes.values().filter(|n| matches!(n.control.role, Role::Row | Role::Option));
+        self.popups.opens(&popup.key, rows.map(|n| (&n.key, n.list.as_ref())), ears::tick());
     }
 
     fn presses_with_return(&self, id: Id) -> bool {
