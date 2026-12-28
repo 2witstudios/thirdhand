@@ -184,3 +184,15 @@ fn it_can_give_its_file_and_learns_nothing_of_another() {
     tells_nothing(&out.text);
     assert!(out.text.contains("more than you may see. The `upload` rule covers no file"), "{}", out.text);
 }
+
+/// On a real system the window for files is a window of its own, with no page in it.
+#[test]
+fn one_websites_agent_is_asked_about_the_file_alone() {
+    let desk = desk();
+    for widget in desk.fake.world().apps[0].widgets.iter_mut().skip(2) {
+        widget.control.depth -= 1;
+    }
+    let out = desk.does(&[("type", "File name:", PATH), ("click", "Open", "")]);
+    let asked: Vec<_> = desk.person.asked.lock().unwrap().iter().map(|q| q.what.clone()).collect();
+    assert!(asked.len() == 1 && asked[0].contains(&format!("“{PATH}” on {SITE}")), "{asked:?} {}", out.text);
+}

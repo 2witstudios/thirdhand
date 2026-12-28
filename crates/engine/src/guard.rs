@@ -13,7 +13,7 @@ use crate::done_on;
 use crate::folders::looks_into;
 use crate::found::Found;
 pub use crate::handing::FOR_FILES;
-use crate::handing::Given;
+use crate::handing::{self, Given};
 use crate::hands::{Action, App, Moment, Ticket};
 use crate::money::amounts;
 use crate::names;
@@ -24,11 +24,10 @@ use crate::reach::{Cursor, Thing, blind, cursor, reach};
 use crate::reason::hint;
 use crate::risk::{self, Risk};
 use crate::rules::{Answer, By, Caller, What, Where};
-use crate::says::scope;
 use crate::table::{Button, Deed, FILES, Need, Ruling, Table};
 use crate::text::{clip, plainly};
 use crate::told::reading;
-use crate::view::{Control, Role, View};
+use crate::view::{Control, View};
 
 /// Leave to do one thing, once. Only [`Guard`] makes them, and doing the thing uses them up.
 #[derive(Debug)]
@@ -208,6 +207,10 @@ impl Guard {
             }
             what = Some(words);
         }
+        // What it shows already it may select, and with one yes it may look through this window.
+        if handing::may_look(table, action, view, &ruling) && !marked {
+            return go(vec![By::here(PERSON)], None, String::new());
+        }
         match ruling.answer {
             Answer::Allow => {
                 // What only might do something is told if the person was asked.
@@ -231,7 +234,7 @@ impl Guard {
                 let named = found.given.as_ref().is_some_and(|g| g.files.is_some() && g.page.is_some());
                 let mut question = Question {
                     // A file is for the website, whatever that calls its window.
-                    window: if named { String::new() } else { title(app, action, view) },
+                    window: if named { String::new() } else { asking::window(app, action, view) },
                     hint: hint(&deed.button.names),
                     first,
                     now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
@@ -249,6 +252,7 @@ impl Guard {
                 if !yes.is_some_and(|y| y.question.still(&question)) {
                     return Verdict::Ask(Box::new(question));
                 }
+                handing::looked(table, action, view);
                 ruling.by = [ruling.lets, vec![By::here(PERSON)]].concat();
                 go(ruling.by, Some(Box::new(question)), along)
             }
@@ -276,7 +280,7 @@ impl Guard {
                 table.hear(&yes);
                 Ok(yes)
             }
-            said => Err(said.no()),
+            said => Err(handing::no(&question, said)),
         }
     }
 }
@@ -346,13 +350,6 @@ pub struct Case<'a> {
     pub stood: bool,
     /// The time, for the clocks that a window shows.
     pub now: Moment,
-}
-
-/// The title of the window it is about.
-fn title(app: &App, action: &Action, view: &View) -> String {
-    let around = scope(app, view, action.control());
-    let window = around.iter().find(|c| matches!(c.role, Role::Window | Role::Dialog));
-    window.map_or(String::new(), |w| clip(&plainly(&w.label), 100))
 }
 
 /// What no rule allows.

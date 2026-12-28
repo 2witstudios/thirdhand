@@ -11,8 +11,11 @@ use crate::found::Found;
 use crate::hands::{Action, App, Kind, Moment};
 use crate::own::hands_over;
 use crate::place::Place;
+use crate::question::{Question, Said};
 use crate::reach::{Cursor, Thing};
 use crate::risk::{Risk, quoted_to, told};
+use crate::rules::{Answer, What};
+use crate::table::{Ruling, Table};
 use crate::text::plainly;
 use crate::view::{Id, Role, View};
 
@@ -29,22 +32,26 @@ pub struct FileWindow {
     pub files: Option<Vec<String>>,
     /// The page that asked for them, which needn't be the one that shows now. Nothing if it can't be told.
     pub page: Option<Place>,
-    /// What a press only selects in it, in its lists or its sidebar. Nothing where a press can open it.
+    /// Files that a press only selects, and shows nothing more by it. Nothing where a press can open one.
     pub rows: Vec<Id>,
-    /// What is certainly a plain folder that opens in the window itself: no package, no link, and never in a window that
-    /// folders are chosen in.
+    /// What shows another folder in the same window when it is pressed or opened: its places and plain folders, no package
+    /// and no link. Nothing in a window that folders are chosen in, nor where a press can open a file.
     pub folders: Vec<Id>,
 }
 
-impl FileWindow {
-    /// Whether this only looks around in it, and hands nothing over.
-    pub(crate) fn looks_around(&self, action: &Action) -> bool {
-        match action {
-            Action::Press(c) => c.role == Role::Row && self.rows.contains(&c.id),
-            Action::Open(c) => self.folders.contains(&c.id),
-            _ => false,
-        }
-    }
+/// The window for files that this only looks around in, and whether it leaves the folder that shows. Only in one that a
+/// page's own button brought up: in the person's own, another file could be selected just before they open theirs.
+pub(crate) fn around<'v>(action: &Action, view: &'v View) -> Option<(&'v FileWindow, bool)> {
+    let (c, opens) = match action {
+        Action::Press(c) if c.role == Role::Row => (c, false),
+        Action::Open(c) => (c, true),
+        _ => return None,
+    };
+    let dialog = view.dialog(c.id).filter(|_| !c.in_page())?;
+    let its = |w: &&FileWindow| w.page.is_some() && dialog.iter().any(|o| o.id == w.open);
+    let window = view.file_windows.iter().find(its)?;
+    let leaves = window.folders.contains(&c.id);
+    (leaves || !opens && window.rows.contains(&c.id)).then_some((window, leaves))
 }
 
 /// A page may ask for files this long after a click in it, and no longer. Browsers do much the same.
@@ -98,6 +105,9 @@ const FOLDER: usize = 200;
 /// Between two of them.
 const AND: &str = " and the file ";
 
+/// What the person is asked once for each window, before the agent sees what is in another folder.
+pub(crate) const LOOKS: &str = "look through your files to find one for the page";
+
 /// What the person and the agent hear if a rule allows `upload`: nobody is to believe that it allows every file.
 pub const FOR_FILES: &str = ". The `upload` rule covers no file: that takes one for a folder and website";
 
@@ -125,6 +135,39 @@ impl Given {
             && files.iter().all(|path| path.get(..=of(path).unwrap_or(0)) == Some(folder));
         same.then(|| (folder, json!({ "folder": folder }).to_string()))
     }
+}
+
+/// Whether the person need not be asked for it: they see what it selects, or they let this agent look through that window.
+pub(crate) fn may_look(table: &Table, action: &Action, view: &View, ruling: &Ruling) -> bool {
+    let said = |open| table.typist().is_some_and(|(jobs, agent)| jobs.has_typed(agent, open, ""));
+    ruling.answer == Answer::Ask
+        && ruling.open.iter().all(|need| need.what == Some(What::Upload))
+        && around(action, view).is_some_and(|(window, leaves)| !leaves || said(window.open))
+}
+
+/// They let it, for as long as that window is open. The next one is asked about again.
+pub(crate) fn looked(table: &Table, action: &Action, view: &View) {
+    if let Some((window, true)) = around(action, view)
+        && let Some((jobs, agent)) = table.typist()
+    {
+        jobs.typed(agent, window.open, "");
+    }
+}
+
+/// Why it isn't done, and what works when they don't want an agent to look through their files.
+pub(crate) fn no(question: &Question, said: Said) -> String {
+    let works = if question.what.contains(LOOKS) {
+        " Ask them to choose the file in that window themselves: it is still open."
+    } else {
+        ""
+    };
+    said.no() + works
+}
+
+/// What is to be said of looking around in this window. It is asked wherever giving a file is.
+pub(crate) fn looks(window: &FileWindow) -> Found {
+    let given = Given { files: Some(Vec::new()), page: window.page.clone(), button: String::new() };
+    Found { given: Some(given), sale: true, ..Found::new(Risk::Look, LOOKS) }
 }
 
 /// Where a step is done: on the page that gets the files, or else on these.
