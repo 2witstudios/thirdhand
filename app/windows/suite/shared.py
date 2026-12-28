@@ -46,7 +46,7 @@ try:
                 check(f"who {who}: {name} takes no key of theirs, and their window stays in front", w.state["keys"] == keys and len(p.away) == had, (w.state["keys"] - keys, p.away[had:], w.state["events"][-8:]))
             for name, steps in NEVER.items():
                 had, keys, before = len(p.away), w.state["keys"], [w.state[k] for k in ("version", "description", "category", "four")]; ok, out, ms = c.act(a, *steps); time.sleep(1)
-                check(f"who {who}: {name} is refused, and the step says why ({ms} ms)", not ok and (WHY.get(name, "another window of that browser") in out or name == "a key after that" and "REFUSED" in out) and before == [w.state[k] for k in ("version", "description", "category", "four")], out)
+                check(f"who {who}: {name} is refused, and the step says why ({ms} ms)", not ok and (WHY.get(name, "another window of that browser") in out or name == "a key after that" and "The person was in that window last" in out) and before == [w.state[k] for k in ("version", "description", "category", "four")], out)
                 check(f"who {who}: {name} takes no key of theirs either", w.state["keys"] == keys and len(p.away) == had, (w.state["keys"] - keys, p.away[had:], w.state["events"][-8:]))
             check(f"who {who}: they were at it all the while ({p.clicks} times)", p.clicks > 20, p.clicks); p.on = False; p.thread.join()
         time.sleep(.5)
