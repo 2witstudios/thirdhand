@@ -184,7 +184,16 @@ A plan in two parts. None of it is built. "On a locked Mac" is for thirdhand 0.3
 
 #### On a locked Mac
 
-On hosted Macs with macOS 15 and 26, the test form, Chrome and Safari gave nothing behind the lock in 10 of 10 tries each. On macOS 15 the display going off counted as locked at once, and ended without a password when it woke. How a person's own Mac does that isn't measured. **For 0.3.0 this is certain, whatever other runs say.** They could only loosen it later:
+What hosted Macs say, with macOS saying itself that the screen is locked (macOS 15: run 52403041824, macOS 26: run 52403153101):
+
+- **Nothing could be read**: 0 of 10 looks each at the test form, Chrome and Safari. That a text had changed, and that a sheet or an alert was open, didn't show either. TextEdit and Finder, looked at once each, gave nothing.
+- **What was found before the lock is of no use behind it.** A press on such a button and a look at such a text fail with the error -25202, and the form heard nothing. No old text came back.
+- **A yes that came after the lock, or after the display went off, did nothing**, also not later when the display woke. The answer named the lock.
+- **The form is read again within 0.8 s** of the display waking. Whether what is read then is true, in a web page above all, is the number below.
+
+What this doesn't say: Electron was readable awake in only 1 and 2 of 10 tries, Chrome on macOS 15 in 2 of 10, and a SwiftUI window in none, so their rows prove little or nothing. The display going off counted as locked at once on these Macs, and ended without a password when it woke. How a person's own Mac does that isn't measured, and neither is unlocking with a password.
+
+**For 0.3.0 this is certain, whatever other runs say.** They could only loosen it later:
 
 - While the Mac is locked nothing is read, asked or done. The agent hears "The Mac is locked. Nothing can be read or done until it is unlocked.", as an error, and never that an app has no window.
 - A question that was open or at rest stays, and is dealt with as the table below says of a step that can't work there. Nothing found is never "gone" while it is locked.
