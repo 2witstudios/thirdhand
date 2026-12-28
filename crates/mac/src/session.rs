@@ -56,7 +56,7 @@ impl Session {
             ears: Ears::new(pid),
             key: key.to_owned(),
             menus: Known::default(),
-            files: Files::default(),
+            files: Files::new(),
             aimed: None,
             wake: Wake::default(),
             kept: Kept::new(),

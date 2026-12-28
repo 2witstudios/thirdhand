@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use engine::hands::{Action, Answer, Moment};
-use engine::view::{Asked, COMES, Control, FileWindow, Id, Role, View};
+use engine::view::{Asked, Control, FileWindow, Id, Role, View};
 use objc2::rc::Retained;
 use objc2_core_foundation::CFBoolean;
 use objc2_foundation::{
@@ -17,7 +17,7 @@ use objc2_foundation::{
 use crate::act::No;
 use crate::ax::{El, Lost};
 use crate::session::Session;
-use crate::{clock, ears, front, touch};
+use crate::{clock, ears, front, quirks, touch};
 
 /// Chrome drops what is opened sooner after its window came (`select_file_dialog_bridge.mm`).
 const YOUNG: Duration = Duration::from_millis(600);
@@ -40,13 +40,16 @@ struct Open {
 }
 
 /// Those of one app, as they were read last.
-#[derive(Default)]
 pub(crate) struct Files {
     open: Vec<Open>,
     pub(crate) asked: Asked<El>,
 }
 
 impl Files {
+    pub(crate) fn new() -> Files {
+        Files { open: Vec::new(), asked: Asked::new(quirks::FILES) }
+    }
+
     /// The windows for files among these controls.
     pub(crate) fn windows(
         &mut self,
@@ -138,9 +141,9 @@ impl Files {
 
 /// Whether the person used this app in the time that a page has to ask for files.
 fn theirs(app: i32) -> bool {
-    let lately = |at| clock::now().since(at) < COMES;
+    let lately = |at| clock::now().since(at) < quirks::FILES;
     let theirs = front::has(app) || u64::try_from(app).ok().and_then(front::lost_by).is_some_and(lately);
-    theirs && touch::idle() < COMES
+    theirs && touch::idle() < quirks::FILES
 }
 
 impl Open {

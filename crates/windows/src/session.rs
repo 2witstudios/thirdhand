@@ -149,7 +149,7 @@ impl Session {
             waited: None,
             waits: None,
             file_windows: Vec::new(),
-            asked: Asked::default(),
+            asked: Asked::new(files::COMES),
             worked: 0,
         }
     }

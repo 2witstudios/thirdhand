@@ -8,9 +8,10 @@ use crate::view::{Control, FileWindow, Id};
 
 const OTHER: &str =
     "A window for files is open already. Choose the file with its button that opens, or cancel it.";
-const NONE: &str = "It was pressed, and no window for files came up.";
-const LATE: &str =
-    "It was pressed, and the app doesn't answer since. Its window for files can still come: look again.";
+const NONE: &str = "It was pressed, and no window for files came up. It can still come: look again before you press anything else.";
+const UNTOLD: &str = "A window for files came, and it can't be told which website asked for it, so nothing was chosen in it. Cancel \
+     it, and do this once more in 20 seconds.";
+const LATE: &str = "It was pressed, and the app doesn't answer since. Its window for files can still come: look again before you press anything else.";
 const ROWS: &str = "The window for files is open, and nothing was chosen in it: on this system it takes no \
      path yet. Click the folders and the file in its rows, and then its button that opens.";
 const NOT_IT: &str =
@@ -36,6 +37,7 @@ impl Run<'_> {
                 return Err(failed(OTHER));
             }
             self.carry_out(&|_| Ok(Action::Press(of.clone())))?;
+            self.watch.awaits(&of.place);
             let pressed = self.watch.now();
             let mut end = pressed + self.watch.limits.appear;
             open = loop {
@@ -59,7 +61,8 @@ impl Run<'_> {
                     break button.clone();
                 }
                 if self.watch.now() >= end {
-                    return Ok(Receipt::Sent(Reason::new(NONE).done().stopping()));
+                    let why = if self.seen.file_windows.is_empty() { NONE } else { UNTOLD };
+                    return Ok(Receipt::Sent(Reason::new(why).done().stopping()));
                 }
                 self.watch.pause(end)?;
             };

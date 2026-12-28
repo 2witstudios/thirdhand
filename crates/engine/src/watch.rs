@@ -13,6 +13,7 @@ use crate::hands::{
     Action, Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Person, Scope, Ticket, Trouble,
     What,
 };
+use crate::place::Place;
 use crate::reach::{blind, cursor};
 use crate::receipt::{Evidence, Reason, Receipt, failed};
 use crate::record::{Front, Who, Window};
@@ -189,6 +190,11 @@ impl<'a> Watch<'a> {
         self.heard.0.extend(events.iter().filter_map(handled));
         // After all the others: a key can be what ended it.
         if events.iter().any(|e| e.what == What::Quit) { Err(failed(GONE)) } else { Ok(!events.is_empty()) }
+    }
+
+    /// This page is to bring a window for files.
+    pub(crate) fn awaits(&self, page: &Place) {
+        self.hands.awaits(&self.app, page);
     }
 
     /// Spends a permit. The one place in the engine where something is done to an app.

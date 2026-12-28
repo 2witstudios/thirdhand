@@ -3,7 +3,7 @@
 use std::fmt::Write;
 use std::sync::Arc;
 
-pub use crate::handing::{Asked, COMES, FileWindow};
+pub use crate::handing::{Asked, FileWindow};
 use crate::hands::Moment;
 use crate::place::{Page, Place, Site};
 use crate::text::{begun, long};

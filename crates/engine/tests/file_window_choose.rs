@@ -142,6 +142,9 @@ fn a_never_and_a_page_that_brings_no_window_hand_over_nothing() {
     let out = choose(&none, "Photo: No file chosen", TAXES);
     assert!(out.text.contains("no window for files came up"), "{}", out.text);
     assert!(matches!(out.receipts[..], [Receipt::Sent(_)]) && none.record().is_empty());
+    // It can come late, and is to be nobody else's then.
+    assert!(out.text.contains("look again before you press anything else"), "{}", out.text);
+    assert_eq!(none.fake.world().awaited, [Place::page(&format!("https://{SITE}/"), None)]);
 }
 
 /// They choose another one of theirs between the last look and the press. At Full nobody is asked, and a kept rule for the
@@ -170,7 +173,7 @@ fn a_window_for_another_page_gets_no_file() {
         desk.caller = Caller::at(Level::Full);
         desk.fake.world().apps[0].opens.as_mut().unwrap().page = page;
         let out = choose(&desk, "Photo: No file chosen", TAXES);
-        assert!(out.text.contains("no window for files came up"), "{}", out.text);
+        assert!(out.text.contains("it can't be told which website asked for it"), "{}", out.text);
         let field = desk.fake.world().apps[0].nth(FIELD).unwrap().control.value.clone();
         assert!(field == THEIRS && desk.record().is_empty(), "{field}");
     }

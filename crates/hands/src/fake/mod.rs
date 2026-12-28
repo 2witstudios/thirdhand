@@ -23,8 +23,8 @@ pub use world::World;
 use world::Says;
 
 use crate::{
-    Action, Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Permit, Person, Scope, Trouble,
-    View, What,
+    Action, Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Permit, Person, Place, Scope,
+    Trouble, View, What,
 };
 
 /// The run of the person's own app, which has no windows an agent could use.
@@ -124,6 +124,10 @@ impl Hands for Fake {
 
     fn events(&self, app: &App, until: Moment) -> Vec<Event> {
         self.world().events(app.run, until)
+    }
+
+    fn awaits(&self, _: &App, page: &Place) {
+        self.world().awaited.push(page.clone());
     }
 
     fn person(&self) -> Person {

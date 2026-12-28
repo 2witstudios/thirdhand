@@ -4,9 +4,10 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Component, Path, Prefix};
+use std::time::Duration;
 
 use engine::hands::Moment;
-use engine::view::{Asked, COMES, FileWindow, Id, Role};
+use engine::view::{Asked, FileWindow, Id, Role};
 use windows::Win32::Storage::FileSystem::GetDriveTypeW;
 use windows::Win32::UI::WindowsAndMessaging::{IDOK, WM_GETTEXT, WM_GETTEXTLENGTH};
 use windows::core::HSTRING;
@@ -14,6 +15,9 @@ use windows::core::HSTRING;
 use crate::desk::{ask, class, id_in_parent, parent};
 use crate::read::Node;
 use crate::{classic, clock, ears};
+
+/// Such a window comes this long after its button was pressed at the latest, with some to spare.
+pub(crate) const COMES: Duration = Duration::from_secs(10);
 
 /// The field for the name in a window that opens files. One that saves them has another.
 const NAME: usize = 1148;

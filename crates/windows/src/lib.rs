@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use engine::guard::Permit;
 use engine::hands::{Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble};
+use engine::place::Place;
 use engine::view::View;
 
 mod act;
@@ -194,6 +195,12 @@ impl Hands for Windows {
         let pid = u32::try_from(app.run).unwrap_or_default();
         ears::listen(pid);
         ears::events(pid, until)
+    }
+
+    fn awaits(&self, app: &App, page: &Place) {
+        if let Ok(session) = self.session(app) {
+            lock(&session).asked.awaits(page);
+        }
     }
 
     fn person(&self) -> Person {

@@ -62,16 +62,20 @@ impl FileWindow {
     }
 }
 
-/// A page may ask for files this long after something was done to it, and no longer. Browsers do much the same.
+/// Browsers let a page ask for files this long after something was done to it, and no longer. Its window can take a while to
+/// come after that.
 const ASKS: Duration = Duration::from_secs(5);
-/// And its window comes a while after that. What was done this lately on another page, or by the person, can have brought it.
-pub const COMES: Duration = Duration::from_secs(10);
 
 /// Which page asked for the files of each window that is open, by what the platform knows the window by. No system says
 /// it, and the tab that shows needn't be the one: a page can bring another in front. Where two pages could have, or the
 /// person was at it, it isn't known.
 #[derive(Debug)]
 pub struct Asked<W> {
+    /// What was done this lately on another page can have brought a window. The page itself has [`ASKS`] less, never more:
+    /// one that asked at its last moment would get another's.
+    comes: Duration,
+    /// The pages that are to bring one and haven't, however long ago that was.
+    awaited: Vec<Place>,
     /// What something was done to lately: a page, or nothing if it can be any.
     lately: Vec<(Option<Place>, Moment)>,
     /// Whether the last of it was a press, which brought no window yet.
@@ -79,17 +83,21 @@ pub struct Asked<W> {
     known: HashMap<W, Option<Place>>,
 }
 
-impl<W> Default for Asked<W> {
-    fn default() -> Asked<W> {
-        Asked { lately: Vec::new(), pressed: false, known: HashMap::new() }
-    }
-}
-
 impl<W: Clone + Eq + Hash> Asked<W> {
+    /// `comes` is how long after a press such a window comes on this platform at the latest, with some to spare.
+    pub fn new(comes: Duration) -> Asked<W> {
+        Asked { comes, awaited: Vec::new(), lately: Vec::new(), pressed: false, known: HashMap::new() }
+    }
+
+    /// This page was pressed for its window. Until one has come, none is another page's.
+    pub fn awaits(&mut self, page: &Place) {
+        self.awaited.push(page.clone());
+    }
+
     /// Something is about to be done, and a window that comes isn't from what was done before.
     pub fn before(&mut self, action: &Action, now: Moment) {
         self.pressed = false;
-        self.lately.retain(|(_, at)| now.since(*at) < COMES);
+        self.lately.retain(|(_, at)| now.since(*at) < self.comes);
         let on = action.control();
         // What is the browser's own lets no page ask.
         if !matches!(action, Action::Front | Action::Start(_)) && on.is_none_or(Control::in_page) {
@@ -103,17 +111,19 @@ impl<W: Clone + Eq + Hash> Asked<W> {
     }
 
     /// These were seen. One that wasn't can still be there, and it stays what it was as long as it is. `theirs` is whether
-    /// the person used the app in the last [`COMES`].
+    /// the person used the app in that time.
     pub fn seen(&mut self, open: &[W], there: impl Fn(&W) -> bool, theirs: bool, now: Moment) {
         self.known.retain(|window, _| there(window));
         let new: Vec<&W> = open.iter().filter(|w| !self.known.contains_key(*w)).collect();
         if new.is_empty() {
             return;
         }
-        let last = self.lately.last().filter(|(_, at)| self.pressed && now.since(*at) < ASKS);
+        let last = self.lately.last().filter(|(_, at)| self.pressed && now.since(*at) < self.comes - ASKS);
         let page = last.and_then(|(page, _)| page.clone());
-        let mut others = self.lately.iter().filter(|(other, at)| now.since(*at) < COMES && *other != page);
-        let one = others.next().is_none() && !theirs && new.len() == 1;
+        let mut others =
+            self.lately.iter().filter(|(other, at)| now.since(*at) < self.comes && *other != page);
+        let late = self.awaited.drain(..).any(|awaited| Some(awaited) != page);
+        let one = others.next().is_none() && !late && !theirs && new.len() == 1;
         self.known.extend(new.into_iter().map(|w| (w.clone(), page.clone().filter(|_| one))));
         self.pressed = false;
     }
