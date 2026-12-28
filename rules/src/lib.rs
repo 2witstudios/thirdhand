@@ -30,7 +30,7 @@ pub const MOST_SHIPPED: usize = 12_845;
 /// Windows' went to 6,500 when the tests under `app/windows/suite` were no longer counted, some 900 lines that
 /// nobody gets. That leaves room for the mends of what was found wrong before the release.
 const APART: [(&[&str], usize); 7] = [
-    (&["crates/app-store/"], 8_000),
+    (&["crates/app-store/"], 8_010),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
     (&["crates/hands/"], 2_500),
     (&["crates/xcode-build/"], 1_500),

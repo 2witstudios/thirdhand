@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use crate::asked::{Asked, Say, each, line, list};
+use crate::asked::{Asked, Say, Text, each, line, list};
 use crate::brief::Brief;
 use crate::lists::listed;
 use crate::look::Ready;
@@ -112,13 +112,11 @@ pub(crate) fn fill(app: &Value, ready: &Ready, plan: &Plan, quotes: &Quotes) -> 
     let another = "The store page gets another language:";
     said.extend(each(another, plan.languages.iter().cloned().collect()).map(|language| {
         let codes = plan.languages.iter().map(|code| format!("{another} {code}."));
-        let theirs = of(Kind::Text)
-            .into_iter()
-            .filter(|c| covered(c))
-            .map(|c| (alone("Fill", c, brief), valued("Fill", c, brief, &quoted)));
+        let theirs =
+            of(Kind::Text).into_iter().filter(|c| covered(c)).map(|c| valued("Fill", c, brief, &quoted));
         Say::Valued(
             vec![language],
-            codes.map(|c| (c.clone(), ENDS.map(|_| vec![line(&c)]))).chain(theirs).collect(),
+            codes.map(|c| (c.clone(), ENDS.map(|_| vec![line(&c)]), String::new())).chain(theirs).collect(),
             quoted.1.clone(),
         )
     }));
@@ -150,7 +148,7 @@ const NAMES: usize = 110;
 /// How many, and which: each by its name if that isn't too much to read. Otherwise texts are told by their language,
 /// and what belongs to no language still by its name.
 fn texts(does: &str, all: &[&Change], brief: &Brief, quoted: &(&Quotes, String)) -> Option<Say> {
-    let lines = all.iter().map(|c| (alone(does, c, brief), valued(does, c, brief, quoted))).collect();
+    let lines = all.iter().map(|c| valued(does, c, brief, quoted)).collect();
     (!all.is_empty()).then(|| Say::Valued(counted(does, all, brief), lines, quoted.1.clone()))
 }
 
@@ -163,19 +161,18 @@ fn alone(does: &str, change: &Change, brief: &Brief) -> String {
     }
 }
 
-/// The same with what it will be. That is somebody's text, whoever wrote the brief, so it stands in quotes.
-fn valued(
-    does: &str,
-    change: &Change,
-    brief: &Brief,
-    (quotes, file): &(&Quotes, String),
-) -> [Vec<Say>; ENDS.len()] {
-    let named = alone(does, change, brief);
+/// The same, and with what it will be. That is somebody's text, whoever wrote the brief, so it stands in quotes.
+fn valued(does: &str, change: &Change, brief: &Brief, (quotes, file): &(&Quotes, String)) -> Text {
+    let name = alone(does, change, brief);
     let comma = if language(change, brief).is_some() { "," } else { "" };
-    let named = format!("{}{comma}", named.trim_end_matches('.'));
+    let named = format!("{}{comma}", name.trim_end_matches('.'));
     match &change.want {
-        Value::String(s) if !s.is_empty() => ENDS.map(|ends| quotes.text(&named, s, file, ends)),
-        other => ENDS.map(|_| vec![line(format!("{named} with {}.", coded(other, quotes)))]),
+        Value::String(s) if !s.is_empty() => {
+            (name, ENDS.map(|ends| quotes.text(&named, s, file, ends)), quotes.whole(s))
+        }
+        other => {
+            (name, ENDS.map(|_| vec![line(format!("{named} with {}.", coded(other, quotes)))]), String::new())
+        }
     }
 }
 
