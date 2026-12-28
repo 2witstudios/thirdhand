@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Component, Path, Prefix};
 
 use engine::hands::Moment;
-use engine::view::{ASKS, Asked, FileWindow, Id, Role};
+use engine::view::{Asked, COMES, FileWindow, Id, Role};
 use windows::Win32::Storage::FileSystem::GetDriveTypeW;
 use windows::Win32::UI::WindowsAndMessaging::{IDOK, WM_GETTEXT, WM_GETTEXTLENGTH};
 use windows::core::HSTRING;
@@ -46,7 +46,7 @@ pub(crate) fn windows(pid: u32, nodes: &HashMap<Id, Node>, asked: &mut Asked<isi
     let seen: Vec<isize> = all.iter().map(|(at, _)| *at).collect();
     // One that is busy isn't read, and is there.
     let there = |window: &isize| class(*window) == DIALOG;
-    let theirs = ears::used_since(pid, ears::tick().saturating_sub(ASKS.as_millis() as u64));
+    let theirs = ears::may_have_used(pid, ears::tick().saturating_sub(COMES.as_millis() as u64));
     asked.seen(&seen, there, theirs, clock::now());
     all.iter_mut().for_each(|(at, w)| w.page = asked.by(at));
     all.into_iter().map(|(_, w)| w).collect()
