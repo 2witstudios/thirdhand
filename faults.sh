@@ -81,7 +81,20 @@ list-shut-in-front@keys_lists ~ front.rs ~ (self.stays_in_front || unsaid || fou
 list-in-front-unheard@keys_lists ~ front.rs ~ !lend || matches!(action, Action::Unfold(_)) ~ !lend
 late-list-forgotten@shut ~ steps.rs ~ if shown.is_err() && opened { ~ if shown.is_err() && opened && false {
 list-comes-again@shut ~ steps.rs ~ self.opened.values().filter( ~ self.opened.values().take(0).filter(
-open-list-not-told@shut ~ steps.rs ~ self.more.extend(steps.into_iter().map( ~ self.more.extend(steps.into_iter().take(0).map(
+loading-list-forgotten@shut_late ~ steps.rs ~ self.unshown = late.as_ref().map(|of| of.id); ~ self.unshown = None;
+unanswered-click-forgotten@shut_late ~ steps.rs ~ *at == self.at && shut(of) ~ *at == self.at && shut(of) && receipt.is_ok()
+late-option-not-waited-for@shut_late ~ steps.rs ~ let late = self.unshown == Some(of.id) && ~ let late = false &&
+late-list-lost-by-a-click@shut_late ~ steps.rs ~ self.unfolded.take().filter(|of| self.unshown == Some(of.id)) ~ self.unfolded.take().filter(|_| false)
+menu-of-a-page-shut@shut_late ~ steps.rs ~ of.in_page() || of.role != Role::Popup ~ of.role != Role::Popup
+menu-of-an-app-shut@shut_late ~ steps.rs ~ of.in_page() || of.role != Role::Popup ~ of.in_page()
+menu-told-to-be-a-list@shut_late ~ steps.rs ~ !self.told.controls.iter().any(|c| c.role.acts() ~ !self.told.controls.iter().take(0).any(|c| c.role.acts()
+list-of-a-page-not-told@shut_late ~ steps.rs ~ self.more.push((self.at, LISTS[1])); ~ 
+their-open-list-taken@shut_late ~ steps.rs ~ self.opened.contains_key(of) || ~ true ||
+silent-list-not-told@shut_late ~ steps.rs ~ self.unshown == Some(of.id) || quiet.is_err() && ours(of) ~ quiet.is_err() && ours(of)
+list-opened-again-for-nothing@shut_late ~ run.rs ~ self.unfolded.clone().filter(|of| self.unshown != Some(of.id)); ~ self.unfolded.clone();
+loading-list-takes-a-key@shut_late ~ steps.rs ~ while (self.unshown == Some(of.id) || self.seen ~ while (false || self.seen
+loading-list-lost-behind-another@shut_late ~ run.rs ~ self.unshown.filter(|of| self.seen.options(*of).next().is_none()) ~ self.unshown.filter(|_| self.seen.controls.iter().all(|c| c.of.is_none()))
+open-list-not-told@shut ~ steps.rs ~ self.more.extend(steps); ~ 
 asked-and-not-noted ~ watch.rs ~ is_none_or(late) ~ is_none()
 key-cut-for-length@keys_went ~ report.rs ~ clicks.iter().for_each( ~ clicks.iter().filter(|_| size <= RECEIPTS).for_each(
 key-pushed-out@keys_went ~ clicks.rs ~ self.all().extend(theirs ~ self.all().clear();\n        self.all().extend(theirs
@@ -218,6 +231,47 @@ only-one-list-told@shut ~ steps.rs ~ in open { ~ in open.into_iter().take(1) {
 list-loads-again@shut ~ steps.rs ~ for closed in [false, true] { ~ for closed in [true] {
 list-loaded-before@shut ~ engine.rs ~ .filter(|_| run.opened.is_empty()) ~ 
 last-seen-told-as-now@endings ~ engine.rs ~ let unseen = run.finish(was.as_ref().unwrap_or(&first)).err(); ~ let unseen = run.finish(was.as_ref().unwrap_or(&first)).err().filter(|r| matches!(r, Receipt::Failed(why) if why.words.contains("running")));
+option-pastes-unseen@text_keys ~ reach.rs ~ Thing::Used(c) | Thing::Command { option: c, .. } => ~ Thing::Used(c) =>
+option-pastes-before-anyone-says@text_keys ~ done_on.rs ~ Action::Pick { of, option } => of.role == Role::MenuButton && pastes(&option.label), ~ 
+held-not-counted@held ~ held.rs ~ if more.is_empty() || ~ if true || 
+held-only-in-one-call@held ~ run.rs ~ refs.borrow_mut().held.step = None; ~ refs.borrow_mut().held = Default::default();
+held-also-by-the-person@held_seen ~ run.rs ~ refs.borrow_mut().held.step = None; ~
+held-only-when-on@held_leaks ~ held.rs ~ { c.tick.map(|_| Tick::On) } ~ { c.tick }
+held-without-its-heading@held ~ held.rs ~ at.and_then(|at| about(&view.controls, at)) ~ at.and(None)
+held-though-taken-back@held_leaks ~ held.rs ~ self.all.retain(|h| h.c.id != c.id || !alike(&h.c, c)); ~
+held-though-off-again@held ~ held.rs ~ if c.role == Role::Radio { c.tick } else ~ if false { c.tick } else
+held-for-what-refuses@held ~ held.rs ~ answers(&c.label) != Some(Answers::Refuses) && ~ 
+held-by-the-name-alone@held ~ held.rs ~ != Some(Answers::Refuses) && (harms || named(&c.label)), ~ != Some(Answers::Refuses) && harms,
+held-and-out-of-sight-untold@held ~ asking.rs ~ unseen(case).into_iter().map(str::to_owned).collect() ~ Vec::new()
+held-for-ever@held_seen ~ held.rs ~ .for_each(|h| h.over = true) ~ .for_each(drop)
+held-ended-though-unseen@held_seen ~ held.rs ~ { ends && gone(c) } ~ { ends && there(c).is_empty() }
+held-ended-by-one-of-two@held_seen ~ held.rs ~ { ends && gone(c) } ~ { ends }
+held-not-when-drawn-anew@held_seen ~ held.rs ~ (h.c.id, h.over) = (c.id, false); ~ h.over = false;
+held-not-when-back@held_seen ~ held.rs ~ (h.c.id, h.over) = (c.id, false); ~ h.c.id = c.id;
+held-ended-by-next@held_seen ~ held.rs ~ && !turns(l); ~ ;
+held-by-its-number-alone@held_seen ~ held.rs ~ h.c.id != c.id || !alike(&h.c, c) ~ h.c.id != c.id
+held-in-its-frame-alone@held_seen ~ held.rs ~ place.pages().into_iter().next(); ~ place.pages().into_iter().next_back();
+held-not-from-a-button-with-a-list@held_seen ~ held.rs ~ | Thing::Command { .. } => true, ~ => true,
+held-though-done-at-once@held_seen ~ held.rs ~ c.role != Role::MenuButton || ~ true ||
+held-though-it-shows@held_seen ~ held.rs ~ own.clone().filter(|_| !shows) ~ own.clone()
+held-as-it-was-called@held_seen ~ held.rs ~ Some(c) => [h.risks.clone(), kinds(c, view)].concat(), ~ Some(_) => h.risks.clone(),
+held-after-leaving@held_seen ~ held.rs ~ let away = |c: &Control| if left { ~ let away = |c: &Control| if false && left {
+held-after-leaving-if-away@held_leaks ~ held.rs ~ if left { other } ~ if left { gone(c) }
+held-ended-by-an-address@held_leaks ~ held.rs ~ if left { other } ~ if left { there(c).is_empty() }
+held-ended-by-a-blank-page@held_leaks ~ held.rs ~ now.controls.iter().any(Control::in_page) && ~ 
+held-not-for-a-save-as-a-pop-up@held_leaks ~ held.rs ~ named(&c.label) || harms && ~ harms &&
+held-lost-if-another-turned@held_leaks ~ held.rs ~ shows |= its(c).is_some(); ~ shows |= own.as_ref().is_some_and(|o| o.c.role == c.role);
+held-as-the-list-says-alone@held_leaks ~ held.rs ~ its(c).map_or(Vec::new(), |o| o.risks.clone()) ~ Vec::new()
+held-as-it-was-left@held_leaks ~ held.rs ~ if h.shows && (c.tick, &c.value) ~ if false && (c.tick, &c.value)
+held-not-for-a-save-with-a-list@held_leaks ~ held.rs ~ || harms && !harmless(&c.label) ~ 
+held-not-for-a-save-on-a-list@held_leaks ~ held.rs ~ harms || named(&of.label) || named(&option.label) ~ harms || named(&of.label)
+held-not-for-the-list-of-a-save@held_leaks ~ held.rs ~ harms || named(&of.label) || named(&option.label) ~ harms || named(&option.label)
+held-not-for-a-long-list@held_leaks ~ held.rs ~ all.iter().any(|c| c.role == Role::Option && named(&c.label)) ~ false && all.is_empty()
+held-not-for-a-key@held_seen ~ held.rs ~ || c.role.unfolds() ~ 
+held-not-for-rows@held_seen ~ held.rs ~ c.in_page() && c.role == Role::Row ~ false
+held-not-for-options@held_seen ~ held.rs ~ chooses(c) || c.role == Role::Option ~ chooses(c)
+held-not-for-the-menu@held_seen ~ held.rs ~ Thing::Item(path) => harms || saves(path) ~ Thing::Item(_) => harms
+held-not-for-return@held ~ held.rs ~ Thing::Sent(..) | Thing::Hidden(_) => true, ~ Thing::Sent(..) => false,
 LIST
 }
 

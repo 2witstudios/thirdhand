@@ -3,6 +3,7 @@
 use crate::deeds::turns;
 use crate::draft::along;
 use crate::hands::{Action, Scope};
+use crate::held::Held;
 use crate::receipt::{self, Receipt, failed};
 use crate::run::{Make, Run};
 use crate::text::{same_but_for_spacing, same_text};
@@ -132,12 +133,14 @@ impl Filled {
     }
 }
 
-/// What this call filled in and the window no longer shows, so that nobody can say whether it is still so.
-pub(crate) fn gone(set: &[Filled], view: &View) -> Vec<String> {
-    set.iter()
-        .filter(|f| f.goes() && holds(&f.action, view).is_none())
-        .filter_map(|f| along(&f.left))
-        .collect()
+/// What was set before and may go along with what comes: all that was chosen, and what this call filled in and the window
+/// no longer shows, so that nobody can say whether it is still so.
+pub(crate) fn gone(set: &[Filled], held: &[Held], view: &View) -> Vec<Held> {
+    let gone = set.iter().filter(|f| f.goes() && holds(&f.action, view).is_none());
+    let filled = gone.filter_map(|f| {
+        Some(Held { said: along(&f.left)?, c: f.left.clone(), risks: Vec::new(), shows: true, over: false })
+    });
+    held.iter().cloned().chain(filled).collect()
 }
 
 /// Whether every field still shows what this call put there.
