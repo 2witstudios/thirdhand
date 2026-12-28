@@ -15,8 +15,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyboardState, SetKeyboardState, VK_BACK, VK_ESCAPE, VK_LSHIFT, VK_RETURN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GA_ROOT, GetAncestor, GetWindowPlacement, HWND_BOTTOM, IsIconic, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SetWindowPlacement, SetWindowPos, WINDOWPLACEMENT, WM_CHAR, WM_KEYDOWN, WM_KEYUP,
+    GetWindowPlacement, HWND_BOTTOM, IsIconic, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SetWindowPlacement, SetWindowPos, WINDOWPLACEMENT, WM_CHAR, WM_KEYDOWN, WM_KEYUP,
 };
 use windows::core::{BOOL, BSTR};
 
@@ -33,8 +33,7 @@ pub(crate) fn browser(windows: &[Win]) -> Option<isize> {
 
 /// The browser window a control is in. There can be several, and keys go to the one they are sent to.
 pub(crate) fn browser_of(node: &Node, windows: &[Win]) -> Option<isize> {
-    // SAFETY: takes a handle; for none it gives none.
-    let root = unsafe { GetAncestor(at(node.host), GA_ROOT) }.0 as isize;
+    let root = desk::root(node.host);
     if desk::class(root).starts_with("Chrome_WidgetWin") { Some(root) } else { browser(windows) }
 }
 

@@ -10,6 +10,7 @@ use windows::Win32::UI::Accessibility::*;
 use windows::core::{BSTR, Error};
 
 use crate::classic::{self, Sort};
+use crate::desk::Win;
 use crate::read::{self, Node};
 use crate::session::Session;
 use crate::uia::Element;
@@ -21,6 +22,8 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     let windows = s.windows();
     let top = windows.first().ok_or(No::Gone)?.handle;
     if matches!(action, Action::Front) {
+        // The agent's, if that is known: the app's first can be the person's.
+        let top = windows.iter().map(|w| w.handle).find(|w| s.ours.has(*w)).unwrap_or(top);
         // To ask for the front closes their list.
         if desk::choosing() {
             return Err(No::CHOOSING);
@@ -40,6 +43,20 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
             let _ = clicks::watch(s.pid);
         }
     }
+    // A key is no proof of whose window it is, and what it opens is of this step all the same.
+    if !matches!(action, Action::Keys(..)) {
+        s.ours.begins(s.pid, &windows);
+    }
+    let window = action.control().and_then(|c| s.nodes.get(&c.id)).map(|n| desk::root(n.host));
+    let done = go_on(s, action, &windows, top, until);
+    s.ours.ends(quirks::PROVES);
+    if done.is_ok_and(|a| a != Answer::Silent) && !matches!(action, Action::Keys(..)) {
+        window.into_iter().for_each(|w| s.ours.uses(w));
+    }
+    done
+}
+
+fn go_on(s: &mut Session, action: &Action, windows: &[Win], top: isize, until: Moment) -> Result<Answer, No> {
     match action {
         Action::Press(c) => press(&s.same(c)?, until),
         Action::Open(c) => by(&s.same(c)?, &[Way::Invoke, Way::Default], until),
@@ -51,9 +68,15 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         Action::Pick { of, option } => pick(s, of, option, until),
         // Its commands would work on what the field holds.
         Action::Menu(_) if in_password(s, top) => Err(No::Cannot("the cursor is in a password field")),
-        Action::Menu(item) if menus::has_bar(&windows) => menus::choose(&windows, item, s.in_front(), until),
-        Action::Menu(item) => bars::choose(s.pid, &|| s.windows(), item, s.in_front(), until),
-        Action::Keys(chord, at) => keys::press(s, &windows, chord, at.as_ref(), until),
+        Action::Menu(item) => {
+            let own = s.own(windows)?;
+            if menus::has_bar(&own) {
+                menus::choose(&own, item, s.in_front(), until)
+            } else {
+                bars::choose(s, windows, item, until)
+            }
+        }
+        Action::Keys(chord, at) => keys::press(s, windows, chord, at.as_ref(), until),
         // Handled before: the first needs no running app.
         Action::Start(_) | Action::Front => Err(No::Gone),
     }

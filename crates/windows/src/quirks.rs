@@ -52,6 +52,12 @@ pub(crate) const THEIRS: Duration = Duration::from_secs(2);
 /// be known to come from a step of ours.
 pub(crate) const LATE: Duration = Duration::from_secs(5);
 
+/// All apps. A window that comes this long after a step, or after an app was started for an agent, came of that, if the
+/// person did nothing there: `prove` and `open` in the engine's limits, for which a step waits at most. Not waits: nothing
+/// stands still for them. Test: `ours.rs`. They go if the engine says when a step is over.
+pub(crate) const PROVES: Duration = Duration::from_secs(1);
+pub(crate) const STARTS: Duration = Duration::from_secs(10);
+
 /// Windows, all versions. How long the app in front has to answer before we take it for one that hangs.
 /// Joining such an app to take the front from it takes as long as it hangs.
 /// Test: `the_contract`, giving the front back from an app that hangs. Goes if the front can be taken

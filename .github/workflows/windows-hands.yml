@@ -57,7 +57,7 @@ jobs:
       - name: What the person does goes first
         if: success() || failure()
         timeout-minutes: 5
-        run: cargo test -p windows-hands --locked --test theirs --test unreported -- --ignored --nocapture --test-threads 1
+        run: cargo test -p windows-hands --locked --test theirs --test unreported --test ours -- --ignored --nocapture --test-threads 1
       - name: What they choose with Alt+Tab goes first
         if: success() || failure()
         timeout-minutes: 3

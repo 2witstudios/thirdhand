@@ -12,6 +12,7 @@ use engine::view::{Control, File, Id, Role, View};
 use windows::Win32::UI::Accessibility::{UIA_NamePropertyId, UIA_PaneControlTypeId};
 
 use crate::desk::Win;
+use crate::ours::Ours;
 use crate::popups::Popups;
 use crate::read::{self, Key, Node, Walk};
 use crate::rows::{Lists, Tables};
@@ -54,6 +55,7 @@ pub(crate) struct Session {
     default: Option<Id>,
     /// What was last acted on.
     used: Option<Key>,
+    pub(crate) ours: Ours,
     /// The page that was waited for in vain, or that there was none. Some never finish loading.
     waited: Option<Option<Key>>,
     /// The pop-up that isn't opened before the person has paused, and since when.
@@ -129,6 +131,7 @@ impl Session {
             last: None,
             default: None,
             used: None,
+            ours: Ours::new(pid),
             waited: None,
             waits: None,
         }
@@ -159,6 +162,21 @@ impl Session {
         desk::front().is_some_and(|h| desk::owner(h) == self.pid)
     }
 
+    /// The app's windows now, without those of `all` that aren't known to be the agent's. A menu that opened since can be
+    /// a window of its own.
+    pub(crate) fn beside_theirs(&self, all: &[Win]) -> Vec<Win> {
+        let theirs = |w: &Win| all.iter().any(|a| a.handle == w.handle) && !self.ours.has(w.handle);
+        self.windows().into_iter().filter(|w| !theirs(w)).collect()
+    }
+
+    /// The agent's windows, for what works on whatever has the cursor: a key, or a command of a menu. Neither may go if
+    /// another window of the app is in front, or if none is known to be the agent's.
+    pub(crate) fn own(&self, windows: &[Win]) -> Result<Vec<Win>, No> {
+        let theirs = desk::front().is_some_and(|w| desk::owner(w) == self.pid && !self.ours.has(w));
+        let own: Vec<Win> = windows.iter().filter(|w| self.ours.has(w.handle)).cloned().collect();
+        if theirs || own.is_empty() { Err(No::UNSURE) } else { Ok(own) }
+    }
+
     pub(crate) fn read(&mut self, scope: Scope, until: Moment) -> Result<View, No> {
         let (at, heard) = (clock::now(), ears::count(self.pid));
         let still =
@@ -169,6 +187,7 @@ impl Session {
             return Ok(view);
         }
         let windows = self.windows();
+        self.ours.look(self.pid, &windows);
         order::lay_behind(self.pid, &windows);
         let waking = pages::wake(self.pid, &windows);
         let held = (scope == Scope::Visible).then(|| self.tables.take()).flatten();
