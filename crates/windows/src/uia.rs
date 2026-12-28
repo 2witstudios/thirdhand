@@ -153,6 +153,11 @@ impl Element {
         f64::try_from(&self.get(id)).unwrap_or(0.0)
     }
 
+    /// What a slider or the like is at, with two places after the point.
+    pub(crate) fn rounded(&self) -> String {
+        ((self.number(UIA_RangeValueValuePropertyId) * 100.0).round() / 100.0).to_string()
+    }
+
     pub(crate) fn text(&self, id: UIA_PROPERTY_ID) -> String {
         BSTR::try_from(&self.get(id)).map(|b| b.to_string()).unwrap_or_default()
     }

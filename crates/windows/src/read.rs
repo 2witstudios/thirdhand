@@ -267,11 +267,11 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
             c.tick = Some(tick(e, c.role == Role::Radio));
         }
         Role::Link => c.leads = Site::linked(&c.value, &around.page),
-        Role::Slider => c.value = rounded(e),
-        Role::Stepper if c.value.is_empty() => c.value = rounded(e),
+        Role::Slider => c.value = e.rounded(),
+        Role::Stepper if c.value.is_empty() => c.value = e.rounded(),
         Role::Popup if c.value.is_empty() && !secure => c.value = chosen(e),
         Role::Combo if c.value.is_empty() && !secure && window != 0 => c.value = written(e),
-        Role::Text if sort(e) == UIA_ProgressBarControlTypeId => c.value = rounded(e),
+        Role::Text if sort(e) == UIA_ProgressBarControlTypeId => c.value = e.rounded(),
         Role::Text if c.value.is_empty() => c.value = std::mem::take(&mut c.label),
         // One that says itself that it holds nothing is believed.
         Role::Area if c.value.is_empty() && !secure && !(around.place.is_page() && valued) => {
@@ -363,10 +363,6 @@ fn role(e: &Element, window: isize, class: &str, c: &Control, around: &Around) -
         _ if invokes || has(UIA_IsTogglePatternAvailablePropertyId) => Role::Button,
         _ => Role::Group,
     }
-}
-
-fn rounded(e: &Element) -> String {
-    ((e.number(UIA_RangeValueValuePropertyId) * 100.0).round() / 100.0).to_string()
 }
 
 /// What the field inside a box holds. The one in Windows' file window says itself that it is empty.
