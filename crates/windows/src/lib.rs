@@ -115,7 +115,7 @@ impl Windows {
             for run in [Some(pid.into()), app.running.then_some(app.run)].into_iter().flatten() {
                 if let Ok(session) = self.session(run) {
                     let facts = &mut lock(&session).facts;
-                    facts.whose = whose(permit);
+                    facts.whose = Agent(permit.agent());
                     facts.opens(before.clone());
                 }
             }
@@ -126,18 +126,13 @@ impl Windows {
         }
         let session = self.session(permit.app().run)?;
         let mut session = lock(&session);
-        session.facts.whose = whose(permit);
+        session.facts.whose = Agent(permit.agent());
         let answer = act::act(&mut session, permit, until);
         if answer.is_ok_and(|a| a != Answer::Silent) {
             front::answered(permit.app().run);
         }
         answer
     }
-}
-
-/// STAND-IN until a permit says whose it is.
-fn whose(_: &Permit) -> Agent {
-    Agent(0)
 }
 
 impl Hands for Windows {

@@ -1,7 +1,7 @@
 //! What the hands know for the question in which window of an app a key may go. The rule itself is the engine's
 //! [`Claim`]; here is only what Windows says.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{LazyLock, Mutex};
 
 use engine::claims::{Agent, Claim, Cursor, InUse};
@@ -21,11 +21,10 @@ type Step = (isize, usize, bool);
 
 #[derive(Default)]
 pub(crate) struct Facts {
-    claims: BTreeMap<Agent, Claim>,
+    /// The agent that did something last is at the end, with its claim and the window it used something in last.
+    agents: Vec<(Agent, Claim, Option<isize>)>,
     /// Whose step this is.
     pub(crate) whose: Agent,
-    /// Where each agent used something last.
-    last: BTreeMap<Agent, isize>,
     /// The last step, and whose.
     step: Option<(Agent, Step)>,
 }
@@ -64,11 +63,16 @@ pub(crate) fn number(window: isize) -> u64 {
 impl Facts {
     /// The agent whose step this is. From its first one on, a window that is there already isn't its own before it uses
     /// something in it.
-    fn claim(&mut self) -> &mut Claim {
-        while self.claims.len() >= MOST && !self.claims.contains_key(&self.whose) {
-            self.claims.pop_first();
+    fn mine(&mut self) -> &mut (Agent, Claim, Option<isize>) {
+        let new = || (self.whose, Claim::new(clock::now(), desk::open()), None);
+        let known = self.agents.iter().position(|a| a.0 == self.whose);
+        let mine = known.map(|i| self.agents.remove(i)).unwrap_or_else(new);
+        if self.agents.len() >= MOST {
+            self.agents.remove(0);
         }
-        self.claims.entry(self.whose).or_insert_with(|| Claim::new(clock::now(), desk::open()))
+        self.agents.push(mine);
+        let last = self.agents.len() - 1;
+        &mut self.agents[last]
     }
 
     /// Before each step and each question: what became of the last step, and which windows are gone.
@@ -78,42 +82,45 @@ impl Facts {
         if let Some((agent, (window, had, closes))) = self.step
             && if there(window) { tabs.get(&window).copied().unwrap_or(0) < had } else { closes }
         {
-            self.claims.get_mut(&agent).into_iter().for_each(Claim::closed);
+            self.agents.iter_mut().filter(|a| a.0 == agent).for_each(|a| a.1.closed());
             self.step = None;
         }
-        self.last.retain(|_, w| there(*w));
-        self.claims.values_mut().for_each(|claim| claim.now(&open));
-        self.claim();
+        for (_, claim, last) in &mut self.agents {
+            claim.now(&open);
+            *last = last.filter(|w| there(*w));
+        }
+        self.mine();
     }
 
     /// The app was asked to open something for the agent, and these windows were there before.
     pub(crate) fn opens(&mut self, open: BTreeSet<u64>) {
-        self.claim().opens(open);
+        self.mine().1.opens(open);
     }
 
     /// The agent did something to a control in this window, whose number is from before: that can have closed it.
     pub(crate) fn used(&mut self, number: u64, began: Moment, step: Step) {
-        self.claim().used(Some(number), began);
-        self.last.insert(self.whose, step.0);
+        let (_, claim, last) = self.mine();
+        claim.used(Some(number), began);
+        *last = Some(step.0);
         self.step = Some((self.whose, step));
     }
 
     /// The window it used last, if that is still there.
     pub(crate) fn last(&self) -> Option<isize> {
-        self.last.get(&self.whose).copied()
+        self.agents.iter().find(|a| a.0 == self.whose)?.2
     }
 
     /// A key or a command went to this window. One that is known to close something ends the claim at once.
     pub(crate) fn sent(&mut self, window: isize, tabs: usize, closes: bool) {
         self.step = Some((self.whose, (window, tabs, true)));
         if closes {
-            self.claim().closed();
+            self.mine().1.closed();
         }
     }
 
     /// Whether a key or a command may go to this window of an app. `cursor` takes time, so it is asked only where it matters.
     pub(crate) fn may(&mut self, pid: u32, window: isize, cursor: impl FnOnce() -> Cursor) -> Result<(), No> {
-        let (claim, window) = (self.claim(), number(window));
+        let (claim, window) = (&self.mine().1, number(window));
         let cursor = if claim.wants_cursor(window) { cursor() } else { Cursor::Unknown };
         let person = |window: Option<u64>, since| used_after(pid, window, since);
         claim.may(InUse::Window(window), cursor, person).map_err(No::Cannot)

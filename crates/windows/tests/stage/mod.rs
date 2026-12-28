@@ -95,7 +95,9 @@ pub(crate) fn folder(name: &str) -> PathBuf {
 
 /// The engine, and a caller who may do everything without being asked.
 pub(crate) fn at_full() -> (Engine, Call<'static>) {
-    let caller = engine::rules::Caller::at(engine::rules::Level::Full);
+    // One agent from its first step to its last, as over a connection.
+    let job = Some("the test".to_owned());
+    let caller = engine::rules::Caller { job, ..engine::rules::Caller::at(engine::rules::Level::Full) };
     let call = Call { caller, person: &Nobody, cancelled: &|| false };
     (Engine::new(Arc::new(Windows::new()), Limits::default()), call)
 }

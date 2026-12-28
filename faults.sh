@@ -89,6 +89,8 @@ grabs-at-once@keys_lists ~ watch.rs ~ seen.as_read(&mut permit); ~ seen.as_read(
 slow-in-front@front ~ watch.rs ~ matches!(why, Trouble::Hung) { ~ matches!(why, Trouble::Hung) && false {
 reason-lost@slow ~ watch.rs ~ Trouble::Cannot(why) => failed(format!("It can't be read: {why}.")), ~ Trouble::Cannot(_) => failed(HANGS),
 stop-unheard@openings ~ opening.rs ~ if let Some(why) = halt() {\n                return Err(why ~ if let Some(why) = halt().filter(|_| false) {\n                return Err(why
+nobody-is-one-agent@agents ~ table.rs ~ job.is_none().then_some(ticket) ~ job.is_none().then_some(0)
+agents-by-their-name@agents ~ table.rs ~ let job = self.caller.job.as_ref(); ~ let job = Some(&self.caller.name);
 LIST
 }
 

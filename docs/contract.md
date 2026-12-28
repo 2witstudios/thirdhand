@@ -568,6 +568,8 @@ Two copies of an app can be worked in at once. A key that went to one also stops
 
 If nobody asks about that app again, nobody hears of a key that is known only after the last answer. In an app that is the person's own nothing is said: their keys go there anyway. A platform that doesn't tell `KeyWent` yet leaves the agent without all this.
 
+**One process works for several agents.** Each permit says whose it is, by a number: the same for one job, or for one connection of a program whose job nobody can name, and another each time if neither is known. What one agent used is never taken for another's.
+
 **What only takes the keyboard for a moment is done from behind.** The platform answers `NeedsPause`, as for a list of options that takes the keyboard while it opens. Then the same rule for the front holds, the person's hands have to be still as for a borrowing, and what is done is judged again. Nothing is borrowed and nothing given back. It is never the answer to closing a list, which would have the keyboard while the engine waits. The permit then says since when they were known to be still, and if they have done anything since, nothing is done.
 
 **The time in front can be too short.** If the app doesn't answer in it, the step says `There wasn't enough time in front; nothing was done. Try again.`, and not that the app hangs. That has to be true: a platform answers `Hung` only if nothing was sent to the app but the wish that it come forward, and otherwise `Silent`, or says in its own words what may have happened.

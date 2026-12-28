@@ -121,7 +121,9 @@ fn control(view: &View, label: &str) -> Checked<Control> {
 
 /// Leave to do anything: these tests are about the hands, not the guard.
 fn permit(s: &dyn Stage, action: Action) -> Checked<Permit> {
-    let table = Table::new(Caller::at(Level::Full), Vec::new());
+    // One agent from its first step to its last, as over a connection.
+    let caller = Caller { job: Some("the contract".to_owned()), ..Caller::at(Level::Full) };
+    let table = Table::new(caller, Vec::new());
     let view = view(s)?;
     let case = Case {
         app: app(s)?,
