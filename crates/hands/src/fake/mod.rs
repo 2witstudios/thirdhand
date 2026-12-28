@@ -166,6 +166,7 @@ impl World {
     /// Whether a permitted action still is what was judged.
     fn sound(&mut self, permit: &Permit) -> Result<(), Trouble> {
         let run = permit.app().run;
+        let behind = self.front != Some(run);
         let app = self.app(run).ok_or(Trouble::Gone)?;
         let showing = app.controls();
         let same = |c: &crate::Control| match showing.iter().find(|s| s.id == c.id) {
@@ -176,6 +177,7 @@ impl World {
             Some(_) => Ok(()),
         };
         match permit.action() {
+            Action::Keys(..) if app.hides_cursor && behind => Ok(()),
             Action::Pick { of, option } => same(of).and_then(|()| same(option)),
             Action::Keys(_, at) if at.as_ref().map(|c| c.id) != app.focus => Err(Trouble::Changed),
             Action::Keys(_, Some(at)) if showing.iter().any(|s| s.id == at.id && s.place != at.place) => {
@@ -197,6 +199,7 @@ impl World {
         let Some(app) = self.app(permit.app().run) else { return false };
         match permit.action() {
             Action::Menu(item) => app.items.iter().any(|i| i.path == item.path && i.shy),
+            Action::Keys(..) if app.hides_cursor => true,
             action => {
                 action.control().is_some_and(|c| app.widgets.iter().any(|w| w.control.id == c.id && w.shy))
             }

@@ -109,6 +109,8 @@ pub struct FakeApp {
     pub items: Vec<Item>,
     pub page: u8,
     pub focus: Option<Id>,
+    /// It says only in front where its cursor is, and takes no key from behind.
+    pub hides_cursor: bool,
     /// The button that Return presses.
     pub default: Option<Id>,
     pub files: Vec<File>,
@@ -227,6 +229,7 @@ impl FakeApp {
             files: Vec::new(),
             cut: false,
             loads: Moment::default(),
+            hides_cursor: false,
             manner: Manner::Promised,
             lag: 20,
             hangs: Moment::default(),
@@ -250,6 +253,11 @@ impl FakeApp {
     pub fn nth(&mut self, n: u64) -> Option<&mut Widget> {
         let id = self.id(n);
         self.find(id)
+    }
+
+    /// Where its cursor is, as it says.
+    pub(crate) fn says(&self, behind: bool) -> Option<Id> {
+        self.focus.filter(|_| !(self.hides_cursor && behind))
     }
 
     pub(crate) fn find(&mut self, id: Id) -> Option<&mut Widget> {
