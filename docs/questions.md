@@ -180,6 +180,12 @@ The card stays and says what became of it, also for the two ends that are the li
 
 A draft, not to land before both second measurements (Windows 11 and macOS) are in. None of it is built. What a first run on Windows Server 2025 says: reading works in all six kinds of app, and steps from behind in Win32, WinForms, WinUI and most of WPF. In Chrome and Edge a press and a row work, values and lists don't. What needs the front doesn't.
 
+**On a Mac nothing could be read behind the lock so far**: on hosted Macs with macOS 15 and 26, the test form, Chrome and Safari gave nothing in 10 of 10 tries each. On macOS 15 the display going off counted as locked at once, and ended without a password when it woke. How a person's own Mac does that isn't measured. If the other runs say the same, **the Mac gets the short form**, and what this part says of a question in a chat, of `dev.purepoint/locked-question` and of a setting in PurePoint falls away, since only a Mac's client can be vouched for:
+
+- While the Mac is locked nothing is read, asked or done. The agent hears "The Mac is locked. Nothing can be read or done until it is unlocked.", as an error, and never that an app has no window.
+- A question that was open or at rest stays, and is dealt with as the table below says of a step that can't work there. Nothing found is never "gone" while it is locked.
+- **A check after a yes has to find the thing itself.** An answer that isn't marked as failed doesn't say that anything was read.
+
 **Locking never allows more, and only a yes that knew of the lock counts.** The lock keeps out whoever stands at the computer. The person with their phone is somewhere else.
 
 **What counts as locked.** The person's session is locked, isn't the one in use (another account is in front, a remote session was cut), or it can't be told, also where two signs disagree, but for the one case below. A remote session that somebody is working in isn't locked. Every kind of lock counts the same, by hand, after a pause or by closing the lid, since a system may not say which it was. It is looked at right before each step, not once for a call, and once more right after it.
