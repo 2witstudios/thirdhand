@@ -1,16 +1,16 @@
 name: Measure
-on: { push: { branches: [pu/measure-inf] } }
+on: { push: { branches: [pu/measure-grid] } }
 permissions: { contents: read }
 jobs:
   probe:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], part: [Chrome, Edge], pace: [quick, slow] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], part: [Chrome, Edge], pace: [unused, chosen, address] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: rustup toolchain install
       - run: cargo test -p windows-hands --locked --test probe --no-run
       - run: ./.github/clear-desktop.ps1
-      - timeout-minutes: 6
+      - timeout-minutes: 4
         env: { PART: "${{ matrix.part }}", PACE: "${{ matrix.pace }}", THIRDHAND_TRACE: 1 }
         run: cargo test -p windows-hands --locked --test probe -- --ignored --nocapture --test-threads 1

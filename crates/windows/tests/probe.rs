@@ -165,93 +165,65 @@ fn eyes(browser: HWND, start: Instant, on: &std::sync::atomic::AtomicBool) -> Ve
     all
 }
 
-/// Where a key goes that is sent to a page in front.
+
+/// Whether a key reaches a page, by how long the browser had the front before and has it after.
 #[test]
 #[ignore = "opens windows and takes the front"]
-fn where_a_key_goes() {
+fn which_keys_arrive() {
     let folder = stage::folder("probe");
     let form = stage::open(&folder, 0, "");
     let (u, someone) = (uia(), person::shown(form.front().unwrap()));
-    unsafe { SetWindowPos(someone, None, 750, 500, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) }.unwrap();
+    unsafe { SetWindowPos(someone, None, 300, 470, 400, 200, SWP_NOZORDER | SWP_NOACTIVATE) }.unwrap();
     pause(800);
     let here = std::env::current_dir().unwrap().join("../../probe");
     let mut server = Command::new("python").args(["-m", "http.server", "8123", "--bind", "127.0.0.1", "--directory", here.to_str().unwrap()]).stderr(std::process::Stdio::null()).spawn().unwrap();
-    let (name, slow) = (std::env::var("PART").unwrap(), std::env::var("PACE").unwrap() == "slow");
+    let (name, case) = (std::env::var("PART").unwrap(), std::env::var("PACE").unwrap());
     let program = if name == "Chrome" { r"C:\Program Files\Google\Chrome\Application\chrome.exe" } else { r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" };
-    let click = json!({"do":"click","target":"Field"});
-    let same = json!({"do":"type","target":"Field","text":"words"});
-    // Whether the person ever used the window, whether they chose the field, and whether the address bar was last.
-    for (case, used, first, bar, two, step) in [
-        ("they never used that window; the agent clicks the field", false, false, false, false, &click),
-        ("they never used that window; the agent types what is there already", false, false, false, false, &same),
-        ("they clicked its title; the agent clicks the field", true, false, false, false, &click),
-        ("they chose the field; the agent clicks it", true, true, false, false, &click),
-        ("letters in the address bar; the agent clicks the field", true, false, true, false, &click),
-        ("the field, then letters in the address bar; the agent clicks the field", true, true, true, false, &click),
-        ("two windows, a field chosen in each, the second last; the agent clicks the first's", true, true, false, true, &click),
-    ] {
-        println!("\n=== {name}: {case}");
-        let profile = folder.join(format!("{name}{}", case.len())).to_str().unwrap().to_owned();
-        let open = |page: &str, x: i32| Command::new(program).args([&format!("--user-data-dir={profile}"), "--no-first-run", "--window-size=640,440", &format!("--window-position={x},20"), "--new-window", &format!("http://localhost:8123/{page}")]).stderr(std::process::Stdio::null()).spawn();
-        let mut browser = open("keys.html", 20).unwrap();
-        let Some(window) = wait_for("Keys1") else { continue };
-        pause(1500);
-        let Some(field) = found(&u, window, "Field") else { continue };
-        if used { to_front(window); pause(300) }
-        if first { click_on(&field); pause(300) }
-        let mut second = None;
-        if two {
-            open("keys.html?2", 60).unwrap();
-            second = wait_for("Keys2");
-            pause(1500);
-            if let Some(w) = second { to_front(w); pause(300); if let Some(f) = found(&u, w, "Second") { click_on(&f) } pause(300) }
-        }
-        if bar {
-            chord(VK_L);
-            pause(300);
-            for k in [VK_A, VK_B, VK_C] { person::tap(k); pause(60) }
-            pause(300);
-        }
-        person::switch_to(someone);
-        person::click_in(someone);
-        pause(2300);
-        let says = |w: HWND, label: &str| found(&u, w, label).and_then(|e| unsafe { e.GetCurrentPropertyValue(UIA_ValueValuePropertyId) }.ok()).map(|v| v.to_string()).unwrap_or("gone".into());
-        let report = |what: &str| {
-            println!("  {what}: page {:?}, field {:?}, address bar {:?}", title(window), says(window, "Field"), says(window, "Address and search bar"));
-            if let Some(w) = second { println!("      second: page {:?}, field {:?}, address bar {:?}", title(w), says(w, "Second"), says(w, "Address and search bar")) }
-        };
-        println!("  in front: {:?}", title(unsafe { GetForegroundWindow() }));
-        report("before");
-        let mut pid = 0;
-        unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
-        let (engine, call) = stage::at_full();
-        let app = pid.to_string();
-        engine.look(&call, Some(&app), None, None);
-        // Edge calls it otherwise, and a second key goes to a field that the first one was in.
-        for key in ["x", "y"] {
-            let press = json!({"do":"press","target":key});
-            let steps = match (key, slow) {
-                ("x", false) => json!([step, press]),
-                ("x", true) => json!([step, {"do":"front"}, {"do":"wait","target":"never there","seconds":1}, press]),
-                (_, false) => json!([press]),
-                _ => json!([{"do":"front"}, {"do":"wait","target":"never there","seconds":1}, press]),
-            };
-            let (on, start, at) = (std::sync::atomic::AtomicBool::new(true), Instant::now(), window.0 as isize);
-            let (seen, out) = std::thread::scope(|s| {
-                let seen = s.spawn(|| eyes(HWND(at as *mut _), start, &on));
-                let out = engine.act(&call, &app, &steps).text;
-                on.store(false, std::sync::atomic::Ordering::SeqCst);
-                (seen.join().unwrap(), out)
-            });
-            for l in seen { println!("      {l}") }
-            println!("  {key}, after {} ms: {}", start.elapsed().as_millis(), out.lines().take(if slow { 5 } else { 3 }).collect::<Vec<_>>().join(" | "));
-            pause(500);
-            report("then");
-            if slow { person::switch_to(someone); person::click_in(someone); pause(2300) }
-        }
-        for w in [second, Some(window)].into_iter().flatten() { let _ = unsafe { PostMessageW(Some(w), WM_CLOSE, WPARAM(0), LPARAM(0)) }; pause(300) }
-        let _ = browser.kill();
+    let profile = folder.join(&name).to_str().unwrap().to_owned();
+    let mut browser = Command::new(program).args([&format!("--user-data-dir={profile}"), "--no-first-run", "--window-size=640,440", "--window-position=20,20", "--new-window", "http://localhost:8123/keys.html"]).stderr(std::process::Stdio::null()).spawn().unwrap();
+    let window = wait_for("Keys1").unwrap();
+    pause(1500);
+    let field = found(&u, window, "Field").unwrap();
+    if case != "unused" { to_front(window); pause(300); click_on(&field); pause(300) }
+    if case == "address" {
+        chord(VK_L);
+        pause(300);
+        for k in [VK_A, VK_B, VK_C] { person::tap(k); pause(60) }
         pause(300);
     }
+    let away = || { person::switch_to(someone); pause(100); unsafe { GetForegroundWindow() } == someone };
+    println!("=== {name}, {case}: theirs in front {}", away());
+    pause(2300);
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+    let (engine, call) = stage::at_full();
+    let app = pid.to_string();
+    engine.look(&call, Some(&app), None, None);
+    println!("  {}", engine.act(&call, &app, &json!([{"do":"click","target":"Field"}])).text.lines().take(2).collect::<Vec<_>>().join(" | "));
+    let says = |label: &str| found(&u, window, label).and_then(|e| unsafe { e.GetCurrentPropertyValue(UIA_ValueValuePropertyId) }.ok()).map(|v| v.to_string()).unwrap_or("gone".into());
+    let mut all: Vec<(u64, u64, usize)> = Vec::new();
+    for turn in 0..3 {
+        for (before, after) in [(0, 0), (0, 10), (0, 30), (0, 100), (0, 300), (30, 0), (30, 10), (30, 30), (300, 0), (300, 10), (300, 30), (300, 300)] {
+            let was = title(window).matches("[x on").count();
+            let (field, bar) = (says("Field"), says("Address and search bar"));
+            let start = Instant::now();
+            person::switch_to(window);
+            while unsafe { GetForegroundWindow() } != window && start.elapsed() < Duration::from_millis(500) { std::hint::spin_loop() }
+            let came = start.elapsed();
+            if before > 0 { pause(before) }
+            person::tap(VK_X);
+            if after > 0 { pause(after) }
+            let back = away();
+            pause(250);
+            let heard = title(window).matches("[x on").count() - was;
+            let (now, now_bar) = (says("Field"), says("Address and search bar"));
+            match all.iter_mut().find(|a| (a.0, a.1) == (before, after)) { Some(a) => a.2 += heard, None => all.push((before, after, heard)) }
+            if turn == 0 || bar != now_bar { println!("  before {before}, after {after}: came in {came:?}, theirs back {back}, the page heard {heard}, field {field:?} to {now:?}, address bar {bar:?} to {now_bar:?}") }
+        }
+    }
+    println!("  {:?}", all);
+    println!("  page {:?}", title(window));
+    println!("  field {:?}", says("Field"));
+    let _ = browser.kill();
     let _ = server.kill();
 }
