@@ -1,8 +1,11 @@
 //! Is the first look right after a lock, a screen saver or a dark display old? The page changes while that lasts. And does macOS tell
 //! a program of each of them, also of a short one? `listens.swift` writes down what it is told.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use mac_hands::clock;
@@ -12,10 +15,13 @@ use objc2_core_graphics::{
 };
 use serde_json::json;
 
-use super::old::{BROWSERS, Rounds, out_of_sight, parts, say, short, waits};
+use super::old::{BROWSERS, Rounds, out_of_sight, outcome, parts, say, short, waits};
 use super::{asleep, form, pause, sh, state};
 
-const ROUNDS: usize = 5;
+/// Rounds in which nobody looks while it lasts, as in a night. The last of them lasts over a minute.
+const QUIET: usize = 6;
+/// Rounds in which there is a look while it lasts too. That may itself bring a page up to date, so they are counted apart.
+const LOOKED: usize = 3;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Kind {
@@ -29,7 +35,7 @@ fn now() -> u128 {
     SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_millis()
 }
 
-fn locked() -> bool {
+pub(crate) fn locked() -> bool {
     CGSessionCopyCurrentDictionary().is_some_and(|said| {
         // SAFETY: it is a dictionary with names for keys, as its documentation says.
         let said: CFRetained<CFDictionary<CFString, CFType>> = unsafe { CFRetained::cast_unchecked(said) };
@@ -94,6 +100,56 @@ impl Kind {
     }
 }
 
+/// Asks all the while whether the screen is locked.
+struct Watches {
+    over: Arc<AtomicBool>,
+    seen: Arc<AtomicBool>,
+}
+
+impl Watches {
+    fn new() -> Watches {
+        let (over, seen) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+        let (o, s) = (over.clone(), seen.clone());
+        std::thread::spawn(move || {
+            while !o.load(Ordering::SeqCst) {
+                s.fetch_or(locked(), Ordering::SeqCst);
+                pause(20);
+            }
+        });
+        Watches { over, seen }
+    }
+
+    fn ever(&self) -> bool {
+        self.seen.load(Ordering::SeqCst) || locked()
+    }
+}
+
+impl Drop for Watches {
+    fn drop(&mut self) {
+        self.over.store(true, Ordering::SeqCst);
+    }
+}
+
+/// Each first look, by how long after the end it was answered.
+type When = BTreeMap<String, Vec<(u128, &'static str)>>;
+
+/// Waits until nothing of it is left for a second. Says when it was there once more, if it was.
+fn clean(kind: Kind) -> Option<u128> {
+    let from = clock::now();
+    let (mut quiet, mut late) = (clock::now(), None);
+    while clock::now().since(quiet) < Duration::from_secs(1)
+        && clock::now().since(from) < Duration::from_secs(15)
+    {
+        if kind.lasts() || locked() || asleep() || saver() {
+            late.get_or_insert(clock::now().since(from).as_millis());
+            kind.end();
+            quiet = clock::now();
+        }
+        pause(20);
+    }
+    late
+}
+
 struct Told(PathBuf);
 
 impl Told {
@@ -112,7 +168,26 @@ impl Told {
 }
 
 /// One time: it begins, the page changes, it ends, and both browsers are looked at, at once.
-fn once(r: &mut Rounds<'_>, told: &Told, runs: &[(&str, u32)], name: &str, kind: Kind, round: usize) {
+fn once(
+    r: &mut Rounds<'_>,
+    when: &mut When,
+    told: &Told,
+    runs: &[(&str, u32)],
+    (what, kind, covered): (&str, Kind, bool),
+    round: usize,
+) {
+    let looked = round >= QUIET;
+    let name =
+        &format!("{what}, {}", if looked { "a look meanwhile too" } else { "nobody looked meanwhile" });
+    clean(kind);
+    // As it has to be: nothing of the window to be seen, or some of it.
+    let wrong = |run| match (covered, out_of_sight(run)) {
+        (true, Err(seen)) => Some(seen),
+        (false, Ok(how)) => Some(format!("in sight, but {how}")),
+        _ => None,
+    };
+    let before: Vec<_> = runs.iter().map(|(_, run)| (*run, wrong(*run))).collect();
+    let watches = Watches::new();
     for (browser, _) in runs {
         r.look(browser);
     }
@@ -132,7 +207,7 @@ fn once(r: &mut Rounds<'_>, told: &Told, runs: &[(&str, u32)], name: &str, kind:
     let said = |browser: &str, most| waits(r.heard, heard, &format!("{} Set {n} ", short(browser)), most);
     let meanwhile = runs.iter().map(|(b, _)| said(b, 2000)).collect::<Vec<_>>();
     println!("RESULT {name} {round}: lasts {on}, saver {}, {during}; the pages say {meanwhile:?}", saver());
-    for (browser, _) in runs {
+    for (browser, _) in runs.iter().filter(|_| looked) {
         let text = r.t.engine.look(&super::call(), Some(browser), None, None).text;
         let seen = parts(&text, n);
         r.count(&format!("WHILE IT LASTS: {name}, {browser}"), &seen);
@@ -142,7 +217,7 @@ fn once(r: &mut Rounds<'_>, told: &Told, runs: &[(&str, u32)], name: &str, kind:
         );
     }
     // Once a kind it lasts longer, as macOS may put away what nobody looked at for a while.
-    pause(if round == ROUNDS - 1 { 60_000 } else { 1500 });
+    pause(if round == QUIET - 1 { 60_000 } else { 1500 });
     let still = kind.lasts();
     let ended = now();
     let Some(over) = kind.end() else { return println!("RESULT {name} {round}: VOID, it didn't end") };
@@ -159,12 +234,27 @@ fn once(r: &mut Rounds<'_>, told: &Told, runs: &[(&str, u32)], name: &str, kind:
         let at = clock::now();
         let text = r.t.engine.look(&super::call(), Some(browser), None, None).text;
         let first = parts(&text, n);
-        r.count(&format!("{name}, {browser}"), &first);
+        let answered = after(clock::now());
+        let sight =
+            before.iter().find(|(p, _)| p == run).and_then(|(_, w)| w.clone()).or_else(|| wrong(*run));
+        let void = if !on || !still {
+            Some("it didn't last to the end".to_owned())
+        } else if kind != Kind::Lock && watches.ever() {
+            Some("the screen was locked".to_owned())
+        } else {
+            sight
+        };
+        let called = match (&void, changed) {
+            (Some(why), _) => format!("VOID, {why}: {name}, {browser}"),
+            (None, false) => format!("the page itself hadn't changed yet: {name}, {browser}"),
+            (None, true) => format!("{name}, {browser}"),
+        };
+        r.count(&called, &first);
+        when.entry(called).or_default().push((answered, outcome(&first)));
         let right = first.iter().all(|(_, how)| *how == "true");
         println!(
-            "RESULT {name} {round}, {browser}, FIRST LOOK: true {right}, {first:?}, lasted to the end {still}, asked {} ms after the end, answered {} ms after it, the page had changed {changed}, window {:?}",
+            "RESULT {name} {round}, {browser}, FIRST LOOK: true {right}, {first:?}, lasted to the end {still}, asked {} ms after the end, answered {answered} ms after it, void {void:?}, the page had changed {changed}, window {:?}",
             after(at),
-            after(clock::now()),
             out_of_sight(*run)
         );
         if !right {
@@ -215,9 +305,11 @@ fn short_ones(told: &Told, kind: Kind) {
         let seen = kind.lasts();
         let over = kind.end().is_some();
         let took = now() - began;
-        pause(3000);
+        pause(500);
+        let late = clean(kind);
+        pause(2000);
         println!(
-            "RESULT a short {kind:?}, ended after {ms} ms: seen by asking {seen}, over {over} after {took} ms, macOS told {:?}; {}",
+            "RESULT a short {kind:?}, ended after {ms} ms: seen by asking {seen}, over {over} after {took} ms, there again after that and 500 ms more: {late:?} ms, macOS told {:?}; {}",
             told.since(began),
             state()
         );
@@ -234,6 +326,7 @@ pub(crate) fn all(r: &mut Rounds<'_>, runs: &[(&str, u32); BROWSERS.len()], fold
     form::wait("the listener", || (!told.all().is_empty()).then_some(()));
     pause(1000);
     sh("sysadminctl -screenLock status");
+    let mut when = When::new();
     for kind in [Kind::Lock, Kind::Saver, Kind::Dark] {
         if kind == Kind::Saver {
             // From here on nothing is to lock. macOS changes this only for whoever knows the account's password.
@@ -246,13 +339,18 @@ pub(crate) fn all(r: &mut Rounds<'_>, runs: &[(&str, u32); BROWSERS.len()], fold
                 super::old::cover(folder);
                 pause(3000);
             }
-            for round in 0..ROUNDS {
-                once(r, &told, runs, &name, kind, round);
+            for round in 0..QUIET + LOOKED {
+                once(r, &mut when, &told, runs, (&name, kind, covered), round);
             }
             super::old::uncover();
             r.t.table(&name);
         }
         short_ones(&told, kind);
+    }
+    println!("\n==== first looks, by the ms after the end in which each was answered");
+    for (name, mut looks) in when {
+        looks.sort_unstable();
+        println!("RESULT when {name}: {looks:?}");
     }
     let _ = listens.kill();
     let _ = listens.wait();

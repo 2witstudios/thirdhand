@@ -180,12 +180,12 @@ impl Rounds<'_> {
     }
 
     /// Looks until everything is as the page has it, 8 s at most. Says how the first look was.
-    fn reads(&mut self, name: &str, browser: &str, host: &str) {
+    fn reads(&mut self, name: &str, browser: &str, host: &str, proven: &str) {
         let from = clock::now();
         let text = self.look(browser);
         let took = clock::now().since(from);
         let first = parts(&text, self.n);
-        self.count(name, &first);
+        self.count(&format!("{proven}{name}"), &first);
         let right = |p: &[(&str, &str)]| p.iter().all(|(_, how)| *how == "true");
         let place =
             text.lines().find(|l| l.trim_start().starts_with("page ")).unwrap_or("no page").trim().to_owned();
@@ -214,6 +214,27 @@ impl Rounds<'_> {
         );
     }
 
+    /// Nothing if the state is what it is called and the page has changed. Otherwise what goes before the round's name.
+    fn proven(&self, state: &str, run: u32, changed: bool) -> String {
+        let dark = state.starts_with("display off");
+        let sight = out_of_sight(run);
+        let why = if super::after::locked() {
+            "the screen is locked".to_owned()
+        } else if dark {
+            if super::asleep() { String::new() } else { "the display is on".to_owned() }
+        } else {
+            match (state == "in sight", sight) {
+                (true, Ok(how)) | (false, Err(how)) => how,
+                _ => String::new(),
+            }
+        };
+        match (why.is_empty(), changed) {
+            (false, _) => format!("VOID, {why}: "),
+            (true, false) => "the page itself hadn't changed yet: ".to_owned(),
+            (true, true) => String::new(),
+        }
+    }
+
     fn round(&mut self, state: &str, browser: &str, run: u32) {
         let (who, name) = (short(browser), format!("{state}, {browser}"));
         self.n += 1;
@@ -227,7 +248,8 @@ impl Rounds<'_> {
             out_of_sight(run),
             super::state()
         );
-        self.reads(&name, browser, "");
+        let proven = self.proven(state, run, said.is_some());
+        self.reads(&name, browser, "", &proven);
         let mut step = |what: &str, step: Value, start: String| {
             let from = self.heard.lock().unwrap().len();
             let done = || self.heard.lock().unwrap().iter().skip(from).any(|l| l.starts_with(&start));
@@ -246,7 +268,7 @@ impl Rounds<'_> {
     }
 
     /// The page goes to another website by itself.
-    fn goes(&mut self, state: &str, browser: &str) {
+    fn goes(&mut self, state: &str, browser: &str, run: u32) {
         let who = short(browser);
         self.n += 1;
         let (n, from) = (self.n, self.heard.lock().unwrap().len());
@@ -255,7 +277,8 @@ impl Rounds<'_> {
         pause(400);
         let host = if self.went.insert_or_flip(who) { "localhost" } else { "127.0.0.1" };
         println!("RESULT {state}, {browser}, another website: the page says {said:?}");
-        self.reads(&format!("{state}, {browser}, another website"), browser, host);
+        let proven = self.proven(state, run, said.is_some());
+        self.reads(&format!("{state}, {browser}, another website"), browser, host, &proven);
     }
 }
 
@@ -289,6 +312,9 @@ pub(crate) fn all(t: &mut Trial, form: Form, heard: &Heard, folder: &Path) {
     form::bundle(folder, &program, "Cover");
     let mut rounds = Rounds { t, heard, n: 0, went: Went::default(), counts: BTreeMap::new() };
 
+    for ((_, run), x) in runs.iter().zip([0.0, 480.0]) {
+        behind::place(*run, x);
+    }
     many(&mut rounds, "in sight", &runs, &|| ());
     super::after::all(&mut rounds, &runs, folder);
     many(&mut rounds, "covered", &runs, &|| cover(folder));
@@ -340,8 +366,8 @@ fn many(rounds: &mut Rounds<'_>, state: &str, runs: &[(&str, u32)], hides: &dyn 
         }
     }
     for _ in 0..4 {
-        for (browser, _) in runs {
-            rounds.goes(state, browser);
+        for (browser, run) in runs {
+            rounds.goes(state, browser, *run);
         }
     }
     rounds.t.table(state);

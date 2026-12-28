@@ -10,8 +10,8 @@ use engine::hands::Moment;
 use engine::rules::{Caller, Level};
 use engine::{Call, Engine};
 use mac_hands::clock;
-use objc2_application_services::AXUIElement;
-use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType};
+use objc2_application_services::{AXUIElement, AXValue, AXValueType};
+use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType, CGPoint, CGSize};
 use serde_json::json;
 
 use super::form::{self, Form};
@@ -57,6 +57,30 @@ fn list(el: &AXUIElement, what: &'static str) -> Result<Vec<Kept>, String> {
 fn app(form: &Form) -> Kept {
     // SAFETY: takes any number.
     unsafe { AXUIElement::new_application(form.run as i32) }
+}
+
+/// Puts an app's windows there, 560 wide and 480 high.
+pub(crate) fn place(pid: u32, x: f64) {
+    // SAFETY: takes any number.
+    let app = unsafe { AXUIElement::new_application(pid as i32) };
+    let (mut at, mut size) = (CGPoint { x, y: 60.0 }, CGSize { width: 560.0, height: 480.0 });
+    // SAFETY: a point and a size, each with the kind that says so.
+    let (at, size) = unsafe {
+        (
+            AXValue::new(AXValueType::CGPoint, NonNull::from(&mut at).cast()).unwrap(),
+            AXValue::new(AXValueType::CGSize, NonNull::from(&mut size).cast()).unwrap(),
+        )
+    };
+    for window in list(&app, "AXWindows").unwrap_or_default() {
+        // SAFETY: these names take just these kinds.
+        let said = unsafe {
+            [
+                window.set_attribute_value(&CFString::from_static_str("AXSize"), &size),
+                window.set_attribute_value(&CFString::from_static_str("AXPosition"), &at),
+            ]
+        };
+        println!("       {pid} put at {x}: {said:?}");
+    }
 }
 
 /// Has an app's windows go into the Dock, or come out again.
