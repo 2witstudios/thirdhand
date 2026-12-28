@@ -229,6 +229,11 @@ pub(crate) fn since_called() -> Duration {
     Duration::from_millis(tick().saturating_sub(ears().switched.load(SeqCst)))
 }
 
+/// When that was. Another one now means that they did it again.
+pub(crate) fn called() -> u64 {
+    ears().switched.load(SeqCst)
+}
+
 /// Whether the person may have chosen a window since then.
 pub(crate) fn switched_since(tick: u64) -> bool {
     ears().switched.load(SeqCst) >= tick

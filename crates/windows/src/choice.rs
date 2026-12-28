@@ -34,6 +34,10 @@ fn is_taskbar(window: isize) -> bool {
 /// They clicked there.
 pub(crate) fn clicked(window: isize, spot: (i32, i32)) {
     let taskbar = is_taskbar(window).then_some(spot);
+    if taskbar.is_some() {
+        // It can be in front and gone again before anybody sees it there.
+        state(|s| s.lent.opened(window, clock::now()));
+    }
     *lock(&LAST) = Last { clicked: desk::app_of(window), taskbar, escaped: false, windows: false };
 }
 
@@ -155,14 +159,16 @@ fn after_the_choice(window: isize, turn: u64, opening: bool) {
     }
     settle();
     let (now, lent) = state(|s| (s.turns, s.lent));
-    let goes = match desk::front().map(desk::app_of) {
+    let there = desk::front().map(desk::app_of);
+    let goes = match there {
         _ if now != turn => false,
         // The lent app can have closed its window.
         None => lent.seen.is_none(),
         // They can have chosen another window of their own app.
         Some(app) => app != theirs && Some(u64::from(app)) == before && !chose(app),
     };
-    if goes {
+    // To ask the taskbar takes a while. By now they can be elsewhere, or the front lent again.
+    if goes && desk::front().map(desk::app_of) == there && state(|s| s.turns) == turn {
         ask_for(window);
     }
 }
