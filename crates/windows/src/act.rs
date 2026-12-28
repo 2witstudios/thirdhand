@@ -41,7 +41,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         }
     }
     s.still_opens(action)?;
-    match action {
+    let done = match action {
         Action::Press(c) => press(&s.same(c)?, until),
         Action::Open(c) => by(&s.same(c)?, &[Way::Invoke, Way::Default], until),
         Action::Focus(c) => focus(s, c, until),
@@ -57,7 +57,11 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         Action::Keys(chord, at) => keys::press(s, &windows, chord, at.as_ref(), until),
         // Handled before: the first needs no running app.
         Action::Start(_) | Action::Front => Err(No::Gone),
+    };
+    if done.is_ok() {
+        s.asked.after(action);
     }
+    done
 }
 
 /// Whether it is known to open a menu or a dialog. The dots at the end of a name say so. Lists and the
