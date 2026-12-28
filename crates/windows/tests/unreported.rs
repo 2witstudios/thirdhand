@@ -27,7 +27,10 @@ const HOW: [&str; 2] = ["as ever", "without reports"];
 /// The person does something, or an app comes by itself, in a program of its own. What that says.
 fn person(does: &str) -> String {
     let me = std::env::current_exe().unwrap();
-    let done = Command::new(me).args(["--ignored", "--exact", "as_the_person"]).env("DOES", does).output();
+    let done = Command::new(me)
+        .args(["--ignored", "--exact", "--nocapture", "as_the_person"])
+        .env("DOES", does)
+        .output();
     let done = done.unwrap();
     let says = String::from_utf8_lossy(&done.stdout).into_owned();
     assert!(done.status.success(), "{does}: {says}");
