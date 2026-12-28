@@ -128,7 +128,9 @@ fn a_choice_goes_before_giving_back() {
         let network = person::on_the_taskbar("Network");
         for open in [true, false] {
             person::click(network);
-            wait(&form.hands, "the quick settings", || (person::kind_in_front() == "ControlCenterWindow") == open);
+            wait(&form.hands, "the quick settings", || {
+                (person::kind_in_front() == "ControlCenterWindow") == open
+            });
             pass(1000);
         }
         if person::kind_in_front() == "ControlCenterWindow" {
