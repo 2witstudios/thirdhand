@@ -55,6 +55,16 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let folder = std::env::temp_dir().join(format!("thirdhand-engine-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
+        if let Ok(which) = std::env::var("THIRDHAND_CRASH") {
+            form::build(&folder);
+            if which == "race" {
+                dies::races(&folder)
+            } else {
+                dies::again(&folder)
+            }
+            println!("ok     {which} came to its end");
+            std::process::exit(0);
+        }
         let tests: [(&str, Test); 14] = [
             ("the form", works),
             ("a control has the name it says it has, or none", named::by_the_text_it_names),

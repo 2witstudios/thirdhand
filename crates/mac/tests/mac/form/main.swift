@@ -118,7 +118,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         } else {
             window.orderBack(nil)
         }
-        if someone { offersSecond() }
+        if someone { offersSecond() } else if !slow { speaks() }
         offersWhole()
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { told("click"); return $0 }
         // The letter A, and not the Escape that shuts a list.
@@ -147,6 +147,20 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
                 told("keys to \(($0.object as? NSWindow)?.title ?? "?")")
             }
             told("two windows")
+        }
+        asked.resume()
+    }
+
+    /// Asked by a signal, it says every half a millisecond that something has changed.
+    func speaks() {
+        signal(SIGUSR1, SIG_IGN)
+        asked.setEventHandler { [self] in
+            let often = Timer(timeInterval: 0.0005, repeats: true) { [self] _ in
+                NSAccessibility.post(element: ready, notification: .valueChanged)
+                NSAccessibility.post(element: ready, notification: .titleChanged)
+            }
+            RunLoop.main.add(often, forMode: .common)
+            told("speaks")
         }
         asked.resume()
     }

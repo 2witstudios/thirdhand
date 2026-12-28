@@ -1,6 +1,7 @@
 //! The app ends in the middle of a lending, in a call of the engine's.
 
 use super::*;
+use engine::hands::Hands;
 use engine::record::Who;
 
 /// Killed as it comes forward, a little later, and about when the front is given back. Their app is back each time, and the receipt
@@ -100,4 +101,55 @@ pub(super) fn by_a_step(folder: &Path) {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+fn many(name: &str) -> usize {
+    std::env::var(name).ok().and_then(|n| n.parse().ok()).unwrap_or(50)
+}
+
+/// The first row again and again, to see where it crashes.
+pub(super) fn again(folder: &Path) {
+    for n in 0..many("ROUNDS") {
+        let after = [0, 10, 4, 16, 25][n % 5];
+        let form = form::open(folder, 1000 + n);
+        let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+        engine.look(&call(), Some("Contract"), None, None);
+        let run = form.run;
+        let end = std::thread::spawn(move || {
+            let from = clock::now();
+            while front::now().app != Some(run.into()) && clock::now().since(from) < Duration::from_secs(8) {
+                std::thread::park_timeout(Duration::from_micros(500));
+            }
+            std::thread::park_timeout(Duration::from_millis(after));
+            let _ = Command::new("kill").args(["-KILL", &run.to_string()]).status();
+        });
+        let steps =
+            json!([{"do": "press", "target": "cmd+s"}, {"do": "type", "target": "Name", "text": "Ada"}]);
+        let out = engine.act(&call(), "Contract", &steps);
+        end.join().unwrap();
+        std::thread::park_timeout(Duration::from_millis(300));
+        println!("       round {n}, killed {after} ms after it came: {:?}", out.receipts.last());
+    }
+}
+
+/// An app that says something every half a millisecond is listened to, and let go of in the middle of that, again and again.
+pub(super) fn races(folder: &Path) {
+    let form = form::open(folder, 900);
+    let mac = Mac::default();
+    let app = mac.find(&form.run.to_string()).unwrap();
+    assert!(Command::new("kill").args(["-USR1", &form.run.to_string()]).status().unwrap().success());
+    std::thread::park_timeout(Duration::from_millis(500));
+    let (from, mut rounds, mut heard) = (clock::now(), 0_u64, 0);
+    let seconds = many("SECONDS_OF_RACE") as u64;
+    while clock::now().since(from) < Duration::from_secs(seconds) {
+        // The first call listens, and what comes then is counted.
+        heard += mac.events(&app, clock::now() + Duration::from_millis(20)).len();
+        std::thread::park_timeout(Duration::from_micros(rounds % 40 * 50));
+        mac.rest();
+        rounds += 1;
+        if rounds % 200 == 0 {
+            println!("       let go {rounds} times, {heard} heard");
+        }
+    }
+    println!("RESULT let go {rounds} times while it spoke, {heard} heard");
 }
