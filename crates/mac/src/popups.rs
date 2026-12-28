@@ -1,9 +1,9 @@
-//! Choosing in an app's own list while that list is shut. An open one takes the person's keyboard, so it is opened
-//! once, with the front lent to its app, read, and shut again at once. From then on its items can be pressed
-//! without opening it. Found by the proof lane; why is in `docs/mac.md`.
+//! Choosing in an app's own list while that list is shut. It is opened once, from behind and in a pause of the person's, since an
+//! open one takes their keyboard; read, and shut again at once. From then on its items can be pressed without opening it. Found
+//! by the proof lane; why is in `docs/mac.md`.
 
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{Receiver, channel};
 
 use engine::hands::{Answer, Moment};
 use engine::view::{Control, Role};
@@ -19,10 +19,17 @@ static LOOKING: AtomicBool = AtomicBool::new(false);
 const MAY_OPEN: &str = "its list didn't open and shut again in time, so it can't be read. It may still open for a moment, and is shut then";
 const STILL_LOOKING: &str =
     "a list that was asked for just now may still open, so no other is opened. Try again in a few seconds";
+const IS_OPEN: &str = "a menu of that app is open already, so its list isn't opened. Try again in a moment";
+const UNREAD: &str = "its list opened and was shut again, but the app doesn't say what is in it";
 const ON_A_PAGE: &str = "this list can't be read without opening it over the person's work";
 
 /// Shows an agent the options. The list itself is shut by then.
-pub(crate) fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
+pub(crate) fn unfold(
+    s: &mut Session,
+    c: &Control,
+    paused: Option<Moment>,
+    until: Moment,
+) -> Result<Answer, No> {
     let el = s.same(c, until)?;
     if c.place.is_page() {
         if s.is_browsers_list(&el, until)? {
@@ -41,80 +48,163 @@ pub(crate) fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answ
     if LOOKING.load(SeqCst) {
         return Err(No::Cannot(STILL_LOOKING));
     }
-    // Before the front is taken: starting it takes a moment.
+    // Before the pause: starting it takes a moment.
     let ready = helper::ready();
-    if !front::has(s.pid) {
-        return Err(No::Front);
+    let paused = paused.ok_or(No::Pause)?;
+    // It would be taken for the list, and shut.
+    if windows::menu_is_open(s.pid) {
+        return Err(No::Cannot(IS_OPEN));
     }
     if !ready || !helper::about(s.pid, front::now().theirs) {
         return Err(No::Cannot("what would shut its list if thirdhand ended isn't running"));
     }
-    let from = clock::now();
-    let (read, held, over) = open(s, &el, from, until);
-    // For as long as it can be open the helper has to know of it.
-    if over {
+    let shows = |until| el.get("AXValue", until).map(|v| v.text()).ok();
+    let before = shows(until);
+    // Its window comes over theirs with the list, though the front stays where it is.
+    windows::remember(s.pid);
+    // Last, since all of that takes a moment.
+    if touch::still() < clock::now().since(paused) {
+        clock::trace("a list: not asked for, the person has begun again");
+        windows::forget();
         helper::over();
-    } else {
-        look_out(s.pid, el, from);
+        return Err(No::Changed);
     }
-    if read == Ok(Answer::Shown) {
-        s.unfolded(Some(c.id), held);
-    }
-    read
-}
-
-/// Opens the list, waits until its options can be read, and shuts it. Gives what became of that, the options, and whether
-/// it is certain that nothing is open or will be.
-fn open(s: &Session, el: &El, from: Moment, until: Moment) -> (Result<Answer, No>, Vec<El>, bool) {
-    // It is waited for that long in any case, and the last of it is for shutting it.
-    let end = until.max(from + quirks::LIST_COMES);
-    let most = from + clock::left(end) * 3 / 4;
-    let (tell, told) = channel();
-    let its = el.clone();
-    let before = el.get("AXValue", end).map(|v| v.text());
-    // It answers at once or once the list is shut, so that says nothing of the list. Only that there is none does.
-    std::thread::spawn(move || {
-        let _ = tell.send(its.perform("AXPress", end));
-        ears::ring();
-    });
-    // A click that is on its way would go into this app, so then it is broken off.
-    // So would a key, which can choose an option there.
-    let hand = touch::pointer();
-    let moved = || touch::pointer() != hand || touch::idle() < clock::now().since(from);
-    let shows = || el.get("AXValue", end).map(|v| v.text());
-    let (mut held, mut seen) = (Vec::new(), false);
-    while held.is_empty() && !moved() && !clock::left(most).is_zero() {
-        held = menu_of(el, most).map(|menu| items(&menu, most)).unwrap_or_default();
-        seen |= windows::menu_is_open(s.pid);
-        if held.is_empty() {
-            ears::next(most.min(clock::now() + quirks::WINDOW_SERVER));
-        }
-    }
-    let (shown, moved) = (clock::now(), moved());
-    let mut said = None;
-    let mut none = || {
-        said = said.or_else(|| told.try_recv().ok());
-        matches!(said, Some(Err(Lost::Refused | Lost::Nothing)))
-    };
-    let over = settle(s.pid, el, &mut seen, end, &mut none);
+    let from = clock::now();
+    let mut list = List::ask(s.pid, &el, until);
+    let (held, moved) = list.read(until);
+    let read = clock::now();
+    // If nothing of it was seen yet, it isn't waited for any longer.
+    let comes = list.at.is_some() || !held.is_empty();
+    let over = list.settle(if comes { read + quirks::LIST_STANDS } else { read });
     // What the person did while it was open went into it.
-    let moved =
-        moved || touch::idle() < clock::now().since(from) || is_another(before.as_ref().ok(), shows().ok());
+    let moved = moved
+        || touch::idle() < clock::now().since(from)
+        || is_another(before.as_ref(), shows(clock::now() + quirks::ASKS));
     clock::trace(&format!(
-        "a list: read {} after {:?}, seen {seen}, over {over} after {:?}, touched {moved}",
+        "a list: read {} after {:?}, seen after {:?}, over {over} after {:?}, touched {moved}",
         !held.is_empty(),
-        shown.since(from),
+        read.since(from),
+        list.at.map(|at| at.since(from)),
         clock::now().since(from)
     ));
-    let read = match said {
+    let none = list.none();
+    // For as long as it can be open the helper has to know of it.
+    if over {
+        list.gone()
+    } else {
+        look_out(list, from)
+    }
+    match none {
         _ if !over => Err(No::Cannot(MAY_OPEN)),
-        Some(Err(Lost::Refused)) => Err(Lost::Refused.into()),
-        Some(Err(Lost::Nothing)) => Err(No::Cannot("it opens no list from behind")),
-        _ if !held.is_empty() && !moved => Ok(Answer::Shown),
-        // Broken off, or shut before it could be read.
-        _ => Ok(Answer::Silent),
-    };
-    (read, held, over)
+        Some(Lost::Refused) => Err(Lost::Refused.into()),
+        Some(_) => Err(No::Cannot("it opens no list from behind")),
+        // Broken off, or they may have chosen in it.
+        None if moved => Ok(Answer::Silent),
+        None if held.is_empty() => Err(No::Cannot(UNREAD)),
+        None => {
+            s.unfolded(Some(c.id), held);
+            Ok(Answer::Shown)
+        }
+    }
+}
+
+/// An app's own list, from the press that asks for it until it is certain that it is gone.
+struct List {
+    pid: i32,
+    el: El,
+    /// What the app answers to the press. It answers at once or once the list is shut, so that says nothing of the list. Only
+    /// that there is none does.
+    told: Receiver<Result<(), Lost>>,
+    said: Option<Result<(), Lost>>,
+    /// When it was first seen on the screen.
+    at: Option<Moment>,
+    /// How many keys the person had pressed before that.
+    keys: u32,
+}
+
+impl List {
+    fn ask(pid: i32, el: &El, until: Moment) -> List {
+        let (tell, told) = channel();
+        let its = el.clone();
+        std::thread::spawn(move || {
+            let _ = tell.send(its.perform("AXPress", until));
+            ears::ring();
+        });
+        List { pid, el: el.clone(), told, said: None, at: None, keys: touch::keys() }
+    }
+
+    /// Whether it is on the screen now.
+    fn look(&mut self) -> bool {
+        let open = windows::menu_is_open(self.pid);
+        if open {
+            self.at.get_or_insert_with(clock::now);
+        } else if self.at.is_none() {
+            self.keys = touch::keys();
+        }
+        open
+    }
+
+    /// Why the app has no list, if it said so.
+    fn none(&mut self) -> Option<Lost> {
+        self.said = self.said.or_else(|| self.told.try_recv().ok());
+        self.said?.err().filter(|lost| matches!(lost, Lost::Refused | Lost::Nothing))
+    }
+
+    /// Its options, as soon as they can be read, and whether the person did something meanwhile. Until it is there it takes nothing
+    /// from them, so it may take its time. Once it is, there is little.
+    fn read(&mut self, until: Moment) -> (Vec<El>, bool) {
+        // A click that is on its way would go into this app, so then it is broken off.
+        // So would a key, which can choose an option there.
+        let (from, hand) = (clock::now(), touch::pointer());
+        let moved = || touch::pointer() != hand || touch::idle() < clock::now().since(from);
+        let (mut held, mut answers) = (Vec::new(), true);
+        // The last of the time is for shutting it.
+        let last = from + clock::left(until).saturating_sub(quirks::LIST_STANDS);
+        while held.is_empty() && !moved() && self.none().is_none() {
+            let open = self.look();
+            let end = self.at.map_or(last, |at| at + quirks::LIST_STANDS * 3 / 4);
+            if clock::left(end).is_zero() {
+                break;
+            }
+            // An app that is busy with bringing it up isn't asked over and over: it would answer all of that later.
+            if open || answers {
+                let soon = end.min(clock::now() + quirks::ASKS);
+                held = menu_of(&self.el, soon).map(|menu| items(&menu, soon)).unwrap_or_default();
+                answers = !clock::left(soon).is_zero();
+            }
+            if held.is_empty() {
+                ears::next(end.min(clock::now() + quirks::WINDOW_SERVER));
+            }
+        }
+        (held, moved())
+    }
+
+    /// Shuts it as soon as it is there. True once it was seen and is gone, or there is none; not in time isn't never.
+    fn settle(&mut self, end: Moment) -> bool {
+        loop {
+            let open = self.look();
+            if !open && (self.at.is_some() || self.none().is_some()) {
+                return true;
+            }
+            if clock::left(end).is_zero() {
+                return false;
+            }
+            if open {
+                shut(self.pid, menu_of(&self.el, end).as_ref(), end);
+            } else {
+                ears::next(end.min(clock::now() + quirks::WINDOW_SERVER));
+            }
+        }
+    }
+
+    /// Nothing of it is on the screen any more. What it did to the person's keys and windows is told and set right.
+    fn gone(&self) {
+        helper::over();
+        if self.at.is_some() {
+            ears::keys_since(self.pid, self.keys);
+        }
+        front::now().app.and_then(|a| i32::try_from(a).ok()).into_iter().for_each(windows::put_back);
+    }
 }
 
 /// Whether the list shows another option than before. If one of the two couldn't be read, that says nothing: when the list has
@@ -123,39 +213,23 @@ fn is_another(before: Option<&String>, now: Option<String>) -> bool {
     before.zip(now).is_some_and(|(before, now)| *before != now)
 }
 
-/// Shuts the list as soon as it is there. True once it was seen and is gone, or there is `none`; not in time isn't never.
-fn settle(pid: i32, el: &El, seen: &mut bool, end: Moment, none: &mut dyn FnMut() -> bool) -> bool {
-    loop {
-        let open = windows::menu_is_open(pid);
-        *seen |= open;
-        if !open && (*seen || none()) {
-            return true;
-        }
-        if clock::left(end).is_zero() {
-            return false;
-        }
-        if open {
-            shut(pid, menu_of(el, end).as_ref(), end);
-        } else {
-            ears::next(end.min(clock::now() + quirks::WINDOW_SERVER));
-        }
-    }
-}
-
 /// Goes on looking for a list that hasn't come yet, or didn't shut, while nobody waits for it: it would come up over the
 /// person's work. Once they have clicked, a menu of that app can be one that they opened.
-fn look_out(pid: i32, el: El, from: Moment) {
+fn look_out(mut list: List, from: Moment) {
     LOOKING.store(true, SeqCst);
     std::thread::spawn(move || {
         let end = from + quirks::LIST_LATE;
         let clicked = || touch::since_click() < clock::now().since(from);
-        let (mut seen, mut over) = (false, false);
+        let mut over = false;
         while !over && !clicked() && !clock::left(end).is_zero() {
-            let soon = end.min(clock::now() + quirks::LIST_COMES);
-            over = settle(pid, &el, &mut seen, soon, &mut || false);
+            over = list.settle(end.min(clock::now() + quirks::LIST_STANDS));
         }
         clock::trace(&format!("a late list: over {over} after {:?}", clock::now().since(from)));
-        helper::over();
+        if clicked() {
+            // The order of the windows is theirs by now.
+            windows::forget();
+        }
+        list.gone();
         LOOKING.store(false, SeqCst);
     });
 }

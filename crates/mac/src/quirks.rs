@@ -60,9 +60,13 @@ pub(crate) const COMES_AGAIN: Duration = Duration::from_millis(1500);
 /// macOS said that the app had finished, it wasn't yet (macOS 15 and 26, run 52181220417).
 pub(crate) const LOOKS_AGAIN: Duration = Duration::from_millis(100);
 
-/// How long after the press a list can come up and be shut again, however soon the app has answered. It came after 46 ms at most
-/// in 83 openings on macOS 15, and after 117 ms in 71 on macOS 26, and was shut some 30 ms after it was told to (run 52164472338).
-pub(crate) const LIST_COMES: Duration = Duration::from_millis(200);
+/// How long a list may be on the screen: it has the person's keyboard then. It was read within 69 ms in AppKit and 92 in SwiftUI
+/// (macOS 15 and 26, run 52206955920), and was shut some 30 ms after it was told to (run 52164472338).
+pub(crate) const LIST_STANDS: Duration = Duration::from_millis(200);
+/// How long an app gets for one question about a list that isn't on the screen yet [guess].
+pub(crate) const ASKS: Duration = Duration::from_millis(50);
+/// How long after a key was pressed macOS has counted it: 13 ms at most of 40 (macOS 26, by the proof lane).
+pub(crate) const KEY_COUNTS: Duration = Duration::from_millis(15);
 /// For how long one that didn't come by then is looked out for, so that it doesn't stay over the person's work [guess].
 pub(crate) const LIST_LATE: Duration = Duration::from_secs(10);
 
