@@ -349,3 +349,28 @@ fn no_front_is_taken_for_a_key_that_the_platform_refuses() {
         assert!(out.borrowed.is_empty(), "{key}: {:?}", out.borrowed);
     }
 }
+
+/// An option of a button that opens a list is a menu item to whoever reads it.
+#[test]
+fn an_option_that_pastes_does_so_nowhere_unseen_nor_into_a_password() {
+    let late = Some(15);
+    let rows = [(NOTE, None, true), (NOTE, late, true), (PASSWORD, None, false), (PASSWORD, late, false)];
+    let unseen = [(WINDOW, None, false), (HIDDEN, None, false), (None, None, false)];
+    let mut wrong = Vec::new();
+    for (cursor, says, goes) in rows.into_iter().chain(unseen) {
+        for step in [("choose", "More", "Paste"), ("click", "More", "")] {
+            let more = w(Role::MenuButton, "More").offers(&["Copy", "Paste"]);
+            let desk = desk(app_with(cursor, says, vec![more]), Level::Full);
+            let steps = if step.0 == "click" { vec![step, ("click", "Paste", "")] } else { vec![step] };
+            let out = desk.does(&steps);
+            let world = desk.fake.world();
+            let picked = |a: &Action| {
+                matches!(a, Action::Pick { .. }) || matches!(a, Action::Press(c) if c.label == "Paste")
+            };
+            if world.journal.iter().any(|e| picked(&e.action)) != goes {
+                wrong.push(format!("{cursor:?} {says:?} {step:?}: {}", out.text));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}: {}", wrong.len(), wrong.join("\n"));
+}

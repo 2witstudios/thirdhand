@@ -165,6 +165,8 @@ held-by-the-name-alone@held ~ held.rs ~ (harms || named(&c.label)) ~ harms
 held-and-out-of-sight-untold@held ~ asking.rs ~ unseen(case).into_iter().map(str::to_owned).collect() ~ Vec::new()
 held-ended-by-another-dialog@held ~ held.rs ~ h.place == c.place && h.dialog == dialog(c, before) ~ h.place == c.place
 held-for-ever@held ~ held.rs ~ !its(h) || now.get(h.id).is_some() ~ true
+option-pastes-unseen@text_keys ~ reach.rs ~ Thing::Used(c) | Thing::Command { option: c, .. } => ~ Thing::Used(c) =>
+option-pastes-before-anyone-says@text_keys ~ done_on.rs ~ Action::Pick { of, option } => of.role == Role::MenuButton && pastes(&option.label), ~ 
 LIST
 }
 
