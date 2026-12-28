@@ -58,6 +58,8 @@ struct Ears {
     touched: AtomicU64,
     /// When they last clicked, or pressed a key that can bring an app forward.
     switched: AtomicU64,
+    /// When we last heard of anything of the keyboard or a mouse, a move or what we send ourselves too.
+    heard: AtomicU64,
     /// Since when we listen.
     began: AtomicU64,
     started: AtomicBool,
@@ -95,13 +97,16 @@ fn last_input() -> u64 {
     // SAFETY: the structure says its own size.
     let known = unsafe { GetLastInputInfo(&mut last) }.as_bool();
     let now = tick();
-    if known { now - u64::from((now as u32).wrapping_sub(last.dwTime)) } else { now }
+    // That time has 32 bits and begins anew after 49.7 days. One that isn't known, or lies ahead, is taken for now.
+    let ago = (now as u32).wrapping_sub(last.dwTime);
+    if known && ago <= i32::MAX as u32 { now.saturating_sub(ago.into()) } else { now }
 }
 
-/// Whether something was done just now that we haven't heard of. A click that is over already, or only a move of the pointer.
+/// Whether something was done just now that we may not have heard of. Windows' clock goes in steps of 16 ms, so of two things in
+/// one step it can be the second.
 pub(crate) fn unheard() -> bool {
     let last = last_input();
-    last > ears().touched.load(SeqCst) && last + crate::quirks::HEARD.as_millis() as u64 > tick()
+    last >= ears().heard.load(SeqCst) && last + crate::quirks::HEARD.as_millis() as u64 > tick()
 }
 
 /// Begins to listen, before anything else touches an app.
@@ -355,6 +360,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 choice::clicked(window, spot);
             }
         }
+        ears().heard.store(tick(), SeqCst);
     }
     // SAFETY: passed on as it came.
     unsafe { DefWindowProcW(window, message, w, l) }

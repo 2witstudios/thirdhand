@@ -23,6 +23,7 @@ use stage::{Form, at_full, folder, open, wait};
 
 /// A wait for a click takes 70 ms if none comes. To bring the app and have it go back takes some 40 ms on a slow machine.
 const NO_WAIT: Duration = Duration::from_millis(60);
+const ONE_WAIT: Duration = Duration::from_millis(130);
 
 fn pass(form: &Form, ms: u64) {
     let end = form.hands.now() + Duration::from_millis(ms);
@@ -64,7 +65,8 @@ fn unheard(does: impl FnOnce()) {
     }
 }
 
-/// They click in the app that a step works in from behind. It is in front, and looked at, before we hear of the click.
+/// They click in the app that a step works in from behind. It is in front, and looked at, before we hear of the click. The click
+/// can be over by then, and the move by nothing that we send can come just before it or just after.
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn a_click_that_isnt_heard_yet_counts() {
@@ -73,9 +75,8 @@ fn a_click_that_isnt_heard_yet_counts() {
     let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
     let (engine, call) = at_full();
     let mut wrong = Vec::new();
-    for round in 0..10 {
-        // Up again before anybody asks for the button, or still down.
-        let short = round % 2 == 0;
+    for round in 0..12 {
+        let how = ["quick", "held", "after a move of ours", "before a move of ours"][round % 4];
         switch_to(shown(theirs));
         wait(&form.hands, "their app", || form.hands.person().front.theirs == Some(theirs));
         pass(&form, 1300);
@@ -83,10 +84,16 @@ fn a_click_that_isnt_heard_yet_counts() {
         pass(&form, 100);
         let mut waited = false;
         unheard(|| {
-            if short {
-                click_in(shown(other));
-            } else {
+            if how == "after a move of ours" {
+                person::move_by_nothing();
+            }
+            if how == "held" {
                 person::hold_over(shown(other), shown(other));
+            } else {
+                click_in(shown(other));
+            }
+            if how == "before a move of ours" {
+                person::move_by_nothing();
             }
             wait(&form.hands, "the app they clicked in", || in_front() == Some(other));
             waited = form.hands.person().front.theirs != Some(other);
@@ -94,15 +101,15 @@ fn a_click_that_isnt_heard_yet_counts() {
         });
         pass(&form, 500);
         let (is, front) = (in_front(), form.hands.person().front);
-        if !short {
+        if how == "held" {
             person::drop_it();
         }
         println!(
-            "{round}, short {short}: not heard yet {waited}, in front {is:?}, {other} is what they clicked, {front:?}"
+            "{round}, {how}: not heard yet {waited}, in front {is:?}, {other} is what they clicked, {front:?}"
         );
         assert!(waited, "it was heard, so this shows nothing");
         if is != Some(other) || front.theirs != Some(other) {
-            wrong.push((round, short));
+            wrong.push((round, how));
         }
     }
     assert!(wrong.is_empty(), "sent back: {wrong:?}");
@@ -138,11 +145,7 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
     let slow = median(slow.collect());
 
     // They clicked a while ago, and their pointer lies over the app as it comes by itself. It goes back at once.
-    let old = (0..9).map(|_| {
-        scene();
-        click_in(shown(theirs));
-        pass(&form, 1300);
-        person::point_at(shown(other));
+    let comes = || {
         let since = form.hands.person().front.since;
         let began = form.hands.now();
         switch_to(shown(other));
@@ -150,8 +153,33 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
             form.hands.person().front.since != since && in_front() == Some(theirs)
         });
         form.hands.now().since(began)
+    };
+    let old = (0..9).map(|_| {
+        scene();
+        click_in(shown(theirs));
+        pass(&form, 1300);
+        person::point_at(shown(other));
+        comes()
     });
     let old = median(old.collect());
 
+    // They only move the mouse over it, all the while. A step goes on as ever, and an app that comes by itself goes back after
+    // one wait.
+    let moves = (0..9).map(|_| {
+        scene();
+        pass(&form, 1300);
+        person::point_at(shown(other));
+        person::moving(|| {
+            let steps = serde_json::json!([{ "do": "click", "target": "News" }]);
+            let (began, said) = (form.hands.now(), engine.act(&call, "Contract", &steps).text);
+            println!("a step while they move the mouse: {:?}", form.hands.now().since(began));
+            assert!(said.contains("1 confirmed"), "{said}");
+            comes()
+        })
+    });
+    let moves = median(moves.collect());
+
+    println!("sent back after: a click heard already {slow:?}, an old click {old:?}, moves {moves:?}");
     assert!(slow < NO_WAIT && old < NO_WAIT, "heard already: {slow:?}, an old click: {old:?}");
+    assert!(moves < ONE_WAIT, "moves: {moves:?}");
 }

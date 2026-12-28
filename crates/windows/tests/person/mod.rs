@@ -195,6 +195,32 @@ pub(crate) fn hold_over(from: HWND, to: HWND) {
     point_at(to);
 }
 
+/// They move the mouse a little, back and forth, while this is done.
+pub(crate) fn moving<T>(does: impl FnOnce() -> T) -> T {
+    let over = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let mut dx = 1;
+            while !over.load(std::sync::atomic::Ordering::SeqCst) {
+                let mi = MOUSEINPUT { dx, dwFlags: MOUSEEVENTF_MOVE, ..Default::default() };
+                let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } };
+                // SAFETY: passed with its size.
+                unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
+                dx = -dx;
+                std::thread::park_timeout(std::time::Duration::from_millis(5));
+            }
+        });
+        let done = does();
+        over.store(true, std::sync::atomic::Ordering::SeqCst);
+        done
+    })
+}
+
+/// As thirdhand sends it after a step.
+pub(crate) fn move_by_nothing() {
+    button(MOUSEEVENTF_MOVE);
+}
+
 pub(crate) fn drop_it() {
     button(MOUSEEVENTF_LEFTUP);
 }
