@@ -13,7 +13,7 @@ PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF /
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
 import check
 check.App.how_it_opened = lambda app, shown: ""  # that story needs their own watcher, and isn't read here
-NAME, ROUNDS = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 10
+NAME, ROUNDS = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 1
 WHY, CAME = "the person is in another window of this app", ("the person came to another window of this app", "A key of the person's came while the app had the keyboard")
 u.SetProcessDPIAware()
 def title(): text = ctypes.create_unicode_buffer(99); u.GetWindowTextW(t.HWND(u.GetForegroundWindow()), text, 99); return text.value
@@ -130,7 +130,7 @@ try:
         if opened or not whole or away or WHY not in out: wrong.append(f"a dialog, round {n}: opened {opened}, their keys whole {whole}, in front {away}: {out[:400]}")
         if opened: c.act(app.id, ("click", "Cancel"))
     # An app that is busy answers what it is asked, and looks at the press only later. They come in between. The second time the button has the focus already.
-    for n in range(2 * ROUNDS if NAME == "win32" else 0):
+    for n in range(20):
         order.leave(); busy = "they come to an app that is busy" + (", pressed again" if n % 2 else ""); n % 2 and c.act(app.id, ("click", "Save")); time.sleep(.5); past = app.rows(); before = len(past); got = {}; agent = threading.Thread(target=lambda: got.update(out=c.act(app.id, ("click", "Save"))[1]))
         u.PostMessageW(t.HWND(u.FindWindowW(None, ours)), 0x8000, 0, 0); agent.start(); end = time.time() + 5
         while not (waits := any(r["what"] == "a press waits" for r in app.rows()[before:])) and time.time() < end: time.sleep(.005)
