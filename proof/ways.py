@@ -48,10 +48,13 @@ def space(h):
 def by_focus_and_space(h, e, n): e.SetFocus(); space(h)
 def by_old_focus_and_space(h, e, n): old(e).Select(1); space(h)
 def then_leaves(h, e, n): by_pattern(h, e, n); old(find(h, "Newsletter")).Select(1)
+def focused_first(h, e, n): old(e).Select(1); by_pattern(h, e, n)
+def focused_then_leaves(h, e, n): focused_first(h, e, n); old(find(h, "Newsletter")).Select(1)
+def focused_then_saves(h, e, n): focused_first(h, e, n); old(find(h, "Bold")).DoDefaultAction()
 def find(h, name): return uia.ElementFromHandle(h).FindFirst(4, uia.CreatePropertyCondition(30005, name))
 CLICKS = {"the pattern": by_pattern, "the older default action": by_default, "a posted click": by_posted_click, "a click while joined": by_joined_click}
 KEYS = {"focus, then Space": by_focus_and_space, "the older focus, then Space": by_old_focus_and_space}
-WAYS = {**{x: {**CLICKS, **KEYS} for x in ("check", "toggle", "radio")}, "tab": CLICKS, "row": CLICKS, "field": {"the pattern": by_pattern, "the pattern, then the focus elsewhere": then_leaves}}
+WAYS = {**{x: {**CLICKS, **KEYS} for x in ("check", "toggle", "radio")}, "tab": CLICKS, "row": CLICKS, "field": {"the pattern": by_pattern, "the pattern, then the focus elsewhere": then_leaves, "the older focus, then the pattern": focused_first, "the same, then the older focus elsewhere": focused_then_leaves, "the same, then another control used from behind": focused_then_saves}}
 
 def tried(h, app, name, way, do, n):
     before = len(app.rows()); end = time.time() + .4; wrong = ""

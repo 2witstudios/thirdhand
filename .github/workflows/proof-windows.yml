@@ -1,6 +1,6 @@
 name: Proof on Windows
 # On this side branch only: which ways of using a WPF control its app hears.
-on: { workflow_dispatch: , push: { branches: [pu/wpf-beside] } }
+on: { workflow_dispatch: , push: { branches: [pu/wpf-fields] } }
 env: { PYTHONUTF8: 1 }
 permissions: { contents: read }
 concurrency: { group: "proof-windows-${{ github.ref }}", cancel-in-progress: true }
@@ -9,7 +9,7 @@ jobs:
     name: ${{ matrix.kinds }}, ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], kinds: [beside 0, beside 1] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], kinds: [field] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
