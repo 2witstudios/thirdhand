@@ -1,0 +1,31 @@
+name: Opening an app's own list from behind
+# A probe, for this branch only: never merged.
+on: { push: { branches: [pu/mac-native-lists] } }
+permissions: { contents: read }
+concurrency: { group: native-lists, cancel-in-progress: true }
+jobs:
+  probe:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Build, and allow Accessibility
+        run: |
+          [ "$RUNNER_ENVIRONMENT" = github-hosted ]
+          sdk=$(xcrun --show-sdk-path); t=$RUNNER_TEMP
+          app() { mkdir -p "$t/$1.app/Contents/MacOS"; mv "$t/$1" "$t/$1.app/Contents/MacOS/$1"; p="$t/$1.app/Contents/Info.plist"; plutil -create xml1 "$p"; plutil -insert CFBundleExecutable -string "$1" "$p"; plutil -insert CFBundleIdentifier -string "probe.$1" "$p"; plutil -insert CFBundlePackageType -string APPL "$p"; plutil -insert CFBundleName -string "$1" "$p"; }
+          swiftc -O -swift-version 5 probe/native/main.swift -o "$t/native" & a=$!
+          swiftc -O -swift-version 5 probe/writer/main.swift -o "$t/Writer" & b=$!
+          swiftc -O -swift-version 5 -parse-as-library -D PLAIN probe/native/app.swift -o "$t/Plain" & c=$!
+          swiftc -O -swift-version 5 -parse-as-library probe/native/app.swift -o "$t/Swifty" & d=$!
+          swiftc -O -swift-version 5 -parse-as-library -target arm64-apple-ios18.0-macabi -sdk "$sdk" -Fsystem "$sdk/System/iOSSupport/System/Library/Frameworks" -Isystem "$sdk/System/iOSSupport/usr/lib/swift" -Lsystem "$sdk/System/iOSSupport/usr/lib/swift" probe/native/app.swift -o "$t/Cat" & e=$!
+          for one in $a $b $c $d; do wait $one; done; wait $e || echo "::warning::no Catalyst app"
+          for one in Writer Plain Swifty; do app $one; done
+          if [ -x "$t/Cat" ]; then app Cat; plutil -insert UIDeviceFamily -json '[2,6]' "$t/Cat.app/Contents/Info.plist"; plutil -insert LSMinimumSystemVersion -string 15.0 "$t/Cat.app/Contents/Info.plist"; plutil -insert CFBundleVersion -string 1 "$t/Cat.app/Contents/Info.plist"; plutil -insert UIApplicationSceneManifest -json '{"UIApplicationSupportsMultipleScenes":true}' "$t/Cat.app/Contents/Info.plist"; codesign -f -s - "$t/Cat.app"; fi
+          for service in kTCCServiceAccessibility kTCCServicePostEvent; do
+          sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('$service', '$t/native', 1, 2, 4, 1, 0, 'UNUSED', 0);"; done; sudo pkill -x tccd || true
+          open "$t/Writer.app" --args "$t/keys.log"; sleep 2; pgrep -x Writer
+      - { name: AppKit, if: "always()", run: probe/native/one.sh Plain }
+      - { name: SwiftUI, if: "always()", run: probe/native/one.sh Swifty }
+      - { name: Catalyst, if: "always()", run: probe/native/one.sh Cat }
