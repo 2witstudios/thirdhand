@@ -23,7 +23,8 @@ use crate::{clock, ears, front};
 const YOUNG: Duration = Duration::from_millis(600);
 /// How long an entry takes to be selected.
 const SHOWS: Duration = Duration::from_millis(300);
-const NO_ROWS: &str = "nothing can be selected in this view of the window for files. Set it to a list";
+const NO_ROWS: &str =
+    "nothing can be selected in this view of the window for files. Ask the person to choose the file there";
 /// How deep it is looked into.
 const DEPTH: u8 = 14;
 /// What a list says is selected in it: its rows, or whatever it has.
