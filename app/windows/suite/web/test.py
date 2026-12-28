@@ -55,8 +55,8 @@ try:
     late = Watch().__enter__(); minimise(w.pid); step("a minimised window", {"description": "Third"}, ("type", "Description", "Third"))
     time.sleep(.3); late.__exit__(); did.extend(late.moves); check("none of that left Chrome in front", not front_app().endswith(f" {w.pid}"), front_app())
     c = start(asks=True); c.look(a)
-    c.act(a, ("click", "Owner"), ("type", "Find people", "A")); until(lambda out: '"Ana"' in out); ok, out, _ = c.act(a, ("click", "Ana")); said = out.split("Window now")[0]
-    check(f"a row that a search in a pop-up found is judged by its own name ({' '.join(said.split())[:300]})", told(owner="Ana") if ok else "Ana" in said and w.state["owner"] == "Anton", out)
+    _, opened, _ = c.act(a, ("click", "Owner"), ("type", "Find people", "A")); there = until(lambda out: '"Ana"' in out); ok, out, _ = c.act(a, ("click", "Ana")); said = out.split("Window now")[0]
+    check(f"a row that a search in a pop-up found is judged by its own name ({' '.join(said.split())[:300]})", "No control" not in said and (told(owner="Ana") if ok else "Ana" in said and w.state["owner"] == "Anton"), (opened, said, there[-900:]))
     ok, out, _ = c.act(a, ("click", "Add for Review")); check("sending for review is asked about", not ok and "didn't allow" in out and "REFUSED: click" in out and "asked: use" not in out and w.state["submitted"] == 0, out)
     # A page that isn't there yet, or not all of it, is never passed off as the whole window.
     SAYS = "The page is still loading"; c = start(full=True)
