@@ -173,6 +173,7 @@ fn settle(coming: bool) {
             let window = unsafe { GetForegroundWindow() }.0 as isize;
             state(|s| s.lent.opened(window, false));
             (shown, coming) = (Some(clock::now()), None);
+            let _ = desk::windows_key();
         } else if coming.is_none() && is_coming() {
             coming = Some(clock::now());
         }
