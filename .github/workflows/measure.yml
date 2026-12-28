@@ -1,0 +1,51 @@
+name: Measure
+# A throwaway branch. Never merged.
+on: { push: { branches: ["pu/choice-still"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  new:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], part: [main, clicks, faults] } }
+    env: { T: "cargo test -p windows-hands --locked" }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - run: ./.github/clear-desktop.ps1
+      - name: The rows, the letters and the clock, new
+        if: matrix.part == 'clicks'
+        run: |
+          python plant.py clock
+          cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1 only_a letters
+          git checkout crates
+      - name: Many clicks, new
+        if: matrix.part == 'clicks' && !cancelled()
+        env: { MANY: 1 }
+        run: cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1 a_click
+      - name: Alt+Tab, new
+        if: matrix.part == 'clicks' && !cancelled()
+        env: { MANY: 1 }
+        run: cargo test -p windows-hands --locked --test theirs -- --ignored --nocapture --test-threads 1 after_it
+      - name: Alt+Tab, new, on another machine
+        if: matrix.part == 'main' && !cancelled()
+        env: { MANY: 1 }
+        run: cargo test -p windows-hands --locked --test theirs -- --ignored --nocapture --test-threads 1 after_it
+      - name: Alt+Tab, main
+        if: matrix.part == 'main' && !cancelled()
+        env: { MANY: 1 }
+        run: |
+          git rm -rq crates/windows/src; git checkout origin/main -- crates/windows/src
+          cargo test -p windows-hands --locked --test theirs -- --ignored --nocapture --test-threads 1 after_it
+      - name: The rows and the letters, main
+        if: matrix.part == 'main' && !cancelled()
+        run: cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1 letters only_a
+      - name: Faults
+        if: matrix.part == 'faults'
+        run: |
+          foreach ($fault in "never", "goes", "always", "key") {
+            python plant.py $fault; echo "FAULT $fault"
+            cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1 a_click only_a
+            echo "FAULT $fault ends with $LASTEXITCODE"; git checkout crates }
+          exit 0

@@ -87,7 +87,7 @@ fn a_click_that_isnt_heard_yet_counts() {
     let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
     let (engine, call) = at_full();
     let mut wrong = Vec::new();
-    for round in 0..12 {
+    for round in 0..if std::env::var_os("MANY").is_some() { 160 } else { 12 } {
         let how = ["quick", "held", "after a move of ours", "before a move of ours"][round % 4];
         switch_to(shown(theirs));
         wait(&form.hands, "their app", || form.hands.person().front.theirs == Some(theirs));
@@ -212,4 +212,49 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
     assert!(slow < NO_WAIT && old < NO_WAIT, "heard already: {slow:?}, an old click: {old:?}");
     assert!(letters < NO_WAIT, "letters: {letters:?}");
     assert!(moves < ONE_WAIT, "moves: {moves:?}");
+}
+
+#[test]
+#[ignore = "measuring"]
+fn letters_that_land() {
+    let folder = folder("land");
+    let form = open(&folder, 0, "form");
+    let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+    let (engine, call) = at_full();
+    let keys = || {
+        std::fs::read_to_string(format!("{}.keys", form.book.display())).unwrap_or_default().lines().count()
+    };
+    let (mut landed, mut stays) = (0, Vec::new());
+    for round in 0..40u64 {
+        switch_to(shown(theirs));
+        wait(&form.hands, "their app", || form.hands.person().front.theirs == Some(theirs));
+        engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }]));
+        pass(&form, 1300);
+        person::point_at(shown(other));
+        let before = keys();
+        let over = std::sync::atomic::AtomicBool::new(false);
+        let mut stay = Duration::ZERO;
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                while !over.load(std::sync::atomic::Ordering::SeqCst) {
+                    person::tap(VK_X);
+                    std::thread::park_timeout(Duration::from_millis(110));
+                }
+            });
+            pass(&form, 300 + round * 7);
+            switch_to(shown(other));
+            let came = form.hands.now();
+            let end = came + Duration::from_millis(400);
+            while form.hands.now() < end {
+                if in_front() == Some(other) {
+                    stay = form.hands.now().since(came);
+                }
+            }
+            over.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        landed += keys() - before;
+        stays.push(stay);
+    }
+    stays.sort();
+    println!("LETTERS landed {landed} in 40 rounds, in front for {stays:?}");
 }
