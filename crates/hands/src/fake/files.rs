@@ -14,13 +14,17 @@ pub struct Opens {
     pub page: Option<Place>,
     /// Whether it has no field that takes a path.
     pub bare: bool,
+    /// What only selects in it, and what is a plain folder.
+    pub rows: Vec<u64>,
+    #[allow(missing_docs)]
+    pub folders: Vec<u64>,
 }
 
 impl FakeApp {
     /// That window as a platform tells it, while it shows.
     pub(super) fn file_windows(&self) -> Vec<FileWindow> {
         let shown = |n| self.controls().into_iter().find(|c| c.id == self.id(n));
-        let told = self.opens.as_ref().and_then(|Opens { by, disk, page, bare }| {
+        let told = self.opens.as_ref().and_then(|Opens { by, disk, page, bare, rows, folders }| {
             let (field, open) = (shown(by.0)?, shown(by.1)?.id);
             let names: Vec<&str> = match field.value.contains('"') {
                 true => field.value.split('"').skip(1).step_by(2).collect(),
@@ -28,7 +32,15 @@ impl FakeApp {
             };
             let whole = |name: &&str| Some(disk.iter().find(|(path, _)| path == name)?.1.clone());
             let files = names.iter().map(whole).collect();
-            Some(FileWindow { field: (!bare).then_some(field.id), open, files, page: page.clone() })
+            let [rows, folders] = [rows, folders].map(|all| all.iter().map(|n| self.id(*n)).collect());
+            Some(FileWindow {
+                field: (!bare).then_some(field.id),
+                open,
+                files,
+                page: page.clone(),
+                rows,
+                folders,
+            })
         });
         told.into_iter().collect()
     }

@@ -57,7 +57,14 @@ impl Files {
                 continue;
             };
             let since = self.open.iter().find(|o| o.panel == panel).map_or_else(clock::now, |o| o.since);
-            let told = FileWindow { field: None, open, files: chosen(&panel, until), page: None };
+            let told = FileWindow {
+                field: None,
+                open,
+                files: chosen(&panel, until),
+                page: None,
+                rows: Vec::new(),
+                folders: Vec::new(),
+            };
             now.push(Open { panel, since, told });
         }
         self.asked.open(|window| now.iter().any(|o| o.panel == *window));

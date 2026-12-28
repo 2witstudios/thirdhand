@@ -14,7 +14,7 @@ use crate::place::Place;
 use crate::reach::{Cursor, Thing};
 use crate::risk::{Risk, quoted_to, told};
 use crate::text::plainly;
-use crate::view::{Id, View};
+use crate::view::{Id, Role, View};
 
 /// A window of the system's for opening files. The platform knows it by the system's own marks, never by what it says.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -29,6 +29,22 @@ pub struct FileWindow {
     pub files: Option<Vec<String>>,
     /// The page that asked for them, which needn't be the one that shows now. Nothing if it can't be told.
     pub page: Option<Place>,
+    /// What a press only selects in it, in its lists or its sidebar. Nothing where a press can open it.
+    pub rows: Vec<Id>,
+    /// What is certainly a plain folder that opens in the window itself: no package, no link, and never in a window that
+    /// folders are chosen in.
+    pub folders: Vec<Id>,
+}
+
+impl FileWindow {
+    /// Whether this only looks around in it, and hands nothing over.
+    pub(crate) fn looks_around(&self, action: &Action) -> bool {
+        match action {
+            Action::Press(c) => c.role == Role::Row && self.rows.contains(&c.id),
+            Action::Open(c) => self.folders.contains(&c.id),
+            _ => false,
+        }
+    }
 }
 
 /// A page may ask for files this long after a click in it, and no longer. Browsers do much the same.

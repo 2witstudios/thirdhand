@@ -40,11 +40,12 @@ fn desk() -> Desk {
         deep(w(Role::Window, "Shop"), 0),
         page(w(Role::Page, "Shop")),
         page(w(Role::Button, "Photo: No file chosen").does(all(true).map(later).collect())),
-        deep(w(Role::Dialog, "Open"), 1),
-        deep(w(Role::Combo, "File name:"), 2).holds(THEIRS),
-        deep(w(Role::Row, "taxes 2026.pdf"), 3).does(vec![Does::Say(FIELD, TAXES.into())]),
-        deep(w(Role::Button, "Open"), 2).does(shut),
-        deep(w(Role::Button, "Cancel"), 2).does(all(false).collect()),
+        // A window of its own, as both systems have it.
+        deep(w(Role::Dialog, "Open"), 0),
+        deep(w(Role::Combo, "File name:"), 1).holds(THEIRS),
+        deep(w(Role::Row, "taxes 2026.pdf"), 2).does(vec![Does::Say(FIELD, TAXES.into())]),
+        deep(w(Role::Button, "Open"), 1).does(shut),
+        deep(w(Role::Button, "Cancel"), 1).does(all(false).collect()),
     ];
     for widget in &mut widgets[3..] {
         widget.hidden = true;
@@ -53,7 +54,7 @@ fn desk() -> Desk {
     app.app.kind = Kind::Browser;
     let disk = [TAXES, NOTES, THEIRS].map(|path| (path.to_owned(), path.to_owned())).to_vec();
     let page = Some(Place::page(&format!("https://{SITE}/"), None));
-    app.opens = Some(Opens { by: (FIELD, OPEN), disk, page, bare: false });
+    app.opens = Some(Opens { by: (FIELD, OPEN), disk, page, ..Opens::default() });
     let mut desk = Desk::new(vec![app]);
     // What the page's button does is another question.
     desk.caller.kept.push(allows("unclear", Some(What::Unclear), Where::Site(Site::Host(SITE.into()))));

@@ -39,7 +39,10 @@ pub(crate) fn windows(nodes: &HashMap<Id, Node>, asked: &mut Asked<isize>) -> Ve
     let opens = |(at, field, node): (isize, Id, &Node)| {
         let (_, open, _) = of(Role::Button, IDOK.0 as usize).find(|(other, ..)| *other == at)?;
         let files = classic::field(node).and_then(|(edit, _)| named(&text(edit, until)?));
-        Some((at, FileWindow { field: Some(field), open, files, page: None }))
+        Some((
+            at,
+            FileWindow { field: Some(field), open, files, page: None, rows: Vec::new(), folders: Vec::new() },
+        ))
     };
     let mut all: Vec<_> = of(Role::Combo, NAME).filter_map(opens).collect();
     asked.open(|known| all.iter().any(|(at, _)| at == known));
