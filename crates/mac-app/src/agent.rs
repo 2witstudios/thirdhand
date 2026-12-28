@@ -63,11 +63,12 @@ pub(crate) fn launchctl(what: &[&str]) -> Result<bool, String> {
 /// Ends the process that stays when it can't be asked to: first so that it leaves everything as the person had it, then at
 /// once. It begins again when it is next needed.
 pub fn end() -> Result<(), String> {
-    for (signal, seconds) in [("SIGTERM", 7), ("SIGKILL", 3)] {
-        launchctl(&["kill", signal])?;
-        if socket::until(Duration::from_secs(seconds), || (!socket::serves()).then_some(())).is_some() {
-            return Ok(());
-        }
-    }
-    Err("the process that runs didn't end".to_owned())
+    launchctl(&["kill", "SIGTERM"])?;
+    ended(7).or_else(|_| launchctl(&["kill", "SIGKILL"]).and_then(|_| ended(3)))
+}
+
+/// Waits until no process stays any more, for so many seconds at most.
+pub fn ended(seconds: u64) -> Result<(), String> {
+    let ended = socket::until(Duration::from_secs(seconds), || (!socket::serves()).then_some(()));
+    ended.ok_or_else(|| "thirdhand still runs, or an agent has just started it again".to_owned())
 }

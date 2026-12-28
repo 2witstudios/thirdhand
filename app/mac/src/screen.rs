@@ -1,6 +1,7 @@
 //! What the process that stays shows the person: questions, and what macOS doesn't let it do yet.
 
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, Once, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -25,6 +26,8 @@ pub(crate) struct Screen {
 
 /// How often that is looked at, at most: a press can be lost just then. One that isn't known to work is tried each time.
 const KEY: Duration = Duration::from_secs(10);
+/// The process ends, so nobody hears the answer to a question any more.
+pub(crate) static ENDS: AtomicBool = AtomicBool::new(false);
 const UNSEEN: &str = "The person was never shown this question. You can ask again";
 const TAKEN: &str =
     "Control-Option-Escape doesn't work now, because another app has it. Open Third Hand to stop agents.";
@@ -99,7 +102,7 @@ impl Window for Screen {
     }
 
     fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool {
-        !self.refuse_all && confirm(heading, words, None, over) == Pressed::Once
+        !self.refuse_all && confirm(heading, words, None, &|| over() || ENDS.load(Relaxed)) == Pressed::Once
     }
 
     fn reached(&self) -> bool {

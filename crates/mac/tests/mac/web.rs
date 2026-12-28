@@ -2,6 +2,7 @@
 //! runs on machines nobody is using: `cargo test -p mac-hands --test web -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod clicks;
 mod heap;
 mod slow;
 mod whose;
@@ -70,7 +71,12 @@ pub(crate) fn main() {
 fn answer(mut to: TcpStream, port: u16) {
     let mut asked = String::new();
     let _ = BufReader::new(&to).read_line(&mut asked);
-    let text = if asked.contains("/frame") { FRAME } else { PAGE }.replace("PORT", &port.to_string());
+    let text = match () {
+        () if asked.contains("/frame") => FRAME,
+        () if asked.contains("/clicks") => clicks::PAGE,
+        () => PAGE,
+    }
+    .replace("PORT", &port.to_string());
     let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close";
     let _ = write!(to, "{head}\r\nContent-Length: {}\r\n\r\n{text}", text.len());
 }
@@ -186,6 +192,8 @@ fn sites(browser: &str, port: u16) {
     };
     reads("reads of the page at first", 640);
     slow::loads(&mac, &app, |address| show(browser, port, address));
+    show(browser, port, &format!("http://127.0.0.1:{port}/clicks"));
+    clicks::tries(browser, &mac, &app);
     // Back to the first page.
     show(browser, port, &address);
     // WebKit makes some of a page's things anew just after it is loaded (run 52108948710), so two reads have to agree.

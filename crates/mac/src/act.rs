@@ -1,5 +1,5 @@
-//! One thing done to one app, by the way the app itself hears of it. Nothing here needs the pointer, and
-//! nothing opens a menu.
+//! One thing done to one app, by the way the app itself hears of it. Nothing here opens a menu, and only [`click`] needs the
+//! pointer.
 
 use std::sync::mpsc::channel;
 
@@ -11,7 +11,7 @@ use objc2_core_foundation::{CFBoolean, CFNumber, CFString, CFType};
 use crate::ax::{El, Lost};
 use crate::session::{self, Session};
 use crate::walk::Wrote;
-use crate::{clock, ears, front, keys, menus, popups, quirks, touch, windows};
+use crate::{click, clock, ears, front, keys, menus, popups, quirks, touch, windows};
 
 /// Why something wasn't done. Nothing was asked of the app yet, or it said that it has no such thing: after that nobody
 /// knows, and the answer is `Silent`.
@@ -107,6 +107,7 @@ fn press(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
         Role::Row => {
             give(&el, "AXSelected", CFBoolean::new(true), "this row can't be selected from behind", until)
         }
+        _ if click::is_needed(&el, c, until)? => click::act(s, c, &el, until),
         _ => perform(s, &el, &["AXPress", "AXPick"], until),
     }
 }
