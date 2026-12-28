@@ -186,6 +186,7 @@ twin-of-what-a-ref-means@front ~ front.rs ~ named(&self.target, v).len() ~ actio
 only-one-list-told@shut ~ steps.rs ~ in open { ~ in open.into_iter().take(1) {
 list-loads-again@shut ~ steps.rs ~ for closed in [false, true] { ~ for closed in [true] {
 list-loaded-before@shut ~ engine.rs ~ .filter(|_| run.opened.is_empty()) ~ 
+bar-by-a-claim-that-knows-no-window@bars ~ claims/bar.rs ~ Bar { here: open.clone(), ..Bar::default() } ~ { let _ = open; Bar::default() }
 last-seen-told-as-now@endings ~ engine.rs ~ let unseen = run.finish(was.as_ref().unwrap_or(&first)).err(); ~ let unseen = run.finish(was.as_ref().unwrap_or(&first)).err().filter(|r| matches!(r, Receipt::Failed(why) if why.words.contains("running")));
 LIST
 }

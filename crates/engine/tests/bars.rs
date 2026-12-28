@@ -20,9 +20,7 @@ fn at(s: u64) -> Moment {
 
 /// A browser with these windows, to which the agent came.
 fn came(open: &[u64]) -> Claim {
-    let mut claim = Claim::new(at(100), open.iter().copied().collect());
-    begins(&mut claim, open);
-    claim
+    Claim::new(at(100), open.iter().copied().collect())
 }
 
 fn begins(claim: &mut Claim, open: &[u64]) {

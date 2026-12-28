@@ -32,6 +32,11 @@ pub(super) struct Bar {
 }
 
 impl Bar {
+    /// Where the agent comes, and these windows are there already.
+    pub(super) fn of(open: &BTreeSet<u64>) -> Bar {
+        Bar { here: open.clone(), ..Bar::default() }
+    }
+
     pub(super) fn now(&mut self, open: &BTreeSet<u64>) {
         self.here.clone_from(open);
         self.put.retain(|o| open.contains(&o.window) && open.contains(&o.within));
