@@ -85,6 +85,25 @@ pub(crate) fn pointer() -> CGPoint {
     CGEvent::location(CGEvent::new(None).as_deref())
 }
 
+/// The last click that was seen, and where the pointer was then.
+static CLICK: Mutex<Option<(Moment, CGPoint)>> = Mutex::new(None);
+
+/// Where they clicked last, as far as it was seen: where the pointer was when somebody asked first after that click. As long as an app has
+/// the front from us that is asked every few milliseconds, so a hand that goes on at once doesn't change it.
+pub(crate) fn clicked_at() -> CGPoint {
+    let at = Moment(clock::now().0.saturating_sub(since_click()));
+    seen_click(&mut lock(&CLICK), at, pointer)
+}
+
+fn seen_click(last: &mut Option<(Moment, CGPoint)>, at: Moment, is: impl Fn() -> CGPoint) -> CGPoint {
+    /// By so much macOS's answers for one click differ at most [guess]. No hand clicks twice in that time.
+    const SAME: Duration = Duration::from_millis(5);
+    match *last {
+        Some((was, place)) if at.since(was).max(was.since(at)) <= SAME => place,
+        _ => last.insert((at, is())).1,
+    }
+}
+
 /// How long the person's hands have been still for certain, their pointer too: a hand on its way to a click would
 /// land in the app that comes forward. macOS counts movement late, so where the pointer is counts as well.
 ///

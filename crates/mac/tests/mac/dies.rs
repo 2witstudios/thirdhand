@@ -51,3 +51,52 @@ pub(super) fn in_a_lending(folder: &Path) {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// The person says yes to every question.
+struct Yes;
+
+impl Ask for Yes {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
+        println!("       asked: {}", question.what);
+        Said::Once
+    }
+}
+
+/// The agent itself quits the app: by its key, which works only in front, and by a menu item from behind. Their app is in front after it, and
+/// no receipt says that nothing was done.
+pub(super) fn by_a_step(folder: &Path) {
+    let mut wrong = Vec::new();
+    for (n, (step, line)) in [
+        (json!({"do": "press", "target": "cmd+q"}), "Quit in front"),
+        (json!({"do": "menu", "target": "File > Quit"}), "Quit"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let form = form::open(folder, 80 + n);
+        let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+        engine.look(&call(), Some("Contract"), None, None);
+        let ask = Call { caller: Caller::at(Level::Full), person: &Yes, cancelled: &|| false };
+        let out = engine.act(&ask, "Contract", &json!([step.clone()]));
+        form::wait("the form to be told", || form.told().iter().any(|t| t == line).then_some(()));
+        std::thread::park_timeout(Duration::from_millis(1500));
+        println!(
+            "       {step}: lent {} times\n{}\n       {:?}",
+            out.borrowed.len(),
+            text(&out),
+            out.receipts
+        );
+        let done = matches!(out.receipts.last(), Some(Receipt::Confirmed(_) | Receipt::Sent(_)))
+            || matches!(out.receipts.last(), Some(Receipt::Failed(r)) if r.done);
+        let once = form.told().iter().filter(|t| t.starts_with("Quit")).count() == 1;
+        if !done || !once || form::front() != Some(form.theirs) || out.borrowed.is_empty() != (n == 1) {
+            wrong.push(format!(
+                "{step}: {:?}, in front {}, told {:?}",
+                out.receipts,
+                form::in_front(),
+                form.told()
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

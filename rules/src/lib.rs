@@ -47,8 +47,8 @@ const APART: [(&[&str], usize); 8] = [
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 278 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
     // 697 ms for one with the front lent, and 170 ms was all there was.
-    // 103 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
-    (&["crates/mac/"], 7_212),
+    // 172 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
+    (&["crates/mac/"], 7_422),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.

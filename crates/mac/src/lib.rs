@@ -130,7 +130,7 @@ fn heard<T, E>(app: &App, answer: Result<T, E>, silent: impl Fn(&E) -> bool) -> 
 
 /// That the app has ended goes before any other reason: one that is just ending can say anything of its windows.
 fn or_gone<T>(app: &App, done: Result<T, Trouble>, gone: Trouble) -> Result<T, Trouble> {
-    let ended = || i32::try_from(app.run).is_ok_and(|pid| pid > 0 && apps::started(pid).is_none());
+    let ended = || i32::try_from(app.run).is_ok_and(|pid| pid > 0 && apps::ended(pid));
     done.map_err(|why| if ended() { gone } else { why })
 }
 

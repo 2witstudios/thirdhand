@@ -11,15 +11,23 @@ use engine::view::{Control, Role};
 use crate::act::{self, No};
 use crate::ax::{El, Lost};
 use crate::session::Session;
-use crate::windows::Menus;
-use crate::{clock, ears, front, helper, keys, quirks, touch, typed, windows};
+use crate::windows::{Menus, Open};
+use crate::{clock, ears, front, helper, quirks, touch, typed, windows};
+
+pub(crate) mod shut;
+
+use shut::Shut;
 
 /// Whether a list that didn't come in time is still being looked out for.
 static LOOKING: AtomicBool = AtomicBool::new(false);
+/// Whether one came and won't shut.
+static STANDS: AtomicBool = AtomicBool::new(false);
 
 const MAY_OPEN: &str = "its list didn't open and shut again in time, so it can't be read. It may still open for a moment, and is shut then. No other is opened until that is over, 10 s at most";
 const STILL_LOOKING: &str =
     "a list that was asked for just now may still open, so no other is opened. Try again in a few seconds";
+const NOT_SHUT: &str = "its list opened and didn't shut again in time, so for now it may have the person's keyboard. It is told to shut, and no other is opened until it has";
+const STILL_STANDS: &str = "a list that was opened for you still stands open and doesn't shut, so it may have the person's keyboard. Tell them. No other is opened until it is gone";
 const IS_OPEN: &str = "a menu of that app is open already, so its list isn't opened. Try again in a moment";
 const UNREAD: &str = "its list opened and was shut again, but the app doesn't say what is in it";
 const ON_A_PAGE: &str = "this list can't be read without opening it over the person's work";
@@ -47,7 +55,7 @@ pub(crate) fn unfold(
         return Ok(Answer::Shown);
     }
     if LOOKING.load(SeqCst) {
-        return Err(No::Cannot(STILL_LOOKING));
+        return Err(No::Cannot(if STANDS.load(SeqCst) { STILL_STANDS } else { STILL_LOOKING }));
     }
     // Before the pause: starting it takes a moment.
     let ready = helper::ready();
@@ -88,7 +96,7 @@ pub(crate) fn unfold(
         list.at.map(|at| at.since(from)),
         clock::now().since(from)
     ));
-    let none = list.none();
+    let (none, came) = (list.none(), list.at.is_some());
     // For as long as it can be open the helper has to know of it.
     if over {
         list.gone()
@@ -96,7 +104,7 @@ pub(crate) fn unfold(
         look_out(list, from)
     }
     match none {
-        _ if !over => Err(No::Cannot(MAY_OPEN)),
+        _ if !over => Err(No::Cannot(if came { NOT_SHUT } else { MAY_OPEN })),
         Some(Lost::Refused) => Err(Lost::Refused.into()),
         Some(_) => Err(No::Cannot("it opens no list from behind")),
         // Broken off, or they may have chosen in it.
@@ -121,6 +129,34 @@ struct List {
     at: Option<Moment>,
     /// When it wasn't there yet, by the last look.
     before: Moment,
+    shut: Shut,
+    hands: Hands,
+}
+
+/// What the person clicked since the list was asked for.
+struct Hands {
+    /// Up to when that is known.
+    seen: Moment,
+    any: bool,
+    /// The last time in a window of the app's.
+    there: Option<Moment>,
+    /// Whether it may have been there. Then a menu of the app can be one that they opened, and it gets no key.
+    maybe: bool,
+}
+
+impl Hands {
+    fn look(&mut self, pid: i32) {
+        let (now, ago) = (clock::now(), touch::since_click());
+        if ago <= now.since(self.seen) {
+            let on = windows::lying().map(|all| all.whose(touch::pointer()) == Some(pid));
+            self.any = true;
+            self.maybe |= on != Some(false);
+            if on == Some(true) {
+                self.there = Some(Moment(now.0.saturating_sub(ago)));
+            }
+        }
+        self.seen = now;
+    }
 }
 
 impl List {
@@ -131,14 +167,17 @@ impl List {
             let _ = tell.send(its.perform("AXPress", until));
             ears::ring();
         });
-        List { menus, el: el.clone(), told, said: None, at: None, before: clock::now() }
+        let now = clock::now();
+        let hands = Hands { seen: now, any: false, there: None, maybe: false };
+        List { menus, el: el.clone(), told, said: None, at: None, before: now, shut: Shut::default(), hands }
     }
 
     /// Whether it is open now.
-    fn look(&mut self) -> bool {
+    fn look(&mut self) -> Open {
+        self.hands.look(self.menus.pid);
         let now = clock::now();
         let open = self.menus.open();
-        if open {
+        if open == Open::Yes {
             self.is_there();
         }
         self.before = now;
@@ -169,7 +208,7 @@ impl List {
         // The last of the time is for shutting it.
         let last = from + clock::left(until).saturating_sub(quirks::LIST_STANDS);
         while held.is_empty() && !moved() && self.none().is_none() {
-            let open = self.look();
+            let open = self.look() == Open::Yes;
             let end = self.at.map_or(last, |at| at + quirks::LIST_STANDS * 3 / 4);
             if clock::left(end).is_zero() {
                 break;
@@ -195,21 +234,37 @@ impl List {
     /// 52221833586).
     fn settle(&mut self, end: Moment) -> bool {
         if self.at.is_some() {
-            shut(&self.menus, menu_of(&self.el, end).as_ref(), end);
+            self.shut(end);
         }
         loop {
             let open = self.look();
-            if !open && (self.at.is_some() || self.none().is_some()) {
+            if open == Open::No && (self.at.is_some() || self.none().is_some()) {
                 return true;
             }
             if clock::left(end).is_zero() {
                 return false;
             }
-            if open {
-                shut(&self.menus, menu_of(&self.el, end).as_ref(), end);
-            } else {
-                ears::next(end.min(clock::now() + quirks::WINDOW_SERVER));
+            if open == Open::Yes {
+                self.shut(end);
             }
+            ears::next(end.min(clock::now() + quirks::WINDOW_SERVER));
+        }
+    }
+
+    /// Whether they clicked in the app while the list was there. What stands there from then on is theirs to use.
+    fn is_theirs(&self) -> bool {
+        self.at.zip(self.hands.there).is_some_and(|(at, click)| click >= at)
+    }
+
+    fn shut(&mut self, until: Moment) {
+        if !self.is_theirs() {
+            let menu = menu_in(&self.el, until);
+            self.shut.tell(
+                &self.menus,
+                menu.as_ref().map(Option::as_ref).map_err(|e| *e),
+                !self.hands.maybe,
+                until,
+            );
         }
     }
 
@@ -228,53 +283,53 @@ fn is_another(before: Option<&String>, now: Option<String>) -> bool {
 }
 
 /// Goes on looking for a list that hasn't come yet, or didn't shut, while nobody waits for it: it would come up over the
-/// person's work. Once they have clicked, a menu of that app can be one that they opened.
+/// person's work. A click of theirs elsewhere changes nothing in that. One that came and stands counts as open until it is seen
+/// to be gone, however long that takes.
 fn look_out(mut list: List, from: Moment) {
     LOOKING.store(true, SeqCst);
     std::thread::spawn(move || {
         let end = from + quirks::LIST_LATE;
-        let clicked = || touch::since_click() < clock::now().since(from);
         let mut over = false;
-        while !over && !clicked() && !clock::left(end).is_zero() {
-            over = list.settle(end.min(clock::now() + quirks::LIST_STANDS));
+        while !over && (list.at.is_some() || !clock::left(end).is_zero()) {
+            if clock::left(end).is_zero() || list.is_theirs() {
+                STANDS.store(true, SeqCst);
+                ears::next(clock::now() + quirks::LOOKS_AGAIN);
+                over = list.look() == Open::No;
+            } else {
+                over = list.settle(end.min(clock::now() + quirks::LIST_STANDS));
+            }
         }
         clock::trace(&format!("a late list: over {over} after {:?}", clock::now().since(from)));
-        if clicked() {
+        if list.hands.any {
             // The order of the windows is theirs by now.
             windows::forget();
         }
         list.gone();
+        STANDS.store(false, SeqCst);
         LOOKING.store(false, SeqCst);
     });
 }
 
-/// Shuts an app's open menu, and says whether none is open any more.
-pub(crate) fn shut(menus: &Menus, menu: Option<&El>, until: Moment) -> bool {
-    let done = |until| {
-        while menus.open() {
-            if clock::left(until).is_zero() {
-                return false;
-            }
-            ears::next(until.min(clock::now() + quirks::WINDOW_SERVER));
-        }
-        true
+/// The menu inside a pop-up button, if the app says that it has one now.
+fn menu_in(el: &El, until: Moment) -> Result<Option<El>, Lost> {
+    let inside = match el.get("AXChildren", until) {
+        Ok(inside) => inside.elements(),
+        Err(Lost::Nothing) => return Ok(None),
+        Err(lost) => return Err(lost),
     };
-    if let Some(menu) = menu {
-        let _ = menu.perform("AXCancel", until);
-        if done(until.min(clock::now() + quirks::MENU_CLOSES)) {
-            return true;
+    for one in inside {
+        match one.get("AXRole", until) {
+            Ok(role) if role.text() == "AXMenu" => return Ok(Some(one)),
+            Ok(_) | Err(Lost::Nothing) => {}
+            Err(lost) => return Err(lost),
         }
-    } else if !menus.open() {
-        return true;
     }
-    // A browser's menus don't take that, only the key.
-    keys::escape(menus.pid) && done(until)
+    Ok(None)
 }
 
-/// The menu inside a pop-up button, if it has one now.
+/// The same, or nothing if the app doesn't say.
 fn menu_of(el: &El, until: Moment) -> Option<El> {
-    let inside = el.get("AXChildren", until).ok()?.elements();
-    inside.into_iter().find(|c| c.get("AXRole", until).is_ok_and(|r| r.text() == "AXMenu"))
+    menu_in(el, until).ok().flatten()
 }
 
 /// The items of a menu that have a name now. One whose window is another by now names none.

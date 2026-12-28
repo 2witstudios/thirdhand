@@ -115,6 +115,12 @@ pub(crate) const CLICKS: Duration = Duration::from_millis(15);
 /// How many things a page may have inside one control.
 pub(crate) const DEEP: usize = 30;
 
+/// For how long that one looks out for a list that was asked for just before we ended [guess]. The latest came 697 ms after the press
+/// (run 52206955920).
+pub(crate) const HELPER_LOOKS: Duration = Duration::from_secs(1);
+/// How long after a click in the Dock that no running app takes somebody may still come forward by it, before the person's app is asked for
+/// [guess].
+pub(crate) const NOBODY_COMES: Duration = Duration::from_millis(1500);
 /// How long our own second process may take to say that it knows of a list. It only reads a line.
 pub(crate) const HELPER: Duration = Duration::from_millis(250);
 

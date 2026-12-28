@@ -135,7 +135,7 @@ pub(crate) fn clicked(since: Moment, ours: u64, theirs: u64) -> Clicked {
     if click > now.since(since) {
         return Clicked::Nothing;
     }
-    let at = touch::pointer();
+    let at = touch::clicked_at();
     if windows::in_the_margin(at) {
         // The Dock's own windows don't say it: they are as large as the screen.
         let until = now + quirks::ASKS;

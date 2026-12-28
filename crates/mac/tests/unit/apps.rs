@@ -23,6 +23,14 @@ fn a_process_is_known_by_when_it_began() {
 }
 
 #[test]
+fn a_process_of_another_user_has_not_ended() {
+    // The first one is root's and always there. The longer answer isn't given of it.
+    assert_eq!(started(1), None);
+    assert!(!ended(1) && there(1));
+    assert!(ended(i32::MAX));
+}
+
+#[test]
 fn a_process_that_ended_is_not_there() {
     assert!(there(std::process::id().try_into().unwrap()));
     let mut child = std::process::Command::new("sleep").arg("60").spawn().unwrap();

@@ -29,11 +29,31 @@ impl Menus {
     }
 
     /// Whether another one is open now, on this desktop or on another, where it takes the person's keys unseen.
-    pub(crate) fn open(&self) -> bool {
-        if menu_is_open(self.pid) {
-            return true;
+    pub(crate) fn open(&self) -> Open {
+        self.among(&shown(HERE), &shown(CGWindowListOption::OptionAll))
+    }
+
+    fn among(&self, here: &[(Window, i64)], all: &[(Window, i64)]) -> Open {
+        if menus(here, self.pid).next().is_some() || menus(all, self.pid).any(|id| !self.before.contains(&id))
+        {
+            Open::Yes
+        } else if here.is_empty() || all.is_empty() {
+            Open::Untold
+        } else {
+            Open::No
         }
-        let all = shown(CGWindowListOption::OptionAll);
-        all.is_empty() || menus(&all, self.pid).any(|id| !self.before.contains(&id))
     }
 }
+
+/// Whether a menu is open, by the window server.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Open {
+    Yes,
+    No,
+    /// It says nothing of any window.
+    Untold,
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/open_menus.rs"]
+mod tests;

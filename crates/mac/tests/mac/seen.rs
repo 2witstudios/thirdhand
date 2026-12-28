@@ -1,0 +1,35 @@
+//! Where an app can be seen, for a click of the person's.
+
+use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect};
+use objc2_core_graphics::{
+    CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowBounds,
+    kCGWindowLayer, kCGWindowOwnerPID,
+};
+
+/// A place on the screen where a window of this app is on top, but not where one of the others has its window.
+pub(crate) fn seen_of(pid: u32, others: &[u32]) -> Option<CGPoint> {
+    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0)?;
+    // SAFETY: it is a list of such dictionaries, as its documentation says.
+    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
+    // SAFETY: names that the system defines and never changes.
+    let (layer, owner, bounds) = unsafe { (kCGWindowLayer, kCGWindowOwnerPID, kCGWindowBounds) };
+    let windows = all.iter().filter_map(|w| {
+        let number = |key| w.get(key)?.downcast_ref::<CFNumber>()?.as_i64();
+        let mut at = CGRect::default();
+        let found = w.get(bounds)?;
+        // SAFETY: a dictionary that the system made of a rectangle, and a place of ours to write to.
+        let known = unsafe { CGRectMakeWithDictionaryRepresentation(found.downcast_ref(), &raw mut at) };
+        (known && number(layer)? == 0).then_some((number(owner)? as u32, at))
+    });
+    let windows: Vec<_> = windows.collect();
+    let holds = |r: &CGRect, p: &CGPoint| {
+        let (x, y) = (p.x - r.origin.x, p.y - r.origin.y);
+        x > 4.0 && y > 4.0 && x < r.size.width - 4.0 && y < r.size.height - 4.0
+    };
+    let mut places = (0..40)
+        .flat_map(|y| (0..60).map(move |x| CGPoint::new(f64::from(x) * 20.0, 700.0 - f64::from(y) * 15.0)));
+    places.find(|p| {
+        windows.iter().find(|(_, r)| holds(r, p)).is_some_and(|w| w.0 == pid)
+            && !windows.iter().any(|(of, r)| others.contains(of) && holds(r, p))
+    })
+}

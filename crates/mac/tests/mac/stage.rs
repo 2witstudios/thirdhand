@@ -9,6 +9,7 @@ mod form;
 mod heap;
 mod order;
 mod reading;
+mod seen;
 mod starts;
 mod typed;
 

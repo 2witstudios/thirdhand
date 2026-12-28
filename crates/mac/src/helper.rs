@@ -11,8 +11,9 @@ use std::sync::mpsc::{Receiver, channel};
 use engine::hands::{LONGEST_CALL, Moment};
 
 use crate::ax::El;
-use crate::windows::Menus;
-use crate::{clock, lock, popups, quirks};
+use crate::popups::shut::Shut;
+use crate::windows::{Menus, Open};
+use crate::{clock, ears, lock, quirks};
 
 const ASKED: &str = "--shut-what-is-open";
 
@@ -96,11 +97,26 @@ pub fn served() -> bool {
     let mut said = open.split(' ').filter_map(|n| n.parse::<i64>().ok());
     if let Some(pid) = said.next().and_then(|pid| i32::try_from(pid).ok()) {
         let (menus, until) = (Menus { pid, before: said.collect() }, clock::now() + LONGEST_CALL * 2);
-        if menus.open() {
-            popups::shut(&menus, menu(&El::app(pid), 0, until).as_ref(), until);
-        }
+        shut(&menus, until);
     }
     true
+}
+
+/// Shuts the list, also if it comes only now: it can have been asked for just before.
+fn shut(menus: &Menus, until: Moment) {
+    let (looks, mut shut, mut seen) = (clock::now() + quirks::HELPER_LOOKS, Shut::default(), false);
+    while !clock::left(until).is_zero() {
+        match menus.open() {
+            Open::Yes => {
+                seen = true;
+                shut.tell(menus, Ok(menu(&El::app(menus.pid), 0, until).as_ref()), true, until);
+            }
+            Open::No if seen => break,
+            _ if !seen && clock::left(looks).is_zero() => break,
+            _ => {}
+        }
+        ears::next(until.min(clock::now() + quirks::WINDOW_SERVER));
+    }
 }
 
 /// The first menu with something in it, outside the menu bar.
