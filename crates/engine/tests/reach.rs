@@ -169,7 +169,14 @@ fn what_nobody_knows_always_asks() {
             keys("space", Some(&c)),
             keys("return", Some(&c)),
         ] {
-            assert!(matches!(judge(kind, action, &view), Verdict::Ask(_)), "seed {seed}: {}", c.line());
+            // A picture can be another computer's screen, and a space would be typed there.
+            let typed = role == Role::Image && matches!(&action, Action::Keys(chord, _) if chord.is("space"));
+            let right = match judge(kind, action, &view) {
+                Verdict::Never(_) => typed,
+                // Being on the website of a page can come first.
+                verdict => matches!(verdict, Verdict::Ask(_)),
+            };
+            assert!(right, "seed {seed}: {}", c.line());
         }
     }
 }
