@@ -12,7 +12,8 @@ use windows::Win32::System::Threading::{
     AttachThreadInput, GetCurrentThreadId, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, SetFocus, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
+    GetAsyncKeyState, SetFocus, VIRTUAL_KEY, VK_CONTROL, VK_LBUTTON, VK_LWIN, VK_MBUTTON, VK_MENU,
+    VK_RBUTTON, VK_RWIN,
 };
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -132,6 +133,12 @@ const LIST: &str = "XamlExplorerHostIslandWindow";
 pub(crate) fn listed() -> bool {
     // SAFETY: takes nothing.
     [CHOOSING, LIST].contains(&class(unsafe { GetForegroundWindow() }.0 as isize).as_str())
+}
+
+/// Whether a mouse button is down, or was since this was last asked. The system knows that before anybody hears of it.
+pub(crate) fn pressed() -> bool {
+    // SAFETY: takes a button's number.
+    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].map(|b| unsafe { GetAsyncKeyState(b.0.into()) }) != [0; 3]
 }
 
 /// Whether the person is choosing a window, or may be about to: before its list is there, the app in front is

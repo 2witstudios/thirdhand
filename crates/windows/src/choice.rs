@@ -148,9 +148,17 @@ pub(crate) fn how(pid: u32, seen: Seen) -> Left {
 pub(crate) fn put_back(window: isize, sees: bool) {
     // The start menu may be just coming up, and then nothing is in front.
     let opening = || desk::front().is_none() && ears::since_called() < quirks::FRONT;
-    if desk::choosing() || desk::in_a_launcher() || opening() || coming() {
-        let turn = state(|s| s.turns);
-        drop(std::thread::spawn(move || after(window, turn)));
+    // To ask for the front in the moment of their click takes the click from the taskbar.
+    let unheard = desk::pressed() && ears::since_called() > quirks::HEARD;
+    if unheard || desk::choosing() || desk::in_a_launcher() || opening() || coming() {
+        let (turn, calls) = state(|s| (s.turns, ears::calls()));
+        drop(std::thread::spawn(move || {
+            let end = clock::now() + quirks::HEARD;
+            while unheard && ears::calls() == calls && !clock::left(end).is_zero() {
+                std::thread::park_timeout(Duration::from_millis(1));
+            }
+            after(window, turn);
+        }));
     } else if sees {
         to_front(window);
     } else {
