@@ -103,7 +103,7 @@ LIST
 
 # Each worker has one copy and one build folder, so only the engine is built again.
 work() {
-  copy=$(mktemp -d); trap 'rm -rf "$copy"' EXIT
+  copy=$1; mkdir "$copy"
   git ls-files --cached --others --exclude-standard | while read -r f; do [ ! -f "$f" ] || echo "$f"; done | tar -cf - -T - | tar -xf - -C "$copy"
   cd "$copy/crates/engine"
   # Whatever the caller has set: in a shared folder one worker would test another's fault.
@@ -126,17 +126,22 @@ work() {
   return $missed
 }
 
-if [ "${1:-}" = --work ]; then work; exit; fi
-all=$(mktemp -d); trap 'rm -rf "$all"' EXIT
+if [ "${1:-}" = --work ]; then work "$2"; exit; fi
+case ${HALF:-} in '' | 0 | 1) ;; *) echo "HALF is 0 or 1" >&2; exit 2 ;; esac
+[ $# = 0 ] || HALF=
+# Under its own number: a run that was killed can't take its copies away, and the next one does.
+for left in "${TMPDIR:-/tmp}"/thirdhand-faults.*; do kill -0 "${left##*.}" 2>/dev/null || rm -rf "$left"; done
+all=${TMPDIR:-/tmp}/thirdhand-faults.$$; mkdir "$all"
+trap 'kill $(jobs -p) 2>/dev/null || :; rm -rf "$all"' EXIT; trap 'exit 1' HUP INT TERM
 if [ $# = 0 ]; then faults | awk -v half="${HALF:-}" 'half == "" || NR % 2 == half + 0' > "$all/list"; fi
 # By its name, with or without the test after the @. One that isn't here must not look like one that was noticed.
 for name; do faults | grep -E "^$name(@[a-z_]+)? " >> "$all/list" || { echo "no fault is called $name" >&2; exit 2; }; done
 workers=${WORKERS:-4}
 i=0; while IFS= read -r line; do printf '%s\n' "$line" >> "$all/part$((i % workers))"; i=$((i + 1)); done < "$all/list"
-for part in "$all"/part*; do ./faults.sh --work < "$part" > "$part.said" 2>&1 || touch "$all/missed" & done
+for part in "$all"/part*; do ./faults.sh --work "$part.copy" < "$part" > "$part.said" 2>&1 || touch "$all/missed" & done
 wait
 cat "$all"/*.said
 noticed=$(cat "$all"/*.said | grep -c '^noticed ' || true) ran=$(wc -l < "$all/list") there=$(faults | wc -l)
-echo "$((noticed)) noticed of $((ran)) planted; there are $((there)) in all"
+echo "$((noticed)) noticed of $((ran)) planted; there are $((there)) in all${HALF:+, and this was half $HALF of 0 and 1}"
 [ "$noticed" -eq "$ran" ] || touch "$all/missed"
 [ ! -f "$all/missed" ] || { echo "not every fault was noticed" >&2; exit 1; }
