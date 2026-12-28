@@ -11,7 +11,7 @@ match sys.argv[1]:
     case "seen": out("choice.rs", "    if taskbar.is_some() {\n", "    if taskbar.is_some_and(|t| t.0 == -9999) {\n")
     case "now": out("front.rs", "        Some(true) => (clock::now(), Duration::ZERO),", "        Some(true) => (when, Duration::ZERO),")
     case "base": subprocess.run(["git", "checkout", "e493ef88934406d1a77834f6d2e0e23161312d5f", "--", "crates/windows/src"], check=True)
-out("front.rs", "    unsafe {\n        let _joined", "    clock::trace(&format!(\"ASK {} again, heard {}\", desk::app_of(window), ears::since_called().as_millis()));\n    unsafe {\n        let _joined")
+out("front.rs", "    unsafe {\n        let _joined", "    unsafe {\n        clock::trace(&format!(\"ASK {} again, heard {}\", desk::app_of(window), ears::since_called().as_millis()));\n        let _joined")
 out("front.rs", "    let noted = state(|s| {\n", """    if state(|s| s.now != pid) {
         clock::trace(&format!("CAME {pid}: called {called:?}, {}", choice::said()));
     }
