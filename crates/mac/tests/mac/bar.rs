@@ -507,6 +507,62 @@ impl Tab {
         }
     }
 
+    /// Can the cursor be moved by choosing a place in the text, so that the browser doesn't come forward for it as it does when a field is given the
+    /// cursor? Into City, a text written there, and back.
+    fn marks(&self, place: Place, chooses: bool) {
+        let truly = self.leaves(place);
+        let mut page = self.part("City");
+        while words(&page, "AXRole") != "AXWebArea" {
+            page = placed::ask(&page, "AXParent").unwrap().downcast::<AXUIElement>().ok().unwrap();
+        }
+        let city = self.part("City");
+        let was = placed::ask(&truly, "AXSelectedTextMarkerRange");
+        let (at, had) = (range(&truly), told().len());
+        let mut value: *const CFType = std::ptr::null();
+        // SAFETY: the place is ours, and what it is given belongs to us.
+        let asked = unsafe {
+            city.copy_parameterized_attribute_value(
+                &CFString::from_static_str("AXTextMarkerRangeForUIElement"),
+                &city,
+                NonNull::from(&mut value),
+            )
+        };
+        // SAFETY: as above.
+        let of_city = NonNull::new(value.cast_mut()).map(|v| unsafe { CFRetained::from_raw(v) });
+        let who = || has_cursor(self.pid).map_or("nothing".into(), |el| words(&el, "AXDescription"));
+        let front = || form::front() == Some(self.theirs);
+        let into = if chooses {
+            of_city.as_ref().map(|r| set(&page, "AXSelectedTextMarkerRange", r))
+        } else {
+            Some(set(&city, "AXFocused", CFBoolean::new(true)))
+        };
+        pause(250);
+        let after_in = (who(), front());
+        let wrote = set(&city, "AXValue", &CFString::from_static_str("Oslo"));
+        pause(250);
+        let after_text = (text(&city), text(&truly), front());
+        let back = if chooses {
+            was.as_ref().map(|r| set(&page, "AXSelectedTextMarkerRange", r))
+        } else {
+            Some(set(&truly, "AXFocused", CFBoolean::new(true)))
+        };
+        pause(250);
+        let after_back = (who(), range(&truly), front());
+        let heard = told().split_off(had);
+        bring(self.pid);
+        pause(300);
+        key(K, CGEventFlags::empty());
+        pause(500);
+        println!(
+            "MARKS {} {place:?} by choosing {chooses}: at {at:?}, range of City {} {}, theirs {}; into {into:?} then {after_in:?}; wrote {wrote} then {after_text:?}; back {back:?} then {after_back:?}; heard {heard:?}; after their k {}",
+            self.name,
+            asked.0,
+            of_city.is_some(),
+            was.is_some(),
+            self.texts(&truly)
+        );
+    }
+
     fn texts(&self, truly: &Held) -> String {
         let page = ["City", "Rich", "Mine"].map(|l| format!("{l} {:?}", text(&self.part(l)))).join(", ");
         format!("their field {:?}, {page}", text(truly))
@@ -603,6 +659,12 @@ fn part(name: &'static str, part: &str, port: u16, theirs: &form::Form) -> usize
         for place in [Place::MineMiddle, Place::RichMiddle, Place::BarEnd, Place::Find] {
             tab.names(place, &engine);
         }
+    } else if part == "marks" {
+        for chooses in [true, false] {
+            for place in [Place::MineMiddle, Place::MineMiddle, Place::RichMiddle, Place::BarEnd] {
+                tab.marks(place, chooses);
+            }
+        }
     } else if part == "back" {
         for place in PLACES {
             tab.round(place, Does::Nothing, false);
@@ -654,7 +716,9 @@ pub(crate) fn main() {
         assert!(Command::new("sh").args(["-c", "printf PASTED | pbcopy"]).status().unwrap().success());
         let port = serve();
         let mut failed = 0;
-        for (name, parts) in [("Google Chrome", &["names", "key", "back"][..]), ("Safari", &["names"][..])] {
+        for (name, parts) in
+            [("Google Chrome", &["names", "key", "back"][..]), ("Safari", &["names", "marks"][..])]
+        {
             for &what in parts {
                 let tried = std::panic::AssertUnwindSafe(|| part(name, what, port, &theirs));
                 let wrong = std::panic::catch_unwind(tried).unwrap_or(1);
