@@ -9,6 +9,7 @@ import here, mcp
 PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF / "proof/apps")); os.environ["PROOF_WINDOW"] = "ways"
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
 import check
+check.App.how_it_opened = lambda app, shown: ""  # that story needs their own watcher, and isn't read here
 ROUNDS, PLANTED = int(sys.argv[1]), "--planted" in sys.argv
 TOLD, UNSURE = ("Name", "Note", "Plan", "Newsletter", "Weekly", "Monthly"), ("Letter",)  # a rich text box can show a text and not tell of it, so nothing is claimed
 plans = ("Team", "Enterprise", "Free")
