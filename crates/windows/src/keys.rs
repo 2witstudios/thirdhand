@@ -102,6 +102,11 @@ pub(crate) fn press(
     if let Some(c) = at {
         s.same(c)?;
     }
+    let for_window = keys.for_window(at.is_some_and(|c| c.role == Role::Area));
+    let edits = !for_window && !keys.only_moves();
+    if edits && wpf::is_fresh(s) {
+        return Err(No::WHOLE);
+    }
     if s.focus(windows) != at.map(|c| c.id) {
         return Err(No::Changed);
     }
@@ -114,8 +119,7 @@ pub(crate) fn press(
             return Err(No::CHOOSING);
         }
         let node = at.and_then(|c| s.nodes.get(&c.id)).cloned();
-        let for_window = keys.for_window(at.is_some_and(|c| c.role == Role::Area));
-        wpf::before_key(s, node.as_ref(), for_window, !for_window && !keys.only_moves(), until)?;
+        wpf::before_key(s, node.as_ref(), for_window, edits, until)?;
         return send(&keys);
     }
     // A message can't say that Control or Shift is held.

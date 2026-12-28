@@ -64,7 +64,7 @@ def keys(kind, rounds, after):
         for n in range(rounds):
             for many in after:
                 if n or many != after[0]: c.act(app.id, ("type", "Town", "Old Town")); c.act(app.id, ("type", "City", "Before"))
-                before = len(app.rows()); ok, out, _ = c.act(app.id, ("type", "City", "Porto")); said, saves, bad, whole, inside = [out], [], [] if ok else ["not typed"], True, True; look = c.look(app.id)[1]
+                before = len(app.rows()); ok, out, _ = c.act(app.id, ("type", "City", "Porto")); said, saves, bad, whole, inside = [out], [], [] if ok else ["not typed"], True, True; began = time.time(); look = c.look(app.id)[1]
                 for key in many.split() if ok else []:
                     ok, out = step(("click", {"click": "Save", "city": "City"}[key])) if key in ("click", "city") else step(*[("press", k) for k in key.split("+")] if key == "x+y" else [("press", key)]); said.append(out); look = c.look(app.id)[1]
                     if key == "city": whole = False
@@ -75,6 +75,7 @@ def keys(kind, rounds, after):
                 if many in KNOWN: bad += [f"it isn't as it was known to be any more: {city!r}"] * (("xy" in city) == (kind == "selects"))
                 if whole and city != "Porto" or not whole and "x" not in city and many not in KNOWN: bad.append(f"City shows {city!r}")
                 if (town == "Old Town") == (many == "tab x"): bad.append(f"Town shows {town!r}")
+                if many in ("x", "backspace") and (came := [m for m in app.fronts(began) if "witness" not in m]): bad.append(f"the front was taken for a key that is refused: {came}")
                 if saved != saves: bad.append(f"it saved {saved}, and showed {saves}")
                 unsure = any(UNSURE in o for o in said)
                 if unsure: bad.append("said for nothing")
