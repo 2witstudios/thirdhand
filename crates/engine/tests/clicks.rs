@@ -68,6 +68,32 @@ fn clicks_that_nobody_could_look_after_are_told_as_that() {
     assert!(out.text.contains(UNWATCHED) && !out.text.contains(LOST), "{}", out.text);
 }
 
+/// Neither stops the call or doubts anything: what was set is read back as always.
+#[test]
+fn a_field_left_unheard_and_a_list_left_open_are_told_once_and_change_no_receipt() {
+    let steps = [("type", "Full name", "Ada"), ("click", "Newsletter", "")];
+    let without = form().does(&steps);
+    let desk = form();
+    let all = [
+        (
+            What::LeaveUnheard,
+            "The page may not have noticed that the field was left. If it checks or saves then, look",
+        ),
+        (What::ListLeftOpen, "A list of options that was opened here may still be open."),
+    ];
+    for (what, _) in all {
+        heard(&desk, 0, what);
+        heard(&desk, 1, what);
+    }
+    let (out, next) = (desk.does(&steps), desk.does(&steps));
+    for (_, said) in all {
+        assert_eq!(out.text.matches(said).count(), 1, "{}", out.text);
+        assert!(!without.text.contains(said) && !next.text.contains(said), "{}", next.text);
+    }
+    assert_eq!(confirmed(&out), confirmed(&without));
+    assert_eq!(confirmed(&out), 2, "{}", out.text);
+}
+
 /// It waits for an answer that tells it, also if what heard it gave none.
 #[test]
 fn a_look_tells_it_too_and_nothing_drops_it() {
