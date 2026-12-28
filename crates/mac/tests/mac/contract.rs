@@ -8,12 +8,13 @@ mod form;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Duration;
 
+use engine::claims::ELSEWHERE;
 use engine::guard::{Case, Guard, Verdict};
 use engine::rules::{Caller, Level};
 use engine::table::Table;
 use form::Form;
 use hands::contract::{ALL, Stage, Test};
-use hands::{Action, Chord, Control, Hands, LONGEST_CALL, Menu, Permit, Role, Scope, Trouble, View};
+use hands::{Action, App, Chord, Control, Hands, LONGEST_CALL, Menu, Permit, Role, Scope, Trouble, View};
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
 
@@ -56,27 +57,52 @@ pub(crate) fn main() {
 /// For how long the engine lends the front at most.
 const LEASE: Duration = Duration::from_millis(250);
 
+/// Leave to do anything: these tests are about the hands, not the guard.
+fn leave(app: &App, view: &View, action: Action) -> Result<Permit, String> {
+    let table = Table::new(Caller::at(Level::Full), Vec::new());
+    let now = clock::now();
+    let case = Case { app: app.clone(), action, view, marked: false, stood: false, gone: &[], now };
+    match Guard::default().judge(&table, case, None) {
+        Verdict::Go(permit) => Ok(permit),
+        no => Err(format!("{no:?}")),
+    }
+}
+
+/// The form was open before we came, and nothing in it was used yet. So a menu's command doesn't go, since it can be for the person's work
+/// there. After a button of it was pressed the same one goes.
+fn no_command_at_first(s: &dyn Stage) -> Result<(), String> {
+    let (h, soon) = (s.hands(), || clock::now() + LONGEST_CALL);
+    let app = h.find("Contract").ok_or("the form isn't there")?;
+    let view = h.read(&app, Scope::Whole, soon()).map_err(|e| format!("{e:?}"))?;
+    let export = || {
+        let under = ["File".to_owned(), "Export".to_owned()];
+        let found = h.menu(&app, Menu::Under(&under), soon()).map_err(|e| format!("{e:?}"))?;
+        let permit = leave(&app, &view, Action::Menu(found.into_iter().next().ok_or("no Export")?))?;
+        Ok::<_, String>(h.act(permit, soon()))
+    };
+    let exported = || s.told().contains(&"Export".to_owned());
+    match export()? {
+        Err(Trouble::Cannot(ELSEWHERE)) => {}
+        other => return Err(format!("as the first step: {other:?}")),
+    }
+    std::thread::park_timeout(Duration::from_millis(500));
+    if exported() {
+        return Err("it was refused, and done".to_owned());
+    }
+    let go = view.controls.iter().find(|c| c.label == "Go").cloned().ok_or("no Go")?;
+    h.act(leave(&app, &view, Action::Press(go))?, soon()).map_err(|e| format!("Go: {e:?}"))?;
+    form::wait("Go", || s.told().contains(&"Go".to_owned()).then_some(()));
+    export()?.map_err(|e| format!("after a press: {e:?}"))?;
+    form::wait("Export", || exported().then_some(()));
+    Ok(())
+}
+
 /// What only works in front is done in one lease, though the menus were asked just before it, as the engine does.
 fn saves_in_a_lease(s: &dyn Stage) -> Result<(), String> {
     let (h, soon) = (s.hands(), || clock::now() + LONGEST_CALL);
     let app = h.find("Contract").ok_or("the form isn't there")?;
     let view = h.read(&app, Scope::Whole, soon()).map_err(|e| format!("{e:?}"))?;
-    let permit = |action| -> Result<Permit, String> {
-        let table = Table::new(Caller::at(Level::Full), Vec::new());
-        let case = Case {
-            app: app.clone(),
-            action,
-            view: &view,
-            marked: false,
-            stood: false,
-            gone: &[],
-            now: clock::now(),
-        };
-        match Guard::default().judge(&table, case, None) {
-            Verdict::Go(permit) => Ok(permit),
-            no => Err(format!("{no:?}")),
-        }
-    };
+    let permit = |action| leave(&app, &view, action);
     let save = || -> Result<Permit, String> {
         let keys = Chord::parse("cmd+s")?;
         let found = h.menu(&app, Menu::Keys(&keys), soon()).map_err(|e| format!("{e:?}"))?;
@@ -275,6 +301,7 @@ fn all() -> bool {
     std::fs::create_dir_all(&folder).unwrap();
     form::build(&folder);
     let own: &[(&str, Test)] = &[
+        ("a menu's command isn't the first thing in an app that was open", no_command_at_first),
         ("Save works within one lease", saves_in_a_lease),
         ("an error means that nothing was done", an_error_did_nothing),
         ("a popover is told as a dialog", tells_a_popover),
