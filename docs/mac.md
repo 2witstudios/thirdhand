@@ -233,30 +233,40 @@ Once something was asked of the app, only its answer that it has no such action 
 asked before anything is done to it, so a field that takes no text doesn't get the cursor either. An app that doesn't come
 forward in time is `Hung`, though it may still come: the engine gives the front back in that case too.
 
-## Nothing opens a menu behind the person
+## An app's own list is opened for a moment, from behind
 
-Measured by the proof lane on macOS 26: when an app in the background opens a pop-up's menu, macOS raises that app's
-window over the person's and leaves it there, the menu takes their keys, and it stays open if thirdhand ends meanwhile.
-So `Unfold` and `Pick` never open one in the background, nor does anything else here: context menus, menu buttons, the
-menu bar.
+A list in AppKit or SwiftUI that was never open lists no items. So `Unfold` opens it once, reads its options and shuts it
+again at once, while the app stays behind. From then on an item is pressed while the list is shut, with its name read again
+just before. Nothing else here opens a menu: no context menu, no menu button on a page, not the menu bar.
 
+- **The front never changes, but two things can be noticed.** The app's window comes over the person's with the list and is put
+  back after it, and the list takes the keys that are pressed while it stands. On macOS 26 (run 52212610875, 128 of 128 opened,
+  read and shut, with a key of the person's every 10 ms) the window lay over theirs for 52 to 111 ms in the median, by the kind of
+  list, and 198 at most.
+- **So it needs a pause of the person's:** 1.0 s without a key, a click or a movement, looked at once more right before the press.
+  Anything they do after that breaks it off.
+- **A key of theirs can still fall into it, and then it can do something in the app.** Return, Space, and Down with Return chose an
+  option in the open list; a letter that came just after it went into the form's field; Return pressed Save and Escape pressed
+  Cancel. So it is told that a key went there, never which, and nothing counts as unchanged after it. Whether the list shows
+  another option than before is read each time.
+- **The focus on the list first doesn't keep the keys out.** It kept every letter from the field (0 of 64 openings, 33 of 64 without),
+  but Return and Escape reach a form's default buttons without any focus: Save once and Cancel once in 20 presses each. It would
+  also move the app's own focus. So it isn't done.
+- **Why it isn't done with the front lent any more.** Coming forward, being read and showing the list had to fit into 170 ms.
+  SwiftUI's lists on macOS 15 were there only after 180 to 697 (run 52206955920), and an app that was merely busy was said not
+  to answer (run 52210174424). And while it was lent, all of the person's keys went to the app. From behind, 152 of 152 opened (macOS 15
+  and 26, run 52206955920). A list may come as late as the call allows now, about 1.3 s; what is kept short is how long it stands.
+- **Catalyst's lists are refused.** They open from behind, but their options aren't inside the pop-up, so they aren't read.
 - `AXValue` set on a pop-up answers "success" and does nothing. The answer is no proof that something was chosen, so
   the value is read afterwards and a wrong one is said.
 - **Shut again, AppKit's list says of nothing inside it any more**, from the first moment on (macOS 15, 6 of 6, run
   52121756823). But the options read while it was open go on saying their names, and pressing one of them 2.8 s later chose
   it, and the app was told (6 of 6). So the hands keep them until one is chosen. Not measured: SwiftUI's lists.
-- A list in AppKit or SwiftUI that was never open lists no items. Its options are read by opening it once: with the
-  front, in a pause of the person's, shut again at once. One pointer movement breaks it off. From then on an item is
-  pressed while the list is shut, with its name read again just before.
-- That pause is 1.0 s, by the lead's rule for how many keys may be lost. The proof lane measured on macOS 26 that an
-  opening holds the keyboard for 37 ms on average (95% range 32 to 42), only while the list can be seen, and that
-  another process learns of a key within 13 ms (40 keys). Not measured: the same for mouse events, and macOS 15. The
-  engine waits that long before every use of the front.
 - If thirdhand ends while a list is open, a second process shuts it.
 - **That the app has answered the press says nothing of the list.** The answer came about 0.5 ms after the press,
   and the list up to 46 ms after it on macOS 15 (83 openings) and up to 117 ms on macOS 26 (71, run 52164472338). Taken for shut
   too soon, one stood there for 0.3 s after the front had gone back. So a list counts as shut only once it was seen and is gone. If
-  that isn't so within 200 ms, the agent hears that it may still open, no other list is opened, and the hands look out for it for 10 s [guess] and
+  that isn't so 200 ms after it was read, the agent hears that it may still open, no other list is opened, and the hands look out for it for 10 s [guess] and
   shut it as soon as it comes up. They stop once the person clicks, because a menu of that app can be theirs by then.
 - A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
   was decided on; it isn't built yet, and the hands say that they can't.
@@ -352,7 +362,7 @@ to 10 s, answer reads with "not ready" until there is a page, and take it back w
 
 ## The person's windows after the front was lent
 
-Coming forward raises the app's windows over others. The order the person had is remembered before and put back after,
+Coming forward, or opening a list from behind, raises the app's windows over others. The order the person had is remembered before and put back after,
 and that stops as soon as they click or the front is lent again.
 
 - **Coming forward without the windows is no way out.** SkyLight's call with "no windows" put the app's window on top
