@@ -10,6 +10,11 @@ use crate::read::Node;
 use crate::session::Session;
 use crate::{No, clock, ears, focus, quirks};
 
+/// For measuring only: leaves one part out.
+fn without(part: &str) -> bool {
+    std::env::var("THIRDHAND_WITHOUT").is_ok_and(|p| p == part)
+}
+
 pub(crate) fn is_one(node: &Node) -> bool {
     focus::framework(node) == "WPF"
 }
@@ -21,9 +26,9 @@ fn after(s: &Session, field: &Node) -> Option<Node> {
         let role = n.control.role;
         // SAFETY: an ordinary call.
         let can = || n.element.ask(|e| unsafe { e.CurrentIsKeyboardFocusable() }).is_ok_and(|b| b.as_bool());
-        (role.writes() || [Role::Checkbox, Role::Popup, Role::Button].contains(&role))
+        (without("roles") || role.writes() || [Role::Checkbox, Role::Popup, Role::Button].contains(&role))
             && n.key != field.key
-            && focus::same_window(n, field)
+            && (without("window") || focus::same_window(n, field))
             && can()
     };
     // Numbers are given in the order of the window.
@@ -47,15 +52,18 @@ fn limit(until: Moment) -> std::time::Duration {
 /// Moves the focus from a field on to the next control and back into it, so that its app has the text. Where that can't be
 /// done, the answer says that it may not have it. Nothing more is done once the person came.
 fn hand_over(s: &Session, field: &Node, until: Moment) {
+    if without("left") {
+        return;
+    }
     if focus::is_theirs(field) {
         return ears::tell(s.pid, What::LeaveUnheard);
     }
     let step =
         |to: &Node| if focus::is_theirs(field) { Err(No::CAME) } else { focus::older(to, limit(until)) };
     // Since its app went behind again, no control of it says that it has the focus.
-    let on = if focus::is_on(field) { Ok(true) } else { step(field) };
+    let on = if without("again") || focus::is_on(field) { Ok(true) } else { step(field) };
     let left = after(s, field).filter(|_| on == Ok(true)).map(|next| step(&next));
-    let back = if left == Some(Ok(true)) { step(field) } else { Ok(false) };
+    let back = if left == Some(Ok(true)) && !without("back") { step(field) } else { Ok(false) };
     if [Some(on), left, Some(back)].contains(&Some(Err(No::CAME))) {
         ears::tell(s.pid, What::KeyWent);
     }
@@ -72,7 +80,7 @@ pub(crate) fn write(
     until: Moment,
     set: impl FnOnce() -> Result<Answer, No>,
 ) -> Result<Answer, No> {
-    if !focus::is_theirs(field) && focus::older(field, limit(until)) == Err(No::CAME) {
+    if !without("first") && !focus::is_theirs(field) && focus::older(field, limit(until)) == Err(No::CAME) {
         return Err(No::CAME);
     }
     let answer = set()?;
@@ -84,7 +92,7 @@ pub(crate) fn write(
 
 /// Before anything else is done in the app: it gets what keys have changed in the field.
 pub(crate) fn settle(s: &mut Session, until: Moment) {
-    if let Some(typed) = s.typed.take().filter(|t| t.keys) {
+    if let Some(typed) = s.typed.take().filter(|t| t.keys && !without("step")) {
         hand_over(s, &typed.field, until);
     }
 }
@@ -92,7 +100,7 @@ pub(crate) fn settle(s: &mut Session, until: Moment) {
 /// Whether what was typed last is a whole text that no key has gone to since. The next key that edits is refused then, before
 /// the front is borrowed for it.
 pub(crate) fn is_fresh(s: &Session) -> bool {
-    s.typed.as_ref().is_some_and(|t| t.whole && !t.keys)
+    s.typed.as_ref().is_some_and(|t| t.whole && !t.keys && !without("fresh") && !without("whole"))
 }
 
 /// Before a key goes to the app in front, with the focus on `at`. One for the whole window, as Return is, finds the text handed
@@ -102,18 +110,18 @@ pub(crate) fn before_key(s: &mut Session, at: Option<&Node>, does: Does, until: 
     let on = at.filter(|n| n.control.role.writes() && is_one(n));
     match &s.typed {
         Some(t) if on.is_none_or(|n| n.key != t.field.key) => {
-            if !t.keys {
+            if !t.keys && !without("strayed") {
                 return Err(No::STRAYED);
             }
             s.typed = None;
         }
-        Some(t) if t.whole && does == Does::Edits => return Err(No::WHOLE),
+        Some(t) if t.whole && does == Does::Edits && !without("whole") => return Err(No::WHOLE),
         _ => {}
     }
     let Some(field) = on else { return Ok(()) };
     let typed = s.typed.get_or_insert_with(|| Typed { field: field.clone(), whole: false, keys: false });
     let changed = std::mem::replace(&mut typed.keys, true);
-    if [Does::Command, Does::Leaves].contains(&does) && changed {
+    if [Does::Command, Does::Leaves].contains(&does) && changed && !without("key") {
         hand_over(s, field, until);
     }
     if does == Does::Leaves {
