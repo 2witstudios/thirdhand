@@ -86,21 +86,34 @@ impl Lent {
             self.over = true;
             return false;
         }
-        // Their click can come just as we give the front back. Then their own app is there first, and what they clicked
-        // comes after it. But what they did there a while ago is over, and called nothing that comes now.
-        if self.over && (lock(&LAST).taskbar.is_none() || !just_now()) {
-            (self.seen, self.chosen) = (None, None);
-            // The Windows key with a number shows nothing in between then. Without one, the start menu would be in front.
-            if lock(&LAST).windows && just_now() {
-                (self.chosen, self.over) = (Some(true), false);
-            }
-        }
+        self.again(*lock(&LAST), just_now());
         self.seen.is_some() && self.chosen.is_none()
+    }
+
+    /// It is in front again, noted or not. Their click can come just as we give the front back. Then their own app is there
+    /// first, and what they clicked comes after it. But what they did there a while ago is over, and called nothing that
+    /// comes now.
+    fn again(&mut self, last: Last, now: bool) {
+        if std::mem::take(&mut self.over) && (last.taskbar.is_none() || !now) {
+            // The Windows key with a number shows nothing in between then. Without one, the start menu would be in front.
+            (self.seen, self.chosen) = (None, (last.windows && now).then_some(true));
+        }
     }
 
     pub(crate) fn chosen(&self, pid: u32) -> Option<bool> {
         self.chosen.filter(|_| self.pid == pid)
     }
+}
+
+/// Notes something of the lending that began then. If there was another since, that is over, and nothing is noted.
+fn of(since: Moment, note: impl FnOnce(&mut Lent)) -> bool {
+    state(|s| {
+        let same = s.lent.since == since;
+        if same {
+            note(&mut s.lent);
+        }
+        same
+    })
 }
 
 /// Whether they have just done something that can bring an app forward.
@@ -111,15 +124,14 @@ fn just_now() -> bool {
 /// The app that was lent the front came after one of Windows' own surfaces. The app isn't noted before it is known whether
 /// they chose it there. The taskbar is asked for that, so it isn't done on the thread that hears the person.
 pub(crate) fn read(pid: u32) {
-    if state(|s| std::mem::replace(&mut s.lent.reading, true)) {
-        return;
-    }
+    let since = state(|s| (!std::mem::replace(&mut s.lent.reading, true)).then_some(s.lent.since));
+    let Some(since) = since else { return };
     drop(std::thread::spawn(move || {
         settle();
         if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
             chose(pid);
         }
-        state(|s| s.lent.reading = false);
+        of(since, |l| l.reading = false);
         afresh();
     }));
 }
@@ -216,7 +228,14 @@ fn settle() {
 
 /// Whether they chose the app that is in front after what they had open. Then it is theirs, for all who ask.
 fn chose(app: u32) -> bool {
-    let (lent, last, now) = (state(|s| s.lent), *lock(&LAST), just_now());
+    let (last, now) = (*lock(&LAST), just_now());
+    let lent = state(|s| {
+        // That it is back may not be noted yet.
+        if s.lent.pid == app {
+            s.lent.again(last, now);
+        }
+        s.lent
+    });
     if let Some(chosen) = lent.chosen(app) {
         return chosen;
     }
@@ -227,10 +246,8 @@ fn chose(app: u32) -> bool {
     let list = number || seen.is_some_and(desk::is_list);
     let chosen = last.clicked == app
         || seen.is_some() && how(list, last.escaped && !number, now, last.taskbar.map(uia::id_at));
-    if seen.is_some() {
-        state(|s| s.lent.chosen = Some(chosen));
-    }
-    if chosen {
+    let same = of(lent.since, |l| l.chosen = seen.map_or(l.chosen, |_| Some(chosen)));
+    if chosen && same {
         // Read as if for the first time: whoever is there is the person's.
         missed();
     }
