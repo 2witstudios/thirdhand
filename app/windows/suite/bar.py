@@ -51,7 +51,7 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
         """The person in the browser, which stays in front: a click on the page where nothing is, and these keys."""
         [u.SetWindowPos(t.HWND(window), t.HWND(z), 0, 0, 0, 0, 0x13) for z in (-1, -2)]; clicks.click(400, 380); time.sleep(.2)
         for k in keys: tap(*k) if isinstance(k, tuple) else tap(k)
-        time.sleep(.2); return u.GetForegroundWindow() == window
+        time.sleep(.2); had = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(u.GetForegroundWindow()), ctypes.byref(had)); return had.value == p.value  # a find bar can be a window of its own
     def rest(): in_theirs((CTRL, F), ESC, (CTRL, L), ESC, ESC); in_theirs()
     def lines(out): return [l for l in out.splitlines() if re.match(r"\d+\. ", l)]
     def seen(own): return holds(own), holds("Field"), title(window), len(opened)
@@ -90,7 +90,10 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
     check(f"{name}: and its Cancel", holds("Field") == "said null", (lines(two[1]), c.look(a)[1]))
     c.act(a, ("click", "Field")); three = c.act(a, ("press", "x")); check(f"{name}: and then a key goes to the page again", three[0] and (holds("Field") or "").endswith("x"), (lines(three[1]), holds("Field")))
     rest(); time.sleep(2.2); c.act(a, ("click", "Field")); one = c.act(a, ("press", "ctrl+n")); time.sleep(1.5); two = c.act(a, ("press", "x")); time.sleep(.3); there = c.look(a)[1]
-    check(f"{name}: a letter goes into the new window the agent opened", two[0] and re.search(r'"Address[^"\n]*" = "x', there), (lines(one[1]), lines(two[1]), re.findall(r'.*"Address.*', there), there))
+    # The person was in this browser since the agent came, so a window that is new can be theirs.
+    came = 'on 127.0.0.1' not in there; check(f"{name}: no letter goes into the agent's new window before it used something there", came and not two[0] and "isn't known to be in the window" in two[1], (lines(one[1]), lines(two[1]), there))
+    three = c.act(a, ("click", ADDRESS)); four = c.act(a, ("press", "x")); time.sleep(.3); there = c.look(a)[1]
+    check(f"{name}: and then it does", four[0] and re.search(r'"Address[^"\n]*" = "x', there), (lines(three[1]), lines(four[1]), re.findall(r'.*"Address.*', there), there))
     # f) The person has one tab, with a letter half written or a question open, and the agent works in another above it, which its click closes.
     # A page can close only a tab that a page has opened, so theirs opens it: the last button there.
     TAB, SPACE = 0x09, 0x20
