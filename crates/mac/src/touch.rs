@@ -130,6 +130,11 @@ pub(crate) fn keys() -> u32 {
     CGEventSource::counter_for_event_type(CGEventSourceStateID::HIDSystemState, CGEventType::KeyDown)
 }
 
+/// When they pressed the last one, as macOS says.
+pub(crate) fn last_key() -> Moment {
+    Moment(clock::now().0.saturating_sub(since_any(&TOUCHES[..1])))
+}
+
 /// Their last click and their last key.
 pub(crate) fn hands() -> Hands {
     Hands { at: clock::now(), click: since_click(), key: since_any(&TOUCHES[..1]) }

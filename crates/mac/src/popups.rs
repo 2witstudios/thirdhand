@@ -11,6 +11,7 @@ use engine::view::{Control, Role};
 use crate::act::{self, No};
 use crate::ax::{El, Lost};
 use crate::session::Session;
+use crate::typed::Typed;
 use crate::{clock, ears, front, helper, keys, quirks, touch, windows};
 
 /// Whether a list that didn't come in time is still being looked out for.
@@ -118,8 +119,8 @@ struct List {
     said: Option<Result<(), Lost>>,
     /// When it was first seen on the screen.
     at: Option<Moment>,
-    /// How many keys the person had pressed before that.
-    keys: u32,
+    /// What they typed from the press on.
+    typed: Typed,
 }
 
 impl List {
@@ -130,7 +131,7 @@ impl List {
             let _ = tell.send(its.perform("AXPress", until));
             ears::ring();
         });
-        List { pid, el: el.clone(), told, said: None, at: None, keys: touch::keys() }
+        List { pid, el: el.clone(), told, said: None, at: None, typed: Typed::since(pid, clock::now()) }
     }
 
     /// Whether it is on the screen now.
@@ -139,7 +140,7 @@ impl List {
         if open {
             self.at.get_or_insert_with(clock::now);
         } else if self.at.is_none() {
-            self.keys = touch::keys();
+            self.typed = Typed::since(self.pid, clock::now());
         }
         open
     }
@@ -201,7 +202,7 @@ impl List {
     fn gone(&self) {
         helper::over();
         if self.at.is_some() {
-            ears::keys_since(self.pid, self.keys);
+            self.typed.over();
         }
         front::now().app.and_then(|a| i32::try_from(a).ok()).into_iter().for_each(windows::put_back);
     }

@@ -51,6 +51,7 @@ fn kept(came: Front) {
     if let Who::Us(ticket) = came.by {
         lock(&OPENING).over(ticket);
     }
+    typed::by_front(now(), clock::now());
     windows::forget();
 }
 

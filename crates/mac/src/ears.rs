@@ -12,7 +12,7 @@ use objc2_application_services::{AXError, AXObserver, AXUIElement};
 use objc2_core_foundation::{CFRetained, CFRunLoop, CFString, kCFRunLoopCommonModes};
 
 use crate::ax::El;
-use crate::{apps, called, clock, lock, quirks, touch};
+use crate::{apps, called, clock, lock};
 
 /// Asked of the app itself, which then tells it of everything in it.
 const NAMES: [&str; 26] = [
@@ -174,19 +174,12 @@ pub(crate) fn ring() {
     BELL.notify_all();
 }
 
-/// Tells whether a key of the person's came since there were so many of them, once macOS has counted the last one.
-pub(crate) fn keys_since(pid: i32, had: u32) {
-    let end = clock::now() + quirks::KEY_COUNTS;
-    std::thread::spawn(move || {
-        while !clock::left(end).is_zero() && touch::keys() == had {
-            next(end);
-        }
-        if touch::keys() != had {
-            clock::trace("a key of the person's may have gone to the app");
-            lock(&BOOK).apps.values_mut().filter(|h| h.pid == pid).for_each(|h| h.note(What::KeyWent));
-            ring();
-        }
-    });
+/// A key of the person's came at this time, and may have gone to that app.
+pub(crate) fn key_went(pid: i32, at: Moment) {
+    for heard in lock(&BOOK).apps.values_mut().filter(|h| h.pid == pid) {
+        heard.events.push(Event { at, what: What::KeyWent });
+    }
+    ring();
 }
 
 /// An app has ended.
