@@ -107,7 +107,7 @@ def set_off(run, row):
     if "began" not in report:
         # The first records have neither the person's clock nor the names of the keys that a list took. What they can't rule out may have been so.
         return next(((what, None) for what in [*missing(report), *["a key that a list took"] * (row["control"] == "Plan" and listed(report) > 0)] if may(what) or "list" in what), None)
-    by = next(((n["what"], late / 1000) for n in report["never_arrived"] if may(n["what"]) and 0 <= (late := row["at"] - report["began"] - n["at_ms"] * 1000) <= AT_ONCE), None)
+    by = next(((n["what"], late / 1000) for n in sorted(report["never_arrived"], key=lambda n: -n["at_ms"]) if may(n["what"]) and 0 <= (late := row["at"] - report["began"] - n["at_ms"] * 1000) <= AT_ONCE), None)
     last = next((r for r in reversed(run["record"][:run["record"].index(row)]) if r["what"] in ("key", "mouse")), None)
     return None if by and last and row["at"] - last["at"] < by[1] * 1000 and last not in theirs(run["record"], report) else by
 
