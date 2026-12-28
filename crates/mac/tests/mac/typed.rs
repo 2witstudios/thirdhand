@@ -3,14 +3,15 @@
 use super::*;
 use hands::What;
 
-/// Presses the letter A as from the hardware, and says when.
-fn letter() -> Moment {
+/// Presses the letter A as from the hardware, and says when. If held, macOS gets it only so long after it was made.
+fn letter(held: u64) -> Moment {
     let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
-    let at = clock::now();
-    for down in [true, false] {
-        let event = CGEvent::new_keyboard_event(source.as_deref(), 0, down);
-        CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+    let keys = [true, false].map(|down| CGEvent::new_keyboard_event(source.as_deref(), 0, down));
+    if held > 0 {
+        pause(held);
     }
+    let at = clock::now();
+    keys.iter().for_each(|key| CGEvent::post(CGEventTapLocation::HIDEventTap, key.as_deref()));
     at
 }
 
@@ -24,7 +25,7 @@ pub(super) fn before_the_end(form: &Form) {
     let app = mac.find(&form.run.to_string()).unwrap();
     mac.events(&app, clock::now());
     assert!(lend(form));
-    letter();
+    letter(0);
     signal("-KILL", form.run);
     let mut told = Vec::new();
     form::wait("its end", || {
@@ -36,8 +37,8 @@ pub(super) fn before_the_end(form: &Form) {
     assert!(at(What::KeyWent).is_some_and(|key| Some(key) < at(What::Quit)), "{told:?}");
 }
 
-/// One that comes while the app has the front is told with its own time, and at once. None that comes before or after is, and it is never said
-/// which one it was or how many.
+/// One that comes while the app has the front is told with its own time, and at once. None that comes before or after is, also if it was made
+/// while the app had the front and macOS got it 120 ms late: then it goes to their app. So it is told if the form got it, and only then.
 pub(super) fn told(form: &Form) {
     let mac = Mac::default();
     let app = mac.find(&form.run.to_string()).unwrap();
@@ -46,31 +47,39 @@ pub(super) fn told(form: &Form) {
         heard.filter(|e| e.what == What::KeyWent).map(|e| e.at).collect::<Vec<_>>()
     };
     for _ in 0..10 {
-        for when in ["before", "during", "after", "never"] {
+        for when in ["before", "during", "after", "held back", "never"] {
             went(clock::now());
-            let mut pressed = (when == "before").then(letter);
+            let mut pressed = (when == "before").then(|| letter(0));
             pause(60);
             let from = clock::now();
-            let mut told = Vec::new();
+            let got = |which| form.told_by(which).iter().filter(|t| *t == "a letter").count();
+            let (mut told, was) = (Vec::new(), [got(0), got(1)]);
             assert!(lend(form));
             if when == "during" {
                 pause(20);
-                pressed = Some(letter());
+                pressed = Some(letter(0));
                 pause(20);
                 told = went(clock::now());
                 assert_eq!(told.len(), 1, "it has the front still");
             }
+            let held = (when == "held back").then(|| std::thread::spawn(|| letter(120)));
             give_back(form.theirs);
             let back = clock::now();
             if when == "after" {
                 pause(5);
-                pressed = Some(letter());
+                pressed = Some(letter(0));
+            }
+            if let Some(held) = held {
+                pressed = Some(held.join().unwrap());
             }
             while clock::now().since(back) < Duration::from_millis(650) {
                 told.extend(went(clock::now() + Duration::from_millis(5)));
             }
             println!("       a key {when}: at {pressed:?}, lent from {from:?} to {back:?}, told {told:?}");
-            assert_eq!(told.len(), usize::from(when == "during"), "a key {when}");
+            let got = [got(0) - was[0], got(1) - was[1]];
+            println!("       the form got {}, their app {}", got[0], got[1]);
+            assert_eq!(told.len(), got[0], "a key {when}");
+            assert_eq!(got[0], usize::from(when == "during"), "a key {when}");
             for at in told {
                 let off = at.since(pressed.unwrap()).max(pressed.unwrap().since(at));
                 assert!(off < Duration::from_millis(10), "{off:?} from its own time");
