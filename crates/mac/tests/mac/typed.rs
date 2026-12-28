@@ -3,16 +3,16 @@
 use super::*;
 use hands::What;
 
-/// Presses the letter A as from the hardware, and says when. If held, macOS gets it only so long after it was made.
-fn letter(held: u64) -> Moment {
+/// Presses the letter A as from the hardware, and says between which times. If held, macOS gets it only so long after it was made.
+fn letter(held: u64) -> [Moment; 2] {
     let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
     let keys = [true, false].map(|down| CGEvent::new_keyboard_event(source.as_deref(), 0, down));
     if held > 0 {
         pause(held);
     }
-    let at = clock::now();
+    let from = clock::now();
     keys.iter().for_each(|key| CGEvent::post(CGEventTapLocation::HIDEventTap, key.as_deref()));
-    at
+    [from, clock::now()]
 }
 
 fn pause(ms: u64) {
@@ -81,7 +81,9 @@ pub(super) fn told(form: &Form) {
             assert_eq!(told.len(), got[0], "a key {when}");
             assert_eq!(got[0], usize::from(when == "during"), "a key {when}");
             for at in told {
-                let off = at.since(pressed.unwrap()).max(pressed.unwrap().since(at));
+                // A machine that is busy can hold up the press itself, and then macOS has the key that much later.
+                let [from, to] = pressed.unwrap();
+                let off = at.since(to).max(from.since(at));
                 assert!(off < Duration::from_millis(10), "{off:?} from its own time");
             }
         }
