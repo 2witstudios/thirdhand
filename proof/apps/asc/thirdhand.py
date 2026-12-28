@@ -165,8 +165,8 @@ class Walk:
         finally: self.calls[-1] = judged.Call(began, time.time())
     def do_steps(self, *steps): return self.agent.call("act", app=self.window.id, steps=[s if isinstance(s, dict) else dict(zip(("do", "target", "text"), s)) for s in steps])
     def ref(self, role, label):
-        """A control that shares its label with another, as an agent finds it in a look."""
-        shown = self.look(); found = re.search(rf'\[(e\d+)\] {role} "{re.escape(label)}"', shown); return found[1] if found else label
+        """A control that shares its label with another, as an agent finds it in a look. A dialog may still be on its way."""
+        found = until(lambda: re.search(rf'\[(e\d+)\] {role} "{re.escape(label)}"', self.look()), 3); return found[1] if found else label
     def fronts(self):
         """Milliseconds of each time in front, and what the page was told last before it."""
         moves = list(self.watch.moves); ends = [t for t, _ in moves[1:]] + [time.time()]
