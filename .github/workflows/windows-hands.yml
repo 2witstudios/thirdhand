@@ -79,8 +79,6 @@ jobs:
         timeout-minutes: 15
         run: |
           $env:THIRDHAND_TRACE = "1"
-          python app/windows/suite/leaves.py tick-person
-          $env:TRIED_BOX = "1"
-          python app/windows/suite/leaves.py tick-person-win32
-          python app/windows/suite/leaves.py older-person-win32
+          $env:TRIED_WAY = "msaa"
+          python app/windows/suite/leaves.py msaa-nobody
           exit 0

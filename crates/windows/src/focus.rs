@@ -134,6 +134,7 @@ pub(crate) fn within(node: &Node, most: Duration) -> Result<bool, No> {
     desk::probe(desk::process_of(host));
     let older = move || {
         if std::env::var("TRIED_WAY").is_ok_and(|w| w == "msaa") {
+            ways(&element, host);
             return msaa(host, &name);
         }
         let old = element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
@@ -219,5 +220,61 @@ fn msaa(host: isize, name: &str) -> bool {
         let said = e.map(|e| e.accSelect(1, &0i32.into()));
         crate::clock::trace(&format!("MSAA {name:?}: {said:?}"));
         said.is_some_and(|s| s.is_ok())
+    }
+}
+
+/// Measure: ways to the older interface of one control, and how long each takes.
+fn ways(e: &crate::uia::Element, host: isize) {
+    use windows::Win32::System::Com::IDispatch;
+    use windows::Win32::System::Variant::VARIANT;
+    use windows::Win32::UI::Accessibility::{AccessibleChildren, AccessibleObjectFromWindow, IAccessible};
+    use windows::core::Interface;
+    let began = std::time::Instant::now();
+    let say =
+        |what: String| crate::clock::trace(&format!("MSAA way {} us: {what}", began.elapsed().as_micros()));
+    let me = VARIANT::from(0i32);
+    let place = |a: &IAccessible| {
+        let (mut x, mut y, mut w, mut h) = (0, 0, 0, 0);
+        // SAFETY: an ordinary call.
+        let _ = unsafe { a.accLocation(&mut x, &mut y, &mut w, &mut h, &me) };
+        (x, y, w, h)
+    };
+    // SAFETY: ordinary calls.
+    unsafe {
+        let r = e.0.CurrentBoundingRectangle().unwrap_or_default();
+        say(format!("wanted {:?}", (r.left, r.top, r.right - r.left, r.bottom - r.top)));
+        let old = e.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
+        say(format!("of the pattern {:?}", old.map(|o| o.GetIAccessible().map(|a| place(&a)))));
+        let mut found: *mut std::ffi::c_void = std::ptr::null_mut();
+        let _ = AccessibleObjectFromWindow(at(host), 0xFFFF_FFFC, &IAccessible::IID, &mut found);
+        if found.is_null() {
+            return say("no window".into());
+        }
+        let root = IAccessible::from_raw(found);
+        let mut now = root.clone();
+        for deep in 0..12 {
+            let hit = now.accHitTest((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+            say(format!("hit {deep} {:?}", hit.as_ref().map(|h| h.vt())));
+            let Some(next) = hit.ok().and_then(|h| IDispatch::try_from(&h).ok()?.cast::<IAccessible>().ok())
+            else {
+                break;
+            };
+            say(format!("  is {:?} {:?}", next.get_accName(&me).map(|n| n.to_string()), place(&next)));
+            now = next;
+        }
+        let mut kids = vec![VARIANT::default(); root.accChildCount().unwrap_or(0).max(0) as usize];
+        let mut got = 0;
+        let _ = AccessibleChildren(&root, 0, &mut kids, &mut got);
+        for kid in kids.iter().filter_map(|k| IDispatch::try_from(k).ok()?.cast::<IAccessible>().ok()) {
+            let same = crate::uia::uia().and_then(|u| {
+                let o = u.api.ElementFromIAccessible(&kid, 0)?;
+                u.api.CompareElements(&o, &e.0)
+            });
+            say(format!(
+                "kid {:?} role {:?}: as an element {same:?}",
+                place(&kid),
+                kid.get_accRole(&me).map(|v| v.to_string())
+            ));
+        }
     }
 }
