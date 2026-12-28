@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::process::Command;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use engine::claims::{DRAFT, ELSEWHERE, THEIRS};
 use serde_json::json;
@@ -61,7 +61,8 @@ fn no_key_from_behind_that_nobody_can_place() {
     assert!(stayed, "the front was taken: {out}");
 }
 
-/// Between the question whose window it is and the key, theirs comes in front: at every moment of a key's time.
+/// Between the question whose window it is and the key, theirs comes in front: again and again around the moment in which
+/// the key goes.
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn no_key_into_theirs_that_comes_in_between() {
@@ -73,22 +74,33 @@ fn no_key_into_theirs_that_comes_in_between() {
     let at = Instant::now();
     went(&s.key("backspace"), "Contract", "min");
     let (time, tries) = (at.elapsed(), 60);
-    let mut sent = 0;
+    let (mut early, mut late, mut sent) = (Duration::ZERO, time, 0);
     for n in 0..tries {
+        // Before the first of these the key didn't go any more, and after the second it did.
+        let around = (n % 16) * Duration::from_millis(2);
+        let at = if n < 8 {
+            (early + late) / 2
+        } else {
+            (early + around).saturating_sub(Duration::from_millis(16))
+        };
         s.mine();
         s.comes("Contract");
         let theirs = window("Theirs").unwrap().0 as isize;
-        let late = std::thread::spawn(move || {
-            std::thread::park_timeout(time * n / tries);
+        let comes_then = std::thread::spawn(move || {
+            std::thread::park_timeout(at);
             comes(HWND(theirs as _));
         });
         let out = s.key("backspace");
-        late.join().unwrap();
+        comes_then.join().unwrap();
         pause(100);
         assert_eq!(text("Theirs"), "their words", "try {n} of {tries} in {time:?}: {out}");
-        sent += usize::from(text("Contract") == "min");
+        let went = text("Contract") == "min";
+        sent += usize::from(went);
+        if n < 8 {
+            *(if went { &mut late } else { &mut early }) = at;
+        }
     }
-    println!("a key takes {time:?}; {sent} of {tries} went to the agent's window");
+    println!("a key takes {time:?} and goes after {early:?}; {sent} of {tries} went to the agent's window");
     assert!(sent > 0, "theirs always came too early");
 }
 
@@ -224,6 +236,11 @@ fn after_a_key_that_needs_the_front_all_lies_as_before() {
     s.they_leave();
     pause(2500);
     s.mine();
+    // The app's first window isn't the agent's.
+    let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    // SAFETY: windows of the test's form.
+    unsafe { SetWindowPos(window("Contract").unwrap(), window("Theirs"), 0, 0, 0, 0, how) }.unwrap();
+    pause(300);
     let before = order();
     went(&s.key("shift+backspace"), "Contract", "min");
     assert_eq!(text("Theirs"), "their words");

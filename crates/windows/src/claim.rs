@@ -6,6 +6,7 @@ use std::sync::{LazyLock, Mutex};
 
 use engine::claims::{Agent, Claim, Cursor, InUse};
 use engine::hands::Moment;
+use engine::view::Id;
 
 use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow};
@@ -15,9 +16,13 @@ use crate::{No, clock, desk, ears, lock};
 /// So many agents are kept. One whose claim is gone has to use something again.
 const MOST: usize = 64;
 
-/// In which window a step was, how many tabs that had, and whether something is closed if it's gone: it isn't if that was
-/// only a list that dropped down.
-type Step = (isize, usize, bool);
+/// How many tabs a window has, and which one is up. A browser still lists a tab for a moment that it has closed, and shows
+/// another already.
+pub(crate) type Tabs = (usize, Option<Id>);
+
+/// In which window a step was, its tabs, and whether something is closed if it's gone: it isn't if that was only a list
+/// that dropped down.
+type Step = (isize, Tabs, bool);
 
 #[derive(Default)]
 pub(crate) struct Facts {
@@ -76,11 +81,15 @@ impl Facts {
     }
 
     /// Before each step and each question: what became of the last step, and which windows are gone.
-    pub(crate) fn look(&mut self, tabs: &HashMap<isize, usize>) {
+    pub(crate) fn look(&mut self, tabs: &HashMap<isize, Tabs>) {
         let open = desk::open();
         let there = |window: isize| open.contains(&(window as u64));
+        let other = |window: isize, (had, up): Tabs| {
+            let (has, now) = tabs.get(&window).copied().unwrap_or_default();
+            has < had || has == had && now != up
+        };
         if let Some((agent, (window, had, closes))) = self.step
-            && if there(window) { tabs.get(&window).copied().unwrap_or(0) < had } else { closes }
+            && if there(window) { other(window, had) } else { closes }
         {
             self.agents.iter_mut().filter(|a| a.0 == agent).for_each(|a| a.1.closed());
             self.step = None;
@@ -111,7 +120,7 @@ impl Facts {
     }
 
     /// A key or a command went to this window. One that is known to close something ends the claim at once.
-    pub(crate) fn sent(&mut self, window: isize, tabs: usize, closes: bool) {
+    pub(crate) fn sent(&mut self, window: isize, tabs: Tabs, closes: bool) {
         self.step = Some((self.whose, (window, tabs, true)));
         if closes {
             self.mine().1.closed();

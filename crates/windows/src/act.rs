@@ -47,7 +47,9 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     let done = go_on(s, action, &windows, until);
     let did = !matches!(action, Action::Keys(..)) && done.is_ok_and(|a| a != Answer::Silent);
     if let Some((window, number, titled)) = window.filter(|_| did) {
-        s.facts.used(number, began, (window, tabs.get(&window).copied().unwrap_or(0), titled));
+        let (had, up) = tabs.get(&window).copied().unwrap_or_default();
+        let chosen = action.control().filter(|c| c.role == Role::Tab && !c.in_page()).map(|c| c.id);
+        s.facts.used(number, began, (window, (had, chosen.or(up)), titled));
     }
     done
 }

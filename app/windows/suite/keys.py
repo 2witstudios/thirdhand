@@ -31,7 +31,7 @@ try:
         writes(); refused("they write, and the agent has used nothing yet: no key", "")
         ok, out, _ = c.act(a, ("type", "Version", "mine")); says("the agent has written in its page", w.state["version"] == "mine", out[:600])
         writes(); refused("they write, and the agent has its page: no key", "mine")
-        over = clicks.Person(); time.sleep(.5); front = over.front(); time.sleep(1.5); c.act(a, ("type", "Version", "mine")); before = title(them.window)
+        over = clicks.Person(); time.sleep(.5); front = over.front(); time.sleep(2.5); c.act(a, ("type", "Version", "mine")); before = title(them.window)
         ok, out, ms = c.act(a, ("press", "backspace")); time.sleep(.7)
         says(f"they are in another app, and the agent has its page: the key is sent, and not into their text ({ms} ms)", not any(n in out for n in NO) and title(them.window) == before, (before, title(them.window), out[:600]))
         says("that app stays in front", front and clicks.u.GetForegroundWindow() == over.window, front); over.p.kill()

@@ -15,7 +15,7 @@ use windows::Win32::UI::Accessibility::{
     UIA_PaneControlTypeId,
 };
 
-use crate::claim::Facts;
+use crate::claim::{Facts, Tabs};
 use crate::desk::Win;
 use crate::popups::Popups;
 use crate::read::{self, Key, Node, Walk};
@@ -184,18 +184,19 @@ impl Session {
         may
     }
 
-    /// How many tabs each window has. A page's own aren't the window's.
-    pub(crate) fn tabs(&self) -> HashMap<isize, usize> {
-        let mut tabs = HashMap::new();
+    /// The tabs of each window. A page's own aren't the window's.
+    pub(crate) fn tabs(&self) -> HashMap<isize, Tabs> {
+        let mut tabs: HashMap<_, Tabs> = HashMap::new();
         for n in self.nodes.values().filter(|n| n.control.role == Role::Tab && !n.control.in_page()) {
-            *tabs.entry(desk::root(n.host)).or_insert(0) += 1;
+            let tabs = tabs.entry(desk::root(n.host)).or_default();
+            *tabs = (tabs.0 + 1, tabs.1.or(n.control.selected.then_some(n.control.id)));
         }
         tabs
     }
 
     /// A key or a command went to this window.
     pub(crate) fn sent(&mut self, window: isize, closes: bool) {
-        let tabs = self.tabs().get(&window).copied().unwrap_or(0);
+        let tabs = self.tabs().get(&window).copied().unwrap_or_default();
         self.facts.sent(window, tabs, closes);
     }
 
