@@ -155,7 +155,7 @@ impl World {
     }
 
     pub(super) fn view(&mut self, run: u64) -> Option<View> {
-        let now = self.now;
+        let (now, mum) = (self.now, self.is_mum(run));
         let app = self.app(run)?;
         let controls = app.controls();
         let shows = |id: &Id| controls.iter().any(|c| c.id == *id);
@@ -175,7 +175,7 @@ impl World {
         let mut shown = controls;
         // Even the platform never sees what a password field holds.
         shown.iter_mut().filter(|c| c.secure).for_each(|c| c.value.clear());
-        Some(View { at: now, controls: shown, focus, default, files, cut, loading })
+        Some(View { at: now, controls: shown, focus: focus.filter(|_| !mum), default, files, cut, loading })
     }
 
     fn put(&mut self, after: Duration, run: u64, work: Work) {

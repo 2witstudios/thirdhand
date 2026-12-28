@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use crate::done_on::{on_cursor, puts};
 use crate::filled::{gone, still_filled};
 use crate::guard::{Case, Permit, Verdict};
 use crate::hands::{Action, Moment, Person, Scope, Ticket};
@@ -89,7 +90,9 @@ impl<'a> Run<'a> {
         let (app, marked, filled) = (self.watch.app.clone(), self.marked, &self.set);
         let came = self.table.noted();
         let judge = |permit: Permit, view: &Seen, now| {
-            let (action, yes) = permit.unspent();
+            let (mut action, yes) = permit.unspent();
+            on_cursor(&action).then(|| self.cursor.set(view.focus));
+            view.aim(&mut action);
             let sound = !action.commits() || still_filled(filled, view);
             let stood = self.refs.borrow().stood(action.control());
             let gone = gone(filled, view);
@@ -108,6 +111,14 @@ impl<'a> Run<'a> {
         });
         self.note_kept(times);
         acted
+    }
+
+    /// Whether it isn't even tried from behind.
+    pub(crate) fn only_in_front(&self, action: &Action) -> bool {
+        // Whatever is put somewhere has to be seen to go there. The rest is done where the cursor was found.
+        let unsaid = puts(action) && self.seen.focus.is_none();
+        let found = on_cursor(action) && self.cursor.get().is_some();
+        (self.stays_in_front || unsaid || found) && !matches!(action, Action::Fold(_))
     }
 
     /// Notes for this step's receipt what became of the front in the borrowings since the first few.

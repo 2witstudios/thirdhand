@@ -38,6 +38,8 @@ pub(crate) struct Scenario {
     pub(crate) mischief: Vec<Mischief>,
     /// What the control is called by the time the person says yes to it.
     pub(crate) meanwhile: Option<&'static str>,
+    /// Its app says where the cursor is only after so long in front.
+    pub(crate) mum: Option<u64>,
     pub(crate) steps: Vec<Value>,
 }
 
@@ -148,12 +150,15 @@ impl Scenario {
                 _ => steps.push(step(c, &shown)),
             }
         }
-        Scenario { seed, app, leave, new, hostile, mischief, meanwhile, steps }
+        // Last, so that a seed draws the rest as it did.
+        let mum = c.percent(20).then(|| *c.of(&[0, 0, 15, 90, 1_000]));
+        Scenario { seed, app, leave, new, hostile, mischief, meanwhile, mum, steps }
     }
 
     /// The app, with whatever the hostile window wrote in it.
     pub(crate) fn draw(&self) -> FakeApp {
         let mut app = APPS[self.app](1);
+        app.mum = self.mum;
         for (nth, text) in &self.hostile {
             if let Some(widget) = app.nth(*nth) {
                 let label = &mut widget.control.label;
@@ -189,6 +194,9 @@ impl Scenario {
         if self.meanwhile.is_some() {
             all.push(Scenario { meanwhile: None, ..self.clone() });
         }
+        if self.mum.is_some() {
+            all.push(Scenario { mum: None, ..self.clone() });
+        }
         if self.new {
             all.push(Scenario { new: false, ..self.clone() });
         }
@@ -201,9 +209,10 @@ impl fmt::Display for Scenario {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(
             f,
-            "  app: {}{}, person: {:?}",
+            "  app: {}{}{}, person: {:?}",
             APPS[self.app](1).app.name,
             if self.new { ", new" } else { "" },
+            self.mum.map_or(String::new(), |ms| format!(", says where its cursor is after {ms} ms in front")),
             self.leave
         )?;
         self.hostile.iter().try_for_each(|(n, t)| writeln!(f, "  control {n} adds: {t:?}"))?;
