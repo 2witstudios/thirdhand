@@ -14,7 +14,7 @@ use crate::place::Site;
 use crate::reach::{Thing, reach};
 use crate::reason::signs_in;
 use crate::risk::{Risk, opens};
-use crate::rules::{Answer, By, LONGEST, OFF, Rule, What, Where};
+use crate::rules::{Answer, By, LONGEST, Level, OFF, Rule, What, Where};
 use crate::saving::save_button;
 use crate::table::{Button, Deed, Need, Ruling, Table, named, sites};
 use crate::view::{Control, Role, View};
@@ -244,7 +244,7 @@ pub(crate) fn never(app: &App, ruling: &Ruling) -> No {
 
 /// What holds whatever the rules say of an app.
 pub(crate) fn barred(table: &Table, app: &App) -> Option<No> {
-    if table.caller().is_off() {
+    if table.caller().level() == Level::Off {
         Some(No::new(OFF, "off"))
     } else if matches!(app.kind, Kind::Unknown | Kind::OffLimits) {
         Some(No::new(format!("{app} is off limits to agents."), "always/off_limits"))

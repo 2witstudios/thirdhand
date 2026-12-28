@@ -69,9 +69,9 @@ impl Work {
         self.now().closed.take_if(|until| *until == closed);
     }
 
-    /// Whether nothing new may begin, and which process wanted it so, if that is known.
-    pub(crate) fn closed_by(&self) -> Option<Option<u32>> {
+    /// Who wanted it so, if nothing new may begin now.
+    pub(crate) fn closed_by(&self) -> Option<String> {
         let now = self.now();
-        now.is_closed().then_some(now.by)
+        now.is_closed().then(|| now.by.map_or("a program".to_owned(), |by| format!("process {by}")))
     }
 }

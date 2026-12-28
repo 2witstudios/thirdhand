@@ -12,11 +12,13 @@ DOWN, UP, RIGHT, RIGHT_UP, MOVE = (2, 0, "down", 1), (4, 0, "up", 1), (8, 0, "do
 HANDS = {"right button": ([RIGHT, RIGHT_UP], None), "drag": ([DOWN, MOVE, MOVE, MOVE, UP], None), "wheel": ([DOWN, WHEEL, UP], None), "two clicks": ([DOWN, UP, DOWN, UP], None),
          "both buttons": ([DOWN, RIGHT, RIGHT_UP, UP], None), "Shift": ([DOWN, UP], 0x10), "Control": ([DOWN, UP], 0x11), "Alt": ([DOWN, UP], 0x12)}
 def does(parts, key=None, pause=0, hold=.05):
+    """`hold` is how long the key stays down from the first press on, or until the last of the parts. `how.held` says how long it was."""
     def how(x, y):
         u.SetCursorPos(x, y); there = clicks.at(x, y)
         if key: u.keybd_event(key, 0, 0, 0)
+        began = time.perf_counter()
         for flags, data, *_ in parts: u.mouse_event(flags, 12 if flags == 1 else 0, 0, data, MARK); time.sleep(pause)
-        if key: time.sleep(hold); u.keybd_event(key, 0, 2, 0)
+        if key: time.sleep(max(0, began + hold - time.perf_counter())); how.held = round((time.perf_counter() - began) * 1000); u.keybd_event(key, 0, 2, 0)
         return there
     return how
 def mouse(person, since): return [r["value"] for r in list(person.said) if r["what"] == "mouse" and r["at"] >= since]
@@ -37,12 +39,12 @@ def refresh(agent, app): return lambda: agent.act(app, ("menu", "Actions > Refre
 def ran(app): return sum(r["what"] == "menu" for r in app.rows())
 def whatever_the_mouse_does_stays_whole(app, agent):
     if app.name == "web": return True, ""  # its menu is part of the page
-    person, wrong, lost, early, seen, again, late = Person(), [], [], 0, {}, 0, []; time.sleep(.5)
+    person, wrong, lost, early, seen, again, late = Person(), [], [], [], {}, 0, []; time.sleep(.5)
     try:
         for n in range(4 * len(HANDS)):
             name = list(HANDS)[n % len(HANDS)]; parts, key = HANDS[name]; hold = .05 if n < 2 * len(HANDS) else .2; time.sleep(.3)
             if not person.front(): continue
-            before = ran(app); _, hit = during(person, app, lambda k: k != "SysShadow", SPOT, refresh(agent, app), does(parts, key, .03 * (n // len(HANDS) % 2), hold))
+            before, how = ran(app), does(parts, key, .03 * (n // len(HANDS) % 2), hold); _, hit = during(person, app, lambda k: k != "SysShadow", SPOT, refresh(agent, app), how)
             if not hit: continue
             got = mouse(person, hit["since"]); seen[name] = seen.get(name, 0) + 1; again += any(g[3] == OURS for g in got); bad = amiss(got, parts, name)
             if bad: wrong.append(f"{name}: {bad}: {got}")
@@ -50,10 +52,11 @@ def whatever_the_mouse_does_stays_whole(app, agent):
             late += [round((next(r["at"] for r in person.said if r["what"] == "mouse" and r["at"] >= hit["since"]) - hit["since"]) * 1000)] if got else []
             missing = sum(p[2] == "down" for p in parts) - sum(g[0] == "down" for g in got)
             # Let go before the click could be sent again: without its key it would mean something else, so it is dropped.
-            if missing and key and hold < .1: early += 1
+            if missing and key and how.held < 100: early.append(how.held)
+            elif missing and key: wrong.append(f"{name}: dropped, with the key held {how.held} ms; {hit}")
             elif missing: lost.append(f"{name}: {missing} of its presses; {hit}")
     finally: person.p.terminate()
-    print(f"       clicked: {seen}, sent again in {again} tries; the first press arrived after {sorted(late)[len(late) // 2] if late else 0} ms, {max(late, default=0)} at most; {early} dropped because their key was let go within 50 ms", flush=True)
+    print(f"       clicked: {seen}, sent again in {again} tries; the first press arrived after {sorted(late)[len(late) // 2] if late else 0} ms, {max(late, default=0)} at most; dropped because their key was let go sooner, after ms: {sorted(early)}", flush=True)
     # In Electron the menu always lies there for some milliseconds. None would mean that nothing was tested.
     if app.name == "electron" and not again: wrong.append("none was sent again")
     return clicks.told(app, lost, wrong)

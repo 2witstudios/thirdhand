@@ -182,19 +182,19 @@ fn nothing_counts_without_the_focus_nor_just_after_it_came() {
 
 #[test]
 fn the_first_answer_stays() {
-    let one = shared();
-    tell(&one, Stand::Over(Pressed::Dont));
-    tell(&one, Stand::Up);
-    tell(&one, Stand::Over(Pressed::Longer));
+    let one = shared(None);
+    comes_to(&one, Stand::Over(Pressed::Dont));
+    comes_to(&one, Stand::Up);
+    comes_to(&one, Stand::Over(Pressed::Longer));
     assert_eq!(wait(&one, &|| true), Pressed::Dont);
-    assert_eq!(wait(&shared(), &|| true), Pressed::Nothing);
+    assert_eq!(wait(&shared(None), &|| true), Pressed::Nothing);
 }
 
 /// How long it stays is for `over` alone, which may ask where the focus is while the window waits.
 #[test]
 fn it_stays_until_it_is_over_and_says_whether_the_focus_is_in_it() {
-    let one = shared();
-    tell(&one, Stand::Up);
+    let one = shared(None);
+    comes_to(&one, Stand::Up);
     assert!(!reached(), "no question of this thread is up");
     OWN.set(Some(Arc::clone(&one)));
     assert!(!reached());
@@ -209,4 +209,126 @@ fn it_stays_until_it_is_over_and_says_whether_the_focus_is_in_it() {
     };
     assert_eq!((wait(&one, &left), looks.get()), (Pressed::Nothing, 5));
     OWN.set(None);
+}
+
+#[test]
+fn the_button_that_leads_somewhere_leaves_the_window_open() {
+    use std::sync::atomic::AtomicUsize;
+    static LED: AtomicUsize = AtomicUsize::new(0);
+    let one = shared(Some(|| {
+        LED.fetch_add(1, SeqCst);
+    }));
+    comes_to(&one, Stand::Up);
+    for times in 1..=3 {
+        comes_to(&one, Stand::Over(Pressed::Once));
+        let end = std::time::Instant::now() + Duration::from_secs(5);
+        while LED.load(SeqCst) < times && std::time::Instant::now() < end {
+            std::thread::yield_now();
+        }
+        assert_eq!((LED.load(SeqCst), lock(&one.0).stand), (times, Stand::Up));
+    }
+    comes_to(&one, Stand::Over(Pressed::Dont));
+    comes_to(&one, Stand::Over(Pressed::Once));
+    assert_eq!(wait(&one, &|| false), Pressed::Dont);
+    std::thread::park_timeout(Duration::from_millis(50));
+    assert_eq!(LED.load(SeqCst), 3, "it does nothing once the window is over");
+}
+
+/// Its no is the last button, and still the one that is chosen first.
+#[test]
+fn a_window_that_tells_something_begins_at_its_last_button() {
+    let at = |n: f64| CGRect::new(CGPoint::new(n * 110.0, 0.0), CGSize::new(100.0, 30.0));
+    let all = vec![(Pressed::Once, "Open System Settings", at(0.0)), (Pressed::Dont, "Not Now", at(1.0))];
+    let mut b = Buttons::new(all, START);
+    b.focus(true, START);
+    for key in [Key::Return, Key::Escape, Key::Space] {
+        assert_eq!(b.key(key, true, later(1000)), Some(Pressed::Dont), "{key:?}");
+    }
+    assert_eq!(click(&mut b, 10.0, true, 2000), Some(Pressed::Once));
+    b.key(Key::Tab { back: false }, true, later(3000));
+    assert_eq!(b.key(Key::Space, true, later(3100)), Some(Pressed::Once));
+}
+
+#[test]
+fn a_window_is_up_from_when_it_is_there_until_it_is_over() {
+    let one = shared(None);
+    assert!(!is_up(), "this thread asks nothing");
+    OWN.set(Some(Arc::clone(&one)));
+    assert!(!is_up(), "the main thread hasn't put it up yet");
+    comes_to(&one, Stand::Up);
+    assert!(is_up());
+    assert!(!std::thread::spawn(is_up).join().unwrap(), "it is another thread's");
+    comes_to(&one, Stand::Over(Pressed::Dont));
+    assert!(!is_up());
+    OWN.set(None);
+}
+
+/// Asks for the turn on a thread of its own, and writes its name down when it has it. It goes on until it is told to end.
+/// Whoever `gives_way` comes back once more, right after another waits.
+fn stands(name: &'static str, gives_way: bool, book: &Arc<Mutex<Vec<&'static str>>>) -> Arc<AtomicBool> {
+    let (ends, book, before) = (Arc::new(AtomicBool::new(false)), Arc::clone(book), lock(&LINE).0.len());
+    let ended = Arc::clone(&ends);
+    std::thread::spawn(move || {
+        for again in [gives_way, false] {
+            let over = || ended.load(SeqCst);
+            let Some(_turn) = turn(&over) else { return lock(&book).push("gave up") };
+            lock(&book).push(name);
+            let one = shared(None);
+            OWN.set(Some(Arc::clone(&one)));
+            comes_to(&one, Stand::Up);
+            assert_eq!(wait(&one, &|| over() || again && awaited()), Pressed::Nothing);
+            if !again {
+                return;
+            }
+        }
+    });
+    soon(|| lock(&LINE).0.len() > before);
+    ends
+}
+
+fn soon(so: impl Fn() -> bool) {
+    let end = std::time::Instant::now() + Duration::from_secs(5);
+    while !so() {
+        assert!(std::time::Instant::now() < end, "not within 5 s");
+        std::thread::yield_now();
+    }
+}
+
+/// All in one, since there is one line for the whole program.
+#[test]
+fn the_window_goes_round_in_the_order_they_came() {
+    let book = Arc::new(Mutex::new(Vec::new()));
+    let told = |all: &[&str]| soon(|| *lock(&book) == all);
+    let first = stands("first", false, &book);
+    told(&["first"]);
+    let [middle, last] = ["middle", "last"].map(|name| stands(name, false, &book));
+    middle.store(true, SeqCst);
+    told(&["first", "gave up"]);
+    first.store(true, SeqCst);
+    told(&["first", "gave up", "last"]);
+    last.store(true, SeqCst);
+    soon(|| lock(&LINE).0.is_empty());
+
+    // The window of an opening makes room for a question. It asks again at once, and comes after the question all the same.
+    lock(&book).clear();
+    let opened = stands("opened", true, &book);
+    told(&["opened"]);
+    assert!(!awaited(), "this thread has no window");
+    let question = stands("question", false, &book);
+    told(&["opened", "question"]);
+    soon(|| lock(&LINE).0.len() == 2);
+    question.store(true, SeqCst);
+    told(&["opened", "question", "opened"]);
+    opened.store(true, SeqCst);
+    soon(|| lock(&LINE).0.is_empty());
+
+    // Settled while it waited, it isn't shown any more.
+    let asked = std::cell::Cell::new(0);
+    let settled = || {
+        asked.set(asked.get() + 1);
+        assert!(!is_up() && !awaited());
+        true
+    };
+    assert!(turn(&settled).is_none());
+    assert_eq!((asked.get(), lock(&LINE).0.len()), (1, 0));
 }
