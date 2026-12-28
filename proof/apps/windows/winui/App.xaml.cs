@@ -58,7 +58,11 @@ sealed partial class MainWindow : Window
         all.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => Log.Write("mouse", "", new { kind = "down" })), true);
         all.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => Log.Write("mouse", "", new { kind = "up" })), true);
         all.Loaded += (_, _) => { if (Shared.Beside) Theirs(); Log.Write("ready"); };
-        if (Shared.Asks) { var ask = new CheckBox { Content = "Ask" }; ask.Checked += (_, _) => Shared.Ask(WinRT.Interop.WindowNative.GetWindowHandle(this)); all.Children.Insert(1, ask); }
+        if (Shared.Asks) { var ask = new CheckBox { Content = "Ask" }; ask.Checked += async (_, _) =>
+        {
+            if (Environment.GetEnvironmentVariable("PROOF_OWN") == "1") { Log.Write("asked", "Ask"); Log.Write("said", "Ask", (await new ContentDialog { XamlRoot = all.XamlRoot, Title = "Check", Content = "Delete these files?", PrimaryButtonText = "Yes", CloseButtonText = "No" }.ShowAsync()).ToString()); }
+            else Shared.Ask(WinRT.Interop.WindowNative.GetWindowHandle(this));
+        }; all.Children.Insert(1, ask); }
         Content = all;
         Activated += (_, e) => Log.Activated(e.WindowActivationState != WindowActivationState.Deactivated);
     }

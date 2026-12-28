@@ -45,8 +45,13 @@ static class Shared
     public static void Typed(string text) => Log.Write("changed", "Theirs", text[Math.Max(0, text.Length - 200)..]);
     /// Opened with PROOF_ASKS=1, an app has a box that asks something in a message box of the system's while it is ticked.
     public static readonly bool Asks = Environment.GetEnvironmentVariable("PROOF_ASKS") == "1";
+    [DllImport("comctl32.dll", CharSet = CharSet.Unicode)] static extern int TaskDialog(nint owner, nint app, string title, string big, string text, int buttons, nint icon, out int pressed);
     public static void Ask(nint owner)
     {
+        if (Environment.GetEnvironmentVariable("PROOF_OWN") == "1")
+        {
+            Log.Write("asked", "Ask"); var got = TaskDialog(owner, 0, "Check", "Delete these files?", "They are gone for good.", 6, 0, out var pressed); Log.Write("said", "Ask", $"{got:x} {pressed}"); return;
+        }
         Log.Write("asked", "Ask"); Log.Write("said", "Ask", MessageBoxW(owner, "Delete these files?", "Check", 4) == 6 ? "Yes" : "No"); // 4 is Yes and No, 6 is Yes
     }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int MessageBoxW(nint owner, string text, string title, uint kind);
