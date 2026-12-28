@@ -21,5 +21,6 @@ document.getElementById('replace').onclick = () => { plan.innerHTML = '<option>O
 document.getElementById('remove').onclick = () => { plan.options[2].remove(); log('removed', '', '') }
 addEventListener('keydown', e => { if (e.key === 'Escape') log('escape reached the page', '', '') }, true)
 document.getElementById('reset').onclick = () => { plan.innerHTML = whole; for (const s of document.querySelectorAll('select')) s.selectedIndex = 0; log('reset', '', '') }
+log('loaded', '', '')
 addEventListener('focus', () => log('front', '', '')); addEventListener('blur', () => log('front lost', '', ''))
 </script>

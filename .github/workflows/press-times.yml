@@ -35,5 +35,5 @@ jobs:
         if: always()
         run: |
           t=$RUNNER_TEMP; python3 probe/focus/serve.py probe/list/page.html "$t/safari.log" 8124 &
-          sleep 1; open -a Safari http://127.0.0.1:8124/; sleep 6
+          open -a Safari; sleep 5; open -a Safari http://127.0.0.1:8124/; for i in $(seq 30); do [ ! -s "$t/safari.log" ] || break; sleep 1; done; pgrep -lx Safari
           probe/list/as-app.sh 5 "$t/list" Safari "$(pgrep -nx Safari)" "$t/safari.log" "$(pgrep -x Writer)" "$t/keys.log"

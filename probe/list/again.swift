@@ -63,7 +63,11 @@ func type(_ s: String, _ gap: Double = 0) { for c in s.lowercased() { key(codes[
 
 for a in ["AXManualAccessibility", "AXEnhancedUserInterface"] { AXUIElementSetAttributeValue(app, a as CFString, kCFBooleanTrue) }
 until(20000) { find("AXPopUpButton", "plan") != nil && find("AXPopUpButton", "goes") != nil }
-guard let web = find("AXWebArea", ""), let reset = find("AXButton", "reset") else { say("NO PAGE"); exit(1) }
+guard let web = find("AXWebArea", ""), let reset = find("AXButton", "reset") else {
+    // What is there instead (Safari on macOS 26 had no page in the first run).
+    func tree(_ e: AXUIElement, _ d: Int) { if d > 9 { return }; say("\(String(repeating: " ", count: d))\(text(e, "AXRole")) '\(text(e, "AXTitle"))' \(brief(get(e, "AXValue")))"); for c in kids(e).prefix(12) { tree(c, d + 1) } }
+    say("NO PAGE; its windows \(kids(app, "AXWindows").count)"); kids(app, "AXWindows").forEach { tree($0, 0) }; exit(1)
+}
 func list(_ id: String) -> AXUIElement { find("AXPopUpButton", id)! }
 func fresh() { behind(); _ = act(reset, "AXPress"); nap(250) }
 func shown(_ el: AXUIElement) -> String { let v = text(el, "AXValue"); return v.isEmpty ? text(el, "AXTitle") : v }
