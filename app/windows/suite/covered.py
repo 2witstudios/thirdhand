@@ -10,16 +10,20 @@ The page's own record says what it was. Whether its window was really covered, m
      minimised  the person minimised it
      unlit      covered, and the display is off
      unlit-seen in sight, and the display is off
+     locked, locked-seen   covered or in sight; the page changes while the computer is locked, and the look comes as soon as Windows says it isn't. Nothing here
+                unlocks it: a hosted machine that signs in by itself does. So this is no person's sign-in with a PIN
+     saver, saver-seen     the same with a screen saver without a password
+  BROWSER can be wpf, winforms, win32 or winui too, for locked and saver
 """
 import collections, ctypes, os, random, re, statistics, subprocess, sys, threading, time, pathlib, json
 from ctypes import wintypes as t
 sys.path[:0] = [str(pathlib.Path(__file__).parent / "web")]
-import here, mcp, session
+import here, mcp, session, told
 from web import Web
 u, dwm = ctypes.windll.user32, ctypes.windll.dwmapi; H = ctypes.c_void_p
 for f in (u.FindWindowExW, u.GetWindow, u.GetTopWindow): f.restype = H
 EACH = ctypes.WINFUNCTYPE(ctypes.c_int, H, H); BROWSER = sys.argv[1]
-EXE = {} if BROWSER == "chrome" else {"browser": "Microsoft/Edge/Application/msedge.exe"}
+EXE = {} if BROWSER != "edge" else {"browser": "Microsoft/Edge/Application/msedge.exe"}
 def cls(h): b = ctypes.create_unicode_buffer(100); u.GetClassNameW(H(h), b, 100); return b.value
 def pid_of(h): p = t.DWORD(); u.GetWindowThreadProcessId(H(h), ctypes.byref(p)); return p.value
 def rect(h): r = t.RECT(); u.GetWindowRect(H(h), ctypes.byref(r)); return r.left, r.top, r.right, r.bottom
@@ -90,6 +94,41 @@ def fresh_start(kind, c, w):
     ok = until(lambda: reads(c, w) == w.n, 10, .1)
     if kind == "missed": cover(True); until(lambda: seen(w) == "hidden", 6)
     return ok
+def begin(kind):
+    """Lock it, or start the saver, and see that it is so."""
+    if kind.startswith("locked"): return session.lock()
+    u.PostMessageW(H(THEIRS), 0x112, ctypes.c_size_t(0xF140), None); return until(told.saver, 10)
+def end(kind):
+    """Until Windows says that it is over. How long that took."""
+    t0 = time.time()
+    if kind.startswith("saver"): time.sleep(.5); u.mouse_event(1, 40, 0, 0, 0); time.sleep(.05); u.mouse_event(1, -40, 0, 0, 0)
+    ok = until(lambda: session.flags() == 1 and not told.saver() and session.desktop() == "Default", 120, .002); return ok, round(time.time() - t0, 2)
+def away(kind): return session.flags() == 0 if kind.startswith("locked") else told.saver()
+def news(t0): return [(round((a - t0) * 1000), way, what) for a, way, what in told.heard[-8:] if -3 < a - t0 < 5]
+def tell(kind, k, first, looks, true_at, good, more, t0):
+    time.sleep(.3); print(f"ROUND {kind} {k} | counts {good} | {first} | true in the look begun at {true_at} ms | {more} | looks (begun, ended, what) {looks[:8]}{'...' if len(looks) > 8 else ''} | Windows told, ms from the first look: {news(t0)}", flush=True); return (first if good else "DOESN'T COUNT"), true_at
+def look_until(read, new, seconds=20):
+    t0, looks = time.time(), []
+    while time.time() - t0 < seconds:
+        a = time.time(); r = read(); looks.append((round((a - t0) * 1000), round((time.time() - t0) * 1000), r))
+        if r == new: break
+        time.sleep(.02)
+    return t0, looks, looks[-1][0] if looks[-1][2] == new else None
+def go_away(kind, c, w, k):
+    if not until(lambda: reads(c, w) == w.n, 10, .1): print(f"ROUND {kind} {k}: the agent never knew the page to begin with", flush=True); return "never known", None
+    seen_ok = covered(w.h) != kind.endswith("seen")
+    if not begin(kind): print(f"ROUND {kind} {k}: it didn't begin; {session.state()}", flush=True); return "didn't begin", None
+    time.sleep(.3); old, since = w.n, len(w.posts); w.n += 1; w.goes.put(str(w.n)); came = until(lambda: said(w, "changed", since, w.n), 5); still = away(kind); ok, took = end(kind)
+    if not ok: raise RuntimeError(f"it never ended: {session.state()}")
+    t0, looks, true_at = look_until(lambda: reads(c, w), w.n); first = {w.n: "new", old: "OLD"}.get(looks[0][2], str(looks[0][2]))
+    return tell(kind, k, first, looks, true_at, bool(came and still and seen_ok), f"changed while it was so: {bool(came and still)}, covered as meant: {seen_ok}, the browser said {came and said(w, 'changed', since, w.n)[1]['seen']}, over after {took} s, flag {session.flags()}, desktop {session.desktop()}, page {[(round((a - t0) * 1000), s['what'], s['seen'], s['n']) for a, s in w.posts[since:]][:8]}", t0)
+def go_native(kind, c, app, k):
+    """The app changes a line of its own 0.7 or 0.8 s after a press, and writes down when. The lock comes in between."""
+    button, word, what, other = (("Clear after 700 ms", "Cleared", "cleared", "All is well"), ("Check", "All is well", "answered", "Cleared"))[k % 2]; before = len(app.rows()); c.act(app.id, ("click", button)); began = begin(kind); at = time.time()
+    came = until(lambda: any(r["what"] == what for r in app.rows()[before:]), 4); row = next((r for r in app.rows()[before:] if r["what"] == what), None); still = away(kind); ok, took = end(kind)
+    if not ok: raise RuntimeError(f"it never ended: {session.state()}")
+    t0, looks, true_at = look_until(lambda: "new" if word in c.look(app.id)[1] else "OLD", "new")
+    return tell(kind, k, looks[0][2], looks, true_at, bool(began and came and still and row["at"] / 1e6 > at - .05), f"over after {took} s, the app changed {came and round(row['at'] / 1e6 - at, 2)} s after it began, flag {session.flags()}, desktop {session.desktop()}", t0)
 def go(kind, c, w, k, deed):
     if not fresh_start(kind, c, w): print(f"ROUND {kind} {k}: the agent never knew the page to begin with", flush=True); return "never known", None
     if kind == "minimised": here.minimise(w.pid)
@@ -110,7 +149,21 @@ def go(kind, c, w, k, deed):
     page = [(round((at - t0) * 1000), s["what"], s["seen"], s["n"]) for at, s in w.posts[since:] if at > t0]
     print(f"ROUND {kind} {k} {'step' if deed else 'look'} | counts {good and after} | {first} | true in the look begun at {true_at} ms | {lag:.2f} s after the change, drawn before: {drawn}, it said it was {changed['seen']} | before {was} | looks (begun, ended, what) {looks[:6]}{'...' if len(looks) > 6 else ''} | Windows {traces[:10]} | page {page[:8]}" + (f" | {re.sub(chr(10), ' ', out)[:220]}" if deed else ""), flush=True)
     return (first if good and after else "DOESN'T COUNT"), (true_at if not deed else None)
+def count(name, got, times): SUM[name] = (dict(got), {}, f"the first true look began after, ms: median {statistics.median(times):.0f}, longest {max(times)}, 95 of 100 within {sorted(times)[int(.95 * (len(times) - 1))]}" if times else "never true"); print("SUM", BROWSER, name, SUM[name], flush=True)
+def kind_away(name, rounds):
+    c = start(); got, times = collections.Counter(), []; native = BROWSER in ("wpf", "winforms", "win32", "winui")
+    if native:
+        sys.path.append(str(pathlib.Path(os.environ["PROOF"]).resolve() / "proof/apps")); here.WINDOWS, here.close_thirdhand = True, mcp.stop; import check; check.App.how_it_opened = lambda app, shown: ""; app = check.App(BROWSER); cover(True)
+    else: app = open_browser(); cover(not name.endswith("seen"))
+    try:
+        for k in range(rounds):
+            r, at = (go_native if native else go_away)(name, c, app, k); got[r] += 1
+            if at is not None: times.append(at)
+            if r == "didn't begin" and got[r] > 2: break
+            time.sleep(1)
+    finally: count(name, got, times); session.flags() == 1 and (cover(True), app.close())
 def kind_of(name, rounds):
+    if name.startswith(("locked", "saver")): return kind_away(name, rounds)
     c = start(**({"TRIAL_SOON": "1"} if name == "again" else {"TRIAL_MISSED": "1"} if name == "missed" else {})); got = {False: collections.Counter(), True: collections.Counter()}; times = []; w = None
     if name == "later": other = open_browser(); reads(c, other)
     try:
@@ -128,8 +181,12 @@ def kind_of(name, rounds):
         if name.startswith("unlit"): session.screen_on()
         cover(True); (other if name == "later" else w) and (other if name == "later" else w).close()
         SUM[name] = (dict(got[False]), dict(got[True]), f"the first true look began after, ms: median {statistics.median(times):.0f}, longest {max(times)}" if times else "never true"); print("SUM", BROWSER, name, SUM[name], flush=True)
-print("SCREEN", session.state(), flush=True); session.touched()
-v = here.sh("powershell", "-NoProfile", "-Command", "(Get-Item '%s').VersionInfo.ProductVersion" % (pathlib.Path(os.environ["ProgramFiles"]) / "Google/Chrome/Application/chrome.exe" if BROWSER == "chrome" else pathlib.Path(os.environ["ProgramFiles(x86)"]) / "Microsoft/Edge/Application/msedge.exe")).stdout.strip(); print("VERSION", BROWSER, v, flush=True)
+print("SCREEN", session.state(), flush=True); session.touched(); told.start(); print("SIGNS IN BY ITSELF", session.signs_in_by_itself(), flush=True)
+if any(a.startswith("saver") for a in sys.argv[2:]):
+    import winreg
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop") as key: winreg.SetValueEx(key, "SCRNSAVE.EXE", 0, winreg.REG_SZ, r"C:\Windows\System32\scrnsave.scr"); winreg.SetValueEx(key, "ScreenSaverIsSecure", 0, winreg.REG_SZ, "0")
+    print("SAVER", [u.SystemParametersInfoW(a, v, None, 2) for a, v in ((0x11, 1), (0x0F, 3600), (0x77, 0))], flush=True)
+v = "" if BROWSER not in ("chrome", "edge") else here.sh("powershell", "-NoProfile", "-Command", "(Get-Item '%s').VersionInfo.ProductVersion" % (pathlib.Path(os.environ["ProgramFiles"]) / "Google/Chrome/Application/chrome.exe" if BROWSER == "chrome" else pathlib.Path(os.environ["ProgramFiles(x86)"]) / "Microsoft/Edge/Application/msedge.exe")).stdout.strip(); print("VERSION", BROWSER, v, flush=True)
 bad = 0
 try:
     for a in sys.argv[2:]:
@@ -139,5 +196,5 @@ try:
 finally:
     print("\n| | first look | an agent's step by the old name | |\n|---|---|---|---|")
     for name, (looks, steps, times) in SUM.items(): print(f"| {BROWSER} {v}, {name} | {looks} | {steps} | {times} |")
-    person.terminate(); mcp.stop()
+    told.tell(); person.terminate(); mcp.stop()
 sys.exit(bad)
