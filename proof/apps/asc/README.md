@@ -22,6 +22,8 @@ Submissions can't be repeated at will, and never for practice on the real site. 
 
 `thirdhand.py` does HAND-6.5 on it with thirdhand itself, in a Chrome behind another app, on GitHub's Windows machine and Mac: a new app, the App Privacy answers, a session that ends in the middle, App Review's message and the reply. [needs.json](needs.json) names what can't pass yet and why. As with `../quirks.json`, a check that fails without a line there fails the run, and so does one that passes with one. Nobody is there to say yes, so what the person has to allow is checked to be asked about, and then done in the page as the person would. Last it writes down how big each page is against the engine's limits. That is this copy's size only: the real site is counted at the first look there.
 
+It still drives the prototype, so it starts only by hand (Actions, Proof on the App Store's practice copy). Once the new hands do this walk it goes back on pushes, and `says_which_data_is_collected` has to pass every time: there the prototype now and then refuses the click on "Next" in the dialog, `can't be clicked in the background` (runs [52182741006](https://github.com/2witstudios/thirdhand/actions/runs/52182741006) and [52237358110](https://github.com/2witstudios/thirdhand/actions/runs/52237358110)). It isn't in `needs.json`, because most times it passes.
+
 ## Sorting App Review's messages
 
 [messages.json](messages.json) holds twenty invented messages, each with the way that the skill's table gives. To measure the skill, give an agent `skills/app-store/SKILL.md` and the texts without the ways, let it sort them, and compare. It needs a model, so no check runs it.
