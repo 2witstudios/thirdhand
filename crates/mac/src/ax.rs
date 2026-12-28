@@ -16,6 +16,9 @@ use objc2_core_foundation::{
 
 use crate::{clock, quirks};
 
+mod range;
+pub(crate) use range::Range;
+
 /// Why an app gave no answer.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Lost {

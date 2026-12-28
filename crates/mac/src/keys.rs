@@ -130,12 +130,7 @@ fn pressed(
         // What has the cursor counts only there.
         return Err(No::Front);
     }
-    let focus = s.app.get("AXFocusedUIElement", until);
-    let focus: Option<El> = match focus {
-        Ok(value) => value.element(),
-        Err(crate::ax::Lost::Nothing) => None,
-        Err(lost) => return Err(lost.into()),
-    };
+    let focus = s.agents_cursor(until)?;
     match (&focus, at) {
         (Some(el), Some(c)) => {
             if s.same(c, until)? != *el {
@@ -174,9 +169,13 @@ fn pressed(
     let letter = letter
         .filter(|_| !chord.commands())
         .map(|l| if chord.shift { l.to_uppercase().collect() } else { l.to_string() });
+    let brought = focus.map_or(Ok(None), |el| s.brings_cursor(el, until))?;
     // Last, since they can go to another window at any moment.
     s.may_send(sends, until)?;
     send(s.pid, code, held, letter.as_deref())?;
+    if let Some(brought) = brought {
+        s.key_lands(&brought, until);
+    }
     Ok(Answer::Told)
 }
 

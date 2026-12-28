@@ -68,7 +68,9 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     let number = window.as_ref().and_then(|w| w.as_ref().map(|(_, n)| *n));
     let own = used.zip(number).and_then(|(c, n)| s.own_field(c, n, until));
     let shuts = used.is_some_and(|c| s.may_shut_a_tab(c, until));
+    s.holds_cursor(permit.action(), number, began, until);
     let done = carry_out(s, permit, until);
+    s.returns_cursor(false, until);
     if shuts {
         // Whatever became of it.
         s.closed();
@@ -202,8 +204,12 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
         return Err(No::Cannot("it takes no text from behind"));
     }
     s.takes_no_keys(c, until)?;
-    // Some tell their app of a text only if they have the cursor. One that doesn't take it may still take the text.
-    if el.set("AXFocused", CFBoolean::new(true), until) == Err(Lost::Late) {
+    // Some tell their app of a text only if they have the cursor. One that doesn't take it may still take the text. A page in Chrome is told all the
+    // same (macOS 15 and 26, run 52200044554), so there the person's cursor stays where it is.
+    let stays = s.in_theirs() && c.place.is_page() && s.is_chromium();
+    if stays {
+        s.aims(&el, until);
+    } else if el.set("AXFocused", CFBoolean::new(true), until) == Err(Lost::Late) {
         return Ok(Answer::Silent);
     }
     let done = el.set("AXValue", &CFString::from_str(text), until);

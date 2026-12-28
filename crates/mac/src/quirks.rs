@@ -21,6 +21,12 @@ pub(crate) const MAIN_THREAD: Duration = Duration::from_millis(250);
 /// 1 s for what proves a step.
 pub(crate) const COMES_OF_IT: Duration = Duration::from_secs(2);
 
+/// How long the cursor may take to show where it was put [guess].
+pub(crate) const CURSOR: Duration = Duration::from_millis(150);
+
+/// How long an app may take to do something with a key before the cursor goes back [guess].
+pub(crate) const KEY_LANDS: Duration = Duration::from_millis(300);
+
 /// How long to wait for the main thread to say who is in front, as the front is asked back a second time. The person is
 /// waiting for it, and there is another way to ask that needs no answer first.
 pub(crate) const WHO_IS_IN_FRONT: Duration = Duration::from_millis(50);

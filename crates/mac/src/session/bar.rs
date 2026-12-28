@@ -23,14 +23,19 @@ impl Session {
         &mut self,
         window: u64,
         acts: bool,
+        behind: bool,
         until: Moment,
     ) -> Result<Option<(Own, El)>, No> {
         if kinds::of(&self.key) != Kind::Browser {
             return Ok(None);
         }
-        let el = match self.app.get("AXFocusedUIElement", until) {
-            Err(Lost::Nothing) => None,
-            focus => focus?.element(),
+        // From behind the agent's own cursor counts, which is brought there for the key.
+        let el = match self.aimed(until).filter(|_| behind) {
+            None => match self.app.get("AXFocusedUIElement", until) {
+                Err(Lost::Nothing) => None,
+                focus => focus?.element(),
+            },
+            aimed => aimed,
         };
         let Some(el) = el else {
             return if acts { Err(No::Cannot(NOTHING_NAMED)) } else { Ok(None) };

@@ -5,27 +5,24 @@
 
 // Other tests use more of these.
 #[allow(dead_code)]
+mod desk;
+#[allow(dead_code)]
 mod form;
 #[allow(dead_code)]
 mod placed;
 mod who;
 
-use std::io::{BufRead, BufReader, Write};
-use std::net::{TcpListener, TcpStream};
 use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
-use engine::guard::{Ask, Question, Said};
-use engine::{Call, Engine, Limits};
-use mac_hands::{Mac, clock, front, helper, quirks};
+use desk::*;
+use engine::{Engine, Limits};
+use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
 use objc2_application_services::AXUIElement;
-use objc2_core_foundation::{CFRetained, CFString, CGPoint};
-use objc2_core_graphics::{
-    CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType,
-    CGMouseButton,
-};
+use objc2_core_foundation::{CFRetained, CGPoint};
+use objc2_core_graphics::CGEventFlags;
 use serde_json::{Value, json};
 
 const PAGE: &str = r#"<!doctype html><title>Page</title><input aria-label=City><button onclick="tell('did Buy')">Buy</button>
@@ -34,100 +31,6 @@ const PAGE: &str = r#"<!doctype html><title>Page</title><input aria-label=City><
 <script>let n=0;function tell(s){new Image().src='/told?'+encodeURIComponent(s)+'&'+(++n)}
 addEventListener('keydown',e=>tell('key '+e.key+' in '+(document.activeElement.ariaLabel||document.activeElement.tagName)),true);
 addEventListener('input',e=>tell(e.target.ariaLabel+' holds '+e.target.value),true);tell('up');</script>"#;
-
-/// Letters, by where they are on the keyboard.
-const F: u16 = 3;
-const L: u16 = 37;
-const M: u16 = 46;
-const Q: u16 = 12;
-
-static TOLD: Mutex<Vec<String>> = Mutex::new(Vec::new());
-
-fn told() -> Vec<String> {
-    TOLD.lock().unwrap().clone()
-}
-
-fn answer(mut to: TcpStream) {
-    let mut asked = String::new();
-    let _ = BufReader::new(&to).read_line(&mut asked);
-    if let Some(what) = asked.split("/told?").nth(1).and_then(|a| a.split('&').next()) {
-        TOLD.lock().unwrap().push(what.replace("%20", " "));
-    }
-    let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close";
-    let _ = write!(to, "{head}\r\nContent-Length: {}\r\n\r\n{PAGE}", PAGE.len());
-}
-
-fn serve() -> u16 {
-    let at = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = at.local_addr().unwrap().port();
-    std::thread::spawn(move || {
-        at.incoming().flatten().for_each(|to| drop(std::thread::spawn(move || answer(to))));
-    });
-    port
-}
-
-struct Nobody;
-
-impl Ask for Nobody {
-    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
-        println!("       asked: {}", question.what);
-        Said::No
-    }
-}
-
-fn call() -> Call<'static> {
-    Call { caller: who::agent(1), person: &Nobody, cancelled: &|| false }
-}
-
-fn pause(ms: u64) {
-    let end = clock::now() + Duration::from_millis(ms);
-    while clock::now() < end {
-        std::thread::park_timeout(clock::left(end));
-    }
-}
-
-/// The person's key, as from the hardware.
-fn key(code: u16, flags: CGEventFlags) {
-    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
-    for down in [true, false] {
-        let event = CGEvent::new_keyboard_event(source.as_deref(), code, down);
-        CGEvent::set_flags(event.as_deref(), flags);
-        CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
-        pause(15);
-    }
-}
-
-fn click(at: CGPoint) {
-    for sort in [CGEventType::MouseMoved, CGEventType::LeftMouseDown, CGEventType::LeftMouseUp] {
-        let event = CGEvent::new_mouse_event(None, sort, at, CGMouseButton::Left);
-        CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
-        pause(30);
-    }
-}
-
-/// macOS lets a request pass now and then, so it is made again.
-fn bring(pid: u32) {
-    let mut asked = 0;
-    form::wait("it to be in front", || {
-        if asked % 20 == 0 {
-            assert!(quirks::bring_without_windows(pid.into()));
-        }
-        asked += 1;
-        (form::front() == Some(pid)).then_some(())
-    });
-}
-
-/// What they typed and what the clipboard has are of this test, so they may be shown.
-fn text(el: &AXUIElement) -> String {
-    let value = placed::ask(el, "AXValue");
-    value.and_then(|v| Some(v.downcast_ref::<CFString>()?.to_string())).unwrap_or("not told".into())
-}
-
-fn has_cursor(pid: u32) -> Option<CFRetained<AXUIElement>> {
-    // SAFETY: a number.
-    let app = unsafe { AXUIElement::new_application(pid as i32) };
-    placed::ask(&app, "AXFocusedUIElement")?.downcast::<AXUIElement>().ok()
-}
 
 struct Browser<'a> {
     name: &'static str,
@@ -299,26 +202,6 @@ impl Browser<'_> {
     }
 }
 
-fn ends(name: &str) {
-    let _ = Command::new("pkill").args(["-x", name]).status();
-    form::wait("the browser to have ended", || {
-        (!Command::new("pgrep").args(["-x", name]).output().unwrap().status.success()).then_some(())
-    });
-    pause(1500);
-}
-
-/// Opens the page. Started without a word Chrome puts a tab of its own over it, "What's New" (macOS 26, run 52287774243).
-fn shows(name: &str, page: &str) {
-    let mut open = Command::new("open");
-    open.args(["-a", name]);
-    if name != "Safari" {
-        let home = std::env::temp_dir().join("thirdhand-bar");
-        open.args(["-n", "--args", "--no-first-run", "--no-default-browser-check"]);
-        open.arg(format!("--user-data-dir={}", home.display()));
-    }
-    assert!(open.arg(page).status().unwrap().success());
-}
-
 /// Gives how many of these went wrong. One that can't be done is one of them, and doesn't keep the others from being tried.
 fn part(name: &'static str, part: &str, port: u16, theirs: &form::Form) -> usize {
     ends(name);
@@ -362,7 +245,7 @@ pub(crate) fn main() {
         form::build(&folder);
         let theirs = form::open(&folder, 0);
         assert!(Command::new("sh").args(["-c", "printf PASTED | pbcopy"]).status().unwrap().success());
-        let port = serve();
+        let port = serve(PAGE);
         let mut failed = 0;
         for name in ["Google Chrome", "Safari"] {
             for what in ["the address bar", "the field that finds", "ours", "finding"] {

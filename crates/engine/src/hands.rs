@@ -306,6 +306,8 @@ pub enum What {
     ClicksUnwatched,
     /// A value was set in a field without the keyboard, and its app or page may take it only once the field is left.
     LeaveUnheard,
+    /// A step moved the person's cursor in a window of theirs, and it couldn't be put back.
+    CursorMoved,
 }
 
 impl What {
@@ -323,6 +325,9 @@ impl What {
             ),
             What::LeaveUnheard => Some(
                 "The app or page may not have noticed that a field was left, and may still go by what stood there before, whatever the field shows. That can be any field you set: once it checks or saves, look at what it saved, not at the field.",
+            ),
+            What::CursorMoved => Some(
+                "The person's cursor in the window you work in isn't where they left it, and it couldn't be put back. Tell them, so that they click where they want to type on.",
             ),
             What::Changed | What::Handled(_) | What::Quit => None,
         }

@@ -20,7 +20,9 @@ use crate::walk::{self, Kept, Wrote};
 use crate::{apps, clock, quirks, theirs};
 
 mod bar;
+mod left;
 mod ours;
+use left::Cursors;
 use ours::Ours;
 pub(crate) use ours::Sends;
 
@@ -39,6 +41,7 @@ pub(crate) struct Session {
     /// What waits for the front to be clicked, and since when.
     pub(crate) aimed: Option<(Id, Moment)>,
     ours: Ours,
+    cursors: Cursors,
     wake: Wake,
     kept: Kept<El>,
     /// When a step last wrote something.
@@ -62,6 +65,7 @@ impl Session {
             menus: Known::default(),
             aimed: None,
             ours: Ours::default(),
+            cursors: Cursors::default(),
             wake: Wake::default(),
             kept: Kept::new(),
             wrote: Moment::default(),
@@ -78,6 +82,7 @@ impl Session {
         clock::trace_read(|| "to read".to_owned());
         self.forget_wrote();
         self.wake.ask(&self.app, &self.key, until);
+        self.returns_cursor(true, until);
         let at = clock::now();
         let sorts = &self.sorts;
         let early = self.kept.next().map(|w| Early::ask(w, &self.questions, &sorts.borrow(), until));
@@ -133,7 +138,7 @@ impl Session {
             texts: RefCell::default(),
         };
         let (controls, cut, loading) = walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
-        let focus = self.focus(focus);
+        let focus = self.aim_id(until).or_else(|| self.focus(focus));
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);

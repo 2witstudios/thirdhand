@@ -66,6 +66,10 @@ harness = false
 name = "bar"
 harness = false
 
+[[test]]
+name = "next"
+harness = false
+
 # What counts as a loss in the memory test. It opens nothing.
 [[test]]
 name = "steps"

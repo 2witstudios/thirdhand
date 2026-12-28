@@ -135,6 +135,11 @@ impl Claim {
         self.bar.now(open);
     }
 
+    /// Whether this window was there before the agent did anything in the app, so that the person can have left the cursor in it.
+    pub fn was_there(&self, window: u64) -> bool {
+        self.old.contains(&window)
+    }
+
     fn mine(&self, window: u64) -> Option<Moment> {
         self.used.iter().find(|(w, _)| *w == window).map(|(_, at)| *at)
     }

@@ -58,6 +58,10 @@ struct Saw {
 }
 
 impl Ours {
+    pub(super) fn who(&self) -> u64 {
+        self.who
+    }
+
     /// This agent's, which is the last from here on.
     fn of(&mut self, who: u64, new: impl FnOnce() -> Claim) -> &mut Claim {
         let had = self.claims.iter().position(|(a, _)| *a == who).map(|n| self.claims.remove(n));
@@ -194,7 +198,7 @@ impl Session {
     fn judged(&mut self, sends: Sends, behind: bool, until: Moment) -> Result<(InUse, Option<Own>), No> {
         let in_use = |s: &Session| s.app.get(sends.to, until)?.element().ok_or(Lost::Nothing);
         let first = in_use(self).and_then(|w| Ok((number(w.clone(), until)?, w))).ok();
-        let own = first.as_ref().map(|(n, _)| self.own_cursor(*n, sends.acts, until));
+        let own = first.as_ref().map(|(n, _)| self.own_cursor(*n, sends.acts, behind, until));
         let claim = self.ours.claims.iter().find(|(a, _)| *a == self.ours.who).filter(|_| self.ours.listed);
         let Some((_, claim)) = claim else { return Err(No::Cannot(UNTOLD)) };
         let own = match own {
@@ -212,14 +216,7 @@ impl Session {
             .map(|(_, w)| self.cursor(w, until));
         // From here on it has to be quick, since they can go to another window at any moment.
         let at = in_use(self);
-        let theirs: Vec<_> = theirs::uses(self.ears.key(), at.as_ref().ok())
-            .into_iter()
-            .map(|(w, at)| match w.map(|w| number(w, until)) {
-                // That window is no more, but they were in the app.
-                Some(Err(Lost::Gone)) => (Some(0), at),
-                window => (window.and_then(Result::ok), at),
-            })
-            .collect();
+        let theirs = self.they_used(at.as_ref().ok(), until);
         let window = match at.and_then(|w| number(w, until)) {
             Ok(window) => InUse::Window(window),
             Err(Lost::Nothing) if sends.to == "AXMainWindow" && self.has_none(until) => InUse::NoneOpen,
@@ -249,12 +246,30 @@ impl Session {
             put.map_err(No::Cannot)?;
         }
         // It moved while all of this was asked.
-        if let Some(el) = el
+        if let Some(el) = el.filter(|_| !behind)
             && self.app.get("AXFocusedUIElement", until)?.element() != Some(el)
         {
             return Err(No::Changed);
         }
         Ok((window, own))
+    }
+
+    /// In which windows they did something, and when, with this one in use now. One that nobody can tell counts for each.
+    pub(super) fn they_used(&self, now: Option<&El>, until: Moment) -> Vec<(Option<u64>, Moment)> {
+        let number = |(w, at): (Option<El>, _)| match w.map(|w| number(w, until)) {
+            // That window is no more, but they were in the app.
+            Some(Err(Lost::Gone)) => (Some(0), at),
+            window => (window.and_then(Result::ok), at),
+        };
+        theirs::uses(self.ears.key(), now).into_iter().map(number).collect()
+    }
+
+    /// Whether they can have left the cursor in this window.
+    pub(super) fn is_theirs(&self, window: u64, until: Moment) -> bool {
+        let theirs = self.they_used(None, until);
+        let person = |w: u64| theirs.iter().any(|(used, _)| used.is_none_or(|used| used == w));
+        let claim = self.ours.claims.iter().find(|(a, _)| *a == self.ours.who);
+        claim.is_none_or(|(_, claim)| claim.was_there(window)) || person(window)
     }
 
     /// It goes there now, with the cursor in this field of the browser's own, or in none.
