@@ -1,5 +1,5 @@
 """Files for a page, through Windows' own file window: its full path in the field "File name", then Open. The person is in another app
-all the while, and what the page got is what counts."""
+all the while, and what the page got is what counts. Their window stays for what comes next, and gets the front back."""
 import json, pathlib, shutil, subprocess, sys, tempfile, time
 from here import Watch, front_app
 from clicks import at, click
@@ -26,9 +26,23 @@ def files(c, w, a, check):
             lay.append(opened()); ok, out, ms = c.act(a, ("type", "File name:", said), ("click", "Open")); right = got(want) and ok; check(f"{name} ({ms} ms)", right, (w.state["files"], out, lay[-1]))
             if not right: c.act(a, ("click", "Cancel"))
         for name, said in (("a file that isn't there", str(long / "none.txt")), ("a folder", str(long / "in here"))):
-            before = w.state["files"]; lay.append(opened()); ok, out, _ = c.act(a, ("type", "File name:", said), ("click", "Open")); time.sleep(.5); _, now, _ = c.look(a)
-            check(f"{name} sends nothing, and the window stays", w.state["files"] == before and said in out and "File name" in now, (w.state["files"], out, now[:1500]))
+            before = w.state["files"]; lay.append(opened()); ok, out, _ = c.act(a, ("type", "File name:", said), ("click", "Open")); end = time.time() + 3
+            while "File name" not in (now := c.look(a)[1]) and time.time() < end: time.sleep(.1)
+            check(f"{name} sends nothing, and the window stays", w.state["files"] == before and "File name" in now, (w.state["files"], now[:1000], out))
             if "none" in said: c.act(a, ("click", "OK"))
             c.act(a, ("click", "Cancel"))
         print(f"OFF  the file window never lies over what the person is in. Needs the window order to hold for a window that a step opens: it comes in front, and after Open the browser stays there. Red in both jobs of run 52274702000. Put back with that change: all(fine for fine, _ in lay). Now: {[saw[1] for _, saw in lay][:1]}", flush=True)
-    finally: person.kill(); shutil.rmtree(long, ignore_errors=True)
+    finally: shutil.rmtree(long, ignore_errors=True); click(*spot)
+    return person
+def asked(start, w, a, check):
+    """The same at Ask, for a person who always says no: what they are asked, and that nothing goes. Gives back a client at Full."""
+    long = pathlib.Path(tempfile.mkdtemp(prefix="made-up-")).resolve(); one = str(long / "proof.txt"); (long / "real").mkdir(); (long / "real" / "proof.txt").write_bytes(b"x"); pathlib.Path(one).write_bytes(b"x")
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(long / "way"), str(long / "real")], check=True, stdout=subprocess.DEVNULL); before = w.state["files"]; none = "it can't be told which"
+    c = start(full=True); c.act(a, ("click", "Screenshots: No file chosen"), ("wait", "File name:")); c = start(asks=True); c.look(a)
+    try:
+        for name, said, step, want in (("the button", one, ("click", "Open"), f"“{one}” on "), ("Return", one, ("press", "return"), f"“{one}” on "), ("a folder that is a link", str(long / "way" / "proof.txt"), ("click", "Open"), f"“{long / 'real' / 'proof.txt'}” on "),
+                                       ("Alt and O", one, ("press", "alt+o"), none), ("a file that isn't there", str(long / "none.txt"), ("click", "Open"), none), ("a name without its folder", "proof.txt", ("click", "Open"), none)):
+            typed, wrote, _ = c.act(a, ("type", "File name:", said)); ok, out, _ = c.act(a, step); time.sleep(.3)
+            check(f"a file is asked about before it goes: {name}", typed and not ok and want in out.split("Window now")[0] and w.state["files"] == before, (w.state["files"], wrote, out))
+        ok, out, _ = c.act(a, ("press", "escape")); check("Escape closes that window without a question", ok and "asked:" not in out, out); click(500, 350); return start(full=True)
+    finally: (long / "way").rmdir(); shutil.rmtree(long, ignore_errors=True)

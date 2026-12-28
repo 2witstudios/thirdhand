@@ -32,6 +32,7 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
     };
     let on = distinct(places(app, action, view).iter().flat_map(|p| sites(app, p)));
     let mut to: Vec<Where> = found.iter().flat_map(|f| f.to.iter().cloned().map(leads)).collect();
+    let given = found.and_then(|f| f.given.as_ref());
     let mut whats = found.map_or_else(|| vec![harmless], Found::whats);
     // The agent's mark adds to what it does.
     if found.is_some_and(|f| f.risks == [Risk::Marked]) {
@@ -44,6 +45,7 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
         && found.is_some()
         && app.kind == Kind::Browser
         && !c.in_page()
+        && given.is_none()
     {
         // The button beside an address goes there, whatever it is called.
         let own =
@@ -55,10 +57,12 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
         to.push(Where::Site(Site::Untold));
     }
     let habit = found.and_then(|f| f.habit.as_ref());
-    let names = names(app, action, view);
+    let mut names = names(app, action, view);
+    names.extend(given.map(|g| named(&g.button)).filter(|name| !name.is_empty() && !names.contains(name)));
     let signs_in = names.iter().any(|name| signs_in(name));
     // For a "never" its name is enough, also where nothing else can be kept.
     let itself = action.control().map(|c| &c.label).filter(|label| names[..] == [named(label)]);
+    let itself = given.map(|g| &g.button).or(itself);
     let called = habit.and_then(|h| h.anyhow.iter().rev().find(|w| names.contains(&named(w)))).or(itself);
     Deed {
         app: app.key.clone(),
@@ -66,12 +70,14 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
         to,
         whats,
         unread: found.is_some_and(Found::unread),
+        gives: given.is_some(),
         button: Button {
             name: called.cloned().unwrap_or_default(),
             names,
             exactly: habit
                 .and_then(|h| h.exactly.as_ref())
                 .map(|h| json!(h).to_string())
+                .or_else(|| Some(given?.folder()?.1))
                 .filter(|h| h.chars().count() <= LONGEST),
             anyhow: habit.filter(|h| !h.makes && !signs_in).map(|h| json!(h.anyhow).to_string()),
         },

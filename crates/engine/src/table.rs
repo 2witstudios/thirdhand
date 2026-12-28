@@ -18,7 +18,7 @@ use crate::jobs::Jobs;
 use crate::letters::readable;
 use crate::list::distinct;
 use crate::place::{Place, Site};
-use crate::rules::{Answer, By, Caller, From, Layer, Rule, WHATS, What, Where, today};
+use crate::rules::{Answer, By, Caller, From, Layer, Level, Rule, WHATS, What, Where, today};
 use crate::text::plain;
 use crate::told::Told;
 
@@ -54,6 +54,9 @@ pub(crate) struct Deed {
     pub(crate) whats: Vec<What>,
     /// Whether its name, a warning or an address couldn't be read: it could be anything that is never allowed there.
     pub(crate) unread: bool,
+    /// Whether it gives a website a file through the system's own window, which nothing wider than a yes to one folder
+    /// allows an agent that asks.
+    pub(crate) gives: bool,
     pub(crate) button: Button,
 }
 
@@ -202,17 +205,20 @@ impl Table {
         let exactly = Button { anyhow: None, ..button.clone() };
         let by = |from, r: &Rule| By { from, id: r.id.clone() };
         let answers: Vec<(Answer, By)> = self.counting(need, &exactly, named, date).collect();
+        let gives = deed.gives && need.what == Some(What::Upload) && self.caller.level() == Level::Ask;
         let hides = deed.unread && need.what == Some(What::Unclear);
         let nevers = if hides { self.nevers(&need.spot, named, date) } else { Vec::new() };
         let said = answers.iter().map(|a| a.0).max();
         let (answer, all) = match said {
             None | Some(Answer::Allow) if !nevers.is_empty() => (Answer::Ask, nevers),
+            Some(Answer::Allow) if gives => (Answer::Ask, vec![By::here("ask/upload")]),
             _ => (said?, answers.into_iter().filter(|a| Some(a.0) == said).map(|a| a.1).collect()),
         };
         if answer == Answer::Ask {
             let covers = |r: &&Rule, button: &Button| {
                 let there = r.place.as_ref().is_none_or(|w| w.names(&need.spot) || w.is_any(&need.spot));
-                r.what == need.what && there && r.presses(button) && self.lives(r, From::Kept, date)
+                let wide = gives && r.control.is_none();
+                r.what == need.what && there && !wide && r.presses(button) && self.lives(r, From::Kept, date)
             };
             let kept = self.caller.kept.iter().find(|r| covers(r, &exactly)).map(|r| by(From::Kept, r));
             let said = || self.yeses().iter().find(|r| covers(r, button)).map(|r| by(From::Here, r));

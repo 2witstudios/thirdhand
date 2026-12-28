@@ -121,6 +121,10 @@ pub struct FakeApp {
     /// The button that Return presses.
     pub default: Option<Id>,
     pub files: Vec<File>,
+    /// The field and the button of its window for opening files, and what is on the disk: each path with the one that it
+    /// leads to.
+    pub opens: Option<(u64, u64)>,
+    pub disk: Vec<(String, String)>,
     /// Whether it has more than is ever read.
     pub cut: bool,
     /// Until when its page says that it is still loading.
@@ -234,6 +238,8 @@ impl FakeApp {
             focus: None,
             default: None,
             files: Vec::new(),
+            opens: None,
+            disk: Vec::new(),
             cut: false,
             loads: Moment::default(),
             manner: Manner::Promised,
@@ -354,14 +360,6 @@ impl FakeApp {
             Does::Later(..) | Does::ComeForward | Does::Heard(_) => return vec![does.clone()],
         }
         Vec::new()
-    }
-
-    /// Takes the page a control is on to another address.
-    pub(crate) fn lead(&mut self, id: Id, address: &str) {
-        let Some(from) = self.find(id).map(|w| w.control.place.clone()) else { return };
-        for w in self.widgets.iter_mut().filter(|w| w.control.place == from) {
-            w.control.place = Place::page(address, None);
-        }
     }
 
     /// Takes in a new value, as an app that was told of it does.

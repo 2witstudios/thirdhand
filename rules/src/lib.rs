@@ -27,8 +27,10 @@ pub const LONGEST_FILE: usize = 400;
 /// late by our doing goes back, a list that comes late is closed or said to stay, and a question about a choice says of
 /// which list. And 29 for a permit that says whose it is. 10 for a control
 /// that isn't used in front once another of its name has come. And 10 for an
-/// answer that doesn't show a window that is gone as it is now. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 13_001;
+/// answer that doesn't show a window that is gone as it is now. 159 more for a file that is given to a website: the
+/// question shows its whole path before it goes, however it is opened, and a yes for always is for one folder. A change
+/// that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 13_160;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -42,7 +44,7 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 6_600),
+    (&["crates/windows/", "app/windows/"], 6_704),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 more are for the name that a
     // person sees beside a control which has none itself.

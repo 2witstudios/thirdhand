@@ -3,6 +3,7 @@
 
 mod app;
 pub mod apps;
+mod files;
 mod front;
 mod keys;
 mod mischief;

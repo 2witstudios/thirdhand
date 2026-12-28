@@ -11,6 +11,7 @@ pub use crate::deed::No;
 use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
 use crate::folders::looks_into;
 use crate::found::Found;
+use crate::handing::Given;
 use crate::hands::{Action, App, Moment, Ticket};
 use crate::money::amounts;
 use crate::names;
@@ -232,11 +233,7 @@ impl Guard {
                     now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
                     ..question(table, app, found.risks[0], what, offer, exactly)
                 };
-                if question.for_job.as_ref().is_some_and(|r| r.control.is_some()) {
-                    let lasts = if question.until_closed { "until it closes" } else { "for this job" };
-                    question.what +=
-                        &format!(". A yes {lasts} is one to this button also with other things filled in");
-                }
+                question.what += &question.lasts(found.given.as_ref().and_then(Given::folder).map(|f| f.0));
                 let comes = ruling.open.iter().any(|n| n.what == Some(What::Front));
                 question.what += match action {
                     Action::Start(_) if comes => ". It can come in front of you",

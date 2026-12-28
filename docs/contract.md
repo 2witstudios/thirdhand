@@ -503,6 +503,10 @@ A yes can hold for longer. Each is a rule in the same table, and the question ca
 
 **Paying, ordering and subscribing offer neither: only once, or never.** So does every step with a sum of money in its question, whatever it is called. Whoever wants them without a question writes a rule for `pay`, or chooses Full.
 
+**A file for a website is asked about each time at Ask**, also with `upload: allow` or `unclear: allow`: “Give the website the file “C:\…\taxes 2026.pdf” on shop.example.org”, the whole path of each file, and where a link leads instead of the link. It is asked before the system's window opens it, whether the button, Return or another key does that, and whoever wrote the path. If something else stands there once the person has said yes, they are asked again. What can't be told is asked as `unclear` too, with no "always": a double click, a key that nobody knows, a name without its folder, a file that isn't there, one on another computer, a shortcut, a path too long to show whole. **Always** is then for every file right in that folder, not in a folder inside it, on that website: `exactly` is `{"folder":"C:\\…\\"}`. A "never" holds, and at Full it goes.
+
+The platform tells which window that is by the system's own marks, never by what it is called, and which files its button would open (`View::file_windows`). So far Windows does. On a Mac each one still counts as a file that can't be told.
+
 Neither is offered where one rule couldn't say it: where two things have to be allowed at once, what the agent itself called risky, a website that can't be told. For a button also where something else in the window has the same name, or the window couldn't be read whole.
 
 "Always" isn't either:
