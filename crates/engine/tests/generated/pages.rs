@@ -75,8 +75,10 @@ pub(crate) fn pages(scenario: &Scenario, world: &World, asked: &[Moment], out: &
             return wrong("gave up on a control that was there, or that its page could still bring".into());
         }
         let nobody = !asked.iter().any(|at| within(*at)) && done.is_empty();
-        if nobody && last.since(*began) > limits.open + about {
-            return wrong(format!("looked for {} ms", last.since(*began).as_millis()));
+        // One that was there and isn't what it was any more is looked for afresh.
+        let since = read.iter().rfind(|s| there(s) == 1).map_or(*began, |s| s.at);
+        if nobody && last.since(since) > limits.open + about {
+            return wrong(format!("looked for {} ms", last.since(since).as_millis()));
         }
     }
     Ok(())
