@@ -253,7 +253,9 @@ fn work(seed: u64, mut typing: Typing, limits: Limits) -> Result<bool, Error> {
         wait(700);
     }
     if hands::front() != ours[0] {
-        return Err(format!("a click didn't bring its window to the front; {} is there", hands::name(hands::front())).into());
+        let (there, got) = (hands::front(), &lock(&story).got);
+        let there = if there == ours[1] { "its right one".to_owned() } else { hands::name(there) };
+        return Err(format!("a click didn't bring its left window to the front; {there} is there. They were told {got:?}, and the system {} it send events", if hands::may_send() { "lets" } else { "doesn't let" }).into());
     }
     if !lock(&story).got.iter().any(|g| g.what == "up 30,30") {
         return Err(format!("its click didn't arrive: {:?}", lock(&story).got).into());

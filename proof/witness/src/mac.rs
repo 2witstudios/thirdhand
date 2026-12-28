@@ -29,6 +29,7 @@ struct ProcessSerialNumber {
 unsafe extern "C" {
     fn GetFrontProcess(psn: *mut ProcessSerialNumber) -> i16;
     fn GetProcessPID(psn: *const ProcessSerialNumber, pid: *mut i32) -> i32;
+    fn CGPreflightPostEventAccess() -> bool;
 }
 
 unsafe extern "C" {
@@ -40,6 +41,12 @@ pub fn first_in_line() {
     const USER_INTERACTIVE: u32 = 0x21;
     // SAFETY: only this thread's own class changes. Refused, it stays as it was.
     unsafe { pthread_set_qos_class_self_np(USER_INTERACTIVE, 0) };
+}
+
+/// Whether macOS lets this process send keys and clicks. Without that they are lost, and nobody is told.
+pub fn may_send() -> bool {
+    // SAFETY: it takes nothing and only looks.
+    unsafe { CGPreflightPostEventAccess() }
 }
 
 fn source() -> Option<CGEventSource> {

@@ -46,13 +46,13 @@ Each is the newest version on the day of the run, set up as its makers' document
 
 Nothing of ours is in their environment, and they run only on GitHub's hosted machines.
 
-**How each is started on the Mac.** Their makers have an MCP server started by the agent's program, which itself is an app in use or runs in one, such as Terminal. So the whole comparison runs as one job that launchd starts in the way it starts such an app (`proof/as-an-app.sh`, `ProcessType` `Interactive`), and the comparison starts every tool from there, as an agent would, and the simulated person too. The one exception is the prototype's own app, which macOS starts, as on a person's Mac. Each run first measures how late its waits end, in what it starts too (`proof/waits.py`). The runs from before this are named below.
+**How each is started on the Mac.** Their makers have an MCP server started by the agent's program, which itself is an app in use or runs in one, such as Terminal. So the whole comparison runs as one job that launchd starts in the way it starts such an app (`proof/as-an-app.sh`, `ProcessType` `Interactive`), and the comparison starts every tool from there, as an agent would, and the simulated person too. The one exception is the prototype's own app, which macOS starts, as on a person's Mac. Each run first measures how late its waits end in each of these ways, and stops if one is more than 10 ms late in the middle (`proof/waits.py`). The runs from before this are named below.
 
 ## Mac, 2026-12-27, before the mends
 
-These were single runs, made to try the set-up, and thirdhand did badly in them. They stay here as they were. Our Mac hands were then changed because of what they showed, so the five runs of each job that will make the Mac's table come after that, and this isn't part of it.
+These were single runs, and thirdhand did badly in them. They stay here as they were. Our Mac hands were then changed because of what they showed, so the five runs of each job that will make the Mac's table come after that, and this isn't part of it.
 
-**The waits in these runs ended late, and not for all alike.** macOS ends the timers late of whatever a hosted machine's runner starts itself: a wait of 20 ms took up to 102 ms, against up to 15 ms longer than asked for what launchd starts as an app in use ([run 52197548466](https://github.com/2witstudios/thirdhand/actions/runs/52197548466)). The new thirdhand, every rival and the simulated person were started by the runner. The prototype wasn't: macOS started it as an app. So the times of the others can be worse than they are on a person's Mac, and the person typed more slowly than they were meant to: by the number of their keys they took 1.45 times as long as planned, in the middle of 43 runs, and on Windows 1.09 times.
+**The waits in all the runs of this part ended late, and not for all alike.** macOS ends the timers late of whatever a hosted machine's runner starts itself: a wait of 20 ms ended 21.9 ms late in the middle and 75 ms at most, against 5.0 and 9.7 for what launchd starts as an app in use ([run 52198694842](https://github.com/2witstudios/thirdhand/actions/runs/52198694842)). The new thirdhand, every rival and the simulated person were started by the runner. The prototype wasn't: macOS started it as an app. So the times of the others can be worse than they are on a person's Mac, and the person typed more slowly than they were meant to: by the number of their keys they took 1.45 times as long as planned, in the middle of 43 runs, and on Windows 1.09 times.
 
 - **thirdhand, new: 3 of 11 right**, each job once, at commit 0cc74e1 ([run 52191848609](https://github.com/2witstudios/thirdhand/actions/runs/52191848609), `results/mac-52191848609.jsonl`). Right were the row far down a list, the menu bar and the file picker. Wrong:
   - all five jobs in a page, in Chrome and in Electron: it gave up while the page was still loading, and told the agent to look again. The route didn't do that yet, for either thirdhand;
@@ -64,7 +64,24 @@ These were single runs, made to try the set-up, and thirdhand did badly in them.
 
 **The rivals' numbers of that first run exist, and aren't in this text.** All of them ran in it, once each, and every answer is in `results/mac-52188264448.jsonl`; `table.py` makes a table of it. We leave them out here because we had set up two of Cua Driver's routes wrongly: its click at a point was given no picture to go by, and the one that is allowed the front never brought the app there. What it got wrong on those is our mistake. Both routes were put right, and tried in six runs that are in `results/mac-52191848609.jsonl`.
 
-From both files one thing is left out: the app's note of the moment when the made-up address in Email was typed all but its last letter. Our check for personal data takes that for somebody's address.
+**Then all of it once, with those routes put right** ([run 52196499075](https://github.com/2witstudios/thirdhand/actions/runs/52196499075), commit 3677ba2, still before the mends, `results/mac-52196499075.jsonl`). It is one run of each job, all with person 1 and all with the late waits above, so it shows what can happen and not how often, and its times aren't for comparing. Of the 11 jobs, the radio included:
+
+| Tool | Right | Not for this | Wrong |
+|---|---|---|---|
+| thirdhand, new | 6 | 0 | the four forms that are single jobs, the radio |
+| thirdhand, prototype | 7 | 0 | the forms in SwiftUI and in Electron, the dialog, the radio |
+| Cua Driver | 7 | 3 | the row far down a list |
+| Cua Driver, allowed the front (4 jobs) | 3 | 1 | |
+| agent-desktop | 2 | 5 | the forms in Electron and in a page, the row far down a list, the radio |
+| Playwright MCP (3 jobs) | 2 | 0 | the form in a page |
+| Playwright MCP, --headless (3 jobs) | 3 | 0 | |
+
+- **thirdhand, new** now looked again while a page was loading, and so got the late answer and the dialog, in 5 calls each. In the forms in Electron and in a page it reached the pop-up "Plan", and then said that it can't read a page's own list without opening it over the person's work. The three forms came out right after 35 s and two calls, and for them it had the front four times, for 131 to 171 ms, and took one key.
+- **The radio** was pressed by neither of ours. Cua Driver did it with a click at a point, and Playwright MCP by its name.
+- **Cua Driver, allowed the front,** cost the person 46 keys, clicks and other things in the AppKit form and 38 in the SwiftUI one.
+- **Playwright MCP** in a window of its own had the front for about 18 s in each job. In the form two of the person's keys went into its fields, and it was saved with them, eleven times.
+
+**What is left out of these three files.** Our check for personal data takes a made-up address that isn't quite the known one for somebody's. So the app's note of the moment when the address in Email was typed all but its last letter is left out, and where a "k" of the person's had got into it, the third file says that in words.
 
 **Jobs held back.** A mend made after seeing a job can be made for just that job. So once the mends are in, a few variants of the five page jobs are run too, with another page, other names and another delay, written after the mends and shown to none of the builders before. Every tool gets them, and they are reported apart from the ten.
 
