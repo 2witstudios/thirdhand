@@ -3,7 +3,7 @@
 
 use engine::guard::{Case, Guard, Verdict};
 use engine::rules::Caller;
-use hands::{Action, App, Chord, Control, Kind, Moment, Role, View};
+use hands::{Action, App, Chord, Control, Id, Kind, Moment, Role, View};
 
 pub fn judge(app: &App, action: Action, view: &View) -> Verdict {
     let case = Case {
@@ -51,11 +51,14 @@ pub fn same(app: &App, view: &View, c: &Control) -> Result<String, String> {
             return Err(format!("{}: {way} {other}, and {first} {said}", c.line()));
         }
     }
-    // The window's own button, with the cursor nowhere.
+    // The window's own button, with the cursor where Return does nothing else.
     if c.role == Role::Button {
-        let click = comes_to(&judge(app, Action::Press(c.clone()), view));
-        let default = View { default: Some(c.id), ..view.clone() };
-        let enter = comes_to(&judge(app, keys("return", None), &default));
+        let mut view = view.clone();
+        let search = Control { id: Id(8_888), role: Role::Field, label: "Find in page".into(), ..c.clone() };
+        view.controls.push(search.clone());
+        let click = comes_to(&judge(app, Action::Press(c.clone()), &view));
+        let default = View { default: Some(c.id), focus: Some(search.id), ..view };
+        let enter = comes_to(&judge(app, keys("return", Some(&search)), &default));
         if enter != click {
             return Err(format!("{}: a click {click}, and Return for the default button {enter}", c.line()));
         }
