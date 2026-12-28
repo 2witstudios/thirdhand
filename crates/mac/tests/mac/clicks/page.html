@@ -1,8 +1,12 @@
-<!doctype html><meta charset=utf-8><title>F=0 C=0 last=none</title>
-<style>#sheet{position:fixed;inset:0;background:#ddd}#bar{position:fixed;top:0;left:0;right:0;height:60px;background:#ccc}body{padding-top:70px}.far{margin-top:2500px}</style>
+<!doctype html><meta charset=utf-8><title>F=0 C=0 H=0 last=none</title>
+<style>#sheet{position:fixed;inset:0;background:#ddd}#bar{position:fixed;top:0;left:0;right:0;height:60px;background:#ccc}body{padding-top:70px}.far{margin-top:2500px}#row{position:relative;display:flex;width:300px}#row>*{width:100px;height:22px}#small{position:absolute;left:98px;top:2px;width:104px;height:21px;background:#ccc}</style>
 <div id=bar>Bar</div>
 <button id=cover>Cover all</button>
 <button id=plain>Plain button</button>
+<button id=busy>Busy page</button>
+<button id=often>Often busy</button>
+<button id=late>Cover on focus</button>
+<button id=later>Cover and busy</button>
 <label><input type=checkbox id=tick>Plain tick</label>
 <div class=group role=tablist><div role=tab tabindex=0 aria-selected=false data-n="Open tab">Open tab</div></div>
 <own-group role=radiogroup aria-label=Own><own-radio label="Own one" checked></own-radio><own-radio label="Own two"></own-radio></own-group>
@@ -11,18 +15,48 @@
 <div class=group><in-shadow data-n="Shadow tick" data-role=checkbox></in-shadow></div>
 <div class=group><in-shadow data-n="Stubborn tick" data-role=checkbox></in-shadow></div>
 <div class=group style="position:fixed;top:20px;left:0;z-index:-1"><in-shadow data-n="Covered button" data-role=button></in-shadow></div>
+<div class=group id=row><span>Left</span><in-shadow data-n="Row button" data-role=button></in-shadow><span>Right</span><i id=small>Lies over it</i></div>
+<button id=lift>Lift cover</button>
 <div class="group far"><in-shadow data-n="Far button" data-role=button></in-shadow></div>
 <script>
-// F counts what the page did, C the clicks it heard.
-let F = 0, C = 0, last = "none";
-const tell = () => document.title = `F=${F} C=${C} last=${last}`;
+// F counts what the page did, C the clicks it heard, and H those on what lies over something.
+let F = 0, C = 0, H = 0, last = "none";
+const tell = () => document.title = `F=${F} C=${C} H=${H} last=${last}`;
 const does = n => { F++; last = n; tell(); };
 addEventListener("click", () => { C++; tell(); }, true);
 cover.addEventListener("click", () => {
   const old = document.getElementById("sheet");
   if (old) return old.remove();
-  document.body.append(Object.assign(document.createElement("div"), { id: "sheet", textContent: "Sheet" }));
+  const sheet = Object.assign(document.createElement("div"), { id: "sheet", textContent: "Sheet" });
+  sheet.addEventListener("click", hit);
+  document.body.append(sheet);
 });
+const hit = () => { H++; tell(); };
+small.addEventListener("click", hit);
+lift.addEventListener("click", () => small.hidden = !small.hidden);
+// It lays something over all of it as its window comes to the front, and takes that away as it goes.
+const once = wait => {
+  addEventListener("focus", () => {
+    cover.click();
+    const end = performance.now() + wait;
+    while (performance.now() < end);
+    addEventListener("blur", () => cover.click(), { once: true });
+  }, { once: true });
+};
+late.addEventListener("click", () => once(0));
+later.addEventListener("click", () => once(200));
+// Tasks of 10 ms, one after another for 2 s.
+often.addEventListener("click", () => {
+  const all = performance.now() + 2000;
+  const task = () => {
+    const end = performance.now() + 10;
+    while (performance.now() < end);
+    if (performance.now() < all) setTimeout(task);
+  };
+  task();
+});
+// For a second it hears nothing.
+busy.addEventListener("click", () => { const end = performance.now() + 1000; while (performance.now() < end); });
 plain.addEventListener("click", () => does("Plain button"));
 tick.addEventListener("change", () => does("Plain tick"));
 // A role on something of the page's own in a shadow root, and what hears the click is outside of it.
