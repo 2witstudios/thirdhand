@@ -89,30 +89,11 @@ fn a_choice_goes_before_giving_back() {
         GivenBack, Start, Taskbar, Start, Taskbar, Twice, Button, Twice, Button, Quick, Button, Quick,
         Button,
     ];
-    // On a new machine the quick settings can come back by themselves 0.3 s after they were closed for the first time.
-    // So they were open once before, with nothing lent.
-    switch_to(shown(theirs));
-    pass(500);
-    let network = person::on_the_taskbar("Network");
-    for open in [true, false] {
-        person::click(network);
-        wait(&form.hands, "the quick settings", || (person::kind_in_front() == SETTINGS) == open);
-        pass(1000);
-    }
-    if person::kind_in_front() == SETTINGS {
-        println!("the quick settings came back by themselves");
-        tap(VK_ESCAPE);
-    }
     let (mut wrong, mut asked) = (Vec::new(), 0);
     for (n, round) in rounds.into_iter().enumerate() {
         wait(&form.hands, "their app", || {
             switch_to(shown(theirs));
             pass(20);
-            // After the quick settings of Server 2025, Windows can leave nothing in front, and then only a click helps.
-            if person::in_front().is_none() {
-                person::click_beside_the_apps();
-                pass(100);
-            }
             form.front() == Some(theirs)
         });
         pass(1000);
