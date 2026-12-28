@@ -66,7 +66,9 @@ pub(crate) fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Ch
         }
     }
     // By when it was asked for: an app that hangs then can come while they type, and goes back at once.
-    let typing = |at: &Moment| world.busy.iter().any(|(from, to)| from <= at && *at < *to + limits.still);
+    // A list is opened in a short pause as well, if the answer says so.
+    let still = if says("The front was borrowed in a short pause") { limits.gap } else { limits.still };
+    let typing = |at: &Moment| world.busy.iter().any(|(from, to)| from <= at && *at < *to + still);
     if world.asked.iter().any(typing) {
         return Err("the front was borrowed while the person was typing".into());
     }

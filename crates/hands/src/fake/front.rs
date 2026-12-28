@@ -77,6 +77,11 @@ impl World {
     /// Asks an app to come forward. One that hangs does so once it wakes, whatever has become of us.
     pub(super) fn take_front(&mut self, run: u64, ticket: Ticket, until: Moment) -> Result<Answer, Trouble> {
         self.report();
+        if self.resumes > 0 {
+            self.resumes -= 1;
+            self.busy.push((self.now, self.now + Duration::from_millis(100)));
+            return Err(Trouble::Changed);
+        }
         self.record.borrowing(run, ticket);
         self.asked.push(self.now);
         let (now, dozes) = (self.now, Duration::from_millis(std::mem::take(&mut self.dozes)));

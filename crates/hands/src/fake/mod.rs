@@ -11,8 +11,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 pub use app::{Does, FakeApp, Item, Known, Manner, Widget, w};
-pub use mischief::{Chance, Mischief};
-pub use world::{Entry, Snapshot, Twist, World};
+pub use mischief::{Chance, Mischief, Twist};
+pub use world::{Entry, Snapshot, World};
 
 use world::Says;
 
@@ -193,6 +193,8 @@ impl World {
         let Some(app) = self.app(permit.app().run) else { return false };
         match permit.action() {
             Action::Menu(item) => app.items.iter().any(|i| i.path == item.path && i.shy),
+            // Once a list was opened, both platforms choose in it and shut it from behind.
+            Action::Pick { .. } | Action::Fold(_) => false,
             action => {
                 action.control().is_some_and(|c| app.widgets.iter().any(|w| w.control.id == c.id && w.shy))
             }

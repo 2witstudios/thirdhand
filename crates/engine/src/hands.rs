@@ -262,7 +262,8 @@ pub enum Answer {
 pub enum Trouble {
     /// The control or the app is no longer there.
     Gone,
-    /// The control isn't what the permit says it is, or the keys would land elsewhere.
+    /// The control isn't what the permit says it is, or the keys would land elsewhere. For [`Action::Front`]: the person
+    /// has begun again, so the app wasn't called.
     Changed,
     /// The app has switched it off.
     Disabled,

@@ -5,6 +5,7 @@ use std::fmt::Write;
 
 use crate::draft;
 use crate::filled::Filled;
+use crate::front::HURRIED;
 use crate::receipt::Receipt;
 use crate::run::Run;
 use crate::step::Step;
@@ -121,6 +122,7 @@ fn lines(run: &Run<'_>, steps: &[Step], receipts: &[Receipt]) -> Vec<(usize, Str
             line.push_str(" Since then it has changed.");
         }
         line.extend(run.kept_front.get(&n).and_then(|b| b.words()));
+        line.extend(run.hurried.contains(&n).then_some(HURRIED));
         (end(receipt), line)
     };
     steps.iter().enumerate().map(line).collect()

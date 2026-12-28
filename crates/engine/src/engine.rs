@@ -33,8 +33,7 @@ use crate::whole;
 pub struct Limits {
     /// For a control that the step before is bringing up.
     pub appear: Duration,
-    /// For an app to answer when it is read, which can take long the first time. Doing something is never
-    /// tried twice.
+    /// For an app to answer when it is read, which can take long the first time. Nothing is ever done twice.
     pub answer: Duration,
     /// For something that proves a step.
     pub prove: Duration,
@@ -46,17 +45,19 @@ pub struct Limits {
     pub settle: Duration,
     /// For a window that says it is busy.
     pub busy: Duration,
-    /// For an app that was started to answer and show its window.
+    /// For an app that was started to answer and show its window, and for a page to load what a step needs.
     pub open: Duration,
     /// How long the front may be borrowed.
     pub borrow: Duration,
     /// How long the person's hands have to be still before that, and before an app is started or a file opened, which can
     /// bring it in front though it isn't asked to. Whoever has paused for so long mostly goes on pausing.
     pub still: Duration,
-    /// The same before opening, for one who doesn't pause that long in the time there is for it.
+    /// The same before opening an app, a file or a list of options, if there is no such pause in the time for it.
     pub gap: Duration,
     /// For their hands to be still.
     pub their_turn: Duration,
+    /// The same for a list, before the short pause will do.
+    pub list_turn: Duration,
     /// For another agent to be done with an app.
     pub turn: Duration,
 }
@@ -87,6 +88,7 @@ impl Default for Limits {
             still: ms(1000),
             gap: ms(350),
             their_turn: ms(10_000),
+            list_turn: ms(3000),
             turn: ms(60_000),
         }
     }
@@ -300,9 +302,7 @@ impl Engine {
                 Err(Verdict::Ask(question)) => {
                     let what = question.what.clone();
                     let yes = self.guard.ask(call.person, table, question, &|| self.halted(call).is_some());
-                    if let Some(why) = self.halted(call) {
-                        return Err(why.to_owned());
-                    }
+                    self.halted(call).map_or(Ok(()), |why| Err(why.to_owned()))?;
                     // With each yes there is one thing less to ask.
                     yes.map_err(|no| format!("This was asked: {what}. {no}"))?;
                 }
@@ -329,9 +329,8 @@ impl Engine {
                 let clicks = run.watch.clicks();
                 let text = report::act(&run, &steps, &receipts, &clicks, &first);
                 // Also when what was done last only couldn't be seen: the rest was asked for, and isn't done.
-                let early = receipts.len() < steps.len();
-                let failed =
-                    early || receipts.iter().any(|r| matches!(r, Receipt::Failed(_) | Receipt::Refused(_)));
+                let undone = |r: &Receipt| matches!(r, Receipt::Failed(_) | Receipt::Refused(_));
+                let failed = receipts.len() < steps.len() || receipts.iter().any(undone);
                 let borrowed = run.watch.borrowed.take();
                 Ok(Outcome { text, failed, receipts, began: run.began, borrowed, ..Outcome::default() })
             })
@@ -340,9 +339,7 @@ impl Engine {
 
     /// The app a name means, if this agent may use it.
     pub(crate) fn admitted(&self, call: &Going<'_>, table: &mut Table, name: &str) -> Result<App, String> {
-        if let Some(why) = self.halted(call) {
-            return Err(why.to_owned());
-        }
+        self.halted(call).map_or(Ok(()), |why| Err(why.to_owned()))?;
         let app = self.hands.find(name).ok_or_else(|| format!("There is no app called {}.", shown(name)))?;
         self.enter(call, table, &app, &Place::App)?;
         Ok(app)
