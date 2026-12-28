@@ -62,7 +62,7 @@ sealed class MainForm : Form
 
     static void Theirs()
     {
-        var text = Field("Theirs"); text.TextChanged += (_, _) => Shared.Typed(text.Text);
+        Shared.BusyWhenAsked(); var text = Field("Theirs"); text.TextChanged += (_, _) => Shared.Typed(text.Text);
         var window = new Form { Text = "Theirs", ShowInTaskbar = false, ClientSize = new(300, 160), StartPosition = FormStartPosition.Manual, Location = new(680, 80) }; window.Controls.Add(text); window.Show();
     }
 

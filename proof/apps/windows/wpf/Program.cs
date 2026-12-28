@@ -54,7 +54,7 @@ sealed class MainWindow : Window
 
     static void Theirs()
     {
-        var text = Field("Theirs"); text.TextChanged += (_, _) => Shared.Typed(text.Text);
+        Shared.BusyWhenAsked(); var text = Field("Theirs"); text.TextChanged += (_, _) => Shared.Typed(text.Text);
         new Window { Title = "Theirs", Width = 320, Height = 200, Left = 680, Top = 80, Content = Stack(Orientation.Vertical, text) }.Show();
     }
 

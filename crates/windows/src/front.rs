@@ -13,7 +13,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::choice::{self, Left, Lent, put_back};
 use crate::desk::{self, at};
-use crate::{clock, ears, held, lock, look, order, quirks};
+use crate::{beside, clock, ears, held, lock, look, order, quirks};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -232,6 +232,7 @@ pub(crate) fn reported(window: isize, when: Moment) {
 /// whom to bring back. False if it isn't there, or no more: noting that over a newer change would leave the app
 /// that came last in front, as nobody would look again.
 fn came(window: isize, when: Moment) -> bool {
+    beside::came(window);
     let pid = desk::app_of(window);
     // From a list of apps, the taskbar or the start menu they go on to what they want, and that is what they
     // called.

@@ -56,6 +56,8 @@ struct Line {
 pub(crate) struct Last {
     /// The app they clicked in, unless they have pressed a key since.
     pub(crate) clicked: u32,
+    /// The window.
+    pub(crate) window: isize,
     /// Where they clicked.
     pub(crate) spot: (i32, i32),
     /// Whether it was Escape or the Windows key. Both leave what is open without a choice.
@@ -375,7 +377,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 let (spot, window) = clicks::under_the_pointer();
                 let app = desk::app_of(window);
                 touched(true, Some(app));
-                *lock(&ears().last) = Last { clicked: app, spot, escaped: false };
+                *lock(&ears().last) = Last { clicked: app, window, spot, escaped: false };
             }
         }
     }
