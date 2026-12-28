@@ -308,7 +308,7 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
                     ));
                 }
                 s.waits = Some((node.key.clone(), since));
-                return Err(No::Changed);
+                return Err({ eprintln!("CHANGED {}:{}", file!(), line!()); No::Changed });
             }
         }
         // Without the page's focus its list closes again at once.
@@ -358,7 +358,7 @@ fn pick(s: &mut Session, of: &Control, option: &Control, until: Moment) -> Resul
     let node = s.same(option)?;
     // As the last look had it, which is what was judged.
     if option.of != Some(of.id) || s.nodes.get(&option.id).is_none_or(|n| n.control.of != option.of) {
-        return Err(No::Changed);
+        return Err({ eprintln!("CHANGED {}:{}", file!(), line!()); No::Changed });
     }
     if classic::is_option(&node) {
         let own = classic::sort(&popup).is_some_and(|(_, own)| own);

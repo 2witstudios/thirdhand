@@ -86,8 +86,9 @@ pub(crate) fn press(
     if let Some(c) = at {
         s.same(c)?;
     }
+    eprintln!("KEY {:?} at {:?} focus {:?} front {:?}", chord.key, at.map(|c| c.id), s.focus(windows), s.in_front());
     if s.focus(windows) != at.map(|c| c.id) {
-        return Err(No::Changed);
+        return Err({ eprintln!("CHANGED {}:{}", file!(), line!()); No::Changed });
     }
     if keys.key == VK_RETURN && !at.is_some_and(|c| c.in_page() || c.role == Role::Button) {
         s.sure_of_default()?;
@@ -97,11 +98,11 @@ pub(crate) fn press(
         if desk::choosing() {
             return Err(No::CHOOSING);
         }
-        let front = desk::front().ok_or(No::Changed)?;
+        let front = desk::front().ok_or_else(|| { eprintln!("CHANGED {}:{}", file!(), line!()); No::Changed })?;
         s.sure(front)?;
         // To ask took a moment.
         if desk::front() != Some(front) {
-            return Err(No::Changed);
+            return Err({ eprintln!("CHANGED {}:{}", file!(), line!()); No::Changed });
         }
         let sent = send(&keys);
         s.sent(front, closes);

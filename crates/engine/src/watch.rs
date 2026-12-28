@@ -219,7 +219,7 @@ impl<'a> Watch<'a> {
             }
             Err(Trouble::NeedsFront(permit)) => Err(needs(permit, true)),
             Err(Trouble::NeedsPause(permit)) => Err(needs(permit, false)),
-            Err(Trouble::Changed) => Err(Undone::Changed),
+            Err(Trouble::Changed) => Err({ eprintln!("CHANGED {}:{}", file!(), line!()); Undone::Changed }),
             Err(Trouble::Gone) => Err(Undone::Over(failed("It went away as it was being used."))),
             Err(Trouble::Disabled) => Err(Undone::Over(failed("It is disabled."))),
             Err(Trouble::Hung) => Err(Undone::Over(failed(hung))),
@@ -315,7 +315,7 @@ impl Lease<'_, '_> {
                 if self.watch.now() + takes * 2 >= end {
                     return Err(Undone::Over(failed(TOO_LARGE)));
                 }
-                permit = judge(permit, &now, self.watch.now()).ok_or(Undone::Changed)?;
+                permit = judge(permit, &now, self.watch.now()).ok_or_else(|| { eprintln!("CHANGED {}:{}", file!(), line!()); Undone::Changed })?;
                 seen = now;
             }
             permit.pause(self.began);

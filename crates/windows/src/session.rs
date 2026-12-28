@@ -342,7 +342,7 @@ impl Session {
         if found.is_none() && self.nodes.values().any(|n| n.control.role == Role::Dialog) {
             return Err(No::Cannot("that dialog doesn't say which button Return presses; click it instead"));
         }
-        if std::mem::replace(&mut self.default, found) == found { Ok(()) } else { Err(No::Changed) }
+        if std::mem::replace(&mut self.default, found) == found { Ok(()) } else { Err({ eprintln!("CHANGED {}:{}", file!(), line!()); No::Changed }) }
     }
 
     /// Which control has the app's focus. An app behind others has one too.
@@ -374,7 +374,7 @@ impl Session {
         let now = now.ok_or(No::Gone)?;
         let is = &now.control;
         if is.role != control.role || is.label != control.label || is.secure != control.secure {
-            return Err(No::Changed);
+            return Err({ eprintln!("CHANGED {}:{}", file!(), line!()); No::Changed });
         }
         if is.disabled { Err(No::Disabled) } else { Ok(now) }
     }
