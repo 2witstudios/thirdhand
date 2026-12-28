@@ -35,12 +35,12 @@ fn call() -> Call<'static> {
 struct Case {
     want: &'static str,
     second: bool,
-    people: bool,
+    ours: bool,
     bring: &'static str,
 }
 
-const fn case(want: &'static str, second: bool, people: bool, bring: &'static str) -> Case {
-    Case { want, second, people, bring }
+const fn case(want: &'static str, second: bool, ours: bool, bring: &'static str) -> Case {
+    Case { want, second, ours, bring }
 }
 
 /// Those without Finder come first: its window stays once it is there.
@@ -100,19 +100,20 @@ fn bring(pid: u32) {
 }
 
 fn once(folder: &Path, n: usize, case: &Case, how: &str, step: &Value) {
+    // It starts again by itself, without the windows of the case before.
+    let _ = Command::new("pkill").args(["-KILL", "-x", "Finder"]).status();
+    std::thread::park_timeout(Duration::from_millis(2500));
     let form = form::open(folder, n);
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
-    if case.second {
-        let signalled = Command::new("kill").args(["-USR1", &form.theirs.to_string()]).status().unwrap();
-        assert!(signalled.success());
-        form::wait("two windows", || form.told_by(1).iter().any(|t| t == "two windows").then_some(()));
+    for (_, pid, which) in
+        [(case.second, form.theirs, 1), (case.ours, form.run, 0)].into_iter().filter(|(asked, ..)| *asked)
+    {
+        assert!(Command::new("kill").args(["-USR1", &pid.to_string()]).status().unwrap().success());
+        let told = || if which == 0 { form.told() } else { form.told_by(which) };
+        let there = || told().iter().any(|t| t == "two windows").then_some(());
+        form::wait("two windows", there);
     }
     engine.look(&call(), Some("Contract"), None, None);
-    if case.people {
-        engine.act(&call(), "Contract", &json!([{"do": "click", "target": "People"}]));
-        form::wait("the second window", || form.told().iter().any(|t| t == "People").then_some(()));
-        engine.look(&call(), Some("Contract"), None, None);
-    }
     let mut finder = 0;
     for who in case.bring.chars() {
         match who {
@@ -143,7 +144,9 @@ fn once(folder: &Path, n: usize, case: &Case, how: &str, step: &Value) {
     for round in 1..=2 {
         let before = form::lying();
         let was = whose(&before);
-        if was != case.want {
+        // What lies below those that were put there says nothing against it.
+        let below = was.strip_prefix(case.want).is_some_and(|rest| rest.chars().all(|w| "?F".contains(w)));
+        if !below {
             println!("ORDER {} {how} {round}: not tried, they lie {was}", case.want);
             return;
         }
