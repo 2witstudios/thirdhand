@@ -9,7 +9,13 @@ PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF /
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
 import check
 check.App.how_it_opened = lambda app, shown: ""
-NAME = sys.argv[1]
+NAME, _, SEEN = sys.argv[1].partition("-")
+if SEEN:
+    # The browser's own policy, as an administrator could set it for this computer: windows aren't looked at for being covered. Only on this hosted machine.
+    import winreg
+    for path in (r"SOFTWARE\Policies\Google\Chrome", r"SOFTWARE\Policies\Microsoft\Edge"):
+        with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, path) as key: winreg.SetValueEx(key, "WindowOcclusionEnabled", 0, winreg.REG_DWORD, 0)
+    print("SET WindowOcclusionEnabled = 0 for Chrome and Edge", flush=True)
 if NAME == "edge": up = here.chrome_up; here.chrome_up = lambda profile, url: up(profile, url, "Microsoft/Edge/Application/msedge.exe")
 c = mcp.start(full=True); app = check.App("web" if NAME == "edge" else NAME)
 u = ctypes.windll.user32
@@ -40,13 +46,20 @@ def phase(when, n):
         ("row", [("click", f"Parcel {1002 + n}")], lambda r: r["what"] == "selected"),
         ("menu", [("menu", "Actions > Refresh")], lambda r: r["what"] == "menu"),
         ("keys", [("click", "Email"), ("press", "z")], lambda r: r["control"] == "Email" or r["what"] == "key"),
+        *([("press, and wait for what comes 0.8 s later", [("click", "Check"), ("wait", "All is well")], lambda r: r["what"] == "answered"),
+           ("a value once more", [("type", "Full name", f"Eva {n}")], lambda r: r["what"] == "changed" and r["value"] == f"Eva {n}"),
+           ("the page's own menu, by clicks", [("click", "Actions"), ("click", "Refresh")], lambda r: r["what"] == "menu"),
+           ("a dialog of the page: open, fill in, close", [("click", "Rename…"), ("type", "New name", f"Nova {n}"), ("click", "Use this name")], lambda r: r["what"] == "renamed" and r["value"] == f"Nova {n}")] if NAME in ("web", "edge") else []),
         ("front", [("front",)], None)]:
         if when == "screen off" and not is_so(): woke.append(name); session.screen_off()
-        was = is_so(); before = len(app.rows()); ok, out, ms = c.act(app.id, *do); still = is_so(); time.sleep(.4); got = heard and [r for r in app.rows()[before:] if heard(r)]
+        was = is_so(); before = len(app.rows()); ok, out, ms = c.act(app.id, *do); still = is_so(); time.sleep(.4); got = heard and [r for r in app.rows()[before:] if heard(r)]; late = ""
+        if heard and not got:  # it may only be late: what nobody hears for 5 s more didn't happen
+            t = time.time(); session.until(lambda: any(heard(r) for r in app.rows()[before:]), 5); late = f" at first, but {time.time() - t + .4:.1f} s after the answer" if any(heard(r) for r in app.rows()[before:]) else " for 5 s"
         how = "confirmed" if "confirmed:" in out and "NOT CONFIRMED" not in out else "sent" if "SENT" in out else "refused" if "REFUSED" in out else "failed" if "FAILED" in out else "?"
         proven = was and (still or when == "screen off")
-        table.setdefault(name, {})[when] = ("" if proven else f"SAYS NOTHING, it wasn't {when}: ") + ("" if still else "[it woke the screen] " if when == "screen off" else "") + how + ("" if heard is None else ", the app heard it" if got else ", the app heard NOTHING")
-        print(f"STEP {when} | so before {was}, right after {still} | {name} | {how} | heard {None if heard is None else len(got)} | {ms} ms | {short(out)}", flush=True); print(f"  after: {session.state()}", flush=True)
+        table.setdefault(name, {})[when] = ("" if proven else f"SAYS NOTHING, it wasn't {when}: ") + ("" if still else "[it woke the screen] " if when == "screen off" else "") + how + ("" if heard is None else ", the app heard it" if got else f", the app heard NOTHING{late}")
+        print(f"STEP {when} | so before {was}, right after {still} | {name} | {how} | heard {None if heard is None else len(got)} | {ms} ms | {short(out)}", flush=True); print(f"  what a look says now: {[l.strip() for l in c.look(app.id)[1].splitlines() if any(w in l for w in ('Full name', 'Newsletter', 'Plan', 'Notes', 'Saved', 'All is well', 'Renamed', 'New name'))][:9]}", flush=True) if late else None; print(f"  after: {session.state()}", flush=True)
+    if NAME in ("web", "edge") and '"New name"' in c.look(app.id)[1]: print("  the dialog was left open:", short(c.act(app.id, ("click", "Cancel"))[1]), flush=True)
     keys = [hex(v) for v in range(8, 255) if u.GetAsyncKeyState(v) & 0x8000]; print(f"LEFT {when}: keys held down: {keys}; the form: {[l.strip() for l in c.look(app.id)[1].splitlines() if any(w in l for w in ('Full name', 'Email', 'Plan', 'Newsletter'))][:5]}", flush=True)
 try:
     print("SIGNS IN BY ITSELF", session.signs_in_by_itself(off=True), flush=True); session.touched(); phase("as usual", 0)
