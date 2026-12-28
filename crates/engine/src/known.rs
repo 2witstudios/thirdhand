@@ -126,6 +126,18 @@ pub(crate) static UNDOES: List = List::new(
 /// The menu for how text looks.
 pub(crate) static FORMATS: List =
     List::new("format, formato, formatar, formatieren, opmaak, biçim, формат, 格式, 서식, フォーマット");
+/// The menu that puts something in where the cursor is.
+pub(crate) static INSERTS: List = List::new(
+    "\
+    insert, einfügen, insertion, insérer, insertar, inserir, inserisci, invoegen, infoga, indsæt, sett inn, \
+    wstaw, ekle, вставка, إدراج, הוספה, 插入, 挿入, 삽입",
+);
+/// What "Replace" begins with.
+pub(crate) static SUBSTITUTES: List = List::new(
+    "\
+    replace, ersetzen, alle ersetzen, alles ersetzen, remplacer, tout remplacer, reemplazar, substituir, sostituisci, \
+    vervangen, alles vervangen, ersätt, erstat, erstatt, zamień, değiştir, заменить, 替换, 全部替换, 取代, 置換, すべて置換, 바꾸기, 모두 바꾸기",
+);
 /// Menus further in whose items only put something in order.
 pub(crate) static SORTS: List = List::new(
     "\

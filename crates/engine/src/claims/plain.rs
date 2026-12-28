@@ -1,35 +1,42 @@
-//! What an agent may send to a window before it used anything there, as "save this" is ordinary work: keys and menu items that put in
-//! no text, take none out, and act on nothing that is chosen.
+//! What an agent may send to a window before it used anything there, as "save this" is ordinary work: a few keys, and the menu items that act
+//! neither on the cursor nor on what is chosen. The guard judges them as ever; this says only that they may go.
 
-use super::Cursor;
 use crate::chord::Chord;
-use crate::hands::Moment;
-use crate::known::{FILES, LOOKING};
+use crate::hands::{Kind, Moment};
+use crate::known::{EDITS, FORMATS, INSERTS, SUBSTITUTES, UNDOES};
+use crate::letters::{readable, spaced};
 
 /// What a platform knows of the window right before such a key or item goes.
 #[derive(Clone, Copy, Debug)]
 pub struct Plainly {
-    /// When the agent's call began.
-    pub call: Moment,
-    /// The app says what has the cursor. In front only, most of them.
+    /// When the agent last looked at this very window, if it still has the same title and the same tab up.
+    pub looked: Option<Moment>,
+    /// The app says what has the cursor. In front only, most of them. An item doesn't ask for it.
     pub told: bool,
     /// The person is in that window now: it is in front, and not by the agent's doing.
     pub theirs: bool,
 }
 
-/// Whether a key is one of these, with the cursor there. What an app's own shortcut does nobody knows, so only those count that mean the same
-/// everywhere. A held Shift chooses text, and Tab is put into one.
-pub fn plain_key(chord: &Chord, cursor: Cursor) -> bool {
-    let function =
-        chord.key.len() > 1 && chord.key.strip_prefix('f').is_some_and(|n| n.parse::<u8>().is_ok());
-    let moves = ["left", "right", "up", "down", "home", "end", "pageup", "pagedown", "escape"];
-    if chord.commands() {
-        return !chord.alt && ["s", "p", "o", "n", "f"].contains(&&*chord.key);
-    }
-    !chord.shift && (function || moves.contains(&&*chord.key) || chord.is("tab") && cursor == Cursor::Free)
+/// Whether a key is one of these: they save, or only open something. Ask it before [`plain_item`], as Find often stands in the Edit menu.
+/// Ctrl+F forwards the chosen message in some mail programs.
+pub fn plain_key(chord: &Chord, kind: Kind) -> bool {
+    let only = (chord.cmd || chord.ctrl) && !chord.alt;
+    let one = |keys: &[&str]| keys.contains(&&*chord.key);
+    only && (one(&["s"]) || !chord.shift && (one(&["p", "o", "n"]) || one(&["f"]) && kind != Kind::Messenger))
 }
 
-/// Whether a menu's item is one of these: those about the open file, and those that only show something.
-pub fn plain_item(path: &[String]) -> bool {
-    path.len() > 1 && (FILES.names(&path[0]) || LOOKING.names(&path[0]))
+/// Whether a menu's item is one of these. `own`: the keys it shows. `beside`: those of all that stands in the same menu of the bar. They tell
+/// the menu for editing in any language.
+pub fn plain_item(path: &[String], own: Option<&Chord>, beside: &[Chord]) -> bool {
+    let edits = |c: &Chord| (c.cmd || c.ctrl) && !c.alt && ["x", "c", "v", "z", "y", "a"].contains(&&*c.key);
+    let closes = |c: &Chord| (c.cmd || c.ctrl) && (["w", "q", "f4"].contains(&&*c.key));
+    let on_text = |p: &String| [&EDITS, &FORMATS, &INSERTS].iter().any(|l| l.names(p));
+    let begins = |p: &String| {
+        let words = spaced(&readable(p));
+        [&UNDOES, &SUBSTITUTES].iter().any(|l| l.all().any(|e| words[1..].starts_with(&format!("{e} "))))
+    };
+    path.len() > 1
+        && !path.iter().any(|p| p.trim().is_empty() || on_text(p) || begins(p))
+        && !own.is_some_and(|c| edits(c) || closes(c) || c.puts())
+        && !beside.iter().any(|c| c.is("v") && edits(c))
 }

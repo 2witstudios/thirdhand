@@ -108,6 +108,12 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
         if what == "their question": check(f"{name}: their question was open", asks[0], was)
         else: check(f"{name}: their text was up", any("zqj" in f for f in field[0]), was)
     c.act(a, ("click", "OK")); time.sleep(.5)
+    # The person left the cursor on a button of the page and the agent clicks its field from behind. Back by Alt+Tab, their letter comes after what
+    # is there, and replaces nothing.
+    for n in range(3):
+        [u.PostMessageW(t.HWND(w), 0x10, 0, 0) for w in windows() if w != window]; time.sleep(.5); rest(); c.act(a, ("type", "Field", "words")); on = in_theirs(TAB, TAB, TAB); person.front(); time.sleep(2.3)
+        did = lines(c.act(a, ("click", "Field"))[1]); time.sleep(.3); u.keybd_event(0x12, 0, 0, 0); tap(TAB); u.keybd_event(0x12, 0, 2, 0); time.sleep(.6); there = u.GetForegroundWindow() == window
+        tap(0x4B); time.sleep(.3); check(f"{name}: the person's next letter replaces nothing, try {n}", on and there and holds("Field") == "wordsk", (on, there, holds("Field"), did))
     # g) From behind: no key at all, their app keeps the front all the while, and what works instead does.
     [u.PostMessageW(t.HWND(w), 0x10, 0, 0) for w in windows() if w != window]; time.sleep(.7); rest(); person.front(); time.sleep(2.3); c.act(a, ("type", "Field", "words")); person.front(); away, on = [], [True]
     def watches():

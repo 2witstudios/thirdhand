@@ -149,7 +149,8 @@ pub(crate) fn focus(pid: u32, node: &Node, until: Moment) -> Result<Answer, No> 
         // It took the call, so the cursor may still come.
         return Ok(Answer::Silent);
     }
-    if anew {
+    // The browser may select all of a text that gets the cursor, and the person's next letter would replace it.
+    if anew || node.control.role.writes() {
         to_the_end(pid, node, until);
     }
     Ok(Answer::Shown)
