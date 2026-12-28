@@ -4,6 +4,7 @@
 
 mod behind;
 mod form;
+mod old;
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
@@ -105,7 +106,12 @@ fn answer(mut to: TcpStream, heard: &Heard) {
     let mut asked = String::new();
     let _ = BufReader::new(&to).read_line(&mut asked);
     let path = asked.split(' ').nth(1).unwrap_or_default();
-    let text = if let Some(what) = path.strip_prefix("/heard/") {
+    if let Some(who) = path.strip_prefix("/events?") {
+        return old::listens(who, to);
+    }
+    let text = if path.starts_with("/old") {
+        old::PAGE
+    } else if let Some(what) = path.strip_prefix("/heard/") {
         heard.lock().unwrap().push(what.replace("%20", " ").replace("%3D", "="));
         ""
     } else if path.starts_with("/next") {
@@ -115,6 +121,11 @@ fn answer(mut to: TcpStream, heard: &Heard) {
     };
     let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\nConnection: close";
     let _ = write!(to, "{head}\r\nContent-Length: {}\r\n\r\n{text}", text.len());
+}
+
+fn asleep() -> bool {
+    // SAFETY: a number goes in and one comes out.
+    unsafe { CGDisplayIsAsleep(CGMainDisplayID()) != 0 }
 }
 
 /// What the system says of the screen now.
@@ -438,7 +449,45 @@ fn lock() {
     sh(&format!("/usr/bin/python3 -c \"{source}\""));
 }
 
+/// Both browsers with the page that changes by itself.
+fn pages() {
+    let folder = std::env::temp_dir().join(format!("thirdhand-old-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    form::build(&folder);
+    let heard = Heard::default();
+    let port = serve(heard.clone());
+    let address = |who: &str| format!("http://127.0.0.1:{port}/old?who={who}");
+    let mut chrome = Command::new("open");
+    chrome.args([
+        "-g",
+        "-a",
+        "Google Chrome",
+        "-n",
+        "--args",
+        "--no-first-run",
+        "--no-default-browser-check",
+    ]);
+    chrome.arg(format!("--user-data-dir={}", folder.join("profile").display())).arg(address("Chrome"));
+    assert!(chrome.status().unwrap().success());
+    assert!(
+        Command::new("open").args(["-g", "-a", "Safari", &address("Safari")]).status().unwrap().success()
+    );
+    pause(8000);
+    let form = form::open(&folder, 0);
+    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+    let mut t = Trial { engine, left: Vec::new(), rows: Vec::new() };
+    for browser in ["Google Chrome", "Safari"] {
+        form::wait(browser, || {
+            t.engine.look(&call(), Some(browser), None, None).text.contains("Now 0").then_some(())
+        });
+    }
+    old::all(&mut t, form, &heard, &folder);
+}
+
 fn all() {
+    if std::env::var("THIRDHAND_TRIAL").is_ok_and(|t| t == "old") {
+        return pages();
+    }
     let folder = std::env::temp_dir().join(format!("thirdhand-away-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     form::build(&folder);

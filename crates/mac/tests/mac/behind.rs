@@ -11,7 +11,7 @@ use engine::rules::{Caller, Level};
 use engine::{Call, Engine};
 use mac_hands::clock;
 use objc2_application_services::AXUIElement;
-use objc2_core_foundation::{CFArray, CFRetained, CFString, CFType};
+use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType};
 use serde_json::json;
 
 use super::form::{self, Form};
@@ -57,6 +57,21 @@ fn list(el: &AXUIElement, what: &'static str) -> Result<Vec<Kept>, String> {
 fn app(form: &Form) -> Kept {
     // SAFETY: takes any number.
     unsafe { AXUIElement::new_application(form.run as i32) }
+}
+
+/// Has an app's windows go into the Dock, or come out again.
+pub(crate) fn minimise(pid: u32, yes: &CFBoolean) {
+    // SAFETY: takes any number.
+    let app = unsafe { AXUIElement::new_application(pid as i32) };
+    for window in list(&app, "AXWindows").unwrap_or_default() {
+        // SAFETY: a yes or no is what this name takes.
+        let error = unsafe { window.set_attribute_value(&CFString::from_static_str("AXMinimized"), yes) };
+        println!(
+            "       minimised {}: {error:?}, now {:?}",
+            yes.as_bool(),
+            get(&window, "AXMinimized").map(|v| v.downcast_ref::<CFBoolean>().map(CFBoolean::as_bool))
+        );
+    }
 }
 
 /// The form's button of this name, found while nothing is locked.
