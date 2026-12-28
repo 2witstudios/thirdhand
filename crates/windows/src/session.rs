@@ -6,16 +6,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use engine::claims::Cursor;
-use engine::claims::Own;
 use engine::hands::{Moment, Scope};
 use engine::view::{Control, File, Id, Role, View};
 
-use windows::Win32::UI::Accessibility::{
-    UIA_NamePropertyId, UIA_PaneControlTypeId, UIA_SelectionItemIsSelectedPropertyId,
-};
+use windows::Win32::UI::Accessibility::{UIA_NamePropertyId, UIA_PaneControlTypeId};
 
-use crate::claim::{Facts, Tabs};
+use crate::claim::Facts;
 use crate::desk::Win;
 use crate::popups::Popups;
 use crate::read::{self, Key, Node, Walk};
@@ -66,6 +62,8 @@ pub(crate) struct Session {
     pub(crate) waits: Option<(Key, Moment)>,
     /// The window of the control something was last done to. The keys that follow are meant for it.
     pub(crate) worked: isize,
+    /// Whether the menu item that is on touches no text and nothing chosen, by the engine's list.
+    pub(crate) spares: bool,
 }
 
 /// Numbers are never used twice, so an old one can't mean another control.
@@ -152,6 +150,7 @@ impl Session {
             used: None,
             facts: Facts::default(),
             waited: None,
+            spares: false,
             waits: None,
             worked: 0,
         }
@@ -189,43 +188,6 @@ impl Session {
         let last = self.facts.last().filter(|_| !self.in_front());
         windows.sort_by_key(|w| Some(w.handle) != last);
         windows
-    }
-
-    /// Whether a key or a menu's command may go to this window. Asked right before it goes, and of whatever has the front
-    /// too: both work on what has the cursor. If the app doesn't say from behind where that is, that is asked in front.
-    pub(crate) fn sure(&mut self, window: isize) -> Result<(), No> {
-        let (windows, tabs) = (self.windows(), self.tabs());
-        let mut facts = std::mem::take(&mut self.facts);
-        facts.look(&tabs);
-        let (told, mut asks) = (self.in_front() || self.focus(&windows).is_some(), false);
-        let cursor = |w| if told { self.cursor(&windows, w) } else { Cursor::Free };
-        let still = |tab| {
-            let now = self.nodes.get(&tab).and_then(|n| n.element.as_a_row().ok());
-            now.is_some_and(|e| e.yes(UIA_SelectionItemIsSelectedPropertyId))
-        };
-        let mut may = |w| facts.may(self.pid, w, still, || (asks = !told, cursor(w)).1);
-        let front = desk::front().filter(|w| *w != window && desk::owner(*w) == self.pid);
-        let may = front.map_or(Ok(()), &mut may).and_then(|()| may(window));
-        self.facts = facts;
-        if asks { may.and(Err(No::Front)) } else { may }
-    }
-
-    /// The tabs of each window. A page's own aren't the window's. Of two that are selected nobody says which has the cursor.
-    pub(crate) fn tabs(&self) -> HashMap<isize, Tabs> {
-        let mut tabs = HashMap::new();
-        for n in self.nodes.values().filter(|n| n.control.role == Role::Tab && !n.control.in_page()) {
-            let (all, up): &mut (usize, Vec<Id>) = tabs.entry(desk::root(n.host)).or_default();
-            *all += 1;
-            up.extend(n.control.selected.then_some(n.control.id));
-        }
-        let one = |up: Vec<Id>| if let [one] = up[..] { Some(one) } else { None };
-        tabs.into_iter().map(|(window, (all, up))| (window, (all, one(up)))).collect()
-    }
-
-    /// A key or a command goes to this window. `commands`: it can bring the cursor elsewhere.
-    pub(crate) fn sent(&mut self, window: isize, closes: bool, cursor: Option<Own>, commands: bool) {
-        let tabs = self.tabs().get(&window).copied().unwrap_or_default();
-        self.facts.sent(window, tabs, closes, (cursor, commands));
     }
 
     pub(crate) fn in_front(&self) -> bool {

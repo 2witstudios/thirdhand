@@ -1,6 +1,6 @@
 #!/bin/sh
 # Plants one fault after another in the engine's receipts, guard and borrowing, and sees the generated
-# lists notice each, or the test that is named after an @. Works on copies.
+# lists notice each, or the test that is named after an @, which for `lib` is those inside the engine. Works on copies.
 #   ./faults.sh                every fault
 #   ./faults.sh old-doubts     that one
 #   HALF=0 ./faults.sh         every other one; HALF=1 has the rest
@@ -96,15 +96,15 @@ reason-lost@slow ~ watch.rs ~ Trouble::Cannot(why) => failed(format!("It can't b
 stop-unheard@openings ~ opening.rs ~ if let Some(why) = halt() {\n                return Err(why ~ if let Some(why) = halt().filter(|_| false) {\n                return Err(why
 cursor-in-front-unjudged@cursor ~ front.rs ~ view.aim(&mut action); ~
 cursor-forgotten@cursor ~ front.rs ~ on_cursor(&action).then(|| self.cursor.set(view.focus)); ~
-cursor-kept-too-long@cursor ~ run.rs ~ (self.cursor, self.table.puts) = (Cell::default(), false); ~ self.table.puts = false;
+cursor-kept-too-long@cursor ~ run.rs ~ (self.cursor, self.table.chord) = (Cell::default(), None); ~ self.table.chord = None;
 key-on-another-website@cursor ~ front.rs ~ self.on.as_ref().is_none_or(on) && ~
 cursor-taken-for-the-page@cursor ~ run.rs ~ if self.cursor.get().is_none() { MOVED } ~ if true { MOVED }
 window-taken-for-a-place-to-write@text_keys ~ reach.rs ~ !c.role.acts() || c.role == Role::Image) ~ c.role == Role::Image)
 first-answer-taken-for-the-last@text_keys ~ watch.rs ~ (now.focus.is_none() || blind(&cursor(&now))) ~ now.focus.is_none()
 return-in-a-window-by-its-name@text_keys ~ reach.rs ~ c.role.writes() || c.role.acts() && !chord.commands() ~ !chord.commands()
 return-by-the-default-button-alone@text_keys ~ reach.rs ~ if !matches!(at, Cursor::In(c) if c.role.writes() ~ if *at != Cursor::Nowhere && !matches!(at, Cursor::In(c) if c.role.writes()
-text-keys-kept-too-long@text_keys ~ run.rs ~ (self.cursor, self.table.puts) = (Cell::default(), false); ~ self.cursor = Cell::default();
-text-key-by-the-name-beside-it@text_keys ~ steps.rs ~ self.table.puts = chord.puts(); ~
+text-keys-kept-too-long@text_keys ~ run.rs ~ (self.cursor, self.table.chord) = (Cell::default(), None); ~ self.cursor = Cell::default();
+text-key-by-the-name-beside-it@text_keys ~ steps.rs ~ self.table.chord = Some(chord.clone()); ~
 menu-key-where-nobody-says@text_keys ~ guard.rs ~ if puts && blind(&cursor(view)) ~ if puts && blind(&cursor(view)) && matches!(action, Action::Start(_))
 text-key-asked-about-too-soon@cursor ~ risk.rs ~ Thing::Written(Cursor::Nowhere) => None, ~ 
 password-emptied@text_keys ~ guard.rs ~ Thing::Removed(all) if all.iter().any(secret) ~ Thing::Removed(all) if all.len() > 99
@@ -158,6 +158,39 @@ astray-untold@astray ~ clicks.rs ~ what.to_tell().is_some()) ~ what.to_tell().is
 close-is-harmless@astray ~ risk.rs ~ || !CLOSES.has(&spaced(&readable(last))) ~ || true
 close-by-its-whole-name@astray ~ risk.rs ~ CLOSES.has(&spaced(&readable(last))) ~ CLOSES.names(last)
 undo-of-closing-asked@astray ~ risk.rs ~ && (undoes\n            || !CLOSES ~ && (!CLOSES
+first-with-alt@first ~ first.rs ~ c.ctrl && !c.alt ~ c.ctrl
+first-with-both@first ~ first.rs ~ c.cmd != c.ctrl ~ (c.cmd || c.ctrl)
+first-prints-shifted@first ~ first.rs ~ "p" | "n" => !c.shift ~ "p" | "n" => true
+first-finds-in-mail@first ~ first.rs ~ !c.shift && kind != Kind::Messenger ~ !c.shift
+first-opens-in-mail@first ~ first.rs ~ !c.shift && !picky ~ !c.shift
+first-any-key@first ~ first.rs ~ _ => false,\n    };\n    let closes ~ _ => true,\n    };\n    let closes
+first-by-the-menu-of-its-key@first ~ first.rs ~ pressed(table, action), action) { ~ pressed(table, action).filter(|_| matches!(action, Action::Keys(..))), action) {
+first-in-edit@first ~ first.rs ~ [&EDITS, &FORMATS ~ [&FORMATS, &FORMATS
+first-in-format@first ~ first.rs ~ &EDITS, &FORMATS, ~ &EDITS,
+first-on-the-selection@first ~ first.rs ~ &FORMATS, &TOUCHES] ~ &FORMATS]
+insert-not-in-every-language@lib ~ known.rs ~ inserisci, ~ 
+first-closes@first ~ first.rs ~ || closes(p) ~ 
+first-undoes@first ~ first.rs ~ || undo(p) ~ 
+first-unread@first ~ first.rs ~ told(p) && !refused(p) ~ !refused(p)
+first-by-its-last-name@first ~ first.rs ~ item.path.iter().all(|p| ~ [last].iter().all(|p|
+first-in-mail-like-anywhere@first ~ first.rs ~ (!picky || ~ (true ||
+first-never-new-in-mail@first ~ first.rs ~ || MAKES.names(last)) ~ )
+first-by-the-last-look@first ~ run.rs ~ table.shown = Refs::of(refs, table).began(&told, &seen); ~ Refs::of(refs, table).began(&told, &seen); table.shown = Some(watch.now());
+first-shown-to-another@first ~ find.rs ~ self.shown.get(&self.agent).copied() ~ self.shown.values().next().copied()
+first-never-shown@first ~ find.rs ~ self.shown.insert(self.agent, view.at); ~ 
+save-of-theirs-unasked@first ~ first.rs ~ if !table.strange.get() || ~ if true ||
+save-of-theirs-always-asked@first ~ find.rs ~ any(|c| !used(c)) ~ any(|c| used(c) || !used(c))
+save-of-theirs-used-by-another@first ~ find.rs ~ (self.agent, w.id))) ~ (0, w.id)))
+save-of-theirs-with-always@first ~ first.rs ~ habit: None, sale ~ sale
+save-of-theirs-passes-change@first ~ deed.rs ~ [Risk::Marked | Risk::Ruled] ~ [Risk::Marked]
+any-of-theirs-asked@first ~ first.rs ~ if saves(p) || ~ if true ||
+save-of-theirs-by-its-name@first ~ first.rs ~ is_some_and(|c| c.is("s") && command(c)) ~ is_some_and(|_| false)
+save-of-theirs-as-a-draft@first ~ first.rs ~ is_some_and(|l| drafts(l)) ~ is_some_and(|_| false)
+save-of-theirs-in-front@first ~ front.rs ~ self.table.strange.set(self.refs.borrow().strange(view)); ~ 
+save-of-theirs-in-any-window@first ~ find.rs ~ { view.around(c.id) } else ~ { let _ = c; &view.controls[..1] } else
+save-of-theirs-called-by-the-first@first ~ says.rs ~ view.around(c.id),\n        _ => scope(app, view, action.control()) ~ { let _ = c; &view.controls },\n        _ => scope(app, view, action.control())
+first-where-it-was-used@first ~ first.rs ~ table.strange.get() && beside( ~ beside(
+beside-only-where-unused@first ~ guard.rs ~ let beside = first::beside( ~ let beside = first::may(
 ref-for-any-new-one@generated ~ find.rs ~ gone.get(l).filter(|_| new) ~ gone.values().next().filter(|_| new)
 ref-whatever-is-beside-it@renamed ~ find.rs ~ [beside(i.checked_sub(1)), beside(Some(i + 1))] ~ [String::new(), String::new()]
 two-are-waited-for@generated ~ find.rs ~ seeing(all), may_come: false ~ seeing(all), may_come: true
@@ -202,11 +235,12 @@ work() {
   while IFS= read -r line; do
     name=${line%% ~ *} rest=${line#* ~ } test=generated
     case $name in *@*) test=${name#*@} ;; esac
+    case $test in lib) in=--lib ;; *) in="--test $test" ;; esac
     file=src/${rest%% ~ *} rest=${rest#* ~ }
     was=${rest% ~*} now=${rest##* ~} now=${now# }
     cp "$file" kept
     WAS=$was NOW=$now perl -0pi -e 'my ($w, $n) = @ENV{qw(WAS NOW)}; s/\\n/\n/g for $w, $n; s/\Q$w\E/$n/ or exit 3' "$file" || { echo "GONE     $name: $file no longer says that"; missed=1; cp kept "$file"; continue; }
-    said=$(LISTS=${LISTS:-100000} cargo test --profile proof -q -p engine --test "$test" 2>&1) && ok=1 || ok=0
+    said=$(LISTS=${LISTS:-100000} cargo test --profile proof -q -p engine $in 2>&1) && ok=1 || ok=0
     printf '%s\n' "$said" > said
     if [ $ok = 0 ] && grep -q 'The shortest list\|HANG\|--- FAILED' said; then
       echo "noticed  $name: $(sed -n 's/^\(HANG: \)\{0,1\}\(seed .*\)/\1\2/p; s/ --- FAILED$//p' said | sort -r | head -1 | cut -c1-110)"

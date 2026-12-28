@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use engine::claims::{DRAFT, ELSEWHERE, THEIRS};
 use serde_json::json;
-use windows::Win32::Foundation::{HWND, LPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_END, VK_X};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::w;
@@ -181,6 +181,27 @@ fn no_key_after_a_click_closed_the_agents_window() {
     assert!(window("Now").is_none(), "{closed}");
     s.is_there("Theirs");
     kept(&s.key("backspace"), ELSEWHERE, &[("Theirs", "their words")]);
+}
+
+/// They open it from their other app, so the app itself has seen no touch of theirs. It is new and empty, and the agent used nothing there.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn no_key_into_a_window_they_opened_from_another_app() {
+    let s = scene("outside");
+    s.they_click("Contract", FIELD);
+    pause(2200);
+    s.mine();
+    s.they_leave();
+    // SAFETY: windows of the test's form, and the words outlive the call. The number is that of "Opens now".
+    unsafe {
+        SendMessageW(window("Contract").unwrap(), WM_COMMAND, Some(WPARAM(2)), None);
+        SendMessageW(field("Now"), WM_SETTEXT, None, Some(LPARAM(w!("").as_ptr() as isize)));
+    }
+    person::switch_to(window("Now").unwrap());
+    s.is_there("Now");
+    for key in ["space", "return"] {
+        kept(&s.key(key), ELSEWHERE, &[("Now", ""), ("Contract", "mine")]);
+    }
 }
 
 /// A window that is minimised is still open.

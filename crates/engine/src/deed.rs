@@ -4,7 +4,7 @@ use serde_json::json;
 
 use crate::done_on::places;
 use crate::found::Found;
-use crate::hands::{Action, App, Kind};
+use crate::hands::{Action, App, Kind, Moment};
 use crate::known::{LEAVES, ON_PAGE};
 use crate::list::distinct;
 use crate::names::file;
@@ -18,6 +18,25 @@ use crate::rules::{Answer, By, LONGEST, Level, OFF, Rule, What, Where};
 use crate::saving::save_button;
 use crate::table::{Button, Deed, Need, Ruling, Table, named, sites};
 use crate::view::{Control, Role, View};
+
+/// What is about to be done, and what the guard may go by.
+#[derive(Debug)]
+pub struct Case<'a> {
+    /// The app.
+    pub app: App,
+    /// What will be done, with the control as the app shows it.
+    pub action: Action,
+    /// The window, as last read.
+    pub view: &'a View,
+    /// What this call filled in and the window no longer shows, as a question says it.
+    pub gone: &'a [String],
+    /// Whether the agent itself calls it risky.
+    pub marked: bool,
+    /// Whether what it is done to was there before anything was done in the app for an agent.
+    pub stood: bool,
+    /// The time, for the clocks that a window shows.
+    pub now: Moment,
+}
 
 /// What the person said themselves, by this name in the log.
 pub(crate) const PERSON: &str = "person";
@@ -33,8 +52,8 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
     let on = distinct(places(app, action, view).iter().flat_map(|p| sites(app, p)));
     let mut to: Vec<Where> = found.iter().flat_map(|f| f.to.iter().cloned().map(leads)).collect();
     let mut whats = found.map_or_else(|| vec![harmless], Found::whats);
-    // The agent's mark adds to what it does.
-    if found.is_some_and(|f| f.risks == [Risk::Marked]) {
+    // The agent's mark adds to what it does, and so does that it is asked about all the same.
+    if found.is_some_and(|f| matches!(f.risks[..], [Risk::Marked | Risk::Ruled])) {
         whats.push(harmless);
     }
     if starts(app, action, view) {

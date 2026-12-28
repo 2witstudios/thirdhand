@@ -7,9 +7,8 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::asking::{self, Exactly, Words};
-pub use crate::deed::No;
+pub use crate::deed::{Case, No};
 use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
-use crate::done_on;
 use crate::folders::looks_into;
 use crate::found::Found;
 use crate::hands::{Action, App, Moment, Ticket};
@@ -22,11 +21,12 @@ use crate::reach::{Cursor, Thing, blind, cursor, reach};
 use crate::reason::hint;
 use crate::risk::{self, Risk};
 use crate::rules::{Answer, By, Caller, What, Where};
-use crate::says::scope;
+use crate::says::title;
 use crate::table::{Button, Deed, Need, Ruling, Table};
 use crate::text::{clip, plainly};
 use crate::told::reading;
-use crate::view::{Control, Role, View};
+use crate::view::{Control, View};
+use crate::{done_on, first};
 
 /// Leave to do one thing, once. Only [`Guard`] makes them, and doing the thing uses them up.
 #[derive(Debug)]
@@ -44,6 +44,8 @@ struct Leave {
     /// What goes along with it, if somebody should know.
     goes: String,
     paused: Option<Moment>,
+    first: Option<Moment>,
+    beside: bool,
 }
 
 impl Permit {
@@ -76,6 +78,18 @@ impl Permit {
     /// the call, and `person` or `job` for what the person said themselves.
     pub fn by(&self) -> &[By] {
         &self.0.by
+    }
+
+    /// When the agent was last shown the app, if this may go first there. docs/contract.md says to which window.
+    pub fn first(&self) -> Option<Moment> {
+        self.0.first
+    }
+
+    /// Whether nothing says that it acts on the cursor or on what is selected, whatever the agent has used there. If not,
+    /// it goes only with the agent's own cursor, and a platform can refuse an item altogether while the person's window of that app is in front.
+    /// Cmd+S is one, though an app can end the editing with it.
+    pub fn beside_cursor(&self) -> bool {
+        self.0.beside
     }
 
     /// When the person's hands were seen to have been still for long enough to take their keyboard, if somebody looked. If
@@ -166,9 +180,12 @@ impl Guard {
     pub fn judge(&self, table: &Table, case: Case<'_>, yes: Option<&Yes>) -> Verdict {
         let Case { app, action, view, gone, marked, stood, .. } = &case;
         let go = |by, yes, goes| {
-            let ticket = Ticket(self.given.fetch_add(1, Ordering::Relaxed));
+            let (ticket, paused) = (Ticket(self.given.fetch_add(1, Ordering::Relaxed)), None);
+            let first = table.shown.filter(|_| first::may(table, app.kind, action));
+            let beside = first::beside(table, app.kind, action);
             let (app, action, agent) = (app.clone(), action.clone(), table.agent(ticket));
-            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, agent, by, yes, goes, paused: None })))
+            let leave = Leave { app, action, ticket, agent, by, yes, goes, paused, first, beside };
+            Verdict::Go(Permit(Box::new(leave)))
         };
         // Closing a list that we opened is tidying up. A question for it would first close the list, and so on.
         if let Action::Fold(_) = action {
@@ -178,7 +195,8 @@ impl Guard {
             return Verdict::Never(no);
         }
         let looks = !marked && looks_into(app, action, view, *stood);
-        let mut found = risk::of(app, action, view, *marked).filter(|_| !looks);
+        let found = risk::of(app, action, view, *marked).filter(|_| !looks);
+        let mut found = first::theirs(table, &case, found);
         let around = found.as_mut().and_then(|f| f.habit.as_mut()?.exactly.as_mut());
         around.into_iter().for_each(|all| all.extend(gone.iter().map(|one| format!("out of sight {one}"))));
         let deed = deed(app, action, view, found.as_ref());
@@ -191,7 +209,7 @@ impl Guard {
         if let Err(verdict) = arrives(table, app, &there) {
             return verdict;
         }
-        if let Some(no) = forbidden(app, action, view, table.puts) {
+        if let Some(no) = forbidden(app, action, view, table.puts()) {
             return Verdict::Never(no);
         }
         let mut ruling = table.rule(&deed);
@@ -326,32 +344,6 @@ fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, ex
         now: None,
         exactly,
     }
-}
-
-/// What is about to be done, and what the guard may go by.
-#[derive(Debug)]
-pub struct Case<'a> {
-    /// The app.
-    pub app: App,
-    /// What will be done, with the control as the app shows it.
-    pub action: Action,
-    /// The window, as last read.
-    pub view: &'a View,
-    /// What this call filled in and the window no longer shows, as a question says it.
-    pub gone: &'a [String],
-    /// Whether the agent itself calls it risky.
-    pub marked: bool,
-    /// Whether what it is done to was there before anything was done in the app for an agent.
-    pub stood: bool,
-    /// The time, for the clocks that a window shows.
-    pub now: Moment,
-}
-
-/// The title of the window it is about.
-fn title(app: &App, action: &Action, view: &View) -> String {
-    let around = scope(app, view, action.control());
-    let window = around.iter().find(|c| matches!(c.role, Role::Window | Role::Dialog));
-    window.map_or(String::new(), |w| clip(&plainly(&w.label), 100))
 }
 
 /// What no rule allows.

@@ -8,11 +8,12 @@ use engine::claims::{Claim, Cursor, ELSEWHERE, InUse, Own, UNTOLD};
 use engine::hands::{Action, Answer, Moment};
 use engine::view::{Id, Role};
 
+use windows::Win32::UI::Accessibility::UIA_SelectionItemIsSelectedPropertyId;
 use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow};
 
 use crate::session::Session;
-use crate::{No, apps, bar, clock, desk, ears, kinds, lock, quirks};
+use crate::{No, apps, bar, clock, desk, ears, focus, kinds, lock, quirks};
 
 /// So many agents are kept. One whose claim is gone has to use something again.
 const MOST: usize = 64;
@@ -36,8 +37,8 @@ pub(crate) struct Facts {
     /// Which tab was up in a browser's window when that agent used something there last, or in what belongs to it. Nothing if that wasn't
     /// told, as while a page asks.
     up: HashMap<(u64, isize), Option<Id>>,
-    /// How many tabs its window had as the last step began, and when that was. Gone once a tab was found that it opened.
-    opening: Option<(usize, Moment)>,
+    /// Whose step was the last, how many tabs its window had as it began, and when that was. No tabs once one was found that it opened.
+    began: Option<(u64, usize, Moment)>,
     /// The tabs of each window at the last look.
     tabs: HashMap<isize, Tabs>,
     /// When it was last looked which windows there are, in the system's milliseconds.
@@ -162,12 +163,13 @@ impl Facts {
         }
         // The tab that its step opened is the agent's too. One that comes after they touched anything can be theirs: a link in another
         // app opens here as well.
-        if let Some(((agent, (window, ..)), (had, began))) = self.step.zip(self.opening)
+        if let Some(((agent, (window, ..)), (_, had, began))) = self.step.zip(self.began)
             && had > 0
             && told(window).0 > had
         {
-            self.opening = None;
-            if ears::since_touched() > clock::now().since(began) + quirks::THEIRS {
+            let alone = self.alone_since_its_step(agent);
+            self.began = Some((agent, 0, began));
+            if alone {
                 self.up.insert((agent, window), told(window).1);
             }
         }
@@ -199,7 +201,7 @@ impl Facts {
             let before = self.up.get(&(self.whose, of)).copied().flatten();
             self.up.insert((self.whose, of), if tabs > 0 { up } else { before });
         }
-        self.opening = Some((step.1.0, began));
+        self.began = Some((self.whose, step.1.0, began));
         self.step = Some((self.whose, step));
     }
 
@@ -224,6 +226,12 @@ impl Facts {
         self.step = None;
     }
 
+    /// Whether the last step was this agent's, and the person touched nothing since it began, in any app.
+    fn alone_since_its_step(&self, agent: u64) -> bool {
+        let quiet = |began| ears::since_touched() > clock::now().since(began) + quirks::THEIRS;
+        self.began.is_some_and(|(whose, _, began)| whose == agent && quiet(began))
+    }
+
     /// The window it used last, if that is still there.
     pub(crate) fn last(&self) -> Option<isize> {
         self.agents.iter().find(|a| a.0 == self.whose)?.2
@@ -237,7 +245,7 @@ impl Facts {
             claim.sends(number(window), cursor.0, cursor.1);
         }
         self.step = Some((self.whose, (window, tabs, true)));
-        self.opening = Some((tabs.0, clock::now()));
+        self.began = Some((self.whose, tabs.0, clock::now()));
         if closes {
             self.closed(window);
         }
@@ -249,11 +257,12 @@ impl Facts {
     }
 
     /// Whether a key or a command may go to this window of an app. `cursor` takes time, so it is asked only where it matters.
-    /// `still`: whether that tab is up now, as the last read is some time ago.
+    /// `theirs`: whether the person has it in front, and not over the window that was worked in. `still`: whether that tab is up now, as the
+    /// last read is some time ago.
     pub(crate) fn may(
         &mut self,
         pid: u32,
-        window: isize,
+        (window, theirs): (isize, bool),
         still: impl Fn(Id) -> bool,
         cursor: impl FnOnce() -> Cursor,
     ) -> Result<(), No> {
@@ -267,11 +276,66 @@ impl Facts {
             of_the_agent(used, (told.0, told.1.filter(|tab| still(*tab)))).map_err(No::Cannot)?;
         }
         let window = number(window);
-        let born = self.born.get(&window).copied();
+        let (born, alone) = (self.born.get(&window).copied(), self.alone_since_its_step(self.whose));
         let Some((_, claim, _)) = self.mine().filter(|_| known) else { return Err(No::Cannot(UNTOLD)) };
+        // One that the agent never used can come from the person's click in another app: a file they open, a mail they write.
+        if theirs && !alone && claim.wants_cursor(window) {
+            return Err(No::Cannot(ELSEWHERE));
+        }
         let cursor = if claim.wants_cursor(window) { cursor() } else { Cursor::Unknown };
         let person = |window: Option<u64>, since| used_after(pid, window, born, since);
         claim.may(InUse::Window(window), cursor, person).map_err(No::Cannot)
+    }
+}
+
+impl Session {
+    /// Whether a key or a menu's command may go to this window. Asked right before it goes, and of whatever has the front
+    /// too: both work on what has the cursor. If the app doesn't say from behind where that is, that is asked in front.
+    pub(crate) fn sure(&mut self, window: isize) -> Result<(), No> {
+        self.sure_of(window, true)
+    }
+
+    /// The same for a menu's item. One that by its names touches no text and nothing chosen goes also while another window of the app has the
+    /// front: nothing comes forward for it, and what it does is no matter of where the cursor is.
+    pub(crate) fn sure_of_item(&mut self, window: isize) -> Result<(), No> {
+        self.sure_of(window, !self.spares)
+    }
+
+    fn sure_of(&mut self, window: isize, by_the_front: bool) -> Result<(), No> {
+        let (windows, tabs) = (self.windows(), self.tabs());
+        let mut facts = std::mem::take(&mut self.facts);
+        facts.look(&tabs);
+        let (told, mut asks) = (self.in_front() || self.focus(&windows).is_some(), false);
+        let cursor = |w| if told { self.cursor(&windows, w) } else { Cursor::Free };
+        let still = |tab| {
+            let now = self.nodes.get(&tab).and_then(|n| n.element.as_a_row().ok());
+            now.is_some_and(|e| e.yes(UIA_SelectionItemIsSelectedPropertyId))
+        };
+        let elsewhere = focus::is_elsewhere(self.worked);
+        let theirs = |w| elsewhere && desk::front() == Some(w);
+        let mut may = |w| facts.may(self.pid, (w, theirs(w)), still, || (asks = !told, cursor(w)).1);
+        let front = desk::front().filter(|w| by_the_front && *w != window && desk::owner(*w) == self.pid);
+        let may = front.map_or(Ok(()), &mut may).and_then(|()| may(window));
+        self.facts = facts;
+        if asks { may.and(Err(No::Front)) } else { may }
+    }
+
+    /// The tabs of each window. A page's own aren't the window's. Of two that are selected nobody says which has the cursor.
+    pub(crate) fn tabs(&self) -> HashMap<isize, Tabs> {
+        let mut tabs = HashMap::new();
+        for n in self.nodes.values().filter(|n| n.control.role == Role::Tab && !n.control.in_page()) {
+            let (all, up): &mut (usize, Vec<Id>) = tabs.entry(desk::root(n.host)).or_default();
+            *all += 1;
+            up.extend(n.control.selected.then_some(n.control.id));
+        }
+        let one = |up: Vec<Id>| if let [one] = up[..] { Some(one) } else { None };
+        tabs.into_iter().map(|(window, (all, up))| (window, (all, one(up)))).collect()
+    }
+
+    /// A key or a command goes to this window. `commands`: it can bring the cursor elsewhere.
+    pub(crate) fn sent(&mut self, window: isize, closes: bool, cursor: Option<Own>, commands: bool) {
+        let tabs = self.tabs().get(&window).copied().unwrap_or_default();
+        self.facts.sent(window, tabs, closes, (cursor, commands));
     }
 }
 

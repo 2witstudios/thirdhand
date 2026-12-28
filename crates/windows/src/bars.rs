@@ -180,7 +180,7 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
     let bar =
         items(look(s.in_order(), until)?).into_iter().find(|n| Some(&n.control.label) == item.path.first());
     let window = desk::root(bar.ok_or(No::Gone)?.host);
-    s.sure(window)?;
+    s.sure_of_item(window)?;
     let (level, opened) = under(s.pid, &|| s.in_order(), path, until)?;
     let node = level.into_iter().find(|n| n.control.label == *last).ok_or(No::Gone)?;
     if node.control.disabled {
@@ -188,7 +188,7 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
     }
     // The menu can have taken seconds to open.
     let closes = menus::closes(&node.element.text(UIA_AcceleratorKeyPropertyId));
-    s.sure(window)?;
+    s.sure_of_item(window)?;
     let cursor = if desk::front() == Some(window) { bar::may(s, window, until)? } else { None };
     s.sent(window, closes, cursor, true);
     let answer = by(&node, &[Way::Invoke, Way::Toggle, Way::Select, Way::Default], until)?;
