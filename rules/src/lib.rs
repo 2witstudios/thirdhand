@@ -41,8 +41,10 @@ pub const LONGEST_FILE: usize = 400;
 /// goes back though something was done in it since. And 102 for "Save" on a page, which is a kind of its own: whoever lets go
 /// what isn't known is still asked about it, and what was said against that before holds for it too. And 32 for a question
 /// in our own window: its client hears at once that it is there, and why it isn't in the chat, and what a client that isn't
-/// trusted says of the rules can make them stricter; one that doesn't read holds up nothing. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 14_073;
+/// trusted says of the rules can make them stricter; one that doesn't read holds up nothing. And 23 for a
+/// client that speaks for the person and whose first call is here before that is known: until then its rules wouldn't all count.
+/// A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 14_096;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -74,8 +76,9 @@ const APART: [(&[&str], usize); 8] = [
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
-    // trusted: an old app is told from a stranger, and a stranger hears nothing of it.
-    (&["crates/mac-app/", "app/mac/"], 2_250),
+    // trusted: an old app is told from a stranger, and a stranger hears nothing of it. And 65 for its first call
+    // after a restart that is here before its introduction, and an answer to each of those.
+    (&["crates/mac-app/", "app/mac/"], 2_315),
 ];
 /// Nothing of ours may be under these. The first asks nobody and knows no brief: whoever builds with it says what. The
 /// second is what an app needs of macOS, and has lines of its own; if it knew the hands or the engine, those lines could
