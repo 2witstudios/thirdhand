@@ -19,7 +19,7 @@ What the shared code (`crates/server`) does for it, and what each platform still
 
 ## What is missing on Windows
 
-A release has `thirdhand-windows-x64.zip` and `thirdhand-windows-arm64.zip`, signed by nobody for now. They need nothing installed beside them. There is no `thirdhand update` or `back` there yet: whoever wants a newer version replaces the programs in the same folder.
+A release has `thirdhand-windows-x64.zip` and `thirdhand-windows-arm64.zip`, signed by nobody for now. They bring the C runtime with them, which a new Windows may not have. There is no `thirdhand update` or `back` there yet: for a newer version, close the agents, run `thirdhand quit`, and replace the programs in the same folder. Windows doesn't let a program's file be replaced while it runs, and each agent has a `thirdhand mcp` of its own running.
 
 The claims about updating are for the Mac. `app/windows` joins agents to the next process, and has none of the rest:
 

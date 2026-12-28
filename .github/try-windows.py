@@ -1,5 +1,6 @@
-"""try-windows.py <folder> <version>: whether a build for release starts by itself on a hosted machine, needs nothing installed
-beside it, and tells its version. It asks thirdhand nothing about any app."""
+"""try-windows.py <folder> <version>: whether a build for release starts on a hosted machine, brings the C runtime with it,
+and tells its version. It doesn't notice another library that Windows lacks and the hosted machine has. It asks thirdhand
+nothing about any app."""
 import json, os, pathlib, subprocess, sys, threading
 
 folder, version = pathlib.Path(sys.argv[1]).resolve(), sys.argv[2]
@@ -21,5 +22,5 @@ subprocess.run([folder / "thirdhand.exe", "quit"], capture_output=True, timeout=
 agent.kill()
 told = json.loads(line or b"{}").get("result", {}).get("serverInfo", {}).get("version")
 if told != version: sys.exit(f"it should tell version {version}: {line}")
-print(f"thirdhand.exe and app-store.exe {version} start, and need nothing beside them", flush=True)
+print(f"thirdhand.exe and app-store.exe {version} start, and bring the C runtime with them", flush=True)
 os._exit(0)
