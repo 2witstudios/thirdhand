@@ -59,6 +59,8 @@ struct Ears {
     thread: AtomicU32,
     /// When the person last pressed a key or a button, in the system's milliseconds.
     touched: AtomicU64,
+    /// How often they did. The milliseconds go in steps of 16.
+    touches: AtomicU64,
     /// When they last clicked, or pressed a key that can bring an app forward.
     switched: AtomicU64,
     /// The app they last clicked in, unless they have pressed a key since.
@@ -219,6 +221,16 @@ pub(crate) fn touched_since(tick: u64) -> bool {
     ears().touched.load(SeqCst) > tick
 }
 
+/// Waits this long, or until the person touches something. False if they did. It doesn't sleep: Windows wakes a thread up to 16 ms late.
+pub(crate) fn untouched(most: Duration) -> bool {
+    let (end, before) = (clock::now() + most, ears().touches.load(SeqCst));
+    let quiet = || ears().touches.load(SeqCst) == before;
+    while quiet() && clock::now() < end {
+        std::thread::yield_now();
+    }
+    quiet()
+}
+
 /// How long ago the person last touched something, whatever they hold now.
 pub(crate) fn since_touched() -> Duration {
     Duration::from_millis(tick().saturating_sub(ears().touched.load(SeqCst)))
@@ -359,6 +371,11 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             if key.ExtraInformation as usize != OURS {
                 let switches = [VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey) || desk::in_a_launcher();
                 touched(switches, desk::front());
+                if u32::from(key.Flags) & RI_KEY_BREAK == 0
+                    && let Some(window) = front::lent()
+                {
+                    tell(desk::app_of(window), What::KeyWent);
+                }
                 ears().clicked.store(0, SeqCst);
                 let was = ears().escaped.load(SeqCst) && u32::from(key.Flags) & RI_KEY_BREAK != 0;
                 ears().escaped.store(was || key.VKey == VK_ESCAPE.0, SeqCst);
@@ -382,6 +399,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
 /// While the front changes nobody has it, and what they press can be for any app.
 fn touched(switches: bool, window: Option<isize>) {
     ears().touched.store(tick(), SeqCst);
+    ears().touches.fetch_add(1, SeqCst);
     let app = window.map(desk::app_of);
     claim::person(window);
     lines().iter_mut().filter(|(pid, _)| app.is_none_or(|a| a == **pid)).for_each(|(_, l)| l.used = tick());

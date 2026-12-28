@@ -180,6 +180,14 @@ pub(crate) fn answered(run: u64) {
     state(|s| s.record.answered(run, clock::now()));
 }
 
+/// The window in front, if we lent the front to its app and the person was in another.
+pub(crate) fn lent() -> Option<isize> {
+    let front = known();
+    let ours = |window: &isize| front.app == Some(desk::app_of(*window).into());
+    let lent = matches!(front.by, Who::Us(_)) && front.theirs != front.app;
+    desk::front().filter(|window| lent && ours(window))
+}
+
 /// Asks for the front to go back. Waits for nobody.
 pub(crate) fn give_back() {
     afresh();

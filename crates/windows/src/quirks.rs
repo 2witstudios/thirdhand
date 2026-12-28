@@ -75,6 +75,14 @@ pub(crate) const REOPENS: Duration = Duration::from_millis(150);
 /// Test: the toolkit suite's clicks. Goes if a menu can be opened behind another window at once.
 pub(crate) const CLICK: Duration = Duration::from_millis(100);
 
+/// Chrome 159, Edge and Electron. A page drops a key if the front goes back before it has that. Nothing says that it has. So the
+/// front stays this long after the key, or until the person's first one. Test: `arrive.py`. Goes if a browser keeps the key, or tells.
+pub(crate) const STAYS: Duration = Duration::from_millis(10);
+/// TRIAL ONLY.
+pub(crate) fn stays() -> Duration {
+    std::env::var("THIRDHAND_STAYS").ok().and_then(|ms| ms.parse().ok()).map_or(STAYS, Duration::from_micros)
+}
+
 /// WinForms, .NET 10. A menu that has been put behind is raised once more, up to 10 ms later. Windows drops
 /// a click if that happens before its window has fetched it, so a click is sent only after this long without
 /// a change. This is a wait, of the person's click alone. Test: `whatever_the_mouse_does_stays_whole` in the

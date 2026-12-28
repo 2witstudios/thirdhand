@@ -6,8 +6,6 @@ use std::sync::mpsc::channel;
 
 use engine::claims::Own;
 use engine::hands::{Action, Moment};
-use engine::record::Who;
-use engine::view::Control;
 
 use crate::claim::{self, number};
 use crate::session::Session;
@@ -18,17 +16,10 @@ use crate::{No, clock, desk, front};
 /// "Delete this?" can be the person's.
 pub(crate) const ASKS: &str = "No key was sent: the browser doesn't say which of its tabs is up, as while a page asks something. If it does, click the button there by its name, or type into its field. Else look again.";
 
-pub(crate) const LOST: &str = "No key was sent, as apps like this one, a browser or one built on Chromium, lose nearly every one while the person is in another app. What works there: click the button or link by its name, type into the field, choose in the list.";
-
-/// Whether a key would be lost there, so that nothing is lent for it. In front by itself the app stays there and gets each one. Chrome,
-/// Edge and Electron, which have windows of this class, lose nearly all if the front goes back right after the key, and WebView2 none.
-/// Goes when the front stays until the page has the key, without costing the person one of theirs. Test: `bar.py`, `chromium.py`.
-pub(crate) fn loses(s: &Session, at: Option<&Control>) -> bool {
-    let front = front::known();
-    let lent = matches!(front.by, Who::Us(_)) && front.theirs != front.app;
-    (lent || !s.in_front())
-        && at.is_none_or(Control::in_page)
-        && s.in_order().first().is_some_and(|w| browser(w.handle))
+/// Whether the front was lent to a browser or another app built on Chromium. It drops a key if the front goes back right after it;
+/// see [`quirks::STAYS`].
+pub(crate) fn drops() -> bool {
+    front::lent().is_some_and(browser)
 }
 
 pub(crate) fn browser(window: isize) -> bool {

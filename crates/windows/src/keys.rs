@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_KEYDOWN, W
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, bar, classic, desk, ears, uia};
+use crate::{No, bar, classic, desk, ears, quirks, uia};
 
 struct Keys {
     ctrl: bool,
@@ -78,9 +78,6 @@ pub(crate) fn press(
     if system {
         return Err(No::Cannot("those keys work Windows, not the app"));
     }
-    if bar::loses(s, at) {
-        return Err(No::Cannot(bar::LOST));
-    }
     // What a text key would go into is asked by the engine in front, and judged then. Before anything else: the app can come
     // forward at any moment.
     if at.is_none() && chord.puts() {
@@ -127,7 +124,12 @@ pub(crate) fn press(
             return Err(No::Changed);
         }
         s.sent(front, closes, cursor, brings);
-        return send(s.pid, &keys, front);
+        let done = send(s.pid, &keys, front);
+        // The person's first key ends that.
+        if done.is_ok() && bar::drops() {
+            ears::untouched(quirks::stays());
+        }
+        return done;
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
