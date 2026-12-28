@@ -83,9 +83,8 @@ fn a_yes_is_for_the_whole_name_however_long() {
     let app =
         FakeApp::new(1, "Post", vec![w(Role::Button, &long("ben")).does(vec![Does::Record("sent".into())])]);
     let desk = Desk::new(vec![app]);
-    let look = desk.look("Post");
-    let button = look.split(['[', ']']).nth(1).unwrap().to_owned();
-    let steps = json!([{"do": "click", "target": button}]);
+    // An agent that was told its name would be stopped by the new one already.
+    let steps = json!([{"do": "click", "target": "e1"}]);
     let (ok, text) = act(&desk, &steps, Said::Once, |fake| {
         fake.world().apps[0].widgets[0].control.label = long("everyone");
     });
@@ -189,10 +188,10 @@ fn a_yes_outlasts_the_wait_for_the_front_only_for_the_same_thing() {
     }
 }
 
-/// A button is drawn anew and keeps its ref, and is called something else while they think of a later step. It is pressed
-/// only by a yes to the new name.
+/// A button is drawn anew and keeps its ref, and is called something else while they think of a later step. Their yes was
+/// not for that, and the agent didn't mean it.
 #[test]
-fn a_button_drawn_anew_is_asked_about_by_its_new_name() {
+fn a_button_drawn_anew_is_not_used_by_its_old_name() {
     let button = w(Role::Button, "Zorble").does(vec![Does::Record("used".into())]);
     let desk = Desk::new(vec![FakeApp::new(1, "Settings", vec![w(Role::Window, "Settings"), button])]);
     let line = desk.look("Settings").lines().find(|l| l.contains("Zorble")).unwrap().to_owned();
@@ -202,7 +201,6 @@ fn a_button_drawn_anew_is_asked_about_by_its_new_name() {
     assert!(desk.look("Settings").contains(&line), "it has another ref");
     let renamed = |fake: &Fake| fake.world().apps[0].widgets[1].control.label = "Delete account".into();
     let (ok, text) = act(&desk, &click, Said::Once, renamed);
-    let again = format!("asked: {}click “Delete account”", common::ONCE_MORE);
-    assert!(!ok && text.contains(&again), "{text}");
+    assert!(!ok && text.contains("[e1] button \"Delete account\""), "{text}");
     assert_eq!(desk.record().len(), 1, "{text}");
 }

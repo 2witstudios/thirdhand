@@ -24,6 +24,13 @@ Any step can carry `risky: true`: the agent says a person should decide.
 
 A control is named by its ref (`e12`) or its exact label. Capitals, a final `…` and a final `:` don't matter. A ref stays with its control for as long as the app runs.
 
+A ref means what the agent was last told that the control is called, in any answer, also of an earlier call. If it is called something else by now, the step isn't done: `It is called something else since you were last told of it, so it wasn't used.` The answer has both names, so the same step again means the new one. That holds
+- for a name that speaks of something risky, before or after: "Delete draft" is not "Delete account", and "Pay $20" is not "Pay $200",
+- for one that has lost its name,
+- for a row, an option, a link, a tab, a box, a switch or a radio button, whatever they are called, since an app uses the elements of a list again. A count behind the name may change: "Inbox (3)".
+
+Any other button may be called something else, as "Play" becomes "Pause". What isn't noticed: a new name with only words that thirdhand doesn't know, a row that is told without any words of its own, and what changes around a button that keeps its name. A step that names its control by its label isn't affected.
+
 A list with a mistake in it is refused whole, before anything is done.
 
 ## 2. Receipts

@@ -265,6 +265,7 @@ impl Engine {
                     Some((asked, c)) => whole::look(app, &told, c, &refs.line(c), asked),
                     None => report::look(app, &told, &refs.lines(&told), filter),
                 };
+                refs.tells(&told, &text);
                 let _ = watch.listen(watch.now());
                 let said = self.clicks.told(call, &watch.app, None);
                 let notes = note.map(str::to_owned).into_iter().chain(said).map(|n| format!("{n}\n"));
@@ -335,6 +336,7 @@ impl Engine {
                 let unseen = run.finish(was.as_ref().unwrap_or(&first)).err();
                 let clicks = run.of_the_person(&mut receipts);
                 let text = report::act(&run, &steps, &receipts, &clicks, &first, unseen);
+                refs.borrow_mut().tells(&run.told, &text);
                 // Also when what was done last only couldn't be seen: the rest was asked for, and isn't done.
                 let early = receipts.len() < steps.len();
                 let failed =

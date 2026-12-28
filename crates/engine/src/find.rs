@@ -2,9 +2,10 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::names::risks;
 use crate::place::Place;
 use crate::receipt::{Reason, Receipt};
-use crate::text::plain;
+use crate::text::{begun, harmless, plain};
 use crate::view::{Control, Id, Role, View};
 
 /// The number each control goes by, for as long as its app runs.
@@ -22,6 +23,8 @@ pub(crate) struct Refs {
 struct Known {
     number: u32,
     looks: Looks,
+    /// What it was called when the agent was last told of it.
+    heard: Option<String>,
 }
 
 /// A row, as what it is called and where it stands: an app can use one again for another list. How much is in it may change.
@@ -29,6 +32,19 @@ fn row(c: &Control) -> (Id, String, u8, Place) {
     let name = c.label.trim_end_matches(|c: char| c.is_numeric() || " ()".contains(c));
     (c.id, name.to_owned(), c.depth, c.place.clone())
 }
+
+/// What a control is called: a row without a name, by what is in it.
+fn called(c: &Control) -> &str {
+    if c.role == Role::Row && c.label.is_empty() { &c.value } else { &c.label }
+}
+
+/// A name without the count behind it: "Inbox (3)".
+fn uncounted(name: &str) -> &str {
+    let count = name.strip_suffix(')').and_then(|name| name.rsplit_once(" ("));
+    count.filter(|(_, n)| n.parse::<u64>().is_ok()).map_or(name, |(name, _)| name)
+}
+
+const RENAMED: &str = "It is called something else since you were last told of it, so it wasn't used. Both names are listed below. Use it again if you mean what it is now.";
 
 /// What makes a control the same to a person: its sort, its name, and what stands before and after it, and
 /// whose page it is on. Two buttons called "Archive" are told apart by what they stand beside.
@@ -90,7 +106,7 @@ impl Refs {
             }
             let k = self.known.entry(id).or_insert_with(|| {
                 self.last += 1;
-                Known { number: self.last, looks: looks.clone() }
+                Known { number: self.last, looks: looks.clone(), heard: None }
             });
             // As it was last seen, which is how it would come back.
             k.looks = looks;
@@ -120,6 +136,28 @@ impl Refs {
         view.controls.iter().map(|c| " ".repeat(usize::from(c.depth.min(12))) + &self.line(c)).collect()
     }
 
+    /// An answer goes to the agent, and tells what a control is called if its line is in it: in the window, or after "step 1: ".
+    pub(crate) fn tells(&mut self, view: &View, answer: &str) {
+        let start = |c: char| c.is_numeric() || " step:".contains(c);
+        let lines: HashSet<&str> = answer.lines().map(|l| l.trim_start_matches(start)).collect();
+        for c in &view.controls {
+            let told = lines.contains(harmless(&self.line(c)).as_str());
+            self.known
+                .entry(c.id)
+                .and_modify(|k| k.heard = told.then(|| called(c).to_owned()).or(k.heard.take()));
+        }
+    }
+
+    /// What the agent was told that it is called, if it may be another thing by now. A button can say what it does next. What is
+    /// picked by what it says is used again for something else, as the rows of a list are.
+    fn renamed(&self, c: &Control) -> Option<&str> {
+        let (heard, now) = (self.known.get(&c.id)?.heard.as_deref()?, called(c));
+        let picked = c.tick.is_some() || matches!(c.role, Role::Row | Role::Option | Role::Link | Role::Tab);
+        let other = if picked { uncounted(heard) != uncounted(now) } else { heard != now };
+        let risky = || now.trim().is_empty() || [heard, now].iter().any(|name| !risks(name).is_empty());
+        (other && (picked || risky())).then_some(heard)
+    }
+
     /// The control with this number.
     pub(crate) fn numbered<'v>(&self, number: u32, view: &'v View) -> Option<&'v Control> {
         view.controls.iter().find(|c| self.known.get(&c.id).is_some_and(|k| k.number == number))
@@ -130,6 +168,10 @@ impl Refs {
         if let Some(number) = target.trim().strip_prefix('e').and_then(|n| n.parse::<u32>().ok()) {
             let c = self.numbered(number, view);
             let c = c.ok_or_else(|| Missing::new("It isn't in the window now.", Vec::new()))?;
+            if let Some(heard) = self.renamed(c) {
+                let seen = vec![format!("was called {}", begun(heard)), self.line(c)];
+                return Err(Missing { reason: Reason::new(RENAMED).seeing(seen), may_come: false });
+            }
             let text = || Missing::new("It is only a text, and nothing that can be used.", Vec::new());
             return Some(c).filter(|c| c.role.acts()).ok_or_else(text);
         }

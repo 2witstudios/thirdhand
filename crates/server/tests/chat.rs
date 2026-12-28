@@ -56,7 +56,7 @@ fn a_yes_is_not_for_what_the_control_has_become_since() {
     let desk = form();
     let mut c = desk.friend();
     let steps = json!([{"do": "click", "target": "e5", "risky": true}]);
-    has(&c.look("Form").1, "[e5] button \"Import…\"");
+    // It is the button "Import…". An agent that was told so would be stopped by its new name already.
     let params = json!({"name": "act", "arguments": {"app": "Form", "steps": steps}});
     let ask = |c: &mut Client, extra: Value| {
         let mut all = params.clone();
