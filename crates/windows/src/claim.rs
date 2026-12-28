@@ -137,7 +137,7 @@ impl Facts {
             }
         }
         steps.retain(|(_, (window, had, _))| had.0 > 0 && told(*window).0 == 0 && there(*window));
-        self.waits = steps;
+        drop(steps);
         for (_, claim, last) in &mut self.agents {
             claim.now(&open);
             open.iter().filter(|w| !stayed(**w as isize)).for_each(|w| claim.shut(*w));
