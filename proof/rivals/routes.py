@@ -1,5 +1,5 @@
 """Each tool's fastest route through each job, as its own documentation has it. `setup/routes.md` quotes the lines it follows."""
-import json, pathlib, re, shutil, struct, sys, tempfile
+import json, os, pathlib, re, shutil, struct, sys, tempfile
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1] / "apps")]
 from check import WINDOWS, Agent
 from server import Server
@@ -30,6 +30,7 @@ class Tool:
     def do(self, job, app):
         name = "form" if "form" in job else job.replace(" ", "_"); return getattr(self, name)(job, app)
     def close(self): self.s.close()
+    def questions(self): return []  # what it wanted to ask the person since the last time
     def one_after_another(self, app, *ways):
         """Each way its guide has, in its guide's order, until the control has changed. Whether it has is the app's record's to say: any tool sees it by another look. `ways` keeps what became of each."""
         text = ""
@@ -40,7 +41,7 @@ class Tool:
 
 
 class Thirdhand(Tool):
-    name = "thirdhand"
+    name = "thirdhand, prototype"
     def __init__(self): self.agent = Agent(); self.s = self
         # The same counting as `Server`, over the prototype's own client.
     calls = characters = pictures = 0; about = {"serverInfo": {"name": "thirdhand", "version": "the prototype"}}
@@ -57,6 +58,18 @@ class Thirdhand(Tool):
     def a_dialog(self, job, app): return self.act(app, ("click", "Rename…"), ("type", "New name", "Nova"), ("click", "Use this name"))
     def file_picker(self, job, app): return self.act(app, ("click", "Attach…"), ("wait", "Cancel"), ("click", "Cancel"))
     def radio_of_its_own(self, job, app): return self.one_after_another(app, ("the control", lambda: self.act(app, ("click", "Own two"))))
+
+
+class ThirdhandNew(Thirdhand):
+    """What is to be released: server, engine and hands as they are in `crates`, spoken to as any agent does. The jobs and the words are the prototype's."""
+    name = "thirdhand, new"
+    def __init__(self):
+        # The one thing of ours it is told: that this machine is hosted, without which it does nothing.
+        self.asked = pathlib.Path(tempfile.mkdtemp()) / "asked"
+        self.s = Server([str(pathlib.Path(__file__).resolve().parent / "new/target/release/thirdhand-new")], RUNNER_ENVIRONMENT=os.environ["RUNNER_ENVIRONMENT"], ASKED=str(self.asked))
+    def close(self): self.s.close()
+    def questions(self): said = self.asked.read_text("utf-8").splitlines() if self.asked.exists() else []; self.asked.unlink(missing_ok=True); return said
+    def act(self, app, *steps): return self.s.call("act", app=app.id, steps=[dict(zip(("do", "target", "text"), s)) for s in steps])[1]
 
 
 class Cua(Tool):
@@ -197,4 +210,4 @@ class Playwright(Tool):
 
 class PlaywrightUnseen(Playwright): name = "Playwright MCP, --headless"; command = ("playwright-mcp", "--headless")
 
-TOOLS = {"thirdhand": Thirdhand, "cua": Cua, "cua-in-front": CuaInFront, "agent-desktop": AgentDesktop, "playwright": Playwright, "playwright-headless": PlaywrightUnseen}
+TOOLS = {"thirdhand": Thirdhand, "thirdhand-new": ThirdhandNew, "cua": Cua, "cua-in-front": CuaInFront, "agent-desktop": AgentDesktop, "playwright": Playwright, "playwright-headless": PlaywrightUnseen}

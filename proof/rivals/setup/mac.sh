@@ -13,6 +13,8 @@ export CUA_DRIVER_RS_TELEMETRY_ENABLED=0
 /bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)" install --no-permissions
 "$HOME/.local/bin/cua-driver" telemetry disable
 for service in kTCCServiceAccessibility kTCCServiceScreenCapture; do allow $service com.trycua.driver 0; done
+# Our new one, built beforehand. It needs no more than this.
+allow kTCCServiceAccessibility "$PWD/proof/rivals/new/target/release/thirdhand-new" 1
 echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 # https://github.com/vercel-labs/agent-desktop, "Install"
 npm install -g agent-desktop

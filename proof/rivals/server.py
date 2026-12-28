@@ -6,8 +6,8 @@ ENV = {**{k: v for k, v in os.environ.items() if not k.upper().startswith(OURS)}
 
 
 class Server:
-    def __init__(self, command, seconds=60):
-        self.p = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=ENV)
+    def __init__(self, command, seconds=60, **also):
+        self.p = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={**ENV, **also})
         self.seconds, self.id, self.calls, self.characters, self.pictures, self.structured = seconds, 0, 0, 0, 0, {}
         self.answers, self.new = {}, threading.Condition(); threading.Thread(target=self._read, daemon=True).start()
         self.about = self._ask("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "client", "version": "1"}})["result"]
