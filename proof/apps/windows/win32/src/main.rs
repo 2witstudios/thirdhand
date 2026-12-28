@@ -143,6 +143,7 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
             });
             log("changed", label, json!(now));
         }
+        (EMAIL, EN_KILLFOCUS) => log("left", "Email", Value::Null),
         (THEIRS, EN_CHANGE) => {
             let now = text(control);
             log("changed", "Theirs", json!(now[now.len().saturating_sub(200)..]));
