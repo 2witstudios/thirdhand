@@ -1,5 +1,5 @@
 //! A second opinion on a table of rules, written from the page alone: slow, plain, and for tests only.
-use crate::{BUTTONS, PLACES, Step};
+use crate::{BUTTONS, PLACES, Step, Way};
 use engine::rules::Answer;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -8,9 +8,9 @@ const APP: &str = "test.app";
 const NOW: &str = "2026-12-27T12:00:00Z";
 
 /// All that a rule's `what` can be.
-pub(crate) const WORDS: [&str; 12] = [
+pub(crate) const WORDS: [&str; 13] = [
     "see", "change", "send", "delete", "pay", "publish", "install", "share", "upload", "sign_in", "front",
-    "unclear",
+    "keep", "unclear",
 ];
 
 /// An answer, and the ids of the rules that gave it.
@@ -37,6 +37,10 @@ type Fit = (u8, bool);
 /// The `pay` for a sum beside the button isn't something the step does. `plain` adds it.
 pub(crate) fn whats(step: Step) -> Vec<&'static str> {
     let mut whats = BUTTONS[step.button].1.to_vec();
+    // "Keep" is for what is on a page. Of an app's own menu nobody knows what it is.
+    if (step.place == 0 || step.way == Way::Menu) && whats.contains(&"keep") {
+        whats = vec!["unclear"];
+    }
     if step.marked && !whats.contains(&"unclear") {
         whats.push("unclear");
     }
@@ -146,15 +150,44 @@ fn kept_covers(rule: &Value, step: Step, place: Place, thing: Thing) -> bool {
     answer_of(rule) == Answer::Allow
         && whole
         && counts_now(rule)
-        && is_about(rule, step, name(step), thing)
+        && (is_about(rule, step, name(step), thing)
+            // "An `allow` of `keep` for one button holds for its `unclear` as well."
+            || thing == Thing::What("unclear") && rule["what"] == "keep" && rule["control"].is_string()
+                && is_about(rule, step, name(step), Thing::What("keep")))
         && fit(rule, place).is_some()
 }
 
-/// One layer on one thing in one place.
+/// "What a layer says of `unclear` holds for `keep` too, and the stricter counts. A rule about `keep` lifts what is said of
+/// `unclear` no closer than itself. One for a single button lifts nothing."
 fn layer_says(layer: &Value, step: Step, name: &str, place: Place, thing: Thing) -> Option<Said> {
+    let keep = layer_says_of(layer, step, name, place, thing);
+    if thing != Thing::What("keep") {
+        return keep;
+    }
+    let rules = || list(&layer["rules"]).iter().filter(|rule| counts_now(rule));
+    // One that may only be about this place as well doesn't name it.
+    let named = |rule: &Value| fit(rule, place).filter(|(_, adds)| !adds).map(|(close, _)| close);
+    let general = rules().filter(|rule| rule["what"] == "keep" && rule["control"].is_null());
+    let lifted = general.filter_map(named).max();
+    let stays = |rule: &&Value| {
+        !rule["control"].is_null() || fit(rule, place).is_some_and(|(close, _)| Some(close) > lifted)
+    };
+    let mut left = layer.clone();
+    left["rules"] = rules().filter(stays).cloned().collect();
+    if lifted.is_some() {
+        left["level"] = "full".into();
+    }
+    let unclear = layer_says_of(&left, step, name, place, Thing::What("unclear"));
+    let both: Vec<Said> = keep.into_iter().chain(unclear).collect();
+    let answer = both.iter().map(|said| said.0).max()?;
+    Some((answer, both.into_iter().filter(|said| said.0 == answer).flat_map(|said| said.1).collect()))
+}
+
+/// One layer on one thing in one place, by the rules about that alone.
+fn layer_says_of(layer: &Value, step: Step, name: &str, place: Place, thing: Thing) -> Option<Said> {
     // What a step does at a website is the website's to answer: there the app's side has only the
     // rules that name an app, and neither the rules without a place nor the level.
-    let being_there = matches!(thing, Thing::BeingThere | Thing::What("see"));
+    let being_there = thing == Thing::BeingThere;
     let app_names_only = place == Place::App && !step.whose().is_empty() && !being_there;
 
     let mut general = Vec::new();

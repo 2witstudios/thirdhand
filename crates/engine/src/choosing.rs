@@ -14,7 +14,7 @@ use crate::names::{self, Answers, answers};
 use crate::risk::{Risk, blank, legible, quoted, title, told};
 use crate::says::{question, risks, said_around, scope, sentence};
 use crate::set::listed;
-use crate::using::{kept, used};
+use crate::using::{keeps, kept, used};
 use crate::view::{Control, Role, Tick, View};
 
 /// Whether something in its window still has to commit what is chosen with this: a button that commits beside
@@ -23,7 +23,8 @@ use crate::view::{Control, Role, Tick, View};
 /// counts at once anywhere but in a dialog. What is in a window inside this one is about that one.
 fn waits(c: &Control, view: &View) -> bool {
     let around = view.own(c.id);
-    let button = |is: &dyn Fn(&str) -> bool| around.iter().any(|b| b.role == Role::Button && is(&b.label));
+    let own = |b: &Control| b.role == Role::Button && b.place == c.place;
+    let button = |is: &dyn Fn(&str) -> bool| around.iter().any(|b| own(b) && is(&b.label));
     let dialog = around.first().is_some_and(|w| w.role == Role::Dialog);
     let whole = dialog || !c.in_page() && c.role != Role::Switch;
     let cancels = || button(&|l| answers(l) == Some(Answers::Refuses));
@@ -78,6 +79,7 @@ pub(crate) fn row(app: &App, c: &Control, view: &View) -> Option<Found> {
     if found.is_empty() && (blank(&c.label) || !list || typing) {
         found.push(Risk::Unclear);
     }
+    found.extend((!found.is_empty() && keeps(c)).then_some(Risk::Keep));
     found.extend((!found.is_empty() && !legible(c)).then_some(Risk::Unread));
     let mut found = Found::all(found, title(c))?;
     if told(&c.label) {
@@ -88,8 +90,9 @@ pub(crate) fn row(app: &App, c: &Control, view: &View) -> Option<Found> {
 
 /// Opening something in a list or a picture of it: that can ring somebody, or run it.
 pub(crate) fn opened(app: &App, c: &Control, view: &View) -> Option<Found> {
-    let mut found = names::worded(&c.label);
-    if found.is_empty() {
+    let mut found = names::worded(if blank(&c.label) { &c.value } else { &c.label });
+    found.extend(keeps(c).then_some(Risk::Keep));
+    if found.iter().all(|r| *r == Risk::Keep) {
         found.push(Risk::Unclear);
     }
     found.extend((!legible(c)).then_some(Risk::Unread));

@@ -7,9 +7,10 @@ use std::time::Duration;
 use engine::hands::Moment;
 use engine::record::TOUCHED;
 
+use crate::ax::El;
 use crate::front::back::SEEN;
 use crate::windows::Lying;
-use crate::{clock, lock, quirks, touch, windows};
+use crate::{apps, clock, lock, quirks, touch, windows};
 
 /// For how long what was there is compared with. Longer than an app takes to come by what we did.
 const COUNTS: Duration = Duration::from_secs(10);
@@ -111,48 +112,50 @@ pub(crate) fn since(run: u64) -> Duration {
         return Duration::ZERO;
     }
     // As they lay when it was clicked: since then this app has come up, and may lie over what they clicked in.
-    let at = touch::pointer();
+    let at = touch::clicked_at();
     let its = |all: &Lying| all.whose(at).and_then(|pid| u64::try_from(pid).ok()) == Some(run);
     let its = its(&lie) && meant(lately(), now, click, its);
     if its || windows::in_the_margin(at) { click } else { Duration::MAX }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// Where a click was that the person made while an app had the front from us.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Clicked {
+    /// Nowhere, or in an app that they didn't choose by it: their own, or the one that has the front.
+    Nothing,
+    /// In a window of this other app, or on something in the Dock, so that is their choice.
+    Another(Option<u64>),
+    /// It can't be known in what.
+    Unknown,
+}
 
-    fn ms(n: u64) -> Moment {
-        Moment(Duration::from_millis(n))
+/// Whether they clicked since this app came forward, and in whose window.
+pub(crate) fn clicked(since: Moment, ours: u64, theirs: u64) -> Clicked {
+    let (now, click) = (clock::now(), touch::since_click());
+    if click > now.since(since) {
+        return Clicked::Nothing;
     }
-
-    #[test]
-    fn a_click_is_judged_by_the_last_look_before_it() {
-        let looks = [("early", ms(0)), ("notice", ms(8_000)), ("window", ms(8_300)), ("clicked", ms(8_400))];
-        let then = |click| last_before(looks.iter(), ms(8_450), Duration::from_millis(click)).copied();
-        assert_eq!([then(20), then(100), then(300)], [Some("clicked"), Some("window"), Some("notice")]);
-        assert_eq!(then(60_000), Some("early"));
-        assert_eq!(last_before([].iter(), ms(1), Duration::ZERO), None::<&u8>);
+    let at = touch::clicked_at();
+    if windows::in_the_margin(at) {
+        // The Dock's own windows don't say it: they are as large as the screen.
+        let until = now + quirks::ASKS;
+        let on = El::everything().at(at, until).ok();
+        let says = |name| on.as_ref()?.get(name, until).ok().map(|v| v.text());
+        if says("AXRole").as_deref() != Some("AXDockItem") {
+            return Clicked::Unknown;
+        }
+        return Clicked::Another(says("AXURL").and_then(|place| apps::runs_from(&place)));
     }
-
-    #[test]
-    fn a_window_that_came_just_before_the_click_isnt_what_they_meant() {
-        // Looked at every 50 ms, and there from 1.0 s on.
-        let looks: Vec<_> = (0..60).map(|n| (n >= 20, ms(n * 50))).collect();
-        let click_at =
-            |at: u64| meant(looks.iter(), ms(2_000), Duration::from_millis(2_000 - at), |there| *there);
-        assert_eq!([click_at(950), click_at(1_050), click_at(1_399)], [false; 3]);
-        assert_eq!([click_at(1_400), click_at(1_450)], [true; 2]);
-        // It was there once, and something else lay over it as they clicked.
-        let looks = [(true, ms(0)), (false, ms(500))];
-        assert!(!meant(looks.iter(), ms(600), Duration::from_millis(50), |there| *there));
-    }
-
-    #[test]
-    fn looks_are_kept_as_long_as_a_click_counts_and_one_more() {
-        let mut looks: Vec<_> = (0..40).map(|n| ((), ms(n * 100))).collect();
-        forget_old(&mut looks, ms(3_900));
-        assert_eq!((looks[0].1, looks.len()), (ms(2_500), 15));
-        forget_old(&mut looks, ms(60_000));
-        assert_eq!(looks.len(), 1);
+    let before = lock(&BEFORE);
+    match last_before(before.iter(), now, click).and_then(|all| all.whose(at)) {
+        Some(pid) => match u64::try_from(pid) {
+            Ok(pid) if [ours, theirs].contains(&pid) => Clicked::Nothing,
+            pid => Clicked::Another(pid.ok()),
+        },
+        None => Clicked::Unknown,
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/called.rs"]
+mod tests;
