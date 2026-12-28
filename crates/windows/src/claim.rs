@@ -270,7 +270,7 @@ impl Facts {
         let known = self.open.as_ref().is_some_and(|open| open.contains(&(window as u64)));
         // Whatever became of the steps: in a browser the tab that is up has to be told, and be the one the agent used. A bubble or a find bar
         // goes by the window it belongs to.
-        let of = outermost(window, owner);
+        let of = window;
         let (told, used) = (self.tabs.get(&of).copied().unwrap_or_default(), self.up.get(&(self.whose, of)));
         if has_tabs(apps::runs(pid, kinds::BROWSERS), bar::browser(of), used, told) {
             of_the_agent(used, (told.0, told.1.filter(|tab| still(*tab)))).map_err(No::Cannot)?;
