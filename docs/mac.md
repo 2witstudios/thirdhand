@@ -267,7 +267,7 @@ just before. Nothing else here opens a menu: no context menu, no menu button on 
 - **Shut again, AppKit's list says of nothing inside it any more**, from the first moment on (macOS 15, 6 of 6, run
   52121756823). But the options read while it was open go on saying their names, and pressing one of them 2.8 s later chose
   it, and the app was told (6 of 6). So the hands keep them until one is chosen. Not measured: SwiftUI's lists.
-- If thirdhand ends while a list is open, a second process shuts it.
+- If thirdhand ends while a list is open, a second process shuts it, also one that comes up to 1 s later [guess].
 - **On another desktop it opens too, and takes their keys unseen.** With their app or the form in full screen, or the form minimised
   or hidden, the desktop and the front never changed, their app got none of the keys pressed while the list was open, and Down with
   Return chose an option (macOS 15 and 26, runs 52220455748 and 52221833586). Such a list is never among the windows on the screen, so one is known by a menu window of
@@ -278,7 +278,13 @@ just before. Nothing else here opens a menu: no context menu, no menu button on 
   and the list up to 46 ms after it on macOS 15 (83 openings) and up to 117 ms on macOS 26 (71, run 52164472338). Taken for shut
   too soon, one stood there for 0.3 s after the front had gone back. So a list counts as shut only once its window or its options were there and its window is gone. If
   that isn't so 200 ms after it was read, the agent hears that it may still open, no other list is opened, and the hands look out for it for 10 s [guess] and
-  shut it as soon as it comes up. They stop once the person clicks, because a menu of that app can be theirs by then.
+  shut it as soon as it comes up, also if the person has clicked elsewhere meanwhile. Once they click in that app while the list is there, it is
+  theirs and is left alone.
+- **One that doesn't shut counts as open for as long as it is seen,** however long that is: a key of theirs is told, no other list is opened, and the
+  answer says that it may have their keyboard. That the window server says nothing is neither open nor shut.
+- **Escape goes only to a list that is seen open, still names its options and was told to shut 0.4 s before, and once.** It goes to whatever has
+  the app's cursor, so where the list was just shutting it could press the form's Cancel. After a click of theirs in that app none is sent.
+- **Known limit:** a click that an open list swallows isn't told.
 - A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
   was decided on; it isn't built yet, and the hands say that they can't.
 

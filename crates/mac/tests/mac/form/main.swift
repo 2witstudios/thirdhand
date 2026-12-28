@@ -51,14 +51,18 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     let whole = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
     let news = NSButton(checkboxWithTitle: "News", target: nil, action: nil)
     let plan = NSPopUpButton()
-    /// Three whose lists come up late, as in an app that is busy, and one that doesn't.
-    lazy var late = [("Quick", 0.0), ("Late", 0.3), ("Later", 0.8), ("Latest", 2.2)].map { name, after in
+    /// Three whose lists come up late, as in an app that is busy, and one that doesn't. Slow takes its time to shut, and after Stands
+    /// something stays on the screen as an open list does.
+    lazy var late = [("Quick", 0.0), ("Late", 0.3), ("Later", 0.8), ("Latest", 2.2), ("Slow", 0.0), ("Stands", 0.0)].map { name, after in
         let list = NSPopUpButton()
+        if name == "Slow" { list.menu = SlowMenu() }
         list.addItems(withTitles: ["Free", "Team", "Business"])
         list.setAccessibilityLabel(name)
         list.target = self
         list.action = #selector(lateChosen)
-        NotificationCenter.default.addObserver(forName: NSPopUpButton.willPopUpNotification, object: list, queue: nil) { _ in
+        NotificationCenter.default.addObserver(forName: NSPopUpButton.willPopUpNotification, object: list, queue: nil) { [self] _ in
+            told("menu asked \(name)")
+            if name == "Stands" { stand() }
             Thread.sleep(forTimeInterval: after)
         }
         for (name, what) in [(NSMenu.didBeginTrackingNotification, "begins"), (NSMenu.didEndTrackingNotification, "ends")] {
@@ -68,6 +72,19 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         }
         return list
     }
+    /// To the window server it is an open menu of this app's, whatever anybody tells it, and that for 12.5 s.
+    func stand() {
+        still.level = .popUpMenu
+        still.orderFrontRegardless()
+        let ends = Timer(timeInterval: 12.5, repeats: false) { [self] _ in
+            still.orderOut(nil)
+            told("menu stands no longer")
+        }
+        RunLoop.main.add(ends, forMode: .common)
+    }
+    let still = NSPanel(
+        contentRect: NSRect(x: 480, y: 560, width: 80, height: 40), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
+        defer: false)
     let volume = NSSlider(value: 50, minValue: 0, maxValue: 100, target: nil, action: nil)
     let popover = NSPopover()
     let people = NSWindow(
@@ -155,8 +172,10 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         fixed.setAccessibilityLabel("Fixed")
         let off = button("Off", #selector(offPressed))
         off.isEnabled = false
+        let cancel = button("Cancel", #selector(cancelled))
+        cancel.keyEquivalent = "\u{1b}"
         let all = NSStackView(views: [
-            name, news, NSStackView(views: [plan] + late), volume, secret, button("Go", #selector(go)), off, button("Before", #selector(before)),
+            name, news, NSStackView(views: [plan] + late), volume, secret, NSStackView(views: [button("Go", #selector(go)), cancel]), off, button("Before", #selector(before)),
             button("Nap", #selector(nap)), ready, fixed, button("Shut", #selector(shut)),
             button("Move", #selector(move)), button("Rise", #selector(rise)), button("People", #selector(showPeople)),
         ])
@@ -240,6 +259,8 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     @objc func offPressed() { told("Off") }
     @objc func save() { told("Save") }
     @objc func exported() { told("Export") }
+    /// What Escape presses.
+    @objc func cancelled() { told("Cancel") }
     @objc func go() {
         told("Go")
         ready.stringValue = "Went"
@@ -270,6 +291,15 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     @objc func nap() {
         told("Nap")
         Thread.sleep(forTimeInterval: 2)
+    }
+}
+
+/// It hears that it is to shut and is busy for a while before it does. A key that comes meanwhile goes to the form.
+final class SlowMenu: NSMenu {
+    override func cancelTracking() {
+        told("menu told to shut")
+        Thread.sleep(forTimeInterval: 0.6)
+        super.cancelTracking()
     }
 }
 

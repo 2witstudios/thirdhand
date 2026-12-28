@@ -1,0 +1,122 @@
+//! Lists that don't go as they should: one that comes when the person has gone on elsewhere, one that is slow to shut and one that
+//! doesn't.
+
+use objc2_core_foundation::CGPoint;
+use objc2_core_graphics::{CGEventType, CGMouseButton};
+
+use super::*;
+
+fn pause(ms: u64) {
+    let end = clock::now() + Duration::from_millis(ms);
+    while clock::now() < end {
+        std::thread::park_timeout(clock::left(end));
+    }
+}
+
+/// The person's own.
+fn click(at: CGPoint) {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    for what in [CGEventType::MouseMoved, CGEventType::LeftMouseDown, CGEventType::LeftMouseUp] {
+        let event = CGEvent::new_mouse_event(source.as_deref(), what, at, CGMouseButton::Left);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+    }
+}
+
+fn count(told: &[String], what: &str) -> usize {
+    told.iter().filter(|t| *t == what).count()
+}
+
+fn opened(folder: &Path, n: usize) -> (Form, Engine) {
+    let form = form::open(folder, n);
+    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+    engine.look(&call(), Some("Contract"), None, None);
+    (form, engine)
+}
+
+/// The next letter that they type has to be in their app, and nothing may have pressed the form's Cancel.
+fn letter_is_theirs(form: &Form) {
+    let had = count(&form.told_by(1), "a letter");
+    letter_a();
+    form::wait("their letter in their app", || (count(&form.told_by(1), "a letter") > had).then_some(()));
+    let told = form.told();
+    assert!(count(&told, "a letter") == 0 && count(&told, "Cancel") == 0, "the form was told {told:?}");
+}
+
+/// The list was asked for, and before it is there they click in their own app. It comes up all the same, over what they do.
+pub(super) fn after_a_click(folder: &Path) {
+    let (form, engine) = opened(folder, 70);
+    let mut wrong = Vec::new();
+    for (name, after) in [("Late", 20), ("Late", 50), ("Later", 20), ("Later", 50)] {
+        let at =
+            form::wait("a place where their window is on top", || seen::seen_of(form.theirs, &[form.run]));
+        let (asks, asked) =
+            (format!("menu asked {name}"), count(&form.told(), &format!("menu asked {name}")));
+        let (out, changes) = std::thread::scope(|s| {
+            s.spawn(|| {
+                form::wait("the press", || (count(&form.told(), &asks) > asked).then_some(()));
+                pause(after);
+                let had = count(&form.told_by(1), "click");
+                click(at);
+                form::wait("their click", || (count(&form.told_by(1), "click") > had).then_some(()));
+            });
+            choose_and_watch(&engine, &form, name)
+        });
+        letter_is_theirs(&form);
+        let shut = matches!(changes[..], [came, went] if went - came < Duration::from_millis(300));
+        let said =
+            matches!(out.receipts.last(), Some(Receipt::Failed(r)) if r.words.contains("may still open"));
+        if !shut || !said || form::front() != Some(form.theirs) {
+            wrong.push(format!("{name}, a click {after} ms after: {changes:?}, {:?}", out.receipts));
+        }
+        pause(1100);
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Its app is busy between being told to shut it and doing so. An Escape that is sent then presses Cancel in the form.
+pub(super) fn slow_to_shut(folder: &Path) {
+    let (form, engine) = opened(folder, 71);
+    for n in 1..=3 {
+        let (out, changes) = choose_and_watch(&engine, &form, "Slow");
+        println!("       the form says {:?}", form.told());
+        let [came, went] = changes[..] else { panic!("it comes up once, and goes: {changes:?}") };
+        assert!(went - came >= Duration::from_millis(500), "it wasn't slow, so this shows nothing");
+        assert!(count(&form.told(), "menu told to shut") >= n, "nobody told it to shut");
+        assert!(
+            matches!(out.receipts.last(), Some(Receipt::Failed(r)) if r.words.contains("may have the person's keyboard")),
+            "{:?}",
+            out.receipts
+        );
+        letter_is_theirs(&form);
+        pause(1100);
+    }
+}
+
+/// What stands there won't shut. After the 10 s it still counts as open: their keys are told, and no other list is opened.
+pub(super) fn stands(folder: &Path) {
+    let (form, engine) = opened(folder, 72);
+    let words = |out: &Outcome| match out.receipts.last() {
+        Some(Receipt::Failed(r)) => r.words.clone(),
+        other => format!("{other:?}"),
+    };
+    let quick = json!([{"do": "choose", "target": "Quick", "text": "Business"}]);
+    let from = clock::now();
+    let first =
+        engine.act(&call(), "Contract", &json!([{"do": "choose", "target": "Stands", "text": "Business"}]));
+    assert!(words(&first).contains("may have the person's keyboard"), "{}", words(&first));
+    let gone = || count(&form.told(), "menu stands no longer") > 0;
+    pause((11_000_u64).saturating_sub(clock::now().since(from).as_millis() as u64));
+    assert!(!gone(), "it is gone already, so this shows nothing");
+    letter_is_theirs(&form);
+    let second = engine.act(&call(), "Contract", &quick);
+    println!("       {:.1?} after it:\n{}", clock::now().since(from), text(&second));
+    assert!(!gone(), "it went meanwhile, so this shows nothing");
+    assert!(words(&second).contains("still stands open"), "{}", words(&second));
+    assert!(second.text.contains(KEY_WENT), "nobody was told of the key");
+    assert_eq!(count(&form.told(), "menu asked Quick"), 0, "another list was opened");
+    form::wait("it to be gone", || gone().then_some(()));
+    pause(1100);
+    let third = engine.act(&call(), "Contract", &quick);
+    assert!(matches!(third.receipts.last(), Some(Receipt::Confirmed(_))), "{:?}", third.receipts);
+    letter_is_theirs(&form);
+}
