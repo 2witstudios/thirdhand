@@ -73,6 +73,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     var names = ["Anna", "Bob"] + (3...60).map { "Guest \($0)" }
     var files = false
     let ready = NSTextField(labelWithString: "Ready")
+    let drawn = Page()
 
     func applicationWillFinishLaunching(_: Notification) {
         guard slow else { return }
@@ -91,10 +92,14 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         } else {
             window.orderBack(nil)
         }
-        if someone { offersSecond() }
+        if someone { offersSecond() } else if !slow { offersKeys() }
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { told("click"); return $0 }
         // The letter A, and not the Escape that shuts a list.
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { if $0.keyCode == 0 { told("a letter") }; return $0 }
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [self] in
+            if $0.keyCode == 0 { told("a letter") }
+            if drawn.window != nil { told("KEY \($0.keyCode)") }
+            return $0
+        }
         // Up, and which process it is: whoever opened it through the system isn't told.
         try? "\(getpid())".write(toFile: book + ".pid", atomically: true, encoding: .utf8)
     }
@@ -115,12 +120,26 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         asked.resume()
     }
 
+    /// Asked by a signal, its window becomes a view that takes keys and that nobody is told of, as in an app that draws its text itself.
+    /// Asked again, the app names nothing at all that has the cursor.
+    func offersKeys() {
+        signal(SIGUSR1, SIG_IGN)
+        asked.setEventHandler { [self] in
+            app.silent = drawn.window != nil
+            window.contentView = drawn
+            window.makeFirstResponder(drawn)
+            told("takes keys")
+        }
+        asked.resume()
+    }
+
     func fill() {
         let name = NSTextField(), secret = NSSecureTextField()
         name.setAccessibilityLabel("Name")
         name.delegate = self
         secret.setAccessibilityLabel("Secret")
         secret.stringValue = "hunter2"
+        secret.delegate = self
         news.target = self
         news.action = #selector(newsChanged)
         plan.addItems(withTitles: ["Free", "Team"])
@@ -214,7 +233,10 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action != #selector(save) || NSApp.isActive }
 
-    func controlTextDidChange(_ n: Notification) { told("Name=\((n.object as? NSTextField)?.stringValue ?? "?")") }
+    func controlTextDidChange(_ n: Notification) {
+        if n.object is NSSecureTextField { return told("Secret changed") }
+        told("Name=\((n.object as? NSTextField)?.stringValue ?? "?")")
+    }
     @objc func newsChanged() { told(news.state == .on ? "News=on" : "News=off") }
     @objc func planChosen() { told("Plan=\(plan.titleOfSelectedItem ?? "?")") }
     @objc func volumeSet() { told("Volume=\(volume.integerValue)") }
@@ -254,9 +276,21 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     }
 }
 
+/// It takes keys, does nothing with them, and no screen reader is told of it.
+final class Page: NSView {
+    override var acceptsFirstResponder: Bool { true }
+    override func isAccessibilityElement() -> Bool { false }
+    override func keyDown(with _: NSEvent) {}
+}
+
+final class Names: NSApplication {
+    var silent = false
+    override var accessibilityFocusedUIElement: Any? { silent ? nil : super.accessibilityFocusedUIElement }
+}
+
 // An app can take long to end once it has quit.
 atexit { usleep(300_000) }
-let app = NSApplication.shared
+let app = Names.shared as! Names
 let form = Form()
 app.delegate = form
 app.setActivationPolicy(.regular)
