@@ -80,6 +80,16 @@ Since the evening of 2026-12-26, an idea is looked up before it is tested, and t
 - 2026-12-27 [M] **Not every change of the front is reported.** When a console closed and Windows gave the front back to Chrome, no report came (same run).
 - 2026-12-27 [M] **If the person closes their window after the front was borrowed, Windows gives it to the agent's app,** which lies right under it. We looked for the window that was gone and left it there: 24 of 24 times, for as long as we watched. Now the desktop gets it, within 0.02 s in 24 of 24 ([run 52118613456](https://github.com/2witstudios/thirdhand/actions/runs/52118613456)). `test.py` forces it each time.
 - 2026-12-27 [M] **With Alt+Tab, a window of Explorer's that nobody sees comes to the front first** (`ForegroundStaging`), 1 ms after the keys. The chosen one follows after 9 to 12 ms on ARM and about 20 on Server 2025, the first time after 150 to 460, and in between nobody is in front for up to 1 ms ([run 52125146857](https://github.com/2witstudios/thirdhand/actions/runs/52125146857), 30 of 30 on both). So that window counts as nobody. Alt+Tab pressed again while it is there can go elsewhere or be lost, and pressed a few ms after a switch it can choose the same window again; our own test did that once and then waited 10 s for nothing. What was measured of Alt+Tab before this took Explorer's window for the chosen one.
+- 2026-12-28 [M] **What an app saves from a text box bound to its data.** By default WPF and WinUI hand such a text over [once the field loses the focus](https://learn.microsoft.com/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.data.binding.updatesourcetrigger), and Windows Forms [once it is validated](https://learn.microsoft.com/dotnet/api/system.windows.forms.binding.datasourceupdatemode). Our hands typed in one and pressed Save, 30 times in each toolkit on both systems, while somebody typed in another app ([run 52238721938](https://github.com/2witstudios/thirdhand/actions/runs/52238721938)):
+
+  | Toolkit | Saved |
+  | --- | --- |
+  | WPF | the old text, 30 of 30: the field never had the focus, so it never loses it |
+  | WinUI | the new one, 30 of 30: a text set without the focus is handed over at once. With the focus left in the field it isn't, 0 of 30 |
+  | Windows Forms | the new one, 30 of 30: pressing Save leaves the field |
+
+- 2026-12-28 [M] **Never give a control of Windows Forms the focus with `LegacyIAccessible.Select(1)`.** In WPF that leaves the person's app in front. In Windows Forms it brought the app forward while they typed in another one, and it stayed there for the 12 s until they stopped. The simulated person, who pressed 75 keys meanwhile, wrote down 70 losses, nearly all of them keys, and the app still didn't take the text over. The same in all three orders tried, on both systems (the same run). `classic::focus` does no such thing.
+- 2026-12-28 [M] **In WPF it is free only while the person isn't in that app.** With them in another window of it, ours came to the front in 30 of 30 tries and stayed: of 1,170 keys on Server 2025 180 arrived, and 990 landed in our window; on ARM it was the same but for a key or two. A Space posted without the focus went into theirs, 30 of 30 ([run 52237061875](https://github.com/2witstudios/thirdhand/actions/runs/52237061875)).
 
 ## Pages in Chrome
 

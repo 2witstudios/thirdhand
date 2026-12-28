@@ -89,6 +89,10 @@ A step that commits takes along what stands around it: what is filled in, ticked
 - No app says what it really takes, so it is what *may* have gone. Whoever gets it and the sums stand first: `what may have gone along: for $2.50, to ana@example.org. With …`. The words of the app that the question quotes to explain the step ("The app says …") are not something that goes along, and are not repeated.
 - If anything in it is on a website that is closed to the agent, it hears only `what may have gone along: more than you may see`.
 
+### What a confirmed text is
+
+For a step that types, `confirmed` means that the field took the text as if a person had typed it there, and shows it. It doesn't mean that the app has checked or saved it. Many apps take a field's text over only once the field is left, and a person has to leave it too: the next step does that where it goes to another control.
+
 ### Later is later
 
 A receipt speaks of the moment it was made. If a field or checkbox a step set shows something else at the end of the call, the receipt says so: `confirmed … Since then it has changed.`
