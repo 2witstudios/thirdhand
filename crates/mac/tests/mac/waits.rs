@@ -13,7 +13,7 @@ pub(crate) fn safari(engine: &Engine, window: CGPoint) -> bool {
     ended::finder();
     pause(1200);
     let left = types();
-    let ok = there.contains("another window of Safari") && left.contains("Sent");
+    let ok = there.contains("another window of Safari is in use") && left.contains("Sent");
     println!("{} Safari: {there}, and once they have left it {left}", if ok { "ok    " } else { "WRONG " });
     !ok
 }

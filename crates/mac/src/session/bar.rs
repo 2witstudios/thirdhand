@@ -14,7 +14,7 @@ use crate::{front, kinds};
 
 /// A field in a page can be this deep in it. Any deeper, and it isn't known whose it is.
 const DEEPEST: usize = 200;
-const IN_SAFARI: &str = "the person is in another window of Safari, and it would take what they type into this field. Buttons, boxes and links work now, and this once they have left Safari";
+const IN_SAFARI: &str = "another window of Safari is in use, and this field would take what is typed there. Buttons, boxes and links work now, and this works once the person is in another app";
 
 impl Session {
     /// The field of the browser's own that has the cursor while this window is in use, and which it is. Nothing if something else has it.
