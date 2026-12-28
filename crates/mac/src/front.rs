@@ -20,7 +20,7 @@ use objc2_foundation::{NSNotification, NSNotificationName, NSOperationQueue};
 
 use crate::ax::El;
 use crate::opening::Openings;
-use crate::{called, clock, ears, lock, quirks, touch, windows};
+use crate::{called, clock, ears, lock, quirks, touch, typed, windows};
 
 pub mod back;
 
@@ -74,9 +74,9 @@ fn note(app: Option<&NSRunningApplication>) {
     let at = clock::now();
     // Before the record is taken, which others wait for. Looking closer takes a moment, and not for one we just asked for.
     let expected = lock(&EXPECTED).take_if(|(app, _)| Some(*app) == run);
-    let expected = expected.is_some_and(|(_, asked)| at.since(asked) < SETTLES);
+    let asked = expected.map(|(_, asked)| asked).filter(|asked| at.since(*asked) < SETTLES);
     let called = match run {
-        Some(run) if !expected => called::since(run),
+        Some(run) if asked.is_none() => called::since(run),
         _ => touch::since_click(),
     };
     let back = {
@@ -117,6 +117,7 @@ fn note(app: Option<&NSRunningApplication>) {
     };
     CAME.notify_all();
     let front = now();
+    typed::by_front(front, asked.unwrap_or(at));
     if let Some(theirs) = front.app.filter(|_| front.app == front.theirs) {
         match front.by {
             Who::Us(_) => windows::put_back(i32::try_from(theirs).unwrap_or_default()),

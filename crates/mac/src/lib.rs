@@ -37,6 +37,7 @@ pub mod quirks;
 mod session;
 mod start;
 mod touch;
+mod typed;
 mod wake;
 mod walk;
 mod windows;
