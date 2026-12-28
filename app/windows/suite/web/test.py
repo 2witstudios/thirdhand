@@ -17,6 +17,16 @@ def until(there):
     end = time.time() + 5; out = c.look(a)[1]
     while not there(out) and time.time() < end: out = c.look(a)[1]
     return out
+import tempfile
+why = pathlib.Path(tempfile.gettempdir()) / "why.txt"
+c.look(a); out = until(lambda out: '"Below the fold"' in out)
+print("\n".join(l for l in out.splitlines() if any(k in l for k in ("Port", "Harbour", "Town", "Quay", "Street", "County"))), flush=True)
+for name in ("Town", "Port", "Quay", "Street", "County"):
+    why.unlink(missing_ok=True); before = w.state["escapes"]; ok, out, ms = c.act(a, ("choose", name, "Paris")); time.sleep(.5)
+    print(f"== {name} {ms} ms", out[:900], "| state", w.state[name.lower()], "escapes", w.state["escapes"] - before, flush=True)
+    print("\n".join(dict.fromkeys(why.read_text("utf-8").splitlines())) if why.exists() else "nothing seen", flush=True)
+    print("events", w.state["events"][-6:], flush=True)
+w.close(); mcp.stop(); sys.exit(0)
 try:
     check("another app is in front", "chrome" not in was.lower(), was)
     looks, there, end = [], False, time.time() + 10

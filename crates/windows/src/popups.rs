@@ -77,6 +77,12 @@ impl Popups {
             if nodes.iter().any(|n| popup.open && n.of.as_ref() == Some(&o.popup)) {
                 o.list = Some(o.popup.clone());
             }
+            {
+                use std::io::Write as _;
+                let line = format!("SEEN {:?} role {:?} open {} o.open {:?} alone {} list {:?} lists {:?} rows {:?}\n", popup.control.label, popup.control.role, popup.open, o.open, o.alone, o.list, popup.element.lists(),
+                    nodes.iter().filter(|n| matches!(n.control.role, Role::Row | Role::Option)).map(|n| (n.control.label.clone(), n.control.role, n.list.clone())).collect::<Vec<_>>());
+                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(std::env::temp_dir().join("why.txt")) { let _ = f.write_all(line.as_bytes()); }
+            }
             let rows = nodes.iter().filter(|n| n.control.role == Role::Row);
             let rows: Vec<_> = rows.map(|n| (&n.key, n.list.as_ref())).collect();
             let list = o.its(popup.open, &rows, || {
