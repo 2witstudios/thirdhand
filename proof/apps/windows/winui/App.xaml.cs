@@ -65,7 +65,7 @@ sealed partial class MainWindow : Window
 
     static void Theirs()
     {
-        var text = Field("Theirs"); text.TextChanged += (_, _) => Shared.Typed(text.Text);
+        Shared.BusyWhenAsked(); var text = Field("Theirs"); text.TextChanged += (_, _) => Shared.Typed(text.Text);
         theirs = new Window { Title = "Theirs", Content = Stack(Orientation.Vertical, text) }; theirs.AppWindow.MoveAndResize(new(680, 80, 320, 200)); theirs.Activate();
     }
 

@@ -17,14 +17,14 @@ use crate::desk::{self, Joined, at};
 use crate::read::Node;
 use crate::{No, clock, ears, front, order, quirks};
 
-fn root(window: isize) -> isize {
+pub(crate) fn root(window: isize) -> isize {
     // SAFETY: takes a handle; for none it gives none.
     unsafe { GetAncestor(at(window), GA_ROOT) }.0 as isize
 }
 
 /// Whether a window is this one or came up over it, as a dialog does. To have the same owner says nothing: it can be hidden,
 /// and all windows of the app have it.
-fn is_over(window: isize, below: isize) -> bool {
+pub(crate) fn is_over(window: isize, below: isize) -> bool {
     // SAFETY: as above.
     let owner = |w: &isize| unsafe { GetWindow(at(*w), GW_OWNER) }.ok().map(|o| o.0 as isize);
     std::iter::successors(Some(window), owner).any(|w| w == below)
