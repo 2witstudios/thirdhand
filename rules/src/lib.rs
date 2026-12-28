@@ -42,9 +42,9 @@ pub const LONGEST_FILE: usize = 400;
 /// what isn't known is still asked about it, and what was said against that before holds for it too. And 365 for the
 /// choices in a page's dialog, which are asked about once, with the button that commits them: that they are named there with
 /// their kinds, also for a file, that a page which keeps them by itself or a dialog that warns is asked about at once, and that a receipt says what
-/// nobody was asked about. And 4 for the reason why a cursor can't be told. A change that needs more finds something to
-/// take out first.
-pub const MOST_SHIPPED: usize = 14_410;
+/// nobody was asked about. And 4 for the reason why a cursor can't be told. And 9 for the rows of a list that
+/// a system tells as options: they wait for the button as well. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 14_419;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.

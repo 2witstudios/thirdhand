@@ -127,7 +127,7 @@ fn choice(app: &App, action: &Action, view: &View, later: Option<usize>) -> Opti
     let c = action.control()?.clone();
     let is = |thing: &Thing| match thing {
         Thing::Used(c) => picks(c),
-        Thing::Chosen(c) => c.in_page() && c.role == Role::Row,
+        Thing::Chosen(c) => c.in_page() && c.is_row(),
         Thing::Set(..) | Thing::Picked { .. } | Thing::Command { .. } => true,
         _ => false,
     };

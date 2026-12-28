@@ -181,6 +181,7 @@ fn press(c: &Control, view: &View) -> Vec<Thing> {
         role if role.writes() => Vec::new(),
         role if role.counts() => vec![Thing::Set(c.clone(), None)],
         Role::Row | Role::Tab | Role::Disclosure => vec![Thing::Chosen(c.clone())],
+        _ if c.is_row() => vec![Thing::Chosen(c.clone())],
         // In an app's own window this only shows the list.
         Role::Popup if !c.in_page() => Vec::new(),
         // A button with a list beside it can do the first thing on it.

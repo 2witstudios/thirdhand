@@ -295,7 +295,7 @@ A step that needs the front is judged before the front is borrowed. In front the
 - **A terminal in an editor is a text field to thirdhand.** Typing in it runs. Return asks.
 - **What is only a picture can't be read.** The question says that there is one beside the button. "Copy", "Cancel" and a link that is only looked at run beside it all the same.
 - **On a page that wasn't read whole, a name that is known to be harmless runs**, whatever the rest of the page says. In a dialog it asks.
-- **A list row with more than four words is content**, whatever it says. A page that makes such a row act on a click gets it unasked.
+- **A list row with more than four words is content**, whatever it says. A page that makes such a row act on a click gets it unasked. An option of an open list is a row in all else, but not in this: a long one asks.
 - **A row in a list that shows its selection is only chosen by a click.** An app where that already does something gets it unasked.
 - **Showing a native list of options isn't judged**, only choosing from it. In a page showing it is judged too.
 - **Replacing the text in a field is writing**, also where the field is a long document.

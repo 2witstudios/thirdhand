@@ -76,7 +76,7 @@ fn of_details(one: &str) -> bool {
 
 /// Whether this is one of a list of languages by their codes, which say nothing: "ja" beside "fr-FR" is no yes. All of
 /// the list has to be codes, and one of the others has a country. "ja" beside "no" could be an answer.
-pub(crate) fn language(c: &Control, view: &View) -> bool {
+fn language(c: &Control, view: &View) -> bool {
     let code = |label: &str| {
         let (language, country) = label.trim().split_once('-').unwrap_or((label.trim(), "XX"));
         let lower = language.len() == 2 && language.bytes().all(|b| b.is_ascii_lowercase());
@@ -84,4 +84,9 @@ pub(crate) fn language(c: &Control, view: &View) -> bool {
     };
     let list = || view.list(c.id).iter().filter(|o| o.role == c.role);
     list().all(|o| code(&o.label)) && list().any(|o| o.id != c.id && o.label.contains('-'))
+}
+
+/// Whether it is called like an answer to a question, "Yes" or "ja", and isn't a language.
+pub(crate) fn answering(c: &Control, view: &View) -> bool {
+    (names::agrees(&c.label) || names::answers(&c.label).is_some()) && !language(c, view)
 }
