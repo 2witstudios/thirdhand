@@ -169,7 +169,6 @@ pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     state(|s| {
         s.turns += 1;
         s.lent = Lent::to(pid);
-        let _ = desk::windows_key();
         s.record.borrowing(pid.into(), ticket);
     });
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {

@@ -13,9 +13,9 @@ jobs:
       max-parallel: 5
       matrix:
         os: [windows-2025, windows-11-arm]
-        fault: [unnoted, clock, key, heard, kept, late, record, seen, click]
+        fault: [unnoted, clock, opening, heard, late, record, seen, click]
         kind: [Start, Button]
-        exclude: [{ fault: key, kind: Button }, { fault: heard, kind: Button }, { fault: kept, kind: Button }, { fault: click, kind: Start }]
+        exclude: [{ fault: opening, kind: Button }, { fault: heard, kind: Button }, { fault: click, kind: Start }]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: python faults/plant.py ${{ matrix.fault }}
