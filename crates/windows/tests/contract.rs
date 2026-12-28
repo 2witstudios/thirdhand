@@ -7,8 +7,11 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
+use engine::guard::{Case, Guard, Verdict};
+use engine::rules::{Caller, Level};
+use engine::table::Table;
 use hands::contract::{ALL, Stage};
-use hands::{Hands, LONGEST_CALL, Scope};
+use hands::{Action, Hands, LONGEST_CALL, Menu, MenuItem, Scope, Trouble};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -98,6 +101,28 @@ fn an_app_opened_for_an_agent_lies_behind() {
         at(theirs) < at(Some(app.run)),
         "it lies on top: {theirs:?}, {app:?}, {order:?}, in front was {front}"
     );
+}
+
+/// "The app doesn't answer" is told as "nothing was done". That isn't true once a menu was opened.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn a_menu_that_was_opened_is_no_app_that_hangs() {
+    let folder = folder("hollow");
+    let form = open(&folder, 0, "hollow");
+    let app = form.hands.find("Contract").unwrap();
+    let view = form.hands.read(&app, Scope::Whole, form.hands.now() + LONGEST_CALL).unwrap();
+    let item = MenuItem { path: vec!["Hollow".to_owned(), "Save".to_owned()], leads: false };
+    let table = Table::new(Caller::at(Level::Full), Vec::new());
+    let (action, now) = (Action::Menu(item), form.hands.now());
+    let case = Case { app: app.clone(), action, view: &view, gone: &[], marked: false, stood: false, now };
+    let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
+    let said = form.hands.act(permit, form.hands.now() + LONGEST_CALL);
+    println!("it said {said:?}, and the form was told {:?}", form.told());
+    assert!(form.told().iter().any(|t| t == "Hollow"), "its menu wasn't opened: {said:?}");
+    assert!(matches!(said, Err(Trouble::Cannot(why)) if why.contains("was opened")), "{said:?}");
+    // Reading one is asked again, and changes nothing.
+    let read = form.hands.menu(&app, Menu::Under(&["Hollow".to_owned()]), form.hands.now() + LONGEST_CALL);
+    assert!(matches!(read, Err(Trouble::Hung)), "{read:?}");
 }
 
 /// Only prints: how long a read takes, which decides how long everything takes.

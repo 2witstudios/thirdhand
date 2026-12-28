@@ -245,3 +245,17 @@ fn what_takes_long_to_judge_is_not_judged_in_front() {
         is_theirs(&desk) && !out.borrowed.is_empty() && out.borrowed.iter().all(|b| b.back == Back::Returned)
     );
 }
+/// It came, and then it hangs until the time in front is over. What is told is that, and what to do.
+#[test]
+fn an_app_that_is_too_slow_in_front_says_that_nothing_was_done() {
+    for hangs in (0..60).step_by(5) {
+        let desk = form();
+        desk.fake.world().coming = vec![Does::Later(hangs, Box::new(Does::Nap(1_000)))];
+        let out = desk.does(&[("press", "cmd+s", "")]);
+        let nothing = !desk.fake.world().journal.iter().any(|e| !matches!(e.action, hands::Action::Front));
+        let told = out.text.contains("There wasn't enough time in front; nothing was done. Try again.");
+        assert_eq!(told, nothing, "{hangs}: {}", out.text);
+        assert!(hangs > 30 || told, "{hangs}: {}", out.text);
+        assert!(is_theirs(&desk) && !out.text.contains("doesn't answer"), "{hangs}: {}", out.text);
+    }
+}

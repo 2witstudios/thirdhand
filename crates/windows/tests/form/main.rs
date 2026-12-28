@@ -1,5 +1,6 @@
 //! The apps the tests work on, in Windows' own toolkit: `contract-form <file>` shows the form and writes
 //! down there what it is told. With `lists` behind that it shows tabs, a table and a list instead, with
+//! `hollow` a menu bar it draws itself, whose only menu shows nothing, with
 //! `front` it is the app someone else is using, with `started` one they have just started, and with `ask`
 //! it puts a question to the person.
 

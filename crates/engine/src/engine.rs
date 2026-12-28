@@ -105,7 +105,7 @@ pub struct Call<'a> {
 /// A call that is under way.
 pub(crate) struct Going<'a> {
     pub(crate) person: &'a dyn Ask,
-    cancelled: &'a dyn Fn() -> bool,
+    pub(crate) cancelled: &'a dyn Fn() -> bool,
     /// How often the person had stopped everything when it began.
     stops: u64,
 }
@@ -265,7 +265,9 @@ impl Engine {
                     Some((asked, c)) => whole::look(app, &told, c, &refs.line(c), asked),
                     None => report::look(app, &told, &refs.lines(&told), filter),
                 };
-                let notes = note.into_iter().chain(watch.clicks()).map(|n| format!("{n}\n"));
+                let _ = watch.listen(watch.now());
+                let said = self.clicks.told(call, &watch.app, None);
+                let notes = note.map(str::to_owned).into_iter().chain(said).map(|n| format!("{n}\n"));
                 Ok(Outcome { text: notes.collect::<String>() + &text, ..Outcome::default() })
             })
         })
@@ -326,11 +328,11 @@ impl Engine {
             self.seated(call, found, |call, watch, refs| {
                 let mut run = Run::new(watch, refs, call, &self.guard, table, &self.one_front)?;
                 let first = run.told.clone();
-                let receipts = run.all(&steps);
+                let mut receipts = run.all(&steps);
                 let was = run.before_last.clone().unwrap_or_else(|| first.clone());
                 // Cancelled or gone: what was last seen has to do.
                 let _ = run.settle(&was).and_then(|()| run.look(Scope::Whole));
-                let clicks = run.watch.clicks();
+                let clicks = run.of_the_person(&mut receipts);
                 let text = report::act(&run, &steps, &receipts, &clicks, &first);
                 // Also when what was done last only couldn't be seen: the rest was asked for, and isn't done.
                 let early = receipts.len() < steps.len();
@@ -376,7 +378,8 @@ impl Engine {
         };
         let person = Asking { person: call.person, note: &chair.asking };
         let call = Going { person: &person, ..*call };
-        work(&call, Watch::new(self, app, &halt, doubts), refs).map_err(words)
+        let done = work(&call, Watch::new(self, app.clone(), &halt, doubts), refs);
+        done.map_err(|no| [vec![words(no)], self.clicks.told(&call, &app, None)].concat().join(" "))
     }
 }
 
