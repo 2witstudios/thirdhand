@@ -125,6 +125,11 @@ fn seen_still(was: &mut Option<(CGPoint, Moment)>, is: CGPoint, now: Moment) -> 
     }
 }
 
+/// How many keys the person has pressed since the computer started. Never which.
+pub(crate) fn keys() -> u32 {
+    CGEventSource::counter_for_event_type(CGEventSourceStateID::HIDSystemState, CGEventType::KeyDown)
+}
+
 /// Their last click and their last key.
 pub(crate) fn hands() -> Hands {
     Hands { at: clock::now(), click: since_click(), key: since_any(&TOUCHES[..1]) }
