@@ -72,11 +72,11 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         }
         return list
     }
-    /// To the window server it is an open menu of this app's, whatever anybody tells it, and that for 12.5 s.
+    /// To the window server it is an open menu of this app's, whatever anybody tells it, and that for 14 s.
     func stand() {
         still.level = .popUpMenu
         still.orderFrontRegardless()
-        let ends = Timer(timeInterval: 12.5, repeats: false) { [self] _ in
+        let ends = Timer(timeInterval: 14, repeats: false) { [self] _ in
             still.orderOut(nil)
             told("menu stands no longer")
         }
@@ -302,12 +302,28 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     }
 }
 
-/// It hears that it is to shut and is busy for a while before it does. A key that comes meanwhile goes to the form.
+/// It hears that it is to shut and is busy for a while before it does. A key that comes meanwhile goes to the form. Each way in which an app
+/// or Accessibility tells it is written down by its name, and it is slow once for each time.
 final class SlowMenu: NSMenu {
-    override func cancelTracking() {
-        told("menu told to shut")
-        Thread.sleep(forTimeInterval: 0.6)
-        super.cancelTracking()
+    var busy = false
+    func slow(_ how: String, _ shut: () -> Void) {
+        if !busy {
+            told("menu told to shut")
+            told("by \(how)")
+            busy = true
+            Thread.sleep(forTimeInterval: 0.6)
+            shut()
+            busy = false
+        } else {
+            shut()
+        }
+    }
+    override func cancelTracking() { slow("cancelTracking") { super.cancelTracking() } }
+    override func cancelTrackingWithoutAnimation() { slow("cancelTrackingWithoutAnimation") { super.cancelTrackingWithoutAnimation() } }
+    override func accessibilityPerformCancel() -> Bool {
+        var done = false
+        slow("accessibilityPerformCancel") { done = super.accessibilityPerformCancel() }
+        return done
     }
 }
 
