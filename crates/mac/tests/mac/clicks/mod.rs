@@ -12,18 +12,31 @@ use objc2_core_graphics::{
 
 use super::{act, lines, named, until};
 
+mod through;
+
 pub(super) const PAGE: &str = include_str!("page.html");
 
 /// What the page says that it did, how many clicks it heard, and what the last thing was.
 fn book(view: &View) -> (u32, u32, String) {
-    let title = lines(view).into_iter().find(|l| l.contains("F=")).unwrap_or_default();
-    let of = |from: &str| title.split(from).nth(1).unwrap_or_default().to_owned();
-    let number =
-        |from| of(from).chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap();
-    let last = of("last=");
+    let title = title(view);
+    let last = title.split("last=").nth(1).unwrap_or_default();
     // The browser adds its own name, and the line how deep it is.
     let end = [" - ", " [", "\"", "”"].iter().filter_map(|e| last.find(e)).min().unwrap_or(last.len());
-    (number("F="), number("C="), last[..end].to_owned())
+    (number(&title, "F="), number(&title, "C="), last[..end].to_owned())
+}
+
+/// How many clicks went to what lies over something.
+fn hits(view: &View) -> u32 {
+    number(&title(view), "H=")
+}
+
+fn title(view: &View) -> String {
+    lines(view).into_iter().find(|l| l.contains("F=")).unwrap_or_default()
+}
+
+fn number(title: &str, from: &str) -> u32 {
+    let of = title.split(from).nth(1).unwrap_or_default();
+    of.chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap()
 }
 
 fn pause(ms: u64) {
@@ -58,13 +71,14 @@ struct Came {
 
 /// Presses it as the engine does: from behind, and with the front if it is needed. `meanwhile` is what the person does then.
 fn press(mac: &Mac, app: &App, name: &str, meanwhile: impl Fn()) -> Came {
+    // Their hands are still by the time it is pressed, so that the front can be asked for right after.
+    pause(1100);
     let view = read(mac, app);
     let control = || Action::Press(named(&view, name).unwrap_or_else(|| panic!("no {name}")));
     let said = act(mac, app, &view, control());
     if !matches!(said, Err(Trouble::NeedsFront(_))) {
         return Came { front: false, said };
     }
-    pause(1100);
     let (theirs, hand, idle) = (front::now().app, pointer(), mac.person().idle);
     assert!(idle >= Duration::from_secs(1), "nobody touches anything here: {idle:?}");
     let lent = act(mac, app, &view, Action::Front);
@@ -164,18 +178,15 @@ pub(super) fn tries(browser: &str, mac: &Mac, app: &App) {
             pause(1100);
         }
     }
-    // It gets busy only once the front was lent.
-    for _ in 0..3 {
-        let late = press(mac, app, "Shadow button", busy);
-        assert!(late.front && late.said.is_err(), "the page was busy: {:?}", late.said);
-        pause(1100);
-    }
     let after = book(&read(mac, app));
     assert_eq!(
         (after.0, after.1),
-        (clicks.0, clicks.1 + 9),
+        (clicks.0, clicks.1 + 6),
         "a busy page heard another click than on what makes it busy"
     );
+    under_a_small_cover(mac, app);
+    through::plain(mac, app);
+    through::covered(mac, app);
     // The person takes the mouse just before: no click, and the engine waits for them.
     let before = book(&read(mac, app));
     let begun = press(mac, app, "Shadow button", || moves(40.0));
@@ -206,4 +217,31 @@ pub(super) fn tries(browser: &str, mac: &Mac, app: &App) {
         .collect();
     took.sort();
     println!("       a plain button, 40 presses: median {:?}, longest {:?}", took[20], took[39]);
+}
+
+/// Something lies over the middle of a button alone, and others are right beside it. The page answers late and one question at a time.
+fn under_a_small_cover(mac: &Mac, app: &App) {
+    let does = |name: &str| {
+        let view = read(mac, app);
+        act(mac, app, &view, Action::Press(named(&view, name).unwrap())).unwrap();
+    };
+    for covered in [true, false] {
+        let (mut asked, times) = (0, through::times().min(10) * 3);
+        for _ in 0..times {
+            let view = read(mac, app);
+            does("Often busy");
+            pause(50);
+            let said = act(mac, app, &view, Action::Press(named(&view, "Row button").unwrap()));
+            asked += usize::from(matches!(said, Err(Trouble::NeedsFront(_))));
+            // As long as it is busy, and a little more.
+            pause(1800);
+        }
+        println!(
+            "       covered {covered}, on a page often busy: the front asked for {asked} of {times} times"
+        );
+        assert!(!covered || asked == 0, "the page's word for a covered button");
+        if covered {
+            does("Lift cover");
+        }
+    }
 }

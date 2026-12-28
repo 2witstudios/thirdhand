@@ -1,6 +1,7 @@
 //! One thing done to one app, by the way the app itself hears of it. Nothing here opens a menu, and only [`click`] needs the
 //! pointer.
 
+use std::sync::Mutex;
 use std::sync::mpsc::channel;
 
 use engine::guard::Permit;
@@ -80,20 +81,30 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
 
 /// Lends the app the front. Whether it has it is for macOS to say. Not if the person did anything since the engine saw that
 /// they pause, which was just before `began`: what they type now would go to this app.
-pub(crate) fn lend(pid: i32, permit: &Permit, began: Moment, until: Moment) -> Result<Answer, No> {
+pub(crate) fn lend(s: &Mutex<Session>, permit: &Permit, began: Moment, until: Moment) -> Result<Answer, No> {
     if let Some(why) = front::nobody_can_come(until) {
         return Err(No::Cannot(why));
     }
-    let run = u64::try_from(pid).map_err(|_| No::Gone)?;
+    let run = permit.app().run;
     // All that takes a moment comes before the look at the person's hands.
     front::prepare(run);
+    // Not waited for until another agent has read the app. Then nothing is clicked.
+    let here = || s.try_lock().ok();
+    if let Err(no) = here().map_or(Ok(()), |mut s| click::still_sure(&mut s)) {
+        windows::forget();
+        return Err(no);
+    }
     let since = clock::now().since(began);
     if touch::still() < since || clock::left(until).is_zero() {
         clock::trace("the front: not asked for, the person has begun again or the time is over");
         windows::forget();
         return Err(No::Changed);
     }
-    if front::lend_now(run, permit.ticket(), until) { Ok(Answer::Shown) } else { Err(No::Hung) }
+    if !front::lend_now(run, permit.ticket(), until) {
+        return Err(No::Hung);
+    }
+    here().iter_mut().for_each(|s| click::came(s, until));
+    Ok(Answer::Shown)
 }
 
 fn press(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {

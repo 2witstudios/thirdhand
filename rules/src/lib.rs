@@ -56,7 +56,7 @@ const APART: [(&[&str], usize); 8] = [
     // another program has. What can go is taken out next, and the limit is what is left. 21 more are for the name that a
     // person sees beside a control which has none itself. 4 are for a sheet, told once. 108 are for telling a page's own word for
     // what lies somewhere from Chrome's guess: with a busy page, what covered a button was clicked.
-    (&["crates/mac/"], 7_504),
+    (&["crates/mac/"], 7_667),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.

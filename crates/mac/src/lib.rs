@@ -111,8 +111,7 @@ impl Mac {
         }
         let session = self.session(app).map_err(|_| No::Gone)?;
         if *permit.action() == Action::Front {
-            // Nor is it waited for until another agent has read the app.
-            return act::lend(i32::try_from(app.run).map_err(|_| No::Gone)?, permit, began, until);
+            return act::lend(&session, permit, began, until);
         }
         let mut session = lock(&session);
         act::act(&mut session, permit, until)

@@ -13,6 +13,7 @@ use crate::act::No;
 use crate::allowed::NOT_ALLOWED;
 use crate::asking::{Asking, Early, FACTS, FIELDS, Questions, SECRET, Sorts, facts};
 use crate::ax::{El, Lost, Names, Value};
+use crate::click::{Aimed, Open};
 use crate::ears::Ears;
 use crate::menus::Known;
 use crate::wake::Wake;
@@ -31,8 +32,10 @@ pub(crate) struct Session {
     /// The system's name for it.
     key: String,
     pub(crate) menus: Known,
-    /// What waits for the front to be clicked, since when, and where beside it the page is asked.
-    pub(crate) aimed: Option<(Id, Moment, usize)>,
+    pub(crate) aimed: Option<Aimed>,
+    /// What the front wasn't asked for, since the page's word was too old.
+    pub(crate) aged: Option<Id>,
+    pub(crate) open: Open,
     wake: Wake,
     kept: Kept<El>,
     /// When a step last wrote something.
@@ -55,6 +58,8 @@ impl Session {
             key: key.to_owned(),
             menus: Known::default(),
             aimed: None,
+            aged: None,
+            open: Open::default(),
             wake: Wake::default(),
             kept: Kept::new(),
             wrote: Moment::default(),

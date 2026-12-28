@@ -4,8 +4,8 @@
 use std::time::Duration;
 
 use engine::hands::{Answer, Moment};
-use engine::view::{Control, Role, Tick};
-use objc2_core_foundation::CGPoint;
+use engine::view::{Control, Id, Role, Tick};
+use objc2_core_foundation::{CGPoint, CGRect};
 use objc2_core_graphics::{
     CGError, CGEvent, CGEventField, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType,
     CGGetDisplaysWithPoint, CGMouseButton, CGWarpMouseCursorPosition,
@@ -17,10 +17,24 @@ use crate::session::Session;
 use crate::{clock, ears, front, quirks, touch, windows};
 
 mod looks;
-use looks::{Looks, Next, middle};
+pub(crate) use looks::Open;
+use looks::{Looks, Named, Next, middle};
 
 const COVERED: &str = "it takes only a real click, and something lies over it or it is off the screen";
 const UNKNOWN: &str = "it takes only a real click, and the page hasn't said in time whether something lies over it. Try again in a moment";
+const TOO_SLOW: &str = "it takes only a real click, and by the time the app could come in front it wasn't sure any more that nothing lies over it. Try again in a moment";
+
+/// What waits for the front to be clicked.
+pub(crate) struct Aimed {
+    id: Id,
+    stands: CGRect,
+    /// When the page last said that it lies there.
+    at: Moment,
+    /// It was too long ago once before.
+    again: bool,
+    /// When Chrome was first asked with the front.
+    asked: Option<Moment>,
+}
 
 /// Whether this names no press, though its kind has one.
 pub(crate) fn is_needed(el: &El, c: &Control, until: Moment) -> Result<bool, No> {
@@ -38,9 +52,8 @@ pub(crate) fn is_needed(el: &El, c: &Control, until: Moment) -> Result<bool, No>
 /// Clicks it, once the app has been lent the front for that. Before, one that only ever goes on is pressed: some take that
 /// all the same. If it isn't on after that, nothing came of it.
 pub(crate) fn act(s: &mut Session, c: &Control, el: &El, until: Moment) -> Result<Answer, No> {
-    let aimed = s.aimed.take().filter(|(id, at, _)| *id == c.id && clock::now().since(*at) < quirks::AIMED);
-    if let Some((.., place)) = aimed.filter(|_| front::has(s.pid)) {
-        return click(s, c, el, place, until);
+    if let Some(aimed) = s.aimed.take().filter(|a| a.id == c.id && front::has(s.pid)) {
+        return click(s, c, el, &aimed, until);
     }
     if matches!(c.role, Role::Radio | Role::Tab) {
         match perform(s, el, &["AXPress"], until) {
@@ -64,47 +77,79 @@ pub(crate) fn act(s: &mut Session, c: &Control, el: &El, until: Moment) -> Resul
 /// Brings it into view, and says that it needs the front. Not if a click wouldn't reach it even then.
 fn ask(s: &mut Session, c: &Control, el: &El, until: Moment) -> Result<Answer, No> {
     let _ = el.perform("AXScrollToVisible", until);
-    let sure = aim(s, el, 0, until.min(clock::now() + quirks::SCROLLS));
-    let (_, place) = sure.map_err(|no| if no == No::Changed { No::Cannot(UNKNOWN) } else { no })?;
-    s.aimed = Some((c.id, clock::now(), place));
+    let stands = sure(s, el, until.min(clock::now() + quirks::SCROLLS))?;
+    let again = s.aged.take() == Some(c.id);
+    s.aimed = Some(Aimed { id: c.id, stands, at: clock::now(), again, asked: None });
     Err(No::Front)
 }
 
-/// Its middle, once the page itself says that this is what lies there, and the place beside it that helped to know. `Changed` if
-/// the page hasn't said anything in time.
-fn aim(s: &Session, el: &El, place: usize, until: Moment) -> Result<(CGPoint, usize), No> {
-    let (from, mut looks) = (clock::now(), Looks::new(place));
-    let took = |how| clock::trace(&format!("what lies there: {how} after {:?}", clock::now().since(from)));
+/// Where it stands, once the page itself says that this is what lies in the middle of it.
+fn sure(s: &mut Session, el: &El, until: Moment) -> Result<CGRect, No> {
+    let from = clock::now();
+    let (mut looks, around) = (Looks::new(s.open.count(from)), holders(el, until));
     loop {
         let stands = el.stands(until).ok();
-        let next = stands.map(|at| looks.sees(at, lies_at(s, el, middle(at), until)));
+        let next = stands.map(|at| looks.sees(at, named(s, el, &around, middle(at), until)));
         match (next, stands) {
             (Some(Next::Sure), Some(at)) => {
-                took("the control");
-                return Ok((middle(at), looks.place()));
+                clock::trace(&format!("the page named it after {:?}, {looks:?}", clock::now().since(from)));
+                return Ok(at);
             }
             (Some(Next::Beside(at)), _) => drop(s.app.at(at, until)),
             _ => {}
         }
         if clock::left(until).is_zero() {
-            took("not known, or something else");
-            return Err(if next.is_none() || looks.covered() { No::Cannot(COVERED) } else { No::Changed });
+            clock::trace(&format!("the page didn't name it, {looks:?}"));
+            s.open.after(&looks, clock::now());
+            return Err(No::Cannot(if next.is_none() || looks.covered() { COVERED } else { UNKNOWN }));
         }
         pause(quirks::LOOKS_THERE, until);
     }
 }
 
-/// Whether this or something in it is what the app has at that place.
-fn lies_at(s: &Session, el: &El, at: CGPoint, until: Moment) -> bool {
-    let mut found = s.app.at(at, until).ok();
-    for _ in 0..quirks::DEEP {
-        let Some(on) = found else { return false };
-        if on == *el {
-            return true;
-        }
-        found = on.get("AXParent", until).ok().and_then(|up| up.element());
+/// All that this is in.
+fn holders(el: &El, until: Moment) -> Vec<El> {
+    let up = |el: &El| el.get("AXParent", until).ok().and_then(|up| up.element());
+    std::iter::successors(up(el), up).take(quirks::DEEP).collect()
+}
+
+/// What the app has at that place, as seen from this control.
+fn named(s: &Session, el: &El, around: &[El], at: CGPoint, until: Moment) -> Named {
+    let Ok(found) = s.app.at(at, until) else { return Named::Other };
+    if around.contains(&found) {
+        return Named::Around;
     }
-    false
+    if found == *el || holders(&found, until).contains(el) { Named::Control } else { Named::Other }
+}
+
+/// Right before the front is asked for: `Changed` if what the page said is from too long ago. The second time in a row it is
+/// refused, or a slow app would go round for ever.
+pub(crate) fn still_sure(s: &mut Session) -> Result<(), No> {
+    let Some(aimed) = &s.aimed else { return Ok(()) };
+    let old = clock::now().since(aimed.at);
+    clock::trace(&format!("the page named it {old:?} ago, and now the front is asked for"));
+    let still = in_time(old, aimed.again);
+    if still.is_err() {
+        s.aged = s.aimed.take().map(|aimed| aimed.id).filter(|_| still == Err(No::Changed));
+    }
+    still
+}
+
+fn in_time(old: Duration, again: bool) -> Result<(), No> {
+    match old < quirks::AGED {
+        true => Ok(()),
+        false if again => Err(No::Cannot(TOO_SLOW)),
+        false => Err(No::Changed),
+    }
+}
+
+/// Asks for what is to be clicked as soon as the app has the front. A page may lay something over it as it comes, and Chrome names that only
+/// after it was asked. The answer now is an old one.
+pub(crate) fn came(s: &mut Session, until: Moment) {
+    if let Some(aimed) = &mut s.aimed {
+        let _ = s.app.at(middle(aimed.stands), until);
+        aimed.asked = Some(clock::now());
+    }
 }
 
 fn pause(long: Duration, until: Moment) {
@@ -115,8 +160,11 @@ fn is_on(s: &mut Session, el: &El, until: Moment) -> bool {
     matches!(s.told(el, until), Ok(Some(now)) if now.tick == Some(Tick::On) || now.selected)
 }
 
-fn click(s: &mut Session, c: &Control, el: &El, place: usize, until: Moment) -> Result<Answer, No> {
-    let (at, _) = aim(s, el, place, until.min(clock::now() + quirks::STILL_THERE))?;
+fn click(s: &mut Session, c: &Control, el: &El, aimed: &Aimed, until: Moment) -> Result<Answer, No> {
+    let (at, around) = (middle(aimed.stands), holders(el, until));
+    // Before the last look, so that one is asked for again: the page may have changed since the app came.
+    let _ = s.app.at(at, until);
+    let from = clock::now();
     let mut displays = 0;
     // SAFETY: none is asked for by name, only how many there are, and the number is ours.
     let known = unsafe { CGGetDisplaysWithPoint(at, 0, std::ptr::null_mut(), &raw mut displays) };
@@ -134,6 +182,22 @@ fn click(s: &mut Session, c: &Control, el: &El, place: usize, until: Moment) -> 
     let [Some(moved), Some(down), Some(up)] = made else { return Err(No::Cannot("macOS made no click")) };
     for event in [&down, &up] {
         CGEvent::set_integer_value_field(Some(event), CGEventField::MouseEventClickState, 1);
+    }
+    // As late as can be, so that the page has had time to answer.
+    pause((quirks::LOOKS_THERE * 2).saturating_sub(clock::now().since(from)), until);
+    let Some(asked) = aimed.asked.filter(|_| el.stands(until) == Ok(aimed.stands)) else {
+        return Err(No::Changed);
+    };
+    let (last, now) = (named(s, el, &around, at, until), clock::now());
+    clock::trace(&format!(
+        "{last:?} right before the click, {:?} after the page named it and {:?} after it was asked in front",
+        now.since(aimed.at),
+        now.since(asked)
+    ));
+    match last {
+        Named::Control => {}
+        Named::Around => return Err(No::Changed),
+        Named::Other => return Err(No::Cannot(COVERED)),
     }
     // Last, since they may have begun again. Then the engine waits for their next pause.
     if touch::still() < quirks::PAUSED || clock::left(until) < quirks::CLICKS * 3 || !front::has(s.pid) {
@@ -154,4 +218,16 @@ fn click(s: &mut Session, c: &Control, el: &El, place: usize, until: Moment) -> 
     });
     // One with a tick shows whether it took it.
     Ok(if c.tick.is_some() || is_on(s, el, until) { Answer::Told } else { Answer::Shown })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_word_from_too_long_ago_doesnt_count_and_is_asked_for_again_only_once() {
+        assert_eq!(in_time(quirks::AGED / 2, true), Ok(()));
+        assert_eq!(in_time(quirks::AGED, false), Err(No::Changed));
+        assert_eq!(in_time(quirks::AGED, true), Err(No::Cannot(TOO_SLOW)));
+    }
 }
