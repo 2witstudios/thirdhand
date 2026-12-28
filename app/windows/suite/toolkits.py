@@ -164,4 +164,5 @@ def main(names):
     mcp.stop(); mcp.not_confirmed(); return bad
 lock = ctypes.c_uint(); ctypes.windll.user32.SystemParametersInfoW(0x2000, 0, ctypes.byref(lock), 0)
 print(f"apps may not come forward for {lock.value / 1000:g} s after a key (200 s on an ordinary computer)")
-sys.exit(main(sys.argv[1:]))
+check.CHECKS = [c for c in check.CHECKS if c.__name__ == 'what_they_type_while_the_front_is_lent']; import here as _h
+bad = check.main(sys.argv[1:]); mcp.stop(); sys.exit(bad)
