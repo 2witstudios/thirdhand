@@ -20,7 +20,7 @@ use objc2_foundation::{NSNotification, NSNotificationName, NSOperationQueue};
 
 use crate::ax::El;
 use crate::opening::Openings;
-use crate::{called, clock, ears, lock, quirks, touch, typed, windows};
+use crate::{apps, called, clock, ears, lock, quirks, touch, typed, windows};
 
 pub mod back;
 
@@ -315,9 +315,12 @@ pub(crate) fn nobody_can_come(until: Moment) -> Option<&'static str> {
 }
 
 /// Whether AppKit still has this app. One that quits is gone from there while its process may still be busy with that, and
-/// who comes in front then comes because it ended. For anything else [`apps::runs`] tells.
+/// who comes in front then comes because it ended. The other way round, one that was killed was still there 25 ms after its
+/// process had gone, and Finder came meanwhile (macOS 26, run 52215233225). So both have to say so.
 fn has_app(pid: i32) -> bool {
-    NSRunningApplication::runningApplicationWithProcessIdentifier(pid).is_some_and(|a| !a.isTerminated())
+    apps::started(pid).is_some()
+        && NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
+            .is_some_and(|a| !a.isTerminated())
 }
 
 /// Has macOS put all windows of the app in front on top, in the order they have, and leave the keys where they are.
