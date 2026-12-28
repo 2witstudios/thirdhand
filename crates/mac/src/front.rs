@@ -338,23 +338,17 @@ fn ask(run: u64) {
     }
 }
 
-/// Lends an app the front by this permit, and says whether it was seen to have it in time. Either way
-/// [`give_back`] sets things right.
-pub fn lend(run: u64, ticket: Ticket, until: Moment) -> bool {
-    prepare(run);
-    lend_now(run, ticket, until)
-}
-
 /// What has to be known before this app comes forward. If it isn't lent the front then, [`windows::forget`].
-pub(crate) fn prepare(run: u64) {
+pub fn prepare(run: u64) {
     if let Ok(pid) = i32::try_from(run) {
         windows::remember(pid);
     }
     called::before();
 }
 
-/// The same as [`lend`], after [`prepare`].
-pub(crate) fn lend_now(run: u64, ticket: Ticket, until: Moment) -> bool {
+/// Lends an app the front by this permit, after [`prepare`], and says whether it was seen to have it in time. Either way
+/// [`give_back`] sets things right.
+pub fn lend(run: u64, ticket: Ticket, until: Moment) -> bool {
     LENT.fetch_add(1, SeqCst);
     ASKED.store(false, SeqCst);
     record().get_or_insert_default().borrowing(run, ticket);

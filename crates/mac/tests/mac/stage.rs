@@ -116,6 +116,7 @@ fn shows(pid: u32) -> bool {
 const TICKET: Ticket = Ticket(7);
 
 fn lend(form: &Form) -> bool {
+    front::prepare(form.run.into());
     front::lend(form.run.into(), TICKET, soon())
 }
 

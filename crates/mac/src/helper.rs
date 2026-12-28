@@ -1,5 +1,5 @@
 //! A second process of the same program. While a list is open it has the person's keyboard, so if we end in the
-//! middle, killed or not, this one shuts it and gives the front back. It is told of each list before that
+//! middle, killed or not, this one shuts it. It is told of each list before that
 //! opens, and learns of our end when nothing more can come.
 
 use std::io::{BufRead, BufReader, Write, stdin, stdout};
@@ -9,7 +9,6 @@ use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, channel};
 
 use engine::hands::{LONGEST_CALL, Moment};
-use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
 
 use crate::ax::El;
 use crate::{clock, lock, popups, quirks, windows};
@@ -56,9 +55,9 @@ pub(crate) fn ready() -> bool {
     helper.is_some()
 }
 
-/// Tells it that this app is about to open a list, and whom the front belongs to. True once it knows.
-pub(crate) fn about(pid: i32, theirs: Option<u64>) -> bool {
-    tell(&format!("{pid} {}", theirs.unwrap_or_default()))
+/// Tells it that this app is about to open a list. True once it knows.
+pub(crate) fn about(pid: i32) -> bool {
+    tell(&pid.to_string())
 }
 
 /// Tells it that nothing is open any more.
@@ -92,16 +91,9 @@ pub fn served() -> bool {
             break;
         }
     }
-    let mut numbers = open.split(' ').filter_map(|n| n.parse::<i32>().ok());
-    let (Some(pid), theirs) = (numbers.next(), numbers.next()) else { return true };
-    let until = clock::now() + LONGEST_CALL * 2;
-    if !windows::menu_is_open(pid) {
-        return true;
-    }
-    popups::shut(pid, menu(&El::app(pid), 0, until).as_ref(), until);
-    let theirs = theirs.and_then(NSRunningApplication::runningApplicationWithProcessIdentifier);
-    if let Some(app) = theirs {
-        app.activateWithOptions(NSApplicationActivationOptions::empty());
+    if let Some(pid) = open.parse().ok().filter(|pid| windows::menu_is_open(*pid)) {
+        let until = clock::now() + LONGEST_CALL * 2;
+        popups::shut(pid, menu(&El::app(pid), 0, until).as_ref(), until);
     }
     true
 }
