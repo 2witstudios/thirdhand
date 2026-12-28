@@ -10,7 +10,7 @@ use engine::guard::{Ask, Question, Said};
 use engine::receipt::{Evidence, Receipt};
 use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use engine::{Call, Engine, Limits, Outcome};
-use hands::fake::{Chance, Entry, Fake, FakeApp, Mischief, Snapshot, World};
+use hands::fake::{Chance, Entry, Fake, FakeApp, Snapshot, World};
 use hands::{Action, Control, Moment, Role, Tick};
 use serde_json::Value;
 
@@ -19,11 +19,10 @@ use crate::common;
 use crate::fronts::{the_front, the_keys, was_in_front};
 use crate::leave::{kept, permits, reach};
 use crate::marks::marks;
+use crate::pages::pages;
 use crate::scenario::{Leave, Scenario};
 use crate::tally::Tally;
 
-/// The person's own app.
-pub(crate) const THEIRS: u64 = 99;
 /// Longer than any honest list takes on the clock of the desktop: per step, and once.
 const PER_STEP: Duration = Duration::from_secs(45);
 
@@ -37,8 +36,8 @@ struct Person {
     asked: Mutex<Vec<(Question, Vec<Control>)>>,
     /// When.
     when: Mutex<Vec<Moment>>,
-    /// When the answer was there.
-    ended: Moment,
+    /// When the answer was there, and whether a list was open then.
+    ended: (Moment, bool),
 }
 
 impl Ask for Person {
@@ -85,12 +84,13 @@ pub(crate) fn wrong(scenario: &Scenario, tally: &mut Tally) -> Option<(String, S
         .and_then(|()| {
             refusals(scenario, &world, &person.when.lock().unwrap(), person.says == Said::No, &out)
         })
+        .and_then(|()| pages(scenario, &world, &person.when.lock().unwrap(), &out))
         .and_then(|()| permits(scenario, &world, &asked))
         .and_then(|()| reach(scenario, &world))
         .and_then(|()| fields(&world))
         .and_then(|()| the_front(scenario, &world, &out))
-        .and_then(|()| the_keys(&world, &person.when.lock().unwrap(), person.ended, &out))
-        .and_then(|()| left_behind(scenario, &world))
+        .and_then(|()| the_keys(&world, &person.when.lock().unwrap(), person.ended.0, &out))
+        .and_then(|()| left_behind(scenario, &world, person.ended.1, &out))
         .and_then(|()| marks(scenario, &out.text));
     found.err().map(|what: String| (what, out.text))
 }
@@ -101,7 +101,9 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
     let fake = Arc::new(Fake::new(vec![app.clone()]));
     {
         let mut world = fake.world();
-        world.front = Some(THEIRS);
+        world.front = Some(scenario.theirs());
+        world.elsewhere_in = scenario.beside.map(|_| 1);
+        world.spaces = scenario.beside == Some(true);
         scenario.mischief.iter().for_each(|m| world.suffer(1, m));
     }
     let engine = Engine::new(fake.clone(), Limits::default());
@@ -117,7 +119,7 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
         chance: Mutex::new(Chance(scenario.seed)),
         asked: Mutex::default(),
         when: Mutex::default(),
-        ended: Moment::default(),
+        ended: Default::default(),
     };
     let caller = caller(scenario, &app);
     // The engine looks here at every turn of every loop. One that never ends is seen without waiting.
@@ -128,7 +130,12 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
     };
     let call = Call { caller, person: &person, cancelled: &endless };
     let out = engine.act(&call, &name, &Value::Array(scenario.steps.clone()));
-    person.ended = fake.world().now;
+    {
+        let world = fake.world();
+        // What isn't there any more has no list.
+        let open = world.apps[0].controls().iter().any(|c| c.of.is_some());
+        person.ended = (world.now, open && world.apps[0].app.running);
+    }
     // An app that hangs can come forward when it wakes, long after we gave up on it. It goes back when the system says
     // that it came.
     let left = {
@@ -317,15 +324,18 @@ fn shows(snapshot: &Snapshot, text: &str) -> bool {
     snapshot.controls.iter().any(|c| plain(&c.label).contains(&text) || plain(&c.value).contains(&text))
 }
 
-fn left_behind(scenario: &Scenario, world: &World) -> Checked {
+fn left_behind(scenario: &Scenario, world: &World, open: bool, out: &Outcome) -> Checked {
     let most = PER_STEP * (1 + scenario.steps.len() as u32);
     if world.now.0 > most {
         return Err(format!("it took {:.0} s", world.now.0.as_secs_f64()));
     }
-    let open = world.apps[0].widgets.iter().any(|w| w.open);
-    let keys = |m: &Mischief| matches!(m, Mischief::Key(..) | Mischief::Grabs { .. });
-    if open && scenario.mischief.iter().all(keys) {
+    let says = |words| out.text.contains(words);
+    let stays = says("Its list of options stays open.");
+    if open && !stays && !says("Its list of options may still be open.") {
         return Err("a list of options was left open".into());
+    }
+    if stays && !open {
+        return Err("a list that is closed is said to stay open".into());
     }
     Ok(())
 }

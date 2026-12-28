@@ -266,7 +266,7 @@ pub enum Trouble {
     Changed,
     /// The app has switched it off.
     Disabled,
-    /// It works only in front. The permit wasn't used.
+    /// It works only in front. The permit wasn't used. Never for closing a list.
     NeedsFront(Permit),
     /// It works from behind, but takes the person's keyboard for a moment, as a list of options can. The permit wasn't used.
     /// Not for one that has [`Permit::paused`], and never for closing a list: that has the keyboard while we would wait.
@@ -304,11 +304,13 @@ pub enum What {
     KeyWent,
     /// Something in this app is about to open, and the system doesn't let the platform look after the person's clicks.
     ClicksUnwatched,
+    /// A value was set in a field without the keyboard, and its app or page may take it only once the field is left.
+    LeaveUnheard,
 }
 
 impl What {
-    /// What the answer says of it, if it is about the person and not about the app.
-    pub(crate) fn of_the_person(self) -> Option<&'static str> {
+    /// What the answer says of it once, below the receipts, if anything.
+    pub(crate) fn to_tell(self) -> Option<&'static str> {
         match self {
             What::ClickLost => Some(
                 "A click of the person's went nowhere, because it came just as something opened here. Tell them, so that they can click again.",
@@ -318,6 +320,9 @@ impl What {
             ),
             What::KeyWent => Some(
                 "A key of the person's came while the app had the keyboard, and may have typed or pressed something there. Check the window, and tell them.",
+            ),
+            What::LeaveUnheard => Some(
+                "The app or page may not have noticed that a field was left, and may still go by what stood there before, whatever the field shows. That can be any field you set: once it checks or saves, look at what it saved, not at the field.",
             ),
             What::Changed | What::Handled(_) | What::Quit => None,
         }

@@ -2,7 +2,7 @@
 //! their window shows, and where it shows none nobody can tell whose that is.
 
 use crate::asking::about;
-use crate::hands::{Action, App, Kind};
+use crate::hands::{Action, App, Kind, Scope};
 use crate::known::{LEAVES, ON_PAGE};
 use crate::list::distinct;
 use crate::names::pastes;
@@ -10,6 +10,8 @@ use crate::own::asked;
 use crate::phrases::RELOADS;
 use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
+use crate::receipt::Receipt;
+use crate::run::Run;
 use crate::view::{Control, Role, View};
 
 /// Where a step is done: wherever anything is that it reaches. What isn't a control is where the cursor is. Without
@@ -21,12 +23,6 @@ pub(crate) fn places(app: &App, action: &Action, view: &View) -> Vec<Place> {
         on.push(Place::page("", None));
     }
     distinct(on)
-}
-
-/// Whether a step is about a page that its window doesn't show. It may still be loading, or have asked something.
-pub(crate) fn page_missing(app: &App, action: &Action, view: &View) -> bool {
-    let things = reach(app, action, view);
-    missing(app, action, &things, &seen(app, action, &things, view), view)
 }
 
 fn missing(app: &App, action: &Action, things: &[Thing], on: &[Place], view: &View) -> bool {
@@ -124,4 +120,29 @@ pub(crate) fn puts(action: &Action) -> bool {
 /// Whether it is done to whatever has the cursor.
 pub(crate) fn on_cursor(action: &Action) -> bool {
     matches!(action, Action::Keys(..) | Action::Menu(_)) || puts(action)
+}
+
+impl Run<'_> {
+    /// Whether a step is about a page that its window doesn't show. It may still be loading, or have asked something.
+    pub(crate) fn page_missing(&self, action: &Action) -> bool {
+        let (app, view) = (&self.watch.app, &self.seen);
+        let things = reach(app, action, view);
+        missing(app, action, &things, &seen(app, action, &things, view), view)
+    }
+
+    /// Waits for the page that a browser's own button or key is about. Not for ever: some windows never show one, and then
+    /// nobody can tell which website it is.
+    pub(crate) fn page_shown(&mut self, action: &Action) -> Result<(), Receipt> {
+        let (began, limits) = (self.watch.now(), &self.watch.limits);
+        let (soon, busy) = (began + limits.prove, began + limits.busy);
+        while self.page_missing(action) {
+            let end = if self.seen.loading { busy } else { soon };
+            if self.watch.now() >= end {
+                break;
+            }
+            self.watch.pause(end)?;
+            self.look(Scope::Visible)?;
+        }
+        Ok(())
+    }
 }

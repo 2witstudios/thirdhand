@@ -17,6 +17,7 @@ pub struct Entry {
     pub at: Moment,
     pub run: u64,
     pub ticket: Ticket,
+    pub agent: u64,
     pub by: Vec<By>,
     pub action: Action,
 }
@@ -31,6 +32,7 @@ pub struct Snapshot {
     pub knows: HashMap<Id, Known>,
     pub focus: Option<Id>,
     pub files: Vec<File>,
+    pub loading: bool,
 }
 
 /// What an app says aloud when it does something.
@@ -76,6 +78,10 @@ pub struct World {
     pub clings: usize,
     /// Whether apps that are asked to come forward stay where they are, and nobody says so.
     pub refuses: bool,
+    /// The app that the person is in with another window than the one an agent works in.
+    pub elsewhere_in: Option<u64>,
+    /// Whether asking for that window back is a change of desktop, in which reports may be missed.
+    pub spaces: bool,
     pub(super) record: FrontRecord,
     /// Who came to the front and when, as far as the system hasn't said so yet.
     pub(super) changes: VecDeque<(Option<u64>, Moment)>,
@@ -149,11 +155,6 @@ impl World {
         self.put(after, run, Work::Does(does));
     }
 
-    /// Whether the front is borrowed now.
-    pub fn is_lent(&self) -> bool {
-        self.lent.is_some()
-    }
-
     pub(super) fn view(&mut self, run: u64) -> Option<View> {
         let (now, mum) = (self.now, self.is_mum(run));
         let app = self.app(run)?;
@@ -171,6 +172,7 @@ impl World {
             knows,
             focus,
             files: files.clone(),
+            loading,
         });
         let mut shown = controls;
         // Even the platform never sees what a password field holds.

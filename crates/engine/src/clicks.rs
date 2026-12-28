@@ -1,15 +1,17 @@
-//! What the person has to be told of their clicks and keys. It waits here for an answer that tells it, whatever heard it.
+//! What is told beside the receipts, most of it of the person's clicks and keys. It waits here for an answer that tells it, whatever heard it.
 
 use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::engine::Going;
+use crate::front::Back;
 use crate::hands::{App, Event, What};
 use crate::receipt::{Receipt, failed};
 use crate::run::Run;
 use crate::watch::{NOTICE, Watch};
 
 const KEY: &str = "This wasn't done, because of the person's key that is told below.";
+const KEPT: &str = "This wasn't done, because a window of the app may still be in front of the person's.";
 
 /// By the key of the app that opened something then, or had the keyboard.
 #[derive(Debug, Default)]
@@ -21,7 +23,7 @@ impl Clicks {
     }
 
     pub(crate) fn heard(&self, app: &App, events: &[Event]) {
-        let theirs = events.iter().map(|e| e.what).filter(|what| what.of_the_person().is_some());
+        let theirs = events.iter().map(|e| e.what).filter(|what| what.to_tell().is_some());
         self.all().extend(theirs.map(|what| (app.key.clone(), what)));
     }
 
@@ -31,8 +33,8 @@ impl Clicks {
             return Vec::new();
         }
         let line = |(_, what): (_, What)| match step {
-            Some(n) if what == What::KeyWent => Some(format!("In step {n}: {}", what.of_the_person()?)),
-            _ => what.of_the_person().map(str::to_owned),
+            Some(n) if what == What::KeyWent => Some(format!("In step {n}: {}", what.to_tell()?)),
+            _ => what.to_tell().map(str::to_owned),
         };
         self.all().extract_if(.., |(key, _)| *key == app.key).filter_map(line).collect()
     }
@@ -51,6 +53,9 @@ impl Watch<'_> {
         self.check()?;
         self.listen(self.now())?;
         let went = self.key.is_some() || self.clicks.all().contains(&(self.app.key.clone(), What::KeyWent));
+        if self.borrowed.borrow().iter().any(|b| b.back == Back::Kept) {
+            return Err(failed(KEPT));
+        }
         if went && self.app.running { Err(failed(KEY)) } else { Ok(()) }
     }
 }

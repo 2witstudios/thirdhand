@@ -5,7 +5,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 
-use crate::done_on::{page_missing, places};
+use crate::done_on::places;
 use crate::engine::{CHANGED, Going};
 use crate::filled::{Filled, gone};
 use crate::find::Refs;
@@ -45,14 +45,18 @@ pub(crate) struct Run<'a> {
     pub(crate) on: Option<Vec<Site>>,
     /// What the steps set, each control once.
     pub(crate) set: Vec<Filled>,
-    /// What else the receipts say of the front.
+    /// What else the receipts say: of the front, and of a list that stays open.
     pub(crate) more: Vec<(usize, &'static str)>,
     /// Whether a list of ours has had the person's keyboard since it was last listened for their keys.
     pub(crate) grabbed: bool,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
+    /// What the step means its control by.
+    pub(crate) target: String,
     /// Where the cursor was when this step was judged in front. Some apps don't say it from behind.
     pub(crate) cursor: Cell<Option<Id>>,
+    /// Every control whose options we asked for, and in which step. A press that got no answer can still be done, long after another was.
+    pub(crate) opened: Vec<(usize, Control)>,
     /// Since a `front` step, until a `wait`.
     pub(crate) stays_in_front: bool,
     /// The window before the last step that did something, so a `wait` knows what is new.
@@ -95,7 +99,9 @@ impl<'a> Run<'a> {
             more: Vec::new(),
             grabbed: false,
             unfolded: None,
+            target: String::new(),
             cursor: Cell::default(),
+            opened: Vec::new(),
             stays_in_front: false,
             before_last: None,
             due: None,
@@ -109,6 +115,7 @@ impl<'a> Run<'a> {
         let mut receipts: Vec<Receipt> = Vec::new();
         for (i, step) in steps.iter().enumerate() {
             (self.at, self.table.step) = (i + 1, i + 1);
+            self.target.clone_from(&step.target);
             (self.marked, self.on, self.due, self.cursor) = (step.risky, None, None, Cell::default());
             self.began.push(self.watch.now());
             let (was, heard) = (self.seen.clone(), self.told.clone());
@@ -164,26 +171,6 @@ impl<'a> Run<'a> {
         }
     }
 
-    fn page_missing(&self, action: &Action) -> bool {
-        page_missing(&self.watch.app, action, &self.seen)
-    }
-
-    /// Waits for the page that a browser's own button or key is about. Not for ever: some windows never show one, and then
-    /// nobody can tell which website it is.
-    fn page_shown(&mut self, action: &Action) -> Result<(), Receipt> {
-        let (began, limits) = (self.watch.now(), &self.watch.limits);
-        let (soon, busy) = (began + limits.prove, began + limits.busy);
-        while self.page_missing(action) {
-            let end = if self.seen.loading { busy } else { soon };
-            if self.watch.now() >= end {
-                break;
-            }
-            self.watch.pause(end)?;
-            self.look(Scope::Visible)?;
-        }
-        Ok(())
-    }
-
     /// Leave to do what `make` comes to, which is asked again whenever time has passed: first for being where it is
     /// done, then for the step. What the person said, and whether they were asked again, holds for all its tries.
     fn permit(&mut self, make: &Make<'_, 'a>, said: &mut (Option<Yes>, bool)) -> Result<Permit, Receipt> {
@@ -208,10 +195,10 @@ impl<'a> Run<'a> {
                 question.what.insert_str(0, AGAIN);
                 question.first.insert_str(0, AGAIN);
             }
-            // An open list would have the person's keys for as long as they think.
+            // An open list would have the person's keys for as long as they think. In a slow app it can come up again meanwhile.
             let unfolded = self.unfolded.clone();
             self.fold()?;
-            *yes = Some(self.ask(question)?);
+            *yes = Some(self.ask(question).inspect_err(|_| self.unfolded.clone_from(&unfolded))?);
             // People take their time, and windows change.
             self.look(Scope::Visible)?;
             if let Some(of) = unfolded {
@@ -308,6 +295,7 @@ impl<'a> Run<'a> {
             while let Err(Undone::Needs { permit, front }) = done {
                 done = self.later(permit, make, front);
             }
+            self.opened.extend(self.watch.opened.take().map(|of| (self.at, of)));
             match done {
                 Ok(acted) => return Ok(acted),
                 Err(Undone::Over(receipt)) => return Err(receipt),
