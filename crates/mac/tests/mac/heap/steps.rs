@@ -4,8 +4,8 @@
 const SMALLEST: usize = 16;
 /// A page, the least that no `malloc` gave.
 const PAGE: usize = 16 * 1024;
-/// So much a look the blocks have to grow in any case. Where nothing was lost, the middle step was under 1 KB in all 55 series
-/// of five runs on macOS 15 and 26, and 0 KB as they were written down. Lost on purpose, 16 bytes made it 6 KB in 9 of 9.
+/// So much a look the blocks have to grow in any case. Where nothing was lost, the middle step was under 1 KB in all 59 series
+/// of six runs on macOS 15 and 26, and 0 KB as they were written down. Lost on purpose, 16 bytes made it 6 KB in 10 of 10.
 const ROOM: isize = 1024;
 /// So much of the process's memory is a loss however often it was done. The most without one was 80 KB, in the first reads of a browser's page.
 const PAGES: isize = 200 * 1024;

@@ -9,11 +9,14 @@ fn kb(seen: [usize; 10]) -> [usize; 10] {
     seen.map(|n| n * 1024)
 }
 
-/// Once nothing was found here: the first step was taken for a table that grows, and what was left was just under the room.
+/// Nothing was found in these two: the first step was taken for a table that grows, and what was left was under the room.
 #[test]
 fn a_block_lost_each_time_is_found_behind_a_large_first_step() {
     // macOS 15, run 52199672170: 16 bytes lost each time.
     let blocks = kb([2164, 2214, 2220, 2227, 2233, 2230, 2236, 2242, 2248, 2255]);
+    assert!(lost(&blocks, &[0; 10], 400));
+    // The same on macOS 26, run 52198864957. Here 16 KB went away again after the first step.
+    let blocks = kb([2289, 2360, 2344, 2350, 2356, 2362, 2368, 2375, 2381, 2387]);
     assert!(lost(&blocks, &[0; 10], 400));
 }
 
