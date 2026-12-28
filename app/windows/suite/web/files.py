@@ -1,11 +1,14 @@
 """Files for a page, through Windows' own file window: its full path in the field "File name", then Open. The person is in another app
 all the while, and what the page got is what counts. Their window stays for what comes next, and gets the front back."""
-import itertools, json, pathlib, shutil, subprocess, sys, tempfile, time
+import itertools, json, pathlib, random, shutil, subprocess, sys, tempfile, time
 from here import Watch, front_app
 from clicks import at, click, t, u
 HERE = pathlib.Path(__file__).parent.parent
+def folder():
+    """One of its own, with a name of letters alone: "made-up-u96u10bs" had a sum in it, and pressing Escape was asked about "for 10bs"."""
+    new = pathlib.Path(tempfile.gettempdir(), "made-up-" + "".join(random.choices("abcdefghijklmnopqrstuvwxyz", k=12))); new.mkdir(); return new
 def files(c, w, a, check):
-    short = pathlib.Path(tempfile.mkdtemp(prefix="made-up-")); long = short.resolve(); (long / "in here").mkdir()
+    short = folder(); long = short.resolve(); (long / "in here").mkdir()
     one, deep, two = str(long / "proof.txt"), str(long / "in here" / "proof.txt"), str(long / "zwei Wörter 文.txt")
     for path, size in ((one, 3), (deep, 7), (two, 5)): pathlib.Path(path).write_bytes(b"x" * size)
     them, theirs = person(); spot = (500, 350)
@@ -48,7 +51,7 @@ def theirs_in_front(window, spot):
     return u.GetForegroundWindow() == window
 def asked(start, w, a, check):
     """The same at Ask, for a person who is asked in a chat: word for word what they read, that a no sends nothing and a yes that file alone. Gives back a client at Full."""
-    long = pathlib.Path(tempfile.mkdtemp(prefix="made-up-")).resolve(); site = w.url.split("/")[2]; (long / "real").mkdir(); (long / "real" / "proof.txt").write_bytes(b"x")
+    long = folder().resolve(); site = w.url.split("/")[2]; (long / "real").mkdir(); (long / "real" / "proof.txt").write_bytes(b"x")
     subprocess.run(["cmd", "/c", "mklink", "/J", str(long / "way"), str(long / "real")], check=True, stdout=subprocess.DEVNULL); sizes = iter(range(11, 99))
     ALWAYS, NOT_ALL = " “Always” is for all files right in that folder, on this website.", " The `upload` rule covers no file: that takes one for a folder and website."
     def may(*whats, only=None, agent="ag-1", upload="allow"):
