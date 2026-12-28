@@ -29,9 +29,9 @@ const KEY: Duration = Duration::from_secs(10);
 /// The process ends, so nobody hears the answer to a question any more.
 pub(crate) static ENDS: AtomicBool = AtomicBool::new(false);
 const UNSEEN: &str = "The person was never shown this question. You can ask again";
-const TAKEN: &str =
+pub(crate) const TAKEN: &str =
     "Control-Option-Escape doesn't work now, because another app has it. Open Third Hand to stop agents.";
-const UNKNOWN: &str = "Control-Option-Escape may not work now. Open Third Hand to stop agents.";
+pub(crate) const UNKNOWN: &str = "Control-Option-Escape may not work now. Open Third Hand to stop agents.";
 
 /// macOS as it is. With `refuse_all` nothing is shown, as if they closed it at once.
 pub(crate) struct Real {

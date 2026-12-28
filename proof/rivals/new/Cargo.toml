@@ -4,7 +4,7 @@ version = "0.0.0"
 edition = "2024"
 license = "MIT"
 publish = false
-description = "The new thirdhand as an MCP server, for a caller with the person's full trust. For the rivals' table, on hosted Macs only"
+description = "The new thirdhand as an MCP server, for a caller with the person's full trust. For the rivals' table, on hosted machines only"
 
 [dependencies]
 engine = { path = "../../../crates/engine" } # looks, steps and the guard
@@ -13,6 +13,9 @@ server = { path = "../../../crates/server" } # MCP, as an agent hears it
 [target.'cfg(target_os = "macos")'.dependencies]
 mac-hands = { path = "../../../crates/mac" } # what is measured
 objc2 = "0.6.3" # the main thread, which hears who is in front
+
+[target.'cfg(windows)'.dependencies]
+windows-hands = { path = "../../../crates/windows" } # what is measured
 
 [lints.clippy]
 all = "deny"

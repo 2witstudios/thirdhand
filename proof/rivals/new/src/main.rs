@@ -1,21 +1,19 @@
-//! The new thirdhand as an MCP server on its standard input and output: the server, the engine and the Mac's hands of
-//! this commit, and between them and the agent the same relay as in the program people get. That one has a process that
+//! The new thirdhand as an MCP server on its standard input and output: the server, the engine and this system's hands,
+//! all of this commit, and between them and the agent the same relay as in the program people get. That one has a process that
 //! stays; here everything ends with the agent.
 //!
 //! The caller has the person's full trust, as in `app/windows/examples/at-full.rs`, so that no job waits for an answer. What
 //! would be asked all the same is refused, and written to `ASKED`. It isn't shipped, and works only on a hosted machine.
 
-#[cfg(target_os = "macos")]
-mod mac {
+#[cfg(any(target_os = "macos", windows))]
+mod host {
     use std::io::Write;
-    use std::os::unix::net::UnixStream;
     use std::sync::Arc;
 
     use engine::guard::{Question, Said};
+    use engine::hands::Hands;
     use engine::rules::{Answer, Caller, Level, Rule, Where};
     use engine::{Engine, Limits};
-    use mac_hands::{Mac, front, helper};
-    use objc2::MainThreadMarker;
     use server::{Host, Known, Peer, Who, Window};
 
     struct Everyone;
@@ -63,49 +61,71 @@ mod mac {
         }
     }
 
-    pub(crate) fn main() -> Result<(), String> {
-        // The same program is also what shuts an open list if this one dies.
-        if helper::served() {
-            return Ok(());
-        }
-        // Both when it was built and now, so that one built on somebody's Mac never serves.
+    /// Both when it was built and now, so that one built on somebody's computer never serves.
+    pub(crate) fn may() -> Result<(), String> {
         let hosted = Some("github-hosted");
         if option_env!("RUNNER_ENVIRONMENT") != hosted || std::env::var("RUNNER_ENVIRONMENT").ok().as_deref() != hosted {
             return Err("this asks nobody before it does something: only on a hosted machine".to_owned());
         }
-        let main = MainThreadMarker::new().ok_or("this has to be the main thread")?;
-        front::watch(main);
-        let hands = Arc::new(Mac::default());
+        Ok(())
+    }
+
+    /// Serves the agent until it is gone.
+    pub(crate) fn serve(hands: Arc<dyn Hands + Send + Sync>) -> Result<(), String> {
         let note = std::env::temp_dir().join(format!("thirdhand-new-{}", std::process::id()));
-        let engine = Engine::new(Arc::clone(&hands) as _, Limits::default());
+        let engine = Engine::new(hands, Limits::default());
         let host = Arc::new(Host::new(engine, Box::new(Nobody), Box::new(Everyone), note));
         let join = move || {
-            let pair = || -> std::io::Result<_> {
-                let (ours, theirs) = UnixStream::pair()?;
-                Ok((ours.try_clone()?, ours, theirs.try_clone()?, theirs))
-            };
-            let (from, to, asks, out) = pair().map_err(|e| e.to_string())?;
+            let pipe = || std::io::pipe().map_err(|e| e.to_string());
+            let ((from, asks), (answers, to)) = (pipe()?, pipe()?);
             let host = Arc::clone(&host);
             std::thread::spawn(move || host.serve(from, to, Peer::default()));
-            Ok((asks, out))
+            Ok((answers, asks))
         };
-        std::thread::spawn(move || {
-            let done = server::relay((std::io::stdin(), std::io::stdout()), join);
-            front::give_back();
-            hands.rest();
-            if let Err(why) = &done {
-                eprintln!("{why}");
-            }
-            std::process::exit(i32::from(done.is_err()));
-        });
-        front::turn(main)
+        server::relay((std::io::stdin(), std::io::stdout()), join)
     }
 }
 
-fn main() {
-    #[cfg(target_os = "macos")]
-    if let Err(why) = mac::main() {
-        eprintln!("{why}");
-        std::process::exit(1);
+#[cfg(target_os = "macos")]
+fn main() -> Result<(), String> {
+    use mac_hands::{Mac, front, helper};
+
+    // The same program is also what shuts an open list if this one dies.
+    if helper::served() {
+        return Ok(());
     }
+    host::may()?;
+    let main = objc2::MainThreadMarker::new().ok_or("this has to be the main thread")?;
+    front::watch(main);
+    let hands = std::sync::Arc::new(Mac::default());
+    std::thread::spawn(move || {
+        let done = host::serve(std::sync::Arc::clone(&hands) as _);
+        front::give_back();
+        hands.rest();
+        if let Err(why) = &done {
+            eprintln!("{why}");
+        }
+        std::process::exit(i32::from(done.is_err()));
+    });
+    front::turn(main)
 }
+
+#[cfg(windows)]
+fn main() -> Result<(), String> {
+    use engine::hands::Hands;
+    use windows_hands::{Windows, person};
+
+    host::may()?;
+    if !person::has_a_desktop() {
+        return Err("this isn't the person's desktop".to_owned());
+    }
+    // The simulated person's clicks are made up too, and have to count as a person's.
+    person::made_up_clicks_are_theirs();
+    let hands = std::sync::Arc::new(Windows::new());
+    let done = host::serve(std::sync::Arc::clone(&hands) as _);
+    hands.give_back();
+    done
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn main() {}
