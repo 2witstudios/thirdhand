@@ -77,11 +77,13 @@ pub(crate) fn answer(to: &mut impl Write, result: Result<&str, &str>) -> io::Res
     say(to, &json!({"ok": ok, "text": text}))
 }
 
+/// Why there is no answer, if the other end ended or takes longer than its connection waits.
+pub const GONE: &str = "thirdhand's background process went away";
+
 /// Says what is wanted and gives the answer. An error is one for the person to read.
 pub fn ask(want: Want, from: &mut impl BufRead, to: &mut impl Write) -> Result<String, String> {
-    let gone = "thirdhand's background process went away";
-    say(to, &json!({"thirdhand": VERSION, "want": want.word()})).map_err(|_| gone)?;
-    let answer: Value = line(from).and_then(|l| serde_json::from_slice(&l).ok()).ok_or(gone)?;
+    say(to, &json!({"thirdhand": VERSION, "want": want.word()})).map_err(|_| GONE)?;
+    let answer: Value = line(from).and_then(|l| serde_json::from_slice(&l).ok()).ok_or(GONE)?;
     let text = answer["text"].as_str().unwrap_or_default().to_owned();
     if answer["ok"] == true { Ok(text) } else { Err(text) }
 }

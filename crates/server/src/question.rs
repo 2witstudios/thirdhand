@@ -19,7 +19,7 @@ pub use asking::IN_CHAT;
 /// No answer in this time, in our own window, is a no. It doesn't run while the person's focus is in the window,
 pub const PATIENCE: Duration = Duration::from_secs(60);
 /// and this many times that is the most in all.
-const LONGEST: u32 = 5;
+pub const LONGEST: u32 = 5;
 /// The most of one step that our own window shows.
 const SHOWN: usize = 1000;
 

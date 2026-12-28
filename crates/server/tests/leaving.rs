@@ -107,12 +107,17 @@ fn what_became_of_an_update_is_told_once() {
 fn going_back_to_the_version_before_takes_the_persons_yes() {
     let desk = Desk::new(vec![apps::form(1)]);
     let (said, _kept) = wants(&desk, Want::Back).recv_timeout(LONG).unwrap();
+    assert_eq!(said, Err("no version from before is kept".into()));
+    assert!(desk.person.confirms.lock().unwrap().is_empty());
+    desk.person.kept.store(true, Ordering::SeqCst);
+    let (said, _kept) = wants(&desk, Want::Back).recv_timeout(LONG).unwrap();
     assert_eq!(said, Err("the person didn't agree to go back".into()));
     assert!(desk.client().look("Form").0, "it goes on");
     desk.person.yes.store(true, Ordering::SeqCst);
     let (said, _kept) = wants(&desk, Want::Back).recv_timeout(LONG).unwrap();
-    assert!(said.is_ok() && !desk.client().look("Form").0);
-    has(&desk.person.confirms.lock().unwrap()[1], "Go back to the version of thirdhand before");
+    // Whoever exchanges it hears which version they agreed to.
+    assert!(said == Ok("0.0.9".into()) && !desk.client().look("Form").0);
+    has(&desk.person.confirms.lock().unwrap()[1], "Change thirdhand to version 0.0.9?");
 }
 
 /// Whoever wanted it may never come back, and holds the connection all the same.

@@ -138,12 +138,18 @@ fn more_lines_in_one_part_than_allowed() {
         tree.write("crates/xcode-build/src/rest.rs", &"// a\n".repeat(300));
         fill("crates/asking/src", 3);
         tree.write("crates/asking/src/rest.rs", &"// a\n".repeat(100));
-        // On Windows the crate and its app are counted together.
+        // A platform's crate and its app are counted together.
         fill("crates/windows/src", 12);
         tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(200));
         fill("app/windows/src", 5);
         fill("crates/mac/src", 17);
         tree.write("crates/mac/src/rest.rs", &"// a\n".repeat(200));
+        // On the Mac being an app is a part of its own.
+        fill("crates/mac-app/src", 3);
+        tree.write("app/mac/rest.rs", &full);
+        tree.write("app/mac/more.rs", &"// a\n".repeat(210));
+        // Tests aren't counted.
+        tree.write("app/mac/tests/try.sh", &full);
         tree
     };
     let one_more = |name: &str, path: &str, what: &str| says(&all_full(name).breaks(path, "// a\n"), what);
@@ -157,6 +163,7 @@ fn more_lines_in_one_part_than_allowed() {
         "7001 shipped lines in crates/windows/ and app/windows/,",
     );
     one_more("mac", "crates/mac/src/last.rs", "7001 shipped lines in crates/mac/,");
+    one_more("mac-app", "app/mac/last.swift", "1811 shipped lines in crates/mac-app/ and app/mac/,");
 }
 
 #[test]
@@ -199,6 +206,35 @@ fn a_crate_of_ours_under_the_one_that_stands_alone() {
     let tree = Tree::new("alone-sound");
     tree.write(path, &format!("{head}# reads\nserde = \"1\"\n"));
     tree.write("crates/app-store/Cargo.toml", &format!("{head}# builds\nxcode-build.workspace = true\n"));
+    assert!(rules::check(&tree.0).is_empty());
+}
+
+/// The app's part of the Mac has lines of its own. That is no way round the hands' limit as long as neither knows the other.
+#[test]
+fn the_macs_hands_and_its_app_joined_anywhere_but_in_the_app() {
+    let head = "[package]\n[lints]\nworkspace = true\n[dependencies]\n";
+    let app = "crates/mac-app/Cargo.toml";
+    for (i, line) in
+        ["mac-hands.workspace = true # a", "engine.workspace = true", "server = { path = \"../server\" } # a"]
+            .iter()
+            .enumerate()
+    {
+        let found = Tree::new(&format!("mac-app{i}")).breaks(app, &format!("{head}{line}\n"));
+        says(&found, "crates/mac-app/ depends on");
+    }
+    for (i, path) in
+        ["crates/mac/Cargo.toml", "crates/server/Cargo.toml", "app/windows/Cargo.toml"].iter().enumerate()
+    {
+        let line = "other = { package = \"mac-app\", path = \"../mac-app\" } # a reason";
+        let found = Tree::new(&format!("mac-user{i}")).breaks(path, &format!("{head}{line}\n"));
+        says(&found, "only app/mac/ may use `mac-app`");
+    }
+    let tree = Tree::new("mac-sound");
+    tree.write(app, &format!("{head}# the system\nlibc = \"0.2\"\n"));
+    tree.write(
+        "app/mac/Cargo.toml",
+        &format!("{head}# a\nmac-app.workspace = true\n# a\nmac-hands.workspace = true\n"),
+    );
     assert!(rules::check(&tree.0).is_empty());
 }
 

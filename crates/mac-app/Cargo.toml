@@ -1,0 +1,47 @@
+[package]
+name = "mac-app"
+description = "What thirdhand.app needs of macOS besides the hands: launchd, its socket, and who is at the other end"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+# Elsewhere this crate is empty, and Apple's don't build there.
+[target.'cfg(target_os = "macos")'.dependencies]
+# The home from the account, files being watched, and one copy at a time.
+libc = "0.2"
+# What macOS says of a program's signature.
+objc2-security = { version = "0.3.2", default-features = false, features = ["std", "CSCommon", "SecCode", "SecRequirement", "SecStaticCode", "SecBase"] }
+# What its answers are made of.
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFBase", "CFData", "CFDictionary", "CFNumber", "CFString", "CFURL"] }
+# Hearing messages over XPC, which takes a block.
+block2 = "0.6.2"
+# Having launchd know the launch agent in the app.
+objc2-service-management = { version = "0.3.2", default-features = false, features = ["std", "SMAppService", "SMErrors", "block2", "objc2", "objc2-foundation"] }
+# Talking to Apple's frameworks.
+objc2 = "0.6.3"
+# Which app this is, and which macOS.
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSBundle", "NSError", "NSProcessInfo", "NSString"] }
+
+# It has a `main` of its own: it starts itself again, before any thread.
+[[test]]
+name = "loose"
+harness = false
+
+# The workspace's lints, except that this crate may use `unsafe`, with a reason beside each block.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "deny"
+unreachable_pub = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+disallowed_methods = "deny"

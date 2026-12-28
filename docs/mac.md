@@ -171,12 +171,15 @@ no other part of a read left anything. So every call into the hands has such a p
 SwiftUI makes most of it anew for each read: 212 things, whose numbers are forgotten every 30 reads. Over 390 reads it
 came back to the same 1404 KB each time on macOS 26, and to 1452 to 1472 KB on 15 (run 52106499755).
 
-**Open, before a release for the Mac: on macOS 15 our memory grows with each read of a browser**, by 295 and 155 bytes for Chrome and 109
-for Safari (runs 52157249970 and 52159119342, 750 reads each). It was flat for Chrome in an earlier run (52125777032), and is flat for the
-test form on 15 and for both browsers on macOS 26. At 300 bytes and one read a second for 8 hours that is about 8.5 MB. What grows isn't
-known yet. `leaks` can't say: it takes Rust's hash tables for lost, since their pointers lead into the middle of a block. Next is the same
-number of reads with Apple's calls alone, which tells whether it is ours. The browsers' test prints the number each time, and is red
-above 600 on 15, and above 4 anywhere else.
+**On macOS 15 `malloc` counts wrongly, and nothing is lost.** Its own count of the bytes in use (`malloc_zone_statistics`) grew by 100
+to 440 bytes for each read of a page in a browser, and in one run by 204 for each of the form (run 52186852928). 20,000 reads of the form in each
+of six processes (run 52188111303): the count grew by 5.3, 2.4 and 0.4 MB in three, and by about 0.1 MB in the others. In all six the blocks that `heap`
+found stayed the same from the 2000th read on, 1200 to 1224 KB, and what macOS counts as the process's memory stayed between 6,100 and 6,400 KB. The count that grows is
+that of one zone (`MallocHelperZone`): it said 250,000 blocks at the end, where `heap` found 10,900 in all zones. So the
+tests go by `heap`'s blocks and by the process's memory, and have no exception for macOS 15.
+Chrome and Safari, 750 and then 1500 reads of a page each (run 52189440623): 0 bytes a read in blocks on macOS 15 and 26. The process's memory
+stayed the same but for Chrome on 15, where it grew by 464 KB in the first 750 reads and by 80 KB in the next 1500. No block of ours
+is behind that, so it is taken for what `malloc` keeps for itself [guess].
 
 ## Pages that are still loading
 
@@ -234,7 +237,7 @@ menu bar.
 - That pause is 1.0 s, by the lead's rule for how many keys may be lost. The proof lane measured on macOS 26 that an
   opening holds the keyboard for 37 ms on average (95% range 32 to 42), only while the list can be seen, and that
   another process learns of a key within 13 ms (40 keys). Not measured: the same for mouse events, and macOS 15. The
-  engine still waits 0.7 s.
+  engine waits that long before every use of the front.
 - If thirdhand ends while a list is open, a second process shuts it.
 - **That the app has answered the press says nothing of the list.** The answer came about 0.5 ms after the press,
   and the list up to 46 ms after it on macOS 15 (83 openings) and up to 117 ms on macOS 26 (71, run 52164472338). Taken for shut
@@ -355,7 +358,8 @@ window decides nothing.
 - Any window over it counts, of whatever program, at whatever level, and also one that clicks go through. Only the pointer
   is let through, which is a window of the window server's, known by the program that process runs and not by the level.
   A window that says it can't be seen (`alpha` 0) isn't counted: many tools keep one over the whole screen.
-- The time starts anew when it gets the focus, five minutes at most in all.
+- It counts no time itself. The server does, and hears whether the focus is in it: as long as it is, the minute doesn't
+  run out, five minutes at most in all. One that waits for its turn doesn't count the focus of the one that is up.
 
 **The combination** writes no letter on any layout, as it has no Option in it. VoiceOver's all have Control and Option
 together. Space is in the same place under the same name everywhere. macOS lists its own combinations
@@ -411,8 +415,14 @@ by us: hosted machines have 15 and 26. Where it comes from is on HAND-7.1's page
 `person::stop_key` hears of Control-Option-Escape whatever app is in front, through the same handler as the question's
 combination, which tells them apart by number. By Apple's header (`CarbonEvents.h`), every program that asked for a
 combination hears of it, unless one asked to have it alone: then only that one does, and the others aren't told. So it is
-tried first whether anybody else has it, and `Shared` is the answer then. That is also the answer while a second copy of
-thirdhand runs, where both hear of it. Not measured: the key while VoiceOver is on, whose own keys are Control and Option.
+tried first whether anybody else has it, and `Shared` is the answer then. Measured on macOS 15 and 26 (run 52186852928):
+
+- Two copies of thirdhand: both are told `Works`, and both hear the key once.
+- Another program that asked first to have it alone: the answer is `Shared`, and nothing is heard while that one runs. Once it has
+  ended, the key is heard.
+- Another program that asks for that later: the answer was `Works`, and nothing is heard any more. Nothing tells us.
+
+Not measured: the key while VoiceOver is on, whose own keys are Control and Option.
 
 Not measured either: a program with the Accessibility permission can switch off macOS's own combinations while it is in front
 (`PushSymbolicHotKeyMode`), as remote desktops may. If that holds for ours too, the stop key does nothing there, though it

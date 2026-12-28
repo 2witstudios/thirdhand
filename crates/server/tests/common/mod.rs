@@ -84,6 +84,8 @@ pub struct Person {
     pub confirms: Mutex<Vec<String>>,
     /// Hasn't let it use the apps yet.
     pub forbids: AtomicBool,
+    /// A version from before is there.
+    pub kept: AtomicBool,
     pub pace: Arc<Pace>,
 }
 
@@ -118,6 +120,9 @@ impl Window for TheirWindow {
         self.0.confirms.lock().unwrap().push(heading.to_owned());
         self.0.waits(over);
         self.0.yes.load(Ordering::SeqCst)
+    }
+    fn before(&self) -> Option<String> {
+        self.0.kept.load(Ordering::SeqCst).then(|| "0.0.9".to_owned())
     }
     fn reached(&self) -> bool {
         self.0.reached.load(Ordering::SeqCst)
@@ -183,7 +188,7 @@ impl Desk {
     pub fn connect(&self, process: Option<u32>) -> (std::io::PipeReader, PipeWriter, Receiver<Served>) {
         let ((from_us, to_host), (from_host, to_us)) = (pipe().unwrap(), pipe().unwrap());
         let (host, (ended, end)) = (Arc::clone(&self.host), channel());
-        std::thread::spawn(move || ended.send(host.serve(from_us, to_us, Peer { process })));
+        std::thread::spawn(move || ended.send(host.serve(from_us, to_us, Peer { process, token: None })));
         (from_host, to_host, end)
     }
 

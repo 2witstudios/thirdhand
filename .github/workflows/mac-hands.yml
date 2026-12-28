@@ -2,7 +2,7 @@ name: Mac hands
 # Hosted Macs are few and shared, so only a change to something tested here takes one.
 on:
   push:
-    paths: ["crates/mac/**", "crates/hands/**", "crates/engine/src/**", "Cargo.lock", "rust-toolchain.toml", ".github/workflows/mac-hands.yml"]
+    paths: ["crates/mac/**", "crates/mac-app/**", "app/mac/src/**", "crates/hands/**", "crates/engine/src/**", "Cargo.lock", "rust-toolchain.toml", ".github/workflows/mac-hands.yml"]
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
@@ -22,7 +22,10 @@ jobs:
       - name: The Rust version this repository names
         run: rustup toolchain install
       - name: Build and lints
-        run: cargo clippy -p mac-hands --all-targets --locked --quiet -- -D warnings
+        run: cargo clippy -p mac-hands -p mac-app -p thirdhand-mac --all-targets --locked --quiet -- -D warnings
+      # They open no window. Among them: who may be vouched for, by its signature. Elsewhere they are empty.
+      - name: The app's own tests
+        run: cargo test -p mac-app -p thirdhand-mac --locked
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
       - name: Allow Accessibility
         run: |

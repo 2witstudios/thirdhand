@@ -181,23 +181,32 @@ fn nothing_counts_without_the_focus_nor_just_after_it_came() {
 }
 
 #[test]
-fn the_time_starts_anew_but_not_for_ever() {
-    let minute = Duration::from_secs(60);
-    let mut state = State { stand: Stand::Up, up: START, since: START };
-    assert!(!state.late(minute, later(59_999)) && state.late(minute, later(60_000)));
-    state.since = later(59_000);
-    assert!(!state.late(minute, later(118_999)) && state.late(minute, later(119_000)));
-    state.since = later(290_000);
-    assert!(!state.late(minute, later(299_999)) && state.late(minute, later(300_000)));
-}
-
-#[test]
 fn the_first_answer_stays() {
-    let long = Duration::from_secs(60);
     let one = shared();
     tell(&one, Stand::Over(Pressed::Dont));
     tell(&one, Stand::Up);
     tell(&one, Stand::Over(Pressed::Longer));
-    assert_eq!(wait(&one, long, &|| true), Pressed::Dont);
-    assert_eq!(wait(&shared(), long, &|| true), Pressed::Nothing);
+    assert_eq!(wait(&one, &|| true), Pressed::Dont);
+    assert_eq!(wait(&shared(), &|| true), Pressed::Nothing);
+}
+
+/// How long it stays is for `over` alone, which may ask where the focus is while the window waits.
+#[test]
+fn it_stays_until_it_is_over_and_says_whether_the_focus_is_in_it() {
+    let one = shared();
+    tell(&one, Stand::Up);
+    assert!(!reached(), "no question of this thread is up");
+    OWN.set(Some(Arc::clone(&one)));
+    assert!(!reached());
+    lock(&one.0).focused = true;
+    // One that waits for its turn on another thread isn't the one they are in.
+    assert!(!std::thread::spawn(reached).join().unwrap());
+    let looks = std::cell::Cell::new(0);
+    let left = || {
+        looks.set(looks.get() + 1);
+        lock(&one.0).focused = looks.get() < 5;
+        !reached()
+    };
+    assert_eq!((wait(&one, &left), looks.get()), (Pressed::Nothing, 5));
+    OWN.set(None);
 }
