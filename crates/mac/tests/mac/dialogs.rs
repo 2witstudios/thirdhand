@@ -23,33 +23,30 @@ pub(crate) fn real() -> usize {
         ("Script Editor", "Script Editor > Settings…"),
     ];
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
-    let mut last = "";
     for (app, menu) in asks {
-        if app != last {
-            let _ = Command::new("open").args(["-g", "-a", app]).status();
-            pause(6000);
-            if app == "TextEdit" {
-                let out = engine.act(&call(), app, &json!([{"do": "menu", "target": "File > New"}]));
-                println!("       {app}: {:?}", out.receipts);
-            }
-        }
-        last = app;
         for n in 0..3 {
+            // Started by a step of ours each time, so that its menus may be used. Finder always runs, so something is used there.
+            let does = |step: Value| engine.act(&call(), app, &json!([step])).receipts;
+            if app == "Finder" {
+                let _ = Command::new("open").arg("/Applications").status();
+                pause(2000);
+                engine.look(&call(), Some(app), None, None);
+                println!("       click {:?}", does(json!({"do": "click", "target": "Utilities"})));
+            } else {
+                let _ = Command::new("pkill").args(["-x", app]).status();
+                pause(1500);
+                engine.look(&call(), Some(app), None, None);
+                pause(2500);
+            }
             let from = clock::now();
-            let out = engine.act(&call(), app, &json!([{"do": "menu", "target": menu}]));
-            println!(
-                "DIALOG {app}, {menu}, {n}: done after {:.0?}, {:?}",
-                clock::now().since(from),
-                out.receipts
-            );
+            let said = does(json!({"do": "menu", "target": menu}));
+            println!("DIALOG {app}, {menu}, {n}: done after {:.0?}, {said:?}", clock::now().since(from));
             // Long enough for a late one, and for the engine to find a person who pauses.
-            pause(3000);
-            let out = engine.act(&call(), app, &json!([{"do": "press", "target": "escape"}]));
-            println!("DIALOG {app}, {menu}, {n}: Escape {:?}", out.receipts);
-            pause(300);
-            let out = engine.act(&call(), app, &json!([{"do": "press", "target": "cmd+w"}]));
-            println!("       cmd+w {:?}", out.receipts);
-            pause(300);
+            pause(2500);
+            println!(
+                "DIALOG {app}, {menu}, {n}: Escape {:?}",
+                does(json!({"do": "press", "target": "escape"}))
+            );
         }
     }
     0
