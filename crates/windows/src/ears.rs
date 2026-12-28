@@ -183,7 +183,7 @@ fn next(pid: u32, heard: u64, most: Duration) -> u64 {
     all.get(&pid).map_or(heard, |l| l.count)
 }
 
-fn tell(pid: u32, what: What) {
+pub(crate) fn tell(pid: u32, what: What) {
     let mut lines = lines();
     let Some(line) = lines.get_mut(&pid) else { return };
     hear(line, what);

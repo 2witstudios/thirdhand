@@ -60,7 +60,7 @@ class Beside:
         u.EnumWindows(EACH(each), 0); return found
     def __enter__(self):
         import here
-        before = self.windows(); subprocess.run([here.ours[self.web.profile].args[0], f"--user-data-dir={self.web.profile}", "--new-window", "about:blank"], timeout=20); end = time.time() + 10
+        before = self.windows(); subprocess.run([here.ours[self.web.profile].args[0], f"--user-data-dir={self.web.profile}", "--new-window", self.web.url + "mine"], timeout=20); end = time.time() + 10
         while not (new := [h for h in self.windows() if h not in before]) and time.time() < end: time.sleep(.05)
         self.window = new[0]; time.sleep(1); u.SetWindowPos(t.HWND(self.window), t.HWND(-1), 300, 200, 600, 450, 0x40); time.sleep(.3)
         self.thread = threading.Thread(target=self.go, daemon=True); self.eyes = threading.Thread(target=self.watch, daemon=True); self.thread.start(); time.sleep(1.2); self.eyes.start(); return self
@@ -77,6 +77,12 @@ class Beside:
             time.sleep(.001)
     def stayed(self): return self.clicks > 0 and not self.away
     def __exit__(self, *_): self.on = False; self.thread.join(); u.PostMessageW(t.HWND(self.window), 0x10, None, None); time.sleep(1)
+class Types(Beside):
+    """They click there once, and then press these keys in turn, five a second."""
+    def __init__(self, web, *keys): super().__init__(web); self.keys = keys
+    def go(self):
+        click(600, 520); time.sleep(.5)
+        while self.on: k = self.keys[self.clicks % len(self.keys)]; u.keybd_event(k, 0, 0, 0); u.keybd_event(k, 0, 2, 0); self.clicks += 1; time.sleep(.2)
 class Person:
     def __init__(self):
         self.said = []; self.p = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).parent / "person.py")], stdout=subprocess.PIPE, text=True)

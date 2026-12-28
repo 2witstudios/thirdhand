@@ -81,6 +81,9 @@ pub(crate) fn press(
     if let Some(c) = at {
         s.same(c)?;
     }
+    if at.filter(|c| c.in_page()).and_then(|c| s.nodes.get(&c.id)).is_some_and(pages::theirs) {
+        return Err(No::THEIRS);
+    }
     if s.focus(windows) != at.map(|c| c.id) {
         return Err(No::Changed);
     }
