@@ -172,16 +172,18 @@ impl Session {
     }
 
     /// Whether a key or a menu's command may go to this window. Asked right before it goes, and of whatever has the front
-    /// too: both work on what has the cursor.
+    /// too: both work on what has the cursor. If the app doesn't say from behind where that is, that is asked in front.
     pub(crate) fn sure(&mut self, window: isize) -> Result<(), No> {
         let (windows, tabs) = (self.windows(), self.tabs());
         let mut facts = std::mem::take(&mut self.facts);
         facts.look(&tabs);
-        let may = |facts: &mut Facts, w| facts.may(self.pid, w, || self.cursor(&windows, w));
+        let (told, mut asks) = (self.in_front() || self.focus(&windows).is_some(), false);
+        let cursor = |w| if told { self.cursor(&windows, w) } else { Cursor::Free };
+        let mut may = |w| facts.may(self.pid, w, || (asks = !told, cursor(w)).1);
         let front = desk::front().filter(|w| *w != window && desk::owner(*w) == self.pid);
-        let may = front.map_or(Ok(()), |w| may(&mut facts, w)).and_then(|()| may(&mut facts, window));
+        let may = front.map_or(Ok(()), &mut may).and_then(|()| may(window));
         self.facts = facts;
-        may
+        if asks { may.and(Err(No::Front)) } else { may }
     }
 
     /// The tabs of each window. A page's own aren't the window's.

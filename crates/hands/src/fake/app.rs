@@ -3,6 +3,7 @@
 //! The two are kept apart on purpose. `control` is what a window shows; `knows` is what the app was
 //! told. Real apps let them drift, and a receipt has to be true of the second.
 
+use super::keys::OPTIONS;
 use std::time::Duration;
 
 use crate::{App, Chord, Control, File, Id, Kind, Moment, Place, Role, Site, Tick, What};
@@ -43,6 +44,10 @@ pub struct Widget {
     pub grabs: bool,
     /// And has it until it is closed.
     pub keeps: bool,
+    /// Its list can't be closed: that loads its options once more.
+    pub reloads: bool,
+    /// They are loading.
+    pub empty: bool,
 }
 
 /// Something an app does by itself or when told.
@@ -56,6 +61,8 @@ pub enum Does {
     Clear(u64),
     /// Ticks a box, or takes the tick out.
     Flip(u64),
+    /// Shows a list's options, as when the person opens it.
+    Unfold(u64),
     Enable(u64, bool),
     Rename(u64, String),
     /// Writes a line in the app's own record.
@@ -109,6 +116,8 @@ pub struct FakeApp {
     pub items: Vec<Item>,
     pub page: u8,
     pub focus: Option<Id>,
+    /// Says where its cursor is only when it has been in front for so many milliseconds.
+    pub mum: Option<u64>,
     /// The button that Return presses.
     pub default: Option<Id>,
     pub files: Vec<File>,
@@ -223,6 +232,7 @@ impl FakeApp {
             items: Vec::new(),
             page: 0,
             focus: None,
+            mum: None,
             default: None,
             files: Vec::new(),
             cut: false,
@@ -264,13 +274,16 @@ impl FakeApp {
     }
 
     /// What its windows show.
-    pub(crate) fn controls(&self) -> Vec<Control> {
+    pub fn controls(&self) -> Vec<Control> {
         let mut all = Vec::new();
         for w in self.widgets.iter().filter(|w| self.visible(w)) {
             all.push(w.control.clone());
-            if w.open {
+            if w.open && w.empty {
+                let id = Id(OPTIONS + w.control.id.0 * 100 + 99);
+                all.push(Control { id, ..self::w(Role::Text, "Loading…").control });
+            } else if w.open {
                 all.extend(w.options.iter().enumerate().map(|(i, o)| Control {
-                    id: Id(w.control.id.0 * 100 + i as u64 + 1_000_000),
+                    id: Id(OPTIONS + w.control.id.0 * 100 + i as u64),
                     role: Role::Option,
                     label: o.clone(),
                     of: Some(w.control.id),
@@ -329,6 +342,11 @@ impl FakeApp {
             Does::If(n, value, yes, no) => {
                 let holds = self.nth(*n).is_some_and(|w| w.knows.value == *value);
                 return if holds { yes.clone() } else { no.clone() };
+            }
+            Does::Unfold(n) => {
+                if let Some(list) = self.nth(*n) {
+                    list.open = true;
+                }
             }
             Does::Nap(ms) => self.hangs = now + Duration::from_millis(*ms),
             Does::Load(ms) => self.loads = now + Duration::from_millis(*ms),

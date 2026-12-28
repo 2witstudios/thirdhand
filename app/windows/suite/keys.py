@@ -31,13 +31,13 @@ try:
         writes(); refused("they write, and the agent has used nothing yet: no key", "")
         ok, out, _ = c.act(a, ("type", "Version", "mine")); says("the agent has written in its page", w.state["version"] == "mine", out[:600])
         writes(); refused("they write, and the agent has its page: no key", "mine")
-        over = clicks.Person(); time.sleep(.5); front = over.front(); time.sleep(2.5); c.act(a, ("type", "Version", "mine")); before = title(them.window)
+        over = clicks.Person(); time.sleep(.5); front = over.front(); time.sleep(2.5); c.act(a, ("type", "Version", "other")); before = title(them.window)  # the same word again would change nothing, and isn't a use
         ok, out, ms = c.act(a, ("press", "backspace")); time.sleep(.7)
         says(f"they are in another app, and the agent has its page: the key is sent, and not into their text ({ms} ms)", not any(n in out for n in NO) and title(them.window) == before, (before, title(them.window), out[:600]))
         says("that app stays in front", front and clicks.u.GetForegroundWindow() == over.window, front); over.p.kill()
         # A known gap, older than this test: once they have been in another window of that Chrome, the key gets nowhere, and the answer says that
         # it isn't confirmed. It belongs to the shared Chrome.
-        print("off  the key arrives in the agent's page:", w.state["version"] == "min", "said to be confirmed:", "1 confirmed" in out, flush=True)
+        print("off  the key arrives in the agent's page:", w.state["version"] == "othe", "said to be confirmed:", "1 confirmed" in out, flush=True)
 finally: w.close()
 w = Web(); a = str(w.pid)
 try:
@@ -63,14 +63,14 @@ try:
     shown(window, "Mine"); refused("the agent closed its tab with a click, and theirs lay beneath: no key", "mine", window)
 finally: w.close()
 # A Store app's window belongs to another process than the app: what the person does in it is told by the app all the same. The
-# server has a calculator of the older kind.
+# server has a calculator of the older kind. Escape, which clears it: a digit is never typed where no field has the cursor.
 before = here.pids("Calculator"); here.system_up("Calculator"); find = clicks.u.FindWindowW; find.restype = t.HWND; end = time.time() + 15
 while not (calc := find("ApplicationFrameWindow", "Calculator")) and time.time() < end: time.sleep(.1)
 if calc and not before:
     here.ours["Calculator?"] = here.pids("Calculator"); time.sleep(2); a = "Calculator"; c.look(a); ok, out, _ = c.act(a, ("click", "One")); r = t.RECT()
     clicks.u.SetForegroundWindow(t.HWND(calc)); time.sleep(.5); clicks.u.GetWindowRect(t.HWND(calc), ctypes.byref(r)); clicks.click((r.left + r.right) // 2, r.top + 16); time.sleep(.3); tap(ord("7")); time.sleep(.5)
-    ok, no, _ = c.act(a, ("press", "5")); shows = c.look(a)[1]; says("they typed in a Store app: no key", NO[1] in no and "17" in shows and "175" not in shows, (out[:300], no[:300], shows[:600]))
-    time.sleep(2.5); ok, out, _ = c.act(a, ("click", "Two"), ("press", "5")); shows = c.look(a)[1]; says("the agent clicks there again, and its key goes", not any(n in out for n in NO) and "1,725" in shows, (out[:400], shows[:600]))
+    ok, no, _ = c.act(a, ("press", "escape")); shows = c.look(a)[1]; says("they typed in a Store app: no key", NO[1] in no and "17" in shows, (out[:300], no[:300], shows[:600]))
+    time.sleep(2.5); ok, out, _ = c.act(a, ("click", "Two"), ("press", "escape")); shows = c.look(a)[1]; says("the agent clicks there again, and its key goes", not any(n in out for n in NO) and "Display is 0" in shows, (out[:400], shows[:600]))
     here.close("Calculator")
 else: print("off  no Store calculator here", flush=True)
 mcp.stop(); mcp.not_confirmed(); print(f"{len(bad)} failed"); sys.exit(bool(bad))

@@ -13,6 +13,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{VK_END, VK_X};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::w;
 
+mod cursor;
 mod person;
 mod scene;
 mod stage;
@@ -274,6 +275,22 @@ fn a_key_goes_first_in_an_app_the_agent_started() {
     let mut s = scene("empty");
     let opened = s.starts("empty");
     went(&(s.in_front(&["space"]) + &opened), "Contract", " ");
+}
+
+/// Without asking for the front first. Where the cursor is, the app says only there.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn a_key_from_behind_goes_first_in_an_app_the_agent_started() {
+    {
+        let mut s = scene("behind-empty");
+        let opened = s.starts("empty");
+        s.they_leave();
+        went(&(s.key("space") + &opened), "Contract", " ");
+    }
+    let mut s = scene("behind-draft");
+    let opened = s.starts("draft");
+    s.they_leave();
+    kept(&(s.key("backspace") + &opened), DRAFT, &[("Contract", "their draft")]);
 }
 
 #[test]

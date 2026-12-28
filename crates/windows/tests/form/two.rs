@@ -1,6 +1,8 @@
 //! An app with two windows, each with a text: the agent works in "Contract", the person writes in "Theirs". Others open
 //! when a button of the first asks for it. Control+N opens one more, Control+W closes the one with the cursor and brings
-//! "Theirs" forward, and Return writes "done".
+//! "Theirs" forward, and Return writes "done". The first has a password too, and says so once that is changed.
+
+use std::sync::atomic::{AtomicI32, Ordering::SeqCst};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
@@ -17,16 +19,22 @@ const DIALOG: usize = 4;
 const CLOSES: usize = 6;
 /// In the menu of each window. It works on whatever has the cursor in this app, as such commands do.
 const CUT: usize = 5;
+/// In the menu too, as text goes in with most apps.
+const PASTE: usize = 7;
+/// The password, in the agent's window.
+const SECRET: usize = 8;
+const PASSWORD: &str = "hunter2";
+const WM_CURSOR: u32 = WM_APP + 1;
 const EM_SETSEL: u32 = 0xB1;
 
 fn child(window: HWND, class: PCWSTR, words: &str, style: u32, id: usize, y: i32) {
     let style = WS_CHILD | WS_VISIBLE | WINDOW_STYLE(style);
     let (words, plain) = (HSTRING::from(words), WINDOW_EX_STYLE(0));
-    let x = if id == 0 { 10 } else { 100 };
+    let (x, width) = if [0, SECRET].contains(&id) { (10, 80) } else { (100, 200) };
     // SAFETY: the parent is ours, and the class is one of the system's.
     let _ = unsafe {
         let id = Some(HMENU(id as _));
-        CreateWindowExW(plain, class, &words, style, x, y, 200, 24, Some(window), id, None, None)
+        CreateWindowExW(plain, class, &words, style, x, y, width, 24, Some(window), id, None, None)
     };
 }
 
@@ -35,6 +43,7 @@ fn menu() -> windows::core::Result<HMENU> {
     unsafe {
         let (bar, edit) = (CreateMenu()?, CreatePopupMenu()?);
         AppendMenuW(edit, MF_STRING, CUT, w!("Cu&t"))?;
+        AppendMenuW(edit, MF_STRING, PASTE, w!("&Paste\tCtrl+V"))?;
         AppendMenuW(bar, MF_POPUP, edit.0 as usize, w!("&Edit"))?;
         Ok(bar)
     }
@@ -48,6 +57,15 @@ fn cut(window: HWND) {
             SendMessageW(text, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
             SendMessageW(text, WM_CLEAR, None, None);
         }
+    }
+}
+
+/// Into what has the cursor, wherever that is.
+fn paste(window: HWND) {
+    // SAFETY: a control of ours, or none, and no numbers.
+    unsafe {
+        let text = Some(GetFocus()).filter(|f| !f.is_invalid()).or(GetDlgItem(Some(window), TEXT).ok());
+        text.map(|text| SendMessageW(text, WM_PASTE, None, None));
     }
 }
 
@@ -67,12 +85,24 @@ fn show(title: &str, label: &str, words: &str, at: (i32, i32), owner: Option<HWN
     Some(window)
 }
 
+/// The control that has the cursor whenever the app is in front.
+static CURSOR: AtomicI32 = AtomicI32::new(TEXT);
+
 unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match message {
         // SAFETY: a control of ours, or none.
         WM_SETFOCUS => unsafe {
-            let _ = GetDlgItem(Some(h), TEXT).and_then(|text| SetFocus(Some(text)));
+            let _ = GetDlgItem(Some(h), CURSOR.load(SeqCst)).and_then(|it| SetFocus(Some(it)));
         },
+        // SAFETY: a control of ours, and the words outlive the call.
+        WM_COMMAND if w.0 == SECRET | (EN_CHANGE as usize) << 16 => unsafe {
+            let mut words = [0u16; 40];
+            let n = GetDlgItemTextW(h, SECRET as i32, &mut words) as usize;
+            if String::from_utf16_lossy(&words[..n]) != PASSWORD {
+                let _ = SetDlgItemTextW(h, TEXT, w!("the password changed"));
+            }
+        },
+        WM_COMMAND if w.0 == PASTE => paste(h),
         WM_COMMAND if w.0 == CUT => cut(h),
         WM_COMMAND if w.0 == NOW => {
             if let Some(new) = show("Now", "Now", "new words", (420, 240), None) {
@@ -87,6 +117,12 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
         // The test asks for this window.
         // SAFETY: a window of ours.
         WM_APP => drop(unsafe { SetForegroundWindow(h) }),
+        // The app moves its own cursor there.
+        // SAFETY: a control of ours.
+        WM_CURSOR => unsafe {
+            CURSOR.store(w.0 as i32, SeqCst);
+            let _ = GetDlgItem(Some(h), w.0 as i32).and_then(|it| SetFocus(Some(it)));
+        },
         WM_TIMER => {
             // SAFETY: as above.
             let _ = unsafe { KillTimer(Some(h), w.0) };
@@ -145,6 +181,7 @@ pub(crate) fn run() {
     ready();
     show("Theirs", "Letter", "their words", (20, 240), None);
     if let Some(window) = show("Contract", "Name", "", (20, 20), None) {
+        child(window, w!("Edit"), PASSWORD, WS_BORDER.0 | ES_PASSWORD as u32, SECRET, 70);
         for (n, words) in [(NOW, "Opens now"), (LATER, "Opens later"), (DIALOG, "Opens a dialog")] {
             child(window, w!("Button"), words, WS_TABSTOP.0, n, 10 + 30 * (n as i32 - 1));
         }
