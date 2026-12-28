@@ -1,4 +1,5 @@
-//! The person in another window of the same browser, while its window for files waits in the first one.
+//! The person in another window of the same browser, while its window for files waits in the first one, and a window that
+//! shows files as they set it.
 
 use super::*;
 
@@ -28,5 +29,33 @@ pub(super) fn another_window(t: &mut Try, file: &Path) {
     );
     let right = (told || went) && stayed && out.borrowed.is_empty() && there.contains(t.browser);
     t.check("the person in another window of it", right, &(&there, &asked, &came, &out.borrowed, &out.text));
+    t.cancels();
+}
+
+/// The next window for files shows them so: 1 is columns, 2 a list and 3 pictures.
+pub(super) fn shows(view: &str) {
+    for name in ["NSNavPanelFileListModeForOpenMode2", "NSNavPanelFileLastListModeForOpenModeKey"] {
+        let _ = Command::new("defaults").args(["write", "-g", name, "-int", view]).status();
+    }
+}
+
+/// Of a picture there macOS doesn't tell which file it is (run 52336337874, on 15 and 26). So it is no row, a click chooses
+/// nothing, and the person has to choose the file or to show them another way.
+pub(super) fn pictures(t: &mut Try) {
+    shows("3");
+    let (_, view) = t.opens();
+    let picture = t.until("a picture of a file", |v| {
+        let its = |c: &&Control| !c.in_page() && c.role == Role::Image && c.label.contains("made-up-");
+        v.controls.iter().find(its).map(|c| c.label.clone())
+    });
+    let (out, asked) = t.act(true, &json!({"do": "click", "target": picture}));
+    println!("       a click on {picture:?}: {}", out.text);
+    let files = t.until("the window for files", |v| v.file_windows.first().map(|w| w.files.clone()));
+    let came = t.came();
+    t.check(
+        &format!("no file by a picture, {view}"),
+        files.is_none() && came.is_empty(),
+        &(files, came, asked),
+    );
     t.cancels();
 }

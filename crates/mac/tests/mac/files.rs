@@ -247,24 +247,19 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     let right = asked.is_empty() && came.is_empty() && out.text.contains("in its rows");
     t.check("choose says to click the rows", right, &(&asked, &came, &out.text));
     t.cancels();
-    // As the person may have set it: columns, a list and pictures.
-    for view in ["1", "2", "3"] {
-        for name in ["NSNavPanelFileListModeForOpenMode2", "NSNavPanelFileLastListModeForOpenModeKey"] {
-            let _ = Command::new("defaults").args(["write", "-g", name, "-int", view]).status();
-        }
+    // As the person may have set it: pictures, columns and a list.
+    beside::pictures(&mut t);
+    for view in ["1", "2"] {
+        beside::shows(view);
         let (open, name) = t.opens();
         println!("       it shows files in {name:?}");
-        // Pictures show what is in a folder only once it is opened.
-        if !name.contains("icon") && !name.contains("Grid") {
-            let mut asked = t.row("Downloads");
-            asked.extend([made.as_str(), "real", "proof.txt"].iter().flat_map(|step| t.row(step)));
-            let looks =
-                asked.len() == 1 && asked[0].contains("look through your files to find one for the page");
-            t.check(&format!("one question for looking around, {name}"), looks, &asked);
-            t.hands_over(&open, &name, &one);
-            t.cancels();
-            t.opens();
-        }
+        let mut asked = t.row("Downloads");
+        asked.extend([made.as_str(), "real", "proof.txt"].iter().flat_map(|step| t.row(step)));
+        let looks = asked.len() == 1 && asked[0].contains("look through your files to find one for the page");
+        t.check(&format!("one question for looking around, {name}"), looks, &asked);
+        t.hands_over(&open, &name, &one);
+        t.cancels();
+        t.opens();
         // It comes up in the folder of the last file, whose name they see.
         let asked = t.row("proof.txt");
         t.check(&format!("none for a file that shows, {name}"), asked.is_empty(), &asked);
