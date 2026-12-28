@@ -63,17 +63,17 @@ func person() {
 
 
 /// One press, from behind. Shut as soon as its options are read and it is on the screen.
-struct Opening { var read: Double?, seen: Double?, gone: Double?, names = 0, said: Int32 = 0 }
+struct Opening { var read: Double?, seen: Double?, gone: Double?, names = 0, said: Int32 = 0, there: Double?, told: Double?, answered: Double?, right: Double? }
 func open(_ el: AXUIElement) -> Opening {
     var o = Opening(); let t = ms(); DispatchQueue.global(qos: .userInteractive).async { _ = act(el, "AXPress") }
-    until(1500) { if o.read == nil { let i = items(el); if !i.isEmpty { o.read = ms() - t; o.names = i.count } }; if o.seen == nil, look().menu { o.seen = ms() - t }; return o.read != nil && o.seen != nil }
-    if let m = menu(el) { o.said = act(m, "AXCancel") }
+    until(1500) { if o.there == nil, menu(el) != nil { o.there = ms() - t }; if o.read == nil { let i = items(el); if !i.isEmpty { o.read = ms() - t; o.names = i.count } }; if o.seen == nil, look().menu { o.seen = ms() - t }; return o.read != nil && o.seen != nil }
+    if let m = menu(el) { o.told = ms() - t; o.said = act(m, "AXCancel"); o.answered = ms() - t }
     if until(500, { !look().menu }) == nil { escape(); until(1000) { !look().menu } }
     if !look().menu { o.gone = ms() - t }
-    if look().over { kids(theirs, "AXWindows").forEach { _ = act($0, "AXRaise") }; until(500) { !look().over } }
+    if look().over { kids(theirs, "AXWindows").forEach { _ = act($0, "AXRaise") }; until(500) { !look().over } }; if !look().over { o.right = ms() - t }
     return o
 }
-struct Trial { var o = Opening(), stood = 0.0, over = 0.0, fronts = 0, lost = 0, inForm = 0, what: [String] = [], took = 0.0, focus = "" }
+struct Trial { var o = Opening(), stood = 0.0, over = 0.0, fronts = 0, lost = 0, inForm = 0, what: [String] = [], took = 0.0, focus = "", first: Double? }
 /// `keys` are sent from another thread once the list is asked for.
 func trial(_ name: String, onList: Bool, keys: @escaping (Double) -> [Int64]) -> Trial {
     person(); let write = field()!; AXUIElementSetAttributeValue(write, "AXValue" as CFString, "" as CFString); AXUIElementSetAttributeValue(write, "AXFocused" as CFString, kCFBooleanTrue); nap(80)
@@ -85,7 +85,7 @@ func trial(_ name: String, onList: Bool, keys: @escaping (Double) -> [Int64]) ->
     x.o = open(el); nap(200); lock.withLock { watching = false }; done.wait(); nap(300)
     let l = lock.withLock { looks }
     if let a = l.first(where: { $0.menu }), let b = l.last(where: { $0.menu }) { x.stood = b.at - a.at }
-    if let a = l.first(where: { $0.over }), let b = l.last(where: { $0.over }) { x.over = b.at - a.at }
+    if let a = l.first(where: { $0.over }), let b = l.last(where: { $0.over }) { x.over = b.at - a.at; x.first = a.at - t }
     x.fronts = lock.withLock { fronts.dropFirst().count }
     let got = Set(lines(typed)).subtracting(had); x.lost = sent.filter { !got.contains("\($0)") }.count
     let since = lines(log).dropFirst(known); x.inForm = since.filter { $0.hasPrefix("key") }.count; x.what = since.filter { !$0.hasPrefix("key") && $0 != "left the field" }
@@ -107,41 +107,40 @@ func whereIsIt() {
     say("the app's children while it is open:"); kids(app).forEach { tree($0, 1) }; say("inside the pop-up:"); tree(el, 1)
     if let m = menu(el) { say("AXCancel \(act(m, "AXCancel"))") }; if until(300, { !look().menu }) == nil { say("AXCancel on the pop-up \(act(el, "AXCancel"))"); if until(400, { !look().menu }) == nil { escape(); say("Escape: gone after \(r(until(1500) { !look().menu }))") } }
 }
-/// Whether macOS counts our keys as the person's, and how soon it counts theirs.
-func counted() {
+/// What macOS gives as the time of a key: when the event was made, or when it was posted. And which part of a late one is late.
+func keyTimes() {
     func n() -> UInt32 { CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown) }
-    func idle() -> Double { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown) }
-    person(); nap(300)
-    var was = n(); nap(500); say("counter with nobody typing: +\(n() - was)")
-    was = n(); let before = idle(); for _ in 0..<100 { escape(); nap(10) }; nap(300)
-    say("100 keys of ours to the app: counted \(n() - was); the last key was \(String(format: "%.1f", before)) s ago before and \(String(format: "%.1f", idle())) after")
-    was = n(); for _ in 0..<100 { for down in [true, false] { let e = CGEvent(keyboardEventSource: source, virtualKey: 7, keyDown: down)!; e.flags = []; e.postToPid(pid) }; nap(10) }; nap(300)
-    say("100 letters of ours to the app: counted \(n() - was)")
-    was = n(); let had = Set(lines(typed)); var took: [Double] = [], late = 0
-    for i in 0..<200 { let c = n(), t = ms(); theirKey(7, Int64(9_000_000_000 + i)); if until(200, { n() != c }) != nil { took.append(ms() - t) } else { late += 1 }; nap(20) }
-    nap(300); let sorted = took.sorted()
-    say("200 keys of theirs: counted \(n() - was), their app got \(Set(lines(typed)).subtracting(had).count), counted after \(String(format: "median %.2f, 95%% %.2f, most %.2f ms", sorted[sorted.count / 2], sorted[sorted.count * 95 / 100], sorted.last!)), never within 200 ms \(late)")
+    func last() -> Double { ms() - CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown) * 1000 }
+    func ticks() -> UInt64 { mach_absolute_time() }
+    var base = mach_timebase_info_data_t(); mach_timebase_info(&base)
+    func f(_ x: [Double]) -> String { let s = x.sorted(); return s.isEmpty ? "none" : String(format: "%.2f (%.2f to %.2f, 95%% %.2f)", s[s.count / 2], s.first!, s.last!, s[s.count * 95 / 100]) }
+    for (name, wait, how, count) in [("posted at once", 0.0, 0, 200), ("held back 120 ms, time left as made", 120, 0, 40), ("held back 120 ms, time set to when it was made", 120, 1, 40), ("held back 120 ms, time set to when it is posted", 120, 2, 40), ("time set to 120 ms ago, posted at once", 0, 3, 40)] {
+        person(); nap(300)
+        var make: [Double] = [], post: [Double] = [], count1: [Double] = [], fromMade: [Double] = [], fromPosted: [Double] = [], own: [Double] = [], never = 0, slow: [String] = []
+        for i in 0..<count {
+            let a = ms(), had = n(); let e = CGEvent(keyboardEventSource: hid, virtualKey: 7, keyDown: true)!; let b = ms(); e.flags = []; e.setIntegerValueField(.eventSourceUserData, value: Int64(8_000_000_000 + i))
+            own.append(Double(e.timestamp) / 1e6 - b)
+            if how == 1 { e.timestamp = CGEventTimestamp(b * 1e6) }; if wait > 0 { nap(wait) }
+            if how == 2 { e.timestamp = CGEventTimestamp(ms() * 1e6) }; if how == 3 { e.timestamp = CGEventTimestamp((ms() - 120) * 1e6) }
+            let c = ms(); e.post(tap: .cghidEventTap); let d = ms()
+            if until(500, { n() != had }) != nil { let at = ms(), l = last(); make.append(b - a); post.append(d - c); count1.append(at - d); fromMade.append(l - b); fromPosted.append(l - c); if at - a - wait > 10 { slow.append(String(format: "made %.1f, posted %.1f, counted %.1f, macOS's time is %.1f after posting began", b - a, d - c, at - d, l - c)) } } else { never += 1 }
+            let up = CGEvent(keyboardEventSource: hid, virtualKey: 7, keyDown: false)!; up.flags = []; up.post(tap: .cghidEventTap); nap(20)
+        }
+        say("key time, \(name): \(count) keys, never counted \(never)")
+        say("   ms: to make \(f(make)); to post \(f(post)); from posted to counted \(f(count1))")
+        say("   macOS's time of the last key: \(f(fromMade)) after it was made, \(f(fromPosted)) after posting began; the event's own time as made \(f(own))")
+        slow.forEach { say("   slow: \($0)") }
+    }
 }
 func all() {
     until(20000) { find("Plan") != nil && find("Many") != nil }; guard find("Plan") != nil else { say("NO LISTS"); return }
-    if kind == "Cat" { whereIsIt(); return }
-    if kind == "Plain" { counted() }
-    for name in ["Plan", "Many"] { for onList in [false, true] {
-        let x = (0..<16).map { _ in trial(name, onList: onList) { t in var s: [Int64] = [], n = Int64.random(in: 1...1_000_000) * 1000; while ms() - t < 350 { n += 1; s.append(n); theirKey(7, n); nap(10) }; return s } }
-        say("\(name)\(onList ? ", focus on the list first" : ""): read \(x.filter { $0.o.read != nil }.count) of \(x.count), shut \(x.filter { $0.o.gone != nil }.count), front changed in \(x.filter { $0.fronts > 0 }.count)\(onList ? ", focus then \(Set(x.map { $0.focus })) in \(median(x.map { $0.took })) ms" : "")")
-        say("   ms: read \(median(x.compactMap { $0.o.read })), seen \(median(x.compactMap { $0.o.seen })), gone \(median(x.compactMap { $0.o.gone })), stood \(median(x.map { $0.stood })), over their window \(median(x.map { $0.over }))")
-        say("   a key each 10 ms: lost \(median(x.map { Double($0.lost) })), to the form \(median(x.map { Double($0.inForm) })), did something in \(x.filter { !$0.what.isEmpty }.count): \(Array(Set(x.flatMap { $0.what })).sorted())")
-    } }
-    // One key, at a time from the press on.
-    for onList in [false, true] { for (name, code, command) in [("x", CGKeyCode(7), false), ("Return", 36, false), ("Space", 49, false), ("Tab", 48, false), ("Escape", 53, false), ("Delete", 51, false), ("Cmd+C", 8, true), ("Cmd+V", 9, true), ("Down+Return", 125, false)] {
-        var said: [String: Int] = [:], taken = 0
-        let times = onList ? 20 : 10; for i in 0..<times {
-            NSPasteboard.general.clearContents(); NSPasteboard.general.setString("PASTED", forType: .string); let board = NSPasteboard.general.changeCount
-            let was = shown(find("Plan")!), x = trial("Plan", onList: onList) { t in let n = Int64.random(in: 1...1_000_000) * 1000; while ms() - t < Double(i * (onList ? 4 : 8)) { usleep(300) }; command ? theirCommand(code, n) : theirKey(code, n); if name.hasPrefix("Down") { theirKey(36, n + 1); return [n, n + 1] }; return [n] }
-            taken += x.lost > 0 ? 1 : 0; let v = shown(find("Plan")!); for w in x.what + (v == was ? [] : ["LIST NOW ANOTHER"]) + (NSPasteboard.general.changeCount == board ? [] : ["CLIPBOARD"]) { said[w, default: 0] += 1 }
-        }
-        say("their \(name)\(onList ? ", focus on the list first" : ""): taken from them in \(taken) of \(times); did: \(said.map { "\($0.value)× \($0.key)" }.sorted())")
-    } }
+    if kind == "Plain" { keyTimes() }
+    for name in ["Plan", "Many"] {
+        let x = (0..<30).map { _ in trial(name, onList: false) { _ in [] } }
+        say("\(name), no keys: read \(x.filter { $0.o.read != nil }.count) of \(x.count), shut \(x.filter { $0.o.gone != nil }.count), front changed in \(x.filter { $0.fronts > 0 }.count), options \(Set(x.map { $0.o.names }))")
+        say("   ms from the press: its window over theirs \(median(x.compactMap { $0.first })), list seen \(median(x.compactMap { $0.o.seen })), menu there for Accessibility \(median(x.compactMap { $0.o.there })), options read \(median(x.compactMap { $0.o.read })), told to shut \(median(x.compactMap { $0.o.told })), answered \(median(x.compactMap { $0.o.answered })), gone \(median(x.compactMap { $0.o.gone })), order right \(median(x.compactMap { $0.o.right }))")
+        say("   ms: stood \(median(x.map { $0.stood })), over their window \(median(x.map { $0.over }))")
+    }
 }
 // Where one key of theirs goes while the front is lent for 150 ms and nothing else is done, and what keeps it out.
 final class Holds: NSPanel { override var canBecomeKey: Bool { true } }
