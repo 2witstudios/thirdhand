@@ -17,21 +17,38 @@ struct Keys {
     key: VIRTUAL_KEY,
 }
 
+/// What a key is to the field with the cursor.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Does {
+    /// Nothing: it is for the whole window.
+    Command,
+    /// The cursor goes on to the next control.
+    Leaves,
+    /// The cursor or what is selected changes, and the text doesn't.
+    Moves,
+    Edits,
+}
+
 impl Keys {
-    /// Whether it is for the whole window and not for the field with the cursor. `lines`: that one takes more than one.
-    fn for_window(&self, lines: bool) -> bool {
+    /// `lines`: the field takes more than one, so Return and Tab are text to it.
+    fn does(&self, lines: bool) -> Does {
         let edits = "ACVXYZ".bytes().any(|k| VIRTUAL_KEY(k.into()) == self.key);
         let letter = (0x30..=0x5A).contains(&self.key.0);
-        self.key == VK_RETURN && !lines
+        if self.key == VK_RETURN && !lines
             || (VK_F1.0..=VK_F24.0).contains(&self.key.0)
             || (self.ctrl && !edits || self.alt && !self.ctrl) && letter
-    }
-
-    /// Whether it leaves the text of a field as it is.
-    fn only_moves(&self) -> bool {
-        OUTSIDE.contains(&self.key) && self.key != VK_DELETE
-            || [VK_TAB, VK_ESCAPE].contains(&self.key)
+        {
+            Does::Command
+        } else if self.key == VK_TAB && !lines {
+            Does::Leaves
+        } else if OUTSIDE.contains(&self.key) && self.key != VK_DELETE
+            || self.key == VK_ESCAPE
             || self.ctrl && !self.alt && [VK_A, VK_C].contains(&self.key)
+        {
+            Does::Moves
+        } else {
+            Does::Edits
+        }
     }
 }
 
@@ -102,9 +119,8 @@ pub(crate) fn press(
     if let Some(c) = at {
         s.same(c)?;
     }
-    let for_window = keys.for_window(at.is_some_and(|c| c.role == Role::Area));
-    let edits = !for_window && !keys.only_moves();
-    if edits && typed::is_fresh(s) {
+    let does = keys.does(at.is_some_and(|c| c.role == Role::Area));
+    if does == Does::Edits && typed::is_fresh(s) {
         return Err(No::WHOLE);
     }
     if s.focus(windows) != at.map(|c| c.id) {
@@ -119,7 +135,7 @@ pub(crate) fn press(
         if desk::choosing() {
             return Err(No::CHOOSING);
         }
-        typed::before_key(s, node.as_ref(), for_window, edits, until)?;
+        typed::before_key(s, node.as_ref(), does, until)?;
         return send(&keys);
     }
     // A message can't say that Control or Shift is held.
@@ -134,7 +150,7 @@ pub(crate) fn press(
         return if post(&keys, browser) { Ok(Answer::Shown) } else { Err(No::Gone) };
     }
     let Some(node) = node.filter(|n| plain && classic::sort(n).is_some()) else { return Err(No::Front) };
-    typed::before_key(s, Some(&node), for_window, edits, until)?;
+    typed::before_key(s, Some(&node), does, until)?;
     if post(&keys, node.window) { Ok(Answer::Shown) } else { Err(No::Front) }
 }
 
