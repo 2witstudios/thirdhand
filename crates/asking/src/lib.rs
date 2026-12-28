@@ -13,6 +13,7 @@ mod plan;
 mod question;
 mod rpc;
 mod serve;
+mod signed;
 
 pub use answer::{Answer, Why, Word};
 pub use flat::flat;
@@ -20,6 +21,7 @@ pub use lines::{line, say};
 pub use plan::{plan_fits, texts_that_fit};
 pub use question::{Button, Chat, IN_CHAT, LONGEST_QUESTION, Place, Question, Rule};
 pub use serve::serve;
+pub use signed::{Crypto, Key, OPEN, Signed, Told};
 
 use std::collections::BTreeMap;
 

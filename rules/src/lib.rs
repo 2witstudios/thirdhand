@@ -54,14 +54,16 @@ pub const MOST_SHIPPED: usize = 14_041;
 /// window could be read, each look took 5 s, and nobody could press an answer. And 8 for a step refused for a key that never went astray.
 /// And 207 for what the person chooses while an app
 /// is lent the front: 13 of 408 clicks on the taskbar were undone, and their Windows key could do nothing, twice.
+/// And 42 for Windows' own cryptography, which checks what a phone signed.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
     (&["crates/hands/"], 2_539),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
-    (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 7_378),
+    // 43 are for a question that a phone answers with a signature: its bytes, and what counts as a yes.
+    (&["crates/asking/"], 1_343),
+    (&["crates/windows/", "app/windows/"], 7_420),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
