@@ -13,7 +13,9 @@ MOUSE = {0x201: ("down", 1), 0x202: ("up", 1), 0x203: ("down", 1), 0x204: ("down
 def say(what, value=""): print(json.dumps({"at": time.time(), "what": what, "value": value}), flush=True)
 @PROC
 def proc(h, m, w, l):
-    if m == 0x100: say("key", w)
+    if m in (0x100, 0x104): say("key", w)
+    if m in (0x100, 0x104) and w != 0x11 and u.GetKeyState(0x11) & 0x8000: say("with ctrl", w)
+    if m in (0x101, 0x105): say("up", w)
     if m in MOUSE:
         (what, button), at, mark = MOUSE[m], u.GetMessagePos(), u.GetMessageExtraInfo(); x, y = (ctypes.c_short(n & 0xFFFF).value for n in (at, at >> 16))
         held = [name for key, name in ((0x10, "Shift"), (0x11, "Control"), (0x12, "Alt")) if u.GetKeyState(key) & 0x8000]
