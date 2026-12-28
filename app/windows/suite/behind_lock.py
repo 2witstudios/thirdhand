@@ -9,7 +9,13 @@ PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF /
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
 import check
 check.App.how_it_opened = lambda app, shown: ""
-NAME, KIND = sys.argv[1:3]
+(NAME, _, HOW), KIND, ROUNDS = sys.argv[1].partition("-"), sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 4
+def policy():
+    """The browsers' own, as an administrator could set it: windows aren't looked at for being covered. Only on this hosted machine."""
+    import winreg
+    for path in (r"SOFTWARE\Policies\Google\Chrome", r"SOFTWARE\Policies\Microsoft\Edge"):
+        with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, path) as key: winreg.SetValueEx(key, "WindowOcclusionEnabled", 0, winreg.REG_DWORD, 0); print("SET", path, "key written, 100 ns since 1601:", winreg.QueryInfoKey(key)[2], flush=True)
+if HOW == "seen": policy()
 if NAME == "edge": up = here.chrome_up; here.chrome_up = lambda profile, url: up(profile, url, "Microsoft/Edge/Application/msedge.exe")
 print("SIGNS IN BY ITSELF", session.signs_in_by_itself(off=True), flush=True); session.touched()
 c = mcp.start(full=True); app = check.App("web" if NAME == "edge" else NAME); table = {}
@@ -32,6 +38,12 @@ def say(when, name, result, was, so=None):
     table.setdefault(name, {}).setdefault(when, []).append(cell); print(f"ROW {when} | {name} | proven {ok}, flag and desktop {'DISAGREE' if disagree(so) else 'agree'} | {result} | before {was} | after {so}", flush=True); return ok
 def told_of(out): return "done" if "confirmed:" in out and "NOT CONFIRMED" not in out else "failed" if "FAILED" in out or "REFUSED" in out else "not known" if "SENT" in out else "?" + short(out)[:60]
 def outcome(told, did): return f"{'DONE' if did else 'NOT done'}, told {'as ' if told in ('done', 'failed') else ''}{told}"
+def sign(when):
+    """What UI Automation says of the page itself: could it tell that it isn't drawn any more?"""
+    if NAME not in ("web", "edge"): return
+    import subprocess
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -A UIAutomationClient,UIAutomationTypes; $A=[Windows.Automation.AutomationElement]; $T=[Windows.Automation.TreeScope]; $w=$A::RootElement.FindAll($T::Children,(New-Object Windows.Automation.PropertyCondition($A::ProcessIdProperty,%s))); foreach($x in $w){ \"WINDOW '$($x.Current.Name)' offscreen $($x.Current.IsOffscreen) $($x.Current.BoundingRectangle)\"; foreach($d in $x.FindAll($T::Descendants,(New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty,[Windows.Automation.ControlType]::Document)))){ \"DOCUMENT '$($d.Current.Name)' offscreen $($d.Current.IsOffscreen) status '$($d.Current.ItemStatus)' $($d.Current.BoundingRectangle)\" } }" % int(app.id)], capture_output=True, text=True, errors="replace", timeout=60)
+    print(f"SIGN {when}: {r.stdout.strip()} {r.stderr.strip()[:300]}", flush=True)
 ON = [False]  # whether the box is ticked, by the app's own word
 SAVED = {}  # what it saved last
 def reads(key):
@@ -53,10 +65,11 @@ def phase(when, n):
         if proven(when, was, so): counted += 1; stale += not looks[0][1]; firsts.append(looks[-1][0] if looks[-1][1] else "never in 8")
         else: say(when, "1 a look after the app changed", f"round {k}", was, so)
     table.setdefault("1 a look after the app changed", {}).setdefault(when, []).append(f"the first look still said the old value {stale} of {counted}; true in the look begun after, s: {firsts}"); print("FIRST LOOKS", when, table["1 a look after the app changed"][when][-1], flush=True)
+    left = collections.Counter(); sign(when)
     # 2. What was told, against the app's own state, which it writes down as Save is pressed.
-    for k in range(4):
+    for k in range(4 if when == "as usual" else ROUNDS):
         seen = {}
-        i = 4 * n + k; name, plan, row, asked = f"Ida {i}", ("Team", "Enterprise", "Free")[i % 3], f"Parcel {1002 + i}", []
+        i = 4 * n + k; name, plan, row, asked = f"Ida {i}", [p for p in ("Team", "Enterprise", "Free") if p != SAVED.get("plan")][i % 2], f"Parcel {1002 + i % 9}", []
         for key, do in (("value", ("type", "Full name", name)), ("list", ("choose", "Plan", plan)), ("tick", ("click", "Newsletter")), ("row", ("click", row))):
             was = now(); before = len(app.rows()); _, out, ms = c.act(app.id, do); so = now(); asked.append((key, told_of(out), was, so, short(out), ms)); w = now(); seen[key] = (w, reads(key), now()) if key != "row" else None; picked = heard(before, "selected", 1.5) if key == "row" else None
         was = now(); before = len(app.rows()); _, out, _ = c.act(app.id, ("click", "Save")); saved = heard(before, "saved"); say(when, "2 press", outcome(told_of(out), bool(saved)), was)
@@ -65,10 +78,11 @@ def phase(when, n):
         for key, told, w, so, words, ms in asked: say(when, f"2 {key}", outcome(told, did[key]), w, so); print(f"    {ms} ms: {words}", flush=True)
         # A look right after the step, against what the app then saved. Only where the app's state had changed: otherwise old and new look the same.
         for key, field, true in (("value", "name", its["name"]), ("list", "plan", its["plan"]), ("tick", "newsletter", "on" if its["newsletter"] else "off")):
-            if its[field] == SAVED.get(field): continue
+            if its[field] == SAVED.get(field): left[key] += 1; continue
             w, line, so = seen[key]; right = line.endswith(f'"Newsletter" {true}') or f'"Newsletter" {true} ' in line if key == "tick" else f'"{true}"' in line
             say(when, f"3 the first look after: {key}", "says what is true" if right else "says something OLD or else", w, so); print(f"    the app has {true!r}, the look: {line[:140]}", flush=True)
         SAVED.update(its)
+    print("LEFT OUT", when, "the app's state hadn't changed:", dict(left), flush=True)
     was = now()
     # 4. A dialog of the app, and the system's own for a file.
     before = len(app.rows()); t = time.time(); ok, out, ms = c.act(app.id, ("click", "Rename…")); back = f"the call came back after {ms} ms ({'FAILED' if 'FAILED' in out else 'sent'})"; seen = session.until(lambda: '"New name"' in c.look(app.id)[1], 5)
@@ -76,11 +90,11 @@ def phase(when, n):
     say(when, "4 the app's dialog", f"{back}; {'read' if seen else 'NOT in a look for 5 s'}; {'filled in and closed, the app got ' + repr(row['value']) if row else 'NOT closed: ' + short(filled)}; {'gone' if gone else 'STILL in the look'}", was)
     if not gone: c.act(app.id, ("click", "Cancel"))
     was = now()
-    before = len(app.rows()); ok, out, ms = c.act(app.id, ("click", "Attach…")); opened = heard(before, "pressed", 2); seen = session.until(lambda: "File name" in c.look(app.id)[1], 6)
+    before = len(app.rows()); ok, out, ms = c.act(app.id, ("click", "Attach…: No file chosen" if NAME in ("web", "edge") else "Attach…")); opened = heard(before, "pressed", 2); seen = session.until(lambda: "File name" in c.look(app.id)[1], 6)
     closed = short(c.act(app.id, ("click", "Cancel"))[1]) if seen else short(out); row = heard(before, "attached", 4)
     say(when, "4 the system's file window", f"the call came back after {ms} ms; {'read' if seen else 'NOT in a look for 6 s'}; {'closed, the app heard it' if row else 'not closed: ' + closed}", was)
 try:
-    phase("as usual", 0); time.sleep(1.5); print("BEFORE", now(), flush=True)
+    phase("as usual", 0); HOW == "late" and policy(); time.sleep(1.5); print("BEFORE", now(), flush=True)
     if KIND == "lock": session.lock(); so = session.holds(5)
     else: print("CUT", session.wts.WTSDisconnectSession(None, 0xFFFFFFFF, False), ctypes.get_last_error(), flush=True); time.sleep(3); so = connection() == 4
     print(f"STATE {KIND}: {so}, {now()}", flush=True)

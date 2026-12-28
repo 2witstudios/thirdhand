@@ -1,12 +1,12 @@
 name: Measure
-on: { push: { branches: [pu/measure-locked4] } }
+on: { push: { branches: [pu/measure-locked5] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
   build:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { os: [windows-2025] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -34,35 +34,30 @@ jobs:
   apps:
     needs: build
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025]
-        try: [behind_lock.py web lock, behind_lock.py win32 lock, behind_lock.py winui lock, behind_lock.py web cut, locked.py web, locked.py web-seen, locked.py edge]
-        include: [{ app: web }, { try: behind_lock.py win32 lock, app: win32 }, { try: behind_lock.py winui lock, app: winui }]
+        include:
+          - { os: windows-2025, app: win32, rounds: 40 }
+          - { os: windows-2025, app: winui, rounds: 40 }
+          - { os: windows-2025, app: edge, rounds: 4 }
+          - { os: windows-2025, app: web-seen, rounds: 40 }
+          - { os: windows-2025, app: edge-seen, rounds: 40 }
+          - { os: windows-2025, app: web-late, rounds: 4 }
+          - { os: windows-11-arm, app: win32, rounds: 40 }
+          - { os: windows-11-arm, app: winui, rounds: 40 }
+          - { os: windows-11-arm, app: web, rounds: 4 }
+          - { os: windows-11-arm, app: edge, rounds: 4 }
+          - { os: windows-11-arm, app: web-seen, rounds: 40 }
+          - { os: windows-11-arm, app: edge-seen, rounds: 40 }
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/download-artifact@v4
         with: { name: "suites-${{ matrix.os }}" }
       - run: proof/apps/windows/build.ps1 ${{ matrix.app }}
-        if: matrix.app != 'web'
+        if: startsWith(matrix.app, 'win')
       - run: ./.github/clear-desktop.ps1
-      - timeout-minutes: 11
-        run: python app/windows/suite/${{ matrix.try }}
-  idle:
-    # No program of ours: does Windows 11 on ARM hold a lock at all, and does idling lock either one?
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
-    env: { PYTHONUTF8: 1 }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - run: ./.github/clear-desktop.ps1
-      - timeout-minutes: 9
-        run: |
-          cd app/windows/suite
-          python idle_lock.py saver
-          python idle_lock.py inactivity
-          python -c "import session; print('SIGNS IN BY ITSELF', session.signs_in_by_itself(off=True)); print('ARM OR 2025, HOLDS A MINUTE:', session.lock() and session.holds(60), session.state())"
+      - timeout-minutes: 15
+        run: python app/windows/suite/behind_lock.py ${{ matrix.app }} lock ${{ matrix.rounds }}
