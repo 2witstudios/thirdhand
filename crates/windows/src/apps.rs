@@ -276,7 +276,7 @@ pub(crate) fn start(app: &App, file: Option<&str>, ticket: Ticket) -> std::resul
     if file.is_some_and(|f| !Path::new(f).is_absolute() || !Path::new(f).exists()) {
         return Err(No::Cannot("there is no such file"));
     }
-    let (theirs, since) = (desk::front(), ears::tick());
+    let (theirs, since) = (desk::front(), ears::calls());
     let done = if app.key.contains('!') && !app.key.contains('\\') {
         start_package(&app.key, file)
     } else if app.key.is_empty() {

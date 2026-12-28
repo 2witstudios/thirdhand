@@ -7,6 +7,7 @@
 use std::time::Duration;
 
 use engine::guard::{Case, Guard, Verdict};
+use engine::record::Who;
 use engine::rules::{Caller, Level};
 use engine::table::Table;
 use hands::contract::Stage;
@@ -45,20 +46,15 @@ fn pass(form: &Form, ms: u64) {
     }
 }
 
-fn lend(form: &Form) {
+/// Lends the app the front, or presses this button in it from behind.
+fn act(form: &Form, press: Option<&str>) {
     let app = form.hands.find("Contract").unwrap();
     let view = form.hands.read(&app, Scope::Whole, form.hands.now() + LONGEST_CALL).unwrap();
+    let button = press.map(|label| view.controls.iter().find(|c| c.label == label).unwrap().clone());
+    let action = button.map_or(Action::Front, Action::Press);
     let table = Table::new(Caller::at(Level::Full), Vec::new());
     let now = form.hands.now();
-    let case = Case {
-        app: app.clone(),
-        action: Action::Front,
-        view: &view,
-        gone: &[],
-        marked: false,
-        stood: false,
-        now,
-    };
+    let case = Case { app: app.clone(), action, view: &view, gone: &[], marked: false, stood: false, now };
     let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
     form.hands.act(permit, form.hands.now() + LONGEST_CALL).unwrap();
 }
@@ -85,7 +81,7 @@ fn what_they_chose_stays_and_what_they_left_goes_back() {
         } else {
             (0, 0)
         };
-        lend(&form);
+        act(&form, None);
         // Long enough that no old click or key could count as what brought the app.
         pass(&form, 300);
         let mut seen = true;
@@ -161,6 +157,46 @@ fn what_they_chose_stays_and_what_they_left_goes_back() {
         );
         if n > 0 && !(right && seen) {
             wrong.push((n, round));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+/// An app that comes so soon after they called one is taken for the one they called, and one that comes much later isn't.
+/// Only the time tells here. So where the two meet nobody can tell, and the app is left where it is, by our doing.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn an_app_that_comes_a_second_after_their_click() {
+    let folder = folder("second");
+    let form = open(&folder, 0, "form");
+    let (theirs, ours) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+    let mut wrong = Vec::new();
+    for (n, after) in [300, 1000, 1600, 960, 1040].into_iter().cycle().take(20).enumerate() {
+        wait(&form.hands, "their app", || {
+            switch_to(shown(theirs));
+            form.front() == Some(theirs)
+        });
+        pass(&form, 1000);
+        act(&form, Some("Go"));
+        let clicked = form.hands.now();
+        person::click_in(shown(theirs));
+        while form.hands.now().since(clicked) < Duration::from_millis(after) {
+            std::thread::yield_now();
+        }
+        switch_to(shown(ours));
+        pass(&form, 1000);
+        let (last, front) = (form.front(), form.hands.person().front);
+        let right = match after {
+            300 => last == Some(ours) && front.theirs == Some(ours),
+            1600 => last == Some(theirs),
+            _ => last == Some(ours) && front.theirs == Some(theirs) && matches!(front.by, Who::Us(_)),
+        };
+        println!(
+            "{} {n}: it came {after} ms after their click; {last:?} is in front, {front:?}; {theirs} is theirs, {ours} came",
+            if right { "right" } else { "WRONG" }
+        );
+        if !right {
+            wrong.push((n, after));
         }
     }
     assert!(wrong.is_empty(), "{wrong:?}");

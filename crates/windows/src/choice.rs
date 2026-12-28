@@ -1,9 +1,12 @@
 //! What the person chose while an app was lent the front, with the taskbar, the start menu or a list of windows. It goes
 //! by what was seen: which of these was in front, and how they left it. Never by how long ago that was.
 
+use std::time::Duration;
+
+use engine::record::TOUCHED;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
-use crate::front::{afresh, ask_for, state};
+use crate::front::{afresh, ask_for, state, to_front};
 use crate::{clicks, clock, desk, ears, order, quirks, uia};
 
 /// The keys that say how somebody left it. Of any other the ears keep only that it was one.
@@ -25,6 +28,14 @@ pub(crate) enum Left {
 pub(crate) struct Seen {
     any: bool,
     menu: bool,
+    /// None of them, and the app came so long after they had called one that nobody can tell whether it is that one.
+    late: bool,
+}
+
+impl Seen {
+    pub(crate) fn near_the_end(called: Duration) -> Option<Self> {
+        (called.abs_diff(TOUCHED) < quirks::HEARD).then(|| Self { late: true, ..Self::default() })
+    }
 }
 
 #[derive(Default)]
@@ -46,7 +57,8 @@ impl Choice {
 
     /// One is in front.
     pub(crate) fn opened(&mut self, window: isize) {
-        self.seen = Seen { any: true, menu: self.seen.menu || desk::class(window) == desk::MENU };
+        self.seen =
+            Seen { any: true, late: false, menu: self.seen.menu || desk::class(window) == desk::MENU };
         self.coming = None;
     }
 
@@ -87,6 +99,9 @@ pub(crate) fn how(pid: u32, seen: Seen) -> Left {
     if ears::clicked_last(pid) {
         return Left::Chose;
     }
+    if seen.late {
+        return Left::Unclear;
+    }
     match VIRTUAL_KEY(ears::last_key()) {
         VK_ESCAPE | VK_LWIN | VK_RWIN => Left::Without,
         // The last was a click. With the start menu open one on its button closes it, and one on an app's goes there.
@@ -109,11 +124,25 @@ pub(crate) fn how(pid: u32, seen: Seen) -> Left {
     }
 }
 
+/// Asks for the person's window: at once, and if wanted sees that it came, or once they have chosen one.
+pub(crate) fn put_back(window: isize, sees: bool) {
+    // The start menu may be just coming up, and then nothing is in front.
+    let opening = || desk::front().is_none() && ears::since_called() < quirks::FRONT;
+    if desk::choosing() || desk::in_a_launcher() || opening() || coming() {
+        let turn = state(|s| s.turns);
+        drop(std::thread::spawn(move || after(window, turn)));
+    } else if sees {
+        to_front(window);
+    } else {
+        ask_for(window);
+    }
+}
+
 /// The person is just choosing a window with Alt+Tab, and what they choose goes before what they had. To ask for
 /// the front while the list is up closes it, and they would be back where they were. The same goes for the start menu,
 /// the taskbar and all else of Windows' own that they open: what they type is for that. If they leave it without
 /// choosing, the front is given back.
-pub(crate) fn after(window: isize, turn: u64) {
+fn after(window: isize, turn: u64) {
     let lent = state(|s| s.record.front().app);
     let mut shown = None;
     let ours = || state(|s| s.turns) == turn;

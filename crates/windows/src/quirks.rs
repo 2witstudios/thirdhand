@@ -83,6 +83,12 @@ pub(crate) const STRAYS: Duration = Duration::from_millis(100);
 /// `a_choice_goes_before_giving_back`. Goes if Windows says what was chosen.
 pub(crate) const CHOSEN: Duration = Duration::from_millis(50);
 
+/// Windows, all versions. What the person does is heard this much later at most, measured on a Server 2025 with every
+/// core busy: 63 ms. Whoever called an app a second ago is taken to have brought it, and this close to that second
+/// nobody can tell. Not a wait. Test: `what_they_chose_stays_and_what_they_left_goes_back`. Goes if Windows says who
+/// brought an app forward.
+pub(crate) const HEARD: Duration = Duration::from_millis(70);
+
 /// Windows, all versions. An app comes forward by itself up to this long after something was done in it. For so
 /// long no app may, if the person isn't there; see `held`. Not a wait: nothing stands still for it, and it ends
 /// with their next key or click. Test: `what_an_app_raises_later_goes_back`, and the suites. Goes if Windows can

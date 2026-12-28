@@ -232,7 +232,7 @@ pub(crate) fn window(handle: isize, near: bool) -> Result<Element> {
 }
 
 /// The control with the keyboard, whichever app it is in.
-/// What a program calls the control at this place, for itself. The same in every language.
+/// What a program calls the control at this place, for itself. That is no text on the screen, so it isn't translated.
 pub(crate) fn id_at((x, y): (i32, i32)) -> Option<String> {
     // SAFETY: ordinary calls.
     unsafe { uia().ok()?.api.ElementFromPoint(POINT { x, y }).ok()?.CurrentAutomationId() }

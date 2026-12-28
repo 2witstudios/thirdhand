@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Condvar, Mutex, PoisonError};
+use std::time::Duration;
 
 use engine::hands::{Moment, Ticket};
 use engine::record::{Front, FrontRecord, Who};
@@ -10,7 +11,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, BringWindowToTop, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindowAsync,
 };
 
-use crate::choice::{self, Choice, Left};
+use crate::choice::{self, Choice, Left, Seen};
 use crate::desk::{self, at};
 use crate::{clock, ears, held, lock, look, order, quirks};
 
@@ -29,7 +30,9 @@ pub(crate) struct State {
     pub(crate) touched: HashMap<u32, (Ticket, Moment)>,
     /// Their windows that lay over the one in front before that, which is nobody's fault.
     pub(crate) above: HashMap<u32, Vec<isize>>,
-    /// Apps opened for an agent, what was in front then, and since when.
+    /// How often the person had called an app when this one came.
+    calls: u64,
+    /// Apps opened for an agent, what was in front then, and how often they had called one.
     pub(crate) opened: HashMap<u32, (isize, u64)>,
     /// What the person chose since the front was lent.
     pub(crate) choice: Choice,
@@ -92,7 +95,7 @@ fn join_for(window: isize, front: isize) {
 }
 
 /// Brings a window forward, and sees that it came.
-fn to_front(window: isize) -> bool {
+pub(crate) fn to_front(window: isize) -> bool {
     if is_front(window) {
         return true;
     }
@@ -197,24 +200,10 @@ pub(crate) fn give_back() {
     }
     let lent = state(|s| matches!(s.record.front().by, Who::Us(_)));
     if let Some(window) = back.and_then(|run| if lent { Some(back_to(run)) } else { window_of(run) }) {
-        put_back(window, false);
+        choice::put_back(window, false);
     }
     // It may come once more, and its window was just the active one.
     look::out(engine::record::SETTLES);
-}
-
-/// Asks for the person's window: at once, and if wanted sees that it came, or once they have chosen one.
-fn put_back(window: isize, sees: bool) {
-    // The start menu may be just coming up, and then nothing is in front.
-    let opening = || desk::front().is_none() && ears::since_called() < quirks::FRONT;
-    if desk::choosing() || desk::in_a_launcher() || opening() || choice::coming() {
-        let turn = state(|s| s.turns);
-        drop(std::thread::spawn(move || choice::after(window, turn)));
-    } else if sees {
-        to_front(window);
-    } else {
-        ask_for(window);
-    }
 }
 
 /// Sees that a window that was just put back on the screen stays behind. Its app may bring it forward a
@@ -222,7 +211,7 @@ fn put_back(window: isize, sees: bool) {
 pub(crate) fn keep_back(pid: u32, window: isize, theirs: Option<isize>) {
     let Some(theirs) = theirs.filter(|w| desk::app_of(*w) != pid) else { return };
     if ears::until(pid, quirks::RESTORED, || is_front(window)) {
-        put_back(theirs, true);
+        choice::put_back(theirs, true);
     }
 }
 
@@ -257,7 +246,7 @@ fn came(window: isize, when: Moment) -> bool {
         state(|s| s.choice.opened(window));
         return true;
     }
-    let called = ears::since_called();
+    let (calls, called) = (ears::calls(), ears::since_called());
     let noted = state(|s| {
         // Asked while nobody else can note anything. That the person's own app was back counts even if it is over.
         if !is_front(window) && s.record.front().theirs != Some(pid.into()) {
@@ -278,8 +267,16 @@ fn came(window: isize, when: Moment) -> bool {
         }
         let own = s.record.front().theirs == Some(pid.into());
         let seen = s.choice.over(pid, own);
+        // The record compares times. These two are given to it in the order they were heard in.
+        let (last, new) = (s.record.front(), calls != s.calls);
+        let call = last.since + called;
+        let when = if new { when.max(call + Duration::from_nanos(1)) } else { when.min(call) };
         let back = s.record.came(pid.into(), when, called);
         let front = s.record.front();
+        if last.app != front.app {
+            s.calls = calls;
+        }
+        let seen = seen.or_else(|| Seen::near_the_end(called).filter(|_| new && back.is_some()));
         if back.is_some() {
             // It may come once more, as when a dialog opens after a menu.
             if let Some((ticket, end)) = s.touched.get(&pid).filter(|t| t.1 > clock::now()) {
@@ -333,34 +330,34 @@ fn send_back(pid: u32, back: Option<u64>) -> bool {
 /// always reported, and it would stay. So for a moment it is looked at whether it is gone, unless the person
 /// calls it or something else is done with the front.
 fn see_it_back(pid: u32, to: isize, turn: u64) {
-    let (since, end) = (ears::tick(), clock::now() + quirks::FRONT);
+    let (calls, end) = (ears::calls(), clock::now() + quirks::FRONT);
     while !clock::left(end).is_zero() {
         std::thread::park_timeout(quirks::UNANNOUNCED);
-        if ears::switched_since(since) || state(|s| s.turns) != turn {
+        // If they have called it, that is noted before anything is asked for.
+        afresh();
+        if ears::calls() != calls || state(|s| s.turns != turn || s.choice.of(pid).is_some()) {
             return;
         }
         if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
             if desk::choosing() {
-                return put_back(to, false);
+                return choice::put_back(to, false);
             }
             ask_for(to);
-        } else {
-            afresh();
         }
     }
 }
 
 /// An app was opened for an agent, and Windows gives a new one the front. It goes back to the window that
 /// had it, now or when the app's own comes up.
-pub(crate) fn opened(pid: u32, theirs: Option<isize>, since: u64, ticket: Ticket) {
+pub(crate) fn opened(pid: u32, theirs: Option<isize>, calls: u64, ticket: Ticket) {
     let Some(theirs) = theirs.filter(|w| desk::app_of(*w) != pid) else { return };
     state(|s| {
         keep_behind(s, pid, ticket);
         s.last = theirs;
-        s.opened.insert(pid, (theirs, since));
+        s.opened.insert(pid, (theirs, calls));
     });
-    if desk::front().is_some_and(|w| desk::app_of(w) == pid) && !ears::switched_since(since) {
-        put_back(theirs, true);
+    if desk::front().is_some_and(|w| desk::app_of(w) == pid) && ears::calls() == calls {
+        choice::put_back(theirs, true);
     }
 }
 

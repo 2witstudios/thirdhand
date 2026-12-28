@@ -58,9 +58,8 @@ struct Ears {
     thread: AtomicU32,
     /// When the person last pressed a key or a button, in the system's milliseconds.
     touched: AtomicU64,
-    /// When they last clicked, or pressed a key that can bring an app forward.
-    switched: AtomicU64,
-    /// The same by our own clock. The system's goes in steps of 16 ms, and a click can bring an app sooner.
+    /// How often they have clicked, or pressed a key that can bring an app forward, and when they last did.
+    calls: AtomicU64,
     called: Mutex<Moment>,
     /// The app they last clicked in, unless they have pressed a key since.
     clicked: AtomicU32,
@@ -249,9 +248,9 @@ pub(crate) fn last_key() -> u16 {
     ears().last_key.load(SeqCst)
 }
 
-/// Whether the person may have chosen a window since then.
-pub(crate) fn switched_since(tick: u64) -> bool {
-    ears().switched.load(SeqCst) >= tick
+/// How often they have done that. What came before what is told by this, as a clock is too coarse for it.
+pub(crate) fn calls() -> u64 {
+    ears().calls.load(SeqCst)
 }
 
 fn run(ready: &Sender<()>) {
@@ -388,6 +387,6 @@ fn touched(switches: bool, app: u32) {
     held::let_go();
     if switches {
         *lock(&ears().called) = clock::now();
-        ears().switched.store(tick(), SeqCst);
+        ears().calls.fetch_add(1, SeqCst);
     }
 }
