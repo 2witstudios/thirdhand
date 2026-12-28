@@ -287,6 +287,11 @@ just before. Nothing else here opens a menu: no context menu, no menu button on 
   had such a menu, as in a browser, gets it 0.4 s after it was first seen. After a click of theirs in that app none is sent.
 - **Known limit:** Escape goes to whatever has the app's cursor. If the list shuts between our last look and the key, it can press the form's Cancel.
 - **Known limit:** a click that an open list swallows isn't told.
+- **A list has their keys before it can be seen,** on another desktop some 60 ms (macOS 26, run 52279385504). So keys count from 100 ms [guess]
+  before the last look that didn't find it, and never from before it was asked for. If it was gone again before it was ever seen, another
+  option shown than before says that a key may have gone there: asked right after, and once more when the 10 s are over. **Known
+  limits:** a key that shut such a list and chose nothing, as Escape does, leaves no sign and isn't told; nor is one if the app
+  doesn't say what its list shows.
 - A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
   was decided on; it isn't built yet, and the hands say that they can't.
 
