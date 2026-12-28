@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::process::Command;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::Duration;
 
@@ -91,6 +92,23 @@ fn a_choice_goes_before_giving_back() {
             Button => person::on_the_taskbar("Contract"),
             _ => (0, 0),
         };
+        // Who came to the front from just before the click until the key, and when.
+        let came = Mutex::new(Vec::new());
+        let begun = form.hands.now();
+        let see = |ms| {
+            let end = form.hands.now() + Duration::from_millis(ms);
+            loop {
+                let (now, mut came) = ((form.front(), person::kind_in_front()), came.lock().unwrap());
+                if came.last().is_none_or(|(_, last)| *last != now) {
+                    came.push((form.hands.now().since(begun).as_millis(), now));
+                }
+                drop(came);
+                if form.hands.now() >= end {
+                    break;
+                }
+                std::thread::yield_now();
+            }
+        };
         let chooses = || {
             if [Start, Taskbar].contains(&round) {
                 if round == Start {
@@ -106,6 +124,7 @@ fn a_choice_goes_before_giving_back() {
                 return;
             }
             if [Twice, Button].contains(&round) {
+                see(0);
                 person::click(spot);
                 if round == Twice {
                     wait(&form.hands, "the start menu", || person::kind_in_front() == MENU);
@@ -113,7 +132,7 @@ fn a_choice_goes_before_giving_back() {
                     person::click(spot);
                     wait(&form.hands, "the end of the start menu", || person::kind_in_front() != MENU);
                 }
-                pass(700);
+                see(700);
                 tap(VK_Q);
                 return;
             }
@@ -181,7 +200,8 @@ fn a_choice_goes_before_giving_back() {
             let away = person::minimised(shown(lent));
             println!(
                 "{n} {round:?}: {last:?} is in front, minimised {away}, who got the key (lent, theirs, third): {got:?}; \
-                 {theirs} is theirs, {lent} was lent. {said}"
+                 {theirs} is theirs, {lent} was lent; in front at which ms: {:?}. {said}",
+                came.lock().unwrap()
             );
             person::put_back(shown(lent));
             let right = match (round, last) {
