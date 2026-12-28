@@ -75,8 +75,9 @@ fn note(app: Option<&NSRunningApplication>) {
     // Before the record is taken, which others wait for. Looking closer takes a moment, and not for one we just asked for.
     let expected = lock(&EXPECTED).take_if(|(app, _)| Some(*app) == run);
     let asked = expected.map(|(_, asked)| asked).filter(|asked| at.since(*asked) < SETTLES);
+    let after = back::asked_after(run);
     let called = match run {
-        Some(run) if asked.is_none() => called::since(run),
+        Some(run) if asked.is_none() || after.is_some() => called::since(run),
         _ => touch::since_click(),
     };
     let ended;
@@ -119,7 +120,7 @@ fn note(app: Option<&NSRunningApplication>) {
     };
     CAME.notify_all();
     let front = now();
-    if let Some(ended) = ended {
+    if let Some(ended) = ended.or(after) {
         back::put_there_after(ended, front);
     }
     typed::by_front(front, asked.unwrap_or(at));
@@ -318,9 +319,8 @@ pub(crate) fn nobody_can_come(until: Moment) -> Option<&'static str> {
     asks.then_some(ASKS)
 }
 
-/// Whether AppKit still has this app. One that quits is gone from there while its process may still be busy with that, and
-/// who comes in front then comes because it ended. The other way round, one that was killed was still there 25 ms after its
-/// process had gone, and Finder came meanwhile (macOS 26, run 52215233225). So both have to say so.
+/// Whether AppKit still has this app, and its process is there. One that quits is gone from AppKit first, and one that was killed was
+/// still there 25 ms after its process had gone, and Finder came meanwhile (macOS 26, run 52215233225). So both have to say so.
 fn has_app(pid: i32) -> bool {
     !apps::ended(pid)
         && NSRunningApplication::runningApplicationWithProcessIdentifier(pid)

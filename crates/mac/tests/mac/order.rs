@@ -116,3 +116,42 @@ pub(super) fn called_off(form: &Form) {
     std::thread::park_timeout(Duration::from_secs(1));
     assert_eq!(lying(), theirs, "each is a window and whose it is");
 }
+
+/// A program that is over with its test.
+struct Running(std::process::Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill().and_then(|()| self.0.wait());
+    }
+}
+
+/// Among theirs lies the window of a program that takes no question by Accessibility. All the others are put back, and it isn't
+/// waited for: not after each of them, and not once more in the end. Then they go on in the app meanwhile, and are lent from again.
+pub(super) fn one_that_nobody_raises(form: &Form) {
+    let running = Running(Command::new(folder().join("form")).args(["none", "mute"]).spawn().unwrap());
+    let mute = running.0.id();
+    form::wait("its window", || lying().iter().any(|w| w.1 == mute).then_some(()));
+    four(form);
+    let others = || lying().into_iter().filter(|w| w.1 != mute).collect::<Vec<_>>();
+    let before = others();
+    let at = |all: &Lying| all.iter().position(|w| w.1 == mute);
+    assert!(
+        at(&lying()) < lying().iter().position(|w| w.1 == form.run),
+        "it lies over the form: {:?}",
+        lying()
+    );
+    for _ in 0..5 {
+        assert!(lend(form));
+        give_back(form.theirs);
+        let took = timed("the others as they were", || {
+            form::wait("the old order", || (others() == before).then_some(()));
+        });
+        assert!(took < Duration::from_millis(500), "it was waited for: {took:?}");
+        // No time to settle: the next lending must not take a half-made order for theirs.
+        std::thread::park_timeout(Duration::from_millis(20));
+    }
+    std::thread::park_timeout(Duration::from_millis(2500));
+    assert_eq!(others(), before, "and it lasts");
+    println!("       it lies at {:?} of {:?}", at(&lying()), lying());
+}

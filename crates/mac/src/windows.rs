@@ -14,7 +14,7 @@ use objc2_core_graphics::*;
 use objc2_foundation::NSString;
 
 use crate::allowed::may_use_pid;
-use crate::ax::El;
+use crate::ax::{El, Lost};
 use crate::{called, clock, ears, front, lock, quirks, touch};
 
 mod open_menus;
@@ -154,6 +154,15 @@ enum Step {
     All,
 }
 
+/// What came of a step.
+enum Took {
+    Moved,
+    /// They lay like this already, or it didn't come to that in time.
+    Not,
+    /// The app of this window didn't raise it.
+    Failed(Window, Lost),
+}
+
 /// What to do, one after another, and how the windows done so far lie after each. A window of an app that isn't in
 /// front goes just under the top window of the app that is, and over that app's others. If its app raised one of
 /// those others, it would have the keys for a moment, so macOS raises them all at once. That can't be right for a
@@ -219,22 +228,33 @@ pub(crate) fn put_back(theirs: i32) {
             !turned && front::has(theirs) && touch::since_click() > clock::now().since(from)
         };
         let end = from + quirks::PUTTING_BACK;
-        let mut raised = 0;
+        let (mut raised, mut all) = (0, lay);
         // Twice, for an app that was slow at first. All of them again, since the order counts.
         for _ in 0..2 {
+            let mut lay = all.clone();
             if stays(pid, &lay) {
                 break;
             }
-            for (step, placed) in steps(&lay, theirs) {
+            for (step, mut placed) in steps(&lay, theirs) {
+                placed.retain(|w| lay.contains(w));
                 if !ours() || clock::left(end).is_zero() || is_as_it_was(pid, &lay).is_ok() {
                     break;
                 }
-                raised += usize::from(take(step, theirs, pid, &placed, end, &ours));
+                match take(step, theirs, pid, &placed, end, &ours) {
+                    Took::Moved => raised += 1,
+                    // It lies under the other's windows. To wait for it after each step would take the time of the rest.
+                    Took::Failed(w, why) => {
+                        lay.retain(|l| *l != w);
+                        // Asked again only if it was slow.
+                        all.retain(|l| *l != w || why == Lost::Late);
+                    }
+                    Took::Not => {}
+                }
             }
         }
-        let how = match is_as_it_was(pid, &lay) {
+        let how = match is_as_it_was(pid, &all) {
             Ok(()) => "in order".to_owned(),
-            Err(now) => format!("{now:?} and not {lay:?}"),
+            Err(now) => format!("{now:?} and not {all:?}"),
         };
         clock::trace(&format!(
             "windows put back in {raised} steps and {:?}, {how}",
@@ -266,48 +286,52 @@ fn take(
     placed: &[Window],
     end: Moment,
     ours: &dyn Fn() -> bool,
-) -> bool {
+) -> Took {
     if is_as_it_was(pid, placed).is_ok() {
-        return false;
+        return Took::Not;
     }
     let until = end.min(clock::now() + quirks::RAISING);
     match step {
         Step::All => front::raise_all(in_front),
-        Step::Raise(w) if raise(w, until, ours) => {}
-        Step::Raise(_) => return false,
+        Step::Raise(w) => match raise(w, until, ours) {
+            Ok(true) => {}
+            Ok(false) => return Took::Not,
+            Err(why) => return Took::Failed(w, why),
+        },
     }
     while let Err(now) = is_as_it_was(pid, placed) {
         if clock::left(until).is_zero() {
             clock::trace(&format!("after {step:?} it is {now:?} and not {placed:?}"));
-            return false;
+            return Took::Not;
         }
         ears::next(until.min(clock::now() + quirks::WINDOW_SERVER));
     }
-    true
+    Took::Moved
 }
 
-/// Has its app raise a window. False if it couldn't be asked, or says no, or it isn't ours to do any more by the time it
-/// has said which windows it has: if the person has switched to it, that would change which of them gets their keys.
-fn raise(w: Window, until: Moment, ours: &dyn Fn() -> bool) -> bool {
+/// Has its app raise a window. False if it isn't ours to do any more by the time the app has said which windows it has: if the person
+/// has switched to it, that would change which of them gets their keys.
+fn raise(w: Window, until: Moment, ours: &dyn Fn() -> bool) -> Result<bool, Lost> {
     // It is another app than the one that was used, and macOS would ask the person about it.
     if !may_use_pid(w.pid) {
         clock::trace(&format!("{w:?} is of an app that macOS doesn't allow"));
-        return false;
+        return Err(Lost::Refused);
     }
     let all = El::app(w.pid).get("AXWindows", until).map(|v| v.elements());
     let known = all.as_ref().map(Vec::len);
     let Some(el) = all.iter().flatten().find(|el| el.window() == Some(w.id)) else {
         clock::trace(&format!("{w:?} isn't among its app's windows: {known:?}"));
-        return false;
+        // It can be one that is only just opening.
+        return Err(known.err().copied().unwrap_or(Lost::Late));
     };
     if !ours() {
-        return false;
+        return Ok(false);
     }
     let done = el.perform("AXRaise", until);
     if done.is_err() {
         clock::trace(&format!("{w:?} wasn't raised: {done:?}"));
     }
-    done.is_ok()
+    done.map(|()| true)
 }
 
 #[cfg(test)]

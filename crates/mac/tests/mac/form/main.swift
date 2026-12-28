@@ -360,6 +360,14 @@ final class SlowMenu: NSMenu {
     }
 }
 
+// Only a window. It never starts as an app does, so nobody can ask it anything by Accessibility.
+if args.count > 2 && args[2] == "mute" {
+    NSApplication.shared.setActivationPolicy(.accessory)
+    let window = NSWindow(contentRect: NSRect(x: 160, y: 160, width: 300, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+    window.orderFrontRegardless()
+    CFRunLoopRun()
+}
+
 // An app can take long to end once it has quit.
 atexit { usleep(300_000) }
 let app = NSApplication.shared

@@ -65,17 +65,31 @@ pub(super) fn after_its_end(ended: u64, to: u64, front: Front) {
         Clicked::Nothing | Clicked::Unknown => to,
         // Their click can be lost as the app ends, and then nobody is in front (macOS 15, run 52222673159).
         Clicked::Another(Some(app)) => app,
-        Clicked::Another(None) => return unless_one_comes(to),
+        Clicked::Another(None) => return unless_one_comes(ended, to),
     };
     if clicked != Clicked::Unknown {
-        ask(to);
+        ask_after(ended, to);
     }
     see_it_back(to, front);
 }
 
+/// The app that ended while it had the front from us, and the one asked for since.
+static AFTER: Mutex<Option<(u64, u64)>> = Mutex::new(None);
+
+/// They can still click another app until this one comes, and theirs would come over that.
+fn ask_after(ended: u64, to: u64) {
+    *lock(&AFTER) = Some((ended, to));
+    ask(to);
+}
+
+/// After whose end this app comes that we asked for, if it is that one.
+pub(super) fn asked_after(came: Option<u64>) -> Option<u64> {
+    lock(&AFTER).take().filter(|(_, to)| Some(*to) == came).map(|(ended, _)| ended)
+}
+
 /// They clicked something in the Dock that is no running app: one that starts by it, a folder, the Trash. If nobody comes forward by that,
 /// what they type goes nowhere. So then theirs is asked for.
-fn unless_one_comes(theirs: u64) {
+fn unless_one_comes(ended: u64, theirs: u64) {
     let lent = LENT.load(SeqCst);
     std::thread::spawn(move || {
         let from = clock::now();
@@ -94,13 +108,14 @@ fn unless_one_comes(theirs: u64) {
             "the front: nobody came in {:.1?}, so theirs is asked for",
             clock::now().since(from)
         ));
-        ask(theirs);
+        ask_after(ended, theirs);
         see_it_back(theirs, front);
     });
 }
 
-/// This app has ended while it had the front from us, and macOS put theirs there by itself. It does so up to 90 ms later, also over
-/// what they have clicked meanwhile (macOS 26, run 52218294024). Then the app they clicked is asked for, again and again: the first
+/// This app has ended while it had the front from us, and theirs came. macOS puts it there by itself up to 90 ms later, also over
+/// what they have clicked meanwhile (macOS 26, run 52218294024). Or we had asked for it, and they clicked just after that (macOS 15,
+/// run 52338058241). Then the app they clicked is asked for, again and again: the first
 /// request was passed over once (macOS 15, run 52240819867).
 pub(super) fn put_there_after(ended: u64, front: Front) {
     let (Some(since), Some(theirs)) = (typed::lent_since(), front.app) else { return };

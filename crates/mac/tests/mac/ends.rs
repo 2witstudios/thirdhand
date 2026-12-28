@@ -31,6 +31,8 @@ enum On {
     FinderInTheDock,
     /// It opens over the Dock, and no app comes forward by it.
     FolderInTheDock,
+    /// Their own window, where it lies over the others.
+    TheirOwn,
     Nothing,
 }
 
@@ -68,68 +70,144 @@ fn stuck(run: u32, how: &str) -> ! {
     panic!("Slow, {run}, {how}");
 }
 
-/// They click Finder just as the app that has the front is killed, a little before or after. Whatever macOS puts in its place, their
-/// click is their choice. Without a click their own app is back, also if macOS puts Finder there.
-pub(super) fn they_click(form: &Form) {
+/// When the button goes down: so many milliseconds after the app was killed, or as soon as the hands know that it has ended.
+#[derive(Clone, Copy, Debug)]
+enum When {
+    After(i64),
+    Told,
+}
+
+/// How often each is done. More when it is measured.
+fn times(usual: usize) -> usize {
+    std::env::var("THIRDHAND_TIMES").map_or(usual, |n| n.parse().unwrap())
+}
+
+fn mouse(what: CGEventType, at: CGPoint) {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    let event = CGEvent::new_mouse_event(source.as_deref(), what, at, CGMouseButton::Left);
+    CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+}
+
+/// Exactly then: a thread that sleeps can wake some milliseconds late.
+fn until(end: Moment) {
+    std::thread::park_timeout(clock::left(end).saturating_sub(Duration::from_millis(3)));
+    while !clock::left(end).is_zero() {
+        std::hint::spin_loop();
+    }
+}
+
+/// Has Finder open a window, and gives its process.
+fn finder(form: &Form) -> u32 {
     assert!(Command::new("open").arg(std::env::temp_dir()).status().unwrap().success());
     let finder = form::wait("Finder in front", || form::front().filter(|f| *f != form.theirs));
     form::wait("its window", || form::lying().iter().any(|w| w.1 == finder).then_some(()));
+    finder
+}
+
+/// An app of its own is lent the front and killed there, and they click just then. Says what is wrong, if it isn't as they wanted.
+fn one(form: &Form, finder: u32, on: On, when: When) -> Option<String> {
+    static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    if form::front() != Some(form.theirs) {
+        assert!(quirks::bring_without_windows(form.theirs.into()));
+        form::wait("their app in front", || shows(form.theirs).then_some(()));
+    }
+    let book = folder().join(format!("ends{}.txt", COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let mut open = Command::new("open");
+    open.args(["-n", "-g"]).arg(folder().join("Slow.app")).arg("--args").arg(&book);
+    assert!(open.status().unwrap().success());
+    let pid = book.with_extension("txt.pid");
+    let run: u32 = form::wait("another app", || std::fs::read_to_string(&pid).ok()?.parse().ok());
+    let _gone = Started(run);
+    std::thread::park_timeout(Duration::from_millis(1100));
+    let place = |of| form::wait("a place where it can be seen", || seen::seen_of(of, &[run]));
+    let at = match on {
+        On::FinderInTheDock => in_the_dock("AXApplicationDockItem"),
+        On::FolderInTheDock => in_the_dock("AXFolderDockItem"),
+        On::TheirOwn => place(form.theirs),
+        _ => place(finder),
+    };
+    // SAFETY: takes any number.
+    let app = unsafe { AXUIElement::new_application(run as i32) };
+    if get(&app, "AXWindows").is_none() {
+        stuck(run, "doesn't answer, and nothing was lent yet");
+    }
+    front::prepare(run.into());
+    if !front::lend(run.into(), TICKET, soon()) {
+        stuck(run, "answered before it was lent the front, and didn't come forward");
+    }
+    if on != On::Nothing {
+        mouse(CGEventType::MouseMoved, at);
+    }
+    let kills = clock::now() + Duration::from_millis(50);
+    let hand = std::thread::spawn(move || {
+        match when {
+            When::After(ms) => {
+                until(Moment(kills.0 + Duration::from_millis((ms + 50) as u64) - Duration::from_millis(50)))
+            }
+            When::Told => while front::now().app == Some(run.into()) {},
+        }
+        let down = clock::now();
+        if on != On::Nothing {
+            mouse(CGEventType::LeftMouseDown, at);
+            std::thread::park_timeout(Duration::from_millis(20));
+            mouse(CGEventType::LeftMouseUp, at);
+        }
+        if on == On::FindersWindowAndAway {
+            mouse(CGEventType::MouseMoved, CGPoint::new(3.0, 400.0));
+        }
+        down
+    });
+    until(kills);
+    end_now(run);
+    let killed = clock::now();
+    let down = hand.join().unwrap();
+    // Theirs is asked for only if nobody has come 1.5 s after the click on a folder.
+    let waits = if on == On::FolderInTheDock { 3000 } else { 1500 };
+    std::thread::park_timeout(Duration::from_millis(waits));
+    let (is, record) = (form::front(), front::now());
+    let late = down.since(killed).as_secs_f64() - killed.since(down).as_secs_f64();
+    println!(
+        "       {on:?}, {when:?}: the button down {:.1} ms after the end, {is:?} in front, {record:?}",
+        late * 1000.0
+    );
+    let theirs = matches!(on, On::Nothing | On::FolderInTheDock | On::TheirOwn);
+    let want = if theirs { form.theirs } else { finder };
+    (is != Some(want) || record.theirs != Some(want.into()))
+        .then(|| format!("{on:?}, {when:?}: {is:?} and not {want}"))
+}
+
+/// They click Finder just as the app that has the front is killed, a little before or after. Whatever macOS puts in its place, their
+/// click is their choice. Without a click their own app is back, also if macOS puts Finder there.
+pub(super) fn they_click(form: &Form) {
+    let finder = finder(form);
     let mut wrong = Vec::new();
     for on in
         [On::FindersWindow, On::FindersWindowAndAway, On::FinderInTheDock, On::FolderInTheDock, On::Nothing]
     {
-        for after in [-15_i32, 0, 15, 40, 80] {
-            if form::front() != Some(form.theirs) {
-                assert!(quirks::bring_without_windows(form.theirs.into()));
-                form::wait("their app in front", || shows(form.theirs).then_some(()));
-            }
-            // Another one each time, since this one is killed.
-            let book = folder().join(format!("{on:?}{after}.txt"));
-            let mut open = Command::new("open");
-            open.args(["-n", "-g"]).arg(folder().join("Slow.app")).arg("--args").arg(&book);
-            assert!(open.status().unwrap().success());
-            let pid = book.with_extension("txt.pid");
-            let run: u32 = form::wait("another app", || std::fs::read_to_string(&pid).ok()?.parse().ok());
-            let _gone = Started(run);
-            std::thread::park_timeout(Duration::from_millis(1100));
-            let at = match on {
-                On::FinderInTheDock => in_the_dock("AXApplicationDockItem"),
-                On::FolderInTheDock => in_the_dock("AXFolderDockItem"),
-                _ => form::wait("a place where Finder can be seen", || seen::seen_of(finder, &[run])),
-            };
-            // SAFETY: takes any number.
-            let app = unsafe { AXUIElement::new_application(run as i32) };
-            if get(&app, "AXWindows").is_none() {
-                stuck(run, "doesn't answer, and nothing was lent yet");
-            }
-            front::prepare(run.into());
-            if !front::lend(run.into(), TICKET, soon()) {
-                stuck(run, "answered before it was lent the front, and didn't come forward");
-            }
-            let hand = std::thread::spawn(move || {
-                if on != On::Nothing {
-                    click(at);
-                }
-                if on == On::FindersWindowAndAway {
-                    let away = CGPoint::new(3.0, 400.0);
-                    let moved =
-                        CGEvent::new_mouse_event(None, CGEventType::MouseMoved, away, CGMouseButton::Left);
-                    CGEvent::post(CGEventTapLocation::HIDEventTap, moved.as_deref());
-                }
-            });
-            // The button goes down 20 ms after the pointer moved.
-            std::thread::park_timeout(Duration::from_millis((20 - after).max(0) as u64));
-            signal("-KILL", run);
-            hand.join().unwrap();
-            // Theirs is asked for only if nobody has come 1.5 s after the click on a folder.
-            let waits = if on == On::FolderInTheDock { 3000 } else { 1500 };
-            std::thread::park_timeout(Duration::from_millis(waits));
-            let (is, record) = (form::front(), front::now());
-            println!("       {on:?} clicked {after} ms after the end: {is:?} in front, {record:?}");
-            let want = if matches!(on, On::Nothing | On::FolderInTheDock) { form.theirs } else { finder };
-            if is != Some(want) || record.theirs != Some(want.into()) {
-                wrong.push(format!("{on:?}, {after} ms: {is:?} and not {want}"));
-            }
+        for after in [-15, 0, 20, 40, 80] {
+            wrong.extend(one(form, finder, on, When::After(after)));
+        }
+    }
+    assert!(wrong.is_empty(), "Finder is {finder}, theirs {}: {}", form.theirs, wrong.join("; "));
+}
+
+/// The same just after their app was asked for, and before it is there: it came over what they clicked then (macOS 15, run
+/// 52338058241). A click in their own window isn't taken for one on Finder that lies under it.
+pub(super) fn they_click_just_after(form: &Form) {
+    let finder = finder(form);
+    let mut wrong = Vec::new();
+    for _ in 0..times(4) {
+        for on in [On::FindersWindow, On::TheirOwn] {
+            wrong.extend(one(form, finder, on, When::Told));
+        }
+        // More of those with which it was seen, and of later ones, when it is measured.
+        if times(0) > 0 {
+            wrong.extend(
+                [20, 80]
+                    .map(|ms| one(form, finder, On::FindersWindow, When::After(ms)))
+                    .into_iter()
+                    .flatten(),
+            );
         }
     }
     assert!(wrong.is_empty(), "Finder is {finder}, theirs {}: {}", form.theirs, wrong.join("; "));
@@ -180,13 +258,20 @@ fn get(el: &AXUIElement, name: &'static str) -> Option<CFRetained<CFType>> {
     }
 }
 
+unsafe extern "C" {
+    fn kill(pid: i32, signal: i32) -> i32;
+}
+
 /// Whether there is a process with this number.
 fn there(pid: i32) -> bool {
-    unsafe extern "C" {
-        fn kill(pid: i32, signal: i32) -> i32;
-    }
     // SAFETY: signal 0 is sent to nobody; it only says whether it could be.
     unsafe { kill(pid, 0) == 0 }
+}
+
+/// Kills one that a test has started, without the time that a program for it takes.
+fn end_now(pid: u32) {
+    // SAFETY: sends a signal to the process that the test has started, and that still runs.
+    assert_eq!(unsafe { kill(pid as i32, 9) }, 0);
 }
 
 fn goes(form: &Form, end: impl Fn(&Form)) {
