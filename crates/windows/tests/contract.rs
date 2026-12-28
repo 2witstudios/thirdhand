@@ -8,11 +8,11 @@ use std::process::Command;
 use std::time::Duration;
 
 use engine::chord::Chord;
-use engine::claims::ELSEWHERE;
+use engine::claims::{ELSEWHERE, THEIRS};
 use engine::guard::{Case, Guard, Verdict};
 use engine::rules::{Caller, Level, Whose};
 use engine::table::Table;
-use engine::view::Role;
+use engine::view::{Role, View};
 use hands::contract::{ALL, Stage};
 use hands::{Action, Hands, LONGEST_CALL, Menu, MenuItem, Scope, Trouble};
 use windows::Win32::Foundation::{HWND, RECT};
@@ -127,30 +127,25 @@ fn a_menu_that_was_opened_is_no_app_that_hangs() {
         let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
         form.hands.act(permit, form.hands.now() + LONGEST_CALL)
     };
-    // A menu's command goes only to a window the agent has used something in. Another isn't even opened, and in front not
-    // to be read either: what the person types would go into it.
-    let unsure = |said: String| said.contains(ELSEWHERE);
+    // A menu's command goes only to a window the agent has used something in. Another isn't even opened, and one that the
+    // person has in front not to be read either: what they type would go into it.
     let early = format!("{:?}", act(Action::Menu(item.clone())));
     let theirs = form.front().unwrap();
-    // No click brings it, so right after a step of the agent's it is sent back as one that comes by itself.
-    wait(&form.hands, "the form", || {
-        if form.front() != Some(app.run) {
-            switch_to(shown(app.run));
-        }
-        form.front() == Some(app.run)
-    });
-    // While a window comes forward, a control that speaks for itself can be told as a plain pane for a moment.
-    let came = std::time::Instant::now();
-    wait(&form.hands, "its menu in the look", || {
+    click_in(shown(app.run));
+    // While a window comes forward, a control that speaks for itself is told as a plain pane for a moment.
+    wait(&form.hands, "the form in front, with its menu", || {
         let now = form.hands.read(&app, Scope::Whole, form.hands.now() + LONGEST_CALL);
-        now.is_ok_and(|v| v.controls.iter().any(|c| c.label == "Hollow" && c.role == Role::MenuItem))
+        let there = |v: View| v.controls.iter().any(|c| c.label == "Hollow" && c.role == Role::MenuItem);
+        form.front() == Some(app.run) && now.is_ok_and(there)
     });
-    println!("in front, its menu was in the look after {:?}", came.elapsed());
     let under = Menu::Under(&["Hollow".to_owned()]);
     let looked = format!("{:?}", form.hands.menu(&app, under, form.hands.now() + LONGEST_CALL));
-    switch_to(shown(theirs));
-    assert!(unsure(early.clone()) && unsure(looked.clone()), "{early}, {looked}");
+    assert_eq!(form.front(), Some(app.run), "it was read from behind, which shows nothing: {looked}");
+    click_in(shown(theirs));
+    assert!(early.contains(ELSEWHERE) && looked.contains(THEIRS), "{early}, {looked}");
     assert!(!form.told().iter().any(|t| t == "Hollow"), "its menu was opened: {early}, {looked}");
+    // What they did up to 2 s before a step counts as done after it.
+    std::thread::park_timeout(engine::claims::BEFORE + Duration::from_millis(200));
     act(Action::Press(go)).unwrap();
     let said = act(Action::Menu(item));
     println!("it said {said:?}, and the form was told {:?}", form.told());
