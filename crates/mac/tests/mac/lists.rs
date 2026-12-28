@@ -6,8 +6,8 @@ use std::ptr::NonNull;
 use objc2_application_services::{AXUIElement, AXValue, AXValueType};
 use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint};
 use objc2_core_graphics::{
-    CGEventType, CGMouseButton, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowIsOnscreen,
-    kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID,
+    CGEventType, CGMouseButton, CGWindowLevelForKey, CGWindowLevelKey, CGWindowListCopyWindowInfo,
+    CGWindowListOption, kCGWindowIsOnscreen, kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID,
 };
 
 use super::*;
@@ -199,4 +199,59 @@ pub(super) fn stands(folder: &Path) {
     let third = engine.act(&call(), "Contract", &quick);
     assert!(matches!(third.receipts.last(), Some(Receipt::Confirmed(_))), "{:?}", third.receipts);
     letter_is_theirs(&form);
+}
+
+/// The numbers of what the form has at the level of menus, on whichever desktop, and whether each is on the screen.
+fn at_menus(form: &Form) -> Vec<(i64, bool)> {
+    let level = i64::from(CGWindowLevelForKey(CGWindowLevelKey::PopUpMenuWindowLevelKey));
+    of_app(form.run).into_iter().filter(|(_, at, _)| *at == level).map(|(id, _, seen)| (id, seen)).collect()
+}
+
+/// An app can take its list off the screen and keep the window. That one is shut, though the window server still has it.
+pub(super) fn kept(folder: &Path) {
+    let (form, engine) = opened(folder, 94);
+    let before = at_menus(&form);
+    let first =
+        engine.act(&call(), "Contract", &json!([{"do": "choose", "target": "Kept", "text": "Business"}]));
+    println!("       {:?}", first.receipts);
+    form::wait("it to be out of sight", || (count(&form.told(), "menu kept") > 0).then_some(()));
+    pause(1000);
+    letter_is_theirs(&form);
+    let quick = json!([{"do": "choose", "target": "Quick", "text": "Business"}]);
+    let next = engine.act(&call(), "Contract", &quick);
+    let now = at_menus(&form);
+    println!("       1 s after it, {:?}, at the level of menus {before:?} and then {now:?}", next.receipts);
+    assert!(now.iter().any(|w| !w.1 && !before.iter().any(|b| b.0 == w.0)), "it isn't kept: {now:?}");
+    assert!(
+        matches!(next.receipts.last(), Some(Receipt::Confirmed(_))),
+        "it counts as open: {}",
+        text(&next)
+    );
+    assert!(!next.text.contains(KEY_WENT), "their key is told as gone there: {}", text(&next));
+    assert!(!form.told().iter().any(|t| t.contains("Escape")), "a key of ours went to the form");
+}
+
+/// A list stands open, and the person goes to another desktop. It isn't on their screen any more, nor is the window of its button, and
+/// it is open all the same.
+pub(super) fn left_behind(folder: &Path) {
+    let (form, engine) = opened(folder, 95);
+    let from = clock::now();
+    engine.act(&call(), "Contract", &json!([{"do": "choose", "target": "Stands", "text": "Business"}]));
+    let seen = at_menus(&form);
+    assert!(seen.iter().any(|w| w.1), "it never was on their screen: {seen:?}");
+    assert!(Command::new("kill").args(["-USR2", &form.theirs.to_string()]).status().unwrap().success());
+    form::wait("full screen", || form.told_by(1).iter().any(|t| t == "full screen").then_some(()));
+    pause((11_000_u64).saturating_sub(clock::now().since(from).as_millis() as u64));
+    let away = of_app(form.run);
+    let quick = json!([{"do": "choose", "target": "Quick", "text": "Business"}]);
+    let next = engine.act(&call(), "Contract", &quick);
+    println!(
+        "       {:.1?} after it, {:?}, the form's windows {away:?}",
+        clock::now().since(from),
+        next.receipts
+    );
+    assert!(count(&form.told(), "menu stands no longer") == 0, "it is gone already, so this shows nothing");
+    assert!(!away.iter().any(|w| w.2), "the form is still on their screen, so this shows nothing: {away:?}");
+    assert!(next.text.contains("still stands open"), "it counts as shut: {}", text(&next));
+    form::wait("it to be gone", || (count(&form.told(), "menu stands no longer") > 0).then_some(()));
 }

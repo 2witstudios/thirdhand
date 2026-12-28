@@ -282,10 +282,14 @@ just before. Nothing else here opens a menu: no context menu, no menu button on 
   theirs and is left alone.
 - **One that doesn't shut counts as open for as long as it is seen,** however long that is: a key of theirs is told, no other list is opened, and the
   answer says that it may have their keyboard. That the window server says nothing is neither open nor shut.
-- **Known limit:** an app that keeps its list's window, and only takes it off the screen, seems to have it open. Such a panel was still on the
-  window server's whole list 5 s later (5 of 5), though it had left the one of the screen after 32 to 99 ms; one that was closed or let go
-  had left both after 8 to 76 ms (macOS 26, run 52296247105). The hands read the whole list, since a list on another desktop than the
-  person's isn't on the other. So in such an app no second list is opened until the window is gone. No app that does this is known.
+- **An app can keep the window of a list that is shut,** and only take it off the screen. Such a panel left the list of what is on the screen after
+  32 to 99 ms, and was still on the window server's whole list 5 s later (5 of 5); one that was closed or let go had left both after 8 to 76 ms
+  (macOS 26, run 52296247105). The whole list is needed, since a list on another desktop than the person's is only there. So one that was on the
+  screen counts as shut once it isn't, while the window of its button still is. If that is gone too, they went to another desktop or hid the
+  app, and the list goes on counting as open.
+- **Known limits:** a kept window that never was on the person's screen counts as open until the app lets it go. And the next time its app opens it
+  on another desktop, it isn't new, so its window isn't seen there: such a list is known only by its options, and told to shut by its menu.
+  Once a panel that was only taken off the screen seemed to be there for 1.2 s (macOS 26, run 52290215131); the numbers above don't say why so long.
 - **Escape goes only to a list that is seen open and has had its time to shut, and once.** One with a menu inside its button has to name its options
   still, 0.4 s after it was told to shut; if that menu is gone, the list is shut and gets no key, though its window can still be seen. One that never
   had such a menu, as in a browser, gets it 0.4 s after it was first seen. After a click of theirs in that app none is sent.

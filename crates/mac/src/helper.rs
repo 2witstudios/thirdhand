@@ -59,7 +59,7 @@ pub(crate) fn ready() -> bool {
 
 /// Tells it that this app is about to open a list. True once it knows.
 pub(crate) fn about(menus: &Menus) -> bool {
-    let all = std::iter::once(menus.pid.into()).chain(menus.before.iter().copied());
+    let all = [menus.pid.into(), menus.button.unwrap_or(0)].into_iter().chain(menus.before.iter().copied());
     tell(&all.map(|n: i64| n.to_string()).collect::<Vec<_>>().join(" "))
 }
 
@@ -96,21 +96,21 @@ pub fn served() -> bool {
     }
     let mut said = open.split(' ').filter_map(|n| n.parse::<i64>().ok());
     if let Some(pid) = said.next().and_then(|pid| i32::try_from(pid).ok()) {
-        let (menus, until) = (Menus { pid, before: said.collect() }, clock::now() + LONGEST_CALL * 2);
-        shut(&menus, until);
+        let button = said.next().filter(|n| *n != 0);
+        shut(Menus::new(pid, button, said.collect()), clock::now() + LONGEST_CALL * 2);
     }
     true
 }
 
 /// Shuts the list, also if it comes only now: it can have been asked for just before.
-fn shut(menus: &Menus, until: Moment) {
+fn shut(mut menus: Menus, until: Moment) {
     let (looks, mut shut, mut seen) = (clock::now() + quirks::HELPER_LOOKS, Shut::default(), None);
     while !clock::left(until).is_zero() {
         match menus.open() {
             Open::Yes => {
                 let seen = *seen.get_or_insert_with(clock::now);
                 let menu = menu(&El::app(menus.pid), 0, until);
-                shut.tell(menus, menu.as_ref().map(Option::as_ref).map_err(|e| *e), seen, true, until);
+                shut.tell(&mut menus, menu.as_ref().map(Option::as_ref).map_err(|e| *e), seen, true, until);
             }
             Open::No if seen.is_some() => break,
             _ if seen.is_none() && clock::left(looks).is_zero() => break,

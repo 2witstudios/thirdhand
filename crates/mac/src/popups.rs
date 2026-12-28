@@ -12,7 +12,7 @@ use crate::act::{self, No};
 use crate::ax::{El, Lost};
 use crate::session::Session;
 use crate::windows::{Menus, Open};
-use crate::{clock, ears, front, helper, quirks, touch, typed, windows};
+use crate::{asking, clock, ears, front, helper, quirks, touch, typed, windows};
 
 mod hands;
 pub(crate) mod shut;
@@ -66,7 +66,7 @@ pub(crate) fn unfold(
     if windows::menu_is_open(s.pid) {
         return Err(No::Cannot(IS_OPEN));
     }
-    let menus = Menus::of(s.pid);
+    let menus = Menus::of(s.pid, asking::window(&el, until).ok().and_then(|w| w.window()));
     if !ready || !helper::about(&menus) {
         return Err(No::Cannot("what would shut its list if thirdhand ended isn't running"));
     }
@@ -265,7 +265,7 @@ impl List {
             let menu = menu_in(&self.el, until);
             let seen = self.at.unwrap_or_else(clock::now);
             let menu = menu.as_ref().map(Option::as_ref).map_err(|e| *e);
-            self.shut.tell(&self.menus, menu, seen, !self.hands.maybe, until);
+            self.shut.tell(&mut self.menus, menu, seen, !self.hands.maybe, until);
         }
     }
 
