@@ -268,7 +268,10 @@ pub enum Trouble {
     Disabled,
     /// It works only in front. The permit wasn't used.
     NeedsFront(Permit),
-    /// The app doesn't answer.
+    /// It works from behind, but takes the person's keyboard for a moment, as a list of options can. The permit wasn't used.
+    /// Not for one that has [`Permit::paused`].
+    NeedsPause(Permit),
+    /// The app doesn't answer, and nothing was sent to it. If something may have been, that is [`Answer::Silent`].
     Hung,
     /// The app offers no way to do it. In our own words, never the app's.
     Cannot(&'static str),
@@ -295,6 +298,10 @@ pub enum What {
     /// A click of the person's went nowhere, because it came as something in this app opened over their window. Say so
     /// also when it is known only later: the next answer tells it.
     ClickLost,
+    /// A key of the person's came while this app had the keyboard by our doing, and may have gone to it. Never which. The
+    /// event's time is the key's own. Say so within 20 ms after the front is back, or after a list opened from behind is
+    /// gone; what is known later isn't lost, and is told of the step that it came in.
+    KeyWent,
     /// Something in this app is about to open, and the system doesn't let the platform look after the person's clicks.
     ClicksUnwatched,
 }
@@ -308,6 +315,9 @@ impl What {
             ),
             What::ClicksUnwatched => Some(
                 "The system didn't let thirdhand look after the person's clicks. If they clicked just as something opened here, that may have landed in it.",
+            ),
+            What::KeyWent => Some(
+                "A key of the person's came while something here had the keyboard, and may have typed or pressed something there. Look again, and tell them.",
             ),
             What::Changed | What::Handled(_) | What::Quit => None,
         }

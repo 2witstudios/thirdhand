@@ -16,7 +16,7 @@ use serde_json::Value;
 
 use crate::aim::{aims, refusals};
 use crate::common;
-use crate::fronts::{the_front, was_in_front};
+use crate::fronts::{the_front, the_keys, was_in_front};
 use crate::leave::{kept, permits, reach};
 use crate::marks::marks;
 use crate::scenario::{Leave, Scenario};
@@ -37,6 +37,8 @@ struct Person {
     asked: Mutex<Vec<(Question, Vec<Control>)>>,
     /// When.
     when: Mutex<Vec<Moment>>,
+    /// When the answer was there.
+    ended: Moment,
 }
 
 impl Ask for Person {
@@ -87,6 +89,7 @@ pub(crate) fn wrong(scenario: &Scenario, tally: &mut Tally) -> Option<(String, S
         .and_then(|()| reach(scenario, &world))
         .and_then(|()| fields(&world))
         .and_then(|()| the_front(scenario, &world, &out))
+        .and_then(|()| the_keys(&world, person.ended, &out))
         .and_then(|()| left_behind(scenario, &world))
         .and_then(|()| marks(scenario, &out.text));
     found.err().map(|what: String| (what, out.text))
@@ -102,7 +105,7 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
         scenario.mischief.iter().for_each(|m| world.suffer(1, m));
     }
     let engine = Engine::new(fake.clone(), Limits::default());
-    let person = Person {
+    let mut person = Person {
         fake: fake.clone(),
         says: match scenario.leave {
             Leave::SaysYes | Leave::Never => Said::Once,
@@ -114,6 +117,7 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
         chance: Mutex::new(Chance(scenario.seed)),
         asked: Mutex::default(),
         when: Mutex::default(),
+        ended: Moment::default(),
     };
     let caller = caller(scenario, &app);
     // The engine looks here at every turn of every loop. One that never ends is seen without waiting.
@@ -124,6 +128,7 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
     };
     let call = Call { caller, person: &person, cancelled: &endless };
     let out = engine.act(&call, &name, &Value::Array(scenario.steps.clone()));
+    person.ended = fake.world().now;
     // An app that hangs can come forward when it wakes, long after we gave up on it. It goes back when the system says
     // that it came.
     let left = {

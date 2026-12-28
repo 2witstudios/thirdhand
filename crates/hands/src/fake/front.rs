@@ -3,12 +3,47 @@
 use std::time::Duration;
 
 use super::{ELSEWHERE, World};
-use crate::{Action, Answer, File, LONGEST_CALL, Moment, Permit, SETTLES, STARTS, Ticket, Trouble, What};
+use crate::{
+    Action, Answer, Event, File, LONGEST_CALL, Moment, Permit, SETTLES, STARTS, Ticket, Trouble, What,
+};
 
 /// How long an app takes to notice that it is in front.
 const NOTICES: Duration = Duration::from_millis(40);
 
+/// How long after a key of the person's another program can learn of it. Measured on macOS: 13 ms at most.
+const LEARNS: Duration = Duration::from_millis(13);
+
+/// How long an open list has the keyboard.
+const GRABS: Duration = Duration::from_millis(40);
+
 impl World {
+    /// Something of ours has the keyboard now.
+    fn presses(&mut self) {
+        let Some((ms, late)) = self.key.take() else { return };
+        let at = self.now + Duration::from_millis(ms);
+        self.busy.push((at, at));
+        self.key_late = late;
+    }
+
+    /// A list of ours has it for a moment, and is done with it before anybody hears more.
+    pub(super) fn grabbed(&mut self, run: u64, until: Moment) {
+        self.presses();
+        let since = self.now;
+        self.grabs.push(since);
+        self.pass_until(until, GRABS);
+        self.went(run, since, self.now);
+    }
+
+    /// Says so if a key of theirs came in that time, which another program learns a moment later.
+    fn went(&mut self, run: u64, from: Moment, to: Moment) {
+        let Some((key, _)) = self.busy.iter().find(|(b, e)| *b <= to && *e >= from) else { return };
+        if self.record.front().theirs != Some(run) {
+            let due = to + LEARNS + Duration::from_millis(self.key_late);
+            self.keyed.push(due);
+            self.outbox.push((run, due, Event { at: from.max(*key), what: What::KeyWent }));
+        }
+    }
+
     pub(super) fn idle(&self) -> Duration {
         let begun = self.busy.iter().filter(|(from, _)| *from <= self.now);
         begun.map(|(_, to)| self.now.since(*to)).min().unwrap_or(Duration::from_secs(60))
@@ -79,6 +114,7 @@ impl World {
         self.report();
         self.record.borrowing(run, ticket);
         self.asked.push(self.now);
+        self.presses();
         let (now, dozes) = (self.now, Duration::from_millis(std::mem::take(&mut self.dozes)));
         if let Some(app) = self.app(run).filter(|_| !dozes.is_zero()) {
             app.hangs = app.hangs.max(now + dozes);
@@ -139,8 +175,9 @@ impl World {
     }
 
     fn returned(&mut self) {
-        if let Some((since, _)) = self.lent.take() {
+        if let Some((since, run)) = self.lent.take() {
             self.borrowed.push((since, self.now.since(since)));
+            self.went(run, since, self.now);
         }
     }
 }

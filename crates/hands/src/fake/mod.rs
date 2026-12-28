@@ -85,6 +85,7 @@ impl Hands for Fake {
     fn read(&self, app: &App, _: Scope, until: Moment) -> Result<View, Trouble> {
         let mut world = self.world();
         world.reach(app.run, until)?;
+        world.blind.map_or(Ok(()), |why| Err(Trouble::Cannot(why)))?;
         world.view(app.run).ok_or(Trouble::Gone)
     }
 
@@ -199,6 +200,11 @@ impl World {
         }
     }
 
+    fn grabs(&mut self, permit: &Permit) -> bool {
+        let Action::Unfold(c) = permit.action() else { return false };
+        self.app(permit.app().run).and_then(|a| a.find(c.id)).is_some_and(|w| w.grabs)
+    }
+
     fn act(&mut self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
         let run = permit.app().run;
         match permit.action() {
@@ -229,6 +235,13 @@ impl World {
         self.sound(&permit)?;
         if self.shy(&permit) && !self.noticed_front(run) {
             return Err(Trouble::NeedsFront(permit));
+        }
+        if self.grabs(&permit) {
+            let Some(at) = permit.paused() else { return Err(Trouble::NeedsPause(permit)) };
+            if self.idle() < self.now.since(at) {
+                return Err(Trouble::Changed);
+            }
+            self.grabbed(run, until);
         }
         self.done_behind(&permit);
         self.journal.push(Entry {
@@ -295,10 +308,11 @@ impl World {
     fn events(&mut self, run: u64, until: Moment) -> Vec<Event> {
         loop {
             let (now, all) = (self.now, std::mem::take(&mut self.outbox));
-            let (due, rest): (Vec<_>, Vec<_>) = all.into_iter().partition(|(r, e)| *r == run && e.at <= now);
+            let (due, rest): (Vec<_>, Vec<_>) =
+                all.into_iter().partition(|(r, due, _)| *r == run && *due <= now);
             self.outbox = rest;
             if !due.is_empty() || self.now >= until {
-                return due.into_iter().map(|(_, e)| e).collect();
+                return due.into_iter().map(|(.., e)| e).collect();
             }
             self.step_towards(until);
         }

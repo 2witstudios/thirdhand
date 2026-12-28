@@ -39,6 +39,8 @@ pub struct Widget {
     pub most: Option<usize>,
     /// It works only in front.
     pub shy: bool,
+    /// Its list takes the person's keyboard while it opens, also from behind.
+    pub grabs: bool,
 }
 
 /// Something an app does by itself or when told.
@@ -50,6 +52,8 @@ pub enum Does {
     Show(u64, bool),
     Page(u8),
     Clear(u64),
+    /// Ticks a box, or takes the tick out.
+    Flip(u64),
     Enable(u64, bool),
     Rename(u64, String),
     /// Writes a line in the app's own record.
@@ -306,6 +310,7 @@ impl FakeApp {
             }
             Does::Show(n, on) => drop(self.nth(*n).map(|w| w.hidden = !on)),
             Does::Page(p) => self.page = *p,
+            Does::Flip(n) => self.flip(self.id(*n)),
             Does::Clear(n) => {
                 if let Some(w) = self.nth(*n) {
                     w.knows.value.clear();

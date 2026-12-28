@@ -362,7 +362,7 @@ These end a call before any step. The answer is one line, marked as an error.
 | `Another agent is using X, and waits for the person to answer a question, which can take minutes. Try again later.` | the same, while a question is open |
 | `Stopped by the person. Don't retry until they resume.` | the stop key. Checked before every action and at least every 50 ms of a wait |
 | `Cancelled.` | the agent cancelled, or went away |
-| `X doesn't answer.` | its window couldn't be read. An app that is slow to answer is asked again for 5 seconds, for its window and its menus; one that was just opened for 10. Doing something is never tried twice |
+| `X doesn't answer.` | its window couldn't be read. If the platform knows why, it says that instead. An app that is slow to answer is asked again for 5 seconds, for its window and its menus; one that was just opened for 10. Doing something is never tried twice |
 
 A mistake in the list itself, such as an unknown `do`, says which step and what is wrong.
 
@@ -555,6 +555,18 @@ The front is borrowed when the person's hands have been still for a second: no k
 An app is started, or a file opened, after the same second: it can come in front though it is asked not to. There, if they aren't still in 10 seconds, the next pause of 350 ms will do, and the answer says so: a key or two of theirs may be lost, and they have the front back. Only without any such pause in another 10 seconds it isn't opened. Between two keys people take 239 ms on average, and one person's average differs from another's by 112 ([136 million keystrokes](https://userinterfaces.aalto.fi/136Mkeystrokes/resources/chi-18-analysis.pdf)), so 350 is longer than most take while they type.
 
 Borrowing takes 250 ms at most, of which the last 80 are kept for giving back. If the system hasn't reported within 100 ms that the front is back, it is read afresh and asked once more. As long as it hasn't reported that our app came forward, what it says is from before that, and doesn't count. If that doesn't help within another 300 ms, some 600 ms after the borrowing began at the latest, the step's receipt says `The front couldn't be given back: the app may still be in front of the person's.` If the system never said that our app came forward, it says that instead: `The app was asked to come forward, and the system didn't say that it did.` An app can refuse to, and then the front was the person's all along; or the report is late, and then the app goes back as soon as it is there. The log has the same for every borrowing: the permit, whose app it was, how long, and which of the three it was.
+
+**A key of the person's can go to the app while something of ours has the keyboard.** They were still for a second before, but may begin again just then. The platform says so, by `KeyWent` and never by which key, for every borrowing, for an app that came by a step from behind until it is gone, and for a list that takes the keyboard as it opens. When in doubt it says so, hence "may". The engine listens for it for 20 ms after the front is back, and then:
+
+- **The receipt of that step says** `A key of the person's came while the app had the keyboard, and may have typed or pressed something there. Look again.` If a field, a list or a tick holds something else than before, and no step of the call put it there, that is listed; the window is read again for up to 0.4 s for it. Otherwise it says `What it did can't be seen.`, as for a password.
+- **The call stops there.** No later step runs, and nothing more is done to the app but closing a list that the call itself opened.
+- **What the window proves stays confirmed**, whoever pressed what. Not a step that pressed real keys or chose from a list, also if the choice is the right one: what is seen then can come from the person's key. That is `sent`.
+
+The key's own time says which step it came in, also if it is known only a step later. One that is known only after the last step is told below the receipts, or in the next answer about that app. In an app that is the person's own nothing is said: their keys go there anyway. A platform that doesn't tell `KeyWent` yet leaves the agent without all this.
+
+**What only takes the keyboard for a moment is done from behind.** The platform answers `NeedsPause`, as for a list of options that takes the keyboard while it opens. Then the same rule for the front holds, the person's hands have to be still as for a borrowing, and what is done is judged again. Nothing is borrowed and nothing given back. The permit then says since when they were known to be still, and if they have done anything since, nothing is done.
+
+**The time in front can be too short.** If the app doesn't answer in it, the step says `There wasn't enough time in front; nothing was done. Try again.`, and not that the app hangs. That has to be true: a platform answers `Hung` only if nothing was sent to the app, and otherwise `Silent`, or says in its own words what may have happened.
 
 The app in front may not be the one with the keyboard: a panel can have the keys while another app is in front. The record says nothing about the keyboard, and no system reports it. So the platform asks who has the keyboard just before it sends keys. If that is another app, or the system can't say, no keys are sent.
 

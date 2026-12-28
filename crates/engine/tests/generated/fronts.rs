@@ -67,10 +67,34 @@ pub(crate) fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Ch
     }
     // By when it was asked for: an app that hangs then can come while they type, and goes back at once.
     let typing = |at: &Moment| world.busy.iter().any(|(from, to)| from <= at && *at < *to + limits.still);
+    if world.grabs.iter().any(typing) {
+        return Err("a list took the keyboard while the person was typing".into());
+    }
     if world.asked.iter().any(typing) {
         return Err("the front was borrowed while the person was typing".into());
     }
     Ok(())
+}
+
+/// A key of the person's that may have gone to the app is told, and from then on nothing is done but closing our own list.
+pub(crate) fn the_keys(world: &World, ended: Moment, out: &Outcome) -> Checked {
+    let Some(at) = world.keyed.iter().min().filter(|at| **at <= ended) else { return Ok(()) };
+    if !out.text.contains("A key of the person's came while") {
+        return Err("a key of the person's may have gone to the app, and nobody says so".into());
+    }
+    // Then what is seen can be their key's doing.
+    let last = world.journal.iter().rfind(|e| !matches!(e.action, Action::Fold(_))).map(|e| &e.action);
+    let sure = |l: &str| l.contains(". confirmed: press") && l.contains("A key of the person's came while");
+    if matches!(last, Some(Action::Keys(..))) && out.text.lines().any(sure) {
+        return Err("a real key is confirmed though the person pressed one as well".into());
+    }
+    let more = |e: &&Entry| e.at > *at && !matches!(e.action, Action::Fold(_));
+    match world.journal.iter().find(more) {
+        Some(e) => {
+            Err(format!("this was done after a key of the person's may have gone there: {:?}", e.action))
+        }
+        None => Ok(()),
+    }
 }
 
 /// Whether the app does this only while it is in front.

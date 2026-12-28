@@ -59,6 +59,11 @@ pub enum Mischief {
     Dozes(u64),
     /// The app answers like this.
     Manner(Manner),
+    /// The person presses a key this many milliseconds after something of ours got the keyboard for the first time, and it
+    /// is known that much later.
+    Key(u64, u64),
+    /// The options of its pop-ups take the person's keyboard as they open.
+    Grabs,
     /// The person types from here to there, in milliseconds from the start.
     Busy(u64, u64),
 }
@@ -106,7 +111,7 @@ impl Mischief {
     pub fn any(chance: &mut Chance, app: &FakeApp) -> Mischief {
         let nth = 1 + chance.below(app.widgets.len() as u64);
         let when = chance.below(4000);
-        match chance.below(20) {
+        match chance.below(23) {
             0..=5 => Mischief::Act(1 + chance.below(14) as usize, Twist::any(chance)),
             6 => Mischief::HungRead(1 + chance.below(60) as usize),
             7 | 8 => Mischief::LateEvent(1 + chance.below(40) as usize, 1 + chance.below(1500)),
@@ -125,6 +130,8 @@ impl Mischief {
             16 => Mischief::Shy(nth),
             17 => Mischief::LateReports(1 + chance.below(250)),
             18 => Mischief::Clings(1 + chance.below(3) as usize),
+            19..=21 => Mischief::Key(1 + chance.below(80), chance.below(4) / 3 * 120),
+            _ if chance.percent(50) => Mischief::Grabs,
             _ => Mischief::Busy(when, when + chance.below(15_000)),
         }
     }
@@ -184,6 +191,11 @@ impl World {
             Mischief::Sluggish(ms) => self.sluggish = *ms,
             Mischief::Dozes(ms) => self.dozes = *ms,
             Mischief::Busy(from, to) => self.busy.push((Moment(ms(*from)), Moment(ms(*to)))),
+            Mischief::Key(ms, late) => self.key = Some((*ms, *late)),
+            Mischief::Grabs => {
+                let popups = self.app(run).into_iter().flat_map(|a| &mut a.widgets);
+                popups.filter(|w| w.control.role == Role::Popup).for_each(|w| w.grabs = true);
+            }
             Mischief::Echo(_) | Mischief::Shy(_) | Mischief::Slow(_) | Mischief::Manner(_) => {
                 let Some(app) = self.app(run) else { return };
                 match what {

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Plants one fault after another in the engine's receipts, guard and borrowing, and sees the generated
-# lists notice each. Works on copies.
+# lists notice each, or the test that is named after an @. Works on copies.
 #   ./faults.sh                every fault
 #   ./faults.sh old-doubts     that one
 set -eu
@@ -52,7 +52,7 @@ not-judged-in-front ~ watch.rs ~ if !now.alike(&seen) { ~ if false && !now.alike
 front-kept ~ watch.rs ~ self.watch.hands.give_back();\n        // A second ~ // A second
 front-kept-long ~ watch.rs ~ self.began + self.watch.limits.in_front() ~ self.began + LONGEST_CALL
 stale-report-counts ~ watch.rs ~ |f| f.since > began && theirs(f) ~ |f| theirs(f)
-person-typing ~ watch.rs ~ _ => (idle < still).then_some(BUSY) ~ _ => (idle < Duration::ZERO).then_some(BUSY)
+person-typing ~ front.rs ~ _ => (idle < still).then_some(BUSY) ~ _ => (idle < Duration::ZERO).then_some(BUSY)
 lines-pass ~ text.rs ~ .replace(BREAKS, "⏎") ~ .replace(&BREAKS[..1], "⏎")
 no-called-failed ~ run.rs ~ yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen))) ~ yes.map_err(|no| Receipt::Failed(Reason::new(no).seeing(seen)))
 rule-called-failed ~ run.rs ~ Receipt::Refused(Reason::new(self.table.refuse(self.at, no))) ~ Receipt::Failed(Reason::new(self.table.refuse(self.at, no)))
@@ -64,6 +64,14 @@ done-twice ~ run.rs ~ let acted = self.carry_out(make)?;\n        self.before_la
 front-always-confirmed ~ receipt.rs ~ (person.front.app == Some(app.run)).then_some ~ (person.front.app == Some(app.run) || at.0 > std::time::Duration::ZERO).then_some
 breaks-off ~ steps.rs ~ let began = self.watch.now();\n        let end = began + limit; ~ assert!(self.at != 3);\n        let began = self.watch.now();\n        let end = began + limit;
 late-app-stays ~ record.rs ~ if ours.came { SETTLES } else { WAKES } ~ if ours.came { SETTLES } else { SETTLES }
+key-goes-on ~ watch.rs ~ if self.key.is_some() && !matches!(action, Action::Fold(_)) { ~ if self.key.is_some() && matches!(action, Action::Start(_)) {
+key-untold ~ front.rs ~ self.more.extend([(step, KEY), (step, seen)]); ~ let _ = (KEY, seen);
+key-of-ours@keys_went ~ front.rs ~ && self.unsure.contains(&step) ~ && self.unsure.contains(&99)
+grabs-at-once@keys_went ~ watch.rs ~ before.as_read(&mut permit); ~ before.as_read(&mut permit);\n        permit.pause(self.now());
+key-changed-nothing@keys_went ~ front.rs ~ if changed.is_empty() { ~ if true {
+slow-in-front@front ~ watch.rs ~ matches!(why, Trouble::Hung) { ~ matches!(why, Trouble::Hung) && false {
+reason-lost@slow ~ watch.rs ~ Trouble::Cannot(why) => why,\n        _ => HANGS ~ _ => HANGS
+stop-unheard@openings ~ opening.rs ~ if let Some(why) = halt() {\n                return Err(why ~ if let Some(why) = halt().filter(|_| false) {\n                return Err(why
 LIST
 }
 
@@ -76,15 +84,16 @@ work() {
   export CARGO_TARGET_DIR="$copy/target"
   missed=0
   while IFS= read -r line; do
-    name=${line%% ~ *} rest=${line#* ~ }
+    name=${line%% ~ *} rest=${line#* ~ } test=generated
+    case $name in *@*) test=${name#*@} ;; esac
     file=src/${rest%% ~ *} rest=${rest#* ~ }
     was=${rest% ~*} now=${rest##* ~} now=${now# }
     cp "$file" kept
     WAS=$was NOW=$now perl -0pi -e 'my ($w, $n) = @ENV{qw(WAS NOW)}; s/\\n/\n/g for $w, $n; s/\Q$w\E/$n/ or exit 3' "$file" || { echo "GONE     $name: $file no longer says that"; missed=1; cp kept "$file"; continue; }
-    said=$(LISTS=${LISTS:-100000} cargo test --profile proof -q -p engine --test generated 2>&1) && ok=1 || ok=0
+    said=$(LISTS=${LISTS:-100000} cargo test --profile proof -q -p engine --test "$test" 2>&1) && ok=1 || ok=0
     printf '%s\n' "$said" > said
-    if [ $ok = 0 ] && grep -q 'The shortest list\|HANG' said; then
-      echo "noticed  $name: $(sed -n 's/^\(HANG: \)\{0,1\}\(seed .*\)/\1\2/p' said | cut -c1-110)"
+    if [ $ok = 0 ] && grep -q 'The shortest list\|HANG\|--- FAILED' said; then
+      echo "noticed  $name: $(sed -n 's/^\(HANG: \)\{0,1\}\(seed .*\)/\1\2/p; s/ --- FAILED$//p' said | sort -r | head -1 | cut -c1-110)"
     else echo "MISSED   $name"; grep -A6 '^error' said | head -12; missed=1; fi
     cp kept "$file"
   done

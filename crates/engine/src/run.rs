@@ -3,13 +3,13 @@
 //! find → judge → do → see. `steps` says what each kind of step does on that way.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use crate::done_on::{page_missing, places};
 use crate::engine::{CHANGED, Going};
 use crate::filled::{Filled, gone};
 use crate::find::Refs;
-use crate::front::{Back, OneFront};
+use crate::front::OneFront;
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
 use crate::hands::{Action, Moment, Scope};
 use crate::place::{Place, Site};
@@ -45,8 +45,10 @@ pub(crate) struct Run<'a> {
     pub(crate) on: Option<Vec<Site>>,
     /// What the steps set, each control once.
     pub(crate) set: Vec<Filled>,
-    /// The steps after which the system didn't say that the front was back.
-    pub(crate) kept_front: HashMap<usize, Back>,
+    /// What else the receipts say: of the front, and of the person's keys.
+    pub(crate) more: Vec<(usize, &'static str)>,
+    /// The steps that pressed keys or chose from a list, which a key of the person's can do as well.
+    pub(crate) unsure: Vec<usize>,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
     /// Since a `front` step, until a `wait`.
@@ -88,7 +90,8 @@ impl<'a> Run<'a> {
             began: Vec::new(),
             on: None,
             set: Vec::new(),
-            kept_front: HashMap::new(),
+            more: Vec::new(),
+            unsure: Vec::new(),
             unfolded: None,
             stays_in_front: false,
             before_last: None,
@@ -110,12 +113,12 @@ impl<'a> Run<'a> {
             let over = receipt.stops();
             receipts.push(receipt);
             self.note(&heard);
-            if over {
-                break;
-            }
             // Before filling in what may be a new page or a cleared form, let the app finish.
-            if steps.get(i + 1).is_some_and(Step::fills) && !step.fills() && self.settle(&was).is_err() {
-                continue;
+            if !over && steps.get(i + 1).is_some_and(Step::fills) && !step.fills() {
+                let _ = self.settle(&was);
+            }
+            if self.key_went(&heard, &mut receipts) || over {
+                break;
             }
         }
         let _ = self.let_go();
@@ -139,23 +142,19 @@ impl<'a> Run<'a> {
     /// The control a step means. The one before may still be bringing it up, or the page it is on is still loading.
     pub(crate) fn find(&mut self, target: &str) -> Result<Control, Receipt> {
         let (appear, open) = (self.watch.limits.appear, self.watch.limits.open);
-        let mut began = self.watch.now();
-        let mut soon = began + appear;
+        let (mut began, mut calm) = (self.watch.now(), self.watch.now());
         loop {
             self.look(Scope::Visible)?;
             if self.told.loading {
-                soon = self.watch.now() + appear;
+                calm = self.watch.now();
             }
-            let end = soon.min(began + open);
+            let end = (calm + appear).min(began + open);
             let found = self.refs.borrow().find(target, &self.told).map(|c| c.id);
             // What the agent knows of it can be less than there is.
             let found = found.map(|id| self.seen.get(id).cloned().unwrap_or_default());
             match found {
                 // It may be on the page of a website that nobody has been asked about.
-                Err(_) if self.enter(end)? => {
-                    began = self.watch.now();
-                    soon = began + appear;
-                }
+                Err(_) if self.enter(end)? => (began, calm) = (self.watch.now(), self.watch.now()),
                 Err(m) if m.may_come && self.watch.now() < end => drop(self.watch.pause(end)?),
                 found => return found.map_err(Receipt::from),
             }
@@ -290,30 +289,27 @@ impl<'a> Run<'a> {
         loop {
             tries += 1;
             let permit = self.permit(make, &mut said)?;
+            // A key of the person's can be known of only now.
+            self.watch.listen(self.watch.now())?;
             self.refs.borrow_mut().acts();
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
-            let undone = if self.stays_in_front {
-                Undone::NeedsFront(permit)
+            let done = if self.stays_in_front {
+                Err(Undone::Needs { permit, front: true })
             } else {
-                match self.watch.act(permit, &self.seen) {
-                    Ok(acted) => return Ok(acted),
-                    Err(undone) => undone,
-                }
+                self.watch.act(permit, &self.seen)
             };
-            self.table.take_back(noted);
-            let undone = match undone {
-                Undone::NeedsFront(permit) => match self.in_front(permit, make) {
-                    Ok(acted) => return Ok(acted),
-                    Err(undone) => undone,
-                },
-                undone => undone,
-            };
-            match undone {
-                Undone::Over(receipt) => return Err(receipt),
+            let mut done = done.inspect_err(|_| self.table.take_back(noted));
+            // What takes the keyboard for a moment can still turn out to need the front.
+            while let Err(Undone::Needs { permit, front }) = done {
+                done = self.in_turn(permit, make, front);
+            }
+            match done {
+                Ok(acted) => return Ok(acted),
+                Err(Undone::Over(receipt)) => return Err(receipt),
                 // It isn't what was judged: judge what it is now.
-                _ if tries < 3 => self.look(Scope::Visible)?,
-                _ => return Err(failed("It keeps changing, so it wasn't used.")),
+                Err(_) if tries < 3 => self.look(Scope::Visible)?,
+                Err(_) => return Err(failed("It keeps changing, so it wasn't used.")),
             }
         }
     }
@@ -328,6 +324,9 @@ impl<'a> Run<'a> {
             let whole = self.before_last.as_ref().is_some_and(|told| told.whole);
             let goes = if whole { acted.goes.as_str() } else { "more than you may see" };
             self.noted.push((self.at, format!("what may have gone along: {goes}")));
+        }
+        if matches!(acted.action, Action::Keys(..) | Action::Pick { .. }) {
+            self.unsure.push(self.at);
         }
         let receipt = self.see(&acted);
         self.remember(&acted, &receipt);

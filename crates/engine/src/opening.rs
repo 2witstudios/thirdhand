@@ -1,6 +1,7 @@
 //! Which apps there are, and opening one or a file in it.
 
 use crate::engine::{CHANGED, Engine, Going, Outcome, words};
+use crate::front::BUSY;
 use crate::guard::{Case, Verdict};
 use crate::hands::{Action, App, Kind, LONGEST_CALL, Scope};
 use crate::place::Place;
@@ -8,7 +9,7 @@ use crate::rules::{Level, OFF};
 use crate::table::Table;
 use crate::text::{clip, harmless, one_line, shown};
 use crate::view::View;
-use crate::watch::{BUSY, Doubts, Watch};
+use crate::watch::{Doubts, Watch};
 
 const FRONT: &str = "Opening it can bring it in front";
 const HURRIED: &str = "It was opened in a short pause, since the person went on typing or clicking. If it came in front, a key or two of theirs may have gone to it.";
@@ -87,6 +88,10 @@ impl Engine {
         let mut verdict = self.guard.judge(table, case(&app), None);
         if let Verdict::Ask(question) = verdict {
             let yes = self.guard.ask(call.person, table, question, &|| halt().is_some());
+            // One that wasn't shown by then isn't to be asked again.
+            if let Some(why) = halt() {
+                return Err(why.to_owned());
+            }
             // It may be another app by now, or gone.
             let (yes, now) = (yes?, self.admitted(call, table, name)?);
             verdict = self.guard.judge(table, case(&now), Some(&yes));
@@ -110,19 +115,17 @@ impl Engine {
         table.note(0, permit.by(), true);
         watch.start(permit).inspect_err(|_| table.take_back(noted)).map_err(words)?;
         let end = watch.now() + self.limits.open;
+        // Not every app says which file a window shows, so that is waited for and then done without.
+        let shows = |view: &View| {
+            file.is_none_or(|f| view.files.iter().any(|o| o.path == f)) || self.hands.now() >= end
+        };
         loop {
             let mut why = STARTING.to_owned();
             if let Some(app) = self.hands.find(name).filter(|a| a.running) {
                 self.enter(call, table, &app, &Place::App)?;
                 watch.app = app;
                 match watch.read_by(Scope::Visible, end.max(watch.now() + LONGEST_CALL)) {
-                    Ok(view) if !view.controls.is_empty() => {
-                        // Not every app says which file a window shows, so that is waited for and then done without.
-                        let shows = file.is_none_or(|f| view.files.iter().any(|o| o.path == f));
-                        if shows || watch.now() >= end {
-                            return Ok(watch.app);
-                        }
-                    }
+                    Ok(view) if !view.controls.is_empty() && shows(&view) => return Ok(watch.app),
                     Ok(_) => {}
                     Err(no) => why = format!("It was opened. {}", words(no)),
                 }
