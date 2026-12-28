@@ -13,8 +13,8 @@ pub(crate) struct Lent {
     pid: u32,
     /// Which of Windows' own surfaces was in front since, or was clicked.
     seen: Option<isize>,
-    /// It was clicked, and isn't in front yet.
-    coming: bool,
+    /// It was clicked, or the Windows key was pressed, and it isn't in front yet.
+    pub(crate) coming: bool,
     /// Another app was in front after it.
     over: bool,
     /// How they left that, once it is known. While somebody finds out, that is noted too.
@@ -82,11 +82,16 @@ pub(crate) fn read(pid: u32) {
     }));
 }
 
+/// Whether they opened something that isn't in front yet. A key we haven't heard of yet counts, too.
+fn is_coming() -> bool {
+    desk::windows_key() || state(|s| s.lent.coming)
+}
+
 /// Asks for the person's window: at once, and if wanted sees that it came, or once they have chosen one.
 pub(crate) fn put_back(window: isize, sees: bool) {
     // The start menu may be just coming up, and then nothing is in front.
     let opening = || desk::front().is_none() && ears::since_called() < quirks::FRONT;
-    let coming = desk::windows_key() || state(|s| s.lent.coming);
+    let coming = is_coming();
     if coming || state(|s| s.lent.seen.is_some()) || desk::choosing() || desk::in_a_launcher() || opening() {
         let turn = state(|s| s.turns);
         drop(std::thread::spawn(move || after_the_choice(window, turn, coming)));
@@ -130,7 +135,7 @@ fn settle(coming: bool) {
             let window = unsafe { GetForegroundWindow() }.0 as isize;
             state(|s| s.lent.opened(window, false));
             (shown, coming) = (Some(clock::now()), None);
-        } else if coming.is_none() && desk::windows_key() {
+        } else if coming.is_none() && is_coming() {
             coming = Some(clock::now());
         }
         std::thread::park_timeout(quirks::UNANNOUNCED);

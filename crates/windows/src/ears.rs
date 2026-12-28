@@ -364,8 +364,13 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 touched(switches, desk::front().map(desk::app_of));
                 let mut last = lock(&ears().last);
                 let was = last.escaped && u32::from(key.Flags) & RI_KEY_BREAK != 0;
-                last.escaped = was || [VK_ESCAPE.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey);
+                let windows = [VK_LWIN.0, VK_RWIN.0].contains(&key.VKey);
+                last.escaped = was || windows || key.VKey == VK_ESCAPE.0;
                 last.clicked = 0;
+                drop(last);
+                if windows {
+                    front::state(|s| s.lent.coming = true);
+                }
             }
         } else if got != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE.0 {
             // SAFETY: the type says which of the union it is.
