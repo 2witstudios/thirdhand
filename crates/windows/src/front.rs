@@ -30,8 +30,6 @@ pub(crate) struct State {
     pub(crate) above: HashMap<u32, Vec<isize>>,
     /// Apps opened for an agent, what was in front then, and since when.
     pub(crate) opened: HashMap<u32, (isize, u64)>,
-    /// The window that was lent the front, and the one of its app that lay right over it.
-    under: Option<(isize, isize)>,
 }
 
 impl State {
@@ -160,10 +158,9 @@ pub(crate) fn missed() {
 /// Lends an app the front.
 pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     afresh();
-    let over = desk::windows_of(pid, false).iter().map(|w| w.handle).take_while(|w| *w != window).last();
+    order::lent(pid, window);
     state(|s| {
         s.turns += 1;
-        s.under = over.map(|over| (window, over));
         s.record.borrowing(pid.into(), ticket);
     });
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
@@ -187,14 +184,11 @@ pub(crate) fn answered(run: u64) {
 pub(crate) fn give_back() {
     afresh();
     let back = state(|s| s.record.giving_back(clock::now()));
-    let (lent, under) = state(|s| (matches!(s.record.front().by, Who::Us(_)), s.under.take()));
+    let lent = state(|s| matches!(s.record.front().by, Who::Us(_)));
     if let Some(window) = back.and_then(|run| if lent { Some(back_to(run)) } else { window_of(run) }) {
         clock::trace("the front: given back");
         put_back(window, false);
-        // The person's own window of that app may have been over it.
-        if let Some((lent, over)) = under {
-            order::lay(lent, over);
-        }
+        order::given_back();
     }
     // It may come once more, and its window was just the active one.
     look::out(engine::record::SETTLES);
