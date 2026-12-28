@@ -168,12 +168,12 @@ fn look(aim: &Aim<'_>, view: &View) -> Look {
             Some(_) => Look::Otherwise("It is at another number."),
             None => Look::Unclear,
         },
-        // A box can have three marks, and nobody knows which one comes next.
         Aim::Tick(c, was) => match now(c).and_then(|n| n.tick) {
-            Some(Tick::On) if c.role == Role::Radio => Look::AsAsked("It is on."),
-            Some(t) if c.role == Role::Radio || t == *was => Look::Otherwise("It didn't change."),
-            Some(t) => Look::AsAsked(["It is on.", "It is off.", "It is mixed."][t as usize]),
-            None => Look::Unclear,
+            Some(Tick::On) if c.role == Role::Radio || *was == Tick::Off => Look::AsAsked("It is on."),
+            Some(Tick::Off) if c.role != Role::Radio && *was == Tick::On => Look::AsAsked("It is off."),
+            Some(t) if ![t, *was].contains(&Tick::Mixed) => Look::Otherwise("It didn't change."),
+            // It can be a third mark, or one that couldn't be read.
+            _ => Look::Unclear,
         },
         Aim::Selected(c) if now(c).is_some_and(|n| n.selected) => Look::AsAsked("It is selected."),
         Aim::Cursor(c) if view.focus == Some(c.id) => Look::AsAsked("It has the cursor."),
@@ -283,6 +283,7 @@ pub(crate) fn may_come(acted: &Acted, seen: &Seen, heard: &Heard) -> bool {
 
 /// The receipt when no evidence came.
 pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard, changed: bool) -> Receipt {
+    let took = heard.handled(acted.ticket) || acted.answer == Answer::Handled;
     let said = match (look(&aim(&acted.action), seen), acted.answer) {
         (_, Answer::Silent) => {
             return Receipt::Sent(
@@ -296,9 +297,8 @@ pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard, changed: bo
             "The field shows the text, but its app may not have been told."
         }
         (Look::AsAsked(_), _) => "It shows that, but its app may not have been told.",
-        _ if heard.handled(acted.ticket) || acted.answer == Answer::Handled => {
-            "The app took it, and nothing visible changed."
-        }
+        _ if took && changed => "The app took it. What the window shows now doesn't tell what came of it.",
+        _ if took => "The app took it, and nothing visible changed.",
         _ if !changed => "The app didn't say it took it, and nothing visible changed.",
         _ => "The app didn't say it took it. The window changed afterwards, which may have another cause.",
     };

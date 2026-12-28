@@ -382,7 +382,7 @@ impl World {
     fn does(&mut self, run: u64, does: &Does) {
         let now = self.now;
         let Some(app) = self.app(run) else { return };
-        for rest in app.effect(does, now) {
+        for rest in app.undergo(does, now) {
             match rest {
                 Does::Later(ms, what) => self.put(Duration::from_millis(ms), run, Work::Does(*what)),
                 Does::ComeForward if self.front == Some(run) => {}

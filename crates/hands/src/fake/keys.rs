@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use super::World;
+use super::app::{Does, FakeApp};
 use super::world::Work;
 use crate::{Control, Event, Id, Moment, What};
 
@@ -101,5 +102,14 @@ impl World {
     /// A key of the person's went to an app at that time, which is known only when it is `due`.
     pub fn key_went(&mut self, run: u64, at: Moment, due: Moment) {
         self.outbox.push((run, due, Event { at, what: What::KeyWent }));
+    }
+}
+
+impl FakeApp {
+    /// Does one thing, as [`effect`](Self::effect) does. A list goes when its control does.
+    pub(super) fn undergo(&mut self, does: &Does, now: Moment) -> Vec<Does> {
+        let (rest, page) = (self.effect(does, now), self.page);
+        self.widgets.iter_mut().for_each(|w| w.open &= !w.hidden && w.page.is_none_or(|p| p == page));
+        rest
     }
 }

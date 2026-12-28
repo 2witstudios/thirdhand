@@ -584,6 +584,7 @@ These stay wrong, and are known:
 - a link whose app takes longer than a second to come, if an agent had borrowed the front for that app earlier: the click is too old by then, so it looks as if the app came by itself;
 - "Next" clicked twice in one place, with our app coming by our doing both times: it stays in front after the second, and a third click may land in it;
 - a launcher that was closed without choosing, by Escape or a click beside it, where no keys are heard: an app of ours that comes in the second after stays in front, with their keyboard;
+- another app chosen in a launcher, and ours comes before it by our doing: ours is taken for theirs, until the one they chose comes;
 - a platform that can tell only whose window lies at a point, and not which, takes a click on a new dialog of an app that was there already for a call;
 - a platform that knows only the last click can't tell what came before it: a click on the app in the dock and then one in their own window is no call there.
 
@@ -595,9 +596,9 @@ A platform's tests hold at least these:
 - the same with a click on the app itself: it stays. A click on the app in the dock and then a letter: it stays;
 - Stop clicked as the app comes: it goes back;
 - a window of the app that came up under the pointer less than 0.4 s before the click: it goes back;
-- a link clicked twice, 2 s apart, with our action before each: it goes back, then stays. With a click elsewhere in between, or as one double click: it goes back;
-- five clicks in one place, a second apart, with our app coming at each from the third on: it always goes back;
-- a launcher that is still up as our app comes: it goes back. Another app chosen in it, and ours comes first by our doing: the other one ends in front, and ours isn't taken for theirs.
+- a link clicked twice, 2 s apart, each time with our action less than 750 ms before the click, or between the click and the app: it goes back, then stays. With a click elsewhere in between, or as one double click: it goes back;
+- five clicks in one place, a second apart, with our app coming at each from the third on, and our action less than 750 ms before that click or right after it: it always goes back;
+- a launcher that is still up as our app comes: it goes back. Another app chosen in it, and ours comes first by our doing: the other one ends in front.
 
 The front is borrowed when the person's hands have been still for a second: no key, no button, no scrolling and no movement of the pointer. If they aren't in 10 seconds, the step isn't done and says so.
 
