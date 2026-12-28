@@ -177,14 +177,14 @@ pub(crate) fn key_without_a_field(s: &dyn Stage) -> Result<(), String> {
         // The same way is open to a key that puts in no text, and the form writes down what comes by it.
         let was = s.told().len();
         let done = h.act(leave(&app, &view, "escape", None)?, soon());
+        if done.is_err() {
+            return Err(format!("escape, while it says that {says} has the cursor: {done:?}"));
+        }
         send(pid, 0, CGEventFlags::empty());
         form::wait("Escape by the hands and a letter past them", || {
             let now = s.told().split_off(was);
             ["KEY 53", "KEY 0"].iter().all(|k| now.iter().any(|t| t == k)).then_some(())
         });
-        if done.is_err() {
-            return Err(format!("escape: {done:?}"));
-        }
     }
     Ok(())
 }
