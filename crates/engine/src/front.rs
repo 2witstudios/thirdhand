@@ -127,7 +127,7 @@ impl<'a> Run<'a> {
     /// different there though no step made it so. That can take a while to show. A choice or what keys did can be its doing.
     pub(crate) fn key_went(&mut self, was: &Told, receipts: &mut [Receipt]) -> bool {
         let Some(at) = self.watch.key_went() else { return false };
-        let step = self.began.iter().rposition(|began| *began <= at).map_or(self.at, |i| i + 1);
+        let step = self.began.iter().rposition(|began| *began <= at).map_or(1, |i| i + 1);
         if let Some(receipt @ Receipt::Confirmed(_)) = receipts.get_mut(step - 1)
             && self.unsure.contains(&step)
         {

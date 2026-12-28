@@ -242,6 +242,11 @@ impl World {
         self.outbox.push((run, at, Event { at, what }));
     }
 
+    /// A key of the person's went to an app at that time, which is known only when it is `due`.
+    pub fn key_went(&mut self, run: u64, at: Moment, due: Moment) {
+        self.outbox.push((run, due, Event { at, what: What::KeyWent }));
+    }
+
     fn carry_out(&mut self, run: u64, work: Work) {
         if self.app(run).is_none() {
             return;

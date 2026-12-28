@@ -68,6 +68,7 @@ key-goes-on ~ watch.rs ~ if self.key.is_some() && !matches!(action, Action::Fold
 key-untold ~ front.rs ~ self.more.extend([(step, KEY), (step, seen)]); ~ let _ = (KEY, seen);
 key-of-ours@keys_went ~ front.rs ~ && self.unsure.contains(&step) ~ && self.unsure.contains(&99)
 grabs-at-once@keys_went ~ watch.rs ~ before.as_read(&mut permit); ~ before.as_read(&mut permit);\n        permit.pause(self.now());
+key-before-the-steps@keys_went ~ front.rs ~ .map_or(1, |i| i + 1); ~ .map_or(self.at, |i| i + 1);
 key-changed-nothing@keys_went ~ front.rs ~ if changed.is_empty() { ~ if true {
 slow-in-front@front ~ watch.rs ~ matches!(why, Trouble::Hung) { ~ matches!(why, Trouble::Hung) && false {
 reason-lost@slow ~ watch.rs ~ Trouble::Cannot(why) => why,\n        _ => HANGS ~ _ => HANGS

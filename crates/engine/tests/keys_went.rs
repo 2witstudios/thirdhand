@@ -189,6 +189,26 @@ fn a_key_known_late_is_told_of_the_step_it_came_in() {
     assert!(later > 0 && below > 0 && next > 0, "{later} {below} {next}");
 }
 
+/// The window is read before the first step begins, and a key can come meanwhile. Then it is told of the first.
+#[test]
+fn a_key_from_before_the_first_step_is_told_of_that_one() {
+    let steps = [("click", "Newsletter", ""), NAME, SAVE, ("click", "Continue", "")];
+    let (mut first, mut later, mut below) = (0, 0, 0);
+    for late in (0..1_200).step_by(5) {
+        let desk = form();
+        desk.fake.world().key_went(1, Moment(ms(0)), Moment(ms(late)));
+        let text = desk.does(&steps).text;
+        if text.contains(WENT) {
+            assert!(line(&text, 1).contains(WENT) && text.matches(WENT).count() == 1, "{late}: {text}");
+            let second = !line(&text, 2).starts_with("2. not run");
+            (first, later) = (first + usize::from(!second), later + usize::from(second));
+        } else {
+            below += 1;
+        }
+    }
+    assert!(first > 0 && later > 0 && below > 0, "{first} {later} {below}");
+}
+
 /// Of a list that is open their key can choose another option, and then it isn't the step's.
 #[test]
 fn an_option_that_their_key_chose_is_not_ours() {
