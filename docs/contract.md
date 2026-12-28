@@ -440,7 +440,7 @@ What is done on a website is answered for that website, and for the app only by 
 
 Only what an *unknown* name means differs: on a link to its own website and on a tab it is looking, elsewhere it asks.
 
-**A price counts where it belongs to the step**: in the control's own name, in its row, or in the dialog or form that it stands in. What stands in another row is for sale there. What is owed is told wherever it stands: a total, an amount due. A sum is digits with a currency before or after them, by any currency sign, any ISO code or a sign in letters (`R$`, `kr`, `zł`), with a space or without, also as `$4.5K`.
+**A price counts where it belongs to the step**: in the control's own name, in its row, or in the dialog or form that it stands in. What stands in another row is for sale there. What is owed is told wherever it stands: a total, an amount due. A sum is digits with a currency before or after them, by any currency sign, any ISO code or a sign in letters (`R$`, `kr`, `zł`), with a space or without, also as `$4.5K`. **In the system's own window for files nothing is a price**: a file called “invoice $500.pdf” and a folder called “500 EUR” cost nothing, so no step on something in that window is about money. It has to be the window that the platform tells of (`FileWindow`). One that a page draws, and any other of a browser's own, is judged like the page, and a button on the page counts its sum also while the window is open.
 
 **A key needs exactly what the click needs that it stands for.** Return in a form is a click on the form's default button. If that isn't known, it is one on each button of the page: with "pay: never" and a "Pay now" there it isn't pressed. A key that uses whichever is next needs what each of them would.
 

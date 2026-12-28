@@ -34,14 +34,14 @@ pub const LONGEST_FILE: usize = 400;
 /// menu items that close one. 131 more for what may go to a window where the agent has used nothing yet, and for the question
 /// before it saves what the person did there. And 25 for a list of ours whose options are loading still, which nothing
 /// tells to be open: it is closed or told all the same, or would take the person's next key. And 212 for what the agent
-/// chose: "Public" counts for the Save that commits it, however it was chosen and also in a later call. And 408 for a file
+/// chose: "Public" counts for the Save that commits it, however it was chosen and also in a later call. And 422 for a file
 /// that is given to a website: the question shows its whole path and who asked for it before it goes, however it is opened,
 /// and "always" is for one folder. In these are 85 for a wide rule that says it covers no file, and for what an agent
-/// with only some websites is told of that window. And 5 for an app that we asked to come forward and that comes late: it
+/// with only some websites is told of that window, and 14 for that no sum in a file's name is a price there. And 5 for an app that we asked to come forward and that comes late: it
 /// goes back though something was done in it since. And 102 for "Save" on a page, which is a kind of its own: whoever lets go
 /// what isn't known is still asked about it, and what was said against that before holds for it too. A change that needs
 /// more finds something to take out first.
-pub const MOST_SHIPPED: usize = 14_041;
+pub const MOST_SHIPPED: usize = 14_055;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.

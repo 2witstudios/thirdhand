@@ -257,6 +257,10 @@ held-not-when-back@held_seen ~ held.rs ~ (h.c.id, h.over) = (c.id, false); ~ h.c
 held-ended-by-next@held_seen ~ held.rs ~ && !turns(l); ~ ;
 held-by-its-number-alone@held_seen ~ held.rs ~ h.c.id != c.id || !alike(&h.c, c) ~ h.c.id != c.id
 held-in-its-frame-alone@held_seen ~ held.rs ~ place.pages().into_iter().next(); ~ place.pages().into_iter().next_back();
+sums-of-a-file-name@file_window_sums ~ risk.rs ~ let sale = files || ~ let sale =
+sums-are-a-risk-there@file_window_sums ~ risk.rs ~ risks.retain(|r| !files || *r != Risk::Pay); ~
+sums-nowhere-while-it-is-open@file_window_sums ~ risk.rs ~ !on.is_empty() && on.into_iter().all(within) ~ !view.file_windows.is_empty()
+sums-in-any-dialog@file_window_sums ~ risk.rs ~ view.file_windows.iter().any(|w| window.iter().any(|o| o.id == w.open)) ~ !window.is_empty()
 keep-as-unknown@keep ~ risk.rs ~ Risk::Keep => What::Keep, ~ Risk::Keep => What::Unclear,
 keep-every-name@keep ~ using.rs ~ && !known) ~ && !keeps(self.c))
 keep-an-item@keep ~ using.rs ~ && self.c.role == Role::Button && !self.more ~ && !self.more

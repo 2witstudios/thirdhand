@@ -117,15 +117,29 @@ pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Optio
         found.push(Found::new(Risk::Marked, title));
     }
     let habit = if let [one] = &found[..] { one.habit.clone() } else { None };
-    let sale = found.iter().all(|f| f.sale);
+    // What a file is called is no price.
+    let files = among_files(view, &things);
+    let sale = files || found.iter().all(|f| f.sale);
     let to = found.iter().flat_map(|f| f.to.clone()).collect();
-    let risks: Vec<Risk> = found.iter().flat_map(|f| f.risks.iter().copied()).collect();
+    let mut risks: Vec<Risk> = found.iter().flat_map(|f| f.risks.iter().copied()).collect();
+    risks.retain(|r| !files || *r != Risk::Pay);
     let titles: Vec<&str> = found.iter().map(|f| f.title.as_str()).filter(|t| !t.is_empty()).collect();
     let mut all = Found::all(risks, titles.join(" and "))?;
     (all.habit, all.to, all.sale) = (habit, to, sale);
     all.says = distinct(found.into_iter().flat_map(|f| f.says));
     handing::note(app, action, view, &things, &mut all);
     Some(all)
+}
+
+/// Whether all of these are in the system's own window for files. A page can say nothing there, and draws none that counts
+/// as one.
+fn among_files(view: &View, things: &[Thing]) -> bool {
+    let within = |c: &Control| {
+        let window = view.dialog(c.id).filter(|_| !c.in_page()).unwrap_or_default();
+        view.file_windows.iter().any(|w| window.iter().any(|o| o.id == w.open))
+    };
+    let on: Vec<&Control> = things.iter().flat_map(Thing::controls).collect();
+    !on.is_empty() && on.into_iter().all(within)
 }
 
 fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
