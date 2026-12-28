@@ -161,7 +161,11 @@ work() {
     printf '%s\n' "$said" > said
     if [ $ok = 0 ] && grep -q 'The shortest list\|HANG\|--- FAILED' said; then
       echo "noticed  $name: $(sed -n 's/^\(HANG: \)\{0,1\}\(seed .*\)/\1\2/p; s/ --- FAILED$//p' said | sort -r | head -1 | cut -c1-110)"
-    else echo "MISSED   $name"; grep -A6 '^error' said | head -12; missed=1; fi
+    else
+      # A broken fault says nothing about the tests. It is red too.
+      if grep -q '^error.*could not compile' said; then echo "BROKEN   $name: it doesn't compile"; else echo "MISSED   $name"; fi
+      grep -A6 '^error' said | head -12; missed=1
+    fi
     cp kept "$file"
   done
   return $missed
