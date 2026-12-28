@@ -316,7 +316,7 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
         // A list that comes now could be the person's. Once this one is open that can't be told any more, and not every
         // list can be closed again. The engine asks again, so half the time is left for opening it.
         let theirs =
-            || ears::used_since(s.pid, ears::tick().saturating_sub(quirks::THEIRS.as_millis() as u64));
+            || crate::used::since(s.pid, ears::tick().saturating_sub(quirks::THEIRS.as_millis() as u64));
         if !pages::says_whose(&node) {
             let since = s.waits.take().filter(|w| w.0 == node.key).map_or_else(clock::now, |w| w.1);
             if !ears::until(s.pid, clock::left(until) / 2, || !theirs()) {

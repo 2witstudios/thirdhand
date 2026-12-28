@@ -13,7 +13,7 @@ use windows::core::HSTRING;
 
 use crate::desk::{ask, class, id_in_parent, parent};
 use crate::read::Node;
-use crate::{classic, clock, ears};
+use crate::{classic, clock, ears, used};
 
 /// The field for the name in a window that opens files. One that saves them has another.
 const NAME: usize = 1148;
@@ -46,7 +46,7 @@ pub(crate) fn windows(pid: u32, nodes: &HashMap<Id, Node>, asked: &mut Asked<isi
     let seen: Vec<isize> = all.iter().map(|(at, _)| *at).collect();
     // One that is busy isn't read, and is there.
     let there = |window: &isize| class(*window) == DIALOG;
-    let theirs = ears::may_have_used(pid, ears::tick().saturating_sub(COMES.as_millis() as u64));
+    let theirs = used::may_be_since(pid, ears::tick().saturating_sub(COMES.as_millis() as u64));
     asked.seen(&seen, there, theirs, clock::now());
     all.iter_mut().for_each(|(at, w)| w.page = asked.by(at));
     all.into_iter().map(|(_, w)| w).collect()
