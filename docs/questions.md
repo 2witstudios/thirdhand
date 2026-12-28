@@ -98,6 +98,8 @@ The person may be asleep. So a question in the chat, or on the phone as in part 
 | `long` | the question is too long for the chat |
 | `locked` | the computer is locked, and the step can't be asked about or done like that. [Below](#a-locked-computer) stands when it rests and when it is refused |
 | `screen` | Windows is showing a screen of its own, such as its question for an administrator |
+| `saver` | a screen saver is running on a computer that isn't locked. A word of its own, since the person's words are chosen by it |
+| `old` | the computer was unlocked just now, or a screen saver ended, and the page may still be old. [Below](#a-locked-computer) stands when that is over |
 
 A new question begins at rest if it is `busy` or `app`, or `locked` where only the client can't show it. A step that can't work behind the lock is no question at all. One that is too long for the chat is in thirdhand's window first, for its minute, and then rests with `long`.
 
@@ -109,7 +111,7 @@ A new question begins at rest if it is `busy` or `app`, or `locked` where only t
 | something else is there now | the question as it is now. In the chat it has `"dev.thirdhand/changed": true` in its `_meta`, and on Windows a line of its own in Q, so that it is signed too | "The window has changed since. This is the question now:", and that. The words are PurePoint's in the chat, so they take none of its 300 characters |
 | the step can't be done any more, as the app, the window or the button is gone, and the computer isn't locked | the call's result, with `"dev.thirdhand/over": "gone"` in its `_meta` | "There is nothing to ask any more. What it was about is gone." |
 | a rule says "never" by now | the same, with `"never"` | "There is nothing to ask any more. A rule forbids it now." |
-| it can't be asked now | `dev.thirdhand/rests` once more, and why | "Another question is open. Answer that first.", "Another agent is using this app. Try again in a moment.", "This question is too long to show here. Answer it at your computer.", "Your PC is locked. This can be asked once it is unlocked." (on a Mac, "Your Mac"), or "Windows is showing a screen of its own. This can be asked once it is gone." |
+| it can't be asked now | `dev.thirdhand/rests` once more, and why | "Another question is open. Answer that first.", "Another agent is using this app. Try again in a moment.", "This question is too long to show here. Answer it at your computer.", "Your PC is locked. This can be asked once it is unlocked." (on a Mac, "Your Mac"), "Windows is showing a screen of its own. This can be asked once it is gone.", "A screen saver is running. This can be asked once it has ended.", or "This page may still be old. Try again in a moment." |
 
 - **`again` itself never does a step.** The person pressed "Open", and may want to say no. If a rule allows the step by now, or "Never ask me" was turned on, it is asked about all the same, this once, and offers `once` alone.
 - **What the person opens goes first.** A question that is open and that nobody opened goes to rest at once, if it is in the way. Three can't be put off, and then the one that was just opened gets `busy`: one that was opened itself, one that is in thirdhand's window alone, and one whose window the person is at. On Windows any program can send `again` for a question of its own, and so send away one that nobody opened. That costs an answer and never makes a yes.
@@ -192,7 +194,7 @@ A draft, not to land before both second measurements (Windows 11 and macOS) are 
 
 | While it is locked | |
 |---|---|
-| Reading | by the same rules for apps and websites as when it is unlocked, and with the same questions. In a browser, and in any kind that wasn't measured, the look says at the top that it may be out of date, see "Old pages". There is no picture of the whole screen. A yes to such a question lets nothing but reading through while it is locked |
+| Reading | by the same rules for apps and websites as when it is unlocked, and with the same questions. A web page gives no content at all today, and a kind that wasn't measured is read with a warning at the top, see "Old pages". There is no picture of the whole screen. A yes to such a question lets nothing but reading through while it is locked |
 | A step that a rule says "never" to | refused, as always |
 | A step in a page that isn't known to be fresh, see "Old pages" | refused before anybody is asked, whatever the setting below says |
 | A step that can't work behind the lock: it needs the front, or this kind of control doesn't take it there, or that kind wasn't measured | refused before anybody is asked. The agent hears that the computer is locked and that this step has to wait until it is unlocked |
@@ -206,21 +208,26 @@ The rows are gone through from the top, and the first that fits holds.
 - **It holds for whatever draws that way, not for a list of browsers:** Chrome, Edge, apps built on Electron or CEF, and a WebView2 inside a window of another kind. A kind that wasn't measured counts as not fresh. The browser's own window, with its tabs and its field for addresses, belongs to it until it is measured by itself.
 - **No sign of freshness is known yet.** Until one is measured, no step is done in any page while the PC is locked. Two looks that agree are none, since both can be old.
 - **Fresh is what Windows or the browser says, never the page.** A clock, a title or something that moves can be the website's own. The sign has to hold at the look, and again right before the step, also after a yes. One from earlier says nothing. The policy counts only if it was in force when this browser started. thirdhand never sets it, and never starts a browser anew for it.
-- **Reading goes on, and the look says so first:** "This PC is locked. What this window shows may be out of date, and looking again doesn't help." The same stands over a look at any kind that wasn't measured. The address and the content have to come from the same page. If they don't, or it can't be told, the content is left out, since a rule for one website would be judged by the address of another.
+- **Today a web page gives no content while the PC is locked**, in a browser or inside another app's window. Its address and its content have to come from the same page, since a rule for one website would else be judged by the address of another. Whether they do isn't measured, so it can't be told. The look says that the window is there, without the page's title, address or content, and: "This PC is locked. What this page shows can't be told until it is unlocked." The warning alone isn't enough to read it.
+- **Once it is measured that the two always belong together**, the page is read, with this at the top: "This PC is locked. What this window shows may be out of date, and looking again doesn't help." The same stands over a look at any other kind that wasn't measured, which has no address to be judged by.
 - **An old page proves nothing.** Waiting for a text, "it worked" and "it is gone" don't count there.
 - **What the agent hears of a step** is an error, and not the person's no: "This PC is locked, and this page may be old. Nothing was done. It has to wait until the PC is unlocked."
 - **A question that was asked before the lock** rests with `locked`, or is over if the client can't do that. A yes to it does nothing.
 - **Nothing lifts this**: not Full, an "Always", "Never ask me" or "Agents may go on working while this PC is locked". The setting says so under it: "Web pages wait until it is unlocked."
-- **Right after unlocking a page may still be old.** Until it is known to be fresh, it is dealt with as if locked. _Open, being measured: whether the first look then is old, and for how long. If it is, a question at rest that is opened then needs a rule of its own: what it waits for, and what the person sees meanwhile._
+- **Right after unlocking a page may still be old.** Nothing is read or done in it then, and nobody is asked. That isn't told as a lock. The agent hears, as an error: "This PC was unlocked just now, and this page may still be old. Nothing was done. Try again in a moment."
+  - **One of two things ends it:** a sign of freshness as above, or a time after unlocking, measured with the window covered too, and written here with its number. _Open: neither exists yet. **This part can't be built before one of them does**, since without an end no page could be used again after the first lock._ If it is measured that the first look after unlocking is always true, the time is nought and this point falls away.
+  - **The time runs from the moment thirdhand itself first saw the PC unlocked.** If it started later, or missed the unlocking, it runs from its start, or from when it could tell again. So it always ends, and at worst a page waits once for nothing. As long as it can't tell whether the PC is locked, that counts as locked.
+  - **A question that is opened then** rests with `old`, and so does one that gets its yes then: the yes is used up and nothing is done. If the client can't do that, the question is over, and the agent hears the sentence above.
+  - The same holds after a screen saver, until it is measured. The agent then hears "A screen saver ran until just now" in place of "This PC was unlocked just now".
 - **The limit:** an agent can take something from an old page, such as an amount, and write it in another app. Only the warning stands against that.
 
 _Open: whether the same happens on an unlocked PC, where a window is covered or the display is off. thirdhand keeps covered pages drawn by a window that Chrome takes for Windows' previews, and shows it anew if a page is empty. A page that is old and not empty wouldn't be noticed. If that is found, this part holds there too, and not only behind the lock._
 
 **Windows' own screen on an unlocked PC**, such as its question for an administrator or what Ctrl+Alt+Del brings, isn't a lock, and "locked" would be untrue. The session says that it isn't locked, and the desktop that takes keys is another than the ordinary one. thirdhand does nothing but read then, also with the setting below, and asks nobody. The agent hears: "Windows is showing a screen of its own. This step can't be done until it is gone." If it comes between the question and the yes, the yes doesn't count and the question rests with `screen`, or is over if the client can't do that.
 
-**A screen saver on an unlocked PC** is dealt with in the same way. The session says that it isn't locked, and the desktop that takes keys is "Screen-saver". The agent hears: "A screen saver is running. This step can't be done until it has ended." A look at a page says that it may be out of date, as behind the lock. If the session is locked too, what is said of the lock holds. _Being measured, and may be loosened later._
+**A screen saver on an unlocked PC** is dealt with in the same way. The session says that it isn't locked, and the desktop that takes keys is "Screen-saver". The agent hears: "A screen saver is running. This step can't be done until it has ended." The question rests with `saver`. A web page gives no content, as behind the lock, and the look says "A screen saver is running" where it would say that the PC is locked. If the session is locked too, what is said of the lock holds. _Being measured, and may be loosened later._
 
-**What thirdhand says of a step there has to be true.** Behind the lock an app can do a step and report that it failed. So a step that was sent and isn't seen to have worked is told as "It isn't known whether this was done. Look first.", and never as failed. The same holds if the computer was locked or unlocked while the step was being done: between the look and the press there is a moment that nothing can close.
+**What thirdhand says of a step there has to be true.** Behind the lock an app can do a step and report that it failed. So a step that was sent and isn't seen to have worked is told as "It isn't known whether this was done. Look first.", and never as failed. In a web page, and in a kind that wasn't measured, looking doesn't help while it is locked. There it says: "It isn't known whether this was done. Look once the PC is unlocked." The same holds if the computer was locked or unlocked while the step was being done: between the look and the press there is a moment that nothing can close.
 
 **What doesn't stretch to a locked computer:** the level Full, a rule that allows, an "Always" from before, an "Allow for this job", and "Never ask me", whoever's it is. A step that only they let through is asked about.
 
@@ -242,9 +249,9 @@ _Open: whether the same happens on an unlocked PC, where a window is covered or 
 **The yes.** After it the window is read again and the step judged again, as part 3 says. Besides:
 
 - **Locked since the question was asked:** that is something that changed, so the yes doesn't count. If the step can work behind the lock, the person is asked once more, with the line about it: whoever locks the PC and leaves has one more tap. If it can't, the question rests with `locked`, or is over if the client can't do that.
-- **Unlocked since:** the yes counts, if all else is as it was. It was given for the stricter case. The line about the lock is the only thing that may differ. The person may be back at the computer, so all that protects them there holds for this step as for any: their window, their cursor, the front.
+- **Unlocked since:** the yes counts, if all else is as it was, and if the step isn't in a web page that may still be old. There it is used up, nothing is done, and the question rests with `old`, or is over if the client can't do that. It was given for the stricter case. The line about the lock is the only thing that may differ. The person may be back at the computer, so all that protects them there holds for this step as for any: their window, their cursor, the front.
 - **What counts is how it is when the step is done.** Locked and unlocked again in between is unlocked.
-- **A yes is used up either way.** It never waits for the computer to be unlocked.
+- **A yes is used up either way.** It never waits, neither for the computer to be unlocked nor for a page to be fresh.
 
 **Refused, or at rest.** A step that can't work behind the lock is refused only if nobody was asked about it yet. Once the person has seen a question, it isn't lost by locking the computer:
 
@@ -281,6 +288,14 @@ The 8 hours go on through all of it. No word goes out when the computer is unloc
 
 **thirdhand 0.3.0 has to have one of two things**, and the lead decides which once the Mac's numbers are in: all of the above, or this: **while the computer is locked it does nothing but read**, and says at once "The computer is locked. Nothing is done until it is unlocked." A question that was asked before the lock then rests with `locked`, or is over if the client can't do that, and a yes to it does nothing. Without either, "Never ask me" and Full would work behind the lock without anybody having said so.
 
+**These belong to both forms**, since they are about reading and about the time after the lock:
+
+- a web page gives no content while it is locked, and the warning stands over any other kind that wasn't measured
+- the time right after unlocking, with what ends it, its sentence and `old`
+- Windows' own screen, and a screen saver with `saver`
+
+So the short form can't be built before the end of that time is measured either.
+
 **To be measured before this lands**, on Windows 11 and on macOS:
 
 | | What depends on it |
@@ -288,8 +303,9 @@ The 8 hours go on through all of it. No word goes out when the computer is unloc
 | whether a value that an app changes behind the lock is read as it is now | the check after the yes. It is told for each kind of app by itself: one old look is enough, and no step is done in that kind while locked |
 | the same in Edge, Firefox, an Electron app, a WebView2 inside another window, WinForms and WPF | which kinds count as fresh |
 | the same on an unlocked PC with the window covered, minimised before, and the display off | whether "Old pages" holds without a lock |
-| whether the address and the content are equally old, also after the page went to another website behind the lock | whether anything of it can be read there |
-| a sign of freshness that no page can make, and how long after unlocking a page is fresh | whether any step in a page is possible while locked, and how long it waits afterwards |
+| whether the address and the content always come from the same page, also after the page went to another website behind the lock | whether a web page gives any content while locked. Until then it gives none |
+| a sign of freshness that no page can make | whether any step in a page is possible while locked |
+| how long after unlocking, and after a screen saver, a page can still be old, with its window in sight and covered | the time that a page waits. Without it or a sign neither form can be built |
 | whether a step that says it worked did, seen after unlocking | which kinds of control are refused beforehand, and where thirdhand has to say that it isn't known |
 | what says that it is locked: by hand, after a pause, the lid, a cut remote session, another account in front | what counts as locked |
 | whether a step that opens a dialog comes back, and whether that can be read and closed | whether such a step is refused beforehand |
@@ -317,10 +333,13 @@ The 8 hours go on through all of it. No word goes out when the computer is unloc
 | a page that changes its title or its clock all the time, locked | not taken as fresh |
 | a page that went to a website with "never" behind the lock, while the address is still the old one | nothing of its content is told |
 | a question about a page, then the lock, the page changes, and a yes | nothing is done, and it rests with `locked` |
-| the same, and the yes comes right after unlocking, with the page still old | nothing is done before the page is fresh |
-| it unlocks between the question and the yes | done once, in a page only once it is fresh |
+| the same, and the yes comes right after unlocking, with the page still old | nothing is done, the yes is used up, and it rests with `old`. Without resting questions it is over, and the agent hears of the unlocking and not of a lock |
+| a step in a page and a look at it right after unlocking, and both again once the time is over | the error that says "unlocked just now", and nothing read; then as at any time |
+| thirdhand starts on an unlocked PC, and one that misses the unlocking | a page waits the time once, from the start or from when it can tell, and works then |
+| `again` right after unlocking, for a page | `old`, and the question once the time is over |
+| it unlocks between the question and the yes, for a step that isn't in a page | done once |
 | the same, and the button has another name now, or the person is typing in that window | not done, as at any time |
-| an app does the step and reports that it failed | "It isn't known", and never "failed" |
+| an app does the step and reports that it failed | "It isn't known", and never "failed". "Look first" only where a look is true |
 | it locks while a step is being done | "It isn't known", unless it was seen to have worked |
 | it locks between two steps of one call | the second is asked about |
 | the phone's `job` or `always` for such a question | no yes |
@@ -332,9 +351,10 @@ The 8 hours go on through all of it. No word goes out when the computer is unloc
 | an app's text that says "Your PC is locked." in a question from before the lock, then the lock and a yes | the yes doesn't count |
 | whether it is locked can't be told | as if locked |
 | a press, a row, a tick and a value in Chrome, and each in a kind that wasn't measured, with the setting on and off | refused, and nobody was asked |
-| a look at Chrome, and at a kind that wasn't measured | it says at the top that the PC is locked, that this may be out of date, and that looking again doesn't help |
+| a look at Chrome | that the window is there, and nothing of the page: no title, address or content |
+| a look at a kind that wasn't measured and isn't a web page | it is read, and says at the top that the PC is locked, that this may be out of date, and that looking again doesn't help |
 | two looks at Chrome that agree on an old value | not taken as fresh |
-| a screen saver on an unlocked PC, before a question and between it and the yes, also with the setting on | nothing is done, the question rests with `screen`, and the agent hears of the screen saver and not of a lock |
+| a screen saver on an unlocked PC, before a question and between it and the yes, also with the setting on | nothing is done, the question rests with `saver`, and the agent and the person read of the screen saver and not of a lock |
 | Windows' question for an administrator on an unlocked PC, before a question and between it and the yes | nothing is done, and neither the agent nor the person reads "locked" |
 
 ## 5. Knowing that the client is PurePoint
