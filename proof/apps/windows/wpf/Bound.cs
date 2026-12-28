@@ -19,6 +19,7 @@ sealed class BoundWindow : Window
         if (kind == "keeps") town.PreviewLostKeyboardFocus += (_, e) => e.Handled = e.NewFocus is not null;
         if (kind == "selects") city.GotKeyboardFocus += (_, _) => city.SelectAll();
         foreach (var e in next is null ? new UIElement[] { city, Field("Street", UpdateSourceTrigger.PropertyChanged), save } : [city, .. next]) all.Children.Add(e);
+        if (kind == "checks") { var ask = new CheckBox { Content = "Ask" }; ask.Checked += (_, _) => { Log.Write("message", "Ask"); MessageBox.Show(this, "Is that a town?", "Check"); Log.Write("message closed", "Ask"); }; all.Children.Add(ask); }
         Content = all; DataContext = data;
         PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.S && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control) { data.Save(); e.Handled = true; } };
         Activated += (_, _) => Log.Activated(true); Deactivated += (_, _) => Log.Activated(false);

@@ -357,3 +357,46 @@ pub(crate) fn click(handle: isize, x: i32, y: i32) -> bool {
 pub(crate) fn hides_text(handle: isize) -> bool {
     class(handle).to_lowercase().contains("edit") && style(handle) & ES_PASSWORD as u32 != 0
 }
+
+/// Measure: a message box read and pressed the plain way, while the call that brought it up is still inside.
+#[allow(clippy::disallowed_methods)]
+pub(crate) fn probe(pid: u32) {
+    if std::env::var("TRIED_BOX").is_err() {
+        return;
+    }
+    std::thread::spawn(move || {
+        let began = std::time::Instant::now();
+        let say =
+            |what: String| clock::trace(&format!("MSAA box {} ms: {what}", began.elapsed().as_millis()));
+        let wait = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
+        while began.elapsed().as_secs() < 5 {
+            wait(20);
+            let Some(b) = windows().into_iter().find(|w| w.class == "#32770" && process_of(w.handle) == pid)
+            else {
+                continue;
+            };
+            say(format!("there: {:?}", title(b.handle)));
+            for (n, kid) in inside(b.handle).into_iter().enumerate() {
+                let mut text = [0u16; 512];
+                let soon = clock::now() + std::time::Duration::from_millis(500);
+                let got = ask(kid, 0x000D, text.len(), text.as_mut_ptr() as isize, soon);
+                let text = String::from_utf16_lossy(&text[..got.unwrap_or(0).min(512)]);
+                say(format!(
+                    "{n} {} id {} {text:?} answered {}",
+                    class(kid),
+                    id_in_parent(kid),
+                    got.is_some()
+                ));
+            }
+            wait(1500);
+            let ok = inside(b.handle).into_iter().find(|k| class(*k) == "Button");
+            say(format!("posted {:?}", ok.map(|k| post(k, 0x00F5, 0, 0))));
+            while shown(b.handle) && began.elapsed().as_secs() < 12 {
+                wait(10);
+            }
+            say(format!("still shown {}", shown(b.handle)));
+            return;
+        }
+        say("no box".into());
+    });
+}

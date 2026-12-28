@@ -22,7 +22,7 @@ try:
         try:
             time.sleep(.3)
             if "lent" in sys.argv[1]: c.act(app.id, ("type", "Street", "Main")); print("lent:", c.act(app.id, ("press", "ctrl+s"))[1][:200].replace("\n", " "))
-            app.began = time.time(); ok, out, ms = c.act(app.id, ("type", "City", f"Porto {n}")); time.sleep(2)
+            app.began = time.time(); ok, out, ms = c.act(app.id, ("click", "Ask") if "tick" in sys.argv[1] else ("type", "City", f"Porto {n}")); time.sleep(2)
             if False: print(subprocess.run(["powershell", "-NoProfile", "-Command", OUTSIDE.replace("PID", str(app.process.pid))], capture_output=True, text=True, timeout=40), flush=True)
             time.sleep(1)
             began = time.time(); seen = c.look(app.id)[1]; look = round(1000 * (time.time() - began))

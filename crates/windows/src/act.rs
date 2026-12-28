@@ -183,6 +183,9 @@ fn press(node: &Node, until: Moment) -> Result<Answer, No> {
         clock::trace("a press is posted");
         return classic::press(node, own, until);
     }
+    if node.control.role == Role::Checkbox {
+        desk::probe(desk::process_of(node.host));
+    }
     let role = node.control.role;
     // Selected through UI Automation, these show it and don't tell their app. A click does both.
     let host = desk::class(node.host).to_lowercase();

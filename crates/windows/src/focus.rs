@@ -131,6 +131,7 @@ pub(crate) fn within(node: &Node, most: Duration) -> Result<bool, No> {
     let (element, window, back) = (node.element.clone(), node.window, Arc::new(AtomicBool::new(false)));
     let tell = back.clone();
     let (host, name) = (node.host, node.control.label.clone());
+    desk::probe(desk::process_of(host));
     let older = move || {
         if std::env::var("TRIED_WAY").is_ok_and(|w| w == "msaa") {
             return msaa(host, &name);
