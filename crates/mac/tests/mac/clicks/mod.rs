@@ -92,6 +92,56 @@ fn press(mac: &Mac, app: &App, name: &str, meanwhile: impl Fn()) -> Came {
     Came { front: true, said }
 }
 
+/// Each is done once, also by a page that answers only long after it was asked. If the hands say that they did nothing, it isn't done.
+fn late(mac: &Mac, app: &App) {
+    let mut wrong = Vec::new();
+    for (busy, long) in [("Busy 200", 200), ("Busy 500", 500), ("Busy 1000", 1000), ("Busy 2000", 2000)] {
+        for name in ["Open tab", "Own two", "Shadow tick", "Plain tick", "Plain button"] {
+            // Busy as it is first asked, or only once the front is lent. The plain ones never need that.
+            for from_front in [false, true].into_iter().take(if name.starts_with("Plain") { 1 } else { 2 }) {
+                let presses = |name: &str| {
+                    let view = read(mac, app);
+                    act(mac, app, &view, Action::Press(named(&view, name).unwrap())).unwrap();
+                };
+                presses("Again");
+                pause(150);
+                let view = read(mac, app);
+                let press = |name: &str| Action::Press(named(&view, name).unwrap());
+                let busies = || assert!(act(mac, app, &view, press(busy)).is_ok());
+                if !from_front {
+                    busies();
+                    pause(25);
+                }
+                let mut said = act(mac, app, &view, press(name));
+                if matches!(said, Err(Trouble::NeedsFront(_))) {
+                    pause(1100);
+                    let lent = act(mac, app, &view, Action::Front);
+                    assert!(matches!(lent, Ok(Answer::Shown)), "{lent:?}");
+                    if from_front {
+                        busies();
+                        pause(25);
+                    }
+                    said = act(mac, app, &view, press(name));
+                    mac.give_back();
+                }
+                pause(long + 500);
+                let title = lines(&read(mac, app)).into_iter().find(|l| l.contains("E=")).unwrap();
+                let events = title.split("E=").nth(1).unwrap().split(" last=").next().unwrap().to_owned();
+                let did = events.matches(&format!("{name}:did")).count();
+                let ok = did == usize::from(said.is_ok());
+                println!(
+                    "{} {name}, {busy}, in front {from_front}: done {did} times, {said:?}: {events}",
+                    if ok { "ok    " } else { "WRONG " }
+                );
+                if !ok {
+                    wrong.push(format!("{name}, {busy}: {did} times, {said:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("; "));
+}
+
 pub(super) fn tries(browser: &str, mac: &Mac, app: &App) {
     // Chrome alone leaves these without a press. Safari names one for each, and it works from behind.
     let chrome = browser == "Google Chrome";
@@ -126,7 +176,7 @@ pub(super) fn tries(browser: &str, mac: &Mac, app: &App) {
     check("Plain tick", false, on, 1, None);
     // Safari tells a tab as a radio button, so it has a tick there.
     let tab = if chrome { None } else { on };
-    check("Open tab", false, tab, 1, Some(1));
+    check("Open tab", chrome, tab, 1, Some(1));
     for (name, tick, does) in [
         ("Own two", on, 1),
         ("Own one", on, 1),
@@ -178,4 +228,5 @@ pub(super) fn tries(browser: &str, mac: &Mac, app: &App) {
         .collect();
     took.sort();
     println!("       a plain button, 40 presses: median {:?}, longest {:?}", took[20], took[39]);
+    late(mac, app);
 }

@@ -48,7 +48,11 @@ pub(crate) const MENU_KEPT: Duration = Duration::from_millis(1100);
 /// waits 10 s at most for the person's hands to be still, and as long for another agent to be done.
 pub(crate) const MENU_KNOWN: Duration = Duration::from_secs(25);
 
-/// How long an open menu gets to shut after it was told to, before Escape is tried. Chrome's take no word but the
+/// How much later than an app's list takes the keyboard it can be seen among the windows [guess]. On another desktop than the person's
+/// they chose in it within some 60 ms, and it was seen only after that (macOS 26, run 52279385504).
+pub(crate) const MENU_NAMED: Duration = Duration::from_millis(100);
+
+/// How long an open menu gets to shut after it was told to, before Escape is tried [guess]. Chrome's take no word but the
 /// key (measured by the proof lane, runs 52070513944 and 52072326259).
 pub(crate) const MENU_CLOSES: Duration = Duration::from_millis(400);
 
@@ -60,9 +64,15 @@ pub(crate) const COMES_AGAIN: Duration = Duration::from_millis(1500);
 /// macOS said that the app had finished, it wasn't yet (macOS 15 and 26, run 52181220417).
 pub(crate) const LOOKS_AGAIN: Duration = Duration::from_millis(100);
 
-/// How long after the press a list can come up and be shut again, however soon the app has answered. It came after 46 ms at most
-/// in 83 openings on macOS 15, and after 117 ms in 71 on macOS 26, and was shut some 30 ms after it was told to (run 52164472338).
-pub(crate) const LIST_COMES: Duration = Duration::from_millis(200);
+/// How long a list may be on the screen: it has the person's keyboard then. It was read within 69 ms in AppKit and 92 in SwiftUI
+/// (macOS 15 and 26, run 52206955920), and was shut some 30 ms after it was told to (run 52164472338).
+pub(crate) const LIST_STANDS: Duration = Duration::from_millis(200);
+/// How long an app gets for one question about a list that isn't on the screen yet [guess].
+pub(crate) const ASKS: Duration = Duration::from_millis(50);
+/// For how long a key is looked out for that macOS counts late. Of 400 on macOS 26 two were counted 36 and 113 ms after they were sent
+/// (runs 52217048063 and 52212610875). The first of them macOS took in that late as well; of the other that isn't known. This is four
+/// times the longer one [guess].
+pub(crate) const KEY_COUNTS: Duration = Duration::from_millis(500);
 /// For how long one that didn't come by then is looked out for, so that it doesn't stay over the person's work [guess].
 pub(crate) const LIST_LATE: Duration = Duration::from_secs(10);
 
@@ -95,9 +105,6 @@ pub(crate) const SETTLED: Duration = Duration::from_millis(100);
 /// whether the pointer moves.
 pub(crate) const WINDOW_SERVER: Duration = Duration::from_millis(5);
 
-/// How long a control on a page can say that it is on after a press that it refuses: 30 ms at most in Chrome (8 of 20 presses
-/// said so for a moment, runs 52188236780 and 52189515783).
-pub(crate) const TICK_LASTS: Duration = Duration::from_millis(100);
 /// How long a page may take to bring something into view and to say that it is there [guess].
 pub(crate) const SCROLLS: Duration = Duration::from_millis(500);
 /// How long Chrome gets to look what lies somewhere, once it was asked [guess].
@@ -112,6 +119,12 @@ pub(crate) const CLICKS: Duration = Duration::from_millis(15);
 /// How many things a page may have inside one control.
 pub(crate) const DEEP: usize = 30;
 
+/// For how long that one looks out for a list that was asked for just before we ended [guess]. The latest came 697 ms after the press
+/// (run 52206955920).
+pub(crate) const HELPER_LOOKS: Duration = Duration::from_secs(1);
+/// How long after a click in the Dock that no running app takes somebody may still come forward by it, before the person's app is asked for
+/// [guess].
+pub(crate) const NOBODY_COMES: Duration = Duration::from_millis(1500);
 /// How long our own second process may take to say that it knows of a list. It only reads a line.
 pub(crate) const HELPER: Duration = Duration::from_millis(250);
 
@@ -320,27 +333,5 @@ pub(crate) fn symbol(library: &CStr, name: &CStr) -> Option<NonNull<c_void>> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn what_is_missing_is_done_without() {
-        assert!(symbol(c"/no/such/library", c"dlsym").is_none());
-        assert!(symbol(c"/usr/lib/libSystem.B.dylib", c"no_such_call").is_none());
-        assert!(symbol(c"/usr/lib/libSystem.B.dylib", c"dlsym").is_some());
-        // No process has this number, so nothing is brought forward.
-        assert!(!bring_without_windows(u64::MAX));
-    }
-
-    #[test]
-    fn it_is_locked_if_the_session_says_so() {
-        let says = |name, is: &CFType| {
-            locked_by(&CFDictionary::from_slices(&[&*CFString::from_static_str(name)], &[is]))
-        };
-        let key = "CGSSessionScreenIsLocked";
-        assert!(says(key, CFBoolean::new(true).as_ref()) && says(key, CFNumber::new_i32(1).as_ref()));
-        assert!(!says(key, CFBoolean::new(false).as_ref()) && !says(key, CFNumber::new_i32(0).as_ref()));
-        // Unlocked, it isn't there.
-        assert!(!says("kCGSSessionOnConsoleKey", CFBoolean::new(true).as_ref()));
-    }
-}
+#[path = "../tests/unit/quirks.rs"]
+mod tests;

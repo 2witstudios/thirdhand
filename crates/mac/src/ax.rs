@@ -200,11 +200,15 @@ impl El {
         El(unsafe { AXUIElement::new_application(pid) })
     }
 
+    /// All that is on the screen, whosever it is.
+    pub(crate) fn everything() -> El {
+        // SAFETY: takes nothing and gives an element of ours.
+        El(unsafe { AXUIElement::new_system_wide() })
+    }
+
     /// The app that gets what is typed. Not always the one in front. Nothing if the system can't say.
     pub(crate) fn typed_into(until: Moment) -> Option<i32> {
-        // SAFETY: takes nothing and gives an element of ours.
-        let all = El(unsafe { AXUIElement::new_system_wide() });
-        let app = all.get("AXFocusedApplication", until).ok()?.element()?;
+        let app = El::everything().get("AXFocusedApplication", until).ok()?.element()?;
         let mut pid = 0;
         // SAFETY: `pid` is ours to write to.
         let error = unsafe { app.0.pid(NonNull::from(&mut pid)) };
