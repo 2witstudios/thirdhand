@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use common::Desk;
 use engine::rules::{Caller, Level};
-use hands::fake::{Entry, FakeApp, Twist, w};
+use hands::fake::{Does, Entry, FakeApp, Twist, w};
 use hands::{Action, Role};
 
 const STAYS: &str = "Its list of options stays open.";
@@ -54,7 +54,8 @@ fn a_list_that_cant_be_closed_is_told() {
     for (steps, step) in [
         (&[("click", "Plan", "")][..], 1),
         (&[("choose", "Plan", "Gold")], 1),
-        (&[("click", "Plan", ""), ("wait", "Ready", "1")], 2),
+        // It is said of the step that opened it.
+        (&[("click", "Plan", ""), ("wait", "Ready", "1")], 1),
     ] {
         let desk = plans(&["Free", "Team"]);
         // Whatever is done after the list was opened gets lost.
@@ -65,6 +66,12 @@ fn a_list_that_cant_be_closed_is_told() {
         assert_eq!(text.matches(STAYS).count(), 1, "{text}");
         assert!(desk.fake.world().now.0 < Duration::from_secs(5), "{text}");
     }
+    // Nor can it be told of an app that hangs from then on.
+    let desk = plans(&["Free", "Team"]);
+    desk.fake.world().by_itself(1, Duration::from_millis(300), Does::Nap(60_000));
+    let text = desk.does(&[("click", "Plan", ""), ("wait", "Nothing", "2")]).text;
+    let line = text.lines().find(|l| l.starts_with("1. ")).unwrap();
+    assert!(line.ends_with("Its list of options may still be open.") && !text.contains(STAYS), "{text}");
     // One that closes is nothing to speak of.
     let desk = plans(&["Free", "Team"]);
     let text = desk.does(&[("click", "Plan", ""), ("choose", "Plan", "Team")]).text;

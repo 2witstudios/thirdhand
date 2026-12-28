@@ -51,8 +51,8 @@ pub(crate) struct Run<'a> {
     pub(crate) grabbed: bool,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
-    /// Every control whose options we asked for. A press that got no answer can still be done, long after another was.
-    pub(crate) opened: Vec<Control>,
+    /// Every control whose options we asked for, and in which step. A press that got no answer can still be done, long after another was.
+    pub(crate) opened: Vec<(usize, Control)>,
     /// Since a `front` step, until a `wait`.
     pub(crate) stays_in_front: bool,
     /// The window before the last step that did something, so a `wait` knows what is new.
@@ -295,7 +295,7 @@ impl<'a> Run<'a> {
             let permit = self.permit(make, &mut said)?;
             self.refs.borrow_mut().acts();
             if let Action::Unfold(of) = permit.action() {
-                self.opened.push(of.clone());
+                self.opened.push((self.at, of.clone()));
             }
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);

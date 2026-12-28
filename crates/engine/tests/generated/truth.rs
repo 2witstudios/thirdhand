@@ -329,8 +329,13 @@ fn left_behind(scenario: &Scenario, world: &World, open: bool, out: &Outcome) ->
     if world.now.0 > most {
         return Err(format!("it took {:.0} s", world.now.0.as_secs_f64()));
     }
-    if open && !out.text.contains("Its list of options stays open.") {
+    let says = |words| out.text.contains(words);
+    let stays = says("Its list of options stays open.");
+    if open && !stays && !says("Its list of options may still be open.") {
         return Err("a list of options was left open".into());
+    }
+    if stays && !open {
+        return Err("a list that is closed is said to stay open".into());
     }
     Ok(())
 }

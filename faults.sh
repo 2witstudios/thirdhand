@@ -78,8 +78,8 @@ key-asked-about ~ run.rs ~ -> Result<Yes, Receipt> {\n        self.watch.go_on()
 list-shut-in-front@keys_lists ~ run.rs ~ self.stays_in_front && !matches!(permit.action(), Action::Fold(_)) ~ self.stays_in_front
 list-in-front-unheard@keys_lists ~ front.rs ~ !lend || matches!(action, Action::Unfold(_)) ~ !lend
 late-list-forgotten@shut ~ steps.rs ~ if shown.is_err() && opened { ~ if shown.is_err() && opened && false {
-list-comes-again@shut ~ steps.rs ~ self.unfolded = self.opened.iter() ~ self.unfolded = self.opened.iter().take(0)
-open-list-not-told@shut ~ steps.rs ~ self.more.extend(open.filter( ~ self.more.extend(open.filter(|_| false).filter(
+list-comes-again@shut ~ steps.rs ~ let mut opened = self.opened.iter() ~ let mut opened = self.opened.iter().take(0)
+open-list-not-told@shut ~ steps.rs ~ self.more.extend(open.map( ~ self.more.extend(open.filter(|_| false).map(
 asked-and-not-noted ~ watch.rs ~ is_none_or(late) ~ is_none()
 key-cut-for-length@keys_went ~ report.rs ~ clicks.iter().for_each( ~ clicks.iter().filter(|_| size <= RECEIPTS).for_each(
 key-pushed-out@keys_went ~ clicks.rs ~ self.all().extend(theirs ~ self.all().clear();\n        self.all().extend(theirs
@@ -106,6 +106,7 @@ window-outlives-the-app@own_window ~ record.rs ~ = (Some(run), Window::Theirs); 
 report-is-never-late@front ~ record.rs ~ SETTLES: Duration = Duration::from_millis(750) ~ SETTLES: Duration = Duration::from_millis(500)
 asked-comes-only-once@front ~ record.rs ~ if !ours.came && ours.behind { ~ if !ours.came {
 end-told-twice@record ~ record.rs ~ .or(self.ended); ~ ;
+open-list-cant-be-told@shut ~ steps.rs ~ if shut.is_err() { Some(LISTS[1]) } ~ if shut.is_err() { None }
 LIST
 }
 

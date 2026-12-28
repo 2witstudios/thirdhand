@@ -15,6 +15,9 @@ use crate::told::names_pages;
 use crate::view::{Control, Role, View};
 use crate::watch::Acted;
 
+/// What is said of a list that was opened: that it is there still, or that it can't be told.
+const LISTS: [&str; 2] = [" Its list of options stays open.", " Its list of options may still be open."];
+
 impl<'a> Run<'a> {
     /// Carries out one step. An error is a receipt too: the step ended before it did anything.
     pub(crate) fn step(&mut self, step: &Step) -> Result<Receipt, Receipt> {
@@ -174,24 +177,36 @@ impl<'a> Run<'a> {
     pub(crate) fn fold(&mut self) -> Result<(), Receipt> {
         let mut shut = Ok(());
         if let Some(of) = self.unfolded.clone() {
-            self.look(Scope::Visible)?;
-            let end = self.watch.now() + self.watch.limits.prove;
-            while shut.is_ok() && self.seen.options(of.id).next().is_some() && self.watch.now() < end {
-                shut = self.list(Action::Fold(of.clone())).and_then(|_| self.watch.pause(end).map(drop));
-                self.look(Scope::Visible)?;
-            }
-            let open = self.seen.options(of.id).next().map(|_| (self.at, " Its list of options stays open."));
-            self.more.extend(open.filter(|open| !self.more.contains(open)));
+            shut = self.shut(&of);
+            let shows = self.seen.options(of.id).next().is_some();
+            let open = if shut.is_err() { Some(LISTS[1]) } else { shows.then_some(LISTS[0]) };
+            let at = self.opened.iter().rfind(|(_, list)| list.id == of.id).map_or(self.at, |(at, _)| *at);
+            self.more.retain(|(step, said)| *step != at || !LISTS.contains(said));
+            self.more.extend(open.map(|said| (at, said)));
             self.unfolded = shut.is_err().then_some(of);
         }
         std::mem::take(&mut self.grabbed).then(|| self.watch.linger());
         shut
     }
 
+    fn shut(&mut self, of: &Control) -> Result<(), Receipt> {
+        self.look(Scope::Visible)?;
+        let end = self.watch.now() + self.watch.limits.prove;
+        while self.seen.options(of.id).next().is_some() && self.watch.now() < end {
+            self.list(Action::Fold(of.clone()))?;
+            self.watch.pause(end)?;
+            self.look(Scope::Visible)?;
+        }
+        Ok(())
+    }
+
     /// Reads the window for the answer once it is quiet. No list of ours is left open, also if it came up only now.
     pub(crate) fn finish(&mut self, was: &View) -> Result<(), Receipt> {
         self.settle(was).and_then(|()| self.look(Scope::Whole))?;
-        self.unfolded = self.opened.iter().find(|of| self.seen.options(of.id).next().is_some()).cloned();
+        // What is so now counts, and not what was before.
+        self.more.retain(|(_, said)| !LISTS.contains(said));
+        let mut opened = self.opened.iter().map(|(_, of)| of);
+        self.unfolded = opened.find(|of| self.seen.options(of.id).next().is_some()).cloned();
         if self.unfolded.is_some() { self.fold().and_then(|()| self.look(Scope::Whole)) } else { Ok(()) }
     }
 
