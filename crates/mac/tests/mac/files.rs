@@ -186,6 +186,14 @@ impl Try {
 
     /// The button that opens: a no gives the page nothing, and a yes this file.
     fn hands_over(&mut self, open: &str, view: &str, file: &Path) {
+        self.shows(&format!("{} {view}, before", self.browser), open);
+        if self.shows(&format!("{} {view}, after 3 s", self.browser), open) {
+            self.act(true, &json!({"do": "front"}));
+            self.shows(&format!("{} {view}, once in front", self.browser), open);
+            let _ = Command::new("open").arg(&self.theirs_at).status();
+            std::thread::park_timeout(Duration::from_millis(800));
+            self.shows(&format!("{} {view}, behind again", self.browser), open);
+        }
         let open = json!({"do": "click", "target": open});
         let (out, asked) = self.act(false, &open);
         let none = self.came();
@@ -195,6 +203,25 @@ impl Try {
         let came = self.came();
         let right = self.once(&asked, file) && came == ["proof.txt 1"];
         self.check(&format!("a yes, {view}"), right, &(&asked, &came, &out.text));
+    }
+
+    /// Throwaway: what is in the window now, with a picture. Whether its button is off.
+    fn shows(&self, when: &str, open: &str) -> bool {
+        std::thread::park_timeout(Duration::from_secs(if when.contains("3 s") { 3 } else { 0 }));
+        let app = self.mac.find(self.browser).unwrap();
+        let Ok(v) = self.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL) else { return true };
+        println!("       == {when}: files {:?}", v.file_windows.iter().map(|w| &w.files).collect::<Vec<_>>());
+        let mut off = false;
+        for c in v.controls.iter().skip_while(|c| c.role != Role::Dialog || c.in_page()) {
+            if c.selected || c.label == open || c.role == Role::Dialog {
+                println!("       | {}{}", " ".repeat(c.depth.into()), c.line());
+            }
+            off |= c.label == open && c.disabled;
+        }
+        let name: String = when.chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
+        let to = std::env::var("THIRDHAND_PICTURES").unwrap_or_else(|_| ".".into());
+        let _ = Command::new("screencapture").args(["-x", &format!("{to}/{name}.png")]).status();
+        off
     }
 
     /// What the page got since it was asked last, once it has had the time.
