@@ -252,13 +252,14 @@ impl Element {
         // SAFETY: ordinary calls on interfaces that the row and its list gave out.
         unsafe {
             let row = self.can::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId)?;
-            let list = Element::from(row.CurrentSelectionContainer().ok()?).again().ok()?;
+            let list = Element::from(row.CurrentSelectionContainer().inspect_err(|e| crate::clock::trace(&format!("ROW no container {e}"))).ok()?).again().ok()?;
             let list = list.can::<IUIAutomationItemContainerPattern>(UIA_ItemContainerPatternId)?;
             let next = |after: Option<&IUIAutomationElement>| {
                 list.FindItemByProperty(after, UIA_NamePropertyId, &VARIANT::from(name))
             };
-            let one = next(None).ok()?;
+            let one = next(None).inspect_err(|e| crate::clock::trace(&format!("ROW no first {e}"))).ok()?;
             // Nothing and no error: there is no other.
+            crate::clock::trace(&format!("ROW second {:?}", next(Some(&one)).map(|e| e.CurrentName().map(|n| n.to_string()))));
             next(Some(&one)).is_err_and(|e| e.code().is_ok()).then_some(())?;
             let one = Element::from(next(None).ok()?).as_a_row().ok()?;
             one.realize();

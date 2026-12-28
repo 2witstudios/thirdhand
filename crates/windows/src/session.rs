@@ -344,15 +344,21 @@ impl Session {
             return;
         };
         let is = |n: &Node| n.control.label == row.label && !n.element.unmade();
+        let say = |n: Option<Node>| n.map(|n| (n.control.label.clone(), n.element.unmade(), n.key.0.clone()));
+        crate::clock::trace(&format!("ROW {} key {:?}: at first {:?}", row.label, node.key, say(read::again(node))));
         if read::again(node).is_some_and(|n| is(&n)) {
             return;
         }
         node.element.realize();
+        crate::clock::trace(&format!("ROW realized: {:?}", say(read::again(node))));
         if read::again(node).is_some_and(|n| is(&n)) {
             return;
         }
-        let Some(found) = node.element.beside_it(&row.label) else { return };
+        let found = node.element.beside_it(&row.label);
+        crate::clock::trace(&format!("ROW beside: {:?}", found.as_ref().map(|f| (f.number_in_system(), f.unmade()))));
+        let Some(found) = found else { return };
         let found = Node { key: (found.number_in_system(), node.key.1), element: found, ..node.clone() };
+        crate::clock::trace(&format!("ROW found as {:?}, read {:?}", found.key, say(read::again(&found))));
         let Some(mut now) = read::again(&found).filter(is) else { return };
         now.control.id = row.id;
         self.ids.retain(|_, id| *id != row.id);
@@ -376,6 +382,9 @@ impl Session {
         };
         let now = now.ok_or(No::Gone)?;
         let is = &now.control;
+        if is.role == Role::Row {
+            crate::clock::trace(&format!("ROW same: {} wants {} key {:?}", is.label, control.label, now.key));
+        }
         if is.role != control.role || is.label != control.label || is.secure != control.secure {
             return Err(No::Changed);
         }
