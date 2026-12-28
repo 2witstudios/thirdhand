@@ -115,19 +115,19 @@ pub(crate) fn control(node: &Node) -> Result<core::Result<()>, No> {
 /// what is pressed is pressed: if the person comes in between, they are told of it. Nothing is posted while they are in
 /// another window. In the control's own nothing is taken from them, and a dialog may well come over it.
 fn posted(node: &Node, post: impl FnOnce() -> bool) -> Result<bool, No> {
-    let has = |n: &Node| desk::focus_of(n.host) == Some(n.host);
-    let (before, had) = (free(node)?, has(node));
+    let before = free(node)?;
     let went = post();
     let node = node.clone();
     if !went || before.is_some() {
         return Ok(went);
     }
     drop(std::thread::spawn(move || {
-        // That it answers says nothing: it does so before it looks at what is posted. Nor does the focus, if it had that.
+        // That it answers says nothing: it does so before it looks at what is posted. A control that had the focus before
+        // takes none when it is pressed, and then nothing goes astray.
         let (app, mut late) = (desk::app_of(node.host), false);
         ears::until(app, quirks::FRONT, || {
             late = came(&node, before);
-            late || !had && has(&node)
+            late || desk::focus_of(node.host) == Some(node.host)
         });
         if late {
             ears::tell(app, What::KeyWent);

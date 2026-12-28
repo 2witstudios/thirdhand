@@ -136,9 +136,9 @@ try:
         while not (waits := any(r["what"] == "a press waits" for r in app.rows()[before:])) and time.time() < end: time.sleep(.005)
         switch_to(u.FindWindowW(None, theirs)); time.sleep(.05); person = Person(); agent.join(); time.sleep(.5); person.stop(); there = title(); rows, out = app.rows()[before:], got["out"] + c.look(app.id)[1]; whole, told = arrived(past, past + rows, person.typed), KEY in out
         table[busy]["it says so" if told else "done", "–", "yes" if whole else "NO", "–"] += 1
-        # They had been in "Else". The press, once the app looks at it, brings its own window over the one they came to.
-        if not waits or there not in (ours, theirs) or whole: wrong.append(f"{busy}, try {n}: this shows nothing: a press waited {waits}, {there} in front, their keys whole {whole}")
-        elif not told: wrong.append(f"{busy}, try {n}: keys astray, and the answer doesn't say so: {person.typed}, {rows[-3:]}: {out[:400]}")
+        # They had been in "Else". The press, once the app looks at it, brings its own window over the one they came to. But a button that has the focus takes none.
+        if not waits or there not in (ours, theirs) or whole != (n % 2 > 0): wrong.append(f"{busy}, try {n}: a press waited {waits}, {there} in front, their keys whole {whole}")
+        elif told == whole: wrong.append(f"{busy}, try {n}: their keys whole {whole}, and the answer {'says otherwise' if told else 'says nothing'}: {person.typed}, {rows[-3:]}: {out[:400]}")
 finally: order.close(); app.close(); other.kill(); mcp.stop()
 print(f"\n### {NAME}: the person types in another window of the same app\n\n| Step | The answer | The app heard it | Every key of theirs arrived | Another window was in front | Times |\n|---|---|---|---|---|---|")
 for name, of in table.items():
