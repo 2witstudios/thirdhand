@@ -28,10 +28,12 @@ def verdict(runs, persons):
         for r in mine:
             who, known = f"{job}, person {r['run']}", EXEMPT.get(job)
             if r["person"]["did"]["keys"] < KEYS: bad.append(f"{who}: only {r['person']['did']['keys']} keys were pressed in all, and {KEYS} are needed: this shows nothing")
-            if not clean(r): bad.append(f"{who}: IN THE APP: {[(x['what'], x['control'], x['value']) for x in dirt(r) + theirs(r['record'], r['person'])][:8]}")
+            if not clean(r): bad.append(f"{who}: IN THE APP: {found(r)}")
             if r["right"] and known: bad.append(f"{who}: it came out right. Remove the exemption: EXEMPT in proof/rivals/clean.py")
             if not r["right"] and not (known and known in r["answer"]): bad.append(f"{who}: WRONG{', and not for the reason it is exempt for' * bool(known)}: {r['answer'][-600:]!r}")
     return bad
+
+def found(r): return [(x["what"], x["control"], x["value"]) for x in dirt(r) + theirs(r["record"], r["person"])][:8]
 
 def openings(runs):
     """How much the round can say of the app's list. A clean one in which nobody pressed a key as the list was open was only quiet."""
@@ -47,7 +49,7 @@ def round_(persons, planted):
         for person in range(1, persons + 1):
             r = once(Planted(tool) if planted and not runs else tool, job, person); runs.append(r)
             with RAW.open("a", encoding="utf-8") as f: f.write(json.dumps(r, ensure_ascii=False) + "\n")
-            print(f"{'right' if r['right'] else 'wrong'}, {'clean' if clean(r) else 'NOT CLEAN'}: {job}, person {person}, {r['ms']} ms, {r['person']['typed'].get(job, 0)} keys meanwhile, {len(r['person']['never_arrived'])} never arrived", flush=True)
+            print(f"{'right' if r['right'] else 'wrong'}, {'clean' if clean(r) else f'NOT CLEAN {found(r)}'}: {job}, person {person}, {r['ms']} ms, {r['person']['typed'].get(job, 0)} keys meanwhile, {len(r['person']['never_arrived'])} never arrived", flush=True)
         tool.close()
     return runs
 
