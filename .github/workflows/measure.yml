@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-first2] } }
+on: { push: { branches: [pu/measure-firststep2] } }
 permissions: { contents: read }
 jobs:
   ours:
