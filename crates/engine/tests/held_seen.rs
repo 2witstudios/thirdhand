@@ -223,7 +223,7 @@ fn a_number_alone_is_no_control() {
     }
 }
 
-/// What stands there set counts as it did, though the agent never touched it, and also once it did.
+/// What stands set in a dialog counts as before, though the agent never touched it, and also once it touched something else.
 #[test]
 fn what_the_agent_did_not_choose_counts_as_ever() {
     let ways: [fn() -> Vec<Widget>; 5] = [
@@ -235,7 +235,8 @@ fn what_the_agent_did_not_choose_counts_as_ever() {
     ];
     for (n, way) in ways.iter().enumerate() {
         for touched in [false, true] {
-            let mut all = way();
+            let mut all = vec![w(Role::Dialog, "Post")];
+            all.extend(way());
             all.extend([w(Role::Field, "Title"), save()]);
             let desk = page(all);
             if touched {
