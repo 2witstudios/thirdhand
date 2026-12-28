@@ -50,6 +50,10 @@ impl Work {
         Some(Running(self))
     }
 
+    pub(crate) fn running(&self) -> usize {
+        self.now().running
+    }
+
     /// Lets nothing new begin from the first moment in which nothing runs, if that comes in this time, and for this long at
     /// `most`: whoever wanted it may never come back. Gives what `open` takes, or nothing if that moment didn't come or it
     /// is closed already; then nothing has changed. `by` is the process that wants it.

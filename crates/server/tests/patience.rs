@@ -97,3 +97,18 @@ fn a_question_about_thirdhand_itself_waits_as_long() {
     comes.join().unwrap();
     assert!(!desk.host.is_stopped());
 }
+
+/// Another window was up all the time. The next question is asked like the first.
+#[test]
+fn an_agent_hears_that_its_question_was_never_shown_also_once_the_time_is_up() {
+    let (desk, mut c, id, _) = asked(false);
+    desk.person.unseen.store(true, SeqCst);
+    let (ok, text) = read(&c.answer(id));
+    assert!(!ok && desk.record().is_empty());
+    has(&text, "It was never shown. Without their yes this isn't done.");
+    desk.person.unseen.store(false, SeqCst);
+    desk.person.away.store(false, SeqCst);
+    let id = c.post_act("Form", risky());
+    assert!(read(&c.answer(id)).0);
+    assert_eq!(desk.person.asked.lock().unwrap().len(), 2);
+}

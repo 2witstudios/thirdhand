@@ -117,7 +117,7 @@ pub(crate) struct HotKey {
 
 impl HotKey {
     /// Nothing if the system won't have it. Another program may hear of the same one, unless it took it for itself alone:
-    /// then we never do, and macOS doesn't say so.
+    /// then we never do, and only [`is_taken`] says so.
     pub(crate) fn new(key: u32, with: u32, does: impl Fn() + 'static) -> Option<HotKey> {
         // SAFETY: these are the shapes in Carbon's headers. What is pointed to outlives the call, and the handler lives as
         // long as the process.
@@ -167,8 +167,8 @@ fn register(key: u32, with: u32, id: u32, options: u32) -> Option<*mut c_void> {
     (error == 0).then_some(out)
 }
 
-/// Whether another program has this combination. macOS gives it to one alone only if nobody has it, so that is tried,
-/// and given back at once.
+/// Whether another program has this combination for itself alone. macOS gives it to nobody else then, but it does if others
+/// only share it. So that is tried, and given back at once. Always true if this program has it itself.
 pub(crate) fn is_taken(key: u32, with: u32) -> bool {
     match register(key, with, 0, ALONE) {
         Some(ours) => {
