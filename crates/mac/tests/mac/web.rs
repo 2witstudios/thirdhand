@@ -194,6 +194,9 @@ fn sites(browser: &str, port: u16) {
     slow::loads(&mac, &app, |address| show(browser, port, address));
     show(browser, port, &format!("http://127.0.0.1:{port}/clicks"));
     clicks::tries(browser, &mac, &app);
+    if browser == "Google Chrome" {
+        println!("{} with one done twice or not at all", clicks::pairs(&mac, &app));
+    }
     // Back to the first page.
     show(browser, port, &address);
     // WebKit makes some of a page's things anew just after it is loaded (run 52108948710), so two reads have to agree.

@@ -2,7 +2,7 @@
 <style>#sheet{position:fixed;inset:0;background:#ddd}#bar{position:fixed;top:0;left:0;right:0;height:60px;background:#ccc}body{padding-top:70px}.far{margin-top:2500px}</style>
 <div id=bar>Bar</div>
 <button id=cover>Cover all</button>
-<button id=plain>Plain button</button>
+<button id=plain>Plain button</button><button id=again>Again</button><button class=busy data-for=300>Busy short</button><button class=busy data-for=900>Busy long</button>
 <label><input type=checkbox id=tick>Plain tick</label>
 <div class=group role=tablist><div role=tab tabindex=0 aria-selected=false data-n="Open tab">Open tab</div></div>
 <own-group role=radiogroup aria-label=Own><own-radio label="Own one" checked></own-radio><own-radio label="Own two"></own-radio></own-group>
@@ -13,11 +13,18 @@
 <div class=group style="position:fixed;top:20px;left:0;z-index:-1"><in-shadow data-n="Covered button" data-role=button></in-shadow></div>
 <div class="group far"><in-shadow data-n="Far button" data-role=button></in-shadow></div>
 <script>
-// F counts what the page did, C the clicks it heard.
-let F = 0, C = 0, last = "none";
-const tell = () => document.title = `F=${F} C=${C} last=${last}`;
-const does = n => { F++; last = n; tell(); };
-addEventListener("click", () => { C++; tell(); }, true);
+// F counts what the page did, C the clicks it heard, and E names each of both with its time. A real click has a place, a press has none.
+let F = 0, C = 0, last = "none", E = [];
+const tell = () => document.title = `F=${F} C=${C} E=${E.slice(-8).join(",")} last=${last}`;
+const at = () => Date.now() % 1000000;
+const does = n => { F++; last = n; E.push(`${n}:did:${at()}`); tell(); };
+addEventListener("click", e => { C++; E.push(`${e.target.dataset?.n ?? e.target.id}:${e.detail ? "click" : "press"}:${at()}`); tell(); }, true);
+again.addEventListener("click", () => { E = []; document.querySelector("[data-n='Open tab']").setAttribute("aria-selected", false); tell(); });
+// The page has other things to do for so long, soon after this.
+document.querySelectorAll(".busy").forEach(b => b.addEventListener("click", () => setTimeout(() => {
+  const end = Date.now() + Number(b.dataset.for);
+  while (Date.now() < end);
+}, 20)));
 cover.addEventListener("click", () => {
   const old = document.getElementById("sheet");
   if (old) return old.remove();

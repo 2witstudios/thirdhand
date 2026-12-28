@@ -92,6 +92,61 @@ fn press(mac: &Mac, app: &App, name: &str, meanwhile: impl Fn()) -> Came {
     Came { front: true, said }
 }
 
+/// Presses the tick and then the tab again and again, also while the page is busy. Each has to be done once. Gives how often one
+/// wasn't, and names each event of the page with its time.
+pub(super) fn pairs(mac: &Mac, app: &App) -> usize {
+    let mut wrong = 0;
+    for (busy, times) in [("", 40), ("Busy short", 15), ("Busy long", 15)] {
+        let (mut twice, mut never) = (0, 0);
+        for n in 0..times {
+            let direct = |name: &str| {
+                let view = read(mac, app);
+                act(mac, app, &view, Action::Press(named(&view, name).unwrap())).unwrap();
+            };
+            direct("Again");
+            pause(150);
+            let now = || {
+                let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
+                since.as_millis() % 1_000_000
+            };
+            let view = read(mac, app);
+            let (tick, tab) = (named(&view, "Plain tick").unwrap(), named(&view, "Open tab").unwrap());
+            if !busy.is_empty() {
+                act(mac, app, &view, Action::Press(named(&view, busy).unwrap())).unwrap();
+                pause(25);
+            }
+            let from = now();
+            let ticked = act(mac, app, &view, Action::Press(tick));
+            let between = now();
+            let mut opened = act(mac, app, &view, Action::Press(tab.clone()));
+            let (first, mut second) = (format!("{opened:?}").chars().take(12).collect::<String>(), 0);
+            if matches!(opened, Err(Trouble::NeedsFront(_))) {
+                pause(1100);
+                let lent = act(mac, app, &view, Action::Front);
+                assert!(matches!(lent, Ok(Answer::Shown)), "{lent:?}");
+                second = now();
+                opened = act(mac, app, &view, Action::Press(tab));
+                mac.give_back();
+            }
+            pause(1200);
+            let title = lines(&read(mac, app)).into_iter().find(|l| l.contains("E=")).unwrap();
+            let events = title.split("E=").nth(1).unwrap().split(" last=").next().unwrap().to_owned();
+            let did = |name: &str| events.matches(&format!("{name}:did")).count();
+            let (ticks, tabs) = (did("Plain tick"), did("Open tab"));
+            twice += usize::from(ticks > 1 || tabs > 1);
+            never += usize::from(ticks < 1 || tabs < 1);
+            if ticks != 1 || tabs != 1 || n < 2 {
+                println!(
+                    "       PAIR {busy:?} {n}: tick {ticks} times, tab {tabs}; tick at {from} {ticked:?}, tab at {between} {first}, again at {second} {opened:?}; the page: {events}"
+                );
+            }
+        }
+        println!("       PAIRS {busy:?}: of {times}, {twice} with one done twice, {never} with one not done");
+        wrong += twice + never;
+    }
+    wrong
+}
+
 pub(super) fn tries(browser: &str, mac: &Mac, app: &App) {
     // Chrome alone leaves these without a press. Safari names one for each, and it works from behind.
     let chrome = browser == "Google Chrome";
