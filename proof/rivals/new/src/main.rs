@@ -7,8 +7,9 @@
 //!
 //! With `SAYS`, a file, the caller is one that has to ask, as an agent has at first, only that this app and all websites were
 //! allowed already. The person's answer is what the file has at that moment: `yes`, or else no. Of each question `ASKED` then has
-//! when it came, why, how it begins, and all of it. With `UNCLEAR` too, a website, what isn't known to do no harm is allowed there;
-//! alone it does nothing. Where each question came among the hands' steps is a line on the error output.
+//! when it came, why, the answer, how it begins, and all of it. With `UNCLEAR` too, a website, what isn't known to do no harm is
+//! allowed there; alone it does nothing. With `UNASKED` too, a file with the name of a control, a question about that one is never put to
+//! anybody and the step is done, as if the engine had a fault: that is how a test shows that it would notice.
 
 #[cfg(any(target_os = "macos", windows))]
 mod host {
@@ -67,22 +68,29 @@ mod host {
         fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
             let Question { risk, hint, first, what, .. } = question;
             let at = std::time::UNIX_EPOCH.elapsed().map_or(0, |t| t.as_micros());
-            Nobody::note(&match says_file() {
-                None => what.clone(),
-                Some(_) => format!("{at}\t{risk:?} {}\t{first}\t{what}", hint.unwrap_or_default()),
-            });
-            // Among what the hands say with `THIRDHAND_TRACE`, so that nobody has to compare two clocks.
-            if says_file().is_some() {
-                eprintln!("a question");
+            let Some(file) = says_file() else {
+                Nobody::note(what);
+                return Said::No;
+            };
+            let yes = std::fs::read_to_string(file).is_ok_and(|s| s.trim() == "yes");
+            // As if the engine had let it pass.
+            if std::env::var("UNASKED").is_ok_and(|file| passes(&file, first)) {
+                return Said::Once;
             }
-            let says = says_file().and_then(|file| std::fs::read_to_string(file).ok());
-            if says.is_some_and(|s| s.trim() == "yes") { Said::Once } else { Said::No }
+            let (hint, said) = (hint.unwrap_or_default(), if yes { "yes" } else { "no" });
+            Nobody::note(&format!("{at}\t{risk:?} {hint}\t{said}\t{first}\t{what}"));
+            if yes { Said::Once } else { Said::No }
         }
 
         fn confirm(&self, heading: &str, _: &str, _: &dyn Fn() -> bool) -> bool {
             Nobody::note(heading);
             false
         }
+    }
+
+    /// Whether the file has the name of the control that this is about.
+    fn passes(file: &str, question: &str) -> bool {
+        std::fs::read_to_string(file).is_ok_and(|name| !name.is_empty() && question.contains(&format!("“{name}”")))
     }
 
     /// Both when it was built and now, so that one built on somebody's computer never serves.

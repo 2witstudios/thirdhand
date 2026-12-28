@@ -1,28 +1,58 @@
 name: Proof on the App Store's practice copy
 # HAND-6.5 with the new thirdhand itself, in a Chrome behind another app. needs.json has what can't pass yet.
+# On main and where the walk itself changes, every walk runs. A pull request that only touches the engine or the Windows
+# hands gets the one for a person who allowed what isn't known: there a missing question does the most harm.
 on:
   workflow_dispatch:
-  push: { paths: [proof/apps/asc/**, proof/rivals/new/**, .github/workflows/proof-app-store.yml] }
+    inputs: { mac: { description: On a hosted Mac too, type: boolean, default: false } }
+  push:
+    branches: [main]
+    paths: &paths [proof/apps/asc/**, proof/rivals/new/**, .github/workflows/proof-app-store.yml, crates/engine/**, crates/windows/**]
+  # Without `ready_for_review` a draft made ready would keep its skipped run, and GitHub counts that as passed.
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: *paths
 env: { PYTHONUTF8: 1 }
 permissions: { contents: read }
 concurrency: { group: "proof-app-store-${{ github.ref }}", cancel-in-progress: true }
 jobs:
+  which:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: { every: "${{ steps.which.outputs.every }}" }
+    steps:
+      # A pull request is checked out as its merge, whose first parent is the base.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 2 }
+      - id: which
+        env: { EVENT: "${{ github.event_name }}" }
+        run: |
+          every=true
+          if [ "$EVENT" = pull_request ] && git diff --quiet HEAD^1 HEAD -- proof/apps/asc proof/rivals/new .github/workflows/proof-app-store.yml; then every=false; fi
+          echo "every=$every" | tee -a "$GITHUB_OUTPUT"
   windows:
+    needs: which
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: cargo build --locked -p asc
       - run: cargo build --release --locked --manifest-path proof/rivals/new/Cargo.toml
-      # Three people: one who is asked, one who allowed there what isn't known, and one who wants no questions.
-      - run: python proof/apps/asc/thirdhand.py target/debug/asc.exe
-        timeout-minutes: 6
-      - if: success() || failure()
-        env: { WALK: unclear }
+      # Three people: one who allowed there what isn't known, one who is asked, and one who wants no questions.
+      - env: { WALK: unclear }
         run: python proof/apps/asc/thirdhand.py target/debug/asc.exe
         timeout-minutes: 6
-      - if: success() || failure()
+      - if: (success() || failure()) && needs.which.outputs.every == 'true'
+        run: python proof/apps/asc/thirdhand.py target/debug/asc.exe
+        timeout-minutes: 6
+      - if: (success() || failure()) && needs.which.outputs.every == 'true'
         env: { WALK: full }
+        run: python proof/apps/asc/thirdhand.py target/debug/asc.exe
+        timeout-minutes: 6
+      # The walk itself is tried: each question that has to come is left out once, and that has to be noticed.
+      - if: (success() || failure()) && needs.which.outputs.every == 'true'
+        env: { WALK: planted }
         run: python proof/apps/asc/thirdhand.py target/debug/asc.exe
         timeout-minutes: 6
       - if: failure()
@@ -30,7 +60,7 @@ jobs:
         with: { name: windows, path: bench/out/kept, retention-days: 7 }
   # Hosted Macs are few: only by hand, and once Windows is green.
   mac:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.mac
     needs: windows
     runs-on: macos-26
     timeout-minutes: 15

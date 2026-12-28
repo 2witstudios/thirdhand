@@ -85,15 +85,14 @@ impl Site {
     }
 
     /// Writes down one thing it was told.
-    pub fn told(&self, what: &str, control: &str, value: &Value) {
-        let at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_micros();
-        let at = u64::try_from(at).unwrap();
-        self.note(json!({ "at": at, "what": what, "control": control, "value": value }));
+    pub fn told(&self, what: &str, control: &str, value: &Value, by: &str) {
+        self.note(json!({ "at": micros(), "what": what, "control": control, "value": value, "by": by }));
     }
 
-    /// Writes down what a page says happened to it.
+    /// Writes down what a page says happened to it, and when that came here: a page has a clock of its own.
     pub fn note(&self, mut row: Value) {
         row["app"] = json!(self.name);
+        row["came"] = json!(micros());
         if let Some(mut file) = self.file.as_ref() {
             writeln!(file, "{row}").unwrap();
         }
@@ -118,6 +117,9 @@ impl Site {
         if (method, path) == ("GET", "/practice/log") {
             return (200, json!(*self.log.borrow()));
         }
+        // The use of a control that caused it, as the page says.
+        let query_by = Query(query);
+        let by = query_by.of("by");
         let (status, done) = match (method, area) {
             ("POST", "practice") => (422, self.person(rest, &said)),
             ("POST", "do" | "file") if !self.signed_in.get() => (401, refuse("", "Your session has ended")),
@@ -130,18 +132,18 @@ impl Site {
         };
         match done {
             Ok(answer) => {
-                self.told(if area == "practice" { "person" } else { "done" }, rest, &said);
+                self.told(if area == "practice" { "person" } else { "done" }, rest, &said, by);
                 (200, answer)
             }
-            Err(why) => (status, self.refused(rest, &said, why)),
+            Err(why) => (status, self.refused(rest, &said, why, by)),
         }
     }
 
     /// Writes down a refusal, and says it as the pages expect it.
-    pub fn refused(&self, action: &str, said: &Value, why: Refused) -> Value {
+    pub fn refused(&self, action: &str, said: &Value, why: Refused, by: &str) -> Value {
         let why: Vec<Value> =
             why.into_iter().map(|(field, text)| json!({ "field": field, "text": text })).collect();
-        self.told("refused", action, &json!({ "said": said, "errors": why }));
+        self.told("refused", action, &json!({ "said": said, "errors": why }), by);
         json!({ "errors": why })
     }
 
@@ -262,6 +264,10 @@ impl Site {
         }
         Ok(())
     }
+}
+
+fn micros() -> u64 {
+    u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_micros()).unwrap()
 }
 
 fn refuse<T>(field: &str, text: impl Into<String>) -> Result<T, Refused> {

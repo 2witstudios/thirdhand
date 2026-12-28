@@ -55,7 +55,8 @@ pub fn serve(site: &Site, listener: TcpListener, late: Duration) {
         }
         if one.method == TOO_LARGE {
             let why = vec![("file".to_owned(), "This file is too large".to_owned())];
-            let _ = one.answer.send((413, site.refused(&one.path, &Value::Null, why)));
+            let by = one.query.iter().find(|q| q.0 == "by").map_or("", |q| q.1.as_str());
+            let _ = one.answer.send((413, site.refused(&one.path, &Value::Null, why, by)));
             continue;
         }
         let _ = one.answer.send(site.answer(&one.method, &one.path, &one.query, &one.body));

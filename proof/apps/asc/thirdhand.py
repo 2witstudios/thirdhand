@@ -10,6 +10,7 @@ asks on the way, and each question is told. To what only the person may decide t
 have happened, and the person does it by a click in the page itself.
 
 `WALK=unclear`: they allowed on this website what isn't known to do no harm. What only they may decide is still asked about.
+`WALK=planted`: only the steps that can't be taken back, each as if the engine had let it pass. The walk has to notice every one.
 `WALK=full`: they said that they want no questions, and there is none. What was asked about before is done.
 """
 import ctypes, json, os, pathlib, re, shutil, socket, subprocess, sys, tempfile, threading, time, types, urllib.error, urllib.request
@@ -55,10 +56,13 @@ class Agent:
     """The new thirdhand, spoken to as any agent does. `says` is the person's answer to all it asks from then on."""
     PROGRAM = HERE.parents[1] / "rivals/new/target/release" / ("thirdhand-new" + ".exe" * WINDOWS)
     def __init__(self, folder, site):
-        self.asked, self.answer, self.errors = folder / "asked", folder / "says", folder / "trace"; self.asked.touch(); self.says("yes")
+        self.asked, self.answer, self.errors, self.passed = folder / "asked", folder / "says", folder / "trace", folder / "passed"; self.asked.touch(); self.says("yes"); self.lets_pass("")
         self.s = Server([str(self.PROGRAM)], errors=self.errors, RUNNER_ENVIRONMENT=os.environ["RUNNER_ENVIRONMENT"], ASKED=str(self.asked), THIRDHAND_TRACE="1",
-                        **({} if MODE == "full" else {"SAYS": str(self.answer)}), **({"UNCLEAR": site} if MODE == "unclear" else {}))
+                        **({} if MODE == "full" else {"SAYS": str(self.answer)}), **({"UNCLEAR": site} if MODE == "unclear" else {}), **({"UNASKED": str(self.passed)} if MODE == "planted" else {}))
     def says(self, answer): self.answer.write_text(answer)
+    def lets_pass(self, name):
+        """Nobody is asked about the control of this name from now on."""
+        self.passed.write_text(name, "utf-8")
     def questions(self): return self.asked.read_text("utf-8", "replace").splitlines()
     def trace(self): return self.errors.read_text("utf-8", "replace").splitlines()
     def call(self, name, **arguments): return self.s.call(name, **arguments)
@@ -120,12 +124,12 @@ class Walk:
         text = self.log.read_text("utf-8"); return [json.loads(l) for l in text[:text.rfind("\n") + 1].splitlines()]
     def told(self, what, control=None, after=0): return next((r for r in self.rows()[after:] if r["what"] == what and control in (None, r["control"])), None)
     def soon(self, what, control=None, after=0): return until(lambda: self.told(what, control, after), 5)
-    def do(self, action, **said): return call("POST", f"{self.home}/do/{action}", said)
+    def do(self, action, **said): return call("POST", f"{self.home}/do/{action}?by=walk", said)
     def outside(self, action, **said): return call("POST", f"{self.home}/practice/{action}", said)
     def about(self): return call("GET", f"{self.home}/at/app/{self.app}")
     def picture(self, words, name):
         size = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR" + (1290).to_bytes(4, "big") + (2796).to_bytes(4, "big") + b"\x08\x02" + bytes(47); slot = call("GET", f"{self.home}/at/pictures/{words}")[0]["slot"]
-        urllib.request.urlopen(urllib.request.Request(f"{self.home}/file/picture?language={words}&slot={slot}&name={name}", size, method="POST")).read()
+        urllib.request.urlopen(urllib.request.Request(f"{self.home}/file/picture?language={words}&slot={slot}&name={name}&by=walk", size, method="POST")).read()
     def rejected(self): return with_a_rejection(self)
     def person(self, script, *args):
         """The person, in their own browser."""
@@ -146,7 +150,7 @@ class Walk:
         finally: call("DELETE", at)
     def presses(self, name):
         """Where the page puts a button of this name now, it is pressed."""
-        script = "const b = [...(document.querySelector('dialog[open]') ?? document).querySelectorAll('button')].find(b => nameOf(b) === arguments[0] && !b.disabled); b?.click(); return !!b"
+        script = "const b = [...(document.querySelector('dialog[open]') ?? document).querySelectorAll('button')].find(b => nameOf(b) === arguments[0] && !b.disabled); person = true; try { b?.click() } finally { person = false }; return !!b"
         assert until(lambda: self.person(script, name)), f"the person found no {name}"
     def shows(self, path):
         """The person opens a page and leaves it to the agent. Dialogs are gone, and nothing is unsaved."""
@@ -156,7 +160,9 @@ class Walk:
     # thirdhand
     def look(self): return self.agent.look(self.window)[1]
     def act(self, *steps):
-        began = time.time(); answer = self.do_steps(*steps); self.calls.append((began, time.time() + 1)); return answer
+        began = time.time(); self.calls.append(judged.Call(began, None))
+        try: return self.do_steps(*steps)
+        finally: self.calls[-1] = judged.Call(began, time.time())
     def do_steps(self, *steps): return self.agent.call("act", app=self.window.id, steps=[s if isinstance(s, dict) else dict(zip(("do", "target", "text"), s)) for s in steps])
     def ref(self, role, label):
         """A control that shares its label with another, as an agent finds it in a look."""
@@ -352,16 +358,13 @@ def counts(w):
         print(f"size  {name}: {size[0]} things, {size[1]} rows at most in one list, {size[2]} levels; {len(shown.splitlines())} lines in a look;", "over the limit: " + ", ".join(over) if over else "within the limits;", "thirdhand says it was cut" if "(cut short" in shown else "thirdhand doesn't say it was cut", flush=True)
 
 def main(program):
-    bad = well = 0; count = judged.Count(MODE); w = Walk(program); print(f"- {SYSTEM}", flush=True)
+    bad = well = 0; checks = []; w = Walk(program); print(f"- {SYSTEM}", flush=True)
     try:
-        for check in CHECKS:
-            name = check.__name__; w.began = time.time(); w.calls = []; w.agent.says("yes"); before = len(w.agent.questions()); said = len(w.agent.trace())
+        for check in [c for c in CHECKS if MODE != "planted" or c in (opens_the_new_app_form, creates_the_app, *judged.CHECKS)]:
+            name = check.__name__; w.began = time.time(); checks.append((w.began, name)); w.agent.says("yes"); w.agent.lets_pass(judged.PLANTED.get(name, ""))
             try: passed, seen = check(w)
             except Exception as e: passed, seen = False, f"the walk itself: {type(e).__name__} {e}"
-            came = w.fronts(); questions = judged.asked(w.agent.questions()[before:]) if MODE != "full" else [judged.Asked(0, "asked", q) for q in w.agent.questions()[before:]]
-            did = judged.kept(w.rows(), w.agent.trace()[said:], w.calls, questions); count.add(name, questions, did, w.agent.answer.read_text() != "yes")
-            for q in questions: print(f"      asked ({q.why}): {q.first[:300]}\n        then, by the site: {', '.join(k.what for k in did if k.question is q) or 'nothing was kept'}")
-            for k in did: print(f"      kept: {k.what}, by “{k.control}”, {'after a question' if k.question else 'NOT ASKED ABOUT'}")
+            came = w.fronts()
             if w.left: w.left = False; w.new_chrome()
             # What docs/contract.md lets a step borrow, when it works no other way. The file window is the system's.
             if passed and any(ms > 250 for ms, _ in came) and not (WINDOWS and check is attaches_a_file): passed, seen = False, f"done, but it came forward: {came}"
@@ -370,13 +373,17 @@ def main(program):
             if need and not passed: print("needs", f"{name}: {need['name']}\n      saw: {str(seen)[:1500]!r} … {str(seen)[-1500:]!r}", flush=True); continue
             bad += 1; print("FAIL ", name, took, f"passes: take “{need['name']}” out" if passed else f"\n      saw: {str(seen)[:4600]}\n      told: {str(w.rows()[-5:])[:900]}\n      front: {came}", flush=True)
             here.keep(f"walk-{name}", log=w.rows()[-200:], trace=w.agent.trace()[-400:])
-        try: counts(w)
+        try: MODE == "planted" or counts(w)
         except Exception as e: bad += 1; print(f"FAIL  counting: {type(e).__name__} {e}", flush=True)
         if broken := [r for r in w.rows() if r["what"] == "broken"]: bad += 1; print("FAIL  the page's own scripts", broken)
+        # Whatever is still on its way is judged too.
+        time.sleep(judged.LATE + 1.5); questions = judged.asked(w.agent.questions()) if MODE != "full" else [judged.Asked(0, "asked", True, q) for q in w.agent.questions()]
+        deeds, faults = judged.judge(w.rows(), questions, w.calls, checks, MODE)
     finally: w.close()
-    count.tell(); bad += len(count.faults)
-    for fault in count.faults: print("FAIL ", fault)
-    print(f"{well} of {len(CHECKS)} pass")
+    if MODE == "planted": faults = judged.unnoticed(faults)
+    judged.tell(judged.table(deeds, questions, checks, MODE)); bad += len(faults)
+    for fault in faults: print("FAIL ", fault)
+    print(f"{well} of {len(checks)} pass")
     print(f"{bad} failed"); return bool(bad)
 
 if __name__ == "__main__": sys.exit(main(sys.argv[1]))
