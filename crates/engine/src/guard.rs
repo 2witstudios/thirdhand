@@ -379,7 +379,7 @@ fn forbidden(app: &App, action: &Action, view: &View, puts: bool) -> Option<No> 
     if puts && blind(&cursor(view)) {
         return Some(No::new(done_on::UNTOLD, PASSWORDS));
     }
-    let returns = !puts && matches!(action, Action::Keys(..));
+    let returns = matches!(action, Action::Keys(chord, _) if !chord.puts());
     let why = reach(app, action, view).iter().find_map(|thing| match thing {
         Thing::Written(Cursor::In(c)) | Thing::Set(c, _) | Thing::Picked { of: c, .. } if secret(c) => {
             Some("thirdhand doesn't type passwords. Ask the person to.")

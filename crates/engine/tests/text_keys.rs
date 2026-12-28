@@ -5,16 +5,17 @@ mod common;
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use common::Desk;
 use common::odd::Odd;
-use engine::guard::Permit;
+use engine::guard::{Guard, Permit, Verdict};
 use engine::receipt::Receipt;
 use engine::risk::Risk;
 use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use engine::{Engine, Limits};
 use hands::fake::{Does, Fake, FakeApp, Widget, w};
-use hands::{Action, Hands, Id, Kind, Role, Site, Trouble};
+use hands::{Action, Chord, Hands, Id, Kind, Moment, Role, Scope, Site, Trouble};
 
 const WINDOW: Option<Id> = Some(Id(1001));
 const NOTE: Option<Id> = Some(Id(1002));
@@ -347,5 +348,20 @@ fn no_front_is_taken_for_a_key_that_the_platform_refuses() {
         let out = desk.does(&[("press", key, "")]);
         assert!(out.failed && out.text.contains("was in that window last"), "{key}: {}", out.text);
         assert!(out.borrowed.is_empty(), "{key}: {:?}", out.borrowed);
+    }
+}
+
+/// The platform is asked with leave like this, and says itself that the key needs the front.
+#[test]
+fn a_text_key_gets_leave_before_anyone_said_what_has_the_cursor() {
+    let desk = desk(app(None, None), Level::Full);
+    let it = desk.fake.find("Notes").unwrap();
+    let mut view = desk.fake.read(&it, Scope::Visible, Moment(Duration::MAX)).unwrap();
+    view.focus = None;
+    for key in TEXT {
+        let action = Action::Keys(Chord::parse(key).unwrap(), None);
+        let table = common::table(&Caller::at(Level::Full));
+        let said = Guard::default().judge(&table, common::case(it.clone(), action, &view), None);
+        assert!(matches!(said, Verdict::Go(_)), "{key}: {said:?}");
     }
 }
