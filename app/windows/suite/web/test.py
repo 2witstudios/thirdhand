@@ -69,9 +69,11 @@ try:
     e = w.state["events"]; check("the page sees ordinary input", not w.state["webdriver"] and all(x["trusted"] for x in e) and all(x["x"] > 0 and x["y"] > 0 for x in e if x["t"] == "click"), e[-10:])
     ok, _, _ = c.act(a, {"do": "wait", "target": "never there", "seconds": 3}); watch.__exit__()
     s = watch.stay(a); check(f"Chrome never came forward, waits included ({watch.samples} samples)", watch.samples > 50 and s is None, watch.longest)
-    behind = Watch().__enter__(); step("a key in a field, without the front", {"version": "1."}, ("type", "Version", "1.2"), ("press", "backspace"))
+    # A page says from behind that a field of its own has the cursor, also while the address bar does. So a key needs the front.
+    step("a key in a field", {"version": "1."}, ("type", "Version", "1.2"), ("press", "backspace")); time.sleep(.3)
+    check("Chrome doesn't stay in front after the key", not front_app().endswith(f" {w.pid}"), front_app()); behind = Watch().__enter__()
     step("a rich text box emptied", {"description": "\n"}, ("type", "Description", ""))
-    time.sleep(.3); behind.__exit__(); check("Chrome never came forward for those either", behind.stay(a) is None, behind.moves)
+    time.sleep(.3); behind.__exit__(); check("Chrome never came forward for that either", behind.stay(a) is None, behind.moves)
     late = Watch().__enter__(); minimise(w.pid); step("a minimised window", {"description": "Third"}, ("type", "Description", "Third"))
     time.sleep(.3); late.__exit__(); did.extend(late.moves); check("none of that left Chrome in front", not front_app().endswith(f" {w.pid}"), front_app())
     c = start(asks=True); c.look(a)

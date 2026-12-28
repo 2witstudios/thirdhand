@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_KEYUP};
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, classic, desk, ears};
+use crate::{No, classic, clock, desk, ears, quirks};
 
 struct Keys {
     ctrl: bool,
@@ -114,7 +114,9 @@ pub(crate) fn press(
             return Err(No::Changed);
         }
         s.sent(front, closes);
-        return send(&keys);
+        let sent = send(&keys)?;
+        std::thread::park_timeout(quirks::TAKES.min(clock::left(until)));
+        return Ok(sent);
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
