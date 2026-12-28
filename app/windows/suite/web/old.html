@@ -1,0 +1,9 @@
+<!doctype html><title>Old or new</title><h1>Old or new</h1><p id="n">Number 0</p><button id="b">Option 0</button><p id="p">Pressed 0</p>
+<script>
+// Changes by itself when the test says so, and writes down what it is now, whether the browser counts it as seen, and when it was drawn.
+let presses = 0, label = 0; const say = what => fetch("/", { method: "POST", body: JSON.stringify({ what, n: label, presses, seen: document.visibilityState, at: Date.now() / 1000 }) });
+const drawn = why => requestAnimationFrame(() => requestAnimationFrame(() => say("drawn after " + why)));
+b.onclick = () => { presses++; p.textContent = "Pressed " + presses; say("pressed"); };
+document.onvisibilitychange = () => { say("seen"); drawn("seen"); };
+(async () => { say("open"); for (;;) { label = +await (await fetch("/goes")).text(); n.textContent = "Number " + label; b.textContent = "Option " + label; say("changed"); drawn("changed"); } })();
+</script>

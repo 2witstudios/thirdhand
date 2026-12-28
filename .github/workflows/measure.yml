@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-locked5] } }
+on: { push: { branches: [pu/measure-old] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -34,30 +34,19 @@ jobs:
   apps:
     needs: build
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: windows-2025, app: win32, rounds: 40 }
-          - { os: windows-2025, app: winui, rounds: 40 }
-          - { os: windows-2025, app: edge, rounds: 4 }
-          - { os: windows-2025, app: web-seen, rounds: 40 }
-          - { os: windows-2025, app: edge-seen, rounds: 40 }
-          - { os: windows-2025, app: web-late, rounds: 4 }
-          - { os: windows-11-arm, app: win32, rounds: 40 }
-          - { os: windows-11-arm, app: winui, rounds: 40 }
-          - { os: windows-11-arm, app: web, rounds: 4 }
-          - { os: windows-11-arm, app: edge, rounds: 4 }
-          - { os: windows-11-arm, app: web-seen, rounds: 40 }
-          - { os: windows-11-arm, app: edge-seen, rounds: 40 }
-    env: { PYTHONUTF8: 1, PROOF: . }
+        os: [windows-2025, windows-11-arm]
+        browser: [chrome, edge]
+        kinds: ["again:40 missed:15 minimised:20 unlit:20 unlit-seen:15 later:6", "shown:40 real:10"]
+    env: { PYTHONUTF8: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/download-artifact@v4
         with: { name: "suites-${{ matrix.os }}" }
-      - run: proof/apps/windows/build.ps1 ${{ matrix.app }}
-        if: startsWith(matrix.app, 'win')
       - run: ./.github/clear-desktop.ps1
-      - timeout-minutes: 15
-        run: python app/windows/suite/behind_lock.py ${{ matrix.app }} lock ${{ matrix.rounds }}
+      - timeout-minutes: 40
+        shell: bash
+        run: python app/windows/suite/covered.py ${{ matrix.browser }} ${{ matrix.kinds }}
