@@ -9,12 +9,20 @@ use crate::find::named;
 use crate::guard::{Case, Permit, Verdict};
 use crate::hands::{Action, Moment, Person, Scope, Ticket};
 use crate::receipt::{Reason, Receipt, failed};
-use crate::record::Window;
+use crate::record::{Who, Window};
 use crate::rules::By;
 use crate::run::{Make, Run};
 use crate::turns::{NoTurn, Turn, Turns};
 use crate::view::FileWindow;
 use crate::watch::{Acted, DISABLED, Judged, Lease, NOTICE, Seen, Undone, Watch};
+
+/// The front that the button of a window for files had: until when it is waited for, since when what was in front before
+/// had been there, and since when the front is back.
+pub(crate) struct Lent {
+    until: Moment,
+    before: Moment,
+    back: Option<Moment>,
+}
 
 /// One time the front was borrowed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -57,7 +65,10 @@ impl Back {
 /// How long the button of a window for files is waited for once its app was in front: 0.2 to 0.6 s (run 52330135417).
 const SEES: Duration = Duration::from_secs(1);
 
-const THERE: &str = "Its app is in front now, so the button wasn't pressed. Try again.";
+pub(crate) const THERE: &str = "The person is in this app now, so its button for the file wasn't pressed. Ask them to \
+    press it, or try again when they are in another app.";
+const UNSETTLED: &str =
+    "What is in front hasn't settled, so the button for the file wasn't pressed. Try again.";
 const FRONT: &str = "It works only in front";
 pub(crate) const BUSY: &str = "the person is busy at the computer. Try again in a few seconds.";
 const UNKNOWN: &str = "the system doesn't say which app is, so it couldn't be given back.";
@@ -136,35 +147,53 @@ impl<'a> Run<'a> {
     }
 
     /// The same, where the button of a window for files can have to see what is chosen in front before it works, and then does
-    /// from behind too, a moment later. It gets the front once. What was sent and got no answer
-    /// is done, and never comes here. `lent` is until when it is waited for after that.
+    /// from behind too, a moment later. It gets the front once. What was sent and got no answer is done, and never comes here.
     pub(crate) fn lent_once(
         &mut self,
         permit: Permit,
         make: &Make<'_, 'a>,
         front: bool,
-        lent: &mut Option<Moment>,
+        lent: &mut Option<Lent>,
     ) -> Result<Acted, Undone> {
-        if let Some(until) = *lent {
+        if let Some(Lent { until, .. }) = *lent {
             self.watch.pause(self.watch.now() + NOTICE).map_err(Undone::Over)?;
             let over = self.watch.now() >= until;
             return Err(if over { Undone::Over(failed(DISABLED)) } else { Undone::Changed });
         }
         let opens = |w: &FileWindow| w.asleep && permit.action().control().is_some_and(|c| c.id == w.open);
         let opens = front && self.seen.file_windows.iter().any(opens);
+        let before = self.watch.person().front.since;
         let times = self.watch.borrowed.borrow().len();
         let done = self.later(permit, make, front);
         if opens && done.is_err() && self.watch.borrowed.borrow().len() > times {
-            *lent = Some(self.watch.now() + SEES);
+            *lent = Some(Lent { until: self.watch.now() + SEES, before, back: None });
             return Err(Undone::Changed);
         }
         done
     }
 
-    /// Whether such a button may still be pressed from behind. Not once its app is in front again: the person is there now.
-    pub(crate) fn still_behind(&self, lent: Option<Moment>) -> Result<(), Receipt> {
-        let there = lent.is_some() && self.watch.person().front.app == Some(self.watch.app.run);
-        if there { Err(failed(THERE)) } else { Ok(()) }
+    /// Waits until the front that such a button had is back, and sees to it that nothing has happened to it since: the
+    /// person may have been there, however short, and have chosen something else.
+    pub(crate) fn still_behind(&mut self, lent: &mut Option<Lent>) -> Result<(), Receipt> {
+        let Some(Lent { until, before, back }) = lent else { return Ok(()) };
+        loop {
+            let (front, run) = (self.watch.person().front, Some(self.watch.app.run));
+            let ours = matches!(front.by, Who::Us(_));
+            if front.theirs == run {
+                return Err(failed(THERE));
+            }
+            // The app never came, as far as is known yet.
+            if front.app != run && front.since == *before {
+                return Ok(());
+            }
+            if front.app != run && ours && *back.get_or_insert(front.since) == front.since {
+                return Ok(());
+            }
+            if front.app != run || !ours || self.watch.now() >= *until {
+                return Err(failed(UNSETTLED));
+            }
+            self.watch.pause(self.watch.now() + NOTICE)?;
+        }
     }
 
     /// Whether it isn't even tried from behind.

@@ -141,13 +141,66 @@ fn before_it_is_pressed_from_behind_all_is_looked_at_again() {
     desk.does(&[("click", "Open", "")]);
     let asked = desk.person.asked.lock().unwrap().clone();
     assert!(asked.iter().all(|q| q.what.contains("on example.com")), "{asked:?}");
-    // They click into it.
-    let desk = sees(800);
-    desk.fake.world().clicked = Some(Moment(ms(500)));
-    desk.fake.world().by_itself(1, ms(510), Does::ComeForward);
+}
+
+/// While the button is waited for, the person can go to its window and choose something else. That counts however short
+/// it was, and the front that we lent doesn't, however late the system tells of it.
+#[test]
+fn it_is_pressed_from_behind_only_if_the_person_was_not_there_since() {
+    let ms = Duration::from_millis;
+    // `clicks`: whether the system tells that they did something that calls the app.
+    let run = |visits: &[(u64, Moment)], clicks: bool, late: u64| {
+        let desk = sees(800);
+        // Whose the front is has been told by then.
+        desk.does(&[("wait", "File name:", "")]);
+        let mut world = desk.fake.world();
+        world.apps.push(FakeApp::new(2, "Notes", vec![w(Role::Window, "Notes")]));
+        world.late_reports = late;
+        world.clicked = visits.first().filter(|_| clicks).map(|(_, at)| *at);
+        let now = world.now;
+        visits.iter().for_each(|(app, at)| world.by_itself(*app, at.since(now), Does::ComeForward));
+        drop(world);
+        let out = desk.does(&[("click", "Open", "")]);
+        let world = desk.fake.world();
+        let pressed = world.journal.iter().find(|e| matches!(e.action, Action::Press(_))).map(|e| e.at);
+        (pressed, out.borrowed.len(), world.fronts.clone(), out.text)
+    };
+    // The report of our own is late, of its coming and of its going.
+    for late in [0, 20, 100, 200, 400, 600, 800] {
+        let (pressed, borrowed, _, text) = run(&[], true, late);
+        assert_eq!((pressed.is_some(), borrowed), (true, 1), "{late} ms late: {text}");
+    }
+    let (pressed, _, fronts, _) = run(&[], true, 0);
+    let (back, pressed) = (fronts.last().unwrap().0, pressed.unwrap());
+    assert!(pressed.since(back) > ms(500), "{fronts:?}, {pressed:?}");
+    // They stay, or are away again within one moment, so that no look sees them. At any time since the front is back.
+    let mut wrong = Vec::new();
+    for after in (1..pressed.since(back).as_millis() as u64 - 5).step_by(7) {
+        let at = back + ms(after);
+        for (visits, clicks) in [(&[(1, at)][..], true), (&[(1, at), (2, at)], true), (&[(1, at)], false)] {
+            // One that comes by itself while the front goes back is our doing, and nobody was there.
+            if !clicks && after < 20 {
+                continue;
+            }
+            let (pressed, borrowed, _, text) = run(visits, clicks, 0);
+            let says = ["The person is in this app now", "What is in front hasn't settled"];
+            if pressed.is_some() || borrowed != 1 || !says.iter().any(|s| text.contains(s)) {
+                wrong.push(format!("{after} ms after, {} visits, {clicks}: {text}", visits.len()));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong, the first: {}", wrong.len(), wrong[0]);
+}
+
+/// In front already, by the person, and in another of its windows: there is nothing to lend, and nobody is asked for nothing.
+#[test]
+fn where_the_person_is_in_the_app_they_are_to_press_it() {
+    let desk = sees(20);
+    desk.fake.world().front = Some(1);
     let out = desk.does(&[("click", "Open", "")]);
-    assert_eq!(desk.record(), [""; 0], "{}", out.text);
-    assert!(out.text.contains("Its app is in front now"), "{}", out.text);
+    assert_eq!((desk.record().len(), out.borrowed.len()), (0, 0), "{}", out.text);
+    assert!(out.text.contains("Ask them to press it"), "{}", out.text);
+    assert!(desk.person.asked.lock().unwrap().is_empty(), "{}", out.text);
 }
 
 /// Only a button that is disabled is waited for after that. Another goes the way of all.

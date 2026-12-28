@@ -76,10 +76,10 @@ impl Files {
             panels.push(i);
         }
         for (i, o) in panels.into_iter().zip(&mut now) {
-            // What Safari says of its button from behind is from before the file was selected: asked once more in front.
-            let old = o.told.files.is_some() && !front::has(app);
-            for c in view.controls[i..].iter_mut().filter(|c| old && c.disabled && c.id == o.told.open) {
-                (c.disabled, o.told.asleep) = (false, true);
+            // What Safari says of its button can be from before the file was selected: a press asks once more.
+            for c in view.controls[i..].iter_mut().filter(|c| c.disabled && c.id == o.told.open) {
+                o.told.asleep = o.told.files.is_some();
+                c.disabled = !o.told.asleep;
             }
             o.entries(&mut view.controls[i..], &el, until);
         }

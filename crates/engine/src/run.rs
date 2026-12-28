@@ -287,8 +287,9 @@ impl<'a> Run<'a> {
         let (mut tries, mut said, mut lent) = (0, (None, false), None);
         loop {
             tries += 1;
+            self.still_behind(&mut lent)?;
             let permit = self.permit(make, &mut said)?;
-            self.still_behind(lent)?;
+            self.still_behind(&mut lent)?;
             self.refs.borrow_mut().acts();
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
@@ -310,9 +311,7 @@ impl<'a> Run<'a> {
                 }
                 Err(Undone::Over(receipt)) => return Err(receipt),
                 // It isn't what was judged: judge what it is now.
-                Err(_) if tries < 3 || lent.is_some_and(|until| self.watch.now() < until) => {
-                    self.look(Scope::Visible)?
-                }
+                Err(_) if tries < 3 || lent.is_some() => self.look(Scope::Visible)?,
                 Err(_) => return Err(failed("It keeps changing, so it wasn't used.")),
             }
         }

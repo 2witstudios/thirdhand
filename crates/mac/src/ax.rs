@@ -323,7 +323,7 @@ impl El {
     }
 
     /// What became of something the app was to do. Late too if it broke off: it may have done it.
-    fn done(error: AXError, until: Moment) -> Result<(), Lost> {
+    pub(crate) fn done(error: AXError, until: Moment) -> Result<(), Lost> {
         match error {
             AXError::CannotComplete | AXError::Failure => Err(Lost::Late),
             // Only of the action itself does it say that there is none. These are about something else, and it may be done.

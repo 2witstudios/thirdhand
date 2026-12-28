@@ -148,12 +148,17 @@ pub(crate) fn perform(
     if opened() {
         ears::wait(until.min(clock::now() + quirks::DIALOG), &mut answered);
     }
+    became(done, opened())
+}
+
+/// What is known of it, by what the app answered, and whether a window opened meanwhile.
+fn became(done: Option<Result<(), Lost>>, opened: bool) -> Result<Answer, No> {
     match done {
         Some(Ok(())) => Ok(Answer::Told),
         // It has no such action, so nothing was done.
         Some(Err(Lost::Nothing)) => Err(No::Cannot("it offers no way to do that from behind")),
         // A window opened in the meantime, which another part of the app could have done.
-        None if opened() => Ok(Answer::Shown),
+        None if opened => Ok(Answer::Shown),
         // It was asked. A button that closes its own window is gone when its app wants to say that it is done.
         Some(Err(lost @ Lost::Refused)) => Err(lost.into()),
         Some(Err(Lost::Late | Lost::Gone | Lost::Unclear)) | None => Ok(Answer::Silent),
@@ -234,3 +239,7 @@ fn set(el: &El, want: f64, until: Moment) -> Result<Answer, No> {
     }
     Ok(if known || at == Some(want) { Answer::Shown } else { Answer::Silent })
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/act.rs"]
+mod tests;

@@ -2,6 +2,7 @@
 //! asked, and what the page got. It opens windows and takes the front, so it runs on machines nobody is using:
 //! `cargo test -p mac-hands --test files -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod beside;
 // The form has more than this test needs.
 #[allow(dead_code)]
 mod form;
@@ -274,6 +275,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     by_hand(&mut t, &one);
     a_folder(&mut t, &made);
     not_that_kind(&mut t);
+    beside::another_window(&mut t, &one);
     let _ = std::fs::remove_dir_all(at);
     t.wrong
 }

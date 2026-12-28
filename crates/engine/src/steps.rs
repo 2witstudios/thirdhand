@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use crate::chord::Chord;
 use crate::find;
+use crate::front::THERE;
 use crate::guard::Verdict;
 use crate::hands::{Action, Menu, MenuItem, Scope};
 use crate::names;
@@ -53,6 +54,11 @@ impl<'a> Run<'a> {
     }
 
     fn able(&self, c: Control) -> Result<Control, Receipt> {
+        // Where the person is, the front can't be lent to a button that has to see its file there.
+        let asleep = self.seen.file_windows.iter().any(|w| w.asleep && w.open == c.id);
+        if asleep && self.watch.person().front.theirs == Some(self.watch.app.run) {
+            return Err(failed(THERE));
+        }
         if self.told.get(c.id).is_some_and(|c| c.disabled) { Err(failed(DISABLED)) } else { Ok(c) }
     }
 
