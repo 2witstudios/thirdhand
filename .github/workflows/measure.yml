@@ -34,7 +34,7 @@ jobs:
     needs: build
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], suite: ["lost.py"], time: [1] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], suite: ["lostchrome.py", "lostedge.py"], time: [1] } }
     env: { PYTHONUTF8: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
