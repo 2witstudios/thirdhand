@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use crate::done_on::{on_cursor, puts, sites};
+use crate::engine::CHANGED;
 use crate::filled::{gone, still_filled};
 use crate::find::named;
 use crate::guard::{Case, Permit, Verdict};
@@ -173,7 +174,7 @@ impl<'a> Run<'a> {
     /// Whether the rules let the app come forward, and which. The person may be asked, so not while anyone waits for
     /// the front.
     fn may_come_forward(&mut self) -> Result<Vec<By>, Receipt> {
-        loop {
+        for _ in 0..3 {
             match self.judge(Action::Front, None) {
                 Verdict::Go(permit) => return Ok(permit.by().to_vec()),
                 Verdict::Never(no) => return Err(self.refused(no)),
@@ -181,6 +182,7 @@ impl<'a> Run<'a> {
                 Verdict::Ask(question) => drop(self.ask(question)?),
             }
         }
+        Err(failed(CHANGED))
     }
 
     /// The `front` step: looks whether the app can come forward, and has what follows done there.
