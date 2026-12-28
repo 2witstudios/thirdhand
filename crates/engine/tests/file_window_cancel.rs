@@ -87,6 +87,16 @@ fn a_window_that_the_page_draws_is_asked_about() {
     }
 }
 
+/// It may be the person's own, with files chosen in it.
+#[test]
+fn a_window_that_no_page_is_known_to_have_asked_with_is_asked_about() {
+    for does in [CANCEL, ESCAPE] {
+        let desk = desk(true);
+        desk.fake.world().apps[0].opens.as_mut().unwrap().page = None;
+        assert_eq!(asked(&desk, does), 1, "{does:?}");
+    }
+}
+
 #[test]
 fn a_window_without_the_systems_marks_is_asked_about() {
     for does in [CANCEL, ESCAPE] {

@@ -43,9 +43,9 @@ impl FileWindow {
 }
 
 /// Whether this only closes the system's window for files, and gives nobody any: its own button for that, or Escape by
-/// itself while the cursor is in there.
+/// itself while the cursor is in there. Only one that a page asked with: another may be the person's, with their choice in it.
 pub(crate) fn leaves(action: &Action, view: &View) -> bool {
-    let cancels = |c: &Control| view.file_windows.iter().any(|w| w.cancel == Some(c.id));
+    let cancels = |c: &Control| view.file_windows.iter().any(|w| w.page.is_some() && w.cancel == Some(c.id));
     match action {
         Action::Press(c) => cancels(c),
         Action::Keys(chord, at) if chord.to_string() == "escape" => {

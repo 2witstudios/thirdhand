@@ -262,7 +262,8 @@ sums-are-a-risk-there@file_window_sums ~ risk.rs ~ risks.retain(|r| !files || *r
 sums-nowhere-while-it-is-open@file_window_sums ~ risk.rs ~ !on.is_empty() && on.into_iter().all(within) ~ !view.file_windows.is_empty()
 sums-in-any-dialog@file_window_sums ~ risk.rs ~ view.file_windows.iter().any(|w| window.iter().any(|o| o.id == w.open)) ~ !window.is_empty()
 file-cancel-asks-as-ever@file_window_cancel ~ handing.rs ~ Action::Press(c) => cancels(c), ~
-file-cancel-by-any-button@file_window_cancel ~ handing.rs ~ any(|w| w.cancel == Some(c.id)) ~ any(|w| w.open != c.id)
+file-cancel-by-any-button@file_window_cancel ~ handing.rs ~ w.cancel == Some(c.id) ~ w.open != c.id
+file-cancel-of-their-own@file_window_cancel ~ handing.rs ~ w.page.is_some() && ~ 
 file-escape-asks-as-ever@file_window_cancel ~ handing.rs ~ chord.to_string() == "escape" ~ false && at.is_some()
 file-escape-with-another-key@file_window_cancel ~ handing.rs ~ chord.to_string() == "escape" ~ chord.is("escape")
 file-escape-from-the-page@file_window_cancel ~ handing.rs ~ at.and_then(|at| view.dialog(at)).is_some_and(|window| window.iter().any(cancels)) ~ at.is_some() && view.controls.iter().any(cancels)
