@@ -256,7 +256,7 @@ impl Engine {
                     told = Told::of(&seen, &watch.app, table);
                 }
                 table.read(&told);
-                let mut refs = refs.borrow_mut();
+                let mut refs = Refs::of(refs, table);
                 refs.learn(&told, &seen);
                 let app = &watch.app.name;
                 let one = filter.and_then(whole::asks);
@@ -265,6 +265,7 @@ impl Engine {
                     Some((asked, c)) => whole::look(app, &told, c, &refs.line(c), asked),
                     None => report::look(app, &told, &refs.lines(&told), filter),
                 };
+                let _ = (!(call.cancelled)()).then(|| refs.tells(&told, &text));
                 let _ = watch.listen(watch.now());
                 let said = self.clicks.told(call, &watch.app, None);
                 let notes = note.map(str::to_owned).into_iter().chain(said).map(|n| format!("{n}\n"));
@@ -329,11 +330,13 @@ impl Engine {
                 let mut run = Run::new(watch, refs, call, &self.guard, table, &self.one_front)?;
                 let first = run.told.clone();
                 let mut receipts = run.all(&steps);
-                let was = run.before_last.clone().unwrap_or_else(|| first.clone());
+                // What came with a list of ours counts as new, also after the step that opened it.
+                let was = run.before_last.clone().filter(|_| run.opened.is_empty());
                 // Cancelled or gone: what was last seen has to do.
-                let _ = run.settle(&was).and_then(|()| run.look(Scope::Whole));
+                let unseen = run.finish(was.as_ref().unwrap_or(&first)).err();
                 let clicks = run.of_the_person(&mut receipts);
-                let text = report::act(&run, &steps, &receipts, &clicks, &first);
+                let text = report::act(&run, &steps, &receipts, &clicks, &first, unseen);
+                let _ = (!(call.cancelled)()).then(|| refs.borrow_mut().tells(&run.told, &text));
                 // Also when what was done last only couldn't be seen: the rest was asked for, and isn't done.
                 let early = receipts.len() < steps.len();
                 let failed =

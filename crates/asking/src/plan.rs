@@ -21,7 +21,7 @@ pub fn plan_fits(lines: &[String]) -> bool {
 /// What a card with this many lines takes of the texts that belong to them, each with the number of its line, from 1. One
 /// that breaks the contract would have the whole question refused, so it is left out, and so is all that comes after there
 /// is no more room. Its line has to say enough without it.
-pub(crate) fn texts_that_fit(lines: usize, texts: &[(usize, String)]) -> Vec<(usize, String)> {
+pub fn texts_that_fit(lines: usize, texts: &[(usize, String)]) -> Vec<(usize, String)> {
     let (mut last, mut room) = (0, TEXTS.1);
     let clean = texts.iter().map(|(n, text)| (*n, text.replace("\r\n", "\n").replace('\r', "\n")));
     clean

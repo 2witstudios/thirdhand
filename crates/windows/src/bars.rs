@@ -19,7 +19,7 @@ use crate::desk::Win;
 use crate::read::{Key, Node, Walk};
 use crate::rows::{Lists, Tables};
 use crate::session::walk;
-use crate::{No, clicks, clock, desk, ears, menus, quirks};
+use crate::{No, clicks, clock, desk, ears, focus, menus, quirks};
 
 /// Only what is in view, which menus are. Asking long lists for all their rows would take the time.
 fn look(windows: Vec<Win>, until: Moment) -> Result<Walk, No> {
@@ -67,7 +67,7 @@ const DEEPEST: usize = 50;
 /// for Electron's apps know no other.
 fn press_there(menu: &Node, until: Moment) -> Result<Answer, No> {
     // SAFETY: an ordinary call.
-    let place = unsafe { menu.element.0.CurrentBoundingRectangle() }.map_err(|_| No::Gone)?;
+    let place = menu.element.ask(|e| unsafe { e.CurrentBoundingRectangle() }).map_err(|_| No::Gone)?;
     let (host, name) = (menu.host, menu.control.label.clone());
     let (x, y) = ((place.left + place.right) / 2, (place.top + place.bottom) / 2);
     let (tell, done) = channel();
@@ -117,6 +117,7 @@ fn under(
     let mut before: HashSet<Key> = level.iter().map(|n| n.key.clone()).collect();
     for name in path {
         let menu = level.into_iter().find(|n| n.control.label == *name).ok_or(No::Gone)?;
+        focus::may_open(&menu)?;
         let before_it = windows().len();
         let _ = clicks::watch(pid);
         let went = turn(&menu, &[Way::Expand, Way::Invoke], until);

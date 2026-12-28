@@ -117,12 +117,8 @@ fn reached(app: &App, action: &Action, view: &View) -> Vec<Thing> {
         Action::Set(c, to) => vec![Thing::Set(now(c, view), Some(*to))],
         // In a page anything can call itself a list, and showing it presses it.
         Action::Unfold(c) if now(c, view).in_page() => vec![Thing::Chosen(now(c, view))],
-        Action::Pick { of, option } => vec![picked(now(of, view), now(option, view))],
-        Action::Menu(item) => {
-            let mut all = vec![Thing::Item(item.path.clone())];
-            all.extend(item.path.last().filter(|l| pastes(l)).map(|_| Thing::Written(cursor(view))));
-            all
-        }
+        Action::Pick { of, option } => command(picked(now(of, view), now(option, view)), view),
+        Action::Menu(item) => command(Thing::Item(item.path.clone()), view),
         Action::Keys(chord, at) => keys(app, chord, at.as_ref(), view),
         Action::Start(Some(file)) => vec![Thing::File(file.clone())],
         Action::Unfold(_) | Action::Fold(_) | Action::Focus(_) => Vec::new(),
@@ -159,6 +155,22 @@ pub(crate) fn cursor(view: &View) -> Cursor {
     }
 }
 
+/// Whether it can't be seen what has the cursor: a window that is all an app names, a frame or another computer's screen
+/// can have a password field in it.
+pub(crate) fn blind(at: &Cursor) -> bool {
+    *at == Cursor::Unseen || matches!(at, Cursor::In(c) if !c.role.acts() || c.role == Role::Image)
+}
+
+/// A command, and that it writes where the cursor is if it is called by that, wherever it stands.
+fn command(one: Thing, view: &View) -> Vec<Thing> {
+    let into = match &one {
+        Thing::Used(c) | Thing::Command { option: c, .. } => pastes(&c.label),
+        Thing::Item(path) => path.last().is_some_and(|l| pastes(l)),
+        _ => false,
+    };
+    [one].into_iter().chain(into.then(|| Thing::Written(cursor(view)))).collect()
+}
+
 fn picked(of: Control, option: Control) -> Thing {
     // A button that opens a list says what the list is for: Share, then Mail.
     if of.role == Role::MenuButton { Thing::Command { of, option } } else { Thing::Picked { of, option } }
@@ -173,14 +185,10 @@ fn press(c: &Control, view: &View) -> Vec<Thing> {
         Role::Popup if !c.in_page() => Vec::new(),
         // A button with a list beside it can do the first thing on it.
         Role::Popup | Role::MenuButton => vec![Thing::Chosen(c.clone())],
-        _ => match c.of.and_then(|of| view.get(of)) {
-            Some(of) => vec![picked(of.clone(), c.clone())],
-            None => {
-                let mut all = vec![Thing::Used(c.clone())];
-                all.extend(pastes(&c.label).then(|| Thing::Written(cursor(view))));
-                all
-            }
-        },
+        _ => {
+            let of = c.of.and_then(|of| view.get(of)).cloned();
+            command(of.map_or_else(|| Thing::Used(c.clone()), |of| picked(of, c.clone())), view)
+        }
     }
 }
 
@@ -200,15 +208,14 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
     let writing = on.is_some_and(|c| c.role.writes());
     let files = app.kind == Kind::Files;
     match key {
+        _ if chord.puts() && (at == Cursor::Nowhere || blind(&at)) => return vec![Thing::Written(at)],
         "escape" => return escape(app, on, view),
         // What is in the field was maybe written key by key.
         "tab" => return on.and_then(|c| worked_out(c, c.value.clone())).into_iter().collect(),
-        "delete" | "backspace" if chord.commands() || !writing && at != Cursor::Unseen => {
+        "delete" | "backspace" if chord.commands() || !writing => {
             let selected = view.controls.iter().filter(|c| c.selected && c.role != Role::Tab);
-            let mut all: Vec<Control> =
-                on.filter(|c| !c.selected).into_iter().chain(selected).cloned().collect();
-            all.dedup();
-            return vec![Thing::Removed(all)];
+            let all = on.filter(|c| !c.selected).into_iter().chain(selected);
+            return vec![Thing::Removed(all.cloned().collect())];
         }
         "delete" | "backspace" => return vec![Thing::Written(at)],
         "d" if files && chord.commands() => return vec![Thing::Removed(on.cloned().into_iter().collect())],
@@ -221,18 +228,11 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
     }
     // Option, and AltGr, which is ctrl and alt, with a character type another one.
     let types = chord.alt && !chord.cmd && key.chars().count() == 1;
-    if types && (writing || on.is_none_or(|c| c.secure || !c.role.acts())) {
-        let mut all = vec![Thing::Dark("press keys, and nothing says what they do")];
-        all.extend((at != Cursor::Nowhere).then_some(Thing::Written(at)));
-        return all;
+    if types && (writing || on.is_some_and(|c| c.secure)) {
+        return vec![Thing::Dark("press keys, and nothing says what they do"), Thing::Written(at)];
     }
-    if at == Cursor::Unseen && (key.chars().count() == 1 || !MOVES.contains(&key)) {
-        let types = !chord.commands() || matches!(key, "v" | "y");
-        return vec![if types {
-            Thing::Written(at)
-        } else {
-            Thing::Hidden("press keys for something that isn't shown")
-        }];
+    if at == Cursor::Unseen {
+        return vec![Thing::Hidden("press keys for something that isn't shown")];
     }
     if chord.commands() {
         let list = match () {
@@ -263,8 +263,6 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
         Some(c) if writing && key.chars().count() == 1 => {
             written(app, c.clone(), format!("{}{key}", c.value), view)
         }
-        // A picture of another computer, or a field that the platform can't see into.
-        Some(c) if !c.role.acts() || c.role == Role::Image => vec![Thing::Written(Cursor::In(c.clone()))],
         // Among files it only finds one. Elsewhere a letter can archive or delete.
         Some(c) if c.role == Role::Row && files && key.chars().count() == 1 => Vec::new(),
         _ => vec![Thing::Dark("press a key, and nothing says what it does")],
@@ -285,13 +283,7 @@ fn worked_out(c: &Control, text: String) -> Option<Thing> {
 
 /// An arrow or the like, which chooses where there is something to choose.
 fn moves(app: &App, key: &str, at: &Cursor, view: &View) -> Vec<Thing> {
-    let Cursor::In(c) = at else {
-        return if *at == Cursor::Unseen {
-            vec![Thing::Hidden("press keys for something that isn't shown")]
-        } else {
-            Vec::new()
-        };
-    };
+    let Cursor::In(c) = at else { return Vec::new() };
     match c.role {
         role if role.counts() => vec![Thing::Set(c.clone(), None)],
         // In a field with a list, the others only move the cursor.
@@ -330,8 +322,7 @@ fn space(at: &Cursor, view: &View) -> Vec<Thing> {
     match at {
         Cursor::In(c) if c.role.writes() => vec![Thing::Written(at.clone())],
         Cursor::In(c) => by_key(c, view),
-        Cursor::Unseen => vec![Thing::Written(Cursor::Unseen)],
-        Cursor::Nowhere => Vec::new(),
+        _ => Vec::new(),
     }
 }
 
@@ -345,10 +336,10 @@ fn by_key(c: &Control, view: &View) -> Vec<Thing> {
 }
 
 fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
-    let (mut all, mut known) = (Vec::new(), true);
+    let mut all = Vec::new();
     match at {
-        Cursor::Unseen => all.push(Thing::Hidden("press Return for something that isn't shown")),
-        Cursor::Nowhere => known = false,
+        Cursor::Unseen | Cursor::Nowhere => {}
+        Cursor::In(c) if !c.role.acts() => {}
         Cursor::In(c) if c.role.writes() => {
             // In a large field it begins a new line, or sends it. Only some are known to be for writing in.
             let messenger = app.kind == Kind::Messenger;
@@ -385,16 +376,16 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
             }
         }
     }
-    // With cmd or ctrl it can do more than that, and never less.
-    if chord.commands() && matches!(at, Cursor::In(c) if !c.role.writes()) {
-        all.push(Thing::Sent(None, Vec::new()));
-    }
     // Wherever the cursor is, Return may press the window's own button.
     match view.default.map(|d| view.get(d)) {
         Some(Some(d)) if !matches!(at, Cursor::In(c) if c.id == d.id) => all.extend(press(d, view)),
         Some(None) => all.push(Thing::Hidden("press a button that isn't shown")),
-        None if !known => all.push(Thing::Sent(None, Vec::new())),
         _ => {}
+    }
+    // What has the cursor may be a text that somebody wrote and that isn't shown. With cmd or ctrl it can do more than that,
+    // and never less.
+    if !matches!(at, Cursor::In(c) if c.role.writes() || c.role.acts() && !chord.commands()) {
+        all.push(Thing::Sent(None, Vec::new()));
     }
     all
 }

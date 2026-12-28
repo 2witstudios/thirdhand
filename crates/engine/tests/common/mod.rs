@@ -1,6 +1,7 @@
 //! An engine on a desktop that isn't real, and a person who answers as told.
 #![allow(dead_code, unreachable_pub, clippy::unwrap_used, clippy::panic)]
 
+pub mod form;
 pub mod odd;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,7 +25,10 @@ pub struct Person {
 
 impl Ask for Person {
     fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
-        self.asked.lock().unwrap().push(question.clone());
+        let mut asked = self.asked.lock().unwrap();
+        asked.push(question.clone());
+        assert!(asked.len() < 1_000, "asked without end: {question:?}");
+        drop(asked);
         if self.yes.load(Ordering::SeqCst) { Said::Once } else { Said::No }
     }
 }
@@ -120,6 +124,12 @@ impl Desk {
     pub fn record(&self) -> Vec<String> {
         self.fake.world().apps[0].record.clone()
     }
+}
+
+/// The same steps once the agent has clicked something in that window. A key that saves would be asked about before.
+pub fn after(target: &str, steps: &Value) -> Value {
+    let click = json!({"do": "click", "target": target});
+    [click].into_iter().chain(steps.as_array().unwrap().iter().cloned()).collect()
 }
 
 pub fn step((verb, target, text): (&str, &str, &str)) -> Value {

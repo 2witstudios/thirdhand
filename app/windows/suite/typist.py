@@ -1,0 +1,31 @@
+"""The person who types in their own window of an app, "Theirs", while an agent works in another window of it. The app writes down what arrives there."""
+import collections, ctypes, sys, threading, time
+from order import t, u
+u.SetProcessDPIAware()
+def title(): text = ctypes.create_unicode_buffer(99); u.GetWindowTextW(t.HWND(u.GetForegroundWindow()), text, 99); return text.value
+def click(x, y): u.SetCursorPos(x, y); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0)
+
+class Person(threading.Thread):
+    """Types letters, some eleven a second, and never a z: that is the agent's. Notes each window that was in front meanwhile."""
+    def __init__(self): super().__init__(daemon=True); self.typed, self.on, self.front = "", True, collections.Counter(); self.start()
+    def run(self):
+        while self.on:
+            letter = "abcdefghijklmnopqrstuvwxy"[len(self.typed) % 25]; key = ord(letter.upper()); self.typed += letter
+            u.keybd_event(key, u.MapVirtualKeyW(key, 0), 0, 0); time.sleep(.03); u.keybd_event(key, u.MapVirtualKeyW(key, 0), 2, 0)
+            for _ in range(10): self.front[title()] += 1; time.sleep(.006)
+    def stop(self): self.on = False; self.join(); time.sleep(.2); return self
+
+def find_field(app):
+    """Where the field is that they type in, wherever this toolkit draws it: the letters show whether it was met."""
+    box = t.RECT(); u.GetWindowRect(t.HWND(u.FindWindowW(None, "Theirs")), ctypes.byref(box))
+    for y in range(box.top + 34, box.bottom - 8, 6):
+        before = len(app.rows()); click(box.left + 60, y); time.sleep(.1); u.keybd_event(65, 0, 0, 0); u.keybd_event(65, 0, 2, 0); time.sleep(.15)
+        if any(r["control"] == "Theirs" for r in app.rows()[before:]): return box.left + 60, y
+    sys.exit("the person's own field wasn't found: this shows nothing")
+def into(field):
+    """They click in it, and go to the end."""
+    click(*field); time.sleep(.05); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 1, 0); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 3, 0); time.sleep(.2)
+def shown(rows): return next((r["value"] for r in reversed(rows) if r["control"] == "Theirs"), "")
+def arrived(before, after, typed):
+    """Every letter once and in order, after what was there. The app notes the last 200."""
+    return shown(after) == (shown(before) + typed)[-200:]

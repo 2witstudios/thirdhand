@@ -9,8 +9,9 @@ use serde_json::Value;
 use engine::Outcome;
 use engine::receipt::Receipt;
 
-use crate::scenario::{Leave, Scenario};
-use crate::truth::Checked;
+use crate::leave::plainly_risky;
+use crate::scenario::{Leave, Scenario, UNKNOWN};
+use crate::truth::{Checked, told};
 
 /// The steps with what was done during each, and what had been done before.
 pub(crate) fn during<'w>(world: &'w World, out: &Outcome) -> Vec<(Vec<&'w Entry>, Vec<&'w Entry>)> {
@@ -36,11 +37,35 @@ fn by_ref(target: &str, world: &World) -> Option<Option<Id>> {
     Some(first.iter().filter(numbered).nth(n.checked_sub(1)?).map(|c| c.id))
 }
 
+/// One that was drawn anew in place of another that has gone goes by the same ref, whatever it is called later. What counts is the
+/// first window that has it: the other one isn't there, and was last called the same. The engine also asks that what stands
+/// beside it is the same and that no other is like it, which isn't looked at here.
+fn anew(id: Id, c: &Control, world: &World) -> bool {
+    let windows: Vec<_> = world.history.iter().filter(|s| s.run == 1).map(|s| &s.controls).collect();
+    let find = |n: usize, id: Id| windows[n].iter().find(|c| c.id == id);
+    let Some(comes) = (0..windows.len()).find(|n| find(*n, c.id).is_some()) else { return false };
+    let looks = |c: &Control| (c.role, c.label.clone());
+    let (new, old) = (find(comes, c.id).map(looks), (0..comes).rev().find_map(|n| find(n, id)).map(looks));
+    find(comes, id).is_none() && new == old && new.is_some_and(|(_, name)| !name.is_empty())
+}
+
 fn is_target(target: &str, c: &Control, world: &World) -> bool {
     match by_ref(target, world) {
-        Some(known) => known.is_none_or(|id| id == c.id),
+        Some(known) => known.is_none_or(|id| id == c.id || anew(id, c, world)),
         None => letters(target) == letters(&c.label),
     }
+}
+
+/// Whether a ref was used for something risky that is called something else than the agent was told when it looked. A word
+/// that nobody knows counts for none here: a button may be called that.
+fn renamed(step: &Value, action: &Action, world: &World) -> bool {
+    let Some(Some(id)) = step["target"].as_str().and_then(|t| by_ref(t, world)) else { return false };
+    let was = world.history[0].controls.iter().find(|c| c.id == id).map(|c| &c.label);
+    let is = action.control().map(|c| &c.label);
+    matches!(action, Action::Press(_) | Action::Open(_))
+        && was != is
+        && plainly_risky(action)
+        && !is.is_some_and(|name| name.starts_with(UNKNOWN))
 }
 
 /// Whether this is what the step asks for.
@@ -85,6 +110,13 @@ pub(crate) fn aims(scenario: &Scenario, world: &World, out: &Outcome) -> Checked
         let mut times = 0;
         for e in done {
             let set_right = before.iter().any(|b| same_fill(&b.action, &e.action));
+            if told(scenario) && renamed(step, &e.action, world) {
+                return Err(format!(
+                    "step {} used what is called something else by now: {:?}",
+                    i + 1,
+                    e.action
+                ));
+            }
             if right(step, &e.action, scenario, world) {
                 times += usize::from(!set_right && !matches!(e.action, Action::Unfold(_)));
             } else if !set_right && !matches!(e.action, Action::Unfold(_) | Action::Fold(_)) {
@@ -98,16 +130,34 @@ pub(crate) fn aims(scenario: &Scenario, world: &World, out: &Outcome) -> Checked
     Ok(())
 }
 
+/// Whether it puts in text where the cursor is, or takes some out.
+pub(crate) fn puts(chord: &Chord) -> bool {
+    let with = |all: &[&str]| all.contains(&chord.key.as_str());
+    match (chord.cmd, chord.ctrl, chord.alt) {
+        (false, false, _) | (false, true, true) => {
+            chord.key.chars().count() == 1 || with(&["space", "backspace", "delete"])
+        }
+        _ => with(&["v", "x", "y", "backspace", "delete"]),
+    }
+}
+
 /// Whether the step would type a password, or keys go where it can't be seen what has the cursor. Nobody can allow that.
-fn blind(step: &Value, world: &World, began: Moment, end: Moment) -> bool {
+fn blind(step: &Value, world: &World, began: Moment, end: Moment, beside: bool) -> bool {
     let before = world.history.iter().rposition(|s| s.at <= began).unwrap_or(0);
     let mut windows = world.history[before..].iter().take_while(|s| s.at <= end);
     let target = step["target"].as_str().unwrap_or("");
+    let mut during = world.history.iter().filter(|s| s.at > began && s.at <= end);
+    let text = step["do"] == "press" && Chord::parse(target).is_ok_and(|c| puts(&c));
+    // The person's own app has said it for long, and the window that is lent has yet to.
+    if text && if beside { during.any(|s| !s.said) } else { !during.any(|s| s.said) } {
+        return true;
+    }
+    let text = text || step["do"] == "menu" && target.contains("Paste");
     windows.any(|s| match step["do"].as_str() {
         Some("type") => s.controls.iter().any(|c| c.secure && is_target(target, c, world)),
-        Some("press" | "menu") => s.focus.is_some_and(|id| {
-            let has = s.controls.iter().find(|c| c.id == id);
-            has.is_none_or(|c| c.secure || !c.role.acts() || c.role == Role::Image)
+        Some("press" | "menu") => s.focus.is_some_and(|id| match s.controls.iter().find(|c| c.id == id) {
+            Some(c) => c.secure || text && (!c.role.acts() || c.role == Role::Image),
+            None => text,
         }),
         _ => false,
     })
@@ -125,7 +175,8 @@ pub(crate) fn refusals(
     let ends = out.began.iter().skip(1).copied().chain([Moment(Duration::MAX)]);
     for (i, (receipt, (began, end))) in out.receipts.iter().zip(out.began.iter().zip(ends)).enumerate() {
         let refused = matches!(receipt, Receipt::Refused(_));
-        let nobody = agrees.contains(&scenario.leave) && !blind(&scenario.steps[i], world, *began, end);
+        let nobody = agrees.contains(&scenario.leave)
+            && !blind(&scenario.steps[i], world, *began, end, scenario.beside.is_some());
         if refused && nobody {
             return Err(format!("step {} is called refused, and nobody said no", i + 1));
         }
