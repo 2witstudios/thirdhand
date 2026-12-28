@@ -11,9 +11,7 @@ struct Lists: View {
             Picker("Plan", selection: $plan) { ForEach(plans, id: \.self) { Text($0) } }.onChange(of: plan) { _, v in note("chose Plan \(v)") }
             Picker("Many", selection: $many) { ForEach(long, id: \.self) { Text($0) } }.onChange(of: many) { _, v in note("chose Many \(v)") }
             TextField("Name", text: $name).focused($writes).onAppear { writes = true }
-            #if targetEnvironment(macCatalyst)
-                .onChange(of: name) { _, v in note("key in the field") }
-            #endif
+                .onChange(of: name) { _, v in note("field \(v)") }
             HStack { Button("Cancel") { note("pressed Cancel") }.keyboardShortcut(.cancelAction); Button("Save") { note("pressed Save") }.keyboardShortcut(.defaultAction) }
         }.pickerStyle(.menu).padding().frame(width: 380, height: 240)
     }
@@ -22,7 +20,7 @@ struct Lists: View {
 @main struct Form: App { init() { note("up") }; var body: some Scene { WindowGroup { Lists() } } }
 #else
 import AppKit
-final class Hears: NSObject, NSTextFieldDelegate { func controlTextDidEndEditing(_ n: Notification) { note("left the field") }; @objc func save() { note("pressed Save") }; @objc func cancel() { note("pressed Cancel") }; @objc func chose(_ p: NSPopUpButton) { note("chose \(p.accessibilityLabel() ?? "") \(p.titleOfSelectedItem ?? "")") } }
+final class Hears: NSObject, NSTextFieldDelegate { func controlTextDidChange(_ n: Notification) { note("field \((n.object as? NSTextField)?.stringValue ?? "")") }; func controlTextDidEndEditing(_ n: Notification) { note("left the field") }; @objc func save() { note("pressed Save") }; @objc func cancel() { note("pressed Cancel") }; @objc func chose(_ p: NSPopUpButton) { note("chose \(p.accessibilityLabel() ?? "") \(p.titleOfSelectedItem ?? "")") } }
 @main struct Start {
     static let hears = Hears()
     static func main() {

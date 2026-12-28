@@ -87,10 +87,12 @@ func open(_ el: AXUIElement, lent: Bool, during: (() -> Void)? = nil) -> Opening
     return o
 }
 
-struct Trial { var o = Opening(), stood = 0.0, seen: Double?, away = 0.0, over = 0.0, lost = 0, inForm = 0, chose: [String] = [], fronts = 0 }
+struct Trial { var o = Opening(), stood = 0.0, seen: Double?, away = 0.0, over = 0.0, lost = 0, inForm = 0, inField = 0, chose: [String] = [], fronts = 0 }
 /// While the person presses a key each 10 ms, or not at all.
-func trial(_ name: String, lent: Bool, typing: Bool) -> Trial {
-    person(); let el = find(name)!, had = Set(lines(typed)), known = lines(log).count
+func trial(_ name: String, lent: Bool, off: Bool, typing: Bool) -> Trial {
+    person(); let write = field()
+    if let write { AXUIElementSetAttributeValue(write, "AXValue" as CFString, "" as CFString); AXUIElementSetAttributeValue(write, "AXFocused" as CFString, off ? kCFBooleanFalse : kCFBooleanTrue); nap(60) }
+    let el = find(name)!, had = Set(lines(typed)), known = lines(log).count
     var on = typing, n = Int64.random(in: 1...1_000_000) * 1000; var sent: [Int64] = []; let done = DispatchSemaphore(value: 0)
     if typing { Thread.detachNewThread { while on { n += 1; sent.append(n); theirKey(7, n); nap(10) }; done.signal() } }
     nap(200); lock.withLock { looks = []; fronts = fronts.suffix(1); watching = true }
@@ -102,7 +104,7 @@ func trial(_ name: String, lent: Bool, typing: Bool) -> Trial {
     x.fronts = f.dropFirst().count
     if let a = f.dropFirst().first(where: { $0.1 == pid }) { x.away = (f.last { $0.1 == writer && $0.0 > a.0 }?.0 ?? ms()) - a.0 }
     let got = Set(lines(typed)).subtracting(had); x.lost = sent.filter { !got.contains("\($0)") }.count
-    let since = lines(log).dropFirst(known); x.inForm = since.filter { $0.hasPrefix("key") }.count; x.chose = since.filter { $0.hasPrefix("chose") }
+    let since = lines(log).dropFirst(known); x.inForm = since.filter { $0.hasPrefix("key") }.count; x.inField = since.filter { $0.hasPrefix("field") }.count; x.chose = since.filter { $0.hasPrefix("chose") }
     return x
 }
 
@@ -113,12 +115,12 @@ func all() {
         say("NO LISTS"); kids(app, "AXWindows").forEach { tree($0, 0) }; return
     }
     person(); say("in front: \(front() == writer ? "their app" : "\(front())"), over it: \(look().over); Plan is a \(text(plan, "AXRole")), shut it has \(items(plan).map { text($0, "AXTitle") })")
-    for name in ["Plan", "Many"] { for lent in [false, true] {
-        let x = (0..<(name == "Plan" ? 20 : 10)).map { _ in trial(name, lent: lent, typing: true) }
+    for name in ["Plan", "Many"] { for (lent, off) in [(false, false), (false, true), (true, false), (true, true)] where name == "Plan" || !off {
+        let x = (0..<(name == "Plan" ? 15 : 8)).map { _ in trial(name, lent: lent, off: off, typing: true) }
         let ok = x.filter { $0.o.read != nil }
-        say("\(name), \(lent ? "front lent" : "from behind"): read \(ok.count) of \(x.count) with \(Set(ok.map { $0.o.names.count }).sorted()) options, second press needed \(x.filter { $0.o.presses > 1 }.count), left open \(x.filter { $0.o.order == nil }.count)")
+        say("\(name), \(lent ? "front lent" : "from behind")\(off ? ", focus taken off the field first" : ""): read \(ok.count) of \(x.count) with \(Set(ok.map { $0.o.names.count }).sorted()) options, second press needed \(x.filter { $0.o.presses > 1 }.count), left open \(x.filter { $0.o.order == nil }.count)")
         say("   ms: seen after \(median(x.compactMap { $0.seen })), read after \(median(ok.compactMap { $0.o.read })), stood \(median(x.map { $0.stood })), the form over their window \(median(x.map { $0.over })), order right again after shutting \(median(x.compactMap { $0.o.order }))")
-        say("   front: changed in \(x.filter { $0.fronts > 0 }.count), away \(median(x.map { $0.away })) ms | keys lost, one each 10 ms: \(median(x.map { Double($0.lost) })), to the form \(x.map { $0.inForm }.reduce(0, +)), chosen by them \(x.flatMap { $0.chose })")
+        say("   front: changed in \(x.filter { $0.fronts > 0 }.count), away \(median(x.map { $0.away })) ms | keys lost, one each 10 ms: \(median(x.map { Double($0.lost) })), to the form \(x.map { $0.inForm }.reduce(0, +)), INTO ITS FIELD \(x.map { $0.inField }.reduce(0, +)) in \(x.filter { $0.inField > 0 }.count) openings, chosen by them \(x.flatMap { $0.chose })")
     } }
     // Whether a kept option arrives once the list is shut, and what it does to the front and the person's keys.
     for lent in [false, true] {
@@ -138,7 +140,7 @@ func all() {
         for _ in 0..<3 {
             person(); let el = find("Plan")!, was = shown(el), known = lines(log).count, had = Set(lines(typed)), n = Int64.random(in: 1...1_000_000) * 1000
             _ = open(el, lent: lent) { theirKey(code, n); nap(30); if name.hasPrefix("Down") { theirKey(36, n + 1); nap(30) } }
-            nap(300); said.append("\(was)→\(shown(find("Plan")!)), app \(lines(log).dropFirst(known).filter { $0.hasPrefix("chose") }), their app got it \(Set(lines(typed)).subtracting(had).contains("\(n)"))")
+            nap(300); said.append("\(was)→\(shown(find("Plan")!)), app \(lines(log).dropFirst(known).filter { !$0.hasPrefix("key") }), their app got it \(Set(lines(typed)).subtracting(had).contains("\(n)"))")
         }
         say("their \(name) into the list, \(lent ? "front lent" : "from behind"): \(said)")
     } }
