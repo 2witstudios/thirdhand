@@ -133,4 +133,7 @@ i=0; while IFS= read -r line; do printf '%s\n' "$line" >> "$all/part$((i % worke
 for part in "$all"/part*; do ./faults.sh --work < "$part" > "$part.said" 2>&1 || touch "$all/missed" & done
 wait
 cat "$all"/*.said
+noticed=$(cat "$all"/*.said | grep -c '^noticed ' || true) ran=$(wc -l < "$all/list") there=$(faults | wc -l)
+echo "$((noticed)) noticed of $((ran)) planted; there are $((there)) in all"
+[ "$noticed" -eq "$ran" ] || touch "$all/missed"
 [ ! -f "$all/missed" ] || { echo "not every fault was noticed" >&2; exit 1; }
