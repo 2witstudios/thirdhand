@@ -117,8 +117,8 @@ impl FrontRecord {
         let known = self.front.theirs.is_some();
         // What they did before the last app came was meant for that one.
         let since = at.since(self.front.since) > called;
-        // Unless we or nobody had brought that one: then a click on this one just before still counts.
-        let theirs_came = self.front.by == Who::Person;
+        // Unless we had brought it: then a click on one that something was only done to still counts.
+        let by_us = matches!(self.front.by, Who::Us(_));
         let called = called < TOUCHED;
         let touched = if called { Who::Person } else { Who::Itself };
         let awaited = self.awaited.take().filter(|(app, _)| *app == run);
@@ -131,7 +131,7 @@ impl FrontRecord {
         if let Some(i) = self.ours.iter().position(|o| o.run == run) {
             let mut ours = self.ours.remove(i);
             // One that has come already doesn't come late: if they called it, it is theirs.
-            let theirs = called && (since && (ours.came || ours.behind) || ours.behind && !theirs_came);
+            let theirs = called && (since && (ours.came || ours.behind) || ours.behind && by_us);
             // Without knowing whose the front was, there is nobody to give it back to.
             if known && !theirs && ours.until.is_none_or(|t| at <= t) {
                 self.front.by = Who::Us(ours.ticket);

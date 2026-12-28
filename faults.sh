@@ -200,6 +200,10 @@ window-outlives-the-app@own_window ~ record.rs ~ if known {\n            self.fr
 report-is-never-late@front ~ record.rs ~ SETTLES: Duration = Duration::from_millis(750) ~ SETTLES: Duration = Duration::from_millis(500)
 asked-comes-only-once@front ~ record.rs ~ if !ours.came && ours.behind { ~ if !ours.came {
 end-told-twice@record ~ record.rs ~ .or(self.ended); ~ ;
+click-before-our-own-request@record_click ~ record.rs ~ let by_us = matches!(self.front.by, Who::Us(_)); ~ let by_us = false;
+click-that-brought-the-last@record_click ~ record.rs ~ let by_us = matches!(self.front.by, Who::Us(_)); ~ let by_us = matches!(self.front.by, Who::Us(_) | Who::Person);
+click-nobody-knows-of@record_click ~ record.rs ~ let by_us = matches!(self.front.by, Who::Us(_)); ~ let by_us = matches!(self.front.by, Who::Us(_) | Who::Unknown);
+click-on-one-asked-for@record_click ~ record.rs ~ || ours.behind && by_us); ~ || by_us);
 open-list-cant-be-told@shut ~ steps.rs ~ options(of.id).next().is_some() || unsure(of) ~ options(of.id).next().is_some()
 nobody-is-one-agent@agents ~ table.rs ~ agent.is_none().then_some(ticket) ~ agent.is_none().then_some(0)
 agents-by-their-name@agents ~ table.rs ~ let agent = self.caller.agent.as_ref(); ~ let agent = Some(&self.caller.name);
