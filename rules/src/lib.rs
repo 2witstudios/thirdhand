@@ -37,13 +37,14 @@ pub const LONGEST_FILE: usize = 400;
 /// chose: "Public" counts for the Save that commits it, however it was chosen and also in a later call. And 408 for a file
 /// that is given to a website: the question shows its whole path and who asked for it before it goes, however it is opened,
 /// and "always" is for one folder. In these are 85 for a wide rule that says it covers no file, and for what an agent
-/// with only some websites is told of that window. 402 more for choosing that file.
+/// with only some websites is told of that window. And 5 for an app that we asked to come forward and that comes late: it
+/// goes back though something was done in it since. And 402 for choosing that file.
 /// Most of it protects: which page asked for the window is known on both systems, no key goes into one that nobody has read,
 /// its button is pressed only if the person wasn't there since, and an agent hears nothing of one that isn't its website's.
 /// The rest is convenience: `choose` gives a file in one step instead of three and is the only one that can say that no
 /// window came, and one question is enough to look through a person's folders. A change that needs more finds something to
 /// take out first.
-pub const MOST_SHIPPED: usize = 14_336;
+pub const MOST_SHIPPED: usize = 14_341;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
