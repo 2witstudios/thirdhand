@@ -19,7 +19,7 @@ jobs:
           swiftc -O -swift-version 5 probe/writer/main.swift -o "$t/Writer" & b=$!
           swiftc -O -swift-version 5 -parse-as-library -D PLAIN probe/native/app.swift -o "$t/Plain" & c=$!
           swiftc -O -swift-version 5 -parse-as-library probe/native/app.swift -o "$t/Swifty" & d=$!
-          swiftc -O -swift-version 5 -parse-as-library -target arm64-apple-ios18.0-macabi -sdk "$sdk" -Fsystem "$sdk/System/iOSSupport/System/Library/Frameworks" -Isystem "$sdk/System/iOSSupport/usr/lib/swift" -Lsystem "$sdk/System/iOSSupport/usr/lib/swift" probe/native/app.swift -o "$t/Cat" & e=$!
+          swiftc -O -swift-version 5 -parse-as-library -target arm64-apple-ios18.0-macabi -sdk "$sdk" -Fsystem "$sdk/System/iOSSupport/System/Library/Frameworks" -I "$sdk/System/iOSSupport/usr/lib/swift" -L "$sdk/System/iOSSupport/usr/lib/swift" -L "$sdk/usr/lib/swift" probe/native/app.swift -o "$t/Cat" & e=$!
           for one in $a $b $c $d; do wait $one; done; wait $e || echo "::warning::no Catalyst app"
           for one in Writer Plain Swifty; do app $one; done
           if [ -x "$t/Cat" ]; then app Cat; plutil -insert UIDeviceFamily -json '[2,6]' "$t/Cat.app/Contents/Info.plist"; plutil -insert LSMinimumSystemVersion -string 15.0 "$t/Cat.app/Contents/Info.plist"; plutil -insert CFBundleVersion -string 1 "$t/Cat.app/Contents/Info.plist"; plutil -insert UIApplicationSceneManifest -json '{"UIApplicationSupportsMultipleScenes":true}' "$t/Cat.app/Contents/Info.plist"; codesign -f -s - "$t/Cat.app"; fi
