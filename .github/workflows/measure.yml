@@ -1,0 +1,33 @@
+name: Measure
+on: { push: { branches: [pu/measure-half] } }
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - run: cargo test -p windows-hands --locked --no-run
+      - run: ./.github/clear-desktop.ps1
+      - name: Contract
+        if: success() || failure()
+        timeout-minutes: 5
+        run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture the_contract
+      - name: Rest
+        if: success() || failure()
+        timeout-minutes: 4
+        run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture --test-threads 1 lists reading behind raises how_late menu
+      - name: Theirs
+        if: success() || failure()
+        timeout-minutes: 5
+        run: cargo test -p windows-hands --locked --test theirs --test unreported -- --ignored --nocapture --test-threads 1
+      - name: Without the mend it has to be red
+        if: success() || failure()
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          python -c "p='crates/windows/src/keys.rs'; s=open(p,encoding='utf8').read(); a='if at.is_none() && chord.puts() {'; assert a in s; open(p,'w',encoding='utf8').write(s.replace(a,'if false {'))"
+          cargo test -p windows-hands --locked --test contract -- --ignored --nocapture needs_the_front 2>&1 | tee out.txt || true
+          grep -q "in front by itself" out.txt
