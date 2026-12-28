@@ -476,6 +476,8 @@ Measured by quitting, forcing and killing the app in front, 5 times each on both
   No other app was put in front for 0.9 s, when the trial brought one itself. A locked screen begins with the same report.
   So the record is told that the system has the front, then that the app has ended, and if the front was only lent to that
   app, the person's is asked for at once.
+  Once macOS passed that request over, and no app was in front for 10 s (run 52198521034). So it is asked for again
+  until it is there, as when an app came forward by itself.
 - **macOS 26:** 15 of 15 times the app that had been in front before was reported in front, and 0.3 to 5 ms later that the
   other had ended. Until then macOS often still says that it runs. If a third app came instead of the person's, it would be
   taken for theirs [not seen].
