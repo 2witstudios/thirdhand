@@ -50,13 +50,13 @@ def typing_in_the_same_app(app, agent):
         print(f"       {name}: {'done' if ok else 'busy' if busy else 'FAILED'} in {ms} ms, {len(typed)} typed, {len(arrived)} arrived, {round(person.longest * 1000)} ms between two at most", flush=True)
         if arrived != typed: wrong.append(f"{name}: typed {typed}, arrived {arrived}; Email holds {holds(app, 'Email')!r}; {out.splitlines()[:3]}")
         if not ok and not busy: wrong.append(f"{name}: {out[:300]}")
-    return not wrong, "\n       ".join(wrong)
+    app.began = time.time(); return not wrong, "\n       ".join(wrong)  # it was the person who had it in front
 def keys_go_where_the_cursor_is_after_the_pause(app, agent):
     """The person goes to another field while a key of the agent's waits. It is judged, and pressed, by where the cursor is then."""
     ready, said = comes(app, agent)
     if not ready: return False, said
     person, heard = Typing(), []; time.sleep(.5); acting = threading.Thread(target=lambda: heard.append(agent.act(app, ("press", "backspace")))); acting.start(); time.sleep(1); name = person.stop()
-    key(9); time.sleep(.1); person = Typing(); time.sleep(.6); email = person.stop(); acting.join(); got = settle(app), settle(app, "Email")
+    key(9); time.sleep(.1); person = Typing(); time.sleep(.6); email = person.stop(); acting.join(); got = settle(app), settle(app, "Email"); app.began = time.time()
     return heard[0][0] and got == (name, email[:-1]), (name, email, got, heard)
 k32 = ctypes.WinDLL("kernel32"); k32.GlobalAlloc.restype = k32.GlobalLock.restype = u.GetClipboardData.restype = ctypes.c_void_p; k32.GlobalAlloc.argtypes = [t.UINT, ctypes.c_size_t]
 def clipboard(text=None):

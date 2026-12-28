@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use engine::Limits;
 use engine::guard::Permit;
 use engine::hands::{Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble};
 use engine::view::View;
@@ -160,9 +161,14 @@ impl Hands for Windows {
         let list = if menus::has_bar(&windows) {
             menus::list(&windows, which, until)
         } else {
-            if !session.in_front() && matches!(which, Menu::Under(_)) {
-                // It is opened to be read, and some bring their window forward with it.
-                front::watch(session.pid, front::READING);
+            // It is opened to be read. That would take the keys of whoever types in this app, so the engine asks again; and
+            // some bring their window forward with it.
+            if matches!(which, Menu::Under(_)) {
+                if !session.in_front() {
+                    front::watch(session.pid, front::READING);
+                } else if ears::idle() < Limits::default().still {
+                    return Err(Trouble::Hung);
+                }
             }
             bars::list(session.pid, &|| session.windows(), which, until)
         };
