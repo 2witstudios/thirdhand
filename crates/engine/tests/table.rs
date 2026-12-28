@@ -177,9 +177,6 @@ fn rule(dice: &mut Chance, step: Step, id: String, answer: &str) -> Value {
             rule.as_object_mut().unwrap().remove("what");
         }
     }
-    if what == Some(&"upload") && answer == "allow" && !rule["exactly"].to_string().contains('[') {
-        rule["what"] = json!("share"); // No file is allowed by its kind alone.
-    }
     if roll(dice, 8) == 0 {
         rule["until"] = json!(dice.of(&["2001-01-01T00:00:00Z", "2999-01-01T00:00:00Z"]));
     }

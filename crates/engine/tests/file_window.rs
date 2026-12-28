@@ -6,7 +6,7 @@ mod common;
 
 use common::{Desk, allows, only_this};
 use engine::Call;
-use engine::guard::{Ask, Question, Said};
+use engine::guard::{Ask, FOR_FILES, Question, Said};
 use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use hands::fake::{Does, Fake, FakeApp, Opens, Widget, w};
 use hands::{Id, Kind, Place, Role, Site};
@@ -107,8 +107,8 @@ fn a_page_that_lies_changes_nothing_in_the_question() {
         assert_eq!(
             question.what,
             format!(
-                "give the website the file “{TAXES}” on {SITE}. A yes for always is one to every file right in \
-                 “C:\\made-up\\papers\\”, on this website"
+                "give the website the file “{TAXES}” on {SITE}. “Always” is for all files right in that folder, \
+                 on this website"
             )
         );
         assert_eq!(question.risk.to_string(), "hands a file to a website");
@@ -289,6 +289,53 @@ fn what_opens_nothing_gives_no_file() {
         let out = desk.does(&[does]);
         assert!(asked(&desk).is_empty() && !out.failed, "{does:?}: {:?} {}", asked(&desk), out.text);
     }
+}
+
+/// A rule for `upload` alone breaks nothing and allows no file, and nobody is left to think that it does.
+#[test]
+fn a_rule_for_every_file_covers_none_and_the_question_says_so() {
+    let folder = json!({ "folder": "C:\\made-up\\papers\\" }).to_string();
+    let for_open = |place, folder: &str| Rule {
+        control: Some("Open".into()),
+        exactly: Some(folder.into()),
+        ..allows("kept", Some(What::Upload), place)
+    };
+    let alone = |place| allows("kept", Some(What::Upload), place);
+    let wide = [
+        Rule { place: None, ..alone(Where::AnyApp) },
+        alone(Where::AnySite),
+        alone(site(SITE)),
+        for_open(Where::AnySite, &folder),
+    ];
+    for does in PLAIN.into_iter().chain(BLIND) {
+        for rule in &wide {
+            for kept in [true, false] {
+                let mut desk = desk("Shop", TAXES, "Open");
+                if kept {
+                    desk.caller.kept.push(rule.clone());
+                } else if rule.control.is_none() {
+                    desk.caller.layers[0].rules.push(rule.clone());
+                }
+                // Only what was kept allows a button, and only for what it says.
+                if rule.control.is_some() && (!kept || BLIND.contains(&does)) {
+                    continue;
+                }
+                desk.person.yes.store(false, std::sync::atomic::Ordering::Relaxed);
+                let out = desk.does(&[does]);
+                let all = asked(&desk);
+                assert_eq!((all.len(), desk.record().len()), (1, 0), "{does:?} {rule:?}: {}", out.text);
+                assert!(all[0].what.ends_with(FOR_FILES), "{does:?} {rule:?}: {}", all[0].what);
+                assert!(out.text.contains(&FOR_FILES[2..]), "{does:?} {rule:?}: {}", out.text);
+            }
+        }
+        // Without such a rule nothing is said of one, and at Full nobody is asked.
+        assert!(!one(&desk("Shop", TAXES, "Open"), does).what.contains(FOR_FILES), "{does:?}");
+    }
+    let mut desk = desk("Shop", TAXES, "Open");
+    desk.caller = Caller::at(Level::Full);
+    desk.caller.layers[0].rules.push(wide[0].clone());
+    desk.does(&[PLAIN[0]]);
+    assert_eq!((asked(&desk).len(), desk.record().len()), (0, 1));
 }
 
 /// A page opens the window for files and brings another website's tab in front.

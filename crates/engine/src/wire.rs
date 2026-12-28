@@ -5,7 +5,7 @@
 use serde_json::{Map, Value};
 
 use crate::place::Site;
-use crate::rules::{Answer, Caller, LONGEST, Layer, Level, Rule, WHATS, What, Where, Whose};
+use crate::rules::{Answer, Caller, LONGEST, Layer, Level, Rule, WHATS, Where, Whose};
 use crate::table::named;
 use crate::text::plainly;
 
@@ -116,9 +116,6 @@ fn rule(said: &Value) -> Result<Rule, String> {
         if !sound {
             return Err("It says too little or too much of what it is about.".into());
         }
-        if allows && what == Some(What::Upload) && !for_files(&place, exactly.as_deref()) {
-            return Err(FILES.into());
-        }
         let until = text(of, "until")?;
         let until = until.map(|t| seconds(&t).ok_or_else(|| format!("`until` can't be {t:?}.")));
         let times = of.get("times").map(|n| n.as_u64().ok_or("`times` has to be a number."));
@@ -133,22 +130,6 @@ fn rule(said: &Value) -> Result<Rule, String> {
         format!("The rule {id} can't be read: {why}")
     })
 }
-
-/// Whether what allows files for websites is for one button by all that is around it, or for one folder and one website.
-fn for_files(place: &Option<Where>, exactly: Option<&str>) -> bool {
-    match exactly.map(serde_json::from_str::<Value>) {
-        Some(Ok(Value::Object(of))) => {
-            let folder = of.get("folder").and_then(Value::as_str).filter(|_| of.len() == 1);
-            matches!(place, Some(Where::Site(_))) && folder.is_some_and(|f| f.ends_with(['/', '\\']))
-        }
-        Some(Ok(all)) => all.is_array(),
-        _ => false,
-    }
-}
-
-const FILES: &str = "`upload` can't be allowed for every file. For one folder and one website, put a rule in `kept`: its \
-`site`, such as `shop.example.org`, as `control` the name of the button in the window for files, such as `Open`, and as \
-`exactly` the text `{\"folder\":\"C:\\\\Photos\\\\\"}`. “Always” in the question for a file makes such a rule";
 
 /// A website as a rule names it.
 fn website(name: &str) -> Result<Where, String> {

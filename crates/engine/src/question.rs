@@ -2,7 +2,7 @@
 
 use crate::asking::Exactly;
 use crate::hands::App;
-use crate::risk::{Risk, quoted_to};
+use crate::risk::Risk;
 use crate::rules::{Caller, Level, Rule};
 
 /// What the person is asked. The app's own words are in it: show them as text, never as anything else.
@@ -39,17 +39,18 @@ pub struct Question {
     pub(crate) exactly: Exactly,
 }
 
+/// What an "always" to a file is for. Short, as a chat shows 300 characters and the whole path is among them.
+const ALWAYS: &str = ". “Always” is for all files right in that folder, on this website";
+
 impl Question {
     /// What a lasting yes would be for besides this very step. `folder`: where the files are that it gives a website.
-    pub(crate) fn lasts(&self, folder: Option<&str>) -> String {
+    pub(crate) fn lasts(&self, folder: bool) -> String {
         if self.for_job.as_ref().is_some_and(|r| r.control.is_some()) {
             let lasts = if self.until_closed { "until it closes" } else { "for this job" };
             return format!(". A yes {lasts} is one to this button also with other things filled in");
         }
-        let folder = folder.filter(|_| self.always.is_some()).map(|f| quoted_to(f, f.len()));
-        folder.map_or_else(String::new, |f| {
-            format!(". A yes for always is one to every file right in {f}, on this website")
-        })
+        let folder = folder && self.always.is_some();
+        if folder { ALWAYS.to_owned() } else { String::new() }
     }
 
     /// Whether a yes to this is one to that, which would be asked now.

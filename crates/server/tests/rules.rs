@@ -7,8 +7,8 @@ use std::sync::atomic::Ordering;
 
 use common::asking::{NO, form, says};
 use common::{Client, has, read};
-use hands::fake::{FakeApp, apps, w};
-use hands::{Kind, Role};
+use hands::fake::{FakeApp, Opens, apps, w};
+use hands::{Kind, Place, Role};
 use serde_json::{Value, json};
 
 const USED: &str = "dev.purepoint/used";
@@ -275,4 +275,39 @@ fn the_window_says_how_long_a_yes_holds() {
     has(words, "at most 12 hours");
     has(&server::words(&asked[0]), words);
     assert_eq!(once, None);
+}
+
+/// A question that doesn't fit a chat is asked at the computer, where whoever is away can't answer it.
+#[test]
+fn a_question_for_a_file_fits_a_chat_with_its_whole_path() {
+    let long = "C:\\made-up\\made-up-name\\AppData\\Local\\Temp\\a-folder\\proof.txt";
+    let page = Place::page("https://shop.example.org/", None);
+    let mut shown = w(Role::Page, "Shop");
+    shown.control.place = page.clone();
+    let mut field = w(Role::Combo, "File name:").holds(long);
+    let (mut dialog, mut open) = (w(Role::Dialog, "Open"), w(Role::Button, "Open"));
+    (dialog.control.depth, field.control.depth, open.control.depth, shown.control.depth) = (1, 2, 2, 1);
+    let mut window = w(Role::Window, &"A page with a very long title ".repeat(4));
+    window.control.depth = 0;
+    let mut app = FakeApp::new(1, "Google Chrome", vec![window, shown, dialog, field, open]);
+    app.app.kind = Kind::Browser;
+    app.opens = Some(Opens { by: (4, 5), disk: vec![(long.into(), long.into())], page: Some(page) });
+    let desk = common::Desk::new(vec![app]);
+    let mut c = desk.friend();
+    let every = json!([{"id": "a", "app": "*", "answer": "allow"}, {"id": "s", "site": "*", "answer": "allow"},
+        {"id": "u", "what": "upload", "answer": "allow"}]);
+    c.caller = Some(agent("ask", &json!([]), &every));
+    let step = json!([{"do": "click", "target": "Open"}]);
+    let act = json!({"name": "act", "arguments": {"app": "Google Chrome", "steps": step}});
+    let result = c.ask("tools/call", act)["result"].clone();
+    let (message, words, rule) = asked(&result);
+    let message = message.as_str().unwrap();
+    assert!(!message.is_empty(), "{result}");
+    has(message, &format!("Give the website the file “{long}” on shop.example.org."));
+    has(
+        message,
+        "“Always” is for all files right in that folder, on this website. The `upload` rule covers no file",
+    );
+    assert_eq!(*words, json!(["once", "always"]), "{message}");
+    assert_eq!((&rule["what"], &rule["site"]), (&json!("upload"), &json!("shop.example.org")));
 }

@@ -12,6 +12,7 @@ use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
 use crate::done_on;
 use crate::folders::looks_into;
 use crate::found::Found;
+pub use crate::handing::FOR_FILES;
 use crate::handing::Given;
 use crate::hands::{Action, App, Moment, Ticket};
 use crate::money::amounts;
@@ -24,7 +25,7 @@ use crate::reason::hint;
 use crate::risk::{self, Risk};
 use crate::rules::{Answer, By, Caller, What, Where};
 use crate::says::scope;
-use crate::table::{Button, Deed, Need, Ruling, Table};
+use crate::table::{Button, Deed, FILES, Need, Ruling, Table};
 use crate::text::{clip, plainly};
 use crate::told::reading;
 use crate::view::{Control, Role, View};
@@ -227,14 +228,17 @@ impl Guard {
                 let confirms = asking::confirming(&case, &deed.button.name);
                 let offer = offer(&ruling, &deed, *marked, confirms, lacks);
                 let exactly = Exactly::of(&case, &found);
+                let named = found.given.as_ref().is_some_and(|g| g.files.is_some() && g.page.is_some());
                 let mut question = Question {
-                    window: title(app, action, view),
+                    // A file is for the website, whatever that calls its window.
+                    window: if named { String::new() } else { title(app, action, view) },
                     hint: hint(&deed.button.names),
                     first,
                     now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
                     ..question(table, app, found.risks[0], what, offer, exactly)
                 };
-                question.what += &question.lasts(found.given.as_ref().and_then(Given::folder).map(|f| f.0));
+                question.what += &question.lasts(found.given.as_ref().and_then(Given::folder).is_some());
+                question.what += if ruling.by.iter().any(|by| by.id == FILES) { FOR_FILES } else { "" };
                 let comes = ruling.open.iter().any(|n| n.what == Some(What::Front));
                 question.what += match action {
                     Action::Start(_) if comes => ". It can come in front of you",

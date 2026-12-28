@@ -11,6 +11,7 @@ use crate::filled::{Filled, gone};
 use crate::find::Refs;
 use crate::front::OneFront;
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
+use crate::handing::FOR_FILES;
 use crate::hands::{Action, Moment, Scope};
 use crate::place::Site;
 use crate::receipt::{self, Evidence, Reason, Receipt, failed};
@@ -233,7 +234,9 @@ impl<'a> Run<'a> {
     pub(crate) fn ask(&mut self, question: Box<Question>) -> Result<Yes, Receipt> {
         self.watch.go_on()?;
         // The question says all there is to say, which can be more than the agent may hear.
-        let what = if self.told.whole { question.what.as_str() } else { "more than you may see" };
+        let files = if question.what.contains(FOR_FILES) { FOR_FILES } else { "" };
+        let more = format!("more than you may see{files}");
+        let what = if self.told.whole { question.what.as_str() } else { &more };
         let seen = vec![format!("asked: {what}")];
         let yes = self.guard.ask(self.call.person, self.table, question, &|| self.watch.check().is_err());
         self.watch.check()?;
@@ -311,6 +314,12 @@ impl<'a> Run<'a> {
     /// Does it, and looks until something proves it or nothing will.
     pub(crate) fn do_and_see(&mut self, make: &Make<'_, 'a>) -> Result<Receipt, Receipt> {
         let acted = self.carry_out(make)?;
+        if let Action::Write(c, text) = &acted.action
+            && acted.before.file_windows.iter().any(|w| w.field == Some(c.id))
+            && let Some((jobs, agent)) = self.table.typist()
+        {
+            jobs.typed(agent, c.id, text);
+        }
         self.before_last = Some(Told::of(&acted.before, &self.watch.app, self.table));
         self.due = receipt::shows_elsewhere(&acted).then_some(acted.done + self.watch.limits.prove);
         if acted.action.commits() && !acted.goes.is_empty() {

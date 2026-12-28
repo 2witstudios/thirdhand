@@ -34,6 +34,9 @@ const FOLDER: usize = 200;
 /// Between two of them.
 const AND: &str = " and the file ";
 
+/// What the person and the agent hear if a rule allows `upload`: nobody is to believe that it allows every file.
+pub const FOR_FILES: &str = ". The `upload` rule covers no file: that takes one for a folder and website";
+
 /// Another tab can have come in front since, and a page can bring one there.
 const ASKED: &str = ", and it can't be told which website asked for it. The window is";
 
