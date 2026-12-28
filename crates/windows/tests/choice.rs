@@ -94,6 +94,19 @@ fn a_choice_goes_before_giving_back() {
         GivenBack, Start, Taskbar, Start, Taskbar, Twice, Button, Twice, Button, Quick, Button, Quick,
         Button, TwiceByKey, Number, TwiceByKey, Number, Number, Number, Number, Number, Number,
     ];
+    let many = |kind| vec![kind; 102];
+    let rounds = match std::env::var("CHOICE").as_deref() {
+        Ok("Button") => many(Button),
+        Ok("Number") => many(Number),
+        Ok("TwiceByKey") => many(TwiceByKey),
+        Ok("Start") => many(Start),
+        Ok("Quick") => many(Quick),
+        Ok("Escape") => [Alone].into_iter().chain(many(Escape)).collect(),
+        Ok("GivenBack") => [Alone].into_iter().chain(many(GivenBack)).collect(),
+        Ok("Twice") => many(Twice),
+        Ok("Taskbar") => many(Taskbar),
+        _ => rounds.to_vec(),
+    };
     let (mut wrong, mut asked) = (Vec::new(), 0);
     for (n, round) in rounds.into_iter().enumerate() {
         wait(&form.hands, "their app", || {
@@ -280,8 +293,9 @@ fn a_choice_goes_before_giving_back() {
             wrong.push((n, round));
         }
     }
+    println!("COUNT {} wrong", wrong.len());
     assert!(wrong.is_empty(), "{wrong:?}");
-    assert!(asked > 0, "nothing ever asked for the front while they were choosing");
+    assert!(std::env::var("CHOICE").is_ok() || asked > 0, "nothing ever asked for the front while they were choosing");
 }
 
 /// What they did while the front was lent ends with it: an app that comes by itself later goes back. If it comes just as
