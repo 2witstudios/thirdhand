@@ -4,17 +4,18 @@
 use crate::chord::Chord;
 use crate::deeds::CLOSES;
 use crate::found::Found;
-use crate::hands::{Action, App, Kind};
+use crate::guard::Case;
+use crate::hands::{Action, Kind};
 use crate::known::{EDITS, FORMATS, LOOKING, MAKES, TOUCHES};
 use crate::letters::{readable, spaced};
-use crate::names::undo;
+use crate::names::{drafts, undo};
 use crate::reach::{Thing, reach};
 use crate::risk::{Risk, called, told};
 use crate::saving::saves;
-use crate::view::View;
+use crate::table::Table;
 
-/// Whether it may. `keys`: those that it was given as, if a menu's item stands for them now.
-pub(crate) fn may(kind: Kind, keys: Option<&Chord>, action: &Action) -> bool {
+/// Whether it may.
+pub(crate) fn may(table: &Table, kind: Kind, action: &Action) -> bool {
     // There nearly everything is done to what is selected: F can forward a mail, and O opens it.
     let picky = matches!(kind, Kind::Messenger | Kind::Files);
     let one = |c: &Chord| match &*c.key {
@@ -27,20 +28,34 @@ pub(crate) fn may(kind: Kind, keys: Option<&Chord>, action: &Action) -> bool {
     let closes = |p: &String| CLOSES.has(&spaced(&readable(p)));
     let refused =
         |p: &String| [&EDITS, &FORMATS, &TOUCHES].iter().any(|l| l.names(p)) || closes(p) || undo(p);
-    match (keys, action) {
-        (Some(c), _) | (None, Action::Keys(c, _)) => one(c) && c.cmd != c.ctrl && !c.alt,
+    let goes = match (pressed(table, action), action) {
+        (Some(c), _) => one(c) && command(c),
         (None, Action::Menu(item)) => {
             let [first, .., last] = &item.path[..] else { return false };
             item.path.iter().all(|p| told(p) && !refused(p))
                 && (!picky || LOOKING.names(first) || MAKES.names(last))
         }
         _ => false,
-    }
+    };
+    goes && table.strange.get()
+}
+
+/// The keys, whatever menu's item stands for them now.
+fn pressed<'a>(table: &'a Table, action: &Action) -> Option<&'a Chord> {
+    table.chord.as_ref().filter(|_| matches!(action, Action::Keys(..) | Action::Menu(_)))
+}
+
+fn command(c: &Chord) -> bool {
+    c.cmd != c.ctrl && !c.alt
 }
 
 /// To save where the agent has used nothing yet keeps what the person did there, so that is for them to say.
-pub(crate) fn theirs(app: &App, action: &Action, view: &View, found: Option<Found>) -> Option<Found> {
-    if !reach(app, action, view).iter().any(|thing| matches!(thing, Thing::Item(path) if saves(path))) {
+pub(crate) fn theirs(table: &Table, case: &Case<'_>, found: Option<Found>) -> Option<Found> {
+    let Case { app, action, view, .. } = case;
+    // An item can have a name that nobody knows, but its key is the same everywhere.
+    let key = pressed(table, action).is_some_and(|c| c.is("s") && command(c));
+    let item = |t: &Thing| matches!(t, Thing::Item(p) if saves(p) || p.last().is_some_and(|l| drafts(l)));
+    if !table.strange.get() || !key && !reach(app, action, view).iter().any(item) {
         return found;
     }
     let title =
