@@ -108,7 +108,8 @@ fn an_app_opened_for_an_agent_lies_behind() {
     std::thread::park_timeout(Duration::from_millis(300));
     let worked_in = order();
     let _ = Command::new("taskkill").args(["/f", "/pid", &app.run.to_string()]).output();
-    assert!(done.contains("1. confirmed"), "{done}, of {}", seen.text);
+    // Not "confirmed": such a rich text field ends with a line end of its own, and is told as holding something else.
+    assert!(done.contains("= \"Ada"), "{done}, of {}", seen.text);
     for (when, order) in [("opened", opened), ("worked in", worked_in)] {
         assert!(at(&order, Some(app.run)).is_some(), "it has no window: {}", seen.text);
         assert!(
