@@ -21,11 +21,12 @@ WAYS = {
     "a button": lambda n: (("click", "Add for Review"), "submitted", w.state["submitted"] + 1),
     "a tick box": lambda n: (("click", "Phased release"), "phased", not w.state["phased"]),
     "a radio button": lambda n: (("click", ("Release automatically", "Release manually")[n % 2]), "when", ("auto", "manual")[n % 2]),
-    "a list the page draws": lambda n: (("choose", "Four", ("Four A", "Four B")[n % 2]), "four", ("Four A", "Four B")[n % 2]),
 }
 LEFT, SETS = "may not have noticed that the field was left", ("a field", "a text box", "a field of a form", "a field emptied")
-# What doesn't is refused.
+# What doesn't is refused. A list that the page draws needs no focus, but could be the person's: it waits until they pause (`beside.py`).
+WHY = {"a list the page draws": "the person is busy in this browser"}
 NEVER = {
+    "a list the page draws": (("choose", "Four", "Four A"),),
     "a rich text box": (("type", "Description", "Hello"),),
     "the cursor in a field": (("click", "Version"),),
     "a key after that": (("press", "backspace"),),
@@ -44,8 +45,8 @@ try:
                 check(f"who {who}: {name} is set from behind, 3 of 3, and the answer says if the page may not have noticed", not wrong, wrong)
                 check(f"who {who}: {name} takes no key of theirs, and their window stays in front", w.state["keys"] == keys and len(p.away) == had, (w.state["keys"] - keys, p.away[had:], w.state["events"][-8:]))
             for name, steps in NEVER.items():
-                had, keys, before = len(p.away), w.state["keys"], [w.state[k] for k in ("version", "description", "category")]; ok, out, ms = c.act(a, *steps); time.sleep(1)
-                check(f"who {who}: {name} is refused, and the step says why ({ms} ms)", not ok and ("another window of that browser" in out or name == "a key after that" and "REFUSED" in out) and before == [w.state[k] for k in ("version", "description", "category")], out)
+                had, keys, before = len(p.away), w.state["keys"], [w.state[k] for k in ("version", "description", "category", "four")]; ok, out, ms = c.act(a, *steps); time.sleep(1)
+                check(f"who {who}: {name} is refused, and the step says why ({ms} ms)", not ok and (WHY.get(name, "another window of that browser") in out or name == "a key after that" and "REFUSED" in out) and before == [w.state[k] for k in ("version", "description", "category", "four")], out)
                 check(f"who {who}: {name} takes no key of theirs either", w.state["keys"] == keys and len(p.away) == had, (w.state["keys"] - keys, p.away[had:], w.state["events"][-8:]))
             check(f"who {who}: they were at it all the while ({p.clicks} times)", p.clicks > 20, p.clicks); p.on = False; p.thread.join()
         time.sleep(.5)
