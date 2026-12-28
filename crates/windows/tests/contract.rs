@@ -124,6 +124,42 @@ fn how_long_reading_takes() {
     }
 }
 
+#[test]
+#[ignore = "throwaway"]
+fn what_asking_again_costs() {
+    unsafe extern "system" fn hide(h: HWND, _: windows::Win32::Foundation::LPARAM) -> windows::core::BOOL {
+        // SAFETY: a handle and a number.
+        let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::ShowWindow(h, windows::Win32::UI::WindowsAndMessaging::SW_HIDE) };
+        true.into()
+    }
+    let folder = folder("costs");
+    for (n, how) in ["ordinary", "minimised", "emptied"].into_iter().enumerate() {
+        let form = open(&folder, n, "lists");
+        let app = form.hands.find("Contract").unwrap();
+        let read = |scope| {
+            let _ = form.hands.events(&app, form.hands.now() + Duration::from_millis(40));
+            let from = form.hands.now();
+            let view = form.hands.read(&app, scope, from + LONGEST_CALL);
+            (form.hands.now().since(from), view.map_or(0, |v| v.controls.len()))
+        };
+        println!("before: {:?}", read(Scope::Whole));
+        let window = shown(app.run);
+        // SAFETY: handles and numbers.
+        unsafe {
+            if how == "minimised" { let _ = windows::Win32::UI::WindowsAndMessaging::ShowWindow(window, windows::Win32::UI::WindowsAndMessaging::SW_SHOWMINNOACTIVE); }
+            if how == "emptied" { let _ = windows::Win32::UI::WindowsAndMessaging::EnumChildWindows(Some(window), Some(hide), windows::Win32::Foundation::LPARAM(0)); }
+        }
+        std::thread::park_timeout(Duration::from_millis(500));
+        println!("RESULT {how}, the first three: {:?}", [read(Scope::Visible), read(Scope::Visible), read(Scope::Visible)]);
+        for scope in [Scope::Visible, Scope::Whole] {
+            // Each after a look at everything, which counts the window as one that says something.
+            let mut took: Vec<_> = (0..21).map(|_| { let _ = read(Scope::Whole); read(scope) }).collect();
+            took.sort_unstable();
+            println!("RESULT {how}, {scope:?} after Whole: median {:?}, longest {:?}, controls {}", took[10].0, took[20].0, took[10].1);
+        }
+    }
+}
+
 /// An app may raise a window again long after it has shown it, mostly on a busy computer. There the
 /// person's next click would land in it.
 #[test]
