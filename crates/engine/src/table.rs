@@ -94,6 +94,8 @@ pub struct Table {
     log: RefCell<Vec<Ruled>>,
     /// The step being done, counted from 1.
     pub(crate) step: usize,
+    /// Whether its keys put in text or take some out, whatever the menu calls them.
+    pub(crate) puts: bool,
 }
 
 /// The websites that need an answer of their own. In an app that is no browser, a page that is no website's is the
@@ -106,7 +108,7 @@ pub(crate) fn sites(app: &App, place: &Place) -> Vec<Site> {
 impl Table {
     /// The rules for this caller, with what the person said yes to.
     pub fn new(caller: Caller, said: Vec<Rule>) -> Table {
-        Table { caller, said, jobs: None, log: RefCell::default(), step: 0 }
+        Table { caller, said, jobs: None, log: RefCell::default(), step: 0, puts: false }
     }
 
     /// The rules for a call that began after this many stops.

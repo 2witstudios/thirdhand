@@ -5,6 +5,7 @@ mod app;
 pub mod apps;
 mod files;
 mod front;
+mod journal;
 mod keys;
 mod mischief;
 mod world;
@@ -14,9 +15,10 @@ use std::time::Duration;
 
 pub use app::{Does, FakeApp, Item, Known, Manner, Widget, w};
 pub use files::Opens;
+pub use journal::{Entry, Snapshot};
 pub use keys::of_a_list;
 pub use mischief::{Chance, Comes, Mischief, Twist};
-pub use world::{Entry, Snapshot, World};
+pub use world::World;
 
 use world::Says;
 
@@ -169,7 +171,9 @@ impl World {
     /// Whether a permitted action still is what was judged.
     fn sound(&mut self, permit: &Permit) -> Result<(), Trouble> {
         let run = permit.app().run;
+        let mum = self.is_mum(run);
         let app = self.app(run).ok_or(Trouble::Gone)?;
+        let focus = app.focus.filter(|_| !mum);
         let showing = app.controls();
         let same = |c: &crate::Control| match showing.iter().find(|s| s.id == c.id) {
             None => Err(Trouble::Gone),
@@ -180,11 +184,11 @@ impl World {
         };
         match permit.action() {
             Action::Pick { of, option } => same(of).and_then(|()| same(option)),
-            Action::Keys(_, at) if at.as_ref().map(|c| c.id) != app.focus => Err(Trouble::Changed),
+            Action::Keys(_, at) if at.as_ref().map(|c| c.id) != focus => Err(Trouble::Changed),
             Action::Keys(_, Some(at)) if showing.iter().any(|s| s.id == at.id && s.place != at.place) => {
                 Err(Trouble::Changed)
             }
-            Action::Menu(_) if showing.iter().any(|c| Some(c.id) == app.focus && c.secure) => {
+            Action::Menu(_) if showing.iter().any(|c| Some(c.id) == focus && c.secure) => {
                 Err(Trouble::Changed)
             }
             Action::Menu(item) if !app.items.iter().any(|i| i.path == item.path) => Err(Trouble::Gone),
@@ -201,6 +205,7 @@ impl World {
         match permit.action() {
             Action::Fold(_) => false,
             Action::Menu(item) => app.items.iter().any(|i| i.path == item.path && i.shy),
+            Action::Keys(_, None) => app.mum.is_some(),
             action => {
                 action.control().is_some_and(|c| app.widgets.iter().any(|w| w.control.id == c.id && w.shy))
             }
@@ -241,7 +246,8 @@ impl World {
             }
         }
         self.sound(&permit)?;
-        if self.shy(&permit) && !self.noticed_front(run) {
+        let nowhere = matches!(permit.action(), Action::Keys(chord, None) if chord.puts());
+        if nowhere || self.shy(&permit) && !self.noticed_front(run) {
             return Err(Trouble::NeedsFront(permit));
         }
         if self.grabs(&permit) {
@@ -257,7 +263,11 @@ impl World {
                 .for_each(|list| self.grabbed(run, list, until));
         }
         self.done_behind(&permit);
+        let mum = self.is_mum(run);
+        let cursor = self.app(run).and_then(|a| a.focus);
         self.journal.push(Entry {
+            cursor,
+            said: cursor.is_some() && !mum,
             asked,
             at: self.now,
             run,

@@ -119,6 +119,8 @@ pub struct FakeApp {
     pub items: Vec<Item>,
     pub page: u8,
     pub focus: Option<Id>,
+    /// Says where its cursor is only when it has been in front for so many milliseconds.
+    pub mum: Option<u64>,
     /// The button that Return presses.
     pub default: Option<Id>,
     pub files: Vec<File>,
@@ -235,6 +237,7 @@ impl FakeApp {
             items: Vec::new(),
             page: 0,
             focus: None,
+            mum: None,
             default: None,
             files: Vec::new(),
             opens: None,

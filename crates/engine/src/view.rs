@@ -15,8 +15,8 @@ pub struct View {
     pub at: Moment,
     /// Every control worth telling, the window in use first.
     pub controls: Vec<Control>,
-    /// The control with the cursor. If one has it that isn't among `controls`, or it can't be told, an id
-    /// that isn't there: then keys count as risky. Nothing only if nothing has it.
+    /// The control with the cursor, or the window or dialog if the app names no other. If one has it that isn't among
+    /// `controls`, an id that isn't there. Nothing if the app doesn't say. Text goes only to a control.
     pub focus: Option<Id>,
     /// The button that Return presses.
     pub default: Option<Id>,

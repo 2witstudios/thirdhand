@@ -25,12 +25,14 @@ pub const LONGEST_FILE: usize = 400;
 /// waits for still hands. And 5 for a page that didn't hear that its field was left. 102 more for giving back: the call
 /// ends if the front couldn't be, another window of the person's own app is given back by the window, an app that comes
 /// late by our doing goes back, a list that comes late is closed or said to stay, and a question about a choice says of
-/// which list. And 29 for a permit that says whose it is. 10 for a control
+/// which list. And 29 for a permit that says whose it is. 16 for a control
 /// that isn't used in front once another of its name has come. And 10 for an
-/// answer that doesn't show a window that is gone as it is now. 202 more for a file that is given to a website: the
-/// question shows its whole path before it goes, however it is opened, and the page that asked for it, and a yes for always is for one folder. A change
-/// that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 13_203;
+/// answer that doesn't show a window that is gone as it is now. And 77 for an
+/// app that says only in front where its cursor is: a key is judged there by that, and no key puts in text or takes some
+/// out, nor is anything pasted, where nobody can tell. And 202 for a file that is given to a website: the question shows
+/// its whole path and who asked for it before it goes, however it is opened, and "always" is for one folder. A change that
+/// needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 13_286;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -40,15 +42,15 @@ pub const MOST_SHIPPED: usize = 13_203;
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
-    (&["crates/hands/"], 2_504),
+    (&["crates/hands/"], 2_538),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 6_762),
+    (&["crates/windows/", "app/windows/"], 6_766),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 more are for the name that a
     // person sees beside a control which has none itself.
-    (&["crates/mac/"], 7_333),
+    (&["crates/mac/"], 7_387),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.

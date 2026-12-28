@@ -2,13 +2,16 @@
 //! their window shows, and where it shows none nobody can tell whose that is.
 
 use crate::asking::about;
-use crate::hands::{Action, App, Kind};
+use crate::hands::{Action, App, Kind, Scope};
 use crate::known::{LEAVES, ON_PAGE};
 use crate::list::distinct;
+use crate::names::pastes;
 use crate::own::asked;
 use crate::phrases::RELOADS;
 use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
+use crate::receipt::Receipt;
+use crate::run::Run;
 use crate::view::{Control, Role, View};
 
 /// Where a step is done: wherever anything is that it reaches. What isn't a control is where the cursor is. Without
@@ -22,10 +25,9 @@ pub(crate) fn places(app: &App, action: &Action, view: &View) -> Vec<Place> {
     distinct(on)
 }
 
-/// Whether a step is about a page that its window doesn't show. It may still be loading, or have asked something.
-pub(crate) fn page_missing(app: &App, action: &Action, view: &View) -> bool {
-    let things = reach(app, action, view);
-    missing(app, action, &things, &seen(app, action, &things, view), view)
+/// The websites among those.
+pub(crate) fn sites(app: &App, action: &Action, view: &View) -> Vec<Site> {
+    places(app, action, view).iter().flat_map(Place::sites).cloned().collect()
 }
 
 fn missing(app: &App, action: &Action, things: &[Thing], on: &[Place], view: &View) -> bool {
@@ -48,10 +50,12 @@ fn own_or_untold(p: &Place) -> bool {
 }
 
 fn seen(app: &App, action: &Action, things: &[Thing], view: &View) -> Vec<Place> {
-    let itself = || match (action, action.control()) {
+    // A window or a frame that is all an app names is shown with whatever page is in it.
+    let inside = |c: &Control| c.in_page() || c.role.acts();
+    let itself = || match (action, action.control().filter(|c| inside(c))) {
         (_, Some(c)) => view.get(c.id).unwrap_or(c).place.clone(),
         (Action::Menu(_) | Action::Keys(..), None) => match cursor(view) {
-            Cursor::In(c) => c.place,
+            Cursor::In(c) if inside(&c) => c.place,
             Cursor::Unseen if view.controls.iter().any(Control::in_page) => Place::page("", None),
             // In a browser that is what its windows show, below.
             _ if app.kind == Kind::Browser => Place::App,
@@ -108,5 +112,48 @@ fn lets_be(app: &App, action: &Action, things: &[Thing], view: &View) -> bool {
             };
             !things.is_empty() && things.iter().all(one)
         }
+    }
+}
+
+/// Whether it puts in text where the cursor is or takes some out, and so has to know where that is.
+pub(crate) fn puts(action: &Action) -> bool {
+    match action {
+        Action::Keys(chord, _) => chord.puts(),
+        Action::Menu(item) => item.path.last().is_some_and(|l| pastes(l)),
+        Action::Press(c) => pastes(&c.label),
+        _ => false,
+    }
+}
+
+/// Why no key puts in text or takes some out, and what works instead.
+pub(crate) const UNTOLD: &str = "It can't be told what the cursor is in, so no text is put in or taken out there. Click the control first, or use a menu item. If the window shows no control, only a menu item works.";
+
+/// Whether it is done to whatever has the cursor.
+pub(crate) fn on_cursor(action: &Action) -> bool {
+    matches!(action, Action::Keys(..) | Action::Menu(_)) || puts(action)
+}
+
+impl Run<'_> {
+    /// Whether a step is about a page that its window doesn't show. It may still be loading, or have asked something.
+    pub(crate) fn page_missing(&self, action: &Action) -> bool {
+        let (app, view) = (&self.watch.app, &self.seen);
+        let things = reach(app, action, view);
+        missing(app, action, &things, &seen(app, action, &things, view), view)
+    }
+
+    /// Waits for the page that a browser's own button or key is about. Not for ever: some windows never show one, and then
+    /// nobody can tell which website it is.
+    pub(crate) fn page_shown(&mut self, action: &Action) -> Result<(), Receipt> {
+        let (began, limits) = (self.watch.now(), &self.watch.limits);
+        let (soon, busy) = (began + limits.prove, began + limits.busy);
+        while self.page_missing(action) {
+            let end = if self.seen.loading { busy } else { soon };
+            if self.watch.now() >= end {
+                break;
+            }
+            self.watch.pause(end)?;
+            self.look(Scope::Visible)?;
+        }
+        Ok(())
     }
 }
