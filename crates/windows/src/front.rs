@@ -1,18 +1,17 @@
 //! The front: lent to an app for a moment, given back, and kept from apps that take it by themselves.
 
 use std::collections::HashMap;
-use std::sync::{Condvar, Mutex, Once, PoisonError};
+use std::sync::{Condvar, Mutex, PoisonError};
 
 use engine::hands::{Moment, Ticket};
 use engine::record::{Front, FrontRecord, Who};
 use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, BringWindowToTop, GWL_EXSTYLE, GetWindowLongPtrW, IsIconic, SW_RESTORE,
-    SetForegroundWindow, SetWindowLongPtrW, ShowWindowAsync, WS_EX_NOACTIVATE,
+    AllowSetForegroundWindow, BringWindowToTop, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindowAsync,
 };
 
-use crate::desk::{self, Win, at};
-use crate::{clock, ears, lock, order, quirks};
+use crate::desk::{self, at};
+use crate::{clock, ears, held, lock, look, order, quirks};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -20,8 +19,13 @@ pub(crate) struct State {
     record: FrontRecord,
     /// The window last in front that nobody of ours put there.
     last: isize,
-    /// Apps something was done in, and until when they are kept back.
-    pub(crate) touched: HashMap<u32, (u64, Moment)>,
+    /// The app in front, and until when each other one was.
+    pub(crate) now: u32,
+    pub(crate) until: HashMap<u32, u64>,
+    /// How often an app was sent back or lent the front so far.
+    turns: u64,
+    /// Apps something was done in, by whose permit, and until when they are kept back.
+    pub(crate) touched: HashMap<u32, (Ticket, Moment)>,
     /// Their windows that lay over the one in front before that, which is nobody's fault.
     pub(crate) above: HashMap<u32, Vec<isize>>,
     /// Apps opened for an agent, what was in front then, and since when.
@@ -56,6 +60,7 @@ pub(crate) fn theirs() -> Option<isize> {
 /// Asks the system to bring a window forward. Waits for nobody: an app in front that hangs would hold
 /// whoever joins it, so that is left to another thread.
 fn ask_for(window: isize) {
+    held::let_go();
     // SAFETY: calls that take handles and numbers.
     unsafe {
         if IsIconic(at(window)).as_bool() {
@@ -124,10 +129,23 @@ pub(crate) fn known() -> Front {
     state(|s| s.record.front())
 }
 
+/// The app in front, if the record has another.
+pub(crate) fn unnoted() -> Option<u32> {
+    let app = desk::app_of(desk::front()?);
+    (state(|s| s.record.front().app) != Some(app.into())).then_some(app)
+}
+
 /// Reads the system, in case a report is missing.
-fn afresh() {
-    if let Some(window) = desk::front() {
-        came(window, clock::now());
+pub(crate) fn afresh() {
+    afresh_since(clock::now());
+}
+
+/// The same for what may have been so since then.
+pub(crate) fn afresh_since(when: Moment) {
+    while let Some(window) = desk::front() {
+        if came(window, when) {
+            return;
+        }
     }
 }
 
@@ -140,12 +158,19 @@ pub(crate) fn missed() {
 /// Lends an app the front.
 pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     afresh();
-    state(|s| s.record.borrowing(pid.into(), ticket));
+    state(|s| {
+        s.turns += 1;
+        s.record.borrowing(pid.into(), ticket);
+    });
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
         return true;
     }
-    lift(|p| p == pid);
-    to_front(window)
+    let came = to_front(window);
+    if !came {
+        // It may still come, once it wakes.
+        look::out(engine::record::WAKES);
+    }
+    came
 }
 
 /// An app has answered, so it isn't hanging.
@@ -159,6 +184,53 @@ pub(crate) fn give_back() {
     let back = state(|s| s.record.giving_back(clock::now()));
     let lent = state(|s| matches!(s.record.front().by, Who::Us(_)));
     if let Some(window) = back.and_then(|run| if lent { Some(back_to(run)) } else { window_of(run) }) {
+        put_back(window, false);
+    }
+    // It may come once more, and its window was just the active one.
+    look::out(engine::record::SETTLES);
+}
+
+/// Asks for the person's window: at once, and if wanted sees that it came, or once they have chosen one.
+fn put_back(window: isize, sees: bool) {
+    // The start menu may be just coming up, and then nothing is in front.
+    let opening = || desk::front().is_none() && ears::since_called() < quirks::FRONT;
+    if desk::choosing() || desk::in_a_launcher() || opening() {
+        let turn = state(|s| s.turns);
+        drop(std::thread::spawn(move || after_the_choice(window, turn)));
+    } else if sees {
+        to_front(window);
+    } else {
+        ask_for(window);
+    }
+}
+
+/// The person is just choosing a window with Alt+Tab, and what they choose goes before what they had. To ask for
+/// the front while the list is up closes it, and they would be back where they were. If they choose the app
+/// that the front was lent to, it is theirs. If they chose nothing, the front is given back. The same goes for the
+/// start menu, the taskbar and all else of Windows' own that they open: what they type is for that. After those, the
+/// lent app is theirs only if they clicked in it: they may have closed what they opened with a click, too.
+fn after_the_choice(window: isize, turn: u64) {
+    let (lent, mut listed) = (state(|s| s.record.front().app), false);
+    let mut shown = None;
+    let ours = || state(|s| s.turns) == turn;
+    // Between the list and what they chose, the app before can be there once more.
+    while ours()
+        && (desk::choosing()
+            || desk::in_a_launcher()
+            || desk::front().is_none()
+            || shown.is_some_and(|at| clock::now().since(at) < quirks::CHOSEN))
+    {
+        if desk::listed() || desk::in_a_launcher() {
+            (listed, shown) = (listed || desk::listed(), Some(clock::now()));
+        }
+        std::thread::park_timeout(quirks::UNANNOUNCED);
+    }
+    let there = desk::front().map(desk::app_of).filter(|app| Some(u64::from(*app)) == lent);
+    let Some(app) = there.filter(|_| ours()) else { return };
+    if listed && !ears::escaped() || ears::clicked_last(app) {
+        // Read as if for the first time: whoever is there is the person's.
+        missed();
+    } else {
         ask_for(window);
     }
 }
@@ -168,7 +240,7 @@ pub(crate) fn give_back() {
 pub(crate) fn keep_back(pid: u32, window: isize, theirs: Option<isize>) {
     let Some(theirs) = theirs.filter(|w| desk::app_of(*w) != pid) else { return };
     if ears::until(pid, quirks::RESTORED, || is_front(window)) {
-        to_front(theirs);
+        put_back(theirs, true);
     }
 }
 
@@ -178,8 +250,8 @@ pub(crate) fn keep_back(pid: u32, window: isize, theirs: Option<isize>) {
 /// noted at once. If that were missed, an app coming forward right after would seem to have been there all along.
 pub(crate) fn reported(window: isize, when: Moment) {
     let pid = desk::app_of(window);
-    if is_front(window) || state(|s| s.record.front().theirs == Some(pid.into())) {
-        return came(window, when);
+    if came(window, when) {
+        return;
     }
     let there = move || desk::front().filter(|w| pid != 0 && desk::app_of(*w) == pid);
     std::thread::spawn(move || {
@@ -189,62 +261,121 @@ pub(crate) fn reported(window: isize, when: Moment) {
     });
 }
 
-/// This window is in front. An app that something was done in, and that neither we nor
-/// the person brought forward, is sent back to where it was.
-pub(crate) fn came(window: isize, when: Moment) {
+/// This window is in front. If it is there by our doing, and not because the person called it, the record says
+/// whom to bring back. False if it isn't there, or no more: noting that over a newer change would leave the app
+/// that came last in front, as nobody would look again.
+fn came(window: isize, when: Moment) -> bool {
     let pid = desk::app_of(window);
-    if pid == 0 {
-        return;
+    // From a list of apps, the taskbar or the start menu they go on to what they want, and that is what they
+    // called.
+    if pid == 0 || desk::is_launcher(window) {
+        return true;
     }
-    let idle = ears::idle();
-    let (ours, back, went) = state(|s| {
-        let ours = s.record.came(pid.into(), when, idle);
-        let front = s.record.front();
-        if matches!(front.by, Who::Us(_)) && front.theirs != Some(pid.into()) || ours.is_some() {
-            return (ours, None, false);
+    let called = ears::since_called();
+    let noted = state(|s| {
+        // Asked while nobody else can note anything. That the person's own app was back counts even if it is over.
+        if !is_front(window) && s.record.front().theirs != Some(pid.into()) {
+            return None;
         }
-        let kept = s.touched.get(&pid).filter(|t| t.1 > clock::now());
-        if kept.is_some_and(|t| !ears::switched_since(t.0)) {
-            return (None, (s.last != 0).then_some(s.last), false);
+        if s.now != pid {
+            let before = std::mem::replace(&mut s.now, pid);
+            s.until.insert(before, ears::tick());
+        }
+        // One that has ended leaves the front to whoever the system puts there, not to the person's choice. But if that
+        // was a while ago, their own app has been back since, reported or not.
+        if let Some(gone) = s.record.front().app.filter(|a| *a != u64::from(pid) && !ears::runs(*a as u32)) {
+            let long = desk::ended(gone as u32) + (quirks::FRONT.as_millis() as u64) < ears::tick();
+            if let Some(own) = s.record.front().theirs.filter(|own| long && *own != gone) {
+                let _ = s.record.came(own, Moment(when.0.saturating_sub(quirks::FRONT)), called);
+            }
+            s.record.ended(gone, when);
+        }
+        let back = s.record.came(pid.into(), when, called);
+        let front = s.record.front();
+        if back.is_some() {
+            // It may come once more, as when a dialog opens after a menu.
+            if let Some((ticket, end)) = s.touched.get(&pid).filter(|t| t.1 > clock::now()) {
+                s.record.behind(pid.into(), *ticket, *end);
+            }
+            return Some((back, false));
+        }
+        if matches!(front.by, Who::Us(_)) && front.theirs != Some(pid.into()) {
+            return Some((None, false));
         }
         // The person went there, so it is let go at once.
-        let went = kept.is_some();
-        if went {
-            s.touched.remove(&pid);
-        }
+        let went = s.touched.remove(&pid).is_some_and(|t| t.1 > clock::now());
         s.last = window;
-        (None, None, went)
+        Some((None, went))
     });
+    let Some((back, went)) = noted else { return false };
     CAME.notify_all();
     if went {
-        lift(|p| p == pid);
         order::raise(window);
     }
-    let back = back.or_else(|| ours.map(back_to));
     // What had it may be gone, and then nothing was in front but the desktop.
-    let back = back.map(|b| if desk::app_of(b) == 0 { desk::shell() } else { b });
+    let back = back.map(back_to).map(|b| if desk::app_of(b) == 0 { desk::shell() } else { b });
     if let Some(back) = back.filter(|b| desk::app_of(*b) != pid) {
+        // Before anything else can be done with the front.
+        let turn = state(|s| {
+            s.turns += 1;
+            s.turns
+        });
         ask_for(back);
+        drop(std::thread::spawn(move || see_it_back(pid, back, turn)));
+    }
+    true
+}
+
+/// An app can come twice at once. That the person's own was there in between, or that the app came again, isn't
+/// always reported, and it would stay. So for a moment it is looked at whether it is gone, unless the person
+/// calls it or something else is done with the front.
+fn see_it_back(pid: u32, to: isize, turn: u64) {
+    let (since, end) = (ears::tick(), clock::now() + quirks::FRONT);
+    while !clock::left(end).is_zero() {
+        std::thread::park_timeout(quirks::UNANNOUNCED);
+        if ears::switched_since(since) || state(|s| s.turns) != turn {
+            return;
+        }
+        if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
+            if desk::choosing() {
+                return put_back(to, false);
+            }
+            ask_for(to);
+        } else {
+            afresh();
+        }
     }
 }
 
 /// An app was opened for an agent, and Windows gives a new one the front. It goes back to the window that
 /// had it, now or when the app's own comes up.
-pub(crate) fn opened(pid: u32, theirs: Option<isize>, since: u64) {
+pub(crate) fn opened(pid: u32, theirs: Option<isize>, since: u64, ticket: Ticket) {
     let Some(theirs) = theirs.filter(|w| desk::app_of(*w) != pid) else { return };
     state(|s| {
-        s.touched.insert(pid, (since, clock::now() + quirks::LATE));
+        keep_behind(s, pid, ticket);
         s.last = theirs;
         s.opened.insert(pid, (theirs, since));
     });
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) && !ears::switched_since(since) {
-        to_front(theirs);
+        put_back(theirs, true);
     }
 }
 
-/// Keeps an app's windows from coming forward by themselves while something is done in them.
-pub(crate) fn hush(pid: u32, windows: &[Win]) {
-    let end = clock::now() + quirks::HUSH;
+/// What an app does within this time is by our doing, unless the person calls it.
+fn keep_behind(s: &mut State, pid: u32, ticket: Ticket) {
+    look::out(quirks::LATE);
+    let end = clock::now() + quirks::LATE;
+    s.touched.insert(pid, (ticket, end));
+    s.record.behind(pid.into(), ticket, end);
+}
+
+/// Opening a menu to read it, or a window that was minimised, needs no permit.
+pub(crate) const READING: Ticket = Ticket(u64::MAX);
+
+/// Something is about to be done in an app: if it comes forward by itself after that, it is sent back.
+pub(crate) fn watch(pid: u32, ticket: Ticket) {
+    // Whose the front is decides whether the app is sent back, and not every change was reported.
+    afresh();
     let above: Vec<isize> = {
         let (front, all) = (theirs(), desk::windows());
         let first = all.iter().position(|w| Some(w.handle) == front).unwrap_or(0);
@@ -258,72 +389,7 @@ pub(crate) fn hush(pid: u32, windows: &[Win]) {
         let lent = matches!(s.record.front().by, Who::Us(_));
         let front = desk::front().filter(|w| !lent && !s.kept(desk::app_of(*w)));
         s.last = front.unwrap_or(s.last);
-        s.touched.insert(pid, (ears::tick(), clock::now() + quirks::LATE));
+        keep_behind(s, pid, ticket);
     });
-    let mut held = lock(&HELD);
-    for w in windows.iter().filter(|w| !desk::draws_itself(&w.class)) {
-        if let Some(old) = held.iter_mut().find(|h| h.window == w.handle) {
-            old.end = end;
-        } else if set(w.handle, true) {
-            held.push(Held { window: w.handle, pid, end });
-        }
-    }
-    drop(held);
-    static LIFTER: Once = Once::new();
-    LIFTER.call_once(|| drop(std::thread::spawn(lifter)));
-    MORE.notify_all();
-}
-
-struct Held {
-    window: isize,
-    pid: u32,
-    end: Moment,
-}
-
-static HELD: Mutex<Vec<Held>> = Mutex::new(Vec::new());
-static MORE: Condvar = Condvar::new();
-
-/// Sets or takes away the mark that a window doesn't come forward. False if it already was so.
-fn set(window: isize, on: bool) -> bool {
-    let mark = WS_EX_NOACTIVATE.0 as isize;
-    // SAFETY: takes a handle and numbers; a window that is gone gives 0.
-    unsafe {
-        let was = GetWindowLongPtrW(at(window), GWL_EXSTYLE);
-        if (was & mark != 0) == on {
-            return false;
-        }
-        // What this gives back is the style before, which can be 0. So look whether it took.
-        SetWindowLongPtrW(at(window), GWL_EXSTYLE, was ^ mark);
-        (GetWindowLongPtrW(at(window), GWL_EXSTYLE) & mark != 0) == on
-    }
-}
-
-fn lift(which: impl Fn(u32) -> bool) {
-    lock(&HELD).retain(|h| {
-        let lifted = which(h.pid);
-        if lifted {
-            set(h.window, false);
-        }
-        !lifted
-    });
-}
-
-/// Lifts it when the time is up, whatever became of whoever asked for it.
-fn lifter() {
-    let mut held = lock(&HELD);
-    loop {
-        let now = clock::now();
-        held.retain(|h| {
-            let over = h.end <= now;
-            if over {
-                set(h.window, false);
-            }
-            !over
-        });
-        let next = held.iter().map(|h| h.end).min();
-        held = match next {
-            Some(end) => MORE.wait_timeout(held, clock::left(end)).unwrap_or_else(PoisonError::into_inner).0,
-            None => MORE.wait(held).unwrap_or_else(PoisonError::into_inner),
-        };
-    }
+    held::hold(pid);
 }
