@@ -277,6 +277,19 @@ fn a_key_goes_first_in_an_app_the_agent_started() {
     went(&(s.in_front(&["space"]) + &opened), "Contract", " ");
 }
 
+/// Without asking for the front first. Where the cursor is, the app says only there.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn a_key_from_behind_goes_first_in_an_app_the_agent_started() {
+    let mut s = scene("behind-empty");
+    let opened = s.starts("empty");
+    s.they_leave();
+    went(&(s.key("space") + &opened), "Contract", " ");
+    let opened = s.starts("draft");
+    s.they_leave();
+    kept(&(s.key("backspace") + &opened), DRAFT, &[("Contract", "their draft")]);
+}
+
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn return_goes_into_a_dialog_that_opened_late() {
