@@ -212,6 +212,7 @@ fn where_a_key_goes() {
             for k in [VK_A, VK_B, VK_C] { person::tap(k); pause(60) }
             pause(300);
         }
+        person::switch_to(someone);
         person::click_in(someone);
         pause(2300);
         let says = |w: HWND, label: &str| found(&u, w, label).and_then(|e| unsafe { e.GetCurrentPropertyValue(UIA_ValueValuePropertyId) }.ok()).map(|v| v.to_string()).unwrap_or("gone".into());
@@ -231,9 +232,9 @@ fn where_a_key_goes() {
             let press = json!({"do":"press","target":key});
             let steps = match (key, slow) {
                 ("x", false) => json!([step, press]),
-                ("x", true) => json!([step, {"do":"front"}, {"do":"wait","seconds":1}, press]),
+                ("x", true) => json!([step, {"do":"front"}, {"do":"wait","target":"never there","seconds":1}, press]),
                 (_, false) => json!([press]),
-                _ => json!([{"do":"front"}, {"do":"wait","seconds":1}, press]),
+                _ => json!([{"do":"front"}, {"do":"wait","target":"never there","seconds":1}, press]),
             };
             let (on, start, at) = (std::sync::atomic::AtomicBool::new(true), Instant::now(), window.0 as isize);
             let (seen, out) = std::thread::scope(|s| {
@@ -246,7 +247,7 @@ fn where_a_key_goes() {
             println!("  {key}, after {} ms: {}", start.elapsed().as_millis(), out.lines().take(if slow { 5 } else { 3 }).collect::<Vec<_>>().join(" | "));
             pause(500);
             report("then");
-            if slow { person::click_in(someone); pause(2300) }
+            if slow { person::switch_to(someone); person::click_in(someone); pause(2300) }
         }
         for w in [second, Some(window)].into_iter().flatten() { let _ = unsafe { PostMessageW(Some(w), WM_CLOSE, WPARAM(0), LPARAM(0)) }; pause(300) }
         let _ = browser.kill();
