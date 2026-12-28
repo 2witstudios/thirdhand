@@ -258,6 +258,9 @@ fn browser(app: &str, port: u16) -> usize {
         assert!(open.status().unwrap().success());
     };
     TOLD.lock().unwrap().clear();
+    // One of an earlier test would be taken for this one.
+    let _ = Command::new("pkill").args(["-x", app]).status();
+    pause(3000);
     if app == "Safari" {
         // Its first window comes late on macOS 26, and it takes no page before.
         assert!(Command::new("open").args(["-a", app]).status().unwrap().success());
@@ -277,6 +280,13 @@ fn browser(app: &str, port: u16) -> usize {
     let own = placed(pid, "Ours", 0.0);
     let window = placed(pid, "Theirs", 505.0);
     pause(2000);
+    // Without this the test would pass with nothing done.
+    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+    let shows = form::wait("our page", || {
+        let look = engine.look(&call(), Some(app), None, None).text;
+        look.contains("\"City\"").then_some(look)
+    });
+    println!("       our page is there: {} lines", shows.lines().count());
     let steps = [
         json!({"do": "click", "target": "City"}),
         json!({"do": "type", "target": "City", "text": "Oslo"}),
@@ -306,9 +316,11 @@ fn native() -> usize {
     let asked = Command::new("kill").args(["-USR1", &form.run.to_string()]).status().unwrap();
     assert!(asked.success());
     form::wait("two windows", || form.told().iter().any(|t| t == "two windows").then_some(()));
+    // macOS 15 doesn't always let an app come forward by itself, so they click in it.
+    let window = placed(form.run, "Second", 620.0);
+    click(window);
     form::wait("the form in front", || (form::front() == Some(form.run)).then_some(()));
     pause(1000);
-    let window = placed(form.run, "Second", 620.0);
     let steps = [
         json!({"do": "click", "target": "Name"}),
         json!({"do": "type", "target": "Name", "text": "Ada"}),

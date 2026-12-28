@@ -1,8 +1,8 @@
 //! In which window of an app a key of an agent's may go, or a menu's command. The person can have windows in the same app, with
-//! their draft in one, and both go to whichever is in use there. A platform has one [`Claims`] for each run of an app and tells it
+//! their draft in one, and both go to whichever is in use there. So each agent has a [`Claim`] in each run of an app. A platform tells it
 //! what it finds out. What it can't find out it says too, and that always counts for the person.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use crate::hands::Moment;
@@ -17,8 +17,6 @@ pub const DRAFT: &str = "No key was sent: the cursor may be in a field that has 
 
 /// What the person did so shortly before a step counts as done after it.
 pub const BEFORE: Duration = Duration::from_secs(2);
-/// So many agents, and so many windows of the person's, are kept.
-const MOST: usize = 64;
 
 /// One agent, for as long as this process lives.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
@@ -48,131 +46,86 @@ pub enum Cursor {
     Unknown,
 }
 
-/// A key or a menu's command that is about to go.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Asks {
-    /// Where it would go.
-    pub window: InUse,
-    /// Looked at only if [`Claims::wants_cursor`] says so.
-    pub cursor: Cursor,
-    /// It is known to close a window or a tab.
-    pub closes: bool,
-}
-
-/// What agents and the person did in one run of an app, by window.
-#[derive(Clone, Debug, Default)]
-pub struct Claims {
-    agents: BTreeMap<Agent, Claim>,
-    /// When the person last did something in each.
-    theirs: BTreeMap<u64, Moment>,
-    /// The same, where it isn't known in which one.
-    somewhere: Option<Moment>,
-    /// The same, in any at all.
-    anywhere: Option<Moment>,
-}
-
-/// What one agent did.
+/// What one agent did in one run of an app.
 #[derive(Clone, Debug)]
-struct Claim {
+pub struct Claim {
     /// When it came to the app.
     came: Moment,
     /// The windows that were there before it, or before a step of its opened something.
     old: BTreeSet<u64>,
-    /// Where it used something, and when that step began.
-    used: BTreeMap<u64, Moment>,
     /// It started the app, or opened something in it.
     opened: bool,
+    /// Where it used something, and when that step began. The last one at the end.
+    used: Vec<(u64, Moment)>,
 }
 
-impl Claims {
-    /// This agent is about to do something in the app, which has these windows open. Only its first time counts.
-    pub fn comes(&mut self, agent: Agent, at: Moment, open: impl FnOnce() -> BTreeSet<u64>) {
-        if self.agents.contains_key(&agent) {
-            return;
-        }
-        if self.agents.len() >= MOST {
-            let first = self.agents.iter().min_by_key(|(_, c)| c.came).map(|(a, _)| *a);
-            first.map(|a| self.agents.remove(&a));
-        }
-        self.agents.insert(agent, Claim { came: at, old: open(), used: BTreeMap::new(), opened: false });
+impl Claim {
+    /// The agent's first step in the app begins, which has these windows open: none if that step starts it.
+    pub fn new(at: Moment, open: BTreeSet<u64>) -> Claim {
+        Claim { came: at, old: open, opened: false, used: Vec::new() }
     }
 
-    /// A step of this agent's is about to open something in the app, which has these windows open: none if the step starts it.
-    pub fn opens(&mut self, agent: Agent, at: Moment, open: &BTreeSet<u64>) {
-        self.comes(agent, at, BTreeSet::new);
-        if let Some(claim) = self.agents.get_mut(&agent) {
-            claim.old.extend(open);
-            claim.opened = true;
-        }
+    /// A step of the agent's is about to open something in the app, or starts it.
+    pub fn opens(&mut self, open: BTreeSet<u64>) {
+        (self.old, self.opened) = (open, true);
     }
 
     /// A step that began then did something to a control in this window. No look does, no key, and nothing that was refused. If it isn't
     /// known in which one, nothing is the agent's any more. For a click that closed a tab or a window say [`closed`](Self::closed).
-    pub fn used(&mut self, agent: Agent, window: Option<u64>, began: Moment) {
-        let Some(window) = window else { return self.closed(agent) };
-        if let Some(claim) = self.agents.get_mut(&agent) {
-            claim.used.insert(window, began);
-        }
+    pub fn used(&mut self, window: Option<u64>, began: Moment) {
+        let Some(window) = window else { return self.closed() };
+        self.used.retain(|(w, _)| *w != window);
+        self.used.push((window, began));
     }
 
-    /// The person pressed a key or a button in this window.
-    pub fn person(&mut self, window: Option<u64>, at: Moment) {
-        self.anywhere = self.anywhere.max(Some(at));
-        match window {
-            Some(w) if self.theirs.len() < MOST || self.theirs.contains_key(&w) => {
-                let was = self.theirs.entry(w).or_insert(at);
-                *was = at.max(*was);
-            }
-            _ => self.somewhere = self.somewhere.max(Some(at)),
-        }
+    /// A key, a command or a click of the agent's closed a window or a tab, and what was under it can be the person's.
+    pub fn closed(&mut self) {
+        self.used.clear();
+        self.opened = false;
     }
 
-    /// This window is no more. Another can get its number.
-    pub fn gone(&mut self, window: u64) {
-        self.theirs.remove(&window);
-        for claim in self.agents.values_mut() {
-            claim.old.remove(&window);
-            claim.used.remove(&window);
-        }
+    /// These windows are open now. Say so before the number of one that is gone can be given to another.
+    pub fn now(&mut self, open: &BTreeSet<u64>) {
+        self.old.retain(|w| open.contains(w));
+        self.used.retain(|(w, _)| open.contains(w));
     }
 
-    /// A key, a command or a click of this agent's closed a window or a tab, and what was under it can be the person's.
-    pub fn closed(&mut self, agent: Agent) {
-        if let Some(claim) = self.agents.get_mut(&agent) {
-            (claim.used, claim.opened) = (BTreeMap::new(), false);
-        }
+    fn mine(&self, window: u64) -> Option<Moment> {
+        self.used.iter().find(|(w, _)| *w == window).map(|(_, at)| *at)
     }
 
     /// Whether [`may`](Self::may) needs to know where the cursor is, for a key to this window.
-    pub fn wants_cursor(&self, agent: Agent, window: u64) -> bool {
-        self.agents.get(&agent).is_some_and(|c| !c.used.contains_key(&window))
+    pub fn wants_cursor(&self, window: u64) -> bool {
+        self.mine(window).is_none()
     }
 
-    /// Whether this may go, or what the agent hears. Ask last before it goes: they can go to another window at any moment.
-    pub fn may(&mut self, agent: Agent, asks: Asks) -> Result<(), &'static str> {
-        let window = match asks.window {
+    /// Whether a key may go there, or a menu's command, or what the agent hears. Ask last before it goes: they can go to another window
+    /// at any moment. `person`: whether they pressed a key or a button after that moment, in this window or where that isn't known, or
+    /// for `None` in any window of the app.
+    pub fn may(
+        &self,
+        window: InUse,
+        cursor: Cursor,
+        person: impl Fn(Option<u64>, Moment) -> bool,
+    ) -> Result<(), &'static str> {
+        let window = match window {
             InUse::NoneOpen => return Ok(()),
             InUse::Unknown => return Err(ELSEWHERE),
             InUse::Window(window) => window,
         };
-        let claim = self.agents.get(&agent).filter(|c| c.opened || !c.used.is_empty()).ok_or(ELSEWHERE)?;
-        let ours = claim.used.get(&window);
-        let theirs = self.theirs.get(&window).copied().max(self.somewhere);
-        if theirs.is_some_and(|at| ours.is_none_or(|ours| at + BEFORE > *ours)) {
+        let before = |at: Moment| Moment(at.0.saturating_sub(BEFORE));
+        let mine = self.mine(window);
+        // What they did in one before the agent came is no matter: that one is old.
+        if person(Some(window), before(mine.unwrap_or(self.came))) {
             return Err(THEIRS);
         }
-        let is_last = ours.is_some() && ours == claim.used.values().max();
-        let they_came = self.anywhere.is_some_and(|at| at + BEFORE > claim.came);
-        if they_came && !is_last || ours.is_none() && claim.old.contains(&window) {
+        let known = mine.is_some() || !self.old.contains(&window);
+        let last = self.used.last().is_some_and(|(w, _)| *w == window);
+        let alone = last || !person(None, before(self.came));
+        if !known || !alone || self.used.is_empty() && !self.opened {
             return Err(ELSEWHERE);
         }
         // Also in one that came since: they can have opened it from another app.
-        if ours.is_none() && asks.cursor != Cursor::Free {
-            return Err(DRAFT);
-        }
-        if asks.closes {
-            self.closed(agent);
-        }
-        Ok(())
+        if mine.is_none() && cursor != Cursor::Free { Err(DRAFT) } else { Ok(()) }
     }
 }
