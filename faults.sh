@@ -16,7 +16,9 @@ old-doubts ~ receipt.rs ~ && !old_news ~
 another-ticket ~ watch.rs ~ self.0.contains(&ticket) ~ !self.0.is_empty() || self.0.contains(&ticket)
 nearly-that-text ~ receipt.rs ~ same_text(&n.value, text) ~ n.value.contains(text)
 nearly-that-number ~ receipt.rs ~ Some(n) if (n - want).abs() < 1e-6 ~ Some(n) if (n - want).abs() < 40.0
-any-tick ~ receipt.rs ~ Some(t) if t == *want ~ Some(t) if t == *want || t == Tick::Off
+any-tick ~ receipt.rs ~ c.role == Role::Radio || *was == Tick::Off ~ true
+third-mark-a-failure@three ~ receipt.rs ~ Some(t) if ![t, *was].contains(&Tick::Mixed) ~ Some(_)
+unread-mark-a-proof@three ~ receipt.rs ~ c.role != Role::Radio && *was == Tick::On ~ c.role != Role::Radio && *was != Tick::Off
 any-option ~ receipt.rs ~ Some(n) if n.value == option.label => ~ Some(n) if n.value == option.label || !n.value.is_empty() =>
 any-row ~ receipt.rs ~ if now(c).is_some_and(|n| n.selected) ~ if now(c).is_some_and(|n| n.selected || n.role == c.role)
 any-cursor ~ receipt.rs ~ if view.focus == Some(c.id) ~ if view.focus.is_some()
@@ -29,7 +31,7 @@ yes-for-another-window ~ asking.rs ~ for c in around {\n            // A time ~ 
 picks-unjudged ~ risk.rs ~ => pick(app, of, option, view) ~ => pick(app, of, option, view).filter(|_| false)
 menus-unjudged ~ risk.rs ~ => item(app, path, view) ~ => item(app, path, view).filter(|_| false)
 open-is-milder ~ reach.rs ~ if content || runs { vec![Thing::Opened(c.clone())] } else { press(c, view) } ~ if content || runs { vec![Thing::Opened(c.clone())] } else { Vec::new() }
-space-is-milder ~ reach.rs ~ Cursor::In(c) => by_key(c, view),\n        Cursor::Unseen ~ Cursor::In(_) => Vec::new(),\n        Cursor::Unseen
+space-is-milder ~ reach.rs ~ Cursor::In(c) => by_key(c, view),\n        _ ~ Cursor::In(_) => Vec::new(),\n        _
 default-unjudged ~ reach.rs ~ => all.extend(press(d, view)), ~ => all.extend(press(d, view).into_iter().take(0)),
 choices-uncommitted ~ choosing.rs ~ || !known && !waits(c, view) ~ || !known && !waits(c, view) && false
 no-end ~ run.rs ~ if answered || self.watch.now() >= end ~ if answered
@@ -94,7 +96,13 @@ reason-lost@slow ~ watch.rs ~ Trouble::Cannot(why) => failed(format!("It can't b
 stop-unheard@openings ~ opening.rs ~ if let Some(why) = halt() {\n                return Err(why ~ if let Some(why) = halt().filter(|_| false) {\n                return Err(why
 cursor-in-front-unjudged@cursor ~ front.rs ~ view.aim(&mut action); ~
 cursor-forgotten@cursor ~ front.rs ~ on_cursor(&action).then(|| self.cursor.set(view.focus)); ~
-cursor-kept-too-long@cursor ~ run.rs ~ (self.marked, self.on, self.due, self.cursor) = (step.risky, None, None, Cell::default()); ~ (self.marked, self.on, self.due) = (step.risky, None, None);
+cursor-kept-too-long@cursor ~ run.rs ~ (self.cursor, self.puts) = (Cell::default(), false); ~ self.puts = false;
+text-keys-kept-too-long@text_keys ~ run.rs ~ (self.cursor, self.puts) = (Cell::default(), false); ~ self.cursor = Cell::default();
+text-key-by-the-name-beside-it@text_keys ~ steps.rs ~ self.puts = chord.puts(); ~
+text-key-where-nobody-says@text_keys ~ front.rs ~ let told = !puts || cursor(view) != Cursor::Unseen; ~ let told = true;
+text-taken-out-where-nobody-says@text_keys ~ chord.rs ~ "backspace" | "delete" | "v" | "x" | "y" ~ "v" | "y"
+pasted-into-the-window-itself@text_keys ~ guard.rs ~ Thing::Written(Cursor::Unseen | Cursor::Nowhere) ~ Thing::Written(Cursor::Unseen)
+window-taken-for-a-control@text_keys ~ reach.rs ~ Some(Some(c)) if !matches!(c.role, Role::Window | Role::Dialog) ~ Some(Some(c))
 front-for-what-needs-no-cursor@cursor ~ front.rs ~ on_cursor(action) && self.cursor ~ self.cursor
 pasted-from-behind@cursor ~ front.rs ~ self.stays_in_front || unsaid || found ~ self.stays_in_front || found
 pasted-where-nobody-says@cursor ~ watch.rs ~ now.recall(Some(Id(u64::MAX))); ~

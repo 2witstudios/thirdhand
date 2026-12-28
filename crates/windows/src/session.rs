@@ -10,10 +10,7 @@ use engine::claims::Cursor;
 use engine::hands::{Moment, Scope};
 use engine::view::{Control, File, Id, Role, View};
 
-use windows::Win32::UI::Accessibility::{
-    UIA_IsTextPatternAvailablePropertyId, UIA_IsValuePatternAvailablePropertyId, UIA_NamePropertyId,
-    UIA_PaneControlTypeId,
-};
+use windows::Win32::UI::Accessibility::{UIA_NamePropertyId, UIA_PaneControlTypeId};
 
 use crate::claim::{Facts, Tabs};
 use crate::desk::Win;
@@ -35,9 +32,6 @@ struct Last {
     whole: bool,
 }
 
-/// The focus is on something that isn't told. No control has this number.
-const ELSEWHERE: Id = Id(u64::MAX);
-
 pub(crate) struct Session {
     pub(crate) pid: u32,
     files: Vec<PathBuf>,
@@ -55,6 +49,8 @@ pub(crate) struct Session {
     tables: Option<Tables>,
     lists: Lists,
     last: Option<Last>,
+    /// What the last look told has the cursor, if that is no control.
+    pub(crate) told: Option<Id>,
     /// The button Return presses, found out just before it would have.
     default: Option<Id>,
     /// What was last acted on.
@@ -134,6 +130,7 @@ impl Session {
             tables: None,
             lists: Lists::new(),
             last: None,
+            told: None,
             default: None,
             used: None,
             facts: Facts::default(),
@@ -200,28 +197,6 @@ impl Session {
     pub(crate) fn sent(&mut self, window: isize, closes: bool) {
         let tabs = self.tabs().get(&window).copied().unwrap_or_default();
         self.facts.sent(window, tabs, closes);
-    }
-
-    /// Where the cursor is, for the rule. What isn't known to hold no text can be a canvas that is written in.
-    fn cursor(&self, windows: &[Win], window: isize) -> Cursor {
-        use Role::*;
-        let at = self.focus(windows).and_then(|id| self.nodes.get(&id)).and_then(read::again);
-        let Some(n) = at.filter(|n| !n.control.secure && desk::root(n.host) == window) else {
-            return Cursor::Unknown;
-        };
-        let ways = [UIA_IsValuePatternAvailablePropertyId, UIA_IsTextPatternAvailablePropertyId];
-        match n.control.role {
-            role if role.writes() && ways.iter().any(|p| n.element.yes(*p)) => {
-                if n.control.value.is_empty() {
-                    Cursor::Free
-                } else {
-                    Cursor::InText
-                }
-            }
-            Button | Link | Checkbox | Switch | Radio | Tab | Popup | MenuButton | MenuItem | Option
-            | Disclosure => Cursor::Free,
-            _ => Cursor::Unknown,
-        }
     }
 
     pub(crate) fn in_front(&self) -> bool {
@@ -293,6 +268,7 @@ impl Session {
         let default = controls.iter().find(|c| c.role == Role::Button && self.presses_with_return(c.id));
         let default = default.map(|c| c.id).or(self.default).filter(|id| self.nodes.contains_key(id));
         let (focus, files) = (self.focus(&windows), self.open_files(&windows));
+        self.told = focus.filter(|id| !self.nodes.contains_key(id));
         let view = View { at, focus, default, files, cut, loading, controls };
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });
         Ok(view)
@@ -346,22 +322,6 @@ impl Session {
             return Err(No::Cannot("that dialog doesn't say which button Return presses; click it instead"));
         }
         if std::mem::replace(&mut self.default, found) == found { Ok(()) } else { Err(No::Changed) }
-    }
-
-    /// Which control has the app's focus. An app behind others has one too.
-    pub(crate) fn focus(&self, windows: &[Win]) -> Option<Id> {
-        let page = |n: &&Node| n.focused && n.control.in_page() && n.control.role.acts();
-        let Some(window) = desk::focus_of(windows.first()?.handle) else {
-            // A browser behind others has no window with the focus, and its page still has a control.
-            return self.nodes.values().find(page).map(|n| n.control.id);
-        };
-        let has = |n: &&Node| n.window == window && n.control.role.acts();
-        let drawn = |n: &&Node| n.focused && n.control.role.acts();
-        let node = self.nodes.values().find(has).or_else(|| self.nodes.values().find(drawn));
-        // A list isn't told, only its rows are. Keys pressed in one go to the row that is selected.
-        let mut rows = self.nodes.values().filter(|n| n.host == window && n.control.selected);
-        let row = rows.next().filter(|n| n.control.role == Role::Row && rows.next().is_none());
-        Some(node.or(row).map_or(ELSEWHERE, |n| n.control.id))
     }
 
     /// The control as it is now, if it still is what was judged.

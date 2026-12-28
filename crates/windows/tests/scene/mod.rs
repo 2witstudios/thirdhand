@@ -18,6 +18,7 @@ use crate::person::{click, click_in, run_of, shown};
 use crate::stage::{Form, at_full, open, wait};
 
 /// The numbers of the form's controls.
+pub(crate) const WORD: i32 = 0;
 pub(crate) const FIELD: i32 = 1;
 pub(crate) const OPENS_A_DIALOG: i32 = 4;
 pub(crate) const OPENS_LATER: i32 = 3;

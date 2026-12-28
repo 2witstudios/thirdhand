@@ -10,9 +10,10 @@ use crate::engine::{CHANGED, Going};
 use crate::filled::{Filled, gone};
 use crate::find::Refs;
 use crate::front::OneFront;
-use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
+use crate::guard::{Case, Guard, No, PASSWORDS, Permit, Question, UNTOLD, Verdict, Yes};
 use crate::hands::{Action, Moment, Scope};
 use crate::place::{Place, Site};
+use crate::reach::{Cursor, cursor};
 use crate::receipt::{self, Evidence, Reason, Receipt, failed};
 use crate::step::Step;
 use crate::table::Table;
@@ -55,6 +56,8 @@ pub(crate) struct Run<'a> {
     pub(crate) target: String,
     /// Where the cursor was when this step was judged in front. Some apps don't say it from behind.
     pub(crate) cursor: Cell<Option<Id>>,
+    /// Whether this step's keys put in text or take some out.
+    pub(crate) puts: bool,
     /// Every control whose options we asked for, and in which step. A press that got no answer can still be done, long after another was.
     pub(crate) opened: BTreeMap<Id, (usize, Control)>,
     /// Since a `front` step, until a `wait`.
@@ -101,6 +104,7 @@ impl<'a> Run<'a> {
             unfolded: None,
             target: String::new(),
             cursor: Cell::default(),
+            puts: false,
             opened: BTreeMap::new(),
             stays_in_front: false,
             before_last: None,
@@ -116,7 +120,8 @@ impl<'a> Run<'a> {
         for (i, step) in steps.iter().enumerate() {
             (self.at, self.table.step) = (i + 1, i + 1);
             self.target.clone_from(&step.target);
-            (self.marked, self.on, self.due, self.cursor) = (step.risky, None, None, Cell::default());
+            (self.marked, self.on, self.due) = (step.risky, None, None);
+            (self.cursor, self.puts) = (Cell::default(), false);
             self.began.push(self.watch.now());
             let (was, heard) = (self.seen.clone(), self.told.clone());
             let receipt = self.step(step).unwrap_or_else(|r| r);
@@ -214,6 +219,9 @@ impl<'a> Run<'a> {
         let mut action = make(self)?;
         self.seen.recall(self.cursor.get());
         self.seen.aim(&mut action);
+        if self.puts && cursor(&self.seen) == Cursor::Unseen {
+            return Err(self.refused(No::new(UNTOLD, PASSWORDS)));
+        }
         // Which website it is will be told by the page that comes, and the step is judged by it then.
         if self.on.is_none() && self.page_missing(&action) {
             return Ok(action);

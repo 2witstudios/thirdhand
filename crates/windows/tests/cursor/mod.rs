@@ -80,6 +80,21 @@ fn nothing_is_pasted_into_a_password() {
     }
 }
 
+/// Something has the cursor that isn't among the controls, here a mere word. Keys that put in no text go all the same.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn a_command_goes_where_what_has_the_cursor_isnt_shown() {
+    let s = scene("unshown");
+    s.mine();
+    cursor_goes_to(WORD);
+    let letter = s.key("x");
+    assert!(letter.contains("can't be told what the cursor is in"), "{letter}");
+    let out = s.key("ctrl+n");
+    pause(300);
+    assert!(window("New").is_some(), "it didn't get there: {out}");
+    assert_eq!((text("Contract"), text("Theirs")), ("mine".into(), "their words".into()), "{letter}, {out}");
+}
+
 /// Answers with this, and keeps what was asked.
 struct Says(Said, Mutex<Vec<String>>);
 impl Ask for Says {

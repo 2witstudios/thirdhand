@@ -17,6 +17,7 @@ mod claim;
 mod classic;
 mod clicks;
 mod clock;
+mod cursor;
 mod desk;
 mod ears;
 mod front;

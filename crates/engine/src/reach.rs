@@ -153,9 +153,9 @@ fn one_of(all: Vec<&Control>, which: &'static str, view: &View) -> Vec<Thing> {
 /// Where the cursor is.
 pub(crate) fn cursor(view: &View) -> Cursor {
     match view.focus.map(|f| view.get(f)) {
-        Some(Some(c)) => Cursor::In(c.clone()),
         Some(None) => Cursor::Unseen,
-        None => Cursor::Nowhere,
+        Some(Some(c)) if !matches!(c.role, Role::Window | Role::Dialog) => Cursor::In(c.clone()),
+        _ => Cursor::Nowhere,
     }
 }
 
@@ -200,10 +200,11 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
     let writing = on.is_some_and(|c| c.role.writes());
     let files = app.kind == Kind::Files;
     match key {
+        _ if at == Cursor::Unseen && chord.puts() => return vec![Thing::Written(at)],
         "escape" => return escape(app, on, view),
         // What is in the field was maybe written key by key.
         "tab" => return on.and_then(|c| worked_out(c, c.value.clone())).into_iter().collect(),
-        "delete" | "backspace" if chord.commands() || !writing && at != Cursor::Unseen => {
+        "delete" | "backspace" if chord.commands() || !writing => {
             let selected = view.controls.iter().filter(|c| c.selected && c.role != Role::Tab);
             let mut all: Vec<Control> =
                 on.filter(|c| !c.selected).into_iter().chain(selected).cloned().collect();
@@ -226,13 +227,8 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
         all.extend((at != Cursor::Nowhere).then_some(Thing::Written(at)));
         return all;
     }
-    if at == Cursor::Unseen && (key.chars().count() == 1 || !MOVES.contains(&key)) {
-        let types = !chord.commands() || matches!(key, "v" | "y");
-        return vec![if types {
-            Thing::Written(at)
-        } else {
-            Thing::Hidden("press keys for something that isn't shown")
-        }];
+    if at == Cursor::Unseen {
+        return vec![Thing::Hidden("press keys for something that isn't shown")];
     }
     if chord.commands() {
         let list = match () {
@@ -285,13 +281,7 @@ fn worked_out(c: &Control, text: String) -> Option<Thing> {
 
 /// An arrow or the like, which chooses where there is something to choose.
 fn moves(app: &App, key: &str, at: &Cursor, view: &View) -> Vec<Thing> {
-    let Cursor::In(c) = at else {
-        return if *at == Cursor::Unseen {
-            vec![Thing::Hidden("press keys for something that isn't shown")]
-        } else {
-            Vec::new()
-        };
-    };
+    let Cursor::In(c) = at else { return Vec::new() };
     match c.role {
         role if role.counts() => vec![Thing::Set(c.clone(), None)],
         // In a field with a list, the others only move the cursor.
@@ -330,8 +320,7 @@ fn space(at: &Cursor, view: &View) -> Vec<Thing> {
     match at {
         Cursor::In(c) if c.role.writes() => vec![Thing::Written(at.clone())],
         Cursor::In(c) => by_key(c, view),
-        Cursor::Unseen => vec![Thing::Written(Cursor::Unseen)],
-        Cursor::Nowhere => Vec::new(),
+        _ => Vec::new(),
     }
 }
 

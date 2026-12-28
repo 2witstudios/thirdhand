@@ -6,7 +6,6 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use crate::clicks::Clicks;
-use crate::done_on::puts;
 use crate::engine::{Engine, Limits};
 use crate::front::{Back, Borrowed};
 use crate::guard::Permit;
@@ -281,6 +280,8 @@ pub(crate) type Judge<'j> = dyn Fn(Permit, &Seen, Moment) -> Option<Permit> + 'j
 pub(crate) struct Judged {
     pub(crate) seen: Seen,
     pub(crate) takes: Duration,
+    /// Whether it needs to be told what the cursor is in.
+    pub(crate) puts: bool,
 }
 
 /// Why nothing was done.
@@ -316,11 +317,11 @@ impl Lease<'_, '_> {
     /// so it begins only if there is twice the time it took before.
     pub(crate) fn act(self, mut permit: Permit, judged: Judged, judge: &Judge<'_>) -> Result<Acted, Undone> {
         let end = self.end();
-        let Judged { mut seen, takes } = judged;
+        let Judged { mut seen, takes, puts } = judged;
         loop {
             let mut now = self.watch.read_until(Scope::Visible, end).map_err(Undone::Over)?;
             let soon = self.watch.now() + Duration::from_millis(10);
-            if puts(permit.action()) && now.focus.is_none() {
+            if puts && now.focus.is_none() {
                 // It may take a moment to say. If it doesn't, the cursor is somewhere that can't be told.
                 if soon + takes * 2 + NOTICE < end {
                     self.watch.listen(soon).map_err(Undone::Over)?;

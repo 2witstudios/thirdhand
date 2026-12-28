@@ -85,7 +85,9 @@ pub(crate) fn press(
     if let Some(c) = at {
         s.same(c)?;
     }
-    if s.focus(windows) != at.map(|c| c.id) {
+    // Without a control it was judged by what was told instead: that something has the cursor which can't be shown.
+    let judged = at.map(|c| c.id).or(s.told);
+    if s.focus(windows) != judged {
         return Err(No::Changed);
     }
     if keys.key == VK_RETURN && !at.is_some_and(|c| c.in_page() || c.role == Role::Button) {
@@ -99,11 +101,11 @@ pub(crate) fn press(
         let front = desk::front().ok_or(No::Changed)?;
         s.sure(front)?;
         // To ask took a moment. A window that the app is only just bringing forward isn't in front yet and would get the key,
-        // so first it has to be done with that.
+        // so first it has to be done with that. It may have moved its cursor by then too.
         if !desk::answers(front, until) {
             return Err(No::Hung);
         }
-        if desk::front() != Some(front) {
+        if desk::front() != Some(front) || s.focus(windows) != judged {
             return Err(No::Changed);
         }
         s.sent(front, closes);
