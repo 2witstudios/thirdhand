@@ -532,6 +532,13 @@ Measured by quitting, forcing and killing the app in front, 5 times each on both
   other had ended. Until then macOS often still says that it runs. A third app can come instead of the person's: twice in one run
   it was Finder (52215233225). AppKit still had the app that was killed, so Finder was taken for the person's choice, and stayed. Its
   process was gone by then, so now that counts too.
+- **What the person clicks just then is their choice, and stays.** On both systems their click on Finder's window was lost: on macOS 15
+  because their app was asked for at once, on macOS 26 because macOS itself put their app there up to 90 ms after the end, over a click
+  made 40 ms after it (run 52218294024). So it is looked up what lay under the click, as the windows lay before it. On another app's
+  window or on something in the Dock, nobody else is asked for; and if macOS then puts theirs there after all, the app whose window they
+  clicked is asked for. If it can't be known, theirs is asked for only after 0.1 s without a change.
+- **A process that was killed is still there for up to 69 ms,** and says anything of its windows meanwhile. macOS marks it as ending, and that
+  counts as ended, before any other reason.
 
 ## What shows that a person called an app
 
