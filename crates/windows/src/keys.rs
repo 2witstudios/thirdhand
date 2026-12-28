@@ -78,6 +78,9 @@ pub(crate) fn press(
     if system {
         return Err(No::Cannot("those keys work Windows, not the app"));
     }
+    if bar::loses(s, at) {
+        return Err(No::Cannot(bar::LOST));
+    }
     // What a text key would go into is asked by the engine in front, and judged then. Before anything else: the app can come
     // forward at any moment.
     if at.is_none() && chord.puts() {

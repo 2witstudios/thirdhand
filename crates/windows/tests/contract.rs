@@ -131,9 +131,13 @@ fn a_menu_that_was_opened_is_no_app_that_hangs() {
     let unsure = |said: String| said.contains(ELSEWHERE);
     let early = format!("{:?}", act(Action::Menu(item.clone())));
     let theirs = form.front().unwrap();
-    // SAFETY: the names outlive the call.
-    switch_to(unsafe { FindWindowW(None, w!("Contract")) }.unwrap());
-    wait(&form.hands, "the form", || form.front() == Some(app.run));
+    // No click brings it, so right after a step of the agent's it is sent back as one that comes by itself.
+    wait(&form.hands, "the form", || {
+        if form.front() != Some(app.run) {
+            switch_to(shown(app.run));
+        }
+        form.front() == Some(app.run)
+    });
     let under = Menu::Under(&["Hollow".to_owned()]);
     let looked = format!("{:?}", form.hands.menu(&app, under, form.hands.now() + LONGEST_CALL));
     switch_to(shown(theirs));

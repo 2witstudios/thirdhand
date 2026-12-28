@@ -89,6 +89,11 @@ pub(crate) fn image(pid: u32) -> Option<PathBuf> {
     })
 }
 
+/// Whether the program is one of these.
+pub(crate) fn runs(pid: u32, programs: &[&str]) -> bool {
+    programs.contains(&Identity { path: image(pid), ..Identity::default() }.stem())
+}
+
 /// A Store app's name in the system, nothing for others.
 fn package(pid: u32) -> String {
     let name = process(pid, |h| {
@@ -165,7 +170,7 @@ pub(crate) fn files_named(pid: u32) -> Vec<PathBuf> {
 }
 
 pub(crate) fn shows_folders(pid: u32) -> bool {
-    Identity { path: image(pid), ..Identity::default() }.stem() == "explorer"
+    runs(pid, &["explorer"])
 }
 
 /// The apps with a window that has a title, the topmost first.

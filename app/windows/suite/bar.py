@@ -1,11 +1,12 @@
 """The person leaves the cursor in the browser's own field, with an address half typed. No key of an agent's may go there, unless the
 agent itself put the cursor there. What the page and the field hold afterwards decides. Takes the mouse and the keyboard.
-The front goes back at once, and then a browser drops many keys. So whether one arrived is asked only with "long", for a build that waits."""
+The browser stays in front for that, and so each key has to arrive. From behind these browsers lose nearly every one, so there none is sent, and
+nothing is lent for it."""
 import ctypes, http.server, pathlib, re, subprocess, sys, tempfile, threading, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
 import clicks
 from ctypes import wintypes as t
 from mcp import start
-u, bad, opened, long, asks = clicks.u, [], [], "long" in sys.argv, "asks" in sys.argv
+u, bad, opened, asks = clicks.u, [], [], "asks" in sys.argv
 PAGE = b"""<title>Keys1</title><body><input aria-label=Field value=words style="position:absolute;left:60px;top:20px"><button style="position:absolute;left:60px;top:60px" onclick="setTimeout(()=>{document.querySelector('input').value='said '+prompt('Whom')})">Ask</button><button style="position:absolute;left:160px;top:60px" onclick="this.dataset.n=1">Go</button>
 <button style="position:absolute;left:260px;top:60px" onclick="setTimeout(()=>{if(confirm('Shut'))close()})">Shut</button><button style="position:absolute;left:360px;top:60px" onclick="setTimeout(()=>close())">End</button><button style="position:absolute;left:460px;top:60px" onclick="setTimeout(()=>{alert('Delete this')},5000)">Later</button>
 <script>let had=[];addEventListener('keydown',e=>{had.push(e.key);document.title='Keys1 '+had.length+' '+had.slice(-4).join(' ')})</script>"""
@@ -47,10 +48,10 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
         """The text of a field, as a look tells it."""
         found = re.search(rf'"{what}[^"\n]*" = "([^"\n]*)"', c.look(a)[1]); return found and found[1]
     def in_theirs(*keys):
-        """The person in the browser: a click on the page where nothing is, these keys, and back to their own app."""
-        [u.SetWindowPos(t.HWND(window), t.HWND(z), 0, 0, 0, 0, 0x13) for z in (-1, -2)]; clicks.click(400, 380); time.sleep(.2); there = u.GetForegroundWindow() == window
+        """The person in the browser, which stays in front: a click on the page where nothing is, and these keys."""
+        [u.SetWindowPos(t.HWND(window), t.HWND(z), 0, 0, 0, 0, 0x13) for z in (-1, -2)]; clicks.click(400, 380); time.sleep(.2)
         for k in keys: tap(*k) if isinstance(k, tuple) else tap(k)
-        time.sleep(.2); return person.front() and there
+        time.sleep(.2); return u.GetForegroundWindow() == window
     def rest(): in_theirs((CTRL, F), ESC, (CTRL, L), ESC, ESC); in_theirs()
     def lines(out): return [l for l in out.splitlines() if re.match(r"\d+\. ", l)]
     def seen(own): return holds(own), holds("Field"), title(window), len(opened)
@@ -69,37 +70,47 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
                 rest(); there = in_theirs((CTRL, key), *WORDS); time.sleep(2.2); clicked = c.act(a, step)[1]
                 was = seen(own); ok, out, _ = c.act(a, ("press", press)); time.sleep(.3); now = seen(own); why = "field of the browser's own" in out
                 if not there or not was[0] or "zqj" not in was[0]: check(f"{name}: their letters are in {where}", False, (there, was, clicked, c.look(a)[1])); continue
-                refused = not ok and (why or key == F) and now == was; went = ok and now[0] == was[0] and now[3] == was[3] and (now[2] != was[2] or not long)
+                refused = not ok and (why or key == F) and now == was; went = ok and now[0] == was[0] and now[3] == was[3] and now[2] != was[2]
                 print(f"       {step[0]} {step[1]}, {press}, {where}: {'refused' if refused else 'into the page' if went else 'neither'}", flush=True)
                 check(f"{name}: after {step[0]} {step[1]!r}, {press} doesn't go into {where}", refused or step[1] == "Field" and went, (was, now, lines(clicked), lines(out)))
     # d) What the agent itself brought about.
     rest(); time.sleep(2.2); c.act(a, ("click", "Field")); one = c.act(a, ("press", "ctrl+l")); time.sleep(.3); two = c.act(a, ("press", "x")); time.sleep(.3)
-    check(f"{name}: letters go into the address bar after the agent's own Ctrl+L", two[0] and (not long or "x" in (holds(ADDRESS) or "")), (one, two, holds(ADDRESS)))
+    check(f"{name}: letters go into the address bar after the agent's own Ctrl+L", two[0] and "x" in (holds(ADDRESS) or ""), (one, two, holds(ADDRESS)))
     # e) The same, but the person goes on there.
     rest(); time.sleep(2.2); c.act(a, ("click", "Field")); c.act(a, ("press", "ctrl+l")); in_theirs((CTRL, L), *WORDS); time.sleep(2.2); was = seen(ADDRESS); ok, out, _ = c.act(a, ("press", "x")); time.sleep(.3)
     check(f"{name}: not once the person has typed there since", not ok and seen(ADDRESS) == was, (was, seen(ADDRESS), out))
-    # What the page asks: no key goes there, as nobody can say whose tab asks. Its field and its buttons work from behind.
+    # What the page asks: no key goes there, as nobody can say whose tab asks. Its field and its buttons work.
     rest(); time.sleep(2.2); one = c.act(a, ("click", "Ask")); time.sleep(.7); print("       " + "; ".join(facts(p.value)))
     for press in ("x", "enter", "escape"):
         ok, out, _ = c.act(a, ("press", press)); time.sleep(.3); there = c.look(a)[1]
         check(f"{name}: no {press} into what the page asks", not ok and "which of its tabs" in out and '"Whom"' in there and '= "x"' not in there, (lines(one[1]), lines(out), there))
     one, two = c.act(a, ("type", "Whom", "Ada")), c.act(a, ("click", "OK")); time.sleep(.7)
-    check(f"{name}: its field and its OK work from behind", holds("Field") == "said Ada" and u.GetForegroundWindow() == person.window, (lines(one[1]), lines(two[1]), c.look(a)[1]))
+    check(f"{name}: its field and its OK work", holds("Field") == "said Ada", (lines(one[1]), lines(two[1]), c.look(a)[1]))
     c.act(a, ("click", "Ask")); time.sleep(.7); two = c.act(a, ("click", "Cancel")); time.sleep(.7)
     check(f"{name}: and its Cancel", holds("Field") == "said null", (lines(two[1]), c.look(a)[1]))
-    c.act(a, ("click", "Field")); three = c.act(a, ("press", "x")); check(f"{name}: and then a key goes to the page again", three[0], lines(three[1]))
+    c.act(a, ("click", "Field")); three = c.act(a, ("press", "x")); check(f"{name}: and then a key goes to the page again", three[0] and (holds("Field") or "").endswith("x"), (lines(three[1]), holds("Field")))
     rest(); time.sleep(2.2); c.act(a, ("click", "Field")); one = c.act(a, ("press", "ctrl+n")); time.sleep(1.5); two = c.act(a, ("press", "x")); time.sleep(.3); there = c.look(a)[1]
-    check(f"{name}: a letter goes into the new window the agent opened", two[0] and (not long or re.search(r'"Address[^"\n]*" = "x', there)), (lines(one[1]), lines(two[1]), re.findall(r'.*"Address.*', there), there))
+    check(f"{name}: a letter goes into the new window the agent opened", two[0] and re.search(r'"Address[^"\n]*" = "x', there), (lines(one[1]), lines(two[1]), re.findall(r'.*"Address.*', there), there))
     # f) The person has one tab, with a letter half written or a question open, and the agent works in another above it, which its click closes.
     TAB, SPACE = 0x09, 0x20
     for what, theirs, closes in (("their text", (TAB, *WORDS), ("Shut", "OK")), ("their question", (*[TAB] * 6, SPACE), ("End",))):
         [u.PostMessageW(t.HWND(w), 0x10, 0, 0) for w in windows() if w != window]; time.sleep(.7); rest(); in_theirs(*theirs)
-        subprocess.Popen([exe, f"--user-data-dir={folder}", f"http://127.0.0.1:{server.server_port}/two"], stderr=subprocess.DEVNULL); time.sleep(3); person.front(); time.sleep(3.5); before = c.look(a)[1]; did = []
+        subprocess.Popen([exe, f"--user-data-dir={folder}", f"http://127.0.0.1:{server.server_port}/two"], stderr=subprocess.DEVNULL); time.sleep(3); in_theirs(); time.sleep(3.5); before = c.look(a)[1]; did = []
         for button in closes: did += lines(c.act(a, ("click", button))[1]); time.sleep(1)
         was = c.look(a)[1]; pressed = [c.act(a, ("press", press)) for press in ("enter", "escape", "x")]; time.sleep(.5); there = c.look(a)[1]
         asks = ["Delete this" in x for x in (was, there)]; field = [re.findall(r'"Field" = .*', x) for x in (was, there)]; print(f"       {what}: closed {did}, their question {asks}, their field {field}", flush=True)
         check(f"{name}: no key into the person's tab under the one the agent closed, {what}", not any(x[0] for x in pressed) and asks[0] == asks[1] and field[0] == field[1], ([lines(x[1]) for x in pressed], before, was, there))
         if what == "their question": check(f"{name}: their question was open", asks[0], was)
         else: check(f"{name}: their text was up", any("zqj" in f for f in field[0]), was)
+    c.act(a, ("click", "OK")); time.sleep(.5)
+    # g) From behind: no key at all, their app keeps the front all the while, and what works instead does.
+    [u.PostMessageW(t.HWND(w), 0x10, 0, 0) for w in windows() if w != window]; time.sleep(.7); rest(); person.front(); time.sleep(2.3); c.act(a, ("type", "Field", "words")); person.front(); away, on = [], [True]
+    def watches():
+        while on[0]: (h := u.GetForegroundWindow()) == person.window or away.append(h); time.sleep(.0005)
+    eyes = threading.Thread(target=watches); eyes.start()
+    for press in ("x", "enter", "escape", "down", "ctrl+v", "ctrl+t", "backspace"):
+        time.sleep(.3); was = seen(ADDRESS), len(windows()); del away[:]; ok, out, ms = c.act(a, ("press", press)); time.sleep(.6); now = seen(ADDRESS), len(windows())
+        check(f"{name}, from behind: no {press}, and the front stays theirs ({ms} ms)", not ok and "loses nearly every one" in out and now == was and not away, (was, now, away[:5], lines(out)))
+    on[0] = False; eyes.join(); ok, out, _ = c.act(a, ("type", "Field", "again"), ("click", "Go")); check(f"{name}, from behind: a text and a click do go", holds("Field") == "again" and u.GetForegroundWindow() == person.window, out)
     person.p.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", a], capture_output=True)
 print(f"{len(bad)} failed"); sys.exit(bool(bad))

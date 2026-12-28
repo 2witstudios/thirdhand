@@ -69,8 +69,8 @@ try:
     e = w.state["events"]; check("the page sees ordinary input", not w.state["webdriver"] and all(x["trusted"] for x in e) and all(x["x"] > 0 and x["y"] > 0 for x in e if x["t"] == "click"), e[-10:])
     ok, _, _ = c.act(a, {"do": "wait", "target": "never there", "seconds": 3}); watch.__exit__()
     s = watch.stay(a); check(f"Chrome never came forward, waits included ({watch.samples} samples)", watch.samples > 50 and s is None, watch.longest)
-    # A key needs the front, and the front goes back at once. A browser drops many keys then, so what is asked is that the answer is true.
-    ok, out, _ = c.act(a, ("type", "Version", "1.2"), ("press", "backspace")); there = told(version="1."); check(f"a key in a field {'arrives' if there else 'is lost'}, and the answer doesn't claim more", there or 'NOT CONFIRMED: press "backspace"' in out, (out, w.state["version"]))
+    # A key needs the front, and the front goes back at once. Chrome loses nearly every one then, so none is sent, and nothing is lent for it.
+    ok, out, _ = c.act(a, ("type", "Version", "1.2"), ("press", "backspace")); time.sleep(.3); check("a key for a page from behind is refused, and says what works", told(version="1.2") and "loses nearly every one" in out, (out, w.state["version"]))
     time.sleep(.3); check("Chrome doesn't stay in front after it", not front_app().endswith(f" {w.pid}"), front_app()); behind = Watch().__enter__()
     step("a rich text box emptied", {"description": "\n"}, ("type", "Description", ""))
     time.sleep(.3); behind.__exit__(); check("Chrome never came forward for those either", behind.stay(a) is None, behind.moves)

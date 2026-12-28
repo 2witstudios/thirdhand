@@ -6,16 +6,27 @@ use std::sync::mpsc::channel;
 
 use engine::claims::Own;
 use engine::hands::{Action, Moment};
+use engine::record::Who;
+use engine::view::Control;
 use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow};
 
 use crate::claim::number;
 use crate::session::Session;
 use crate::uia::{self, Cursor};
-use crate::{No, clock, desk};
+use crate::{No, apps, clock, desk, front, quirks};
 
 /// While a page asks something, a browser tells none of its tabs, so nobody can say whose tab asks. Return and Escape answer blindly:
 /// "Delete this?" can be the person's.
 pub(crate) const ASKS: &str = "No key was sent: the browser doesn't say which of its tabs is up, as while a page asks something. If it does, click the button there by its name, or type into its field. Else look again.";
+
+pub(crate) const LOST: &str = "No key was sent, as this browser loses nearly every one while the person is in another app. What works there: click the button or link by its name, type into the field, choose in the list.";
+
+/// Whether a key would be lost there, so that nothing is lent for it. In front by itself the browser stays there and gets each one.
+pub(crate) fn loses(s: &Session, at: Option<&Control>) -> bool {
+    let front = front::known();
+    let lent = matches!(front.by, Who::Us(_)) && front.theirs != front.app;
+    (lent || !s.in_front()) && at.is_none_or(Control::in_page) && apps::runs(s.pid, &quirks::LOSE_KEYS)
+}
 
 fn browser(window: isize) -> bool {
     desk::class(window).starts_with("Chrome_WidgetWin")

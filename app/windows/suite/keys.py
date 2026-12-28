@@ -1,5 +1,5 @@
 """The person writes in one window of a browser, and the agent works in another of the same one. A key of the agent's never goes into
-their text, by itself as little as after other steps, and does go to the agent's page. Takes the front and the keyboard."""
+their text, by itself as little as after other steps, and where Chrome would lose it none is sent. Takes the front and the keyboard."""
 import ctypes, os, pathlib, re, subprocess, sys, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
 import clicks, here, mcp
 from ctypes import wintypes as t
@@ -35,11 +35,8 @@ try:
         # The same word again would change nothing, and isn't a use.
         says("the agent writes in its page once more", w.state["version"] == "other", (w.state["version"], out[:600])); before = title(them.window)
         ok, out, ms = c.act(a, ("press", "backspace")); time.sleep(.7)
-        says(f"they are in another app, and the agent has its page: the key is sent, and not into their text ({ms} ms)", not any(n in out for n in NO) and title(them.window) == before, (before, title(them.window), out[:600]))
+        says(f"they are in another app, and the agent has its page: no key is sent, as Chrome would lose it ({ms} ms)", "loses nearly every one" in out and title(them.window) == before, (before, title(them.window), out[:600]))
         says("that app stays in front", front and clicks.u.GetForegroundWindow() == over.window, front); over.p.kill()
-        # A known gap, older than this test: once they have been in another window of that Chrome, the key gets nowhere, and the answer says that
-        # it isn't confirmed. It belongs to the shared Chrome.
-        print("off  the key arrives in the agent's page:", w.state["version"] == "othe", "said to be confirmed:", "1 confirmed" in out, flush=True)
 finally: w.close()
 w = Web(); a = str(w.pid)
 try:
