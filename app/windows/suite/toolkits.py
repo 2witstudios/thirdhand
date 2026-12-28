@@ -139,7 +139,7 @@ check.CHECKS += [nothing_opens_over_the_person, nor_on_a_busy_computer]
 import clicks
 import gestures
 import own
-check.CHECKS += [clicks.a_click_just_then_chooses_nothing, clicks.a_menus_shadow_lets_clicks_through, gestures.whatever_the_mouse_does_stays_whole, gestures.a_made_up_click_is_left_alone, gestures.nothing_stays_taken, own.typing_in_the_same_app, own.keys_go_where_the_cursor_is_after_the_pause]
+check.CHECKS += [clicks.a_click_just_then_chooses_nothing, clicks.a_menus_shadow_lets_clicks_through, gestures.whatever_the_mouse_does_stays_whole, gestures.a_made_up_click_is_left_alone, gestures.nothing_stays_taken, own.typing_in_the_same_app, own.keys_go_where_the_cursor_is_after_the_pause, own.what_they_type_while_the_front_is_lent]
 # Until the engine's openings PR: these two dialogs, and nothing else, may be in front for this many milliseconds.
 ALLOWED = {"electron": 100, "web": 100}
 PROGRAM = {"electron": "\\electron.exe ", "web": "\\chrome.exe "}  # the dialog belongs to another process of the same program
