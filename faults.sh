@@ -158,6 +158,31 @@ astray-unheard@astray ~ watch.rs ~ self.astray |= events ~ self.astray &= events
 astray-said-again@astray ~ run.rs ~ std::mem::take(&mut self.watch.astray).then_some ~ self.watch.astray.then_some
 close-is-harmless@astray ~ risk.rs ~ && !CLOSES.names(last) ~ 
 close-all-only-shows@astray ~ known.rs ~ close tab, close all, close all windows" ~ close tab"
+first-with-alt@first ~ first.rs ~ && !c.alt ~ 
+first-with-both@first ~ first.rs ~ c.cmd != c.ctrl ~ (c.cmd || c.ctrl)
+first-prints-shifted@first ~ first.rs ~ "p" | "n" => !c.shift ~ "p" | "n" => true
+first-finds-in-mail@first ~ first.rs ~ !c.shift && kind != Kind::Messenger ~ !c.shift
+first-opens-in-mail@first ~ first.rs ~ !c.shift && !picky ~ !c.shift
+first-any-key@first ~ first.rs ~ _ => false,\n    };\n    let refused ~ _ => true,\n    };\n    let refused
+first-by-the-menu-of-its-key@first ~ first.rs ~ (Some(c), _) | (None, Action::Keys(c, _)) ~ (_, Action::Keys(c, _))
+first-in-edit@first ~ first.rs ~ [&EDITS, &FORMATS ~ [&FORMATS, &FORMATS
+first-in-format@first ~ first.rs ~ &FORMATS, &TOUCHES ~ &TOUCHES
+first-on-the-selection@first ~ first.rs ~ &TOUCHES, &CLOSES ~ &CLOSES
+first-closes@first ~ first.rs ~ &TOUCHES, &CLOSES] ~ &TOUCHES]
+first-undoes@first ~ first.rs ~ || undo(p) ~ 
+first-unread@first ~ first.rs ~ told(p) && !refused(p) ~ !refused(p)
+first-by-its-last-name@first ~ first.rs ~ item.path.iter().all(|p| ~ [last].iter().all(|p|
+first-in-mail-like-anywhere@first ~ first.rs ~ (!picky || ~ (true ||
+first-never-new-in-mail@first ~ first.rs ~ || MAKES.names(last)) ~ )
+first-by-the-last-look@first ~ run.rs ~ table.shown = Refs::of(refs, table).began(&told, &seen); ~ Refs::of(refs, table).began(&told, &seen); table.shown = Some(watch.now());
+first-shown-to-another@first ~ find.rs ~ self.shown.get(&self.agent).copied() ~ self.shown.values().next().copied()
+first-never-shown@first ~ find.rs ~ self.shown.insert(self.agent, view.at); ~ 
+save-of-theirs-unasked@first ~ guard.rs ~ table.strange.get() ~ false
+save-of-theirs-always-asked@first ~ find.rs ~ any(|c| !used(c)) ~ any(|c| used(c) || !used(c))
+save-of-theirs-used-by-another@first ~ find.rs ~ (self.agent, w.id))) ~ (0, w.id)))
+save-of-theirs-with-always@first ~ first.rs ~ habit: None, sale ~ sale
+save-of-theirs-passes-change@first ~ deed.rs ~ [Risk::Marked | Risk::Ruled] ~ [Risk::Marked]
+any-of-theirs-asked@first ~ first.rs ~ if saves(path) ~ if saves(path) || true
 ref-for-any-new-one@generated ~ find.rs ~ gone.get(l).filter(|_| new) ~ gone.values().next().filter(|_| new)
 ref-whatever-is-beside-it@renamed ~ find.rs ~ [beside(i.checked_sub(1)), beside(Some(i + 1))] ~ [String::new(), String::new()]
 two-are-waited-for@generated ~ find.rs ~ seeing(all), may_come: false ~ seeing(all), may_come: true

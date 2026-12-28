@@ -9,8 +9,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::asking::{self, Exactly, Words};
 pub use crate::deed::No;
 use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
-use crate::done_on;
-use crate::first;
 use crate::folders::looks_into;
 use crate::found::Found;
 use crate::hands::{Action, App, Moment, Ticket};
@@ -28,6 +26,7 @@ use crate::table::{Button, Deed, Need, Ruling, Table};
 use crate::text::{clip, plainly};
 use crate::told::reading;
 use crate::view::{Control, View};
+use crate::{done_on, first};
 
 /// Leave to do one thing, once. Only [`Guard`] makes them, and doing the thing uses them up.
 #[derive(Debug)]
@@ -80,8 +79,7 @@ impl Permit {
         &self.0.by
     }
 
-    /// If it may go where the agent has used nothing yet: when that was last shown the app. Only to the very window it was shown, untouched by
-    /// the person since, and with `ctrl` only where the system has no `cmd`. What comes after it needs a use as ever.
+    /// When the agent was last shown the app, if this may go first there. docs/contract.md says to which window.
     pub fn first(&self) -> Option<Moment> {
         self.0.first
     }
