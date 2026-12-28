@@ -31,8 +31,9 @@ pub const LONGEST_FILE: usize = 400;
 /// app that says only in front where its cursor is: a key is judged there by that, and no key puts in text or takes some
 /// out, nor is anything pasted, where nobody can tell. And 68 for a ref that isn't used for what is called something else
 /// since that agent was told of it. And 8 for a key that may have gone to a window which came in front just then, and for
-/// menu items that close one. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 13_158;
+/// menu items that close one. 131 more for what may go to a window where the agent has used nothing yet, and for the question before
+/// it saves what the person did there. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 13_289;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -42,7 +43,8 @@ pub const MOST_SHIPPED: usize = 13_158;
 /// in the PR. The last 176 are for the person's keyboard: 850 of the 1,001 keys they typed in another window of an app went
 /// into the agent's. And 17 for a box that doesn't say whether it is on, and 4 for keys where nobody
 /// can say what has the cursor. And 162 for a message box that comes while an app is told something: neither it nor the app's
-/// window could be read, each look took 5 s, and nobody could press an answer.
+/// window could be read, each look took 5 s, and nobody could press an answer. And 201 for what the person chooses while an app
+/// is lent the front: 13 of 408 clicks on the taskbar were undone, and their Windows key could do nothing, twice.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
@@ -50,7 +52,7 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 6_959),
+    (&["crates/windows/", "app/windows/"], 7_160),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 more are for the name that a
     // person sees beside a control which has none itself. 4 are for a sheet, told once.
