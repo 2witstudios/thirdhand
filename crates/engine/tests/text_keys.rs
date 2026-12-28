@@ -201,10 +201,10 @@ fn the_first_answer_need_not_be_the_last() {
 }
 
 /// Return may send something that nobody sees, whatever the window is called and whichever button it has. Keys that put no
-/// text anywhere go on.
+/// text anywhere go on, but for one that saves: the agent has used nothing there.
 #[test]
 fn return_is_asked_about_where_nobody_says_what_has_the_cursor() {
-    for (key, asks) in [("return", 1), ("escape", 0), ("cmd+s", 0), ("down", 0)] {
+    for (key, asks) in [("return", 1), ("escape", 0), ("cmd+s", 1), ("down", 0)] {
         for (cursor, default) in [(WINDOW, None), (WINDOW, NOTHING), (None, None), (None, NOTHING)] {
             let mut app = app_with(cursor, None, vec![w(Role::Button, "Copy")]);
             app.default = default;
