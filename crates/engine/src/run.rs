@@ -102,7 +102,8 @@ impl<'a> Run<'a> {
     pub(crate) fn all(&mut self, steps: &[Step]) -> Vec<Receipt> {
         let mut receipts: Vec<Receipt> = Vec::new();
         for (i, step) in steps.iter().enumerate() {
-            (self.at, self.marked, self.on, self.due) = (i + 1, step.risky, None, None);
+            (self.at, self.marked, self.on, self.due, self.watch.waits) =
+                (i + 1, step.risky, None, None, None);
             self.table.step = self.at;
             let (was, heard) = (self.seen.clone(), self.told.clone());
             let receipt = self.step(step).unwrap_or_else(|r| r);
@@ -242,6 +243,8 @@ impl<'a> Run<'a> {
         let seen = vec![format!("asked: {what}")];
         let yes = self.guard.ask(self.call.person, self.table, question, &|| self.watch.check().is_err());
         self.watch.check()?;
+        // Whoever answers has their hands on it.
+        self.watch.waits = None;
         yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen)))
     }
 
@@ -287,7 +290,6 @@ impl<'a> Run<'a> {
     pub(crate) fn carry_out(&mut self, make: &Make<'_, 'a>) -> Result<Acted, Receipt> {
         let (mut tries, mut said) = (0, (None, false));
         loop {
-            tries += 1;
             let permit = self.permit(make, &mut said)?;
             self.refs.borrow_mut().acts();
             let noted = self.table.noted();
@@ -301,19 +303,19 @@ impl<'a> Run<'a> {
                 }
             };
             self.table.take_back(noted);
-            let undone = match undone {
-                Undone::NeedsFront(permit) => match self.in_front(permit, make) {
-                    Ok(acted) => return Ok(acted),
-                    Err(undone) => undone,
-                },
-                undone => undone,
+            let tried = match undone {
+                Undone::NeedsFront(permit) => self.in_front(permit, make),
+                undone => Err(undone),
             };
-            match undone {
-                Undone::Over(receipt) => return Err(receipt),
+            match tried {
+                Ok(acted) => return Ok(acted),
+                Err(Undone::Over(receipt)) => return Err(receipt),
+                Err(Undone::Busy) => {}
                 // It isn't what was judged: judge what it is now.
-                _ if tries < 3 => self.look(Scope::Visible)?,
+                _ if tries < 2 => tries += 1,
                 _ => return Err(failed("It keeps changing, so it wasn't used.")),
             }
+            self.look(Scope::Visible)?;
         }
     }
 

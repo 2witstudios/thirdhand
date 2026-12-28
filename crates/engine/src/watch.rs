@@ -14,8 +14,11 @@ use crate::hands::{
 };
 use crate::receipt::{Evidence, Reason, Receipt, failed};
 use crate::record::{Front, Who};
+use crate::still::Pause;
 use crate::view::{Id, View};
 
+/// Why a step waits for a pause.
+pub(crate) const FRONT: &str = "It works only in front";
 /// How long a cancelled call can go unnoticed.
 pub(crate) const NOTICE: Duration = Duration::from_millis(20);
 /// When nothing is heard, look anyway: apps don't announce everything.
@@ -62,6 +65,8 @@ pub(crate) struct Watch<'a> {
     pub(crate) heard: Heard,
     clicks: &'a Clicks,
     pub(crate) borrowed: RefCell<Vec<Borrowed>>,
+    /// Since when this step waits for the person's hands, if it had to.
+    pub(crate) waits: Option<Moment>,
     /// Controls that were given something their app may not have heard of. Kept between calls.
     doubts: &'a Doubts,
 }
@@ -87,7 +92,7 @@ impl<'a> Watch<'a> {
     ) -> Watch<'a> {
         let Engine { hands, limits, clicks, .. } = engine;
         let (heard, borrowed) = (Heard::default(), RefCell::default());
-        Watch { hands: &**hands, app, limits, halt, heard, clicks, borrowed, doubts }
+        Watch { hands: &**hands, app, limits, halt, heard, clicks, borrowed, waits: None, doubts }
     }
 
     pub(crate) fn now(&self) -> Moment {
@@ -224,7 +229,7 @@ impl<'a> Watch<'a> {
         }
     }
 
-    /// Borrows the front, if the person's hands have been still for so long.
+    /// Borrows the front, if this is still a pause of the person's.
     ///
     /// The lease holds on to the watch, and [`Watch::pause`] and everything built on it needs the watch
     /// too: waiting with the front borrowed doesn't compile.
@@ -232,10 +237,11 @@ impl<'a> Watch<'a> {
         &'w mut self,
         forward: Permit,
         before: &Seen,
-        still: Duration,
+        pause: Pause,
     ) -> Result<Lease<'w, 'a>, Undone> {
-        if self.unready(still).is_some() {
-            return Err(Undone::Changed);
+        if let Some(why) = self.unready(pause.still) {
+            let over = || Undone::Over(failed(format!("{FRONT}, and {why}")));
+            return Err(if self.now() < pause.end { Undone::Busy } else { over() });
         }
         let (began, from, ticket) = (self.now(), self.person().front.theirs, forward.ticket());
         let lease = Lease { watch: self, began, from, ticket };
@@ -271,8 +277,10 @@ pub(crate) struct Judged {
 /// Why nothing was done.
 #[derive(Debug)]
 pub(crate) enum Undone {
-    /// It isn't what was judged any more, or the person began to type.
+    /// It isn't what was judged any more.
     Changed,
+    /// The person went on before the front could be borrowed.
+    Busy,
     /// It works only in front.
     NeedsFront(Permit),
     /// It won't work.

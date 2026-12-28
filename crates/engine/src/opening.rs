@@ -80,8 +80,8 @@ impl Engine {
         let app = permit.app().clone();
         let noted = table.noted();
         let mut watch = Watch::new(self, app, &halt, &doubts);
-        let paused = watch.until_paused(true, FRONT).map_err(words)?;
-        *note = (paused < self.limits.still).then_some(HURRIED);
+        let pause = watch.until_paused(self.limits.their_turn, true, FRONT).map_err(words)?;
+        *note = (pause.still < self.limits.still).then_some(HURRIED);
         table.note(0, permit.by(), true);
         watch.start(permit).inspect_err(|_| table.take_back(noted)).map_err(words)?;
         let end = watch.now() + self.limits.open;
