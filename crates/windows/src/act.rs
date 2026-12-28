@@ -231,7 +231,7 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
         return Err(No::Cannot("it holds a password"));
     }
     if let Some((field, own)) = classic::field(&node) {
-        // Keys that come next go here. Where that fails they are refused, so nothing is lost.
+        // Keys that come next go here, or are refused: where that fails, and in a box with a list.
         let _ = desk::focus_on(field);
         return classic::write(field, node.control.role == Role::Area, text, own, until);
     }
