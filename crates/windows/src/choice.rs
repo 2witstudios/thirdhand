@@ -144,7 +144,7 @@ pub(crate) fn read(pid: u32) {
 static AWAITED: Mutex<Option<(u32, Moment)>> = Mutex::new(None);
 
 /// Whether an app that would be sent back may have been clicked just now. The front changes at once, and we hear of the click
-/// up to 63 ms after it. So if the pointer is over it, and something was done just now that we haven't heard of, that is
+/// a little later. So if the pointer is over it, and something was done just now that we haven't heard of, that is
 /// waited for, and then the app is noted.
 pub(crate) fn click_awaited(pid: u32, window: isize) -> bool {
     // Heard already, and the app only came later.
