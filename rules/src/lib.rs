@@ -27,7 +27,7 @@ pub const MOST_SHIPPED: usize = 12_720;
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
 /// Windows' went to 6,500 when the tests under `app/windows/suite` were no longer counted, some 900 lines that
 /// nobody gets. That leaves room for the mends of what was found wrong before the release. 100 more are for what an agent
-/// does in the app the person is using, and it goes no further.
+/// does in the app the person is using, and 10 for keeping what they type out of the agent's page. It goes no further.
 const APART: [(&[&str], usize); 7] = [
     (&["crates/app-store/"], 8_010),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
@@ -35,7 +35,7 @@ const APART: [(&[&str], usize); 7] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 6_600),
+    (&["crates/windows/", "app/windows/"], 6_610),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left.
     (&["crates/mac/"], 7_312),
