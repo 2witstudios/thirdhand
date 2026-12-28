@@ -33,8 +33,8 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
     let on = distinct(places(app, action, view).iter().flat_map(|p| sites(app, p)));
     let mut to: Vec<Where> = found.iter().flat_map(|f| f.to.iter().cloned().map(leads)).collect();
     let mut whats = found.map_or_else(|| vec![harmless], Found::whats);
-    // The agent's mark adds to what it does.
-    if found.is_some_and(|f| f.risks == [Risk::Marked]) {
+    // The agent's mark adds to what it does, and so does that it is asked about all the same.
+    if found.is_some_and(|f| matches!(f.risks[..], [Risk::Marked | Risk::Ruled])) {
         whats.push(harmless);
     }
     if starts(app, action, view) {

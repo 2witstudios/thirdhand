@@ -7,13 +7,14 @@
 //! 4. What couldn't be read is asked about where anything is at "never", since it could be that.
 //! 5. A yes of the person's turns an "ask" into an "allow", and never a "never".
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{BuildHasher, RandomState};
 use std::sync::{Arc, LazyLock};
 
+use crate::chord::Chord;
 use crate::deed::No;
-use crate::hands::{App, Kind, Ticket};
+use crate::hands::{App, Kind, Moment, Ticket};
 use crate::jobs::Jobs;
 use crate::letters::readable;
 use crate::list::distinct;
@@ -91,6 +92,12 @@ pub struct Table {
     log: RefCell<Vec<Ruled>>,
     /// The step being done, counted from 1.
     pub(crate) step: usize,
+    /// The keys it presses, whatever the menu calls them.
+    pub(crate) chord: Option<Chord>,
+    /// When the read began that the agent was shown last, before this call.
+    pub(crate) shown: Option<Moment>,
+    /// Whether this agent has used nothing yet in the window that a key goes to.
+    pub(crate) strange: Cell<bool>,
 }
 
 /// The websites that need an answer of their own. In an app that is no browser, a page that is no website's is the
@@ -103,7 +110,8 @@ pub(crate) fn sites(app: &App, place: &Place) -> Vec<Site> {
 impl Table {
     /// The rules for this caller, with what the person said yes to.
     pub fn new(caller: Caller, said: Vec<Rule>) -> Table {
-        Table { caller, said, jobs: None, log: RefCell::default(), step: 0 }
+        let (chord, shown, strange) = (None, None, Cell::default());
+        Table { caller, said, jobs: None, log: RefCell::default(), step: 0, chord, shown, strange }
     }
 
     /// The rules for a call that began after this many stops.
@@ -121,6 +129,11 @@ impl Table {
         let clocks = self.jobs.as_ref().is_some_and(|(jobs, _)| jobs.clocks().is_some());
         caller.job = caller.job.filter(|_| !caller.until_closed || clocks);
         self.caller = caller;
+    }
+
+    /// Whether the step's keys put in text or take some out.
+    pub(crate) fn puts(&self) -> bool {
+        self.chord.as_ref().is_some_and(Chord::puts)
     }
 
     /// A number for who is asking, by what the server knows and not by a name they chose.

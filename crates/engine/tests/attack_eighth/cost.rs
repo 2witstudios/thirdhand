@@ -275,7 +275,11 @@ fn saving_in_an_app_is_not_asked() {
                 world.apps[0] = world.apps[0].clone().item("File > Save", "cmd+s", Vec::new(), false);
             }
             cursor(&desk, if page { 3 } else { 2 });
-            assert_eq!(questions(&desk, &step).len(), asks_so, "{kind:?} {page} {step}");
+            assert_eq!(
+                questions(&desk, &common::after("Title", &step)).len(),
+                asks_so,
+                "{kind:?} {page} {step}"
+            );
         }
     }
 }

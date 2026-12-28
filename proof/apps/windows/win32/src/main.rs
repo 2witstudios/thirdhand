@@ -11,7 +11,7 @@ use windows::{
         System::LibraryLoader::GetModuleHandleW,
         UI::{
             Controls::{BST_CHECKED, Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW}},
-            Input::KeyboardAndMouse::EnableWindow,
+            Input::KeyboardAndMouse::{EnableWindow, SetFocus},
             WindowsAndMessaging::*,
         },
     },
@@ -44,6 +44,7 @@ const LAST_CLEAR: usize = CLEAR + CLEARS_MS.len() - 1;
 /// The field in the second window, and a check box with three states, which is there only beside that.
 const THEIRS: usize = 130;
 const UPDATES: usize = 131;
+const ASK: usize = 132;
 
 /// What the app itself believes, from what it was told.
 #[derive(Default)]
@@ -154,6 +155,12 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
         (ORDERS, LBN_SELCHANGE) => log("selected", "Parcels", json!(format!("Parcel {}", 1001 + ask(control, LB_GETCURSEL)))),
         // 0 is no mark, 1 a check mark, 2 the one in between.
         (UPDATES, BN_CLICKED) => log("changed", "Updates", json!(ask(control, BM_GETCHECK))),
+        (ASK, BN_CLICKED) if ask(control, BM_GETCHECK) != 0 => {
+            log("asked", "Ask", Value::Null);
+            // SAFETY: a live window and strings of the program's own.
+            let said = unsafe { MessageBoxW(Some(window), w!("Delete these files?"), w!("Check"), MB_YESNO | MB_HELP) };
+            log("said", "Ask", json!(if said == IDYES { "Yes" } else { "No" }));
+        }
         (NEWS, BN_CLICKED) => {
             let on = ask(control, BM_GETCHECK) == BST_CHECKED.0 as usize;
             APP.with_borrow_mut(|a| a.news = on);
@@ -283,7 +290,16 @@ unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM
             }
         }
         WM_APP => busy(),
-        WM_ACTIVATE => activated(w.0 & 0xFFFF != 0),
+        WM_ACTIVATE => {
+            let on = w.0 & 0xFFFF != 0;
+            activated(on);
+            // Whoever comes back to the second window writes on where they were, as in any app.
+            // SAFETY: a live window, and a control of its own.
+            if on && let Ok(field) = unsafe { GetDlgItem(Some(window), THEIRS as i32) } {
+                // SAFETY: as above.
+                let _ = unsafe { SetFocus(Some(field)) };
+            }
+        }
         WM_CLOSE if APP.with_borrow(|a| a.dialog == window) => close_dialog(window),
         WM_DESTROY if APP.with_borrow(|a| a.main == window) => {
             // SAFETY: takes a number.
@@ -311,6 +327,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         fill(main);
         // Behind before it shows: a window that opens on top, even for a moment, can catch a click meant for the one below.
         SetWindowPos(main, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
+        // A box that asks something in a message box of the system's while it is ticked.
+        if std::env::var("PROOF_ASKS").is_ok_and(|v| v == "1") {
+            add(main, w!("BUTTON"), "Ask", BS_AUTOCHECKBOX, ASK, (360, 164, 100, 22));
+        }
         if std::env::var("PROOF_BESIDE").is_ok_and(|v| v == "1") {
             // For a person who works in the same app. What they type there is written down.
             let theirs = CreateWindowExW(WINDOW_EX_STYLE(0), w!("Proof"), w!("Theirs"), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 680, 80, 320, 200, None, None, None, None)?;

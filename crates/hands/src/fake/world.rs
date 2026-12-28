@@ -4,36 +4,10 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use super::app::{Does, FakeApp, Known};
+use super::journal::{Entry, Snapshot};
 use super::keys::Held;
 use super::mischief::Twist;
-use crate::{Action, By, Chord, Control, Event, File, FrontRecord, Id, Moment, Role, Ticket, View, What};
-
-/// Something that was done to an app, by whose leave.
-#[derive(Clone, PartialEq, Debug)]
-#[allow(missing_docs)]
-pub struct Entry {
-    /// When it was asked for, and when it was done.
-    pub asked: Moment,
-    pub at: Moment,
-    pub run: u64,
-    pub ticket: Ticket,
-    pub agent: u64,
-    pub by: Vec<By>,
-    pub action: Action,
-}
-
-/// What an app showed and what it knew at a time when it was read.
-#[derive(Clone, PartialEq, Debug)]
-#[allow(missing_docs)]
-pub struct Snapshot {
-    pub at: Moment,
-    pub run: u64,
-    pub controls: Vec<Control>,
-    pub knows: HashMap<Id, Known>,
-    pub focus: Option<Id>,
-    pub files: Vec<File>,
-    pub loading: bool,
-}
+use crate::{Action, Chord, Event, FrontRecord, Id, Moment, Role, Ticket, View, What};
 
 /// What an app says aloud when it does something.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -158,7 +132,7 @@ impl World {
     }
 
     pub(super) fn view(&mut self, run: u64) -> Option<View> {
-        let now = self.now;
+        let (now, mum) = (self.now, self.is_mum(run));
         let app = self.app(run)?;
         let controls = app.controls();
         let shows = |id: &Id| controls.iter().any(|c| c.id == *id);
@@ -173,13 +147,14 @@ impl World {
             controls: controls.clone(),
             knows,
             focus,
+            said: focus.is_some() && !mum,
             files: files.clone(),
             loading,
         });
         let mut shown = controls;
         // Even the platform never sees what a password field holds.
         shown.iter_mut().filter(|c| c.secure).for_each(|c| c.value.clear());
-        Some(View { at: now, controls: shown, focus, default, files, cut, loading })
+        Some(View { at: now, controls: shown, focus: focus.filter(|_| !mum), default, files, cut, loading })
     }
 
     pub(super) fn put(&mut self, after: Duration, run: u64, work: Work) {

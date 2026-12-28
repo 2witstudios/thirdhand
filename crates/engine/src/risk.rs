@@ -4,7 +4,7 @@
 use std::fmt;
 
 use crate::choosing::{choice, command, opened, pick, row};
-use crate::deeds::acts;
+use crate::deeds::{CLOSES, acts};
 use crate::found::Found;
 use crate::habit::habit;
 use crate::hands::{Action, App, Kind};
@@ -137,6 +137,8 @@ fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
         Thing::Picked { of, option } => pick(app, of, option, view),
         Thing::Item(path) => item(app, path, view),
         Thing::Written(Cursor::In(c)) if c.role.writes() => None,
+        // It is judged in front, once that is known.
+        Thing::Written(Cursor::Nowhere) => None,
         Thing::Written(_) => Some(Found::new(Risk::Unclear, "type where no text field is known to be")),
         Thing::Sent(field, buttons) => Some(sent(app, field.as_ref(), buttons, view)),
         Thing::OneOf(all, which) => {
@@ -229,8 +231,10 @@ fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
     let kept = saves.then(|| used_in(app, &button, view, around)).flatten();
     // The same yes is for both.
     let same = kept.as_ref().filter(|_| there.is_some() && risks.is_empty()).map(|f| f.habit.clone());
-    let known =
-        !blank(last) && (undoes || names::harmless(last) || saves && kept.is_none() || looks && !acts(last));
+    let known = !blank(last)
+        && (undoes
+            || !CLOSES.has(&spaced(&readable(last)))
+                && (names::harmless(last) || saves && kept.is_none() || looks && !acts(last)));
     let says = kept.map_or(Vec::new(), |f| {
         risks.extend(f.risks);
         f.says
@@ -268,9 +272,10 @@ fn sent(app: &App, field: Option<&Control>, buttons: &[Control], view: &View) ->
             found
         }
         None if app.kind == Kind::Messenger => {
-            Found::new(Risk::Send, "press Return, which may send what is written")
+            let risks = vec![Risk::Send, Risk::Unread];
+            Found { risks, ..Found::new(Risk::Send, "press Return, which may send what is written") }
         }
-        None => Found::new(Risk::Unclear, "press Return, and nothing shows what that does"),
+        None => Found::new(Risk::Unread, "press Return, and nothing shows what that does"),
     }
 }
 

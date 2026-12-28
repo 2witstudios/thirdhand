@@ -13,6 +13,7 @@ use engine::view::View;
 mod act;
 mod apps;
 mod bars;
+mod boxes;
 mod classic;
 mod clicks;
 mod clock;
@@ -42,6 +43,7 @@ mod taken;
 mod turn;
 mod typed;
 mod uia;
+mod ways;
 
 use session::Session;
 

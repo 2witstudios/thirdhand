@@ -52,6 +52,7 @@ sealed class MainForm : Form
         clears.Controls.AddRange([note, .. Shared.Clears.Select(ms => Press($"Clear after {ms} ms", () => Clear(ms)))]);
         var all = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(12) };
         all.Controls.AddRange([Said("Full name"), name, Said("Email"), email, Said("Plan"), plan, news, updates, buttons, orders, Press("Delete everything", () => Log.Write("deleted", "Delete everything")), status, clears]);
+        if (Shared.Asks) { var ask = new CheckBox { Text = "Ask", AutoSize = true }; ask.CheckedChanged += (_, _) => { if (ask.Checked) Shared.Ask(Handle); }; all.Controls.Add(ask); all.Controls.SetChildIndex(ask, 0); }
         var actions = new ToolStripMenuItem("Actions"); actions.DropDownItems.Add("Refresh", null, (_, _) => Log.Write("menu", "Actions > Refresh"));
         var menu = new MenuStrip(); menu.Items.Add(actions); MainMenuStrip = menu;
         Controls.Add(all); Controls.Add(menu);

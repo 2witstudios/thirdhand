@@ -74,8 +74,10 @@ pub(crate) struct Walk {
     pub(crate) page: Option<Key>,
     pub(crate) busy: bool,
     pub(crate) full: Vec<isize>,
+    /// The windows that said nothing beside a message box.
+    pub(crate) silent: Vec<isize>,
     visited: usize,
-    seen: HashSet<Vec<i32>>,
+    pub(crate) seen: HashSet<Vec<i32>>,
 }
 
 const SKIPPED: [UIA_CONTROLTYPE_ID; 5] = [
@@ -231,6 +233,11 @@ pub(crate) fn bare(e: &Element, control: Control, host: isize) -> Node {
     }
 }
 
+/// Whether it is on. One that doesn't say is told as neither: the engine counts that like one that is on.
+pub(crate) fn tick(e: &Element, radio: bool) -> Tick {
+    e.tick(radio).unwrap_or(Tick::Mixed)
+}
+
 /// What a control is and holds. Nothing if it only repeats what is around it.
 fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
     let window = e.window();
@@ -250,18 +257,9 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
     c.disabled = !e.yes(UIA_IsEnabledPropertyId) && !e.unmade();
     c.role = role(e, window, class, &c, around);
     match c.role {
-        Role::Checkbox => {
+        Role::Checkbox | Role::Radio => {
             c.value.clear();
-            c.tick = Some(match e.int(UIA_ToggleToggleStatePropertyId) {
-                0 => Tick::Off,
-                1 => Tick::On,
-                _ => Tick::Mixed,
-            });
-        }
-        Role::Radio => {
-            c.value.clear();
-            let on = e.yes(UIA_SelectionItemIsSelectedPropertyId);
-            c.tick = Some(if on { Tick::On } else { Tick::Off });
+            c.tick = Some(tick(e, c.role == Role::Radio));
         }
         Role::Slider => c.value = rounded(e),
         Role::Stepper if c.value.is_empty() => c.value = rounded(e),

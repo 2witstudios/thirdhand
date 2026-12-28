@@ -302,6 +302,9 @@ pub enum What {
     /// event's time is the key's own. Say so within 20 ms after the front is back, or after a list opened from behind is
     /// gone, and before [`What::Quit`]; what is known later isn't lost.
     KeyWent,
+    /// A key of ours went just as another window came in front, and may have gone there. Say so before the action
+    /// answers, so that the answer of the same call tells it.
+    KeyAstray,
     /// Something in this app is about to open, and the system doesn't let the platform look after the person's clicks.
     ClicksUnwatched,
     /// A value was set in a field without the keyboard, and its app or page may take it only once the field is left.
@@ -320,6 +323,9 @@ impl What {
             ),
             What::KeyWent => Some(
                 "A key of the person's came while the app had the keyboard, and may have typed or pressed something there. Check the window, and tell them.",
+            ),
+            What::KeyAstray => Some(
+                "Another window came in front just as a key was sent, and may have got it. Look at what it did there, and tell the person.",
             ),
             What::LeaveUnheard => Some(
                 "The app or page may not have noticed that a field was left, and may still go by what stood there before, whatever the field shows. That can be any field you set: once it checks or saves, look at what it saved, not at the field.",

@@ -24,6 +24,20 @@ Any step can carry `risky: true`: the agent says a person should decide.
 
 A control is named by its ref (`e12`) or its exact label. Capitals, a final `…` and a final `:` don't matter. A ref stays with its control for as long as the app runs.
 
+A ref means what this agent was last told that the control is called, in any answer, also of an earlier call. If it is called something else by now, the step isn't done: `It is called something else than you were last told, so it wasn't used.` The answer has both names, so the same step again means the new one. What another agent was told counts for that one alone: a ref that only another was told is stopped the same way. Callers that can't be told apart count as one. The rule holds
+- for a name that speaks of something risky, before or after, on whatever it stands: "Delete draft" is not "Delete account", "Pay $20" is not "Pay $200", and "Delete (3)" is not "Delete (40)",
+- for one that has lost its name,
+- for a row, an option, a link, a tab, a box, a switch or a radio button, whatever they are called, since an app uses the elements of a list again. A count behind a harmless name may change: "Inbox (3)". A row without a name goes by its value.
+
+Any other button may be called something else, as "Play" becomes "Pause". Not noticed, or not well:
+- a new name with only words that thirdhand doesn't know, on a button,
+- a row that is told without any words of its own, and what changes around a button that keeps its name,
+- a row without a name that changes in the moment between the last look and the click from behind,
+- two names that differ only after their first 160 characters: the answer shows them alike. `look` with the ref as `filter` gives the whole name,
+- a row, a tab or an option whose name changes every second, such as "45 %": each click by its ref is stopped, as the number could as well be that of another invoice. Its label changes as well, so there is no way to it by name either: only a control beside it, or the keyboard.
+
+A step that names its control by its label isn't affected.
+
 A list with a mistake in it is refused whole, before anything is done.
 
 ## 2. Receipts
@@ -347,7 +361,7 @@ Each control is in the app's own window or on a website. The website is the exac
 
 A page's line says whose it is: `page "Cart" on shop.example.com`. The rest of its address isn't told to the agent, since it can hold a password.
 
-The site is part of what a step was judged by. If a page goes to another one before the step is done, nothing is done: `The page went to another website meanwhile, so this wasn't done.` Its refs mean nothing on the new site.
+The site is part of what a step was judged by. If a page goes to another one before the step is done, nothing is done: `The page went to another website meanwhile, so this wasn't done.` Its refs mean nothing on the new site. For a key, where the cursor is in front counts too, and then it says that: `The cursor is on another website, or it can't be told on which, so this wasn't done. Click or type in the control itself instead of pressing keys.`
 
 ## 5. Errors
 
@@ -439,7 +453,7 @@ A rule or a layer that can't be read refuses the whole call. It could have been 
 ### Whatever the rules say
 
 - **No off-limits apps**: password managers, PurePoint, thirdhand itself, system settings, anything with a shell in it, and what won't say what it is.
-- **No typing or pasting into password fields**, by any way. That is a field the system calls one, or one whose name says so though it shows its text. Nothing is typed where it can't be told what the cursor is in: another computer's screen, a frame that can't be read.
+- **No typing or pasting into password fields**, by any way. That is a field the system calls one, or one whose name says so though it shows its text. Nothing is typed where it can't be told what the cursor is in: another computer's screen, a frame that can't be read, an app that doesn't say. The same goes for what a key takes out.
 - **Without their yes it isn't done**, and an answer has a minute in thirdhand's own window (longer while the person's focus is in it, five at most), ten in a chat. The agent is told whether the person said no, or why there was no answer. [Questions to the person](questions.md) has the rest.
 
 ### A website without a yes
@@ -623,11 +637,38 @@ Two copies of an app can be worked in at once. A key that went to one also stops
 
 If nobody asks about that app again, nobody hears of a key that is known only after the last answer. In an app that is the person's own nothing is said while they have the window with the keyboard: their keys go there anyway. A platform that doesn't tell `KeyWent` yet leaves the agent without all this.
 
+**A key of ours can go astray**: another window comes in front in the very moment it goes. A platform that looks once more right after the key says `KeyAstray` then, before the action answers. The answer tells it once, below the receipts, and doesn't say of which step: `Another window came in front just as a key was sent, and may have got it. Look at what it did there, and tell the person.` If nobody reads that answer, the next one about the app tells it. No step is held up by it: each is judged by the window as it is then.
+
 **The person can be in the same app, in another window of it.** Bringing the app forward changes nothing then, and it is a window that is borrowed for. The platform knows which one they had. It says `Asked` in the record before it asks for the agent's window, `Ours` once the system says that it is there, and `Theirs` once the system says so of theirs again, or they chose the agent's themselves. If reports may have been missed, as after a change of desktop, sleep or a locked screen, a window that was lent is `Asked` again: nobody can tell. So the platform says it afresh after each report of an app in which a window was lent, also when the person has been in another app meanwhile, since the agent's window can still be the one on top. Until it is `Theirs`, nothing is taken for given back: it is asked once more, the receipt says so, the call ends, and no agent gets the front. A window that comes later goes back like an app that does. The platform also ends an `Asked`: as soon as it can tell, when that window closes, and after a minute at the latest: until then no agent gets the front in any app, since the window could still take the person's keyboard, and a step that needs it says so: `… may still be in front of the person's: its app isn't answering, or the system doesn't say where it is.` A platform whose windows never need this leaves it at `Theirs`.
 
 **One process works for several agents.** Each permit says whose it is, by a number: the same for one agent from one job to the next, if a client that speaks for the person names both it and its machine, and the same for one connection of any other program, also where no date is known. An agent and a connection never have the same one. If neither is known it is another each time. What one agent used is never taken for another's.
 
+**What may go to a window in which the agent has used nothing yet.** Any other key without a control, and any other menu item, waits until the agent has used something there: a platform refuses it, and says that something in the window has to be used first. These may go first:
+
+- the keys Ctrl or Cmd with S, Shift and S, P, F, O or N. In a mail program not F and O, which can forward or open the mail that is selected, and in a file manager not O. A key is judged as a key, whatever menu item it stands for;
+- a menu item, unless a part of its path is a menu for the cursor or for what is selected (Edit, Insert, Format, Table, Cells, Data, Arrange, Layer, Object, Image, Style, Text, Selection, Sort, Services), begins with "Undo", is Replace All, closes a window or a tab, or can't be read. In a mail program and a file manager only what is in the menus View, Go and Window, and New, New Message, New Mail, New Folder, New Window and New Tab.
+
+For these `Permit::first()` gives the moment at which the read began that the agent was shown last, in any answer about that app. What the engine reads between the steps is no such look. The platform answers for the rest, right before it goes: it is the very window that the agent was shown then, with the same title and tab, and the person hasn't used it since. If either can't be told, it is refused, and so it is after the agent closed a window or a tab in the app, until it has used something there again: nobody chose what came up then. What the person did there before that look doesn't count, since the agent has seen what came of it, but for the last 2 s before it: a look in the middle of a word is no leave to go on in it. Where the agent has used something in that window `first()` gives nothing, and the platform's ordinary rule holds alone. On a system that has a Cmd key it refuses these with Ctrl, which means something else there. It isn't a use of the window: the next key needs one, also in a dialog that this one opened.
+
+To save there keeps what the person did, so it is asked about first, unless the agent may do everything: `press Cmd+S, though this agent has used nothing there yet: it saves what you did`. There is no "always" for it. The key counts whatever its item is called.
+
+Known limits: the names of the menus are known in every language that the guard has for Edit and Format, and the others in English alone. An item chosen by its name that saves under one that nobody knows is asked about as unknown, and can be allowed for always. At Full an item that acts on what is selected goes if nobody knows its name for one that does. A save at Full keeps the person's own changes too.
+
 **What only takes the keyboard for a moment is done from behind.** The platform answers `NeedsPause`, as for a list of options that takes the keyboard while it opens. Then the same rule for the front holds, the person's hands have to be still as for a borrowing, and what is done is judged again. Nothing is borrowed and nothing given back. It is never the answer to closing a list, which would have the keyboard while the engine waits. The permit then says since when they were known to be still, and if they have done anything since, nothing is done.
+
+**An app may say only in front where its cursor is.** From behind the platform then gives no `focus`, and answers `NeedsFront` to a key without a control. If it says instead that the cursor is somewhere it can't show, it has to have seen that in front. In front the key is judged by what really has the cursor, before it is pressed: a password field refuses it, and a rule for that button counts. If that has to be asked, the front goes back first, the question names what has the cursor if the key would use it, and the step is then done in front. A key that puts in text is never asked about before that: nobody could say yet where it goes. If the cursor is somewhere else by then, the person is asked once more, or nothing is done.
+
+**No text goes where nobody can tell what has the cursor.** That holds for the keys that put in text or take some out: a letter, a digit or any other character, also with Alt or AltGr, Space, Backspace, Delete, and Ctrl or Cmd with V, Y or X, whatever menu item they stand beside. It holds too for a menu item or a button that is called Paste. Where no `focus` is given they are done in front, though some would work from behind. A key is offered to the platform from behind first: if it may not go to that window at all, the platform refuses it there, and the front isn't taken for nothing. If it may, the answer to a key for text without a control is always `NeedsFront`, never `Changed`, also if the app has come forward by itself by then: in front the engine finds out what has the cursor, and offers the key again with it. There the engine waits for the app to name a control, as long as the time in front allows: some name their window first and the control a moment later. If it doesn't, the step is refused and names the way out: a click on the control first, or a menu item for it. All other keys still go, such as Ctrl+S, and any other menu item goes on from behind.
+
+An app that names only its window, or a page as a whole, counts as one that doesn't say: it can have a password field in it that nobody sees. The price is plain. With nothing chosen, shortcuts of a single letter don't work, and neither do Delete or pasting files into a window where nothing has the cursor. An app that draws everything itself gets no text by key at all: there only a menu item works, and the refusal says so. A sign that makes it safe for one app or toolkit can lift this later, if it is measured.
+
+**Return where nobody says what has the cursor** may send something that isn't shown, whatever the window's own button does. So it is judged as sending in a messenger, and elsewhere as something that nobody knows; the button counts beside that.
+
+So `focus` is the control that has the cursor, or the window or dialog if the app names no other, or nothing if it doesn't say. From behind, a platform names the window only if that is known to be the last word, and otherwise gives nothing: a window that is named is refused at once, and for nothing the engine waits in front. The platform never sends a key for text without a control. It may count more keys as putting in text than the engine does, such as Ctrl with K or D on a Mac, and refuses those itself in the same way, where no control is named and also in a password field: the engine doesn't know which system it is on. A platform that knows that the cursor is somewhere it can't show says so, by an `Id` that no control has, and never leaves it out.
+
+**On which website the cursor is** is seen in front as well. If that is another one than the page in the window, the key isn't sent, whoever would allow it there, and the answer names another way. The price: in a browser that says only in front where its cursor is, no key works in a frame from another website, also right after a click there. `type` does, and so do clicks.
+
+Known limits: Tab and the arrows go where nobody says what has the cursor, and so does Return at Full, unless it presses a button that pastes. `open` on such a button still goes there. A menu item that puts in text under another name, such as Insert > Date, isn't known for one. From behind it goes wherever the cursor is, also where the app doesn't say. It types only what the app itself puts there.
 
 **The time in front can be too short.** If the app doesn't answer in it, the step says `There wasn't enough time in front; nothing was done. Try again.`, and not that the app hangs. That has to be true: a platform answers `Hung` only if nothing was sent to the app but the wish that it come forward, and otherwise `Silent`, or says in its own words what may have happened.
 

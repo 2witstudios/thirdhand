@@ -245,6 +245,8 @@ fn chooses(mac: &Mac, app: &App, view: &View) {
     let photo = view.controls.iter().find(is).expect("the button for a file").clone();
     println!("       {}: {:?}", photo.line(), act(mac, app, &view, Action::Press(photo.clone())));
     let view = until(mac, app, "a file window", |v| named(v, "Cancel").is_some());
+    let cancel = view.controls.iter().filter(|c| c.words() == "Cancel").count();
+    assert_eq!(cancel, 1, "each of its buttons is told once: {:#?}", lines(&view));
     whose::says("the file window", i32::try_from(app.run).unwrap());
     let keys = Chord::parse("cmd+shift+g").unwrap();
     let found = mac.menu(app, Menu::Keys(&keys), clock::now() + LONGEST_CALL).unwrap();
