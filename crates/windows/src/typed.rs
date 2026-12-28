@@ -95,6 +95,12 @@ pub(crate) fn settle(s: &mut Session, until: Moment) {
     }
 }
 
+/// Whether what was typed last is a whole text that no key has gone to since. The next key that edits is refused then, before
+/// the front is borrowed for it.
+pub(crate) fn is_fresh(s: &Session) -> bool {
+    s.typed.as_ref().is_some_and(|t| t.whole && !t.keys)
+}
+
 /// Before a key goes to the app in front, with the focus on `at`. One for the whole window, as Return is, finds the text handed
 /// over. One that edits is refused after a whole text: the cursor needn't be behind it, and some fields select all whenever they
 /// are entered, also when their window comes to the front.

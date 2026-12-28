@@ -102,6 +102,11 @@ pub(crate) fn press(
     if let Some(c) = at {
         s.same(c)?;
     }
+    let for_window = keys.for_window(at.is_some_and(|c| c.role == Role::Area));
+    let edits = !for_window && !keys.only_moves();
+    if edits && typed::is_fresh(s) {
+        return Err(No::WHOLE);
+    }
     if s.focus(windows) != at.map(|c| c.id) {
         return Err(No::Changed);
     }
@@ -109,8 +114,6 @@ pub(crate) fn press(
         s.sure_of_default()?;
     }
     let node = at.and_then(|c| s.nodes.get(&c.id)).cloned();
-    let for_window = keys.for_window(at.is_some_and(|c| c.role == Role::Area));
-    let edits = !for_window && !keys.only_moves();
     if s.in_front() {
         // The keys would go to their list, or with the Alt they hold.
         if desk::choosing() {
