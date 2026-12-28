@@ -166,7 +166,7 @@ window "Contacts"
 
 A click of the person's can come in the very moment in which something opens over their window. If the platform has caught it and couldn't send it on, the answer says once, below the receipts or above the window that `look` shows: `A click of the person's went nowhere, because it came just as something opened here. Tell them, so that they can click again.` If the system doesn't let the platform look after their clicks at all, it says that instead: one may have landed in what opened. Neither changes a receipt. What is known only after the call, or in a call that failed, is in the next answer about that app.
 
-One more thing is said in the same way, once and without changing a receipt: `The page may not have noticed that the field was left. If it checks or saves then, look whether it did.` The person was in another window of the same browser, so the field was set without taking the keyboard from them.
+One more thing is said in the same way, once and without changing a receipt: `The app or page may not have noticed that a field was left, and may still go by what stood there before. That can be any field you set: once it checks or saves, look whether it took the new value.` Some fields hand their value to the app only when the keyboard leaves them, in apps as well as in pages, and one that is set from behind never had it. So the window can show the new value while the app still has the old one, and `confirmed` says only what the window shows. It is said once in an answer, however many fields it holds for, and again in the next answer if another was set since. The platform says it only where it couldn't have the field left.
 
 ### A field that didn't stay
 
