@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use engine::hands::Moment;
 use engine::place::Place;
-use engine::view::{Control, Role};
+use engine::view::{Control, Role, Tick};
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::{BS_DEFPUSHBUTTON, ES_MULTILINE};
 
@@ -231,6 +231,11 @@ pub(crate) fn bare(e: &Element, control: Control, host: isize) -> Node {
     }
 }
 
+/// Whether it is on. One that doesn't say is told as neither: the engine counts that like one that is on.
+pub(crate) fn tick(e: &Element, radio: bool) -> Tick {
+    e.tick(radio).unwrap_or(Tick::Mixed)
+}
+
 /// What a control is and holds. Nothing if it only repeats what is around it.
 fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
     let window = e.window();
@@ -252,7 +257,7 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
     match c.role {
         Role::Checkbox | Role::Radio => {
             c.value.clear();
-            c.tick = e.tick(c.role == Role::Radio);
+            c.tick = Some(tick(e, c.role == Role::Radio));
         }
         Role::Slider => c.value = rounded(e),
         Role::Stepper if c.value.is_empty() => c.value = rounded(e),
