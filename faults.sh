@@ -155,18 +155,36 @@ only-one-list-told@shut ~ steps.rs ~ in open { ~ in open.into_iter().take(1) {
 list-loads-again@shut ~ steps.rs ~ for closed in [false, true] { ~ for closed in [true] {
 list-loaded-before@shut ~ engine.rs ~ .filter(|_| run.opened.is_empty()) ~ 
 last-seen-told-as-now@endings ~ engine.rs ~ let unseen = run.finish(was.as_ref().unwrap_or(&first)).err(); ~ let unseen = run.finish(was.as_ref().unwrap_or(&first)).err().filter(|r| matches!(r, Receipt::Failed(why) if why.words.contains("running")));
-held-not-counted@held ~ held.rs ~ if more.is_empty() || !commits_it( ~ if true || !commits_it(
-held-only-in-one-call@held ~ run.rs ~ hold(&mut self.refs.borrow_mut().held, chosen); ~ drop(chosen);
-held-only-when-on@held ~ held.rs ~ risks.retain(|r| *r < Risk::Open); ~ risks.retain(|r| *r < Risk::Open && c.tick != Some(Tick::On));
-held-without-its-heading@held ~ held.rs ~ o.id == c.id && c.role == Role::Radio) ~ false)
-held-though-taken-back@held ~ held.rs ~ h.id == chosen.id || !off(h) ~ h.id == chosen.id || off(h)
-held-for-what-refuses@held ~ held.rs ~ answers(&c.label) != Some(Answers::Refuses) && ~ 
-held-by-the-name-alone@held ~ held.rs ~ (harms || named(&c.label)) ~ harms
-held-and-out-of-sight-untold@held ~ asking.rs ~ unseen(case).into_iter().map(str::to_owned).collect() ~ Vec::new()
-held-ended-by-another-dialog@held ~ held.rs ~ h.place == c.place && h.dialog == dialog(c, before) ~ h.place == c.place
-held-for-ever@held ~ held.rs ~ !its(h) || now.get(h.id).is_some() ~ true
 option-pastes-unseen@text_keys ~ reach.rs ~ Thing::Used(c) | Thing::Command { option: c, .. } => ~ Thing::Used(c) =>
 option-pastes-before-anyone-says@text_keys ~ done_on.rs ~ Action::Pick { of, option } => of.role == Role::MenuButton && pastes(&option.label), ~ 
+held-not-counted@held ~ held.rs ~ if more.is_empty() || ~ if true || 
+held-only-in-one-call@held ~ run.rs ~ refs.borrow_mut().held.step = None; ~ refs.borrow_mut().held = Default::default();
+held-also-by-the-person@held_seen ~ run.rs ~ refs.borrow_mut().held.step = None; ~
+held-only-when-on@held ~ held.rs ~ tick: c.tick.map(|_| Tick::On), ~
+held-without-its-heading@held ~ held.rs ~ at.and_then(|at| about(&view.controls, at)) ~ at.and(None)
+held-though-taken-back@held ~ held.rs ~ self.all.retain(|h| h.c.id != c.id || !alike(&h.c, c)); ~
+held-though-off-again@held ~ held.rs ~ && !(c.role == Role::Radio && c.tick == Some(Tick::Off)) ~
+held-for-what-refuses@held ~ held.rs ~ answers(&c.label) != Some(Answers::Refuses) && ~ 
+held-by-the-name-alone@held ~ held.rs ~ && (harms || named(&c.label)), ~ && harms,
+held-and-out-of-sight-untold@held ~ asking.rs ~ unseen(case).into_iter().map(str::to_owned).collect() ~ Vec::new()
+held-for-ever@held_seen ~ held.rs ~ .for_each(|h| h.over = true) ~ .for_each(drop)
+held-ended-though-unseen@held_seen ~ held.rs ~ ends && gone(&h.c)) ~ ends && there(&h.c).is_empty())
+held-ended-by-one-of-two@held_seen ~ held.rs ~ ends && gone(&h.c)) ~ ends)
+held-not-when-drawn-anew@held_seen ~ held.rs ~ (h.c.id, h.over) = (c.id, false); ~ h.over = false;
+held-not-when-back@held_seen ~ held.rs ~ (h.c.id, h.over) = (c.id, false); ~ h.c.id = c.id;
+held-ended-by-next@held_seen ~ held.rs ~ && !turns(l); ~ ;
+held-by-its-number-alone@held_seen ~ held.rs ~ h.c.id != c.id || !alike(&h.c, c) ~ h.c.id != c.id
+held-in-its-frame-alone@held_seen ~ held.rs ~ place.pages().into_iter().next(); ~ place.pages().into_iter().next_back();
+held-not-from-a-button-with-a-list@held_seen ~ held.rs ~ | Thing::Command { .. } => true, ~ => true,
+held-though-done-at-once@held_seen ~ held.rs ~ c.role != Role::MenuButton || ~ true ||
+held-though-it-shows@held_seen ~ held.rs ~ own.clone().filter(|_| !shows) ~ own.clone()
+held-as-it-was-called@held_seen ~ held.rs ~ same(&h.c, view).map_or(Vec::new(), |c| kinds(c, view)); ~ same(&h.c, view).map_or(Vec::new(), |_| Vec::new());
+held-after-leaving@held_seen ~ held.rs ~ let ends = left || ~ let ends = false && left ||
+held-not-for-a-key@held_seen ~ held.rs ~ || c.role.unfolds() ~ 
+held-not-for-rows@held_seen ~ held.rs ~ c.in_page() && c.role == Role::Row ~ false
+held-not-for-options@held_seen ~ held.rs ~ chooses(c) || c.role == Role::Option ~ chooses(c)
+held-not-for-the-menu@held_seen ~ held.rs ~ Thing::Item(path) => harms || saves(path) ~ Thing::Item(_) => harms
+held-not-for-return@held ~ held.rs ~ Thing::Sent(..) | Thing::Hidden(_) => true, ~ Thing::Sent(..) => false,
 LIST
 }
 

@@ -12,7 +12,6 @@ use crate::find::Refs;
 use crate::front::OneFront;
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
 use crate::hands::{Action, Moment, Scope};
-use crate::held::{Held, hold};
 use crate::place::Site;
 use crate::receipt::{self, Evidence, Reason, Receipt, failed};
 use crate::step::Step;
@@ -85,6 +84,8 @@ impl<'a> Run<'a> {
         let told = Told::of(&seen, &watch.app, table);
         table.read(&told);
         refs.borrow_mut().learn(&told, &seen);
+        // What has changed since the last call, the person did.
+        refs.borrow_mut().held.step = None;
         Ok(Run {
             watch,
             refs,
@@ -151,6 +152,7 @@ impl<'a> Run<'a> {
         self.told = Told::of(&self.seen, &self.watch.app, self.table);
         self.table.read(&self.told);
         self.refs.borrow_mut().learn(&self.told, &self.seen);
+        self.refs.borrow_mut().held.notice(&self.watch.app, &self.seen);
     }
 
     /// The control a step means. The one before may still be bringing it up, or the page it is on is still loading.
@@ -265,7 +267,7 @@ impl<'a> Run<'a> {
     }
 
     pub(crate) fn judge(&self, action: Action, yes: Option<&Yes>) -> Verdict {
-        let gone = gone(&self.set, &self.refs.borrow().held, &self.seen);
+        let gone = gone(&self.set, &self.refs.borrow().held.all, &self.seen);
         let case = Case {
             app: self.watch.app.clone(),
             view: &self.seen,
@@ -286,8 +288,7 @@ impl<'a> Run<'a> {
             tries += 1;
             let permit = self.permit(make, &mut said)?;
             self.refs.borrow_mut().acts();
-            let chosen = Held::chosen(&self.watch.app, permit.action(), &self.seen);
-            hold(&mut self.refs.borrow_mut().held, chosen);
+            self.refs.borrow_mut().held.acts(&self.watch.app, permit.action(), &self.seen);
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
             let done = if self.only_in_front(permit.action()) {

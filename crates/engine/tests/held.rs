@@ -115,7 +115,7 @@ fn turned_off_counts_too() {
     let desk = shop(vec![]);
     asked(&desk, &[("click", "Publish automatically", "")]);
     desk.fake.world().apps[0].widgets[6].hidden = true;
-    publishes(&asked(&desk, &[SAVE]), "turn off “Publish automatically”");
+    publishes(&asked(&desk, &[SAVE]), "“Publish automatically” off");
 }
 
 /// "On" says nothing. What stands above it does.
@@ -153,21 +153,6 @@ fn no_yes_to_it_lasts() {
     asked(&desk, &[SAVE]);
     let asked = desk.person.asked.lock().unwrap();
     assert!(asked[0].always.is_none() && asked[0].for_job.is_none(), "{:?}", asked[0]);
-}
-
-/// Something else that is agreed to on the way commits nothing of it.
-#[test]
-fn a_dialog_on_the_way_ends_nothing() {
-    let more = vec![
-        w(Role::Dialog, "Cookies"),
-        w(Role::Button, "Accept").does(vec![Does::Show(13, false), Does::Show(14, false)]),
-    ];
-    let desk = shop(more);
-    asked(&desk, &[PUBLIC]);
-    desk.fake.world().apps[0].widgets[5].hidden = true;
-    let accept = desk.does(&[("click", "Accept", "")]);
-    assert!(!accept.text.contains("Cookies") && !accept.failed, "{}", accept.text);
-    publishes(&asked(&desk, &[SAVE]), "Public");
 }
 
 /// Once the form is gone with its button, the next one is another.

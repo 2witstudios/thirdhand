@@ -109,7 +109,7 @@ impl<'a> Run<'a> {
             let by_name = !matches!(action, Action::Keys(..) | Action::Menu(_));
             let sound = sound && !(by_name && twins(view) > twins(&self.seen));
             let stood = self.refs.borrow().stood(action.control());
-            let gone = gone(filled, &self.refs.borrow().held, view);
+            let gone = gone(filled, &self.refs.borrow().held.all, view);
             let case = Case { app: app.clone(), action, view, gone: &gone, marked, stood, now };
             let Verdict::Go(permit) = self.guard.judge(self.table, case, yes.as_ref()) else { return None };
             // It may be other rules that let it through as it is now.

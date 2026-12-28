@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::held::Held;
+use crate::held::Choices;
 use crate::place::Place;
 use crate::receipt::{Reason, Receipt};
 use crate::text::plain;
@@ -18,7 +18,7 @@ pub(crate) struct Refs {
     /// Whether something was.
     acted: bool,
     /// What was chosen there and still has to be committed.
-    pub(crate) held: Vec<Held>,
+    pub(crate) held: Choices,
 }
 
 #[derive(Debug)]
