@@ -128,7 +128,8 @@ pub(crate) fn awaited(pid: u32) -> bool {
     }
     *awaited = Some((pid, now + quirks::HEARD));
     drop(std::thread::spawn(move || {
-        ears::until(pid, quirks::HEARD, || !ears::unheard());
+        let heard = ears::until(pid, quirks::HEARD, || !ears::unheard());
+        clock::trace(&format!("WAITED {:?} for {pid}, heard {heard}", clock::now().since(now)));
         *lock(&AWAITED) = Some((pid, clock::now()));
         afresh();
         *lock(&AWAITED) = None;
