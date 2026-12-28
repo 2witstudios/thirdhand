@@ -44,6 +44,7 @@ pub(super) fn shows(view: &str) {
 pub(super) fn pictures(t: &mut Try) {
     shows("3");
     let (_, view) = t.opens();
+    t.row("Downloads");
     let picture = t.until("a picture of a file", |v| {
         let its = |c: &&Control| !c.in_page() && c.role == Role::Image && c.label.contains("made-up-");
         v.controls.iter().find(its).map(|c| c.label.clone())
@@ -52,10 +53,8 @@ pub(super) fn pictures(t: &mut Try) {
     println!("       a click on {picture:?}: {}", out.text);
     let files = t.until("the window for files", |v| v.file_windows.first().map(|w| w.files.clone()));
     let came = t.came();
-    t.check(
-        &format!("no file by a picture, {view}"),
-        files.is_none() && came.is_empty(),
-        &(files, came, asked),
-    );
+    let right =
+        files.is_none() && came.is_empty() && out.text.contains("macOS doesn't tell which file an icon is");
+    t.check(&format!("no file by a picture, {view}"), right, &(files, came, asked, &out.text));
     t.cancels();
 }
