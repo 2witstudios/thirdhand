@@ -33,7 +33,10 @@ def verdict(runs, persons):
             if not r["right"] and not (known and known in r["answer"]): bad.append(f"{who}: WRONG{', and not for the reason it is exempt for' * bool(known)}: {r['answer'][-600:]!r}")
     return bad
 
-def found(r): return [(x["what"], x["control"], x["value"]) for x in dirt(r) + theirs(r["record"], r["person"])][:8]
+def found(r):
+    """What was in the app: each key and each change once, by name, and how many rows of the mouse. A drag has many, and hid the letter in run 52209521149."""
+    rows = [(x["what"], x["control"], x["value"]) for x in sorted(dirt(r) + theirs(r["record"], r["person"]), key=lambda x: x["at"])]; mouse = sum(what in ("mouse", "scroll") for what, _, _ in rows)
+    return [x for i, x in enumerate(rows) if x[0] not in ("mouse", "scroll") and x not in rows[:i]][:8] + [f"{mouse} rows of the mouse"] * bool(mouse)
 
 def openings(runs):
     """How much the round can say of the app's list. A clean one in which nobody pressed a key as the list was open was only quiet."""
@@ -88,6 +91,7 @@ def check():
     letter = dict(rows=[row(500, "changed", "Email", form["email"] + "q"), row(700, "changed", "Email", "ada@example.com")], lost=[(499, "key q")])
     cases = {"as it should be": (round_of(), None), "a letter that was put right": (round_of(letter), "IN THE APP"), "a Tab that changed nothing": (round_of(dict(rows=[row(500, "key", "", "\t")], lost=[(499, "key Tab")])), "IN THE APP"),
              "a letter in the form that is exempt": (round_of(page=letter), "IN THE APP"), "a key that was lost and got nowhere": (round_of(dict(lost=[(499, "key q")])), None),
+             "a letter after a long drag": (round_of(dict(rows=[*(row(480 + i, "mouse", "", {"x": i}) for i in range(12)), *letter["rows"]], lost=[(480, "down 1,1"), (491, "up 1,1"), *letter["lost"]])), "ada@example.com" + "q"),
              "a wrong native form": (round_of(dict(right=False, answer="FAILED")), "WRONG"), "the page form right": (round_of(page=dict(right=True)), "Remove the exemption"), "the page form wrong in another way": (round_of(page=dict(answer="the server ended")), "not for the reason"),
              "a run missing": (round_of()[:-1], "asked for persons 1 to 3"), "a job missing": (round_of()[:3], "asked for persons 1 to 3"), "none at all": ([], "asked for persons 1 to 3"), "one run twice": (round_of()[:5] + [run("form, page", 1, False, answer=known)], "asked for persons 1 to 3"),
              "a person who hardly typed": (round_of(dict(keys=5)), "only 5 keys"), "nobody typed meanwhile": ([{**r, "person": {**r["person"], "typed": {}}} for r in round_of()], "0 keys were pressed while")}
