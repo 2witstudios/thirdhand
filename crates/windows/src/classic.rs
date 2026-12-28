@@ -61,7 +61,9 @@ pub(crate) fn press(node: &Node, own: bool, until: Moment) -> Result<Answer, No>
         return press_unfocused(node, until);
     }
     let radio = style(node.window) as i32 & BS_TYPEMASK == BS_AUTORADIOBUTTON;
-    if own && !radio {
+    let without = |part| std::env::var("THIRDHAND_WITHOUT").as_deref() == Ok(part);
+    if own && !radio && !without("click") {
+        if without("focus") { return press_unfocused(node, until); }
         // A click that is posted would take the focus once the app hears of it. If it was busy and the person has come to another
         // window of it meanwhile, this one would come over theirs. And in a dialog that isn't active a click does nothing.
         return match focus::window(node) {
