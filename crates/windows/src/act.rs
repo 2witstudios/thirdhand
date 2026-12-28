@@ -13,7 +13,7 @@ use crate::classic::{self, Sort};
 use crate::read::Node;
 use crate::session::Session;
 use crate::uia::Element;
-use crate::{No, bars, clicks, clock, desk, ears, front, keys, menus, pages, quirks, uia};
+use crate::{No, bars, clicks, clock, desk, ears, front, held, keys, menus, pages, quirks, uia};
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     let action = permit.action();
@@ -21,6 +21,10 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     let windows = s.windows();
     let top = windows.first().ok_or(No::Gone)?.handle;
     if matches!(action, Action::Front) {
+        // To ask for the front closes their list.
+        if desk::choosing() {
+            return Err(No::CHOOSING);
+        }
         return if front::bring(s.pid, top, permit.ticket()) {
             Ok(Answer::Shown)
         } else if !desk::answers(top, until) {
@@ -34,7 +38,8 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         return Err(No::Hung);
     }
     if !s.in_front() {
-        front::hush(s.pid, &windows);
+        held::no_more(s.pid);
+        front::watch(s.pid, permit.ticket());
         if opens(action) {
             // Where the system refuses, the step goes on all the same.
             let _ = clicks::watch(s.pid);
@@ -218,8 +223,7 @@ fn focus(s: &Session, c: &Control, until: Moment) -> Result<Answer, No> {
         return Err(No::Front);
     }
     // SAFETY: an ordinary call.
-    unsafe { node.element.0.SetFocus() }.map_err(|_| No::Cannot("it doesn't take the cursor"))?;
-    Ok(Answer::Shown)
+    unsafe { node.element.0.SetFocus() }.map_or_else(|e| after(&e), |()| Ok(Answer::Shown))
 }
 
 fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, No> {
@@ -264,6 +268,15 @@ fn set(node: &Node, number: f64, until: Moment) -> Result<Answer, No> {
 
 fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
     let node = s.same(c)?;
+    if node.open && s.popups.unsure(&node.key) && node.element.lists().is_empty() {
+        let waiting = s.popups.give_up();
+        for n in s.nodes.values().filter(|n| n.open && waiting.contains(&n.key)) {
+            let _ = by(n, &[Way::Collapse], until);
+        }
+        return Err(No::Cannot(
+            "nobody can tell which options are its: something else was opened or done before they came; try again",
+        ));
+    }
     if node.open || s.unfolded.contains(&c.id) {
         return Ok(Answer::Shown);
     }
@@ -292,7 +305,8 @@ fn fold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
 fn pick(s: &mut Session, of: &Control, option: &Control, until: Moment) -> Result<Answer, No> {
     let popup = s.same(of)?;
     let node = s.same(option)?;
-    if option.of != Some(of.id) {
+    // As the last look had it, which is what was judged.
+    if option.of != Some(of.id) || s.nodes.get(&option.id).is_none_or(|n| n.control.of != option.of) {
         return Err(No::Changed);
     }
     if classic::is_option(&node) {
@@ -310,19 +324,5 @@ fn pick(s: &mut Session, of: &Control, option: &Control, until: Moment) -> Resul
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_a_refusal_says_that_nothing_was_done() {
-        let said = |code: u32| after(&Error::from(windows::core::HRESULT(code as i32)));
-        assert_eq!(said(UIA_E_ELEMENTNOTENABLED), Err(No::Disabled));
-        assert!(matches!(said(UIA_E_NOTSUPPORTED), Err(No::Cannot(_))));
-        assert!(matches!(said(E_NOTIMPL.0 as u32), Err(No::Cannot(_))));
-        // It gave up waiting, the button is gone, or its app has failed or is gone: each can come after it was done.
-        let gone = [UIA_E_TIMEOUT, UIA_E_ELEMENTNOTAVAILABLE];
-        for code in gone.into_iter().chain([UIA_E_INVALIDOPERATION, E_FAIL.0 as u32, 0x8007_06BE]) {
-            assert_eq!(said(code), Ok(Answer::Silent), "{code:x}");
-        }
-    }
-}
+#[path = "../tests/unit/act.rs"]
+mod tests;
