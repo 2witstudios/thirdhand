@@ -1,6 +1,6 @@
 # A real yes
 
-`app-store mcp` is built and tested on the practice copy, and can't be used yet: PurePoint has to hand over the key by a pipe, and the program has to come installed and signed (below). Until then an agent that has the tool as a command can run `store`, `upload`, `fill` and `submit` without anyone's yes; only the skill's text tells it to ask. This has to change before the tool is offered to anyone but its owner.
+`app-store mcp` is built and tested on the practice copy, and can't be used yet: PurePoint hands over the key by a pipe on its main branch, but in no release yet, and the program has to come installed and signed (below). Until then an agent that has the tool as a command can run `store`, `upload`, `fill` and `submit` without anyone's yes; only the skill's text tells it to ask. This has to change before the tool is offered to anyone but its owner.
 
 **How it asks.** `app-store mcp` offers the same commands in two MCP tools, `look` and `run`, and asks the person through PurePoint's question that only they can answer ([docs/questions.md](../../docs/questions.md)). Every command that changes something works in three steps:
 

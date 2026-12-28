@@ -8,3 +8,5 @@ app/windows/suite/out/
 app/windows/suite/build/
 proof/out/
 node_modules/
+# Apple's keys
+*.p8
