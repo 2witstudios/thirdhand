@@ -286,7 +286,7 @@ def attaches_a_file(w):
     trace = []; known = set()
     def does(*steps):
         """Does it, and keeps what is new in the window after it."""
-        ok, out = w.act(*steps); time.sleep(1); now = w.look().splitlines(); trace.append((steps, out.splitlines()[0][:200], [l.strip() for l in now if l not in known][:40])); known.update(now); return ok
+        ok, out = w.act(*steps); time.sleep(1); now = w.look().splitlines(); trace.append((steps, " ".join(out.splitlines()[:3])[:400], [l.strip() for l in now if l not in known][:40])); known.update(now); return ok
     try:
         ok = does(("click", w.ref("button", "Attach File: No file chosen"))); until(lambda: '"Open"' in w.look(), 5); known.update(w.look().splitlines())
         if WINDOWS:
@@ -339,7 +339,7 @@ def counts(w):
         print(f"size  {name}: {size[0]} things, {size[1]} rows at most in one list, {size[2]} levels; {len(shown.splitlines())} lines in a look;", "over the limit: " + ", ".join(over) if over else "within the limits;", "thirdhand says it was cut" if "(cut short" in shown else "thirdhand doesn't say it was cut", flush=True)
 
 def main(program):
-    bad = 0; w = Walk(program); print(f"- {SYSTEM}", flush=True)
+    bad = well = asked_on_the_way = 0; w = Walk(program); print(f"- {SYSTEM}", flush=True)
     try:
         for check in CHECKS:
             name = check.__name__; w.began = time.time(); w.agent.says("yes"); before = len(w.agent.questions())
@@ -347,18 +347,20 @@ def main(program):
             except Exception as e: passed, seen = False, f"the walk itself: {type(e).__name__} {e}"
             came = w.fronts(); questions = w.agent.questions()[before:]
             for q in questions: print("      asked:", q[:200])
+            asked_on_the_way += len(questions) * (w.agent.answer.read_text() == "yes")
             if w.left: w.left = False; w.new_chrome()
             # What docs/contract.md lets a step borrow, when it works no other way. The file window is the system's.
             if passed and any(ms > 250 for ms, _ in came) and not (WINDOWS and check is attaches_a_file): passed, seen = False, f"done, but it came forward: {came}"
             need = next((n for n in NEEDS if name in n["checks"] and SYSTEM in n["systems"]), None); took = f"{time.time() - w.began:.1f} s"
-            if passed and not need: print("ok   ", name, took, f"in front, ms: {came}" if came else "", flush=True); continue
-            if need and not passed: print("needs", f"{name}: {need['name']}\n      saw: {str(seen)[:1500]!r}", flush=True); continue
+            if passed and not need: well += 1; print("ok   ", name, took, f"in front, ms: {came}" if came else "", flush=True); continue
+            if need and not passed: print("needs", f"{name}: {need['name']}\n      saw: {str(seen)[:1500]!r} … {str(seen)[-1500:]!r}", flush=True); continue
             bad += 1; print("FAIL ", name, took, f"passes: take “{need['name']}” out" if passed else f"\n      saw: {str(seen)[:4600]}\n      told: {str(w.rows()[-5:])[:900]}\n      front: {came}", flush=True)
             here.keep(f"walk-{name}", log=w.rows()[-200:], trace=w.agent.errors.read_text("utf-8", "replace").splitlines()[-400:])
         try: counts(w)
         except Exception as e: bad += 1; print(f"FAIL  counting: {type(e).__name__} {e}", flush=True)
         if broken := [r for r in w.rows() if r["what"] == "broken"]: bad += 1; print("FAIL  the page's own scripts", broken)
     finally: w.close()
+    print(f"{well} of {len(CHECKS)} pass. The person was asked {asked_on_the_way} times on the way, not counting where they said no")
     print(f"{bad} failed"); return bool(bad)
 
 if __name__ == "__main__": sys.exit(main(sys.argv[1]))
