@@ -14,6 +14,7 @@ def say(what, value=""): print(json.dumps({"at": time.time(), "what": what, "val
 @PROC
 def proc(h, m, w, l):
     if m in (0x100, 0x104): say("key", w)
+    if m in (0x100, 0x104) and w != 0x11 and u.GetKeyState(0x11) & 0x8000: say("with ctrl", w)
     if m in (0x101, 0x105): say("up", w)
     if m in MOUSE:
         (what, button), at, mark = MOUSE[m], u.GetMessagePos(), u.GetMessageExtraInfo(); x, y = (ctypes.c_short(n & 0xFFFF).value for n in (at, at >> 16))
