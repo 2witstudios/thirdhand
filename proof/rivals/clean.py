@@ -33,6 +33,11 @@ def verdict(runs, persons):
             if not r["right"] and not (known and known in r["answer"]): bad.append(f"{who}: WRONG{', and not for the reason it is exempt for' * bool(known)}: {r['answer'][-600:]!r}")
     return bad
 
+def openings(runs):
+    """How much the round can say of the app's list. A clean one in which nobody pressed a key as the list was open was only quiet."""
+    all_ = [o for r in runs for o in r["person"]["openings"]]; pressed, took = (sum(bool(o[k]) for o in all_) for k in ("pressed", "keys"))
+    return f"The list was opened {len(all_)} times, {pressed} of them with a key of the person's pressed meanwhile, and {took} took one" + ". So this says nothing of keys pressed during an opening" * (not pressed)
+
 def round_(persons, planted):
     from routes import TOOLS
     from run import RAW, once
@@ -75,7 +80,7 @@ def check():
     def row(at, what, control="", value=None): return {"at": at * 1000, "what": what, "control": control, "value": value}
     def run(job, person, right=True, rows=(), lost=(), typed=8, keys=70, answer=""):
         return {"job": job, "run": person, "right": right, "answer": answer, "record": [row(1, "ready"), *rows, *[row(900, "saved", "Save", form)] * right],
-                "person": {"began": 0, "typed": {job: typed}, "did": {"keys": keys}, "lost": [], "openings": [{"keys": len(lost)}], "never_arrived": [{"at_ms": at, "what": what} for at, what in lost]}}
+                "person": {"began": 0, "typed": {job: typed}, "did": {"keys": keys}, "lost": [], "openings": [{"keys": len(lost), "pressed": len(lost)}], "never_arrived": [{"at_ms": at, "what": what} for at, what in lost]}}
     known = "FAILED: choose \"Plan\". " + EXEMPT["form, page"] + " over the person's work"
     def round_of(native={}, page={}): return [*(run("form, native", p, **(native if p == 1 else {})) for p in (1, 2, 3)), *(run("form, page", p, **{"right": False, "answer": known, **(page if p == 1 else {})}) for p in (1, 2, 3))]
     letter = dict(rows=[row(500, "changed", "Email", form["email"] + "q"), row(700, "changed", "Email", "ada@example.com")], lost=[(499, "key q")])
@@ -87,9 +92,11 @@ def check():
     wrong = 0
     for name, (runs, want) in cases.items():
         got = verdict(runs, 3); ok = not got if want is None else bool(got) and all(want in g for g in got if "shows nothing" not in g or "shows" in want) and any(want in g for g in got); wrong += not ok; print("ok  " if ok else "FAIL", name, "" if ok else got)
+    for name, runs, want in (("a quiet round says so", round_of(), "0 of them with a key of the person's pressed meanwhile, and 0 took one. So this says nothing"), ("a key pressed in an opening is told", round_of(letter), "1 of them with a key of the person's pressed meanwhile, and 1 took one")):
+        ok = want in openings(runs) and ("says nothing" in openings(runs)) == ("says nothing" in want); wrong += not ok; print("ok  " if ok else "FAIL", name, "" if ok else openings(runs))
     return wrong
 
 if __name__ == "__main__":
     if sys.argv[1] == "check": sys.exit(bool(check()))
-    persons = int(sys.argv[1]); bad = verdict(round_(persons, "--planted" in sys.argv), persons)
-    print(*(f"FAILED {b}" for b in bad), sep="\n"); print("red" if bad else f"green: {len(JOBS)} forms, {persons} persons each"); sys.exit(bool(bad))
+    persons = int(sys.argv[1]); runs = round_(persons, "--planted" in sys.argv); bad = verdict(runs, persons)
+    print(*(f"FAILED {b}" for b in bad), sep="\n"); print(f"{'red' if bad else 'green'}: {len(JOBS)} forms, {persons} persons each. {openings(runs)}"); sys.exit(bool(bad))

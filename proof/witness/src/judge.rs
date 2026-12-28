@@ -100,13 +100,21 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
         "gaps": story.blind.iter().map(|(from, to)| json!([ms(*from), (to - from) / 1000])).collect::<Vec<_>>(),
         "lost": losses.iter().map(|l| json!({ "at_ms": ms(l.at), "what": l.what, "during": story.step(l.at) })).collect::<Vec<_>>(),
         "said": story.steps.iter().filter(|(_, s)| s.starts_with(SAID)).map(|(at, s)| json!([ms(*at), s])).collect::<Vec<_>>(),
-        "openings": openings.iter().map(|Opening { list: o, keys, copies }| json!({ "by": o.by, "at_ms": ms(o.from), "ms": (o.to - o.from) / 1000, "keys": keys, "copies": copies.len(), "seen": o.seen, "during": story.step(o.from) })).collect::<Vec<_>>(),
+        "openings": openings.iter().map(|Opening { list: o, keys, copies }| json!({ "by": o.by, "at_ms": ms(o.from), "ms": (o.to - o.from) / 1000, "keys": keys, "pressed": pressed(story, &borrowed, o).max(*keys), "copies": copies.len(), "seen": o.seen, "during": story.step(o.from) })).collect::<Vec<_>>(),
         "borrowed": borrowed.iter().map(|b| json!({ "what": b.what, "by": b.by, "at_ms": ms(b.from), "ms": (b.to - b.from) / 1000, "during": story.step(b.from) })).collect::<Vec<_>>(),
     });
     if !losses.is_empty() {
         report["record"] = record(story);
     }
     report
+}
+
+/// How many keys the person pressed while a list was open, or while its app had the front for it. None pressed, and that none was lost says
+/// nothing. One pressed just before isn't counted, as it may have arrived first: rather too few than too many.
+fn pressed(story: &Story, borrowed: &[Borrowed], list: &Borrowed) -> usize {
+    let front = borrowed.iter().filter(|b| b.what == "front" && b.by == list.by && b.from <= list.to + REST && list.from <= b.to + REST);
+    let (from, to) = front.fold((list.from, list.to), |(from, to), b| (from.min(b.from), to.max(b.to)));
+    story.did.iter().filter(|d| (from..=to).contains(&d.at) && ["key", "copy", "paste"].iter().any(|k| d.what.starts_with(k))).count()
 }
 
 /// How many keys the person pressed during each step.
