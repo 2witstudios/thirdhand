@@ -91,7 +91,7 @@ fn no_key_into_theirs_that_comes_in_between() {
     let at = Instant::now();
     went(&s.key("return"), "Contract", "done");
     let (time, tries) = (at.elapsed(), 60);
-    let (mut early, mut late, mut sent) = (Duration::ZERO, time, 0);
+    let (mut early, mut late, mut sent, mut wrong) = (Duration::ZERO, time, 0, Vec::new());
     for n in 0..tries {
         // Before the first of these the key didn't go any more, and after the second it did.
         let around = (n % 16) * Duration::from_millis(2);
@@ -110,15 +110,30 @@ fn no_key_into_theirs_that_comes_in_between() {
         let out = s.key("return");
         comes_then.join().unwrap();
         pause(100);
-        assert_eq!(text("Theirs"), "their words", "try {n} of {tries} in {time:?}: {out}");
+        if text("Theirs") != "their words" {
+            println!("theirs got try {n}, {at:?} after it began: {out}");
+            wrong.push(n);
+            // SAFETY: the words are there for the whole call.
+            unsafe {
+                SendMessageW(
+                    field("Theirs"),
+                    WM_SETTEXT,
+                    None,
+                    Some(LPARAM(w!("their words").as_ptr() as isize)),
+                )
+            };
+        }
         let went = text("Contract") == "done";
         sent += usize::from(went);
         if n < 8 {
             *(if went { &mut late } else { &mut early }) = at;
         }
     }
-    println!("a key takes {time:?} and goes after {early:?}; {sent} of {tries} went to the agent's window");
+    println!(
+        "a key takes {time:?} and goes after {early:?}; {sent} of {tries} went to the agent's window, {wrong:?} to theirs"
+    );
     assert!(sent > 0, "theirs always came too early");
+    assert!(wrong.is_empty(), "{} of {tries} went to theirs", wrong.len());
 }
 
 #[test]

@@ -32,6 +32,9 @@ pub(crate) struct Facts {
     pub(crate) whose: u64,
     /// The last step, and whose.
     step: Option<(u64, Step)>,
+    /// Steps after which the window didn't tell its tabs. Until it does, or the agent uses something there again, it isn't known
+    /// what is up in it: the answer to the page's question can have closed the agent's tab.
+    waits: Vec<(u64, Step)>,
     /// When it was last looked which windows there are, in the system's milliseconds.
     looked: u64,
     /// Which windows there were then, unless Windows didn't say.
@@ -74,14 +77,24 @@ fn pressed(theirs: &HashMap<u64, u64>, window: u64, born: Option<u64>, since: u6
     [window, 0].iter().any(|w| theirs.get(w).is_some_and(|at| *at >= since))
 }
 
+/// Whether a tab was closed, or another is up. A browser tells none at all while a page's question is open, so that can't be
+/// known until it does. With its last tab the window goes too, and that is seen by itself.
+fn another_tab((had, up): Tabs, (has, now): Tabs) -> bool {
+    has > 0 && (has < had || has == had && now != up)
+}
+
+fn usable(window: isize) -> bool {
+    // SAFETY: takes a handle, also one that is gone.
+    unsafe { IsWindowEnabled(desk::at(window)) }.as_bool()
+}
+
 /// This window, or the one that can't be used as long as this is there: a dialog's owner. One that leaves its owner
 /// usable stands for itself, as the person can have a text in it while an agent works in the other.
 pub(crate) fn number(window: isize) -> u64 {
     let owner = |w: isize| {
         // SAFETY: takes a handle; one that is gone has no owner.
-        let owner = unsafe { GetWindow(desk::at(w), GW_OWNER) }.ok()?;
-        // SAFETY: as above.
-        (!unsafe { IsWindowEnabled(owner) }.as_bool()).then_some(owner.0 as isize)
+        let owner = unsafe { GetWindow(desk::at(w), GW_OWNER) }.ok()?.0 as isize;
+        (!usable(owner)).then_some(owner)
     };
     std::iter::successors(Some(window), |w| owner(*w)).take(20).last().unwrap_or(window) as u64
 }
@@ -115,15 +128,16 @@ impl Facts {
         let hid = |window: u64| lock(&HIDDEN).get(&window).is_some_and(|at| *at >= since);
         let stayed = |window: isize| desk::seen(window) && !hid(window as u64);
         let there = |window: isize| open.contains(&(window as u64)) && stayed(window);
-        let other = |window: isize, (had, up): Tabs| {
-            let (has, now) = tabs.get(&window).copied().unwrap_or_default();
-            has < had || has == had && now != up
-        };
-        if let Some((agent, (window, had, closes))) = self.step
-            && if there(window) { other(window, had) } else { closes }
-        {
-            self.ended(agent, window);
+        let told = |window| tabs.get(&window).copied().unwrap_or_default();
+        let mut steps = std::mem::take(&mut self.waits);
+        steps.extend(self.step.filter(|step| !steps.contains(step)));
+        for (agent, (window, had, closes)) in &steps {
+            if if there(*window) { another_tab(*had, told(*window)) } else { *closes } {
+                self.ended(*agent, *window);
+            }
         }
+        steps.retain(|(_, (window, had, _))| had.0 > 0 && told(*window).0 == 0 && there(*window));
+        self.waits = steps;
         for (_, claim, last) in &mut self.agents {
             claim.now(&open);
             open.iter().filter(|w| !stayed(**w as isize)).for_each(|w| claim.shut(*w));
@@ -148,6 +162,7 @@ impl Facts {
         {
             claim.used(number, field, began);
             *last = Some(step.0);
+            self.waits.retain(|(_, (window, ..))| *window != step.0);
         }
         self.step = Some((self.whose, step));
     }
@@ -199,7 +214,9 @@ impl Facts {
     /// Whether a key or a command may go to this window of an app. `cursor` takes time, so it is asked only where it matters.
     pub(crate) fn may(&mut self, pid: u32, window: isize, cursor: impl FnOnce() -> Cursor) -> Result<(), No> {
         // Windows leaves out those that aren't a desktop app's.
-        let known = self.open.as_ref().is_some_and(|open| open.contains(&(window as u64)));
+        let known = self.open.as_ref().is_some_and(|open| open.contains(&(window as u64)))
+            // Under the page's question no key gets there.
+            && !(self.waits.iter().any(|(_, (w, ..))| *w == window) && usable(window));
         let window = number(window);
         let born = self.born.get(&window).copied();
         let Some((_, claim, _)) = self.mine().filter(|_| known) else { return Err(No::Cannot(UNTOLD)) };
