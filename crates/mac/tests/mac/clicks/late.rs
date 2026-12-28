@@ -34,7 +34,7 @@ fn find(el: &AXUIElement, name: &str, deep: usize) -> Option<CFRetained<AXUIElem
     })
 }
 
-fn middle(el: &AXUIElement) -> CGPoint {
+fn lies_in(el: &AXUIElement) -> (CGPoint, CGSize) {
     let (mut at, mut size) = (CGPoint::default(), CGSize::default());
     let (place, large) = (ask(el, "AXPosition").unwrap(), ask(el, "AXSize").unwrap());
     // SAFETY: each is what its name says, and the places are ours to write to.
@@ -44,7 +44,57 @@ fn middle(el: &AXUIElement) -> CGPoint {
         let is = large.downcast_ref::<AXValue>().unwrap();
         assert!(is.value(AXValueType::CGSize, NonNull::from(&mut size).cast()));
     }
+    (at, size)
+}
+
+fn middle(el: &AXUIElement) -> CGPoint {
+    let (at, size) = lies_in(el);
     CGPoint::new(at.x + size.width / 2.0, at.y + size.height / 2.0)
+}
+
+/// Beside it, nearer ones first: what the page has there may hold both, and then it answers for its middle too.
+fn beside(el: &AXUIElement) -> Vec<CGPoint> {
+    let (at, size) = lies_in(el);
+    let (across, down) = (at.x + size.width / 2.0, at.y + size.height / 2.0);
+    [4.0, 14.0, 40.0, 120.0]
+        .iter()
+        .flat_map(|by| {
+            let (left, right) = (at.x - by, at.x + size.width + by);
+            let (top, bottom) = (at.y - by, at.y + size.height + by);
+            [(across, bottom), (right, down), (left, down), (across, top), (right, bottom), (left, top)]
+        })
+        .map(|(x, y)| CGPoint::new(x, y))
+        .collect()
+}
+
+/// Chrome keeps the last answer of the page with the place it holds for, and guesses anywhere else. So it is asked beside the control
+/// until its middle is said to be something else. From then on the control is named there only if the page itself said so.
+/// Twice, since an answer to an earlier question can come in between. Gives the verdict, after how long, and which place beside it.
+fn sure(app: &AXUIElement, el: &AXUIElement, long: u64) -> (Option<bool>, f64, usize, usize) {
+    let (from, at, places) = (clock::now(), middle(el), beside(el));
+    let since = || clock::now().since(from).as_secs_f64() * 1000.0;
+    let (mut n, mut other, mut turns, mut others, mut asked) = (0, false, 0, 0, 0);
+    while since() < long as f64 {
+        asked += 1;
+        if is_in(lies(app, at), el) {
+            if other {
+                turns += 1;
+                if turns == 2 {
+                    return (Some(true), since(), n, asked);
+                }
+            } else if others == 0 && asked > 1 {
+                // That place didn't help.
+                n = (n + 1) % places.len();
+            }
+            (other, others) = (false, 0);
+            let _ = lies(app, places[n]);
+        } else {
+            (other, others) = (true, others + 1);
+        }
+        pause(4);
+    }
+    // Something else to the end: it is covered, or the page hasn't answered since.
+    (other.then_some(false), since(), n, asked)
 }
 
 fn lies(app: &AXUIElement, at: CGPoint) -> Option<CFRetained<AXUIElement>> {
@@ -68,19 +118,6 @@ fn is_in(found: Option<CFRetained<AXUIElement>>, el: &AXUIElement) -> bool {
     false
 }
 
-fn say(mut of: Vec<f64>) -> String {
-    of.sort_by(f64::total_cmp);
-    let n = of.len();
-    let over = [20.0, 40.0, 80.0, 150.0, 300.0].map(|ms| of.iter().filter(|t| **t > ms).count());
-    println!("LATE all of it: {:?}", of.iter().map(|t| t.round() as u32).collect::<Vec<_>>());
-    format!(
-        "median {:.0}, slowest tenth {:.0}, slowest {:.0} ms; over 20, 40, 80, 150, 300 ms: {over:?} of {n}",
-        of[n / 2],
-        of[n * 9 / 10],
-        of[n - 1]
-    )
-}
-
 pub(in super::super) fn measured(mac: &Mac, app: &App) {
     // The browser is behind, as it is when an agent uses it.
     let end = clock::now() + Duration::from_secs(20);
@@ -94,41 +131,41 @@ pub(in super::super) fn measured(mac: &Mac, app: &App) {
     // SAFETY: a number.
     let browser = unsafe { AXUIElement::new_application(app.run as i32) };
     let get = |name: &str| find(&browser, name, 40).unwrap_or_else(|| panic!("no {name}"));
-    let (covered, free) = (get("Covered button"), get("Shadow button"));
-    // And with a page that has other things to do.
-    for busy in ["Busy 50", "Busy 200", "Busy 1000"] {
-        let mut wrong = Vec::new();
-        for _ in 0..5 {
-            let view = read(mac, app);
-            pause(300);
-            act(mac, app, &view, Action::Press(named(&view, busy).unwrap())).unwrap();
-            pause(25);
-            let (from, mut last) = (clock::now(), 0.0);
-            while clock::now().since(from) < Duration::from_millis(1600) {
-                if is_in(lies(&browser, middle(&covered)), &covered) {
-                    last = clock::now().since(from).as_secs_f64() * 1000.0;
+    let free = get("Shadow button");
+    for (name, wanted) in [
+        ("Covered button", false),
+        ("Shadow button", true),
+        ("Plain button", true),
+        ("Grid 5", true),
+        ("Grid 1", true),
+    ] {
+        let el = get(name);
+        for busy in [None, Some("Busy 200"), Some("Busy 1000")] {
+            let mut all = Vec::new();
+            for _ in 0..12 {
+                // What was asked last is elsewhere, and answered.
+                let _ = lies(&browser, middle(&free));
+                pause(60);
+                if let Some(busy) = busy {
+                    let button = get(busy);
+                    // SAFETY: a name.
+                    let _ = unsafe { button.perform_action(&CFString::from_static_str("AXPress")) };
+                    pause(15);
                 }
-                pause(3);
+                all.push(sure(&browser, &el, 500));
+                pause(if busy == Some("Busy 1000") { 1000 } else { 250 });
             }
-            wrong.push(last);
-            let _ = lies(&browser, middle(&free));
-            pause(200);
+            let count = |v| all.iter().filter(|a| a.0 == v).count();
+            println!(
+                "LATE sure {name}, {}: right {}, WRONG {}, not known {}; ms {:?}; places {:?}; asked {:?}",
+                busy.unwrap_or("quiet"),
+                count(Some(wanted)),
+                count(Some(!wanted)),
+                count(None),
+                all.iter().map(|a| a.1.round() as u32).collect::<Vec<_>>(),
+                all.iter().map(|a| a.2).collect::<Vec<_>>(),
+                all.iter().map(|a| a.3).collect::<Vec<_>>(),
+            );
         }
-        println!("LATE covered, the page has {busy}: wrong for {}", say(wrong));
-        // What the hands make of it while the page is busy.
-        let (mut asked, mut took) = (0, Vec::new());
-        for _ in 0..10 {
-            let _ = lies(&browser, middle(&free));
-            pause(200);
-            let view = read(mac, app);
-            act(mac, app, &view, Action::Press(named(&view, busy).unwrap())).unwrap();
-            let from = clock::now();
-            let said = act(mac, app, &view, Action::Press(named(&view, "Covered button").unwrap()));
-            took.push(clock::now().since(from).as_secs_f64() * 1000.0);
-            asked += usize::from(matches!(said, Err(Trouble::NeedsFront(_))));
-            println!("LATE   {said:?}");
-            pause(1200);
-        }
-        println!("LATE hands, the page has {busy}: the front asked for {asked} of 10; took {}", say(took));
     }
 }
