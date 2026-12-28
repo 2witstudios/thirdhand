@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -17,7 +18,7 @@ use server::{Host, Peer, Served};
 
 use crate::allows::{Agents, Allows};
 use crate::callers::Callers;
-use crate::screen::{Real, Screen};
+use crate::screen::{ENDS, Real, Screen};
 
 /// The agents that are connected. Each is served on a thread of its own.
 #[derive(Default)]
@@ -79,6 +80,7 @@ impl Stays {
 
     /// Leaves everything as the person had it. Not by Stop, which would hold after the next start too.
     fn end(&self) -> ! {
+        ENDS.store(true, Relaxed);
         self.open.close();
         front::give_back();
         self.hands.rest();

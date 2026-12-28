@@ -126,7 +126,9 @@ is "after" "$("$hand" status)" stopped
 windows 1 "that ask before agents go on"
 yes_by_keys() { osascript -e 'tell application "System Events"' -e 'key code 49 using {control down, shift down, command down}' -e 'delay 1.5' -e 'repeat 3 times' -e 'key code 48' -e 'delay 0.2' -e 'key code 49' -e 'delay 0.2' -e 'end repeat' -e 'end tell'; }
 yes_by_keys; is "a program's yes to resume is none" "$("$hand" status)" stopped
-again; wait $resumes || true; is "nor does a new start" "$("$hand" status)" stopped
+# The open question doesn't hold it, and it has ended once it says so: the next command gets an answer.
+began=$SECONDS; is "quitting takes the question away" "$("$hand" quit)" ended; [ $((SECONDS - began)) -lt 4 ] || fail "it waited for the question"
+"$hand" running > /dev/null; wait $resumes || true; is "nor does a new start" "$("$hand" status)" stopped
 open $app; windows 1 "with the button to go on"
 [ -z "${PICTURES:-}" ] || screencapture -x "$PICTURES/stopped.png"
 yes_by_keys; is "a program's keys don't press it" "$("$hand" status)" stopped; windows 1 "still"
