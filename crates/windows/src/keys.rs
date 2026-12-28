@@ -98,7 +98,11 @@ pub(crate) fn press(
         }
         let front = desk::front().ok_or(No::Changed)?;
         s.sure(front)?;
-        // To ask took a moment.
+        // To ask took a moment. A window that the app is only just bringing forward isn't in front yet and would get the key,
+        // so first it has to be done with that.
+        if !desk::answers(front, until) {
+            return Err(No::Hung);
+        }
         if desk::front() != Some(front) {
             return Err(No::Changed);
         }
