@@ -103,9 +103,8 @@ pub(crate) fn press(
         if desk::front() != Some(front) {
             return Err(No::Changed);
         }
-        let sent = send(&keys);
         s.sent(front, closes);
-        return sent;
+        return send(&keys);
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;

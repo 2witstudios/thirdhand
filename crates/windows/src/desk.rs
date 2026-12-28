@@ -269,29 +269,32 @@ pub(crate) fn titled(window: isize) -> bool {
 }
 
 /// Every window there is, the topmost first: hidden ones too, and those of another desktop.
-fn every() -> Vec<isize> {
+/// None if Windows doesn't say, or only in part.
+fn every() -> Option<Vec<isize>> {
     let mut all: Vec<isize> = Vec::new();
     // SAFETY: as in `inside`.
-    let _ = unsafe { EnumWindows(Some(collect), LPARAM(&raw mut all as isize)) };
-    all
+    unsafe { EnumWindows(Some(collect), LPARAM(&raw mut all as isize)) }.ok().map(|()| all)
 }
 
 /// The same by their numbers.
-pub(crate) fn open() -> BTreeSet<u64> {
-    every().into_iter().map(|w| w as u64).collect()
+pub(crate) fn open() -> Option<BTreeSet<u64>> {
+    Some(every()?.into_iter().map(|w| w as u64).collect())
+}
+
+/// Whether the person can see it, minimised ones included. Windows on another desktop are cloaked.
+pub(crate) fn seen(handle: isize) -> bool {
+    let mut cloaked = 0u32;
+    // SAFETY: four bytes, as this attribute has.
+    shown(handle)
+        && unsafe {
+            let _ = DwmGetWindowAttribute(at(handle), DWMWA_CLOAKED, (&raw mut cloaked).cast(), 4);
+            cloaked == 0
+        }
 }
 
 /// Every app's visible windows, the topmost first.
 pub(crate) fn windows() -> Vec<Win> {
-    let shown = |h: &isize| {
-        let mut cloaked = 0u32;
-        // SAFETY: four bytes, as this attribute has. Windows on another desktop are cloaked.
-        unsafe {
-            let _ = DwmGetWindowAttribute(at(*h), DWMWA_CLOAKED, (&raw mut cloaked).cast(), 4);
-            cloaked == 0 && IsWindowVisible(at(*h)).as_bool()
-        }
-    };
-    let all = every().into_iter().filter(shown);
+    let all = every().unwrap_or_default().into_iter().filter(|h| seen(*h));
     let all = all.map(|handle| Win { handle, pid: owner(handle), class: class(handle) });
     all.filter(|w| !NOT_APPS.contains(&w.class.as_str())).collect()
 }

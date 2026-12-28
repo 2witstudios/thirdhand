@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{LazyLock, Mutex};
 
-use engine::claims::{Agent, Claim, Cursor, InUse};
+use engine::claims::{Agent, Claim, Cursor, InUse, UNTOLD};
 use engine::hands::Moment;
 use engine::view::Id;
 
@@ -32,6 +32,8 @@ pub(crate) struct Facts {
     pub(crate) whose: Agent,
     /// The last step, and whose.
     step: Option<(Agent, Step)>,
+    /// Windows didn't say now which windows there are.
+    untold: bool,
 }
 
 /// When the person last pressed a key or a button in each window, in the system's milliseconds. While the front changes
@@ -41,7 +43,7 @@ static THEIRS: LazyLock<Mutex<HashMap<u64, u64>>> = LazyLock::new(Mutex::default
 /// They did it now.
 pub(crate) fn person(window: Option<isize>) {
     let (mut theirs, open) = (lock(&THEIRS), desk::open());
-    theirs.retain(|w, _| *w == 0 || open.contains(w));
+    theirs.retain(|w, _| *w == 0 || open.as_ref().is_none_or(|o| o.contains(w)));
     theirs.insert(window.map_or(0, number), ears::tick());
 }
 
@@ -68,22 +70,25 @@ pub(crate) fn number(window: isize) -> u64 {
 impl Facts {
     /// The agent whose step this is. From its first one on, a window that is there already isn't its own before it uses
     /// something in it.
-    fn mine(&mut self) -> &mut (Agent, Claim, Option<isize>) {
-        let new = || (self.whose, Claim::new(clock::now(), desk::open()), None);
+    fn mine(&mut self) -> Option<&mut (Agent, Claim, Option<isize>)> {
+        let new = || Some((self.whose, Claim::new(clock::now(), desk::open()?), None));
         let known = self.agents.iter().position(|a| a.0 == self.whose);
-        let mine = known.map(|i| self.agents.remove(i)).unwrap_or_else(new);
+        let mine = known.map(|i| self.agents.remove(i)).or_else(new)?;
         if self.agents.len() >= MOST {
             self.agents.remove(0);
         }
         self.agents.push(mine);
         let last = self.agents.len() - 1;
-        &mut self.agents[last]
+        Some(&mut self.agents[last])
     }
 
     /// Before each step and each question: what became of the last step, and which windows are gone.
     pub(crate) fn look(&mut self, tabs: &HashMap<isize, Tabs>) {
         let open = desk::open();
-        let there = |window: isize| open.contains(&(window as u64));
+        self.untold = open.is_none();
+        let Some(open) = open else { return };
+        // An app can keep a window it has closed, and show it again.
+        let there = |window: isize| open.contains(&(window as u64)) && desk::seen(window);
         let other = |window: isize, (had, up): Tabs| {
             let (has, now) = tabs.get(&window).copied().unwrap_or_default();
             has < had || has == had && now != up
@@ -96,21 +101,25 @@ impl Facts {
         }
         for (_, claim, last) in &mut self.agents {
             claim.now(&open);
+            open.iter().filter(|w| !desk::seen(**w as isize)).for_each(|w| claim.shut(*w));
             *last = last.filter(|w| there(*w));
         }
         self.mine();
     }
 
-    /// The app was asked to open something for the agent, and these windows were there before.
-    pub(crate) fn opens(&mut self, open: BTreeSet<u64>) {
-        self.mine().1.opens(open);
+    /// The app was asked to open something for the agent, and these windows were there before, if that is known.
+    pub(crate) fn opens(&mut self, open: Option<BTreeSet<u64>>) {
+        if let Some((mine, open)) = self.mine().zip(open) {
+            mine.1.opens(open);
+        }
     }
 
     /// The agent did something to a control in this window, whose number is from before: that can have closed it. Without a
     /// number it isn't known to be done, and can still have closed something.
     pub(crate) fn used(&mut self, number: Option<u64>, began: Moment, step: Step) {
-        if number.is_some() {
-            let (_, claim, last) = self.mine();
+        if number.is_some()
+            && let Some((_, claim, last)) = self.mine()
+        {
             claim.used(number, began);
             *last = Some(step.0);
         }
@@ -122,17 +131,18 @@ impl Facts {
         self.agents.iter().find(|a| a.0 == self.whose)?.2
     }
 
-    /// A key or a command went to this window. One that is known to close something ends the claim at once.
+    /// A key or a command goes to this window now. One that is known to close something ends the claim, whatever becomes of it.
     pub(crate) fn sent(&mut self, window: isize, tabs: Tabs, closes: bool) {
         self.step = Some((self.whose, (window, tabs, true)));
-        if closes {
-            self.mine().1.closed();
+        if closes && let Some(mine) = self.mine() {
+            mine.1.closed();
         }
     }
 
     /// Whether a key or a command may go to this window of an app. `cursor` takes time, so it is asked only where it matters.
     pub(crate) fn may(&mut self, pid: u32, window: isize, cursor: impl FnOnce() -> Cursor) -> Result<(), No> {
-        let (claim, window) = (&self.mine().1, number(window));
+        let (untold, window) = (self.untold, number(window));
+        let Some((_, claim, _)) = self.mine().filter(|_| !untold) else { return Err(No::Cannot(UNTOLD)) };
         let cursor = if claim.wants_cursor(window) { cursor() } else { Cursor::Unknown };
         let person = |window: Option<u64>, since| used_after(pid, window, since);
         claim.may(InUse::Window(window), cursor, person).map_err(No::Cannot)

@@ -139,9 +139,9 @@ pub(crate) fn choose(s: &mut Session, windows: &[Win], item: &MenuItem, until: M
         return Err(if s.in_front() { No::Disabled } else { No::Front });
     }
     s.sure(bar.window)?;
+    s.sent(bar.window, closes(&entry.keys));
     if !desk::post(bar.window, WM_COMMAND, id as usize, 0) {
         return Err(No::Gone);
     }
-    s.sent(bar.window, closes(&entry.keys));
     Ok(Answer::Told)
 }

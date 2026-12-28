@@ -183,6 +183,25 @@ fn no_key_into_their_window_that_was_hidden() {
     }
 }
 
+/// The app only hides a window that it closes, and shows the same one again when the person opens it.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn no_key_into_the_agents_window_once_they_opened_it_again() {
+    let s = scene("shut");
+    s.click("Opens now");
+    let out = s.act(json!([{ "do": "type", "target": "Now", "text": "mine" }]));
+    assert_eq!(text("Now"), "mine", "{out}");
+    let now = window("Now").unwrap();
+    // SAFETY: a window of the test's form.
+    let _ = unsafe { ShowWindow(now, SW_HIDE) };
+    s.engine.look(&s.call, Some("Contract"), None, None);
+    s.they_click("Contract", FIELD);
+    // SAFETY: as above.
+    let _ = unsafe { ShowWindow(now, SW_SHOWNOACTIVATE) };
+    s.comes("Now");
+    kept(&s.key("return"), "No key was sent", &[("Now", "mine")]);
+}
+
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn no_key_for_an_app_that_ran_before_it_was_started() {
