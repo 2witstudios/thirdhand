@@ -28,9 +28,21 @@ final class App: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSTableVi
         let bar = NSMenu(), first = NSMenuItem(), second = NSMenuItem(), actions = NSMenu(title: "Actions")
         first.submenu = NSMenu(title: "App"); second.submenu = actions; bar.addItem(first); bar.addItem(second)
         actions.addItem(withTitle: "Refresh", action: #selector(refresh), keyEquivalent: "r").target = self
+        // As every app has it: without this menu Command+C and Command+V would do nothing in its fields.
+        let third = NSMenuItem(), edit = NSMenu(title: "Edit"); third.submenu = edit; bar.addItem(third)
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"); edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         NSApp.mainMenu = bar
         window.orderBack(nil)
+        scroll.contentView.postsBoundsChangedNotifications = true; seen()
+        NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: nil) { _ in self.seen() }
         Content.ready()
+    }
+    /// Which rows are wholly in view, and where the first of them is, from the window's top left corner: what someone who looks at it sees.
+    func seen() {
+        let view = list.visibleRect, rows = list.rows(in: view), whole = (rows.location..<rows.location + rows.length).filter { view.contains(list.rect(ofRow: $0)) }
+        guard let first = whole.first else { return }
+        let at = list.convert(list.rect(ofRow: first), to: nil)
+        Log.write("place", "Parcels", ["first": 1001 + first, "rows": whole.count, "x": at.midX, "y": window.frame.height - at.midY, "height": list.rowHeight + list.intercellSpacing.height, "width": window.frame.width])
     }
     func label(_ s: String) -> NSTextField { NSTextField(labelWithString: s) }
     func button(_ title: String, _ action: Selector) -> NSButton { NSButton(title: title, target: self, action: action) }

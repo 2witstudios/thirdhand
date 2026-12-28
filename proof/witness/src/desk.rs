@@ -63,7 +63,7 @@ impl Desk {
             }
             (true, KeyCode::KeyV) => say(&format!("paste {}", hands::paste())),
             _ => match hands::letter(code) {
-                Some(c) if !command => say(&format!("key {c}")),
+                Some(c) if !command => say(&format!("key {}", hands::called(c))),
                 _ => say(&format!("key {code:?}, command {command}")),
             },
         }

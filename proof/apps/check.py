@@ -24,8 +24,8 @@ ELECTRON = HERE / "electron/node_modules/electron/dist" / ("electron.exe" if WIN
 
 class App:
     """A running test app: how thirdhand finds it, and what it wrote down. With the witness at work, the keys are its own."""
-    def __init__(self, name, witnessed=False, patience=20):
-        self.name, self.log = name, OUT / f"proof-{name}.jsonl"; self.log.unlink(missing_ok=True)
+    def __init__(self, name, witnessed=False, patience=20, page="page.html"):
+        self.name, self.page, self.log = name, page, OUT / f"proof-{name}.jsonl"; self.log.unlink(missing_ok=True)
         self.server = self.process = self.profile = None; self.watch = Watch().__enter__()
         while not self.watch.moves: time.sleep(.001)
         self.launched = time.time()
@@ -54,7 +54,7 @@ class App:
         class Page(http.server.BaseHTTPRequestHandler):
             def log_message(self, *_): pass
             def answer(self, code, body=b""): self.send_response(code); self.send_header("Content-Type", "text/html; charset=utf-8"); self.end_headers(); self.wfile.write(body)
-            def do_GET(self): self.answer(200, (HERE / "web/page.html").read_bytes()) if self.path == "/" else self.answer(404)
+            def do_GET(self): self.answer(200, (HERE / "web" / app.page).read_bytes()) if self.path == "/" else self.answer(404)
             def do_POST(self):
                 row = {"app": app.name, **json.loads(self.rfile.read(int(self.headers["Content-Length"])))}
                 with one, app.log.open("a", encoding="utf-8") as f: f.write(json.dumps(row) + "\n")
