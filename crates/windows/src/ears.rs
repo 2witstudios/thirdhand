@@ -58,6 +58,8 @@ struct Ears {
     thread: AtomicU32,
     /// When the person last pressed a key or a button, in the system's milliseconds.
     touched: AtomicU64,
+    /// When we last heard of anything the mouse or the keyboard did.
+    heard: AtomicU64,
     /// When they last clicked, or pressed a key that can bring an app forward.
     switched: AtomicU64,
     /// Since when we listen.
@@ -70,6 +72,7 @@ fn ears() -> &'static Ears {
     let ears = EARS.get_or_init(Ears::default);
     if !ears.started.swap(true, SeqCst) {
         ears.touched.store(last_input(), SeqCst);
+        ears.heard.store(last_input(), SeqCst);
         ears.began.store(tick(), SeqCst);
         let (ready, is_ready) = channel();
         std::thread::spawn(move || run(&ready));
@@ -96,6 +99,11 @@ fn last_input() -> u64 {
     let known = unsafe { GetLastInputInfo(&mut last) }.as_bool();
     let now = tick();
     if known { now - u64::from((now as u32).wrapping_sub(last.dwTime)) } else { now }
+}
+
+/// Whether Windows has something of the mouse or the keyboard that we haven't heard of yet.
+pub(crate) fn unheard() -> bool {
+    last_input() > ears().heard.load(SeqCst)
 }
 
 /// Begins to listen, before anything else touches an app.
@@ -331,6 +339,7 @@ unsafe extern "system" fn heard(
 /// The person's hands. Only that a key or button was pressed, and whether it is one that changes windows.
 unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if message == WM_INPUT {
+        let now = tick();
         let (mut raw, mut size) = (RAWINPUT::default(), size_of::<RAWINPUT>() as u32);
         let (header, into) = (size_of::<RAWINPUTHEADER>() as u32, (&raw mut raw).cast());
         // SAFETY: the buffer is as big as it is said to be, and the handle came with this message.
@@ -354,6 +363,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 choice::clicked(window, spot);
             }
         }
+        ears().heard.store(now, SeqCst);
     }
     // SAFETY: passed on as it came.
     unsafe { DefWindowProcW(window, message, w, l) }

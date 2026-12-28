@@ -2,7 +2,6 @@
 //! that two ways to the same thing are judged alike.
 
 use crate::chord::Chord;
-use crate::done_on::puts;
 use crate::hands::{Action, App, Kind};
 use crate::known::{ON_PAGE, PAPER, SEARCHES};
 use crate::names::{Answers, answers, file, formula, pastes};
@@ -118,11 +117,8 @@ fn reached(app: &App, action: &Action, view: &View) -> Vec<Thing> {
         Action::Set(c, to) => vec![Thing::Set(now(c, view), Some(*to))],
         // In a page anything can call itself a list, and showing it presses it.
         Action::Unfold(c) if now(c, view).in_page() => vec![Thing::Chosen(now(c, view))],
-        Action::Pick { of, option } => vec![picked(now(of, view), now(option, view))],
-        Action::Menu(item) => {
-            let into = puts(action).then(|| Thing::Written(cursor(view)));
-            [Thing::Item(item.path.clone())].into_iter().chain(into).collect()
-        }
+        Action::Pick { of, option } => command(picked(now(of, view), now(option, view)), view),
+        Action::Menu(item) => command(Thing::Item(item.path.clone()), view),
         Action::Keys(chord, at) => keys(app, chord, at.as_ref(), view),
         Action::Start(Some(file)) => vec![Thing::File(file.clone())],
         Action::Unfold(_) | Action::Fold(_) | Action::Focus(_) => Vec::new(),
@@ -165,6 +161,16 @@ pub(crate) fn blind(at: &Cursor) -> bool {
     *at == Cursor::Unseen || matches!(at, Cursor::In(c) if !c.role.acts() || c.role == Role::Image)
 }
 
+/// A command, and that it writes where the cursor is if it is called by that, wherever it stands.
+fn command(one: Thing, view: &View) -> Vec<Thing> {
+    let into = match &one {
+        Thing::Used(c) | Thing::Command { option: c, .. } => pastes(&c.label),
+        Thing::Item(path) => path.last().is_some_and(|l| pastes(l)),
+        _ => false,
+    };
+    [one].into_iter().chain(into.then(|| Thing::Written(cursor(view)))).collect()
+}
+
 fn picked(of: Control, option: Control) -> Thing {
     // A button that opens a list says what the list is for: Share, then Mail.
     if of.role == Role::MenuButton { Thing::Command { of, option } } else { Thing::Picked { of, option } }
@@ -179,14 +185,10 @@ fn press(c: &Control, view: &View) -> Vec<Thing> {
         Role::Popup if !c.in_page() => Vec::new(),
         // A button with a list beside it can do the first thing on it.
         Role::Popup | Role::MenuButton => vec![Thing::Chosen(c.clone())],
-        _ => match c.of.and_then(|of| view.get(of)) {
-            Some(of) => vec![picked(of.clone(), c.clone())],
-            None => {
-                let mut all = vec![Thing::Used(c.clone())];
-                all.extend(pastes(&c.label).then(|| Thing::Written(cursor(view))));
-                all
-            }
-        },
+        _ => {
+            let of = c.of.and_then(|of| view.get(of)).cloned();
+            command(of.map_or_else(|| Thing::Used(c.clone()), |of| picked(of, c.clone())), view)
+        }
     }
 }
 
@@ -212,10 +214,8 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
         "tab" => return on.and_then(|c| worked_out(c, c.value.clone())).into_iter().collect(),
         "delete" | "backspace" if chord.commands() || !writing => {
             let selected = view.controls.iter().filter(|c| c.selected && c.role != Role::Tab);
-            let mut all: Vec<Control> =
-                on.filter(|c| !c.selected).into_iter().chain(selected).cloned().collect();
-            all.dedup();
-            return vec![Thing::Removed(all)];
+            let all = on.filter(|c| !c.selected).into_iter().chain(selected);
+            return vec![Thing::Removed(all.cloned().collect())];
         }
         "delete" | "backspace" => return vec![Thing::Written(at)],
         "d" if files && chord.commands() => return vec![Thing::Removed(on.cloned().into_iter().collect())],

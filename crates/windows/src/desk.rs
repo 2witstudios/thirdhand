@@ -12,7 +12,7 @@ use windows::Win32::System::Threading::{
     AttachThreadInput, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VIRTUAL_KEY, VK_CONTROL, VK_LBUTTON, VK_LWIN, VK_MBUTTON, VK_MENU, VK_RBUTTON, VK_RWIN,
+    GetAsyncKeyState, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
 };
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -144,12 +144,6 @@ pub(crate) fn choosing() -> bool {
     // SAFETY: takes a key's number.
     let held = |k: VIRTUAL_KEY| unsafe { GetAsyncKeyState(k.0.into()) } < 0;
     listed() || held(VK_LWIN) || held(VK_RWIN) || held(VK_MENU) && !held(VK_CONTROL)
-}
-
-/// The same for a mouse button.
-pub(crate) fn mouse_button() -> bool {
-    // SAFETY: takes a button's number.
-    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].map(|k| unsafe { GetAsyncKeyState(k.0.into()) }) != [0; 3]
 }
 
 /// Whether the person has something of Windows' own open: any key there can start an app or bring one forward.
