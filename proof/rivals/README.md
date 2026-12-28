@@ -66,20 +66,22 @@ These were single runs, and thirdhand did badly in them. They stay here as they 
 
 **Then all of it once, with those routes put right** ([run 52196499075](https://github.com/2witstudios/thirdhand/actions/runs/52196499075), commit 3677ba2, still before the mends, `results/mac-52196499075.jsonl`). It is one run of each job, all with person 1 and all with the late waits above, so it shows what can happen and not how often, and its times aren't for comparing. Of the 11 jobs, the radio included:
 
-| Tool | Right | Not for this | Wrong |
-|---|---|---|---|
-| thirdhand, new | 6 | 0 | the four forms that are single jobs, the radio |
-| thirdhand, prototype | 7 | 0 | the forms in SwiftUI and in Electron, the dialog, the radio |
-| Cua Driver | 7 | 3 | the row far down a list |
-| Cua Driver, allowed the front (4 jobs) | 3 | 1 | |
-| agent-desktop | 2 | 5 | the forms in Electron and in a page, the row far down a list, the radio |
-| Playwright MCP (3 jobs) | 2 | 0 | the form in a page |
-| Playwright MCP, --headless (3 jobs) | 3 | 0 | |
+| Tool | Right | Not for this | Wrong | Keys, and downs and ups of the mouse, that the person lost | The front was away from them | The app's window over theirs |
+|---|---|---|---|---|---|---|
+| thirdhand, new | 6 | 0 | the four forms that are single jobs, the radio | 1 key | 0.7 s, in 5 times | 1.3 s |
+| thirdhand, prototype | 7 | 0 | the forms in SwiftUI and in Electron, the dialog, the radio | 2 keys | never | 1.0 s |
+| Cua Driver | 7 | 3 | the row far down a list | 2 of the mouse | 0.8 s, once | 1.6 s |
+| Cua Driver, allowed the front (4 jobs) | 3 | 1 | | 118 keys, 8 of the mouse | 33.1 s | 7.3 s |
+| agent-desktop | 2 | 5 | the forms in Electron and in a page, the row far down a list, the radio | none | never | never |
+| Playwright MCP (3 jobs) | 2 | 0 | the form in a page | 196 keys, 18 of the mouse | 55.1 s | 54.3 s |
+| Playwright MCP, --headless (3 jobs) | 3 | 0 | | none | never | never |
 
-- **thirdhand, new** now looked again while a page was loading, and so got the late answer and the dialog, in 5 calls each. In the forms in Electron and in a page it reached the pop-up "Plan", and then said that it can't read a page's own list without opening it over the person's work. The three forms came out right after 35 s and two calls, and for them it had the front four times, for 131 to 171 ms, and took one key.
-- **The radio** was pressed by neither of ours. Cua Driver did it with a click at a point, and Playwright MCP by its name.
-- **Cua Driver, allowed the front,** cost the person 46 keys, clicks and other things in the AppKit form and 38 in the SwiftUI one.
-- **Playwright MCP** in a window of its own had the front for about 18 s in each job. In the form two of the person's keys went into its fields, and it was saved with them, eleven times.
+The last three columns are sums over all of a tool's jobs, right and wrong, from the start of its app to the end. The down and the up of a mouse button are counted each. Keys that a list took while it was open are in them. Left out is Cua Driver's own pointer, which lay over the person's windows for 29.6 s, and for 42.6 s where it was allowed the front.
+
+- **thirdhand, new** now looked again while a page was loading, and so got the late answer and the dialog, in 5 calls each. In the forms in Electron and in a page it reached the pop-up "Plan", and then said that it can't read a page's own list without opening it over the person's work. The three forms came out right after 35 s and two calls, and for them its app had the front four times, for 131 to 171 ms, and its list took one key. In the AppKit form the person was too busy for it twice; the third time it had the front for 125 ms, and then said that the app doesn't answer.
+- **The radio** was pressed by neither of ours. Cua Driver did it with a click at a point, for which Chrome had the front for 0.8 s and the person lost a click, and Playwright MCP by its name.
+- **Cua Driver, allowed the front,** had the front for 11.6 s in the AppKit form, where the person lost 42 keys, and for 9.6 s in the SwiftUI one, where they lost 35.
+- **Playwright MCP** in a window of its own had the front for about 18 s in each job, the form, the late answer and the radio. In the form two of the person's keys went into its fields, and it was saved with them, eleven times.
 
 **What is left out of these three files.** Our check for personal data takes a made-up address that isn't quite the known one for somebody's. So the app's note of the moment when the address in Email was typed all but its last letter is left out, and where a "k" of the person's had got into it, the third file says that in words.
 
