@@ -199,15 +199,20 @@ fn one_websites_agent_is_asked_about_the_file_alone() {
     assert!(asked.len() == 1 && asked[0].contains(&format!("“{PATH}” on {SITE}")), "{asked:?} {}", out.text);
 }
 
+fn on_site() -> Place {
+    Place::page(&format!("https://{SITE}/"), None)
+}
+
+/// At Full, and on this website alone.
+fn only(desk: &mut Desk) {
+    let never = Rule { answer: Answer::Never, ..allows("others", None, Where::AnySite) };
+    desk.caller = Caller { agent: agent("one"), ..Caller::at(Level::Full) };
+    desk.caller.layers[0].rules = vec![never, allows("these", None, Where::Site(Site::Host(SITE.into())))];
+}
+
 /// With the keyboard one gets to what one isn't told of, and there a key deletes a file of the person's.
 #[test]
 fn a_key_among_the_persons_files_is_on_no_website() {
-    let only = |desk: &mut Desk| {
-        let never = Rule { answer: Answer::Never, ..allows("others", None, Where::AnySite) };
-        desk.caller = Caller { agent: agent("one"), ..Caller::at(Level::Full) };
-        desk.caller.layers[0].rules =
-            vec![never, allows("these", None, Where::Site(Site::Host(SITE.into())))];
-    };
     // With the window for files in the page's window, and as one of its own.
     for own in [false, true] {
         for (at, key, goes) in [("diary.txt", "delete", false), ("File name:", "delete", true)] {
@@ -233,5 +238,25 @@ fn a_key_among_the_persons_files_is_on_no_website() {
     for action in [Action::Open(row.clone()), Action::Press(row)] {
         let verdict = Guard::default().judge(&table, common::case(app.clone(), action.clone(), &view), None);
         assert!(matches!(verdict, Verdict::Never(_)), "{action:?}: {verdict:?}");
+    }
+}
+
+/// The page that asked counts, and never the one that happens to show: in neither direction.
+#[test]
+fn a_step_there_is_on_the_page_that_asked_and_not_on_the_one_in_front() {
+    let evil = || Place::page("https://evil.example.net/", None);
+    for own in [false, true] {
+        for (asks, goes) in [(Some(evil()), false), (None, false), (Some(on_site()), true)] {
+            let mut desk = desk();
+            only(&mut desk);
+            let mut world = desk.fake.world();
+            let app = &mut world.apps[0];
+            app.widgets.iter_mut().skip(2).filter(|_| own).for_each(|w| w.control.depth -= 1);
+            app.opens.as_mut().unwrap().page.clone_from(&asks);
+            world.front = Some(1);
+            drop(world);
+            let out = desk.does(&[("press", "delete", "")]);
+            assert_eq!(!out.text.contains("REFUSED"), goes, "{own} {asks:?}: {}", out.text);
+        }
     }
 }
