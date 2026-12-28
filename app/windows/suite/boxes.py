@@ -6,7 +6,7 @@ app's own record decides. `PROOF` is a checkout with proof/apps built.  usage: b
 import ctypes, json, os, pathlib, random, re, subprocess, sys, threading, time
 import here, mcp
 from order import switch_to, t, u
-from typist import Person, arrived, click, find_field, into
+from typist import Person, arrived, find_field, into
 if "CI" not in os.environ: sys.exit("this takes the front and the keyboard. Run it in CI")
 sys.path.append(str(pathlib.Path(os.environ["PROOF"]).resolve() / "proof/apps")); os.environ["PROOF_ASKS"] = "1"
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
@@ -74,7 +74,7 @@ try:
                 def comes():
                     end = time.time() + 5
                     while not u.FindWindowW("#32770", "Check") and time.time() < end: time.sleep(.001)
-                    time.sleep(.1); click(*field); person = Person(); time.sleep(.4); typed.append(person.stop().typed)
+                    time.sleep(.1); into(field); person = Person(); time.sleep(.4); typed.append(person.stop().typed)
                 them = threading.Thread(target=comes); them.start(); out = c.act(app.id, ("click", "Ask"))[1]; them.join(); out += c.look(app.id)[1]; whole = arrived(past, app.rows(), typed[0]); c.act(app.id, ("click", "Yes"))
                 print(f"just after it came, {n}: {len(typed[0])} keys, whole {whole}, told of a key {KEY in out}", flush=True)
                 says(f"{name}, just after it came, round {n}", {"no question, so this shows nothing": not SHOWN.search(out), f"keys astray: {typed}": not whole, "it tells of a key that never went there": KEY in out}, out[:500])
