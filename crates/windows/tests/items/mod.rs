@@ -13,8 +13,11 @@ fn an_item_beside_the_cursor_goes_to_the_agents_window_while_theirs_is_in_front(
     let own = window("Contract").unwrap();
     s.they_click("Theirs", FIELD);
     pause(2200);
-    let theirs = Watch::new(window("Theirs").unwrap());
+    let on_top = window("Theirs").unwrap();
+    assert_eq!(order()[0], on_top.0 as isize, "theirs isn't on top, so nothing is shown here: {:?}", order());
+    let theirs = Watch::new(on_top);
     let out = s.act(json!([{ "do": "menu", "target": "Actions > Refresh" }]));
+    println!("it said {out}");
     pause(300);
     assert!(theirs.stayed(), "their window didn't stay in front: {out}");
     assert!(window("Theirs").is_some(), "theirs got it: {out}");
