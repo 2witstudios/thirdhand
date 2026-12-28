@@ -12,9 +12,9 @@ use windows::core::{BSTR, Error};
 use crate::classic::{self, Sort};
 use crate::read::{self, Node};
 use crate::session::Session;
+use crate::uia::Element;
 use crate::{
-    No, bars, beside, boxes, clicks, clock, desk, ears, focus, front, held, keys, menus, pages, quirks,
-    uia::{self, Element},
+    No, bars, beside, boxes, clicks, clock, desk, ears, focus, front, keys, menus, pages, quirks, uia,
 };
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
@@ -38,9 +38,8 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         return Err(No::Hung);
     }
     if !s.in_front() {
-        held::no_more(s.pid);
-        front::watch(s.pid, permit.ticket());
         beside::watch(s.worked, top);
+        front::watch(s.pid, permit.ticket());
         if opens(action) {
             // Where the system refuses, the step goes on all the same.
             let _ = clicks::watch(s.pid);

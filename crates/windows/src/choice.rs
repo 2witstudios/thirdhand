@@ -16,20 +16,22 @@ use crate::{clock, desk, ears, lock, quirks, uia};
 struct Last {
     /// The app they clicked in, unless they have pressed a key since.
     clicked: u32,
+    /// The window of it, or none.
+    window: isize,
     /// Where they clicked, if that was on the taskbar.
     taskbar: Option<(i32, i32)>,
     /// Whether it was Escape or the Windows key. Both leave what is open without a choice.
     escaped: bool,
 }
 
-static LAST: Mutex<Last> = Mutex::new(Last { clicked: 0, taskbar: None, escaped: false });
+static LAST: Mutex<Last> = Mutex::new(Last { clicked: 0, window: 0, taskbar: None, escaped: false });
 
 /// They clicked there.
 pub(crate) fn clicked(window: isize, spot: (i32, i32)) {
     // The preview above it and the windows of folders are Explorer's too.
     let taskbar = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd"].contains(&desk::class(window).as_str());
     let taskbar = taskbar.then_some(spot);
-    *lock(&LAST) = Last { clicked: desk::app_of(window), taskbar, escaped: false };
+    *lock(&LAST) = Last { clicked: desk::app_of(window), window, taskbar, escaped: false };
 }
 
 /// They pressed a key, or let go of it.
@@ -37,12 +39,17 @@ pub(crate) fn pressed(key: VIRTUAL_KEY, up: bool) {
     let mut last = lock(&LAST);
     // In Win+1 the Windows key goes up last, and that leaves nothing.
     let escaped = if up { last.escaped } else { [VK_LWIN, VK_RWIN, VK_ESCAPE].contains(&key) };
-    *last = Last { clicked: 0, taskbar: None, escaped };
+    *last = Last { clicked: 0, window: 0, taskbar: None, escaped };
 }
 
 /// Whether an app got the last of what they did.
 pub(crate) fn clicked_last(pid: u32) -> bool {
     lock(&LAST).clicked == pid
+}
+
+/// The window they clicked in, if that was the last of what they did.
+pub(crate) fn clicked_window() -> Option<isize> {
+    Some(lock(&LAST).window).filter(|w| *w != 0)
 }
 
 /// The app that was lent the front last, and what the person did since.

@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 use engine::hands::{Moment, What};
 
-use crate::{clicks, clock, desk, ears, focus, front, lock, quirks};
+use crate::{choice, clock, desk, ears, focus, front, held, lock, quirks};
 
 struct Beside {
     app: u32,
@@ -26,6 +26,7 @@ pub(crate) fn watch(last: isize, first: isize) {
     let worked_in = Some(focus::root(last)).filter(|w| desk::shown(*w)).unwrap_or(first);
     let until = clock::now() + quirks::LATE;
     let app = desk::app_of(worked_in);
+    held::no_more(app);
     *lock(&BESIDE) = Some(Beside { app, worked_in, last: (0, 0), theirs: None, until });
     if let Some(window) = desk::front() {
         came(window);
@@ -50,14 +51,12 @@ pub(crate) fn came(window: isize) {
 
 fn back(app: u32, window: isize, theirs: isize, since: u64) {
     let called = || {
-        let last = ears::last();
         // What brought them to their own window is heard a little later.
         let after = since + quirks::HEARD.as_millis() as u64;
-        if last.clicked == 0 { ears::switched_since(after) } else { last.window == window }
+        choice::clicked_window().map_or_else(|| ears::switched_since(after), |last| last == window)
     };
-    // They may have clicked just now.
-    let may_have = clicks::under_the_pointer().1 == window;
-    if called() || may_have && ears::until(app, quirks::HEARD, called) {
+    // They may have done something just now that isn't heard yet.
+    if called() || ears::unheard() && ears::until(app, quirks::HEARD, called) {
         // They went there themselves. What opens there next is no reason to send them to the other one.
         if let Some(b) =
             lock(&BESIDE).as_mut().filter(|b| b.theirs.is_some_and(|t| (t.0, t.1) == (theirs, since)))
