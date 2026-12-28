@@ -362,6 +362,30 @@ pub(crate) fn run(shows: &str) {
             }
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
         }
+        // The person's app has a second window where it is asked for.
+        if front
+            && std::env::var("CHOICE").is_ok_and(|c| c == "Own")
+            && !BOOK.get().is_some_and(|b| b.contains("third"))
+        {
+            let title = w!("Someone's second");
+            let made = CreateWindowExW(
+                plain,
+                class.lpszClassName,
+                title,
+                style,
+                420,
+                460,
+                360,
+                200,
+                None,
+                None,
+                None,
+                None,
+            );
+            if let Ok(second) = made {
+                let _ = ShowWindow(second, SW_SHOWNOACTIVATE);
+            }
+        }
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
             // Whatever control has the focus, and apart from what the controls say.

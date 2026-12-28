@@ -276,3 +276,8 @@ pub(crate) fn last_input() -> u32 {
     unsafe { GetLastInputInfo(&mut last) }.ok().unwrap();
     last.dwTime
 }
+
+pub(crate) fn window_in_front() -> isize {
+    // SAFETY: takes nothing.
+    unsafe { GetForegroundWindow() }.0 as isize
+}

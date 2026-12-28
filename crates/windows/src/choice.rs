@@ -135,6 +135,11 @@ fn left(app: u32) -> Left {
     let on_the_taskbar = last.clicked == desk::process_of(desk::shell());
     let part = on_the_taskbar.then(|| uia::id_at(last.spot)).flatten();
     let left = how(last.clicked == app, desk::is_list(seen), last.escaped, part.as_deref());
+    crate::clock::trace(&format!(
+        "left: {app} {}, seen {}, part {part:?}",
+        ["with", "without", "unclear"][left as usize],
+        desk::class(seen)
+    ));
     state(|s| s.lent.left = Some(left));
     if left == Left::With { theirs() } else { left }
 }
