@@ -24,6 +24,13 @@ def at(x, y): return u.GetAncestor(u.WindowFromPoint(t.POINT(x, y)), 2)
 def click(x, y):
     """Gives the window that lay there as the button went down. A person holds it for some 50 ms."""
     u.SetCursorPos(x, y); there = at(x, y); u.mouse_event(2, 0, 0, 0, MARK); time.sleep(.05); u.mouse_event(4, 0, 0, 0, MARK); return there
+def bring(pid):
+    """Brings Chrome to the front as the person does it: a click where it shows nothing."""
+    def each(h, _):
+        name = ctypes.create_unicode_buffer(80); u.GetClassNameW(t.HWND(h), name, 80); p, r = t.DWORD(), t.RECT(); u.GetWindowThreadProcessId(t.HWND(h), ctypes.byref(p)); u.GetWindowRect(t.HWND(h), ctypes.byref(r))
+        if p.value != pid or name.value != "Chrome_WidgetWin_1" or not u.IsWindowVisible(t.HWND(h)): return True
+        u.SetWindowPos(t.HWND(h), None, 0, 0, 0, 0, 0x13); time.sleep(.1); click(r.right - 40, r.bottom - 40); return False
+    u.EnumWindows(EACH(each), 0)
 class Person:
     def __init__(self):
         self.said = []; self.p = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).parent / "person.py")], stdout=subprocess.PIPE, text=True)

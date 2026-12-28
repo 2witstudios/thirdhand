@@ -1,7 +1,7 @@
 """Working in a web page in Chrome, behind another app. The page's own record decides, not what the window shows."""
 import pathlib, sys, time; sys.path[:0] = [str(pathlib.Path(__file__).parent.parent), str(pathlib.Path(__file__).parent)]
 import mcp
-from mcp import *; from web import CHROME_ID, Web, front_app; from here import keep, minimise
+from mcp import *; from web import CHROME_ID, Web, front_app; from here import keep, minimise; from clicks import bring
 bad = []; did = []
 def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {str(saw)[:1500]}"), flush=True); ok or (bad.append(name), keep(name, page=w.state, front=front_app(), when=sorted(did + getattr(globals().get("watch"), "moves", []))))
 c = start(full=True); w = Web(); a = str(w.pid); was = front_app(); watch = Watch().__enter__()
@@ -50,6 +50,14 @@ try:
         if name in off: print(f"OFF  {name}: the step fails, and its list isn't left open. {off[name]}", flush=True); continue
         ok, out, _ = c.act(a, ("choose", name, option)); time.sleep(2); check(f"{name}: the step fails, and its list isn't left open", not ok and why in out and not shows(name), (out, w.state["showing"]))
         if name == "Sticky": ok, out, _ = c.act(a, ("choose", name, "Sticky B")); time.sleep(.5); check("Sticky's list, chosen from, is closed too", w.state["sticky"] == "Sticky B" and not shows(name), (out, w.state["showing"]))
+    # The key that closes a list closes a dialog, too, or empties a field. So it isn't sent where there is one.
+    step("a field in a dialog", {"remark": "kept", "dialog": "more-details"}, ("click", "Details"), ("type", "Remark", "kept"))
+    for name in ("Inner", "Deaf"):
+        before = w.state["escapes"]; ok, out, _ = c.act(a, ("choose", name, f"{name} C")); time.sleep(.5)
+        check(f"{name}: its list stays open rather than that the dialog around it closes", not ok and "has no such option" in out and (w.state["dialog"], w.state["remark"], w.state["escapes"]) == ("more-details", "kept", before), (out, w.state["dialog"], w.state["escapes"] - before))
+    c.act(a, ("click", "Done")); step("and the dialog closes when it is told to", {"dialog": ""}, ("wait", "Zone")); before = w.state["escapes"]; ok, out, _ = c.act(a, ("choose", "Zone", "Zone B")); time.sleep(.5)
+    check("a question that choosing brings up isn't answered", told(zone="Zone B", dialog="sure") and w.state["escapes"] == before, (out, w.state["zone"], w.state["dialog"])); c.act(a, ("click", "Not now"))
+    before = w.state["escapes"]; ok, out, _ = c.act(a, ("choose", "Town", "Paris")); time.sleep(.5); check("a field with a list keeps its text", not ok and w.state["town"] == "Oslo" and w.state["escapes"] == before, (out, w.state["town"], w.state["escapes"] - before))
     step("a control out of view", {"below": 1}, ("click", "Below the fold"))
     out = step("saving", {"saved": {"version": "1.2", "notes": "Faster.\nFixes.", "description": "Second", "category": "Developer Tools", "phased": True, "when": "auto", "build": "42"}}, ("click", "Save draft"))
     check("the answer has what the page said", "Draft saved" in out, out)
@@ -67,6 +75,9 @@ try:
     ok, out, _ = c.act(a, ("click", "Add for Review")); check("sending for review is asked about", not ok and "didn't allow" in out and "REFUSED: click" in out and "asked: use" not in out and w.state["submitted"] == 0, out)
     # A page that isn't there yet, or not all of it, is never passed off as the whole window.
     SAYS = "The page is still loading"; c = start(full=True)
+    # The person is in that very window. The key would be for whatever they are in there.
+    bring(w.pid); there = front_app().endswith(f" {w.pid}"); before = w.state["escapes"]; ok, out, _ = c.act(a, ("choose", "Sticky", "Sticky C")); time.sleep(.5)
+    check("no Escape where the person has that window in front", there and not ok and w.state["escapes"] == before, (front_app(), out, w.state["escapes"] - before))
     ok, out, _ = c.look(a); check("a page that has loaded isn't called loading", SAYS not in out, out)
     c.act(a, ("click", "Slow Store")); ok, out, ms = c.look(a); check(f"a page that isn't there yet is said to be loading ({ms} ms)", ok and SAYS in out and "Here at last" not in out, out)
     w.rest.set(); out = until(lambda out: "Here at last" in out); check("a page without its picture is there, and is said to be loading", "Buy nothing" in out and SAYS in out, out)

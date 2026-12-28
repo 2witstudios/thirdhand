@@ -14,16 +14,19 @@
 <div id="tracks" role="listbox" hidden><div role="option">Beta</div><div role="option">Stable</div></div>
 <div id="more"></div><button id="search">Search</button><div id="found" role="listbox" aria-label="Found" hidden><div role="option">Result 1</div><div role="option">Result 2</div></div>
 <div id="owner" role="combobox" aria-label="Owner" aria-expanded="false" tabindex="0">Choose</div><div id="people" hidden><label>Find people <input id="who"></label><div id="found-people" role="listbox"></div></div>
+<button id="details">Details</button><dialog id="more-details"><label>Remark <input id="remark"></label><button id="done">Done</button></dialog><dialog id="sure">Are you sure?<button id="no">Not now</button></dialog>
+<input id="town" role="combobox" aria-label="Town" aria-expanded="false" aria-controls="towns" value="Oslo"><div id="towns" role="listbox" hidden><div role="option">Bergen</div><div role="option">Oslo</div></div>
 <label>Screenshots <input type="file" id="shots" multiple></label>
 <div id="save" role="button" tabindex="0">Save draft</div> <button id="submit">Add for Review</button>
 <p id="status" role="status"></p>
 <div id="far"><button id="below">Below the fold</button></div><a href="/slow">Slow Store</a>
 <script>
 // Keeps its own copy of every field, as React pages do: a value set without an event is not known here.
-const S={version:"",notes:"",description:"",category:"Games",phased:false,when:"manual",build:"",track:"",region:"",found:"",one:"",two:"",three:"",four:"",owner:"",late:"",sticky:"",showing:[],files:[],saved:null,submitted:0,below:0,events:[],webdriver:navigator.webdriver},$=i=>document.getElementById(i);
+const S={version:"",notes:"",description:"",category:"Games",phased:false,when:"manual",build:"",track:"",region:"",found:"",one:"",two:"",three:"",four:"",owner:"",late:"",sticky:"",inner:"",deaf:"",zone:"",dialog:false,remark:"",town:"Oslo",escapes:0,showing:[],files:[],saved:null,submitted:0,below:0,events:[],webdriver:navigator.webdriver},$=i=>document.getElementById(i);
 let q=Promise.resolve();const send=()=>{const b=JSON.stringify(S);q=q.then(()=>fetch("/state",{method:"POST",body:b}).catch(()=>{}))};
 for(const t of ["pointermove","mousedown","mouseup","click","keydown","beforeinput","input","change","focusin","visibilitychange"])document.addEventListener(t,e=>{
  if(t==="pointermove"&&S.events.at(-1)?.t===t)return;
+ if(t==="keydown"&&e.key==="Escape")S.escapes++;
  S.events.push({t,on:e.target.id||e.target.tagName||"",trusted:e.isTrusted,detail:e.detail,x:e.clientX,y:e.clientY,pointer:e.pointerType,key:e.key,how:e.inputType});S.events=S.events.slice(-80);send()},true);
 for(const i of ["version","notes"])$(i).addEventListener("input",e=>S[i]=e.target.value);
 $("description").addEventListener("input",e=>S.description=e.target.innerText);
@@ -47,6 +50,14 @@ $("who").oninput=()=>$("found-people").replaceChildren(...["Ana","Anton"].map(n=
 // Late has its options after longer than anybody waits. Sticky's button only opens it, and Escape or going elsewhere closes it.
 pop("late","Late",["Late A","Late B"],f=>setTimeout(f,3000));pop("sticky","Sticky",["Sticky A","Sticky B"],f=>f());
 {const b=$("more").querySelector("[aria-label=Sticky]"),l=$("stickys"),toggle=b.onclick,shut=()=>{l.hidden=true;b.ariaExpanded="false"};b.onclick=()=>{if(l.hidden)toggle()};b.onkeydown=e=>{if(e.key==="Escape")shut()}}
+// In a dialog of the page: Inner is as Sticky, Deaf doesn't know Escape, and choosing in Zone brings up a question while its list stays. An
+// Escape that no list takes closes the dialog, as in any page.
+$("details").onclick=()=>$("more-details").showModal();$("remark").oninput=e=>S.remark=e.target.value;$("done").onclick=()=>$("more-details").close();$("no").onclick=()=>$("sure").close();
+for(const [id,label] of [["inner","Inner"],["deaf","Deaf"],["zone","Zone"]]){pop(id,label,[label+" A",label+" B"],f=>f());const b=$("more").querySelector(`[aria-label=${label}]`),l=$(id+"s"),toggle=b.onclick;b.onclick=()=>{if(l.hidden)toggle()};
+ if(id!=="zone")$("more-details").append(b,l);if(id==="inner")b.onkeydown=e=>{if(e.key==="Escape"&&!l.hidden){l.hidden=true;b.ariaExpanded="false"}};if(id==="zone")l.addEventListener("click",()=>{l.hidden=false;b.ariaExpanded="true";$("sure").showModal()})}
+for(const d of ["more-details","sure"])new MutationObserver(()=>{S.dialog=["more-details","sure"].filter(i=>$(i).open).join();send()}).observe($(d),{attributes:true});
+// A field with a list of its own. Escape empties it if the list is closed.
+{const t=$("town"),l=$("towns");t.onclick=()=>{l.hidden=false;t.ariaExpanded="true"};t.oninput=()=>S.town=t.value;t.onkeydown=e=>{if(e.key!=="Escape")return;S.town=t.value="";send()}}
 new MutationObserver(()=>{S.showing=["lates","stickys"].filter(i=>!$(i).hidden);send()}).observe($("more"),{subtree:true,attributes:true});
 $("search").onclick=()=>{$("found").hidden=false};[...$("found").children].forEach(o=>o.onclick=()=>{S.found=o.textContent;send()});
 $("save").onclick=()=>{S.saved={version:S.version,notes:S.notes,description:S.description,category:S.category,phased:S.phased,when:S.when,build:S.build};$("status").textContent="Draft saved";send()};
