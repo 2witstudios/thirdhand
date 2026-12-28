@@ -23,6 +23,7 @@ const CUT: usize = 5;
 const PASTE: usize = 7;
 /// The password, in the agent's window.
 const SECRET: usize = 8;
+const WM_SECRET: u32 = WM_APP + 1;
 const EM_SETSEL: u32 = 0xB1;
 
 fn child(window: HWND, class: PCWSTR, words: &str, style: u32, id: usize, y: i32) {
@@ -118,6 +119,9 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
         // The test asks for this window.
         // SAFETY: a window of ours.
         WM_APP => drop(unsafe { SetForegroundWindow(h) }),
+        // The app moves its own cursor into the password.
+        // SAFETY: a control of ours.
+        WM_SECRET => drop(unsafe { GetDlgItem(Some(h), SECRET as i32).and_then(|s| SetFocus(Some(s))) }),
         WM_TIMER => {
             // SAFETY: as above.
             let _ = unsafe { KillTimer(Some(h), w.0) };
