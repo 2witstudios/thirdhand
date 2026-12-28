@@ -206,11 +206,9 @@ fn what_an_app_raises_later_goes_back() {
         let form = open(&folder, n, "form");
         let theirs = shown(form.front().unwrap());
         let other = shown(form.hands.find("Contract").unwrap().run);
-        let raise = || {
-            let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
-            // SAFETY: a handle and numbers.
-            unsafe { SetWindowPos(other, Some(HWND_TOP), 0, 0, 0, 0, how) }.unwrap();
-        };
+        // The app does it itself: what this process does, where the hands are too, isn't announced to them.
+        // SAFETY: a handle and numbers. The app has done it once this is back.
+        let raise = || unsafe { SendMessageW(other, WM_APP, None, None) };
         let over = || {
             // SAFETY: takes a handle.
             let above = |h: &HWND| unsafe { GetWindow(*h, GW_HWNDPREV) }.ok();

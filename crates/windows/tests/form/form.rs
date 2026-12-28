@@ -169,6 +169,12 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
             let _ = unsafe { KillTimer(Some(h), w.0) };
             come_forward(h);
         }
+        // It raises its window, as an app may at any time.
+        WM_APP => {
+            let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            // SAFETY: a window of ours, and numbers.
+            let _ = unsafe { SetWindowPos(h, Some(HWND_TOP), 0, 0, 0, 0, how) };
+        }
         WM_NOTIFY => notified(l),
         // A second after these keys it starts a program, or opens a dialog. Both come up as any would.
         // SAFETY: a timer of this window's.
