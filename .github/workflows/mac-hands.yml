@@ -37,7 +37,8 @@ jobs:
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
       - name: The stage
-        timeout-minutes: 6
+        # The long run of reads takes 2 to 3.5 minutes of it, by the machine.
+        timeout-minutes: 8
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh stage
       - name: What every platform has to do

@@ -124,12 +124,14 @@ pub(super) fn tries(browser: &str, mac: &Mac, app: &App) {
     // What takes a press is pressed, once and from behind.
     check("Plain button", false, None, 1, Some(1));
     check("Plain tick", false, on, 1, None);
-    check("Open tab", false, None, 1, Some(1));
+    // Safari tells a tab as a radio button, so it has a tick there.
+    let tab = if chrome { None } else { on };
+    check("Open tab", false, tab, 1, Some(1));
     for (name, tick, does) in [
         ("Own two", on, 1),
         ("Own one", on, 1),
         ("Shadow button", None, 1),
-        ("Shadow tab", None, 1),
+        ("Shadow tab", tab, 1),
         ("Shadow tick", on, 1),
         ("Shadow tick", off, 1),
         // It hears the click and stays as it is. It gets one, and not another.
