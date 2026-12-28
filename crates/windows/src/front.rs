@@ -312,7 +312,11 @@ fn see_it_back(pid: u32, to: isize, turn: u64) {
         if ears::switched_since(since) || state(|s| s.turns) != turn {
             return;
         }
-        if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
+        if let Some(window) = desk::front().filter(|w| desk::app_of(*w) == pid) {
+            // They may be clicking in it.
+            if choice::click_awaited(pid, window) {
+                continue;
+            }
             if desk::choosing() {
                 return put_back(to, false);
             }
