@@ -96,10 +96,13 @@ fn last_input() -> u64 {
     let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
     // SAFETY: the structure says its own size.
     let known = unsafe { GetLastInputInfo(&mut last) }.as_bool();
-    let now = tick();
-    // That time has 32 bits and begins anew after 49.7 days. One that isn't known, or lies ahead, is taken for now.
-    let ago = (now as u32).wrapping_sub(last.dwTime);
-    if known && ago <= i32::MAX as u32 { now.saturating_sub(ago.into()) } else { now }
+    in_full(known.then_some(last.dwTime), tick())
+}
+
+/// That time has 32 bits and begins anew after 49.7 days. One that isn't known, or lies ahead, is taken for now.
+fn in_full(time: Option<u32>, now: u64) -> u64 {
+    let ago = time.map_or(0, |t| (now as u32).wrapping_sub(t));
+    if ago <= i32::MAX as u32 { now.saturating_sub(ago.into()) } else { now }
 }
 
 /// Whether something was done just now that we may not have heard of. Windows' clock goes in steps of 16 ms, so of two things in
@@ -375,3 +378,7 @@ fn touched(switches: bool, app: Option<u32>) {
         ears().switched.store(tick(), SeqCst)
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/ears.rs"]
+mod tests;
