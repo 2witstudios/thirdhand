@@ -15,6 +15,9 @@ const NONE: &str = "It was pressed, and no window for files came up. It can stil
     again before you press anything else, and if it isn't there then, press the button again.";
 const UNTOLD: &str = "A window for files came, and it can't be told which website asked for it, so nothing was chosen in it. Cancel \
      it, and do this once more in 20 seconds.";
+/// Of a window that the agent may not hear of. That none came would have it press again, and learn by the difference.
+const CAME: &str =
+    "It was pressed, and what came of it can't be told. Don't press it again: ask the person to look.";
 const LATE: &str = "It was pressed, and the app doesn't answer since. Its window for files can still come: look again before you press anything else.";
 const ROWS: &str = "The window for files is open, and nothing was chosen in it: on this system it takes no \
      path yet. Click the folders and the file in its rows, and then its button that opens.";
@@ -80,7 +83,12 @@ impl Run<'_> {
                     break button.clone();
                 }
                 if self.watch.now() >= end {
-                    let why = if self.seen.file_windows.is_empty() { NONE } else { UNTOLD };
+                    let mut windows = self.seen.file_windows.iter();
+                    let why = match windows.len() {
+                        0 => NONE,
+                        _ if windows.all(|w| self.hears(w, of)) => UNTOLD,
+                        _ => CAME,
+                    };
                     return Ok(Receipt::Sent(Reason::new(why).done().stopping()));
                 }
                 self.watch.pause(end)?;
