@@ -7,9 +7,8 @@ use std::time::Duration;
 
 use hands::Hands;
 use hands::contract::Stage;
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{BM_CLICK, FindWindowExW, PostMessageW};
-use windows::core::w;
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_APP};
 
 mod person;
 mod stage;
@@ -39,13 +38,10 @@ fn median(mut all: Vec<Duration>) -> Duration {
     all[all.len() / 2]
 }
 
-/// The app does nothing for two seconds.
-fn nap(form: HWND) {
-    // SAFETY: the names outlive the calls, and the message has no content.
-    unsafe {
-        let button = FindWindowExW(Some(form), None, w!("Button"), w!("Nap")).unwrap();
-        PostMessageW(Some(button), BM_CLICK, WPARAM(0), LPARAM(0)).unwrap();
-    }
+/// The next click brings the app forward only 100 ms later.
+fn slow_once(form: HWND) {
+    // SAFETY: a message without content.
+    unsafe { SendMessageW(form, WM_APP, None, None) };
 }
 
 #[test]
@@ -61,12 +57,15 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
         engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }]));
     };
 
-    // Their app is busy as they press the button in it, and comes forward half a second later. It is theirs at once.
+    // They press the button in an app that is slow, and we hear of it before it comes forward. It is theirs at once.
     let slow = (0..5).map(|_| {
         scene();
-        nap(shown(other));
-        pass(&form, 1500);
+        // The click that the last round ended with is over.
+        pass(&form, 1100);
+        slow_once(shown(other));
         person::hold_over(shown(other), shown(other));
+        pass(&form, 50);
+        assert_eq!(in_front(), Some(theirs), "it came forward too soon");
         wait(&form.hands, "the app they clicked in", || in_front() == Some(other));
         let took = until(&form, "the record", || form.hands.person().front.theirs == Some(other));
         person::drop_it();
@@ -80,8 +79,13 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
         click_in(shown(theirs));
         pass(&form, 1300);
         person::point_at(shown(other));
+        let since = form.hands.person().front.since;
+        let began = form.hands.now();
         switch_to(shown(other));
-        until(&form, "their app again", || in_front() == Some(theirs))
+        wait(&form.hands, "their app again", || {
+            form.hands.person().front.since != since && in_front() == Some(theirs)
+        });
+        form.hands.now().since(began)
     });
     let old = median(old.collect());
 

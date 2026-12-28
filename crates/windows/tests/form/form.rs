@@ -2,6 +2,7 @@
 
 use std::io::Write;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
@@ -34,6 +35,7 @@ const SHUT: usize = 17;
 const HOLLOW: usize = 18;
 
 static BOOK: OnceLock<String> = OnceLock::new();
+static SLOW: AtomicBool = AtomicBool::new(false);
 
 fn told(line: &str) {
     if let Some(book) = BOOK.get() {
@@ -168,6 +170,13 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
             // SAFETY: the timer of that button, which is for once.
             let _ = unsafe { KillTimer(Some(h), w.0) };
             come_forward(h);
+        }
+        // For one click it is slow: it comes forward only a while after they pressed the button.
+        WM_APP => SLOW.store(true, SeqCst),
+        WM_MOUSEACTIVATE if SLOW.swap(false, SeqCst) => {
+            // SAFETY: a timer of this window's.
+            unsafe { SetTimer(Some(h), RISE, 100, None) };
+            return LRESULT(MA_NOACTIVATE as isize);
         }
         WM_NOTIFY => notified(l),
         // A second after these keys it starts a program, or opens a dialog. Both come up as any would.
