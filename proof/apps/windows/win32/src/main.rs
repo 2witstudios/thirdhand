@@ -11,7 +11,7 @@ use windows::{
         System::LibraryLoader::GetModuleHandleW,
         UI::{
             Controls::{BST_CHECKED, Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW}},
-            Input::KeyboardAndMouse::EnableWindow,
+            Input::KeyboardAndMouse::{EnableWindow, SetFocus},
             WindowsAndMessaging::*,
         },
     },
@@ -290,7 +290,16 @@ unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM
             }
         }
         WM_APP => busy(),
-        WM_ACTIVATE => activated(w.0 & 0xFFFF != 0),
+        WM_ACTIVATE => {
+            let on = w.0 & 0xFFFF != 0;
+            activated(on);
+            // Whoever comes back to the second window writes on where they were, as in any app.
+            // SAFETY: a live window, and a control of its own.
+            if on && let Ok(field) = unsafe { GetDlgItem(Some(window), THEIRS as i32) } {
+                // SAFETY: as above.
+                let _ = unsafe { SetFocus(Some(field)) };
+            }
+        }
         WM_CLOSE if APP.with_borrow(|a| a.dialog == window) => close_dialog(window),
         WM_DESTROY if APP.with_borrow(|a| a.main == window) => {
             // SAFETY: takes a number.
