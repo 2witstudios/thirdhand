@@ -260,7 +260,7 @@ impl<'a> Run<'a> {
 
     /// Keys that stand for a menu item are that item: judged like it, and it works from behind.
     fn keys(&mut self, chord: &Chord) -> Result<Action, Receipt> {
-        self.table.puts = chord.puts();
+        self.table.chord = Some(chord.clone());
         if chord.commands() {
             let items = self.watch.menu(Menu::Keys(chord))?;
             if let Some(item) = items.into_iter().find(|i| !i.leads) {

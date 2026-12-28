@@ -17,7 +17,8 @@ tests() { run --workspace; }
 # The same in two parts, which CI does on two machines.
 tests_engine() { run -p engine; }
 tests_rest() { run --workspace --exclude engine; }
-# The test programs side by side, each in its package's folder and told where that is, as cargo would. One that fails shows all it said. How long
+# The test programs side by side, each in its package's folder and told where that is, as cargo would. One that fails shows all it said, and one
+# that goes on without end is stopped after five minutes. How long
 # each test took is only told with the variable that opens what isn't settled in Rust; nothing is compiled with it.
 run() (
   export said=$(mktemp -d); trap 'rm -rf "$said"' EXIT
@@ -29,7 +30,7 @@ run() (
   # By the number of its line: macOS lets xargs put no more than 255 bytes into one, and two paths can be longer.
   seq "$(wc -l < "$said/programs")" | xargs -P 4 -n 1 sh -c 'line=$(sed -n "$1p" "$said/programs"); cd "${line%|*}" || exit 1
     p=${line#*|}; log=$said/${p##*/}.log
-    if RUSTC_BOOTSTRAP=1 CARGO_MANIFEST_DIR=$PWD "$p" -Z unstable-options --report-time > "$log" 2>&1; then grep -E "^(test result: ok|not run: )" "$log"; else cat "$log"; exit 1; fi' - || exit 1
+    if RUSTC_BOOTSTRAP=1 CARGO_MANIFEST_DIR=$PWD perl -e "alarm 300; exec @ARGV" "$p" -Z unstable-options --report-time > "$log" 2>&1; then grep -E "^(test result: ok|not run: )" "$log"; else cat "$log"; exit 1; fi' - || exit 1
   # Each has to have said that it is done, or that it didn't run and why.
   [ "$(grep -lE "^(test result: ok|not run: )" "$said"/*.log | wc -l)" -eq "$(wc -l < "$said/programs")" ] || exit 1
   echo "== the ten slowest tests"
