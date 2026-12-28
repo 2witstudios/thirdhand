@@ -2,16 +2,17 @@
 //! a window of ours, since macOS shows none by itself: which app, and what the person does in System Settings. We press
 //! nothing there for them. The person gets the same window when they open Third Hand.
 
+use std::cell::Cell;
 use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::Duration;
 
 use engine::hands::App;
 use engine::rules::Level;
 use mac_hands::Allowed;
 
-/// How long a call waits for the person, and only while they are there and the window is open.
+/// How long a call waits for the person once they see the window, and only while they are there. As long for its turn.
 const WAITS: Duration = Duration::from_secs(45);
 /// How long ago they last touched the Mac if they are there.
 const THERE: Duration = Duration::from_secs(60);
@@ -38,9 +39,11 @@ pub(crate) trait Macos: Sync {
     fn asks(&self);
     /// Has macOS ask the person by itself if they set the app to "Ask First".
     fn knock(&self, key: &str);
-    /// Shows the window until the person closes it or `over` is true, and says whether they did. If it `leads` on, its other
-    /// button opens System Settings, and leaves it open.
-    fn window(&self, heading: &str, words: &str, leads: bool, over: &dyn Fn() -> bool) -> bool;
+    /// Shows the window until the person closes it or `over` is true, and says whether they did. `over` hears whether it is
+    /// up: another one of ours may be. If it `leads` on, its other button opens System Settings, and leaves it open.
+    fn window(&self, heading: &str, words: &str, leads: bool, over: &dyn Fn(bool) -> bool) -> bool;
+    /// Whether another one waits behind the one that is up.
+    fn awaited(&self) -> bool;
     /// Brings the window of ours that is up to the front, whichever it is. False if none is.
     fn forward(&self) -> bool;
 }
@@ -54,6 +57,8 @@ pub(crate) struct Allows<M> {
     last: Mutex<Option<(App, Level)>>,
     /// When they last said "Not Now".
     not_now: Mutex<Option<Duration>>,
+    /// Held while an opening is answered.
+    opening: Mutex<()>,
 }
 
 fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -62,37 +67,52 @@ fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl<M: Macos> Allows<M> {
     pub(crate) fn new(macos: M, shown: PathBuf) -> Allows<M> {
-        Allows { macos, shown, last: Mutex::default(), not_now: Mutex::default() }
+        Allows { macos, shown, last: Mutex::default(), not_now: Mutex::default(), opening: Mutex::default() }
     }
 
-    /// Shows what the person has to do until they have done it.
-    fn shows(&self, app: Option<&App>, level: Level, over: &dyn Fn() -> bool) {
-        if self.macos.window(&heading(app), &words(app, level), true, over) {
+    /// Shows what the person has to do, and says whether they closed it.
+    fn shows(&self, app: Option<&App>, level: Level, over: &dyn Fn(bool) -> bool) -> bool {
+        let closed = self.macos.window(&heading(app), &words(app, level), true, over);
+        if closed {
             *lock(&self.not_now) = Some(self.macos.now());
         }
+        closed
     }
 
-    /// The person opened Third Hand. What is missing is shown whenever they do, and else that nothing is.
+    /// The person opened Third Hand. What is missing is shown whenever they do, and else that nothing is. An agent's question
+    /// goes first: the window makes room for it, and comes back if something is still missing.
     pub(crate) fn opened(&self, stopped: bool) {
         let (macos, began) = (&self.macos, self.macos.now());
         // Their last touch was the "Not Now" itself.
-        let untouched =
-            |at: Duration| began - at < NOT_NOW && macos.idle() + Duration::from_secs(1) >= began - at;
-        if macos.forward() || lock(&self.not_now).is_some_and(untouched) {
+        let untouched = |at: Duration| {
+            let ago = began.saturating_sub(at);
+            ago < NOT_NOW && macos.idle() + Duration::from_secs(1) >= ago
+        };
+        let one = self.opening.try_lock();
+        let another = macos.forward() || matches!(one, Err(TryLockError::WouldBlock));
+        if another || lock(&self.not_now).is_some_and(untouched) {
             return;
         }
-        let late = || macos.now() - began > STAYS;
-        let allowed = macos.allowed();
-        let last = lock(&self.last).clone().filter(|(app, _)| !macos.may_use(&app.key));
-        match last {
-            _ if allowed == Allowed::Nothing && !macos.by_app() => macos.asks(),
-            Some((app, level)) => self.shows(Some(&app), level, &|| late() || macos.may_use(&app.key)),
-            None if allowed == Allowed::Nothing => {
-                self.shows(None, Level::Ask, &|| late() || macos.allowed() != Allowed::Nothing);
+        let late = || macos.now().saturating_sub(began) > STAYS;
+        let leaves = |up: bool| late() || (up && macos.awaited());
+        loop {
+            let allowed = macos.allowed();
+            let last = lock(&self.last).clone().filter(|(app, _)| !macos.may_use(&app.key));
+            if allowed == Allowed::Nothing && !macos.by_app() {
+                return macos.asks();
             }
-            None => {
+            if allowed != Allowed::Nothing && last.is_none() {
                 let (heading, words) = ready(allowed, stopped);
-                macos.window(heading, &words, false, &late);
+                macos.window(heading, &words, false, &leaves);
+                return;
+            }
+            let (app, level) = last.map_or((None, Level::Ask), |(app, level)| (Some(app), level));
+            let given = || match &app {
+                Some(app) => macos.may_use(&app.key),
+                None => macos.allowed() != Allowed::Nothing,
+            };
+            if self.shows(app.as_ref(), level, &|up| leaves(up) || given()) || late() || given() {
+                return;
             }
         }
     }
@@ -108,22 +128,30 @@ impl<M: Macos> Allows<M> {
         *lock(&self.last) = Some((app.clone(), level));
         let shown = self.shown.join(asked_for(app, level));
         if macos.idle() > THERE || !first(&shown) {
-            return Err(refused(app, false));
+            return Err(refused(app, ""));
         }
+        let up_since = Cell::new(None);
         std::thread::scope(|all| {
-            // Once, now that the window says what for. It can take a while.
-            all.spawn(|| macos.knock(&app.key));
-            self.shows(Some(app), level, &|| {
-                let late = macos.now().saturating_sub(began) > WAITS;
+            self.shows(Some(app), level, &|up| {
+                if up && up_since.get().is_none() {
+                    up_since.set(Some(macos.now()));
+                    // Once, now that the window says what for. It can take a while.
+                    all.spawn(|| macos.knock(&app.key));
+                }
+                let late = macos.now().saturating_sub(up_since.get().unwrap_or(began)) > WAITS;
                 late || gone() || macos.idle() > THERE || macos.may_use(&app.key)
             });
         });
-        if !macos.may_use(&app.key) {
-            return Err(refused(app, true));
+        let given = macos.may_use(&app.key);
+        if given || up_since.get().is_none() {
+            // Should they take it away again, that is a new question. And one that nobody saw doesn't count.
+            let _ = std::fs::remove_file(&shown);
         }
-        // Should they take it away again, that is a new question.
-        let _ = std::fs::remove_file(&shown);
-        Ok(true)
+        match up_since.get() {
+            _ if given => Ok(true),
+            Some(_) => Err(refused(app, " They were just shown where.")),
+            None => Err(refused(app, UNSEEN)),
+        }
     }
 }
 
@@ -148,21 +176,25 @@ fn first(shown: &Path) -> bool {
     File::create_new(shown).is_ok()
 }
 
+/// The app's own name, which can't end its quotes and go on as if we said it.
+fn named(app: &App) -> String {
+    format!("“{}”", app.to_string().replace(['“', '”'], "\""))
+}
+
 fn heading(app: Option<&App>) -> String {
-    let what = app.map_or("apps on this Mac".to_owned(), App::to_string);
-    format!("Third Hand needs your permission to use {what}")
+    format!("Third Hand needs your permission to use {}", app.map_or("apps on this Mac".to_owned(), named))
 }
 
 /// What the person does, both ways, with the one first that fits the level they chose. Without an app nobody asked for one.
 fn words(app: Option<&App>, level: Level) -> String {
     let why = match app {
-        Some(app) => format!("An agent wants to use {app}, and macOS doesn't allow that yet."),
+        Some(app) => format!("An agent wants to use {}, and macOS doesn't allow that yet.", named(app)),
         None => "macOS doesn't let agents use any app through it yet.".to_owned(),
     };
     let some = format!(
         "Choose Apps: add {}, set to At Any Time. With Ask First, macOS asks you again every day. More can be added there \
          whenever you like.",
-        app.map_or("the apps that agents may use, each".to_owned(), App::to_string)
+        app.map_or("the apps that agents may use, each".to_owned(), named)
     );
     let every = "Every app: macOS then asks about none of them again, and lets Third Hand read all data on this Mac and \
                  everything you type.";
@@ -187,9 +219,12 @@ fn ready(allowed: Allowed, stopped: bool) -> (&'static str, String) {
     ("Third Hand is ready", words)
 }
 
-/// What the agent hears of an app that isn't allowed. Nothing was done then.
-fn refused(app: &App, shown: bool) -> String {
-    let shown = if shown { " They were just shown where." } else { "" };
+/// What the agent hears of a window that never came up.
+const UNSEEN: &str =
+    " They weren't shown where: another window of Third Hand was probably open. You can try again soon.";
+
+/// What the agent hears of an app that isn't allowed, and of whether the person was shown it. Nothing was done then.
+fn refused(app: &App, shown: &str) -> String {
     format!(
         "macOS doesn't let Third Hand use {app} yet, so nothing was done. Only the person can allow it: in System Settings, \
          Privacy & Security, {PAGE}, they add {app} for Third Hand and set it to At Any Time.{shown} Ask them to, and then \

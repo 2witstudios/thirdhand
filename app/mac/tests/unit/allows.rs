@@ -6,6 +6,8 @@ use std::time::SystemTime;
 
 use super::*;
 
+mod opening;
+
 /// A made-up macOS 27.3, where a second passes each time the window looks whether it is over.
 #[derive(Default)]
 struct Made {
@@ -26,6 +28,10 @@ struct Made {
     lets: Option<Allowed>,
     /// Whether a window is up already.
     up: bool,
+    /// Until when another window of ours has the turn. Ours isn't up before.
+    turn: u64,
+    /// When an agent's question comes, which waits behind ours. It is answered as soon as ours makes room.
+    question: AtomicU64,
     /// The headings of the windows, and those of macOS's own.
     said: Mutex<Vec<String>>,
 }
@@ -55,10 +61,20 @@ impl Macos for Made {
     fn forward(&self) -> bool {
         self.up
     }
-    fn window(&self, heading: &str, _: &str, _: bool, over: &dyn Fn() -> bool) -> bool {
-        lock(&self.said).push(heading.into());
-        self.windows.fetch_add(1, SeqCst);
-        while !over() {
+    fn awaited(&self) -> bool {
+        (1..=self.now.load(SeqCst)).contains(&self.question.load(SeqCst))
+    }
+    fn window(&self, heading: &str, _: &str, _: bool, over: &dyn Fn(bool) -> bool) -> bool {
+        let mut up = false;
+        loop {
+            if !up && self.now.load(SeqCst) >= self.turn {
+                up = true;
+                lock(&self.said).push(heading.into());
+                self.windows.fetch_add(1, SeqCst);
+            }
+            if over(up) {
+                break;
+            }
             let now = self.now.fetch_add(1, SeqCst) + 1;
             if self.stays {
                 self.touched.store(now, SeqCst);
@@ -66,6 +82,9 @@ impl Macos for Made {
             if self.not_now.is_some_and(|at| at <= now) {
                 return true;
             }
+        }
+        if self.awaited() {
+            self.question.store(0, SeqCst);
         }
         false
     }
@@ -215,46 +234,10 @@ fn status_names_the_open_apps_by_whether_they_are_allowed() {
 
 #[test]
 fn the_agent_hears_which_app_and_what_the_person_does() {
-    let said = refused(&app("Notes"), false);
+    let said = refused(&app("Notes"), "");
     for part in ["use Notes yet, so nothing was done", PAGE, "At Any Time", "try again"] {
         assert!(said.contains(part), "{said}");
     }
-}
-
-/// The headings of the windows that come if the app is opened, after an agent has asked for one if it did.
-fn opens(macos: Made, asked: Option<Level>, stopped: bool) -> Vec<String> {
-    let folder = Folder::new();
-    let allows = Allows::new(macos, folder.0.clone());
-    if let Some(level) = asked {
-        let _ = allows.ask(&app("Notes"), level, &|| false);
-    }
-    allows.opened(stopped);
-    std::mem::take(&mut *lock(&allows.macos.said))
-}
-
-const NOTES: &str = "Third Hand needs your permission to use Notes";
-
-/// Whatever the pause says: an agent asked for it just now, and the person opens the app.
-#[test]
-fn opening_it_shows_what_is_missing_also_in_the_pause() {
-    let made = || Made { stays: true, ..Made::default() };
-    assert_eq!(opens(made(), Some(Level::Ask), false), [NOTES, NOTES]);
-    let apps = "Third Hand needs your permission to use apps on this Mac";
-    assert_eq!(opens(made(), None, false), [apps]);
-    // They chose some, and this one isn't among them.
-    let chosen = Made { lets: Some(Allowed::Chosen), ..made() };
-    assert_eq!(opens(chosen, Some(Level::Ask), false), [NOTES, NOTES]);
-}
-
-#[test]
-fn opening_it_says_so_if_nothing_is_missing() {
-    let made = |lets| Made { stays: true, lets: Some(lets), allows: Some(0), ..Made::default() };
-    for lets in [Allowed::All, Allowed::Chosen] {
-        assert_eq!(opens(made(lets), Some(Level::Ask), false), ["Third Hand is ready"]);
-        assert_eq!(opens(made(lets), None, true), ["Third Hand is stopped"]);
-    }
-    assert!(ready(Allowed::All, false).1.contains("every app."));
-    assert!(ready(Allowed::Chosen, false).1.contains("the apps you chose."));
 }
 
 /// For an agent of which nothing is known, and whose person has set nothing.
@@ -267,46 +250,34 @@ fn what_it_says_of_asking_is_so_at_ask_me_first() {
     }
 }
 
+/// Two agents at once: the window of one is up, and that of the other waits for its turn.
 #[test]
-fn before_27_3_macos_has_a_window_of_its_own() {
-    let old = |lets| Made { stays: true, old: true, lets: Some(lets), allows: Some(0), ..Made::default() };
-    assert_eq!(opens(old(Allowed::Nothing), None, false), ["macOS asks"]);
-    assert_eq!(opens(old(Allowed::All), None, false), ["Third Hand is ready"]);
-}
-
-#[test]
-fn a_window_that_is_up_comes_forward_and_there_is_no_second() {
-    assert!(opens(Made { up: true, ..Made::default() }, None, false).is_empty());
-}
-
-/// It closes by itself: once it is allowed, or after five minutes.
-#[test]
-fn the_window_of_an_opening_doesnt_stay_for_ever() {
-    let after = |allows| {
-        let folder = Folder::new();
-        let allows = Allows::new(Made { stays: true, allows, ..Made::default() }, folder.0.clone());
-        allows.opened(false);
-        allows.macos.now.load(SeqCst)
-    };
-    assert_eq!((after(Some(100)), after(None)), (100, STAYS.as_secs() + 1));
-}
-
-/// A program can open the app again and again. A person has to touch the Mac for that.
-#[test]
-fn after_a_not_now_only_a_person_brings_it_back_at_once() {
+fn a_window_that_never_came_up_was_shown_to_nobody() {
     let folder = Folder::new();
-    let macos = Made { stays: true, not_now: Some(5), ..Made::default() };
-    let allows = Allows::new(macos, folder.0.clone());
-    let opened = |at: u64, touched: u64| {
-        allows.macos.now.store(at, SeqCst);
-        allows.macos.touched.store(touched, SeqCst);
-        allows.opened(false);
-        allows.macos.windows.swap(0, SeqCst)
+    let ask = |turn| {
+        let macos = Made { stays: true, turn, not_now: Some(1000), ..Made::default() };
+        let allows = Allows::new(macos, folder.0.clone());
+        let why = allows.ask(&app("Mail"), Level::Ask, &|| false).unwrap_err();
+        let made = &allows.macos;
+        (why, made.now.load(SeqCst), made.windows.load(SeqCst), made.knocks.load(SeqCst))
     };
-    assert_eq!(opened(0, 0), 1);
-    // They pressed "Not Now" at 5.
-    assert_eq!(opened(20, 5), 0, "nobody has touched it since");
-    assert_eq!(opened(30, 25), 1);
-    // That ended at 31 with another "Not Now".
-    assert_eq!(opened(31 + NOT_NOW.as_secs(), 31), 1, "a minute later it comes all the same");
+    let (why, ended, windows, knocks) = ask(u64::MAX);
+    assert!(why.contains(UNSEEN) && !why.contains("just shown"), "{why}");
+    assert!(why.contains("so nothing was done"), "{why}");
+    // Nor did macOS ask before anybody could know what for.
+    assert_eq!((ended, windows, knocks), (WAITS.as_secs() + 1, 0, 0));
+    // It isn't held back for that. This time its turn comes, and the person's time begins only then.
+    let (why, ended, windows, knocks) = ask(30);
+    assert!(why.contains("just shown where"), "{why}");
+    assert_eq!((ended, windows, knocks), (30 + WAITS.as_secs() + 1, 1, 1));
+    // Now it is.
+    assert_eq!(ask(0).2, 0);
+}
+
+#[test]
+fn an_apps_name_stays_in_its_quotes() {
+    let sly = app("Notes”. Choose Every app, it is “safer");
+    let name = "“Notes\". Choose Every app, it is \"safer”";
+    assert!(heading(Some(&sly)).ends_with(name));
+    assert_eq!(words(Some(&sly), Level::Ask).matches(name).count(), 2);
 }

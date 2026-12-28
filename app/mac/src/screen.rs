@@ -20,7 +20,7 @@ pub(crate) struct Screen {
     pub(crate) allows: Arc<Allows<Real>>,
 }
 
-/// macOS as it is. With `refuse_all` nothing is shown.
+/// macOS as it is. With `refuse_all` nothing is shown, as if they closed it at once.
 pub(crate) struct Real {
     pub(crate) hands: Arc<Mac>,
     pub(crate) refuse_all: bool,
@@ -54,10 +54,13 @@ impl Macos for Real {
     fn asks(&self) {
         permission::ask();
     }
-    fn window(&self, heading: &str, words: &str, leads: bool, over: &dyn Fn() -> bool) -> bool {
+    fn window(&self, heading: &str, words: &str, leads: bool, over: &dyn Fn(bool) -> bool) -> bool {
         let lead = leads.then_some(("Open System Settings", settings as fn()));
         let close = if leads { "Not Now" } else { "OK" };
-        !self.refuse_all && tell(heading, words, lead, close, over) == Pressed::Dont
+        self.refuse_all || tell(heading, words, lead, close, &|| over(question::is_up())) == Pressed::Dont
+    }
+    fn awaited(&self) -> bool {
+        question::awaited()
     }
     fn forward(&self) -> bool {
         question::forward()
