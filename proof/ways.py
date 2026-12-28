@@ -18,7 +18,7 @@ from check import App
 u, k = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32"); u.SetProcessDPIAware()
 u.SetCapture.argtypes = [t.HWND]; u.PostMessageW.argtypes = u.SendMessageW.argtypes = [t.HWND, t.UINT, t.WPARAM, t.LPARAM]; u.ScreenToClient.argtypes = [t.HWND, ctypes.POINTER(t.POINT)]
 u.GetWindowThreadProcessId.argtypes = [t.HWND, ctypes.POINTER(t.DWORD)]; u.FindWindowW.restype = t.HWND
-uia = CreateObject(U.CUIAutomation, interface=U.IUIAutomation)
+uia = CreateObject(U.CUIAutomation8, interface=U.IUIAutomation2); uia.AutoSetFocus = False  # as our hands have it. On, each pattern moves the focus first, and the app came to the front (run 52234504881)
 CONTROLS = {"check": ["Newsletter"], "toggle": ["Bold"], "radio": ["Weekly", "Monthly"], "tab": ["Details", "General"], "row": [f"Parcel {n}" for n in range(1001, 1009)], "field": ["City"]}
 
 def pattern(e, number, kind): return e.GetCurrentPattern(number).QueryInterface(kind)
