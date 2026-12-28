@@ -286,17 +286,19 @@ The 8 hours go on through all of it. No word goes out when the computer is unloc
   - A call brings its rules once, at its start. So **when it is turned off, PurePoint cancels the calls that run with it**, as it does when the person lowers the level.
   - **The limit.** PurePoint keeps it where it keeps "Never ask me" and the level: in a file of the person's own that nobody else can read, but that any program of theirs can write. The daemon reads it as it starts. So an agent that isn't held to a role's commands can write the setting there and start the daemon anew, and no proof is asked for. That is so for "Never ask me" and the level today. Settings shows that it is on.
 
-**thirdhand 0.3.0 has to have one of two things**, and the lead decides which once the Mac's numbers are in: all of the above, or this: **while the computer is locked it does nothing but read**, and says at once "The computer is locked. Nothing is done until it is unlocked." A question that was asked before the lock then rests with `locked`, or is over if the client can't do that, and a yes to it does nothing. Without either, "Never ask me" and Full would work behind the lock without anybody having said so.
+**What each release needs.** thirdhand 0.3.0 is for the Mac alone, and nothing measured on Windows holds it up. It has to have the Mac's short form above, with the error that names the lock. _Open: whether a page on a Mac can be old right after unlocking. It is measured there by itself._
 
-**These belong to both forms**, since they are about reading and about the time after the lock:
+**The first Windows release has to have one of two things**, and the lead decides which: all of the above, or the reading form: **while the computer is locked it does nothing but read**, and says at once "The computer is locked. Nothing is done until it is unlocked." A question that was asked before the lock then rests with `locked`, or is over if the client can't do that, and a yes to it does nothing. Without either, "Never ask me" and Full would work behind the lock without anybody having said so.
+
+**These belong to both forms on Windows**, since they are about reading and about the time after the lock:
 
 - a web page gives no content while it is locked, and the warning stands over any other kind that wasn't measured
 - the time right after unlocking, with what ends it, its sentence and `old`
 - Windows' own screen, and a screen saver with `saver`
 
-So the short form can't be built before the end of that time is measured either.
+So the reading form can't be built before the end of that time is measured either.
 
-**To be measured before this lands**, on Windows 11 and on macOS:
+**To be measured before this lands**, on Windows 11 and on macOS. Only the Mac's numbers count for 0.3.0:
 
 | | What depends on it |
 |---|---|
@@ -305,7 +307,7 @@ So the short form can't be built before the end of that time is measured either.
 | the same on an unlocked PC with the window covered, minimised before, and the display off | whether "Old pages" holds without a lock |
 | whether the address and the content always come from the same page, also after the page went to another website behind the lock | whether a web page gives any content while locked. Until then it gives none |
 | a sign of freshness that no page can make | whether any step in a page is possible while locked |
-| how long after unlocking, and after a screen saver, a page can still be old, with its window in sight and covered | the time that a page waits. Without it or a sign neither form can be built |
+| how long after unlocking, and after a screen saver, a page can still be old, with its window in sight and covered | the time that a page waits. Without it or a sign neither form can be built for Windows |
 | whether a step that says it worked did, seen after unlocking | which kinds of control are refused beforehand, and where thirdhand has to say that it isn't known |
 | what says that it is locked: by hand, after a pause, the lid, a cut remote session, another account in front | what counts as locked |
 | whether a step that opens a dialog comes back, and whether that can be read and closed | whether such a step is refused beforehand |
