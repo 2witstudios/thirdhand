@@ -71,11 +71,12 @@ fn stuck(run: u32, how: &str) -> ! {
     panic!("Slow, {run}, {how}");
 }
 
-/// When the button goes down: so many milliseconds after the app was killed, or as soon as the hands know that it has ended.
+/// When the button goes down: so many milliseconds after the app was killed, or after the hands know that it has ended. They ask for theirs
+/// about 3 ms after that, and it is there 6 to 30 ms later (macOS 15, run 52372072607).
 #[derive(Clone, Copy, Debug)]
 enum When {
     After(i64),
-    Told,
+    Told(u64),
 }
 
 /// How often each is done. More when it is measured.
@@ -139,7 +140,8 @@ fn one(form: &Form, finder: u32, on: On, when: When) -> Option<String> {
         On::TheirOwn => {
             // It was brought to the front without its windows.
             order::bring(form.theirs, NSApplicationActivationOptions::ActivateAllWindows);
-            place(form.theirs)
+            // Finder's window is under it there, and it isn't what they mean.
+            form::wait("their window over Finder's", || seen::seen_over(form.theirs, Some(finder), &[run]))
         }
         _ => place(finder),
     };
@@ -161,7 +163,10 @@ fn one(form: &Form, finder: u32, on: On, when: When) -> Option<String> {
             When::After(ms) => {
                 until(Moment(kills.0 + Duration::from_millis((ms + 50) as u64) - Duration::from_millis(50)))
             }
-            When::Told => while front::now().app == Some(run.into()) {},
+            When::Told(ms) => {
+                while front::now().app == Some(run.into()) {}
+                until(clock::now() + Duration::from_millis(ms));
+            }
         }
         let down = clock::now();
         if on != On::Nothing {
@@ -213,9 +218,9 @@ pub(super) fn they_click(form: &Form) {
 pub(super) fn they_click_just_after(form: &Form) {
     let finder = finder(form);
     let mut wrong = Vec::new();
-    for _ in 0..times(4) {
+    for n in 0..times(4) {
         for on in [On::FindersWindow, On::TheirOwn] {
-            wrong.extend(one(form, finder, on, When::Told));
+            wrong.extend(one(form, finder, on, When::Told([4, 6, 9, 13][n % 4])));
         }
         // More of those with which it was seen, and of later ones, when it is measured.
         if times(0) > 0 {

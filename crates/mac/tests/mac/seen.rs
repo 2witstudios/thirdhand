@@ -8,6 +8,11 @@ use objc2_core_graphics::{
 
 /// A place on the screen where a window of this app is on top, but not where one of the others has its window.
 pub(crate) fn seen_of(pid: u32, others: &[u32]) -> Option<CGPoint> {
+    seen_over(pid, None, others)
+}
+
+/// The same, and with a window of this app right under it.
+pub(crate) fn seen_over(pid: u32, under: Option<u32>, others: &[u32]) -> Option<CGPoint> {
     let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0)?;
     // SAFETY: it is a list of such dictionaries, as its documentation says.
     let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
@@ -31,7 +36,9 @@ pub(crate) fn seen_of(pid: u32, others: &[u32]) -> Option<CGPoint> {
     let rows = (0..).map(|y| lowest - f64::from(y) * 15.0).take_while(|y| *y > 100.0);
     let mut places = rows.flat_map(|y| (0..60).map(move |x| CGPoint::new(f64::from(x) * 20.0, y)));
     places.find(|p| {
-        windows.iter().find(|(_, r)| holds(r, p)).is_some_and(|w| w.0 == pid)
+        let mut here = windows.iter().filter(|(_, r)| holds(r, p)).map(|w| w.0);
+        here.next() == Some(pid)
+            && under.is_none_or(|under| here.find(|w| *w != pid) == Some(under))
             && !windows.iter().any(|(of, r)| others.contains(of) && holds(r, p))
     })
 }
