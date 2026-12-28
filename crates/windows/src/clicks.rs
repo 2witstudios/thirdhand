@@ -156,7 +156,13 @@ unsafe extern "system" fn clicked(code: i32, what: WPARAM, l: LPARAM) -> LRESULT
         let part = Part { how, data, spot: mouse.pt, time: mouse.time, held: held() };
         let strays =
             !matches!(what, What::Wheel) && (strays_to(part.spot) || in_the_way(part.spot).is_some());
-        match lock(&TAKEN).hear(what, part, strays) {
+        let heard = lock(&TAKEN).hear(what, part, strays);
+        clock::trace(&format!(
+            "mouse {what:?} at {}: {heard:?}, strays {strays}, over {}",
+            part.time,
+            there(part.spot)
+        ));
+        match heard {
             Heard::Passes => {}
             Heard::Taken => return LRESULT(1),
             Heard::First => {
@@ -165,7 +171,11 @@ unsafe extern "system" fn clicked(code: i32, what: WPARAM, l: LPARAM) -> LRESULT
             }
         }
     }
+    if code >= 0 && mouse.dwExtraInfo == ears::OURS && what.0 as u32 != WM_MOUSEMOVE {
+        clock::trace(&format!("ours {:#x} comes by, over {}", what.0, there(mouse.pt)));
+    }
     if code >= 0 && mouse.dwExtraInfo == ears::OURS && too_late(what.0 as u32, mouse.pt) {
+        clock::trace("  and is stopped");
         return LRESULT(1);
     }
     // SAFETY: passed on as it came.
@@ -217,6 +227,7 @@ fn held() -> [bool; 3] {
 fn send_again() {
     loop {
         let mut all = lock(&TAKEN).next();
+        clock::trace(&format!("batch {:?}", all.iter().map(|a| a.0).collect::<Vec<_>>()));
         if all.is_empty() {
             return;
         }
@@ -231,6 +242,7 @@ fn send_again() {
             SENT_AT.store(before.filter(|_| press.is_some()).unwrap_or(ANYWAY), SeqCst);
             let sent = send(&all);
             SENT_AT.store(ANYWAY, SeqCst);
+            clock::trace(&format!("sent {:?}: {sent}", all.iter().map(|a| a.0).collect::<Vec<_>>()));
             let stopped = *lock(&STOPPED) == Some(true);
             if stopped && !clock::left(end).is_zero() {
                 continue;
@@ -309,6 +321,13 @@ pub(crate) fn moved_by_nothing() -> bool {
     let nothing = [input(MOUSEEVENTF_MOVE, 0, 0, 0, 0)];
     // SAFETY: the input is passed with its size.
     unsafe { SendInput(&nothing, size_of::<INPUT>() as i32) == 1 }
+}
+
+/// Which window lies there.
+fn there(spot: POINT) -> String {
+    // SAFETY: takes a place and a handle.
+    let window = unsafe { GetAncestor(WindowFromPoint(spot), GA_ROOT) }.0 as isize;
+    format!("{} {}", desk::process_of(window), desk::class(window))
 }
 
 /// Whether what lies here isn't of an app that is worked in.

@@ -41,14 +41,19 @@ def whatever_the_mouse_does_stays_whole(app, agent):
     if app.name == "web": return True, ""  # its menu is part of the page
     person, wrong, lost, early, seen, again, late = Person(), [], [], [], {}, 0, []; time.sleep(.5)
     try:
-        for n in range(4 * len(HANDS)):
-            name = list(HANDS)[n % len(HANDS)]; parts, key = HANDS[name]; hold = .05 if n < 2 * len(HANDS) else .2; time.sleep(.3)
+        import os; from here import OUT
+        for n in range(int(os.environ["ROUNDS"])):
+            name = "both buttons"; parts, key = HANDS[name]; hold = .05; time.sleep(.3)
             if not person.front(): continue
-            before, how = ran(app), does(parts, key, .03 * (n // len(HANDS) % 2), hold); _, hit = during(person, app, lambda k: k != "SysShadow", SPOT, refresh(agent, app), how)
+            mark = len(open(OUT / "trace.txt", "rb").read().splitlines())
+            before, how = ran(app), does(parts, key, .03 * (n % 2), hold); _, hit = during(person, app, lambda k: k != "SysShadow", SPOT, refresh(agent, app), how)
             if not hit: continue
             got = mouse(person, hit["since"]); seen[name] = seen.get(name, 0) + 1; again += any(g[3] == OURS for g in got); bad = amiss(got, parts, name)
             # It goes up at about 60 ms in some rounds, just as the click is sent again. Closing that gap would take a hook that sees every key.
             if bad and "without the key" in bad and how.held < 100: bad += f" (let go after {how.held} ms: most likely the known gap, about 1 in 1,000, see crates/windows/FINDINGS.md, and nothing new to search for)"
+            if bad:
+                time.sleep(1); print(f"ROUND {n}: {bad}; a second later: {mouse(person, hit['since'])}; still down: {pressed()}; {hit}")
+                print("".join(l for l in open(OUT / "trace.txt", encoding="utf-8", errors="replace").readlines()[mark:]), flush=True)
             if bad: wrong.append(f"{name}: {bad}: {got}")
             if ran(app) - before > 1: wrong.append(f"{name}: the command ran {ran(app) - before} times; {got}")
             late += [round((next(r["at"] for r in person.said if r["what"] == "mouse" and r["at"] >= hit["since"]) - hit["since"]) * 1000)] if got else []

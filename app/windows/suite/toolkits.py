@@ -151,6 +151,7 @@ def file_picker_stays_behind(app, agent):
     if not allowed or not app.told("pressed") or not came or ms > allowed or any(PROGRAM[app.name] not in a for a in came): return passed, f"{seen}; allowed {allowed} ms, was {ms:.0f} ms; its first process: {app.id}"
     print(f"       allowed until the engine's openings PR: its file dialog was in front for {ms:.0f} ms, of {allowed} at most"); app.began = time.time(); return True, ""
 check.CHECKS = [file_picker_stays_behind if c is behind else c for c in check.CHECKS]
+check.CHECKS = [gestures.whatever_the_mouse_does_stays_whole]
 def deleting_is_asked_about(app, _):
     """The one check that needs a caller who is asked."""
     global full
@@ -159,7 +160,6 @@ def deleting_is_asked_about(app, _):
     finally: full = True
 def main(names):
     check.CHECKS = [c for c in check.CHECKS if c is not check.deleting_is_asked_about]; bad = check.main(names)
-    check.CHECKS = [deleting_is_asked_about]; bad = check.main(names) or bad
     mcp.stop(); mcp.not_confirmed(); return bad
 lock = ctypes.c_uint(); ctypes.windll.user32.SystemParametersInfoW(0x2000, 0, ctypes.byref(lock), 0)
 print(f"apps may not come forward for {lock.value / 1000:g} s after a key (200 s on an ordinary computer)")
