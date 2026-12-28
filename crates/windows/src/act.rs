@@ -285,8 +285,10 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
         return Ok(Answer::Shown);
     }
     if node.control.in_page() {
-        // Without the page's focus its list closes again at once.
-        let _ = pages::focus(s.pid, &node, until);
+        // Without the page's focus the list of a real one closes again at once.
+        if pages::real(&node) && pages::focus(s.pid, &node, until) == Err(No::THEIRS) {
+            return Err(No::THEIRS);
+        }
     }
     s.opens(&node);
     let _ = clicks::watch(s.pid);

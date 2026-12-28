@@ -31,10 +31,14 @@ pub(crate) fn browser(windows: &[Win]) -> Option<isize> {
     windows.iter().find(|w| w.class.starts_with("Chrome_WidgetWin")).map(|w| w.handle)
 }
 
+fn root(node: &Node) -> isize {
+    // SAFETY: takes a handle; for none it gives none.
+    unsafe { GetAncestor(at(node.host), GA_ROOT) }.0 as isize
+}
+
 /// The browser window a control is in. There can be several, and keys go to the one they are sent to.
 pub(crate) fn browser_of(node: &Node, windows: &[Win]) -> Option<isize> {
-    // SAFETY: takes a handle; for none it gives none.
-    let root = unsafe { GetAncestor(at(node.host), GA_ROOT) }.0 as isize;
+    let root = root(node);
     if desk::class(root).starts_with("Chrome_WidgetWin") { Some(root) } else { browser(windows) }
 }
 
@@ -130,8 +134,20 @@ fn has_focus(node: &Node) -> bool {
     unsafe { node.element.0.CurrentHasKeyboardFocus() }.is_ok_and(|b| b.as_bool())
 }
 
-/// Puts the page's focus on a control. The browser stays behind.
+/// Whether the person is in another window of this control's browser. All its windows share one keyboard focus: given to
+/// a control, it takes what they type into the agent's page, for seconds, and brings that page's window in front of
+/// theirs. Test: `shared.py`.
+pub(crate) fn theirs(node: &Node) -> bool {
+    front::theirs().is_some_and(|w| w != root(node) && desk::app_of(w) == desk::app_of(node.host))
+}
+
+/// Puts the page's focus on a control. The browser stays behind. Only for what doesn't work without it, and it stays
+/// there: given back to the person's window from behind, it would be nowhere once they come there with Alt+Tab, and
+/// their first keys would be lost (https://github.com/2witstudios/thirdhand/actions/runs/52225678125).
 pub(crate) fn focus(pid: u32, node: &Node, until: Moment) -> Result<Answer, No> {
+    if theirs(node) {
+        return Err(No::THEIRS);
+    }
     let unfolded = std::mem::take(&mut *lock(&UNFOLDED));
     let anew = unfolded.contains(&pid);
     lock(&UNFOLDED).extend(unfolded.into_iter().filter(|p| *p != pid));
@@ -150,9 +166,7 @@ pub(crate) fn focus(pid: u32, node: &Node, until: Moment) -> Result<Answer, No> 
         // It took the call, so the cursor may still come.
         return Ok(Answer::Silent);
     }
-    if anew {
-        to_the_end(pid, node, until);
-    }
+    to_the_end(pid, node, until);
     Ok(Answer::Shown)
 }
 
@@ -182,9 +196,19 @@ fn in_parts(node: &Node) -> bool {
     node.element.again().is_ok_and(|e| !e.kids().is_empty())
 }
 
+/// Whether it is a field that takes its text from outside and tells the page so. A rich text box takes it too, but
+/// doesn't tell. Chrome says of a field alone whether what it holds is valid.
+fn is_field(node: &Node) -> bool {
+    // SAFETY: ordinary calls.
+    let (valid, says) =
+        unsafe { (node.element.0.CurrentIsDataValidForForm(), node.element.0.CurrentAriaProperties()) };
+    valid.is_ok_and(|v| v.as_bool()) || says.is_ok_and(|s| s.to_string().contains("invalid=true"))
+}
+
 /// Replaces what a field of a page holds. What is typed next goes to its end.
 pub(crate) fn write(pid: u32, browser: isize, node: &Node, text: &str, until: Moment) -> Result<Answer, No> {
-    if focus(pid, node, until)? == Answer::Silent {
+    let field = is_field(node) && !in_parts(node);
+    if !field && focus(pid, node, until)? == Answer::Silent {
         return Ok(Answer::Silent);
     }
     let text = text.replace("\r\n", "\n");
@@ -199,10 +223,16 @@ pub(crate) fn write(pid: u32, browser: isize, node: &Node, text: &str, until: Mo
         }
         let there = ears::until(pid, clock::left(until), holds);
         if text.is_empty() || !in_parts(node) {
-            to_the_end(pid, node, until);
+            if has_focus(node) && !theirs(node) {
+                to_the_end(pid, node, until);
+            }
             return Ok(if there { Answer::Shown } else { Answer::Silent });
         }
         given = true;
+        // It was a rich text box after all.
+        if field && focus(pid, node, until) != Ok(Answer::Shown) {
+            return Ok(Answer::Silent);
+        }
     }
     // It has the text already, so whatever fails from here on isn't "nothing was done".
     let refused = |why| if given { Ok(Answer::Silent) } else { Err(No::Cannot(why)) };
@@ -238,6 +268,17 @@ pub(crate) fn to_the_end(pid: u32, node: &Node, until: Moment) {
     };
     if moved.is_ok() {
         ears::until(pid, clock::left(until), || selects_nothing(node));
+    }
+}
+
+/// Whether it is one of the browser's own drop-downs. What can't be told counts as drawn by the page.
+pub(crate) fn real(node: &Node) -> bool {
+    let e = &node.element.0;
+    // SAFETY: ordinary calls.
+    unsafe {
+        let offers = e.GetCurrentPropertyValue(UIA_IsSelectionPatternAvailablePropertyId);
+        e.CurrentControlType() == Ok(UIA_ComboBoxControlTypeId)
+            && offers.and_then(|o| bool::try_from(&o)).is_ok_and(|o| !o)
     }
 }
 
