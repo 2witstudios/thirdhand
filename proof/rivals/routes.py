@@ -28,6 +28,7 @@ class Tool:
     def again(self):
         """Every route says so where an answer was a no and it goes on all the same: here its first try ended."""
         if not self.first: self.first = {"ms": round((time.perf_counter() - self.before[0]) * 1000), "calls": self.s.calls - self.before[1]}
+    def trace(self): return []  # what ours says of its own steps since the last time
     def questions(self):
         """What it wanted to ask the person since the last time, through the client. Our two have a window of their own for it."""
         said, self.s.asked = self.s.asked, []; return said
@@ -78,9 +79,10 @@ class ThirdhandNew(Thirdhand):
     """What is to be released: server, engine and hands as they are in `crates`, spoken to as any agent does. The jobs and the words are the prototype's."""
     name = "thirdhand, new"
     def __init__(self):
-        # The one thing of ours it is told: that this machine is hosted, without which it does nothing.
-        self.asked = pathlib.Path(tempfile.mkdtemp()) / "asked"
-        self.s = Server([str(pathlib.Path(__file__).resolve().parent / "new/target/release/thirdhand-new")], RUNNER_ENVIRONMENT=os.environ["RUNNER_ENVIRONMENT"], ASKED=str(self.asked))
+        # What it is told of ours: that this machine is hosted, without which it does nothing, and to say what it does step by step. That never has what an app shows.
+        self.asked = pathlib.Path(tempfile.mkdtemp()) / "asked"; self.said = self.asked.with_name("trace"); self.told = 0
+        self.s = Server([str(pathlib.Path(__file__).resolve().parent / "new/target/release/thirdhand-new")], errors=self.said, RUNNER_ENVIRONMENT=os.environ["RUNNER_ENVIRONMENT"], ASKED=str(self.asked), THIRDHAND_TRACE="1")
+    def trace(self): lines = self.said.read_text("utf-8", "replace").splitlines(); new, self.told = lines[self.told:], len(lines); return new
     def close(self): self.s.close()
     def questions(self): said = self.asked.read_text("utf-8").splitlines() if self.asked.exists() else []; self.asked.unlink(missing_ok=True); return said
     FAILED = r"(?m)^(\d+)\. FAILED: (.*)"

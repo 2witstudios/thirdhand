@@ -4,7 +4,7 @@ How we know thirdhand works, and that the person at the computer loses nothing. 
 
 A check that something is gone, or was left alone, counts only once the test has seen that thing there. A menu that never opened also looks closed.
 
-**`run.sh <name> <seconds> <command>`** runs a suite on a hosted Mac with a time limit. If it fails, `proof/out/<name>` has its log, thirdhand's own record, crash reports, and pictures of the screen; the workflow keeps them.
+**`run.sh <name> <seconds> <command>`** runs a suite on a hosted Mac with a time limit. If it fails, `proof/out/<name>` has its log, thirdhand's own record and crash reports; the workflow keeps them.
 
 **`witness/`** is a simulated person at work, on Mac and Windows. In two apps of its own it types with human pauses, clicks, drags, copies, pastes and changes windows, all sent as hardware sends them. It compares what it did with what its windows were told, and watches the front, the pointer, the clipboard, open menus, windows that come to lie over its own, and the order of its own. Its left app has a second window, for notes, beneath the right app's: it never uses that one, so whatever reaches it is a fault.
 
