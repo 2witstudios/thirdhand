@@ -40,8 +40,9 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/asking/"], 1_300),
     (&["crates/windows/", "app/windows/"], 6_600),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
-    // another program has. What can go is taken out next, and the limit is what is left.
-    (&["crates/mac/"], 7_312),
+    // another program has. What can go is taken out next, and the limit is what is left. 21 more are for the name that a
+    // person sees beside a control which has none itself.
+    (&["crates/mac/"], 7_333),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
