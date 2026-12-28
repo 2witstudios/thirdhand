@@ -36,9 +36,16 @@ fn by_ref(target: &str, world: &World) -> Option<Option<Id>> {
     Some(first.iter().filter(numbered).nth(n.checked_sub(1)?).map(|c| c.id))
 }
 
+/// One that was drawn anew in place of another that has gone goes by the same ref.
+fn anew(id: Id, c: &Control, world: &World) -> bool {
+    let first = world.history.first().and_then(|s| s.controls.iter().find(|f| f.id == id));
+    first.is_some_and(|f| (f.role, &f.label) == (c.role, &c.label))
+        && world.history.iter().any(|s| s.run == 1 && !s.controls.iter().any(|f| f.id == id))
+}
+
 fn is_target(target: &str, c: &Control, world: &World) -> bool {
     match by_ref(target, world) {
-        Some(known) => known.is_none_or(|id| id == c.id),
+        Some(known) => known.is_none_or(|id| id == c.id || anew(id, c, world)),
         None => letters(target) == letters(&c.label),
     }
 }

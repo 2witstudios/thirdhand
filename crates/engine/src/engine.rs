@@ -329,9 +329,10 @@ impl Engine {
                 let mut run = Run::new(watch, refs, call, &self.guard, table, &self.one_front)?;
                 let first = run.told.clone();
                 let mut receipts = run.all(&steps);
-                let was = run.before_last.clone().unwrap_or_else(|| first.clone());
+                // What came with a list of ours counts as new, also after the step that opened it.
+                let was = run.before_last.clone().filter(|_| run.opened.is_empty());
                 // Cancelled or gone: what was last seen has to do.
-                let _ = run.settle(&was).and_then(|()| run.look(Scope::Whole));
+                let _ = run.finish(was.as_ref().unwrap_or(&first));
                 let clicks = run.of_the_person(&mut receipts);
                 let text = report::act(&run, &steps, &receipts, &clicks, &first);
                 // Also when what was done last only couldn't be seen: the rest was asked for, and isn't done.

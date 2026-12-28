@@ -12,7 +12,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 pub use app::{Does, FakeApp, Item, Known, Manner, Widget, w};
-pub use mischief::{Chance, Mischief, Twist};
+pub use mischief::{Chance, Comes, Mischief, Twist};
 pub use world::{Entry, Snapshot, World};
 
 use world::Says;
@@ -196,6 +196,7 @@ impl World {
     fn shy(&mut self, permit: &Permit) -> bool {
         let Some(app) = self.app(permit.app().run) else { return false };
         match permit.action() {
+            Action::Fold(_) => false,
             Action::Menu(item) => app.items.iter().any(|i| i.path == item.path && i.shy),
             action => {
                 action.control().is_some_and(|c| app.widgets.iter().any(|w| w.control.id == c.id && w.shy))
@@ -258,6 +259,7 @@ impl World {
             at: self.now,
             run,
             ticket: permit.ticket(),
+            agent: permit.agent(),
             by: permit.by().to_vec(),
             action: permit.action().clone(),
         });
