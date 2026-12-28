@@ -1,12 +1,13 @@
 """How often people who are typing give a pause, and what opening a list in it would cost them. No window, no Mac: only timings.
 
-  pauses.py KLICKE MIT      folders with the logs; either can be left out as -
+  pauses.py KLICKE MIT        folders with the logs; either can be left out as -
+  pauses.py --rhythm KLICKE   prints src/rhythm.rs, which the witness's writers type by
 
 KLICKE: 500 of the 4,992 logs in WritingTask/keystrokelogs/csv, every ninth by name. People writing an essay. The KLiCKe corpus, MIT licence,
         Tian, Crossley and Van Waes, https://github.com/terryyutian/KLiCKe-Corpus
 MIT:    the unpacked archive. People copying a text; only those without Parkinson's are read. neuroQWERTY MIT-CSXPD, ODC-By 1.0,
         Giancardo et al., doi 10.1038/srep34468, https://physionet.org/content/nqmitcsxpd/1.0.0/
-Nothing of theirs is kept here: neither the texts nor the timings.
+Neither the texts nor anybody's own timings are kept here. What is comes from a hundred people each time.
 """
 import csv, pathlib, re, sys, warnings
 from multiprocessing import Pool
@@ -102,6 +103,24 @@ def plainly(spells, moments=400):
         if idle[t] < 1000: hits.append(((idle[t:t + 5000] >= 1000).any(), (idle[t:t + 10000] >= 350).any()))
     return np.mean(hits, axis=0), len(hits)
 
+CLASSES = (20, 90, 130, 170, 220, 300, 450, 1000, 3000)  # gaps between two keys, ms; a longer one counts as 3 s, since ours type on
+
+def rhythm(logs):
+    """Five kinds of writer, a hundred people in each, from those who pause least to those who pause most. Of each kind: how often a gap of one
+    class follows one of another, everybody counting alike, and the quarters of each class. No smallest or largest value: that would be one person's."""
+    with Pool(6) as p: people = [(j, s) for j, s in p.map(both, logs, chunksize=8) if j]
+    kinds = []
+    for part in np.array_split(np.argsort([j["1.0 s within 10 s"] for j, _ in people]), 5):
+        n = len(CLASSES) - 1; follows = np.zeros((n, n)); every = [[] for _ in range(n)]
+        for i in part:
+            s = people[i][1]; g = np.clip([b[0] - a[1] for a, b in zip(s, s[1:]) if a[2] and b[2]], CLASSES[0], CLASSES[-1] - 1); c = np.searchsorted(CLASSES, g, "right") - 1
+            t = np.zeros((n, n)); np.add.at(t, (c[:-1], c[1:]), 1); follows += t / t.sum()
+            for k in range(n): every[k].append(g[c == k])
+        kinds.append(([[round(x) for x in np.cumsum(row) / row.sum() * 1000] for row in follows], [[a, *(round(x) for x in np.quantile(np.concatenate(e), (.25, .5, .75))), b] for a, b, e in zip(CLASSES, CLASSES[1:], every)], len(part)))
+    return kinds
+
+def both(log): s = read(log); return judge(s), s
+
 def person(a): return judge(read(a) if isinstance(a, str) else simulated(a))
 
 def say(name, people):
@@ -115,7 +134,14 @@ def say(name, people):
     for f in FIRST: v = np.mean([r[f"rule, {f}"] for r in rs], axis=0); print(f"| {f} s | {v[0]:.1f} s | {v[1]:.1f} s | {v[2] * 100:.0f}% | {v[3] * 100:.1f}% | {v[4] * 100:.1f} | {v[5] * 100:.1f} |")
 
 if __name__ == "__main__":
-    warnings.simplefilter("ignore", RuntimeWarning); klicke, mit = sys.argv[1:3]
+    warnings.simplefilter("ignore", RuntimeWarning)
+    if sys.argv[1] == "--rhythm":
+        kinds = rhythm(sorted(map(str, pathlib.Path(sys.argv[2]).rglob("*.csv"))))
+        print("//! How people type who write an essay, in five kinds, from those who pause least to those who pause most. Made by\n//! `pauses.py --rhythm` from the timings in the KLiCKe corpus, whose licence is in `KLICKE-LICENSE`: "
+              + f"{' + '.join(str(k[2]) for k in kinds)}\n//! people. Every number is of a whole kind, and none is anybody's own.\n")
+        print("/// For each class of gap, how many in a thousand of those that follow it are of this class or one before.\npub type Follows = [[u64; 8]; 8];\n/// The bounds of each class and its quarters, in milliseconds.\npub type Gaps = [[u64; 5]; 8];\n")
+        print("#[rustfmt::skip]\npub const KINDS: [(Follows, Gaps); 5] = ["); [print("    (" + str(f).replace("], [", "],\n      [") + ",\n     " + str(g).replace("], [", "],\n      [") + "),") for f, g, _ in kinds]; print("];"); sys.exit()
+    klicke, mit = sys.argv[1:3]
     say("The five of the jobs", range(1, 6)); say("The witness's person, 200 seeds", range(1, 201))
     if klicke != "-": logs = sorted(map(str, pathlib.Path(klicke).rglob("*.csv"))); say("Writing an essay", logs)
     if mit != "-":

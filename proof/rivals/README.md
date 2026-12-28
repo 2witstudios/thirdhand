@@ -25,7 +25,7 @@ They were chosen to cover each thing the test apps have, and each toolkit at lea
 
 ## What is noted
 
-For each job and tool, five runs, with the simulated person (`proof/witness`) at work in front:
+For each job and tool, five runs, with the simulated person (`proof/witness`) at work in front. It is another person in each run, numbered 1 to 5, and the same five for every tool. They pause for a second about as often as people do who write or copy a text, but they are more alike than people are: 1.0 s comes within 10 s for 79 to 83% of the time with each of the five, and for less than 72% with a tenth of 500 writers (`FINDINGS.md`). Noted are:
 
 - **right**, by the app's record alone, and shown twice from the Mac's five runs on: **at the first try**, and **in the end**, each with its time and calls. The first try ends where an answer says no and the route goes on all the same: it looks again, tries again, or takes the next way in the guide. That way a tool that leaves the waiting to its agent can be seen, ours too. A tool whose guide has it look before it acts does both in one try;
 - **time**, from the first call to the last answer;
@@ -53,7 +53,7 @@ These were single runs, made to try the set-up, and thirdhand did badly in them.
 - **thirdhand, new: 3 of 11 right**, each job once, at commit 0cc74e1 ([run 52191848609](https://github.com/2witstudios/thirdhand/actions/runs/52191848609), `results/mac-52191848609.jsonl`). Right were the row far down a list, the menu bar and the file picker. Wrong:
   - all five jobs in a page, in Chrome and in Electron: it gave up while the page was still loading, and told the agent to look again. The route didn't do that yet, for either thirdhand;
   - the SwiftUI form: it didn't find the pop-up "Plan";
-  - the AppKit form and the three forms: it didn't open the pop-up, because the person was busy.
+  - the AppKit form and the three forms: it didn't open the pop-up, because the person was busy. Both were with person 1, who gives no pause of 1.0 s in their first 18 s, and it waited 10 s for one. Of people who write a text, about one in seven gives none in 10 s (`FINDINGS.md`), so these two say that it can happen, not how often.
 
   Three of the wrong ones, the forms in SwiftUI and in Electron and the dialog, had been tried twice more just before, and were wrong each time. It asked nothing, and the person lost nothing.
 - **thirdhand, prototype: 7 of 11 right**, each job once, the same day ([run 52188264448](https://github.com/2witstudios/thirdhand/actions/runs/52188264448), `results/mac-52188264448.jsonl`). Wrong were the forms in SwiftUI and in Electron, the dialog, and the radio.

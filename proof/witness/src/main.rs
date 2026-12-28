@@ -1,7 +1,9 @@
 //! A person at work, simulated. They type, click, drag, copy, paste and change windows while an agent works
 //! behind them, and `witness` says what they lost and what was borrowed from them.
 //!
-//!   witness [--seed N] [--front MS] [--keyboard MS] [--opening KEYS]
+//!   witness [--seed N] [--front MS] [--keyboard MS] [--opening KEYS] [--writer 1-5]
+//!
+//! With `--writer` they type with the rhythm of people who write a text (`rhythm.rs`): 1 pauses least, 5 most.
 //!
 //! It prints `ready` when the person has begun and `round` when they have done one of everything. Then they go on typing. Tell it on
 //! stdin what the agent is doing, a line for each step. When stdin ends, after the round, it prints a report.
@@ -10,11 +12,12 @@ mod desk;
 mod hands;
 mod judge;
 mod plan;
+mod rhythm;
 mod story;
 
 use hands::Mouse;
 use judge::Limits;
-use plan::{Rng, Task};
+use plan::{Rng, Task, Typing};
 use std::{
     io::{BufRead, BufReader, Write},
     process::{Child, Command, ExitCode, Stdio},
@@ -224,7 +227,7 @@ fn watch(ours: [u32; 2], story: &Mutex<Story>, over: &AtomicBool) {
     }
 }
 
-fn work(seed: u64, limits: Limits) -> Result<bool, Error> {
+fn work(seed: u64, mut typing: Typing, limits: Limits) -> Result<bool, Error> {
     let story = Shared::<Story>::default();
     let windows = [Window::open(0, &story)?, Window::open(1, &story)?];
     let ours = [windows[0].process.id(), windows[1].process.id()];
@@ -279,14 +282,15 @@ fn work(seed: u64, limits: Limits) -> Result<bool, Error> {
     }
     tell("ready");
     let mut rng = Rng::new(seed);
-    for (task, think) in plan::round(&mut rng) {
+    for (task, think) in plan::round(&mut rng, &mut typing) {
         person.act(task);
         wait(think);
     }
     tell("round");
     while !told.load(Ordering::Relaxed) {
-        person.act(plan::phrase(&mut rng));
-        wait(plan::think(&mut rng));
+        let (some, think) = typing.some(&mut rng);
+        person.act(some);
+        wait(think);
     }
     // What is still on its way.
     wait(700);
@@ -307,7 +311,8 @@ fn main() -> ExitCode {
         _ if std::env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted") && !args.iter().any(|a| a == "--nobody-here") => {
             Err("this types and clicks. Run it on a hosted machine, through a workflow, or with --nobody-here".into())
         }
-        _ => work(number("--seed", now()), Limits { front: number("--front", 0), keyboard: number("--keyboard", 0), opening: number("--opening", 0) as usize }),
+        _ if number("--writer", 0) > 5 => Err("there are five kinds of writer".into()),
+        _ => work(number("--seed", now()), number("--writer", 0).checked_sub(1).map_or(Typing::Phrases, |kind| Typing::Writer(kind as usize, 0)), Limits { front: number("--front", 0), keyboard: number("--keyboard", 0), opening: number("--opening", 0) as usize }),
     };
     match done {
         Ok(true) => ExitCode::SUCCESS,
