@@ -96,7 +96,7 @@ def show(rows, sessions):
         print(f"\n{tool}: {'within' if keys <= KEYS_ON_AVERAGE * len(opened) else 'OVER'} the limit: {keys} keys in {len(opened)} choices that opened the list, {keys / max(len(opened), 1):.3f} for each; {KEYS_ON_AVERAGE} is allowed. By writer: {per}")
         print(f"without a Save after it {sum(not r['save'] for r in opened)} of them; something was in the app in {sum(r['dirty'] for r in opened if not r['save'])} of those, and in {sum(r['dirty'] for r in opened if r['save'])} of the others")
         print(f"never arrived, by kind: {dict(sum((s['kinds'] for s in of), collections.Counter()))}; in all they pressed {sum(s['did']['keys'] for s in of)} keys and {sum(s['did']['copies'] + s['did']['pastes'] for s in of)} times Copy or Paste")
-        print(f"the witness saw {sum(len(r['openings']) for r in mine)} openings and the front lent {sum(len(r['front']) for r in mine)} times, and went without a look for {max(s['blind_ms'] for s in of)} ms at most")
+        print(f"the witness saw {sum(len(r['openings']) for r in mine)} openings, {sum(bool(o['pressed']) for r in mine for o in r['openings'])} of them with a key pressed meanwhile, and the front lent {sum(len(r['front']) for r in mine)} times, and went without a look for {max(s['blind_ms'] for s in of)} ms at most")
     for s in sessions:
         if s["elsewhere"]: print(f"{s['tool']}, seed {s['seed']}, while no list was wanted: {s['elsewhere'][:9]}")
     for r in rows:

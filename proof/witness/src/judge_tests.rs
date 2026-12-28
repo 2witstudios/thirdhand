@@ -100,7 +100,7 @@ fn an_opening_of_a_list_is_counted_apart() {
         judge(&s, Limits { opening: 1, ..LIMITS })
     };
     let r = judged(&|s| s.got.retain(|g| g.what != "key c"));
-    assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 4979, "ms": 30, "keys": 1, "copies": 0, "seen": true, "during": "choose Plan" }])));
+    assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 4979, "ms": 30, "keys": 1, "pressed": 1, "copies": 0, "seen": true, "during": "choose Plan" }])));
     // It is no loss, and named all the same.
     assert_eq!((&r["lost"], &r["never_arrived"]), (&json!([]), &json!([{ "at_ms": 4999, "what": "key c", "during": "choose Plan" }])));
     // One key more than it may take, a key at another time, a click, a window that stays, and a list that does.
@@ -113,6 +113,23 @@ fn an_opening_of_a_list_is_counted_apart() {
     ];
     for (i, change) in bad.iter().enumerate() {
         assert_eq!(judged(*change)["ok"], json!(false), "{i}");
+    }
+}
+
+#[test]
+fn a_key_pressed_in_an_opening_counts_though_it_arrived() {
+    // Key c is pressed at 5000 ms, and arrives.
+    let judged = |list: (u64, u64), front: Option<(u64, u64)>| {
+        let mut s = day();
+        s.seen.extend([(list.0 * MS, Seen::Menu(Some("Form".into()))), (list.1 * MS, Seen::Menu(None))]);
+        s.seen.extend(front.into_iter().flat_map(|(from, to)| [(from * MS, Seen::Front(Err("Form".into()))), (to * MS, Seen::Front(Ok(1)))]));
+        s.seen.sort_by_key(|(at, _)| *at);
+        judge(&s, Limits { opening: 1, ..LIMITS })["openings"][0].clone()
+    };
+    // During the list, just before it, and before it while its app had the front already.
+    for (list, front, pressed) in [((4980, 5010), None, 1), ((5010, 5040), None, 0), ((5010, 5040), Some((4990, 5050)), 1)] {
+        let o = judged(list, front);
+        assert_eq!((&o["keys"], &o["pressed"]), (&json!(0), &json!(pressed)), "{o}");
     }
 }
 
@@ -134,7 +151,7 @@ fn a_list_that_came_and_went_unseen_is_an_opening() {
         judge(&s, Limits { opening, ..LIMITS })
     };
     let r = judged(Some(90), 1);
-    assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 5109, "ms": 90, "keys": 0, "copies": 0, "seen": false, "during": "choose Plan" }])));
+    assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 5109, "ms": 90, "keys": 0, "pressed": 0, "copies": 0, "seen": false, "during": "choose Plan" }])));
     // The watcher looked all the while, the gap is longer than a list may be open, or no list may open at all.
     for (gap, opening) in [(None, 1), (Some(LIMITS.keyboard + 50), 1), (Some(90), 0)] {
         assert_eq!(judged(gap, opening)["ok"], json!(false), "{gap:?}, {opening}");
@@ -263,7 +280,7 @@ fn an_opening_begins_when_their_window_loses_the_keyboard() {
         judge(&s, Limits { opening: 1, ..LIMITS })
     };
     let r = judged(true, 5190);
-    assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 4989, "ms": 210, "keys": 1, "copies": 0, "seen": true, "during": "choose Plan" }])));
+    assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 4989, "ms": 210, "keys": 1, "pressed": 1, "copies": 0, "seen": true, "during": "choose Plan" }])));
     // Not back in time after the list, or no list at all: a fault of its own.
     assert!(judged(true, 5900)["lost"][0]["what"].as_str().unwrap().contains("something had the keyboard for 700 ms"));
     assert!(judged(false, 5000)["lost"][0]["what"].as_str().unwrap().contains("something had the keyboard for 10 ms"));

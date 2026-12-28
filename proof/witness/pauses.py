@@ -2,6 +2,7 @@
 
   pauses.py KLICKE MIT        folders with the logs; either can be left out as -
   pauses.py --rhythm KLICKE   prints src/rhythm.rs, which the witness's writers type by
+  pauses.py --lent KLICKE MIT how often a key starts while an app has the front for a moment, by the pause waited for before
 
 KLICKE: 500 of the 4,992 logs in WritingTask/keystrokelogs/csv, every ninth by name. People writing an essay. The KLiCKe corpus, MIT licence,
         Tian, Crossley and Van Waes, https://github.com/terryyutian/KLiCKe-Corpus
@@ -62,13 +63,17 @@ def read(file):
         if down >= 0: spells.append(spell(name, down, up))
     return sorted(spells)
 
-def judge(spells):
-    """For an agent that comes at any moment while they are typing, so less than 1.0 s after their last key or click."""
+def together(spells):
+    """The spells without those that lie in others: when each begins and ends, and whether it is a key."""
     begin, end, key = [], [], []
     for a, b, k in spells:
         if begin and a < end[-1]: end[-1] = max(end[-1], b)
         else: begin.append(a); end.append(b); key.append(k)
-    begin, end, key = np.array(begin, float), np.array(end, float), np.array(key)
+    return np.array(begin, float), np.array(end, float), np.array(key)
+
+def judge(spells):
+    """For an agent that comes at any moment while they are typing, so less than 1.0 s after their last key or click."""
+    begin, end, key = together(spells)
     if len(begin) < 100: return None
     gap, by_key = begin[1:] - end[:-1], key[1:]
     came = np.arange(begin[0] + 1000, end[-1] - 25000, 100.); idle = came - end[np.searchsorted(begin, came, "right") - 1]
@@ -91,6 +96,38 @@ def judge(spells):
         out[f"rule, {first}"] = np.array([took.mean(), np.quantile(took, .9), soon.mean(), np.mean(~soon & ~done), np.mean((left > LATE) & (left <= LATE + TAKES)), np.mean(left <= WORST)])
     keys = gap[key[1:] & key[:-1]]; out["between keys"] = np.median(keys[keys < 2000]); out["minutes"] = (end[-1] - begin[0]) / 60000
     return out
+
+PAUSES, LENT, GIVES_UP, ENOUGH = (500, 1000, 1500, 2000, 3000, 5000), (50, 100, 235), 10000, 30  # ms, and how many pauses it takes to say anything of one person
+
+def lent(log):
+    """For each pause: of those that got so long, how many ended with a key within each time after that, which is when a waiting agent would have the front. And
+    for the agent of `judge`: its wait, how often it gives up, and how many of its calls meet a key."""
+    begin, end, key = together(read(log)); out = {}
+    if len(begin) < 100: return None
+    gap, by_key = begin[1:] - end[:-1], key[1:]
+    came = np.arange(begin[0] + 1000, end[-1] - 25000, 100.); came = came[came - end[np.searchsorted(begin, came, "right") - 1] < 1000]
+    if len(came) < 100: return None
+    for long in PAUSES:
+        w = np.flatnonzero(gap >= long); left = gap[w] - long
+        if not len(w): continue
+        j = np.minimum(np.searchsorted(begin[w + 1], came, "right"), len(w) - 1); at = np.maximum(end[w[j]] + long, came); done = (begin[w[j] + 1] > came) & (at - came <= GIVES_UP)
+        meets = [np.mean(done & by_key[w[j]] & (begin[w[j] + 1] - at <= ms)) for ms in LENT]
+        out[long] = (len(w), [np.mean(by_key[w] & (left <= ms)) for ms in LENT], np.where(done, at - came, GIVES_UP).mean() / 1000, 1 - done.mean(), meets)
+    return out
+
+def say_lent(name, logs):
+    with Pool(6) as p: people = [r for r in p.map(lent, logs, chunksize=4) if r]
+    cell = lambda v, f=100, unit="%": f"{np.median(v) * f:.1f} ({np.quantile(v, .95) * f:.1f}){unit}"
+    print(f"\n### {name}: {len(people)} people\n\n| Pause | People with {ENOUGH} such pauses |" + "".join(f" A key within {ms} ms |" for ms in LENT) + " Wait on average | Gives up |" + "".join(f" Calls in 100 that meet a key, {ms} ms |" for ms in LENT) + "\n" + "|---" * (4 + 2 * len(LENT)) + "|")
+    for long in PAUSES:
+        rs = [r[long] for r in people if long in r]; many = [r for r in rs if r[0] >= ENOUGH]
+        print(f"| {long / 1000} s | {len(many)} |", " | ".join([*(cell([r[1][i] for r in many]) for i in range(len(LENT))), cell([r[2] for r in rs], 1, " s"), cell([r[3] for r in rs]), *(cell([r[4][i] for r in rs], unit="") for i in range(len(LENT)))]), "|")
+        print(f"  all pauses alike: {sum(r[0] for r in rs)}, " + ", ".join(f"{sum(r[0] * r[1][i] for r in rs) / sum(r[0] for r in rs) * 100:.2f}%" for i in range(len(LENT))) + f"; mean of the people: wait {np.mean([r[2] for r in rs]):.2f} s, gives up {np.mean([r[3] for r in rs]) * 100:.1f}%, meets " + ", ".join(f"{np.mean([r[4][i] for r in rs]) * 100:.2f}" for i in range(len(LENT))))
+
+def well(mit):
+    """The logs of those without Parkinson's."""
+    names = {r[k] for t in pathlib.Path(mit).rglob("GT_*.csv") for r in csv.DictReader(t.open()) if r["gt"] == "False" for k in r if k.startswith("file_")}
+    return [str(f) for f in sorted(pathlib.Path(mit).rglob("data_*/*.csv")) if f.name in names]
 
 def plainly(spells, moments=400):
     """Two of the numbers again, by walking through the log ms by ms. It shares nothing with `judge`."""
@@ -141,12 +178,12 @@ if __name__ == "__main__":
               + f"{' + '.join(str(k[2]) for k in kinds)}\n//! people. Every number is of a whole kind, and none is anybody's own.\n")
         print("/// For each class of gap, how many in a thousand of those that follow it are of this class or one before.\npub type Follows = [[u64; 8]; 8];\n/// The bounds of each class and its quarters, in milliseconds.\npub type Gaps = [[u64; 5]; 8];\n")
         print("#[rustfmt::skip]\npub const KINDS: [(Follows, Gaps); 5] = ["); [print("    (" + str(f).replace("], [", "],\n      [") + ",\n     " + str(g).replace("], [", "],\n      [") + "),") for f, g, _ in kinds]; print("];"); sys.exit()
+    if sys.argv[1] == "--lent": say_lent("Writing an essay", sorted(map(str, pathlib.Path(sys.argv[2]).rglob("*.csv")))); say_lent("Copying a text", well(sys.argv[3])); sys.exit()
     klicke, mit = sys.argv[1:3]
     say("The five of the jobs", range(1, 6)); say("The witness's person, 200 seeds", range(1, 201))
     if klicke != "-": logs = sorted(map(str, pathlib.Path(klicke).rglob("*.csv"))); say("Writing an essay", logs)
     if mit != "-":
-        well = {r[k] for t in pathlib.Path(mit).rglob("GT_*.csv") for r in csv.DictReader(t.open()) if r["gt"] == "False" for k in r if k.startswith("file_")}
-        say("Copying a text", [str(f) for f in sorted(pathlib.Path(mit).rglob("data_*/*.csv")) if f.name in well])
+        say("Copying a text", well(mit))
     print("\nThe same by walking through it, 1.0 s within 5 s and 0.35 s within 10 s:")
     for one in [3, *([logs[0], logs[250]] if klicke != "-" else [])]:
         s = read(one) if isinstance(one, str) else simulated(one); j = judge(s); w, n = plainly(s)

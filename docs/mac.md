@@ -181,6 +181,19 @@ Chrome and Safari, 750 and then 1500 reads of a page each (run 52189440623): 0 b
 stayed the same but for Chrome on 15, where it grew by 464 KB in the first 750 reads and by 80 KB in the next 1500. No block of ours
 is behind that, so it is taken for what `malloc` keeps for itself [guess].
 
+**What counts as a loss** is the middle one of the steps between eight looks. What is lost each time is in every step; a table that
+grows makes one or two large ones. A rule that left out only the largest step missed 16 bytes lost on purpose each time twice,
+because the first step, 50 and 71 KB, hid it (macOS 15, run 52199672170, and macOS 26, run 52198864957). That step was the test's own: from the
+second look on it still held the text of the look before. Keeping the text of every look made 64 to 96 KB a look (run 52202631041). Now nothing is
+kept but the first, in room that is there beforehand, and the test begins with looks alone, which have to add 0 bytes. The limit is half of the smallest block for each time, and 1 KB a look at least.
+In 69 series of ten looks from six runs on 15 and 26, any 7 or 8 looks in a row tell the 10 with a loss from the 59 without. 16 bytes lost each
+time are found from 64 times a look on; in the list, with 6 reads a look, it takes 171.
+
+**What the test costs.** It took 113 to 197 s in each of the nine runs it passed, on both systems; only those that failed at its first part were over in
+15 and 21 s. `heap` alone takes 2 to 3 s a call, whatever there is to count, and was called 44 times. Now it is 40 times at most, and all
+measurements of a program share one end, 30 s before the step's own. One with fewer than 7 looks by then is "too slow to tell". The run names it on its
+page; it fails if there are two, or if the looks alone or the loss on purpose is one.
+
 ## Pages that are still loading
 
 - **The browser's own word:** Chrome's and WebKit's pages say `AXLoaded`, asked in the same question as what is in them. In
@@ -361,6 +374,11 @@ window decides nothing.
 - It counts no time itself. The server does, and hears whether the focus is in it: as long as it is, the minute doesn't
   run out, five minutes at most in all. One that waits for its turn doesn't count the focus of the one that is up.
 
+`question::tell` is the same window for something the person should know, with the same rules. Its last button closes it, and Return and
+Escape press that one. The one before it does something, such as opening System Settings, and leaves the window open.
+`question::forward` puts whichever of the two is up over everything again, on the screen where they are. That gives no focus and
+no answer, and the 0.7 s begin again.
+
 **The combination** writes no letter on any layout, as it has no Option in it. VoiceOver's all have Control and Option
 together. Space is in the same place under the same name everywhere. macOS lists its own combinations
 (`CopySymbolicHotKeys`), and the test on hosted Macs sees that this isn't one of them. Another app may have it for
@@ -397,7 +415,8 @@ by us: hosted machines have 15 and 26. Where it comes from is on HAND-7.1's page
 - `AXIsProcessTrusted` says yes as soon as one app is allowed. So each app is asked about by its bundle identifier, before it
   is read, used or listened to, and before it is started. The key for that is looked up while running, since older systems
   don't have it. There the old question stays.
-- If the answer is no, nothing is done, and the agent is told "macOS doesn't allow this app". No call goes to the app: at
+- If the answer is no, nothing is done. The app asks the person for it first ([mac-app.md](mac-app.md)). If it is taken away in the
+  middle of a call, the agent is told "macOS doesn't allow this app". No call goes to the app: at
   "Ask First" one would bring up a question of macOS's, and keys sent to it are dropped without an error.
 - `knock` is the one exception: one harmless call, so that macOS asks the person at "Ask First". Only thirdhand's own window
   makes it, once as it opens.
