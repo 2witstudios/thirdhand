@@ -108,7 +108,7 @@ pub(crate) struct Works(Child);
 #[allow(dead_code)]
 pub(crate) fn at_work() -> Works {
     let me = std::env::current_exe().unwrap();
-    let args = ["--ignored", "--exact", "works_until_it_is_ended"];
+    let args = ["--ignored", "--nocapture", "--exact", "works_until_it_is_ended"];
     Works(Command::new(me).args(args).env("WORKS", "1").spawn().unwrap())
 }
 
