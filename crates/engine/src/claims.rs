@@ -7,7 +7,7 @@ mod bar;
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-pub use bar::{BAR, Own};
+pub use bar::{BAR, NOTHING_NAMED, Own};
 
 use crate::hands::Moment;
 
@@ -113,6 +113,12 @@ impl Claim {
     /// [`may`](Self::may), which knows whether the person used the window since.
     pub fn may_in(&self, field: Own) -> Result<(), &'static str> {
         self.bar.may(field)
+    }
+
+    /// Whether the agent's last doing in this window can have put the cursor into a field of the browser's own. Only then is it worth the
+    /// front to find out, if nothing is named from behind.
+    pub fn may_have_put(&self, window: u64) -> bool {
+        self.bar.may_have_put(window)
     }
 
     /// This window isn't shown any more, though the app may keep it and show it again. Then it is as one that just came: whoever opened it

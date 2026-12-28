@@ -6,6 +6,9 @@ use std::collections::BTreeSet;
 /// Else every key is refused, and every command that acts on the cursor. It never says what the field holds.
 pub const BAR: &str = "Nothing was pressed: the cursor is in a field of the browser's own, such as the address bar, and the person may have been typing there. What works: typing into a control of the page, clicks in the page, a menu item that doesn't act on the cursor, or a window of your own.";
 
+/// The same if the browser names nothing that has the cursor. One does so for the field of a page, another for its address bar.
+pub const NOTHING_NAMED: &str = "Nothing was pressed: the browser doesn't say what has the cursor, and it can be a field that the person was typing in. What works: typing into a control of the page, clicks in the page, a menu item that doesn't act on the cursor, or a window of your own.";
+
 /// A field of the browser's own.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Own {
@@ -61,6 +64,10 @@ impl Bar {
     pub(super) fn another(&mut self) {
         self.put.clear();
         (self.sent, self.there) = (None, None);
+    }
+
+    pub(super) fn may_have_put(&self, window: u64) -> bool {
+        self.put.iter().any(|o| o.window == window) || self.sent.is_some_and(|(w, _)| w == window)
     }
 
     pub(super) fn may(&self, at: Own) -> Result<(), &'static str> {

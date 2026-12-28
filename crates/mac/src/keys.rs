@@ -110,7 +110,10 @@ pub(crate) fn press(
     let front = front::has(s.pid);
     // Behind another app only a page hears them, and a page has no menu that a command could be meant for.
     let page = at.is_some_and(|c| c.place.is_page());
+    let closes = chord.cmd && matches!(chord.key.as_str(), "w" | "q");
+    let sends = Sends { to: "AXFocusedWindow", closes, acts: true, commands: chord.commands() };
     if !front && (!page || chord.commands()) {
+        s.may_ask(sends, until)?;
         return Err(No::Front);
     }
     if front && El::typed_into(until) != Some(s.pid) {
@@ -132,8 +135,7 @@ pub(crate) fn press(
         .filter(|_| !chord.commands())
         .map(|l| if chord.shift { l.to_uppercase().collect() } else { l.to_string() });
     // Last, since they can go to another window at any moment.
-    let closes = chord.cmd && matches!(chord.key.as_str(), "w" | "q");
-    s.may_send(Sends { to: "AXFocusedWindow", closes, acts: true, commands: chord.commands() }, until)?;
+    s.may_send(sends, until)?;
     send(s.pid, code, held, letter.as_deref())?;
     Ok(Answer::Told)
 }

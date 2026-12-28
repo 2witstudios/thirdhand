@@ -27,9 +27,10 @@ pub const LONGEST_FILE: usize = 400;
 /// late by our doing goes back, a list that comes late is closed or said to stay, and a question about a choice says of
 /// which list. And 29 for a permit that says whose it is. 10 for a control
 /// that isn't used in front once another of its name has come. And 146 for the rule in which window of
-/// an app a key may go, which was in both platforms before. 97 for a key
-/// into the address bar or another field of the browser's own: only if the agent put the cursor there. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 13_234;
+/// an app a key may go, which was in both platforms before. 110 for a key
+/// into the address bar or another field of the browser's own: only if the agent put the cursor there, and into none if the browser doesn't
+/// say what has it. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 13_247;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -51,8 +52,9 @@ const APART: [(&[&str], usize); 8] = [
     // 103 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
     // 471 are for the rule that keeps our keys and menu commands out of the person's other window of the same app: in which window
     // they were last, and what an agent used. 113 are for finding out whether a field of the browser's own has the cursor. 26 keep
-    // the cursor out of a field in Safari while the person is in another of its windows.
-    (&["crates/mac/"], 7_845),
+    // the cursor out of a field in Safari while the person is in another of its windows. 43 are for refusing a key before the front is lent
+    // for it, and any key if a browser doesn't say what has the cursor.
+    (&["crates/mac/"], 7_888),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.

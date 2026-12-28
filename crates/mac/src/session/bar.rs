@@ -1,7 +1,7 @@
 //! Which field of the browser's own has the cursor, such as the address bar: one that is in no page. And Safari, where a field that is given
 //! the cursor from behind takes the keyboard from the window that the person types in.
 
-use engine::claims::{BAR, Own};
+use engine::claims::{BAR, NOTHING_NAMED, Own};
 use engine::hands::{Kind, Moment};
 use engine::view::Control;
 
@@ -18,15 +18,23 @@ const IN_SAFARI: &str = "another window of Safari is in use, and this field woul
 
 impl Session {
     /// The field of the browser's own that has the cursor while this window is in use, and which it is. Nothing if something else has it.
-    pub(super) fn own_cursor(&mut self, window: u64, until: Moment) -> Result<Option<(Own, El)>, No> {
+    /// Refused if nothing is named, for whatever `acts` on the cursor.
+    pub(super) fn own_cursor(
+        &mut self,
+        window: u64,
+        acts: bool,
+        until: Moment,
+    ) -> Result<Option<(Own, El)>, No> {
         if kinds::of(&self.key) != Kind::Browser {
             return Ok(None);
         }
         let el = match self.app.get("AXFocusedUIElement", until) {
-            Err(Lost::Nothing) => return Ok(None),
+            Err(Lost::Nothing) => None,
             focus => focus?.element(),
         };
-        let Some(el) = el else { return Ok(None) };
+        let Some(el) = el else {
+            return if acts { Err(No::Cannot(NOTHING_NAMED)) } else { Ok(None) };
+        };
         if !FIELDS.contains(&el.get("AXRole", until)?.text().as_str()) {
             return Ok(None);
         }

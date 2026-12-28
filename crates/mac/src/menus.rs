@@ -230,6 +230,14 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
         return Err(No::Changed);
     }
     clock::trace(&format!("a menu item: enabled {}", found.enabled));
+    // Whatever stands in the menu with Paste is for what has the cursor. Delete is there too, and has no keys to tell it by.
+    let edits = |i: &Item| i.letter == "v" && i.held == 0;
+    // Find has its own field in use afterwards, and leaves the one that had the cursor as it is. Not what else is about finding: Use
+    // Selection for Find takes the text there.
+    let finds = found.letter == "f" && found.held == 0;
+    let acts = !finds && Reader::new(until).under(&s.app, &item.path[..path.len().min(1)])?.iter().any(edits);
+    let closes = found.held & NO_COMMAND == 0 && found.letter == "w";
+    let sends = Sends { to: "AXMainWindow", closes, acts, commands: true };
     if !found.enabled {
         // In front it is asked anew, and by then macOS has to have forgotten this answer.
         let (asked, forgotten) = (clock::now(), clock::now() + quirks::MENU_KEPT);
@@ -237,15 +245,14 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
         ears::wait(until.min(forgotten), || None::<()>);
         // Too early to ask for the front. The next try has the time for it.
         let early = forgotten > until && !front::has(s.pid);
+        if !early && !front::has(s.pid) {
+            s.may_ask(sends, until)?;
+        }
         return Err(if early { No::Changed } else { No::Front });
     }
     s.menus.hold = None;
-    // Whatever stands in the menu with Paste is for what has the cursor. Delete is there too, and has no keys to tell it by.
-    let edits = |i: &Item| i.letter == "v" && i.held == 0;
-    let acts = Reader::new(until).under(&s.app, &item.path[..path.len().min(1)])?.iter().any(edits);
     // Last, since they can go to another window at any moment.
-    let closes = found.held & NO_COMMAND == 0 && found.letter == "w";
-    s.may_send(Sends { to: "AXMainWindow", closes, acts, commands: true }, until)?;
+    s.may_send(sends, until)?;
     act::perform(s, &found.el, &["AXPress"], until)
 }
 
