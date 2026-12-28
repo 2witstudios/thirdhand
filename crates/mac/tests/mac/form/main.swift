@@ -214,7 +214,13 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action != #selector(save) || NSApp.isActive }
 
-    func controlTextDidChange(_ n: Notification) { told("Name=\((n.object as? NSTextField)?.stringValue ?? "?")") }
+    func controlTextDidChange(_ n: Notification) {
+        let text = (n.object as? NSTextField)?.stringValue ?? ""
+        if text.hasPrefix("front") { hangs = text }
+        if text.hasPrefix("hang"), let n = Double(text.dropFirst(4)) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { told(String(format: "T hangs %.6f", Date().timeIntervalSince1970)); Thread.sleep(forTimeInterval: n) }
+        }
+        told("Name=\((n.object as? NSTextField)?.stringValue ?? "?")") }
     @objc func newsChanged() { told(news.state == .on ? "News=on" : "News=off") }
     @objc func planChosen() { told("Plan=\(plan.titleOfSelectedItem ?? "?")") }
     @objc func volumeSet() { told("Volume=\(volume.integerValue)") }
@@ -254,6 +260,29 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     }
 }
 
+/// The main thread is asked every 5 ms from another one. What it takes over 12 ms to answer is written down, by the clock.
+func watched() {
+    func at() -> Double { Date().timeIntervalSince1970 }
+    Thread.detachNewThread {
+        while true {
+            let asked = at(), done = DispatchSemaphore(value: 0)
+            CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { done.signal() }
+            CFRunLoopWakeUp(CFRunLoopGetMain())
+            done.wait()
+            let took = (at() - asked) * 1000
+            if took > 12 { told(String(format: "T busy %.6f for %.1f", asked, took)) }
+            usleep(5000)
+        }
+    }
+    for (name, what) in [(NSApplication.willBecomeActiveNotification, "will"), (NSApplication.didBecomeActiveNotification, "did"), (NSApplication.didResignActiveNotification, "lost")] {
+        NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in
+            told(String(format: "T active %@ %.6f", what, at()))
+            if what == "did", let n = Double(hangs.replacingOccurrences(of: "front", with: "")), hangs.hasPrefix("front") { hangs = ""; Thread.sleep(forTimeInterval: n) }
+        }
+    }
+}
+var hangs = ""
+if !slow { watched() }
 // An app can take long to end once it has quit.
 atexit { usleep(300_000) }
 let app = NSApplication.shared

@@ -16,6 +16,14 @@ use objc2_core_foundation::{
 
 use crate::{clock, quirks};
 
+thread_local! { static SINCE: std::cell::Cell<Moment> = std::cell::Cell::default(); }
+fn took(what: &str, error: AXError) {
+    let t = clock::now().since(SINCE.get());
+    if t > Duration::from_millis(4) || error == AXError::CannotComplete {
+        clock::trace(&format!("T ax {what} {:.1} ms error {}", t.as_secs_f64() * 1e3, error.0));
+    }
+}
+
 /// Why an app gave no answer.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Lost {
@@ -212,6 +220,7 @@ impl El {
             let e = self.0.copy_attribute_value(&CFString::from_static_str(name), NonNull::from(&mut out));
             (e, NonNull::new(out.cast_mut()).map(|p| CFRetained::from_raw(p)))
         };
+        took(name, error);
         Self::answer(error, until).map(|()| Value(value))
     }
 
@@ -237,6 +246,7 @@ impl El {
         self.hurry(until)?;
         // SAFETY: the value is of the sort this name takes, or the app says no.
         let error = unsafe { self.0.set_attribute_value(&CFString::from_static_str(name), to) };
+        took(name, error);
         Self::done(error, until)
     }
 
@@ -245,6 +255,7 @@ impl El {
         self.hurry(until)?;
         // SAFETY: any name may be given. One that it doesn't know is refused.
         let error = unsafe { self.0.perform_action(&CFString::from_static_str(action)) };
+        took(action, error);
         Self::done(error, until)
     }
 
@@ -256,6 +267,7 @@ impl El {
         let key = std::ptr::without_provenance_mut(key);
         // SAFETY: the number is only handed back, and never followed.
         let error = unsafe { to.add_notification(&self.0, &CFString::from_static_str(name), key) };
+        took(name, error);
         !matches!(error, AXError::CannotComplete | AXError::APIDisabled | AXError::InvalidUIElement)
     }
 
@@ -277,6 +289,7 @@ impl El {
         }
         // SAFETY: takes a number, and keeps it on our side. Zero would mean six seconds, and it isn't zero.
         unsafe { self.0.set_messaging_timeout(left.as_secs_f32()) };
+        SINCE.set(clock::now());
         Ok(())
     }
 
@@ -307,6 +320,7 @@ impl El {
             let array = NonNull::new(out.cast_mut()).map(|p| CFRetained::from_raw(p));
             (e, array.map(|a| CFRetained::cast_unchecked::<CFArray<CFType>>(a)))
         };
+        took("several", error);
         Self::answer(error, until)?;
         let values: Vec<Value> = values.iter().flat_map(|a| a.iter()).map(|v| Value(Some(v))).collect();
         if values.len() == names.1 { Ok(values) } else { Err(Lost::Unclear) }

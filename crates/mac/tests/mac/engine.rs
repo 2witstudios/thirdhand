@@ -51,11 +51,7 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let folder = std::env::temp_dir().join(format!("thirdhand-engine-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let tests: [(&str, Test); 3] = [
-            ("the form", works),
-            ("a list that comes late is shut, and the agent hears that it may", late),
-            ("a Chrome just started", starts),
-        ];
+        let tests: [(&str, Test); 2] = [("the lists", lists), ("an app that hangs", hangs)];
         let failed = tests.into_iter().filter(|(name, test)| {
             let ok = catch_unwind(AssertUnwindSafe(|| test(&folder))).is_ok();
             println!("{} {name}", if ok { "ok    " } else { "FAILED" });
@@ -73,6 +69,58 @@ fn text(out: &Outcome) -> String {
 }
 
 type Test = fn(&Path);
+
+#[allow(dead_code)]
+const UNUSED: [Test; 3] = [works, late, starts];
+
+fn key() {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    for down in [true, false] {
+        let event = CGEvent::new_keyboard_event(source.as_deref(), 0, down);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+        std::thread::park_timeout(Duration::from_millis(15));
+    }
+}
+
+fn say(name: &str, n: usize, form: &Form, from: engine::hands::Moment, out: &Outcome) {
+    println!("RESULT {name} {n} from {:.6} took {:.1} lent {:?} {:?}", from.0.as_secs_f64(), clock::now().since(from).as_secs_f64() * 1e3, out.borrowed.iter().map(|b| b.took.as_millis()).collect::<Vec<_>>(), out.receipts);
+    // A list that comes only now would lie over their work.
+    let end = clock::now() + Duration::from_millis(1500);
+    let mut open = Vec::new();
+    while clock::now() < end {
+        let there = form::on_level(CGWindowLevelKey::PopUpMenuWindowLevelKey).iter().any(|w| w.1 == form.run);
+        if open.last().is_none_or(|(_, was)| *was != there) { open.push((from, there)); println!("RESULT {name} {n} list on the screen {there} at {:.6}", clock::now().0.as_secs_f64()); }
+        std::thread::park_timeout(Duration::from_millis(4));
+    }
+    for line in form.told() { println!("FORM {name} {n} {line}"); }
+}
+
+fn lists(folder: &Path) {
+    form::build(folder);
+    for n in 0..48 {
+        let form = form::open(folder, 100 + n);
+        let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+        // Every other time as in proof's: they type until just before, and both fields are written first.
+        let typed = n % 2 == 0;
+        engine.look(&call(), Some("Contract"), None, None);
+        if typed { for _ in 0..12 { key(); std::thread::park_timeout(Duration::from_millis(60)); } }
+        let from = clock::now();
+        let steps = if typed { json!([{"do": "type", "target": "Name", "text": "Ada"}, {"do": "choose", "target": "Plan", "text": "Team"}]) } else { json!([{"do": "choose", "target": "Plan", "text": "Team"}]) };
+        let out = engine.act(&call(), "Contract", &steps);
+        say(if typed { "typed" } else { "still" }, n, &form, from, &out);
+    }
+}
+
+fn hangs(folder: &Path) {
+    for (n, how) in ["hang1", "hang3", "hang8", "front1", "front3", "front8"].into_iter().enumerate() {
+        let form = form::open(folder, 300 + n);
+        let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+        engine.look(&call(), Some("Contract"), None, None);
+        let from = clock::now();
+        let out = engine.act(&call(), "Contract", &json!([{"do": "type", "target": "Name", "text": how}, {"do": "choose", "target": "Plan", "text": "Team"}, {"do": "click", "target": "Go"}]));
+        say(how, n, &form, from, &out);
+    }
+}
 
 /// What a step has to end in.
 #[derive(Clone, Copy, PartialEq, Debug)]

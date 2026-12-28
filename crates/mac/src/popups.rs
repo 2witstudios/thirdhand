@@ -42,7 +42,9 @@ pub(crate) fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answ
         return Err(No::Cannot(STILL_LOOKING));
     }
     // Before the front is taken: starting it takes a moment.
+    clock::trace("T unfold: it is the same");
     let ready = helper::ready();
+    clock::trace("T unfold: helper runs");
     if !front::has(s.pid) {
         return Err(No::Front);
     }
@@ -50,6 +52,7 @@ pub(crate) fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answ
         return Err(No::Cannot("what would shut its list if thirdhand ended isn't running"));
     }
     let from = clock::now();
+    clock::trace("T unfold: helper knows, pressing");
     let (read, held, over) = open(s, &el, from, until);
     // For as long as it can be open the helper has to know of it.
     if over {
@@ -85,7 +88,10 @@ fn open(s: &Session, el: &El, from: Moment, until: Moment) -> (Result<Answer, No
     let (mut held, mut seen) = (Vec::new(), false);
     while held.is_empty() && !moved() && !clock::left(most).is_zero() {
         held = menu_of(el, most).map(|menu| items(&menu, most)).unwrap_or_default();
-        seen |= windows::menu_is_open(s.pid);
+        if !seen && windows::menu_is_open(s.pid) {
+            clock::trace("T list on the screen");
+            seen = true;
+        }
         if held.is_empty() {
             ears::next(most.min(clock::now() + quirks::WINDOW_SERVER));
         }

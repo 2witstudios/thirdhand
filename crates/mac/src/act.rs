@@ -84,10 +84,12 @@ pub(crate) fn lend(pid: i32, permit: &Permit, began: Moment, until: Moment) -> R
     if let Some(why) = front::nobody_can_come(until) {
         return Err(No::Cannot(why));
     }
+    clock::trace(&format!("T lend: nobody asks, {:.1} ms", clock::now().since(began).as_secs_f64() * 1e3));
     let run = u64::try_from(pid).map_err(|_| No::Gone)?;
     // All that takes a moment comes before the look at the person's hands.
     front::prepare(run);
     let since = clock::now().since(began);
+    clock::trace(&format!("T lend: prepared, {:.1} ms", since.as_secs_f64() * 1e3));
     if touch::still() < since || clock::left(until).is_zero() {
         clock::trace("the front: not asked for, the person has begun again or the time is over");
         windows::forget();

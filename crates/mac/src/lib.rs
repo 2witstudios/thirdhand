@@ -132,6 +132,20 @@ fn pool<T>(does: impl FnOnce() -> T) -> T {
     autoreleasepool(|_| does())
 }
 
+fn ms(d: Duration) -> f64 {
+    d.as_secs_f64() * 1e3
+}
+
+fn kind(a: &Action) -> &'static str {
+    match a {
+        Action::Front => "Front",
+        Action::Unfold(_) => "Unfold",
+        Action::Pick { .. } => "Pick",
+        Action::Write(..) => "Write",
+        _ => "other",
+    }
+}
+
 impl Hands for Mac {
     fn now(&self) -> Moment {
         clock::now()
@@ -153,7 +167,12 @@ impl Hands for Mac {
         pool(|| {
             let until = quirks::sooner(until);
             let session = self.permitted(app)?;
-            let view = lock(&session).read(scope, until);
+            let asked = clock::now();
+            let mut held = lock(&session);
+            let got = clock::now();
+            let view = held.read(scope, until);
+            drop(held);
+            clock::trace(&format!("T read {scope:?} waited {:.1} took {:.1} left {:.1} ok {}", ms(got.since(asked)), ms(clock::now().since(got)), ms(clock::left(until)), view.is_ok()));
             heard(app, view, |e| {
                 matches!(e, Trouble::Hung | Trouble::Gone | Trouble::Cannot(allowed::NOT_ALLOWED))
             })
@@ -172,7 +191,9 @@ impl Hands for Mac {
 
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
         pool(|| {
+            let asked = clock::now();
             let done = self.carry_out(&permit, until);
+            clock::trace(&format!("T act {} took {:.1} left {:.1} {}", kind(permit.action()), ms(clock::now().since(asked)), ms(clock::left(until)), match &done { Ok(a) => format!("{a:?}"), Err(No::Hung) => "Hung".into(), Err(No::Front) => "Front".into(), Err(No::Changed) => "Changed".into(), Err(_) => "No".into() }));
             // Bringing it forward asks macOS and not the app.
             let asked = !matches!(permit.action(), Action::Front | Action::Start(_));
             if asked && !matches!(done, Ok(Answer::Silent) | Err(No::Hung | No::Gone | No::NotAllowed)) {
@@ -210,6 +231,7 @@ impl Hands for Mac {
 
     fn give_back(&self) {
         pool(|| {
+            clock::trace("T give back");
             front::give_back();
         })
     }

@@ -355,7 +355,9 @@ pub(crate) fn lend_now(run: u64, ticket: Ticket, until: Moment) -> bool {
     LENT.fetch_add(1, SeqCst);
     ASKED.store(false, SeqCst);
     record().get_or_insert_default().borrowing(run, ticket);
+    clock::trace("T called forward");
     ask(run);
+    clock::trace("T macOS took the call");
     let mut record = record();
     while record.get_or_insert_default().front().app != Some(run) {
         let left = clock::left(until);
@@ -367,6 +369,7 @@ pub(crate) fn lend_now(run: u64, ticket: Ticket, until: Moment) -> bool {
         }
         record = CAME.wait_timeout(record, left).unwrap_or_else(PoisonError::into_inner).0;
     }
+    clock::trace("T macOS says it is in front");
     true
 }
 
