@@ -289,7 +289,8 @@ fn three_ways_to_save_are_one() {
                     world.apps[0] = world.apps[0].clone().item("File > Save", "cmd+s", does, false);
                 }
                 cursor(&desk, 2);
-                let risks: Vec<_> = questions(&desk, steps).into_iter().map(|q| q.risk).collect();
+                let risks: Vec<_> =
+                    questions(&desk, &common::after("Document", steps)).into_iter().map(|q| q.risk).collect();
                 (ran(&desk), risks)
             })
             .collect();

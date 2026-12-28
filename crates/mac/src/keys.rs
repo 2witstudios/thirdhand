@@ -87,10 +87,13 @@ pub(crate) fn press(
     s: &mut Session,
     chord: &Chord,
     at: Option<&Control>,
+    first: Option<Moment>,
     until: Moment,
 ) -> Result<Answer, No> {
+    // With ctrl a Mac does something else by these: ctrl+o puts a line break into the text, and ctrl+f, n and p move the cursor.
+    let first = first.filter(|_| !chord.ctrl);
     let closes = chord.cmd && matches!(chord.key.as_str(), "w" | "q");
-    let sends = Sends { to: "AXFocusedWindow", closes, acts: true, commands: chord.commands() };
+    let sends = Sends { to: "AXFocusedWindow", closes, acts: true, commands: chord.commands(), first };
     let done = pressed(s, chord, at, sends, until);
     if matches!(done, Err(No::Front)) && !front::has(s.pid) {
         // The front isn't taken from the person for a key that is refused there anyway.

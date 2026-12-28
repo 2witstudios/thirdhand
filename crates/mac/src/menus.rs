@@ -204,7 +204,12 @@ const PASSWORD: &str = "the cursor is in a password field";
 
 /// Chooses an item. Its menu stays shut. A press works only if macOS was asked just before and says that the item is
 /// enabled; otherwise it does nothing and still answers "done".
-pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<Answer, No> {
+pub(crate) fn choose(
+    s: &mut Session,
+    item: &MenuItem,
+    first: Option<Moment>,
+    until: Moment,
+) -> Result<Answer, No> {
     let Some((name, path)) = item.path.split_last() else { return Err(No::Gone) };
     if s.in_password(until)? {
         // Its commands would work on what the field holds.
@@ -237,7 +242,7 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
     let finds = found.letter == "f" && found.held == 0;
     let acts = !finds && Reader::new(until).under(&s.app, &item.path[..path.len().min(1)])?.iter().any(edits);
     let closes = found.held & NO_COMMAND == 0 && found.letter == "w";
-    let sends = Sends { to: "AXMainWindow", closes, acts, commands: true };
+    let sends = Sends { to: "AXMainWindow", closes, acts, commands: true, first };
     if !found.enabled {
         // In front it is asked anew, and by then macOS has to have forgotten this answer.
         let (asked, forgotten) = (clock::now(), clock::now() + quirks::MENU_KEPT);

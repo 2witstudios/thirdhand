@@ -6,15 +6,14 @@
 mod agents;
 #[path = "draws.rs"]
 mod draws;
-#[path = "ended.rs"]
 mod ended;
+mod first;
 mod form;
 #[path = "ours.rs"]
 mod ours;
 mod placed;
 #[path = "tab.rs"]
 mod tab;
-#[path = "waits.rs"]
 mod waits;
 mod who;
 
@@ -375,8 +374,9 @@ pub(crate) fn main() {
     front::watch(main);
     std::thread::spawn(|| {
         let port = serve();
-        let each: [(&str, Try); 6] = [
+        let each: [(&str, Try); 7] = [
             ("whose window it is", Box::new(ours::windows)),
+            ("what may go first", Box::new(first::steps)),
             ("two agents in one window", Box::new(agents::both)),
             ("an app that draws its text", Box::new(draws::first_return)),
             ("the form", Box::new(native)),
