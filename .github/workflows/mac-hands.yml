@@ -21,6 +21,12 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: The Rust version this repository names
         run: rustup toolchain install
+      - name: Who asks for Accessibility, before anything of ours
+        if: "!cancelled()"
+        timeout-minutes: 3
+        run: |
+          ps -axo pid,ppid,lstart,command | grep -i "[u]niversalAccessAuthWarn" | sed 's/^/ASKS /' || true
+          sudo log show --last 60m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "kTCCServiceAccessibility"' | grep -iE "prompt|AUTHREQ_ATTRIBUTION|denied|universalAccess" | tail -40 | cut -c1-500 | sed 's/^/ASKS /' || true
       - name: Build and lints
         run: cargo clippy -p mac-hands -p mac-app -p thirdhand-mac --all-targets --locked --quiet -- -D warnings
       # They open no window. Among them: who may be vouched for, by its signature. Elsewhere they are empty.
@@ -36,11 +42,23 @@ jobs:
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
+      - name: Who asks for Accessibility, before our windows
+        if: "!cancelled()"
+        timeout-minutes: 3
+        run: |
+          ps -axo pid,ppid,lstart,command | grep -i "[u]niversalAccessAuthWarn" | sed 's/^/ASKS /' || true
+          sudo log show --last 60m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "kTCCServiceAccessibility"' | grep -iE "prompt|AUTHREQ_ATTRIBUTION|denied|universalAccess" | tail -40 | cut -c1-500 | sed 's/^/ASKS /' || true
       - name: Safari
         if: "!cancelled()"
         timeout-minutes: 18
         env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "Safari", THIRDHAND_MOVES: 1 }
         run: crates/mac/tests/hosted.sh two
+      - name: Who asks for Accessibility, after Safari
+        if: "!cancelled()"
+        timeout-minutes: 3
+        run: |
+          ps -axo pid,ppid,lstart,command | grep -i "[u]niversalAccessAuthWarn" | sed 's/^/ASKS /' || true
+          sudo log show --last 60m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "kTCCServiceAccessibility"' | grep -iE "prompt|AUTHREQ_ATTRIBUTION|denied|universalAccess" | tail -40 | cut -c1-500 | sed 's/^/ASKS /' || true
       - name: Google Chrome
         if: "!cancelled()"
         timeout-minutes: 18
@@ -76,4 +94,9 @@ jobs:
         timeout-minutes: 7
         env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "an app that draws its text" }
         run: crates/mac/tests/faulty.sh drawn
-
+      - name: Who asks for Accessibility, in the end
+        if: "!cancelled()"
+        timeout-minutes: 3
+        run: |
+          ps -axo pid,ppid,lstart,command | grep -i "[u]niversalAccessAuthWarn" | sed 's/^/ASKS /' || true
+          sudo log show --last 60m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "kTCCServiceAccessibility"' | grep -iE "prompt|AUTHREQ_ATTRIBUTION|denied|universalAccess" | tail -40 | cut -c1-500 | sed 's/^/ASKS /' || true
