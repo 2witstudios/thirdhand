@@ -99,7 +99,9 @@ pub(super) fn tries(folder: &Path) {
     let asker = Asker::start(folder, "tell", "tell");
     let before = asker.window().unwrap();
     super::picture(&asker, "tells");
-    wait("it to be brought forward", || asker.log().contains("brought forward: true").then_some(()));
+    // It says that before the main thread has done it.
+    let both = ["brought forward: true", "question: put forward"];
+    wait("it to be brought forward", || both.iter().all(|w| asker.log().contains(w)).then_some(()));
     assert!(!asker.log().contains("it has the focus"), "coming forward took the focus:\n{}", asker.log());
     assert_eq!(asker.window(), Some(before), "it stays where it was");
     asker.focus();
