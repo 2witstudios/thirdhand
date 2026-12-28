@@ -107,6 +107,6 @@ pub(crate) const CHOSEN: Duration = Duration::from_millis(50);
 pub(crate) const HUSH: Duration = Duration::from_millis(600);
 
 /// Windows 11 and Server 2025. What the person does is heard up to 63 ms after it was done (run 52219085310). Waited for only
-/// if a mouse button was pressed, and it ends when that is heard. Test: `after_it_the_person_goes_where_they_want`, `late.py`. Goes if
-/// Windows tells of the click before the front changes.
+/// if a mouse button was pressed, or if nothing is in front as the front is given back, and it ends when they are heard. Tests:
+/// `after_it_the_person_goes_where_they_want`, `tests/choice.rs`, `late.py`. Goes if Windows tells of them before it changes the front.
 pub(crate) const HEARD: Duration = Duration::from_millis(70);

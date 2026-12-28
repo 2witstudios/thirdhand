@@ -119,7 +119,7 @@ pub(crate) fn read(pid: u32) {
         return;
     }
     drop(std::thread::spawn(move || {
-        settle(false);
+        settle();
         if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
             left(pid);
         }
@@ -154,19 +154,19 @@ pub(crate) fn click_awaited(pid: u32, window: isize) -> bool {
     true
 }
 
-/// Whether they opened something that isn't in front yet. A key we haven't heard of yet counts, too.
+/// Whether they opened something that isn't in front yet.
 fn is_coming() -> bool {
-    desk::windows_key() || state(|s| s.lent.coming)
+    state(|s| s.lent.coming)
 }
 
 /// Asks for the person's window: at once, and if wanted sees that it came, or once they have chosen one.
 pub(crate) fn put_back(window: isize, sees: bool) {
-    // The start menu may be just coming up, and then nothing is in front.
-    let opening = || desk::front().is_none() && ears::since_called() < quirks::FRONT;
-    let coming = is_coming();
-    if coming || state(|s| s.lent.seen.is_some()) || desk::choosing() || desk::in_a_launcher() || opening() {
+    // The start menu may be just coming up, by a key we haven't heard of yet: then nothing is in front.
+    let opening = desk::front().is_none();
+    if opening || is_coming() || state(|s| s.lent.seen.is_some()) || desk::choosing() || desk::in_a_launcher()
+    {
         let turn = state(|s| s.turns);
-        drop(std::thread::spawn(move || after_the_choice(window, turn, coming)));
+        drop(std::thread::spawn(move || after_the_choice(window, turn, opening)));
     } else if sees {
         to_front(window);
     } else {
@@ -178,13 +178,20 @@ pub(crate) fn put_back(window: isize, sees: bool) {
 /// the front while the list is up closes it, and they would be back where they were. If they choose the app
 /// that the front was lent to, it is theirs. If they chose nothing, the front is given back. The same goes for the
 /// start menu, the taskbar and all else of Windows' own that they open: what they type is for that.
-fn after_the_choice(window: isize, turn: u64, coming: bool) {
+fn after_the_choice(window: isize, turn: u64, opening: bool) {
     let before = state(|s| s.record.front().app);
-    settle(coming);
-    let there = desk::front().map(desk::app_of);
-    let lent = state(|s| s.lent.pid);
-    let Some(app) = there.filter(|app| *app == lent || Some(u64::from(*app)) == before) else { return };
-    if state(|s| s.turns) == turn && left(app) == Left::Without {
+    if opening {
+        ears::until(state(|s| s.lent.pid), quirks::HEARD, is_coming);
+    }
+    settle();
+    let (now, lent) = state(|s| (s.turns, s.lent));
+    let goes = match desk::front().map(desk::app_of) {
+        _ if now != turn => false,
+        // The lent app can have closed its window.
+        None => lent.seen.is_none(),
+        Some(app) => (app == lent.pid || Some(u64::from(app)) == before) && left(app) == Left::Without,
+    };
+    if goes {
         ask_for(window);
     }
 }
@@ -193,13 +200,13 @@ fn after_the_choice(window: isize, turn: u64, coming: bool) {
 /// Windows key the start menu may still be on its way. If the front is asked for then, it doesn't come, and Windows takes
 /// it for open: the next press of the key brings nothing either. But the key may bring no menu, as in Win+E, so that is
 /// waited for only so long. The same goes for the taskbar after a click on it.
-fn settle(coming: bool) {
-    let mut coming = coming.then(clock::now);
+fn settle() {
+    let mut coming = is_coming().then(clock::now);
     let mut shown = state(|s| s.lent.seen).filter(|w| desk::is_list(*w)).map(|_| clock::now());
     while desk::choosing()
         || coming.is_some_and(|at| clock::now().since(at) < quirks::FRONT)
         || desk::in_a_launcher()
-        || desk::front().is_none()
+        || desk::front().is_none() && ears::since_called() < quirks::FRONT
         || shown.is_some_and(|at| clock::now().since(at) < quirks::CHOSEN)
     {
         if desk::listed() || desk::in_a_launcher() {
@@ -207,7 +214,6 @@ fn settle(coming: bool) {
             let window = unsafe { GetForegroundWindow() }.0 as isize;
             state(|s| s.lent.opened(window, false));
             (shown, coming) = (Some(clock::now()), None);
-            let _ = desk::windows_key();
         } else if coming.is_none() && is_coming() {
             coming = Some(clock::now());
         }
