@@ -29,7 +29,7 @@ pub(crate) fn loses(s: &Session, at: Option<&Control>) -> bool {
     let lent = matches!(front.by, Who::Us(_)) && front.theirs != front.app;
     (lent || !s.in_front())
         && at.is_none_or(Control::in_page)
-        && s.in_order().first().is_some_and(|w| browser(w.handle))
+        && s.in_order().first().is_some_and(|w| crate::apps::runs(w.pid, &["chrome", "msedge"]))
 }
 
 fn browser(window: isize) -> bool {
