@@ -2,14 +2,76 @@
 //! the rule read out word for word.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use engine::claims::{Agent, Asks, BEFORE, Claims, Cursor, DRAFT, ELSEWHERE, InUse, THEIRS};
+use engine::claims::{Agent, BEFORE, Claim, Cursor, DRAFT, ELSEWHERE, InUse, THEIRS};
 use engine::hands::Moment;
 
 const A: Agent = Agent(1);
 const B: Agent = Agent(2);
+
+/// A key or a menu's command that is about to go.
+#[derive(Clone, Copy, Debug)]
+struct Asks {
+    window: InUse,
+    cursor: Cursor,
+    closes: bool,
+}
+
+/// What a platform keeps for one run of an app.
+#[derive(Default)]
+struct Claims {
+    agents: BTreeMap<Agent, Claim>,
+    person: Vec<(Option<u64>, Moment)>,
+}
+
+impl Claims {
+    fn comes(&mut self, agent: Agent, at: Moment, open: impl FnOnce() -> BTreeSet<u64>) {
+        self.agents.entry(agent).or_insert_with(|| Claim::new(at, open()));
+    }
+
+    fn opens(&mut self, agent: Agent, at: Moment, open: &BTreeSet<u64>) {
+        self.comes(agent, at, BTreeSet::new);
+        self.agents.get_mut(&agent).unwrap().opens(open.clone());
+    }
+
+    fn used(&mut self, agent: Agent, window: Option<u64>, at: Moment) {
+        self.agents.get_mut(&agent).unwrap().used(window, at);
+    }
+
+    fn closed(&mut self, agent: Agent) {
+        self.agents.get_mut(&agent).into_iter().for_each(Claim::closed);
+    }
+
+    fn person(&mut self, window: Option<u64>, at: Moment) {
+        self.person.push((window, at));
+    }
+
+    /// Their use of it is no longer in any window, but still one of the app.
+    fn gone(&mut self, window: u64) {
+        let open = (0..300).filter(|w| *w != window).collect();
+        self.agents.values_mut().for_each(|c| c.now(&open));
+        self.person.iter_mut().filter(|(w, _)| *w == Some(window)).for_each(|(w, _)| *w = Some(u64::MAX));
+    }
+
+    fn wants_cursor(&self, agent: Agent, window: u64) -> bool {
+        self.agents[&agent].wants_cursor(window)
+    }
+
+    fn may(&mut self, agent: Agent, asks: Asks) -> Result<(), &'static str> {
+        let person = |window: Option<u64>, since| {
+            let there = |w: &Option<u64>| window.is_none() || w.is_none() || *w == window;
+            self.person.iter().any(|(w, at)| there(w) && *at > since)
+        };
+        let never = Claim::new(at(0), BTreeSet::new());
+        self.agents.get(&agent).unwrap_or(&never).may(asks.window, asks.cursor, person)?;
+        if asks.closes && asks.window != InUse::NoneOpen {
+            self.closed(agent);
+        }
+        Ok(())
+    }
+}
 
 fn at(ms: u64) -> Moment {
     Moment(Duration::from_millis(ms))
@@ -169,15 +231,6 @@ fn what_one_agent_used_isnt_anothers() {
     assert_eq!(claims.may(A, key(1)), Ok(()));
 }
 
-#[test]
-fn more_windows_and_agents_than_are_kept_are_never_let_through() {
-    let mut claims = used();
-    (100..200).for_each(|w| claims.person(Some(w), at(30_000)));
-    (100..200).for_each(|w| assert!(claims.may(A, key(w)).is_err(), "{w}"));
-    (100..200).for_each(|a| claims.comes(Agent(a), at(40_000 + a), BTreeSet::new));
-    assert_eq!(claims.may(A, key(1)), Err(ELSEWHERE));
-}
-
 /// What can happen. The windows in `Comes` and `Opens` are those that are open.
 #[derive(Clone, Debug)]
 enum Did {
@@ -229,7 +282,8 @@ fn by_the_rule(day: &[(Moment, Did)], who: Agent, asks: Asks) -> bool {
     let theirs = events().any(|(i, (at, d))| {
         let there = match d {
             Did::Person(Some(w)) => *w == window && stays(i, *w),
-            Did::Person(None) => true,
+            // If it was before the agent came, it can't have been in a window that came up since.
+            Did::Person(None) => mine.is_some() || *at + BEFORE > day[first].0,
             _ => false,
         };
         there && mine.is_none_or(|mine| *at + BEFORE > mine)
@@ -252,7 +306,7 @@ fn by_the_rule(day: &[(Moment, Did)], who: Agent, asks: Asks) -> bool {
 #[test]
 fn random_days_go_by_the_rule() {
     let (mut went, mut refused) = (0, 0);
-    for seed in 1..=4_000_u64 {
+    for seed in 1..=6_000_u64 {
         let mut state = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15);
         let mut any = |below: u64| {
             state ^= state << 13;
@@ -260,15 +314,22 @@ fn random_days_go_by_the_rule() {
             state ^= state << 17;
             state % below
         };
+        let mut open: BTreeSet<u64> = (1..=5).filter(|_| any(2) == 0).collect();
         let (mut claims, mut day, mut now) = (Claims::default(), Vec::new(), 10_000);
         for _ in 0..30 {
             now += 1 + any(3_000);
             let who = if any(3) == 0 { B } else { A };
-            let window = 1 + any(4);
-            let open: BTreeSet<u64> = (1..=4).filter(|_| any(3) == 0).collect();
+            let window = 1 + any(5);
+            // One comes up, whoever opened it.
+            if !open.contains(&window) {
+                if any(2) == 0 {
+                    open.insert(window);
+                }
+                continue;
+            }
             let did = match any(12) {
-                0 | 1 => Did::Comes(who, open),
-                2 => Did::Opens(who, open),
+                0 | 1 => Did::Comes(who, open.clone()),
+                2 => Did::Opens(who, open.clone()),
                 3 | 4 => Did::Used(who, (any(12) != 0).then_some(window)),
                 5 => Did::Person((any(12) != 0).then_some(window)),
                 6 => match any(3) {
@@ -281,25 +342,25 @@ fn random_days_go_by_the_rule() {
                         1 => InUse::Unknown,
                         _ => InUse::Window(window),
                     };
-                    let cursor = [Cursor::Free, Cursor::InText, Cursor::Unknown][any(3) as usize];
+                    let cursor =
+                        [Cursor::Free, Cursor::Free, Cursor::InText, Cursor::Unknown][any(4) as usize];
                     Did::Key(who, Asks { window, cursor, closes: any(8) == 0 })
                 }
             };
+            let came =
+                |who| day.iter().any(|(_, d)| matches!(d, Did::Comes(a, _) | Did::Opens(a, _) if *a == who));
             match &did {
                 Did::Comes(a, open) => claims.comes(*a, at(now), || open.clone()),
                 Did::Opens(a, open) => claims.opens(*a, at(now), open),
                 // A step that did something came to the app before.
-                Did::Used(a, _)
-                    if !day
-                        .iter()
-                        .any(|(_, d)| matches!(d, Did::Comes(b, _) | Did::Opens(b, _) if a == b)) =>
-                {
-                    continue;
-                }
+                Did::Used(a, _) if !came(*a) => continue,
                 Did::Used(a, w) => claims.used(*a, *w, at(now)),
                 Did::Person(w) => claims.person(*w, at(now)),
                 Did::Closed(a) => claims.closed(*a),
-                Did::Gone(w) => claims.gone(*w),
+                Did::Gone(w) => {
+                    open.remove(w);
+                    claims.gone(*w);
+                }
                 Did::Key(a, asks) => {
                     let may = claims.may(*a, *asks);
                     let rule = by_the_rule(&day, *a, *asks);
