@@ -58,6 +58,12 @@ fn back(app: u32, window: isize, theirs: isize, since: u64) {
     // They may have clicked just now.
     let may_have = clicks::under_the_pointer().1 == window;
     if called() || may_have && ears::until(app, quirks::HEARD, called) {
+        // They went there themselves. What opens there next is no reason to send them to the other one.
+        if let Some(b) =
+            lock(&BESIDE).as_mut().filter(|b| b.theirs.is_some_and(|t| (t.0, t.1) == (theirs, since)))
+        {
+            b.theirs = None;
+        }
         return;
     }
     if desk::front() == Some(window) && desk::shown(theirs) {
