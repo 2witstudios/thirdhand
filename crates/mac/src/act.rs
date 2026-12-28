@@ -102,7 +102,10 @@ pub(crate) fn lend(pid: i32, permit: &Permit, began: Moment, until: Moment) -> R
 }
 
 fn press(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
-    let el = s.same(c, until)?;
+    let el = match s.same(c, until) {
+        Err(No::Disabled) if s.files.opens(c.id) => return Err(No::Front),
+        same => same?,
+    };
     match c.role {
         // An app's own list. On a page such a thing is mostly a button that brings up more of the page.
         Role::Popup | Role::MenuButton if !c.place.is_page() || s.is_browsers_list(&el, until)? => {

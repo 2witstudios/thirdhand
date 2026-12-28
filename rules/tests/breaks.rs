@@ -155,7 +155,7 @@ fn more_lines_in_one_part_than_allowed() {
         // Its tests aren't counted.
         tree.write("app/windows/suite/test.py", &"# a\n".repeat(400));
         fill("crates/mac/src", 19);
-        tree.write("crates/mac/src/rest.rs", &"// a\n".repeat(167));
+        tree.write("crates/mac/src/rest.rs", &"// a\n".repeat(176));
         // On the Mac being an app is a part of its own.
         fill("crates/mac-app/src", 4);
         tree.write("app/mac/rest.rs", &full);
@@ -177,7 +177,7 @@ fn more_lines_in_one_part_than_allowed() {
         "7178 shipped lines in crates/windows/ and app/windows/,",
     );
     one_more("suite", "app/windows/suite/last.rs", "7178 shipped lines in crates/windows/ and app/windows/,");
-    one_more("mac", "crates/mac/src/last.rs", "7768 shipped lines in crates/mac/,");
+    one_more("mac", "crates/mac/src/last.rs", "7777 shipped lines in crates/mac/,");
     let longer = "# a\n".repeat(66);
     let found = all_full("install").breaks("app/mac/install.sh", &longer);
     says(&found, "66 shipped lines in app/mac/install.sh,");

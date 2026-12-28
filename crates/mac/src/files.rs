@@ -86,6 +86,12 @@ impl Files {
         self.open.iter().map(|o| o.told.clone()).collect()
     }
 
+    /// Whether this button opens files that are known. In Safari it stays disabled until the app has been in front, if they
+    /// were selected from behind (run 52313914372).
+    pub(crate) fn opens(&self, button: Id) -> bool {
+        self.open.iter().any(|o| o.told.open == button && o.told.files.is_some())
+    }
+
     /// Looks right before a step whether the same files are chosen still, and where links lead.
     pub(crate) fn still(&mut self, action: &Action, app: i32, until: Moment) -> Result<(), No> {
         let ready = self.open.iter().map(|o| o.since + YOUNG).max();
