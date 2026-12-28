@@ -84,12 +84,8 @@ pub(crate) fn ask_for(window: isize) {
 }
 
 /// Windows lets only the thread in front hand the front on, so this one joins that one for the moment. It
-/// also gives us leave to do it again without that, until the person's next key or click. Not if
-/// that one has gone since: then something they called is in front.
+/// also gives us leave to do it again without that, until the person's next key or click.
 fn join_for(window: isize, front: isize) {
-    if !is_front(front) {
-        return;
-    }
     // SAFETY: calls that take handles and numbers. The threads are parted again before this ends.
     unsafe {
         let _joined = desk::Joined::new(GetCurrentThreadId(), desk::thread_of(front));
