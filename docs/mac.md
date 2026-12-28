@@ -398,6 +398,23 @@ and that stops as soon as they click or the front is lent again.
 Once in 50 lendings in that run the borrowed app didn't come forward within 1.5 s (macOS 26). It is said when that
 happens; why it did isn't known.
 
+## In which window of an app the person was last
+
+A key goes to an app, and the app gives it to whichever of its windows has the keyboard; a menu's command goes to its main window. Both
+can be the person's, with their draft in it. So a key or a command goes only where we used something last, or the person never was.
+
+- **Which window they were in is put together, without listening to their keys.** macOS says when a key and a button were last pressed,
+  the record of the front says which app was in front then, and the app says with `AXFocusedWindowChanged` when another of its windows
+  gets the keyboard. A key or a click counts for the window that had it at that moment.
+- **What isn't sure counts as theirs.** If the app hasn't said that another window has the keyboard, what they did since its last word
+  counts for both windows. Going away with Cmd+Tab counts as a use of the window they left.
+- **Guesses, not measured yet:** a click is told as a change of window within 0.3 s, and an app that they called comes within 2 s.
+- **A window that was made in advance and kept hidden counts as there before us,** since the window server has a number for it. The first
+  key to it is refused, and one click in it makes it ours.
+- **Known limit:** a page that closes itself can leave the cursor in a window of theirs. The number of windows and tabs is compared
+  before the next key, so this shows only if none was opened in the meantime.
+- **Known price:** a key as the very first thing in an app that was open, such as Space in a player, is refused.
+
 ## Keys that a window for files would take
 
 While a window for files, a sheet or a modal dialog is open, command keys are refused, except select all, copy, cut,
