@@ -8,7 +8,7 @@ static class Program
     {
         Application.EnableVisualStyles();
         Application.AddMessageFilter(new Listener());
-        Application.Run(new MainForm());
+        Application.Run(Environment.GetEnvironmentVariable("PROOF_WINDOW") == "bound" ? new BoundForm() : new MainForm());
     }
 }
 
@@ -43,17 +43,25 @@ sealed class MainForm : Form
         plan.SelectedIndexChanged += (_, _) => Log.Write("changed", "Plan", plan.Text);
         news.CheckedChanged += (_, _) => Log.Write("changed", "Newsletter", news.Checked);
         orders.SelectedIndexChanged += (_, _) => Log.Write("selected", "Parcels", orders.Text);
+        var updates = new CheckBox { Text = "Updates", AutoSize = true, ThreeState = true, Visible = Shared.Beside };
+        updates.CheckStateChanged += (_, _) => Log.Write("changed", "Updates", (int)updates.CheckState); // 0 is no mark, 1 a check mark, 2 the one in between
         var buttons = new FlowLayoutPanel { AutoSize = true };
         buttons.Controls.AddRange([Press("Save", Save), Press("Check", Check), Press("Rename…", Rename), Press("Attach…", Attach)]);
         var clears = new FlowLayoutPanel { AutoSize = true };
         clears.Controls.AddRange([note, .. Shared.Clears.Select(ms => Press($"Clear after {ms} ms", () => Clear(ms)))]);
         var all = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(12) };
-        all.Controls.AddRange([Said("Full name"), name, Said("Email"), email, Said("Plan"), plan, news, buttons, orders, Press("Delete everything", () => Log.Write("deleted", "Delete everything")), status, clears]);
+        all.Controls.AddRange([Said("Full name"), name, Said("Email"), email, Said("Plan"), plan, news, updates, buttons, orders, Press("Delete everything", () => Log.Write("deleted", "Delete everything")), status, clears]);
         var actions = new ToolStripMenuItem("Actions"); actions.DropDownItems.Add("Refresh", null, (_, _) => Log.Write("menu", "Actions > Refresh"));
         var menu = new MenuStrip(); menu.Items.Add(actions); MainMenuStrip = menu;
         Controls.Add(all); Controls.Add(menu);
         Activated += (_, _) => Log.Activated(true); Deactivate += (_, _) => Log.Activated(false);
-        HandleCreated += (_, _) => Log.PutBehind(Handle); Shown += (_, _) => Log.Write("ready");
+        HandleCreated += (_, _) => Log.PutBehind(Handle); Shown += (_, _) => { if (Shared.Beside) Theirs(); Log.Write("ready"); };
+    }
+
+    static void Theirs()
+    {
+        var text = Field("Theirs"); text.TextChanged += (_, _) => Shared.Typed(text.Text);
+        var window = new Form { Text = "Theirs", ClientSize = new(300, 160), StartPosition = FormStartPosition.Manual, Location = new(680, 80) }; window.Controls.Add(text); window.Show();
     }
 
     static TextBox Field(string label, int width = 240) => new() { AccessibleName = label, Width = width };
