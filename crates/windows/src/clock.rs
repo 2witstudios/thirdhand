@@ -1,5 +1,6 @@
 //! The platform's clock. It never goes back, and files' times can be put on it.
 
+use std::io::Write;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -30,9 +31,10 @@ pub(crate) fn left(until: Moment) -> Duration {
 }
 
 /// Says it on the error output, if `THIRDHAND_TRACE` is set. Never what an app shows.
-pub(crate) fn trace(what: &str) {
+/// A program that was started without one goes on.
+pub(crate) fn trace(what: std::fmt::Arguments<'_>) {
     static SET: OnceLock<bool> = OnceLock::new();
     if *SET.get_or_init(|| std::env::var_os("THIRDHAND_TRACE").is_some()) {
-        eprintln!("{:.6} {what}", now().0.as_secs_f64());
+        let _ = writeln!(std::io::stderr(), "{:.6} {what}", now().0.as_secs_f64());
     }
 }

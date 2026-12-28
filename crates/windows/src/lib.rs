@@ -177,7 +177,11 @@ impl Hands for Windows {
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
         let began = clock::now();
         let answer = self.carry_out(&permit, until);
-        clock::trace(&format!("{}: {answer:?} after {:?}", kind(permit.action()), clock::now().since(began)));
+        clock::trace(format_args!(
+            "{}: {answer:?} after {:?}",
+            kind(permit.action()),
+            clock::now().since(began)
+        ));
         answer.map_err(|no| no.trouble(permit))
     }
 

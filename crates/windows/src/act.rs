@@ -121,7 +121,7 @@ fn done(
             // this error can come after it was done, and then the next way would do it twice.
             let skip = |e: &Error| w == Way::Expand && chromium && e.code() == E_FAIL;
             let done = go(&element, w)?;
-            clock::trace(&format!("{w:?}: {:?}", done.as_ref().map_err(Error::code)));
+            clock::trace(format_args!("{w:?}: {:?}", done.as_ref().map_err(Error::code)));
             Some(done).filter(|r| !r.as_ref().is_err_and(skip))
         });
         let _ = tell.send(done);
@@ -172,7 +172,7 @@ fn go(e: &Element, way: Way) -> Option<windows::core::Result<()>> {
 
 fn press(node: &Node, until: Moment) -> Result<Answer, No> {
     if let Some((Sort::Button, own)) = classic::sort(node) {
-        clock::trace("a press is posted");
+        clock::trace(format_args!("a press is posted"));
         return classic::press(node, own);
     }
     let role = node.control.role;
@@ -206,7 +206,7 @@ fn scrolled_to(node: &Node) -> bool {
 fn click(node: &Node) -> bool {
     // SAFETY: an ordinary call.
     let Ok(r) = (unsafe { node.element.0.CurrentBoundingRectangle() }) else { return false };
-    clock::trace("a click is posted");
+    clock::trace(format_args!("a click is posted"));
     desk::click(node.host, (r.left + r.right) / 2, (r.top + r.bottom) / 2)
 }
 
