@@ -25,7 +25,7 @@ final class Hears: NSObject, NSTextFieldDelegate { func controlTextDidChange(_ n
     static let hears = Hears()
     static func main() {
         let app = NSApplication.shared; app.setActivationPolicy(.regular)
-        let w = NSWindow(contentRect: NSRect(x: 600, y: 180, width: 380, height: 240), styleMask: [.titled], backing: .buffered, defer: false); w.title = "Form"
+        let w = NSWindow(contentRect: NSRect(x: 600, y: 180, width: 380, height: 240), styleMask: [.titled, .resizable], backing: .buffered, defer: false); w.title = "Form"; w.collectionBehavior = .fullScreenPrimary
         #if PLAIN
         for (n, (name, all)) in [("Plan", plans), ("Many", long)].enumerated() {
             let p = NSPopUpButton(frame: NSRect(x: 20, y: 180 - n * 50, width: 200, height: 26)); p.addItems(withTitles: all); p.setAccessibilityLabel(name); p.target = hears; p.action = #selector(Hears.chose); w.contentView!.addSubview(p)
