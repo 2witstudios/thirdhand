@@ -338,11 +338,12 @@ impl Session {
 
     /// A row that its list makes only in view is made. What stood for it can turn out to be another row, so then the one of its name is
     /// looked for, once, and takes its number. If there isn't exactly one, all stays as it is, and [`same`](Self::same) refuses it.
-    pub(crate) fn brings_into_view(&mut self, row: &Control) {
-        let Some(node) = self.nodes.get(&row.id).filter(|n| !row.label.is_empty() && n.element.0.is_some())
-        else {
+    pub(crate) fn brings_into_view(&mut self, action: &Action) {
+        let row = action.control().filter(|c| c.role == Role::Row && !c.label.is_empty());
+        let Some((row, node)) = row.and_then(|row| Some((row, self.nodes.get(&row.id)?))) else { return };
+        if node.element.0.is_none() {
             return;
-        };
+        }
         let is = |n: &Node| n.control.label == row.label && !n.element.unmade();
         if read::again(node).is_some_and(|n| is(&n)) {
             return;
