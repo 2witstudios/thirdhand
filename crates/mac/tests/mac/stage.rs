@@ -10,6 +10,7 @@ mod heap;
 mod order;
 mod reading;
 mod starts;
+mod typed;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -31,7 +32,7 @@ use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 28] = [
+const ALL: [(&str, Test); 29] = [
     // First, while Finder has no window: a later test opens one.
     ("Finder without a window gets the front back", to_finder),
     ("the other way of giving it back works too", other_way),
@@ -39,6 +40,7 @@ const ALL: [(&str, Test); 28] = [
     ("the front is lent and goes back", lends),
     ("the front goes back from an app that hangs, and stays", hangs),
     ("the front stays when an app hangs as soon as it is up", hangs_at_once),
+    ("a key that comes while the front is lent is told", typed::told),
     ("a hidden app comes forward", hidden),
     ("whoever the person chose since stays in front", chosen),
     ("whoever they switch to with Command-Tab stays, though it was just ours", switched),
