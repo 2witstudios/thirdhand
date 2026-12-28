@@ -36,21 +36,24 @@ struct Order {
 
 static ORDER: Mutex<Option<Order>> = Mutex::new(None);
 
-/// All windows on the screen, the front one first, each with its level. No app is asked. Nothing if it can't be known.
-fn shown() -> Vec<(Window, i64)> {
-    let Some(all) = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0) else {
-        return Vec::new();
-    };
+/// What the window server says of all windows on the screen, the front one first. No app is asked.
+fn told() -> Option<CFRetained<CFArray<CFDictionary<CFString, CFType>>>> {
+    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0)?;
     // SAFETY: it is a list of such dictionaries, as its documentation says.
-    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
-    let told = all.iter().filter_map(|w| {
+    Some(unsafe { CFRetained::cast_unchecked(all) })
+}
+
+/// The same windows, each with its level. Nothing if it can't be known.
+fn shown() -> Vec<(Window, i64)> {
+    let Some(all) = told() else { return Vec::new() };
+    let windows = all.iter().filter_map(|w| {
         let number = |key| w.get(key).and_then(|v| v.downcast_ref::<CFNumber>().and_then(CFNumber::as_i64));
         // SAFETY: names that the system defines and never changes.
         let (id, owner, level) =
             unsafe { (number(kCGWindowNumber), number(kCGWindowOwnerPID), number(kCGWindowLayer)) };
         Some((Window { id: id?, pid: i32::try_from(owner?).ok()? }, level?))
     });
-    told.collect()
+    windows.collect()
 }
 
 /// Whether the app has a menu on the screen. If it can't be known, it isn't taken to be shut.
@@ -99,9 +102,7 @@ pub(crate) fn lying() -> Option<Lying> {
     let dock =
         NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str("com.apple.dock"));
     let dock = dock.firstObject()?.processIdentifier();
-    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0)?;
-    // SAFETY: it is a list of such dictionaries, as its documentation says.
-    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
+    let all = told()?;
     // SAFETY: names that the system defines and never changes.
     let (owner, layer, alpha, bounds) =
         unsafe { (kCGWindowOwnerPID, kCGWindowLayer, kCGWindowAlpha, kCGWindowBounds) };

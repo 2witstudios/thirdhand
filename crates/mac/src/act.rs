@@ -95,7 +95,7 @@ pub(crate) fn lend(pid: i32, permit: &Permit, began: Moment, until: Moment) -> R
         windows::forget();
         return Err(No::Changed);
     }
-    if front::lend_now(run, permit.ticket(), until) { Ok(Answer::Shown) } else { Err(No::Hung) }
+    if front::lend(run, permit.ticket(), until) { Ok(Answer::Shown) } else { Err(No::Hung) }
 }
 
 fn press(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
