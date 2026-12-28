@@ -10,7 +10,7 @@ concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   contract:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 27
+    timeout-minutes: 60
     # There is one hosted Mac with macOS 27, so only a commit that says [macOS 27] takes it: one for each larger change.
     # [macOS 26 only] is for a test that was mended for that one.
     strategy:
@@ -29,7 +29,7 @@ jobs:
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
       - name: Allow Accessibility
         run: |
-          for test in stage contract engine web two question; do
+          for test in stage contract engine web question two; do
             program=$(cargo test -p mac-hands --locked --test $test --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
             sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
           done
@@ -55,16 +55,28 @@ jobs:
         timeout-minutes: 6
         env: { THIRDHAND_TRACE: 1, MallocStackLogging: lite }
         run: crates/mac/tests/hosted.sh web
-      - name: They type in another window of the same app
-        if: "!cancelled()"
-        timeout-minutes: 8
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh two
       - name: No program answers the question
         if: "!cancelled()"
         timeout-minutes: 3
         env: { THIRDHAND_PICTURES: "${{ runner.temp }}" }
         run: crates/mac/tests/hosted.sh question
+      - name: They type in another window of the same app
+        if: "!cancelled()"
+        timeout-minutes: 11
+        env: { THIRDHAND_TRACE: 1 }
+        run: crates/mac/tests/hosted.sh two
+      - name: "The probe: another window of the same browser"
+        if: "!cancelled()"
+        run: |
+          t=$RUNNER_TEMP
+          swiftc -O -swift-version 5 probe/same/main.swift -o "$t/same"
+          for service in kTCCServiceAccessibility kTCCServicePostEvent; do
+          sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('$service', '$t/same', 1, 2, 4, 1, 0, 'UNUSED', 0);"; done
+          sudo pkill -x tccd || true
+          python3 probe/same/serve.py probe/same/page.html "$t/safari.log" 8124 &
+          python3 probe/same/serve.py probe/same/page.html "$t/chrome.log" 8123 &
+          sleep 1; probe/list/as-app.sh 11 "$t/same" Safari "$t/safari.log" 8124 - || true; pkill -x Safari || true
+          probe/list/as-app.sh 11 "$t/same" "Google Chrome" "$t/chrome.log" 8123 "$t/chrome" || true; pkill -x "Google Chrome" || true
       - name: Each of them ran
         if: "!cancelled()"
         run: crates/mac/tests/hosted.sh

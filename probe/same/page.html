@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><body><script>
+const who = location.pathname.slice(1), T = who == "ours" ? "Ours" : "Theirs"; document.title = T;
+const tell = o => navigator.sendBeacon("/", JSON.stringify({ who, at: Date.now(), ...o }));
+document.body.innerHTML = who == "ours"
+ ? `<input aria-label=City><br><textarea aria-label=Note></textarea><div contenteditable role=textbox aria-label=Letter style="border:1px solid;height:30px"></div>
+<button>Buy</button><br><label><input type=checkbox aria-label=News>News</label><label><input type=radio name=s aria-label=Small>Small</label><label><input type=radio name=s aria-label=Large>Large</label>
+<br><input type=range aria-label=Volume><div role=button tabindex=0 aria-label=Bare>Bare</div>`
+ : `<textarea aria-label=Mine style="width:90vw;height:80vh"></textarea>`;
+const name = e => e && (e.ariaLabel || e.textContent || e.tagName) || "-";
+addEventListener("keydown", e => tell({ key: e.key, in: name(document.activeElement) }), true);
+for (const k of ["input", "change", "click", "focusin"]) addEventListener(k, e => who == "ours" && tell({ on: k, of: name(e.target), value: String(e.target.type == "checkbox" || e.target.type == "radio" ? e.target.checked : e.target.value ?? e.target.textContent) }), true);
+addEventListener("focus", () => tell({ window: "has the keyboard" })); addEventListener("blur", () => tell({ window: "lost the keyboard" }));
+if (who == "theirs") document.querySelector("textarea").focus(); tell({ up: true });
+</script>
