@@ -14,11 +14,11 @@ T='''pub(crate) fn mark(what: &str) {
 '''
 k=pathlib.Path("crates/windows/src/keys.rs");s=k.read_bytes().decode().replace("\r\n","\n")
 s=s.replace("struct Keys {",T.replace("pub(crate) ","")+"struct Keys {",1)
-a="""        // To ask took a moment.
-        if desk::front() != Some(front) {
+a="""        if desk::front() != Some(front) {
             return Err(No::Changed);
         }
 """
+assert s.count(a)==1
 assert a in s
 i=s.index(a)
 s=s[:i]+"        let asked = std::time::SystemTime::now();\n"+a+"        let looked = std::time::SystemTime::now();\n"+s[i+len(a):]
