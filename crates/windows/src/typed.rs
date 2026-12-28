@@ -45,11 +45,11 @@ fn limit(until: Moment) -> std::time::Duration {
     quirks::LEAVES.min(clock::left(until))
 }
 
-/// Moves the focus from a field on to the next control and back into it. Whether its app has the text by that, and whether it
-/// was tried. Nothing more is done once the person came.
-fn hand_over(s: &Session, field: &Node, until: Moment) -> (bool, bool) {
+/// Moves the focus from a field on to the next control and back into it, so that its app has the text. Where that can't be
+/// done, the answer says that it may not have it. Nothing more is done once the person came.
+fn hand_over(s: &Session, field: &Node, until: Moment) {
     if focus::is_theirs(field) {
-        return (false, false);
+        return ears::tell(s.pid, What::LeaveUnheard);
     }
     let step =
         |to: &Node| if focus::is_theirs(field) { Err(No::CAME) } else { focus::within(to, limit(until)) };
@@ -60,7 +60,9 @@ fn hand_over(s: &Session, field: &Node, until: Moment) -> (bool, bool) {
     if [Some(on), left, Some(back)].contains(&Some(Err(No::CAME))) {
         ears::tell(s.pid, What::KeyWent);
     }
-    (left == Some(Ok(true)), left.is_some())
+    if left != Some(Ok(true)) {
+        ears::tell(s.pid, What::LeaveUnheard);
+    }
 }
 
 /// Sets a field by `set`, so that its app takes the text where that can be done. While the person is in the app, and where no
@@ -76,22 +78,15 @@ pub(crate) fn write(
     }
     let answer = set()?;
     // From here on the text is there, so nothing is "not done".
-    let (has, tried) = if answer != Answer::Silent { hand_over(s, field, until) } else { (false, false) };
+    hand_over(s, field, until);
     s.typed = Some(Typed { field: field.clone(), whole: true, keys: false });
-    if has {
-        return Ok(answer);
-    }
-    ears::tell(s.pid, What::LeaveUnheard);
-    // It was told to leave and hasn't come back: a message of the app's may be up.
-    Ok(if tried { Answer::Silent } else { answer })
+    Ok(answer)
 }
 
 /// Before anything else is done in the app: it gets what keys have changed in the field.
 pub(crate) fn settle(s: &mut Session, until: Moment) {
-    if let Some(typed) = s.typed.take().filter(|t| t.keys)
-        && !hand_over(s, &typed.field, until).0
-    {
-        ears::tell(s.pid, What::LeaveUnheard);
+    if let Some(typed) = s.typed.take().filter(|t| t.keys) {
+        hand_over(s, &typed.field, until);
     }
 }
 
@@ -102,8 +97,8 @@ pub(crate) fn is_fresh(s: &Session) -> bool {
 }
 
 /// Before a key goes to the app in front, with the focus on `at`. One for the whole window, as Return is, finds the text handed
-/// over, and so does Tab, which leaves the field for good. One that edits is refused after a whole text: the cursor needn't be behind it, and some fields select all whenever they
-/// are entered, also when their window comes to the front.
+/// over, and so does Tab, which leaves the field for good. One that edits is refused after a whole text: the cursor needn't be
+/// behind it, and some fields select all whenever they are entered, also when their window comes to the front.
 pub(crate) fn before_key(s: &mut Session, at: Option<&Node>, does: Does, until: Moment) -> Result<(), No> {
     let on = at.filter(|n| n.control.role.writes() && is_one(n));
     match &s.typed {
@@ -119,8 +114,8 @@ pub(crate) fn before_key(s: &mut Session, at: Option<&Node>, does: Does, until: 
     let Some(field) = on else { return Ok(()) };
     let typed = s.typed.get_or_insert_with(|| Typed { field: field.clone(), whole: false, keys: false });
     let changed = std::mem::replace(&mut typed.keys, true);
-    if [Does::Command, Does::Leaves].contains(&does) && changed && !hand_over(s, field, until).0 {
-        ears::tell(s.pid, What::LeaveUnheard);
+    if [Does::Command, Does::Leaves].contains(&does) && changed {
+        hand_over(s, field, until);
     }
     if does == Does::Leaves {
         s.typed = None;
