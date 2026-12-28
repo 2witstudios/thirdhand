@@ -41,6 +41,11 @@ fn count(menu: HMENU) -> u32 {
     unsafe { GetMenuItemCount(Some(menu)) }.max(0) as u32
 }
 
+/// A name as it is on the screen: one & marks the letter for the keyboard, two are one.
+pub(crate) fn shown(name: &str) -> String {
+    name.replace("&&", "\u{1}").replace('&', "").replace('\u{1}', "&")
+}
+
 fn entries(menu: HMENU) -> Vec<Entry> {
     let one = |place| {
         let mut b = [0u16; 512];
@@ -49,8 +54,7 @@ fn entries(menu: HMENU) -> Vec<Entry> {
             (GetMenuStringW(menu, place, Some(&mut b), MF_BYPOSITION), GetSubMenu(menu, place as i32))
         };
         let text = String::from_utf16_lossy(&b[..n.max(0) as usize]);
-        // One & marks the letter for the keyboard, two are one.
-        let text = text.replace("&&", "\u{1}").replace('&', "").replace('\u{1}', "&");
+        let text = shown(&text);
         let (name, keys) = text.split_once('\t').unwrap_or((&text, ""));
         let under = (!under.is_invalid()).then_some(under);
         Entry { name: name.to_owned(), keys: keys.to_owned(), place, under }

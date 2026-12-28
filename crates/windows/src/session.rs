@@ -92,6 +92,7 @@ pub(crate) fn walk(
             // Until its box is closed, the app may be at a request it was given before.
             if asks && !uia::answers(w.handle, quirks::BESIDE) {
                 walk.cut = true;
+                walk.silent.push(w.handle);
                 return Ok(());
             }
             // None of a window that closed since they were listed.
@@ -205,14 +206,16 @@ impl Session {
             self.await_page(&windows, &mut all, until);
         }
         let loading = pages::loading(&all, &windows);
-        let Walk { mut nodes, cut, tables, hidden, named, full, .. } = all;
-        self.full = full;
+        let Walk { mut nodes, cut, tables, hidden, named, full, silent, .. } = all;
+        self.full.retain(|w| silent.contains(w));
+        self.full.extend(full);
         let long = tables.values().any(|t| t.len() > LONG);
         self.tables = (long && !(whole && hidden)).then_some(tables);
         self.lists = named;
         self.popups.person(|since| ears::used_since(self.pid, since));
         self.popups.adopt(&mut nodes);
-        let mut ids = HashMap::new();
+        // A window that says nothing now has the same controls once it speaks again.
+        let mut ids = if silent.is_empty() { HashMap::new() } else { self.ids.clone() };
         let numbered: Vec<(Id, Node)> = nodes
             .into_iter()
             .map(|n| {
