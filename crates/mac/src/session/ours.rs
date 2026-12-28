@@ -202,6 +202,9 @@ impl Session {
             }
             role => NO_TEXT.contains(&role),
         };
+        if !free {
+            clock::trace(&format!("the cursor is in {role}, which can hold a text"));
+        }
         if free { Cursor::Free } else { Cursor::Unknown }
     }
 }

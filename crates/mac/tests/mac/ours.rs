@@ -14,7 +14,7 @@ fn pressed(engine: &Engine, form: &form::Form, key: &str) -> (String, Vec<String
 }
 
 /// The number that a line of a look gives its control, such as `e7`.
-fn number_of(line: &str) -> Option<String> {
+pub(crate) fn number_of(line: &str) -> Option<String> {
     Some(line.split_once('[')?.1.split_once(']')?.0.to_owned())
 }
 
@@ -69,10 +69,18 @@ pub(crate) fn tab(app: &str, window: CGPoint) -> usize {
         pause(1000);
         out.receipts.iter().map(|r| format!("{r:?}")).collect::<Vec<_>>()
     };
-    click_on(&|l| l.contains("button \"New Tab\""), &[]);
+    // Safari has no such button in a narrow window on macOS 26. There the window is used first, and then a key opens the tab.
+    let opens = || {
+        let new = engine.look(&call(), Some(app), None, None).text.contains("button \"New Tab\"");
+        if new {
+            return drop(click_on(&|l| l.contains("button \"New Tab\""), &[]));
+        }
+        click_on(&|l| l.contains("smart search field"), &[json!({"do": "press", "target": "cmd+t"})]);
+    };
+    opens();
     let closed = does(json!({"do": "press", "target": "cmd+w"}));
     let after = [(); 2].map(|()| does(json!({"do": "press", "target": "delete"})));
-    click_on(&|l| l.contains("button \"New Tab\""), &[]);
+    opens();
     // At once, since the browser can list the tab for a moment after it closed.
     let delete = json!({"do": "press", "target": "delete"});
     let close = |l: &str| l.contains("button \"Close\"") || l.contains("button \"close tab\"");
@@ -103,6 +111,8 @@ pub(crate) fn windows() -> usize {
         wrong.extend((!ok).then(|| what.to_owned()));
     };
     let bring = |pid: u32| {
+        // An app that comes sooner after a step of ours counts as brought by that, and goes back.
+        pause(1000);
         assert!(mac_hands::quirks::bring_without_windows(pid.into()));
         form::wait("it to be in front", || (form::front() == Some(pid)).then_some(()));
         // The engine wants a person who pauses.

@@ -24,6 +24,10 @@ fn find(el: &AXUIElement, label: &str, deep: usize) -> Option<CFRetained<AXUIEle
 
 /// Gives how many of ours an app didn't save, of those that a person's keys do.
 pub(crate) fn fields() -> usize {
+    // What an earlier test left open would lie over the fields.
+    for app in ["Safari", "Google Chrome"] {
+        let _ = Command::new("pkill").args(["-x", app]).status();
+    }
     let folder = std::env::temp_dir().join(format!("thirdhand-left-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     form::build_one(&folder, "left/main.swift", &["Fields"]);
@@ -153,11 +157,11 @@ pub(crate) fn fields() -> usize {
     lost
 }
 
-/// The signal has it come forward. macOS 15 doesn't always let it, and then they click its title.
+/// The signal has it come forward, and macOS doesn't always let it.
 fn click_front(run: u32) {
     if form::front() != Some(run) {
-        click(CGPoint::new(280.0, 45.0));
-        pause(500);
+        assert!(mac_hands::quirks::bring_without_windows(run.into()));
+        form::wait("the fields in front", || (form::front() == Some(run)).then_some(()));
+        pause(300);
     }
-    println!("       in front: {}", form::front() == Some(run));
 }

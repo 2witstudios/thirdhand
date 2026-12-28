@@ -6,6 +6,8 @@
 #[path = "dialogs.rs"]
 mod dialogs;
 mod form;
+#[path = "launchers.rs"]
+mod launchers;
 #[path = "left.rs"]
 mod left;
 #[path = "ours.rs"]
@@ -97,6 +99,12 @@ fn key(code: u16, flags: CGEventFlags) {
     for down in [true, false] {
         let event = CGEvent::new_keyboard_event(source.as_deref(), code, down);
         CGEvent::set_flags(event.as_deref(), flags);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+    }
+    if !flags.is_empty() {
+        // The hand lets go of Command, or macOS has it held from here on, and the hands take the person for busy (run 52245290587).
+        let event = CGEvent::new_keyboard_event(source.as_deref(), 55, false);
+        CGEvent::set_flags(event.as_deref(), CGEventFlags::empty());
         CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
     }
 }
@@ -360,7 +368,8 @@ pub(crate) fn main() {
     front::watch(main);
     std::thread::spawn(|| {
         let port = serve();
-        let each: [(&str, Try); 6] = [
+        let each: [(&str, Try); 7] = [
+            ("launchers", Box::new(launchers::measured)),
             ("fields that are left", Box::new(left::fields)),
             ("whose window it is", Box::new(ours::windows)),
             ("real dialogs", Box::new(dialogs::real)),

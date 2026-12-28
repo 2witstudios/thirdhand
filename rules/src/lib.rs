@@ -43,7 +43,7 @@ const APART: [(&[&str], usize); 7] = [
     // from behind: SwiftUI on macOS 15 needed 180 to 697 ms for one with the front lent, and 170 ms was all there was.
     // 119 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
     // 471 find out in which window the person was last, for the rule that keeps our keys and menu commands out of the person's other window of the same app.
-    (&["crates/mac/"], 7_678),
+    (&["crates/mac/"], 7_681),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
     (&["crates/mac-app/", "app/mac/"], 2_186),
 ];
