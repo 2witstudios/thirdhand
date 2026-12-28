@@ -83,6 +83,7 @@ fn a_choice_goes_before_giving_back() {
     let keys = || books.each_ref().map(|b| std::fs::read_to_string(b).unwrap_or_default());
     let key = json!({ "do": "press", "target": "space" });
     let short = json!([{ "do": "front" }, { "do": "wait", "target": "Never", "seconds": 1 }]);
+    let front = json!([{ "do": "front" }]);
     let long = json!([{ "do": "front" }, key, key, key, key, key, key]);
     // The first one doesn't count: when the keys come just as the front changes, Windows brings no list the first
     // time, without thirdhand too, on 12 machines of 12.
@@ -167,13 +168,13 @@ fn a_choice_goes_before_giving_back() {
                 switch_to(shown(lent));
                 pass(1000);
             } else {
-                said = engine
-                    .act(
-                        &call,
-                        "Contract",
-                        if [Long, Button, Number].contains(&round) { &long } else { &short },
-                    )
-                    .text;
+                let steps = match round {
+                    // More of them would fetch the app back that they put away.
+                    Number => &front,
+                    Long | Button => &long,
+                    _ => &short,
+                };
+                said = engine.act(&call, "Contract", steps).text;
             }
             over.store(true, SeqCst);
             assert!(chose.join().unwrap(), "it was never in front: {said}");
@@ -322,7 +323,11 @@ fn an_app_that_comes_later_wasnt_chosen() {
             tap(VK_Z);
         }
         pass(then);
-        switch_to(shown(lent));
+        if then > 1000 {
+            // A step that has just worked in it is why it would be sent back.
+            engine.act(&call, "Contract", &tick);
+        }
+        assert!(person::comes(shown(lent)), "Windows didn't let it come");
         pass(1000);
         let (last, record) = (form.front(), form.hands.person().front.theirs);
         engine.act(&call, "Character Map", &front);

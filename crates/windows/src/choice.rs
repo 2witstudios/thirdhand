@@ -111,6 +111,31 @@ pub(crate) fn read(pid: u32) {
     }));
 }
 
+/// The app that came with something of theirs we may still hear of, and until when that is waited for.
+static AWAITED: Mutex<Option<(u32, Moment)>> = Mutex::new(None);
+
+/// Whether an app that would be sent back may have been called just now. The front changes at once, and we hear of their click
+/// or key up to 63 ms after it. So if Windows had something of theirs that we haven't heard, that is waited for, and then the
+/// app is noted.
+pub(crate) fn awaited(pid: u32) -> bool {
+    let now = clock::now();
+    let mut awaited = lock(&AWAITED);
+    if let Some((_, until)) = awaited.filter(|a| a.0 == pid) {
+        return now < until;
+    }
+    if !state(|s| s.kept(pid) && s.now != pid) || !ears::unheard() {
+        return false;
+    }
+    *awaited = Some((pid, now + quirks::HEARD));
+    drop(std::thread::spawn(move || {
+        ears::until(pid, quirks::HEARD, || !ears::unheard());
+        *lock(&AWAITED) = Some((pid, clock::now()));
+        afresh();
+        *lock(&AWAITED) = None;
+    }));
+    true
+}
+
 /// Nothing is in front, and they have just done something that can bring the start menu up.
 fn is_coming() -> bool {
     desk::front().is_none() && ears::since_called() < quirks::FRONT

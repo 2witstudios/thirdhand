@@ -234,6 +234,9 @@ fn came(window: isize, when: Moment) -> bool {
         state(|s| s.lent.opened(window, when));
         return true;
     }
+    if choice::awaited(pid) {
+        return true;
+    }
     if state(|s| s.lent.came(pid)) {
         choice::read(pid);
         return true;
