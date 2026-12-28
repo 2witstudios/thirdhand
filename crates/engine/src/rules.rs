@@ -32,12 +32,14 @@ pub enum What {
     Upload,
     SignIn,
     Front,
+    /// Keep on a website what was filled in, for whoever sees it there.
+    Keep,
     /// It can't be told.
     Unclear,
 }
 
 /// Every one, and its word.
-pub const WHATS: [(What, &str); 12] = [
+pub const WHATS: [(What, &str); 13] = [
     (What::See, "see"),
     (What::Change, "change"),
     (What::Send, "send"),
@@ -49,6 +51,7 @@ pub const WHATS: [(What, &str); 12] = [
     (What::Upload, "upload"),
     (What::SignIn, "sign_in"),
     (What::Front, "front"),
+    (What::Keep, "keep"),
     (What::Unclear, "unclear"),
 ];
 

@@ -38,11 +38,12 @@ pub const LONGEST_FILE: usize = 400;
 /// that is given to a website: the question shows its whole path and who asked for it before it goes, however it is opened,
 /// and "always" is for one folder. In these are 85 for a wide rule that says it covers no file, and for what an agent
 /// with only some websites is told of that window. And 5 for an app that we asked to come forward and that comes late: it
-/// goes back though something was done in it since. And 250 for the rule in which window of an
-/// app a key may go, and when into the address bar, which was in both platforms before. 13 for telling a platform which keys
-/// and items act beside the cursor, and 6 for knowing Insert in every language of Edit. A change that needs more finds
-/// something to take out first.
-pub const MOST_SHIPPED: usize = 14_208;
+/// goes back though something was done in it since. And 102 for "Save" on a page, which is a kind of its own: whoever lets go
+/// what isn't known is still asked about it, and what was said against that before holds for it too. And 250 for the rule
+/// in which window of an app a key may go, and when into the address bar, which was in both platforms before. 13 for telling
+/// a platform which keys and items act beside the cursor, and 6 for knowing Insert in every language of Edit. A change that
+/// needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 14_310;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
