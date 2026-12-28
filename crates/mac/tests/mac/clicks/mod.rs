@@ -12,7 +12,8 @@ use objc2_core_graphics::{
 
 use super::{act, lines, named, until};
 
-mod through;
+pub(super) mod through;
+mod raw;
 
 pub(super) const PAGE: &str = include_str!("page.html");
 
@@ -237,5 +238,5 @@ pub(super) fn tries(browser: &str, mac: &Mac, app: &App) {
     took.sort();
     println!("       a plain button, 40 presses: median {:?}, longest {:?}", took[20], took[39]);
     late(mac, app);
-    through::tries(mac, app);
+    through::tries(browser, mac, app);
 }

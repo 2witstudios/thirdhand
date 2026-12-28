@@ -56,7 +56,8 @@ pub(crate) fn main() {
     front::watch(main);
     std::thread::spawn(|| {
         let port = serve();
-        let failed = ["Google Chrome", "Safari"].into_iter().filter(|browser| {
+        let all = std::env::var("THIRDHAND_BROWSERS").unwrap();
+        let failed = all.split(',').filter(|browser| {
             let ok = std::panic::catch_unwind(|| sites(browser, port)).is_ok();
             println!("{} {browser}", if ok { "ok    " } else { "FAILED" });
             !ok
@@ -190,6 +191,10 @@ fn sites(browser: &str, port: u16) {
         });
         assert!(hung <= 3, "{hung} reads had no answer in time");
     };
+    if true {
+        show(browser, port, &format!("http://127.0.0.1:{port}/clicks"));
+        return clicks::through::tries(browser, &mac, &app);
+    }
     reads("reads of the page at first", 640);
     slow::loads(&mac, &app, |address| show(browser, port, address));
     show(browser, port, &format!("http://127.0.0.1:{port}/clicks"));

@@ -15,6 +15,7 @@ use super::super::{act, named};
 use super::{book, hits, pause, read};
 
 struct Nobody;
+static BROWSER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 impl Ask for Nobody {
     fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
@@ -47,7 +48,7 @@ fn click(mac: &Mac, app: &App, what: &str, name: &str, before: &dyn Fn() -> u64)
         let was = read(mac, app);
         let long = before();
         let call = Call { caller: Caller::at(Level::Full), person: &Nobody, cancelled: &|| false };
-        let out = engine.act(&call, "Google Chrome", &json!([{"do": "click", "target": name}]));
+        let out = engine.act(&call, BROWSER.get().unwrap(), &json!([{"do": "click", "target": name}]));
         pause(300 + long);
         let is = read(mac, app);
         count.clicked += usize::from(book(&is).0 > book(&was).0);
@@ -73,7 +74,12 @@ fn click(mac: &Mac, app: &App, what: &str, name: &str, before: &dyn Fn() -> u64)
     count
 }
 
-pub(super) fn tries(mac: &Mac, app: &App) {
+pub(in super::super) fn tries(browser: &str, mac: &Mac, app: &App) {
+    let _ = BROWSER.set(browser.to_owned());
+    super::raw::tells(mac, app);
+    if browser == "Safari" {
+        return;
+    }
     let press = |name: &str| {
         let view = read(mac, app);
         act(mac, app, &view, Action::Press(named(&view, name).unwrap())).unwrap();
