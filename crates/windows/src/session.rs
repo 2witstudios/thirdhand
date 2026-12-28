@@ -218,7 +218,7 @@ impl Session {
         self.popups.person(|since| ears::used_since(self.pid, since));
         self.popups.adopt(&mut nodes);
         // A window that says nothing now has the same controls once it speaks again.
-        let mut ids = if silent.is_empty() { HashMap::new() } else { self.ids.clone() };
+        let mut ids = if silent.is_empty() || std::env::var("THIRDHAND_WITHOUT").is_ok_and(|p| p == "twin") { HashMap::new() } else { self.ids.clone() };
         let numbered: Vec<(Id, Node)> = nodes
             .into_iter()
             .map(|n| {
