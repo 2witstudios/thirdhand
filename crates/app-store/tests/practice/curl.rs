@@ -120,8 +120,9 @@ fn a_cut_connection_is_unknown_and_a_closed_door_is_not_sent() {
         let sent = send(&url, "POST", Body::Json("{}".to_owned()));
         assert!(matches!(sent, Sent::Unknown(_)), "{sent:?}");
     }
-    let nobody = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-    assert!(matches!(send(&format!("http://{nobody}/"), "POST", Body::None), Sent::NotSent(_)));
+    // Nothing listens there. A port that was free a moment ago may be another test's by now.
+    let sent = send("http://127.0.0.1:9/", "POST", Body::None);
+    assert!(matches!(sent, Sent::NotSent(_)), "{sent:?}");
     assert!(matches!(send("http://example.com/", "GET", Body::None), Sent::NotSent(_)));
 }
 

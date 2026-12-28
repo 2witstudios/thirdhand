@@ -111,8 +111,11 @@ impl Asked {
                 all.extend(each);
             }
         }
+        // Of a line that several share, nobody could tell which text is meant.
+        let sent = if shared { Vec::new() } else { asking::texts_that_fit(all.len() + 1, &unfold) };
+        let how = if sent.len() == unfold.len() { "Unfold them, or read" } else { "Read" };
         let first = match (ends, unfold.len()) {
-            (None, _) => "The new texts are too long to show here. Read them in".to_owned(),
+            (None, _) => format!("The new texts are too long to show here. {how} them in"),
             (_, 0) => return (all, Vec::new()),
             (_, 1) => {
                 "1 new text is shortened here to its beginning and its end. Read all of it in".to_owned()
@@ -122,8 +125,7 @@ impl Asked {
             ),
         };
         all.splice(0..0, whole.map(|file| format!("{first} {file}.")));
-        // Of a line that several share, nobody could tell which text is meant.
-        (all, if shared { Vec::new() } else { unfold })
+        (all, sent)
     }
 
     /// With the changes that are told together told so.
