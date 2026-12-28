@@ -210,12 +210,14 @@ thirdhand forgets the phones when it ends, unless the person ticks **"Keep it af
 
 How:
 
-- The place is `HKEY_LOCAL_MACHINE\SOFTWARE\thirdhand\<the person's SID>`, one value for each phone. It is written by Windows' own `reg.exe`, by its full path from `GetSystemDirectoryW`, started with `runas`. thirdhand itself never runs as administrator: its folder is the person's to write, and whatever lay there would get those rights too.
-- At its start thirdhand reads the list only if nobody but administrators, SYSTEM and TrustedInstaller can write to that key and to `SOFTWARE\thirdhand`. If not, or if anything in it can't be read, no phone is connected, and `status` says why.
-- The tick isn't offered if thirdhand runs as administrator, or if Windows lets administrators' programs through without asking (`EnableLUA` or `ConsentPromptBehaviorAdmin` is `0`).
+- The place is `HKEY_LOCAL_MACHINE\SOFTWARE\thirdhand\<the person's SID>`, one value for each phone. The SID is the one thirdhand reads of its own process, as `reg.exe` can run as another account. It is written by Windows' own `reg.exe`, by its full path from `GetSystemDirectoryW`, started with `runas`. thirdhand itself never runs as administrator: its folder is the person's to write, and whatever lay there would get those rights too.
+- thirdhand takes the list, at its start and right after it was written, only if that key and `SOFTWARE\thirdhand` both belong to Administrators (`S-1-5-32-544`), SYSTEM (`S-1-5-18`) or TrustedInstaller, and nobody else may write there. Writing is setting a value, making a key or a link below it, `DELETE`, `WRITE_DAC`, `WRITE_OWNER`, and the general rights that hold one of these. CREATOR OWNER (`S-1-3-0`) may stand there only for what is made below. If any of it is otherwise or can't be read, no phone is connected by it, and `status` says why.
+- **At each start with a list that counts, thirdhand shows a note on the screen**: which phones can answer here, and whether "Never ask me" is on. It asks nothing and goes by itself.
+- The tick isn't offered if thirdhand runs as administrator, if Windows lets administrators' programs through without asking (`EnableLUA` or `ConsentPromptBehaviorAdmin` is `0`), or if its question comes on the ordinary desktop, where some programs may press it (`PromptOnSecureDesktop` is `0`). Nor with [Administrator protection](https://learn.microsoft.com/windows/security/application-security/application-control/administrator-protection/) on, until that was tried.
+- Where the list wasn't written, as when the person says no or Windows refuses a user who isn't an administrator without asking, thirdhand says: "This phone can answer until thirdhand ends. Windows didn't let it be kept."
 - A phone that was taken off doesn't count from then on, and Windows asks once more to take it off the list. If the person says no to that, thirdhand says that it is back after a restart.
 
-**The limit.** Microsoft counts this question of Windows' as a help and [not as a wall](https://www.microsoft.com/en-us/msrc/windows-security-servicing-criteria). As Windows comes, some of its own programs get these rights without a question, and there are known ways to misuse them. "Always notify", or an account that isn't an administrator's, closes those. An agent that runs as administrator can write the list.
+**The limit.** Microsoft counts this question of Windows' as a help and [not as a wall](https://www.microsoft.com/en-us/msrc/windows-security-servicing-criteria). As Windows comes, some of its own programs get these rights without a question, and there are known ways to misuse them. "Always notify", or an account that isn't an administrator's, closes those. An agent that runs as administrator can write the list. And any program can start the same `reg.exe` with a phone of its own: Windows' question names `reg.exe` and not who started it, and somebody who has just seen it from thirdhand may say yes. So thirdhand's window says before it: "Windows asks once now. Say no whenever it asks this and you aren't connecting a phone." The note at each start shows such a phone, and doesn't stop it.
 
 **"Never ask me"** for a PC is a choice in thirdhand's window on that PC, by hand, and kept in the same way with a tick of its own. thirdhand then says yes once to each question, for every program that connects, since it can't tell them apart, and the window says so. A "never" in any rule still refuses. Connecting a phone, ending a stop and going back a version are still asked. `status` says that it is on, and turning it off needs no question.
 
@@ -242,8 +244,9 @@ Each has a planted fault that it has to notice.
 | a yes on the phone before the end was in view, or without Face ID or passcode | no signature |
 | a key exchanged on the way while connecting | the two codes differ |
 | Connect with three ticks, by a program's click, or by a key | nothing is connected |
-| a list that the person's own programs can write, and one that is damaged | no phone is connected, and `status` says so |
-| `reg.exe` refused by the person | the phone is connected until thirdhand ends, and thirdhand says that it isn't kept |
+| a list that the person's own programs can write, one whose key belongs to the person, one that lets them change its rights alone, and one that is damaged | no phone is connected, and `status` says so |
+| a list with a phone, at the start | the note names it |
+| `reg.exe` refused, by the person or by Windows | the phone is connected until thirdhand ends, and thirdhand says that it isn't kept |
 
 By hand, on a real PC and iPhone: connect, answer from another network, restart, answer again, and take the phone off.
 
