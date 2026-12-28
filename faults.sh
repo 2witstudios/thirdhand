@@ -110,7 +110,9 @@ work() {
 
 if [ "${1:-}" = --work ]; then work; exit; fi
 all=$(mktemp -d); trap 'rm -rf "$all"' EXIT
-faults | { if [ $# -gt 0 ]; then grep -E "^($(echo "$*" | tr ' ' '|')) "; else cat; fi; } > "$all/list"
+if [ $# = 0 ]; then faults > "$all/list"; fi
+# By its name, with or without the test after the @. One that isn't here must not look like one that was noticed.
+for name; do faults | grep -E "^$name(@[a-z_]+)? " >> "$all/list" || { echo "no fault is called $name" >&2; exit 2; }; done
 workers=${WORKERS:-4}
 i=0; while IFS= read -r line; do printf '%s\n' "$line" >> "$all/part$((i % workers))"; i=$((i + 1)); done < "$all/list"
 for part in "$all"/part*; do ./faults.sh --work < "$part" > "$part.said" 2>&1 || touch "$all/missed" & done
