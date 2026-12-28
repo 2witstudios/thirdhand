@@ -165,7 +165,8 @@ class Cua(Tool):
 class CuaInFront(Cua):
     """From behind it can't send Chrome a key, says so, and offers this: "set \"foreground_fallback\":true on run_steps (the window is activated and the pointer may move)".
     On a Mac it does work in pages from behind, and it is a native pop-up it won't open there."""
-    name = "Cua Driver, allowed the front"; extra = {"foreground_fallback": True}; only = ("form, Electron", "form, page") if WINDOWS else ("form, native", "form, newer native", "three forms", "far down a list", "radio of its own")
+    name = "Cua Driver, allowed the front"; refusal = None  # what it would decline from behind it may do in front
+    extra = {"foreground_fallback": True}; only = ("form, Electron", "form, page") if WINDOWS else ("form, native", "form, newer native", "three forms", "far down a list", "radio of its own")
     def plan_from_a_list(self, option): return [{"press_key": {"role": self.POPUP, "name": "Plan", "key": option[0].lower()}}]
     def form(self, job, app):
         # On a Mac it says of the pop-up: "If the user agrees to this window coming forward, call bring_to_front".
@@ -173,7 +174,7 @@ class CuaInFront(Cua):
         text = more = super().form(job, app)
         for _ in range(3):  # the person may take their window back between two forms, and then it says so again
             failed = re.findall(r"step (\d+) of \d+ failed", more)
-            if not failed or self.refusal not in more: break
+            if not failed or Cua.refusal not in more: break
             self.again(); seen, w = self.window(app); text += seen
             if not w: break
             text += self.s.call("bring_to_front", pid=int(app.id), window_id=w)[1]; more = self.steps(app, *self.wanted[int(failed[-1]) - 1:]); text += more

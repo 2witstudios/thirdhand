@@ -50,7 +50,8 @@ def load(files):
     """The runs of some files in results/, in order. Where a later file has a tool on the same system too, its runs replace all the earlier ones of it."""
     kept = {}
     for f in files:
-        new = [{**(r := json.loads(l)), "from": pathlib.Path(f).stem, "tool": {"thirdhand": "thirdhand, prototype"}.get(r["tool"], r["tool"])} for l in open(f if pathlib.Path(f).exists() else HERE / "results" / f, encoding="utf-8")]; kept.update({(r["system"], r["tool"]): [] for r in new})
+        new = [{**(r := json.loads(l)), "from": pathlib.Path(f).stem, "unsuited": r["unsuited"] and "allowed the front" not in r["tool"],  # older records say so of a job it went on with in front
+                 "tool": {"thirdhand": "thirdhand, prototype"}.get(r["tool"], r["tool"])} for l in open(f if pathlib.Path(f).exists() else HERE / "results" / f, encoding="utf-8")]; kept.update({(r["system"], r["tool"]): [] for r in new})
         for r in new: kept[r["system"], r["tool"]].append(r)
     return [r for rs in kept.values() for r in rs]
 
