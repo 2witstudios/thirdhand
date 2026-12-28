@@ -70,11 +70,11 @@ pub(crate) fn choice(app: &App, c: &Control, to: Option<f64>, view: &View) -> Op
 pub(crate) fn row(app: &App, c: &Control, view: &View) -> Option<Found> {
     let few = |l: &str| spaced(&readable(l)).split_whitespace().count() <= 4;
     // What is in a long one was written by anyone: no name of something to do, and its price only a price.
-    if !blank(&c.label) && !few(&c.label) {
+    if c.role == Role::Row && !blank(&c.label) && !few(&c.label) {
         return None;
     }
     let mut found = names::worded(&c.label);
-    let list = view.list(c.id).iter().any(|r| r.role == Role::Row && r.selected);
+    let list = view.list(c.id).iter().any(|r| r.role == c.role && r.selected);
     let typing = view.focus.and_then(|f| view.get(f)).is_some_and(|f| f.role.writes());
     if found.is_empty() && (blank(&c.label) || !list || typing) {
         found.push(Risk::Unclear);

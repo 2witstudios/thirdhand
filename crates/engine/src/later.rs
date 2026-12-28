@@ -6,12 +6,12 @@ use crate::close;
 use crate::deeds::{begins, turns};
 use crate::found::Found;
 use crate::hands::{Action, App};
-use crate::instructs::{language, warns};
+use crate::instructs::{answering, warns};
 use crate::known::{CREATES, DETAILS, SAVES};
 use crate::letters::{readable, spaced};
 use crate::list::List;
 use crate::money::amounts;
-use crate::names::{Answers, agrees, answers, commits};
+use crate::names::{Answers, answers, commits};
 use crate::risk::Risk;
 use crate::says::{said_around, scope};
 use crate::view::{Control, Role, View};
@@ -72,8 +72,7 @@ pub(crate) fn form<'v>(c: &Control, view: &'v View) -> Option<(&'v Control, Vec<
 /// costs something or couldn't be read, nor where its dialog warns of anything or the page says that it counts at once.
 pub(crate) fn later(app: &App, action: &Action, view: &View, found: &Found) -> bool {
     let (c, name) = match action {
-        Action::Press(c) if matches!(c.role, Role::Checkbox | Role::Radio) => (c, &c.label),
-        Action::Press(c) if matches!(c.role, Role::Row | Role::Option) && c.of.is_none() => (c, &c.label),
+        Action::Press(c) if c.is_row() || matches!(c.role, Role::Checkbox | Role::Radio) => (c, &c.label),
         Action::Pick { of, option } if of.role == Role::Popup => (of, &option.label),
         _ => return false,
     };
@@ -83,9 +82,7 @@ pub(crate) fn later(app: &App, action: &Action, view: &View, found: &Found) -> b
     // "Email Address" is somebody's own here, and no deed. A row's price is told of no other way.
     let deed = || begins(&spaced(&readable(name))) && !DETAILS.names(name) || !amounts(name).is_empty();
     // A list can have the answers to a question.
-    let yes = |l: &str| (agrees(l) || answers(l).is_some()) && !language(c, view);
-    let row = matches!(c.role, Role::Row | Role::Option);
-    let own = deed() || row && yes(name) || !found.risks.iter().all(moves);
+    let own = deed() || c.is_row() && answering(c, view) || !found.risks.iter().all(moves);
     let warned =
         at_once(&said(scope(app, view, Some(c)))) || warns(&said(dialog)) || close::unread(view, dialog, c);
     !own && !warned && form(c, view).is_some()

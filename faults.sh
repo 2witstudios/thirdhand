@@ -312,15 +312,22 @@ later-instructs-any-first@later_told_what ~ instructs.rs ~ if CHOOSE.contains(fi
 later-instructs-short@later_told_what ~ instructs.rs ~ || chooses(t) && words(t).contains(" access ") ~
 later-instructs-with-others@later_told_what ~ instructs.rs ~ !told && parts ~ (!told || true) && parts
 later-unread@later_told_what ~ later.rs ~ || close::unread(view, dialog, c) ~
-later-language-is-a-yes@later_told_what ~ later.rs ~ && !language(c, view); ~ ;
+later-language-is-a-yes@later_told_what ~ instructs.rs ~ && !language(c, view) ~
 later-instructs-beside-more@later_told_what ~ instructs.rs ~ .all(|one| excused(one) || ~ .any(|one| excused(one) ||
 later-soon@later_told_what ~ instructs.rs ~ SOON.has(&words(t)) || ~
 later-details-no-question@later_told_what ~ instructs.rs ~ one.trim_end().ends_with('?') && ~
 later-details-seen@later_told_what ~ instructs.rs ~ && !SEEN.has(&rest) ~
 later-details-another-deed@later_told_what ~ instructs.rs ~ !risks(&rest).is_empty() || ~
 later-details-binds@later_told_what ~ instructs.rs ~ || names::binds(&rest); ~ ;
-later-no-rows@later_told_what ~ later.rs ~ matches!(c.role, Role::Row | Role::Option) && c.of.is_none() => ~ matches!(c.role, Role::Row | Role::Option) && false =>
-later-row-says-yes@later_told_what ~ later.rs ~ || row && yes(name) ~
+later-no-rows@later_told_what ~ later.rs ~ if c.is_row() || matches! ~ if matches!
+row-only-by-its-role@later_told_what ~ view.rs ~ || self.role == Role::Option && self.of.is_none() ~
+row-option-is-a-button@later_told_what ~ reach.rs ~ _ if c.is_row() => ~ _ if false =>
+row-option-judged-as-a-box@later_told_what ~ risk.rs ~ if c.is_row() => row(app ~ if c.role == Role::Row => row(app
+row-option-not-held@later_told_what ~ held.rs ~ c.in_page() && c.is_row() ~ c.in_page() && c.role == Role::Row
+row-option-long-is-content@later_told_what ~ choosing.rs ~ if c.role == Role::Row && !blank ~ if !blank
+row-option-never-shows@later_told_what ~ choosing.rs ~ r.role == c.role && r.selected ~ r.role == Role::Row && r.selected
+row-option-in-no-list@later_told_what ~ asking.rs ~ if c.is_row() => format! ~ if c.role == Role::Row => format!
+later-row-says-yes@later_told_what ~ later.rs ~ || c.is_row() && answering(c, view) ~
 later-row-with-a-price@later_told_what ~ later.rs ~ || !amounts(name).is_empty(); ~ ;
 later-row-both-chosen@later_told_what ~ held.rs ~ (h.c, h.said, h.risks) = ~ let _ =
 later-row-gone-is-over@later_told_what ~ held.rs ~ |c| !picks(c) && over(&c.label) && gone(c) ~ |c| over(&c.label) && gone(c)
@@ -368,7 +375,7 @@ held-not-for-a-save-on-a-list@held_leaks ~ held.rs ~ harms || settles(&of.label)
 held-not-for-the-list-of-a-save@held_leaks ~ held.rs ~ harms || settles(&of.label) || settles(&option.label) ~ harms || settles(&option.label)
 held-not-for-a-long-list@held_leaks ~ held.rs ~ all.iter().any(|c| c.role == Role::Option && settles(&c.label)) ~ false && all.is_empty()
 held-not-for-a-key@held_seen ~ held.rs ~ || c.role.unfolds() ~ 
-held-not-for-rows@held_seen ~ held.rs ~ c.in_page() && c.role == Role::Row ~ false
+held-not-for-rows@held_seen ~ held.rs ~ c.in_page() && c.is_row() ~ false
 held-not-for-options@held_seen ~ held.rs ~ chooses(c) || matches!(c.role, Role::Option | Role::Row) ~ chooses(c)
 held-not-for-the-menu@held_seen ~ held.rs ~ Thing::Item(path) => harms || saves(path) ~ Thing::Item(_) => harms
 held-not-for-return@held ~ held.rs ~ Thing::Sent(..) | Thing::Hidden(_) => true, ~ Thing::Sent(..) => false,

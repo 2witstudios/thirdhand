@@ -185,3 +185,29 @@ fn a_row_that_is_no_longer_drawn_ends_nothing() {
     assert_eq!(asked(&desk, &[click("it"), click("ja")]), []);
     once(&asked(&desk, &[CREATE]), "Create", "“it”");
 }
+
+/// What a form says is missing in it is about no row of a list, nor of one whose rows are told as options.
+#[test]
+fn a_form_that_says_what_is_missing_asks_for_no_row() {
+    for role in [Role::Row, Role::Option] {
+        let missing = ["Enter a SKU", "Choose limited or full access"];
+        let texts = missing.map(|text| inside_it(w(Role::Text, "").holds(text)));
+        let rows = ["de-DE", "ja"].map(|name| inside_it(w(role, name)));
+        let desk = with([texts, rows].concat());
+        assert_eq!(asked(&desk, &[click("de-DE"), click("ja")]), [], "{role:?}");
+        once(&asked(&desk, &[CREATE]), "Create", "“de-DE”, “ja”");
+    }
+}
+
+/// It runs by itself only where its list shows which one is chosen. A long one is no content, as a row's words are.
+#[test]
+fn an_option_of_an_open_list_is_a_row() {
+    let long = "Put all of this in front of everybody";
+    let desk = || page(["Plum", "Pear", long].map(|name| w(Role::Option, name)).into());
+    let [(Risk::Unclear, what)] = &asked(&desk(), &[click("Plum")])[..] else { panic!("one question") };
+    assert!(what.contains("“Plum” in a list"), "{what}");
+    let shown = desk();
+    shown.fake.world().apps[0].nth(4).unwrap().control.selected = true;
+    assert_eq!(asked(&shown, &[click("Plum")]), []);
+    assert_eq!(asked(&desk(), &[click(long)]).len(), 1);
+}

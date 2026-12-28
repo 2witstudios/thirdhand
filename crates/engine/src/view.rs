@@ -190,6 +190,11 @@ impl Control {
         self.place.is_page()
     }
 
+    /// Whether it is a row of a list that stands open: so is an option that is no other control's.
+    pub(crate) fn is_row(&self) -> bool {
+        self.role == Role::Row || self.role == Role::Option && self.of.is_none()
+    }
+
     /// Whose page a link leads to. Nothing for one to an app, which is judged like one without an address.
     pub(crate) fn website(&self) -> Option<&Site> {
         self.leads.as_ref().filter(|to| **to != Site::App)
