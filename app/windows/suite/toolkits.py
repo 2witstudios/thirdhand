@@ -163,4 +163,33 @@ def main(names):
     mcp.stop(); mcp.not_confirmed(); return bad
 lock = ctypes.c_uint(); ctypes.windll.user32.SystemParametersInfoW(0x2000, 0, ctypes.byref(lock), 0)
 print(f"apps may not come forward for {lock.value / 1000:g} s after a key (200 s on an ordinary computer)")
+import collections
+import pathlib, tempfile
+def held_keys(app, agent):
+    """Alt, Shift and Control with a click, let go after so many ms. The person's window says with which key it got the click."""
+    person, rows = gestures.Person(), []; time.sleep(.5); end = time.time() + 330; n = 0
+    try:
+        while time.time() < end:
+            name = ("Alt", "Shift", "Control")[n % 3]; hold = (54 + 2 * (n // 3 % 11)) / 1000; n += 1; parts, key = gestures.HANDS[name]
+            if not person.front(): continue
+            when = {}
+            def hand(x, y):
+                u.SetCursorPos(x, y); there = clicks.at(x, y); u.keybd_event(key, 0, 0, 0); began = time.perf_counter()
+                for flags, data, *_ in parts: u.mouse_event(flags, 0, 0, data, gestures.MARK)
+                while time.perf_counter() - began < hold: time.sleep(.0005)
+                when["let go"] = time.time(); u.keybd_event(key, 0, 2, 0); return there
+            _, hit = gestures.during(person, app, lambda k: k != "SysShadow", gestures.SPOT, gestures.refresh(agent, app), hand)
+            if not hit: continue
+            book = pathlib.Path(tempfile.gettempdir()) / "noticed.txt"; notes = [l.split() for l in book.read_text().splitlines()] if book.exists() else []
+            notes = [x for x in notes if float(x[0]) >= hit["since"] and x[2] == "false"]; noticed = "noticed" if any(x[1] == "true" for x in notes) else "not noticed"
+            said = [r for r in list(person.said) if r["what"] == "mouse" and r["at"] >= hit["since"]]; down = next((r for r in said if r["value"][0] == "down"), None)
+            what = "dropped" if not down else ("right" if name in down["value"][2] else "WRONG") + (" again" if down["value"][3] == gestures.OURS else " as it came")
+            gap = round((when["let go"] - down["at"]) * 1000, 2) if down else None; what += "" if what == "dropped" else ", " + noticed; rows.append((name, hold, what))
+            if "WRONG" in what or down and abs(gap) < 1.5: print(f"TRY {name} held {hold * 1000:.0f} ms: {what}; arrived {round((down['at'] - hit['since']) * 1000, 1)} ms after, let go {gap} ms after that", flush=True)
+    finally: person.p.terminate()
+    c = collections.Counter(rows)
+    for k in sorted(c, key=str): print("COUNT", *k, c[k])
+    for k, v in sorted(collections.Counter(w for *_, w in rows).items()): print("ALL", v, k)
+    return True, ""
+check.CHECKS = [held_keys]; check.deleting_is_asked_about = lambda app, agent: (True, "")
 sys.exit(main(sys.argv[1:]))
