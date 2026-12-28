@@ -281,10 +281,13 @@ fn a_key_goes_first_in_an_app_the_agent_started() {
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn a_key_from_behind_goes_first_in_an_app_the_agent_started() {
-    let mut s = scene("behind-empty");
-    let opened = s.starts("empty");
-    s.they_leave();
-    went(&(s.key("space") + &opened), "Contract", " ");
+    {
+        let mut s = scene("behind-empty");
+        let opened = s.starts("empty");
+        s.they_leave();
+        went(&(s.key("space") + &opened), "Contract", " ");
+    }
+    let mut s = scene("behind-draft");
     let opened = s.starts("draft");
     s.they_leave();
     kept(&(s.key("backspace") + &opened), DRAFT, &[("Contract", "their draft")]);

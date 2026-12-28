@@ -8,8 +8,10 @@ use std::sync::Mutex;
 use engine::guard::{Ask, Question, Said};
 use engine::rules::{Answer, Caller, Level, Rule, Where, Whose};
 use serde_json::{Value, json};
+use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_X;
-use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_APP};
+use windows::Win32::UI::WindowsAndMessaging::{GetDlgItem, SendMessageW, WM_APP, WM_SETTEXT};
+use windows::core::w;
 
 use crate::person::tap;
 use crate::scene::*;
@@ -19,6 +21,12 @@ fn copied(words: &str) {
     let mut clip = Command::new("clip.exe").stdin(Stdio::piped()).spawn().unwrap();
     clip.stdin.take().unwrap().write_all(words.as_bytes()).unwrap();
     assert!(clip.wait().unwrap().success());
+}
+
+/// The app moves its own cursor there, and has it there whenever it is in front.
+fn cursor_goes_to(control: i32) {
+    // SAFETY: a window of the test's form, and the message carries a number.
+    unsafe { SendMessageW(window("Contract").unwrap(), WM_APP + 1, Some(WPARAM(control as usize)), None) };
 }
 
 /// By its keys, and as the item itself.
@@ -63,8 +71,7 @@ fn nothing_is_pasted_into_a_password() {
     for paste in pastes() {
         for steps in ways(&paste) {
             s.mine();
-            // SAFETY: a window of the test's form, and the message carries nothing.
-            unsafe { SendMessageW(window("Contract").unwrap(), WM_APP + 1, None, None) };
+            cursor_goes_to(SECRET);
             let out = s.act(steps.clone());
             pause(300);
             assert_eq!(text("Contract"), "mine", "{steps}: {out}");
@@ -82,10 +89,11 @@ impl Ask for Says {
     }
 }
 
-/// The agent may be in the app. A letter can go anywhere, so the person is asked about it.
+/// The cursor is on a button whose name says something final. The app says so only in front, and the person is asked with
+/// that name.
 #[test]
 #[ignore = "opens windows and takes the front"]
-fn a_key_that_is_asked_about_goes_only_after_a_yes() {
+fn a_key_on_a_button_goes_only_after_a_yes() {
     for (says, goes) in [(Said::No, false), (Said::Once, true)] {
         let mut s = scene("asked");
         let agent = Some(Whose::Connection(1));
@@ -100,16 +108,21 @@ fn a_key_that_is_asked_about_goes_only_after_a_yes() {
             times: None,
         };
         s.mine();
+        // SAFETY: a control of the test's form, and the words outlive the call.
+        let button = unsafe { GetDlgItem(window("Contract"), OPENS_LATER) }.unwrap();
+        // SAFETY: as above.
+        unsafe { SendMessageW(button, WM_SETTEXT, None, Some(LPARAM(w!("Publish").as_ptr() as isize))) };
+        cursor_goes_to(OPENS_LATER);
         let person: &'static Says = Box::leak(Box::new(Says(says, Mutex::default())));
         s.call.caller = Caller { agent, kept: vec![here], ..Caller::at(Level::Ask) };
         s.call.person = person;
-        let out = s.key("a");
-        pause(300);
+        let out = s.key("space");
+        // It opens a window 2.5 s later.
+        pause(3500);
         let asked = person.1.lock().unwrap().clone();
-        println!("{says:?}: {asked:?}: {out}");
-        let now = text("Contract");
-        assert_eq!(now != "mine", goes, "{now}: {asked:?}: {out}");
-        assert_eq!(text("Theirs"), "their words", "{asked:?}: {out}");
-        assert!(!asked.is_empty(), "{out}");
+        assert_eq!(window("Later").is_some(), goes, "{asked:?}: {out}");
+        assert!(asked.len() == 1 && asked[0].contains("Publish"), "{asked:?}: {out}");
+        let texts = (text("Contract"), text("Theirs"));
+        assert_eq!(texts, ("mine".into(), "their words".into()), "{asked:?}: {out}");
     }
 }

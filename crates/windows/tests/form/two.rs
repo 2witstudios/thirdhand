@@ -2,7 +2,7 @@
 //! when a button of the first asks for it. Control+N opens one more, Control+W closes the one with the cursor and brings
 //! "Theirs" forward, and Return writes "done". The first has a password too, and says so once that is changed.
 
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::atomic::{AtomicI32, Ordering::SeqCst};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
@@ -23,7 +23,8 @@ const CUT: usize = 5;
 const PASTE: usize = 7;
 /// The password, in the agent's window.
 const SECRET: usize = 8;
-const WM_SECRET: u32 = WM_APP + 1;
+const PASSWORD: &str = "hunter2";
+const WM_CURSOR: u32 = WM_APP + 1;
 const EM_SETSEL: u32 = 0xB1;
 
 fn child(window: HWND, class: PCWSTR, words: &str, style: u32, id: usize, y: i32) {
@@ -84,25 +85,22 @@ fn show(title: &str, label: &str, words: &str, at: (i32, i32), owner: Option<HWN
     Some(window)
 }
 
-/// Whether the password has the cursor.
-static IN_SECRET: AtomicBool = AtomicBool::new(false);
+/// The control that has the cursor whenever the app is in front.
+static CURSOR: AtomicI32 = AtomicI32::new(TEXT);
 
 unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match message {
         // SAFETY: a control of ours, or none.
         WM_SETFOCUS => unsafe {
-            let secret = GetDlgItem(Some(h), SECRET as i32).ok().filter(|_| IN_SECRET.load(SeqCst));
-            let _ =
-                secret.map_or_else(|| GetDlgItem(Some(h), TEXT), Ok).and_then(|text| SetFocus(Some(text)));
+            let _ = GetDlgItem(Some(h), CURSOR.load(SeqCst)).and_then(|it| SetFocus(Some(it)));
         },
-        WM_COMMAND if w.0 & 0xFFFF == SECRET => match (w.0 >> 16) as u32 {
-            EN_SETFOCUS => IN_SECRET.store(true, SeqCst),
-            // Not when the whole window loses it: then it comes back to where it was.
-            // SAFETY: takes nothing.
-            EN_KILLFOCUS if unsafe { GetForegroundWindow() } == h => IN_SECRET.store(false, SeqCst),
-            // SAFETY: a control of ours, and the words outlive the call.
-            EN_CHANGE => drop(unsafe { SetDlgItemTextW(h, TEXT, w!("the password changed")) }),
-            _ => {}
+        // SAFETY: a control of ours, and the words outlive the call.
+        WM_COMMAND if w.0 == SECRET | (EN_CHANGE as usize) << 16 => unsafe {
+            let mut words = [0u16; 40];
+            let n = GetDlgItemTextW(h, SECRET as i32, &mut words) as usize;
+            if String::from_utf16_lossy(&words[..n]) != PASSWORD {
+                let _ = SetDlgItemTextW(h, TEXT, w!("the password changed"));
+            }
         },
         WM_COMMAND if w.0 == PASTE => paste(h),
         WM_COMMAND if w.0 == CUT => cut(h),
@@ -119,9 +117,12 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
         // The test asks for this window.
         // SAFETY: a window of ours.
         WM_APP => drop(unsafe { SetForegroundWindow(h) }),
-        // The app moves its own cursor into the password.
+        // The app moves its own cursor there.
         // SAFETY: a control of ours.
-        WM_SECRET => drop(unsafe { GetDlgItem(Some(h), SECRET as i32).and_then(|s| SetFocus(Some(s))) }),
+        WM_CURSOR => unsafe {
+            CURSOR.store(w.0 as i32, SeqCst);
+            let _ = GetDlgItem(Some(h), w.0 as i32).and_then(|it| SetFocus(Some(it)));
+        },
         WM_TIMER => {
             // SAFETY: as above.
             let _ = unsafe { KillTimer(Some(h), w.0) };
@@ -180,7 +181,7 @@ pub(crate) fn run() {
     ready();
     show("Theirs", "Letter", "their words", (20, 240), None);
     if let Some(window) = show("Contract", "Name", "", (20, 20), None) {
-        child(window, w!("Edit"), "hunter2", WS_BORDER.0 | ES_PASSWORD as u32, SECRET, 70);
+        child(window, w!("Edit"), PASSWORD, WS_BORDER.0 | ES_PASSWORD as u32, SECRET, 70);
         for (n, words) in [(NOW, "Opens now"), (LATER, "Opens later"), (DIALOG, "Opens a dialog")] {
             child(window, w!("Button"), words, WS_TABSTOP.0, n, 10 + 30 * (n as i32 - 1));
         }
