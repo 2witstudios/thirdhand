@@ -56,6 +56,7 @@ fn no_text_where_only_the_window_has_the_cursor() {
     let s = scene_of("untold", "drawn");
     let used = s.click("Go");
     assert_eq!(got(&s.form.book), ["Go"], "{used}");
+    let mut judged = false;
     for key in ["x", "7", "space", "backspace", "delete", "ctrl+v", "ctrl+x", "ctrl+y"] {
         for out in [s.key(key), s.in_front(&[key])] {
             assert_eq!(got(&s.form.book), ["Go"], "{key}: {out}");
@@ -64,10 +65,12 @@ fn no_text_where_only_the_window_has_the_cursor() {
                 "to be judged again in the time there is",
                 "There wasn't enough time in front; nothing was done",
             ];
-            let why = ["can't be told what the cursor is in", slow[0], slow[1]];
-            assert!(why.iter().any(|w| out.contains(w)), "{key}: {out}");
+            let untold = out.contains("can't be told what the cursor is in");
+            assert!(untold || slow.iter().any(|w| out.contains(w)), "{key}: {out}");
+            judged |= untold;
         }
     }
+    assert!(judged, "each was only too slow, so this shows nothing");
     // Any other key goes as always.
     let out = s.key("ctrl+s");
     assert_eq!(got(&s.form.book), ["Go", "key ctrl+83"], "{out}");

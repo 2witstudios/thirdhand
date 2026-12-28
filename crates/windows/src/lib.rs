@@ -191,18 +191,20 @@ impl Hands for Windows {
         let list = if menus::has_bar(&windows) {
             menus::list(&windows, which, until)
         } else {
+            let mut judged = None;
             if let Menu::Under(path @ [_, ..]) = which
                 && session.in_front()
             {
                 // It is opened to be read, and what the person types would go into it.
                 let window = bars::window_of(&session, path, until).map_err(No::reading)?;
                 session.sure_of(window, false).map_err(No::reading)?;
+                judged = Some(window);
             }
             if !session.in_front() && matches!(which, Menu::Under(_)) {
                 // It is opened to be read, and some bring their window forward with it.
                 front::watch(session.pid, front::READING);
             }
-            bars::list(session.pid, &|| session.in_order(), which, until)
+            bars::list(session.pid, &|| session.in_order(), judged, which, until)
         };
         list.map_err(No::reading)
     }
