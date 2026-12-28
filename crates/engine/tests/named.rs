@@ -127,6 +127,27 @@ fn a_link_under_a_question_answers_it() {
     }
 }
 
+/// A list is told by its name, or else by what it shows. Without a name nothing of it can be allowed for good.
+#[test]
+fn a_question_about_a_choice_says_of_which_list() {
+    let long = "B".repeat(300);
+    for (name, shows, says, always) in [
+        ("Plan", "Basic", " for “Plan”", true),
+        ("", "Basic", " in a list with no name that shows “Basic”", false),
+        ("", " ", " in a list with no name", false),
+        ("", &long, " in a list with no name that shows “BBB", false),
+    ] {
+        let list = w(Role::Popup, name).offers(&[shows, "Enterprise"]);
+        let desk = desk(Kind::Ordinary, vec![list], common::known(Caller::default()));
+        let steps = json!([{"do": "choose", "target": "e1", "text": "Enterprise"}]);
+        let (out, asked) = does(&desk, Said::No, &steps);
+        let [question] = &asked[..] else { panic!("{}", out.text) };
+        assert!(question.what.starts_with(&format!("choose “Enterprise”{says}")), "{}", question.what);
+        assert!(!question.what.contains(&long), "{}", question.what);
+        assert_eq!(question.always.is_some(), always, "{question:?}");
+    }
+}
+
 /// A sum on a link is a price only where the link is known to stay on its website. Until the last look it was one
 /// anywhere, so "Season ticket $45" to another website passed "pay: never".
 #[test]
@@ -348,4 +369,20 @@ fn a_dialog_beside_it_does_not_hide_what_the_window_says() {
     let desk = desk(Kind::Ordinary, widgets, Caller::at(Level::Ask));
     let (_, asked) = does(&desk, Said::Once, &click("Continue"));
     assert!(asked.iter().any(|q| q.what.contains("All your files will be deleted.")), "{asked:?}");
+}
+
+/// Hands leave a list without a name if nothing says which text is its own.
+#[test]
+fn a_list_without_a_name_is_asked_about_each_time_and_two_with_one_name_are_not_chosen_from() {
+    let list = |name: &str| w(Role::Popup, name).holds("Basic").offers(&["Basic", "Delete team"]);
+    let choose = |target: &str| json!([{"do": "choose", "target": target, "text": "Delete team"}]);
+    let nameless =
+        desk(Kind::Ordinary, vec![w(Role::Text, "Basic is yours"), list("")], Caller::at(Level::Ask));
+    nameless.engine.look(&nameless.call(), Some("App"), None, None);
+    let (out, asked) = does(&nameless, Said::Once, &choose("e1"));
+    let [_, q] = &asked[..] else { panic!("{asked:?} {}", out.text) };
+    assert!(q.always.is_none() && q.what.contains("Delete team"), "{q:?}");
+    let two = desk(Kind::Ordinary, vec![list("Plan"), list("Plan")], Caller::at(Level::Full));
+    let (out, asked) = does(&two, Said::Once, &choose("Plan"));
+    assert!(asked.is_empty() && out.text.contains("2 controls have that label"), "{}", out.text);
 }

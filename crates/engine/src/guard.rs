@@ -36,6 +36,7 @@ struct Leave {
     app: App,
     action: Action,
     ticket: Ticket,
+    agent: u64,
     by: Vec<By>,
     /// What the person said yes to, if it was that.
     yes: Option<Box<Question>>,
@@ -63,6 +64,11 @@ impl Permit {
     /// The number the app's answer comes back with.
     pub fn ticket(&self) -> Ticket {
         self.0.ticket
+    }
+
+    /// Whose it is: the same number for the same agent, and a new one each time for one that nobody can tell.
+    pub fn agent(&self) -> u64 {
+        self.0.agent
     }
 
     /// The rules that let it through, by their names: those of a level, such as `ask/change`, those that came with
@@ -160,8 +166,8 @@ impl Guard {
         let Case { app, action, view, gone, marked, stood, .. } = &case;
         let go = |by, yes, goes| {
             let ticket = Ticket(self.given.fetch_add(1, Ordering::Relaxed));
-            let (app, action) = (app.clone(), action.clone());
-            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, by, yes, goes, paused: None })))
+            let (app, action, agent) = (app.clone(), action.clone(), table.agent(ticket));
+            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, agent, by, yes, goes, paused: None })))
         };
         // Closing a list that we opened is tidying up. A question for it would first close the list, and so on.
         if let Action::Fold(_) = action {

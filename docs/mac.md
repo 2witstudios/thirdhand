@@ -225,6 +225,8 @@ them. A page can draw such a box without calling it one, and then nobody can tel
   empty: neither its description nor the words in it take its place. An empty text isn't told.
 - What is more than 60 deep, or comes after 4000 things, is left out, and the view says that it is cut.
 - **Not said:** that a field's value couldn't be read. The contract has no way to say it, and it looks empty.
+- **Known limit:** something in a row, without a name of its own, can go by its help text or placeholder if its app couldn't
+  tell which text is its label. Outside rows it has no name then.
 
 ## An error means that nothing was done
 

@@ -14,6 +14,12 @@ one() {
   about() { plutil -extract "ApplicationProperties.$1" raw -o - "$made/app.xcarchive/Info.plist"; }
   [ "$(about CFBundleShortVersionString) $(about CFBundleVersion)" = "$version $build" ] || return 1
   [ "$(about CFBundleIdentifier)" = com.example.practice ] || return 1
+  # Apple takes no app for iPhone without an icon, and asks about encryption where the app doesn't say.
+  if [ "$brief" = phone ]; then
+    in=$made/app.xcarchive/Products/Applications/Notes.app
+    [ -f "$in/Assets.car" ] && plutil -extract CFBundleIcons json -o - "$in/Info.plist" | grep -q AppIcon || return 1
+    [ "$(plutil -extract ITSAppUsesNonExemptEncryption raw -o - "$in/Info.plist")" = false ] || return 1
+  fi
   # Signed for the store, it can't get further here. The reason has to have a name.
   sed 's/signing = "none"/signing = "local"/' "$brief.toml" > "$brief-store.toml"
   if tool build "$brief-store.toml" > "$brief.said" 2>&1; then echo "$brief: exported without an account?"; return 1; fi
