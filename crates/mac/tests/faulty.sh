@@ -23,6 +23,8 @@ case "$1" in
   stands) file=src/popups.rs says="FAILED a list that won't shut is told as open" meant='nobody was told of the key|still stands open|another list was opened' ;;
 esac
 cp "$file" "$RUNNER_TEMP/kept.rs"
+# Also when the step runs out of time: the next fault would meet this one.
+trap 'cp "$RUNNER_TEMP/kept.rs" "$file"' EXIT
 python3 - "$file" "$1" <<'P' || exit 1
 import sys
 file, which = sys.argv[1:]
@@ -51,7 +53,6 @@ sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPL
 sudo pkill -x tccd
 export THIRDHAND_ONLY="${says#FAILED }"
 tests/hosted.sh engine
-cp "$RUNNER_TEMP/kept.rs" "$file"
 # Red for another reason, such as a form that didn't start, says nothing about the fault. The words stand right after the panic.
 if grep -qF "$says" "$RUNNER_TEMP/said/engine" && grep -A3 'panicked at crates/mac/tests/mac/' "$RUNNER_TEMP/said/engine" | grep -E "$meant"; then
   echo "FAULT $1: noticed"

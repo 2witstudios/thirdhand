@@ -71,7 +71,10 @@ pub(crate) fn main() {
             ("an app that the agent quits", dies::by_a_step),
             ("a Chrome just started", starts),
         ];
-        let failed = tests.into_iter().filter(|(name, test)| {
+        // For the trial with planted faults: only the test for the fault, and the first one, which builds the form.
+        let only = std::env::var("THIRDHAND_ONLY").ok();
+        let wanted = |name: &str| only.as_deref().is_none_or(|o| name == "the form" || name.starts_with(o));
+        let failed = tests.into_iter().filter(|(name, _)| wanted(name)).filter(|(name, test)| {
             let ok = catch_unwind(AssertUnwindSafe(|| test(&folder))).is_ok();
             println!("{} {name}", if ok { "ok    " } else { "FAILED" });
             !ok

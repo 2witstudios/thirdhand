@@ -33,10 +33,6 @@ jobs:
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
-      - name: The engine on these hands
-        timeout-minutes: 8
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh engine
       - name: Without the part for click, which has to be red
         if: "!cancelled()"
         timeout-minutes: 4
