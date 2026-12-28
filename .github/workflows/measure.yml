@@ -1,0 +1,68 @@
+name: Measure
+on: { push: { branches: [pu/measure-webview2] } }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: pu/windows, path: prototype }
+      - id: old
+        uses: actions/cache@v4
+        with: { path: prototype/build/windows, key: "prototype-${{ matrix.os }}-${{ hashFiles('prototype/windows/**') }}" }
+      - name: The new program, once as it is and once for a caller at Full
+        run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+      - name: The prototype and its test apps
+        if: steps.old.outputs.cache-hit != 'true'
+        run: |
+          # It lies inside this workspace here, and is none of its members.
+          Add-Content prototype/windows/Cargo.toml "`n[workspace]"
+          prototype/windows/build.ps1; if ($LASTEXITCODE) { exit 1 }
+      - name: Together
+        run: |
+          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
+          Copy-Item prototype/build/windows/* app/windows/suite/build -Force
+          Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
+      - uses: actions/upload-artifact@v4
+        with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
+  toolkits:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], apps: ["electron"] } }
+    env: { PYTHONUTF8: 1, PROOF: proof-apps }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: pu/proof-win, path: proof-apps }
+      - id: apps
+        uses: actions/cache@v4
+        with: { path: proof-apps/build/proof, key: "proof-apps-${{ matrix.os }}-${{ hashFiles('proof-apps/proof/apps/windows/**') }}" }
+      - name: Their test apps
+        if: steps.apps.outputs.cache-hit != 'true'
+        run: proof-apps/proof/apps/windows/build.ps1
+      - name: Electron
+        if: contains(matrix.apps, 'electron')
+        working-directory: proof-apps/proof/apps/electron
+        run: npm install --no-audit --no-fund; npx install-electron
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}" }
+      - name: Clear the desktop
+        run: ./.github/clear-desktop.ps1
+      - name: Test
+        timeout-minutes: 8
+        run: python app/windows/suite/toolkits.py ${{ matrix.apps }}
+      - name: Keys into a page from behind, in Electron and in WebView2
+        if: (success() || failure()) && contains(matrix.apps, 'electron')
+        timeout-minutes: 5
+        run: |
+          python app/windows/suite/chromium.py electron proof-apps/proof/apps/electron/node_modules/electron/dist/electron.exe; $bad = $LASTEXITCODE
+          python app/windows/suite/chromium.py webview; exit ($bad -bor $LASTEXITCODE)
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: "seen-toolkits-${{ matrix.os }}-${{ strategy.job-index }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }
