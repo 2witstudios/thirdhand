@@ -144,7 +144,7 @@ impl Open {
                         return Ok(Answer::Shown);
                     }
                     return Err(No::Cannot(
-                        "the window for files shows no way to it: nothing in its sidebar leads there, or the folder is hidden",
+                        "the window for files shows no way to it: nothing in its sidebar leads there, or the folder is hidden. Put the file into a folder that its sidebar shows",
                     ));
                 };
                 let _ = row.set("AXSelected", CFBoolean::new(true), until);

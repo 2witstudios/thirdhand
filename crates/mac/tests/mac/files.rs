@@ -15,12 +15,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use engine::guard::{Ask, Question, Said};
-use engine::rules::{Answer, Caller, Rule, What, Where};
+use engine::guard::{Ask, Case, Guard, Question, Said, Verdict};
+use engine::rules::{Answer, Caller, Level, Rule, What, Where};
+use engine::table::Table;
 use engine::{Call, Engine, Limits, Outcome};
-use hands::{Hands, LONGEST_CALL, Scope, Site, View};
+use hands::{Action, Hands, LONGEST_CALL, Scope, Site, View};
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
+use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation};
 use serde_json::{Value, json};
 
 /// It says which files it got, and is as before then.
@@ -284,10 +286,90 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     let right = came.is_empty() || t.once(&asked, &far.join("real/proof.txt"));
     t.check("a file that nothing in the sidebar leads to", right, &(&asked, &came, &out.text));
     t.cancels();
+    by_its_path(&t, &far.join("real/proof.txt"));
     for made in [at, far] {
         let _ = std::fs::remove_dir_all(made);
     }
     t.wrong
+}
+
+/// Command, Shift and G, for this app or for whichever is in front.
+fn key(code: u16, held: CGEventFlags, app: Option<i32>) {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    for down in [true, false] {
+        let event = CGEvent::new_keyboard_event(source.as_deref(), code, down);
+        CGEvent::set_flags(event.as_deref(), held);
+        match app {
+            Some(app) => CGEvent::post_to_pid(app, event.as_deref()),
+            None => CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref()),
+        }
+        std::thread::park_timeout(Duration::from_millis(20));
+    }
+}
+
+/// Measured and not judged: whether the window's own field for a path comes, from behind and in front, how long that
+/// takes, and which file is chosen after it. Nothing is opened.
+fn by_its_path(t: &Try, file: &Path) {
+    t.act(true, &json!({"do": "click", "target": t.button()}));
+    t.open();
+    let app = t.mac.find(t.browser).unwrap();
+    let run = i32::try_from(app.run).unwrap();
+    let read = || t.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).unwrap_or_default();
+    let fields = |v: &View| v.controls.iter().filter(|c| c.role.writes() && !c.in_page()).count();
+    let within = |time: u64, so: &dyn Fn(&View) -> bool| {
+        let from = clock::now();
+        loop {
+            let view = read();
+            let past = clock::now().since(from);
+            if so(&view) || past > Duration::from_millis(time) {
+                return (so(&view), past, view);
+            }
+            std::thread::park_timeout(Duration::from_millis(20));
+        }
+    };
+    let before = fields(&read());
+    for to in [Some(run), None] {
+        let how = if to.is_some() { "from behind" } else { "in front" };
+        if to.is_none() {
+            assert!(Command::new("open").args(["-a", t.browser]).status().unwrap().success());
+            std::thread::park_timeout(Duration::from_millis(500));
+            println!("       in front now: {}", form::in_front());
+        }
+        key(5, CGEventFlags::MaskCommand | CGEventFlags::MaskShift, to);
+        let (came, past, view) = within(2000, &|v| fields(v) > before);
+        println!("       the field for a path, {how}: {came} after {past:?}");
+        if !came {
+            continue;
+        }
+        view.controls.iter().filter(|c| !c.in_page()).for_each(|c| println!("       {}", c.line()));
+        let field = view.controls.iter().find(|c| Some(c.id) == view.focus && c.role.writes());
+        let Some(field) = field.or_else(|| view.controls.iter().rfind(|c| c.role.writes() && !c.in_page()))
+        else {
+            continue;
+        };
+        let table = Table::new(Caller::at(Level::Full), Vec::new());
+        let action = Action::Write(field.clone(), file.display().to_string());
+        let now = clock::now();
+        let case =
+            Case { app: app.clone(), action, view: &view, marked: false, stood: false, gone: &[], now };
+        if let Verdict::Go(permit) = Guard::default().judge(&table, case, None) {
+            println!("       written: {:?}", t.mac.act(permit, clock::now() + LONGEST_CALL));
+        }
+        key(36, CGEventFlags::empty(), to);
+        let is = |v: &View| {
+            v.file_windows
+                .first()
+                .and_then(|w| w.files.as_ref())
+                .is_some_and(|f| *f == [file.display().to_string()])
+        };
+        let (right, past, view) = within(3000, &is);
+        let files: Vec<_> = view.file_windows.iter().map(|w| &w.files).collect();
+        println!("       chosen by its path, {how}: {right} after {past:?}, {files:?}");
+        break;
+    }
+    let _ = Command::new("open").arg(&t.theirs_at).status();
+    std::thread::park_timeout(Duration::from_millis(800));
+    t.cancels();
 }
 
 /// Without `choose`: a row is clicked, and then the button that opens, or Return.
