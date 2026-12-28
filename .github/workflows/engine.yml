@@ -104,12 +104,12 @@ jobs:
     if: github.event.schedule == '17 5 * * 0' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # On one machine 55 faults took 26 minutes.
-    strategy: { fail-fast: false, matrix: { half: [0, 1] } }
+    # On one machine 55 faults took 26 minutes. A list of faults that has grown gets more parts, and no more time.
+    strategy: { fail-fast: false, matrix: { part: [0, 1, 2, 3, 4, 5, 6, 7] } }
     steps:
       - *checkout
       - run: rustup toolchain install
-      - run: HALF=${{ matrix.half }} ./faults.sh
+      - run: PART=${{ matrix.part }}/8 ./faults.sh
 
   # Each rule is broken on purpose, and has to be noticed.
   breaks:
