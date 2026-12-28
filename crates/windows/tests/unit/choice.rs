@@ -3,7 +3,7 @@ use std::time::Duration;
 use engine::hands::Moment;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_1, VK_LWIN};
 
-use super::{LAST, Lent, how, pressed};
+use super::{LAST, Lent, clicked, how, pressed};
 use crate::lock;
 
 #[test]
@@ -28,12 +28,18 @@ fn it_goes_by_what_they_did_last() {
 }
 
 #[test]
-fn the_windows_key_leaves_nothing_if_it_was_for_another_key() {
+fn what_they_did_last_is_what_counts() {
     for (keys, leaves) in [(vec![VK_LWIN], true), (vec![VK_LWIN, VK_1], false)] {
         keys.iter().for_each(|k| pressed(*k, false));
         keys.iter().rev().for_each(|k| pressed(*k, true));
         assert!(lock(&LAST).escaped == leaves, "{keys:?}");
     }
+    // They were on the taskbar, but the last they did was a click in their own app. So nothing says that they chose the other.
+    let mut lent = Lent::to(1);
+    lent.opened(7, lent.since);
+    lent.came(2);
+    clicked(0, (0, 0));
+    assert!(!lent.came(1) && lent.chosen(1).is_none(), "a click in their own app");
 }
 
 #[test]
