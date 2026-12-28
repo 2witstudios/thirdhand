@@ -12,13 +12,15 @@
 <div id="builds" role="listbox" hidden></div>
 <div class="row">Track <div id="track" role="combobox" aria-label="Track" aria-expanded="false" tabindex="0">Choose</div></div>
 <div id="tracks" role="listbox" hidden><div role="option">Beta</div><div role="option">Stable</div></div>
+<div id="more"></div><button id="search">Search</button><div id="found" role="listbox" aria-label="Found" hidden><div role="option">Result 1</div><div role="option">Result 2</div></div>
+<div id="owner" role="combobox" aria-label="Owner" aria-expanded="false" tabindex="0">Choose</div><div id="people" hidden><label>Find people <input id="who"></label><div id="found-people" role="listbox"></div></div>
 <label>Screenshots <input type="file" id="shots" multiple></label>
 <div id="save" role="button" tabindex="0">Save draft</div> <button id="submit">Add for Review</button>
 <p id="status" role="status"></p>
 <div id="far"><button id="below">Below the fold</button></div><a href="/slow">Slow Store</a>
 <script>
 // Keeps its own copy of every field, as React pages do: a value set without an event is not known here.
-const S={version:"",notes:"",description:"",category:"Games",phased:false,when:"manual",build:"",track:"",files:[],saved:null,submitted:0,below:0,events:[],webdriver:navigator.webdriver},$=i=>document.getElementById(i);
+const S={version:"",notes:"",description:"",category:"Games",phased:false,when:"manual",build:"",track:"",region:"",found:"",one:"",two:"",three:"",four:"",owner:"",files:[],saved:null,submitted:0,below:0,events:[],webdriver:navigator.webdriver},$=i=>document.getElementById(i);
 let q=Promise.resolve();const send=()=>{const b=JSON.stringify(S);q=q.then(()=>fetch("/state",{method:"POST",body:b}).catch(()=>{}))};
 for(const t of ["pointermove","mousedown","mouseup","click","keydown","beforeinput","input","change","focusin","visibilitychange"])document.addEventListener(t,e=>{
  if(t==="pointermove"&&S.events.at(-1)?.t===t)return;
@@ -33,6 +35,16 @@ $("shots").addEventListener("change",e=>{S.files=[...e.target.files].map(f=>f.na
 $("build").onclick=()=>{$("build").setAttribute("aria-expanded","true");$("builds").hidden=false;$("builds").textContent="Loading…";setTimeout(()=>{$("builds").replaceChildren(...["41","42","43"].map(n=>{const o=document.createElement("div");o.role="option";o.textContent="Build "+n;o.onclick=()=>{S.build=n;$("build").textContent="Build "+n;$("builds").hidden=true;$("build").setAttribute("aria-expanded","false");send()};return o}))},600)};
 const track=on=>{$("tracks").hidden=!on;$("track").setAttribute("aria-expanded",on)};$("track").onclick=()=>track(true);
 [...$("tracks").children].forEach(o=>o.onclick=()=>{S.track=$("track").textContent=o.textContent;track(false);send()});
+// Region's list goes for good as one is chosen, and it still says that it is open. One loads once Two is opened, Three once Four is; those two say which list is theirs.
+const pop=(id,label,rows,load,linked)=>{const b=document.createElement("div"),l=document.createElement("div");b.role="combobox";b.tabIndex=0;b.ariaLabel=label;b.ariaExpanded="false";b.textContent="Choose";l.role="listbox";l.id=id+"s";l.hidden=true;if(linked)b.setAttribute("aria-controls",l.id);$("more").append(b,l);
+ const fill=()=>l.replaceChildren(...rows.map(n=>{const o=document.createElement("div");o.role="option";o.textContent=n;o.onclick=()=>{S[id]=b.textContent=n;l.hidden=true;if(id!=="region")b.ariaExpanded="false";send()};return o}));
+ b.onclick=()=>{if(S.region&&id==="region")return;const on=l.hidden;l.hidden=!on;b.ariaExpanded=on;if(on){l.textContent="Loading…";load(fill)}}};
+let one,three;pop("region","Region",["North","South"],f=>f());pop("one","One",["One A","One B"],f=>one=f);pop("two","Two",["Two A","Two B"],f=>{one&&setTimeout(one,300);setTimeout(f,1300)});
+pop("three","Three",["Three A","Three B"],f=>three=f,true);pop("four","Four",["Four A","Four B"],f=>{three&&setTimeout(three,300);setTimeout(f,1300)},true);
+// Its list comes only once something is typed in it.
+$("owner").onclick=()=>{const on=$("people").hidden;$("people").hidden=!on;$("owner").ariaExpanded=on};
+$("who").oninput=()=>$("found-people").replaceChildren(...["Ana","Anton"].map(n=>{const o=document.createElement("div");o.role="option";o.textContent=n;o.onclick=()=>{S.owner=$("owner").textContent=n;$("people").hidden=true;$("owner").ariaExpanded="false";send()};return o}));
+$("search").onclick=()=>{$("found").hidden=false};[...$("found").children].forEach(o=>o.onclick=()=>{S.found=o.textContent;send()});
 $("save").onclick=()=>{S.saved={version:S.version,notes:S.notes,description:S.description,category:S.category,phased:S.phased,when:S.when,build:S.build};$("status").textContent="Draft saved";send()};
 $("submit").onclick=()=>{S.submitted++;$("status").textContent="Waiting for review";send()};
 $("below").onclick=()=>{S.below++;send()};send();
