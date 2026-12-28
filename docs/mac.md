@@ -428,6 +428,8 @@ can be the person's, with their draft in it. So a key or a command goes only whe
 - **After a tab closed nothing is ours any more,** for no agent, because the tab that comes up can be theirs. A click on something in a
   tab's own item, such as its Close, counts as that at once: Chrome on Windows went on listing the tab for a moment [on the Mac: not
   measured yet]. Else it shows from one read to the next as a tab less in the same window, or as another one up that no agent chose.
+- **A page can ask something and close its tab by the answer.** While the question is open its window is the one in use, or the browser names no
+  tabs, so what each window showed before is kept until its tabs are named again. Found on Windows; on the Mac the test for it in real browsers hasn't run yet.
 - **Known limits:** a page can close its own tab by a button in it, and until the browser's list shows that, a key can go into the tab under
   it. And a dialog that closes after our last look and that they open again before the next one still counts as ours.
 - **Known limit:** their file that they open from another app comes up in the app we work in. No key goes into its text, but one can go to a

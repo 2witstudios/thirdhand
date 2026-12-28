@@ -30,8 +30,8 @@ pub(crate) struct Ours {
     sent: bool,
     /// Those that agents used something in, with their numbers.
     used: Vec<(El, u64)>,
-    /// What the last read showed.
-    saw: Option<Saw>,
+    /// What each window showed as it was read last, the latest at the end.
+    saw: Vec<Saw>,
     /// The tab that an agent chose, and whether a read has shown it up since. Until another one is up.
     chose: Option<(Id, bool)>,
 }
@@ -69,6 +69,31 @@ impl Ours {
         self.claims.push(had.unwrap_or_else(|| (who, new())));
         let last = self.claims.len() - 1;
         &mut self.claims[last].1
+    }
+
+    /// Whether a tab or a window is gone by this read, so that what is up now can be the person's. With a tab less in the same window it is, whatever
+    /// closed that. So it is with another tab up than before, unless the agent chose that: the list can be late. A window less counts if a key or a
+    /// command did that: a dialog is answered by a click. While a page `asks` something its question is in use, or the browser names no tabs, and
+    /// the page can close its tab by the answer. So what was seen before that is kept, for when the browser names them again.
+    fn shows_less(&mut self, now: Saw, asks: bool) -> bool {
+        let mut less = self.sent && self.saw.last().is_some_and(|last| now.windows < last.windows);
+        if self.saw.len() > MOST {
+            self.saw.remove(0);
+        }
+        let was = self.saw.iter().position(|was| was.window == now.window).map(|n| self.saw.remove(n));
+        let Some(was) = was else {
+            self.saw.push(now);
+            return less;
+        };
+        if asks && now.tabs == 0 && was.tabs > 0 {
+            self.saw.push(Saw { windows: now.windows, ..was });
+            return less;
+        }
+        let chosen;
+        (chosen, self.chose) = choice(self.chose, was.up, now.up);
+        less |= now.tabs < was.tabs || now.tabs == was.tabs && now.up != was.up && !chosen;
+        self.saw.push(now);
+        less
     }
 
     fn all(&mut self) -> impl Iterator<Item = &mut Claim> {
@@ -156,10 +181,7 @@ impl Session {
         others.flatten().is_some_and(|w| w.is_empty())
     }
 
-    /// What a read shows. With a tab less in the same window another one is up, which can be the person's, whatever closed it. So it is
-    /// with another tab up than before, unless the agent chose that: the list can be late. A window
-    /// less counts if a key or a command did that: a dialog is answered by a click. The app can keep that one and show it again, for the
-    /// person, so nothing that was used in it counts any more.
+    /// What a read shows. The app can keep a window that is gone and show it again, for the person, so nothing that was used in it counts any more.
     pub(super) fn saw(&mut self, window: Option<El>, controls: &[Control], windows: &[El]) {
         let shut: Vec<_> = self.ours.used.extract_if(.., |(w, _)| !windows.contains(w)).collect();
         for (_, shut) in shut {
@@ -167,18 +189,12 @@ impl Session {
         }
         let tabs = || controls.iter().filter(|c| c.role == Role::Tab && !c.place.is_page());
         let up = tabs().find(|c| c.selected).map(|c| c.id);
-        let now = window.map(|window| Saw { window, tabs: tabs().count(), up, windows: windows.len() });
-        if let (Some(was), Some(now)) = (&self.ours.saw, &now) {
-            let chosen;
-            (chosen, self.ours.chose) = choice(self.ours.chose, was.up, now.up);
-            let another = now.tabs == was.tabs && now.up != was.up && !chosen;
-            if was.window == now.window && (now.tabs < was.tabs || another)
-                || self.ours.sent && now.windows < was.windows
-            {
-                self.closed();
-            }
+        let Some(window) = window else { return };
+        let now = Saw { window, tabs: tabs().count(), up, windows: windows.len() };
+        let asks = controls.iter().any(|c| c.role == Role::Dialog);
+        if self.ours.shows_less(now, asks) {
+            self.closed();
         }
-        self.ours.saw = now;
     }
 
     /// Whether a key of ours may go, or a menu's command. Asked last before it is sent.

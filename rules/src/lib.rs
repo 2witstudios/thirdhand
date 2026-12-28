@@ -61,7 +61,7 @@ const APART: [(&[&str], usize); 8] = [
     // they were last, and what an agent used. 113 are for finding out whether a field of the browser's own has the cursor. 26 keep
     // the cursor out of a field in Safari while the person is in another of its windows. 43 are for refusing a key before the front is lent
     // for it, and any key if a browser doesn't say what has the cursor.
-    (&["crates/mac/"], 8_013),
+    (&["crates/mac/"], 8_029),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
