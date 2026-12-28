@@ -76,7 +76,7 @@ The person may be asleep. So a question in the chat, or on the phone as in part 
 | `why` | |
 |---|---|
 | `time` | its 10 minutes are over |
-| `busy` | another question is open that can't be put off |
+| `busy` | another question has the place, and can't be put off. thirdhand's window has one place, and on Windows the phones share it. In chats each question has its own |
 | `app` | another agent is at work in the app, and still was after a minute |
 | `long` | the question is too long for the chat |
 | `locked` | the computer is locked, and the step can't be asked about or done like that |
