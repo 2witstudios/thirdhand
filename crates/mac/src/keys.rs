@@ -61,7 +61,7 @@ fn layout() -> HashMap<char, Key> {
     told.recv_timeout(quirks::MAIN_THREAD).unwrap_or_default()
 }
 
-const ELSEWHERE: &str = "the app's cursor isn't known to be in the window you work in, and another one can be the person's, so no key was sent. Use what your window shows instead";
+const ELSEWHERE: &str = "no key was sent: the app's cursor isn't known to be in the window you work in, and the person may be typing there. Click the field or a control in your window first, then press the key";
 
 /// Presses them, where the permit says they land.
 pub(crate) fn press(

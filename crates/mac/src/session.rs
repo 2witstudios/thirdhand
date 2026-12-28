@@ -17,7 +17,11 @@ use crate::ears::Ears;
 use crate::menus::Known;
 use crate::wake::Wake;
 use crate::walk::{self, Kept, Wrote};
-use crate::{apps, clock, front, quirks};
+use crate::{apps, clock, quirks};
+
+mod ours;
+use ours::Ours;
+pub(crate) use ours::{STARTS, in_use};
 
 /// Asked of a window as well, in the same question.
 const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
@@ -33,8 +37,7 @@ pub(crate) struct Session {
     pub(crate) menus: Known,
     /// What waits for the front to be clicked, and since when.
     pub(crate) aimed: Option<(Id, Moment)>,
-    /// The window of what was used last, and all there were then.
-    works_in: Option<(El, Vec<El>)>,
+    ours: Ours,
     wake: Wake,
     kept: Kept<El>,
     /// When a step last wrote something.
@@ -49,7 +52,8 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    pub(crate) fn new(pid: i32, key: &str) -> Session {
+    /// `started`: when a step of ours started it, if one did.
+    pub(crate) fn new(pid: i32, key: &str, started: Option<Moment>) -> Session {
         Session {
             pid,
             app: El::app(pid),
@@ -57,7 +61,7 @@ impl Session {
             key: key.to_owned(),
             menus: Known::default(),
             aimed: None,
-            works_in: None,
+            ours: started.map(Ours::started).unwrap_or_default(),
             wake: Wake::default(),
             kept: Kept::new(),
             wrote: Moment::default(),
@@ -73,6 +77,7 @@ impl Session {
     pub(crate) fn read(&mut self, scope: Scope, until: Moment) -> Result<View, Trouble> {
         clock::trace_read(|| "to read".to_owned());
         self.forget_wrote();
+        self.goes_on();
         self.wake.ask(&self.app, &self.key, until);
         let at = clock::now();
         let sorts = &self.sorts;
@@ -128,10 +133,16 @@ impl Session {
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
+        self.shows(&real);
         let mut view = View { at, controls, focus, default, files, cut, loading };
         view.loading |=
             self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
         Ok(view)
+    }
+
+    /// The engine asks something, so the step it is at isn't over.
+    pub(crate) fn goes_on(&mut self) {
+        self.ours.goes_on();
     }
 
     /// Has the app say what happens in it from now on.
@@ -215,41 +226,6 @@ impl Session {
     /// Whose options are told from now on, and what these were while it was open.
     pub(crate) fn unfolded(&mut self, of: Option<Id>, held: Vec<El>) {
         (self.kept.unfolded, self.kept.held) = (of, held);
-    }
-
-    /// Notes in which window something is about to be used.
-    pub(crate) fn works_in(&mut self, c: &Control, until: Moment) {
-        let window = self.kept.el(c.id).and_then(|el| el.get("AXWindow", until).ok()?.element());
-        self.works_in = window.map(|w| (w, self.windows(until)));
-    }
-
-    /// The app's windows on this desktop. Finder counts its desktop among them.
-    fn windows(&self, until: Moment) -> Vec<El> {
-        let mut all = self.app.get("AXWindows", until).map(|w| w.elements()).unwrap_or_default();
-        all.retain(|w| w.get("AXRole", until).is_ok_and(|r| r.text() == "AXWindow"));
-        all
-    }
-
-    /// Whether this is the window we work in: `AXFocusedWindow`, which gets the keys, or `AXMainWindow`, which a menu's command is for. It
-    /// may be the person's: our Tab took their cursor out of their text in another window of the same app (Chrome on macOS 15 and 26,
-    /// run 52222673159). While they are in this app, one that opened since can be theirs too.
-    pub(crate) fn is_ours(&self, which: &'static str, until: Moment) -> bool {
-        let Some(now) = self.app.get(which, until).ok().and_then(|w| w.element()) else {
-            return false;
-        };
-        match &self.works_in {
-            Some((ours, before)) => {
-                now == *ours || !self.has_the_person() && !before.is_empty() && !before.contains(&now)
-            }
-            // Nothing was used yet, so it is known only if there is no other.
-            None => self.windows(until) == [now],
-        }
-    }
-
-    /// Whether the person has this app in front, and not we.
-    pub(crate) fn has_the_person(&self) -> bool {
-        let now = front::now();
-        front::has(self.pid) && now.app == now.theirs
     }
 
     /// Whether the cursor is in a password field, or in something that can't say.

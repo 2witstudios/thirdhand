@@ -12,6 +12,8 @@ pub(super) fn in_a_lending(folder: &Path) {
         let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
         engine.look(&call(), Some("Contract"), None, None);
         let run = form.run;
+        // A key goes only to a window that something was used in.
+        engine.act(&call(), "Contract", &json!([{"do": "click", "target": "News"}]));
         let end = std::thread::spawn(move || {
             let from = clock::now();
             let lent = || front::now().app == Some(run.into()) && matches!(front::now().by, Who::Us(_));

@@ -55,6 +55,8 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(Default)]
 pub struct Mac {
     sessions: Mutex<HashMap<i32, Known>>,
+    /// The app that a step started last, and when.
+    started: Mutex<Option<(String, Moment)>>,
 }
 
 /// What is known of the app with a process number, when that process began and the system's name for it.
@@ -80,7 +82,9 @@ impl Mac {
         if !all.contains_key(&pid) {
             all.retain(|pid, _| apps::runs(*pid));
         }
-        let new = || (started, app.key.clone(), Arc::new(Mutex::new(Session::new(pid, &app.key))));
+        let by_us = || lock(&self.started).take_if(|(key, _)| *key == app.key).map(|(_, at)| at);
+        let by_us = || by_us().filter(|at| clock::now().since(*at) < session::STARTS);
+        let new = || (started, app.key.clone(), Arc::new(Mutex::new(Session::new(pid, &app.key, by_us()))));
         Ok(Arc::clone(&all.entry(pid).or_insert_with(new).2))
     }
 
@@ -108,6 +112,11 @@ impl Mac {
             front::behind(app.run, permit.ticket());
         }
         if let Action::Start(file) = permit.action() {
+            let running = i32::try_from(app.run).ok().filter(|pid| *pid > 0 && apps::runs(*pid));
+            match running.and_then(|pid| lock(&self.sessions).get(&pid).map(|(.., s)| Arc::clone(s))) {
+                Some(session) => lock(&session).begins(),
+                None => *lock(&self.started) = running.is_none().then(|| (app.key.clone(), began)),
+            }
             return start::start(app, file.as_deref(), permit.ticket(), until);
         }
         let session = self.session(app).map_err(|_| No::Gone)?;
@@ -207,6 +216,7 @@ impl Hands for Mac {
             };
             let key = {
                 let mut session = lock(&session);
+                session.goes_on();
                 // That it ended is known without asking it.
                 if may_use(&app.key) {
                     session.listen(until);
