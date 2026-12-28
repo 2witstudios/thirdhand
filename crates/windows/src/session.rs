@@ -56,8 +56,6 @@ pub(crate) struct Session {
     used: Option<Key>,
     /// The page that was waited for in vain, or that there was none. Some never finish loading.
     waited: Option<Option<Key>>,
-    /// The pop-up that isn't opened before the person has paused, and since when.
-    pub(crate) waits: Option<(Key, Moment)>,
 }
 
 /// Numbers are never used twice, so an old one can't mean another control.
@@ -130,7 +128,6 @@ impl Session {
             default: None,
             used: None,
             waited: None,
-            waits: None,
         }
     }
 
