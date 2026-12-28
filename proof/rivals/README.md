@@ -51,7 +51,9 @@ Each is the newest version on the day of the run, set up as its makers' document
 - agent-desktop, where a row is off the screen: scroll to it, look afresh, try again. Where a choice fails: look at the state, write the value, or act on the option itself in a fresh look. Where a control doesn't do what was wanted: use an action it advertises;
 - Cua Driver, where a row can't be targeted: scroll and click at its place in a picture of the window. Where a menu isn't found: read the titles and try again. Where it stopped typing halfway: write the field again, which replaces all of it. Where it couldn't give the front back: look, and do what isn't done yet.
 
-All runs of those two were then made again, and the new ones replace all the earlier ones of theirs, whether better or worse. Our own two tools' failed answers were read in the same way. They name no way on that our routes leave out now. The first run on the Mac, where a page was still loading or the person was busy, was from before our routes followed that.
+All runs of those two were then made again, and the new ones replace all the earlier ones of theirs, whether better or worse. There was one more fault of ours, on Windows: Cua Driver's own pointer stays on the screen for a second or two after a job, and we counted what was left of it against the next run, before that had begun. Now a run begins once nothing lies over the person's windows, for every tool.
+
+Our own two tools' failed answers were read in the same way. They name no way on that our routes leave out now. The first run on the Mac, where a page was still loading or the person was busy, was from before our routes followed that.
 
 **The order of the tools is fixed, ours first.** Whatever is cold on a machine is paid by the first one. That can only cost us, and shows in the longest time more than in the median.
 
