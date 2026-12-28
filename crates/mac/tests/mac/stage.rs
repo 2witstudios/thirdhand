@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod asked_back;
+mod comes;
 mod ends;
 mod form;
 mod heap;
@@ -33,7 +34,7 @@ use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 1] = [("a started app comes forward", ends::comes)];
+const ALL: [(&str, Test); 1] = [("a started app comes forward", comes::again_and_again)];
 
 pub(crate) fn main() {
     if !std::env::args().any(|a| a == "--ignored") {

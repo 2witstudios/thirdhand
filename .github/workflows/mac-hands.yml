@@ -10,7 +10,7 @@ concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   contract:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 55
     # There is one hosted Mac with macOS 27, so only a commit that says [macOS 27] takes it: one for each larger change.
     # [macOS 26 only] is for a test that was mended for that one.
     strategy:
@@ -19,19 +19,32 @@ jobs:
         os: [macos-26]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: pu/mac-lend-main, path: mains }
       - name: The Rust version this repository names
         run: rustup toolchain install
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
       - name: Allow Accessibility
         run: |
-          for test in stage; do
-            program=$(cargo test -p mac-hands --locked --test $test --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
+          for one in .:stage .:engine mains:stage; do
+            program=$(cd "${one%:*}" && cargo test -p mac-hands --locked --test "${one#*:}" --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
             sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
           done
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
-      - name: It is started again and again
-        timeout-minutes: 18
+      - name: Finder's window between theirs, 20 times
+        timeout-minutes: 7
         env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh stage
+        run: crates/mac/tests/hosted.sh engine
+      - name: An app is started, by main's hands and by these in turn
+        if: "!cancelled()"
+        timeout-minutes: 25
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_STARTS: 38 }
+        run: |
+          failed=0
+          for block in 1 2 3 4; do
+            (cd mains && THIRDHAND_HANDS=main crates/mac/tests/hosted.sh stage) || failed=1
+            THIRDHAND_HANDS=146 crates/mac/tests/hosted.sh stage || failed=1
+          done
+          exit $failed

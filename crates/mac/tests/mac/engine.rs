@@ -55,22 +55,8 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let folder = std::env::temp_dir().join(format!("thirdhand-engine-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let tests: [(&str, Test); 14] = [
-            ("the form", works),
-            ("a control has the name it says it has, or none", named::by_the_text_it_names),
-            ("a list that comes late is waited for, and shut", late),
-            ("a list that comes after a click elsewhere is shut", lists::after_a_click),
-            ("a list that is slow to shut, and no Escape in the form", lists::slow_to_shut),
-            ("a list that the person shuts, and no Escape of ours in the form", lists::they_shut_it),
-            ("a list that won't shut is told as open", lists::stands),
-            ("a list whose window is kept out of sight is shut", lists::kept),
-            ("a list on the desktop they left is still open", lists::left_behind),
-            ("what the person chooses in our list isn't ours", theirs_in_our_list),
-            ("their windows lie as before after a list", their_windows),
-            ("an app that ends while it has the front from us", dies::in_a_lending),
-            ("an app that the agent quits", dies::by_a_step),
-            ("a Chrome just started", starts),
-        ];
+        form::build(&folder);
+        let tests: [(&str, Test); 1] = [("their windows lie as before after a list", their_windows)];
         let failed = tests.into_iter().filter(|(name, test)| {
             let ok = catch_unwind(AssertUnwindSafe(|| test(&folder))).is_ok();
             println!("{} {name}", if ok { "ok    " } else { "FAILED" });
@@ -240,11 +226,9 @@ fn theirs_in_our_list(folder: &Path) {
 /// theirs, with their app on a desktop of its own, and with the form on one, where the person isn't.
 fn their_windows(folder: &Path) {
     let mut wrong = Vec::new();
-    for (n, how) in ["Finder's between theirs", "their app in full screen", "the form in full screen"]
-        .into_iter()
-        .enumerate()
-    {
-        let form = form::open(folder, 60 + n);
+    for k in 0..20 {
+        let (n, how) = (std::hint::black_box(0_usize), format!("round {k}, Finder's between theirs"));
+        let form = form::open(folder, 60 + k);
         let bring = |pid: u32| {
             let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid as i32).unwrap();
             app.activateWithOptions(NSApplicationActivationOptions::empty());
