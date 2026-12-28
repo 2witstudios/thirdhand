@@ -87,10 +87,6 @@ fn join_for(window: isize, front: isize) {
     unsafe {
         let _joined = desk::Joined::new(GetCurrentThreadId(), desk::thread_of(front));
         let _ = AllowSetForegroundWindow(GetCurrentProcessId());
-        // To join can take as long as that app hangs, and the person may have gone on.
-        if !is_front(front) {
-            return;
-        }
         let _ = BringWindowToTop(at(window));
         let _ = SetForegroundWindow(at(window));
     }
@@ -235,7 +231,7 @@ fn came(window: isize, when: Moment) -> bool {
     // From a list of apps, the taskbar or the start menu they go on to what they want, and that is what they
     // called.
     if pid == 0 || desk::is_launcher(window) {
-        state(|s| s.lent.opened(window, false));
+        state(|s| s.lent.opened(window));
         return true;
     }
     if state(|s| s.lent.came(pid)) {
