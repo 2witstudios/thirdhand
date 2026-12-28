@@ -65,6 +65,7 @@ impl Choice {
     /// The front is lent, and what was before doesn't count.
     pub(crate) fn anew(&mut self) {
         *self = Choice { spot: self.spot, ..Choice::default() };
+        let _ = desk::pressed();
     }
 
     /// One is in front.

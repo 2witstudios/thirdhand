@@ -169,7 +169,6 @@ pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
         s.record.borrowing(pid.into(), ticket);
         s.choice.anew();
     });
-    let _ = desk::pressed();
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
         return true;
     }
