@@ -53,7 +53,7 @@ def page():
 try:
     c.look(a); check("typing while a page is filled in", 5, page, .08, .4, 0, 7, keys=True)
     check("the same without a pause", 5, page, .04, .04, 0, 5, keys=True)
-    from clicks import bring
+    import clicks; from clicks import bring
     def consoles():
         all = set()
         for kind in ("CASCADIA_HOSTING_WINDOW_CLASS", "ConsoleWindowClass"):
@@ -76,5 +76,17 @@ try:
     tries = list(itertools.islice(filter(None, map(just_in_front, range(50))), 30)); came = [t for t in tries if not t[0] or t[1]]; good = len(tries) == 30 and not came
     print("       seconds since they last touched anything:", *(f"{t[2]}{' CAME' if t in came else ''}" for t in tries))
     print("ok  " if good else "FAIL", f"nor does Chrome come forward again just after it was in front: {len(came)} of {len(tries)}", *([] if good else came[:3]), flush=True); good or bad.append("just in front")
+    # The person works in another window of that very Chrome. A real drop-down can't be mistaken for anybody else's list, that of "Build" can.
+    def choose(name, option):
+        before = w.state["events"], w.state["category"], w.state["build"]; ok, out, ms = c.act(a, ("choose", name, option)); time.sleep(1); return ok, out, ms, before != (w.state["events"], w.state["category"], w.state["build"])
+    def says(name, good, saw): print("ok  " if good else "FAIL", name, *([] if good else [saw]), flush=True); good or bad.append(name)
+    c = start(full=True); c.look(a)
+    with clicks.Beside(w) as person:
+        for option in sorted(("Utilities", "Games", "Developer Tools"), key=lambda o: o == w.state["category"]):
+            ok, out, ms, _ = choose("Category", option); says(f"a drop-down is chosen from while they click in another window of that Chrome ({ms} ms, {person.clicks} clicks)", ok and w.state["category"] == option and ms < 2000, (w.state["category"], out[:600]))
+        for n in range(3):
+            ok, out, ms, did = choose("Build", "Build 42"); says(f"a list that could be theirs isn't opened then, and the step says why ({ms} ms, {person.clicks} clicks)", not ok and "the person is busy in this browser" in out and not did, (did, out[:600]))
+        says("they were in that window all the while", person.stayed(), person.fronts)
+        person.on = False; person.thread.join(); ok, out, ms, _ = choose("Build", "Build 42"); says(f"and it works once they stop ({ms} ms)", ok and w.state["build"] == "42", (w.state["build"], out[:600]))
 finally: w.close()
 mcp.stop(); mcp.not_confirmed(); print(f"{len(bad)} failed"); sys.exit(bool(bad))
