@@ -58,6 +58,8 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         if name == "Slow" { list.menu = SlowMenu() }
         list.addItems(withTitles: ["Free", "Team", "Business"])
         list.setAccessibilityLabel(name)
+        // As wide as they like, they would make the window reach under Slow's.
+        list.widthAnchor.constraint(equalToConstant: 76).isActive = true
         list.target = self
         list.action = #selector(lateChosen)
         NotificationCenter.default.addObserver(forName: NSPopUpButton.willPopUpNotification, object: list, queue: nil) { [self] _ in
