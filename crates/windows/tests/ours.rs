@@ -209,11 +209,11 @@ fn no_command_at_first() {
     let s = scene("first");
     s.they_click("Contract", FIELD);
     s.they_leave();
+    pause(2200);
     let texts = [("Theirs", "their words"), ("Contract", "")];
     kept(&s.cut(), ELSEWHERE, &texts);
     pause(500);
     kept(ELSEWHERE, ELSEWHERE, &texts);
-    pause(2200);
     s.mine();
     went(&s.cut(), "Contract", "");
 }
