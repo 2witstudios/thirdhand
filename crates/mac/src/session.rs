@@ -17,7 +17,7 @@ use crate::ears::Ears;
 use crate::menus::Known;
 use crate::wake::Wake;
 use crate::walk::{self, Kept, Wrote};
-use crate::{apps, clock, quirks};
+use crate::{apps, clock, front, quirks};
 
 /// Asked of a window as well, in the same question.
 const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
@@ -33,6 +33,8 @@ pub(crate) struct Session {
     pub(crate) menus: Known,
     /// What waits for the front to be clicked, and since when.
     pub(crate) aimed: Option<(Id, Moment)>,
+    /// The window of what was used last, and all there were then.
+    works_in: Option<(El, Vec<El>)>,
     wake: Wake,
     kept: Kept<El>,
     /// When a step last wrote something.
@@ -55,6 +57,7 @@ impl Session {
             key: key.to_owned(),
             menus: Known::default(),
             aimed: None,
+            works_in: None,
             wake: Wake::default(),
             kept: Kept::new(),
             wrote: Moment::default(),
@@ -212,6 +215,41 @@ impl Session {
     /// Whose options are told from now on, and what these were while it was open.
     pub(crate) fn unfolded(&mut self, of: Option<Id>, held: Vec<El>) {
         (self.kept.unfolded, self.kept.held) = (of, held);
+    }
+
+    /// Notes in which window something is about to be used.
+    pub(crate) fn works_in(&mut self, c: &Control, until: Moment) {
+        let window = self.kept.el(c.id).and_then(|el| el.get("AXWindow", until).ok()?.element());
+        self.works_in = window.map(|w| (w, self.windows(until)));
+    }
+
+    /// The app's windows on this desktop. Finder counts its desktop among them.
+    fn windows(&self, until: Moment) -> Vec<El> {
+        let mut all = self.app.get("AXWindows", until).map(|w| w.elements()).unwrap_or_default();
+        all.retain(|w| w.get("AXRole", until).is_ok_and(|r| r.text() == "AXWindow"));
+        all
+    }
+
+    /// Whether this is the window we work in: `AXFocusedWindow`, which gets the keys, or `AXMainWindow`, which a menu's command is for. It
+    /// may be the person's: our Tab took their cursor out of their text in another window of the same app (Chrome on macOS 15 and 26,
+    /// run 52222673159). While they are in this app, one that opened since can be theirs too.
+    pub(crate) fn is_ours(&self, which: &'static str, until: Moment) -> bool {
+        let Some(now) = self.app.get(which, until).ok().and_then(|w| w.element()) else {
+            return false;
+        };
+        match &self.works_in {
+            Some((ours, before)) => {
+                now == *ours || !self.has_the_person() && !before.is_empty() && !before.contains(&now)
+            }
+            // Nothing was used yet, so it is known only if there is no other.
+            None => self.windows(until) == [now],
+        }
+    }
+
+    /// Whether the person has this app in front, and not we.
+    pub(crate) fn has_the_person(&self) -> bool {
+        let now = front::now();
+        front::has(self.pid) && now.app == now.theirs
     }
 
     /// Whether the cursor is in a password field, or in something that can't say.

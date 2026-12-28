@@ -268,7 +268,8 @@ pub(crate) fn shut(menus: &Menus, menu: Option<&El>, until: Moment) -> bool {
         return true;
     }
     // A browser's menus don't take that, only the key.
-    keys::escape(menus.pid) && done(until)
+    // Looked at right before: with no menu open it would go to a window, which can be the person's.
+    !menus.open() || keys::escape(menus.pid) && done(until)
 }
 
 /// The menu inside a pop-up button, if it has one now.
