@@ -88,7 +88,10 @@ def table(deeds, questions, checks, mode):
     rows += [(d.check, d.control, "**not asked**", d.what + ", refused" * d.refused, "can't be taken back" if d.must else "can be changed") for d in deeds if not d.question]
     for r in rows: yield "| " + " | ".join(c.replace("|", "/") for c in r) + " |"
 
-def tell(lines):
+def tell(lines, ran):
+    """`ran` is whether every step went through, whatever came of the questions. The Mac waits for that, not for the verdict."""
+    if at := os.environ.get("GITHUB_OUTPUT"):
+        with open(at, "a", encoding="utf-8") as f: f.write(f"ran={str(ran).lower()}\n")
     text = "\n".join(lines); print(text, flush=True)
     if at := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(at, "a", encoding="utf-8") as f: f.write(text + "\n\n")

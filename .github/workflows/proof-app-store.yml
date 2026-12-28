@@ -35,6 +35,7 @@ jobs:
     needs: which
     runs-on: windows-2025
     timeout-minutes: 35
+    outputs: { ran: "${{ steps.asked.outputs.ran }}" }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: cargo build --locked -p asc
@@ -43,7 +44,8 @@ jobs:
       - env: { WALK: unclear }
         run: python proof/apps/asc/thirdhand.py target/debug/asc.exe
         timeout-minutes: 6
-      - if: (success() || failure()) && needs.which.outputs.every == 'true'
+      - id: asked
+        if: (success() || failure()) && needs.which.outputs.every == 'true'
         run: python proof/apps/asc/thirdhand.py target/debug/asc.exe
         timeout-minutes: 6
       - if: (success() || failure()) && needs.which.outputs.every == 'true'
@@ -58,9 +60,9 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: windows, path: bench/out/kept, retention-days: 7 }
-  # Hosted Macs are few: only by hand, and once Windows is green.
+  # Hosted Macs are few: only by hand, and once every step went through on Windows. A question that was missing there doesn't hold it up.
   mac:
-    if: github.event_name == 'workflow_dispatch' && inputs.mac
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.mac && needs.windows.outputs.ran == 'true' }}
     needs: windows
     runs-on: macos-26
     timeout-minutes: 15

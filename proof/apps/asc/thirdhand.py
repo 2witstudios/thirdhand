@@ -392,7 +392,7 @@ def main(program):
         deeds, faults = judged.judge(w.rows(), questions, w.calls, checks, MODE)
     finally: w.close()
     if MODE == "planted": faults = judged.unnoticed(faults)
-    judged.tell(judged.table(deeds, questions, checks, MODE)); bad += len(faults)
+    judged.tell(judged.table(deeds, questions, checks, MODE), not bad); bad += len(faults)
     for fault in faults: print("FAIL ", fault)
     print(f"{well} of {len(checks)} pass")
     print(f"{bad} failed"); return bool(bad)
