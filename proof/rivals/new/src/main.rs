@@ -7,7 +7,8 @@
 //!
 //! With `SAYS`, a file, the caller is one that has to ask, as an agent has at first, only that this app and all websites were
 //! allowed already. The person's answer is what the file has at that moment: `yes`, or else no. Of each question `ASKED` then has
-//! when it came, why, how it begins, and all of it. With `UNCLEAR` too, a website, what isn't known to do no harm is allowed there.
+//! when it came, why, how it begins, and all of it. With `UNCLEAR` too, a website, what isn't known to do no harm is allowed there;
+//! alone it does nothing.
 
 #[cfg(any(target_os = "macos", windows))]
 mod host {
@@ -37,7 +38,7 @@ mod host {
                 times: None,
             };
             caller.layers[0].rules = vec![all(Where::AnyApp), all(Where::AnySite)];
-            if let Ok(site) = std::env::var("UNCLEAR") {
+            if let (Some(_), Ok(site)) = (says_file(), std::env::var("UNCLEAR")) {
                 let there = all(Where::Site(Site::Host(site)));
                 caller.layers[0].rules.push(Rule { what: Some(What::Unclear), ..there });
             }
@@ -71,7 +72,7 @@ mod host {
                 Some(_) => format!("{at}\t{risk:?} {}\t{first}\t{what}", hint.unwrap_or_default()),
             });
             let says = says_file().and_then(|file| std::fs::read_to_string(file).ok());
-            if says.as_deref() == Some("yes") { Said::Once } else { Said::No }
+            if says.is_some_and(|s| s.trim() == "yes") { Said::Once } else { Said::No }
         }
 
         fn confirm(&self, heading: &str, _: &str, _: &dyn Fn() -> bool) -> bool {
