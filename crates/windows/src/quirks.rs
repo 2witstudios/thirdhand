@@ -35,6 +35,15 @@ pub(crate) const RESTORED: Duration = Duration::from_millis(150);
 /// again. Ends when the window answers or is gone. Test: the suites' drop-downs. Goes if they can be told apart.
 pub(crate) const CLOSING: Duration = Duration::from_millis(500);
 
+/// Chrome 159. A page tells some ms after a click that its list has closed, or never, if its control only knows how to
+/// open it. Not a wait by itself: it ends when the list is closed. Test: `web/test.py`, "Sticky". Goes if a page
+/// tells which it is.
+pub(crate) const SHUTS: Duration = Duration::from_millis(150);
+
+/// All apps. A list can come this long after the person's click that asked for it, and then it isn't that of the pop-up
+/// an agent has opened meanwhile. Not a wait. Goes if every page says whose its lists are.
+pub(crate) const THEIRS: Duration = Duration::from_secs(2);
+
 /// Windows, all versions. A file dialog opens well after the click that asked for it, and brings its app
 /// forward. For this long after a step the front goes back, unless the person switched windows since.
 /// Not a wait: nothing stands still for it. Test: the toolkit suite's file pickers. Goes if a window can
