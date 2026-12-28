@@ -24,6 +24,15 @@ def at(x, y): return u.GetAncestor(u.WindowFromPoint(t.POINT(x, y)), 2)
 def click(x, y):
     """Gives the window that lay there as the button went down. A person holds it for some 50 ms."""
     u.SetCursorPos(x, y); there = at(x, y); u.mouse_event(2, 0, 0, 0, MARK); time.sleep(.05); u.mouse_event(4, 0, 0, 0, MARK); return there
+def click_on(pid, x, y):
+    """A click on a spot of Chrome's window, whatever lies over it. The window has the front only by the click."""
+    found = []; name = ctypes.create_unicode_buffer(80)
+    def each(h, _):
+        p, r = t.DWORD(), t.RECT(); u.GetClassNameW(t.HWND(h), name, 80); u.GetWindowThreadProcessId(t.HWND(h), ctypes.byref(p)); u.GetWindowRect(t.HWND(h), ctypes.byref(r))
+        if p.value == pid and name.value == "Chrome_WidgetWin_1" and u.IsWindowVisible(t.HWND(h)) and r.left <= x < r.right and r.top <= y < r.bottom and r.right - r.left >= 500: found.append(h)
+        return True
+    u.EnumWindows(EACH(each), 0)
+    for h in found[:1]: u.SetWindowPos(t.HWND(h), t.HWND(-1), 0, 0, 0, 0, 0x13); click(x, y); u.SetWindowPos(t.HWND(h), t.HWND(-2), 0, 0, 0, 0, 0x13)
 def bring(pid):
     """Brings Chrome to the front as the person does it: a click where it shows nothing, or on its title if a window lies over that. Says
     whether it came. The machine's own terminal can lie over most of the title, and a click there was one on the terminal."""
@@ -51,7 +60,7 @@ class Beside:
         u.EnumWindows(EACH(each), 0); return found
     def __enter__(self):
         import here
-        before = self.windows(); subprocess.run([here.ours[self.web.profile].args[0], f"--user-data-dir={self.web.profile}", "--new-window", "about:blank"], timeout=20); end = time.time() + 10
+        before = self.windows(); subprocess.run([here.ours[self.web.profile].args[0], f"--user-data-dir={self.web.profile}", "--new-window", self.web.url + "mine"], timeout=20); end = time.time() + 10
         while not (new := [h for h in self.windows() if h not in before]) and time.time() < end: time.sleep(.05)
         self.window = new[0]; time.sleep(1); u.SetWindowPos(t.HWND(self.window), t.HWND(-1), 300, 200, 600, 450, 0x40); time.sleep(.3)
         self.thread = threading.Thread(target=self.go, daemon=True); self.eyes = threading.Thread(target=self.watch, daemon=True); self.thread.start(); time.sleep(1.2); self.eyes.start(); return self
@@ -68,6 +77,12 @@ class Beside:
             time.sleep(.001)
     def stayed(self): return self.clicks > 0 and not self.away
     def __exit__(self, *_): self.on = False; self.thread.join(); u.PostMessageW(t.HWND(self.window), 0x10, None, None); time.sleep(1)
+class Types(Beside):
+    """They click there once, and then press these keys in turn, five a second."""
+    def __init__(self, web, *keys): super().__init__(web); self.keys = keys
+    def go(self):
+        click(600, 520); time.sleep(.5)
+        while self.on: k = self.keys[self.clicks % len(self.keys)]; u.keybd_event(k, 0, 0, 0); u.keybd_event(k, 0, 2, 0); self.clicks += 1; time.sleep(.2)
 class Person:
     def __init__(self):
         self.said = []; self.p = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).parent / "person.py")], stdout=subprocess.PIPE, text=True)
