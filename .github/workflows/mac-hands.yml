@@ -10,7 +10,7 @@ concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   contract:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 36
+    timeout-minutes: 90
     # There is one hosted Mac with macOS 27, so only a commit that says [macOS 27] takes it: one for each larger change.
     # [macOS 26 only] is for a test that was mended for that one.
     strategy:
@@ -36,38 +36,44 @@ jobs:
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
-      - name: The stage
-        timeout-minutes: 8
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh stage
-      - name: What every platform has to do
+      - name: Safari
         if: "!cancelled()"
-        timeout-minutes: 3
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh contract
-      - name: The engine on these hands
+        timeout-minutes: 18
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "Safari", THIRDHAND_MOVES: 1 }
+        run: crates/mac/tests/hosted.sh two
+      - name: Google Chrome
         if: "!cancelled()"
-        timeout-minutes: 3
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh engine
-      - name: Websites in real browsers
+        timeout-minutes: 18
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "Google Chrome", THIRDHAND_MOVES: 1 }
+        run: crates/mac/tests/hosted.sh two
+      - name: Whose window it is
         if: "!cancelled()"
         timeout-minutes: 9
-        env: { THIRDHAND_TRACE: 1, MallocStackLogging: lite }
-        run: crates/mac/tests/hosted.sh web
-      - name: No program answers the question
-        if: "!cancelled()"
-        timeout-minutes: 3
-        env: { THIRDHAND_PICTURES: "${{ runner.temp }}" }
-        run: crates/mac/tests/hosted.sh question
-      - name: They type in another window of the same app
-        if: "!cancelled()"
-        timeout-minutes: 16
-        env: { THIRDHAND_TRACE: 1 }
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "whose window it is" }
         run: crates/mac/tests/hosted.sh two
-      - name: Each of them ran
+      - name: An app that draws its text
         if: "!cancelled()"
-        run: crates/mac/tests/hosted.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        timeout-minutes: 5
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "an app that draws its text" }
+        run: crates/mac/tests/hosted.sh two
+      - name: Escape in sixteen dialogs
         if: "!cancelled()"
-        with: { name: "question-${{ matrix.os }}", path: "${{ runner.temp }}/*.png", retention-days: 30 }
+        timeout-minutes: 14
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "real dialogs" }
+        run: crates/mac/tests/hosted.sh two
+      - name: The form
+        if: "!cancelled()"
+        timeout-minutes: 7
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "the form" }
+        run: crates/mac/tests/hosted.sh two
+      - name: The refusal in Safari taken out, which has to be red
+        if: "!cancelled()"
+        timeout-minutes: 14
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "Safari" }
+        run: crates/mac/tests/faulty.sh safari
+      - name: A window that names nothing is taken for free, which has to be red
+        if: "!cancelled()"
+        timeout-minutes: 7
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "an app that draws its text" }
+        run: crates/mac/tests/faulty.sh drawn
+

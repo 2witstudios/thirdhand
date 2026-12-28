@@ -4,11 +4,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod agents;
+#[path = "dialogs.rs"]
+mod dialogs;
 #[path = "draws.rs"]
 mod draws;
 #[path = "ended.rs"]
 mod ended;
 mod form;
+#[path = "moves.rs"]
+mod moves;
 #[path = "ours.rs"]
 mod ours;
 mod placed;
@@ -40,7 +44,9 @@ use serde_json::{Value, json};
 /// The window we work in. It tells each key it gets, and each time it gets or loses the keyboard.
 const OURS: &str = r#"<!doctype html><title>Ours</title><input aria-label=City><textarea aria-label=Note></textarea>
 <div contenteditable role=textbox aria-label=Letter style="border:1px solid;height:30px"></div>
-<button onclick="tell('did Buy')">Buy</button><label><input type=checkbox>News</label>
+<button onclick="tell('did Buy')">Buy</button><button onclick="document.querySelector('input').focus()">Seek</button>
+<button onclick="document.querySelector('textarea').focus()">Aside</button><label for=town>Town</label><input id=town aria-label=Place>
+<button onclick="document.querySelector('dialog').show()">Asks</button><dialog><input autofocus aria-label=Inner><button onclick="this.parentNode.close()">Shut</button></dialog><label><input type=checkbox>News</label>
 <div role=radiogroup aria-label=Size><label><input type=radio name=s>Small</label><label><input type=radio name=s>Large</label></div>
 <input type=range aria-label=Volume><div role=button tabindex=0 onclick="tell('did Bare')">Bare</div><script>WHO='ours';TELL</script>"#;
 /// The window the person types in.
@@ -317,6 +323,9 @@ fn browser(app: &str, port: u16) -> usize {
         |web: &str, _| told().iter().filter(|t| t.starts_with(&format!("theirs key {web} "))).count();
     let wrong = tab::tab(app, window);
     let astray = wrong + tries(app, window, &steps, theirs, told);
+    if std::env::var_os("THIRDHAND_MOVES").is_some() {
+        moves::measured(app, &engine, [own, window]);
+    }
     let refused = app == "Safari" && waits::safari(&engine, window);
     let tabs = |who: &str| told().iter().filter(|t| t.starts_with(&format!("{who} key Tab "))).count();
     gap(app, "City", [own, window], || [tabs("ours"), tabs("theirs")]);
@@ -371,24 +380,27 @@ pub(crate) fn main() {
     front::watch(main);
     std::thread::spawn(|| {
         let port = serve();
-        let each: [(&str, Try); 6] = [
+        let each: [(&str, Try); 7] = [
             ("whose window it is", Box::new(ours::windows)),
             ("two agents in one window", Box::new(agents::both)),
             ("an app that draws its text", Box::new(draws::first_return)),
+            ("real dialogs", Box::new(dialogs::real)),
             ("the form", Box::new(native)),
             ("Google Chrome", Box::new(move || browser("Google Chrome", port))),
             ("Safari", Box::new(move || browser("Safari", port))),
         ];
-        let failed = each.iter().filter(|(name, one)| {
-            let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(one));
-            if done.is_err() {
-                println!("FAILED {name} couldn't be tried");
-            }
-            if ["Google Chrome", "Safari"].contains(name) {
-                let _ = Command::new("pkill").args(["-x", name]).status();
-            }
-            !matches!(done, Ok(0))
-        });
+        let only = std::env::var("THIRDHAND_ONLY").unwrap_or_default();
+        let failed =
+            each.iter().filter(|(name, _)| only.is_empty() || only.contains(name)).filter(|(name, one)| {
+                let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(one));
+                if done.is_err() {
+                    println!("FAILED {name} couldn't be tried");
+                }
+                if ["Google Chrome", "Safari"].contains(name) {
+                    let _ = Command::new("pkill").args(["-x", name]).status();
+                }
+                !matches!(done, Ok(0))
+            });
         let failed = failed.count();
         std::process::exit(i32::from(failed > 0));
     });

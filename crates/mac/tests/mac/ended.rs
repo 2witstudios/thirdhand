@@ -22,3 +22,9 @@ pub(crate) fn finder() {
     let finder = run(Command::new("pgrep").args(["-x", "Finder"]));
     wait("the Finder in front", || (front().map(|f| f.to_string()) == Some(finder.clone())).then_some(()));
 }
+
+/// Whether the system knows it as one that has started.
+pub(crate) fn up(name: &str) -> Option<()> {
+    let known = run(Command::new("lsappinfo").args(["find", &format!("LSDisplayName={name}")]));
+    (!known.is_empty()).then_some(())
+}
