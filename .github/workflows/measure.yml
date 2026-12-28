@@ -1,15 +1,17 @@
 name: Measure
-on: { push: { branches: [pu/measure-end1] } }
+on: { push: { branches: [pu/measure-lost1] } }
 permissions: { contents: read }
 jobs:
   build:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    timeout-minutes: 20
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { ref: pu/windows, path: prototype }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: 0a14de89947739ff94447d9dc6b3d46b59d8484c, path: mainline }
       - id: old
         uses: actions/cache@v4
         with: { path: prototype/build/windows, key: "prototype-${{ matrix.os }}-${{ hashFiles('prototype/windows/**') }}" }
@@ -17,6 +19,7 @@ jobs:
         run: |
           rustup toolchain install
           cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+          cargo build --release --locked -p thirdhand-windows --bins --examples --manifest-path mainline/Cargo.toml --target-dir mainline/target; if ($LASTEXITCODE) { exit 1 }
       - name: The prototype and its test apps
         if: steps.old.outputs.cache-hit != 'true'
         run: |
@@ -28,21 +31,28 @@ jobs:
           New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
           Copy-Item prototype/build/windows/* app/windows/suite/build -Force
           Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
+          Copy-Item app/windows/suite/build app/windows/suite/build-main -Recurse
+          Copy-Item mainline/target/release/thirdhand.exe, mainline/target/release/examples/at-full.exe app/windows/suite/build-main -Force
+          Get-FileHash app/windows/suite/build/at-full.exe, app/windows/suite/build-main/at-full.exe | Format-List
       - uses: actions/upload-artifact@v4
         with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
   same-app:
     needs: build
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], app: [winui, wpf, winforms], machine: [1, 2, 3], exclude: [{ app: wpf, machine: 2 }, { app: wpf, machine: 3 }, { app: winforms, machine: 2 }, { app: winforms, machine: 3 }] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], machine: [1, 2, 3, 4] } }
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/download-artifact@v4
         with: { name: "suites-${{ matrix.os }}" }
-      - run: proof/apps/windows/build.ps1 ${{ matrix.app }}
+      - run: proof/apps/windows/build.ps1 winui
       - name: Clear the desktop
         run: ./.github/clear-desktop.ps1
       - name: Test
         timeout-minutes: 18
-        run: python app/windows/suite/end_key.py ${{ matrix.app }}
+        run: |
+          # Both on one machine and in turns, so that a slow machine is slow for both.
+          foreach ($turn in 1, 2) { foreach ($which in "main", "158") {
+            $env:BUILT = "$PWD/app/windows/suite/$(if ($which -eq 'main') { 'build-main' } else { 'build' })"
+            python app/windows/suite/lost_letter.py $which 200 } }
