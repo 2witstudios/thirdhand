@@ -33,9 +33,10 @@ pub const LONGEST_FILE: usize = 400;
 /// since that agent was told of it. And 8 for a key that may have gone to a window which came in front just then, and for
 /// menu items that close one. 131 more for what may go to a window where the agent has used nothing yet, and for the question before
 /// it saves what the person did there. And 25 for a list of ours whose options are loading still, which nothing
-/// tells to be open: it is closed or told all the same, or would take the person's next key. A change that needs more finds
-/// something to take out first.
-pub const MOST_SHIPPED: usize = 13_314;
+/// tells to be open: it is closed or told all the same, or would take the person's next key. And 212 for what the agent
+/// chose: "Public" counts for the Save that commits it, however it was chosen and also in a later call. A change that
+/// needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 13_526;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.

@@ -111,7 +111,7 @@ impl<'a> Run<'a> {
             let other = twins(view) > twins(&self.seen) || self.refs.borrow().another(&self.target, view);
             let sound = sound && !(by_name && other);
             let stood = self.refs.borrow().stood(action.control());
-            let gone = gone(filled, view);
+            let gone = gone(filled, &self.refs.borrow().held.all, view);
             self.table.strange.set(self.refs.borrow().strange(view));
             let case = Case { app: app.clone(), action, view, gone: &gone, marked, stood, now };
             let Verdict::Go(permit) = self.guard.judge(self.table, case, yes.as_ref()) else { return None };
