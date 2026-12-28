@@ -26,10 +26,12 @@ def into(field):
     """They click in it, and go to the end."""
     click(*field); time.sleep(.05); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 1, 0); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 3, 0); time.sleep(.2)
 def shown(rows): return next((r["value"] for r in reversed(rows) if r["control"] == "Theirs"), "")
+ELSEWHERE = []
 def arrived(before, after, typed):
-    """Every letter once and in order, in one piece, and nothing else changed. The app notes the last 200. Mostly it stands at the end. But a menu that was open in the
-    app can take their End key as it closes, and then they write on where they clicked."""
+    """Every letter once and in order, after what was there. The app notes the last 200. A menu that was open in the app can take their End key as it closes, and then they
+    write on where they clicked: 1 round in 18 jobs, see crates/windows/FINDINGS.md. So one such round is let pass in a job, if nothing else changed. With a second one it
+    is most likely us who moved their cursor."""
     was, now = shown(before), shown(after)
     at = next((n for n in range(len(was) + 1) if now == (was[:len(was) - n] + typed + was[len(was) - n:])[-200:]), None)
-    if at: print(f"their cursor stood {at} letters before the end", flush=True)
-    return at is not None
+    if at: ELSEWHERE.append(at); print(f"their cursor stood {at} letters before the end", "(known gap, let pass once)" if len(ELSEWHERE) == 1 else "", flush=True)
+    return at == 0 or at is not None and len(ELSEWHERE) == 1

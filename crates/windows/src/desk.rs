@@ -146,7 +146,7 @@ pub(crate) fn choosing() -> bool {
     listed() || held(VK_LWIN) || held(VK_RWIN) || held(VK_MENU) && !held(VK_CONTROL)
 }
 
-/// The same for a mouse button.
+/// The same for a mouse button, or whether one was pressed since this was last asked. Windows doesn't promise the latter.
 pub(crate) fn mouse_button() -> bool {
     // SAFETY: takes a button's number.
     [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].map(|k| unsafe { GetAsyncKeyState(k.0.into()) }) != [0; 3]

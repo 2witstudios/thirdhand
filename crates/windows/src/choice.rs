@@ -142,6 +142,10 @@ static AWAITED: Mutex<Option<(u32, Moment)>> = Mutex::new(None);
 /// Whether an app that would be sent back may have been clicked just now. The front changes at once, and we hear of the click
 /// up to 63 ms after it. So if a button is down over it, or was, that is waited for, and then the app is noted.
 pub(crate) fn click_awaited(pid: u32, window: isize) -> bool {
+    // Heard already, and the app only came later.
+    if clicked_last(pid) && just_now() {
+        return false;
+    }
     let (now, since) = (clock::now(), ears::tick());
     // Looked up under one lock: Windows tells only the first who asks that a button was pressed.
     let mut awaited = lock(&AWAITED);

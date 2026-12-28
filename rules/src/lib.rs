@@ -53,7 +53,7 @@ pub const MOST_SHIPPED: usize = 13_939;
 /// And 207 for what the person chooses while an app
 /// is lent the front: 13 of 408 clicks on the taskbar were undone, and their Windows key could do nothing, twice.
 /// And 35 for a click of theirs in the lent app that is heard only after the app came: it was undone. And 17 so that what was seen
-/// in one lending is never noted in the next.
+/// in one lending is never noted in the next. And 6 so that no click is waited for that was heard already.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
@@ -61,7 +61,7 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 7_430),
+    (&["crates/windows/", "app/windows/"], 7_436),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
