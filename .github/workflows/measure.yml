@@ -1,0 +1,19 @@
+name: Measure
+on: { push: { branches: [pu/measure-paste1] } }
+permissions: { contents: read }
+jobs:
+  cursor:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], what: [new, b2cc5968] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - if: matrix.what != 'new'
+        run: git rm -rqf crates/engine/src && git checkout -q ${{ matrix.what }} -- crates/engine/src
+        shell: bash
+      - run: cargo test -p windows-hands --locked --test ours --no-run
+      - run: ./.github/clear-desktop.ps1
+      - timeout-minutes: 12
+        run: cargo test -p windows-hands --locked --test ours -- --ignored --nocapture --test-threads 1 cursor:: no_key_after_the_agents_window_was_closed a_key_goes_first_in_an_app_the_agent_started a_key_from_behind
