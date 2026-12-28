@@ -11,8 +11,8 @@ pub(crate) fn seen_of(pid: u32, others: &[u32]) -> Option<CGPoint> {
     seen_over(pid, None, others)
 }
 
-/// The same, and with a window of this app right under it.
-pub(crate) fn seen_over(pid: u32, under: Option<u32>, others: &[u32]) -> Option<CGPoint> {
+/// The windows on the screen, the first on top, each with the process it is of.
+pub(crate) fn lying() -> Option<Vec<(u32, CGRect)>> {
     let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0)?;
     // SAFETY: it is a list of such dictionaries, as its documentation says.
     let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
@@ -26,11 +26,17 @@ pub(crate) fn seen_over(pid: u32, under: Option<u32>, others: &[u32]) -> Option<
         let known = unsafe { CGRectMakeWithDictionaryRepresentation(found.downcast_ref(), &raw mut at) };
         (known && number(layer)? == 0).then_some((number(owner)? as u32, at))
     });
-    let windows: Vec<_> = windows.collect();
-    let holds = |r: &CGRect, p: &CGPoint| {
-        let (x, y) = (p.x - r.origin.x, p.y - r.origin.y);
-        x > 4.0 && y > 4.0 && x < r.size.width - 4.0 && y < r.size.height - 4.0
-    };
+    Some(windows.collect())
+}
+
+pub(crate) fn holds(r: &CGRect, p: &CGPoint) -> bool {
+    let (x, y) = (p.x - r.origin.x, p.y - r.origin.y);
+    x > 4.0 && y > 4.0 && x < r.size.width - 4.0 && y < r.size.height - 4.0
+}
+
+/// The same as [`seen_of`], and with a window of this app right under it.
+pub(crate) fn seen_over(pid: u32, under: Option<u32>, others: &[u32]) -> Option<CGPoint> {
+    let windows = lying()?;
     // From above the Dock up to below the menu bar, however high the screen is.
     let lowest = CGDisplayBounds(CGMainDisplayID()).size.height - 68.0;
     let rows = (0..).map(|y| lowest - f64::from(y) * 15.0).take_while(|y| *y > 100.0);

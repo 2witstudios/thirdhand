@@ -168,21 +168,22 @@ fn one(form: &Form, finder: u32, on: On, when: When) -> Option<String> {
                 until(clock::now() + Duration::from_millis(ms));
             }
         }
-        let down = clock::now();
+        let (down, mut under) = (clock::now(), None);
         if on != On::Nothing {
             mouse(CGEventType::LeftMouseDown, at);
+            under = seen::lying().and_then(|all| all.iter().find(|(_, r)| seen::holds(r, &at)).map(|w| w.0));
             std::thread::park_timeout(Duration::from_millis(20));
             mouse(CGEventType::LeftMouseUp, at);
         }
         if on == On::FindersWindowAndAway {
             mouse(CGEventType::MouseMoved, CGPoint::new(3.0, 400.0));
         }
-        down
+        (down, under)
     });
     until(kills);
     end_now(run);
     let killed = clock::now();
-    let down = hand.join().unwrap();
+    let (down, under) = hand.join().unwrap();
     // Theirs is asked for only if nobody has come 1.5 s after the click on a folder.
     let waits = if on == On::FolderInTheDock { 3000 } else { 1500 };
     std::thread::park_timeout(Duration::from_millis(waits));
@@ -194,8 +195,9 @@ fn one(form: &Form, finder: u32, on: On, when: When) -> Option<String> {
     );
     let theirs = matches!(on, On::Nothing | On::FolderInTheDock | On::TheirOwn);
     let want = if theirs { form.theirs } else { finder };
-    (is != Some(want) || record.theirs != Some(want.into()))
-        .then(|| format!("{on:?}, {when:?}: {is:?} and not {want}"))
+    (is != Some(want) || record.theirs != Some(want.into())).then(|| {
+        format!("{on:?}, {when:?}: {is:?} and not {want}, and the window they clicked was of {under:?}")
+    })
 }
 
 /// They click Finder just as the app that has the front is killed, a little before or after. Whatever macOS puts in its place, their
