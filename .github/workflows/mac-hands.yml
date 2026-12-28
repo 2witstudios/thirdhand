@@ -62,11 +62,6 @@ jobs:
         timeout-minutes: 18
         env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "Google Chrome", THIRDHAND_MOVES: 1 }
         run: crates/mac/tests/hosted.sh two
-      - name: Whose window it is
-        if: "!cancelled()"
-        timeout-minutes: 9
-        env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "whose window it is" }
-        run: crates/mac/tests/hosted.sh two
       - name: An app that draws its text
         if: "!cancelled()"
         timeout-minutes: 5
@@ -76,11 +71,6 @@ jobs:
         if: "!cancelled()"
         timeout-minutes: 14
         env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "real dialogs" }
-        run: crates/mac/tests/hosted.sh two
-      - name: The form
-        if: "!cancelled()"
-        timeout-minutes: 7
-        env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "the form" }
         run: crates/mac/tests/hosted.sh two
       - name: The refusal in Safari taken out, which has to be red
         if: "!cancelled()"

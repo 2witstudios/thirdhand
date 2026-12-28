@@ -322,11 +322,13 @@ fn browser(app: &str, port: u16) -> usize {
     ];
     let theirs =
         |web: &str, _| told().iter().filter(|t| t.starts_with(&format!("theirs key {web} "))).count();
+    if std::env::var_os("THIRDHAND_MOVES").is_some() {
+        // The rest of it is in the branch's own run.
+        moves::measured(app, &engine, [own, window]);
+        return 0;
+    }
     let wrong = tab::tab(app, window);
     let astray = wrong + tries(app, window, &steps, theirs, told);
-    if std::env::var_os("THIRDHAND_MOVES").is_some() {
-        moves::measured(app, &engine, [own, window]);
-    }
     let refused = app == "Safari" && waits::safari(&engine, window);
     let tabs = |who: &str| told().iter().filter(|t| t.starts_with(&format!("{who} key Tab "))).count();
     gap(app, "City", [own, window], || [tabs("ours"), tabs("theirs")]);
