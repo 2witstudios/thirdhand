@@ -61,7 +61,8 @@ pub(crate) fn act(
         heading = "New or changed in the window:";
     }
     if now.is_empty() {
-        out.push_str("\nNothing in the window is new.");
+        let is = if unseen.is_some() { "was new then" } else { "is new" };
+        let _ = write!(out, "\nNothing in the window {is}.");
     } else {
         let _ = write!(out, "\n{heading}\n");
         window(&mut out, &run.watch.app.name, &now, &run.told);

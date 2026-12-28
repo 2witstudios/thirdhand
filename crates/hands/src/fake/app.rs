@@ -44,6 +44,8 @@ pub struct Widget {
     pub grabs: bool,
     /// And has it until it is closed.
     pub keeps: bool,
+    /// A box that goes from on to mixed, and from there to off.
+    pub three: bool,
     /// Its list can't be closed: that loads its options once more.
     pub reloads: bool,
     /// They are loading.
@@ -376,8 +378,7 @@ impl FakeApp {
         let role = w.control.role;
         match role {
             Role::Checkbox | Role::Switch => {
-                let on = w.knows.tick != Some(Tick::On);
-                w.knows.tick = Some(if on { Tick::On } else { Tick::Off });
+                w.knows.tick = Some(w.flipped());
                 w.follow();
             }
             Role::Radio | Role::Tab | Role::Row => {

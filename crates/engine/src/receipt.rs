@@ -139,9 +139,7 @@ fn aim(action: &Action) -> Aim<'_> {
         // A button that opens a list of commands shows none of them afterwards.
         Action::Pick { of, option } if of.role != Role::MenuButton => Aim::Option(of, option),
         Action::Press(c) => match (c.role, c.tick) {
-            (Role::Checkbox | Role::Switch, Some(Tick::On)) => Aim::Tick(c, Tick::Off),
-            (Role::Checkbox | Role::Switch, Some(_)) => Aim::Tick(c, Tick::On),
-            (Role::Radio, Some(_)) => Aim::Tick(c, Tick::On),
+            (Role::Checkbox | Role::Switch | Role::Radio, Some(was)) => Aim::Tick(c, was),
             (Role::Radio | Role::Tab | Role::Row, _) => Aim::Selected(c),
             _ => Aim::Word,
         },
@@ -170,9 +168,11 @@ fn look(aim: &Aim<'_>, view: &View) -> Look {
             Some(_) => Look::Otherwise("It is at another number."),
             None => Look::Unclear,
         },
-        Aim::Tick(c, want) => match now(c).and_then(|n| n.tick) {
-            Some(t) if t == *want => Look::AsAsked(if t == Tick::On { "It is on." } else { "It is off." }),
-            Some(_) => Look::Otherwise("It didn't change."),
+        // A box can have three marks, and nobody knows which one comes next.
+        Aim::Tick(c, was) => match now(c).and_then(|n| n.tick) {
+            Some(Tick::On) if c.role == Role::Radio => Look::AsAsked("It is on."),
+            Some(t) if c.role == Role::Radio || t == *was => Look::Otherwise("It didn't change."),
+            Some(t) => Look::AsAsked(["It is on.", "It is off.", "It is mixed."][t as usize]),
             None => Look::Unclear,
         },
         Aim::Selected(c) if now(c).is_some_and(|n| n.selected) => Look::AsAsked("It is selected."),
