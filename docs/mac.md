@@ -543,6 +543,18 @@ Measured by the lane that builds the app, on macOS 26 with a program that launch
 52120092898): the front was borrowed and given back five times, 3 to 38 ms each way by macOS's reports. The second process
 that shuts an open list counts as thirdhand for macOS and has its permission.
 
+## Which window of an app the person used last
+
+Before something is put into a window, it has to be known whether the person is in it. For each app that is worked in, `theirs.rs` keeps in
+which windows they last pressed a key or a button, and when. It never has which key or where: macOS says when the last one was, and
+the app says when another of its windows gets the keyboard (`AXFocusedWindowChanged`). A key or a click counts for the window that had the
+keyboard then, with its app in front.
+
+- A click less than 300 ms before another window gets the keyboard was meant for that one [guess].
+- If the app hasn't said which window has it, what they did is kept with no window, and whoever asks has to count it for every one.
+- An app can tell late. So what they did since its last word counts for the window before and for the one now.
+- 32 windows are kept for each app, and an older one is then counted as not known. All of it is in memory only, and gone with the app.
+
 ## When the app in front ends
 
 Measured by quitting, forcing and killing the app in front, 5 times each on both systems (run 52121756823). They differ:

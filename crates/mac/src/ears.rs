@@ -12,7 +12,7 @@ use objc2_application_services::{AXError, AXObserver, AXUIElement};
 use objc2_core_foundation::{CFRetained, CFRunLoop, CFString, kCFRunLoopCommonModes};
 
 use crate::ax::El;
-use crate::{apps, called, clock, lock, typed};
+use crate::{apps, called, clock, lock, theirs, typed};
 
 /// Asked of the app itself, which then tells it of everything in it.
 const NAMES: [&str; 26] = [
@@ -80,13 +80,17 @@ unsafe impl Send for Observer {}
 
 unsafe extern "C-unwind" fn hear(
     _: NonNull<AXObserver>,
-    _: NonNull<AXUIElement>,
+    el: NonNull<AXUIElement>,
     name: NonNull<CFString>,
     key: *mut c_void,
 ) {
     // SAFETY: macOS gives a name that lives as long as this call.
     let name = unsafe { name.as_ref() }.to_string();
     let opens = matches!(name.as_str(), "AXWindowCreated" | "AXSheetCreated" | "AXMenuOpened");
+    if name == "AXFocusedWindowChanged" {
+        // SAFETY: macOS lends it for as long as this call.
+        theirs::has_keys(key.addr(), El::lent(unsafe { el.as_ref() }));
+    }
     if let Some(heard) = lock(&BOOK).apps.get_mut(&key.addr()) {
         heard.opened += usize::from(opens);
         heard.note(What::Changed);
@@ -114,6 +118,7 @@ impl Ears {
         static NEXT: AtomicUsize = AtomicUsize::new(1);
         let key = NEXT.fetch_add(1, Relaxed);
         lock(&BOOK).apps.insert(key, Heard { pid, events: Vec::new(), opened: 0 });
+        theirs::watch(key, pid);
         Ears { key, pid, observer: None, asked: 0 }
     }
 
@@ -148,6 +153,7 @@ impl Ears {
 impl Drop for Ears {
     fn drop(&mut self) {
         lock(&BOOK).apps.remove(&self.key);
+        theirs::forget(self.key);
         if let (Some(Observer(o)), Some(main)) = (&self.observer, CFRunLoop::main()) {
             // SAFETY: a source of the observer's own, and a constant.
             unsafe { main.remove_source(Some(&o.run_loop_source()), kCFRunLoopCommonModes) };
