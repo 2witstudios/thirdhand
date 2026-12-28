@@ -101,7 +101,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         offersWhole()
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { told("click"); return $0 }
         // The letter A, and not the Escape that shuts a list.
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { if $0.keyCode == 0 { told("a letter") }; return $0 }
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { if $0.keyCode == 0 { told("a letter") }; if someone { told("KEY \($0.keyCode)") }; return $0 }
         // Up, and which process it is: whoever opened it through the system isn't told.
         try? "\(getpid())".write(toFile: book + ".pid", atomically: true, encoding: .utf8)
     }
