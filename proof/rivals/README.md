@@ -51,7 +51,12 @@ Each is the newest version on the day of the run, set up as its makers' document
 - agent-desktop, where a row is off the screen: scroll to it, look afresh, try again. Where a choice fails: look at the state, write the value, or act on the option itself in a fresh look. Where a control doesn't do what was wanted: use an action it advertises;
 - Cua Driver, where a row can't be targeted: scroll and click at its place in a picture of the window. Where a menu isn't found: read the titles and try again. Where it stopped typing halfway: write the field again, which replaces all of it. Where it couldn't give the front back: look, and do what isn't done yet.
 
-All runs of those two were then made again, and the new ones replace all the earlier ones of theirs, whether better or worse. There was one more fault of ours, on Windows: Cua Driver's own pointer stays on the screen for a second or two after a job, and we counted what was left of it against the next run, before that had begun. Now a run begins once nothing lies over the person's windows, for every tool.
+Two more faults of ours were in how a run began, and made rivals look as if they cost the person more than they do:
+
+- Each tool's server went on from one run to the next. Cua Driver's own pointer stays where it was until its next call, so it lay over the person's windows when the next run began, and we counted it there. Now every tool's server is started anew for each run, before the person begins, and its start isn't in the time;
+- Playwright's browser was opened while the person was already at work, though every other tool gets its app opened before. On the Mac that took the front and didn't give it back, and we counted every key lost to it. Now it is opened before the person begins. Whoever uses it with a browser that is seen will meet this once, when it opens.
+
+All the rivals' runs were then made again, and the new ones replace all the earlier ones, whether better or worse.
 
 Our own two tools' failed answers were read in the same way. They name no way on that our routes leave out now. The first run on the Mac, where a page was still loading or the person was busy, was from before our routes followed that.
 
@@ -71,7 +76,7 @@ Nothing of ours is in their environment, and they run only on GitHub's hosted ma
 
 This isn't the Mac's table. That will be five runs of each job, on one commit, after the mends to our Mac hands that these runs led to.
 
-**Each job once, all with person 1.** It shows what can happen and not how often. Ours and Playwright's are from [run 52196499075](https://github.com/2witstudios/thirdhand/actions/runs/52196499075), and those of the two rivals whose routes were wrong are from MACRUNLINK, with the routes put right. The radio is among the jobs.
+**Each job once, all with person 1.** It shows what can happen and not how often. Ours are from [run 52196499075](https://github.com/2witstudios/thirdhand/actions/runs/52196499075), and the rivals' are from MACRUNLINK, with our faults named above put right. The radio is among the jobs.
 
 <!-- table.py tools MACFILES -->
 <!-- end -->

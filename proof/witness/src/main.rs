@@ -263,17 +263,9 @@ fn work(seed: u64, mut typing: Typing, all_keys: bool, limits: Limits) -> Result
         let may = if hands::may_send() { "lets" } else { "doesn't let" };
         return Err(format!("its click didn't arrive. It did {:?} and was told {:?}. The pointer is at {:?}, {:?} lies over its windows, and the system {may} it send events", s.did, s.got, hands::pointer(), lying.cover).into());
     }
-    // What an agent drew on the screen can stay a while after it is done, and belongs to the round before.
-    let mut all = hands::windows(ours);
-    for _ in 0..200 {
-        if all.cover.is_none() {
-            break;
-        }
-        wait(50);
-        all = hands::windows(ours);
-    }
+    let all = hands::windows(ours);
     if let Some(by) = all.cover {
-        return Err(format!("{by} lies over one of its windows, and has for ten seconds").into());
+        return Err(format!("{by} lies over one of its windows").into());
     }
     if order(&all.own, ours) != [0, 1, THE_NOTES] {
         return Err(format!("its windows lie in the order {:?}", order(&all.own, ours)).into());
