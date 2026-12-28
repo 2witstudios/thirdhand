@@ -190,3 +190,86 @@ fn quitting_is_answered_first() {
     let said = server::link::ask(server::link::Want::Quit, &mut std::io::BufReader::new(from), &mut to);
     assert_eq!((said, end.recv_timeout(common::LONG)), (Ok("ended".into()), Ok(Served::Quit)));
 }
+
+/// The other way to stop has to be told by somebody: each agent hears of it once, and `status` says it each time.
+#[test]
+fn a_stop_key_that_doesnt_work_is_said() {
+    let desk = form();
+    let lost = |now| desk.person.lost.store(now, Ordering::SeqCst);
+    let (mut one, mut two) = (desk.client(), desk.client());
+    let said = |text: String| text.starts_with("Tell the person: The key is lost.\n\n");
+    assert!(!said(one.look("Form").1));
+    lost(true);
+    assert_eq!(
+        [one.look("Form"), one.look("Form"), two.look("Form")].map(|l| said(l.1)),
+        [true, false, true]
+    );
+    assert_eq!(control(&desk, "status"), (true, "ready\nThe key is lost.".into()));
+    lost(false);
+    assert!(!said(one.look("Form").1));
+    lost(true);
+    assert!(said(one.look("Form").1), "it is lost once more");
+}
+
+/// A press can be lost while it is looked at.
+#[test]
+fn the_stop_key_is_only_looked_at_while_no_agent_is_at_work() {
+    let desk = form();
+    let mut c = desk.client();
+    let id = c.post_act("Form", json!([{"do": "wait", "target": "never there", "seconds": 30}]));
+    pause(200);
+    // An answer doesn't matter here: the app is the other one's.
+    desk.client().look("");
+    assert_eq!(control(&desk, "status").1, "ready");
+    desk.host.stop();
+    c.answer(id);
+    pause(50);
+    assert_eq!(desk.host.stop_key(), None);
+    let at_work = desk.person.at_work.lock().unwrap().clone();
+    assert_eq!((at_work[0], at_work.last()), (false, Some(&false)));
+    assert!(at_work[1..at_work.len() - 1].iter().all(|at| *at) && at_work.len() > 3, "{at_work:?}");
+}
+
+/// An agent can start `thirdhand resume` and write to the socket. Only a yes in the person's own window lets agents go on then.
+#[test]
+fn nothing_an_agent_can_say_lets_them_go_on_by_itself() {
+    let desk = form();
+    desk.host.stop();
+    for want in ["mcp", "status", "version", "stop", "resume", "leave", "back", "go_on", "go on", "Resume"] {
+        let (from, mut to, _) = desk.connect(None);
+        std::io::Write::write_all(&mut to, format!("{}\n", json!({"thirdhand": 1, "want": want})).as_bytes())
+            .unwrap();
+        let mut said = String::new();
+        std::io::BufRead::read_line(&mut std::io::BufReader::new(from), &mut said).unwrap();
+        let resumes = want == "resume";
+        assert_eq!(said.contains("the person kept it stopped"), resumes, "{want}: {said}");
+        let asked = std::mem::take(&mut *desk.person.confirms.lock().unwrap());
+        assert_eq!(
+            asked.iter().filter(|a| a.contains("Let agents use")).count(),
+            usize::from(resumes),
+            "{want}"
+        );
+        assert!(desk.host.is_stopped() && desk.note.exists(), "{want}");
+    }
+    // Nor any call. The person would say yes to all of it.
+    desk.person.yes.store(true, Ordering::SeqCst);
+    for tool in ["look", "act", "resume", "go_on"] {
+        let steps = json!([{"do": "click", "target": "Let agents go on"}]);
+        for app in ["Form", "Third Hand", "thirdhand"] {
+            let mut c = desk.client();
+            let id = c.post("tools/call", json!({"name": tool, "arguments": {"app": app, "steps": steps}}));
+            c.answer(id);
+            assert!(desk.host.is_stopped(), "{tool} in {app}");
+        }
+    }
+    assert!(desk.person.confirms.lock().unwrap().is_empty() && desk.record().is_empty());
+}
+
+#[test]
+fn the_persons_own_button_lets_them_go_on_without_a_question() {
+    let desk = form();
+    desk.host.stop();
+    assert_eq!(desk.host.go_on(), Ok("resumed"));
+    assert!(desk.client().look("Form").0 && !desk.note.exists());
+    assert!(desk.person.confirms.lock().unwrap().is_empty());
+}

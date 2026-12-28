@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -10,14 +11,14 @@ use std::time::Duration;
 use engine::{Engine, Limits};
 use mac_app::ends::{Ear, News};
 use mac_app::{introduce, place, reopened, socket};
-use mac_hands::person::{STOP, StopKey, stop_key};
+use mac_hands::person::{StopKey, stop_key};
 use mac_hands::{Mac, front};
 use objc2::MainThreadMarker;
 use server::{Host, Peer, Served};
 
-use crate::allows::Allows;
+use crate::allows::{Agents, Allows};
 use crate::callers::Callers;
-use crate::screen::{Real, Screen};
+use crate::screen::{ENDS, Real, Screen};
 
 /// The agents that are connected. Each is served on a thread of its own.
 #[derive(Default)]
@@ -79,10 +80,24 @@ impl Stays {
 
     /// Leaves everything as the person had it. Not by Stop, which would hold after the next start too.
     fn end(&self) -> ! {
+        ENDS.store(true, Relaxed);
         self.open.close();
         front::give_back();
         self.hands.rest();
         std::process::exit(0)
+    }
+}
+
+impl Agents for Host {
+    fn stopped(&self) -> bool {
+        self.is_stopped()
+    }
+    fn lost(&self) -> Option<&'static str> {
+        self.stop_key()
+    }
+    fn turn(&self, stopped: bool) {
+        // Whether it worked shows in the window that comes next.
+        let _ = if stopped { self.go_on().is_ok() } else { self.stop() };
     }
 }
 
@@ -95,13 +110,13 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
     let ear = Ear::on(&folder)?;
     front::watch(main);
     let (press, pressed) = channel();
-    let key = stop_key(main, move || {
+    stop_key(main, move || {
         let _ = press.send(());
     });
     let hands = Arc::new(Mac::default());
     let engine = Engine::new(Arc::clone(&hands) as _, Limits::default());
     let allows = Arc::new(Allows::new(Real { hands: Arc::clone(&hands), refuse_all }, folder.join("asked")));
-    let screen = Screen { refuse_all, allows: Arc::clone(&allows) };
+    let screen = Screen { refuse_all, allows: Arc::clone(&allows), key: Mutex::new((None, StopKey::Works)) };
     let who = Box::new(Callers::hear(&id));
     let host = Host::new(engine, Box::new(screen), who, note).stopping_also(others);
     let news = place::news(&folder, &id);
@@ -109,14 +124,7 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
         let own = env!("CARGO_PKG_VERSION");
         format!("An update of thirdhand didn't start, so it went back to {own} by itself.")
     });
-    let no_key = (key != StopKey::Works).then(|| {
-        format!(
-            "Tell the person: another program uses thirdhand's stop key, {STOP}, too, so the key may do nothing here. \
-             `thirdhand stop` always works."
-        )
-    });
-    let news: Vec<String> = went_back.into_iter().chain(no_key).collect();
-    let host = if news.is_empty() { host } else { host.tell_once(news.join("\n\n")) };
+    let host = if let Some(news) = went_back { host.tell_once(news) } else { host };
     let stays = Arc::new(Stays { host, hands, open: Open::default(), allows });
     let stops = Arc::clone(&stays);
     std::thread::spawn(move || {
@@ -141,7 +149,7 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
             // Also before anything is heard: it can have been opened while this one started.
             if std::fs::remove_file(&opened).is_ok() {
                 let stays = Arc::clone(&stays);
-                std::thread::spawn(move || stays.allows.opened(stays.host.is_stopped()));
+                std::thread::spawn(move || stays.allows.opened(&stays.host));
             }
             match ear.next() {
                 News::End => {
