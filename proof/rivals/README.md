@@ -2,6 +2,8 @@
 
 Ten jobs over our own test apps (`proof/apps`), written down on 2026-12-27, before any of the tools was installed or run. The jobs don't change after the first result. If one has to, this page says so, and why.
 
+**How to read the numbers.** A job counts as right only if it was right in the end and *clean*: nothing the person typed or clicked while the tool worked was ever in the app, not even for a moment and put right later. The tables give both numbers, for every tool. We added *clean* on 2026-12-27, after we had missed it ourselves: in five runs each of two jobs our new version had come out right every time, and in three of the ten the person's keys had been typed into the form and taken out again before Save. We had first reported that they did nothing. All earlier runs were then counted again by the same rule.
+
 ## The jobs
 
 Each begins with the app open behind the person's windows and in its first state. The steps are known beforehand, so no model is needed and nothing is guessed: a tool gets the labels a person would read, and finds the controls itself.
@@ -27,7 +29,7 @@ They were chosen to cover each thing the test apps have, and each toolkit at lea
 
 For each job and tool, five runs, with the simulated person (`proof/witness`) at work in front. It is another person in each run, numbered 1 to 5, and the same five for every tool. They pause for a second about as often as people do who write or copy a text, but they are more alike than people are: 1.0 s comes within 10 s for 79 to 83% of the time with each of the five, and for less than 72% with a tenth of 500 writers (`FINDINGS.md`). Noted are:
 
-- **right in the end**, by the app's record alone, and beside it **and clean**: that nothing the person typed or clicked was ever in the app, also if it was put right before the end. Since 2026-12-28 only both together count as right, for every tool, and the earlier runs were counted again by it (`jobs.py`). Two things those can't show: a key that got into the app and changed nothing there, because no keys of the app were kept until then, and a key that happened to be the next letter of what the tool wrote. The word "right" alone, in what is written about the earlier runs, still means right in the end;
+- **right in the end**, by the app's record alone, and beside it **and clean**: that nothing the person typed or clicked was ever in the app, also if it was put right before the end. The rule is in `jobs.py`. Two things those can't show: a key that got into the app and changed nothing there, because no keys of the app were kept until then, and a key that happened to be the next letter of what the tool wrote. The word "right" alone, in what is written about the earlier runs, still means right in the end;
 - **at the first try**, from the Mac's five runs on: how many were right without a second one, with its own time and calls. The first try ends where an answer says no and the route goes on all the same: it looks again, tries again, or takes the next way in the guide. That way a tool that leaves the waiting to its agent can be seen, ours too. A tool whose guide has it look before it acts does both in one try;
 - **time**, from the first call to the last answer;
 - **calls**, and **characters returned**: what an agent would wait for and read;
@@ -106,7 +108,7 @@ The page's form now gets as far as "Plan", which the new one can't choose in a p
 
 **Jobs held back.** A mend made after seeing a job can be made for just that job. So once the mends are in, a few variants of the five page jobs are run too, with another page, other names and another delay, written after the mends and shown to none of the builders before. Every tool gets them, and they are reported apart from the ten.
 
-**The app's list, over many openings.** `openings.py` counts what each of our two costs a person when it opens an app's own list, from behind or in front, in a whole pause or a short one: keys lost, what of them got into the app, whether it stayed, and whether the agent was told. We allow 0.2 keys for each opening, and none in the app. A field has the focus, half the choices have no Save after them, and the person often presses Space, Return, Tab, Copy and Paste too. For that the AppKit app was given an Edit menu with Copy and Paste, as every app has, on 2026-12-28. No job uses it.
+**The app's list, over many openings.** `openings.py` counts what each of our two costs a person when it opens an app's own list, from behind or in front, in a whole pause or a short one: keys lost, what of them got into the app, whether it stayed, and whether the agent was told, also by the kind of key. We allow 0.2 keys for each opening, and none in the app. A field has the focus, half the choices have no Save after them, and the person often presses Space, Return, Tab, Copy and Paste too. For that the AppKit app was given an Edit menu with Copy and Paste, as every app has, on 2026-12-28. No job uses it.
 
 ## Windows, 2026-12-27
 

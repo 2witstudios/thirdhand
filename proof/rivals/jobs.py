@@ -27,7 +27,7 @@ def asked(job, row):
 KEYS = {"\r": "Return", "Enter": "Return", "\t": "Tab"}
 
 def theirs(rows, report):
-    """The keys and clicks in the app that never arrived in the person's window: theirs, and not the tool's. The runs before 2026-12-28 kept no keys of an app."""
+    """The keys and clicks in the app that never arrived in the person's window: theirs, and not the tool's. The first runs, up to 52205222173, kept no keys of an app."""
     lost = [(report["began"] + n["at_ms"] * 1000, n["what"].split(" ", 1)) for n in report.get("never_arrived", ())]
     def same(r, kind, what):
         if kind in ("down", "up"): return r["what"] == "mouse"

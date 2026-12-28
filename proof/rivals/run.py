@@ -32,7 +32,7 @@ def once(tool, job, seed):
 
 def main(runs, jobs, names, past=False):
     """One job after another, and in each all the tools on one machine: hosted machines differ more in speed than some tools do."""
-    RAW.parent.mkdir(parents=True, exist_ok=True)
+    RAW.parent.mkdir(parents=True, exist_ok=True); dirty = 0
     if WINDOWS: here.put_away(*HOSTED)
     with RAW.open("a", encoding="utf-8") as raw:
         for job, name in itertools.product(jobs, names):
@@ -43,7 +43,10 @@ def main(runs, jobs, names, past=False):
                 r = once(tool, job, seed); raw.write(json.dumps(r, ensure_ascii=False) + "\n"); raw.flush(); lost = r["person"]["lost"]
                 print("right" + " but not clean" * (not clean(r)) if r["right"] else "won't" if r["unsuited"] else "WRONG", f"{tool.name}: {job}, {r['ms']} ms, {r['calls']} calls, {f'the first try {r['first']}' if r['first'] else 'one try'}, {r['characters']} characters; lost {len(lost)}", *r["ways"], *(f"ASKED {q}" for q in r["asked"]), *sorted({l['what'][:90] for l in lost})[:3], flush=True)
                 if not r["right"]: print("      answer:", r["answer"][-900:].replace("\n", " | "), "\n      record:", str(r["record"][-6:])[:500], flush=True)
+                dirty += name == "thirdhand-new" and not clean(r)
             tool.close()
+    if dirty: print(f"FAILED: in {dirty} runs of the new thirdhand something the person typed or clicked was in the app")
+    return bool(dirty)  # of ours that is a fault, however the job ended. Of the others, and of the prototype that nothing is built on, it is only told
 
 def numbers(runs):
     """5 is runs 1 to 5, and 3-4 is the third and fourth. The number is also the person's seed, so parts made on several machines add up to the same runs."""
@@ -51,4 +54,4 @@ def numbers(runs):
 
 if __name__ == "__main__":
     past = "--past-failures" in sys.argv; runs, jobs, *names = [a for a in sys.argv[1:] if a != "--past-failures"]
-    main(numbers(runs), JOBS if jobs == "all" else jobs.split(" + "), names, past)
+    sys.exit(main(numbers(runs), JOBS if jobs == "all" else jobs.split(" + "), names, past))
