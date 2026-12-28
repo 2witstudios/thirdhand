@@ -11,8 +11,7 @@ use engine::view::{Control, Role};
 use crate::act::{self, No};
 use crate::ax::{El, Lost};
 use crate::session::Session;
-use crate::typed::Typed;
-use crate::{clock, ears, front, helper, keys, quirks, touch, windows};
+use crate::{clock, ears, front, helper, keys, quirks, touch, typed, windows};
 
 /// Whether a list that didn't come in time is still being looked out for.
 static LOOKING: AtomicBool = AtomicBool::new(false);
@@ -119,8 +118,8 @@ struct List {
     said: Option<Result<(), Lost>>,
     /// When it was first seen on the screen.
     at: Option<Moment>,
-    /// What they typed from the press on.
-    typed: Typed,
+    /// When it wasn't there yet, by the last look.
+    before: Moment,
 }
 
 impl List {
@@ -131,17 +130,18 @@ impl List {
             let _ = tell.send(its.perform("AXPress", until));
             ears::ring();
         });
-        List { pid, el: el.clone(), told, said: None, at: None, typed: Typed::since(pid, clock::now()) }
+        List { pid, el: el.clone(), told, said: None, at: None, before: clock::now() }
     }
 
     /// Whether it is on the screen now.
     fn look(&mut self) -> bool {
+        let now = clock::now();
         let open = windows::menu_is_open(self.pid);
-        if open {
-            self.at.get_or_insert_with(clock::now);
-        } else if self.at.is_none() {
-            self.typed = Typed::since(self.pid, clock::now());
+        if open && self.at.is_none() {
+            self.at = Some(clock::now());
+            typed::list_opened(self.pid, self.before);
         }
+        self.before = now;
         open
     }
 
@@ -201,9 +201,7 @@ impl List {
     /// Nothing of it is on the screen any more. What it did to the person's keys and windows is told and set right.
     fn gone(&self) {
         helper::over();
-        if self.at.is_some() {
-            self.typed.over();
-        }
+        typed::list_closed(self.pid);
         front::now().app.and_then(|a| i32::try_from(a).ok()).into_iter().for_each(windows::put_back);
     }
 }

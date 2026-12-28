@@ -3,6 +3,7 @@
 //! `cargo test -p mac-hands --test engine -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod dies;
 mod form;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -51,11 +52,12 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let folder = std::env::temp_dir().join(format!("thirdhand-engine-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let tests: [(&str, Test); 5] = [
+        let tests: [(&str, Test); 6] = [
             ("the form", works),
             ("a list that comes late is waited for, and shut", late),
             ("what the person chooses in our list isn't ours", theirs_in_our_list),
             ("their windows lie as before after a list", their_windows),
+            ("an app that ends while it has the front from us", dies::in_a_lending),
             ("a Chrome just started", starts),
         ];
         let failed = tests.into_iter().filter(|(name, test)| {
@@ -297,7 +299,10 @@ fn choose_and_watch(engine: &Engine, form: &Form, name: &str) -> (Outcome, Vec<D
     let out = engine.act(&call(), "Contract", &json!([{"do": "choose", "target": name, "text": "Business"}]));
     println!("       {name}: over after {:?}, {:?}", clock::now().since(from), out.receipts);
     let changes = watch.join().unwrap();
-    println!("       its list came and went after {changes:.0?}");
+    println!(
+        "       its list came and went after {} ms",
+        changes.iter().map(|c| format!("{:.1}", c.as_secs_f64() * 1000.0)).collect::<Vec<_>>().join(" and ")
+    );
     (out, changes)
 }
 

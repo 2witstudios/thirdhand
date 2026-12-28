@@ -188,7 +188,9 @@ impl Hands for Mac {
         pool(|| {
             let Ok(session) = self.session(app) else {
                 if app.run > 0 {
-                    return vec![Event { at: clock::now(), what: What::Quit }];
+                    let mut last = i32::try_from(app.run).map(typed::take).unwrap_or_default();
+                    last.push(Event { at: clock::now(), what: What::Quit });
+                    return last;
                 }
                 // It isn't running yet. Whatever rings may be it.
                 ears::next(until);
