@@ -7,18 +7,17 @@ use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::*;
 use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
-use objc2_core_graphics::{CGEvent, CGEventField};
 use objc2_foundation::NSString;
 
-use super::sight::{covered, on_a_screen, place};
+use super::sight::{by_hand, covered, on_a_screen, place};
 use super::summon::{KEYS, summons};
 use super::words::{head, measure, plain, read_out, write};
 use super::{Buttons, Key, Pressed, Shared, Stand, UP, comes_to, inside};
 use crate::hotkeys::HotKey;
 use crate::{clock, lock};
 
-const WIDTH: CGFloat = 480.0;
-const MARGIN: CGFloat = 20.0;
+pub(super) const WIDTH: CGFloat = 480.0;
+pub(super) const MARGIN: CGFloat = 20.0;
 const HIGH: CGFloat = 30.0;
 /// Above every ordinary window, menu and panel, and the Dock.
 const LEVEL: NSWindowLevel = NSScreenSaverWindowLevel;
@@ -123,14 +122,6 @@ define_class!(
         }
     }
 );
-
-/// Whether the person did this with a device of their own. macOS notes with each event which program made it,
-/// whatever that program writes there itself, and none for a device.
-fn by_hand(event: &NSEvent) -> bool {
-    event
-        .CGEvent()
-        .is_some_and(|e| CGEvent::integer_value_field(Some(&e), CGEventField::EventSourceUnixProcessID) == 0)
-}
 
 impl View {
     fn stands(&self) -> bool {
@@ -327,9 +318,12 @@ pub(super) fn show(heading: &str, words: &str, offered: &[(Pressed, &'static str
     }
     let window = panel(main, heading, words, offered, shared);
     window.orderFrontRegardless();
-    NSBeep();
+    let quiet = crate::lock(&shared.0).quiet;
+    if !quiet {
+        NSBeep();
+    }
     let summons = summons();
-    clock::trace(&format!("question: up, {KEYS} works: {}", summons.is_some()));
+    clock::trace(&format!("question: up, {KEYS} works: {}, quiet: {quiet}", summons.is_some()));
     if let Some(all) = window.view().and_then(|v| v.accessibilityLabel()) {
         read_out(&all.to_string());
     }
@@ -350,9 +344,14 @@ pub(super) fn focus() {
     }
 }
 
-/// Puts it over everything again, and on the screen where they are.
+/// Puts it over everything again, and on the screen where they are. Not if they are in it: any program can have this done, and
+/// it would have to stand for a while again before it takes an answer.
 pub(super) fn forward() {
     let (Some(main), Some(window)) = (MainThreadMarker::new(), asking()) else { return };
+    if window.isKeyWindow() && window.stands() {
+        return;
+    }
+    clock::trace("question: put forward");
     let was = window.ivars().place.get();
     let here = NSScreen::mainScreen(main).is_some_and(|s| inside(&s.frame(), was.origin));
     let r = if here { was } else { place(main, was.size) };

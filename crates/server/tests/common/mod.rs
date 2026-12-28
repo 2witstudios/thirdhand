@@ -88,6 +88,12 @@ pub struct Person {
     pub only: AtomicBool,
     /// Each time it was asked for that: for which app, and at which level.
     pub lacked: Mutex<Vec<(String, Level)>>,
+    /// They are never shown a question.
+    pub unseen: AtomicBool,
+    /// Their stop key doesn't work.
+    pub lost: AtomicBool,
+    /// Each time that was asked for: whether an agent was at work.
+    pub at_work: Mutex<Vec<bool>>,
     /// A version from before is there.
     pub kept: AtomicBool,
     pub pace: Arc<Pace>,
@@ -113,6 +119,9 @@ impl Window for TheirWindow {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
         self.0.asked.lock().unwrap().push(question.clone());
         self.0.waits(over);
+        if self.0.unseen.load(Ordering::SeqCst) {
+            return Said::Unanswered("It was never shown");
+        }
         match (self.0.yes.load(Ordering::SeqCst), self.0.job.load(Ordering::SeqCst)) {
             (true, true) => Said::Job,
             (true, false) => Said::Once,
@@ -142,6 +151,10 @@ impl Window for TheirWindow {
             return Err("The person has to allow it.".into());
         }
         Ok(true)
+    }
+    fn stop_key(&self, at_work: bool) -> Option<&'static str> {
+        self.0.at_work.lock().unwrap().push(at_work);
+        self.0.lost.load(Ordering::SeqCst).then_some("The key is lost.")
     }
     fn allowed(&self) -> Option<String> {
         self.0.forbids.load(Ordering::SeqCst).then(|| "It may use no app.".to_owned())

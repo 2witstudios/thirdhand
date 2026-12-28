@@ -19,10 +19,11 @@ pub const LONGEST_FILE: usize = 400;
 /// It is what was left once a change had only taken code out, and 21 for going back: the question that names both versions,
 /// and who is at the other end by a name that no other process can come to have. 19 more are for macOS 27.3, where the person
 /// allows single apps: an agent waits while they do, and then the app and the rules are looked at again. And 18 for a step
-/// that looks on while its page loads. 122 are for the keyboard while something of ours has it: a key of the person's that went
-/// there is told, stops the call and proves nothing, and a list that takes the keyboard from behind waits for still hands.
-/// A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 12_807;
+/// that looks on while its page loads. 35 for a stop key that another program took: it is noticed while no agent is at
+/// work, and said with the other way to stop. And 122 for the keyboard while something of ours has it: a key of the
+/// person's that went there is told, stops the call and proves nothing, and a list that takes the keyboard from behind
+/// waits for still hands. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 12_842;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -36,11 +37,11 @@ const APART: [(&[&str], usize); 7] = [
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
     (&["crates/windows/", "app/windows/"], 6_500),
-    // The last 300 are for a whole kind of control on web pages that a press did nothing to, and for lists that come late. Once
-    // both are in, what can go is taken out, and the limit is what is left.
-    (&["crates/mac/"], 7_300),
+    // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
+    // another program has. What can go is taken out next, and the limit is what is left.
+    (&["crates/mac/"], 7_312),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
-    (&["crates/mac-app/", "app/mac/"], 2_100),
+    (&["crates/mac-app/", "app/mac/"], 2_179),
 ];
 /// Nothing of ours may be under these. The first asks nobody and knows no brief: whoever builds with it says what. The
 /// second is what an app needs of macOS, and has lines of its own; if it knew the hands or the engine, those lines could

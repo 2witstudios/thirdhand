@@ -1,4 +1,4 @@
-//! Where the window stands, and whether the person can see all of it.
+//! Where the window stands, whether the person can see all of it, and whether it is them who does something there.
 
 use std::ptr::NonNull;
 
@@ -10,6 +10,14 @@ use objc2_core_graphics::*;
 
 use super::inside;
 use crate::clock;
+
+/// Whether the person did this with a device of their own. macOS notes with each event which program made it,
+/// whatever that program writes there itself, and none for a device.
+pub(super) fn by_hand(event: &NSEvent) -> bool {
+    event
+        .CGEvent()
+        .is_some_and(|e| CGEvent::integer_value_field(Some(&e), CGEventField::EventSourceUnixProcessID) == 0)
+}
 
 /// Whether another window lies over any of it, whoever's it is and whether or not clicks go through it. Not the pointer,
 /// which is a window too: the window server's own. Any program can put one at the same level.
