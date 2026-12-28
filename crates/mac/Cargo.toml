@@ -58,6 +58,10 @@ harness = false
 name = "web"
 harness = false
 
+[[test]]
+name = "whole"
+harness = false
+
 # What counts as a loss in the memory test. It opens nothing.
 [[test]]
 name = "steps"
