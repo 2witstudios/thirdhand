@@ -192,12 +192,11 @@ impl Host {
         }
         let _asks = self.work.begin().ok_or(UPDATING)?;
         let times = self.stop.times();
-        if !self.confirmed(GO_ON, "You stopped it.") {
-            let still = self.is_stopped().then_some("nobody allowed it, so it stays stopped");
-            return still.map_or(Ok("not stopped"), Err);
-        }
+        let yes = self.confirmed(GO_ON, "You stopped it.");
+        // Another copy may have stopped this one meanwhile.
         self.look_at_note();
-        self.stop.end(&self.engine, times)
+        let still = self.is_stopped().then_some("nobody allowed it, so it stays stopped");
+        if yes { self.stop.end(&self.engine, times) } else { still.map_or(Ok("not stopped"), Err) }
     }
 
     /// Serves one connection until it ends. What an agent asked for ends with it.

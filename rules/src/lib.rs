@@ -40,7 +40,7 @@ pub const MOST_SHIPPED: usize = 13_238;
 /// does in the app the person is using. 402 more keep an agent's keys and menu commands out of a window that may be the
 /// person's: they deleted from the text they were writing.
 const APART: [(&[&str], usize); 8] = [
-    (&["crates/app-store/"], 8_010),
+    (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. The last 10 have the
     // agent use something before its first key, as the rule for keys wants.
     (&["crates/hands/"], 2_510),
