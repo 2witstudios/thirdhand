@@ -2,6 +2,7 @@
 hands its text over only once the focus leaves it (WPF, WinUI), or once it is validated (Windows Forms).
 
   bound.py hands APP ROUNDS    our own hands write in it and press Save, as an agent would. Red if an old value was saved and the answer didn't say that this may be
+  bound.py beside APP ROUNDS   the same as hands while the person types in another window of that same app
   bound.py ways APP ROUNDS     which ways reach the app, and what each costs the person: in another app, and in another window of the same one
   bound.py lend APP ROUNDS     the person is in another window of the same app, which is lent the keyboard for a moment and then theirs is brought back. While they type on without
                                a break, which is the worst case, and after 1.0 s without a key of theirs
@@ -13,7 +14,7 @@ APP: wpf, winui, winforms. The app's own record decides. Hosted Windows machines
 import collections, ctypes, json, os, pathlib, random, re, sys, threading, time
 from ctypes import wintypes as t
 HERE = pathlib.Path(__file__).resolve().parent; mode, name, rounds = sys.argv[1], sys.argv[2], int(sys.argv[3])
-if mode != "hands":  # before the paths below: bench has a typing.py of its own
+if mode not in ("hands", "beside"):  # before the paths below: bench has a typing.py of its own
     from comtypes.client import CreateObject, GetModule
     GetModule("UIAutomationCore.dll")
     import comtypes.gen.UIAutomationClient as U
@@ -21,7 +22,7 @@ os.environ["PROOF_WINDOW"] = "bound"; sys.path[:0] = [str(HERE / "rivals")]
 from run import HOSTED, App, Witness, here
 from routes import TOOLS
 
-SAID = r"may (not have noticed|still have the old)"  # how an answer says that the field may not have handed its text over
+SAID = r"may (not have (noticed|been told)|still have the old)"  # how an answer says that the app may not have the text. That of any step sent from behind does
 KEPT = HERE.parent / "build/bound.jsonl"; KEPT.parent.mkdir(exist_ok=True)
 def keep(rows): KEPT.open("a", encoding="utf-8").writelines(json.dumps({"app": name, **r}, ensure_ascii=False) + "\n" for r in rows)
 def saved(app, before):
@@ -134,6 +135,24 @@ def leave():
         for x, c in collections.Counter(r["wrong"] for r in rows if r["wrong"]).most_common(2): print(f"  {c}x {x}", flush=True)
     return 0
 
+def beside():
+    os.environ["PROOF_BESIDE"] = "1"; app, tool, rows = App(name, witnessed=True), TOOLS["thirdhand-new"](), []; time.sleep(1.5); r = t.RECT(); u.GetWindowRect(t.HWND(u.FindWindowW(None, "Theirs")), ctypes.byref(r))
+    try:
+        for n in range(rounds + 5):  # the last five without a step of ours: then every key has to arrive
+            city, street, ours = f"Porto {n}", f"Elm Street {n}", n < rounds; before = len(app.rows())
+            u.SetCursorPos((r.left + r.right) // 2, (r.top + r.bottom) // 2 + 20); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0); time.sleep(.3); p = Typist(); had = title(); p.start(); time.sleep(.4); began = time.time()
+            answer = tool.once(app, ("type", "City", city), ("type", "Street", street)) if ours else ""; after = title(); time.sleep(1.5); p.on = False; p.join(); time.sleep(.2); end = title()
+            keys = [(x["at"] / 1e6 - began, x["control"]) for x in app.rows()[before:] if x["what"] == "key to"]
+            more = tool.once(app, ("click", "Save")) if ours else ""; got = saved(app, before) if ours else {}
+            rows.append({"ours": ours, "n": n, "front": [had, after, end], "typed": p.typed, "arrived": sum(c == "theirs" for _, c in keys), "astray": sum(c == "ours" for _, c in keys), "pressed": bool(got), "saved": got, "right": got.get("city") == city, "street right": got.get("street") == street, "said": bool(re.search(SAID, answer)), "answer": answer + more, "trace": tool.trace()})
+    finally: tool.close(); app.close()
+    keep(rows); print("| App | Our hands | Rounds | They typed | Arrived | In our window | Rounds with another window in front right after | At the end | Save was pressed | City right | Street right | The answer said it may not be |\n" + "|---" * 12 + "|")
+    for ours in (True, False):
+        rs = [x for x in rows if x["ours"] == ours]; n, total = lambda f: sum(map(bool, map(f, rs))), lambda k: sum(x[k] for x in rs)
+        print(f"| {name} | {'type City and Street' if ours else 'do nothing'} | {len(rs)} | {total('typed')} | {total('arrived')} | {total('astray')} | {n(lambda x: x['front'][1] != 'Theirs')} | {n(lambda x: x['front'][2] != 'Theirs')} | {n(lambda x: x['pressed'])} | {n(lambda x: x['right'])} | {n(lambda x: x['street right'])} | {n(lambda x: x['said'])} |")
+    for a, c in collections.Counter(re.sub(r"\d+", "n", x["answer"][:260]) for x in rows if x["ours"]).most_common(3): print(f"{c}x {a!r}")
+    return "the person's keys don't arrive even when nothing is done: this shows nothing" if any(x["typed"] != x["arrived"] for x in rows if not x["ours"]) else 0
+
 def ways():
     uia = CreateObject(U.CUIAutomation8, interface=U.IUIAutomation2); uia.AutoSetFocus = False  # as our hands have it
     def find(h, what): return uia.ElementFromHandle(h).FindFirst(4, uia.CreatePropertyCondition(30005, what))
@@ -175,4 +194,4 @@ def ways():
     for way in ("nothing", "the text", long): tries(way, True)
     return bad
 
-here.put_away(*HOSTED); sys.exit({"hands": hands, "ways": ways, "lend": lend, "leave": leave}[mode]())
+here.put_away(*HOSTED); sys.exit({"hands": hands, "ways": ways, "lend": lend, "leave": leave, "beside": beside}[mode]())
