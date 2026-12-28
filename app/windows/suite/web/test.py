@@ -81,6 +81,7 @@ try:
     # A page that isn't there yet, or not all of it, is never passed off as the whole window.
     SAYS = "The page is still loading"; c = start(full=True)
     # The person is in that very window. The key would be for whatever they are in there.
+    exec(open(str(pathlib.Path(__file__).parent / 'came.py'), encoding='utf8').read())
     for _ in range(3):  # a hosted machine's own terminal comes forward now and then
         bring(w.pid); time.sleep(.3); before = w.state["escapes"]; ok, out, _ = c.act(a, ("choose", "Sticky", "Sticky C")); time.sleep(.5)
         if there := front_app().endswith(f" {w.pid}"): break
