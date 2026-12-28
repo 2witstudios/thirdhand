@@ -1,0 +1,82 @@
+//! Whether the front was borrowed as agreed, and given back.
+
+use std::time::Duration;
+
+use engine::{Limits, Outcome};
+use hands::fake::{Does, Entry, FakeApp, Mischief, World};
+use hands::{Action, Moment};
+
+use crate::scenario::Scenario;
+use crate::truth::{Checked, THEIRS};
+
+/// Whether the app was in front then, or could still be by the last the system had said.
+pub(crate) fn was_in_front(world: &World, at: Moment) -> bool {
+    let from = Moment(at.0.saturating_sub(Duration::from_millis(world.late_reports)));
+    let ends = world.fronts.iter().skip(1).map(|(t, _)| *t).chain([Moment(Duration::MAX)]);
+    world.fronts.iter().zip(ends).any(|((t, app), end)| *app == Some(1) && *t <= at && end >= from)
+}
+
+/// The front is borrowed when the person's hands are still, for a moment, and always given back.
+pub(crate) fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Checked {
+    let clings = |n| scenario.mischief.iter().any(|m| matches!(m, Mischief::Clings(c) if *c >= n));
+    // Where the system won't, the answer has to say so.
+    let says = |words| out.text.contains(words);
+    // One that hung can come after the answer, and that says that it may. If the system then won't, nobody is there to say it.
+    let late = clings(2) && says("The app was asked to come forward, and the system didn't say that it did.");
+    let told = clings(1) && says("The front couldn't be given back") || late;
+    if world.is_lent() && !told {
+        return Err("the front was never given back".into());
+    }
+    let itself = scenario.mischief.iter().any(|m| matches!(m, Mischief::Itself(_, Does::ComeForward)));
+    // One that hangs as it comes, and calls itself forward when it wakes. Later than half a second that isn't our doing.
+    let again = scenario.mischief.iter().any(|m| matches!(m, Mischief::Coming(Does::ComeForward)));
+    let ended = world.borrowed.iter().map(|(at, took)| *at + *took).filter(|t| *t <= world.came).max();
+    let again = again && ended.is_some_and(|t| world.came.since(t) > Duration::from_millis(500));
+    // One that comes by itself when it is clicked wasn't borrowed. It is sent back if it comes within half a second, and
+    // where the system won't, there is nothing to say it of.
+    // By which control it is: it can be called something else by now.
+    let app = scenario.draw();
+    let rise = app.widgets.iter().find(|w| w.control.label.starts_with("Rise")).map(|w| w.control.id);
+    let rises = |e: &&Entry| matches!(&e.action, Action::Press(c) | Action::Open(c) if Some(c.id) == rise);
+    let mut before = world.journal.iter().filter(|e| e.at <= world.came);
+    let late = |e: &Entry| world.came.since(e.at) > Duration::from_millis(500);
+    let rose = before.rfind(rises).is_some_and(|e| clings(1) || late(e));
+    if world.front != Some(THEIRS) && !itself && !again && !told && !rose {
+        return Err("the person's app isn't in front any more".into());
+    }
+    let limits = Limits::default();
+    let late = Duration::from_millis(world.late_reports + 10);
+    for (at, took) in &world.borrowed {
+        // One that hung as it was asked, and comes once we have given up on it, goes back as soon as the system says so.
+        let asked = world.asked.iter().any(|asked| asked <= at && at.since(*asked) <= limits.borrow);
+        if !asked && *took > late && !clings(1) {
+            return Err(format!("an app that came late stayed in front for {} ms", took.as_millis()));
+        }
+        let there = |e: &&Entry| *at <= e.at && e.at < *at + *took && in_front_only(&e.action, &app);
+        if let Some(e) = world.journal.iter().find(there).filter(|_| !asked) {
+            return Err(format!("this was done in front, which nobody had lent: {:?}", e.action));
+        }
+    }
+    // It is asked once more after the time it may take to say so.
+    let most = limits.borrow + if clings(1) { Duration::from_millis(100) } else { Duration::ZERO };
+    for (_, took) in &world.borrowed {
+        // Where the system won't, twice, it is back only once the app goes, and then there is nothing to say any more.
+        if *took > most && !told && !clings(2) {
+            return Err(format!("the front was borrowed for {} ms", took.as_millis()));
+        }
+    }
+    // By when it was asked for: an app that hangs then can come while they type, and goes back at once.
+    let typing = |at: &Moment| world.busy.iter().any(|(from, to)| from <= at && *at < *to + limits.still);
+    if world.asked.iter().any(typing) {
+        return Err("the front was borrowed while the person was typing".into());
+    }
+    Ok(())
+}
+
+/// Whether the app does this only while it is in front.
+fn in_front_only(action: &Action, app: &FakeApp) -> bool {
+    match action {
+        Action::Menu(item) => app.items.iter().any(|i| i.path == item.path && i.shy),
+        _ => action.control().is_some_and(|c| app.widgets.iter().any(|w| w.control.id == c.id && w.shy)),
+    }
+}
