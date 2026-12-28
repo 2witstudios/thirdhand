@@ -68,3 +68,39 @@ fn a_link_is_told_by_where_it_leads_and_none_to_another_computer() {
         assert!(!near(Path::new(&far), LINKS));
     }
 }
+
+/// A drive made with `subst` for as long as this lives.
+struct Drive(char);
+
+impl Drop for Drive {
+    fn drop(&mut self) {
+        let _ = std::process::Command::new("subst").args([&format!("{}:", self.0), "/D"]).status();
+    }
+}
+
+#[test]
+fn a_folder_is_the_real_one_however_it_is_written() {
+    let at = folder("a long folder name");
+    let real = format!("{at}\\a.txt");
+    fs::write(&real, "x").unwrap();
+    let mut ways = vec![
+        format!("\\\\?\\{real}"),
+        real.to_uppercase(),
+        real.replace('\\', "/"),
+        format!("{at}\\..\\{}\\a.txt", at.rsplit('\\').next().unwrap()),
+    ];
+    let mut short = [0u16; 600];
+    // SAFETY: an ordinary call, with the size of what it writes into.
+    let n = unsafe {
+        windows::Win32::Storage::FileSystem::GetShortPathNameW(&HSTRING::from(&real), Some(&mut short))
+    };
+    ways.push(String::from_utf16_lossy(&short[..n as usize]));
+    let letter = ('H'..='Z').find(|l| !Path::new(&format!("{l}:\\")).exists()).unwrap();
+    let made = std::process::Command::new("subst").args([&format!("{letter}:"), &at]).status().unwrap();
+    let _drive = Drive(letter);
+    assert!(made.success());
+    ways.push(format!("{letter}:\\a.txt"));
+    for way in ways {
+        assert_eq!(named(&way), Some(vec![real.clone()]), "{way}");
+    }
+}

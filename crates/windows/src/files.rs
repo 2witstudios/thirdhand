@@ -4,8 +4,10 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Component, Path, Prefix};
+use std::time::Duration;
 
-use engine::hands::Moment;
+use engine::hands::{Action, Moment};
+use engine::place::Place;
 use engine::view::{FileWindow, Id, Role};
 use windows::Win32::Storage::FileSystem::GetDriveTypeW;
 use windows::Win32::UI::WindowsAndMessaging::{IDOK, WM_GETTEXT, WM_GETTEXTLENGTH};
@@ -20,8 +22,35 @@ const NAME: usize = 1148;
 /// Links to links beyond this are none that anybody made to be followed.
 const LINKS: u8 = 8;
 
+/// A page may ask for files this long after a click in it, and no longer.
+const ASKS: Duration = Duration::from_secs(5);
+
+/// Which page asked for the files of each window that is open.
+#[derive(Default)]
+pub(crate) struct Asked {
+    /// The page of the control that was pressed last, if nothing was done since.
+    pressed: Option<(Place, Moment)>,
+    known: HashMap<isize, Option<Place>>,
+}
+
+impl Asked {
+    /// Something is about to be done.
+    pub(crate) fn after(&mut self, action: &Action) {
+        let pressed = if let Action::Press(c) = action { Some(c).filter(|c| c.in_page()) } else { None };
+        self.pressed = pressed.map(|c| (c.place.clone(), clock::now()));
+    }
+
+    /// A window that comes is for the page that was pressed just before. Which tab shows says nothing: a page can bring
+    /// another one in front.
+    fn by(&mut self, dialog: isize) -> Option<Place> {
+        let pressed = &mut self.pressed;
+        let new = || pressed.take().filter(|(_, at)| clock::now().since(*at) < ASKS).map(|(page, _)| page);
+        self.known.entry(dialog).or_insert_with(new).clone()
+    }
+}
+
 /// Those that are open.
-pub(crate) fn windows(nodes: &HashMap<Id, Node>) -> Vec<FileWindow> {
+pub(crate) fn windows(nodes: &HashMap<Id, Node>, asked: &mut Asked) -> Vec<FileWindow> {
     let until = clock::now() + engine::hands::LONGEST_CALL;
     // The box is in another one of the same number.
     let dialog = |mut window: isize, number: usize| {
@@ -39,9 +68,12 @@ pub(crate) fn windows(nodes: &HashMap<Id, Node>) -> Vec<FileWindow> {
     let opens = |(at, field, node): (isize, Id, &Node)| {
         let (_, open, _) = of(Role::Button, IDOK.0 as usize).find(|(other, ..)| *other == at)?;
         let files = classic::field(node).and_then(|(edit, _)| named(&text(edit, until)?));
-        Some(FileWindow { field: Some(field), open, files })
+        Some((at, FileWindow { field: Some(field), open, files, page: None }))
     };
-    of(Role::Combo, NAME).filter_map(opens).collect()
+    let mut all: Vec<_> = of(Role::Combo, NAME).filter_map(opens).collect();
+    asked.known.retain(|known, _| all.iter().any(|(at, _)| at == known));
+    all.iter_mut().for_each(|(at, w)| w.page = asked.by(*at));
+    all.into_iter().map(|(_, w)| w).collect()
 }
 
 /// What the field itself holds: the box around it can say something older.

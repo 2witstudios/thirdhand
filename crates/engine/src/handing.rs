@@ -6,6 +6,7 @@ use serde_json::json;
 use crate::found::Found;
 use crate::hands::{Action, App, Kind};
 use crate::own::hands_over;
+use crate::place::Place;
 use crate::reach::{Cursor, Thing};
 use crate::risk::{Risk, quoted_to, told};
 use crate::text::plainly;
@@ -21,6 +22,8 @@ pub struct FileWindow {
     /// The files that this button would open now, by their whole paths and with links followed. Nothing unless each of
     /// them is known to be there and to be the one.
     pub files: Option<Vec<String>>,
+    /// The page that asked for them, which needn't be the one that shows now. Nothing if it can't be told.
+    pub page: Option<Place>,
 }
 
 /// The most characters that name the files, and that name a folder. With the longest name of a website all of it then
@@ -31,11 +34,16 @@ const FOLDER: usize = 200;
 /// Between two of them.
 const AND: &str = " and the file ";
 
+/// Another tab can have come in front since, and a page can bring one there.
+const ASKED: &str = ", and it can't be told which website asked for it. The window is";
+
 /// What a website would be given.
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Given {
     /// The whole paths. Nothing if it can't be told which files.
     pub(crate) files: Option<Vec<String>>,
+    /// The page that gets them, if it can be told.
+    pub(crate) page: Option<Place>,
     /// What the button is called.
     pub(crate) button: String,
 }
@@ -44,12 +52,18 @@ impl Given {
     /// The one folder that all of them are in themselves, with what a rule for it says.
     pub(crate) fn folder(&self) -> Option<(&str, String)> {
         let of = |path: &'_ str| path.rfind(if path.starts_with('/') { '/' } else { '\\' });
-        let files = self.files.as_ref()?;
+        let files = self.files.as_ref().filter(|_| self.page.is_some())?;
         let folder = files.first().and_then(|path| path.get(..=of(path)?))?;
         let same = folder.chars().count() <= FOLDER
             && files.iter().all(|path| path.get(..=of(path).unwrap_or(0)) == Some(folder));
         same.then(|| (folder, json!({ "folder": folder }).to_string()))
     }
+}
+
+/// Where a step is done: on the page that gets the files, or else on these.
+pub(crate) fn on(found: Option<&Found>, places: Vec<Place>) -> Vec<Place> {
+    let page = found.and_then(|f| f.given.as_ref()?.page.clone());
+    page.map_or(places, |page| vec![page])
 }
 
 /// Says of a step that it gives a website files, if it can.
@@ -60,7 +74,8 @@ pub(crate) fn note(app: &App, action: &Action, view: &View, things: &[Thing], fo
         // The window behind it is a page's, which can say anything of it.
         Some(files) => {
             let all: Vec<String> = files.iter().map(|path| quoted_to(path, MOST)).collect();
-            found.title = format!("give the website the file {}", all.join(AND));
+            let asked = if given.page.is_some() { "" } else { ASKED };
+            found.title = format!("give the website the file {}{asked}", all.join(AND));
             found.risks = [Risk::Upload].into_iter().chain(marked.then_some(Risk::Marked)).collect();
             found.says.clear();
             // A sum in a path is none.
@@ -89,7 +104,10 @@ fn given(app: &App, action: &Action, view: &View, things: &[Thing], found: &Foun
     let blind = |thing: &Thing| {
         matches!(
             thing,
-            Thing::Dark(_) | Thing::Hidden(_) | Thing::Sent(None, _) | Thing::Written(Cursor::Unseen)
+            Thing::Dark(_)
+                | Thing::Hidden(_)
+                | Thing::Sent(None, _)
+                | Thing::Written(Cursor::Unseen | Cursor::Nowhere)
         )
     };
     let open = || view.controls.iter().any(|c| hands_over(app, c, view));
@@ -108,5 +126,8 @@ fn given(app: &App, action: &Action, view: &View, things: &[Thing], found: &Foun
         !files.is_empty() && long <= MOST && files.iter().all(|path| told(path) && plainly(path) == *path)
     };
     let button = window.and_then(|w| view.get(w.open)).map_or(String::new(), |c| c.label.clone());
-    Some(Given { files: window.and_then(|w| w.files.clone()).filter(shown), button })
+    // Whatever it is that opens them: with one such window it is for the page of that.
+    let page = window.or(view.file_windows.first().filter(|_| view.file_windows.len() == 1));
+    let page = page.and_then(|w| w.page.clone());
+    Some(Given { files: window.and_then(|w| w.files.clone()).filter(shown), page, button })
 }

@@ -3,6 +3,7 @@ all the while, and what the page got is what counts. Their window stays for what
 import json, pathlib, shutil, subprocess, sys, tempfile, time
 from here import Watch, front_app
 from clicks import at, click
+from mcp import more
 HERE = pathlib.Path(__file__).parent.parent
 def files(c, w, a, check):
     short = pathlib.Path(tempfile.mkdtemp(prefix="made-up-")); long = short.resolve(); (long / "in here").mkdir()
@@ -35,14 +36,23 @@ def files(c, w, a, check):
     finally: shutil.rmtree(long, ignore_errors=True); click(*spot)
     return person
 def asked(start, w, a, check):
-    """The same at Ask, for a person who always says no: what they are asked, and that nothing goes. Gives back a client at Full."""
+    """The same at Ask, for a person who always says no, and an agent that may do what is unclear: what they are asked, and that nothing goes. Gives back a client at Full."""
     long = pathlib.Path(tempfile.mkdtemp(prefix="made-up-")).resolve(); one = str(long / "proof.txt"); (long / "real").mkdir(); (long / "real" / "proof.txt").write_bytes(b"x"); pathlib.Path(one).write_bytes(b"x")
-    subprocess.run(["cmd", "/c", "mklink", "/J", str(long / "way"), str(long / "real")], check=True, stdout=subprocess.DEVNULL); before = w.state["files"]; none = "it can't be told which"
-    c = start(full=True); c.act(a, ("click", "Screenshots: No file chosen"), ("wait", "File name:")); c = start(asks=True); c.look(a)
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(long / "way"), str(long / "real")], check=True, stdout=subprocess.DEVNULL); before = w.state["files"]; none, whose = "it can't be told which", "it can't be told which website asked"
+    def begin(*rules): more[:] = rules; c = start(asks=True); more.clear(); c.look(a); return c
+    def opens(c):
+        ok, out, _ = c.act(a, ("click", "Screenshots: No file chosen"), ("wait", "File name:")); check("a file window opens for an agent at Ask", ok, out)
+    def tries(c, name, said, step, right):
+        typed, wrote, _ = c.act(a, ("type", "File name:", said)) if said else (True, "", 0); ok, out, _ = c.act(a, step); time.sleep(.3); told = out.split("Window now")[0]
+        check(f"at Ask no file goes: {name}", typed and not ok and right(told) and w.state["files"] == before, (w.state["files"], wrote, out))
+    site = w.url.split("/")[2]
     try:
-        for name, said, step, want in (("the button", one, ("click", "Open"), f"“{one}” on "), ("Return", one, ("press", "return"), f"“{one}” on "), ("a folder that is a link", str(long / "way" / "proof.txt"), ("click", "Open"), f"“{long / 'real' / 'proof.txt'}” on "),
-                                       ("Alt and O", one, ("press", "alt+o"), none), ("a file that isn't there", str(long / "none.txt"), ("click", "Open"), none), ("a name without its folder", "proof.txt", ("click", "Open"), none)):
-            typed, wrote, _ = c.act(a, ("type", "File name:", said)); ok, out, _ = c.act(a, step); time.sleep(.3)
-            check(f"a file is asked about before it goes: {name}", typed and not ok and want in out.split("Window now")[0] and w.state["files"] == before, (w.state["files"], wrote, out))
+        c = begin("--unclear-goes"); opens(c)
+        for name, said, step, want in (("the button", one, ("click", "Open"), f"“{one}” on {site}"), ("Return", one, ("press", "return"), f"“{one}” on {site}"), ("a folder that is a link", str(long / "way" / "proof.txt"), ("click", "Open"), f"“{long / 'real' / 'proof.txt'}” on {site}"),
+                                       ("Alt and O", one, ("press", "alt+o"), ""), ("a file that isn't there", str(long / "none.txt"), ("click", "Open"), none), ("a name without its folder", "proof.txt", ("click", "Open"), none)):
+            tries(c, name, said, step, lambda told: "asked:" in told and want in told)
+        # Who hasn't seen it come can't say for whom it is.
+        c = begin("--unclear-goes"); tries(c, "a window that was there before", one, ("click", "Open"), lambda told: one in told and whose in told)
+        c = begin("--unclear-goes", "--no-files"); tries(c, "where files are never given", one, ("click", "Open"), lambda told: "asked:" not in told and "never" in told)
         ok, out, _ = c.act(a, ("press", "escape")); check("Escape closes that window without a question", ok and "asked:" not in out, out); click(500, 350); return start(full=True)
-    finally: (long / "way").rmdir(); shutil.rmtree(long, ignore_errors=True)
+    finally: more.clear(); (long / "way").rmdir(); shutil.rmtree(long, ignore_errors=True)

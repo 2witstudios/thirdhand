@@ -4,6 +4,7 @@ use serde_json::json;
 
 use crate::done_on::places;
 use crate::found::Found;
+use crate::handing;
 use crate::hands::{Action, App, Kind};
 use crate::known::{LEAVES, ON_PAGE};
 use crate::list::distinct;
@@ -30,7 +31,7 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
         Action::Focus(_) | Action::Unfold(_) | Action::Fold(_) => What::See,
         _ => What::Change,
     };
-    let on = distinct(places(app, action, view).iter().flat_map(|p| sites(app, p)));
+    let on = distinct(handing::on(found, places(app, action, view)).iter().flat_map(|p| sites(app, p)));
     let mut to: Vec<Where> = found.iter().flat_map(|f| f.to.iter().cloned().map(leads)).collect();
     let given = found.and_then(|f| f.given.as_ref());
     let mut whats = found.map_or_else(|| vec![harmless], Found::whats);

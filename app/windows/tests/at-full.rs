@@ -1,10 +1,10 @@
 //! The same program for a caller who has the person's full trust, for the test suites: they are about
 //! what the hands do, and not about what the guard asks. With `--asks` the caller may use every app and
 //! website, and is asked about the rest: that shows whether a step is asked about, and not only the app it is
-//! in. It isn't shipped, and works only on a hosted test machine.
+//! in. `--unclear-goes` allows them what is unclear, and `--no-files` never to give a website a file. It isn't shipped, and works only on a hosted test machine.
 
 #[cfg(windows)]
-use engine::rules::{Answer, Caller, Level, Rule, Where};
+use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 
 #[cfg(windows)]
 #[path = "../src/stays.rs"]
@@ -13,6 +13,8 @@ mod stays;
 #[cfg(windows)]
 struct Everyone {
     asks: bool,
+    unclear: bool,
+    files: bool,
 }
 
 #[cfg(windows)]
@@ -30,6 +32,13 @@ impl server::Who for Everyone {
             times: None,
         };
         caller.layers[0].rules = vec![all(Where::AnyApp), all(Where::AnySite)];
+        let what = |answer, what| Rule { answer, what: Some(what), ..all(Where::AnyApp) };
+        let rules = &mut caller.layers[0].rules;
+        for site in [Where::AnyApp, Where::AnySite] {
+            let there = |rule: Rule| Rule { place: Some(site.clone()), ..rule };
+            rules.extend(self.unclear.then(|| there(what(Answer::Allow, What::Unclear))));
+            rules.extend((!self.files).then(|| there(what(Answer::Never, What::Upload))));
+        }
         caller.name = says.to_owned();
         server::Known { caller, speaks_for_person: false }
     }
@@ -67,7 +76,14 @@ fn main() {
                 if let Some(book) = std::env::args().skip_while(|a| a != "--held").nth(1) {
                     std::thread::spawn(move || holds(&book));
                 }
-                stays::serve(true, Box::new(Everyone { asks: said("--asks") }))
+                stays::serve(
+                    true,
+                    Box::new(Everyone {
+                        asks: said("--asks"),
+                        unclear: said("--unclear-goes"),
+                        files: !said("--no-files"),
+                    }),
+                )
             }
             want => stays::ask(want).unwrap_or_else(|| Err("no such thing".to_owned())),
         };

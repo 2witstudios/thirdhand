@@ -8,7 +8,7 @@ use common::{Desk, allows, only_this};
 use engine::Call;
 use engine::guard::{Ask, Question, Said};
 use engine::rules::{Answer, Caller, Level, Rule, What, Where};
-use hands::fake::{Does, Fake, FakeApp, Widget, w};
+use hands::fake::{Does, Fake, FakeApp, Opens, Widget, w};
 use hands::{Id, Kind, Place, Role, Site};
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -56,7 +56,8 @@ fn desk(says: &str, holds: &str, open: &str) -> Desk {
     let long = long();
     let leads = [(TAXES, TAXES), (NOTES, NOTES), (INSIDE, INSIDE), (LINK, SECRET), (&long, &long)];
     let disk = leads.map(|(path, to)| (path.to_owned(), to.to_owned())).to_vec();
-    (app.opens, app.disk) = (Some((FIELD, OPEN)), disk);
+    let page = Some(Place::page(&format!("https://{SITE}/"), None));
+    app.opens = Some(Opens { by: (FIELD, OPEN), disk, page });
     app.default = Some(Id(1000 + OPEN));
     app.focus = Some(Id(1000 + FIELD));
     let mut desk = Desk::new(vec![app]);
@@ -211,7 +212,7 @@ fn a_long_path_is_told_whole_and_one_too_long_for_a_question_is_unclear() {
     assert!(question.what.contains(&long()), "{}", question.what);
     let desk = desk("Shop", "", "Open");
     let endless = format!("C:\\{}.pdf", "a".repeat(480));
-    desk.fake.world().apps[0].disk.push((endless.clone(), endless.clone()));
+    desk.fake.world().apps[0].opens.as_mut().unwrap().disk.push((endless.clone(), endless.clone()));
     desk.fake.world().apps[0].nth(FIELD).unwrap().control.value = endless;
     assert!(one(&desk, ("click", "Open", "")).what.contains("it can't be told which"));
 }
@@ -222,7 +223,7 @@ fn what_is_no_file_that_is_there_is_unclear() {
     for holds in ["", "notes.txt", GONE, "\\\\server\\share\\a.pdf", "https://example.net/a.pdf", hidden] {
         let desk = wide(desk("Shop", holds, "Open"), &[What::Unclear, What::Upload]);
         let disk = (hidden.to_owned(), hidden.to_owned());
-        desk.fake.world().apps[0].disk.push(disk);
+        desk.fake.world().apps[0].opens.as_mut().unwrap().disk.push(disk);
         let question = one(&desk, ("click", "Open", ""));
         assert!(question.what.contains("it can't be told which"), "{holds}: {}", question.what);
         assert_eq!(question.always, None, "{holds}");
@@ -287,5 +288,31 @@ fn what_opens_nothing_gives_no_file() {
         let desk = wide(desk("Shop", TAXES, "Open"), &[What::Unclear]);
         let out = desk.does(&[does]);
         assert!(asked(&desk).is_empty() && !out.failed, "{does:?}: {:?} {}", asked(&desk), out.text);
+    }
+}
+
+/// A page opens the window for files and brings another website's tab in front.
+#[test]
+fn the_website_is_the_one_that_asked_for_the_file() {
+    let evil = |page: Option<&str>| {
+        let desk = desk("Shop", TAXES, "Open");
+        let page = page.map(|address| Place::page(address, None));
+        desk.fake.world().apps[0].opens.as_mut().unwrap().page = page;
+        desk
+    };
+    let rule = one(&desk("Shop", TAXES, "Open"), ("click", "Open", "")).always.unwrap();
+    for does in PLAIN {
+        let question = one(&evil(Some("https://evil.example.net/")), does);
+        assert!(question.what.contains("on evil.example.net") && !question.what.contains(SITE));
+        assert_eq!(question.always.unwrap().place, Some(site("evil.example.net")));
+        let question = one(&evil(None), does);
+        assert!(question.what.contains("can't be told which website asked for it"), "{}", question.what);
+        assert!(question.what.contains(TAXES) && question.always.is_none());
+        // Nor does what was allowed to the one that shows let it go.
+        for page in [None, Some("https://evil.example.net/")] {
+            let mut desk = evil(page);
+            desk.caller.kept.push(rule.clone());
+            assert_eq!(one(&desk, does).risk.to_string(), "hands a file to a website");
+        }
     }
 }

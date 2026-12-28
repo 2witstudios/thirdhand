@@ -233,7 +233,9 @@ fn line(dice: &mut Dice, deed: Deed, kept: bool) -> Line {
         {
             line.control = Some(dice.of(&[" send ", "Send", "ZORP", "Delete", "pay now", "Cancel"]));
         }
-        if line.what.is_some() || line.app.is_some() || line.site.is_some() {
+        // No file is allowed without its folder.
+        let every = line.what == Some("upload") && line.says == Some(Says::Allow);
+        if !every && (line.what.is_some() || line.app.is_some() || line.site.is_some()) {
             return line;
         }
     }

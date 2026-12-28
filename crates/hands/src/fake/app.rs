@@ -3,6 +3,7 @@
 //! The two are kept apart on purpose. `control` is what a window shows; `knows` is what the app was
 //! told. Real apps let them drift, and a receipt has to be true of the second.
 
+use super::files::Opens;
 use super::keys::OPTIONS;
 use std::time::Duration;
 
@@ -121,10 +122,8 @@ pub struct FakeApp {
     /// The button that Return presses.
     pub default: Option<Id>,
     pub files: Vec<File>,
-    /// The field and the button of its window for opening files, and what is on the disk: each path with the one that it
-    /// leads to.
-    pub opens: Option<(u64, u64)>,
-    pub disk: Vec<(String, String)>,
+    /// Its window for opening files.
+    pub opens: Option<Opens>,
     /// Whether it has more than is ever read.
     pub cut: bool,
     /// Until when its page says that it is still loading.
@@ -239,7 +238,6 @@ impl FakeApp {
             default: None,
             files: Vec::new(),
             opens: None,
-            disk: Vec::new(),
             cut: false,
             loads: Moment::default(),
             manner: Manner::Promised,

@@ -151,3 +151,41 @@ fn dates() {
         assert_eq!(read(rule).ok().and_then(|r| r.until), seconds, "{date}");
     }
 }
+
+/// Nobody is left to believe that they allowed every file.
+#[test]
+fn a_file_for_a_website_is_allowed_by_folder_and_website_only() {
+    let kept = |rule: Value| {
+        let layer = json!({"who": "machine", "name": "studio", "level": "ask", "rules": []});
+        let mut whole = json!({"id": "a", "what": "upload", "answer": "allow"});
+        whole.as_object_mut().unwrap().extend(rule.as_object().unwrap().clone());
+        Caller::read(&json!({"layers": [layer], "kept": [whole]}))
+    };
+    let folder = json!({"folder": "C:\\made-up\\"}).to_string();
+    let open = |place: &str, name: &str, exactly: &str| {
+        kept(json!({place: name, "control": "Open", "exactly": exactly}))
+    };
+    assert!(open("site", "shop.example.org", &folder).is_ok());
+    // What "always" to a button of a page makes.
+    assert!(open("site", "shop.example.org", "[[\"button\",\"Upload\"]]").is_ok());
+    let odd = json!({"folder": "C:\\made-up\\", "more": 1}).to_string();
+    let bare = json!({"folder": "C:\\made-up"}).to_string();
+    for bad in [
+        kept(json!({})),
+        kept(json!({"site": "shop.example.org"})),
+        kept(json!({"app": "*"})),
+        open("site", "*", &folder),
+        open("site", "*.example.org", &folder),
+        open("app", "browser", &folder),
+        open("site", "shop.example.org", &odd),
+        open("site", "shop.example.org", &bare),
+        open("site", "shop.example.org", "{}"),
+        open("site", "shop.example.org", "any"),
+    ] {
+        let why = bad.unwrap_err();
+        assert!(why.contains("For one folder and one website, put a rule in `kept`"), "{why}");
+    }
+    let never = json!({"layers": [{"who": "machine", "name": "studio", "level": "full",
+        "rules": [{"id": "a", "what": "upload", "answer": "never"}]}]});
+    assert!(Caller::read(&never).is_ok());
+}

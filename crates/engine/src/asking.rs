@@ -9,6 +9,7 @@ use crate::done_on::places;
 use crate::draft::{Draft, NEAR, along, along_to};
 use crate::found::Found;
 use crate::guard::Case;
+use crate::handing;
 use crate::hands::{Action, App, Moment};
 use crate::money::amounts;
 use crate::names::{Answers, answers, confirms, everywhere, file, pastes};
@@ -87,7 +88,8 @@ pub(crate) struct Words {
 /// sums are always in there. A long text is shortened, and said to be. The other buttons of the window aren't told.
 pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     let Case { app, action, view, gone, .. } = case;
-    let here: Vec<String> = places(app, action, view).iter().filter_map(Place::told).collect();
+    let on = handing::on(Some(found), places(app, action, view));
+    let here: Vec<String> = on.iter().filter_map(Place::told).collect();
     // All there is to say of files that are known. What stands in the window has nothing to do with them.
     if found.given.as_ref().is_some_and(|g| g.files.is_some()) {
         let text = format!("{} {}", found.title, here.join(" and "));
