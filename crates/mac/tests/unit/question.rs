@@ -219,7 +219,10 @@ fn the_first_answer_stays() {
     comes_to(&one, Stand::Up);
     comes_to(&one, Stand::Over(Pressed::Longer));
     assert_eq!(wait(&one, &|| true), Pressed::Dont);
-    assert_eq!(wait(&shared(None, false), &|| true), Pressed::Nothing);
+    assert_eq!(wait(&shared(None, false), &|| true), Pressed::Unseen, "it never came up");
+    let up = shared(None, false);
+    comes_to(&up, Stand::Up);
+    assert_eq!(wait(&up, &|| true), Pressed::Nothing);
 }
 
 /// How long it stays is for `over` alone, which may ask where the focus is while the window waits.
