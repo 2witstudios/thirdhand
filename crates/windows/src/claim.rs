@@ -13,6 +13,15 @@ use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow};
 
 use crate::{No, clock, desk, ears, lock};
 
+macro_rules! k {
+    ($($a:tt)*) => {{
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(std::env::temp_dir().join("thirdhand-k.txt")) {
+            let _ = writeln!(f, $($a)*);
+        }
+    }};
+}
+
 /// So many agents are kept. One whose claim is gone has to use something again.
 const MOST: usize = 64;
 
@@ -42,6 +51,7 @@ static THEIRS: LazyLock<Mutex<HashMap<u64, u64>>> = LazyLock::new(Mutex::default
 
 /// They did it now.
 pub(crate) fn person(window: Option<isize>) {
+    k!("K {} person {window:?} as {:?} front {:?}", ears::tick(), window.map(number), desk::front());
     let (mut theirs, open) = (lock(&THEIRS), desk::open());
     theirs.retain(|w, _| *w == 0 || open.as_ref().is_none_or(|o| o.contains(w)));
     theirs.insert(window.map_or(0, number), ears::tick());
@@ -84,6 +94,7 @@ impl Facts {
 
     /// Before each step and each question: what became of the last step, and which windows are gone.
     pub(crate) fn look(&mut self, tabs: &HashMap<isize, Tabs>) {
+        k!("K {} look tabs {tabs:?} step {:?}", ears::tick(), self.step);
         let open = desk::open();
         self.untold = open.is_none();
         let Some(open) = open else { return };
@@ -117,6 +128,7 @@ impl Facts {
     /// The agent did something to a control in this window, whose number is from before: that can have closed it. Without a
     /// number it isn't known to be done, and can still have closed something.
     pub(crate) fn used(&mut self, number: Option<u64>, began: Moment, step: Step) {
+        k!("K {} used {number:?} step {step:?}", ears::tick());
         if number.is_some()
             && let Some((_, claim, last)) = self.mine()
         {
@@ -145,6 +157,8 @@ impl Facts {
         let Some((_, claim, _)) = self.mine().filter(|_| !untold) else { return Err(No::Cannot(UNTOLD)) };
         let cursor = if claim.wants_cursor(window) { cursor() } else { Cursor::Unknown };
         let person = |window: Option<u64>, since| used_after(pid, window, since);
-        claim.may(InUse::Window(window), cursor, person).map_err(No::Cannot)
+        let may = claim.may(InUse::Window(window), cursor, person).map_err(No::Cannot);
+        k!("K {} may {window} cursor {cursor:?} {may:?} claim {claim:?}", ears::tick());
+        may
     }
 }

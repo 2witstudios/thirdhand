@@ -6,8 +6,10 @@ from ctypes import wintypes as t
 from mcp import start
 from web import Web
 if not ("CI" in os.environ or "--nobody-here" in sys.argv): sys.exit("this takes the front and the keyboard. Run it in CI, or with --nobody-here")
+def step_in_trace(name): open(TRACE, "a", encoding="utf8").write("=== " + name + "\n")
+import tempfile; TRACE = os.path.join(tempfile.gettempdir(), "thirdhand-k.txt")
 NO = ("the app's cursor isn't known to be in the window you work in", "The person was in that window last."); bad = []
-def says(name, good, saw): print("ok  " if good else "FAIL", name, *([] if good else [saw]), flush=True); good or bad.append(name); return good
+def says(name, good, saw): step_in_trace(name); print("ok  " if good else "FAIL", name, *([] if good else [saw]), flush=True); good or bad.append(name); return good
 def title(window): name = ctypes.create_unicode_buffer(200); clicks.u.GetWindowTextW(t.HWND(window), name, 200); return name.value
 c = start(full=True); w = Web(); a = str(w.pid); them = clicks.Beside(w, w.url + "mine")
 def refused(name, version, window=None, starts="Mine"):
@@ -31,7 +33,7 @@ try:
         writes(); refused("they write, and the agent has used nothing yet: no key", "")
         ok, out, _ = c.act(a, ("type", "Version", "mine")); says("the agent has written in its page", w.state["version"] == "mine", out[:600])
         writes(); refused("they write, and the agent has its page: no key", "mine")
-        over = clicks.Person(); time.sleep(.5); front = over.front(); time.sleep(2.5); c.act(a, ("type", "Version", "mine")); before = title(them.window)
+        over = clicks.Person(); time.sleep(.5); front = over.front(); time.sleep(2.5); print("       typed:", c.act(a, ("type", "Version", "mine"))[1][:300], flush=True); before = title(them.window)
         ok, out, ms = c.act(a, ("press", "backspace")); time.sleep(.7)
         says(f"they are in another app, and the agent has its page: the key is sent, and not into their text ({ms} ms)", not any(n in out for n in NO) and title(them.window) == before, (before, title(them.window), out[:600]))
         says("that app stays in front", front and clicks.u.GetForegroundWindow() == over.window, front); over.p.kill()
@@ -62,4 +64,4 @@ try:
     if says("the tab has a button that closes it", bool(close), after[:900]) and (ok := c.act(a, ("click", close[1])))[0] is not None: print("      ", ok[1].splitlines()[:2], flush=True)
     shown(window, "Mine"); refused("the agent closed its tab with a click, and theirs lay beneath: no key", "mine", window)
 finally: w.close()
-mcp.stop(); mcp.not_confirmed(); print(f"{len(bad)} failed"); sys.exit(bool(bad))
+mcp.stop(); print(open(TRACE, encoding='utf8').read()); mcp.not_confirmed(); print(f"{len(bad)} failed"); sys.exit(bool(bad))
