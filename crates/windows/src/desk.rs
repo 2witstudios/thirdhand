@@ -131,11 +131,7 @@ const LIST: &str = "XamlExplorerHostIslandWindow";
 /// Whether Windows is just letting the person choose a window, with Alt+Tab or Win+Tab.
 pub(crate) fn listed() -> bool {
     // SAFETY: takes nothing.
-    is_list(unsafe { GetForegroundWindow() }.0 as isize)
-}
-
-pub(crate) fn is_list(window: isize) -> bool {
-    [CHOOSING, LIST].contains(&class(window).as_str())
+    [CHOOSING, LIST].contains(&class(unsafe { GetForegroundWindow() }.0 as isize).as_str())
 }
 
 /// Whether the person is choosing a window, or may be about to: before its list is there, the app in front is
@@ -144,12 +140,6 @@ pub(crate) fn choosing() -> bool {
     // SAFETY: takes a key's number.
     let held = |k: VIRTUAL_KEY| unsafe { GetAsyncKeyState(k.0.into()) } < 0;
     listed() || held(VK_LWIN) || held(VK_RWIN) || held(VK_MENU) && !held(VK_CONTROL)
-}
-
-/// Whether the Windows key is down, or was since this was last asked. The start menu comes up to 70 ms after it.
-pub(crate) fn windows_key() -> bool {
-    // SAFETY: takes a key's number.
-    [VK_LWIN, VK_RWIN].map(|k| unsafe { GetAsyncKeyState(k.0.into()) }) != [0; 2]
 }
 
 /// Whether the person has something of Windows' own open: any key there can start an app or bring one forward.
