@@ -423,6 +423,8 @@ can be the person's, with their draft in it. So a key or a command goes only whe
 - **After a tab closed nothing is ours any more,** for no agent, because the tab that comes up can be theirs. A click on something in a
   tab's own item, such as its Close, counts as that at once: Chrome on Windows went on listing the tab for a moment [on the Mac: not
   measured yet]. Else it shows from one read to the next as a tab less in the same window, or as another one up that no agent chose.
+- **Known limits:** a page can close its own tab by a button in it, and until the browser's list shows that, a key can go into the tab under
+  it. And a dialog that closes after our last look and that they open again before the next one still counts as ours.
 - **Known limit:** their file that they open from another app comes up in the app we work in. No key goes into its text, but one can go to a
   list in it, where Delete does something.
 - **Known price:** a key as the very first thing in an app that was open, such as Space in a player, is refused. So is Return in a dialog

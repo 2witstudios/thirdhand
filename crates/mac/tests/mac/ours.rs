@@ -188,6 +188,16 @@ pub(crate) fn windows() -> usize {
     let count = |what: &str| form.told().iter().filter(|t| *t == what).count();
     click_on(&engine, "Soon");
     form::wait("our dialog", || (count("asks") == 1).then_some(()));
+    // A button in a tab's own item can have closed that tab, whatever the list of tabs says.
+    let look = engine.look(&call(), Some("Contract"), None, None).text;
+    check(&format!("the form has a tab: {look}"), look.contains("tab \"Tune\""));
+    click_on(&engine, "Mute");
+    form::wait("the click in the tab", || (count("Muted") == 1).then_some(()));
+    let (said, _) = pressed(&engine, &form, "return");
+    check(
+        &format!("no key after a click in a tab's own item: {said}"),
+        count("Renamed") == 0 && said.contains(ELSEWHERE),
+    );
     click_on(&engine, "Rename");
     form::wait("the answer to ours", || (count("Renamed") == 1).then_some(()));
     engine.look(&call(), Some("Contract"), None, None);

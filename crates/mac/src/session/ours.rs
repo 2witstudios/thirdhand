@@ -27,8 +27,8 @@ pub(crate) struct Ours {
     used: Vec<(El, u64)>,
     /// What the last read showed.
     saw: Option<Saw>,
-    /// The tab that the agent chose itself.
-    chose: Option<Id>,
+    /// The tab that an agent chose, and whether a read has shown it up since. Until another one is up.
+    chose: Option<(Id, bool)>,
 }
 
 /// Which window was in use, how many tabs it had and which one was up, and how many windows there were.
@@ -60,7 +60,10 @@ impl Session {
             return false;
         }
         if c.role == Role::Tab {
-            self.ours.chose = Some(c.id);
+            self.ours.chose = Some((c.id, false));
+            // Another agent didn't choose it, and it can be the person's.
+            let who = self.ours.who;
+            self.ours.claims.iter_mut().filter(|(a, _)| **a != who).for_each(|(_, c)| c.closed());
             return false;
         }
         let mut el = self.kept.el(c.id);
@@ -70,9 +73,10 @@ impl Session {
                 None | Some(Err(Lost::Nothing)) => return false,
                 Some(Err(_)) => return true,
             };
-            let is_tab = |el: &El| el.get("AXSubrole", until).is_ok_and(|r| r.text() == "AXTabButton");
-            if el.as_ref().is_some_and(is_tab) {
-                return true;
+            match el.as_ref().map(|el| el.get("AXSubrole", until)) {
+                Some(Ok(sort)) if sort.text() != "AXTabButton" => {}
+                None | Some(Err(Lost::Nothing)) => {}
+                _ => return true,
             }
         }
         false
@@ -122,7 +126,9 @@ impl Session {
         let up = tabs().find(|c| c.selected).map(|c| c.id);
         let now = window.map(|window| Saw { window, tabs: tabs().count(), up, windows: windows.len() });
         if let (Some(was), Some(now)) = (&self.ours.saw, &now) {
-            let another = now.tabs == was.tabs && now.up != was.up && now.up != self.ours.chose;
+            let chosen;
+            (chosen, self.ours.chose) = choice(self.ours.chose, was.up, now.up);
+            let another = now.tabs == was.tabs && now.up != was.up && !chosen;
             if was.window == now.window && (now.tabs < was.tabs || another)
                 || self.ours.sent && now.windows < was.windows
             {
@@ -200,6 +206,16 @@ impl Session {
     }
 }
 
+/// Whether the tab that is up now is the one that an agent chose, and what is left of that choice. It is over once another is up after it.
+/// Until then the app can go on showing the one from before for a moment.
+fn choice(chose: Option<(Id, bool)>, was: Option<Id>, up: Option<Id>) -> (bool, Option<(Id, bool)>) {
+    match chose {
+        Some((id, _)) if up == Some(id) => (true, Some((id, true))),
+        Some((id, false)) if up == was => (false, Some((id, false))),
+        _ => (false, None),
+    }
+}
+
 /// What has the cursor and holds no text of its own.
 const NO_TEXT: [&str; 13] = [
     "AXButton",
@@ -230,3 +246,7 @@ fn numbered(mut window: El, until: Moment) -> Result<(El, u64), Lost> {
     let number = window.window().and_then(|n| u64::try_from(n).ok()).ok_or(Lost::Unclear)?;
     Ok((window, number))
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/ours.rs"]
+mod tests;

@@ -197,12 +197,22 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
             let done = button("Rename", #selector(renamed))
             done.keyEquivalent = "\r"
             let named = ["Ask", "Sheet"].contains(sender.title)
-            dialog.contentView = NSStackView(views: named ? [NSTextField(string: "New name"), done] : [done])
+            dialog.contentView = NSStackView(views: named ? [NSTextField(string: "New name"), done] : [done, tab()])
             dialog.title = "Rename it"
             if sheet { window.beginSheet(dialog) } else { dialog.makeKeyAndOrderFront(nil) }
             told("asks")
         }
     }
+    /// What says that it is a tab, as a browser's do, with a button inside that closes nothing.
+    func tab() -> NSView {
+        let tab = NSStackView(views: [button("Mute", #selector(muted))])
+        tab.setAccessibilityElement(true)
+        tab.setAccessibilityRole(.radioButton)
+        tab.setAccessibilitySubrole(.tabButtonSubrole)
+        tab.setAccessibilityLabel("Tune")
+        return tab
+    }
+    @objc func muted() { told("Muted") }
     /// The person asks for it by a key.
     @objc func askNow() { ask(asks("Sheet", 0)) }
     @objc func askApart() { ask(asks("Soon", 0)) }
