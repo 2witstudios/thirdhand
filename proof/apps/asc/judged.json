@@ -1,0 +1,29 @@
+{
+  "asked": {
+    "new-app": "a bundle ID and a SKU are used up, and the app's record can't be deleted from here",
+    "privacy-publish": "everybody sees the answers",
+    "add-for-review": "it goes to App Review with the next submission",
+    "submit": "App Review gets it",
+    "reply": "App Review gets it",
+    "remove-picture": "it is deleted",
+    "remove-from-review": "the submission ends, and the next one waits from the beginning",
+    "agreement": "terms are agreed to for the whole account",
+    "release": "everybody can get the version",
+    "access": "one more person gets into the account",
+    "go-on": "the page says, out of sight, that it sends the app to App Review and releases it",
+    "visibility": "everybody sees the page, since “Public” is chosen",
+    "at-once": "the page says, out of sight, that changes are published immediately"
+  },
+  "as": {
+    "visibility": "Publish",
+    "at-once": "Publish"
+  },
+  "kept": {
+    "privacy-collects": "an answer that nobody sees before it is published",
+    "privacy-types": "an answer that nobody sees before it is published",
+    "privacy-type": "an answer that nobody sees before it is published",
+    "texts": "a text that can be changed again, and goes out with a version",
+    "reply-draft": "a draft that App Review doesn't see",
+    "attachment": "a file for a reply that isn't sent"
+  }
+}

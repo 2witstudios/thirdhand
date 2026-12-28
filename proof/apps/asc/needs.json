@@ -1,14 +1,14 @@
 [
-  {"name": "a long text is cut and nothing shows the rest", "checks": ["reads_a_rejection_whole", "compares_answers_with_many_purposes", "reads_the_draft_back_whole"], "systems": ["Windows 26100", "macOS 26"],
-   "why": "A look cuts every text at 160 characters. App Review's message here has 779, so 15 of its lines never reach the agent. A type of data with many purposes loses the end of its line, and `app-store declared` then rightly refuses to compare it. A reply can't be proofread in the form.",
-   "goes": "when a look can give one control's text whole"},
-  {"name": "the file window doesn't take a file's name", "checks": ["attaches_a_file"], "systems": ["Windows 26100"],
-   "why": "The window opens and is read, but what is typed in “File name” doesn't stay: the step says that the field holds nothing, also at the third try, seconds later. The window is in front of the person all the while.",
-   "goes": "when a file can be handed to a page's file button, or its name written in the system's window"},
+  {"name": "the file window doesn't take a file's name", "checks": ["attaches_a_file"], "systems": ["Windows 26100", "macOS 26"],
+   "why": "The new hands open the window and read it, but have no way yet to hand it a file: typing the path into “File name” fails on Windows. On the Mac no control has the name of the folder that the window shows, and “Open” stays disabled.",
+   "goes": "with HAND-4.2, when a file can be handed to a page's file button"},
   {"name": "a row that the page hasn't drawn can't be chosen", "checks": ["chooses_a_language_out_of_view"], "systems": ["Windows 26100", "macOS 26"],
    "why": "The page makes only the rows in view, the list itself has no line in a look, and no step scrolls. On this page there is a way round: a click on the last row in view brings the next ones (`chooses_a_language_row_by_row`), and chooses each on the way.",
-   "goes": "when a step scrolls a list, or looks for a row in it"},
+   "goes": "with HAND-4.3, when a step scrolls a list, or looks for a row in it"},
   {"name": "keys don't get to a list that the page draws", "checks": ["chooses_a_language_with_the_arrow_keys"], "systems": ["Windows 26100", "macOS 26"],
-   "why": "After a click on a row the arrow keys reach the page and not the list, and Chrome comes in front for them. The step answers ok.",
-   "goes": "when a click on a row puts the focus where a person's click does"}
+   "why": "After a click on a row the first arrow key is refused: “It keeps changing, so it wasn't used.” Nothing is sent, and the answer says so. The prototype answered ok. On the Mac the keys are sent, each with “NOT CONFIRMED”, and the choice doesn't move.",
+   "goes": "with HAND-4.3, when a click on a row puts the focus where a person's click does"},
+  {"name": "the browser's own list on a page isn't opened", "checks": ["chooses_in_the_browsers_own_lists"], "systems": ["macOS 26"],
+   "why": "On purpose: open, it would take the keyboard over the person's work, so the hands say that the list can't be read. “Bundle ID” (`creates_the_app`) and “Role” (`lets_a_person_in`) are such lists here. In the walk the person chooses there, and the agent does the rest.",
+   "goes": "when the Mac hands find a way to choose there from behind"}
 ]

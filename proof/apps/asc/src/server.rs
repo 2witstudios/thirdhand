@@ -16,13 +16,15 @@ const LARGEST: usize = 40 << 20;
 const TOO_LARGE: &str = "too large";
 const PAGE: &str = include_str!("../page/index.html");
 /// The page's own files. Its scripts are in order.
-const FILES: [(&str, &str, &str); 6] = [
+const FILES: [(&str, &str, &str); 8] = [
     ("site.css", "text/css", include_str!("../page/site.css")),
     ("core.js", "text/javascript", include_str!("../page/core.js")),
     ("apps.js", "text/javascript", include_str!("../page/apps.js")),
     ("version.js", "text/javascript", include_str!("../page/version.js")),
     ("answers.js", "text/javascript", include_str!("../page/answers.js")),
     ("review.js", "text/javascript", include_str!("../page/review.js")),
+    ("account.js", "text/javascript", include_str!("../page/account.js")),
+    ("aside.html", "text/html", include_str!("../page/aside.html")),
 ];
 
 struct Asked {
@@ -53,7 +55,8 @@ pub fn serve(site: &Site, listener: TcpListener, late: Duration) {
         }
         if one.method == TOO_LARGE {
             let why = vec![("file".to_owned(), "This file is too large".to_owned())];
-            let _ = one.answer.send((413, site.refused(&one.path, &Value::Null, why)));
+            let by = one.query.iter().find(|q| q.0 == "by").map_or("", |q| q.1.as_str());
+            let _ = one.answer.send((413, site.refused(&one.path, &Value::Null, why, by)));
             continue;
         }
         let _ = one.answer.send(site.answer(&one.method, &one.path, &one.query, &one.body));
