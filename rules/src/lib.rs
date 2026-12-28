@@ -25,7 +25,8 @@ pub const MOST_SHIPPED: usize = 12_685;
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
 /// Windows' went to 6,500 when the tests under `app/windows/suite` were no longer counted, some 900 lines that
-/// nobody gets. That leaves room for the mends of what was found wrong before the release.
+/// nobody gets. That leaves room for the mends of what was found wrong before the release. 100 more are for what an agent
+/// does in the app the person is using, and it goes no further.
 const APART: [(&[&str], usize); 7] = [
     (&["crates/app-store/"], 8_000),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
