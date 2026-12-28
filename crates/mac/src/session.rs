@@ -46,6 +46,9 @@ pub(crate) struct Session {
     sorts: RefCell<Sorts>,
 }
 
+/// Why nothing can be read of any app then.
+const LOCKED: &str = "the screen is locked, and macOS shows no app's windows until someone unlocks it";
+
 impl Session {
     pub(crate) fn new(pid: i32, key: &str) -> Session {
         Session {
@@ -111,6 +114,10 @@ impl Session {
             real.push(w);
         }
 
+        // Of a locked Mac no app has any (macOS 26, run 52386193527), and "it has no window" would send the agent looking for one.
+        if real.is_empty() && quirks::locked() {
+            return Err(Trouble::Cannot(LOCKED));
+        }
         clock::trace_read(|| format!("{} windows known", real.len()));
         let asking = Asking {
             questions: &self.questions,
