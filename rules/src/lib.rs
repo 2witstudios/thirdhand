@@ -37,11 +37,14 @@ pub const LONGEST_FILE: usize = 400;
 /// chose: "Public" counts for the Save that commits it, however it was chosen and also in a later call. And 408 for a file
 /// that is given to a website: the question shows its whole path and who asked for it before it goes, however it is opened,
 /// and "always" is for one folder. In these are 85 for a wide rule that says it covers no file, and for what an agent
-/// with only some websites is told of that window. And 272 for the
+/// with only some websites is told of that window. And 5 for an app that we asked to come forward and that comes late: it
+/// goes back though something was done in it since. And 272 for the
 /// choices in a page's dialog, which are asked about once, with the button that commits them: that they are named there with
 /// their kinds, also for a file, that a page which keeps them by itself is asked about at once, and that a receipt says what
-/// nobody was asked about. And 4 for the reason why a cursor can't be told. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 14_210;
+/// nobody was asked about. And 4 for the reason why a cursor can't be told. And 65 for "Save" on a page, which is a kind of
+/// its own: whoever lets go what isn't known is still asked about it, and what was said of that before holds for it. A
+/// change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 14_280;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -51,7 +54,7 @@ pub const MOST_SHIPPED: usize = 14_210;
 /// in the PR. The last 176 are for the person's keyboard: 850 of the 1,001 keys they typed in another window of an app went
 /// into the agent's. And 17 for a box that doesn't say whether it is on, and 4 for keys where nobody
 /// can say what has the cursor. And 162 for a message box that comes while an app is told something: neither it nor the app's
-/// window could be read, each look took 5 s, and nobody could press an answer.
+/// window could be read, each look took 5 s, and nobody could press an answer. And 8 for a step refused for a key that never went astray.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
@@ -59,7 +62,7 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 7_163),
+    (&["crates/windows/", "app/windows/"], 7_171),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 more are for the name that a
     // person sees beside a control which has none itself. 4 are for a sheet, told once.

@@ -145,7 +145,7 @@ fn a_rule_from_before_still_holds() {
     assert_eq!(at_full(vec![rule(Answer::Never, unclear, None), rule(Answer::Allow, keep, None)]), went);
     assert_eq!(at_full(vec![rule(Answer::Never, unclear, None), rule(Answer::Ask, keep, None)]), asks);
     // One that has ended lifts nothing.
-    let ended = Rule { until: Some(1), ..rule(Answer::Allow, keep, None) };
+    let ended = Rule { until: Some(0), ..rule(Answer::Allow, keep, None) };
     assert_eq!(at_full(vec![rule(Answer::Never, unclear, None), ended]), stopped);
     // One about this very button isn't lifted by one about all of them.
     let button = rule(Answer::Never, unclear, Some("Save"));
