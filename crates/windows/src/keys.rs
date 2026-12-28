@@ -130,7 +130,11 @@ pub(crate) fn press(
         }
         return if post(&keys, browser) { Ok(Answer::Shown) } else { Err(No::Gone) };
     }
-    let node = node.filter(|n| classic::sort(n).is_some());
+    let node = node.filter(|n| classic::sort(n).is_some()).cloned();
+    if plain {
+        let for_window = keys.for_window(at.is_some_and(|c| c.role == Role::Area));
+        wpf::before_key(s, node.as_ref(), for_window, false, until)?;
+    }
     match node {
         Some(node) if plain && post(&keys, node.window) => Ok(Answer::Shown),
         _ => Err(No::Front),

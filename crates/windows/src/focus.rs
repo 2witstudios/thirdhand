@@ -101,6 +101,9 @@ pub(crate) fn window(node: &Node) -> Result<bool, No> {
 
 /// Whether a control has the focus of its app.
 pub(crate) fn is_on(node: &Node) -> bool {
+    if node.window != 0 {
+        return desk::focus_of(node.window) == Some(node.window);
+    }
     // SAFETY: an ordinary call.
     unsafe { node.element.0.CurrentHasKeyboardFocus() }.is_ok_and(|b| b.as_bool())
 }
@@ -109,9 +112,20 @@ pub(crate) fn is_on(node: &Node) -> bool {
 /// message by that, the call ends only once that is closed. So another thread asks, and until it is back it isn't there.
 pub(crate) fn older(node: &Node, most: Duration) -> Result<bool, No> {
     let (element, back) = (node.element.clone(), Arc::new(AtomicBool::new(false)));
+    let own = (node.window != 0).then_some(node.window);
     let tell = back.clone();
     let take = || {
         std::thread::spawn(move || {
+            if let Some(window) = own {
+                // SAFETY: takes nothing.
+                let me = unsafe { GetCurrentThreadId() };
+                if let Some(_joined) = Joined::new(me, desk::thread_of(window)) {
+                    // SAFETY: takes a handle.
+                    let _ = unsafe { SetFocus(Some(at(window))) };
+                    tell.store(true, SeqCst);
+                }
+                return;
+            }
             let old = element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
             // SAFETY: an ordinary call.
             tell.store(old.is_some_and(|old| unsafe { old.Select(1) }.is_ok()), SeqCst);

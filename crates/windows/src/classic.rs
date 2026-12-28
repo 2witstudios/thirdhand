@@ -49,7 +49,7 @@ pub(crate) fn sort(node: &Node) -> Option<(Sort, bool)> {
 }
 
 /// Whether Windows Forms made it. Its own code decides what a press does, and hears nothing of a message to its window.
-fn in_forms(window: isize) -> bool {
+pub(crate) fn in_forms(window: isize) -> bool {
     class(window).to_lowercase().starts_with("windowsforms10.")
 }
 

@@ -7,11 +7,12 @@ use engine::view::Role;
 
 use crate::read::Node;
 use crate::session::Session;
-use crate::{No, clock, ears, focus, quirks};
+use crate::{No, classic, clock, ears, focus, quirks};
 
 pub(crate) fn is_one(node: &Node) -> bool {
     // SAFETY: an ordinary call.
-    unsafe { node.element.0.CurrentFrameworkId() }.is_ok_and(|f| f == "WPF")
+    let wpf = unsafe { node.element.0.CurrentFrameworkId() }.is_ok_and(|f| f == "WPF");
+    wpf || node.window != 0 && classic::in_forms(node.window)
 }
 
 /// Where the focus can go after this field: the next control of its window that does nothing by having it. A tab or a row is
@@ -72,7 +73,7 @@ pub(crate) fn write(
     }
     let answer = set()?;
     // From here on the text is there, so nothing is "not done".
-    let (has, tried) = if answer == Answer::Shown { hand_over(s, field, until) } else { (false, false) };
+    let (has, tried) = if answer != Answer::Silent { hand_over(s, field, until) } else { (false, false) };
     s.typed = Some(Typed { field: field.clone(), whole: true, keys: false });
     if has {
         return Ok(answer);

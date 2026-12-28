@@ -230,6 +230,11 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
     if node.control.secure {
         return Err(No::Cannot("it holds a password"));
     }
+    if let Some((Sort::Edit, own)) = classic::sort(&node)
+        && classic::in_forms(node.window)
+    {
+        return wpf::write(s, &node, until, || classic::write(&node, text, own, until));
+    }
     if let Some((Sort::Edit, own)) = classic::sort(&node) {
         // Keys that come next go here. Where that fails they are refused, so nothing is lost.
         let without = match focus::window(&node) {
