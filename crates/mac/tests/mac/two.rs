@@ -45,7 +45,7 @@ const OURS: &str = r#"<!doctype html><title>Ours</title><input aria-label=City><
 <button onclick="tell('did Buy')">Buy</button><label><input type=checkbox>News</label>
 <div role=radiogroup aria-label=Size><label><input type=radio name=s>Small</label><label><input type=radio name=s>Large</label></div>
 <input type=range aria-label=Volume><div role=button tabindex=0 onclick="tell('did Bare')">Bare</div><script>WHO='ours';TELL</script>"#;
-const THEIRS: &str = r#"<!doctype html><title>Theirs</title><textarea autofocus aria-label=Mine style="width:95vw;height:90vh"></textarea><script>WHO='theirs';TELL
+const THEIRS: &str = r#"<!doctype html><title>Theirs</title><textarea autofocus aria-label=Mine style="width:95vw;height:90vh"></textarea><script>WHO='theirs'+location.search.slice(1);document.title+=location.search.slice(1);TELL
 document.querySelector('textarea').focus()</script>"#;
 const TELL: &str = r#"let n=0;function tell(s){new Image().src='/told?'+encodeURIComponent(WHO+' '+s)+'&'+(++n)}
 addEventListener('keydown',e=>tell('key '+(e.key==' '?'Space':e.key)+' in '+(document.activeElement.ariaLabel||document.activeElement.tagName)),true);

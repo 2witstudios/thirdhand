@@ -8,6 +8,9 @@ use objc2_core_foundation::{CFRetained, CFString, CFType};
 
 use super::*;
 
+#[path = "lands.rs"]
+mod lands;
+
 /// What macOS says to this, and the thing itself.
 fn raw(el: &AXUIElement, name: &'static str) -> (i32, Option<CFRetained<CFType>>) {
     let mut got: *const CFType = std::ptr::null();
@@ -114,6 +117,7 @@ pub(crate) fn told(port: u16) -> usize {
         pause(500);
         println!("CURSOR {:?}", lines().lines().last());
     }
+    lands::measured(port, other);
     drawn(&folder, other);
     let page = format!("http://127.0.0.1:{port}/plain");
     // Its field has the cursor from the start.
