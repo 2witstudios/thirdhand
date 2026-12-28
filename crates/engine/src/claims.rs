@@ -12,6 +12,8 @@ pub const THEIRS: &str =
     "The person was in that window last. Click or type into a control there first, then press the key.";
 /// Any other window that isn't known to be the agent's.
 pub const ELSEWHERE: &str = "No key was sent: the app's cursor isn't known to be in the window you work in, and the person may be typing there. Click the field or a control in your window first, then press the key.";
+/// The app doesn't say which window is in use, or it isn't known which ones it has.
+pub const UNTOLD: &str = "No key was sent: it can't be told which of the app's windows would get it, and the person may be typing in one. Look at the app again, and click a control there first.";
 /// The agent used nothing in this window yet, and there can be a text in it: the person's, or a name that a dialog has filled in.
 pub const DRAFT: &str = "No key was sent: the cursor may be in a field that has text in it already, and you used nothing in this window yet. Click or type into the field or a control there first, then press the key.";
 
@@ -89,6 +91,12 @@ impl Claim {
         self.opened = false;
     }
 
+    /// This window isn't shown any more, though the app may keep it and show it again. Then it is as one that just came: whoever opened it
+    /// is the one who works in it.
+    pub fn shut(&mut self, window: u64) {
+        self.used.retain(|(w, _)| *w != window);
+    }
+
     /// These windows are open now. Say so before the number of one that is gone can be given to another. From then on what the person did
     /// in one that is gone has to count for `may` as done in the app, but in no window that is there.
     pub fn now(&mut self, open: &BTreeSet<u64>) {
@@ -116,7 +124,7 @@ impl Claim {
     ) -> Result<(), &'static str> {
         let window = match window {
             InUse::NoneOpen => return Ok(()),
-            InUse::Unknown => return Err(ELSEWHERE),
+            InUse::Unknown => return Err(UNTOLD),
             InUse::Window(window) => window,
         };
         let before = |at: Moment| Moment(at.0.saturating_sub(BEFORE));
