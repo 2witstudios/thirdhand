@@ -8,6 +8,8 @@ use std::collections::HashMap;
 use std::ffi::c_int;
 use std::process::Command;
 
+mod steps;
+
 /// What macOS says of a process, version 0 in `sys/resource.h`.
 #[repr(C)]
 #[derive(Default)]
@@ -58,21 +60,8 @@ fn sorts(heap: &str) -> HashMap<String, i64> {
     heap.lines().filter_map(sort).collect()
 }
 
-/// How much more there was in the last five of ten looks than in the first five, by the least of each. The largest step from one
-/// look to the next is left out: what is lost each time shows in every step, and a table that grows does so once.
-fn more(seen: &[usize]) -> usize {
-    let least = |seen: &[usize]| seen.iter().min().copied().unwrap_or_default();
-    let step = seen.windows(2).map(|two| two[1].saturating_sub(two[0])).max().unwrap_or_default();
-    least(&seen[5..]).saturating_sub(least(&seen[..5])).saturating_sub(step)
-}
-
-/// Does it this often and looks ten times. The blocks may be more by a quarter of the smallest one there is for each time, so
-/// one block lost every time is found. Few times need some room. The footprint goes up and down by itself, so it has 1 MB: it is
-/// there for what no `malloc` gave, and the least of that is a page of 16 KB.
+/// Does it this often and looks ten times. [`steps::lost`] says what counts as a loss.
 pub(crate) fn grows(what: &str, times: usize, mut does: impl FnMut()) -> Option<String> {
-    const SMALLEST: usize = 16;
-    const ROOM: usize = 16 * 1024;
-    const PAGES: usize = 1024 * 1024;
     (0..times / 5).for_each(|_| does());
     let before = sorts(&heap());
     let mut last = String::new();
@@ -84,10 +73,9 @@ pub(crate) fn grows(what: &str, times: usize, mut does: impl FnMut()) -> Option<
     let (blocks, all): (Vec<_>, Vec<_>) = looks.unzip();
     let kb = |seen: &[usize]| seen.iter().map(|s| s / 1024).collect::<Vec<_>>();
     println!("       {what}, {times} times: {:?} KB in blocks, {:?} KB in all", kb(&blocks), kb(&all));
-    let (lost, pages) = (more(&blocks), more(&all));
-    let each = |more: usize| more / (times / 2);
-    println!("       {what}: {} bytes lost each time in blocks, {} in all", each(lost), each(pages));
-    if lost < ROOM.max(times * SMALLEST / 4) && pages < PAGES {
+    let (more, pages) = (steps::middle(&blocks), steps::middle(&all));
+    println!("       {what}: the middle step is {more} bytes in blocks, {pages} in all");
+    if !steps::lost(&blocks, &all, times / 10) {
         return None;
     }
     // By how much they take.
@@ -97,7 +85,7 @@ pub(crate) fn grows(what: &str, times: usize, mut does: impl FnMut()) -> Option<
     grown.sort_by_key(|(bytes, ..)| -bytes);
     let most = grown.iter().take(25);
     most.for_each(|(bytes, more, name)| println!("       {bytes} bytes more in {more} of {name}"));
-    Some(format!("{what}: {lost} bytes more in blocks, {pages} in all"))
+    Some(format!("{what}: from look to look {more} bytes more in blocks, {pages} in all"))
 }
 
 pub(crate) fn stays_flat(what: &str, times: usize, does: impl FnMut()) {

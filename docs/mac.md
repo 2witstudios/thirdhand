@@ -181,6 +181,12 @@ Chrome and Safari, 750 and then 1500 reads of a page each (run 52189440623): 0 b
 stayed the same but for Chrome on 15, where it grew by 464 KB in the first 750 reads and by 80 KB in the next 1500. No block of ours
 is behind that, so it is taken for what `malloc` keeps for itself [guess].
 
+**What counts as a loss** is the middle one of the nine steps between ten looks. What is lost each time is in every step; a table that
+grows makes one or two large ones. A rule that left out only the largest step once missed 16 bytes lost on purpose each time,
+because the first step, 50 KB, hid it (macOS 15, run 52199672170). The limit is half of the smallest block for each time, and 1 KB a look at least.
+Of 64 series from five runs on 15 and 26 it finds all 9 with a loss and none of the 55 without. So 16 bytes lost each time are found from 640
+times on; at 500 times it takes 21 bytes, and at the 60 reads of the list 171.
+
 ## Pages that are still loading
 
 - **The browser's own word:** Chrome's and WebKit's pages say `AXLoaded`, asked in the same question as what is in them. In
