@@ -182,7 +182,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         window.contentView = all
     }
 
-    /// Asks for a new name so long after the press, in a dialog of its own or in a sheet. Return answers it.
+    /// Asks so long after the press, in a dialog of its own or in a sheet: for a new name, or only whether. Return answers it.
     func asks(_ title: String, _ after: Double) -> NSButton {
         let asks = button(title, #selector(ask))
         asks.tag = Int(after * 1000)
@@ -194,11 +194,19 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(sender.tag)) { [self] in
             let done = button("Rename", #selector(renamed))
             done.keyEquivalent = "\r"
-            dialog.contentView = NSStackView(views: [NSTextField(string: "New name"), done])
+            let named = ["Ask", "Sheet"].contains(sender.title)
+            dialog.contentView = NSStackView(views: named ? [NSTextField(string: "New name"), done] : [done])
             dialog.title = "Rename it"
             if sheet { window.beginSheet(dialog) } else { dialog.makeKeyAndOrderFront(nil) }
             told("asks")
         }
+    }
+    /// The person asks for it by a key.
+    @objc func askNow() { ask(asks("Sheet", 0)) }
+    @objc func minimise() {
+        NSApp.keyWindow?.styleMask.insert(.miniaturizable)
+        NSApp.keyWindow?.miniaturize(nil)
+        told("minimised")
     }
     @objc func renamed() {
         told("Renamed")
@@ -260,6 +268,8 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         export.addItem(withTitle: "As text", action: #selector(exported), keyEquivalent: "").target = self
         file.addItem(withTitle: "Save", action: #selector(save), keyEquivalent: "s").target = self
         file.addItem(withTitle: "Shut it", action: #selector(shutIt), keyEquivalent: "w").target = self
+        file.addItem(withTitle: "Rename", action: #selector(askNow), keyEquivalent: "r").target = self
+        file.addItem(withTitle: "Minimise", action: #selector(minimise), keyEquivalent: "m").target = self
         file.addItem(withTitle: "Export", action: nil, keyEquivalent: "").submenu = export
         for menu in [NSMenu(title: window.title), file] {
             let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")

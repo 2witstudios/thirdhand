@@ -411,9 +411,15 @@ can be the person's, with their draft in it. So a key or a command goes only whe
 - **Guesses, not measured yet:** a click is told as a change of window within 0.3 s, and an app that they called comes within 2 s.
 - **A window that was made in advance and kept hidden counts as there before us,** since the window server has a number for it. The first
   key to it is refused, and one click in it makes it ours.
-- **Known limit:** a page that closes itself can leave the cursor in a window of theirs. The number of windows and tabs is compared
-  before the next key, so this shows only if none was opened in the meantime.
-- **Known price:** a key as the very first thing in an app that was open, such as Space in a player, is refused.
+- **"No window" has to be known.** A menu's command goes to an app that has none open. `AXMainWindow` gives nothing for a minimised window
+  either, and `AXWindows` leaves out those on another desktop, so the window server has to have no ordinary one of the app's too. It also
+  lists windows that an app closed and kept, so this is refused more often than it need be [how often: not measured yet].
+- **A tab that closed shows as a tab less** in the same window from one read to the next, whether a key or a click closed it. Then nothing
+  is ours any more, because the tab that comes up can be theirs.
+- **Known limit:** their file that they open from another app comes up in the app we work in. No key goes into its text, but one can go to a
+  list in it, where Delete does something.
+- **Known price:** a key as the very first thing in an app that was open, such as Space in a player, is refused. So is Return in a dialog
+  whose field is filled in already, until something was used there.
 
 ## Keys that a window for files would take
 

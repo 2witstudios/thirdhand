@@ -19,8 +19,12 @@ pub(crate) struct Ours {
     claims: Claims,
     /// Whose step it is.
     who: Agent,
-    /// Who sent the last key or menu's command, where, and how many windows, and tabs in that one, there were as it went.
-    had: Option<(Agent, El, usize, usize)>,
+    /// The windows there were as the last step began.
+    open: BTreeSet<u64>,
+    /// Whether the last step was a key or a menu's command.
+    sent: bool,
+    /// Which window was in use at the last read, how many tabs that had, and how many windows there were.
+    saw: Option<(El, usize, usize)>,
 }
 
 impl Session {
@@ -31,54 +35,59 @@ impl Session {
 
     /// Something in this window was used by the step that began then.
     pub(crate) fn used(&mut self, window: Option<u64>, began: Moment) {
-        self.ours.had = None;
         self.ours.claims.used(self.ours.who, window, began);
     }
 
-    /// A step of this agent's begins.
+    /// A step of this agent's begins. If the window server doesn't say what is open, the agent hasn't come yet, and no key of its goes.
     pub(crate) fn comes(&mut self, who: Agent, at: Moment) {
-        self.ours.who = who;
-        self.ours.claims.comes(who, at, || windows::numbers(self.pid));
+        (self.ours.who, self.ours.sent) = (who, false);
+        if let Some(open) = self.open() {
+            self.ours.claims.comes(who, at, || open);
+        }
     }
 
     /// A step of this agent's is about to open something in this app, or has just started it.
     pub(crate) fn opens(&mut self, who: Agent, at: Moment, runs: bool) {
-        let open = if runs { windows::numbers(self.pid) } else { BTreeSet::new() };
-        self.ours.claims.opens(who, at, &open);
-    }
-
-    fn windows(&self, until: Moment) -> Vec<El> {
-        self.app.get("AXWindows", until).map(|w| w.elements()).unwrap_or_default()
-    }
-
-    /// How many windows there are, and how many tabs in this one.
-    fn count(&self, window: &El, until: Moment) -> (usize, usize) {
-        let inside = |el: &El| el.get("AXChildren", until).map(|c| c.elements()).unwrap_or_default();
-        let is_tabs = |el: &El| el.get("AXRole", until).is_ok_and(|r| r.text() == "AXTabGroup");
-        // A browser has them a few levels down.
-        let mut level = inside(window);
-        for _ in 0..4 {
-            if let Some(tabs) = level.iter().find(|el| is_tabs(el)) {
-                return (self.windows(until).len(), inside(tabs).len());
-            }
-            level = level.iter().take(MOST).flat_map(inside).collect();
+        if let Some(open) = if runs { self.open() } else { Some(BTreeSet::new()) } {
+            self.ours.claims.opens(who, at, &open);
         }
-        (self.windows(until).len(), 0)
+    }
+
+    /// Which windows there are. What was done in one that is no more is forgotten, before another gets its number.
+    fn open(&mut self) -> Option<BTreeSet<u64>> {
+        let open = windows::numbers(self.pid, false)?;
+        self.ours.open.difference(&open).for_each(|w| self.ours.claims.gone(*w));
+        self.ours.open.clone_from(&open);
+        Some(open)
+    }
+
+    /// Whether it is sure that the app has no window, also none on another desktop.
+    fn has_none(&self, until: Moment) -> bool {
+        let none = self.app.get("AXWindows", until).is_ok_and(|w| w.elements().is_empty());
+        let others = none.then(|| windows::numbers(self.pid, true));
+        clock::trace(&format!("no window in use, none known: {none}, the window server has {others:?}"));
+        others.flatten().is_some_and(|w| w.is_empty())
+    }
+
+    /// What a read shows. With a tab less in the same window another one is up, which can be the person's, whatever closed it. A window
+    /// less counts if a key or a command did that: a dialog is answered by a click.
+    pub(super) fn saw(&mut self, window: Option<El>, tabs: usize, windows: usize) {
+        let now = window.map(|w| (w, tabs, windows));
+        if let (Some(was), Some(now)) = (&self.ours.saw, &now)
+            && (was.0 == now.0 && now.1 < was.1 || self.ours.sent && now.2 < was.2)
+        {
+            self.ours.claims.closed(self.ours.who);
+        }
+        self.ours.saw = now;
     }
 
     /// Whether a key of ours may go to the window that `which` names: `AXFocusedWindow` for keys, and `AXMainWindow` for a menu's
     /// command. Asked last before it is sent. `closes`: it is the one that closes a window or a tab.
     pub(crate) fn may_send(&mut self, which: &'static str, closes: bool, until: Moment) -> Result<(), No> {
         let who = self.ours.who;
-        if let Some((whose, window, windows, tabs)) = self.ours.had.take() {
-            let now = self.count(&window, until);
-            if now.0 < windows || now.1 < tabs {
-                self.ours.claims.closed(whose);
-            }
-        }
-        let cursor = if self.ours.claims.wants_cursor(who) { self.cursor(until) } else { Cursor::Unknown };
         let in_use = |s: &Session| s.app.get(which, until)?.element().ok_or(Lost::Nothing);
-        let had = in_use(self).ok().map(|w| (self.count(&w, until), w));
+        let first = in_use(self).and_then(|w| number(w, until)).ok();
+        let cursor = first.filter(|w| self.ours.claims.wants_cursor(who, *w)).map(|_| self.cursor(until));
         // From here on it has to be quick, since they can go to another window at any moment.
         let at = in_use(self);
         for (window, when) in theirs::uses(self.ears.key(), at.as_ref().ok()) {
@@ -89,16 +98,16 @@ impl Session {
         }
         let window = match at.and_then(|w| number(w, until)) {
             Ok(window) => InUse::Window(window),
-            Err(Lost::Nothing) if which == "AXMainWindow" && self.windows(until).is_empty() => {
-                InUse::NoneOpen
-            }
+            Err(Lost::Nothing) if which == "AXMainWindow" && self.has_none(until) => InUse::NoneOpen,
             Err(_) => InUse::Unknown,
         };
+        // It is in the window that was in use as it was asked for.
+        let cursor = cursor.filter(|_| first.map(InUse::Window) == Some(window)).unwrap_or(Cursor::Unknown);
         let asks = Asks { window, cursor, closes };
         let may = self.ours.claims.may(who, asks);
         clock::trace(&format!("may it go there: {may:?}, {asks:?}"));
         may.map_err(No::Cannot)?;
-        self.ours.had = had.map(|((windows, tabs), w)| (who, w, windows, tabs));
+        self.ours.sent = true;
         Ok(())
     }
 
@@ -131,6 +140,3 @@ fn number(mut window: El, until: Moment) -> Result<u64, Lost> {
     }
     window.window().and_then(|n| u64::try_from(n).ok()).ok_or(Lost::Unclear)
 }
-
-/// So many things of one level are looked through for the tabs.
-const MOST: usize = 40;

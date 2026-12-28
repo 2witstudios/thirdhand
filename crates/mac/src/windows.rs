@@ -64,10 +64,12 @@ fn shown(which: CGWindowListOption) -> Vec<(Window, i64)> {
     windows.collect()
 }
 
-/// The numbers of all windows that this app has, on any desktop.
-pub(crate) fn numbers(pid: i32) -> BTreeSet<u64> {
+/// The numbers of all windows that this app has, on any desktop and also those that can't be seen, if the window server says it. `real`:
+/// only those at the level of an app's ordinary ones.
+pub(crate) fn numbers(pid: i32, real: bool) -> Option<BTreeSet<u64>> {
     let all = shown(CGWindowListOption::OptionAll);
-    all.into_iter().filter(|(w, _)| w.pid == pid).filter_map(|(w, _)| u64::try_from(w.id).ok()).collect()
+    let its = all.iter().filter(|(w, level)| w.pid == pid && (!real || *level == 0));
+    (!all.is_empty()).then(|| its.filter_map(|(w, _)| u64::try_from(w.id).ok()).collect())
 }
 
 /// Which windows there are, as far as it matters for whether the person called an app.

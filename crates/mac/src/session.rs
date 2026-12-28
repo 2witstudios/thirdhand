@@ -93,8 +93,9 @@ impl Session {
         clock::trace_read(|| "told which windows".to_owned());
         let [in_use, windows, focus] = &top[..] else { return Err(Trouble::Hung) };
         let roots = roots(in_use, windows);
-        if let Some(window) = in_use.element() {
-            theirs::has_keys(self.ears.key(), window);
+        let front = in_use.element();
+        if let Some(window) = &front {
+            theirs::has_keys(self.ears.key(), window.clone());
         }
 
         let (mut default, mut files) = (None, Vec::new());
@@ -133,6 +134,8 @@ impl Session {
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
+        let tabs = controls.iter().filter(|c| c.role == Role::Tab && !c.place.is_page()).count();
+        self.saw(front, tabs, real.len());
         let mut view = View { at, controls, focus, default, files, cut, loading };
         view.loading |=
             self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
