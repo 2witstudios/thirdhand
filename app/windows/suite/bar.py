@@ -25,6 +25,7 @@ def tap(*keys):
 def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {str(saw)[:1800]}"), flush=True); ok or bad.append(name)
 subprocess.run(["clip"], input=b"pasted", check=True)
 CTRL, ESC, L, F = 0x11, 0x1B, 0x4C, 0x46
+# Over the window in front only a topmost one can be laid, so the browser's is that for a moment.
 for name, exe in (("Chrome", r"C:\Program Files\Google\Chrome\Application\chrome.exe"), ("Edge", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")):
     b = subprocess.Popen([exe, f"--user-data-dir={tempfile.mkdtemp()}", "--no-first-run", "--window-size=700,480", "--window-position=20,20", f"http://127.0.0.1:{server.server_port}/"], stderr=subprocess.DEVNULL); end = time.time() + 20
     while not windows() and time.time() < end: time.sleep(.1)
@@ -35,7 +36,7 @@ for name, exe in (("Chrome", r"C:\Program Files\Google\Chrome\Application\chrome
         found = re.search(rf'"{what}[^"\n]*" = "([^"\n]*)"', c.look(a)[1]); return found and found[1]
     def in_theirs(*keys):
         """The person in the browser: a click on the page where nothing is, these keys, and back to their own app."""
-        u.SetWindowPos(t.HWND(window), None, 0, 0, 0, 0, 0x13); clicks.click(400, 380); time.sleep(.2); there = u.GetForegroundWindow() == window
+        [u.SetWindowPos(t.HWND(window), t.HWND(z), 0, 0, 0, 0, 0x13) for z in (-1, -2)]; clicks.click(400, 380); time.sleep(.2); there = u.GetForegroundWindow() == window
         for k in keys: tap(*k) if isinstance(k, tuple) else tap(k)
         time.sleep(.2); return person.front() and there
     def rest(): in_theirs((CTRL, F), ESC, (CTRL, L), ESC, ESC); in_theirs(); time.sleep(2.2)
