@@ -41,7 +41,13 @@ pub(crate) fn pages(scenario: &Scenario, world: &World, asked: &[Moment], out: &
         for e in done.iter().take(1) {
             let alike = before(world, e.asked).map(|s| of_that_name(name, s)).unwrap_or_default();
             let its = e.action.control().is_some_and(|c| alike.iter().any(|a| a.id == c.id));
-            if its && alike.len() > 1 {
+            // `choose` finds its control once, and then opens that one.
+            let once = scenario.steps[i]["do"] == "choose"
+                && world
+                    .history
+                    .iter()
+                    .any(|s| within(s.at) && s.at <= e.asked && of_that_name(name, s).len() == 1);
+            if its && alike.len() > 1 && !once {
                 return wrong(format!("took one of {} that have that name", alike.len()));
             }
         }
