@@ -240,17 +240,19 @@ again at once, while the app stays behind. From then on an item is pressed while
 just before. Nothing else here opens a menu: no context menu, no menu button on a page, not the menu bar.
 
 - **The front never changes, but two things can be noticed.** The app's window comes over the person's with the list and is put
-  back after it, and the list takes the keys that are pressed while it stands. On macOS 26 (run 52212610875, 128 of 128 opened,
-  read and shut, with a key of the person's every 10 ms) the window lay over theirs for 52 to 111 ms in the median, by the kind of
-  list, and 198 at most.
+  back after it, and the list takes the keys that are pressed while it stands. With a key of the person's every 10 ms (run
+  52212610875, 256 of 256 opened, read and shut) the window lay over theirs, by the kind of list, for 47 to 60 ms in the median on
+  macOS 15 and 101 at most, and for 52 to 111 on macOS 26 and 198 at most.
 - **So it needs a pause of the person's:** 1.0 s without a key, a click or a movement, looked at once more right before the press.
   Anything they do after that breaks it off.
 - **A key of theirs can still fall into it, and then it can do something in the app.** Return, Space, and Down with Return chose an
   option in the open list; a letter that came just after it went into the form's field; Return pressed Save and Escape pressed
-  Cancel. So it is told that a key went there, never which, and nothing counts as unchanged after it. Whether the list shows
+  Cancel. So it is told that a key went there, never which, and nothing counts as unchanged after it. The same for
+  every other way in which an app has their keyboard by our doing: the front lent, or an app that came forward by a step. Whether the list shows
   another option than before is read each time.
-- **The focus on the list first doesn't keep the keys out.** It kept every letter from the field (0 of 64 openings, 33 of 64 without),
-  but Return and Escape reach a form's default buttons without any focus: Save once and Cancel once in 20 presses each. It would
+- **The focus on the list first doesn't keep the keys out.** It kept every letter from the field (0 of 128 openings, 54 of 128
+  without), but on macOS 26 Return and Escape reached the form's default buttons without any focus: Save once and Cancel once in 20
+  presses each. It would
   also move the app's own focus. So it isn't done.
 - **Why it isn't done with the front lent any more.** Coming forward, being read and showing the list had to fit into 170 ms.
   SwiftUI's lists on macOS 15 were there only after 180 to 697 (run 52206955920), and an app that was merely busy was said not
