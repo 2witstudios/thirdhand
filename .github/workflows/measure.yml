@@ -1,0 +1,34 @@
+name: Measure
+# A throwaway branch. Never merged.
+on: { push: { branches: ["pu/choice-*"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  rounds:
+    name: "${{ matrix.run }} ${{ matrix.os }}"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-11-arm, run: "quiet 1", how: "without reports" }
+          - { os: windows-11-arm, run: "quiet 2", how: "without reports" }
+          - { os: windows-11-arm, run: "trace 1", how: "without reports" }
+          - { os: windows-11-arm, run: "trace 2", how: "without reports" }
+          - { os: windows-11-arm, run: "quiet reported", how: "as ever" }
+          - { os: windows-2025, run: "quiet 1", how: "without reports" }
+          - { os: windows-2025, run: "trace 1", how: "without reports" }
+    env: { HOW: "${{ matrix.how }}", RUN: "${{ matrix.run }}" }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - run: cargo test -p windows-hands --locked --test unreported --no-run
+      - run: ./.github/clear-desktop.ps1
+        if: success() || failure()
+      - timeout-minutes: 19
+        run: |
+          if ($env:RUN.StartsWith("trace")) { $env:THIRDHAND_TRACE = "1" }
+          $end = (Get-Date).AddMinutes(15); $n = 0
+          while ((Get-Date) -lt $end) { $n++; echo "PASS $n"; cargo test -q -p windows-hands --locked --test unreported -- --ignored --nocapture --exact an_app_goes_back_though_nothing_reports_it 2>&1 | Out-String -Stream }
+          exit 0
