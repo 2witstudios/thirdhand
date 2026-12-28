@@ -8,11 +8,13 @@ use std::time::{Duration, Instant};
 
 use asking::{Answer, Button, Chat, Place, Rule, Why, Word, flat};
 use engine::guard::{Ask, Question, Said};
+use engine::hands::App;
 use engine::place::Site;
 use engine::risk::Risk;
-use engine::rules::{Caller, Where};
+use engine::rules::{Caller, Level, Where};
 
-use crate::host::{Calls, Window};
+use crate::host::Window;
+use crate::who::Known;
 
 pub use asking::IN_CHAT;
 
@@ -120,6 +122,10 @@ impl Ask for OwnWindow<'_> {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
         in_time(self.0, self.1, over, |over| self.0.ask(question, over)).unwrap_or(Said::Nothing)
     }
+
+    fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
+        self.0.allows(app, level, over)
+    }
 }
 
 /// Asks in this window, and takes only what came before the time was up: this long after the person's focus was last in
@@ -145,7 +151,7 @@ pub(crate) fn in_time<T>(
 
 /// Asks where the agent's chat is, or in our own window what can't be asked there.
 pub(crate) struct Through<'a> {
-    pub(crate) chat: &'a Chat<'a, Calls>,
+    pub(crate) chat: &'a Chat<'a, Known>,
     pub(crate) in_chat: Duration,
     pub(crate) window: OwnWindow<'a>,
     /// What came with their last answer.
@@ -174,5 +180,9 @@ impl Ask for Through<'_> {
 
     fn newest(&self) -> Option<Caller> {
         self.newest.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+
+    fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
+        self.window.allows(app, level, over)
     }
 }

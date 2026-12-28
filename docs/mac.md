@@ -361,6 +361,11 @@ window decides nothing.
 - It counts no time itself. The server does, and hears whether the focus is in it: as long as it is, the minute doesn't
   run out, five minutes at most in all. One that waits for its turn doesn't count the focus of the one that is up.
 
+`question::tell` is the same window for something the person should know, with the same rules. Its last button closes it, and Return and
+Escape press that one. The one before it does something, such as opening System Settings, and leaves the window open.
+`question::forward` puts whichever of the two is up over everything again, on the screen where they are. That gives no focus and
+no answer, and the 0.7 s begin again.
+
 **The combination** writes no letter on any layout, as it has no Option in it. VoiceOver's all have Control and Option
 together. Space is in the same place under the same name everywhere. macOS lists its own combinations
 (`CopySymbolicHotKeys`), and the test on hosted Macs sees that this isn't one of them. Another app may have it for
@@ -397,7 +402,8 @@ by us: hosted machines have 15 and 26. Where it comes from is on HAND-7.1's page
 - `AXIsProcessTrusted` says yes as soon as one app is allowed. So each app is asked about by its bundle identifier, before it
   is read, used or listened to, and before it is started. The key for that is looked up while running, since older systems
   don't have it. There the old question stays.
-- If the answer is no, nothing is done, and the agent is told "macOS doesn't allow this app". No call goes to the app: at
+- If the answer is no, nothing is done. The app asks the person for it first ([mac-app.md](mac-app.md)). If it is taken away in the
+  middle of a call, the agent is told "macOS doesn't allow this app". No call goes to the app: at
   "Ask First" one would bring up a question of macOS's, and keys sent to it are dropped without an error.
 - `knock` is the one exception: one harmless call, so that macOS asks the person at "Ask First". Only thirdhand's own window
   makes it, once as it opens.
