@@ -19,6 +19,8 @@ pub(crate) struct Ours {
     claims: BTreeMap<Agent, Claim>,
     /// Whose step it is.
     who: Agent,
+    /// Whether it is known which windows the app had as that began.
+    listed: bool,
     /// Whether the last step was a key or a menu's command.
     sent: bool,
     /// Which window was in use at the last read, how many tabs that had, and how many windows there were.
@@ -40,10 +42,12 @@ impl Session {
         self.ours.claims.get_mut(&self.ours.who).into_iter().for_each(does);
     }
 
-    /// A step of this agent's begins. If the window server doesn't say what is open, the agent hasn't come yet, and no key of its goes.
+    /// A step of this agent's begins. If the window server doesn't say what is open, no key goes in it: one of theirs could have come.
     pub(crate) fn comes(&mut self, who: Agent, at: Moment) {
         (self.ours.who, self.ours.sent) = (who, false);
-        if let Some(open) = windows::numbers(self.pid, false) {
+        let open = windows::numbers(self.pid, false);
+        self.ours.listed = open.is_some();
+        if let Some(open) = open {
             self.ours.claims.values_mut().for_each(|c| c.now(&open));
             self.ours.claims.entry(who).or_insert_with(|| Claim::new(at, open));
         }
@@ -80,7 +84,8 @@ impl Session {
     /// Whether a key of ours may go to the window that `which` names: `AXFocusedWindow` for keys, and `AXMainWindow` for a menu's
     /// command. Asked last before it is sent. `closes`: it is the one that closes a window or a tab.
     pub(crate) fn may_send(&mut self, which: &'static str, closes: bool, until: Moment) -> Result<(), No> {
-        let Some(claim) = self.ours.claims.get(&self.ours.who) else { return Err(No::Cannot(ELSEWHERE)) };
+        let claim = self.ours.claims.get(&self.ours.who).filter(|_| self.ours.listed);
+        let Some(claim) = claim else { return Err(No::Cannot(ELSEWHERE)) };
         let in_use = |s: &Session| s.app.get(which, until)?.element().ok_or(Lost::Nothing);
         let first = in_use(self).and_then(|w| number(w, until)).ok();
         let cursor = first.filter(|w| claim.wants_cursor(*w)).map(|_| self.cursor(until));

@@ -411,6 +411,8 @@ can be the person's, with their draft in it. So a key or a command goes only whe
 - **Guesses, not measured yet:** a click is told as a change of window within 0.3 s, and an app that they called comes within 2 s.
 - **A window that was made in advance and kept hidden counts as there before us,** since the window server has a number for it. The first
   key to it is refused, and one click in it makes it ours.
+- **The list of an app's windows is whole or there is none.** It is the window server's, with minimised windows and those on another
+  desktop. If it can't be read, or one entry in it can't, no key goes in that step.
 - **"No window" has to be known.** A menu's command goes to an app that has none open. `AXMainWindow` gives nothing for a minimised window
   either, and `AXWindows` leaves out those on another desktop, so the window server has to have no ordinary one of the app's too. It also
   lists windows that an app closed and kept, so this is refused more often than it need be [how often: not measured yet].

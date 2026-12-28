@@ -201,6 +201,42 @@ pub(crate) fn windows() -> usize {
     check(&format!("no command while theirs are minimised: {:?}", out.receipts), exports() == 0);
     drop(form);
 
+    // They wrote in a window and put it away before we came. It is there all the same, and not a new one when it is back, also if it
+    // goes and comes between two steps of ours. That the cursor is in a text would be another refusal.
+    for (n, (how, away)) in
+        [("minimised", "AXMinimized"), ("on a desktop of its own", "AXFullScreen")].into_iter().enumerate()
+    {
+        let form = form::open(&folder, n + 8);
+        second(&form);
+        let theirs = placed::window(form.run, "Second");
+        let puts = |is: bool| {
+            placed::tell(&theirs, away, is);
+            pause(3000);
+            if is {
+                bring(form.theirs);
+                pause(1500);
+            } else {
+                placed::tell(&theirs, "AXMain", true);
+                pause(1000);
+            }
+        };
+        puts(true);
+        let engine = new();
+        engine.look(&call(), Some("Contract"), None, None);
+        let had = in_second(&form);
+        for when in ["before we came", "between two steps"] {
+            click_on(&engine, "News");
+            puts(false);
+            check(&format!("{how}: theirs is in use again"), placed::has_keys(form.run, &theirs));
+            let (said, told) = pressed(&engine, &form, "return");
+            check(
+                &format!("no key into theirs that was {how} {when}: {said}"),
+                told.is_empty() && said.contains(ELSEWHERE) && in_second(&form) == had,
+            );
+            puts(true);
+        }
+    }
+
     // A dialog that they never touched takes our Return, also one that comes long after our click. If the cursor is in a field with a
     // name in it, only once something was used there.
     for (n, (name, late)) in

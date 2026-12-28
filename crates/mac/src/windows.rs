@@ -53,23 +53,31 @@ fn told(which: CGWindowListOption) -> Option<CFRetained<CFArray<CFDictionary<CFS
 
 /// The same windows, each with its level. Nothing if it can't be known.
 fn shown(which: CGWindowListOption) -> Vec<(Window, i64)> {
-    let Some(all) = told(which) else { return Vec::new() };
-    let windows = all.iter().filter_map(|w| {
+    each(which).into_iter().flatten().flatten().collect()
+}
+
+/// The same, and which of them don't say what they are.
+fn each(which: CGWindowListOption) -> Option<Vec<Option<(Window, i64)>>> {
+    let all = told(which)?;
+    let windows = all.iter().map(|w| {
         let number = |key| w.get(key).and_then(|v| v.downcast_ref::<CFNumber>().and_then(CFNumber::as_i64));
         // SAFETY: names that the system defines and never changes.
         let (id, owner, level) =
             unsafe { (number(kCGWindowNumber), number(kCGWindowOwnerPID), number(kCGWindowLayer)) };
         Some((Window { id: id?, pid: i32::try_from(owner?).ok()? }, level?))
     });
-    windows.collect()
+    Some(windows.collect())
 }
 
-/// The numbers of all windows that this app has, on any desktop and also those that can't be seen, if the window server says it. `real`:
-/// only those at the level of an app's ordinary ones.
+/// The numbers of all windows that this app has, on any desktop and also those that can't be seen, if the window server says it of
+/// every window there is. `real`: only those at the level of an app's ordinary ones.
 pub(crate) fn numbers(pid: i32, real: bool) -> Option<BTreeSet<u64>> {
-    let all = shown(CGWindowListOption::OptionAll);
+    let all: Vec<_> = each(CGWindowListOption::OptionAll)?.into_iter().collect::<Option<_>>()?;
+    if all.is_empty() {
+        return None;
+    }
     let its = all.iter().filter(|(w, level)| w.pid == pid && (!real || *level == 0));
-    (!all.is_empty()).then(|| its.filter_map(|(w, _)| u64::try_from(w.id).ok()).collect())
+    its.map(|(w, _)| u64::try_from(w.id).ok()).collect()
 }
 
 /// Which windows there are, as far as it matters for whether the person called an app.

@@ -17,7 +17,7 @@ fn ask(el: &AXUIElement, name: &'static str) -> Option<CFRetained<CFType>> {
 }
 
 /// A window of this process, by a word of its title.
-fn window(pid: u32, title: &str) -> CFRetained<AXUIElement> {
+pub(crate) fn window(pid: u32, title: &str) -> CFRetained<AXUIElement> {
     form::wait(title, || {
         // SAFETY: a number.
         let all = ask(&*unsafe { AXUIElement::new_application(pid as i32) }, "AXWindows")?;
@@ -32,9 +32,21 @@ fn window(pid: u32, title: &str) -> CFRetained<AXUIElement> {
 
 /// Has its app use it from now on, without anybody touching it.
 pub(crate) fn in_use(pid: u32, title: &str) {
-    let yes = CFBoolean::new(true);
+    tell(&window(pid, title), "AXMain", true);
+}
+
+/// Tells a window to be so, or no longer: each of these takes a yes or no.
+pub(crate) fn tell(window: &AXUIElement, what: &'static str, yes: bool) {
     // SAFETY: what it takes is a yes or no.
-    unsafe { window(pid, title).set_attribute_value(&CFString::from_static_str("AXMain"), yes) };
+    let said = unsafe { window.set_attribute_value(&CFString::from_static_str(what), CFBoolean::new(yes)) };
+    println!("       {what} {yes}: {}", said.0);
+}
+
+/// Whether keys to this process go to that window, as it says itself.
+pub(crate) fn has_keys(pid: u32, window: &AXUIElement) -> bool {
+    // SAFETY: a number.
+    let app = unsafe { AXUIElement::new_application(pid as i32) };
+    ask(&app, "AXFocusedWindow").is_some_and(|w| w.downcast_ref::<AXUIElement>() == Some(window))
 }
 
 /// The same window put here, at a size of 495 by 500, and its middle.

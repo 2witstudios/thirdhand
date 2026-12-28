@@ -117,6 +117,8 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
                 window.makeKeyAndOrderFront(nil)
             } else {
                 // The person is in the form's own second window, and we work in its first.
+                second.styleMask.insert([.resizable, .miniaturizable])
+                second.collectionBehavior = .fullScreenPrimary
                 NSApp.activate(ignoringOtherApps: true)
                 second.setFrameOrigin(NSPoint(x: 620, y: 200))
                 second.makeKeyAndOrderFront(nil)
