@@ -48,6 +48,21 @@ pub(crate) fn is_for_a_dialog(s: &Session, chord: &Chord, until: Moment) -> Resu
     Ok(chord.commands() && !edits && s.in_dialog(until)?)
 }
 
+/// Whether this may go at all if nothing is known to have the cursor that takes text. One that puts in text or takes some out is
+/// judged again in front, once it is seen what has the cursor there. Others that do so in every text field of a Mac, by the system's
+/// own list (AppKit's StandardKeyBinding.dict, macOS 27.2), the engine doesn't take for such, and would offer again and again.
+fn without_a_field(chord: &Chord) -> Result<(), No> {
+    if chord.puts() {
+        return Err(No::Front);
+    }
+    if chord.ctrl && ["h", "d", "k", "o", "t", "'", "\"", "/"].contains(&chord.key.as_str()) {
+        return Err(No::Cannot(
+            "it changes text, and no control is known to have the cursor. Click the field first, then press it",
+        ));
+    }
+    Ok(())
+}
+
 /// A key of the person's keyboard, and whether shift has to be held.
 type Key = (u16, bool);
 
@@ -86,6 +101,14 @@ pub(crate) fn press(
             "a file window or a dialog is open, and these keys could reach the window behind it. Use what the dialog shows",
         ));
     }
+    if !at.is_some_and(|c| c.role.acts()) {
+        without_a_field(chord)?;
+    }
+    let front = front::has(s.pid);
+    if at.is_none() && !front {
+        // What has the cursor counts only there.
+        return Err(No::Front);
+    }
     let focus = s.app.get("AXFocusedUIElement", until);
     let focus: Option<El> = match focus {
         Ok(value) => value.element(),
@@ -107,7 +130,6 @@ pub(crate) fn press(
         }
         (None, None) => {}
     }
-    let front = front::has(s.pid);
     // Behind another app only a page hears them, and a page has no menu that a command could be meant for.
     let page = at.is_some_and(|c| c.place.is_page());
     if !front && (!page || chord.commands()) {
@@ -162,6 +184,20 @@ fn send(pid: i32, code: u16, held: CGEventFlags, writes: Option<&str>) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_key_that_changes_text_wants_a_field() {
+        let of = |key: &str| without_a_field(&Chord::parse(key).unwrap());
+        for key in "a space delete cmd+v ctrl+y".split(' ') {
+            assert!(matches!(of(key), Err(No::Front)), "{key} is judged again in front");
+        }
+        for key in "ctrl+h ctrl+d ctrl+k ctrl+o ctrl+t ctrl+' ctrl+/".split(' ') {
+            assert!(matches!(of(key), Err(No::Cannot(_))), "{key} is refused, and says why");
+        }
+        for key in "escape return tab left cmd+s cmd+k cmd+o ctrl+a ctrl+e ctrl+n".split(' ') {
+            assert!(of(key).is_ok(), "{key} goes on");
+        }
+    }
 
     #[test]
     fn every_key_with_a_name_has_a_number() {
