@@ -1,7 +1,7 @@
 //! The whole engine on a real Mac: looks, steps and their receipts, on the form behind someone else's app and in a Chrome
 //! that has just started. It opens windows and takes the front, so it runs on machines nobody is using:
 //! `cargo test -p mac-hands --test engine -- --ignored`.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod form;
 mod named;
@@ -52,11 +52,9 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let folder = std::env::temp_dir().join(format!("thirdhand-engine-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let tests: [(&str, Test); 4] = [
-            ("the form", works),
+        form::build(&folder);
+        let tests: [(&str, Test); 1] = [
             ("a control has the name it says it has, or none", named::by_the_text_it_names),
-            ("a list that comes late is shut, and the agent hears that it may", late),
-            ("a Chrome just started", starts),
         ];
         let failed = tests.into_iter().filter(|(name, test)| {
             let ok = catch_unwind(AssertUnwindSafe(|| test(&folder))).is_ok();

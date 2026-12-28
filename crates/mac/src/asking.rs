@@ -53,10 +53,17 @@ pub(crate) struct Questions {
 
 impl Questions {
     pub(crate) fn new() -> Questions {
-        let names = |more: &[&'static str]| Names::new(&[&FACTS[..], more].concat());
+        let mut facts = FACTS;
+        if OLD.load(std::sync::atomic::Ordering::SeqCst) {
+            facts[LABEL] = "AXRole";
+        }
+        let names = |more: &[&'static str]| Names::new(&[&facts[..], more].concat());
         Questions { all: names(&[NAME_OF_SORT, HINT]), window: [names(&[]), names(&[NAME_OF_SORT])] }
     }
 }
+
+/// Throwaway: names as before the change.
+pub static OLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Asks the real app, until then.
 pub(crate) struct Asking<'a> {
@@ -200,6 +207,22 @@ impl Asking<'_> {
         let named = all.get(TITLE).is_some_and(|t| t.iter().any(|t| !t.text().is_empty()));
         let field = FIELDS.contains(&about.role.as_str());
         let (label, hint) = (&all[LABEL], all.get(FACTS.len() + 1));
+        if OLD.load(std::sync::atomic::Ordering::SeqCst) {
+            if named || !field {
+                return Ok(about);
+            }
+            let hint = match hint {
+                Some(hint) => hint.text(),
+                None => match el.get(HINT, self.until).map(|v| v.text()) {
+                    Err(Lost::Nothing) => String::new(),
+                    hint => hint?,
+                },
+            };
+            if !hint.is_empty() {
+                about.label = hint;
+            }
+            return Ok(about);
+        }
         if named || !field && !LABELLED.contains(&about.role.as_str()) {
             return Ok(about);
         }

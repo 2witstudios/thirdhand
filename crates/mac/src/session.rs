@@ -68,6 +68,18 @@ impl Session {
     }
 
     pub(crate) fn read(&mut self, scope: Scope, until: Moment) -> Result<View, Trouble> {
+        let from = clock::now();
+        let read = self.read_it(scope, until);
+        clock::trace(&format!(
+            "a read: {scope:?} {:?} of {:?}, {}",
+            clock::now().since(from),
+            until.since(from),
+            read.as_ref().map_or_else(|e| format!("{e:?}"), |v| format!("{} controls", v.controls.len()))
+        ));
+        read
+    }
+
+    fn read_it(&mut self, scope: Scope, until: Moment) -> Result<View, Trouble> {
         clock::trace_read(|| "to read".to_owned());
         self.forget_wrote();
         self.wake.ask(&self.app, &self.key, until);

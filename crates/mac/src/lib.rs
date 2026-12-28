@@ -42,6 +42,7 @@ mod walk;
 mod windows;
 
 use act::No;
+pub use asking::OLD;
 pub use allowed::{Allowed, allowed, knock, may_use};
 use ax::Lost;
 use session::Session;

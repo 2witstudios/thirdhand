@@ -358,18 +358,22 @@ pub(crate) fn lend_now(run: u64, ticket: Ticket, until: Moment) -> bool {
     LENT.fetch_add(1, SeqCst);
     ASKED.store(false, SeqCst);
     record().get_or_insert_default().borrowing(run, ticket);
+    clock::trace(&format!("the front: asked for, {:?} left", clock::left(until)));
     ask(run);
     let mut record = record();
     while record.get_or_insert_default().front().app != Some(run) {
         let left = clock::left(until);
         if left.is_zero() {
             drop(record);
+            clock::trace("the front: not in time");
             // It may still come, much later. By then the person may have put their windows in another order.
             windows::forget();
             return false;
         }
         record = CAME.wait_timeout(record, left).unwrap_or_else(PoisonError::into_inner).0;
     }
+    drop(record);
+    clock::trace(&format!("the front: came, {:?} left", clock::left(until)));
     true
 }
 
