@@ -39,9 +39,6 @@ pub(crate) struct Facts {
     opening: Option<(usize, Moment)>,
     /// The tabs of each window at the last look.
     tabs: HashMap<isize, Tabs>,
-    /// Steps after which the window didn't tell its tabs. Until it does, or the agent uses something there again, it isn't known
-    /// what is up in it: the answer to the page's question can have closed the agent's tab.
-    waits: Vec<(u64, Step)>,
     /// When it was last looked which windows there are, in the system's milliseconds.
     looked: u64,
     /// Which windows there were then, unless Windows didn't say.
@@ -109,7 +106,7 @@ fn outermost(window: isize, owner: impl Fn(isize) -> Option<isize>) -> isize {
     std::iter::successors(Some(window), |w| owner(*w)).take(20).last().unwrap_or(window)
 }
 
-fn owner(window: isize) -> Option<isize> {
+pub(crate) fn owner(window: isize) -> Option<isize> {
     // SAFETY: takes a handle; one that is gone has no owner.
     unsafe { GetWindow(desk::at(window), GW_OWNER) }.ok().map(|o| o.0 as isize)
 }
@@ -119,10 +116,7 @@ fn owner(window: isize) -> Option<isize> {
 pub(crate) fn number(window: isize) -> u64 {
     // SAFETY: takes a handle.
     let usable = |w: isize| unsafe { IsWindowEnabled(desk::at(w)) }.as_bool();
-    std::iter::successors(Some(window), |w| owner(*w).filter(|o| !usable(*o)))
-        .take(20)
-        .last()
-        .unwrap_or(window) as u64
+    outermost(window, |w| owner(w).filter(|o| !usable(*o))) as u64
 }
 
 impl Facts {
@@ -155,15 +149,11 @@ impl Facts {
         let stayed = |window: isize| desk::seen(window) && !hid(window as u64);
         let there = |window: isize| open.contains(&(window as u64)) && stayed(window);
         let told = |window| tabs.get(&window).copied().unwrap_or_default();
-        let mut steps = std::mem::take(&mut self.waits);
-        steps.extend(self.step.filter(|step| !steps.contains(step)));
-        for (agent, (window, had, closes)) in &steps {
-            if if there(*window) { another_tab(*had, told(*window)) } else { *closes } {
-                self.ended(*agent, *window);
-            }
+        if let Some((agent, (window, had, closes))) = self.step
+            && if there(window) { another_tab(had, told(window)) } else { closes }
+        {
+            self.ended(agent, window);
         }
-        steps.retain(|(_, (window, had, _))| had.0 > 0 && told(*window).0 == 0 && there(*window));
-        self.waits = steps;
         for (_, claim, last) in &mut self.agents {
             claim.now(&open);
             open.iter().filter(|w| !stayed(**w as isize)).for_each(|w| claim.shut(*w));
@@ -201,7 +191,6 @@ impl Facts {
         {
             claim.used(number, field, began);
             *last = Some(step.0);
-            self.waits.retain(|(_, (window, ..))| *window != step.0);
             // The button of a page's question is no sign of which tab is up.
             let of = outermost(step.0, owner);
             let (tabs, up) =
@@ -269,9 +258,6 @@ impl Facts {
     ) -> Result<(), No> {
         // Windows leaves out those that aren't a desktop app's.
         let known = self.open.as_ref().is_some_and(|open| open.contains(&(window as u64)));
-        if self.waits.iter().any(|(_, (w, ..))| *w == window) {
-            return Err(No::Cannot(bar::ASKS));
-        }
         // Whatever became of the steps: in a browser the tab that is up has to be told, and be the one the agent used. A bubble or a find bar
         // goes by the window it belongs to.
         let of = outermost(window, owner);

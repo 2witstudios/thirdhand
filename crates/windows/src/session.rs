@@ -180,7 +180,7 @@ impl Session {
         let (told, mut asks) = (self.in_front() || self.focus(&windows).is_some(), false);
         let cursor = |w| if told { self.cursor(&windows, w) } else { Cursor::Free };
         let still = |tab| {
-            let now = self.nodes.get(&tab).and_then(|n| n.element.again().ok());
+            let now = self.nodes.get(&tab).and_then(|n| n.element.as_a_row().ok());
             now.is_some_and(|e| e.yes(UIA_SelectionItemIsSelectedPropertyId))
         };
         let mut may = |w| facts.may(self.pid, w, still, || (asks = !told, cursor(w)).1);

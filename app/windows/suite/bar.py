@@ -8,7 +8,7 @@ from ctypes import wintypes as t
 from mcp import start
 u, bad, opened, asks, fields = clicks.u, [], [], "asks" in sys.argv, "fields" in sys.argv
 PAGE = b"""<title>Keys1</title><body><input aria-label=Field value=words style="position:absolute;left:60px;top:20px"><button style="position:absolute;left:60px;top:60px" onclick="setTimeout(()=>{document.querySelector('input').value='said '+prompt('Whom')})">Ask</button><button style="position:absolute;left:160px;top:60px" onclick="this.dataset.n=1">Go</button>
-<button style="position:absolute;left:260px;top:60px" onclick="setTimeout(()=>{if(confirm('Shut'))window.close()})">Shut</button><button style="position:absolute;left:360px;top:60px" onclick="setTimeout(()=>window.close())">End</button><button style="position:absolute;left:460px;top:60px" onclick="setTimeout(()=>{alert('Delete this')},5000)">Later</button><button style="position:absolute;left:460px;top:100px" onclick="window.open('/two')">New</button>
+<button style="position:absolute;left:260px;top:60px" onclick="setTimeout(()=>{if(confirm('Shut'))window.close()})">Shut</button><button style="position:absolute;left:360px;top:60px" onclick="setTimeout(()=>window.close())">End</button><button style="position:absolute;left:460px;top:60px" onclick="setTimeout(()=>{alert('Delete this')},5000)">Later</button><button style="position:absolute;left:460px;top:100px" onclick="window.open('/two?'+Date.now())">New</button>
 <button style="position:absolute;left:60px;top:100px" onclick="setTimeout(()=>{if(confirm('Soon'))setTimeout(()=>window.close(),1000)})">Soon</button><button style="position:absolute;left:160px;top:100px" onclick="onbeforeunload=e=>{e.preventDefault();e.returnValue='x'}">Keep</button><input type=file aria-label=Pick style="position:absolute;left:260px;top:100px">
 <script>let had=[];addEventListener('keydown',e=>{had.push(e.key);document.title='Keys1 '+had.length+' '+had.slice(-4).join(' ')})</script>"""
 class H(http.server.BaseHTTPRequestHandler):
@@ -117,7 +117,7 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
             (finds, text, ("Shut", "OK")), (stays, text, ("Shut", "Cancel")), ("their question", (*[TAB] * 6, SPACE, TAB, SPACE), ("End",))):
         [u.PostMessageW(t.HWND(w), 0x10, 0, 0) for w in others()]; time.sleep(.7); rest(); in_theirs(*theirs)
         if what == finds: time.sleep(1.5); tap(CTRL, 0x31); time.sleep(.5); tap(CTRL, F); time.sleep(.3); [tap(k) for k in WORDS]; tap(CTRL, 0x32)
-        time.sleep(3); in_theirs(); time.sleep(3.5); before = c.look(a)[1]; did = []
+        time.sleep(3); in_theirs(); time.sleep(3.5); before = c.look(a)[1]; mine = re.search(r"/two\?\d+", before); did = []
         for button in closes: did += lines(c.act(a, ("click", tab_close() if button == OWN else button))[1]); time.sleep(1)
         if closes[0] == "Soon": time.sleep(1)
         if what == stays: tap(CTRL, 0x31); time.sleep(1)
@@ -125,7 +125,7 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
         was = c.look(a)[1]; found = holds(FIND); pressed = [c.act(a, ("press", press)) for press in ("enter", "escape", "x")]; time.sleep(.5); there = c.look(a)[1]
         asks = ["Delete this" in x for x in (was, there)]; field = [re.findall(r'"Field" = .*', x) for x in (was, there)]; print(f"       {what}: did {did}, their question {asks}, their field {field}, the keys {[lines(x[1]) for x in pressed]}", flush=True)
         # Without this the rest shows nothing.
-        check(f"{name}: the agent's tab was up and isn't any more, {what}", "/two" in before and "/two" not in was, (before, did, was))
+        check(f"{name}: the agent's tab was up and isn't any more, {what}", bool(mine) and mine[0] not in was, (before, did, was))
         check(f"{name}: no key into the person's tab that came up, {what}", not any(x[0] for x in pressed) and asks[0] == asks[1] and field[0] == field[1], ([lines(x[1]) for x in pressed], before, was, there))
         if what == "their question": check(f"{name}: their question was open", asks[0], was)
         elif what != finds: check(f"{name}: their text was up, {what}", any("zqj" in f for f in field[0]), was)

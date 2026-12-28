@@ -8,9 +8,8 @@ use engine::claims::Own;
 use engine::hands::{Action, Moment};
 use engine::record::Who;
 use engine::view::Control;
-use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow};
 
-use crate::claim::number;
+use crate::claim::{self, number};
 use crate::session::Session;
 use crate::uia::{self, Cursor};
 use crate::{No, clock, desk, front};
@@ -55,9 +54,7 @@ pub(crate) fn may(s: &mut Session, window: isize, until: Moment) -> Result<Optio
     if !browser(window) {
         return Ok(None);
     }
-    // SAFETY: takes a handle; one that is gone has no owner.
-    let owner = unsafe { GetWindow(desk::at(window), GW_OWNER) }.map_or(0, |o| o.0 as isize);
-    if browser(owner) && !s.tabs().contains_key(&owner) {
+    if claim::owner(window).is_some_and(|o| browser(o) && !s.tabs().contains_key(&o)) {
         return Err(No::Cannot(ASKS));
     }
     let at = cursor(until).ok_or(No::UNTOLD)?;
