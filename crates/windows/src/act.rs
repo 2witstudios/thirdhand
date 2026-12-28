@@ -338,11 +338,17 @@ fn shut(s: &Session, node: &Node, until: Moment) -> bool {
     // Without the focus it would go to something else. That takes a while: the list may have closed by then, or a dialog
     // have come, which it would close as well.
     let there = pages::focus(s.pid, node, until) == Ok(Answer::Shown);
-    closed()
-        || there
-            && !pages::shows_a_dialog(browser)
-            && pages::escape(browser, until)
-            && ears::until(s.pid, most, closed)
+    if closed() {
+        return true;
+    }
+    // The person may have come to that window in all this time, and be in a field of it. So that is asked last, and what
+    // can't be told counts as if they had.
+    there
+        && !pages::shows_a_dialog(browser)
+        && pages::has_focus(node)
+        && desk::front().is_some_and(|w| w != browser)
+        && pages::escape(browser, until)
+        && ears::until(s.pid, most, closed)
 }
 
 fn pick(s: &mut Session, of: &Control, option: &Control, until: Moment) -> Result<Answer, No> {

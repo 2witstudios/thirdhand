@@ -1,7 +1,7 @@
 """Working in a web page in Chrome, behind another app. The page's own record decides, not what the window shows."""
-import pathlib, sys, time; sys.path[:0] = [str(pathlib.Path(__file__).parent.parent), str(pathlib.Path(__file__).parent)]
+import pathlib, sys, threading, time; sys.path[:0] = [str(pathlib.Path(__file__).parent.parent), str(pathlib.Path(__file__).parent)]
 import mcp
-from mcp import *; from web import CHROME_ID, Web, front_app; from here import keep, minimise; from clicks import bring; from answers import Answers
+from mcp import *; from web import CHROME_ID, Web, front_app; from here import keep, minimise; from clicks import Person, bring, click_on; from answers import Answers
 bad = []; did = []
 def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {str(saw)[:1500]}"), flush=True); ok or (bad.append(name), keep(name, page=w.state, front=front_app(), when=sorted(did + getattr(globals().get("watch"), "moves", []))))
 c = start(full=True); w = Web(); a = str(w.pid); was = front_app(); watch = Watch().__enter__()
@@ -13,6 +13,11 @@ def step(name, want, *steps):
     did.append((round(time.time(), 3), name))
     with Answers(w.pid) as window: ok, out, ms = c.act(a, *steps); right = ok and told(**want)
     check(f"{name} ({ms} ms)", right, ({"step from": did[-1][0], **window.said(), "the page wrote at": [at for at, what in w.asked if what == "its state"][-5:]}, {k: w.state[k] for k in want}, out)); return out
+def click_into_town(w):
+    """The person, as soon as the page says where Town is: then its pop-up is being closed."""
+    end = time.time() + 20
+    while not w.state["spot"] and time.time() < end: time.sleep(.005)
+    if w.state["spot"]: click_on(w.pid, *w.state["spot"])
 def until(there):
     end = time.time() + 5; out = c.look(a)[1]
     while not there(out) and time.time() < end: out = c.look(a)[1]
@@ -85,7 +90,11 @@ try:
         came = bring(w.pid); time.sleep(.3); before = w.state["escapes"]; ok, out, _ = c.act(a, ("choose", "Sticky", "Sticky C")); time.sleep(.5)
         if there := front_app().endswith(f" {w.pid}"): break
     check("the person's click brings that window to the front, or the next says nothing", there, ("it came" if came else "it didn't come about", front_app()))
-    if there: check("no Escape where the person has that window in front", not ok and w.state["escapes"] == before, (out, w.state["escapes"] - before))
+    if there: check("no Escape where the person has that window in front", not ok and "has no such option" in out and w.state["escapes"] == before, (out, w.state["escapes"] - before))
+    # They come there only while its list is being closed, and click into a field with a text in it.
+    over = Person(); time.sleep(2.2); elsewhere, before = over.front(), w.state["escapes"]; clicked = threading.Thread(target=click_into_town, args=(w,)); clicked.start()
+    ok, out, _ = c.act(a, ("choose", "Tardy", "Tardy C")); clicked.join(); time.sleep(.7); over.p.kill()
+    check("no Escape either if they come to a field there while a list is being closed, and its text stays", elsewhere and not ok and "has no such option" in out and w.state["late_focus"] == "gave it back" and (w.state["town"], w.state["escapes"]) == ("Oslo", before), (out, elsewhere, w.state["late_focus"], w.state["spot"], w.state["town"], w.state["escapes"] - before, w.state["events"][-8:]))
     ok, out, _ = c.look(a); check("a page that has loaded isn't called loading", SAYS not in out, out)
     c.act(a, ("click", "Slow Store")); ok, out, ms = c.look(a); check(f"a page that isn't there yet is said to be loading ({ms} ms)", ok and SAYS in out and "Here at last" not in out, out)
     w.rest.set(); out = until(lambda out: "Here at last" in out); check("a page without its picture is there, and is said to be loading", "Buy nothing" in out and SAYS in out, out)
