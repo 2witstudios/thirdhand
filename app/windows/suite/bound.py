@@ -39,6 +39,9 @@ def tries(kind, rounds, seconds):
 
 # "city" is a click into the field. After it a key may edit, and what is saved is what the field shows then.
 AFTER = ("x", "backspace", "end x", "x ctrl+s", "ctrl+s", "return", "ctrl+s x", "tab x", "city x ctrl+s", "city x return", "city x click", "city x ctrl+s x ctrl+s", "city x tab click")
+# Wrong, and known to be: the front is lent once for each key. A field that selects all when it is entered does so again for the second, which replaces what
+# the first one wrote. "x+y" is both in one call. Once those get one loan it goes red, and moves up.
+KNOWN = ("city x y", "city x+y")
 
 def keys(kind, rounds, after):
     """A key that follows a text is meant for the field that was typed into, never for the next one. One that would edit the text is refused, as nobody knows
@@ -49,7 +52,7 @@ def keys(kind, rounds, after):
     def step(*what):
         """What an agent does when it is told that the person is busy."""
         for _ in range(4):
-            ok, out, _ = c.act(app.id, what)
+            ok, out, _ = c.act(app.id, *what)
             if "Try again in a few seconds" not in out: break
             time.sleep(1)
         return ok, out
@@ -60,13 +63,14 @@ def keys(kind, rounds, after):
                 if n or many != after[0]: c.act(app.id, ("type", "Town", "Old Town")); c.act(app.id, ("type", "City", "Before"))
                 before = len(app.rows()); ok, out, _ = c.act(app.id, ("type", "City", "Porto")); said, saves, bad, whole, inside = [out], [], [] if ok else ["not typed"], True, True
                 for key in many.split() if ok else []:
-                    ok, out = step("click", {"click": "Save", "city": "City"}[key]) if key in ("click", "city") else step("press", key); said.append(out); look = c.look(app.id)[1]
+                    ok, out = step(("click", {"click": "Save", "city": "City"}[key])) if key in ("click", "city") else step(*[("press", k) for k in key.split("+")] if key == "x+y" else [("press", key)]); said.append(out); look = c.look(app.id)[1]
                     if key == "city": whole = False
                     if key == "tab": inside = False
                     if ok == (kind == "keeps" or key in ("x", "backspace") and whole and inside): bad.append(f"{key} {'went' if ok else 'was refused'}")
                     if ok and key in ("click", "ctrl+s", "return"): saves.append(field(look, "City"))
                 time.sleep(.3); rows = app.rows()[before:]; saved = [r["value"]["city"] for r in rows if r["what"] == "saved"]; city, town = field(look, "City"), field(look, "Town")
-                if whole and city != "Porto" or not whole and "x" not in city: bad.append(f"City shows {city!r}")
+                if many in KNOWN: bad += [f"it isn't as it was known to be any more: {city!r}"] * (("xy" in city) == (kind == "selects"))
+                if whole and city != "Porto" or not whole and "x" not in city and many not in KNOWN: bad.append(f"City shows {city!r}")
                 if (town == "Old Town") == (many == "tab x"): bad.append(f"Town shows {town!r}")
                 if saved != saves: bad.append(f"it saved {saved}, and showed {saves}")
                 unsure = any(UNSURE in o for o in said)
@@ -77,7 +81,7 @@ def keys(kind, rounds, after):
     finally: person.kill(); app.close()
 
 try:
-    for kind in ("field", "selects"): keys(kind, max(2, ROUNDS // 5), AFTER)
+    for kind in ("field", "selects"): keys(kind, max(2, ROUNDS // 5), AFTER + KNOWN)
     for many in ("x", "return"): keys("keeps", 1, (many,))  # its focus stays where it is, so each has an app of its own
     for kind in ("save", "field", "button", "radio", "list", "rows", "only"): tries(kind, ROUNDS, 3 + 2 * ROUNDS)
     for _ in range(3): tries("checks", 1, 10)  # the message stays up, so each has an app of its own
