@@ -108,7 +108,7 @@ impl Choices {
             shows |= its;
             self.all.retain(|h| h.c.id != c.id || !alike(&h.c, c));
             let risks = kinds(c, now);
-            if !risks.is_empty() && !(c.role == Role::Radio && c.tick == Some(Tick::Off)) {
+            if !(risks.is_empty() || c.role == Role::Radio && c.tick == Some(Tick::Off)) {
                 self.all.push(Held { c: c.clone(), said: shown(c).unwrap_or_default(), risks, over: false });
             }
         }
@@ -147,10 +147,9 @@ pub(crate) fn along(case: &Case<'_>, mut found: Option<Found>) -> Option<Found> 
     let now = |h: &Held| same(&h.c, view).map_or(Vec::new(), |c| kinds(c, view));
     let more: Vec<Risk> = counted(case).flat_map(|h| [h.risks.clone(), now(h)].concat()).collect();
     if more.is_empty() || !commits_it(app, action, view, found.as_ref()) {
-        let around = found.as_mut().and_then(|f| f.habit.as_mut()?.exactly.as_mut());
-        around
-            .into_iter()
-            .for_each(|all| all.extend(unseen(case).iter().map(|one| format!("out of sight {one}"))));
+        if let Some(all) = found.as_mut().and_then(|f| f.habit.as_mut()?.exactly.as_mut()) {
+            all.extend(unseen(case).iter().map(|one| format!("out of sight {one}")));
+        }
         return found;
     }
     let found = found.unwrap_or_else(|| Found { title: called(action), ..Found::default() });

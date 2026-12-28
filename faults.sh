@@ -226,7 +226,7 @@ held-also-by-the-person@held_seen ~ run.rs ~ refs.borrow_mut().held.step = None;
 held-only-when-on@held ~ held.rs ~ tick: c.tick.map(|_| Tick::On), ~
 held-without-its-heading@held ~ held.rs ~ at.and_then(|at| about(&view.controls, at)) ~ at.and(None)
 held-though-taken-back@held ~ held.rs ~ self.all.retain(|h| h.c.id != c.id || !alike(&h.c, c)); ~
-held-though-off-again@held ~ held.rs ~ && !(c.role == Role::Radio && c.tick == Some(Tick::Off)) ~
+held-though-off-again@held ~ held.rs ~ || c.role == Role::Radio && c.tick == Some(Tick::Off) ~ 
 held-for-what-refuses@held ~ held.rs ~ answers(&c.label) != Some(Answers::Refuses) && ~ 
 held-by-the-name-alone@held ~ held.rs ~ && (harms || named(&c.label)), ~ && harms,
 held-and-out-of-sight-untold@held ~ asking.rs ~ unseen(case).into_iter().map(str::to_owned).collect() ~ Vec::new()

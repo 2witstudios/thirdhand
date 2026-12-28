@@ -14,7 +14,7 @@ use engine::guard::Permit;
 use engine::rules::{Caller, What, Where};
 use engine::{Engine, Limits};
 use hands::fake::{Does, Fake, FakeApp, Widget, w};
-use hands::{Action, Answer, Hands, Id, Kind, Role, Site, Trouble};
+use hands::{Action, Answer, Hands, Id, Kind, Role, Site, Tick, Trouble};
 
 type Step = (&'static str, &'static str, &'static str);
 
@@ -41,6 +41,11 @@ fn page(widgets: Vec<Widget>) -> Desk {
 
 fn save() -> Widget {
     w(Role::Button, "Save").does(vec![Does::Record("saved".into())])
+}
+
+fn on(mut c: Widget) -> Widget {
+    (c.control.tick, c.knows.tick) = (Some(Tick::On), Some(Tick::On));
+    c
 }
 
 fn list(name: &str) -> Widget {
@@ -206,14 +211,39 @@ fn a_frame_is_of_the_page_around_it() {
     }
 }
 
-/// The next page of a form can use the same elements for something else.
+/// The next page of a form can use the same elements for something else, and set them or not.
 #[test]
 fn a_number_alone_is_no_control() {
-    let next = w(Role::Button, "Next")
-        .does(vec![Does::Rename(3, "Pickup".into()), Does::Rename(4, "Delivery".into())]);
-    let desk = page(vec![w(Role::Radio, "Private"), w(Role::Radio, "Public"), next, save()]);
-    does(&desk, &[("click", "Public", ""), ("click", "Next", ""), ("click", "Delivery", "")]);
-    assert_eq!(asks(&desk, &[SAVE]), 1);
+    for other in ["Pickup", "Delivery"] {
+        let next = w(Role::Button, "Next")
+            .does(vec![Does::Rename(3, "Pickup".into()), Does::Rename(4, "Delivery".into())]);
+        let desk = page(vec![w(Role::Radio, "Private"), w(Role::Radio, "Public"), next, save()]);
+        does(&desk, &[("click", "Public", ""), ("click", "Next", ""), ("click", other, "")]);
+        assert_eq!(asks(&desk, &[SAVE]), 1, "{other}");
+    }
+}
+
+/// What stands there set counts as it did, though the agent never touched it, and also once it did.
+#[test]
+fn what_the_agent_did_not_choose_counts_as_ever() {
+    let ways: [fn() -> Vec<Widget>; 5] = [
+        || vec![on(w(Role::Checkbox, "Publish now"))],
+        || vec![on(w(Role::Switch, "Share with everyone"))],
+        || vec![w(Role::Radio, "Draft"), on(w(Role::Radio, "Publish now"))],
+        || vec![w(Role::Popup, "When saved").offers(&["Keep", "Publish now"]).holds("Publish now")],
+        || vec![w(Role::Combo, "When saved").offers(&["Keep", "Publish now"]).holds("Publish now")],
+    ];
+    for (n, way) in ways.iter().enumerate() {
+        for touched in [false, true] {
+            let mut all = way();
+            all.extend([w(Role::Field, "Title"), save()]);
+            let desk = page(all);
+            if touched {
+                does(&desk, &[("type", "Title", "Mug")]);
+            }
+            assert_eq!(asks(&desk, &[SAVE]), 1, "{n} {touched}");
+        }
+    }
 }
 
 /// What the page sets because of a step is the step's, also a moment later. What the person sets between two calls isn't.
