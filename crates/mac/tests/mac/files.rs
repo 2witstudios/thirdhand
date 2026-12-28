@@ -17,7 +17,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use engine::guard::{Ask, Question, Said};
-use engine::rules::{Answer, Caller, Rule, What, Where};
+use engine::rules::{Answer, Caller, Rule, What, Where, Whose};
+use engine::view::{Control, Role};
 use engine::{Call, Engine, Limits, Outcome};
 use hands::{Hands, LONGEST_CALL, Scope, Site, View};
 use mac_hands::{Mac, clock, front, helper};
@@ -62,7 +63,7 @@ pub(crate) fn main() {
         let apps = std::env::temp_dir().join(format!("thirdhand-files-{}", std::process::id()));
         std::fs::create_dir_all(&apps).unwrap();
         form::build(&apps);
-        let failed = ["Google Chrome", "Safari"].into_iter().enumerate().filter(|(n, browser)| {
+        let failed = ["Safari", "Google Chrome"].into_iter().enumerate().filter(|(n, browser)| {
             let wrong = catch_unwind(AssertUnwindSafe(|| gives(browser, &apps, *n)))
                 .unwrap_or_else(|_| vec!["it panicked".into()]);
             println!(
@@ -144,18 +145,27 @@ impl Try {
         (out, self.person.asked.lock().unwrap().clone())
     }
 
-    /// Reads until this is there.
+    /// Reads until this is there, and tells what is there instead if it doesn't come.
     fn until<T>(&self, what: &str, find: impl Fn(&View) -> Option<T>) -> T {
-        form::wait(what, || {
-            let app = self.mac.find(self.browser)?;
-            find(&self.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).ok()?)
-        })
+        let end = clock::now() + Duration::from_secs(20);
+        loop {
+            let app = self.mac.find(self.browser).unwrap();
+            let read = self.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL);
+            if let Some(found) = read.as_ref().ok().and_then(&find) {
+                return found;
+            }
+            if clock::now() > end {
+                let all = read.map(|v| v.controls.iter().map(Control::line).collect::<Vec<_>>());
+                panic!("not within 20 s: {what}; {all:?}; in front: {}", form::in_front());
+            }
+            std::thread::park_timeout(Duration::from_millis(20));
+        }
     }
 
-    /// The page's button. Safari tells what it shows, and not its label.
+    /// The page's button. Safari tells what it shows, and not its label. It can take its time to load a page.
     fn button(&self) -> String {
         self.until("the button for a file", |v| {
-            let is = |label: &str| label.contains("Photo:") || label == "no file selected";
+            let is = |label: &str| label.contains("Photo:") || label.to_lowercase().starts_with("no file");
             v.controls.iter().find(|c| c.role.acts() && is(&c.label)).map(|c| c.label.clone())
         })
     }
@@ -190,8 +200,8 @@ impl Try {
         self.act(true, &json!({"do": "click", "target": self.button()}));
         let open = self.open();
         let view = self.until("how it shows files", |v| {
-            let is = |c: &&engine::view::Control| !c.in_page() && c.label.ends_with(" view");
-            v.controls.iter().find(|c| c.role.acts() && is(c)).map(|c| c.label.clone())
+            let mut inside = v.controls.iter().skip_while(|c| c.role != Role::Dialog || c.in_page());
+            inside.find(|c| c.role == Role::MenuButton).map(|c| c.label.clone())
         });
         (open, view)
     }
@@ -265,6 +275,8 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         allows("unclear", Some(What::Unclear), Where::AnySite),
     ];
     let caller = Caller { kept, ..Caller::default() };
+    // Who can be told from others has to ask only once.
+    let caller = Caller { agent: Some(Whose::Agent("tests".into(), "one".into())), ..caller };
     let mut t = Try {
         browser,
         site: format!("127.0.0.1:{port}"),
@@ -281,6 +293,9 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     let at = folder("Downloads");
     let made = at.file_name().unwrap().to_string_lossy().into_owned();
     let one = at.join("real/proof.txt");
+    // The first one of all takes macOS longer.
+    t.opens();
+    t.cancels();
     // `choose` has nowhere to put a path here yet, and says how it goes.
     let (out, asked) = t.act(true, &json!({"do": "choose", "target": t.button(), "text": one}));
     let came = t.came();

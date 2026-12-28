@@ -5,9 +5,11 @@
 mod common;
 
 use common::{Desk, SITE, allows};
-use engine::rules::{Caller, What, Where, Whose};
+use engine::guard::{Guard, Verdict};
+use engine::rules::{Answer, Caller, Level, Rule, What, Where, Whose};
+use engine::table::Table;
 use hands::fake::{FakeApp, Opens, Widget, w};
-use hands::{Id, Kind, Place, Role, Site};
+use hands::{Action, Hands, Id, Kind, Moment, Place, Role, Scope, Site};
 
 const PATH: &str = "C:\\made-up\\papers\\taxes 2026.pdf";
 const THEIRS: &str = "C:\\made-up\\private\\diary.txt";
@@ -195,4 +197,41 @@ fn one_websites_agent_is_asked_about_the_file_alone() {
     let out = desk.does(&[("type", "File name:", PATH), ("click", "Open", "")]);
     let asked: Vec<_> = desk.person.asked.lock().unwrap().iter().map(|q| q.what.clone()).collect();
     assert!(asked.len() == 1 && asked[0].contains(&format!("“{PATH}” on {SITE}")), "{asked:?} {}", out.text);
+}
+
+/// With the keyboard one gets to what one isn't told of, and there a key deletes a file of the person's.
+#[test]
+fn a_key_among_the_persons_files_is_on_no_website() {
+    let only = |desk: &mut Desk| {
+        let never = Rule { answer: Answer::Never, ..allows("others", None, Where::AnySite) };
+        desk.caller = Caller { agent: agent("one"), ..Caller::at(Level::Full) };
+        desk.caller.layers[0].rules =
+            vec![never, allows("these", None, Where::Site(Site::Host(SITE.into())))];
+    };
+    // With the window for files in the page's window, and as one of its own.
+    for own in [false, true] {
+        for (at, key, goes) in [("diary.txt", "delete", false), ("File name:", "delete", true)] {
+            let mut desk = desk();
+            only(&mut desk);
+            let mut world = desk.fake.world();
+            let app = &mut world.apps[0];
+            app.widgets.iter_mut().skip(2).filter(|_| own).for_each(|w| w.control.depth -= 1);
+            app.focus = app.widgets.iter().find(|w| w.control.label == at).map(|w| w.control.id);
+            world.front = Some(1);
+            drop(world);
+            let out = desk.does(&[("press", key, "")]);
+            assert_eq!(!out.text.contains("REFUSED"), goes, "{own} {at}: {}", out.text);
+        }
+    }
+    // It isn't told of the row, so this is how the guard sees it.
+    let mut desk = desk();
+    only(&mut desk);
+    let app = desk.fake.world().apps[0].app.clone();
+    let view = desk.fake.read(&app, Scope::Whole, Moment(std::time::Duration::from_secs(60))).unwrap();
+    let row = view.controls.iter().find(|c| c.label == "diary.txt").unwrap().clone();
+    let table = Table::new(desk.caller.clone(), Vec::new());
+    for action in [Action::Open(row.clone()), Action::Press(row)] {
+        let verdict = Guard::default().judge(&table, common::case(app.clone(), action.clone(), &view), None);
+        assert!(matches!(verdict, Verdict::Never(_)), "{action:?}: {verdict:?}");
+    }
 }

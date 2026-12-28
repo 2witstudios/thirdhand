@@ -130,7 +130,7 @@ impl Session {
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
         let mut view = View { at, controls, focus, default, files, cut, loading, file_windows: Vec::new() };
-        view.file_windows = self.files.windows(&mut view, |id| self.kept.el(id), until);
+        view.file_windows = self.files.windows(self.pid, &mut view, |id| self.kept.el(id), until);
         view.loading |=
             self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
         Ok(view)

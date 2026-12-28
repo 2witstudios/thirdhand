@@ -60,7 +60,6 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     s.listen(until);
     s.wrote(None);
     s.files.still(permit.action(), s.pid, until)?;
-    let began = clock::now();
     let done = match permit.action() {
         Action::Press(c) => press(s, c, until),
         Action::Open(c) => {
@@ -79,7 +78,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         Action::Front | Action::Start(_) => Err(No::Gone),
     };
     if done.is_ok() {
-        s.files.asked.after(permit.action(), began);
+        s.files.asked.after(permit.action());
     }
     done
 }

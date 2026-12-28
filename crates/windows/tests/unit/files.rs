@@ -27,7 +27,7 @@ fn a_file_is_told_by_its_whole_path() {
 #[test]
 fn what_is_not_known_to_be_one_is_not_told() {
     let at = folder("odd");
-    for name in ["short.lnk", "web.URL", "bare", "a.txt"] {
+    for name in ["short.lnk", "web.URL", "bare", "100%.txt", "a.txt"] {
         fs::write(format!("{at}\\{name}"), "x").unwrap();
         assert_eq!(named(&format!("{at}\\{name}")).is_some(), name == "a.txt", "{name}");
     }

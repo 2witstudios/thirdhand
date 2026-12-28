@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use engine::hands::{Moment, Scope};
+use engine::hands::{Action, Moment, Scope};
 use engine::view::{Asked, Control, File, FileWindow, Id, Role, View};
 
 use windows::Win32::UI::Accessibility::{UIA_NamePropertyId, UIA_PaneControlTypeId};
@@ -147,11 +147,11 @@ impl Session {
     }
 
     /// The files it would open are looked at again right before, since a link can lead elsewhere by now.
-    pub(crate) fn still_opens(&mut self) -> Result<(), No> {
-        if files::windows(&self.nodes, &mut self.asked) != self.file_windows {
+    pub(crate) fn still_opens(&mut self, action: &Action) -> Result<(), No> {
+        if files::windows(self.pid, &self.nodes, &mut self.asked) != self.file_windows {
             return Err(No::Changed);
         }
-        self.asked.before();
+        self.asked.before(action, clock::now());
         Ok(())
     }
 
@@ -238,7 +238,7 @@ impl Session {
         let default = controls.iter().find(|c| c.role == Role::Button && self.presses_with_return(c.id));
         let default = default.map(|c| c.id).or(self.default).filter(|id| self.nodes.contains_key(id));
         let (focus, files) = (self.focus(&windows), self.open_files(&windows));
-        let file_windows = files::windows(&self.nodes, &mut self.asked);
+        let file_windows = files::windows(self.pid, &self.nodes, &mut self.asked);
         self.file_windows.clone_from(&file_windows);
         let view = View { at, focus, default, files, file_windows, cut, loading, controls };
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });

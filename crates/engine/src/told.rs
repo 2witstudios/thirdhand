@@ -8,7 +8,6 @@ use std::ops::Deref;
 
 use crate::hands::{App, Kind};
 use crate::list::distinct;
-use crate::names::{Answers, answers};
 use crate::own;
 use crate::place::{Place, Site};
 use crate::report::fitting;
@@ -172,19 +171,14 @@ fn shown(seen: &View, app: &App, table: &Table) -> HashMap<Id, Shown> {
         |c: &Control| table.typist().is_some_and(|(jobs, agent)| jobs.has_typed(agent, c.id, &c.value));
     let windows = seen.file_windows.iter().filter(|w| w.page.as_ref().is_some_and(may));
     let of = |w: &FileWindow| {
-        let (field, open, beside) = (w.field, w.open, seen.get(w.open).map(|c| c.depth));
-        let how = move |c: &Control| match c.role {
-            _ if Some(c.id) == field && its_own(c) => Shown::All,
-            _ if Some(c.id) == field => Shown::Unread,
-            _ if c.id == open => Shown::All,
-            // Beside that one: a folder can be called "No".
-            Role::Button if Some(c.depth) == beside && answers(&c.label) == Some(Answers::Refuses) => {
-                Shown::All
-            }
+        let how = |c: &Control| match c.role {
+            _ if Some(c.id) == w.field && !its_own(c) => Shown::Unread,
+            _ if w.asks_with(c, seen) => Shown::All,
             Role::Dialog => Shown::Frame,
             _ => Shown::Nothing,
         };
-        seen.dialog(open).unwrap_or_default().iter().map(move |c| (c.id, how(c)))
+        let all = seen.dialog(w.open).unwrap_or_default().iter();
+        all.map(|c| (c.id, how(c))).collect::<Vec<_>>()
     };
     windows.flat_map(of).collect()
 }

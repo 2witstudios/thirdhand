@@ -6,10 +6,9 @@ mod common;
 
 use common::{Desk, SITE, allows};
 use engine::rules::{Answer, Caller, Level, Rule, What, Where, Whose};
-use engine::view::Asked;
 use engine::{Outcome, receipt::Receipt};
 use hands::fake::{Does, FakeApp, Opens, Twist, Widget, w};
-use hands::{Action, Kind, Moment, Place, Role, Site};
+use hands::{Kind, Place, Role, Site};
 use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
 
@@ -216,22 +215,6 @@ fn only_a_whole_path_and_only_for_such_a_button() {
     desk.fake.world().apps[0].app.kind = Kind::Ordinary;
     desk.caller.kept.clear();
     assert!(choose(&desk, "Photo: No file chosen", TAXES).failed && desk.record().is_empty());
-}
-
-/// A window is for the page that was pressed just before it came, and for none if nothing was pressed after all.
-#[test]
-fn a_press_that_was_not_done_brings_no_window() {
-    let mut button = w(Role::Button, "Photo").control;
-    button.place = Place::page(&format!("https://{SITE}/"), None);
-    let press = Action::Press(button.clone());
-    let mut asked = Asked::<u8>::default();
-    asked.before();
-    asked.after(&press, Moment::default());
-    assert_eq!(asked.by(&1, Moment::default()), Some(button.place));
-    asked.after(&press, Moment::default());
-    // Another step begins, and it isn't done.
-    asked.before();
-    assert_eq!(asked.by(&2, Moment::default()), None);
 }
 
 const PLACE: u64 = 9;

@@ -9,6 +9,7 @@ use serde_json::json;
 
 use crate::found::Found;
 use crate::hands::{Action, App, Kind, Moment};
+use crate::names::{Answers, answers};
 use crate::own::hands_over;
 use crate::place::Place;
 use crate::question::{Question, Said};
@@ -17,7 +18,7 @@ use crate::risk::{Risk, quoted_to, told};
 use crate::rules::{Answer, What};
 use crate::table::{Ruling, Table};
 use crate::text::plainly;
-use crate::view::{Id, Role, View};
+use crate::view::{Control, Id, Role, View};
 
 /// A window of the system's for opening files. The platform knows it by the system's own marks, never by what it says.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -50,46 +51,73 @@ pub(crate) fn around<'v>(action: &Action, view: &'v View) -> Option<(&'v FileWin
     (leaves || window.rows.contains(&c.id)).then_some((window, leaves))
 }
 
-/// A page may ask for files this long after a click in it, and no longer. Browsers do much the same.
-const ASKS: Duration = Duration::from_secs(5);
+impl FileWindow {
+    /// Whether this is what the page asks with: the field, and the buttons that open and refuse. All else in there is the
+    /// person's, their files and folders, and none of the page's.
+    pub(crate) fn asks_with(&self, c: &Control, view: &View) -> bool {
+        // Beside the one that opens: a folder can be called "No".
+        let beside = || view.get(self.open).is_some_and(|open| open.depth == c.depth);
+        let refuses = || c.role == Role::Button && answers(&c.label) == Some(Answers::Refuses);
+        Some(c.id) == self.field || c.id == self.open || beside() && refuses()
+    }
+}
+
+/// A page may ask for files this long after something was done to it, and no longer. Browsers do much the same.
+pub const ASKS: Duration = Duration::from_secs(5);
 
 /// Which page asked for the files of each window that is open, by what the platform knows the window by. No system says
-/// it, and the tab that shows needn't be the one: a page can bring another in front.
+/// it, and the tab that shows needn't be the one: a page can bring another in front. Where two pages could have, or the
+/// person was at it, it isn't known.
 #[derive(Debug)]
 pub struct Asked<W> {
-    /// The page of the control that was pressed last, if nothing was done since.
-    pressed: Option<(Place, Moment)>,
+    /// What something was done to lately: a page, or nothing if it can be any.
+    lately: Vec<(Option<Place>, Moment)>,
+    /// Whether the last of it was a press, which brought no window yet.
+    pressed: bool,
     known: HashMap<W, Option<Place>>,
 }
 
 impl<W> Default for Asked<W> {
     fn default() -> Asked<W> {
-        Asked { pressed: None, known: HashMap::new() }
+        Asked { lately: Vec::new(), pressed: false, known: HashMap::new() }
     }
 }
 
 impl<W: Clone + Eq + Hash> Asked<W> {
-    /// Something is about to be done, and what was done before says nothing about a window that comes from now on.
-    pub fn before(&mut self) {
-        self.pressed = None;
+    /// Something is about to be done, and a window that comes isn't from what was done before.
+    pub fn before(&mut self, action: &Action, now: Moment) {
+        self.pressed = false;
+        self.lately.retain(|(_, at)| now.since(*at) < ASKS);
+        let on = action.control();
+        // What is the browser's own lets no page ask.
+        if !matches!(action, Action::Front | Action::Start(_)) && on.is_none_or(Control::in_page) {
+            self.lately.push((on.map(|c| c.place.clone()), now));
+        }
     }
 
-    /// This was done, and it began then. What wasn't done brings no window.
-    pub fn after(&mut self, action: &Action, now: Moment) {
-        let pressed = if let Action::Press(c) = action { Some(c).filter(|c| c.in_page()) } else { None };
-        self.pressed = pressed.map(|c| (c.place.clone(), now));
+    /// That was done. What wasn't done brings no window.
+    pub fn after(&mut self, action: &Action) {
+        self.pressed = matches!(action, Action::Press(c) if c.in_page());
     }
 
-    /// Only these are open still.
-    pub fn open(&mut self, still: impl Fn(&W) -> bool) {
-        self.known.retain(|window, _| still(window));
+    /// These were seen. One that wasn't can still be there, and it stays what it was as long as it is. `theirs` is whether
+    /// the person used the app in the time that a page has.
+    pub fn seen(&mut self, open: &[W], there: impl Fn(&W) -> bool, theirs: bool, now: Moment) {
+        self.known.retain(|window, _| there(window));
+        let new: Vec<&W> = open.iter().filter(|w| !self.known.contains_key(*w)).collect();
+        if new.is_empty() {
+            return;
+        }
+        let mut lately = self.lately.iter().filter(|(_, at)| now.since(*at) < ASKS).map(|(page, _)| page);
+        let first = lately.next().cloned().flatten();
+        let one = lately.all(|page| *page == first) && self.pressed && !theirs && new.len() == 1;
+        self.known.extend(new.into_iter().map(|w| (w.clone(), first.clone().filter(|_| one))));
+        self.pressed = false;
     }
 
-    /// The page that this one is for: the one that was pressed just before it came.
-    pub fn by(&mut self, window: &W, now: Moment) -> Option<Place> {
-        let pressed = &mut self.pressed;
-        let new = || pressed.take().filter(|(_, at)| now.since(*at) < ASKS).map(|(page, _)| page);
-        self.known.entry(window.clone()).or_insert_with(new).clone()
+    /// The page that this one is for, if that can be told.
+    pub fn by(&self, window: &W) -> Option<Place> {
+        self.known.get(window).cloned().flatten()
     }
 }
 
@@ -166,10 +194,14 @@ pub(crate) fn looks(window: &FileWindow) -> Found {
     Found { given: Some(given), sale: true, ..Found::new(Risk::Look, LOOKS) }
 }
 
-/// Where a step is done: on the page that gets the files, or else on these.
+/// Where a step is done: on the page that gets the files. If it can't be told which files, it can be about the person's own
+/// as well, so then it is on these too.
 pub(crate) fn on(found: Option<&Found>, places: Vec<Place>) -> Vec<Place> {
-    let page = found.and_then(|f| f.given.as_ref()?.page.clone());
-    page.map_or(places, |page| vec![page])
+    let Some(given) = found.and_then(|f| f.given.as_ref()) else { return places };
+    match (&given.page, &given.files) {
+        (Some(page), Some(_)) => vec![page.clone()],
+        (page, _) => page.iter().cloned().chain(places).collect(),
+    }
 }
 
 /// Says of a step that it gives a website files, if it can.

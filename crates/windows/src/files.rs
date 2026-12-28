@@ -6,29 +6,30 @@ use std::fs;
 use std::path::{Component, Path, Prefix};
 
 use engine::hands::Moment;
-use engine::view::{Asked, FileWindow, Id, Role};
+use engine::view::{ASKS, Asked, FileWindow, Id, Role};
 use windows::Win32::Storage::FileSystem::GetDriveTypeW;
 use windows::Win32::UI::WindowsAndMessaging::{IDOK, WM_GETTEXT, WM_GETTEXTLENGTH};
 use windows::core::HSTRING;
 
 use crate::desk::{ask, class, id_in_parent, parent};
 use crate::read::Node;
-use crate::{classic, clock};
+use crate::{classic, clock, ears};
 
 /// The field for the name in a window that opens files. One that saves them has another.
 const NAME: usize = 1148;
+const DIALOG: &str = "#32770";
 /// Links to links beyond this are none that anybody made to be followed.
 const LINKS: u8 = 8;
 
 /// Those that are open.
-pub(crate) fn windows(nodes: &HashMap<Id, Node>, asked: &mut Asked<isize>) -> Vec<FileWindow> {
+pub(crate) fn windows(pid: u32, nodes: &HashMap<Id, Node>, asked: &mut Asked<isize>) -> Vec<FileWindow> {
     let until = clock::now() + engine::hands::LONGEST_CALL;
     // The box is in another one of the same number.
     let dialog = |mut window: isize, number: usize| {
         while window != 0 && id_in_parent(window) == number {
             window = parent(window)?;
         }
-        Some(window).filter(|w| class(*w) == "#32770")
+        Some(window).filter(|w| class(*w) == DIALOG)
     };
     let of = |role: Role, number: usize| {
         let mine =
@@ -45,8 +46,12 @@ pub(crate) fn windows(nodes: &HashMap<Id, Node>, asked: &mut Asked<isize>) -> Ve
         ))
     };
     let mut all: Vec<_> = of(Role::Combo, NAME).filter_map(opens).collect();
-    asked.open(|known| all.iter().any(|(at, _)| at == known));
-    all.iter_mut().for_each(|(at, w)| w.page = asked.by(at, clock::now()));
+    let seen: Vec<isize> = all.iter().map(|(at, _)| *at).collect();
+    // One that is busy isn't read, and is there.
+    let there = |window: &isize| class(*window) == DIALOG;
+    let theirs = ears::used_since(pid, ears::tick().saturating_sub(ASKS.as_millis() as u64));
+    asked.seen(&seen, there, theirs, clock::now());
+    all.iter_mut().for_each(|(at, w)| w.page = asked.by(at));
     all.into_iter().map(|(_, w)| w).collect()
 }
 
@@ -74,7 +79,8 @@ fn whole(name: &str) -> Option<String> {
     let path = Path::new(name);
     // To one without an ending the window adds one, and instead of a shortcut it opens what that is for.
     let ending = path.extension()?.to_string_lossy().to_lowercase();
-    if ["lnk", "url", "pif"].contains(&&*ending) || !near(path, LINKS) {
+    // Between two "%" the window may read the name of something else.
+    if ["lnk", "url", "pif"].contains(&&*ending) || name.contains('%') || !near(path, LINKS) {
         return None;
     }
     let all = fs::canonicalize(path).ok().filter(|p| p.is_file())?;

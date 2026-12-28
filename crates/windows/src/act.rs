@@ -40,8 +40,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
             let _ = clicks::watch(s.pid);
         }
     }
-    s.still_opens()?;
-    let began = clock::now();
+    s.still_opens(action)?;
     let done = match action {
         Action::Press(c) => press(&s.same(c)?, until),
         Action::Open(c) => by(&s.same(c)?, &[Way::Invoke, Way::Default], until),
@@ -60,7 +59,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         Action::Start(_) | Action::Front => Err(No::Gone),
     };
     if done.is_ok() {
-        s.asked.after(action, began);
+        s.asked.after(action);
     }
     done
 }

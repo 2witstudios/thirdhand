@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use engine::hands::{Action, Answer, Moment};
-use engine::view::{Asked, Control, FileWindow, Id, Role, View};
+use engine::view::{ASKS, Asked, Control, FileWindow, Id, Role, View};
 use objc2::rc::Retained;
 use objc2_core_foundation::CFBoolean;
 use objc2_foundation::{
@@ -17,7 +17,7 @@ use objc2_foundation::{
 use crate::act::No;
 use crate::ax::{El, Lost};
 use crate::session::Session;
-use crate::{clock, ears, front};
+use crate::{clock, ears, front, touch};
 
 /// Chrome drops what is opened sooner after its window came (`select_file_dialog_bridge.mm`).
 const YOUNG: Duration = Duration::from_millis(600);
@@ -50,6 +50,7 @@ impl Files {
     /// The windows for files among these controls.
     pub(crate) fn windows(
         &mut self,
+        app: i32,
         view: &mut View,
         el: impl Fn(Id) -> Option<El>,
         until: Moment,
@@ -73,8 +74,11 @@ impl Files {
         for (i, o) in panels.into_iter().zip(&mut now) {
             o.entries(&mut view.controls[i..], &el, until);
         }
-        self.asked.open(|window| now.iter().any(|o| o.panel == *window));
-        now.iter_mut().for_each(|o| o.told.page = self.asked.by(&o.panel, clock::now()));
+        let seen: Vec<El> = now.iter().map(|o| o.panel.clone()).collect();
+        // One that is busy isn't read, and is there.
+        let there = |window: &El| !matches!(window.get("AXRole", until), Err(Lost::Gone));
+        self.asked.seen(&seen, there, theirs(app), clock::now());
+        now.iter_mut().for_each(|o| o.told.page = self.asked.by(&o.panel));
         self.open = now;
         self.open.iter().map(|o| o.told.clone()).collect()
     }
@@ -92,7 +96,7 @@ impl Files {
             ears::wait(until.min(ready), || None::<()>);
         }
         self.same(until)?;
-        self.asked.before();
+        self.asked.before(action, clock::now());
         Ok(())
     }
 
@@ -130,6 +134,13 @@ impl Files {
         };
         Ok(Some(if around.iter().any(takes) { Answer::Shown } else { Answer::Silent }))
     }
+}
+
+/// Whether the person used this app in the time that a page has to ask for files.
+fn theirs(app: i32) -> bool {
+    let lately = |at| clock::now().since(at) < ASKS;
+    let theirs = front::has(app) || u64::try_from(app).ok().and_then(front::lost_by).is_some_and(lately);
+    theirs && touch::idle() < ASKS
 }
 
 impl Open {
