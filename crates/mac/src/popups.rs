@@ -82,8 +82,8 @@ pub(crate) fn unfold(
         || touch::idle() < clock::now().since(from)
         || is_another(before.as_ref(), shows(clock::now() + quirks::ASKS));
     clock::trace(&format!(
-        "a list: read {} after {:?}, seen after {:?}, over {over} after {:?}, touched {moved}",
-        !held.is_empty(),
+        "a list: {} options read after {:?}, seen after {:?}, over {over} after {:?}, touched {moved}",
+        held.len(),
         read.since(from),
         list.at.map(|at| at.since(from)),
         clock::now().since(from)
@@ -279,9 +279,21 @@ fn menu_of(el: &El, until: Moment) -> Option<El> {
 
 /// The items of a menu that have a name now. One whose window is another by now names none.
 fn items(menu: &El, until: Moment) -> Vec<El> {
-    let mut items = menu.get("AXChildren", until).map(|c| c.elements()).unwrap_or_default();
-    items.retain(|i| i.get("AXTitle", until).is_ok_and(|t| !t.text().is_empty()));
-    items
+    let items = menu.get("AXChildren", until).map(|c| c.elements()).unwrap_or_default();
+    named(items, |i| i.get("AXTitle", until).map(|t| t.text())).unwrap_or_default()
+}
+
+/// Those that have a name. Nothing if one couldn't say: the rest would be taken for all that there are.
+fn named<T>(all: Vec<T>, name: impl Fn(&T) -> Result<String, Lost>) -> Option<Vec<T>> {
+    let mut named = Vec::new();
+    for one in all {
+        match name(&one) {
+            Ok(name) if !name.is_empty() => named.push(one),
+            Ok(_) | Err(Lost::Nothing) => {}
+            Err(_) => return None,
+        }
+    }
+    Some(named)
 }
 
 /// Presses an option. Its name was read again just before: an item is a place in the list, and not a name.
