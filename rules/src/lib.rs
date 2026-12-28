@@ -31,7 +31,7 @@ pub const MOST_SHIPPED: usize = 12_849;
 /// Windows' went to 6,500 when the tests under `app/windows/suite` were no longer counted, some 900 lines that
 /// nobody gets. That left room for the mends of what was found wrong before the release, and 100 more were for what an agent
 /// does in the app the person is using. Since then the limit is what is used, and it rises only for a measured reason named
-/// in the PR. The last 158 are for the person's keyboard: 850 of the 1,001 keys they typed in another window of an app went
+/// in the PR. The last 170 are for the person's keyboard: 850 of the 1,001 keys they typed in another window of an app went
 /// into the agent's.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_010),
@@ -40,7 +40,7 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 6_758),
+    (&["crates/windows/", "app/windows/"], 6_770),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 more are for the name that a
     // person sees beside a control which has none itself.
