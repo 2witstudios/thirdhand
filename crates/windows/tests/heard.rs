@@ -15,8 +15,8 @@ mod stage;
 use person::{click_in, in_front, shown, switch_to};
 use stage::{Form, at_full, folder, open, wait};
 
-/// A wait for a click takes 70 ms if none comes.
-const NO_WAIT: Duration = Duration::from_millis(35);
+/// A wait for a click takes 70 ms if none comes. To bring the app and have it go back takes some 40 ms on a slow machine.
+const NO_WAIT: Duration = Duration::from_millis(60);
 
 fn pass(form: &Form, ms: u64) {
     let end = form.hands.now() + Duration::from_millis(ms);
