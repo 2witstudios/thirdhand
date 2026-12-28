@@ -11,8 +11,7 @@ use crate::session::Session;
 use crate::{No, clock, ears, focus, quirks};
 
 pub(crate) fn is_one(node: &Node) -> bool {
-    // SAFETY: an ordinary call.
-    unsafe { node.element.0.CurrentFrameworkId() }.is_ok_and(|f| f == "WPF")
+    focus::framework(node) == "WPF"
 }
 
 /// Where the focus can go after this field: the next control of its window that does nothing by having it. A tab, a row or a

@@ -193,7 +193,7 @@ fn press(node: &Node, until: Moment) -> Result<Answer, No> {
         return Ok(if own { Answer::Told } else { Answer::Shown });
     }
     if role == Role::MenuItem {
-        classic::may_open(node)?;
+        focus::may_open(node)?;
     }
     let ways: &[Way] = match role {
         Role::Row | Role::Tab | Role::Radio | Role::Option => {
@@ -254,7 +254,15 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
     // SAFETY: an ordinary call.
     let set =
         || unsafe { value.SetValue(&BSTR::from(text)) }.map_or_else(|e| after(&e), |()| Ok(Answer::Shown));
-    if wpf::is_one(&node) { wpf::write(s, &node, until, set) } else { set() }
+    if wpf::is_one(&node) {
+        return wpf::write(s, &node, until, set);
+    }
+    let answer = set()?;
+    // A field that WinUI binds to the app's data hands its text over when the focus leaves it, and it hasn't had it.
+    if focus::framework(&node) == "XAML" {
+        ears::tell(s.pid, What::LeaveUnheard);
+    }
+    Ok(answer)
 }
 
 fn set(node: &Node, number: f64, until: Moment) -> Result<Answer, No> {
@@ -317,6 +325,7 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
         // Without the page's focus its list closes again at once.
         let _ = pages::focus(s.pid, &node, until);
     }
+    focus::may_open(&node)?;
     s.opens(&node);
     let _ = clicks::watch(s.pid);
     by(&node, &[Way::Expand], until)

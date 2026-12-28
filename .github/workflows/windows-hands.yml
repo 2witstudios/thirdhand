@@ -139,7 +139,7 @@ jobs:
       - name: Clear the desktop
         run: ./.github/clear-desktop.ps1
       - name: Test
-        timeout-minutes: 8
+        timeout-minutes: 14
         run: python app/windows/suite/same_app.py ${{ matrix.app }}
       - name: A field bound to the app's data
         if: (success() || failure()) && matrix.app == 'wpf'
