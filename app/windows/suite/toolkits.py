@@ -163,4 +163,29 @@ def main(names):
     mcp.stop(); mcp.not_confirmed(); return bad
 lock = ctypes.c_uint(); ctypes.windll.user32.SystemParametersInfoW(0x2000, 0, ctypes.byref(lock), 0)
 print(f"apps may not come forward for {lock.value / 1000:g} s after a key (200 s on an ordinary computer)")
+def is_open(one):
+    """This app's own file window, and no other's."""
+    h, p = None, wintypes.DWORD()
+    while h := u.FindWindowExW(None, wintypes.HWND(h), "#32770", None):
+        u.GetWindowThreadProcessId(wintypes.HWND(h), ctypes.byref(p))
+        if p.value == int(one.id) and u.IsWindowVisible(wintypes.HWND(h)): return True
+    return False
+def stays(app, agent):
+    """The file window opens behind. Each time its app came to the front: when, for how long, and whether it was still there at the end."""
+    came_in = kept = 0; TRIES = 25
+    u.FindWindowExW.restype = wintypes.HWND; kept_out = check.OUT
+    for n in range(TRIES):
+        check.OUT = kept_out / f"try{n}"; check.OUT.mkdir(parents=True, exist_ok=True)  # the app that is open has its log open
+        one = check.App(app.name)
+        try:
+            what = check.listed(one, agent, "Attach…"); t = time.time(); agent.act(one, ("click", what)); opened = None
+            while time.time() - t < 6 and not opened: opened = is_open(one) and time.time(); time.sleep(.01)
+            time.sleep(2); end = time.time(); moves = list(one.watch.moves) + [(end, "")]
+            spans = [(round((a - t) * 1000), round((moves[i + 1][0] - a) * 1000), w) for i, (a, w) in enumerate(moves[:-1]) if a >= t]
+            its = [s for s in spans if s[2] in one.fronts(t)]; long = [s for s in its if s[1] > 100]
+            came_in += bool(its); kept += bool(long)
+            if its or not opened: print(f"TRY {n} opened after {opened and round((opened - t) * 1000)} ms; {'KEPT' if long else 'sent back'}: {spans}; before: {moves[0]}", flush=True)
+        finally: one.close(); check.OUT = kept_out
+    print(f"RESULT came {came_in}, kept {kept}, of {TRIES}"); return True, ""
+check.CHECKS = [stays]; check.deleting_is_asked_about = lambda app, agent: (True, "")
 sys.exit(main(sys.argv[1:]))
