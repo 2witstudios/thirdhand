@@ -92,6 +92,7 @@ pub(super) fn after_a_click(folder: &Path) {
             form::wait("a place where their window is on top", || seen::seen_of(form.theirs, &[form.run]));
         let (asks, asked) =
             (format!("menu asked {name}"), count(&form.told(), &format!("menu asked {name}")));
+        let had = form.told().len();
         let (out, changes) = std::thread::scope(|s| {
             s.spawn(|| {
                 form::wait("the press", || (count(&form.told(), &asks) > asked).then_some(()));
@@ -103,7 +104,7 @@ pub(super) fn after_a_click(folder: &Path) {
             choose_and_watch(&engine, &form, name)
         });
         letter_is_theirs(&form);
-        let shut = matches!(changes[..], [came, went] if went - came < Duration::from_millis(300));
+        let shut = once(&form.told()[had..], &changes) && briefly(&changes);
         let said =
             matches!(out.receipts.last(), Some(Receipt::Failed(r)) if r.words.contains("may still open"));
         if !shut || !said || form::front() != Some(form.theirs) {

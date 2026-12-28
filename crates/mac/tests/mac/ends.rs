@@ -129,14 +129,15 @@ fn one(form: &Form, finder: u32, on: On, when: When) -> Option<String> {
         assert!(quirks::bring_without_windows(form.theirs.into()));
         form::wait("their app in front", || shows(form.theirs).then_some(()));
     }
-    let (run, _gone) = another(&[]);
+    // Else it opens right over theirs, and no place is left to click.
+    let (run, _gone) = another(if on == On::TheirOwn { &["aside"] } else { &[] });
     std::thread::park_timeout(Duration::from_millis(1100));
     let place = |of| form::wait("a place where it can be seen", || seen::seen_of(of, &[run]));
     let at = match on {
         On::FinderInTheDock => in_the_dock("AXApplicationDockItem"),
         On::FolderInTheDock => in_the_dock("AXFolderDockItem"),
         On::TheirOwn => {
-            // Until now Finder's window lies over it.
+            // It was brought to the front without its windows.
             order::bring(form.theirs, NSApplicationActivationOptions::ActivateAllWindows);
             place(form.theirs)
         }
