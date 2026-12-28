@@ -2,6 +2,7 @@
 //! that two ways to the same thing are judged alike.
 
 use crate::chord::Chord;
+use crate::done_on::puts;
 use crate::hands::{Action, App, Kind};
 use crate::known::{ON_PAGE, PAPER, SEARCHES};
 use crate::names::{Answers, answers, file, formula, pastes};
@@ -119,9 +120,8 @@ fn reached(app: &App, action: &Action, view: &View) -> Vec<Thing> {
         Action::Unfold(c) if now(c, view).in_page() => vec![Thing::Chosen(now(c, view))],
         Action::Pick { of, option } => vec![picked(now(of, view), now(option, view))],
         Action::Menu(item) => {
-            let mut all = vec![Thing::Item(item.path.clone())];
-            all.extend(item.path.last().filter(|l| pastes(l)).map(|_| Thing::Written(cursor(view))));
-            all
+            let into = puts(action).then(|| Thing::Written(cursor(view)));
+            [Thing::Item(item.path.clone())].into_iter().chain(into).collect()
         }
         Action::Keys(chord, at) => keys(app, chord, at.as_ref(), view),
         Action::Start(Some(file)) => vec![Thing::File(file.clone())],

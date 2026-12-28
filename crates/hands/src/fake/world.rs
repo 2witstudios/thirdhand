@@ -155,14 +155,13 @@ impl World {
     }
 
     pub(super) fn view(&mut self, run: u64) -> Option<View> {
-        let (now, behind) = (self.now, self.front != Some(run));
+        let (now, mum) = (self.now, self.is_mum(run));
         let app = self.app(run)?;
         let controls = app.controls();
         let shows = |id: &Id| controls.iter().any(|c| c.id == *id);
         // Somewhere, though not here: an id that nothing has.
         let focus = app.focus.map(|f| if shows(&f) { f } else { Id(u64::MAX) });
         let default = app.default.filter(shows);
-        let mum = app.mum && behind;
         let knows = app.widgets.iter().map(|w| (w.control.id, w.knows.clone())).collect();
         let (files, cut, loading) = (app.files.clone(), app.cut, now < app.loads);
         self.history.push(Snapshot {

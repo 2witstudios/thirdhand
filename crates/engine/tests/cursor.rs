@@ -32,8 +32,10 @@ fn mum(cursor: u64, level: Level) -> Desk {
             w(Role::Button, "Publish").does(did("published")),
         ],
     )
-    .item("File > Save", "cmd+s", did("saved"), true);
-    (app.focus, app.mum) = (Some(Id(cursor)), true);
+    .item("File > Save", "cmd+s", did("saved"), true)
+    .item("Edit > Paste", "cmd+v", did("pasted"), false)
+    .item("Edit > Undo", "", did("undone"), false);
+    (app.focus, app.mum) = (Some(Id(cursor)), Some(0));
     let mut desk = Desk::new(vec![app]);
     desk.caller = common::known(Caller::at(level));
     desk.person.yes.store(true, Ordering::SeqCst);
@@ -116,6 +118,55 @@ fn so_is_a_menu_item() {
     assert!(!out.failed && desk.record() == ["saved"], "{}", out.text);
 }
 
+const PASTE: (&str, &str, &str) = ("press", "cmd+v", "");
+
+/// It would work from behind, without anybody knowing where the text goes.
+#[test]
+fn a_paste_goes_only_where_the_cursor_is_seen_to_be() {
+    // After so long in front it says where that is, or not in time.
+    for (says, told) in [(0, true), (15, true), (40, true), (1_000, false)] {
+        for level in [Level::Full, Level::Ask] {
+            for steps in [&[PASTE][..], &[("menu", "Edit > Paste", "")], &[FRONT, PASTE]] {
+                for cursor in [NOTE, PASSWORD] {
+                    let desk = mum(cursor, level);
+                    desk.fake.world().apps[0].mum = Some(says);
+                    let out = desk.does(steps);
+                    let fine = told && cursor == NOTE;
+                    assert_eq!(desk.record() == ["pasted"], fine, "{says} {cursor}: {}", out.text);
+                    let last = out.receipts.last().unwrap();
+                    assert!(fine || matches!(last, Receipt::Refused(_)), "{says} {cursor}: {}", out.text);
+                    assert!(fine || out.text.contains("cursor is"), "{says} {cursor}: {}", out.text);
+                }
+            }
+        }
+    }
+}
+
+/// Where nothing has the cursor there is nowhere to paste to, and nobody could tell that from one that isn't said.
+#[test]
+fn nothing_is_pasted_where_no_cursor_is_said() {
+    let desk = mum(NOTE, Level::Full);
+    (desk.fake.world().apps[0].focus, desk.fake.world().apps[0].mum) = (None, None);
+    let out = desk.does(&[PASTE]);
+    assert!(matches!(out.receipts[0], Receipt::Refused(_)) && desk.record().is_empty(), "{}", out.text);
+}
+
+/// Only what is done where the cursor is needs the front for it.
+#[test]
+fn what_works_from_behind_stays_there() {
+    let desk = mum(NOTE, Level::Full);
+    let out = desk.does(&[("menu", "Edit > Undo", ""), ("click", "Publish", ""), ("type", "Note", "x")]);
+    assert!(!out.failed && out.borrowed.is_empty(), "{}", out.text);
+    // As the front came for saving, its app changed what the step before filled in. That is set right from behind.
+    let desk = mum(NOTE, Level::Full);
+    desk.fake.world().coming = vec![Does::Say(2, "other".into())];
+    let out = desk.does(&[("type", "Note", "Ana"), ("press", "cmd+s", "")]);
+    let world = desk.fake.world();
+    let written = || world.journal.iter().filter(|e| matches!(e.action, Action::Write(..)));
+    let lent = |at| world.borrowed.iter().any(|(from, took)| *from <= at && at < *from + *took);
+    assert!(written().count() > 1 && !written().any(|e| lent(e.asked)), "{}", out.text);
+}
+
 /// Each step finds out for itself.
 #[test]
 fn the_cursor_of_an_earlier_step_is_not_gone_by() {
@@ -124,9 +175,11 @@ fn the_cursor_of_an_earlier_step_is_not_gone_by() {
     let out = desk.does(&steps);
     assert_eq!(landed(&desk), [Some(Id(PUBLISH)), Some(Id(NOTE))], "{}", out.text);
     assert!(!out.text.contains("It has the cursor"), "{}", out.text);
-    // Nor does the next step need the front because that one did.
-    let borrowed = |steps: &[_]| mum(PUBLISH, Level::Ask).does(steps).borrowed.len();
-    assert_eq!(borrowed(&steps[..2]), borrowed(&steps[..1]));
+    // A space in a field needs no question, and the one for the first step isn't asked again.
+    let desk = mum(PUBLISH, Level::Ask);
+    let out = desk.does(&[SPACE, ("click", "Note", ""), SPACE]);
+    assert_eq!(landed(&desk), [Some(Id(PUBLISH)), Some(Id(NOTE))], "{}", out.text);
+    assert_eq!(asked(&desk).len(), 1, "{:?}", asked(&desk));
 }
 
 /// Wherever the cursor goes meanwhile, nothing is pressed that wasn't asked about.
@@ -136,7 +189,7 @@ fn a_cursor_that_moves_on_is_asked_about_again() {
     for (is_mum, lent) in [(false, 2), (true, 2), (true, 3)] {
         let desk = mum(NOTE, Level::Ask);
         desk.fake.world().apps[0].focus = Some(Id(DELETE));
-        desk.fake.world().apps[0].mum = is_mum;
+        desk.fake.world().apps[0].mum = is_mum.then_some(0);
         let moves = || {
             let mut world = desk.fake.world();
             if world.asked.len() == lent {
@@ -157,7 +210,7 @@ fn a_cursor_that_moves_on_is_asked_about_again() {
 #[test]
 fn what_the_app_says_from_behind_comes_first() {
     let desk = mum(DELETE, Level::Ask);
-    desk.fake.world().apps[0].mum = false;
+    desk.fake.world().apps[0].mum = None;
     let moves = || {
         let mut world = desk.fake.world();
         let lent = world.is_lent();

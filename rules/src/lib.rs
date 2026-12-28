@@ -22,8 +22,9 @@ pub const LONGEST_FILE: usize = 400;
 /// that looks on while its page loads. 35 for a stop key that another program took: it is noticed while no agent is at
 /// work, and said with the other way to stop. And 125 for the keyboard while something of ours has it: a key of the
 /// person's that went there is told, stops the call and proves nothing, and a list that takes the keyboard from behind
-/// waits for still hands. And 20 for a key in an app that says only in front where its cursor is: judged there by that. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 12_865;
+/// waits for still hands. And 53 for an app that says only in front where its cursor is: a key is judged there by that, and
+/// nothing is pasted where nobody can tell. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 12_898;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
