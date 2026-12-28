@@ -42,7 +42,7 @@ pub(crate) fn may(
     }
     let at = cursor(until).ok_or(No::UNTOLD)?;
     let own = (!at.in_page).then(|| own(window, &at.number));
-    own.map_or(Ok(()), |field| s.facts.may_in(field))?;
+
     Ok((own, Some(at)))
 }
 
