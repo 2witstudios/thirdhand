@@ -45,6 +45,9 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
             let _ = clicks::watch(s.pid);
         }
     }
+    if let Some(row) = action.control().filter(|c| c.role == Role::Row) {
+        s.brings_into_view(row);
+    }
     // What opens may come in front of them, and take what they type.
     if opens(action) && focus::is_elsewhere(s.worked) {
         return Err(No::THEIRS);
@@ -198,7 +201,7 @@ fn press(node: &Node, until: Moment) -> Result<Answer, No> {
     let clicked = ["systabcontrol32", "listbox"].iter().any(|c| host.contains(c));
     if matches!(role, Role::Tab | Role::Row)
         && clicked
-        && (focus::click(node)? || scrolled_to(node) && focus::click(node)?)
+        && (focus::click(node)? || node.element.scrolled_to() && focus::click(node)?)
     {
         let own = ["systabcontrol32", "listbox"].contains(&host.as_str());
         return Ok(if own { Answer::Told } else { Answer::Shown });
@@ -218,13 +221,6 @@ fn press(node: &Node, until: Moment) -> Result<Answer, No> {
     // This one tells its app of every change, whoever made it. The two above don't.
     let told = host == "syslistview32" && role == Role::Row && answer == Answer::Shown;
     Ok(if told { Answer::Told } else { answer })
-}
-
-/// Brings a row into view, where it can be clicked.
-fn scrolled_to(node: &Node) -> bool {
-    let scroll = node.element.can::<IUIAutomationScrollItemPattern>(UIA_ScrollItemPatternId);
-    // SAFETY: an ordinary call.
-    scroll.is_some_and(|s| unsafe { s.ScrollIntoView() }.is_ok())
 }
 
 fn cursor(s: &Session, c: &Control, until: Moment) -> Result<Answer, No> {
