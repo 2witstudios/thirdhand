@@ -478,12 +478,30 @@ can be the person's, with their draft in it. So a key or a command goes only whe
   another window in use, no field takes a click or a text, also if the agent itself brought Safari forward (3 of 3, macOS 15, run 52284802960). It works while
   Safari isn't in front.
 
-- **Known limit: a click on a field moves the person's cursor in that window.** They typed half an address and went to another app, a step
-  clicked a field of that window's page from behind, and they came back and typed on: their next letter went into the page's field, 5 of 5
-  times in Chrome and 5 of 5 in Safari, on macOS 15 and on 26 (run 52278363640). Without that click it stood in the address bar, 5 of 5 times in each
-  (runs 52287774243 and 52292806285). The half address stayed as it was. The same goes for the
-  typing that begins with such a click. No key of ours went astray there: 192 of 192 landed in the page's field, with the front lent and
-  given back at once, also while the browser hung for 0.4 s.
+
+## The person's cursor in a window that a step works in
+
+A window has one cursor. A click on a field gives it to that field, also from behind, and a page can move it by itself once a button in it
+is used. The person had typed half an address and gone to another app, a step clicked a field of that window's page, and they came back and typed
+on: their next letter went into the page's field, 5 of 5 times in Chrome and in Safari, on macOS 15 and on 26 (run 52278363640). Without that
+click it stood in the address bar, 5 of 5 times in each (runs 52287774243 and 52292806285).
+
+- **So their cursor goes back at the end of every step in a window that was theirs before,** before the step answers: to the same field, at the same place, with
+  the same letters chosen. What a page does by itself up to 2 s later is put right at the next read in that time.
+- **Not once they are back.** Whether they used that window since the step began is asked last, right before. If they did, nothing is moved, and the answer
+  says that their cursor was moved and wasn't put back. It says the same if the field doesn't take it, or shows another place afterwards.
+- **The agent has a cursor of its own there.** A read tells that one, and never the person's. A key for it is one step: the cursor there, the key,
+  and the cursor back once the app has done something with it. That took 11 to 86 ms in Safari and 15 to 28 in Chrome (macOS 15, run 52300343394), and we wait 300 at
+  most [guess]. Without waiting for it one key landed in the person's own field.
+- **A text is written without the cursor where the field takes it so.** Else it goes there for the step, and back.
+- **From behind a browser doesn't always say what has the cursor.** Safari names nothing for a field in a page, but the field itself says that it has it.
+  Chrome names nothing for its address bar and the field that finds. There it is the one that holds something the person typed, which isn't the address of
+  the page (macOS 15, run 52300343394).
+- **Known limit: two such half texts in Chrome,** one in the address bar and one in the field that finds. It can't be told which of them had the cursor, so a click
+  on a field of that window is refused and says so. Buttons, boxes and links go on.
+- **Known limit: a cursor in Chrome's own field with nothing typed there** can't be told from none at all, so it isn't put back.
+- **Known limit: the moment in between.** From when a step brings the cursor away until it is back, a letter typed there goes to the agent's field, if they come back
+  just then.
 
 ## A field that its app reads only once it is left
 

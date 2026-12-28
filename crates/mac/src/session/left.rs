@@ -11,7 +11,7 @@ use super::unnamed::Unnamed;
 use super::{SAFARI, Session};
 use crate::act::No;
 use crate::asking::FIELDS;
-use crate::ax::{El, Lost, Range};
+use crate::ax::{El, Lost, Marks, Range};
 use crate::{clock, ears, front, kinds, quirks};
 
 /// Where a step would bring the cursor away from where they left it, and nobody can tell where that is.
@@ -31,6 +31,8 @@ struct Left {
     window: u64,
     /// Nothing if no text had it.
     spot: Option<Spot>,
+    /// The same place in Safari's own words. In a text with a form of its own a place told in numbers can go to the beginning.
+    marks: Option<Marks>,
     /// Something of theirs did, and it can't be told what.
     untold: bool,
     /// The step that goes on does something to that very text, so nothing there is as it was.
@@ -115,7 +117,10 @@ impl Session {
                 |s: &Spot| s.el.get("AXRole", until).is_ok_and(|role| FIELDS.contains(&role.text().as_str()));
             let had = self.spot(window, until);
             let untold = had.is_none() && matches!(self.unnamed(window, until), Unnamed::Untold);
-            Left { window, spot: had.filter(writes), untold, same: false, step: began }
+            let spot = had.filter(writes);
+            let marks = spot.as_ref().filter(|_| self.key == SAFARI);
+            let marks = marks.and_then(|s| s.el.marks(until));
+            Left { window, spot, marks, untold, same: false, step: began }
         });
         left.same = used.is_some() && left.spot.as_ref().map(|s| &s.el) == used.as_ref();
         self.cursors.left = Some(left);
@@ -240,7 +245,9 @@ impl Session {
         }
         if same && now.as_ref().is_some_and(|now| now.el == was.el) {
             // The agent chose the very text that they were in.
-            self.cursors.left.iter_mut().for_each(|left| left.spot.clone_from(&now));
+            if let Some(left) = &mut self.cursors.left {
+                (left.spot, left.marks) = (now.clone(), None);
+            }
             self.cursors.aim = now.map(|spot| Aim { who: self.ours.who(), spot, since: clock::now() });
             return;
         }
@@ -257,7 +264,7 @@ impl Session {
             if self.takes_the_keyboard(&was.el, until).is_err() || self.they_were_in(window, step, until) {
                 false
             } else {
-                self.puts(&was, until)
+                self.puts(&was, self.cursors.left.as_ref().and_then(|left| left.marks.as_ref()), until)
             };
         clock::trace(&format!("the cursor of theirs put back: {back}"));
         if !back {
@@ -266,10 +273,14 @@ impl Session {
         }
     }
 
-    fn puts(&self, was: &Spot, until: Moment) -> bool {
-        let yes = CFBoolean::new(true);
-        was.el.set("AXFocused", yes, until).is_ok()
-            && was.at.is_none_or(|at| was.el.set_range(at, until).is_ok() && was.el.range(until) == Some(at))
+    fn puts(&self, was: &Spot, marks: Option<&Marks>, until: Moment) -> bool {
+        if was.el.set("AXFocused", CFBoolean::new(true), until).is_err() {
+            return false;
+        }
+        let Some(at) = was.at else { return true };
+        let there = || was.el.range(until) == Some(at);
+        (was.el.set_range(at, until).is_ok() && there())
+            || marks.is_some_and(|marks| was.el.set_marks(marks, until).is_ok() && there())
     }
 
     /// What a read tells of the cursor: the agent's own, or none where only the person has one. `real` is the app's word.
