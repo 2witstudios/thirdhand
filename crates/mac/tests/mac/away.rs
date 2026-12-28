@@ -1,0 +1,386 @@
+//! What works from behind while the display sleeps and while the screen is locked: the form, Chrome and Safari, each step 10 times. It
+//! locks the screen for good, so it is the last thing that a hosted machine does.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
+
+mod form;
+
+use std::collections::BTreeMap;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::Path;
+use std::process::Command;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use engine::guard::{Ask, Question, Said};
+use engine::rules::{Caller, Level};
+use engine::{Call, Engine, Limits, Outcome};
+use form::Form;
+use mac_hands::{Mac, clock, front, helper};
+use objc2::MainThreadMarker;
+use objc2_core_foundation::{CFDictionary, CFRetained, CFString, CFType};
+use objc2_core_graphics::{CGMainDisplayID, CGSessionCopyCurrentDictionary};
+use serde_json::{Value, json};
+
+const TIMES: usize = 10;
+
+unsafe extern "C" {
+    fn CGDisplayIsAsleep(display: u32) -> u32;
+}
+
+/// What it did reaches the server by itself, whatever the browser shows of it.
+const PAGE: &str = r#"<!doctype html><title>Away</title><button id=b>Plain</button> <button id=n>Count 0</button>
+<label>Field <input id=f></label>
+<label>Size <select id=s><option>Small<option>Medium<option>Large</select></label>
+<div role=tablist><div role=tab tabindex=0 id=t aria-selected=false>Tab</div></div>
+<a href="/next">Next</a>
+<script>
+const heard = what => fetch("/heard/" + encodeURIComponent(what));
+let count = 0;
+b.onclick = () => { heard("Plain"); n.textContent = "Count " + ++count; };
+f.oninput = () => heard("Field=" + f.value);
+s.onchange = () => heard("Size=" + s.value);
+t.onclick = e => heard("Tab " + e.isTrusted);
+</script>"#;
+const NEXT: &str = r#"<!doctype html><title>Next page</title><p>Arrived</p><a href="/">Back</a><script>fetch("/heard/Arrived")</script>"#;
+
+struct Nobody;
+
+impl Ask for Nobody {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
+        println!("       asked: {}", question.what);
+        Said::No
+    }
+}
+
+fn call() -> Call<'static> {
+    Call { caller: Caller::at(Level::Full), person: &Nobody, cancelled: &|| false }
+}
+
+type Heard = Arc<Mutex<Vec<String>>>;
+
+fn pause(ms: u64) {
+    let end = clock::now() + Duration::from_millis(ms);
+    while clock::now() < end {
+        std::thread::park_timeout(clock::left(end));
+    }
+}
+
+pub(crate) fn main() {
+    if helper::served() {
+        return;
+    }
+    if !std::env::args().any(|a| a == "--ignored") {
+        println!("not run: it opens windows and locks the screen. `-- --ignored` runs it on a hosted Mac");
+        return;
+    }
+    let hosted = std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted");
+    assert!(hosted, "this locks the screen: only on a hosted machine");
+    let main = MainThreadMarker::new().unwrap();
+    front::watch(main);
+    std::thread::spawn(|| {
+        let ok = std::panic::catch_unwind(all).is_ok();
+        println!("{} away", if ok { "ok    " } else { "FAILED" });
+        std::process::exit(i32::from(!ok));
+    });
+    front::turn(main);
+}
+
+fn serve(heard: Heard) -> u16 {
+    let at = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = at.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for to in at.incoming().flatten() {
+            let heard = heard.clone();
+            std::thread::spawn(move || answer(to, &heard));
+        }
+    });
+    port
+}
+
+fn answer(mut to: TcpStream, heard: &Heard) {
+    let mut asked = String::new();
+    let _ = BufReader::new(&to).read_line(&mut asked);
+    let path = asked.split(' ').nth(1).unwrap_or_default();
+    let text = if let Some(what) = path.strip_prefix("/heard/") {
+        heard.lock().unwrap().push(what.replace("%20", " ").replace("%3D", "="));
+        ""
+    } else if path.starts_with("/next") {
+        NEXT
+    } else {
+        PAGE
+    };
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\nConnection: close";
+    let _ = write!(to, "{head}\r\nContent-Length: {}\r\n\r\n{text}", text.len());
+}
+
+/// What the system says of the screen now.
+fn state() -> String {
+    let said = CGSessionCopyCurrentDictionary();
+    // SAFETY: it is a dictionary with names for keys, as its documentation says.
+    let said: Option<CFRetained<CFDictionary<CFString, CFType>>> =
+        said.map(|s| unsafe { CFRetained::cast_unchecked(s) });
+    let locked = said.map(|s| s.get(&CFString::from_static_str("CGSSessionScreenIsLocked")).is_some());
+    // SAFETY: a number goes in and one comes out.
+    let asleep = unsafe { CGDisplayIsAsleep(CGMainDisplayID()) } != 0;
+    format!("locked {locked:?}, display asleep {asleep}, {}", form::in_front().replace('\n', " "))
+}
+
+fn sh(what: &str) {
+    let out = Command::new("sh").args(["-c", what]).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    println!("       {what}: {} {}", out.status, said.trim());
+}
+
+/// One kind of step: how often it was done in fact, how often the answer said so, the times, and what else the answer said.
+#[derive(Default)]
+struct Row {
+    tried: usize,
+    done: usize,
+    said: usize,
+    lent: usize,
+    took: Vec<u128>,
+    words: BTreeMap<String, usize>,
+}
+
+struct Trial {
+    engine: Engine,
+    rows: Vec<(String, Row)>,
+}
+
+impl Trial {
+    fn row(&mut self, name: &str) -> &mut Row {
+        if !self.rows.iter().any(|(n, _)| n == name) {
+            self.rows.push((name.to_owned(), Row::default()));
+        }
+        &mut self.rows.iter_mut().find(|(n, _)| n == name).unwrap().1
+    }
+
+    fn note(&mut self, name: &str, from: engine::hands::Moment, out: &Outcome, done: bool) {
+        let took = clock::now().since(from).as_millis();
+        let row = self.row(name);
+        row.tried += 1;
+        row.done += usize::from(done);
+        row.said += usize::from(!out.failed);
+        row.lent += out.borrowed.len();
+        row.took.push(took);
+        let words = match out.receipts.last() {
+            Some(r) => format!("{r:?}"),
+            None => out.text.chars().take(200).collect(),
+        };
+        // Times and numbers differ each time.
+        let words = words.split("at: ").next().unwrap().to_owned();
+        *row.words.entry(words).or_default() += 1;
+    }
+
+    fn look(&mut self, name: &str, app: &str, has: &str) -> bool {
+        let from = clock::now();
+        let out = self.engine.look(&call(), Some(app), None, None);
+        let there = !out.failed && out.text.contains(has);
+        self.note(name, from, &out, there);
+        there
+    }
+
+    /// The step, and whether what it does was heard within 2 s of the answer.
+    fn act(&mut self, name: &str, app: &str, step: &Value, heard: &dyn Fn() -> bool) {
+        let from = clock::now();
+        let mut out = self.engine.act(&call(), app, &json!([step]));
+        let took = clock::now();
+        let end = took + Duration::from_secs(2);
+        while !heard() && clock::now() < end {
+            pause(5);
+        }
+        let done = heard();
+        out.began.clear();
+        let waited = clock::now().since(took).as_millis();
+        self.note(name, from, &out, done);
+        if waited > 0 {
+            *self.row(name).took.last_mut().unwrap() -= waited;
+        }
+    }
+
+    fn table(&mut self, state: &str) {
+        println!("== {state}");
+        for (name, mut row) in std::mem::take(&mut self.rows) {
+            row.took.sort_unstable();
+            println!(
+                "RESULT {name}: done {}/{}, said done {}, lent {}, ms {} ({} to {})",
+                row.done,
+                row.tried,
+                row.said,
+                row.lent,
+                row.took[row.took.len() / 2],
+                row.took[0],
+                row.took[row.took.len() - 1]
+            );
+            for (words, n) in row.words {
+                println!("         {n}x {words}");
+            }
+        }
+    }
+}
+
+fn form_steps(t: &mut Trial, form: &Form, round: usize) {
+    if !t.look("form: read", "Contract", "Before") {
+        return;
+    }
+    let from = form.told().len();
+    let new = |line: String| move || form.told().iter().skip(from).any(|l| *l == line);
+    let on = |a: &'static str, b: &'static str| if round % 2 == 0 { a } else { b };
+    t.act("form: press a button", "Contract", &json!({"do": "click", "target": "Go"}), &new("Go".into()));
+    let news = || form.told().iter().skip(from).any(|l| l.starts_with("News="));
+    t.act("form: tick a box", "Contract", &json!({"do": "click", "target": "News"}), &news);
+    let name = format!("Ada{}", clock::now().since(engine::hands::Moment::default()).as_millis());
+    let typed = new(format!("Name={name}"));
+    t.act("form: type", "Contract", &json!({"do": "type", "target": "Name", "text": name}), &typed);
+    let plan = on("Team", "Free");
+    let step = json!({"do": "choose", "target": "Plan", "text": plan});
+    t.act("form: choose in a list", "Contract", &step, &new(format!("Plan={plan}")));
+    let step = json!({"do": "menu", "target": "File > Export > As text"});
+    t.act("form: menu command", "Contract", &step, &new("Export".into()));
+    let step = json!({"do": "press", "target": "cmd+s"});
+    t.act("form: key", "Contract", &step, &new("Save".into()));
+}
+
+fn page_steps(t: &mut Trial, browser: &str, heard: &Heard, round: usize) {
+    let named = |what: &str| format!("{browser}: {what}");
+    if !t.look(&named("read"), browser, "Plain") {
+        return;
+    }
+    let from = heard.lock().unwrap().len();
+    let new = |line: String| {
+        let heard = heard.clone();
+        move || heard.lock().unwrap().iter().skip(from).any(|l| *l == line)
+    };
+    let mut act = |what: &str, step: Value, line: String| t.act(&named(what), browser, &step, &new(line));
+    act("press a button", json!({"do": "click", "target": "Plain"}), "Plain".into());
+    let text = format!("Ada{round}x{from}");
+    act("type", json!({"do": "type", "target": "Field", "text": text}), format!("Field={text}"));
+    let size = if round % 2 == 0 { "Large" } else { "Medium" };
+    act("choose in a list", json!({"do": "choose", "target": "Size", "text": size}), format!("Size={size}"));
+    act("a real click", json!({"do": "click", "target": "Tab"}), "Tab true".into());
+    act("follow a link", json!({"do": "click", "target": "Next"}), "Arrived".into());
+    let end = clock::now() + Duration::from_secs(3);
+    let mut there = false;
+    while !there && clock::now() < end {
+        there = !t.engine.look(&call(), Some(browser), None, None).text.contains("Plain");
+    }
+    t.look(&named("read the new page"), browser, "Arrived");
+    let back = json!({"do": "click", "target": "Back"});
+    t.engine.act(&call(), browser, &json!([back]));
+    let end = clock::now() + Duration::from_secs(5);
+    while clock::now() < end && !t.engine.look(&call(), Some(browser), None, None).text.contains("Plain") {
+        pause(50);
+    }
+}
+
+/// thirdhand takes no pictures. This says only whether macOS would give one: how large the file is, as one colour packs to very little.
+fn pictures(folder: &Path, windows: &[(&str, u32)]) {
+    let file = folder.join("picture.png");
+    let take = |what: &str, how: &[String]| {
+        let _ = std::fs::remove_file(&file);
+        let from = clock::now();
+        let out =
+            Command::new("screencapture").args(["-x", "-t", "png"]).args(how).arg(&file).output().unwrap();
+        let size = std::fs::metadata(&file).map(|m| m.len()).ok();
+        let took = clock::now().since(from);
+        let said = String::from_utf8_lossy(&out.stderr);
+        println!("RESULT picture of {what}: {size:?} bytes, {took:.0?}, {}", said.trim());
+    };
+    take("the screen", &[]);
+    for (name, pid) in windows {
+        match form::lying().into_iter().find(|w| w.1 == *pid) {
+            Some((id, _)) => take(name, &[format!("-l{id}")]),
+            None => println!("RESULT picture of {name}: no window on the screen"),
+        }
+    }
+    let _ = std::fs::remove_file(&file);
+}
+
+/// An app that isn't running yet.
+fn starts(t: &mut Trial) {
+    let _ = Command::new("pkill").args(["-x", "Calculator"]).status();
+    pause(1500);
+    let from = clock::now();
+    let out = t.engine.act(&call(), "Calculator", &json!([{"do": "open"}]));
+    pause(1500);
+    let runs = Command::new("pgrep").args(["-x", "Calculator"]).output().unwrap().status.success();
+    println!(
+        "RESULT start an app: runs {runs}, {:.0?}, {}",
+        clock::now().since(from),
+        out.text.replace('\n', " / ")
+    );
+}
+
+fn everything(t: &mut Trial, what: &str, form: &Form, heard: &Heard, folder: &Path) {
+    println!("\n==== {what}: {}", state());
+    for round in 0..TIMES {
+        form_steps(t, form, round);
+        for browser in ["Google Chrome", "Safari"] {
+            page_steps(t, browser, heard, round);
+        }
+        if round == 0 {
+            println!("       after one round: {}", state());
+        }
+    }
+    let state = state();
+    t.table(&format!("{what}: {state}"));
+    starts(t);
+    pictures(folder, &[("the form's window", form.run), ("the window in front", form.theirs)]);
+}
+
+fn lock() {
+    let source = "import ctypes; print(ctypes.CDLL('/System/Library/PrivateFrameworks/login.framework/login').SACLockScreenImmediate())";
+    sh(&format!("/usr/bin/python3 -c \"{source}\""));
+}
+
+fn all() {
+    let folder = std::env::temp_dir().join(format!("thirdhand-away-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    form::build(&folder);
+    let heard = Heard::default();
+    let address = format!("http://127.0.0.1:{}/", serve(heard.clone()));
+    let mut chrome = Command::new("open");
+    chrome.args([
+        "-g",
+        "-a",
+        "Google Chrome",
+        "-n",
+        "--args",
+        "--no-first-run",
+        "--no-default-browser-check",
+    ]);
+    chrome.arg(format!("--user-data-dir={}", folder.join("profile").display())).arg(&address);
+    assert!(chrome.status().unwrap().success());
+    assert!(Command::new("open").args(["-g", "-a", "Safari", &address]).status().unwrap().success());
+    pause(8000);
+    let form = form::open(&folder, 0);
+    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+    let mut t = Trial { engine, rows: Vec::new() };
+    for browser in ["Google Chrome", "Safari"] {
+        form::wait(browser, || {
+            t.engine.look(&call(), Some(browser), None, None).text.contains("Plain").then_some(())
+        });
+    }
+    sh(
+        "pmset -g; pmset -g assertions | head -20; ioreg -r -k AppleClamshellState -d 1 | grep -i clamshell || echo no lid",
+    );
+    everything(&mut t, "awake", &form, &heard, &folder);
+
+    sh("pmset displaysleepnow");
+    pause(4000);
+    everything(&mut t, "display asleep", &form, &heard, &folder);
+
+    sh("caffeinate -u -t 2");
+    pause(2000);
+    println!("       woken: {}", state());
+    lock();
+    pause(4000);
+    everything(&mut t, "locked", &form, &heard, &folder);
+
+    sh("pmset displaysleepnow");
+    pause(4000);
+    everything(&mut t, "locked and display asleep", &form, &heard, &folder);
+    pause(60_000);
+    everything(&mut t, "the same a minute later", &form, &heard, &folder);
+}
