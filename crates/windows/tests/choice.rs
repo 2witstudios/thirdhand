@@ -38,6 +38,8 @@ enum Round {
     /// They click on the taskbar's button of the app that has the front. Windows puts that app away, or brings it
     /// forward if the front was given back before the taskbar came to the click.
     Button,
+    /// The same with the Windows key and the number of that button.
+    Number,
     /// They open the quick settings with a click and close them with another, which brings the lent app forward.
     Quick,
 }
@@ -87,7 +89,7 @@ fn a_choice_goes_before_giving_back() {
     let rounds = [
         Alone, Alone, GivenBack, Alone, GivenBack, Long, Escape, Alone, GivenBack, Long, Escape, Alone,
         GivenBack, Start, Taskbar, Start, Taskbar, Twice, Button, Twice, Button, Quick, Button, Quick,
-        Button,
+        Button, Number, Number, Number, Number, Number, Number,
     ];
     let (mut wrong, mut asked) = (Vec::new(), 0);
     for (n, round) in rounds.into_iter().enumerate() {
@@ -106,6 +108,7 @@ fn a_choice_goes_before_giving_back() {
             Quick => person::on_the_taskbar("Network"),
             _ => (0, 0),
         };
+        let number = if round == Number { person::number_on_the_taskbar("Contract") } else { VK_Q };
         let chooses = || {
             if [Start, Taskbar].contains(&round) {
                 if round == Start {
@@ -120,10 +123,16 @@ fn a_choice_goes_before_giving_back() {
                 }
                 return;
             }
-            if [Twice, Button, Quick].contains(&round) {
+            if [Twice, Button, Number, Quick].contains(&round) {
                 pass(late);
-                person::click(spot);
-                if round != Button {
+                if round == Number {
+                    press(VK_LWIN, false);
+                    tap(number);
+                    press(VK_LWIN, true);
+                } else {
+                    person::click(spot);
+                }
+                if ![Button, Number].contains(&round) {
                     let opens = if round == Twice { MENU } else { SETTINGS };
                     wait(&form.hands, "what they opened", || person::kind_in_front() == opens);
                     pass(700);
@@ -159,7 +168,11 @@ fn a_choice_goes_before_giving_back() {
                 pass(1000);
             } else {
                 said = engine
-                    .act(&call, "Contract", if [Long, Button].contains(&round) { &long } else { &short })
+                    .act(
+                        &call,
+                        "Contract",
+                        if [Long, Button, Number].contains(&round) { &long } else { &short },
+                    )
                     .text;
             }
             over.store(true, SeqCst);
@@ -189,7 +202,7 @@ fn a_choice_goes_before_giving_back() {
             }
             continue;
         }
-        if [Twice, Button, Quick].contains(&round) {
+        if [Twice, Button, Number, Quick].contains(&round) {
             pass(500);
             let (last, now) = (form.front(), keys());
             // Q as the key and as the letter. The agent's own keys are others.
@@ -202,9 +215,13 @@ fn a_choice_goes_before_giving_back() {
             );
             person::put_back(shown(lent));
             let right = match (round, last) {
-                (Button, Some(app)) if app == lent => !away && got == [true, false, false],
+                (Button | Number, Some(app)) if app == lent => !away && got == [true, false, false],
                 (Twice, _) if person::kind_in_front() == "Shell_TrayWnd" => got == [false; 3],
-                (_, app) => app == Some(theirs) && got == [false, true, false] && away == (round == Button),
+                (_, app) => {
+                    app == Some(theirs)
+                        && got == [false, true, false]
+                        && away == [Button, Number].contains(&round)
+                }
             };
             if !right {
                 wrong.push((n, round));
@@ -259,4 +276,68 @@ fn a_choice_goes_before_giving_back() {
     }
     assert!(wrong.is_empty(), "{wrong:?}");
     assert!(asked > 0, "nothing ever asked for the front while they were choosing");
+}
+
+/// What they did while the front was lent ends with it: an app that comes by itself later goes back. If it comes just as
+/// they did something, and nobody can tell what, it stays. Then it is theirs, also for the next app that is lent the front.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn an_app_that_comes_later_wasnt_chosen() {
+    let folder = folder("later");
+    let form = open(&folder, 0, "form");
+    let (theirs, lent) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+    let (engine, call) = at_full();
+    let pass = |ms| {
+        let end = form.hands.now() + Duration::from_millis(ms);
+        while form.hands.now() < end {
+            std::thread::yield_now();
+        }
+    };
+    engine.look(&call, Some("Character Map"), None, None);
+    let map = form.hands.find("Character Map").unwrap().run;
+    let (front, tick) = (json!([{ "do": "front" }]), json!([{ "do": "click", "target": "News" }]));
+    let mut wrong = Vec::new();
+    for (what, then, stays) in [
+        ("their other app's button on the taskbar", 2000, map),
+        ("their other app's button on the taskbar", 10_000, map),
+        ("a letter in the start menu", 2000, theirs),
+        ("a letter in the start menu", 200, lent),
+    ] {
+        wait(&form.hands, "their app", || {
+            switch_to(shown(theirs));
+            pass(20);
+            form.front() == Some(theirs)
+        });
+        pass(500);
+        engine.act(&call, "Contract", &front);
+        pass(1200);
+        engine.act(&call, "Contract", &tick);
+        if stays == map {
+            person::click_on_the_taskbar("Character Map");
+            wait(&form.hands, "their other app", || form.front() == Some(map));
+        } else {
+            tap(VK_LWIN);
+            wait(&form.hands, "the start menu", || person::kind_in_front() == MENU);
+            pass(700);
+            tap(VK_Z);
+        }
+        pass(then);
+        switch_to(shown(lent));
+        pass(1000);
+        let (last, record) = (form.front(), form.hands.person().front.theirs);
+        engine.act(&call, "Character Map", &front);
+        pass(1000);
+        let next = form.front();
+        println!(
+            "{what}, and {then} ms later it comes: {last:?} is in front, {record:?} is theirs by the record, and after the \
+             next loan {next:?}; {theirs} was theirs, {map} their other, {lent} was lent"
+        );
+        if [last, record, next] != [Some(stays); 3] {
+            wrong.push((what, then));
+        }
+        // Put away, it lies over nothing in the next round.
+        person::put_away();
+    }
+    let _ = Command::new("taskkill").args(["/f", "/pid", &map.to_string()]).output();
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
