@@ -2,11 +2,15 @@
 //! [`Claim`]; here is only what Windows says.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::{LazyLock, Mutex};
 
 use engine::claims::{Agent, Claim, Cursor, InUse};
 use engine::hands::Moment;
 
-use crate::{No, clock, desk, ears};
+use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
+use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow};
+
+use crate::{No, clock, desk, ears, lock};
 
 /// So many agents are kept. One whose claim is gone has to use something again.
 const MOST: usize = 64;
@@ -26,9 +30,35 @@ pub(crate) struct Facts {
     step: Option<(Agent, Step)>,
 }
 
-/// A window by the number the rule knows it by.
+/// When the person last pressed a key or a button in each window, in the system's milliseconds. While the front changes
+/// nobody has it, and what they press can be for any: that is 0.
+static THEIRS: LazyLock<Mutex<HashMap<u64, u64>>> = LazyLock::new(Mutex::default);
+
+/// They did it now.
+pub(crate) fn person(window: Option<isize>) {
+    let (mut theirs, open) = (lock(&THEIRS), desk::open());
+    theirs.retain(|w, _| *w == 0 || open.contains(w));
+    theirs.insert(window.map_or(0, number), ears::tick());
+}
+
+/// Whether they did it after that, in this window or, without one, in the app.
+fn used_after(pid: u32, window: Option<u64>, since: Moment) -> bool {
+    let since = ears::tick().saturating_sub(clock::now().since(since).as_millis() as u64);
+    let Some(window) = window else { return ears::used_since(pid, since) };
+    let theirs = lock(&THEIRS);
+    [window, 0].iter().any(|w| theirs.get(w).is_some_and(|at| *at >= since))
+}
+
+/// This window, or the one that can't be used as long as this is there: a dialog's owner. One that leaves its owner
+/// usable stands for itself, as the person can have a text in it while an agent works in the other.
 pub(crate) fn number(window: isize) -> u64 {
-    desk::in_the_way_of(window) as u64
+    let owner = |w: isize| {
+        // SAFETY: takes a handle; one that is gone has no owner.
+        let owner = unsafe { GetWindow(desk::at(w), GW_OWNER) }.ok()?;
+        // SAFETY: as above.
+        (!unsafe { IsWindowEnabled(owner) }.as_bool()).then_some(owner.0 as isize)
+    };
+    std::iter::successors(Some(window), |w| owner(*w)).take(20).last().unwrap_or(window) as u64
 }
 
 impl Facts {
@@ -85,7 +115,7 @@ impl Facts {
     pub(crate) fn may(&mut self, pid: u32, window: isize, cursor: impl FnOnce() -> Cursor) -> Result<(), No> {
         let (claim, window) = (self.claim(), number(window));
         let cursor = if claim.wants_cursor(window) { cursor() } else { Cursor::Unknown };
-        let person = |window: Option<u64>, since| ears::used_after(pid, window, since);
+        let person = |window: Option<u64>, since| used_after(pid, window, since);
         claim.may(InUse::Window(window), cursor, person).map_err(No::Cannot)
     }
 }

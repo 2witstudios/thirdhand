@@ -13,13 +13,13 @@ use windows::Win32::System::Threading::{
     AttachThreadInput, GetCurrentThreadId, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, IsWindowEnabled, SetFocus, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
+    GetAsyncKeyState, SetFocus, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
 };
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{
-    ES_PASSWORD, EnumChildWindows, EnumWindows, FindWindowW, GA_ROOT, GA_ROOTOWNER, GUITHREADINFO, GW_OWNER,
+    ES_PASSWORD, EnumChildWindows, EnumWindows, FindWindowW, GA_ROOT, GA_ROOTOWNER, GUITHREADINFO,
     GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW, GetClientRect, GetDesktopWindow, GetDlgCtrlID,
-    GetForegroundWindow, GetGUIThreadInfo, GetParent, GetWindow, GetWindowLongW, GetWindowTextW,
+    GetForegroundWindow, GetGUIThreadInfo, GetParent, GetWindowLongW, GetWindowTextW,
     GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NULL, WS_CAPTION, WS_EX_TOPMOST,
 };
@@ -254,18 +254,6 @@ pub(crate) fn owner(handle: isize) -> u32 {
 pub(crate) fn root(handle: isize) -> isize {
     // SAFETY: takes a handle; for none it gives none.
     unsafe { GetAncestor(at(handle), GA_ROOT) }.0 as isize
-}
-
-/// This window, or the one that can't be used as long as this is there: a dialog's owner. One that leaves its owner
-/// usable stands for itself, as the person can have a text in it while an agent works in the other.
-pub(crate) fn in_the_way_of(window: isize) -> isize {
-    let owner = |w: isize| {
-        // SAFETY: takes a handle; one that is gone has no owner.
-        let owner = unsafe { GetWindow(at(w), GW_OWNER) }.ok()?;
-        // SAFETY: as above.
-        (!unsafe { IsWindowEnabled(owner) }.as_bool()).then_some(owner.0 as isize)
-    };
-    std::iter::successors(Some(window), |w| owner(*w)).take(20).last().unwrap_or(window)
 }
 
 /// The process of the app that a window is there for. Another process may show it: Chrome's file dialogs
