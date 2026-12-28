@@ -19,16 +19,16 @@ sealed class WaysForm : Form
     {
         Text = $"Proof {Log.App}"; ClientSize = new(480, 640); StartPosition = FormStartPosition.Manual; Location = new(80, 80);
         var all = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(12) };
-        var city = Text(new TextBox(), "City"); city.DataBindings.Add("Text", new Model(), "City");
+        var city = Field(new TextBox(), "City"); city.DataBindings.Add("Text", new Model(), "City");
         var save = new Button { Text = "Save", AutoSize = true }; save.Click += (_, _) => Log.Write("saved", "Save", city.Text);
-        all.Controls.AddRange([Text(new TextBox(), "Name"), Text(new TextBox { Multiline = true, Height = 50 }, "Note"), Text(new RichTextBox { Height = 50 }, "Letter"), city,
+        all.Controls.AddRange([Field(new TextBox(), "Name"), Field(new TextBox { Multiline = true, Height = 50 }, "Note"), Field(new RichTextBox { Height = 50 }, "Letter"), city,
             List(new ComboBox(), "Plan"), List(new Deaf(), "Deaf"), Tick(new CheckBox(), "Newsletter"), Tick(new RadioButton(), "Weekly"), Tick(new RadioButton(), "Monthly"), save]);
         Controls.Add(all);
         Activated += (_, _) => Log.Activated(true); Deactivate += (_, _) => Log.Activated(false);
         HandleCreated += (_, _) => Log.PutBehind(Handle); Shown += (_, _) => Log.Write("ready");
     }
 
-    static TextBoxBase Text(TextBoxBase t, string name) { t.AccessibleName = name; t.Width = 240; t.TextChanged += (_, _) => Log.Write("changed", name, t.Text); return t; }
+    static TextBoxBase Field(TextBoxBase t, string name) { t.AccessibleName = name; t.Width = 240; t.TextChanged += (_, _) => Log.Write("changed", name, t.Text); return t; }
     static ComboBox List(ComboBox c, string name)
     {
         c.AccessibleName = name; c.DropDownStyle = ComboBoxStyle.DropDownList; c.Items.AddRange(Shared.Plans); c.SelectedIndex = 0;
