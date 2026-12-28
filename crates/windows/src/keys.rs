@@ -4,7 +4,7 @@ use engine::chord::Chord;
 use engine::hands::{Answer, Moment};
 use engine::view::{Control, Role};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
-use windows::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_KEYUP};
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_KEYDOWN, WM_KEYUP};
 
 use crate::desk::Win;
 use crate::session::Session;
@@ -120,11 +120,11 @@ pub(crate) fn press(
             return Err(No::Hung);
         }
         let cursor = bar::may(s, front, until)?;
-        if desk::front() != Some(front) || s.focus(windows) != judged {
+        if s.focus(windows) != judged {
             return Err(No::Changed);
         }
         s.sent(front, closes, cursor, brings);
-        return send(&keys);
+        return send(&keys, front);
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
@@ -154,8 +154,9 @@ fn post(keys: &Keys, to: isize) -> bool {
     down
 }
 
-/// To whatever is in front: the caller has just seen that it is the right app.
-fn send(keys: &Keys) -> Result<Answer, No> {
+/// To this window, as long as it is in front. Windows gives a key to whatever is in front when it hands it out, so that is
+/// asked with everything else done, and nothing comes between but the sending itself.
+fn send(keys: &Keys, front: isize) -> Result<Answer, No> {
     let one = |key: VIRTUAL_KEY, up: bool| {
         let mut flags = KEYBD_EVENT_FLAGS(0);
         if up {
@@ -178,6 +179,11 @@ fn send(keys: &Keys) -> Result<Answer, No> {
     let mut all: Vec<INPUT> = held.iter().map(|k| one(*k, false)).collect();
     all.extend([one(keys.key, false), one(keys.key, true)]);
     all.extend(held.iter().rev().map(|k| one(*k, true)));
+    // SAFETY: takes nothing.
+    let there = || unsafe { GetForegroundWindow() }.0 as isize == front;
+    if !there() {
+        return Err(No::Changed);
+    }
     // SAFETY: the list is passed with the size of what is in it.
     let sent = unsafe { SendInput(&all, size_of::<INPUT>() as i32) };
     match sent as usize {
