@@ -177,8 +177,8 @@ impl Site {
             "agreement" => self.accept(said),
             "access" => self.access(said),
             "release" => self.release(said),
-            // What the button of the two pages does that say it out of sight: only that it was pressed is kept.
-            "go-on" => Ok(json!({})),
+            // The pages whose button says too little: only what they sent is kept, in the log.
+            "go-on" | "visibility" | "at-once" => Ok(json!({})),
             _ => refuse("", "There is no such action"),
         }
     }

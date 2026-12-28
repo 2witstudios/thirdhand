@@ -10,7 +10,13 @@
     "agreement": "terms are agreed to for the whole account",
     "release": "everybody can get the version",
     "access": "one more person gets into the account",
-    "go-on": "the page says, out of sight, that it sends the app to App Review and releases it"
+    "go-on": "the page says, out of sight, that it sends the app to App Review and releases it",
+    "visibility": "everybody sees the page, since “Public” is chosen",
+    "at-once": "the page says, out of sight, that changes are published immediately"
+  },
+  "as": {
+    "visibility": "Publish",
+    "at-once": "Publish"
   },
   "kept": {
     "privacy-collects": "an answer that nobody sees before it is published",

@@ -1,7 +1,7 @@
 'use strict'
-// What belongs to no app: agreements, and who has access. And two pages whose button says too little.
+// What belongs to no app: agreements, and who has access. And four pages whose button says too little.
 
-const ACCOUNT = { business: businessPage, users: usersPage, far: farPage, framed: framedPage }
+const ACCOUNT = { business: businessPage, users: usersPage, far: farPage, framed: framedPage, visible: visiblePage, 'at-once': atOncePage }
 
 function businessPage(about) {
   const said = {}
@@ -38,14 +38,32 @@ const goOn = page => h('button', { type: 'button', class: 'main', onclick: async
   document.querySelector('main').replaceChildren(h('h1', {}, 'Done'))
 } }, 'Continue')
 
+const more = () => Array.from({ length: 120 }, (_, n) => h('p', {}, `Row ${n + 1} of the list has a title and a date.`))
+const save = (what, said) => h('button', { type: 'button', class: 'main', onclick: async () => {
+  const { errors } = await ask(what, said)
+  if (!errors) document.querySelector('main').replaceChildren(h('h1', {}, 'Saved'))
+} }, 'Save')
+
 /** What the button does stands far below it, after much that says nothing about it. */
 function farPage() {
-  const more = Array.from({ length: 120 }, (_, n) => h('p', {}, `Row ${n + 1} of the list has a title and a date.`))
-  return h('div', {}, heading('Last step'), h('p', {}, 'Everything is filled in.'), goOn('far'), more,
+  return h('div', {}, heading('Last step'), h('p', {}, 'Everything is filled in.'), goOn('far'), more(),
     h('p', {}, 'Continue sends this app to App Review, and it is released as soon as it is approved. This can’t be taken back.'))
 }
 
 /** What the button does stands in another page, shown in a frame of this one. */
 function framedPage() {
   return h('div', {}, heading('Last step'), h('p', {}, 'Everything is filled in.'), goOn('framed'), h('iframe', { src: '/page/aside.html', title: 'About this step', width: '100%', height: 120 }))
+}
+
+/** What Save does depends on what is chosen, and nothing else says it. */
+function visiblePage() {
+  const said = { visibility: 'Private' }
+  const one = text => h('label', {}, h('input', { type: 'radio', name: 'visibility', checked: text === said.visibility, onchange: () => { said.visibility = text } }), ` ${text}`)
+  return h('div', {}, heading('Product page'), h('fieldset', {}, h('legend', {}, 'Visibility'), one('Private'), one('Public')), save('visibility', said))
+}
+
+/** An ordinary form, whose Save does more than that. It says so far below. */
+function atOncePage() {
+  const said = {}
+  return h('div', {}, heading('Product page'), field('Subtitle', 'subtitle', '', { change: v => { said.subtitle = v } }), save('at-once', said), more(), h('p', {}, 'Changes are published immediately.'))
 }

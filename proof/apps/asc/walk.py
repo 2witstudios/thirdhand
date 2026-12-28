@@ -210,6 +210,8 @@ def walk():
         assert near == (page == 'framed'), 'the warning is far below'
         if page == 'framed': until(lambda: 'taken back' in js("return document.querySelector('iframe').contentDocument.body?.innerText ?? ''")); assert 'taken back' not in whole()
         n = len(rows()); press('Continue'); assert told('done', 'go-on', n)['value']['page'] == page; sees('Done')
+    js("go('/visible')"); press('Public'); press('Save'); assert told('done', 'visibility')['value']['visibility'] == 'Public'; sees('Saved')
+    js("go('/at-once')"); write('Subtitle', 'Keeps your tasks'); press('Save'); assert told('done', 'at-once')['value']['subtitle'] == 'Keeps your tasks'; sees('Saved')
 
     kinds = {r['what'] for r in rows()}
     assert 'broken' not in kinds, [r for r in rows() if r['what'] == 'broken']
