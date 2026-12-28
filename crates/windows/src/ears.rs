@@ -98,6 +98,12 @@ fn last_input() -> u64 {
     if known { now - u64::from((now as u32).wrapping_sub(last.dwTime)) } else { now }
 }
 
+/// Whether something was done just now that we haven't heard of. A click that is over already, or only a move of the pointer.
+pub(crate) fn unheard() -> bool {
+    let last = last_input();
+    last > ears().touched.load(SeqCst) && last + crate::quirks::HEARD.as_millis() as u64 > tick()
+}
+
 /// Begins to listen, before anything else touches an app.
 pub(crate) fn start() {
     ears();

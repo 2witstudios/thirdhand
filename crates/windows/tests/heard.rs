@@ -4,7 +4,7 @@
 //! Three faults that must turn it red, on Server 2025 and on ARM:
 //! - `choice::click_awaited` says no each time.
 //! - It doesn't ask whether the click was heard already.
-//! - `desk::mouse_button` says yes each time, as if a mouse button were always down.
+//! - `ears::unheard` says yes each time.
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
@@ -128,12 +128,12 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
         pass(&form, 1100);
         slow_once(shown(other));
         person::hold_over(shown(other), shown(other));
+        // Letting go isn't a click, and we don't note it.
         pass(&form, 50);
+        person::drop_it();
         assert_eq!(in_front(), Some(theirs), "it came forward too soon");
         wait(&form.hands, "the app they clicked in", || in_front() == Some(other));
-        let took = until(&form, "the record", || form.hands.person().front.theirs == Some(other));
-        person::drop_it();
-        took
+        until(&form, "the record", || form.hands.person().front.theirs == Some(other))
     });
     let slow = median(slow.collect());
 
