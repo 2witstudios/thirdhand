@@ -18,6 +18,8 @@ case "$1" in
   click) file=src/popups.rs says='FAILED a list that comes after a click elsewhere is shut' meant='a click [0-9]+ ms after: |not within 10 s: their letter in their app' ;;
   slow) file=src/popups/shut.rs says='FAILED a list that is slow to shut' meant='Escape in the form, ours|a key of ours went to the form' ;;
   menu) file=src/popups/shut.rs says="FAILED a list that won't shut is told as open" meant='Escape in the form, ours' ;;
+  kept) file=src/windows/open_menus.rs says='FAILED a list whose window is kept out of sight is shut' meant='it counts as open' ;;
+  desktop) file=src/windows/open_menus.rs says='FAILED a list on the desktop they left is still open' meant='it counts as shut' ;;
   stands) file=src/popups.rs says="FAILED a list that won't shut is told as open" meant='nobody was told of the key|still stands open|another list was opened' ;;
 esac
 cp "$file" "$RUNNER_TEMP/kept.rs"
@@ -27,6 +29,8 @@ file, which = sys.argv[1:]
 was, now = {
     "click": ("self.at.zip(self.hands.there).is_some_and(|(at, click)| click >= at)", "self.hands.any"),
     "menu": ("Ok(false) if !self.had => Some(seen)", "Ok(false) => Some(seen)"),
+    "kept": ("is_here && self.seen.contains(id)", "false && is_here && self.seen.contains(id)"),
+    "desktop": ("is_here && self.seen.contains(id)", "self.seen.contains(id) && (is_here || true)"),
     "stands": ("while !over && (list.at.is_some() || !clock::left(end).is_zero()) {", "while !over && !clock::left(end).is_zero() {"),
 }.get(which, (None, None))
 changes = [(was, now)]

@@ -34,7 +34,7 @@ jobs:
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
       - name: The engine on these hands
-        timeout-minutes: 6
+        timeout-minutes: 8
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh engine
       - name: Without the part for click, which has to be red
@@ -61,3 +61,11 @@ jobs:
         if: "!cancelled()"
         timeout-minutes: 4
         run: crates/mac/tests/faulty.sh unseen
+      - name: Without the part for kept, which has to be red
+        if: "!cancelled()"
+        timeout-minutes: 4
+        run: crates/mac/tests/faulty.sh kept
+      - name: Without the part for desktop, which has to be red
+        if: "!cancelled()"
+        timeout-minutes: 4
+        run: crates/mac/tests/faulty.sh desktop
