@@ -125,11 +125,38 @@ front-taken-for-a-key-that-may-not-go@text_keys ~ front.rs ~ let pastes = !match
 cursor-tried-from-behind@cursor ~ front.rs ~ self.stays_in_front || unsaid || found ~ self.stays_in_front || unsaid
 cursor-recalled-over-what-is-said@cursor ~ seen.rs ~ self.view.focus.or(cursor) ~ cursor.or(self.view.focus)
 loading-not-waited-for ~ run.rs ~ if self.told.loading {\n                calm = ~ if self.told.loading && false {\n                calm =
+renamed-into-risky@renamed ~ find.rs ~ uncounted(now) || risky()) ~ uncounted(now))
+renamed-from-risky@renamed ~ find.rs ~ [heard, now].iter().any(|name| ~ [now].iter().any(|name|
+renamed-within-the-kind@renamed ~ find.rs ~ .any(|name| !risks(name).is_empty()) ~ .any(|_| risks(heard) != risks(now))
+renamed-into-nothing@renamed ~ find.rs ~ now.trim().is_empty() || ~ false ||
+renamed-harmless-too@renamed ~ find.rs ~ let other = heard != now && ( ~ let other = heard != now || (
+renamed-risky-count@renamed ~ find.rs ~ let other = heard != now && ~ let other = uncounted(heard) != uncounted(now) &&
+renamed-row@renamed ~ find.rs ~ matches!(c.role, Role::Row | Role::Option ~ matches!(c.role, Role::Option
+renamed-option@renamed ~ find.rs ~ Role::Row | Role::Option | Role::Link ~ Role::Row | Role::Link
+renamed-link@renamed ~ find.rs ~ Role::Option | Role::Link | Role::Tab ~ Role::Option | Role::Tab
+renamed-tab@renamed ~ find.rs ~ Role::Link | Role::Tab); ~ Role::Link);
+renamed-box@renamed ~ find.rs ~ let picked = c.tick.is_some() || ~ let picked =
+renamed-count@renamed ~ find.rs ~ picked && uncounted(heard) != uncounted(now) ~ picked
+renamed-any-brackets@renamed ~ find.rs ~ n.parse::<u64>().is_ok() ~ !n.is_empty()
+renamed-row-by-its-content@renamed ~ find.rs ~ c.role == Role::Row && c.label.is_empty() ~ false
+renamed-as-last-seen@renamed ~ find.rs ~ k.looks = looks; ~ k.heard.values_mut().for_each(|h| h.clone_from(&looks.1));\n            k.looks = looks;
+renamed-though-not-told@renamed ~ find.rs ~ let told = lines.contains(harmless(&self.line(c)).as_str()); ~ let told = true;
+renamed-by-the-apps-words@renamed ~ find.rs ~ let told = lines.contains(harmless(&self.line(c)).as_str()); ~ let told = answer.contains(harmless(&self.line(c)).as_str());
+renamed-for-ever@renamed ~ engine.rs ~ refs.borrow_mut().tells(&run.told, &text) ~ ()
+loading-said-twice@shut ~ run.rs ~ times(&self.told, t) > times(was, t) ~ times(was, t) == 0
 loading-for-ever ~ run.rs ~ (calm + appear).min(began + open) ~ (calm + appear).max(began)
 loaded-and-given-up ~ run.rs ~ (calm + appear).min(began + open) ~ (calm.max(began)).min(began + open)
 similar-is-taken ~ find.rs ~ plain(&c.label) == want).collect() ~ plain(&c.label).starts_with(&want)).collect()
 one-of-two ~ find.rs ~ [one] => Ok(one), ~ [one, ..] => Ok(one),
-two-are-waited-for ~ find.rs ~ may_come: false ~ may_come: true
+renamed-as-another-was-told@renamed ~ find.rs ~ refs.agent = table.agent(Ticket(0)); ~ refs.agent = 0;
+renamed-though-another-was-told@renamed ~ find.rs ~ .or((!all.is_empty()).then_some("")) ~ 
+renamed-though-cancelled@renamed ~ engine.rs ~ (!(call.cancelled)()).then(|| refs.tells( ~ true.then(|| refs.tells(
+renamed-though-steps-cancelled@renamed ~ engine.rs ~ (!(call.cancelled)()).then(|| refs.borrow_mut() ~ true.then(|| refs.borrow_mut()
+renamed-as-the-front-is-lent@renamed ~ front.rs ~  || self.refs.borrow().another(&self.target, view) ~ 
+renamed-by-a-long-text@renamed ~ whole.rs ~ "| "; ~ "";
+ref-for-any-new-one@generated ~ find.rs ~ gone.get(l).filter(|_| new) ~ gone.values().next().filter(|_| new)
+ref-whatever-is-beside-it@renamed ~ find.rs ~ [beside(i.checked_sub(1)), beside(Some(i + 1))] ~ [String::new(), String::new()]
+two-are-waited-for@generated ~ find.rs ~ seeing(all), may_come: false ~ seeing(all), may_come: true
 window-lent-over-ours@own_window ~ front.rs ~ _ if front.window != Window::Theirs => ~ _ if false && front.window != Window::Theirs =>
 window-back-unseen@own_window ~ watch.rs ~ f.window == Window::Theirs }, until) ~ f.window == Window::Theirs || true }, until)
 window-asked-is-there@own_window ~ receipt.rs ~ && person.front.window != Window::Asked; ~ ;

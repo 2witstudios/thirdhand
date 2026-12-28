@@ -83,7 +83,7 @@ impl<'a> Run<'a> {
         let seen = watch.read(Scope::Whole)?;
         let told = Told::of(&seen, &watch.app, table);
         table.read(&told);
-        refs.borrow_mut().learn(&told, &seen);
+        Refs::of(refs, table).learn(&told, &seen);
         Ok(Run {
             watch,
             refs,
@@ -370,10 +370,10 @@ impl<'a> Run<'a> {
             let quiet = self.watch.now() + self.watch.limits.quiet;
             let something = self.watch.pause(quiet)?;
             self.look(Scope::Visible)?;
-            let old: HashSet<&str> = was.texts().collect();
-            // "Loading…": the app says it isn't done, or its browser does.
-            let loading = self.told.loading && !was.loading
-                || self.told.texts().any(|t| t.ends_with('…') && !old.contains(t));
+            // "Loading…": the app says it isn't done, or its browser does. It can say so of two things in the same words.
+            let times = |view: &View, text: &str| view.texts().filter(|t| *t == text).count();
+            let more = |t: &str| t.ends_with('…') && times(&self.told, t) > times(was, t);
+            let loading = self.told.loading && !was.loading || self.told.texts().any(more);
             let now = self.watch.now();
             let before = self.before_last.as_ref();
             let due = self.due.is_some_and(|due| now < due)

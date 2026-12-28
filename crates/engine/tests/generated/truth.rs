@@ -129,6 +129,10 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
         false
     };
     let call = Call { caller, person: &person, cancelled: &endless };
+    // Half of the agents were told what everything is called, where that asks nobody.
+    if told(scenario) {
+        let _ = engine.look(&call, Some(&name), None, None);
+    }
     let out = engine.act(&call, &name, &Value::Array(scenario.steps.clone()));
     {
         let world = fake.world();
@@ -146,6 +150,11 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
     };
     fake.pass(left + Duration::from_millis(500));
     (fake, person, out)
+}
+
+/// Whether the agent has looked before it does anything.
+pub(crate) fn told(scenario: &Scenario) -> bool {
+    scenario.seed.is_multiple_of(2) && !scenario.new
 }
 
 fn caller(scenario: &Scenario, app: &FakeApp) -> Caller {
