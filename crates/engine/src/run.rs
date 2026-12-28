@@ -45,6 +45,8 @@ pub(crate) struct Run<'a> {
     pub(crate) set: Vec<Filled>,
     /// The steps after which the system didn't say that the front was back.
     pub(crate) kept_front: HashMap<usize, Back>,
+    /// The steps that opened a list in a short pause of the person's.
+    pub(crate) hurried: HashSet<usize>,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
     /// Since a `front` step, until a `wait`.
@@ -86,6 +88,7 @@ impl<'a> Run<'a> {
             on: None,
             set: Vec::new(),
             kept_front: HashMap::new(),
+            hurried: HashSet::new(),
             unfolded: None,
             stays_in_front: false,
             before_last: None,

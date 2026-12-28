@@ -53,7 +53,7 @@ pub struct Limits {
     /// How long the person's hands have to be still before that, and before an app is started or a file opened, which can
     /// bring it in front though it isn't asked to. Whoever has paused for so long mostly goes on pausing.
     pub still: Duration,
-    /// The same before opening, for one who doesn't pause that long in the time there is for it.
+    /// The same before opening an app, a file or a list of options, for one who doesn't pause that long in the time there is for it.
     pub gap: Duration,
     /// For their hands to be still.
     pub their_turn: Duration,

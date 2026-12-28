@@ -17,17 +17,13 @@ use crate::record::{Front, Who};
 use crate::view::{Id, View};
 
 /// How long a cancelled call can go unnoticed.
-const NOTICE: Duration = Duration::from_millis(20);
+pub(crate) const NOTICE: Duration = Duration::from_millis(20);
 /// When nothing is heard, look anyway: apps don't announce everything.
 const LOOK_ANYWAY: Duration = Duration::from_millis(200);
 /// How long to wait for the system to say that the front is back: before asking once more, and after that.
 const RETURNS: [Duration; 2] = [Duration::from_millis(100), Duration::from_millis(300)];
-pub(crate) const BUSY: &str = "the person is busy at the computer. Try again in a few seconds.";
 const TOO_LARGE: &str =
     "Its window changed as it came forward, and is too large to be judged again in the time there is.";
-const UNKNOWN: &str = "the system doesn't say which app is, so it couldn't be given back.";
-const SYSTEM: &str =
-    "the system is asking the person something, and nothing can come in front until they answer.";
 
 pub use crate::seen::Seen;
 
@@ -228,37 +224,17 @@ impl<'a> Watch<'a> {
         }
     }
 
-    /// Why no app can come in front now, if none can: the person's hands have to be still for so long, and it has to be
-    /// known whom to give the front back to.
-    pub(crate) fn unready(&self, still: Duration) -> Option<&'static str> {
-        let Person { front, idle } = self.person();
-        match (front.theirs, front.app) {
-            (None, _) => Some(UNKNOWN),
-            (_, None) => Some(SYSTEM),
-            _ => (idle < still).then_some(BUSY),
-        }
-    }
-
-    /// Waits until one can, as long as it is worth it. `what` says why that is needed.
-    pub(crate) fn until_still(&mut self, still: Duration, what: &str) -> Result<(), Receipt> {
-        let patience = self.now() + self.limits.their_turn;
-        while let Some(why) = self.unready(still) {
-            if self.now() >= patience {
-                return Err(failed(format!("{what}, and {why}")));
-            }
-            let rest = still.saturating_sub(self.person().idle);
-            let rest = if why == BUSY { rest.max(Duration::from_millis(1)) } else { NOTICE };
-            self.pause(self.now() + rest)?;
-        }
-        Ok(())
-    }
-
-    /// Borrows the front, if the person's hands are still.
+    /// Borrows the front, if the person's hands have been still for so long.
     ///
     /// The lease holds on to the watch, and [`Watch::pause`] and everything built on it needs the watch
     /// too: waiting with the front borrowed doesn't compile.
-    pub(crate) fn borrow<'w>(&'w mut self, forward: Permit, before: &Seen) -> Result<Lease<'w, 'a>, Undone> {
-        if self.unready(self.limits.still).is_some() {
+    pub(crate) fn borrow<'w>(
+        &'w mut self,
+        forward: Permit,
+        before: &Seen,
+        still: Duration,
+    ) -> Result<Lease<'w, 'a>, Undone> {
+        if self.unready(still).is_some() {
             return Err(Undone::Changed);
         }
         let (began, from, ticket) = (self.now(), self.person().front.theirs, forward.ticket());

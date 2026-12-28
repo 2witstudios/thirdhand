@@ -237,7 +237,8 @@ menu bar.
 - That pause is 1.0 s, by the lead's rule for how many keys may be lost. The proof lane measured on macOS 26 that an
   opening holds the keyboard for 37 ms on average (95% range 32 to 42), only while the list can be seen, and that
   another process learns of a key within 13 ms (40 keys). Not measured: the same for mouse events, and macOS 15. The
-  engine waits that long before every use of the front.
+  engine waits that long before every use of the front. Only for a list, if no such pause comes within 10 s, does it
+  take the next one of 350 ms, and the receipt says so.
 - If thirdhand ends while a list is open, a second process shuts it.
 - **That the app has answered the press says nothing of the list.** The answer came about 0.5 ms after the press,
   and the list up to 46 ms after it on macOS 15 (83 openings) and up to 117 ms on macOS 26 (71, run 52164472338). Taken for shut
