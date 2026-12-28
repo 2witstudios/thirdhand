@@ -306,3 +306,53 @@ fn how_late_the_front_is_reported() {
     let took = (0..10).map(tab).collect();
     told("Alt+Tab, from letting go until it is in front", took);
 }
+
+/// Only prints: how long after a key of the person's the hands know of it. The engine listens 20 ms for that.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn how_late_a_key_is_heard() {
+    let folder = folder("keys");
+    let form = open(&folder, 0, "form");
+    let (theirs, other) = (shown(form.front().unwrap()), shown(form.hands.find("Contract").unwrap().run));
+    let now = || form.hands.now();
+    let quiet = Duration::from_millis(48);
+    let keys = |n: usize, turns: bool| -> Vec<Duration> {
+        (0..n)
+            .map(|i| {
+                wait(&form.hands, "quiet", || form.hands.person().idle > quiet);
+                if turns {
+                    // In the very moment the front changes.
+                    switch_to(if i % 2 == 0 { other } else { theirs });
+                }
+                let from = now();
+                press(VK_F24, false);
+                // Its time is taken as it is heard, so it is new from then on.
+                wait(&form.hands, "the key", || form.hands.person().idle <= quiet / 2);
+                let took = now().since(from);
+                press(VK_F24, true);
+                took
+            })
+            .collect()
+    };
+    let over = |what: &str, all: Vec<Duration>| {
+        let late = all.iter().filter(|t| **t > Duration::from_millis(20)).count();
+        println!("{late} of {} came after more than 20 ms", all.len());
+        told(what, all);
+    };
+    over("a key, until it is heard", keys(300, false));
+    over("a key just as the front changes", keys(300, true));
+    let busy = std::sync::atomic::AtomicBool::new(true);
+    std::thread::scope(|s| {
+        for _ in 0..std::thread::available_parallelism().unwrap().get() * 2 {
+            s.spawn(|| {
+                while busy.load(std::sync::atomic::Ordering::Relaxed) {
+                    std::hint::spin_loop()
+                }
+            });
+        }
+        let (still, turns) = (keys(300, false), keys(300, true));
+        busy.store(false, std::sync::atomic::Ordering::Relaxed);
+        over("on a busy machine, a key", still);
+        over("on a busy machine, a key just as the front changes", turns);
+    });
+}
