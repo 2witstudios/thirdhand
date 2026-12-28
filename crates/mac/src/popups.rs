@@ -55,7 +55,7 @@ pub(crate) fn unfold(
     if windows::menu_is_open(s.pid) {
         return Err(No::Cannot(IS_OPEN));
     }
-    if !ready || !helper::about(s.pid, front::now().theirs) {
+    if !ready || !helper::about(s.pid) {
         return Err(No::Cannot("what would shut its list if thirdhand ended isn't running"));
     }
     let shows = |until| el.get("AXValue", until).map(|v| v.text()).ok();
