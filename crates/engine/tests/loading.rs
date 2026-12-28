@@ -122,6 +122,15 @@ fn a_wait_asks_nothing_about_a_page_that_is_still_loading() {
     assert_eq!((common::confirmed(&out), desk.person.asked.lock().unwrap().len()), (1, 0), "{}", out.text);
 }
 
+/// What comes just after its page has said that it is done isn't taken for a page that never came.
+#[test]
+fn a_wait_gives_a_page_a_moment_after_it_has_loaded() {
+    let desk = first(3_000, true);
+    desk.fake.world().apps[0].loads = Moment(Duration::from_millis(2_700));
+    let out = desk.act("App", &json!([{"do": "wait", "target": "Full name", "seconds": 20}]));
+    assert_eq!((common::confirmed(&out), desk.person.asked.lock().unwrap().len()), (1, 0), "{}", out.text);
+}
+
 /// However long the person thinks about the website, its page then has its time, whether it says that it is loading or not.
 #[test]
 fn a_question_takes_nothing_from_the_time_a_page_has() {
