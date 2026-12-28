@@ -1,0 +1,18 @@
+name: Measure
+on: { push: { branches: [pu/measure-139] } }
+permissions: { contents: read }
+jobs:
+  choice:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], engine: [with, without] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - if: matrix.engine == 'without'
+        run: git checkout aaf32598d43764f2daaed1a5178e49843bffd2d0 -- crates/engine crates/hands crates/server
+      - run: rustup toolchain install
+      - run: cargo test -p windows-hands --locked --test choice --no-run
+      - run: ./.github/clear-desktop.ps1
+      - timeout-minutes: 8
+        run: cargo test -p windows-hands --locked --test choice -- --ignored --nocapture
