@@ -11,7 +11,7 @@ use crate::hands::Moment;
 pub const THEIRS: &str =
     "The person was in that window last. Click or type into a control there first, then press the key.";
 /// Any other window that isn't known to be the agent's.
-pub const ELSEWHERE: &str = "no key was sent: the app's cursor isn't known to be in the window you work in, and the person may be typing there. Click the field or a control in your window first, then press the key";
+pub const ELSEWHERE: &str = "No key was sent: the app's cursor isn't known to be in the window you work in, and the person may be typing there. Click the field or a control in your window first, then press the key.";
 /// The agent used nothing in this window yet, and there can be a text in it: the person's, or a name that a dialog has filled in.
 pub const DRAFT: &str = "No key was sent: the cursor may be in a field that has text in it already, and you used nothing in this window yet. Click or type into the field or a control there first, then press the key.";
 
@@ -30,7 +30,8 @@ pub struct Agent(pub u64);
 pub enum InUse {
     /// This one.
     Window(u64),
-    /// The app has none open, so there is no text of the person's to hit. Only a menu's command goes there.
+    /// The app is known to have none open, so there is no text of the person's to hit. Only a menu's command goes there. One that is
+    /// minimised, hidden or on another desktop is open, and an app that doesn't answer is [`Unknown`](Self::Unknown).
     NoneOpen,
     /// The app doesn't say.
     Unknown,
