@@ -1,9 +1,9 @@
-<!doctype html><meta charset=utf-8><title>F=0 C=0 last=none</title>
-<style>#sheet{position:fixed;inset:0;background:#ddd}#bar{position:fixed;top:0;left:0;right:0;height:60px;background:#ccc}body{padding-top:70px}.far{margin-top:2500px}</style>
+<!doctype html><meta charset=utf-8><title>F=0 C=0 H=0 last=none</title>
+<style>#row{position:relative;display:flex;width:300px}#row>*{width:100px;height:22px}#sheet{position:fixed;inset:0;background:#ddd}#bar{position:fixed;top:0;left:0;right:0;height:60px;background:#ccc}body{padding-top:70px}.far{margin-top:2500px}</style>
 <div id=bar>Bar</div>
 <button id=cover>Cover all</button>
 <button id=plain>Plain button</button><button id=again>Again</button>
-<button class=busy data-for=200>Busy 200</button><button class=busy data-for=500>Busy 500</button><button class=busy data-for=1000>Busy 1000</button><button class=busy data-for=2000>Busy 2000</button>
+<button class=busy data-for=50>Busy 50</button><button class=busy data-for=200>Busy 200</button><button class=busy data-for=500>Busy 500</button><button class=busy data-for=1000>Busy 1000</button><button class=busy data-for=2000>Busy 2000</button>
 <label><input type=checkbox id=tick>Plain tick</label>
 <div class=group role=tablist><div role=tab tabindex=0 aria-selected=false data-n="Open tab">Open tab</div></div>
 <own-group role=radiogroup aria-label=Own><own-radio label="Own one" checked></own-radio><own-radio label="Own two"></own-radio></own-group>
@@ -12,14 +12,17 @@
 <div class=group><in-shadow data-n="Shadow tick" data-role=checkbox></in-shadow></div>
 <div class=group><in-shadow data-n="Stubborn tick" data-role=checkbox></in-shadow></div>
 <div class=group style="position:fixed;top:20px;left:0;z-index:-1"><in-shadow data-n="Covered button" data-role=button></in-shadow></div>
+<div class=group id=row><span>Left</span><in-shadow data-n="Row button" data-role=button></in-shadow><span>Right</span></div>
+<div class=group style="position:relative"><in-shadow data-n="Under button" data-role=button></in-shadow><div role=group aria-label=Elsewhere style="position:absolute;left:400px;top:0;width:9px;height:9px"><div id=away style="position:absolute;left:-400px;top:-2px;width:300px;height:24px;background:#ccc"></div></div></div>
+<button id=late>Cover on focus</button><button id=later>Cover and busy</button>
 <div class="group far"><in-shadow data-n="Far button" data-role=button></in-shadow></div>
 <script>
-// F counts what the page did, C the clicks it heard, and E names each of both with its time. A real click has a count, a press has none.
-let F = 0, C = 0, last = "none", E = [];
-const tell = () => document.title = `F=${F} C=${C} E=${E.slice(-8).join(",")} last=${last}`;
+// F counts what the page did, C the clicks it heard, H those of them on what lies over something, and E names each of both with its time. A real click has a count, a press has none.
+let F = 0, C = 0, H = 0, last = "none", E = [];
+const tell = () => document.title = `F=${F} C=${C} H=${H} E=${E.slice(-8).join(",")} last=${last}`;
 const at = () => Date.now() % 1000000;
 const does = n => { F++; last = n; E.push(`${n}:did:${at()}`); tell(); };
-addEventListener("click", e => { C++; E.push(`${e.target.dataset?.n ?? e.target.id}:${e.detail ? "click" : "press"}:${at()}`); tell(); }, true);
+addEventListener("click", e => { C++; H += ["bar", "sheet", "away"].includes(e.target.id); E.push(`${e.target.dataset?.n ?? e.target.id}:${e.detail ? "click" : "press"}:${at()}`); tell(); }, true);
 again.addEventListener("click", () => {
   E = [];
   document.querySelector("[data-n='Open tab']").setAttribute("aria-selected", false);
@@ -36,6 +39,15 @@ cover.addEventListener("click", () => {
   if (old) return old.remove();
   document.body.append(Object.assign(document.createElement("div"), { id: "sheet", textContent: "Sheet" }));
 });
+// It lays something over all of it as its window comes to the front, is then busy for so long, and takes that away as it goes.
+const once = wait => addEventListener("focus", () => {
+  cover.click();
+  const end = Date.now() + wait;
+  while (Date.now() < end);
+  addEventListener("blur", () => cover.click(), { once: true });
+}, { once: true });
+late.addEventListener("click", () => once(0));
+later.addEventListener("click", () => once(200));
 plain.addEventListener("click", () => does("Plain button"));
 tick.addEventListener("change", () => does("Plain tick"));
 // A role on something of the page's own in a shadow root, and what hears the click is outside of it.

@@ -12,7 +12,16 @@ use objc2_core_graphics::{
 
 use super::{act, lines, named, until};
 
+pub(super) mod through;
+mod raw;
+
 pub(super) const PAGE: &str = include_str!("page.html");
+
+/// How many clicks went to what lies over something.
+fn hits(view: &View) -> u32 {
+    let title = lines(view).into_iter().find(|l| l.contains("H=")).unwrap();
+    title.split("H=").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap()
+}
 
 /// What the page says that it did, how many clicks it heard, and what the last thing was.
 fn book(view: &View) -> (u32, u32, String) {
@@ -195,7 +204,7 @@ pub(super) fn tries(browser: &str, mac: &Mac, app: &App) {
     if !chrome {
         return;
     }
-    // What lies under something else gets no click.
+    // What lies under something else gets no click, and that it heard none is seen below. The page says so from behind.
     let before = book(&read(mac, app));
     let covered = press(mac, app, "Covered button", nothing);
     assert!(matches!(covered.said, Err(Trouble::Cannot(_))) && !covered.front, "{:?}", covered.said);
@@ -229,4 +238,5 @@ pub(super) fn tries(browser: &str, mac: &Mac, app: &App) {
     took.sort();
     println!("       a plain button, 40 presses: median {:?}, longest {:?}", took[20], took[39]);
     late(mac, app);
+    through::tries(browser, mac, app);
 }
