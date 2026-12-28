@@ -386,9 +386,7 @@ fn forbidden(app: &App, action: &Action, view: &View) -> Option<No> {
         Thing::Written(Cursor::In(c)) if !c.role.acts() || c.role == Role::Image => Some(
             "The cursor is in something thirdhand can't see into, so nothing is typed. Click a field first.",
         ),
-        Thing::Written(Cursor::Unseen) => {
-            Some("The cursor is somewhere that isn't shown, so nothing is typed. Click the field first.")
-        }
+        Thing::Written(Cursor::Unseen | Cursor::Nowhere) if view.focus.is_some() => Some(UNTOLD),
         _ => None,
     });
     why.map(|why| No::new(why, PASSWORDS))
@@ -396,5 +394,7 @@ fn forbidden(app: &App, action: &Action, view: &View) -> Option<No> {
 
 /// No list of options that we opened stays open.
 const TIDIES: &str = "always/tidies";
-/// Nothing is typed into a password field, nor where it can't be told whether it is one.
-const PASSWORDS: &str = "always/passwords";
+/// Nothing is typed into a password field, nor where it can't be told whether it is one, nor pasted into a window itself.
+pub(crate) const PASSWORDS: &str = "always/passwords";
+pub(crate) const UNTOLD: &str = "It can't be told what the cursor is in, so no text is put in or taken out there. \
+    Click the control first, or use a menu item for it.";

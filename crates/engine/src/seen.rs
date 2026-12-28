@@ -5,6 +5,7 @@ use std::ops::Deref;
 use crate::guard::Permit;
 use crate::hands::Action;
 use crate::place::Place;
+use crate::reach::{Cursor, cursor};
 use crate::view::{Id, View};
 
 /// What the window showed. Read from the app, and from nowhere else.
@@ -36,7 +37,7 @@ impl Seen {
     /// Keys land on what has the cursor. One that was known stays: the platform sees if it is another by now.
     pub(crate) fn aim(&self, action: &mut Action) {
         if let Action::Keys(_, at @ None) = action {
-            *at = self.view.focus.and_then(|f| self.view.get(f)).cloned();
+            *at = if let Cursor::In(c) = cursor(&self.view) { Some(c) } else { None };
         }
     }
 
