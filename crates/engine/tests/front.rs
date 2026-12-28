@@ -171,7 +171,11 @@ fn the_call_ends_when_the_front_was_not_given_back() {
     let more = [("click", "Newsletter", ""), ("press", "cmd+s", "")];
     let out = desk.does(&[&[("press", "cmd+s", "")], &more[..]].concat());
     let line = out.text.lines().find(|l| l.starts_with("2. ")).unwrap();
-    assert!(line.contains("This wasn't done, because a window of the app may still be in front"), "{}", out.text);
+    assert!(
+        line.contains("This wasn't done, because a window of the app may still be in front"),
+        "{}",
+        out.text
+    );
     assert!(out.receipts.len() == 2 && out.failed && desk.fake.world().asked.len() == 1, "{}", out.text);
     assert_eq!(desk.fake.world().journal.len(), 1);
     assert_eq!(confirmed(&desk.does(&more[..1])), 1);
