@@ -1,9 +1,10 @@
 //! A person at work, simulated. They type, click, drag, copy, paste and change windows while an agent works
 //! behind them, and `witness` says what they lost and what was borrowed from them.
 //!
-//!   witness [--seed N] [--front MS] [--keyboard MS] [--opening KEYS] [--writer 1-5]
+//!   witness [--seed N] [--front MS] [--keyboard MS] [--opening KEYS] [--writer 1-5] [--all-keys]
 //!
-//! With `--writer` they type with the rhythm of people who write a text (`rhythm.rs`): 1 pauses least, 5 most.
+//! With `--writer` they type with the rhythm of people who write a text (`rhythm.rs`): 1 pauses least, 5 most. With `--all-keys` they often
+//! press Return and Tab, copy and paste after the round too: keys that do more than a letter where they don't belong.
 //!
 //! It prints `ready` when the person has begun and `round` when they have done one of everything. Then they go on typing. Tell it on
 //! stdin what the agent is doing, a line for each step. When stdin ends, after the round, it prints a report.
@@ -138,7 +139,7 @@ impl Person {
             Task::Type(keys) => {
                 for (c, pause) in keys {
                     wait(pause);
-                    self.did(format!("key {c}"));
+                    self.did(format!("key {}", hands::called(c)));
                     hands::key(c, false);
                 }
             }
@@ -227,7 +228,7 @@ fn watch(ours: [u32; 2], story: &Mutex<Story>, over: &AtomicBool) {
     }
 }
 
-fn work(seed: u64, mut typing: Typing, limits: Limits) -> Result<bool, Error> {
+fn work(seed: u64, mut typing: Typing, all_keys: bool, limits: Limits) -> Result<bool, Error> {
     let story = Shared::<Story>::default();
     let windows = [Window::open(0, &story)?, Window::open(1, &story)?];
     let ours = [windows[0].process.id(), windows[1].process.id()];
@@ -292,8 +293,8 @@ fn work(seed: u64, mut typing: Typing, limits: Limits) -> Result<bool, Error> {
     }
     tell("round");
     while !told.load(Ordering::Relaxed) {
-        let (some, think) = typing.some(&mut rng);
-        person.act(some);
+        let (task, think) = if all_keys { typing.any(&mut rng) } else { typing.some(&mut rng) };
+        person.act(task);
         wait(think);
     }
     // What is still on its way.
@@ -316,7 +317,7 @@ fn main() -> ExitCode {
             Err("this types and clicks. Run it on a hosted machine, through a workflow, or with --nobody-here".into())
         }
         _ if number("--writer", 0) > 5 => Err("there are five kinds of writer".into()),
-        _ => work(number("--seed", now()), number("--writer", 0).checked_sub(1).map_or(Typing::Phrases, |kind| Typing::Writer(kind as usize, 0)), Limits { front: number("--front", 0), keyboard: number("--keyboard", 0), opening: number("--opening", 0) as usize }),
+        _ => work(number("--seed", now()), number("--writer", 0).checked_sub(1).map_or(Typing::Phrases, |kind| Typing::Writer(kind as usize, 0)), args.iter().any(|a| a == "--all-keys"), Limits { front: number("--front", 0), keyboard: number("--keyboard", 0), opening: number("--opening", 0) as usize }),
     };
     match done {
         Ok(true) => ExitCode::SUCCESS,

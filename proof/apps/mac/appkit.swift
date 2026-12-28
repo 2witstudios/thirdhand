@@ -28,6 +28,9 @@ final class App: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSTableVi
         let bar = NSMenu(), first = NSMenuItem(), second = NSMenuItem(), actions = NSMenu(title: "Actions")
         first.submenu = NSMenu(title: "App"); second.submenu = actions; bar.addItem(first); bar.addItem(second)
         actions.addItem(withTitle: "Refresh", action: #selector(refresh), keyEquivalent: "r").target = self
+        // As every app has it: without this menu Command+C and Command+V would do nothing in its fields.
+        let third = NSMenuItem(), edit = NSMenu(title: "Edit"); third.submenu = edit; bar.addItem(third)
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"); edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         NSApp.mainMenu = bar
         window.orderBack(nil)
         Content.ready()

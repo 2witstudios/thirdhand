@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Each tool as its makers' documentation says, on a hosted Mac. DO_NOT_TRACK is the first thing Cua Driver looks at
+# Each tool as its makers' documentation says, on a hosted Mac. With `ours`, only ours and the simulated person. DO_NOT_TRACK is the first thing Cua Driver looks at
 # before it sends anything; the other two send nothing that we found. The versions are the newest of 2026-12-27, so that all runs measure
 # the same; they are looked up again just before the five runs of the table.
 set -euo pipefail
@@ -8,6 +8,13 @@ export DO_NOT_TRACK=1
 db="/Library/Application Support/com.apple.TCC/TCC.db"
 # What a person allows in System Settings. A hosted machine is thrown away afterwards, and lets root write it.
 allow() { sudo sqlite3 "$db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('$1', '$2', $3, 2, 4, 1, 0, 'UNUSED', 0);"; }
+# Our new one, built beforehand. It needs no more than this.
+allow kTCCServiceAccessibility "$PWD/proof/rivals/new/target/release/thirdhand-new" 1
+# Under as-an-app.sh macOS holds the Python that runs the comparison responsible for all it starts, as it would the agent's own program,
+# and asks whether that one may do it. Without this the simulated person's clicks are lost (run 52201648887).
+python=$(python3 -c 'import os, sys; print(os.path.realpath(sys.executable))')
+for service in kTCCServiceAccessibility kTCCServicePostEvent; do allow $service "$python" 1; done
+[ "${1:-}" = ours ] && { sudo pkill -x tccd || true; exit; }
 # https://cua.ai/docs/cua-driver, "Install". Without its guide to the permissions, which would wait for a person. It may clear old
 # permissions of its own, so they are given afterwards.
 export CUA_DRIVER_RS_TELEMETRY_ENABLED=0 CUA_DRIVER_RS_VERSION=0.86.0
@@ -19,12 +26,6 @@ for service in kTCCServiceAccessibility kTCCServiceScreenCapture; do allow $serv
 seen="$HOME/Library/Group Containers/group.com.apple.replayd/ScreenCaptureApprovals.plist"; mkdir -p "$(dirname "$seen")"
 defaults write "$seen" com.trycua.driver -dict kScreenCaptureApprovalLastAlerted -date "3024-01-01 00:00:00 +0000" kScreenCaptureApprovalLastUsed -date "3024-01-01 00:00:00 +0000"
 killall -HUP replayd || true
-# Our new one, built beforehand. It needs no more than this.
-allow kTCCServiceAccessibility "$PWD/proof/rivals/new/target/release/thirdhand-new" 1
-# Under as-an-app.sh macOS holds the Python that runs the comparison responsible for all it starts, as it would the agent's own program,
-# and asks whether that one may do it. Without this the simulated person's clicks are lost (run 52201648887).
-python=$(python3 -c 'import os, sys; print(os.path.realpath(sys.executable))')
-for service in kTCCServiceAccessibility kTCCServicePostEvent; do allow $service "$python" 1; done
 echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 # https://github.com/vercel-labs/agent-desktop, "Install"
 npm install -g agent-desktop@1.4.1

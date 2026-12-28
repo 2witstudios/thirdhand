@@ -55,6 +55,23 @@ impl Typing {
         }
         (Task::Type(keys), 0)
     }
+
+    /// With them often what does more in an app than a letter: Space, Return, Tab, Copy and Paste, much more often than people do.
+    pub fn any(&mut self, rng: &mut Rng) -> (Task, u64) {
+        match rng.within(0, 5) {
+            0 => (Task::Copy, rng.within(150, 700)),
+            1 => (Task::Paste, rng.within(150, 700)),
+            _ => {
+                let (mut task, think) = self.some(rng);
+                if let Task::Type(keys) = &mut task {
+                    for key in keys.iter_mut().filter(|k| k.0 == ' ') {
+                        key.0 = [' ', '\r', '\t'][rng.within(0, 2) as usize];
+                    }
+                }
+                (task, think)
+            }
+        }
+    }
 }
 
 /// A round has every kind of task at least once, typing in between, in an order of its own.

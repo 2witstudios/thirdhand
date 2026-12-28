@@ -100,6 +100,8 @@ fn an_opening_of_a_list_is_counted_apart() {
     };
     let r = judged(&|s| s.got.retain(|g| g.what != "key c"));
     assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 4979, "ms": 30, "keys": 1, "copies": 0, "seen": true, "during": "choose Plan" }])));
+    // It is no loss, and named all the same.
+    assert_eq!((&r["lost"], &r["never_arrived"]), (&json!([]), &json!([{ "at_ms": 4999, "what": "key c", "during": "choose Plan" }])));
     // One key more than it may take, a key at another time, a click, a window that stays, and a list that does.
     let bad: [&dyn Fn(&mut Story); 5] = [
         &|s| s.did.extend(["key d", "key e"].map(|k| Did { at: 5001 * MS, desk: 1, what: k.into() })),

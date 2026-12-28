@@ -7,7 +7,8 @@ import itertools, json, pathlib, sys, time
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path[:0] = [str(HERE), str(ROOT / "proof/apps"), str(ROOT / "proof/witness")]
 from check import SYSTEM, WINDOWS, App, HOSTED, here
 from drive import Witness
-from routes import JOBS, PAGES, TOOLS, forms
+from jobs import clean, forms
+from routes import JOBS, PAGES, TOOLS
 
 RAW = ROOT / "build/rivals/raw.jsonl"
 
@@ -26,7 +27,7 @@ def once(tool, job, seed):
         w.step(job); tool.begin(); t = time.perf_counter(); answer = tool.do(job, app); ms = round((time.perf_counter() - t) * 1000)
         ok = right(job, app, answer); time.sleep(.5); w.step("nothing"); report = w.end()
         return {"system": SYSTEM, "tool": tool.name, "version": s.about["serverInfo"], "job": job, "run": seed, "right": ok, "unsuited": not ok and bool(tool.refusal) and tool.refusal in answer, "ms": ms, "calls": s.calls - calls, "first": tool.first, "characters": s.characters - characters,
-                "past": getattr(tool, "past", False), "pictures": s.pictures - pictures, "answer": answer, "ways": tool.ways, "asked": tool.questions(), "record": [r for r in app.rows() if r["what"] not in ("key", "focus", "focus lost")][-40:], "person": report}
+                "past": getattr(tool, "past", False), "pictures": s.pictures - pictures, "answer": answer, "ways": tool.ways, "asked": tool.questions(), "record": app.rows(), "person": report}
     finally: w.p.kill(); app.close()
 
 def main(runs, jobs, names, past=False):
@@ -40,7 +41,7 @@ def main(runs, jobs, names, past=False):
             if past: tool.past = True
             for seed in runs:
                 r = once(tool, job, seed); raw.write(json.dumps(r, ensure_ascii=False) + "\n"); raw.flush(); lost = r["person"]["lost"]
-                print("right" if r["right"] else "won't" if r["unsuited"] else "WRONG", f"{tool.name}: {job}, {r['ms']} ms, {r['calls']} calls, {f'the first try {r['first']}' if r['first'] else 'one try'}, {r['characters']} characters; lost {len(lost)}", *r["ways"], *(f"ASKED {q}" for q in r["asked"]), *sorted({l['what'][:90] for l in lost})[:3], flush=True)
+                print("right" + " but not clean" * (not clean(r)) if r["right"] else "won't" if r["unsuited"] else "WRONG", f"{tool.name}: {job}, {r['ms']} ms, {r['calls']} calls, {f'the first try {r['first']}' if r['first'] else 'one try'}, {r['characters']} characters; lost {len(lost)}", *r["ways"], *(f"ASKED {q}" for q in r["asked"]), *sorted({l['what'][:90] for l in lost})[:3], flush=True)
                 if not r["right"]: print("      answer:", r["answer"][-900:].replace("\n", " | "), "\n      record:", str(r["record"][-6:])[:500], flush=True)
             tool.close()
 

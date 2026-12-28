@@ -28,6 +28,9 @@ const BLIND: u64 = 500_000;
 /// How a line begins that is no step of the agent's, but what thirdhand said of the last one.
 const SAID: &str = "thirdhand said";
 
+/// How a loss ends that was sent and that no window of theirs got.
+const NEVER: &str = "” never arrived";
+
 struct Loss {
     at: u64,
     what: String,
@@ -55,6 +58,8 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
     for desk in 0..2 {
         slowest = slowest.max(compare(story, desk, &mut losses));
     }
+    // All of them, before any is put down to a list: an app they went into has them in its own record.
+    let never: Vec<Value> = losses.iter().filter(|l| l.what.ends_with(NEVER)).map(|l| json!({ "at_ms": l.at.saturating_sub(story.began) / 1000, "what": l.what.trim_start_matches('“').trim_end_matches(NEVER), "during": story.step(l.at) })).collect();
     let mut borrowed = borrowings(story, &mut losses);
     if limits.opening > 0 {
         unseen(story, &mut borrowed);
@@ -85,6 +90,8 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
     let count = |kind: &str| story.did.iter().filter(|d| d.what.starts_with(kind)).count();
     let mut report = json!({
         "ok": losses.is_empty(),
+        "began": story.began,
+        "never_arrived": never,
         "seconds": ms(story.ended) as f64 / 1000.0,
         "did": { "keys": count("key"), "clicks and drags": count("down"), "copies": count("copy"), "pastes": count("paste"), "switches": story.switched.len() },
         "slowest_ms": slowest / 1000,
@@ -129,7 +136,7 @@ fn compare(story: &Story, desk: usize, losses: &mut Vec<Loss>) -> u64 {
             slowest = slowest.max(got[j].at.saturating_sub(did[i].at));
             (i, j) = (i + 1, j + 1);
         } else if j == got.len() || i < did.len() && best[i + 1][j] >= best[i][j + 1] {
-            losses.push(Loss { at: did[i].at, what: format!("“{}” never arrived", did[i].what) });
+            losses.push(Loss { at: did[i].at, what: format!("“{}{NEVER}", did[i].what) });
             i += 1;
         } else {
             losses.push(Loss { at: got[j].at, what: format!("the person's window got “{}”, which they didn't do", got[j].what) });

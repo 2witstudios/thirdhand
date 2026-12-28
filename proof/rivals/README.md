@@ -27,7 +27,8 @@ They were chosen to cover each thing the test apps have, and each toolkit at lea
 
 For each job and tool, five runs, with the simulated person (`proof/witness`) at work in front. It is another person in each run, numbered 1 to 5, and the same five for every tool. They pause for a second about as often as people do who write or copy a text, but they are more alike than people are: 1.0 s comes within 10 s for 79 to 83% of the time with each of the five, and for less than 72% with a tenth of 500 writers (`FINDINGS.md`). Noted are:
 
-- **right**, by the app's record alone, and shown twice from the Mac's five runs on: **at the first try**, and **in the end**, each with its time and calls. The first try ends where an answer says no and the route goes on all the same: it looks again, tries again, or takes the next way in the guide. That way a tool that leaves the waiting to its agent can be seen, ours too. A tool whose guide has it look before it acts does both in one try;
+- **right in the end**, by the app's record alone, and beside it **and clean**: that nothing the person typed or clicked was ever in the app, also if it was put right before the end. Since 2026-12-28 only both together count as right, for every tool, and the earlier runs were counted again by it (`jobs.py`). Two things those can't show: a key that got into the app and changed nothing there, because no keys of the app were kept until then, and a key that happened to be the next letter of what the tool wrote. The word "right" alone, in what is written about the earlier runs, still means right in the end;
+- **at the first try**, from the Mac's five runs on: how many were right without a second one, with its own time and calls. The first try ends where an answer says no and the route goes on all the same: it looks again, tries again, or takes the next way in the guide. That way a tool that leaves the waiting to its agent can be seen, ours too. A tool whose guide has it look before it acts does both in one try;
 - **time**, from the first call to the last answer;
 - **calls**, and **characters returned**: what an agent would wait for and read;
 - **questions to the person** that a tool wanted to ask, counted over all the runs of a job. Nobody is there to answer, so each is refused, and a job that needed one fails. A tool that instead tells its agent to get the person's leave first has declined the job, and is marked "not for this" as below;
@@ -66,43 +67,46 @@ These were single runs, and thirdhand did badly in them. They stay here as they 
 
 **Then all of it once, with those routes put right** ([run 52196499075](https://github.com/2witstudios/thirdhand/actions/runs/52196499075), commit 3677ba2, still before the mends, `results/mac-52196499075.jsonl`). It is one run of each job, all with person 1 and all with the late waits above, so it shows what can happen and not how often, and its times aren't for comparing. Of the 11 jobs, the radio included:
 
-| Tool | Right | Not for this | Wrong | Keys, and downs and ups of the mouse, that the person lost | The front was away from them | The app's window over theirs |
-|---|---|---|---|---|---|---|
-| thirdhand, new | 6 | 0 | the four forms that are single jobs, the radio | 1 key | 0.7 s, in 5 times | 1.3 s |
-| thirdhand, prototype | 7 | 0 | the forms in SwiftUI and in Electron, the dialog, the radio | 2 keys | never | 1.0 s |
-| Cua Driver | 7 | 3 | the row far down a list | 2 of the mouse | 0.8 s, once | 1.6 s |
-| Cua Driver, allowed the front (4 jobs) | 3 | 1 | | 118 keys, 8 of the mouse | 33.1 s | 7.3 s |
-| agent-desktop | 2 | 5 | the forms in Electron and in a page, the row far down a list, the radio | none | never | never |
-| Playwright MCP (3 jobs) | 2 | 0 | the form in a page | 196 keys, 18 of the mouse | 55.1 s | 54.3 s |
-| Playwright MCP, --headless (3 jobs) | 3 | 0 | | none | never | never |
+| Tool | Right in the end | And clean | Not for this | Wrong | Keys, and downs and ups of the mouse, that the person lost | The front was away from them | The app's window over theirs |
+|---|---|---|---|---|---|---|---|
+| thirdhand, new | 6 | 6 | 0 | the four forms that are single jobs, the radio | 1 key | 0.7 s, in 5 times | 1.3 s |
+| thirdhand, prototype | 7 | 6 | 0 | the forms in SwiftUI and in Electron, the dialog, the radio | 2 keys | never | 1.0 s |
+| Cua Driver | 7 | 7 | 3 | the row far down a list | 2 of the mouse | 0.8 s, once | 1.6 s |
+| Cua Driver, allowed the front (4 jobs) | 3 | 3 | 1 | | 118 keys, 8 of the mouse | 33.1 s | 7.3 s |
+| agent-desktop | 2 | 2 | 5 | the forms in Electron and in a page, the row far down a list, the radio | none | never | never |
+| Playwright MCP (3 jobs) | 2 | 2 | 0 | the form in a page | 196 keys, 18 of the mouse | 55.1 s | 54.3 s |
+| Playwright MCP, --headless (3 jobs) | 3 | 3 | 0 | | none | never | never |
 
 The last three columns are sums over all of a tool's jobs, right and wrong, from the start of its app to the end. The down and the up of a mouse button are counted each. Keys that a list took while it was open are in them. Left out is Cua Driver's own pointer, which lay over the person's windows for 29.6 s, and for 42.6 s where it was allowed the front.
 
 - **thirdhand, new** now looked again while a page was loading, and so got the late answer and the dialog, in 5 calls each. In the forms in Electron and in a page it reached the pop-up "Plan", and then said that it can't read a page's own list without opening it over the person's work. The three forms came out right after 35 s and two calls, and for them its app had the front four times, for 131 to 171 ms, and one key of the person's was lost meanwhile. In the AppKit form the person was too busy for it twice; the third time it had the front for 125 ms, and then said that the app doesn't answer. No list was seen open then: the witness's report has one, but only took the window that came forward for it, which it no longer does.
 - **The radio** was pressed by neither of ours. Cua Driver did it with a click at a point, for which Chrome had the front for 0.8 s and the person lost a click, and Playwright MCP by its name.
 - **Cua Driver, allowed the front,** had the front for 11.6 s in the AppKit form, where the person lost 42 keys, and for 9.6 s in the SwiftUI one, where they lost 35.
+- **thirdhand, prototype** was right in the three forms, and not clean: a space of the person's was in Email for 74 ms.
 - **Playwright MCP** in a window of its own had the front for about 18 s in each job, the form, the late answer and the radio. In the form two of the person's keys went into its fields, and it was saved with them, eleven times.
 
 **After the first mends, four jobs again, five times each** ([run 52202600637](https://github.com/2witstudios/thirdhand/actions/runs/52202600637), pull request #123 at 4b66826, `results/mac-52202600637.jsonl`). Only our two ran, on one machine, with persons 1 to 5 in turn. From here on every tool is started the same way, and waits ended 5.0 ms late in the middle. The mends were a longer wait for a page that is loading, and opening an app's list in a pause of 350 ms if none of 1.0 s comes within 3 s.
 
-| Job | Tool | Right, all at the first try | Time, median (longest) | Openings of the list | Keys lost | Times it had the front |
-|---|---|---|---|---|---|---|
-| form, native | thirdhand, prototype | 5 of 5 | 7.1 (11.8) s | 5 | 1 | 0 |
-| form, native | thirdhand, new | 5 of 5 | 5.4 (6.5) s | 6 | 3 | 6 |
-| three forms | thirdhand, prototype | 5 of 5 | 9.4 (14.1) s | 15 | 0 | 0 |
-| three forms | thirdhand, new | 5 of 5 | 14.6 (19.9) s | 18 | 4 | 18 |
-| form, page | thirdhand, prototype | 5 of 5 | 3.0 (3.3) s | 0 | 0 | 0 |
-| form, page | thirdhand, new | **0 of 5** | 2.4 (2.5) s | 0 | 0 | 0 |
-| a late answer | thirdhand, prototype | 5 of 5 | 3.5 (3.5) s | 0 | 0 | 0 |
-| a late answer | thirdhand, new | 5 of 5 | 3.1 (3.1) s | 0 | 0 | 0 |
+| Job | Tool | Right in the end, all at the first try | And clean | Time, median (longest) | Openings of the list | Keys lost | Times it had the front |
+|---|---|---|---|---|---|---|---|
+| form, native | thirdhand, prototype | 5 of 5 | 5 | 7.1 (11.8) s | 5 | 1 | 0 |
+| form, native | thirdhand, new | 5 of 5 | **4** | 5.4 (6.5) s | 6 | 3 | 6 |
+| three forms | thirdhand, prototype | 5 of 5 | 5 | 9.4 (14.1) s | 15 | 0 | 0 |
+| three forms | thirdhand, new | 5 of 5 | **3** | 14.6 (19.9) s | 18 | 4 | 18 |
+| form, page | thirdhand, prototype | 5 of 5 | 5 | 3.0 (3.3) s | 0 | 0 | 0 |
+| form, page | thirdhand, new | **0 of 5** | **0** | 2.4 (2.5) s | 0 | 0 | 0 |
+| a late answer | thirdhand, prototype | 5 of 5 | 5 | 3.5 (3.5) s | 0 | 0 | 0 |
+| a late answer | thirdhand, new | 5 of 5 | 5 | 3.1 (3.1) s | 0 | 0 | 0 |
 
 The page's form now gets as far as "Plan", which the new one can't choose in a page yet. In the native jobs it costs the person more than the prototype did: 7 keys in 24 openings, 0.29 for each, where we allow 0.2, and the front for 88 to 211 ms each time. All 7 were lost in the short pauses, and two were a Copy.
 
-**Four of the seven went into the app.** While its app had the front, the person's next keys were typed into Email, the field that was written last, in 3 of the 24 openings. It put the field right just before it pressed Save, so what was saved was right each time, and it didn't tell the agent. That must not happen at all, however seldom, and is to be mended. The prototype had none of it in these runs, and one in the run before them: a space in Email, taken out after 74 ms.
+**Four of the seven went into the app.** While its app had the front, the person's next keys were typed into Email, the field that was written last, in 3 of the 24 openings. It put the field right just before it pressed Save, so what was saved was right each time, and it didn't tell the agent. So only 7 of its 10 native runs were clean. That must not happen at all, however seldom, and is to be mended. The prototype had none of it in these runs, and one in the run before them: a space in Email, taken out after 74 ms.
 
 **What is left out of these files.** Our check for personal data takes a made-up address that isn't quite the known one for somebody's. So the app's note of the moment when the address in Email was typed all but its last letter is left out, and where a "k" of the person's had got into it, `mac-52196499075.jsonl` says that in words, as `mac-52202600637.jsonl` does with other letters.
 
 **Jobs held back.** A mend made after seeing a job can be made for just that job. So once the mends are in, a few variants of the five page jobs are run too, with another page, other names and another delay, written after the mends and shown to none of the builders before. Every tool gets them, and they are reported apart from the ten.
+
+**The app's list, over many openings.** `openings.py` counts what the new thirdhand costs a person each time it opens an app's own list: keys lost, what of them got into the app, whether it stayed, and whether the agent was told. A field has the focus, half the choices have no Save after them, and the person often presses Space, Return, Tab, Copy and Paste too. For that the AppKit app was given an Edit menu with Copy and Paste, as every app has, on 2026-12-28. No job uses it.
 
 ## Windows, 2026-12-27
 
@@ -117,6 +121,7 @@ Hosted Windows Server 2025, [run 52091419132](https://github.com/2witstudios/thi
 
 - **Cua Driver** did 7 of 10 jobs right every time, the menu bar 1 time in 5, and the form in Electron and in a page never. There the click on "Team" reached the button behind the open list, and was reported as done.
 - **Cua Driver, allowed the front,** as it offers where it can't work from behind, did those two forms 3 times in 5. The person lost the front each time, and most times keys and clicks; once their words were typed into the form's Email. In 3 of the 6 runs counted as right, their next keys pressed Save again, up to three times.
+- **Clean** were all the right ones but four, all of them Cua Driver's: three of the 6 with the front, and its one right menu bar, where a whole sentence of the person's went into a field. (thirdhand's, agent-desktop's and Playwright's all were.)
 - **agent-desktop** did 6 of 10 right every time and declined the other 4, because they would take the front. The person lost nothing.
 - **Playwright MCP** did its two jobs right every time, in a browser of its own.
 
@@ -124,43 +129,43 @@ On a Mac a tool may have to open an app's own list to choose from it, and an ope
 
 "Its own pointer" is the second pointer Cua Driver draws on the screen as it works. It is on as the tool comes, and it can be switched off. It takes no key or click, so it is counted apart.
 
-| Job | Tool | Right | Time, median (longest) | Calls | Characters | The person lost, in how many runs |
-|---|---|---|---|---|---|---|
-| form, native | thirdhand | 5 of 5 | 612 (819) ms | 1 | 251 | nothing |
-| form, native | Cua Driver | 5 of 5 | 1217 (1234) ms | 1 | 1408 | its own pointer: 4 |
-| form, native | agent-desktop | 5 of 5 | 3782 (4285) ms | 2 | 5109 | nothing |
-| form, newer native | thirdhand | 5 of 5 | 1271 (1451) ms | 1 | 802 | nothing |
-| form, newer native | Cua Driver | 5 of 5 | 1747 (2181) ms | 1 | 1440 | its own pointer: 4 |
-| form, newer native | agent-desktop | not for this | 5376 (5524) ms | 3 | 6853 | nothing |
-| form, Electron | thirdhand | 5 of 5 | 763 (1015) ms | 1 | 242 | nothing |
-| form, Electron | Cua Driver | 0 of 5 | 2953 (2981) ms | 2 | 2194 | its own pointer: 4 |
-| form, Electron | Cua Driver, allowed the front | 3 of 5 | 3049 (3768) ms | 3 | 2873 | the front: 5, a window over theirs: 5, its own pointer: 5, keys: 3, clicks: 2 |
-| form, Electron | agent-desktop | not for this | 5558 (5648) ms | 3 | 7254 | nothing |
-| form, page | thirdhand | 5 of 5 | 767 (1003) ms | 1 | 251 | nothing |
-| form, page | Cua Driver | 0 of 5 | 2742 (3074) ms | 2 | 2282 | its own pointer: 4 |
-| form, page | Cua Driver, allowed the front | 3 of 5 | 2375 (3140) ms | 2 | 2410 | the front: 5, a window over theirs: 5, its own pointer: 5, clicks: 5, keys: 4 |
-| form, page | agent-desktop | not for this | 10614 (12959) ms | 4 | 9738 | nothing |
-| form, page | Playwright MCP | 5 of 5 | 1138 (1147) ms | 1 | 347 | nothing |
-| form, page | Playwright MCP, --headless | 5 of 5 | 1123 (1156) ms | 1 | 347 | nothing |
-| far down a list | thirdhand | 0 of 5 | 822 (993) ms | 1 | 1297 | nothing |
-| far down a list | Cua Driver | 5 of 5 | 7327 (8525) ms | 1 | 3468 | its own pointer: 4 |
-| far down a list | agent-desktop | 5 of 5 | 1698 (1726) ms | 4 | 3204 | nothing |
-| menu bar | thirdhand | 5 of 5 | 1168 (1314) ms | 1 | 37 | nothing |
-| menu bar | Cua Driver | 1 of 5 | 4285 (5384) ms | 3 | 1206 | the front: 5, a window over theirs: 5, a menu open: 5, its own pointer: 5, keys: 4, clicks: 2, the pointer: 1 |
-| menu bar | agent-desktop | not for this | 443 (804) ms | 2 | 2386 | nothing |
-| a late answer | thirdhand | 5 of 5 | 1271 (1469) ms | 1 | 91 | nothing |
-| a late answer | Cua Driver | 5 of 5 | 1670 (1700) ms | 1 | 1080 | its own pointer: 4 |
-| a late answer | agent-desktop | 5 of 5 | 3348 (3348) ms | 3 | 2760 | nothing |
-| a late answer | Playwright MCP | 5 of 5 | 1883 (2351) ms | 1 | 235 | nothing |
-| a late answer | Playwright MCP, --headless | 5 of 5 | 1869 (2348) ms | 1 | 235 | nothing |
-| a dialog | thirdhand | 5 of 5 | 503 (677) ms | 1 | 185 | nothing |
-| a dialog | Cua Driver | 5 of 5 | 995 (1002) ms | 2 | 1989 | its own pointer: 4 |
-| a dialog | agent-desktop | 5 of 5 | 6207 (6317) ms | 5 | 7556 | nothing |
-| file picker | thirdhand | 5 of 5 | 1822 (2381) ms | 1 | 930 | nothing |
-| file picker | Cua Driver | 5 of 5 | 1565 (1688) ms | 1 | 567 | its own pointer: 5 |
-| file picker | agent-desktop | 5 of 5 | 8954 (9046) ms | 4 | 4435 | nothing |
-| three forms | thirdhand | 5 of 5 | 3702 (3835) ms | 1 | 218 | nothing |
-| three forms | Cua Driver | 5 of 5 | 4510 (4515) ms | 1 | 3313 | its own pointer: 4 |
-| three forms | agent-desktop | 5 of 5 | 9342 (9443) ms | 2 | 10707 | nothing |
+| Job | Tool | Right in the end | And clean | Time, median (longest) | Calls | Characters | The person lost, in how many runs |
+|---|---|---|---|---|---|---|---|
+| form, native | thirdhand | 5 of 5 | 5 | 612 (819) ms | 1 | 251 | nothing |
+| form, native | Cua Driver | 5 of 5 | 5 | 1217 (1234) ms | 1 | 1408 | its own pointer: 4 |
+| form, native | agent-desktop | 5 of 5 | 5 | 3782 (4285) ms | 2 | 5109 | nothing |
+| form, newer native | thirdhand | 5 of 5 | 5 | 1271 (1451) ms | 1 | 802 | nothing |
+| form, newer native | Cua Driver | 5 of 5 | 5 | 1747 (2181) ms | 1 | 1440 | its own pointer: 4 |
+| form, newer native | agent-desktop | not for this | - | 5376 (5524) ms | 3 | 6853 | nothing |
+| form, Electron | thirdhand | 5 of 5 | 5 | 763 (1015) ms | 1 | 242 | nothing |
+| form, Electron | Cua Driver | 0 of 5 | 0 | 2953 (2981) ms | 2 | 2194 | its own pointer: 4 |
+| form, Electron | Cua Driver, allowed the front | 3 of 5 | 2 | 3049 (3768) ms | 3 | 2873 | the front: 5, a window over theirs: 5, its own pointer: 5, keys: 3, clicks: 2 |
+| form, Electron | agent-desktop | not for this | - | 5558 (5648) ms | 3 | 7254 | nothing |
+| form, page | thirdhand | 5 of 5 | 5 | 767 (1003) ms | 1 | 251 | nothing |
+| form, page | Cua Driver | 0 of 5 | 0 | 2742 (3074) ms | 2 | 2282 | its own pointer: 4 |
+| form, page | Cua Driver, allowed the front | 3 of 5 | 1 | 2375 (3140) ms | 2 | 2410 | the front: 5, a window over theirs: 5, its own pointer: 5, clicks: 5, keys: 4 |
+| form, page | agent-desktop | not for this | - | 10614 (12959) ms | 4 | 9738 | nothing |
+| form, page | Playwright MCP | 5 of 5 | 5 | 1138 (1147) ms | 1 | 347 | nothing |
+| form, page | Playwright MCP, --headless | 5 of 5 | 5 | 1123 (1156) ms | 1 | 347 | nothing |
+| far down a list | thirdhand | 0 of 5 | 0 | 822 (993) ms | 1 | 1297 | nothing |
+| far down a list | Cua Driver | 5 of 5 | 5 | 7327 (8525) ms | 1 | 3468 | its own pointer: 4 |
+| far down a list | agent-desktop | 5 of 5 | 5 | 1698 (1726) ms | 4 | 3204 | nothing |
+| menu bar | thirdhand | 5 of 5 | 5 | 1168 (1314) ms | 1 | 37 | nothing |
+| menu bar | Cua Driver | 1 of 5 | 0 | 4285 (5384) ms | 3 | 1206 | the front: 5, a window over theirs: 5, a menu open: 5, its own pointer: 5, keys: 4, clicks: 2, the pointer: 1 |
+| menu bar | agent-desktop | not for this | - | 443 (804) ms | 2 | 2386 | nothing |
+| a late answer | thirdhand | 5 of 5 | 5 | 1271 (1469) ms | 1 | 91 | nothing |
+| a late answer | Cua Driver | 5 of 5 | 5 | 1670 (1700) ms | 1 | 1080 | its own pointer: 4 |
+| a late answer | agent-desktop | 5 of 5 | 5 | 3348 (3348) ms | 3 | 2760 | nothing |
+| a late answer | Playwright MCP | 5 of 5 | 5 | 1883 (2351) ms | 1 | 235 | nothing |
+| a late answer | Playwright MCP, --headless | 5 of 5 | 5 | 1869 (2348) ms | 1 | 235 | nothing |
+| a dialog | thirdhand | 5 of 5 | 5 | 503 (677) ms | 1 | 185 | nothing |
+| a dialog | Cua Driver | 5 of 5 | 5 | 995 (1002) ms | 2 | 1989 | its own pointer: 4 |
+| a dialog | agent-desktop | 5 of 5 | 5 | 6207 (6317) ms | 5 | 7556 | nothing |
+| file picker | thirdhand | 5 of 5 | 5 | 1822 (2381) ms | 1 | 930 | nothing |
+| file picker | Cua Driver | 5 of 5 | 5 | 1565 (1688) ms | 1 | 567 | its own pointer: 5 |
+| file picker | agent-desktop | 5 of 5 | 5 | 8954 (9046) ms | 4 | 4435 | nothing |
+| three forms | thirdhand | 5 of 5 | 5 | 3702 (3835) ms | 1 | 218 | nothing |
+| three forms | Cua Driver | 5 of 5 | 5 | 4510 (4515) ms | 1 | 3313 | its own pointer: 4 |
+| three forms | agent-desktop | 5 of 5 | 5 | 9342 (9443) ms | 2 | 10707 | nothing |
 
 Versions: Cua Driver 0.86.0; Cua Driver, allowed the front 0.86.0; Playwright MCP 1.67.0-alpha-2026-12-17; Playwright MCP, --headless 1.67.0-alpha-2026-12-17; agent-desktop 1.4.1; thirdhand the prototype.

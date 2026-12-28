@@ -2,6 +2,7 @@
 import json, os, pathlib, re, shutil, struct, sys, tempfile, time
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1] / "apps")]
 from check import WINDOWS, Agent
+from jobs import PEOPLE, forms
 from server import Server
 
 NAMES = {"winforms": "ProofWinForms", "wpf": "ProofWpf", "winui": "ProofWinUI", "win32": "proof-win32", "appkit": "ProofAppKit", "swiftui": "ProofSwiftUI",
@@ -13,13 +14,6 @@ JOBS = {  # name: (app on the Mac, app on Windows)
     # Added after the first results, and only for the Mac: README.md says why.
     "radio of its own": ("web", "web")}
 PAGES = {"radio of its own": "own.html"}
-PEOPLE = [{"name": "Ada Lovelace", "email": "ada@example.com", "plan": "Team", "newsletter": True}, {"name": "Grace Hopper", "email": "grace@example.com", "plan": "Enterprise", "newsletter": False},
-          {"name": "Alan Turing", "email": "alan@example.com", "plan": "Free", "newsletter": True}]
-
-def forms(job):
-    """The forms to save, each with whether its checkbox has to change."""
-    was = False
-    for p in PEOPLE if job == "three forms" else PEOPLE[:1]: yield p, p["newsletter"] != was; was = p["newsletter"]
 
 class Tool:
     """`command` starts its MCP server. `do` answers with all it was told."""

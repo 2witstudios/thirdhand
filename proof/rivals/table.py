@@ -1,5 +1,6 @@
 """The table, made from the raw files: table.py RAW..."""
 import collections, json, statistics, sys
+from jobs import clean
 
 def lost(run):
     """What the person lost, in a few words."""
@@ -26,12 +27,12 @@ def main(files):
     runs = [json.loads(l) for f in files for l in open(f, encoding="utf-8")]; runs = [r for r in runs if not r.get("past")]; groups = collections.OrderedDict()
     for r in runs: groups.setdefault(r["system"], collections.OrderedDict()).setdefault(r["job"], collections.OrderedDict()).setdefault(r["tool"], []).append(r)
     for system, jobs in groups.items():
-        print(f"\n### {system}\n\n| Job | Tool | Right at the first try | Its time, median (longest), and calls | Right in the end | Time, median (longest) | Calls | Characters | Wanted to ask | The person lost, in how many runs |\n|---|---|---|---|---|---|---|---|---|---|")
+        print(f"\n### {system}\n\n| Job | Tool | Right at the first try | Its time, median (longest), and calls | Right in the end | And clean | Time, median (longest) | Calls | Characters | Wanted to ask | The person lost, in how many runs |\n|---|---|---|---|---|---|---|---|---|---|---|")
         for job, tools in jobs.items():
             for tool, rs in tools.items():
                 ms = [r["ms"] for r in rs]; mid = lambda k: round(statistics.median(r[k] for r in rs)); took = collections.Counter(k for r in rs for k in lost(r))
                 why = all(r["unsuited"] for r in rs)
-                print(f"| {job} | {tool} | {at_first(rs)} | {'not for this' if why else f'{sum(r['right'] for r in rs)} of {len(rs)}'} | {mid('ms')} ({max(ms)}) ms | {mid('calls')} | {mid('characters')}{' and a picture' if mid('pictures') else ''} | {wanted(rs)} | {', '.join(f'{k}: {n}' for k, n in took.most_common()) or 'nothing'} |")
+                print(f"| {job} | {tool} | {at_first(rs)} | {'not for this' if why else f'{sum(r['right'] for r in rs)} of {len(rs)}'} | {'-' if why else sum(r['right'] and clean(r) for r in rs)} | {mid('ms')} ({max(ms)}) ms | {mid('calls')} | {mid('characters')}{' and a picture' if mid('pictures') else ''} | {wanted(rs)} | {', '.join(f'{k}: {n}' for k, n in took.most_common()) or 'nothing'} |")
     print("\nVersions: " + "; ".join(sorted({f"{r['tool']} {r['version'].get('version')}" for r in runs})) + ".")
 
 if __name__ == "__main__": main(sys.argv[1:])

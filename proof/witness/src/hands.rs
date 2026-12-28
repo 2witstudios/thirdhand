@@ -30,14 +30,23 @@ pub enum Mouse {
 }
 
 /// Each letter with its key on a US keyboard, and the Mac's number for it. Windows numbers them by the letter.
-pub const KEYS: [(char, KeyCode, u16); 27] = [
+pub const KEYS: [(char, KeyCode, u16); 29] = [
     ('a', KeyCode::KeyA, 0), ('b', KeyCode::KeyB, 11), ('c', KeyCode::KeyC, 8), ('d', KeyCode::KeyD, 2), ('e', KeyCode::KeyE, 14),
     ('f', KeyCode::KeyF, 3), ('g', KeyCode::KeyG, 5), ('h', KeyCode::KeyH, 4), ('i', KeyCode::KeyI, 34), ('j', KeyCode::KeyJ, 38),
     ('k', KeyCode::KeyK, 40), ('l', KeyCode::KeyL, 37), ('m', KeyCode::KeyM, 46), ('n', KeyCode::KeyN, 45), ('o', KeyCode::KeyO, 31),
     ('p', KeyCode::KeyP, 35), ('q', KeyCode::KeyQ, 12), ('r', KeyCode::KeyR, 15), ('s', KeyCode::KeyS, 1), ('t', KeyCode::KeyT, 17),
     ('u', KeyCode::KeyU, 32), ('v', KeyCode::KeyV, 9), ('w', KeyCode::KeyW, 13), ('x', KeyCode::KeyX, 7), ('y', KeyCode::KeyY, 16),
-    ('z', KeyCode::KeyZ, 6), (' ', KeyCode::Space, 49),
+    ('z', KeyCode::KeyZ, 6), (' ', KeyCode::Space, 49), ('\r', KeyCode::Enter, 36), ('\t', KeyCode::Tab, 48),
 ];
+
+/// What a key is called in a report.
+pub fn called(c: char) -> String {
+    match c {
+        '\r' => "Return".into(),
+        '\t' => "Tab".into(),
+        c => c.into(),
+    }
+}
 
 pub fn letter(code: KeyCode) -> Option<char> {
     KEYS.iter().find(|k| k.1 == code).map(|k| k.0)
