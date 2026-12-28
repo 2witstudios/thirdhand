@@ -52,8 +52,10 @@ pub const MOST_SHIPPED: usize = 14_208;
 /// in the PR. The last 176 are for the person's keyboard: 850 of the 1,001 keys they typed in another window of an app went
 /// into the agent's. And 17 for a box that doesn't say whether it is on, and 4 for keys where nobody
 /// can say what has the cursor. And 162 for a message box that comes while an app is told something: neither it nor the app's
-/// window could be read, each look took 5 s, and nobody could press an answer. And 8 for a step refused for a key that
-/// never went astray. And 690 more keep an
+/// window could be read, each look took 5 s, and nobody could press an answer. And 8 for a step refused for a key that never went astray.
+/// And 207 for what the person chooses while an app
+/// is lent the front: 13 of 408 clicks on the taskbar were undone, and their Windows key could do nothing, twice.
+/// And 688 more keep an
 /// agent's keys and menu commands out of a window that may be the person's: they deleted from the text they were writing.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
@@ -63,11 +65,15 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 7_861),
+    (&["crates/windows/", "app/windows/"], 8_066),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
-    // another program has. What can go is taken out next, and the limit is what is left. 21 more are for the name that a
-    // person sees beside a control which has none itself. 4 are for a sheet, told once.
-    (&["crates/mac/"], 7_391),
+    // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
+    // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
+    // 697 ms for one with the front lent, and 170 ms was all there was.
+    // 172 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
+    // 19 are for an app that keeps the window of a list that is shut: until it ended no list was opened in any app.
+    // 4 are for a sheet, told once.
+    (&["crates/mac/"], 7_575),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.

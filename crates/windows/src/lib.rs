@@ -15,6 +15,7 @@ mod apps;
 mod bar;
 mod bars;
 mod boxes;
+mod choice;
 mod claim;
 mod classic;
 mod clicks;

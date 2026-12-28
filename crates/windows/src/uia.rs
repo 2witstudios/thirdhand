@@ -329,6 +329,15 @@ pub(crate) fn cursor() -> Option<Cursor> {
     Some(Cursor { in_page: around.take(200).any(page), number: Element::from(at).number_in_system() })
 }
 
+/// What a program calls the control at this place, for itself. That is no text on the screen, so it isn't translated.
+pub(crate) fn id_at((x, y): (i32, i32)) -> Option<String> {
+    // SAFETY: ordinary calls.
+    unsafe { uia().ok()?.api.ElementFromPoint(POINT { x, y }).ok()?.CurrentAutomationId() }
+        .ok()
+        .map(|id| id.to_string())
+        .filter(|id| !id.is_empty())
+}
+
 /// The control with the keyboard, whichever app it is in.
 pub(crate) fn focused() -> Option<Element> {
     let uia = uia().ok()?;
