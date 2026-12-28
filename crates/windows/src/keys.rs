@@ -29,26 +29,21 @@ pub(crate) enum Does {
     Edits,
 }
 
-impl Keys {
-    /// `lines`: the field takes more than one, so Return and Tab are text to it.
-    fn does(&self, lines: bool) -> Does {
-        let edits = "ACVXYZ".bytes().any(|k| VIRTUAL_KEY(k.into()) == self.key);
-        let letter = (0x30..=0x5A).contains(&self.key.0);
-        if self.key == VK_RETURN && !lines
-            || (VK_F1.0..=VK_F24.0).contains(&self.key.0)
-            || (self.ctrl && !edits || self.alt && !self.ctrl) && letter
-        {
-            Does::Command
-        } else if self.key == VK_TAB && !lines {
-            Does::Leaves
-        } else if OUTSIDE.contains(&self.key) && self.key != VK_DELETE
-            || self.key == VK_ESCAPE
-            || self.ctrl && !self.alt && [VK_A, VK_C].contains(&self.key)
-        {
-            Does::Moves
-        } else {
-            Does::Edits
-        }
+/// `lines`: the field takes more than one, so Return and Tab are text to it.
+fn does(chord: &Chord, lines: bool) -> Does {
+    let (key, ctrl) = (&*chord.key, chord.ctrl || chord.cmd);
+    if key == "tab" && !lines {
+        Does::Leaves
+    } else if chord.puts() || ctrl && key == "z" || lines && matches!(key, "tab" | "return") {
+        Does::Edits
+    } else if matches!(
+        key,
+        "left" | "right" | "up" | "down" | "home" | "end" | "pageup" | "pagedown" | "escape"
+    ) || ctrl && matches!(key, "a" | "c")
+    {
+        Does::Moves
+    } else {
+        Does::Command
     }
 }
 
@@ -113,12 +108,16 @@ pub(crate) fn press(
     if system {
         return Err(No::Cannot("those keys work Windows, not the app"));
     }
-    if let Some(c) = at {
-        s.same(c)?;
-    }
-    let does = keys.does(at.is_some_and(|c| c.role == Role::Area));
+    let does = does(chord, at.is_some_and(|c| c.role == Role::Area));
     if does == Does::Edits && wpf::is_fresh(s) {
         return Err(No::WHOLE);
+    }
+    // What it would go into is found out in front, and judged then.
+    if at.is_none() && chord.puts() {
+        return Err(No::Front);
+    }
+    if let Some(c) = at {
+        s.same(c)?;
     }
     if s.focus(windows) != at.map(|c| c.id) {
         return Err(No::Changed);

@@ -7,19 +7,21 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
+use engine::chord::Chord;
 use engine::guard::{Case, Guard, Verdict};
 use engine::rules::{Caller, Level};
 use engine::table::Table;
 use hands::contract::{ALL, Stage};
 use hands::{Action, Hands, LONGEST_CALL, Menu, MenuItem, Scope, Trouble};
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::w;
 use windows_hands::Windows;
 
 mod person;
 mod stage;
-use person::{click_in, press, run_of, shown, switch_to};
+use person::{click, click_in, press, run_of, shown, switch_to};
 use stage::{Form, at_full, folder, open, wait};
 
 #[test]
@@ -123,6 +125,47 @@ fn a_menu_that_was_opened_is_no_app_that_hangs() {
     // Reading one is asked again, and changes nothing.
     let read = form.hands.menu(&app, Menu::Under(&["Hollow".to_owned()]), form.hands.now() + LONGEST_CALL);
     assert!(matches!(read, Err(Trouble::Hung)), "{read:?}");
+}
+
+/// The engine offers such a key before it takes the front, and also where the app is in front by itself.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn a_text_key_without_a_control_needs_the_front_and_not_only_behind() {
+    let folder = folder("nowhere");
+    let form = open(&folder, 0, "form");
+    let app = form.hands.find("Contract").unwrap();
+    let (window, theirs) = (shown(app.run), shown(form.front().unwrap()));
+    switch_to(window);
+    wait(&form.hands, "the form in front", || form.front() == Some(app.run));
+    let mut place = RECT::default();
+    // SAFETY: the name outlives the call, and the rectangle lives here.
+    unsafe { GetWindowRect(FindWindowExW(Some(window), None, w!("Edit"), None).unwrap(), &mut place) }
+        .unwrap();
+    click(((place.left + place.right) / 2, (place.top + place.bottom) / 2));
+    let until = || form.hands.now() + LONGEST_CALL;
+    let has_cursor = || form.hands.read(&app, Scope::Visible, until()).unwrap().focus.is_some();
+    wait(&form.hands, "the cursor in a field", has_cursor);
+    let before = form.told();
+    for front in [window, theirs] {
+        switch_to(front);
+        wait(&form.hands, "the right one in front", || form.front() == run_of(front));
+        for key in ["x", "backspace", "ctrl+v"] {
+            let mut view = form.hands.read(&app, Scope::Visible, until()).unwrap();
+            view.focus = None;
+            let table = Table::new(Caller::at(Level::Full), Vec::new());
+            let (action, now) = (Action::Keys(Chord::parse(key).unwrap(), None), form.hands.now());
+            let case =
+                Case { app: app.clone(), action, view: &view, gone: &[], marked: false, stood: false, now };
+            let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else {
+                panic!("no leave for {key}")
+            };
+            let said = form.hands.act(permit, until());
+            let own = front == window;
+            assert!(matches!(said, Err(Trouble::NeedsFront(_))), "{key}, in front by itself {own}: {said:?}");
+        }
+    }
+    std::thread::park_timeout(Duration::from_millis(300));
+    assert_eq!(form.told(), before, "a key was pressed");
 }
 
 /// Only prints: how long a read takes, which decides how long everything takes.
