@@ -21,8 +21,10 @@ defaults write "$seen" com.trycua.driver -dict kScreenCaptureApprovalLastAlerted
 killall -HUP replayd || true
 # Our new one, built beforehand. It needs no more than this.
 allow kTCCServiceAccessibility "$PWD/proof/rivals/new/target/release/thirdhand-new" 1
-# macOS asks whether the program that began it all may do it, and in as-an-app.sh that is bash.
-for service in kTCCServiceAccessibility kTCCServicePostEvent; do allow $service /bin/bash 1; done
+# Under as-an-app.sh macOS holds the Python that runs the comparison responsible for all it starts, as it would the agent's own program,
+# and asks whether that one may do it. Without this the simulated person's clicks are lost (run 52201648887).
+python=$(python3 -c 'import os, sys; print(os.path.realpath(sys.executable))')
+for service in kTCCServiceAccessibility kTCCServicePostEvent; do allow $service "$python" 1; done
 echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 # https://github.com/vercel-labs/agent-desktop, "Install"
 npm install -g agent-desktop@1.4.1

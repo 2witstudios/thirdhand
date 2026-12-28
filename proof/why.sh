@@ -35,10 +35,5 @@ if app: print([x for x in app.rows() if x["what"] == "mouse"]); app.close()
 if t: t.close()
 P
 sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "select service, client, auth_value from access where service in ('kTCCServiceAccessibility','kTCCServicePostEvent') and (client like '%bash' or client like '%ython%' or client like '%witness' or client like '%Runner%')"
-try 1-bash bash -c "true | $w --seed 1 | cut -c1-300"
-try 2-python python3 $out/part.py alone
-try 3-app python3 $out/part.py app
-try 4-agent python3 $out/part.py agent
-try 5-both python3 $out/part.py agent+app
-try 6-in-run.sh proof/run.sh why 60 python3 $out/part.py agent+app
-exit 0
+try whole proof/run.sh why 60 python3 $out/part.py agent+app
+grep -q '^ready' $out/whole.txt
