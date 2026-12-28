@@ -142,6 +142,13 @@ fn a_choice_goes_before_giving_back() {
     for (n, round) in rounds.into_iter().enumerate() {
         wait(&form.hands, "their app", || {
             switch_to(shown(theirs));
+            pass(20);
+            // After the quick settings of Server 2025, Windows can leave nothing in front, and then only a click helps.
+            if person::in_front().is_none() {
+                eprintln!("nothing is in front, so they click");
+                person::click_in(shown(theirs));
+                pass(100);
+            }
             form.front() == Some(theirs)
         });
         if round == Own {
