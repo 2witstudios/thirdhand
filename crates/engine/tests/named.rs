@@ -349,3 +349,19 @@ fn a_dialog_beside_it_does_not_hide_what_the_window_says() {
     let (_, asked) = does(&desk, Said::Once, &click("Continue"));
     assert!(asked.iter().any(|q| q.what.contains("All your files will be deleted.")), "{asked:?}");
 }
+
+/// Hands leave a list without a name if nothing says which text is its own.
+#[test]
+fn a_list_without_a_name_is_asked_about_each_time_and_two_with_one_name_are_not_chosen_from() {
+    let list = |name: &str| w(Role::Popup, name).holds("Basic").offers(&["Basic", "Delete team"]);
+    let choose = |target: &str| json!([{"do": "choose", "target": target, "text": "Delete team"}]);
+    let nameless =
+        desk(Kind::Ordinary, vec![w(Role::Text, "Basic is yours"), list("")], Caller::at(Level::Ask));
+    nameless.engine.look(&nameless.call(), Some("App"), None, None);
+    let (out, asked) = does(&nameless, Said::Once, &choose("e1"));
+    let [_, q] = &asked[..] else { panic!("{asked:?} {}", out.text) };
+    assert!(q.always.is_none() && q.what.contains("Delete team"), "{q:?}");
+    let two = desk(Kind::Ordinary, vec![list("Plan"), list("Plan")], Caller::at(Level::Full));
+    let (out, asked) = does(&two, Said::Once, &choose("Plan"));
+    assert!(asked.is_empty() && out.text.contains("2 controls have that label"), "{}", out.text);
+}
