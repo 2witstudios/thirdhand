@@ -181,29 +181,30 @@ fn late(folder: &Path) {
 /// How the engine says that a key of the person's may have gone to the app.
 const KEY_WENT: &str = "A key of the person's came";
 
-/// Down and Return of theirs choose in the list that we opened. That is never taken for our choice.
+/// Down and Return of theirs choose in the list that we opened. That is never taken for our choice. The last five times their app is
+/// in full screen, so the list is on another desktop: it takes their keys there too, and they can't see it.
 fn theirs_in_our_list(folder: &Path) {
     let form = form::open(folder, 51);
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
     engine.look(&call(), Some("Contract"), None, None);
     let mut chosen = 0;
     for n in 0..10 {
-        let (run, told) = (form.run, form.told().len());
-        let hand = std::thread::spawn(move || {
-            let end = clock::now() + Duration::from_secs(5);
-            let open =
-                || form::on_level(CGWindowLevelKey::PopUpMenuWindowLevelKey).iter().any(|w| w.1 == run);
-            while !open() && clock::now() < end {
-                std::thread::park_timeout(Duration::from_millis(1));
-            }
-            [125, 36].into_iter().for_each(|code| press(code, 1));
+        if n == 5 {
+            let whole = Command::new("kill").args(["-USR2", &form.theirs.to_string()]).status().unwrap();
+            assert!(whole.success());
+            form::wait("full screen", || form.told_by(1).iter().any(|t| t == "full screen").then_some(()));
+            std::thread::park_timeout(Duration::from_secs(2));
+        }
+        let told = form.told().len();
+        let steps = json!([{"do": "choose", "target": "Quick", "text": "Business"}]);
+        let out = std::thread::scope(|s| {
+            s.spawn(|| {
+                let open = || form.told()[told..].iter().any(|t| t.starts_with("menu begins")).then_some(());
+                form::wait("the list", open);
+                [125, 36].into_iter().for_each(|code| press(code, 1));
+            });
+            engine.act(&call(), "Contract", &steps)
         });
-        let out = engine.act(
-            &call(),
-            "Contract",
-            &json!([{"do": "choose", "target": "Quick", "text": "Business"}]),
-        );
-        hand.join().unwrap();
         std::thread::park_timeout(Duration::from_millis(1200));
         let told: Vec<_> =
             form.told().split_off(told).into_iter().filter(|t| !t.starts_with("menu ")).collect();
