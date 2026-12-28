@@ -6,15 +6,17 @@ use crate::deeds::turns;
 use crate::done_on::places;
 use crate::draft::along as shown;
 use crate::found::Found;
-use crate::guard::Case;
+use crate::guard::{Case, Permit};
+use crate::handing::on;
 use crate::hands::{Action, App};
-use crate::later::{form, keeps, later, settles};
+use crate::later::{LATER, form, keeps, settles};
 use crate::list::distinct;
 use crate::names::{Answers, answers, harmless};
 use crate::place::Place;
 use crate::price::Prices;
 use crate::reach::{Thing, reach};
 use crate::risk::{self, Risk, called, quoted};
+use crate::rules::By;
 use crate::saving::saves;
 use crate::set::{about, does};
 use crate::using::chooses;
@@ -33,8 +35,46 @@ pub struct Held {
     pub(crate) shows: bool,
     /// Its form is gone. It counts again if it comes back.
     pub(crate) over: bool,
-    /// The dialog it was chosen in, if it wasn't asked about.
-    pub(crate) form: Option<Id>,
+    /// If it wasn't asked about where it was chosen: what for.
+    pub(crate) waits: Option<Waits>,
+}
+
+/// A choice that is asked about with the button that commits it.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct Waits {
+    /// The dialog that both are in.
+    dialog: Id,
+    /// What the page around that warns of.
+    says: Vec<String>,
+    /// The step of this call that chose it, counted from 1. 0 from an earlier call.
+    step: usize,
+    /// Whether the person was asked since.
+    asked: bool,
+}
+
+impl Held {
+    /// Whether nobody was ever asked about it.
+    fn open(&self) -> bool {
+        !self.over && self.waits.as_ref().is_some_and(|w| !w.asked)
+    }
+
+    /// What it comes to in this window.
+    fn comes_to(&self, view: &View) -> Vec<Risk> {
+        match same(&self.c, view) {
+            // Whoever set it otherwise since, it is what it is now.
+            Some(c) if self.shows && (c.tick, &c.value) != (self.c.tick, &self.c.value) => as_is(c, view),
+            // It may be called something else by now, or stand under another heading.
+            Some(c) => [self.risks.clone(), kinds(c, view)].concat(),
+            None => self.risks.clone(),
+        }
+    }
+
+    /// What a question says of it that is the first to: with its kinds.
+    fn told(&self, view: &View) -> String {
+        let kinds: Vec<_> = known(self.comes_to(view)).iter().map(Risk::to_string).collect();
+        let said = same(&self.c, view).and_then(shown).unwrap_or_else(|| self.said.clone());
+        if kinds.is_empty() { said } else { format!("{said}, which {}", kinds.join(" and ")) }
+    }
 }
 
 /// All that was chosen in an app, and the last step there with the window before it and what it chooses.
@@ -45,6 +85,11 @@ pub(crate) struct Choices {
     /// The pages that keep by themselves what is chosen there.
     kept: Vec<Option<Place>>,
 }
+
+/// Said of a choice that waits, at the end of the call.
+const ONLY_CHOSEN: &str =
+    " It is only chosen: no button has saved it yet, and the person wasn't asked about it.";
+const KEEPS: &str = " The page may have saved it by itself, and the person wasn't asked about it.";
 
 fn alike(a: &Control, b: &Control) -> bool {
     (a.role, &a.label, &a.place) == (b.role, &b.label, &b.place)
@@ -77,8 +122,8 @@ fn kinds(c: &Control, view: &View) -> Vec<Risk> {
     as_is(&Control { tick, ..c.clone() }, view)
 }
 
-/// What this action chooses, for as long as the window doesn't show it. `kept`: the page keeps that by itself.
-fn choice(app: &App, action: &Action, view: &View, kept: bool) -> Option<Held> {
+/// What this action chooses, for as long as the window doesn't show it. `later`: the step, if it isn't asked about yet.
+fn choice(app: &App, action: &Action, view: &View, later: Option<usize>) -> Option<Held> {
     let c = action.control()?.clone();
     let is = |thing: &Thing| match thing {
         Thing::Used(c) => picks(c),
@@ -87,13 +132,17 @@ fn choice(app: &App, action: &Action, view: &View, kept: bool) -> Option<Held> {
         _ => false,
     };
     let found = risk::of(app, action, view, false).filter(|_| reach(app, action, view).iter().any(is))?;
-    let form =
-        form(&c, view).filter(|_| !kept && later(app, action, view, &found)).map(|(dialog, _)| dialog.id);
+    let waits = later.zip(form(&c, view)).map(|(step, (dialog, _))| Waits {
+        dialog: dialog.id,
+        says: found.says,
+        step,
+        asked: false,
+    });
     let mut risks = known(found.risks);
     // From a button's list "Public" is a choice, and "Delete" is done at once.
     risks.retain(|r| c.role != Role::MenuButton || matches!(r, Risk::Publish | Risk::Share));
-    risks.extend(form.map(|_| Risk::Unclear));
-    (!risks.is_empty()).then_some(Held { c, said: found.title, risks, shows: false, over: false, form })
+    risks.extend(waits.as_ref().map(|_| Risk::Unclear));
+    (!risks.is_empty()).then_some(Held { c, said: found.title, risks, shows: false, over: false, waits })
 }
 
 /// The page something is on, with all its frames.
@@ -102,10 +151,29 @@ fn page(place: &Place) -> Option<Place> {
 }
 
 impl Choices {
-    /// Something is about to be done there.
-    pub(crate) fn acts(&mut self, app: &App, action: &Action, view: &View) {
-        let kept = self.keeps(action);
-        self.step = Some((action.clone(), view.clone(), choice(app, action, view, kept)));
+    /// A call begins. What has changed since the last, the person did.
+    pub(crate) fn begins(&mut self) {
+        self.step = None;
+        self.all.iter_mut().filter_map(|h| h.waits.as_mut()).for_each(|w| w.step = 0);
+    }
+
+    /// Something is about to be done there, in this step.
+    pub(crate) fn acts(&mut self, app: &App, permit: &Permit, view: &View, step: usize) {
+        let asked = self.all.iter_mut().filter(|h| permit.asked().contains(&h.c.id));
+        asked.filter_map(|h| h.waits.as_mut()).for_each(|w| w.asked = true);
+        let later = permit.by().contains(&By::here(LATER)).then_some(step);
+        let action = permit.action();
+        self.step = Some((action.clone(), view.clone(), choice(app, action, view, later)));
+    }
+
+    /// What the receipt says of a step whose choice nobody was asked about.
+    pub(crate) fn waits(&self, step: usize) -> &'static str {
+        let its = |h: &&Held| h.open() && h.waits.as_ref().is_some_and(|w| w.step == step);
+        match self.all.iter().find(its) {
+            Some(h) if self.kept.contains(&page(&h.c.place)) => KEEPS,
+            Some(_) => ONLY_CHOSEN,
+            None => "",
+        }
     }
 
     /// Whether the page that this is done on keeps by itself what is chosen there, by all that was seen of it.
@@ -129,7 +197,7 @@ impl Choices {
         let Some((action, before, own)) = &self.step else { return };
         // A choice did more than that if it took away its dialog, or what commits it there.
         let commits = |c: &Control, view| form(c, view).map_or(Vec::new(), |(_, names)| names);
-        if let Some(Held { c, form: Some(_), .. }) = own
+        if let Some(Held { c, waits: Some(_), .. }) = own
             && let left = there(c).first().map_or(Vec::new(), |c| commits(c, now))
             && !(now.partial() || commits(c, before).iter().all(|name| left.contains(name)))
         {
@@ -147,8 +215,8 @@ impl Choices {
             let risks = distinct([kinds(c, now), its(c).map_or(Vec::new(), |o| o.risks.clone())].concat());
             if !risks.is_empty() {
                 let said = shown(c).unwrap_or_default();
-                let form = its(c).and_then(|o| o.form);
-                self.all.push(Held { c: c.clone(), said, risks, shows: true, over: false, form });
+                let waits = its(c).and_then(|o| o.waits.clone());
+                self.all.push(Held { c: c.clone(), said, risks, shows: true, over: false, waits });
             }
         }
         self.all.retain(|h| h.shows || own.as_ref().is_none_or(|o| (o.c.id, &o.said) != (h.c.id, &h.said)));
@@ -162,57 +230,69 @@ impl Choices {
         let stays = |b: &Control| b.in_page() && now.get(b.id).is_some();
         let other = now.controls.iter().any(Control::in_page) && !before.controls.iter().any(stays);
         let away = |c: &Control| if left { other } else { ends && gone(c) };
-        // With its dialog all is over that was chosen there, on whichever page of it.
-        let by = action.control().filter(|c| !picks(c) && (over(&c.label) || !harmless(&c.label)));
+        // With its dialog all is over that was chosen there, on whichever page of it. "Invite" may only bring another.
+        let had = |d: &Control| before.get(d.id).is_some();
+        let came = now.controls.iter().any(|d| d.role == Role::Dialog && d.in_page() && !had(d));
+        let by = action
+            .control()
+            .filter(|c| !picks(c) && (over(&c.label) || !(came || turns(&c.label) || harmless(&c.label))));
         let closed =
             by.and_then(|c| before.dialog(c.id)?.first()).map(|d| d.id).filter(|d| now.get(*d).is_none());
-        let with = |h: &Held| closed.is_some() && h.form == closed;
+        let with = |h: &Held| closed.is_some() && h.waits.as_ref().map(|w| w.dialog) == closed;
         self.all.iter_mut().filter(|h| away(&h.c) || with(h)).for_each(|h| h.over = true);
         let few = self.all.len() < 200;
         self.all.retain(|h| few || !h.over);
     }
 }
 
-/// What counts for a step: all that is on the same page. A form can have its button outside of its frame.
-fn counted<'a>(case: &Case<'a>) -> impl Iterator<Item = &'a Held> {
-    let here: Vec<_> = places(&case.app, &case.action, case.view).iter().map(page).collect();
-    case.gone.iter().filter(move |h| !h.over && (h.risks.is_empty() || here.contains(&page(&h.c.place))))
+/// What counts for a step: all that is on the same page. A form can have its button outside of its frame. For a file that
+/// is what nobody was asked about, on the page that gets it, or on any if that can't be told.
+fn counted<'a>(case: &Case<'a>, found: Option<&Found>) -> impl Iterator<Item = &'a Held> {
+    let files = found.is_some_and(Found::gives_files);
+    let any = files && found.and_then(|f| f.given.as_ref()?.page.as_ref()).is_none();
+    let here = on(found, places(&case.app, &case.action, case.view));
+    let here: Vec<_> = here.iter().map(page).collect();
+    let there = move |h: &Held| any || h.risks.is_empty() || here.contains(&page(&h.c.place));
+    case.gone.iter().filter(move |h| !h.over && (!files || h.open()) && there(h))
 }
 
-/// What of it the window no longer shows, as a question says it.
-pub(crate) fn unseen<'a>(case: &Case<'a>) -> Vec<&'a str> {
-    distinct(counted(case).filter(|h| same(&h.c, case.view).is_none()).map(|h| h.said.as_str()))
+/// What of it the window no longer shows.
+pub(crate) fn unseen<'a>(case: &Case<'a>) -> impl Iterator<Item = &'a Held> {
+    counted(case, None).filter(|h| same(&h.c, case.view).is_none())
 }
 
 /// What a step comes to with all that it commits. No yes to that lasts: next time something else is chosen.
 pub(crate) fn along(case: &Case<'_>, mut found: Option<Found>) -> Option<Found> {
     let Case { app, action, view, .. } = case;
-    let more: Vec<Risk> = counted(case)
-        .flat_map(|h| match same(&h.c, view) {
-            // Whoever set it otherwise since, it is what it is now.
-            Some(c) if h.shows && (c.tick, &c.value) != (h.c.tick, &h.c.value) => as_is(c, view),
-            // It may be called something else by now, or stand under another heading.
-            Some(c) => [h.risks.clone(), kinds(c, view)].concat(),
-            None => h.risks.clone(),
-        })
-        .collect();
+    let all: Vec<&Held> = counted(case, found.as_ref()).collect();
+    let more: Vec<Risk> = all.iter().flat_map(|h| h.comes_to(view)).collect();
     if more.is_empty() || !commits_it(app, action, view, found.as_ref()) {
         if let Some(all) = found.as_mut().and_then(|f| f.habit.as_mut()?.exactly.as_mut()) {
-            all.extend(unseen(case).iter().map(|one| format!("out of sight {one}")));
+            all.extend(distinct(unseen(case).map(|h| format!("out of sight {}", h.said))));
         }
         return found;
     }
     let found = found.unwrap_or_else(|| Found { title: called(action), ..Found::default() });
-    let all = Found::all([&found.risks[..], &more].concat(), found.title.clone())?;
-    Some(Found { risks: all.risks, habit: None, sale: false, ..found })
+    let risks = Found::all([&found.risks[..], &more].concat(), String::new())?.risks;
+    let open: Vec<&Held> = all.into_iter().filter(|h| h.open()).collect();
+    let warns = open.iter().filter_map(|h| h.waits.as_ref()).flat_map(|w| w.says.iter().cloned());
+    Some(Found {
+        risks,
+        habit: None,
+        // A sum in the path of a file is none.
+        sale: found.gives_files(),
+        says: distinct(found.says.into_iter().chain(warns)),
+        open: open.iter().map(|h| (h.c.id, h.told(view))).collect(),
+        ..found
+    })
 }
 
 /// Whether a step commits what is chosen: a button, an item or a key that isn't known to do no harm, or is called by it. Not
 /// what only goes somewhere, refuses, or chooses more.
 fn commits_it(app: &App, action: &Action, view: &View, found: Option<&Found>) -> bool {
-    // A file is only given to the form. The question for it says all there is to say, and none of what was chosen.
-    if found.is_some_and(|f| f.given.as_ref().is_some_and(|given| given.files.is_some())) {
-        return false;
+    // A page can have a file at once, and so all that was chosen for it. Only what nobody was asked about counts here.
+    if found.is_some_and(Found::gives_files) {
+        return true;
     }
     let harms = found.is_some_and(|f| f.risks.iter().any(|r| !matches!(r, Risk::Go | Risk::Unread)));
     reach(app, action, view).iter().any(|thing| match thing {

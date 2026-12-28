@@ -6,6 +6,7 @@ use crate::list::distinct;
 use crate::place::Site;
 use crate::risk::Risk;
 use crate::rules::What;
+use crate::view::Id;
 
 /// Why a person should decide on something.
 #[derive(Clone, Default, PartialEq, Debug)]
@@ -24,6 +25,8 @@ pub(crate) struct Found {
     pub(crate) sale: bool,
     /// What it gives a website, if it can be files.
     pub(crate) given: Option<Given>,
+    /// What was chosen for it and never asked about: each with its kinds, as a question says it.
+    pub(crate) open: Vec<(Id, String)>,
 }
 
 impl Found {
@@ -31,6 +34,11 @@ impl Found {
     pub(crate) fn is_only_unknown(&self) -> bool {
         self.risks.contains(&Risk::Unclear)
             && self.risks.iter().all(|r| matches!(r, Risk::Unclear | Risk::Unread | Risk::Go))
+    }
+
+    /// Whether it gives a website files, and it is known which.
+    pub(crate) fn gives_files(&self) -> bool {
+        self.given.as_ref().is_some_and(|given| given.files.is_some())
     }
 
     pub(crate) fn new(risk: Risk, title: impl Into<String>) -> Found {

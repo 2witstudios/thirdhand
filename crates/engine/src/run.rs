@@ -88,7 +88,7 @@ impl<'a> Run<'a> {
         table.read(&told);
         table.shown = Refs::of(refs, table).began(&told, &seen);
         // What has changed since the last call, the person did.
-        refs.borrow_mut().held.step = None;
+        refs.borrow_mut().held.begins();
         Ok(Run {
             watch,
             refs,
@@ -294,7 +294,7 @@ impl<'a> Run<'a> {
             tries += 1;
             let permit = self.permit(make, &mut said)?;
             self.refs.borrow_mut().acts();
-            self.refs.borrow_mut().held.acts(&self.watch.app, permit.action(), &self.seen);
+            self.refs.borrow_mut().held.acts(&self.watch.app, &permit, &self.seen, self.at);
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
             let done = if self.only_in_front(permit.action()) {

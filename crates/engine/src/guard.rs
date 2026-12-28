@@ -17,7 +17,7 @@ pub use crate::handing::FOR_FILES;
 use crate::handing::Given;
 use crate::hands::{Action, App, Moment, Ticket};
 use crate::held::{self, Held};
-use crate::later::later;
+use crate::later::{LATER, later};
 use crate::money::amounts;
 use crate::place::{Place, Site};
 pub use crate::question::{Ask, Question, Said};
@@ -28,7 +28,7 @@ use crate::says::{in_front, title};
 use crate::table::{Button, Deed, FILES, Need, Ruling, Table};
 use crate::text::{clip, plainly};
 use crate::told::reading;
-use crate::view::{Control, View};
+use crate::view::{Control, Id, View};
 
 /// Leave to do one thing, once. Only [`Guard`] makes them, and doing the thing uses them up.
 #[derive(Debug)]
@@ -94,6 +94,11 @@ impl Permit {
 
     pub(crate) fn pause(&mut self, at: Moment) {
         self.0.paused = Some(at);
+    }
+
+    /// The choices that the person was asked about with it, for the first time.
+    pub(crate) fn asked(&self) -> &[Id] {
+        self.0.yes.as_ref().map_or(&[], |question| &question.open)
     }
 
     /// What goes along with it, as the question for it says or would say. Empty for what is harmless or only opens
@@ -252,6 +257,7 @@ impl Guard {
                     },
                     hint: hint(&deed.button.names),
                     first,
+                    open: found.open.iter().map(|(id, _)| *id).collect(),
                     now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
                     ..question(table, app, found.risks[0], what, offer, exactly)
                 };
@@ -338,6 +344,7 @@ fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, ex
         never: offer.never,
         each_time: offer.each_time,
         now: None,
+        open: Vec::new(),
         exactly,
     }
 }
@@ -363,5 +370,3 @@ pub struct Case<'a> {
 
 /// No list of options that we opened stays open.
 const TIDIES: &str = "always/tidies";
-/// It is asked about with what commits it.
-const LATER: &str = "always/later";

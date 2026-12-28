@@ -235,15 +235,15 @@ last-seen-told-as-now@endings ~ engine.rs ~ let unseen = run.finish(was.as_ref()
 option-pastes-unseen@text_keys ~ reach.rs ~ Thing::Used(c) | Thing::Command { option: c, .. } => ~ Thing::Used(c) =>
 option-pastes-before-anyone-says@text_keys ~ done_on.rs ~ Action::Pick { of, option } => of.role == Role::MenuButton && pastes(&option.label), ~ 
 held-not-counted@held ~ held.rs ~ if more.is_empty() || ~ if true || 
-held-only-in-one-call@held ~ run.rs ~ refs.borrow_mut().held.step = None; ~ refs.borrow_mut().held = Default::default();
-held-also-by-the-person@held_seen ~ run.rs ~ refs.borrow_mut().held.step = None; ~
+held-only-in-one-call@held ~ run.rs ~ refs.borrow_mut().held.begins(); ~ refs.borrow_mut().held = Default::default();
+held-also-by-the-person@held_seen ~ run.rs ~ refs.borrow_mut().held.begins(); ~
 held-only-when-on@held_leaks ~ held.rs ~ { c.tick.map(|_| Tick::On) } ~ { c.tick }
 held-without-its-heading@held ~ held.rs ~ at.and_then(|at| about(&view.controls, at)) ~ at.and(None)
 held-though-taken-back@held_leaks ~ held.rs ~ self.all.retain(|h| h.c.id != c.id || !alike(&h.c, c)); ~
 held-though-off-again@held ~ held.rs ~ if c.role == Role::Radio { c.tick } else ~ if false { c.tick } else
 held-for-what-refuses@held ~ held.rs ~ answers(&c.label) != Some(Answers::Refuses) && ~ 
 held-by-the-name-alone@held ~ held.rs ~ != Some(Answers::Refuses) && (harms || settles(&c.label)), ~ != Some(Answers::Refuses) && harms,
-held-and-out-of-sight-untold@held ~ asking.rs ~ unseen(case).into_iter().map(str::to_owned).collect() ~ Vec::new()
+held-and-out-of-sight-untold@held ~ asking.rs ~ distinct(unseen(case).filter(|h| !told(h.c.id)).map(|h| h.said.clone())) ~ Vec::new()
 held-for-ever@held_seen ~ held.rs ~ .for_each(|h| h.over = true) ~ .for_each(drop)
 held-ended-though-unseen@held_seen ~ held.rs ~ { ends && gone(c) } ~ { ends && there(c).is_empty() }
 held-ended-by-one-of-two@held_seen ~ held.rs ~ { ends && gone(c) } ~ { ends }
@@ -255,14 +255,14 @@ later-asked-all-the-same@later ~ guard.rs ~ Answer::Ask if waits(&found) => ~ An
 later-where-it-is-kept@later ~ guard.rs ~ table.kept.get() || ~
 later-over-a-rule@later ~ guard.rs ~ || table.asks_for(&deed) ~
 later-by-any-rule@later ~ table.rs ~ r.answer == Answer::Ask && named(r) ~ r.answer == Answer::Ask
-later-with-no-question@later ~ held.rs ~ risks.extend(form.map(|_| Risk::Unclear)); ~
-later-also-a-deed@later ~ later.rs ~ && !begins(&spaced(&readable(name))) ~
+later-with-no-question@later ~ held.rs ~ risks.extend(waits.as_ref().map(|_| Risk::Unclear)); ~
+later-also-a-deed@later ~ later.rs ~ && !deed() ~
 later-also-what-costs@later ~ later.rs ~ && *r != Risk::Pay ~
-later-also-at-once@later ~ later.rs ~ && !at_once(&texts) ~
-later-also-warned-of@later ~ later.rs ~ && !texts.iter().any(warns) ~
+later-also-at-once@later ~ later.rs ~ && !at_once(&said(scope(app, view, Some(c)))) ~
+later-also-warned-of@later_told ~ later.rs ~ && !said(dialog).iter().any(warns) ~
 later-without-a-no@later ~ later.rs ~ (refuses && !commits.is_empty()) ~ (!commits.is_empty())
 later-without-a-button@later ~ later.rs ~ (refuses && !commits.is_empty()) ~ (refuses)
-later-by-any-button@later ~ later.rs ~ .filter(|l| settles(l)) ~ .filter(|l| !l.is_empty())
+later-by-any-button@later ~ later.rs ~ .filter(|l| settles(l) || one(l)) ~ .filter(|l| !l.is_empty())
 later-by-a-link@later ~ later.rs ~ b.role == Role::Button && b.place ~ b.role.acts() && b.place
 later-in-another-frame@later ~ later.rs ~ && b.place == c.place ~
 later-in-no-dialog@later ~ later.rs ~ view.dialog(c.id)?.first() ~ view.around(c.id).first()
@@ -273,12 +273,35 @@ later-kept-forgotten@later ~ held.rs ~ self.kept = distinct(std::mem::take(&mut 
 later-though-it-did-more@later ~ held.rs ~ self.kept.push(page(&c.place)); ~
 later-never-over@later ~ held.rs ~ || with(h)) ~ )
 later-over-by-itself@later ~ held.rs ~ !picks(c) && (over ~ (over
-later-only-the-button-known@later ~ held.rs ~ || !harmless(&c.label)) ~ )
-held-in-its-frame-alone@held_seen ~ held.rs ~ place.pages().into_iter().next() ~ place.pages().into_iter().next_back();
+later-only-the-button-known@later ~ held.rs ~ || !(came || turns(&c.label) || harmless(&c.label)) ~
+later-over-with-another-dialog@later_told ~ held.rs ~ !(came || turns ~ !(turns
+later-over-with-its-page@later ~ held.rs ~ !(came || turns(&c.label) || ~ !(came ||
+later-warned-of-around-it@later_told ~ later.rs ~ && !said(dialog).iter().any(warns) ~ && !said(scope(app, view, Some(c))).iter().any(warns)
+later-warning-untold@file_window_held ~ held.rs ~ says: distinct(found.says.into_iter().chain(warns)), ~
+later-by-each-invite@later_told ~ later.rs ~ .count() == 1; ~ .count() > 0;
+later-not-by-invite@later_told ~ later.rs ~ settles(l) || one(l)) ~ settles(l))
+later-an-address-is-a-deed@later_told ~ later.rs ~ && !DETAILS.names(name) ~
+later-kinds-untold@later_told ~ held.rs ~ if kinds.is_empty() { said } ~ if true { said }
+later-not-named@later_told ~ held.rs ~ open: open.iter().map(|h| (h.c.id, h.told(view))).collect(), ~
+later-named-twice@later_told ~ asking.rs ~ c.selected == selected && !told(c.id) ~ c.selected == selected
+later-gone-named-twice@later ~ asking.rs ~ .filter(|h| !told(h.c.id)) ~
+later-asked-is-open@later_told ~ held.rs ~ .for_each(|w| w.asked = true); ~ .for_each(|w| w.asked = false);
+later-open-untold@later_told ~ held.rs ~ Some(_) => ONLY_CHOSEN, ~ Some(_) => "",
+later-kept-is-not-said@later_told ~ held.rs ~ Some(h) if self.kept.contains(&page(&h.c.place)) => KEEPS, ~
+later-of-an-earlier-call@later_told ~ held.rs ~ .for_each(|w| w.step = 0); ~ .for_each(drop);
+later-of-any-step@later_told ~ held.rs ~ |w| w.step == step) ~ |_| true)
+later-dropped-is-open@later_told ~ held.rs ~ !self.over && self.waits ~ self.waits
+file-with-what-is-open@file_window_held ~ held.rs ~ if found.is_some_and(Found::gives_files) {\n        return true; ~ if found.is_some_and(Found::gives_files) {\n        return false;
+file-with-what-was-asked@file_window_held ~ held.rs ~ && (!files || h.open()) ~
+file-open-on-any-page@file_window_held ~ held.rs ~ move |h: &Held| any || ~ move |h: &Held|
+file-open-is-read-with-it@file_window_held ~ asking.rs ~ {first}{}{}", part((OPEN, open)), ~ {first}{}{}", "",
+file-always-with-what-is-open@file_window_held ~ asking.rs ~ found.open.first().map(|_| NEVER_ASKED) ~ None
+file-sum-of-its-path@file_window_held ~ held.rs ~ sale: found.gives_files(), ~ sale: false,
+held-in-its-frame-alone@held_seen ~ held.rs ~ place.pages().into_iter().next() ~ place.pages().into_iter().last()
 held-not-from-a-button-with-a-list@held_seen ~ held.rs ~ | Thing::Command { .. } => true, ~ => true,
 held-though-done-at-once@held_seen ~ held.rs ~ c.role != Role::MenuButton || ~ true ||
 held-though-it-shows@held_seen ~ held.rs ~ own.clone().filter(|_| !shows) ~ own.clone()
-held-as-it-was-called@held_seen ~ held.rs ~ Some(c) => [h.risks.clone(), kinds(c, view)].concat(), ~ Some(_) => h.risks.clone(),
+held-as-it-was-called@held_seen ~ held.rs ~ Some(c) => [self.risks.clone(), kinds(c, view)].concat(), ~ Some(_) => self.risks.clone(),
 held-after-leaving@held_seen ~ held.rs ~ let away = |c: &Control| if left { ~ let away = |c: &Control| if false && left {
 held-after-leaving-if-away@held_leaks ~ held.rs ~ if left { other } ~ if left { gone(c) }
 held-ended-by-an-address@held_leaks ~ held.rs ~ if left { other } ~ if left { there(c).is_empty() }
@@ -286,7 +309,7 @@ held-ended-by-a-blank-page@held_leaks ~ held.rs ~ now.controls.iter().any(Contro
 held-not-for-a-save-as-a-pop-up@held_leaks ~ held.rs ~ settles(&c.label) || harms && ~ harms &&
 held-lost-if-another-turned@held_leaks ~ held.rs ~ shows |= its(c).is_some(); ~ shows |= own.as_ref().is_some_and(|o| o.c.role == c.role);
 held-as-the-list-says-alone@held_leaks ~ held.rs ~ its(c).map_or(Vec::new(), |o| o.risks.clone()) ~ Vec::new()
-held-as-it-was-left@held_leaks ~ held.rs ~ if h.shows && (c.tick, &c.value) ~ if false && (c.tick, &c.value)
+held-as-it-was-left@held_leaks ~ held.rs ~ if self.shows && (c.tick, &c.value) ~ if false && (c.tick, &c.value)
 held-not-for-a-save-with-a-list@held_leaks ~ held.rs ~ || harms && !harmless(&c.label) ~ 
 held-not-for-a-save-on-a-list@held_leaks ~ held.rs ~ harms || settles(&of.label) || settles(&option.label) ~ harms || settles(&of.label)
 held-not-for-the-list-of-a-save@held_leaks ~ held.rs ~ harms || settles(&of.label) || settles(&option.label) ~ harms || settles(&option.label)
@@ -296,7 +319,6 @@ held-not-for-rows@held_seen ~ held.rs ~ c.in_page() && c.role == Role::Row ~ fal
 held-not-for-options@held_seen ~ held.rs ~ chooses(c) || c.role == Role::Option ~ chooses(c)
 held-not-for-the-menu@held_seen ~ held.rs ~ Thing::Item(path) => harms || saves(path) ~ Thing::Item(_) => harms
 held-not-for-return@held ~ held.rs ~ Thing::Sent(..) | Thing::Hidden(_) => true, ~ Thing::Sent(..) => false,
-file-counts-as-saving@file_window_held ~ held.rs ~ given.files.is_some() ~ given.files.is_none()
 LIST
 }
 

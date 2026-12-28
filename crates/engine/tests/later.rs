@@ -3,86 +3,12 @@
 
 mod common;
 
-use std::sync::atomic::Ordering;
-
-use common::form::{PAGE, Step, on};
-use common::{Desk, SITE, allows, known};
+use common::dialog::{CREATE, PHONE, asked, closes, dialog, inside_it, off, once, page, site, with};
+use common::{Desk, allows, known};
 use engine::risk::Risk;
-use engine::rules::Answer;
-use engine::rules::{Caller, Rule, What, Where};
-use hands::fake::{Does, FakeApp, Widget, w};
-use hands::{Kind, Role, Site, Tick};
-
-const CREATE: Step = ("click", "Create", "");
-const PHONE: Step = ("click", "Phone", "");
-
-fn off(mut c: Widget) -> Widget {
-    (c.control.tick, c.knows.tick) = (Some(Tick::Off), Some(Tick::Off));
-    c
-}
-
-fn deep(mut c: Widget, depth: u8) -> Widget {
-    c.control.depth = depth;
-    c
-}
-
-/// As deep as what stands in the dialog.
-fn inside_it(c: Widget) -> Widget {
-    deep(c, 2)
-}
-
-/// A dialog on a page: a box, one that is on, two to choose from, a list, and what commits and refuses.
-fn dialog() -> Vec<Widget> {
-    let inside = [
-        off(w(Role::Checkbox, "Phone")),
-        on(w(Role::Checkbox, "Needs a second look")),
-        off(w(Role::Radio, "Store release")),
-        w(Role::Popup, "Bundle").offers(&["First", "Second"]),
-        w(Role::Button, "Cancel").does(closes()),
-        w(Role::Button, "Create").does(closes()),
-    ];
-    let mut all = vec![deep(w(Role::Dialog, "New App"), 1)];
-    all.extend(inside.into_iter().map(inside_it));
-    all
-}
-
-/// It is what the dialog in `page` stands at: 3 to 9.
-fn closes() -> Vec<Does> {
-    (3..10).map(|id| Does::Show(id, false)).collect()
-}
-
-/// A browser with a page that has these on it, the first with id 3. The site and the app were allowed, and nothing else.
-fn page(widgets: Vec<Widget>) -> Desk {
-    let mut all = vec![w(Role::Window, "Shop"), w(Role::Page, "Shop").at(PAGE)];
-    all.extend(widgets.into_iter().map(|c| if c.control.place.is_page() { c } else { c.at(PAGE) }));
-    let mut app = FakeApp::new(1, "Browser", all);
-    app.app.kind = Kind::Browser;
-    let mut desk = Desk::new(vec![app]);
-    desk.caller = known(Caller::default());
-    desk.person.yes.store(true, Ordering::SeqCst);
-    desk
-}
-
-fn with(more: Vec<Widget>) -> Desk {
-    page([dialog(), more].concat())
-}
-
-/// What was asked in this call, each with why.
-fn asked(desk: &Desk, steps: &[(&str, &str, &str)]) -> Vec<(Risk, String)> {
-    desk.person.asked.lock().unwrap().clear();
-    let out = desk.does(steps);
-    assert!(!out.failed, "{}", out.text);
-    desk.person.asked.lock().unwrap().iter().map(|q| (q.risk, q.what.clone())).collect()
-}
-
-fn once(all: &[(Risk, String)], button: &str, says: &str) {
-    let [(_, what)] = all else { panic!("{all:?}") };
-    assert!(what.contains(button) && what.contains(says), "{what}");
-}
-
-fn site() -> Where {
-    Where::Site(Site::Host(SITE.into()))
-}
+use engine::rules::{Answer, Caller, Rule, What};
+use hands::Role;
+use hands::fake::{Does, w};
 
 /// Everything that isn't known goes, on this website.
 fn careless(mut desk: Desk) -> Desk {
@@ -136,7 +62,9 @@ fn also_in_a_later_call_and_out_of_sight() {
     let desk = with(vec![]);
     asked(&desk, &[PHONE]);
     desk.fake.world().apps[0].nth(4).unwrap().hidden = true;
-    once(&asked(&desk, &[CREATE]), "Create", "out of sight now: “Phone” on");
+    let all = asked(&desk, &[CREATE]);
+    once(&all, "Create", "until now: “Phone” on");
+    assert_eq!(all[0].1.matches("“Phone”").count(), 1, "{all:?}");
 }
 
 #[test]
@@ -176,6 +104,17 @@ fn also_what_an_earlier_page_of_it_had() {
     }
 }
 
+/// "Next" goes on with the same form, wherever the page draws that.
+#[test]
+fn it_does_not_end_with_a_page_of_it() {
+    let mut all = dialog();
+    all[6] = inside_it(w(Role::Button, "Next")).does(closes());
+    all.push(w(Role::Button, "Finish it"));
+    let desk = page(all);
+    asked(&desk, &[("click", "Store release", ""), ("click", "Next", "")]);
+    once(&asked(&desk, &[("click", "Finish it", "")]), "Finish it", "out of sight now: “Store release” on");
+}
+
 /// Each of these is asked about at once, as it was before.
 #[test]
 fn what_nothing_there_commits_is_asked_about() {
@@ -210,15 +149,16 @@ fn what_nothing_there_commits_is_asked_about() {
     }
 }
 
-/// What the page says anywhere counts: that it is done at once, or something it warns of.
+/// What the page says anywhere counts if it says that it is done at once.
 #[test]
 fn a_page_that_warns_asks_at_once() {
     for says in [
         "Changes apply immediately.",
-        "Everything here is published for everyone to see.",
-        "You pay $5 for each of them.",
         "All changes saved",
         "Saved",
+        "Saving…",
+        "Updated",
+        "Wird gespeichert…",
         "Draft saved at 10:31",
         "Automatisch gespeichert",
     ] {
@@ -307,7 +247,7 @@ fn a_choice_that_closes_its_dialog_still_counts() {
     all.push(w(Role::Button, "Finish it"));
     let desk = page(all);
     asked(&desk, &[PHONE]);
-    once(&asked(&desk, &[("click", "Finish it", "")]), "Finish it", "out of sight now: turn on “Phone”");
+    once(&asked(&desk, &[("click", "Finish it", "")]), "Finish it", "until now: turn on “Phone”");
 }
 
 /// What the agent itself calls risky it is asked about.

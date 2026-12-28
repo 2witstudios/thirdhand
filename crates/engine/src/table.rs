@@ -16,11 +16,10 @@ use crate::chord::Chord;
 use crate::deed::No;
 use crate::hands::{App, Kind, Moment, Ticket};
 use crate::jobs::Jobs;
-use crate::letters::readable;
 use crate::list::distinct;
 use crate::place::{Place, Site};
 use crate::rules::{Answer, By, Caller, From, Layer, Level, Rule, WHATS, What, Where, Whose, today};
-use crate::text::plain;
+use crate::text::named;
 use crate::told::Told;
 
 /// Says that a rule allows `upload` and that this is a file, which takes one for its folder and website.
@@ -283,7 +282,7 @@ impl Table {
         let deeds = WHATS.iter().filter(|(w, _)| !matches!(w, What::See | What::Front | What::Unclear));
         let mut all: Vec<(What, Button)> = deeds.map(|(what, _)| (*what, Button::default())).collect();
         for rule in self.layers().flat_map(|(_, l)| &l.rules).filter(|r| r.answer == Answer::Never) {
-            let names: Vec<String> = rule.control.iter().map(|name| crate::table::named(name)).collect();
+            let names: Vec<String> = rule.control.iter().map(|name| crate::text::named(name)).collect();
             if !names.is_empty() {
                 all.push((rule.what.unwrap_or(What::Unclear), Button { names, ..Button::default() }));
             }
@@ -396,9 +395,4 @@ fn in_layer<'l>(
         (Some(_), Some(never)) if never.answer == Answer::Never => Some(never),
         (this, whole) => this.or(whole),
     }
-}
-
-/// A button's name as rules compare it: as a person reads it, whatever is hidden in it and however wide its spaces are.
-pub(crate) fn named(label: &str) -> String {
-    plain(&readable(label).split_whitespace().collect::<Vec<_>>().join(" "))
 }

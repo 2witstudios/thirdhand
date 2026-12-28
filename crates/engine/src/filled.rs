@@ -144,7 +144,7 @@ pub(crate) fn gone(set: &[Filled], held: &[Held], view: &View) -> Vec<Held> {
             risks: Vec::new(),
             shows: true,
             over: false,
-            form: None,
+            waits: None,
         })
     });
     held.iter().cloned().chain(filled).collect()

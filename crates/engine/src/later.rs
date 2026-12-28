@@ -5,7 +5,7 @@ use crate::choosing::at_once;
 use crate::deeds::{begins, turns};
 use crate::found::Found;
 use crate::hands::{Action, App};
-use crate::known::{CREATES, SAVES};
+use crate::known::{CREATES, DETAILS, SAVES};
 use crate::letters::{readable, spaced};
 use crate::list::List;
 use crate::money::amounts;
@@ -26,9 +26,22 @@ static KEPT: List = List::new(
 /// The same where it is all that a text says.
 static SAVED: List = List::new(
     "\
-    saved, gespeichert, enregistré, guardado, salvo, salvato, opgeslagen, sparat, gemt, lagret, zapisano, kaydedildi, \
-    сохранено, تم الحفظ",
+    saved, saving, updated, autosaving, saving changes, gespeichert, wird gespeichert, speichern, aktualisiert, enregistré, \
+    enregistrement, enregistrement en cours, mis à jour, guardado, guardando, actualizado, salvo, salvando, atualizado, \
+    salvato, salvataggio, salvataggio in corso, aggiornato, opgeslagen, opslaan, bijgewerkt, sparat, sparar, uppdaterat, \
+    gemt, gemmer, opdateret, lagret, lagrer, oppdatert, zapisano, zapisywanie, zaktualizowano, kaydedildi, kaydediliyor, \
+    güncellendi, сохранено, сохранение, обновлено, تم الحفظ, جار الحفظ, 保存中, 正在保存, 正在儲存, 已更新, 更新しました, \
+    저장 중, 업데이트됨",
 );
+/// Names that let somebody in, and commit what is chosen for them if it is the only one there.
+static INVITES: List = List::new(
+    "\
+    invite, einladen, inviter, invitar, convidar, invita, uitnodigen, bjud in, zaproś, davet et, пригласить, دعوة, 邀请, \
+    邀請, 招待, 초대",
+);
+
+/// It is asked about with what commits it.
+pub(crate) const LATER: &str = "always/later";
 
 /// Whether a button of this name commits what is chosen beside it. "Remove access" does something of its own.
 pub(crate) fn settles(label: &str) -> bool {
@@ -47,12 +60,14 @@ pub(crate) fn form<'v>(c: &Control, view: &'v View) -> Option<(&'v Control, Vec<
     let own = view.own(c.id).into_iter().filter(|b| b.role == Role::Button && b.place == c.place);
     let names: Vec<&str> = own.map(|b| b.label.as_str()).collect();
     let refuses = names.iter().any(|l| answers(l) == Some(Answers::Refuses));
-    let commits: Vec<&str> = names.into_iter().filter(|l| settles(l)).collect();
+    // A list of people can have one in each row.
+    let one = |l: &str| INVITES.names(l) && names.iter().filter(|other| INVITES.names(other)).count() == 1;
+    let commits: Vec<&str> = names.iter().copied().filter(|l| settles(l) || one(l)).collect();
     (refuses && !commits.is_empty()).then_some((dialog, commits))
 }
 
 /// Whether what this chooses is asked about with the button that commits it. Not what is itself called by a deed, what
-/// costs something or couldn't be read, nor where the page warns of anything.
+/// costs something or couldn't be read, nor where its dialog warns of anything or the page says that it counts at once.
 pub(crate) fn later(app: &App, action: &Action, view: &View, found: &Found) -> bool {
     let (c, name) = match action {
         Action::Press(c) if matches!(c.role, Role::Checkbox | Role::Radio) => (c, &c.label),
@@ -60,11 +75,14 @@ pub(crate) fn later(app: &App, action: &Action, view: &View, found: &Found) -> b
         _ => return false,
     };
     let moves = |r: &Risk| *r == Risk::Unclear || *r < Risk::Upload && *r != Risk::Pay;
-    let texts = said_around(app, scope(app, view, Some(c)), c, true);
+    let said = |around| said_around(app, around, c, true);
+    let dialog = view.dialog(c.id).unwrap_or_default();
+    // "Email Address" is somebody's own here, and no deed.
+    let deed = || begins(&spaced(&readable(name))) && !DETAILS.names(name);
     let warns = |t: &&str| !amounts(t).is_empty() || sentence(t) && !risks(t).is_empty();
     found.risks.iter().all(moves)
-        && !begins(&spaced(&readable(name)))
-        && !at_once(&texts)
-        && !texts.iter().any(warns)
+        && !deed()
+        && !at_once(&said(scope(app, view, Some(c))))
+        && !said(dialog).iter().any(warns)
         && form(c, view).is_some()
 }
