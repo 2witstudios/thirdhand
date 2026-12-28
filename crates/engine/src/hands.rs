@@ -304,7 +304,7 @@ pub enum What {
     KeyWent,
     /// Something in this app is about to open, and the system doesn't let the platform look after the person's clicks.
     ClicksUnwatched,
-    /// A value was set in a page that doesn't have the keyboard, so the page hears of no field entered or left.
+    /// A value was set in a field without the keyboard, and its app or page may take it only once the field is left.
     LeaveUnheard,
 }
 
@@ -322,7 +322,7 @@ impl What {
                 "A key of the person's came while the app had the keyboard, and may have typed or pressed something there. Check the window, and tell them.",
             ),
             What::LeaveUnheard => Some(
-                "The page may not have noticed that the field was left. If it checks or saves then, look whether it did.",
+                "The app or page may not have noticed that a field was left, and may still go by what stood there before. That can be any field you set: once it checks or saves, look whether it took the new value.",
             ),
             What::Changed | What::Handled(_) | What::Quit => None,
         }
