@@ -56,6 +56,7 @@ pub(crate) fn hidden(window: isize) {
 pub(crate) fn person(window: Option<isize>) {
     let (mut theirs, open) = (lock(&THEIRS), desk::open());
     theirs.retain(|w, _| *w == 0 || open.as_ref().is_none_or(|o| o.contains(w)));
+    clock::trace(&format!("PERSON in {window:?} tick {} front {:?}", ears::tick(), desk::front()));
     theirs.insert(window.map_or(0, number), ears::tick());
 }
 
@@ -64,6 +65,7 @@ fn used_after(pid: u32, window: Option<u64>, since: Moment) -> bool {
     let since = ears::tick().saturating_sub(clock::now().since(since).as_millis() as u64);
     let Some(window) = window else { return ears::used_since(pid, since) };
     let theirs = lock(&THEIRS);
+    clock::trace(&format!("ASKED {window} since {since}, now {}: {theirs:?}", ears::tick()));
     [window, 0].iter().any(|w| theirs.get(w).is_some_and(|at| *at >= since))
 }
 
@@ -131,6 +133,7 @@ impl Facts {
     /// The agent did something to a control in this window, whose number is from before: that can have closed it. Without a
     /// number it isn't known to be done, and can still have closed something.
     pub(crate) fn used(&mut self, number: Option<u64>, began: Moment, step: Step) {
+        clock::trace(&format!("USED {number:?} began {began:?} step {step:?} tick {}", ears::tick()));
         if number.is_some()
             && let Some((_, claim, last)) = self.mine()
         {
@@ -152,6 +155,7 @@ impl Facts {
     }
 
     fn ended(&mut self, agent: u64, window: isize) {
+        clock::trace(&format!("ENDED {agent} {window} tabs {:?}", self.step));
         for (whose, claim, _) in &mut self.agents {
             if *whose == agent { claim.closed() } else { claim.shut(window as u64) }
         }
@@ -179,6 +183,7 @@ impl Facts {
         let Some((_, claim, _)) = self.mine().filter(|_| known) else { return Err(No::Cannot(UNTOLD)) };
         let cursor = if claim.wants_cursor(window) { cursor() } else { Cursor::Unknown };
         let person = |window: Option<u64>, since| used_after(pid, window, since);
+        clock::trace(&format!("MAY {window} {claim:?}"));
         claim.may(InUse::Window(window), cursor, person).map_err(No::Cannot)
     }
 }
