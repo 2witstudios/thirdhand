@@ -37,6 +37,9 @@ struct Made {
     theirs: OnceLock<Weak<Allows<Made>>>,
     /// The headings of the windows, and those of macOS's own.
     said: Mutex<Vec<String>>,
+    words: Mutex<Vec<String>>,
+    /// They press the middle button this often.
+    also: Mutex<Vec<()>>,
 }
 
 impl Macos for Made {
@@ -67,13 +70,24 @@ impl Macos for Made {
     fn awaited(&self) -> bool {
         (1..=self.now.load(SeqCst)).contains(&self.question.load(SeqCst))
     }
-    fn window(&self, heading: &str, _: &str, _: bool, over: &dyn Fn(bool) -> bool) -> bool {
+    fn window(
+        &self,
+        (heading, words): (&str, &str),
+        _: bool,
+        also: Option<&'static str>,
+        over: Over<'_>,
+    ) -> Pressed {
         let mut up = false;
         loop {
             if !up && self.now.load(SeqCst) >= self.turn {
                 up = true;
                 lock(&self.said).push(heading.into());
                 self.windows.fetch_add(1, SeqCst);
+                lock(&self.words).push(words.into());
+                if let (Some(name), Some(_)) = (also, self.also.lock().unwrap().pop()) {
+                    lock(&self.said).push(name.into());
+                    return Pressed::Longer;
+                }
             }
             if over(up) {
                 break;
@@ -83,7 +97,7 @@ impl Macos for Made {
                 self.touched.store(now, SeqCst);
             }
             if self.not_now.is_some_and(|at| at <= now) {
-                return true;
+                return Pressed::Dont;
             }
         }
         if self.awaited() {
@@ -92,7 +106,7 @@ impl Macos for Made {
                 *lock(&allows.not_now) = Some(self.now());
             }
         }
-        false
+        Pressed::Nothing
     }
 }
 

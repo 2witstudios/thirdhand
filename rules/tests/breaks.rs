@@ -139,15 +139,17 @@ fn more_lines_in_one_part_than_allowed() {
         fill("crates/asking/src", 3);
         tree.write("crates/asking/src/rest.rs", &"// a\n".repeat(100));
         // A platform's crate and its app are counted together.
-        fill("crates/windows/src", 12);
-        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(200));
+        fill("crates/windows/src", 11);
+        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(100));
         fill("app/windows/src", 5);
-        fill("crates/mac/src", 17);
-        tree.write("crates/mac/src/rest.rs", &"// a\n".repeat(200));
+        // Its tests aren't counted.
+        tree.write("app/windows/suite/test.py", &"# a\n".repeat(400));
+        fill("crates/mac/src", 18);
+        tree.write("crates/mac/src/rest.rs", &"// a\n".repeat(100));
         // On the Mac being an app is a part of its own.
         fill("crates/mac-app/src", 4);
         tree.write("app/mac/rest.rs", &full);
-        tree.write("app/mac/more.rs", &"// a\n".repeat(100));
+        tree.write("app/mac/more.rs", &"// a\n".repeat(140));
         // Tests aren't counted.
         tree.write("app/mac/tests/try.sh", &full);
         tree
@@ -160,10 +162,11 @@ fn more_lines_in_one_part_than_allowed() {
     one_more(
         "windows",
         "crates/windows/src/last.rs",
-        "7001 shipped lines in crates/windows/ and app/windows/,",
+        "6501 shipped lines in crates/windows/ and app/windows/,",
     );
-    one_more("mac", "crates/mac/src/last.rs", "7001 shipped lines in crates/mac/,");
-    one_more("mac-app", "app/mac/last.swift", "2101 shipped lines in crates/mac-app/ and app/mac/,");
+    one_more("suite", "app/windows/suite/last.rs", "6501 shipped lines in crates/windows/ and app/windows/,");
+    one_more("mac", "crates/mac/src/last.rs", "7301 shipped lines in crates/mac/,");
+    one_more("mac-app", "app/mac/last.swift", "2141 shipped lines in crates/mac-app/ and app/mac/,");
 }
 
 #[test]
@@ -256,6 +259,53 @@ fn a_fake_desktop_in_what_ships() {
         tree.write(path, &format!("{head}[dependencies]\n# hands a file on\nserde = \"1\"\n[dev-dependencies]\nhands.workspace = true\n"));
         assert!(rules::check(&tree.0).is_empty());
     }
+}
+
+#[test]
+fn a_test_file_that_is_no_target() {
+    let head = "[package]\nautotests = false\n[lints]\nworkspace = true\n";
+    let form = "[[bin]]\nname = \"form\"\npath = \"tests/form/main.rs\"\n";
+    let sound = |name: &str| {
+        let tree = Tree::new(name);
+        tree.write(
+            "crates/desk/Cargo.toml",
+            &format!("{head}{form}[[test]]\nname = \"listed\"\n[[test]]\nname = \"wide\"\n"),
+        );
+        tree.write("crates/desk/tests/form/main.rs", "mod shown;\n");
+        tree.write("crates/desk/tests/form/shown.rs", "");
+        tree.write(
+            "crates/desk/tests/listed.rs",
+            "mod stage;\n#[path = \"odd/place.rs\"]\npub(crate) mod odd;\n",
+        );
+        tree.write("crates/desk/tests/stage/mod.rs", "mod lights;\n");
+        tree.write("crates/desk/tests/stage/lights.rs", "mod red;\n");
+        tree.write("crates/desk/tests/stage/lights/red.rs", "");
+        tree.write("crates/desk/tests/odd/place.rs", "");
+        tree.write("crates/desk/tests/wide/main.rs", "");
+        // The crate's own tests, kept beside the others.
+        tree.write("crates/desk/src/lib.rs", "mod front;\n");
+        tree.write("crates/desk/src/front.rs", "mod back;\n");
+        tree.write(
+            "crates/desk/src/front/back.rs",
+            "#[cfg(test)]\n#[path = \"../../tests/unit/back.rs\"]\nmod tests;\n",
+        );
+        tree.write("crates/desk/tests/unit/back.rs", "");
+        tree
+    };
+    says(&sound("left").breaks("crates/desk/tests/left.rs", ""), "tests/left.rs: no test target");
+    says(&sound("deep").breaks("crates/desk/tests/stage/dark.rs", ""), "stage/dark.rs: no test target");
+    says(&sound("beside").breaks("crates/desk/tests/unit/rows.rs", ""), "unit/rows.rs: no test target");
+    let tree = sound("commented");
+    tree.write(
+        "crates/desk/Cargo.toml",
+        &format!("{head}{form}[[test]]\nname = \"listed\"\n# name = \"wide\"\n"),
+    );
+    says(&rules::check(&tree.0).join("\n"), "wide/main.rs: no test target");
+    // Where cargo finds them by itself, it needs no list.
+    let tree = Tree::new("by-itself");
+    tree.write("crates/desk/Cargo.toml", "[package]\n[lints]\nworkspace = true\n");
+    tree.write("crates/desk/tests/any.rs", "");
+    assert!(rules::check(&tree.0).is_empty());
 }
 
 #[test]

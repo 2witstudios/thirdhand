@@ -28,7 +28,14 @@ fn tells(book: &Path) {
         }
     });
     let lead = Some(("Open System Settings", (|| eprintln!("IT LED THERE")) as fn()));
-    let said = tell("Allow Photos?", "Turn on “Photos” in System Settings.", lead, "Not Now", &|| false);
+    let said = tell(
+        "Allow Photos?",
+        "Turn on “Photos” in System Settings.",
+        lead,
+        Some("Let agents go on"),
+        "Not Now",
+        &|| false,
+    );
     std::fs::write(book, format!("{said:?}")).unwrap();
 }
 
@@ -44,32 +51,35 @@ fn gives_way(book: &Path) {
             }
             since.get().is_some_and(|up| clock::now().since(up) > Duration::from_secs(2))
         };
-        tell("The second", "It waited.", None, "Not Now", &over);
+        tell("The second", "It waited.", None, None, "Not Now", &over);
     });
     let over = || {
         eprintln!("the first: up {}", is_up());
         awaited()
     };
-    let said = tell("The first", "It gives way.", None, "Not Now", &over);
+    let said = tell("The first", "It gives way.", None, None, "Not Now", &over);
     std::fs::write(book, format!("{said:?}")).unwrap();
     let back = || {
         eprintln!("the first again: up {}", is_up());
         false
     };
-    tell("The first", "It is back.", None, "Not Now", &back);
+    tell("The first", "It is back.", None, None, "Not Now", &back);
 }
 
 /// One that is up hears that another waits, and has its turn again after that one.
 fn one_gives_way(folder: &Path) {
-    let asker = Asker::start(folder, "two", "two");
+    let asker = Asker::start(folder, "gives way", "two");
     let first = asker.window().unwrap();
     assert!(!asker.log().contains("the second"), "it was too late to see the first:\n{}", asker.log());
     let said = wait("the first to give way", || asker.said().filter(|s| !s.is_empty()));
     assert_eq!(said, "Nothing");
     let says = |what: &'static str| wait(what, || asker.log().contains(what).then_some(()));
     says("the second: up true");
-    let second = asker.window().unwrap();
-    assert!(second.0 != first.0 && asker.log().contains("the second: up false"), "{}", asker.log());
+    // It is up for the program before macOS lists it.
+    let up = clock::now();
+    let second = wait("the second in macOS's list", || asker.window().filter(|w| w.0 != first.0));
+    println!("       macOS lists the window {:?} after the program says it is up", clock::now().since(up));
+    assert!(asker.log().contains("the second: up false"), "{}", asker.log());
     assert!(!asker.log().contains("the first again: up true"), "it didn't wait:\n{}", asker.log());
     says("the first again: up true");
     wait("the first to be back", || (asker.window()?.0 != second.0).then_some(()));
@@ -89,10 +99,13 @@ pub(super) fn tries(folder: &Path) {
     keys(&asker, at_hardware);
     // SAFETY: a number.
     accessibility(&*unsafe { AXUIElement::new_application(asker.pid()) }, 0);
-    let log = asker.log();
-    for name in ["Open System Settings", "Not Now"] {
-        assert!(log.contains(&format!("“{name}” doesn't count: a program made it")), "{name}:\n{log}");
+    for name in ["Open System Settings", "Let agents go on", "Not Now"] {
+        let refused = format!("“{name}” doesn't count: a program made it");
+        wait(&refused, || asker.log().contains(&refused).then_some(()));
     }
+    // What it leads to happens on a thread of its own.
+    pause(200);
+    let log = asker.log();
     assert!(!log.contains("IT LED THERE"), "{log}");
     no_answer("a window that tells something, by clicks, keys and Accessibility", &asker);
 }

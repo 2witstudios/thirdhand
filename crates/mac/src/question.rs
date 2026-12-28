@@ -258,16 +258,18 @@ pub fn confirm(heading: &str, words: &str, longer: Option<&'static str>, over: &
 
 /// Tells the person something, in the same window and by the same rules as [`confirm`]. `lead` is a button that does something,
 /// on a thread of its own, each time it is pressed, and leaves the window open. `close` is the last button, which Return and Escape press:
-/// that gives [`Pressed::Dont`]. Neither [`Pressed::Once`] nor [`Pressed::Longer`] is ever given.
+/// that gives [`Pressed::Dont`]. The one before it, `also`, gives [`Pressed::Longer`]. [`Pressed::Once`] is never given.
 pub fn tell(
     heading: &str,
     words: &str,
     lead: Option<(&'static str, fn())>,
+    also: Option<&'static str>,
     close: &'static str,
     over: &dyn Fn() -> bool,
 ) -> Pressed {
     let first = lead.map(|(name, _)| (Pressed::Once, name));
-    let offered = first.into_iter().chain([(Pressed::Dont, close)]).collect();
+    let also = also.map(|name| (Pressed::Longer, name));
+    let offered = first.into_iter().chain(also).chain([(Pressed::Dont, close)]).collect();
     ask(heading, words, offered, lead.map(|(_, does)| does), over)
 }
 

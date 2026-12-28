@@ -32,6 +32,32 @@ fn click(b: &mut Buttons, x: f64, good: bool, ms: u64) -> Option<Pressed> {
     b.mouse(false, at, good, later(ms + 50))
 }
 
+/// A window that tells something, with all three.
+#[test]
+fn only_the_last_button_is_pressed_without_choosing_it() {
+    let all = [(Pressed::Once, "Lead"), (Pressed::Longer, "Also"), (Pressed::Dont, "Close")];
+    let all = all.map(|(answer, name)| (answer, name, CGRect::new(AWAY, CGSize::new(1.0, 1.0))));
+    for key in [Key::Return, Key::Escape, Key::Space] {
+        let mut b = Buttons::new(all.to_vec(), START);
+        b.focus(true, START);
+        assert_eq!(b.key(key, true, later(1000)), Some(Pressed::Dont), "{key:?}");
+    }
+}
+
+/// The longest names there are, for each window.
+#[test]
+fn the_buttons_fit_beside_each_other() {
+    for names in [
+        ["Don’t allow", "Allow once", LONGER],
+        ["Open System Settings", "Stop agents", "Not Now"],
+        ["", "Let agents go on", "OK"],
+    ] {
+        let wide = names.map(|name| words::measure(name, panel::WIDTH, &words::plain()).width + 28.0);
+        let all = wide.iter().sum::<f64>() + 20.0;
+        assert!(all <= panel::WIDTH - 2.0 * panel::MARGIN, "{names:?}: {all}");
+    }
+}
+
 const KEYS: [Key; 6] =
     [Key::Return, Key::Escape, Key::Space, Key::Tab { back: false }, Key::Tab { back: true }, Key::Other];
 

@@ -88,6 +88,10 @@ pub(crate) fn press(
         s.sure_of_default()?;
     }
     if s.in_front() {
+        // The keys would go to their list, or with the Alt they hold.
+        if desk::choosing() {
+            return Err(No::CHOOSING);
+        }
         return send(&keys);
     }
     // A message can't say that Control or Shift is held.
@@ -150,6 +154,22 @@ fn send(keys: &Keys) -> Result<Answer, No> {
     match sent as usize {
         0 => Err(No::Cannot("Windows blocked the keys")),
         some if some == all.len() => Ok(Answer::Shown),
-        _ => Ok(Answer::Silent),
+        some => {
+            // What went down goes up again, or the person's next key comes with our Control.
+            let up = &all[owed(all.len(), some)..];
+            // SAFETY: as above.
+            unsafe { SendInput(up, size_of::<INPUT>() as i32) };
+            Ok(Answer::Silent)
+        }
     }
 }
+
+/// Where the releases that are still owed begin, if only so many were sent. The keys go up in the opposite order
+/// to the one they went down in.
+fn owed(all: usize, sent: usize) -> usize {
+    sent.max(all - sent)
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/keys.rs"]
+mod tests;

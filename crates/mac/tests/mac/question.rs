@@ -14,8 +14,7 @@ use std::time::Duration;
 
 use mac_hands::question::{Pressed, confirm, reached};
 use mac_hands::{clock, front, person};
-use objc2::MainThreadMarker;
-use objc2::MainThreadOnly;
+use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSScreenSaverWindowLevel, NSWindow,
     NSWindowStyleMask,
@@ -47,8 +46,8 @@ pub(crate) fn main() {
 fn asks(book: &Path, how: &str) {
     let main = MainThreadMarker::new().unwrap();
     front::watch(main);
-    let stop = person::stop_key(main, || eprintln!("the stop key"));
-    eprintln!("the stop key is {stop:?}");
+    person::stop_key(main, || eprintln!("the stop key"));
+    stop::says(how);
     let (book, offer, short) = (book.to_owned(), how != "plain", how == "short");
     if let Some(does) = notice::program(how) {
         std::thread::spawn(move || does(&book));
@@ -101,12 +100,13 @@ struct Asker {
 }
 
 impl Asker {
+    /// Each name once in a folder: an answer that was there before would count as this one's.
     fn start(folder: &Path, name: &str, how: &str) -> Asker {
         let (book, log) = (folder.join(format!("{name}.said")), folder.join(format!("{name}.log")));
         let child = Command::new(std::env::current_exe().unwrap())
             .args(["ask".as_ref(), book.as_os_str(), how.as_ref()])
             .env("THIRDHAND_TRACE", "1")
-            .stderr(Stdio::from(std::fs::File::create(&log).unwrap()))
+            .stderr(Stdio::from(std::fs::File::create_new(&log).unwrap_or_else(|e| panic!("{name}: {e}"))))
             .spawn()
             .unwrap();
         let asker = Asker { child, book, log };

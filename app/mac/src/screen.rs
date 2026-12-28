@@ -1,24 +1,33 @@
 //! What the process that stays shows the person: questions, and what macOS doesn't let it do yet.
 
 use std::process::Command;
-use std::sync::{Arc, Once};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, Once, PoisonError};
+use std::time::{Duration, Instant};
 
 use engine::guard::{Question, Said};
 use engine::hands::{App, Hands};
 use engine::rules::Level;
 use mac_app::{exchange, permission};
+use mac_hands::person::{StopKey, stop_key_now};
 use mac_hands::question::{self, Pressed, confirm, tell};
 use mac_hands::{Allowed, Mac, allowed, knock, may_use};
 use server::Window;
 
-use crate::allows::{Allows, Macos, status};
+use crate::allows::{Allows, Macos, Over, status};
 
 /// The window. With `refuse_all` nobody is asked, and the answer is no.
 pub(crate) struct Screen {
     pub(crate) refuse_all: bool,
     pub(crate) allows: Arc<Allows<Real>>,
+    /// When it was last looked whether the stop key works, and what came of it.
+    pub(crate) key: Mutex<(Option<Instant>, StopKey)>,
 }
+
+/// How often that is looked at, at most: a press can be lost just then. One that isn't known to work is tried each time.
+const KEY: Duration = Duration::from_secs(10);
+const TAKEN: &str =
+    "Control-Option-Escape doesn't work now, because another app has it. Open Third Hand to stop agents.";
+const UNKNOWN: &str = "Control-Option-Escape may not work now. Open Third Hand to stop agents.";
 
 /// macOS as it is. With `refuse_all` nothing is shown, as if they closed it at once.
 pub(crate) struct Real {
@@ -54,10 +63,13 @@ impl Macos for Real {
     fn asks(&self) {
         permission::ask();
     }
-    fn window(&self, heading: &str, words: &str, leads: bool, over: &dyn Fn(bool) -> bool) -> bool {
+    fn window(&self, says: (&str, &str), leads: bool, also: Option<&'static str>, over: Over<'_>) -> Pressed {
         let lead = leads.then_some(("Open System Settings", settings as fn()));
         let close = if leads { "Not Now" } else { "OK" };
-        self.refuse_all || tell(heading, words, lead, close, &|| over(question::is_up())) == Pressed::Dont
+        if self.refuse_all {
+            return Pressed::Dont;
+        }
+        tell(says.0, says.1, lead, also, close, &|| over(question::is_up()))
     }
     fn awaited(&self) -> bool {
         question::awaited()
@@ -88,6 +100,18 @@ impl Window for Screen {
 
     fn reached(&self) -> bool {
         question::reached()
+    }
+
+    fn stop_key(&self, at_work: bool) -> Option<&'static str> {
+        let mut last = self.key.lock().unwrap_or_else(PoisonError::into_inner);
+        if !at_work && (last.1 == StopKey::Unknown || last.0.is_none_or(|at| at.elapsed() > KEY)) {
+            *last = (Some(Instant::now()), stop_key_now());
+        }
+        match last.1 {
+            StopKey::Works => None,
+            StopKey::Taken => Some(TAKEN),
+            StopKey::Unknown => Some(UNKNOWN),
+        }
     }
 
     fn before(&self) -> Option<String> {

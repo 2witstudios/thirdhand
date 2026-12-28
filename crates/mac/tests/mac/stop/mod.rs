@@ -4,6 +4,7 @@ use std::ffi::c_void;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 
+use mac_hands::person::stop_key_now;
 use objc2_core_graphics::CGEventFlags;
 
 use super::{Asker, ESCAPE, at_hardware, pause, press, wait};
@@ -66,11 +67,29 @@ impl Drop for Alone {
     }
 }
 
-/// What the program that asks was told of the stop key, and how often it heard it.
-fn told(asker: &Asker) -> (String, usize) {
-    let log = asker.log();
-    let said = log.lines().find_map(|l| l.strip_prefix("the stop key is ")).unwrap_or("nothing").to_owned();
-    (said, log.lines().filter(|l| *l == "the stop key").count())
+/// The program that asks says again and again whether its stop key works, if this is "key".
+pub(super) fn says(how: &str) {
+    if how == "key" {
+        std::thread::spawn(|| {
+            loop {
+                eprintln!("the stop key is {:?}", stop_key_now());
+                pause(300);
+            }
+        });
+    }
+}
+
+/// Waits until it says this of its stop key.
+fn becomes(asker: &Asker, what: &str) {
+    let last = |log: &str| log.lines().rfind(|l| l.starts_with("the stop key is ")).map(str::to_owned);
+    wait(&format!("the stop key to be {what}"), || {
+        last(&asker.log()).filter(|said| *said == format!("the stop key is {what}"))
+    });
+}
+
+/// How often it heard the stop key.
+fn heard(asker: &Asker) -> usize {
+    asker.log().lines().filter(|l| *l == "the stop key").count()
 }
 
 fn pressed() {
@@ -79,27 +98,42 @@ fn pressed() {
 }
 
 pub(super) fn tries(folder: &Path) {
-    // One that comes while another has it alone, and one that was there before.
-    let before = Asker::start(folder, "before", "plain");
-    let early = Alone::start(&folder.join("early.txt"));
-    pressed();
-    println!("       had it before another asked for it alone: {:?}", told(&before));
-    drop((before, early));
-    let other = Alone::start(&folder.join("alone.txt"));
-    let after = Asker::start(folder, "after", "plain");
-    pressed();
-    let while_alone = told(&after);
-    drop(other);
-    pressed();
-    println!("       came after: {while_alone:?}, and once the other has ended: {:?}", told(&after));
-    drop(after);
-    let (one, two) = (Asker::start(folder, "one", "plain"), Asker::start(folder, "two", "plain"));
-    pressed();
-    println!("       two copies: {:?} and {:?}", told(&one), told(&two));
-    for asker in [&one, &two] {
-        assert_eq!(told(asker).1, 1, "each hears of each press once");
-        assert!(!asker.log().contains("it has the focus") && asker.said().is_none(), "{}", asker.log());
+    // One that was there before another took the key for itself alone, and one that comes after that.
+    for name in ["before", "after"] {
+        let other = || Alone::start(&folder.join(format!("{name}.txt")));
+        let (asker, other) = if name == "before" {
+            let asker = Asker::start(folder, name, "key");
+            becomes(&asker, "Works");
+            (asker, other())
+        } else {
+            let other = other();
+            (Asker::start(folder, name, "key"), other)
+        };
+        becomes(&asker, "Taken");
+        pressed();
+        assert_eq!(heard(&asker), 0, "it said that the key was taken, and it works");
+        drop(other);
+        becomes(&asker, "Works");
+        pressed();
+        assert_eq!(heard(&asker), 1, "it said that the key works, and it doesn't");
     }
-    assert!(while_alone != ("Works".to_owned(), 0), "it said that the key works, and it doesn't");
+    println!(
+        "ok     it notices when another program takes the stop key for itself alone, and when it is back"
+    );
+    let (one, two) = (Asker::start(folder, "one", "key"), Asker::start(folder, "two", "key"));
+    for asker in [&one, &two] {
+        becomes(asker, "Works");
+    }
+    pressed();
+    for asker in [&one, &two] {
+        wait("both to hear the stop key", || (heard(asker) > 0).then_some(()));
+        assert_eq!(heard(asker), 1, "each hears of each press once");
+        assert!(
+            !asker.log().contains("it has the focus"),
+            "the stop key gave it the focus:\n{}",
+            asker.log()
+        );
+        assert_eq!(asker.said(), None, "the stop key answered it:\n{}", asker.log());
+    }
     println!("ok     two copies hear of the stop key, and no question does");
 }

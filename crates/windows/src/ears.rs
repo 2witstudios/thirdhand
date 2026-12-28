@@ -1,7 +1,7 @@
 //! What apps announce and what the person's hands do, heard on one thread of its own.
 //!
 //! Apps announce changes through accessibility events, which the system hands to a thread that asked
-//! for them. The person's keys and clicks come as raw input: that there was one, never which.
+//! for them. The person's keys and clicks come as raw input. Which one is asked only for changing windows.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::SeqCst};
@@ -10,14 +10,13 @@ use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use engine::hands::{Event, Moment, What};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, LRESULT, WAIT_OBJECT_0, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::SystemInformation::GetTickCount64;
-use windows::Win32::System::Threading::{
-    GetCurrentThreadId, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
-};
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_ESCAPE, VK_LWIN, VK_MENU, VK_RWIN,
+    VK_SHIFT,
 };
 use windows::Win32::UI::Input::{
     GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT, RIDEV_INPUTSINK,
@@ -27,12 +26,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY,
     EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_REORDER, EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH,
     EVENT_SYSTEM_FOREGROUND, GetMessageW, HWND_MESSAGE, MSG, OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW,
-    PostThreadMessageW, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT,
+    PostThreadMessageW, RI_KEY_BREAK, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT,
     WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT, WNDCLASSW,
 };
 use windows::core::w;
 
-use crate::{clock, desk, front, order};
+use crate::process::Process;
+use crate::{clicks, clock, desk, front, held, order};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -47,29 +47,8 @@ struct Line {
     events: Vec<Event>,
     /// How many things were heard, ever.
     count: u64,
-}
-
-/// A process that can be asked whether it still runs. While this is held its number isn't given to another.
-struct Process(HANDLE);
-// SAFETY: a process handle may be used from any thread.
-unsafe impl Send for Process {}
-
-impl Process {
-    fn open(pid: u32) -> Option<Process> {
-        // SAFETY: takes no pointers.
-        unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid) }.ok().map(Process)
-    }
-    fn over(&self) -> bool {
-        // SAFETY: the handle is ours and open.
-        unsafe { WaitForSingleObject(self.0, 0) == WAIT_OBJECT_0 }
-    }
-}
-
-impl Drop for Process {
-    fn drop(&mut self) {
-        // SAFETY: the handle is ours, and this is its last use.
-        let _ = unsafe { CloseHandle(self.0) };
-    }
+    /// When the person last pressed a key or a button in it, in the system's milliseconds.
+    used: u64,
 }
 
 #[derive(Default)]
@@ -79,8 +58,14 @@ struct Ears {
     thread: AtomicU32,
     /// When the person last pressed a key or a button, in the system's milliseconds.
     touched: AtomicU64,
-    /// When they last clicked or pressed a key that changes windows: that may have been them choosing one.
+    /// When they last clicked, or pressed a key that can bring an app forward.
     switched: AtomicU64,
+    /// The app they last clicked in, unless they have pressed a key since.
+    clicked: AtomicU32,
+    /// Whether the last key they pressed was Escape, which leaves a list of windows without a choice.
+    escaped: AtomicBool,
+    /// Since when we listen.
+    began: AtomicU64,
     started: AtomicBool,
 }
 
@@ -89,6 +74,7 @@ fn ears() -> &'static Ears {
     let ears = EARS.get_or_init(Ears::default);
     if !ears.started.swap(true, SeqCst) {
         ears.touched.store(last_input(), SeqCst);
+        ears.began.store(tick(), SeqCst);
         let (ready, is_ready) = channel();
         std::thread::spawn(move || run(&ready));
         let _ = is_ready.recv();
@@ -121,6 +107,12 @@ pub(crate) fn start() {
     ears();
 }
 
+/// Whether this process is still there.
+pub(crate) fn runs(pid: u32) -> bool {
+    let known = lines().get(&pid).map(|l| !l.process.over());
+    known.unwrap_or_else(|| Process::open(pid).is_some_and(|p| !p.over()))
+}
+
 /// Listens to an app from now on. False if it isn't running.
 pub(crate) fn listen(pid: u32) -> bool {
     let mut lines = lines();
@@ -132,7 +124,7 @@ pub(crate) fn listen(pid: u32) -> bool {
         request(pid, false);
     }
     let Some(process) = Process::open(pid).filter(|p| !p.over()) else { return false };
-    lines.insert(pid, Line { process, events: Vec::new(), count: 0 });
+    lines.insert(pid, Line { process, events: Vec::new(), count: 0, used: 0 });
     request(pid, true);
     true
 }
@@ -163,8 +155,7 @@ pub(crate) fn events(pid: u32, until: Moment) -> Vec<Event> {
     }
 }
 
-/// Goes on when `done` is true, or at the end of `most`: then false. Asked again whenever the app says
-/// something, and every now and then because not everything is said.
+/// Goes on when `done` is true, or at the end of `most`: then false. Asked at each word of the app's, and in between.
 pub(crate) fn until(pid: u32, most: Duration, mut done: impl FnMut() -> bool) -> bool {
     let end = clock::now() + most;
     let mut heard = count(pid);
@@ -212,12 +203,49 @@ fn hear(line: &mut Line, what: What) {
 /// How long ago the person last used the keyboard or a mouse button. Nothing while they hold a key that
 /// would change ours.
 pub(crate) fn idle() -> Duration {
+    if holding() { Duration::ZERO } else { since_touched() }
+}
+
+/// Whether the person holds such a key.
+pub(crate) fn holding() -> bool {
     // SAFETY: takes a key's number.
     let held = |k: u16| unsafe { GetAsyncKeyState(i32::from(k)) } < 0;
-    if [VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN].iter().any(|k| held(k.0)) {
-        return Duration::ZERO;
-    }
+    [VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN].iter().any(|k| held(k.0))
+}
+
+/// Whether the person used the keyboard or a mouse button after that.
+pub(crate) fn touched_since(tick: u64) -> bool {
+    ears().touched.load(SeqCst) > tick
+}
+
+/// How long ago the person last touched something, whatever they hold now.
+pub(crate) fn since_touched() -> Duration {
     Duration::from_millis(tick().saturating_sub(ears().touched.load(SeqCst)))
+}
+
+/// Whether the person pressed a key or a button in this app since then.
+pub(crate) fn used_since(pid: u32, tick: u64) -> bool {
+    lines().get(&pid).is_some_and(|l| l.used >= tick)
+}
+
+/// Since when we know what the person touches.
+pub(crate) fn began() -> u64 {
+    ears().began.load(SeqCst)
+}
+
+/// Whether an app got the last of what the person did.
+pub(crate) fn clicked_last(pid: u32) -> bool {
+    ears().clicked.load(SeqCst) == pid
+}
+
+/// How long ago the person last did something that can bring an app forward. Typing isn't that.
+pub(crate) fn since_called() -> Duration {
+    Duration::from_millis(tick().saturating_sub(ears().switched.load(SeqCst)))
+}
+
+/// Whether they left it at that: Escape was the last key.
+pub(crate) fn escaped() -> bool {
+    ears().escaped.load(SeqCst)
 }
 
 /// Whether the person may have chosen a window since then.
@@ -325,14 +353,21 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             // SAFETY: the type says which of the union it is.
             let key = unsafe { raw.data.keyboard };
             if key.ExtraInformation as usize != OURS {
-                touched([VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey));
+                let switches = [VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey) || desk::in_a_launcher();
+                touched(switches, desk::front().map_or(0, desk::app_of));
+                ears().clicked.store(0, SeqCst);
+                let was = ears().escaped.load(SeqCst) && u32::from(key.Flags) & RI_KEY_BREAK != 0;
+                ears().escaped.store(was || key.VKey == VK_ESCAPE.0, SeqCst);
             }
         } else if got != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE.0 {
             // SAFETY: the type says which of the union it is.
             let buttons = unsafe { raw.data.mouse.Anonymous.Anonymous.usButtonFlags };
             // 1, 4 and 16: the left, right and middle button went down.
             if buttons & 21 != 0 {
-                touched(buttons & 1 != 0);
+                let app = desk::app_of(clicks::under_the_pointer());
+                touched(true, app);
+                ears().clicked.store(app, SeqCst);
+                ears().escaped.store(false, SeqCst);
             }
         }
     }
@@ -340,9 +375,13 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
     unsafe { DefWindowProcW(window, message, w, l) }
 }
 
-fn touched(switches: bool) {
+fn touched(switches: bool, app: u32) {
     ears().touched.store(tick(), SeqCst);
+    if let Some(line) = lines().get_mut(&app) {
+        line.used = tick();
+    }
+    held::let_go();
     if switches {
-        ears().switched.store(tick(), SeqCst);
+        ears().switched.store(tick(), SeqCst)
     }
 }

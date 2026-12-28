@@ -2,7 +2,7 @@
 
 use std::io::{BufReader, Read, Write};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -50,6 +50,12 @@ pub trait Window: Send + Sync {
 
     /// What the system lets us use, for the person to read, where it can be less than every app.
     fn allowed(&self) -> Option<String> {
+        None
+    }
+
+    /// What the person has to know if their stop key doesn't work. Looked at anew only if no agent is `at_work`, since the
+    /// key may be gone for a moment while it is.
+    fn stop_key(&self, _at_work: bool) -> Option<&'static str> {
         None
     }
 
@@ -134,12 +140,25 @@ impl Host {
         self.stop.is_on()
     }
 
+    /// What the person has to know if their stop key doesn't work.
+    pub fn stop_key(&self) -> Option<&'static str> {
+        self.window.stop_key(self.work.running() > 0)
+    }
+
+    /// Goes on, once the person has said so: with their own hand, in a window that no program can press.
+    pub fn go_on(&self) -> Result<&'static str, &'static str> {
+        // Another copy may have stopped this one by writing the note again, which the platform needn't have heard of.
+        self.look_at_note();
+        self.stop.end(&self.engine, self.stop.times())
+    }
+
     /// Whether agents are served, and below that what the system lets us use, if the platform says so.
     fn status(&self) -> String {
         let updating = |by| format!("updating: {by} asked for it, and until it is done no agent is served");
         let served = self.work.closed_by().map_or("ready".to_owned(), updating);
         let served = if self.is_stopped() { "stopped".to_owned() } else { served };
-        [Some(served), self.window.allowed()].into_iter().flatten().collect::<Vec<_>>().join("\n")
+        let lost = self.stop_key().map(str::to_owned);
+        [Some(served), lost, self.window.allowed()].into_iter().flatten().collect::<Vec<_>>().join("\n")
     }
 
     /// Asks the person, who may be surprised by it: any program can want this.
@@ -197,7 +216,8 @@ impl Host {
             Want::Mcp => {
                 if link::answer(&mut to, Ok("")).is_ok() {
                     let number = self.connections.fetch_add(1, Ordering::Relaxed);
-                    asking::serve(&Client { host: self, peer, number }, from, to);
+                    let told = AtomicBool::new(false);
+                    asking::serve(&Client { host: self, peer, number, told }, from, to);
                 }
                 return Served::Done;
             }
@@ -232,6 +252,8 @@ struct Client<'h> {
     peer: Peer,
     /// Names this connection.
     number: u64,
+    /// Whether it has heard that the stop key doesn't work.
+    told: AtomicBool,
 }
 
 impl Program for Client<'_> {
@@ -277,6 +299,9 @@ impl Program for Client<'_> {
         let Some(_running) = self.host.work.begin() else {
             return Done { text: UPDATING.into(), failed: true, used: None };
         };
+        // Before anything is done. This call is one of those that run.
+        let lost = self.host.window.stop_key(self.host.work.running() > 1);
+        let told = self.told.swap(lost.is_some(), Ordering::Relaxed);
         let through = Through {
             chat,
             in_chat: self.host.in_chat,
@@ -293,6 +318,9 @@ impl Program for Client<'_> {
             }
             Tool::Act { app, steps } => engine.act(&call, app, steps),
         };
+        if let Some(lost) = lost.filter(|_| !told) {
+            out.text = format!("Tell the person: {lost}\n\n{}", out.text);
+        }
         if let Some(news) = self.host.news.lock().unwrap_or_else(PoisonError::into_inner).take() {
             out.text = format!("{news}\n\n{}", out.text);
         }

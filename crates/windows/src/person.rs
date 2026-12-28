@@ -41,6 +41,12 @@ pub fn made_up_clicks_are_theirs() {
     crate::clicks::MADE_UP_TOO.store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// For the tests: whether apps are kept from coming forward just now.
+#[doc(hidden)]
+pub fn the_front_is_held() -> bool {
+    crate::held::holds()
+}
+
 /// Whether this process is on a desktop. Services are not, and see nothing.
 pub fn has_a_desktop() -> bool {
     let mut session = 0;
@@ -51,6 +57,7 @@ pub fn has_a_desktop() -> bool {
 /// Ends this process at once. The ordinary way first cuts off the other threads, and hangs for good if
 /// one of them held a lock.
 pub fn end() -> ! {
+    crate::held::let_go();
     // SAFETY: ends this very process.
     let _ = unsafe { TerminateProcess(GetCurrentProcess(), 0) };
     std::process::exit(0)

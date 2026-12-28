@@ -12,6 +12,7 @@ use engine::hands::App;
 use engine::risk::quoted;
 use engine::rules::Level;
 use mac_hands::Allowed;
+use mac_hands::question::Pressed;
 
 /// How long a call waits for the person once they see the window, and only while they are there. As long for its turn.
 const WAITS: Duration = Duration::from_secs(45);
@@ -25,6 +26,9 @@ const STAYS: Duration = Duration::from_secs(300);
 const NOT_NOW: Duration = Duration::from_secs(60);
 
 const PAGE: &str = "System & App Protection Override";
+
+/// Whether a window is over, by whether it is up.
+pub(crate) type Over<'o> = &'o dyn Fn(bool) -> bool;
 
 /// What this takes of macOS. In tests it is made up, since no hosted Mac has 27.3.
 pub(crate) trait Macos: Sync {
@@ -40,9 +44,10 @@ pub(crate) trait Macos: Sync {
     fn asks(&self);
     /// Has macOS ask the person by itself if they set the app to "Ask First".
     fn knock(&self, key: &str);
-    /// Shows the window until the person closes it or `over` is true, and says whether they did. `over` hears whether it is
-    /// up: another one of ours may be. If it `leads` on, its other button opens System Settings, and leaves it open.
-    fn window(&self, heading: &str, words: &str, leads: bool, over: &dyn Fn(bool) -> bool) -> bool;
+    /// Shows the window with a heading and words until `over` is true, or the person closes it: by its last button, or by that
+    /// `also`, which is [`Pressed::Longer`]. `over` hears whether it is up: another one of ours may be. If it `leads` on, its
+    /// first button opens System Settings, and leaves it open.
+    fn window(&self, says: (&str, &str), leads: bool, also: Option<&'static str>, over: Over<'_>) -> Pressed;
     /// Whether another one waits behind the one that is up.
     fn awaited(&self) -> bool;
     /// Brings the window of ours that is up to the front, whichever it is. False if none is.
@@ -71,18 +76,17 @@ impl<M: Macos> Allows<M> {
         Allows { macos, shown, last: Mutex::default(), not_now: Mutex::default(), opening: Mutex::default() }
     }
 
-    /// Shows what the person has to do, and says whether they closed it.
-    fn shows(&self, app: Option<&App>, level: Level, over: &dyn Fn(bool) -> bool) -> bool {
-        let closed = self.macos.window(&heading(app), &words(app, level), true, over);
-        if closed {
+    /// Notes when they said "Not Now".
+    fn noted(&self, pressed: Pressed) {
+        if pressed == Pressed::Dont {
             *lock(&self.not_now) = Some(self.macos.now());
         }
-        closed
     }
 
     /// The person opened Third Hand. What is missing is shown whenever they do, and else that nothing is. An agent's question
-    /// goes first: the window makes room for it, and comes back if something is still missing.
-    pub(crate) fn opened(&self, stopped: bool) {
+    /// goes first: the window makes room for it, and comes back if something is still missing. `now` says whether the person
+    /// has stopped it, and what they have to know of the stop key. The button for that does `turn`, and the window comes again.
+    pub(crate) fn opened(&self, now: &dyn Fn() -> (bool, Option<&'static str>), turn: &dyn Fn(bool)) {
         let (macos, began) = (&self.macos, self.macos.now());
         // Their last touch was the "Not Now" itself.
         let untouched = |at: Duration| {
@@ -95,26 +99,40 @@ impl<M: Macos> Allows<M> {
             return;
         }
         let late = || macos.now().saturating_sub(began) > STAYS;
-        let leaves = |up: bool| late() || (up && macos.awaited());
         loop {
-            let allowed = macos.allowed();
-            let last = lock(&self.last).clone().filter(|(app, _)| !macos.may_use(&app.key));
-            if allowed == Allowed::Nothing && !macos.by_app() {
+            let ((stopped, lost), allowed) = (now(), macos.allowed());
+            if !stopped && allowed == Allowed::Nothing && !macos.by_app() {
                 return macos.asks();
             }
-            if allowed != Allowed::Nothing && last.is_none() {
-                let (heading, words) = ready(allowed, stopped);
-                macos.window(heading, &words, false, &leaves);
-                return;
-            }
+            let last = lock(&self.last).clone().filter(|(app, _)| !macos.may_use(&app.key));
             let (app, level) = last.map_or((None, Level::Ask), |(app, level)| (Some(app), level));
+            let missing = !stopped && (allowed == Allowed::Nothing || app.is_some());
             let given = || match &app {
                 Some(app) => macos.may_use(&app.key),
                 None => macos.allowed() != Allowed::Nothing,
             };
-            let closed = self.shows(app.as_ref(), level, &|up| leaves(up) || given());
-            // Or that of an agent, which it made room for.
-            if closed || late() || given() || lock(&self.not_now).is_some_and(|at| at >= began) {
+            let (heading, words) = match (stopped, missing) {
+                (true, _) => {
+                    let words = "You stopped it, so it does nothing for any agent.";
+                    ("Third Hand is stopped".to_owned(), words.to_owned())
+                }
+                (_, true) => (heading(app.as_ref()), words(app.as_ref(), level)),
+                _ => ("Third Hand is ready".to_owned(), ready(allowed)),
+            };
+            let lost = lost.filter(|_| !stopped).map_or(String::new(), |lost| format!("{lost}\n\n"));
+            let button = if stopped { "Let agents go on" } else { "Stop agents" };
+            let over = |up: bool| late() || (up && macos.awaited()) || (missing && given());
+            let pressed = macos.window((&heading, &(lost + &words)), missing, Some(button), &over);
+            if pressed == Pressed::Longer {
+                turn(stopped);
+                continue;
+            }
+            if !missing {
+                return;
+            }
+            self.noted(pressed);
+            // Or in that of an agent, which it made room for.
+            if late() || given() || lock(&self.not_now).is_some_and(|at| at >= began) {
                 return;
             }
         }
@@ -135,7 +153,7 @@ impl<M: Macos> Allows<M> {
         }
         let up_since = Cell::new(None);
         std::thread::scope(|all| {
-            self.shows(Some(app), level, &|up| {
+            self.noted(macos.window((&heading(Some(app)), &words(Some(app), level)), true, None, &|up| {
                 if up && up_since.get().is_none() {
                     up_since.set(Some(macos.now()));
                     // Once, now that the window says what for. It can take a while.
@@ -143,7 +161,7 @@ impl<M: Macos> Allows<M> {
                 }
                 let late = macos.now().saturating_sub(up_since.get().unwrap_or(began)) > WAITS;
                 late || gone() || macos.idle() > THERE || macos.may_use(&app.key)
-            });
+            }));
         });
         let given = macos.may_use(&app.key);
         if given || up_since.get().is_none() {
@@ -209,17 +227,12 @@ fn words(app: Option<&App>, level: Level) -> String {
 }
 
 /// What stands there if nothing is missing.
-fn ready(allowed: Allowed, stopped: bool) -> (&'static str, String) {
-    if stopped {
-        let words = "You stopped it, so it does nothing for any agent. In Terminal, `thirdhand resume` lets them go on.";
-        return ("Third Hand is stopped", words.to_owned());
-    }
+fn ready(allowed: Allowed) -> String {
     let apps = if allowed == Allowed::Chosen { "the apps you chose" } else { "every app" };
-    let words = format!(
+    format!(
         "macOS lets it use {apps}. Agents ask you before they first use an app and before things like sending, deleting or \
          paying, unless you've set it differently."
-    );
-    ("Third Hand is ready", words)
+    )
 }
 
 /// What the agent hears of a window that never came up.
