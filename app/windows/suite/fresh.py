@@ -20,7 +20,7 @@ class Seen(threading.Thread):
         while self.on:
             now = lie(); self.n += 1
             if not self.all or self.all[-1][1] != now: self.all.append((time.time(), now))
-def note(line): open("trace.txt", "a").write(line + "\n")
+def note(line): print(line, flush=True)
 c = mcp.start(full=True)
 try:
     for n in range(12):
