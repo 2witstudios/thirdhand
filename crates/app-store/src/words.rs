@@ -122,11 +122,15 @@ impl Quotes {
         self.pieces(name).join(" ")
     }
 
+    /// All of a text, to unfold.
+    pub(crate) fn whole(&self, text: &str) -> String {
+        self.0.hide(text).replace("[hidden]", "(hidden)").replace("\r\n", "\n")
+    }
+
     /// What a text will be, after `what`: all of it if it is hardly longer than both `ends`: up to 500 characters
     /// for 200. Of a longer one the ends, how long it is, and where all of it is. A line break in it shows as `⏎`: the sign itself would be written out.
     pub(crate) fn text(&self, what: &str, text: &str, file: &str, ends: usize) -> Vec<Say> {
-        let hidden: Vec<char> =
-            self.0.hide(text).replace("[hidden]", "(hidden)").replace("\r\n", "\n").chars().collect();
+        let hidden: Vec<char> = self.whole(text).chars().collect();
         // Each piece fills a line of the card, after these words and with its signs.
         let say = |words: String, part: &[char], more| {
             let room = asking::LONGEST_QUESTION.saturating_sub(words.chars().count() + 6).max(PIECE);

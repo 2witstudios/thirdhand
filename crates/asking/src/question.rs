@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 
 use crate::Done;
 use crate::answer::{Answer, Why, Word, said};
-use crate::plan::plan_fits;
+use crate::flat::flat;
+use crate::plan::{plan_fits, texts_that_fit};
 use crate::rpc::PERSON_ONLY;
 
 /// How long to wait in a chat. PurePoint gives the person ten minutes; the rest is for its word to get here.
@@ -86,6 +87,8 @@ pub struct Question {
     rule: Option<Rule>,
     /// The lines of a card that shows a whole plan.
     plan: Vec<String>,
+    /// What the person can unfold below lines of it, each with its line's number.
+    texts: Vec<(usize, String)>,
 }
 
 impl Question {
@@ -94,7 +97,8 @@ impl Question {
     pub fn new(message: &str, app: &str) -> Option<Question> {
         let fits = message.chars().count() <= LONGEST.0;
         let (message, app) = (flat(message), flat(app));
-        fits.then_some(Question { message, app, job: false, always: false, rule: None, plan: Vec::new() })
+        let (plan, texts) = (Vec::new(), Vec::new());
+        fits.then_some(Question { message, app, job: false, always: false, rule: None, plan, texts })
     }
 
     /// About a whole plan: a card with these lines, one for each change, and one yes for all of them. Nothing if it
@@ -102,6 +106,13 @@ impl Question {
     pub fn plan(message: &str, app: &str, lines: &[String]) -> Option<Question> {
         let plan = lines.iter().map(|l| flat(l)).collect();
         Some(Question { plan, ..Question::new(message, app)? }).filter(|q| plan_fits(&q.plan))
+    }
+
+    /// Has the person unfold these below the lines of the plan with these numbers, counted from 1, as far as a card takes
+    /// them. Somebody's whole texts, where the lines show only a part: a yes is to all of each, unfolded or not.
+    #[must_use]
+    pub fn unfolding(self, texts: &[(usize, String)]) -> Question {
+        Question { texts: texts_that_fit(self.plan.len(), texts), ..self }
     }
 
     /// Offers a yes for all of this job as well.
@@ -150,6 +161,10 @@ impl Question {
         if !self.plan.is_empty() {
             mark["plan"] = json!(self.plan);
         }
+        if !self.texts.is_empty() {
+            let texts = self.texts.iter().map(|(line, text)| json!({"line": line, "text": text}));
+            mark["texts"] = texts.collect();
+        }
         let offers: Vec<&str> = self.offers().into_iter().map(Word::text).collect();
         // Being somewhere, and nothing else: the chat puts that in its own words, from the rule.
         let message = if matches!(self.rule, Some(Rule::Place(_))) { "" } else { &self.message };
@@ -159,20 +174,6 @@ impl Question {
             "_meta": {PERSON_ONLY: mark}});
         json!({"method": "elicitation/create", "params": params})
     }
-}
-
-/// Text from an app or an agent can't begin a line of ours, nor turn it around or hide in it. The joiners
-/// inside some emoji and names go as well: this is only for showing.
-pub fn flat(text: &str) -> String {
-    text.chars().map(|c| if c.is_control() || unseen(c) { ' ' } else { c }).collect()
-}
-
-/// Characters that have no shape of their own, and those that end a line or turn it around.
-fn unseen(c: char) -> bool {
-    // Among them letters and marks that fonts draw as nothing: names that differ only in one look the same.
-    matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
-        | '\u{180b}'..='\u{180f}' | '\u{2800}' | '\u{3164}' | '\u{ffa0}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
-        | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
 }
 
 /// A request that waits for an answer.
