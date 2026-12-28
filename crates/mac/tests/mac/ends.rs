@@ -1,10 +1,15 @@
 //! The app that was lent the front ends, and the person's comes back.
 
-use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGRect};
+use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGRect, CGSize};
 use objc2_core_graphics::{
     CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowBounds,
     kCGWindowLayer, kCGWindowOwnerPID,
 };
+
+use std::ptr::{NonNull, null};
+
+use objc2_application_services::{AXUIElement, AXValue, AXValueType};
+use objc2_foundation::NSString;
 
 use super::*;
 
@@ -21,47 +26,98 @@ pub(super) fn quits(form: &Form) {
     });
 }
 
-/// They click Finder's window just as the app that has the front is killed, a little before or after. Whatever macOS puts in its
-/// place, their click is their choice.
+/// What they click as the app that has the front is killed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum On {
+    FindersWindow,
+    FinderInTheDock,
+    Nothing,
+}
+
+/// They click Finder just as the app that has the front is killed, a little before or after. Whatever macOS puts in its place, their
+/// click is their choice. Without a click their own app is back, also if macOS puts Finder there.
 pub(super) fn they_click(form: &Form) {
     assert!(Command::new("open").arg(std::env::temp_dir()).status().unwrap().success());
     let finder = form::wait("Finder in front", || form::front().filter(|f| *f != form.theirs));
     form::wait("its window", || form::lying().iter().any(|w| w.1 == finder).then_some(()));
-    for after in [-15_i32, 0, 15, 40, 80] {
-        if form::front() != Some(form.theirs) {
-            assert!(quirks::bring_without_windows(form.theirs.into()));
-            form::wait("their app in front", || shows(form.theirs).then_some(()));
+    let mut wrong = Vec::new();
+    for on in [On::FindersWindow, On::FinderInTheDock, On::Nothing] {
+        for after in [-15_i32, 0, 15, 40, 80] {
+            if form::front() != Some(form.theirs) {
+                assert!(quirks::bring_without_windows(form.theirs.into()));
+                form::wait("their app in front", || shows(form.theirs).then_some(()));
+            }
+            // Another one each time, since this one is killed.
+            let book = folder().join(format!("{on:?}{after}.txt"));
+            let mut open = Command::new("open");
+            open.args(["-n", "-g"]).arg(folder().join("Slow.app")).arg("--args").arg(&book);
+            assert!(open.status().unwrap().success());
+            let pid = book.with_extension("txt.pid");
+            let run: u32 = form::wait("another app", || std::fs::read_to_string(&pid).ok()?.parse().ok());
+            std::thread::park_timeout(Duration::from_millis(1100));
+            let at = match on {
+                On::FinderInTheDock => first_in_the_dock(),
+                _ => form::wait("a place where Finder can be seen", || seen_of(finder, &[run])),
+            };
+            front::prepare(run.into());
+            assert!(front::lend(run.into(), TICKET, soon()));
+            let hand = std::thread::spawn(move || {
+                if on != On::Nothing {
+                    click(at);
+                }
+            });
+            // The button goes down 20 ms after the pointer moved.
+            std::thread::park_timeout(Duration::from_millis((20 - after).max(0) as u64));
+            signal("-KILL", run);
+            hand.join().unwrap();
+            std::thread::park_timeout(Duration::from_millis(1500));
+            let (is, record) = (form::front(), front::now());
+            println!("       {on:?} clicked {after} ms after the end: {is:?} in front, {record:?}");
+            let want = if on == On::Nothing { form.theirs } else { finder };
+            if is != Some(want) || record.theirs != Some(want.into()) {
+                wrong.push(format!("{on:?}, {after} ms: {is:?} and not {want}"));
+            }
         }
-        // Another one each time, since this one is killed.
-        let other = folder().join("Slow.app");
-        let book = folder().join(format!("click{after}.txt"));
-        assert!(
-            Command::new("open")
-                .args(["-n", "-g"])
-                .arg(other)
-                .arg("--args")
-                .arg(&book)
-                .status()
-                .unwrap()
-                .success()
-        );
-        let run: u32 = form::wait("another app", || {
-            std::fs::read_to_string(book.with_extension("txt.pid")).ok()?.parse().ok()
-        });
-        std::thread::park_timeout(Duration::from_millis(700));
-        let at = form::wait("a place where Finder can be seen", || seen_of(finder, &[run]));
-        front::prepare(run.into());
-        assert!(front::lend(run.into(), TICKET, soon()));
-        let hand = std::thread::spawn(move || click(at));
-        // The button goes down 20 ms after the pointer moved.
-        std::thread::park_timeout(Duration::from_millis((20 - after).max(0) as u64));
-        signal("-KILL", run);
-        hand.join().unwrap();
-        std::thread::park_timeout(Duration::from_millis((after - 20).max(0) as u64));
-        form::wait("Finder in front", || (form::front() == Some(finder)).then_some(()));
-        (0..4).for_each(|_| stays(finder));
-        println!("       clicked {after} ms after the end: {:?}", front::now());
-        assert_eq!(front::now().theirs, Some(finder.into()));
+    }
+    assert!(wrong.is_empty(), "Finder is {finder}, theirs {}: {}", form.theirs, wrong.join("; "));
+}
+
+/// The middle of the first thing in the Dock, which is always Finder.
+fn first_in_the_dock() -> CGPoint {
+    let dock = Mac::default().find("com.apple.dock").map(|app| app.run as i32);
+    let dock = dock.or_else(|| {
+        let all = NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(
+            "com.apple.dock",
+        ));
+        all.firstObject().map(|app| app.processIdentifier())
+    });
+    // SAFETY: takes any number.
+    let app = unsafe { AXUIElement::new_application(dock.expect("a Dock")) };
+    let first = |el: &AXUIElement| {
+        let inside = get(el, "AXChildren").unwrap().downcast::<CFArray>().unwrap();
+        // SAFETY: Accessibility gives a list of elements for this.
+        let inside: CFRetained<CFArray<AXUIElement>> = unsafe { CFRetained::cast_unchecked(inside) };
+        inside.get(0).unwrap()
+    };
+    let item = first(&first(&app));
+    let (mut at, mut size) = (CGPoint::default(), CGSize::default());
+    let [place, wide] =
+        ["AXPosition", "AXSize"].map(|name| get(&item, name).unwrap().downcast::<AXValue>().unwrap());
+    // SAFETY: each is a value of that kind, and the places are ours to write to.
+    unsafe {
+        assert!(place.value(AXValueType::CGPoint, NonNull::from(&mut at).cast()));
+        assert!(wide.value(AXValueType::CGSize, NonNull::from(&mut size).cast()));
+    }
+    println!("       Finder is in the Dock at {at:?}, {size:?}");
+    CGPoint::new(at.x + size.width / 2.0, at.y + size.height / 2.0)
+}
+
+fn get(el: &AXUIElement, name: &'static str) -> Option<CFRetained<CFType>> {
+    let mut out: *const CFType = null();
+    // SAFETY: `out` is ours to write to, and what it is given belongs to us.
+    unsafe {
+        let _ = el.copy_attribute_value(&CFString::from_static_str(name), NonNull::from(&mut out));
+        NonNull::new(out.cast_mut()).map(|p| CFRetained::from_raw(p))
     }
 }
 

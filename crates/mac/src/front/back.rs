@@ -7,6 +7,7 @@ use engine::hands::Moment;
 use engine::record::{Front, TOUCHED};
 
 use super::*;
+use crate::called::Clicked;
 
 /// After how long without a change it is asked for again, each time counted from the last request.
 const GAPS: [Duration; 5] = [
@@ -53,6 +54,19 @@ fn kept(came: Front) {
     }
     typed::by_front(now(), clock::now());
     windows::forget();
+}
+
+/// This app has ended while it had the front from us, and no other came. Theirs is asked for, unless they clicked something else
+/// meanwhile: it would come over what they have just chosen, before that has come itself.
+pub(super) fn after_its_end(ended: u64, to: u64, front: Front) {
+    let clicked = typed::lent_since().map_or(Clicked::Nothing, |since| called::clicked(since, ended, to));
+    clock::trace(&format!("the app in front has ended, clicked meanwhile: {clicked:?}"));
+    match clicked {
+        Clicked::Nothing => ask(to),
+        Clicked::Unknown => {}
+        Clicked::Another => return,
+    }
+    see_it_back(to, front);
 }
 
 /// Asks again and again until this app is back, and stops for good once another has come, the front was lent anew or the
