@@ -35,7 +35,7 @@ jobs:
     needs: what
     if: needs.what.outputs.runs != 'none'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 16
+    timeout-minutes: 24
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -45,6 +45,10 @@ jobs:
         run: |
           cargo clippy -p windows-hands -p thirdhand-windows --all-targets --locked --quiet -- -D warnings; if ($LASTEXITCODE) { exit 1 }
           cargo test -p windows-hands -p thirdhand-windows --locked
+      - name: The server's tests, here too
+        if: success() || failure()
+        timeout-minutes: 6
+        run: cargo test -p server -p asking --locked
       - name: Clear the desktop
         run: ./.github/clear-desktop.ps1
       - name: The contract

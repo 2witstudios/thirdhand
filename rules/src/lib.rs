@@ -41,8 +41,9 @@ pub const LONGEST_FILE: usize = 400;
 /// goes back though something was done in it since. And 102 for "Save" on a page, which is a kind of its own: whoever lets go
 /// what isn't known is still asked about it, and what was said against that before holds for it too. And 32 for a question
 /// in our own window: its client hears at once that it is there, and why it isn't in the chat, and what a client that isn't
-/// trusted says of the rules can make them stricter; one that doesn't read holds up nothing. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 14_073;
+/// trusted says of the rules can make them stricter; one that doesn't read holds up nothing. And 1 for a new stop that Windows
+/// didn't show to another copy. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 14_074;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
