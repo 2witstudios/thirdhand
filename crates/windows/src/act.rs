@@ -44,12 +44,26 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     }
     let window = action.control().and_then(|c| s.nodes.get(&c.id)).map(|n| desk::root(n.host));
     let window = window.map(|w| (w, claim::number(w), desk::titled(w)));
+    let (had, up) = window.and_then(|w| tabs.get(&w.0).copied()).unwrap_or_default();
+    // A browser can say for a moment that a tab is still there and up which is closed already.
+    let on_a_tab = had > 0
+        && action
+            .control()
+            .filter(|c| !c.in_page())
+            .and_then(|c| s.nodes.get(&c.id))
+            .is_some_and(|n| n.element.on_a_tab());
     let done = go_on(s, action, &windows, until);
     if let Some((window, number, titled)) = window.filter(|_| !matches!(action, Action::Keys(..))) {
-        let (had, up) = tabs.get(&window).copied().unwrap_or_default();
         let chosen = action.control().filter(|c| c.role == Role::Tab && !c.in_page()).map(|c| c.id);
         let did = done.is_ok_and(|a| a != Answer::Silent);
         s.facts.used(did.then_some(number), began, (window, (had, chosen.or(up)), titled));
+        // Nor can it be told whether a click without an answer closed one.
+        let unsure = had > 0 && matches!(action, Action::Press(_)) && done.is_ok_and(|a| a == Answer::Silent);
+        if unsure || on_a_tab && done.is_ok() {
+            s.facts.closed(window);
+        } else if chosen.is_some_and(|c| Some(c) != up) {
+            s.facts.others_leave(window);
+        }
     }
     done
 }

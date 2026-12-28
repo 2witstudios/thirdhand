@@ -62,4 +62,15 @@ try:
     if says("the tab has a button that closes it", bool(close), after[:900]) and (ok := c.act(a, ("click", close[1])))[0] is not None: print("      ", ok[1].splitlines()[:2], flush=True)
     shown(window, "Mine"); refused("the agent closed its tab with a click, and theirs lay beneath: no key", "mine", window)
 finally: w.close()
+# A Store app's window belongs to another process than the app: what the person does in it is told by the app all the same. The
+# server has a calculator of the older kind.
+before = here.pids("Calculator"); here.system_up("Calculator"); find = clicks.u.FindWindowW; find.restype = t.HWND; end = time.time() + 15
+while not (calc := find("ApplicationFrameWindow", "Calculator")) and time.time() < end: time.sleep(.1)
+if calc and not before:
+    here.ours["Calculator?"] = here.pids("Calculator"); time.sleep(2); a = "Calculator"; c.look(a); ok, out, _ = c.act(a, ("click", "One")); r = t.RECT()
+    clicks.u.SetForegroundWindow(t.HWND(calc)); time.sleep(.5); clicks.u.GetWindowRect(t.HWND(calc), ctypes.byref(r)); clicks.click((r.left + r.right) // 2, r.top + 16); time.sleep(.3); tap(ord("7")); time.sleep(.5)
+    ok, no, _ = c.act(a, ("press", "5")); shows = c.look(a)[1]; says("they typed in a Store app: no key", NO[1] in no and "17" in shows and "175" not in shows, (out[:300], no[:300], shows[:600]))
+    time.sleep(2.5); ok, out, _ = c.act(a, ("click", "Two"), ("press", "5")); shows = c.look(a)[1]; says("the agent clicks there again, and its key goes", not any(n in out for n in NO) and "1,725" in shows, (out[:400], shows[:600]))
+    here.close("Calculator")
+else: print("off  no Store calculator here", flush=True)
 mcp.stop(); mcp.not_confirmed(); print(f"{len(bad)} failed"); sys.exit(bool(bad))

@@ -79,7 +79,7 @@ pub(crate) fn press(
     if system {
         return Err(No::Cannot("those keys work Windows, not the app"));
     }
-    let closes = keys.ctrl && [VK_W, VK_F4].contains(&keys.key);
+    let closes = false;
     if let Some(front) = desk::front().filter(|_| s.in_front()) {
         s.sure(front)?;
     }
@@ -119,20 +119,21 @@ pub(crate) fn press(
             return Ok(Answer::Silent);
         }
         s.sure(browser)?;
+        s.sent(browser, closes);
         if !post(&keys, browser) {
             return Err(No::Gone);
         }
-        s.sent(browser, closes);
         return Ok(Answer::Shown);
     }
     let node = node.filter(|n| plain && classic::sort(n).is_some());
     let window = node.as_ref().map(|n| desk::root(n.window)).or(windows.first().map(|w| w.handle));
     let window = window.ok_or(No::Gone)?;
     s.sure(window)?;
-    if !node.is_some_and(|n| post(&keys, n.window)) {
+    let Some(node) = node else { return Err(No::Front) };
+    s.sent(window, closes);
+    if !post(&keys, node.window) {
         return Err(No::Front);
     }
-    s.sent(window, closes);
     Ok(Answer::Shown)
 }
 
