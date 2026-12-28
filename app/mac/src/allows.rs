@@ -134,8 +134,8 @@ impl<M: Macos> Allows<M> {
                 _ => ("Third Hand is ready".to_owned(), ready(allowed)),
             };
             // They have just opened it.
-            let here = |lost: &str| lost.replace("Open Third Hand", "Use the button below") + "\n\n";
-            let lost = lost.map_or(String::new(), here);
+            let here = ("Open Third Hand to stop agents.", "Press Stop agents below.");
+            let lost = lost.map_or(String::new(), |lost| lost.replace(here.0, here.1) + "\n\n");
             let button = if stopped { "Let agents go on" } else { "Stop agents" };
             let up_since = Cell::new(None);
             let over = |up: bool| {
@@ -262,8 +262,8 @@ const STOPPED: &str =
 fn ready(allowed: Allowed) -> String {
     let apps = if allowed == Allowed::Chosen { "the apps you chose" } else { "every app" };
     format!(
-        "macOS lets it use {apps}. Agents ask you before they first use an app and before things like sending, deleting or \
-         paying, unless you've set it differently."
+        "macOS lets Third Hand use {apps}. Agents ask you before they first use an app and before things like sending, \
+         deleting or paying, unless you've set it differently."
     )
 }
 

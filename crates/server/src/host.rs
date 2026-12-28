@@ -185,7 +185,7 @@ impl Host {
         self.keep_stop().inspect_err(|_| self.work.open(left)).map(|()| (left, said))
     }
 
-    /// Goes on, if the person says so.
+    /// Goes on, if the person says so. They may also have let agents go on in another window by then.
     fn resume(&self) -> Result<&'static str, &'static str> {
         if !self.is_stopped() {
             return Ok("not stopped");
@@ -193,9 +193,9 @@ impl Host {
         let _asks = self.work.begin().ok_or(UPDATING)?;
         let times = self.stop.times();
         if !self.confirmed(GO_ON, "You stopped it.") {
-            return Err("nobody allowed it to go on, so it stays stopped");
+            let still = self.is_stopped().then_some("nobody allowed it, so it stays stopped");
+            return still.map_or(Ok("not stopped"), Err);
         }
-        // Another copy may have stopped this one by writing the note again, which the platform needn't have heard of.
         self.look_at_note();
         self.stop.end(&self.engine, times)
     }

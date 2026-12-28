@@ -221,8 +221,10 @@ fn a_lost_stop_key_is_in_the_heading_unless_a_permission_is_missing() {
         let (said, words) = (lock(&allows.macos.said), lock(&allows.macos.words));
         assert_eq!(said[0], heading);
         assert!(words[0].starts_with("Control-Option-Escape "), "{words:?}");
-        assert!(words[0].contains(". Use the button below to stop agents.\n\n"), "{words:?}");
+        assert!(words[0].contains(". Press Stop agents below.\n\n"), "{words:?}");
         assert!(!words[0].contains("Open Third Hand"), "{words:?}");
+        // Under that heading "it" would be the key, or the app that has it.
+        assert!(!words[0].contains("lets it"), "{words:?}");
     }
 }
 
