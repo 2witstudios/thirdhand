@@ -3,7 +3,7 @@
 # lists notice each, or the test that is named after an @. Works on copies.
 #   ./faults.sh                every fault
 #   ./faults.sh old-doubts     that one
-#   HALF=0 ./faults.sh         every other one; HALF=1 has the rest
+#   PART=0/8 ./faults.sh       the first of every eight, and so on up to 7/8
 set -eu
 cd "$(dirname "$0")"
 
@@ -292,14 +292,16 @@ work() {
 }
 
 if [ "${1:-}" = --work ]; then work "$2"; exit; fi
-case ${HALF:-} in '' | 0 | 1) ;; *) echo "HALF is 0 or 1" >&2; exit 2 ;; esac
-[ $# = 0 ] || HALF=
+[ $# = 0 ] || PART=
+part=${PART:-0/1} of=${PART:-0/1}; part=${part%%/*} of=${of#*/}
+case $part$of in *[!0-9]*) of=0 ;; esac
+[ -n "$part" ] && [ "${of:-0}" -gt "$part" ] || { echo "PART is like 0/8 up to 7/8" >&2; exit 2; }
 # Under its own number: a run that was killed can't take its copies away, and the next one does.
 for left in "${TMPDIR:-/tmp}"/thirdhand-faults.*; do kill -0 "${left##*.}" 2>/dev/null || rm -rf "$left"; done
 all=${TMPDIR:-/tmp}/thirdhand-faults.$$; mkdir "$all"
 # Without its copy a worker stops, and what it was running writes until then.
 trap 'rm -rf "$all" || :; wait; rm -rf "$all"' EXIT; trap 'exit 1' HUP INT TERM
-if [ $# = 0 ]; then faults | awk -v half="${HALF:-}" 'half == "" || NR % 2 == half + 0' > "$all/list"; fi
+if [ $# = 0 ]; then faults | awk -v part="$part" -v of="$of" 'NR % of == part' > "$all/list"; fi
 # By its name, with or without the test after the @. One that isn't here must not look like one that was noticed.
 for name; do faults | grep -E "^$name(@[a-z_]+)? " >> "$all/list" || { echo "no fault is called $name" >&2; exit 2; }; done
 workers=${WORKERS:-4}
@@ -308,6 +310,6 @@ for part in "$all"/part*; do ./faults.sh --work "$part.copy" < "$part" > "$part.
 wait
 cat "$all"/*.said
 noticed=$(cat "$all"/*.said | grep -c '^noticed ' || true) ran=$(wc -l < "$all/list") there=$(faults | wc -l)
-echo "$((noticed)) noticed of $((ran)) planted; there are $((there)) in all${HALF:+, and this was half $HALF of 0 and 1}"
+echo "$((noticed)) noticed of $((ran)) planted; there are $((there)) in all${PART:+, and this was part $PART}"
 [ "$noticed" -eq "$ran" ] || touch "$all/missed"
 [ ! -f "$all/missed" ] || { echo "not every fault was noticed" >&2; exit 1; }
