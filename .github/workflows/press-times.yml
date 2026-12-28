@@ -1,4 +1,4 @@
-name: Where the time of a click goes
+name: What moves the cursor away from the person
 # A probe, for this branch only: never merged.
 on: { push: { branches: [pu/mac-press-times] } }
 permissions: { contents: read }
@@ -10,37 +10,20 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - run: rustup toolchain install
       - name: Build, and allow Accessibility
         run: |
           [ "$RUNNER_ENVIRONMENT" = github-hosted ]
-          program=$(cargo test -p mac-hands --locked --test web --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
-          sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
-          swiftc -O -swift-version 5 probe/main.swift -o "$RUNNER_TEMP/names"
-          sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$RUNNER_TEMP/names', 1, 2, 4, 1, 0, 'UNUSED', 0);"
+          proof/apps/mac/build.sh & a=$!
+          (cd proof/apps/electron && npm install --no-audit --no-fund && npx install-electron) & b=$!
+          swiftc -O -swift-version 5 probe/focus/main.swift -o "$RUNNER_TEMP/focus"; wait $a; wait $b
+          sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$RUNNER_TEMP/focus', 1, 2, 4, 1, 0, 'UNUSED', 0);"
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"; sudo pkill -x tccd || true
-          echo "program=$program" >> "$GITHUB_ENV"
-      - name: How exact a wait is
+      - name: What moves the cursor
         run: |
-          rustc -O --edition 2024 probe/waits.rs -o "$RUNNER_TEMP/waits"
-          "$RUNNER_TEMP/waits" runner
-          taskpolicy -l 0 -t 0 "$RUNNER_TEMP/waits" tiers || true
-          for kind in Interactive Standard Adaptive Background; do
-            cat > "$RUNNER_TEMP/$kind.plist" <<P
-          <plist version="1.0"><dict><key>Label</key><string>probe.$kind</string><key>ProgramArguments</key><array><string>$RUNNER_TEMP/waits</string><string>$kind</string></array><key>RunAtLoad</key><true/><key>ProcessType</key><string>$kind</string><key>StandardOutPath</key><string>$RUNNER_TEMP/$kind.said</string></dict></plist>
-          P
-            launchctl bootstrap "gui/$(id -u)" "$RUNNER_TEMP/$kind.plist"
-          done
-          for kind in Interactive Standard Adaptive Background; do
-            for _ in $(seq 90); do grep -q over "$RUNNER_TEMP/$kind.said" 2>/dev/null && break; sleep 1; done
-            cat "$RUNNER_TEMP/$kind.said" || true
-          done
-      - name: What SwiftUI's pop-ups say of themselves
-        if: "!cancelled()"
-        run: |
-          app=$RUNNER_TEMP/Forms.app; mkdir -p "$app/Contents/MacOS"
-          swiftc -O -swift-version 5 probe/forms/main.swift -o "$app/Contents/MacOS/Forms"
-          printf '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.purepoint.probe.forms</string><key>CFBundleName</key><string>Forms</string><key>CFBundleExecutable</key><string>Forms</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>' > "$app/Contents/Info.plist"
-          codesign --force --sign - "$app"
-          open -g "$app"; sleep 4; pgrep -lx Forms
-          "$RUNNER_TEMP/names" "$(pgrep -nx Forms)"
+          t=$RUNNER_TEMP root=$PWD
+          python3 probe/focus/serve.py proof/apps/web/page.html "$t/chrome.log" 8123 & python3 probe/focus/serve.py proof/apps/web/page.html "$t/safari.log" 8124 &
+          open -n build/proof/ProofAppKit.app --args AppKit "$t/appkit.log"; sleep 3; "$t/focus" AppKit "$(pgrep -nx ProofAppKit)" "$t/appkit.log" || true; pkill ProofAppKit
+          open -n build/proof/ProofSwiftUI.app --args SwiftUI "$t/swiftui.log"; sleep 3; "$t/focus" SwiftUI "$(pgrep -nx ProofSwiftUI)" "$t/swiftui.log" || true; pkill ProofSwiftUI
+          open -n proof/apps/electron/node_modules/electron/dist/Electron.app --args "$root/proof/apps/electron" Electron "$t/electron.log"; sleep 5; "$t/focus" Electron "$(pgrep -nx Electron)" "$t/electron.log" || true; pkill -x Electron
+          open -n -a "Google Chrome" --args --no-first-run --no-default-browser-check --user-data-dir="$t/chrome" http://127.0.0.1:8123/; sleep 6; "$t/focus" Chrome "$(pgrep -ox "Google Chrome")" "$t/chrome.log" || true; pkill -x "Google Chrome"
+          open -a Safari http://127.0.0.1:8124/; sleep 6; "$t/focus" Safari "$(pgrep -nx Safari)" "$t/safari.log" || true
