@@ -33,7 +33,7 @@ const ASKS: [&str; 12] = [
 ];
 
 /// These warn of something, or could.
-const WARNS: [&str; 30] = [
+const WARNS: [&str; 33] = [
     "Choose who gets access",
     "Select people who can access this folder",
     "Select Full access to let this app read your messages",
@@ -58,7 +58,10 @@ const WARNS: [&str; 30] = [
     "Is Email Address given to others?",
     "How is Email Address usedfor tracking?",
     "Is Email Address used to delete it?",
-    "Is Email Address used to grant access?",
+    "Is Email Address used to buy more?",
+    "Is Email Address used to sign you in?",
+    "Is Email Address used when it is erased?",
+    "Give limited or full access.",
     "This takes effect at once.",
     "Takes effect when you choose it",
     "Once you select, it is there",
@@ -86,6 +89,16 @@ fn any_other_is_asked_about_at_once() {
 #[test]
 fn only_where_all_of_it_was_read() {
     let more = [ASKS[0], "\u{200b}"].map(|text| inside_it(w(Role::Text, "").holds(text)));
+    once(&asked(&with(more.into()), &[PHONE]), "Phone", "turn on");
+    let row = list(Role::Row, &["Plum", "Pear"]);
+    row.fake.world().apps[0].cut = true;
+    once(&asked(&row, &[click("Plum")]), "Plum", "");
+}
+
+/// Somebody who is told of it, or sees it, is named beside such a sentence.
+#[test]
+fn nor_beside_one_that_names_others() {
+    let more = [ASKS[0], "Members are told by email."].map(|text| inside_it(w(Role::Text, "").holds(text)));
     once(&asked(&with(more.into()), &[PHONE]), "Phone", "turn on");
 }
 

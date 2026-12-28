@@ -285,7 +285,7 @@ later-with-no-question@later ~ held.rs ~ risks.extend(waits.as_ref().map(|_| Ris
 later-also-a-deed@later ~ later.rs ~ let own = deed() || ~ let own =
 later-also-what-costs@later ~ later.rs ~ && *r != Risk::Pay ~
 later-also-at-once@later ~ later.rs ~ at_once(&said(scope(app, view, Some(c)))) || ~
-later-also-warned-of@later_told ~ later.rs ~ || warns(&said(dialog), whole) ~
+later-also-warned-of@later_told ~ later.rs ~ || warns(&said(dialog)) ~
 later-without-a-no@later ~ later.rs ~ (refuses && !commits.is_empty()) ~ (!commits.is_empty())
 later-without-a-button@later ~ later.rs ~ (refuses && !commits.is_empty()) ~ (refuses)
 later-by-any-button@later ~ later.rs ~ .filter(|l| settles(l) || one(l)) ~ .filter(|l| !l.is_empty())
@@ -303,9 +303,10 @@ later-instructs-never@later_told_what ~ instructs.rs ~ let asks = ~ let asks = |
 later-instructs-by-its-first@later_told_what ~ instructs.rs ~ if CHOOSE.contains(first) && between.iter().all(|word| OF_ACCESS.is(word)) ~ if CHOOSE.contains(first)
 later-instructs-any-first@later_told_what ~ instructs.rs ~ if CHOOSE.contains(first) && between ~ if between
 later-instructs-short@later_told_what ~ instructs.rs ~ || chooses(t) && words(t).contains(" access ") ~
-later-instructs-with-others@later_told_what ~ instructs.rs ~ let whole = whole && !texts.iter().flat_map(|t| parts(t)).any(others); ~ let _ = others;
+later-instructs-with-others@later_told_what ~ instructs.rs ~ !told && parts ~ (!told || true) && parts
+later-unread@later_told_what ~ later.rs ~ || close::unread(view, dialog, c) ~
+later-language-is-a-yes@later_told_what ~ later.rs ~ && !language(c, view); ~ ;
 later-instructs-beside-more@later_told_what ~ instructs.rs ~ .all(|one| excused(one) || ~ .any(|one| excused(one) ||
-later-instructs-unread@later_told_what ~ later.rs ~ let whole = !view.partial() && !nameless(dialog, c.id, true, false); ~ let whole = !view.partial();
 later-soon@later_told_what ~ instructs.rs ~ SOON.has(&words(t)) || ~
 later-details-no-question@later_told_what ~ instructs.rs ~ one.trim_end().ends_with('?') && ~
 later-details-seen@later_told_what ~ instructs.rs ~ && !SEEN.has(&rest) ~
@@ -317,14 +318,12 @@ later-row-says-yes@later_told_what ~ later.rs ~ || row && yes(name) ~
 later-row-with-a-price@later_told_what ~ later.rs ~ || !amounts(name).is_empty(); ~ ;
 later-row-both-chosen@later_told_what ~ held.rs ~ (h.c, h.said, h.risks) = ~ let _ =
 later-row-gone-is-over@later_told_what ~ held.rs ~ |c| !picks(c) && over(&c.label) && gone(c) ~ |c| over(&c.label) && gone(c)
-later-language-is-a-yes@later_told_what ~ using.rs ~ let code = language(c, view); ~ let code = false && language(c, view);
-later-language-beside-a-no@later_told_what ~ instructs.rs ~ listed && list().all(|o| code(&o.label)) && ~ listed &&
+later-language-beside-a-no@later_told_what ~ instructs.rs ~ list().all(|o| code(&o.label)) && ~
 later-language-alone@later_told_what ~ instructs.rs ~ && list().any(|o| o.id != c.id && o.label.contains('-')) ~
-later-language-unread@later_told_what ~ instructs.rs ~ && !view.partial() ~
 later-only-the-button-known@later ~ held.rs ~ || !(came || turns(&c.label) || harmless(&c.label)) ~
 later-over-with-another-dialog@later_told ~ held.rs ~ !(came || turns ~ !(turns
 later-over-with-its-page@later ~ held.rs ~ !(came || turns(&c.label) || ~ !(came ||
-later-warned-of-around-it@later_told ~ later.rs ~ warns(&said(dialog), whole) ~ warns(&said(scope(app, view, Some(c))), whole)
+later-warned-of-around-it@later_told ~ later.rs ~ warns(&said(dialog)) ~ warns(&said(scope(app, view, Some(c))))
 later-warning-untold@file_window_held ~ held.rs ~ says: distinct(found.says.into_iter().chain(warns)), ~
 later-by-each-invite@later_told ~ later.rs ~ .count() == 1; ~ .count() > 0;
 later-not-by-invite@later_told ~ later.rs ~ settles(l) || one(l)) ~ settles(l))

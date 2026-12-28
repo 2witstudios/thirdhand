@@ -2,8 +2,8 @@
 //! button takes it along, with all that the choice would have been asked for.
 
 use crate::choosing::at_once;
+use crate::close;
 use crate::deeds::{begins, turns};
-use crate::draft::nameless;
 use crate::found::Found;
 use crate::hands::{Action, App};
 use crate::instructs::{language, warns};
@@ -82,11 +82,11 @@ pub(crate) fn later(app: &App, action: &Action, view: &View, found: &Found) -> b
     let dialog = view.dialog(c.id).unwrap_or_default();
     // "Email Address" is somebody's own here, and no deed. A row's price is told of no other way.
     let deed = || begins(&spaced(&readable(name))) && !DETAILS.names(name) || !amounts(name).is_empty();
-    let whole = !view.partial() && !nameless(dialog, c.id, true, false);
     // A list can have the answers to a question.
     let yes = |l: &str| (agrees(l) || answers(l).is_some()) && !language(c, view);
     let row = matches!(c.role, Role::Row | Role::Option);
     let own = deed() || row && yes(name) || !found.risks.iter().all(moves);
-    let warned = at_once(&said(scope(app, view, Some(c)))) || warns(&said(dialog), whole);
+    let warned =
+        at_once(&said(scope(app, view, Some(c)))) || warns(&said(dialog)) || close::unread(view, dialog, c);
     !own && !warned && form(c, view).is_some()
 }

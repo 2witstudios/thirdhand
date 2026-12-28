@@ -7,7 +7,7 @@ use crate::list::List;
 use crate::money::amounts;
 use crate::names;
 use crate::says::{risks, sentence};
-use crate::view::{Control, Role, View};
+use crate::view::{Control, View};
 
 /// How a sentence begins that says what to choose.
 const CHOOSE: [&str; 3] = ["choose", "select", "pick"];
@@ -33,15 +33,15 @@ fn parts(text: &str) -> impl Iterator<Item = &str> {
     text.split_inclusive(['.', '?', '!'])
 }
 
-/// Whether any of these texts of a dialog warns of something. `whole`: they are all that it says.
-pub(crate) fn warns(texts: &[&str], whole: bool) -> bool {
+/// Whether any of these texts of a dialog warns of something.
+pub(crate) fn warns(texts: &[&str]) -> bool {
     let excused = |one: &str| of_access(one) || of_details(one);
     // Somebody who is told, or gets to see it.
     let others = |one: &str| !excused(one) && sentence(one) && SEEN.has(&words(one));
-    let whole = whole && !texts.iter().flat_map(|t| parts(t)).any(others);
+    let told = texts.iter().flat_map(|t| parts(t)).any(others);
     // Nothing but an answer may stand beside such a sentence: "Is Email Address used for tracking? No".
     let asks =
-        |t: &str| whole && parts(t).all(|one| excused(one) || matches!(words(one).trim(), "" | "yes" | "no"));
+        |t: &str| !told && parts(t).all(|one| excused(one) || matches!(words(one).trim(), "" | "yes" | "no"));
     let chooses = |t: &str| CHOOSE.iter().any(|w| words(t).starts_with(&format!(" {w} ")));
     let tells = |t: &str| sentence(t) && !risks(t).is_empty() || chooses(t) && words(t).contains(" access ");
     let warns = |t: &str| SOON.has(&words(t)) || !amounts(t).is_empty() || tells(t) && !asks(t);
@@ -83,7 +83,5 @@ pub(crate) fn language(c: &Control, view: &View) -> bool {
         lower && country.len() == 2 && country.bytes().all(|b| b.is_ascii_uppercase())
     };
     let list = || view.list(c.id).iter().filter(|o| o.role == c.role);
-    let listed =
-        c.in_page() && c.of.is_none() && matches!(c.role, Role::Row | Role::Option) && !view.partial();
-    listed && list().all(|o| code(&o.label)) && list().any(|o| o.id != c.id && o.label.contains('-'))
+    list().all(|o| code(&o.label)) && list().any(|o| o.id != c.id && o.label.contains('-'))
 }

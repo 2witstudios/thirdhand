@@ -204,6 +204,7 @@ fn a_deed_and_a_switch_are_asked_about() {
         w(Role::Checkbox, "Delete the old one"),
         w(Role::Checkbox, "Make public"),
         w(Role::Checkbox, "Premium for $5"),
+        w(Role::Checkbox, "Also buy the big one"),
         w(Role::Switch, "Phone two"),
     ] {
         let name = one.control.label.clone();
