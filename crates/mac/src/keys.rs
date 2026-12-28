@@ -113,6 +113,9 @@ pub(crate) fn press(
     if matches!(done, Err(No::Front)) && !front::has(s.pid) {
         // The front isn't taken from the person for a key that is refused there anyway.
         s.may_ask(sends, until)?;
+        if !beside {
+            s.cursor_is_open(until)?;
+        }
     }
     done
 }

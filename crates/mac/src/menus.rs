@@ -253,6 +253,9 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, permit: &Permit, until: M
         let early = forgotten > until && !front::has(s.pid);
         if !early && !front::has(s.pid) {
             s.may_ask(sends, until)?;
+            if acts {
+                s.cursor_is_open(until)?;
+            }
         }
         return Err(if early { No::Changed } else { No::Front });
     }

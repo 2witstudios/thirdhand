@@ -101,18 +101,25 @@ impl Session {
         began: Moment,
         until: Moment,
     ) {
-        let (used, window) = match action {
-            Action::Keys(..) | Action::Menu(_) => {
-                (self.agents_cursor(until).ok().flatten(), self.in_use(until))
-            }
-            action => (action.control().and_then(|c| self.kept.el(c.id)), window),
-        };
+        let to_cursor = matches!(action, Action::Keys(..) | Action::Menu(_));
+        let window = if to_cursor { self.in_use(until) } else { window };
         let Some(window) = window.filter(|w| self.is_theirs(*w, until)) else {
             self.cursors = Cursors::default();
             return;
         };
         let known = self.cursors.left.take().filter(|l| l.window == window);
         let known = known.filter(|l| !self.they_were_in(window, l.step, until));
+        if known.is_none() {
+            // They can be typing in that field by now.
+            self.cursors.aim = None;
+        }
+        let used = if to_cursor {
+            // Never what really has the cursor: in the first step that is the person's field.
+            let own = self.cursors.aim.as_ref().filter(|aim| aim.who == self.ours.who());
+            own.map(|aim| aim.spot.el.clone())
+        } else {
+            action.control().and_then(|c| self.kept.el(c.id))
+        };
         let mut left = known.map(|l| Left { step: began, ..l }).unwrap_or_else(|| {
             let writes =
                 |s: &Spot| s.el.get("AXRole", until).is_ok_and(|role| FIELDS.contains(&role.text().as_str()));
@@ -134,6 +141,11 @@ impl Session {
     /// Whether the step that goes on is in a window of theirs, so that the cursor there isn't the agent's to move.
     pub(crate) fn in_theirs(&self) -> bool {
         self.cursors.left.is_some()
+    }
+
+    /// The step that goes on wasn't done, so what it was for isn't the agent's by it.
+    pub(crate) fn not_done(&mut self) {
+        self.cursors.left.iter_mut().for_each(|left| left.same = false);
     }
 
     /// Asked before the real cursor is brought anywhere.
@@ -161,10 +173,10 @@ impl Session {
 
     /// What a key or a command of this agent's is for that goes to the cursor: what has its own. Refused if only the person has one there, or another agent.
     pub(crate) fn agents_cursor(&self, until: Moment) -> Result<Option<El>, No> {
+        self.cursor_is_open(until)?;
         match self.whose(until) {
-            Some(Whose::Agents(aim)) if aim.who == self.ours.who() => Ok(Some(aim.spot.el.clone())),
-            Some(_) => Err(No::Cannot(NONE_OF_YOURS)),
-            None => self.real_cursor(until),
+            Some(Whose::Agents(aim)) => Ok(Some(aim.spot.el.clone())),
+            _ => self.real_cursor(until),
         }
     }
 
@@ -175,6 +187,15 @@ impl Session {
             Err(No::Cannot(NONE_OF_YOURS)) if known => self.real_cursor(until),
             Err(No::Cannot(NONE_OF_YOURS)) => Ok(None),
             cursor => cursor,
+        }
+    }
+
+    /// The same, asked from behind for a key that needs the front, so that it isn't lent for one that is refused there.
+    pub(crate) fn cursor_is_open(&self, until: Moment) -> Result<(), No> {
+        match self.whose(until) {
+            Some(Whose::Agents(aim)) if aim.who == self.ours.who() => Ok(()),
+            Some(_) => Err(No::Cannot(NONE_OF_YOURS)),
+            None => Ok(()),
         }
     }
 

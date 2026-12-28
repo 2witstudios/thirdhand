@@ -5,6 +5,10 @@ use super::*;
 
 const REFUSED: &str = "Click your field there first";
 
+/// What it is, what the agent does before, each in a call of its own, and then, what its field holds after that, and what the form was told. Nothing if it has to be
+/// refused.
+type Row<'a> = (&'a str, &'a [&'a Value], Value, &'a str, Option<&'a str>);
+
 /// Gives how many of these went wrong. The form is the one with two fields, 12.
 pub(crate) fn steps(folder: &std::path::Path) -> usize {
     let form = form::open(folder, 12);
@@ -14,19 +18,25 @@ pub(crate) fn steps(folder: &std::path::Path) -> usize {
     // It is behind and shows a button that does nothing to a text.
     let plain = json!({"do": "click", "target": "Plain"});
     let writes = json!({"do": "type", "target": "Its", "text": "Oslo"});
-    for (what, first, then, its, done) in [
-        ("a date where only they have a cursor", &plain, date.clone(), "", None),
-        ("a date with a field of the agent's", &writes, date, "OsloDATE", Some("Date")),
+    let back = json!({"do": "press", "target": "backspace"});
+    let save = json!({"do": "press", "target": "cmd+s"});
+    let rows: [Row<'_>; 7] = [
+        ("a date where only they have a cursor", &[&plain], date.clone(), "", None),
+        ("a date with a field of the agent's", &[&writes], date, "OsloDATE", Some("Date")),
         (
             "an item that nobody knows, with a field of the agent's",
-            &writes,
+            &[&writes],
             json!({"do": "menu", "target": "Stamp > Today"}),
             "OsloDATE",
             Some("Date"),
         ),
-        ("Find", &plain, json!({"do": "menu", "target": "Edit > Find…"}), "", Some("Find")),
-        ("Cmd+S", &plain, json!({"do": "press", "target": "cmd+s"}), "", Some("Save")),
-    ] {
+        ("Find", &[&plain], json!({"do": "menu", "target": "Edit > Find…"}), "", Some("Find")),
+        ("Cmd+S", &[&plain], save.clone(), "", Some("Save")),
+        // Nothing that comes before the click makes their field the agent's.
+        ("backspace after one that was refused", &[&back, &plain], back.clone(), "", None),
+        ("backspace after Cmd+S", &[&save, &plain], back.clone(), "", None),
+    ];
+    for (what, first, then, its, done) in rows {
         bring(form.run);
         pause(300);
         for label in ["Its", "Mine"] {
@@ -46,7 +56,10 @@ pub(crate) fn steps(folder: &std::path::Path) -> usize {
         let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
         engine.look(&call(), Some("Contract"), None, None);
         let had = form.told().len();
-        let out = engine.act(&call(), "Contract", &json!([first, then]));
+        for step in first {
+            println!("       {step}: {:?}", engine.act(&call(), "Contract", &json!([step])).receipts);
+        }
+        let out = engine.act(&call(), "Contract", &json!([then]));
         pause(300);
         let told = form.told().split_off(had);
         let (kept, wrote) = (text(&theirs), text(&agents));
@@ -67,5 +80,32 @@ pub(crate) fn steps(folder: &std::path::Path) -> usize {
         );
         wrong += usize::from(!ok);
     }
-    wrong
+    // They type on in the very field that was the agent's.
+    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+    engine.look(&call(), Some("Contract"), None, None);
+    let does = |step: &Value| {
+        let out = engine.act(&call(), "Contract", &json!([step]));
+        println!("       {step}: {:?}", out.receipts);
+        out.text
+    };
+    does(&writes);
+    bring(form.run);
+    pause(300);
+    let shared = field("Its");
+    click(middle(&shared));
+    pause(150);
+    key(Q, CGEventFlags::empty());
+    pause(200);
+    let had = text(&shared);
+    bring(form.theirs);
+    pause(2500);
+    does(&plain);
+    let refused = does(&back).contains(REFUSED);
+    let now = text(&shared);
+    let ok = refused && now == had && had.contains('q');
+    println!(
+        "{} backspace after they typed in the agent's field: refused {refused}, it held {had:?} and holds {now:?}",
+        if ok { "ok    " } else { "WRONG " }
+    );
+    wrong + usize::from(!ok)
 }

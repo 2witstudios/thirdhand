@@ -68,9 +68,9 @@ const APART: [(&[&str], usize); 8] = [
     // they were last, and what an agent used. 113 are for finding out whether a field of the browser's own has the cursor. 26 keep
     // the cursor out of a field in Safari while the person is in another of its windows. 43 are for refusing a key before the front is lent
     // for it, and any key if a browser doesn't say what has the cursor. 18 are for Escape where macOS names no app that gets the keys, and
-    // for the trace of a tab that is gone. 512 are for putting the person's cursor back in their own window after each
+    // for the trace of a tab that is gone. 542 are for putting the person's cursor back in their own window after each
     // step, with their text and what they had chosen, so that their next letter lands where they left it.
-    (&["crates/mac/"], 8_891),
+    (&["crates/mac/"], 8_921),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.

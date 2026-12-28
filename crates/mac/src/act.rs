@@ -70,6 +70,9 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     let shuts = used.is_some_and(|c| s.may_shut_a_tab(c, until));
     s.holds_cursor(permit.action(), number, began, until);
     let done = carry_out(s, permit, until);
+    if done.is_err() {
+        s.not_done();
+    }
     s.returns_cursor(false, until);
     if shuts {
         // Whatever became of it.
