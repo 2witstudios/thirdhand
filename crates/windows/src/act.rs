@@ -322,12 +322,15 @@ fn shut(s: &Session, node: &Node, until: Moment) -> bool {
     if ears::until(s.pid, most, closed) {
         return true;
     }
+    pages::why(node, browser, desk::front() == Some(browser), "before");
     // It would empty a field, close a dialog as well, or be for what the person is just in. The list stays open then.
     if pages::takes_text(node) || desk::front() == Some(browser) || pages::shows_a_dialog(browser) {
         return false;
     }
     // Without the focus it would go to something else. And it may have closed by now.
-    let there = pages::focus(s.pid, node, until) == Ok(Answer::Shown);
+    let f = pages::focus(s.pid, node, until);
+    pages::why(node, browser, f == Ok(Answer::Shown), "after the focus");
+    let there = f == Ok(Answer::Shown);
     closed() || there && pages::escape(browser, until) && ears::until(s.pid, most, closed)
 }
 

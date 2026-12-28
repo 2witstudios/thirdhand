@@ -302,3 +302,28 @@ fn new_line(browser: isize, until: Moment) -> bool {
         done
     }
 }
+
+pub(crate) fn why(node: &Node, browser: isize, b: bool, at_: &str) {
+    use std::io::Write as _;
+    use windows::Win32::UI::Accessibility::*;
+    let v = node.element.can::<IUIAutomationValuePattern>(UIA_ValuePatternId).map(|v| unsafe { v.CurrentIsReadOnly() }.map(|b| b.as_bool()));
+    let t = node.element.can::<IUIAutomationTextPattern>(UIA_TextPatternId).is_some();
+    let te = node.element.can::<IUIAutomationTextEditPattern>(UIA_TextEditPatternId).is_some();
+    let old = node.element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId).map(|o| unsafe { (o.CurrentRole(), o.CurrentState()) });
+    let e = &node.element.0;
+    let prop = unsafe { (e.CurrentAriaRole(), e.CurrentAriaProperties(), e.CurrentClassName(), e.CurrentControlType()) };
+    let api = &uia::uia().unwrap().api;
+    let found = unsafe {
+        let c = api.CreatePropertyCondition(UIA_IsDialogPropertyId, &true.into()).unwrap();
+        api.ElementFromHandle(at(browser)).unwrap().FindAll(TreeScope_Descendants, &c)
+    };
+    let mut names = vec![];
+    if let Ok(f) = &found {
+        for i in 0..unsafe { f.Length() }.unwrap_or(0) {
+            let d = unsafe { f.GetElement(i) }.unwrap();
+            names.push(unsafe { format!("{:?} {:?} {:?} {:?} off {:?} {:?}", d.CurrentName(), d.CurrentClassName(), d.CurrentAriaRole(), d.CurrentControlType(), d.CurrentIsOffscreen(), d.CurrentBoundingRectangle()) });
+        }
+    }
+    let line = format!("WHY {at_} {b}: {:?} readonly {v:?} text {t} textedit {te} msaa {old:?} {prop:?} dialogs {:?} {names:?} focus {}\n", node.control.label, found.err(), has_focus(node));
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(std::env::temp_dir().join("why.txt")) { let _ = f.write_all(line.as_bytes()); }
+}

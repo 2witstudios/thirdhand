@@ -13,6 +13,7 @@ def step(name, want, *steps):
     did.append((round(time.time(), 3), name))
     with Answers(w.pid) as window: ok, out, ms = c.act(a, *steps); right = ok and told(**want)
     check(f"{name} ({ms} ms)", right, ({"step from": did[-1][0], **window.said(), "the page wrote at": [at for at, what in w.asked if what == "its state"][-5:]}, {k: w.state[k] for k in want}, out)); return out
+import atexit, tempfile; atexit.register(lambda: print((pathlib.Path(tempfile.gettempdir()) / "why.txt").read_text("utf-8"), flush=True))
 def until(there):
     end = time.time() + 5; out = c.look(a)[1]
     while not there(out) and time.time() < end: out = c.look(a)[1]
