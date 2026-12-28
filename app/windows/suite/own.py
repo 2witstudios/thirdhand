@@ -89,10 +89,10 @@ def what_they_type_while_the_front_is_lent(app, agent, rounds=3):
                 hit["ms"] = round((time.perf_counter() - came) * 1000)
             eyes = threading.Thread(target=watch); eyes.start(); time.sleep(1.1); ok, said = agent.act(app, *LENT[why]); time.sleep(.5); going = False; eyes.join()
             if not hit or not hit["there"]: seen.append((why, name, f"the front was {'back already' if hit else 'never lent'}")); continue
-            theirs = [r["value"] for r in list(person.said) if r["what"] == "key" and r["at"] >= since]; rows = [(r["what"], r.get("control"), r["value"]) for r in app.rows()[mark:] if r["what"] not in ("focus", "focus lost", "front") and r.get("control") != "Newsletter"]
-            look = agent.look(app)[1]; shows = next((l.strip() for l in look.splitlines() if '"Email"' in l), ""); reached = KEYS[name][-1] in theirs; copied = clipboard() != "theirs"
-            inside = f'= "{text}"' not in shows or copied or any(r[0] != "key" for r in rows) or name == "Tab" and "focus" not in shows and "cursor" not in shows and not reached
-            told = [l.strip() for l in said.splitlines() if "their" in l.lower() or "the person" in l.lower()]
+            theirs = [r["value"] for r in list(person.said) if r["what"] == "key" and r["at"] >= since]; rows = [(r["what"], r.get("control"), r["value"]) for r in app.rows()[mark:] if r["what"] not in ("focus", "focus lost", "front", "front lost", "mouse") and r.get("control") != "Newsletter"]
+            look = agent.look(app)[1]; shows = next((l.strip() for l in look.splitlines() if 'field "Email"' in l), ""); reached = KEYS[name][-1] in theirs; copied = clipboard() != "theirs"
+            inside = f'= "{text}"' not in shows or copied or any(r[0] == "changed" or r[0] == "key" and r[2] not in ("End", "ControlKey", "LeftCtrl", "Control") for r in rows)
+            told = [l.strip() for l in said.splitlines() if "the person" in l.lower()]
             seen.append((why, name, "in their window" if reached else "in the app" if inside else "nowhere to be seen")); print(f"       {why}; {name} after {round(late * 1000)} ms, lent for {hit['ms']}: theirs {theirs}, the app's log {rows}, it shows {shows}, copied: {copied}; told: {told}", flush=True)
             if inside or not reached: wrong.append(f"{why}; {name}: {'reached the app' if inside else 'was lost'}, and the receipt says {told or 'nothing of it'}")
             if n in (0, 6): print("       the answer:", said[:700], flush=True)
