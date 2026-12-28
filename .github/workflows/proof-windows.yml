@@ -1,11 +1,11 @@
 name: Proof on Windows
-on: { workflow_dispatch: , push: { branches: [pu/window-order] } }
+on: { workflow_dispatch: , push: { branches: [pu/window-over] } }
 env: { PYTHONUTF8: 1 }
 permissions: { contents: read }
 jobs:
-  order:
+  over:
     runs-on: ${{ matrix.os }}
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], try: [1, 2, 3] } }
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -15,5 +15,5 @@ jobs:
           cargo --version
           (cd proof/witness && cargo build --release --locked) & c=$!; (cd proof/rivals/new && cargo build --release --locked) & a=$!; pwsh -File proof/apps/windows/build.ps1 winforms & b=$!; wait $a && wait $b && wait $c
       - run: ./.github/clear-desktop.ps1
-      - run: python -u proof/order.py
+      - run: python -u proof/over.py
         timeout-minutes: 8
