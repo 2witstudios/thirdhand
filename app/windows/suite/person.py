@@ -11,12 +11,18 @@ u.GetMessageExtraInfo.restype = ctypes.c_size_t; u.GetMessagePos.restype = t.DWO
 # 0x203 and 0x206: the second press of a double click.
 MOUSE = {0x201: ("down", 1), 0x202: ("up", 1), 0x203: ("down", 1), 0x204: ("down", 3), 0x205: ("up", 3), 0x206: ("down", 3), 0x20A: ("wheel", 0)}
 def say(what, value=""): print(json.dumps({"at": time.time(), "what": what, "value": value}), flush=True)
+down = set()
 @PROC
 def proc(h, m, w, l):
     if m == 0x100: say("key", w)
     if m in MOUSE:
         (what, button), at, mark = MOUSE[m], u.GetMessagePos(), u.GetMessageExtraInfo(); x, y = (ctypes.c_short(n & 0xFFFF).value for n in (at, at >> 16))
         held = [name for key, name in ((0x10, "Shift"), (0x11, "Control"), (0x12, "Alt")) if u.GetKeyState(key) & 0x8000]
+        # As a button or a text field does: the mouse is theirs from the first press to the last release.
+        if what == "down": down.add(button); u.SetCapture(t.HWND(h))
+        elif what == "up":
+            down.discard(button)
+            if not down: u.ReleaseCapture()
         if m in (0x201, 0x203): say("click", [x, y])
         say("mouse", [what, button, held, mark, x, y])
         if m in (0x203, 0x206): say("mouse", ["double", button, held, mark, x, y])
