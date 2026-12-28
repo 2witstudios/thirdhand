@@ -186,6 +186,10 @@ fn send(keys: &Keys, front: isize) -> Result<Answer, No> {
     }
     // SAFETY: the list is passed with the size of what is in it.
     let sent = unsafe { SendInput(&all, size_of::<INPUT>() as i32) };
+    #[allow(clippy::print_stderr)]
+    if !there() {
+        eprintln!("TOLD: the front had changed right after the key");
+    }
     match sent as usize {
         0 => Err(No::Cannot("Windows blocked the keys")),
         some if some == all.len() => Ok(Answer::Shown),

@@ -1,0 +1,18 @@
+name: Measure
+on: { push: { branches: [pu/measure-gapnew] } }
+permissions: { contents: read }
+jobs:
+  gap:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], what: [one, two] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - if: matrix.what == 'planted'
+        run: python -X utf8 onefault.py
+      - run: cargo test -p windows-hands --locked --test ours --no-run
+      - run: ./.github/clear-desktop.ps1
+      - timeout-minutes: 20
+        shell: bash
+        run: for n in 1 2 3 4 5; do cargo test -q -p windows-hands --locked --test ours -- --ignored --nocapture --exact no_key_into_theirs_that_comes_in_between || true; done
