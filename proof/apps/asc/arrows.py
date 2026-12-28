@@ -11,11 +11,14 @@ def does(title, *steps):
         if r["what"] in ("key", "selected", "front", "front lost", "pressed", "broken"): print(f"  {r['at'] / 1e6 - began:7.3f} {r['what']} {r['control']} {r['value']}")
     print("the hands' own record:"); print("\n".join("  " + l for l in w.agent.errors.read_text("utf-8", "replace").splitlines()[trace:][:60]), flush=True)
 down = ("press", "down")
+focus = lambda when: print(f"the page's focus {when}:", w.person("const e = document.activeElement; return [e.tagName, e.getAttribute('role'), e.getAttribute('aria-label'), e.textContent.slice(0, 40)]"), flush=True)
 try:
-    print(t.opens_the_new_app_form(w)[0])
+    # The same steps before it as in the walk: "Create" on the empty form takes the focus off the form's first box.
+    print(t.opens_the_new_app_form(w)[0], t.reads_every_mistake_at_once(w)[0], t.chooses_a_language_in_view(w)[0], t.chooses_a_language_out_of_view(w)[0])
     does("click a row, then 29 times down, in one call, as in the walk", ("click", "ar-SA"), *[down] * 29)
     does("one more down, in a call of its own", down)
     does("click a row", ("click", "de-DE"))
     does("three times down, in a call after it", down, down, down)
-    print("\nthe list in a look now:"); print("\n".join(l for l in w.look().splitlines() if "option" in l or "row" in l or "Primary" in l))
+    # Last, since asking Chrome could change something.
+    focus("now")
 finally: w.close()
