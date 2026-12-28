@@ -30,7 +30,7 @@ jobs:
     if: github.ref_name != 'pu/rivals'
     # One run of everything, about 30 minutes. Five make the table, and each is started by itself: another lane can have
     # the Macs in between. Every tool does every job on the same machine, so their times can be compared.
-    name: Mac, the four jobs, five times
+    name: Mac, past failed steps
     runs-on: macos-26
     timeout-minutes: 45
     strategy: { matrix: { run: [1] } }
@@ -46,7 +46,7 @@ jobs:
       - run: proof/rivals/setup/mac.sh
       - run: proof/as-an-app.sh python3 proof/waits.py
       - run: proof/as-an-app.sh proof/why.sh  # the witness alone, begun as in a job. If it can't, no job is run
-      - run: proof/as-an-app.sh proof/run.sh rivals 2200 python3 proof/rivals/run.py 5 "form, native + three forms + form, page + a late answer" thirdhand thirdhand-new
+      - run: proof/as-an-app.sh proof/run.sh rivals 2200 python3 proof/rivals/run.py 2-3 "form, native + form, newer native + form, Electron + form, page + a late answer + a dialog + three forms + radio of its own" thirdhand thirdhand-new --past-failures
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: "the four jobs, five times", path: "build/rivals/raw.jsonl\nbuild/why\nproof/out", retention-days: 30 }
+        with: { name: "past failed steps", path: "build/rivals/raw.jsonl\nbuild/why\nproof/out", retention-days: 30 }
