@@ -75,7 +75,7 @@ key-told-elsewhere@keys_went ~ clicks.rs ~ let went = self.key.is_some() || ~ le
 key-told-by-another@keys_went ~ clicks.rs ~ .extend(self.watch.key.map( ~ .extend(None::<crate::hands::Moment>.map(
 key-before-the-steps@keys_went ~ clicks.rs ~ step.unwrap_or(0) ~ step.unwrap_or(receipts.len())
 key-asked-about ~ run.rs ~ -> Result<Yes, Receipt> {\n        self.watch.go_on()?; ~ -> Result<Yes, Receipt> {
-list-shut-in-front ~ run.rs ~ self.stays_in_front && !matches!(permit.action(), Action::Fold(_)) ~ self.stays_in_front
+list-shut-in-front@keys_lists ~ run.rs ~ self.stays_in_front && !matches!(permit.action(), Action::Fold(_)) ~ self.stays_in_front
 list-in-front-unheard@keys_lists ~ front.rs ~ !lend || matches!(action, Action::Unfold(_)) ~ !lend
 late-list-forgotten@keys_lists ~ steps.rs ~ if again { ~ if again && false {
 asked-and-not-noted ~ watch.rs ~ is_none_or(late) ~ is_none()
