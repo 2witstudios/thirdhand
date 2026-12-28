@@ -45,10 +45,10 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/windows/", "app/windows/"], 6_600),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
-    // beside a control which has none itself. 278 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
+    // beside a control which has none itself. 465 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
     // 697 ms for one with the front lent, and 170 ms was all there was.
     // 172 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
-    (&["crates/mac/"], 7_422),
+    (&["crates/mac/"], 7_468),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.

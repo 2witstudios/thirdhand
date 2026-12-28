@@ -10,7 +10,7 @@ use std::sync::mpsc::{Receiver, channel};
 
 use engine::hands::{LONGEST_CALL, Moment};
 
-use crate::ax::El;
+use crate::ax::{El, Lost, Value};
 use crate::popups::shut::Shut;
 use crate::windows::{Menus, Open};
 use crate::{clock, ears, lock, quirks};
@@ -104,28 +104,47 @@ pub fn served() -> bool {
 
 /// Shuts the list, also if it comes only now: it can have been asked for just before.
 fn shut(menus: &Menus, until: Moment) {
-    let (looks, mut shut, mut seen) = (clock::now() + quirks::HELPER_LOOKS, Shut::default(), false);
+    let (looks, mut shut, mut seen) = (clock::now() + quirks::HELPER_LOOKS, Shut::default(), None);
     while !clock::left(until).is_zero() {
         match menus.open() {
             Open::Yes => {
-                seen = true;
-                shut.tell(menus, Ok(menu(&El::app(menus.pid), 0, until).as_ref()), true, until);
+                let seen = *seen.get_or_insert_with(clock::now);
+                let menu = menu(&El::app(menus.pid), 0, until);
+                shut.tell(menus, menu.as_ref().map(Option::as_ref).map_err(|e| *e), seen, true, until);
             }
-            Open::No if seen => break,
-            _ if !seen && clock::left(looks).is_zero() => break,
+            Open::No if seen.is_some() => break,
+            _ if seen.is_none() && clock::left(looks).is_zero() => break,
             _ => {}
         }
         ears::next(until.min(clock::now() + quirks::WINDOW_SERVER));
     }
 }
 
-/// The first menu with something in it, outside the menu bar.
-fn menu(el: &El, depth: usize, until: Moment) -> Option<El> {
-    let inside = el.get("AXChildren", until).map(|c| c.elements()).unwrap_or_default();
-    match el.get("AXRole", until).map(|r| r.text()).as_deref() {
-        Ok("AXMenuBar") | Err(_) => None,
-        Ok("AXMenu") if !inside.is_empty() => Some(el.clone()),
-        Ok(_) if depth > 60 => None,
-        Ok(_) => inside.iter().find_map(|c| menu(c, depth + 1, until)),
+/// The first menu with something in it, outside the menu bar. That there is none is known only if all of the app has answered.
+fn menu(el: &El, depth: usize, until: Moment) -> Result<Option<El>, Lost> {
+    let known = |got: Result<Value, Lost>| match got {
+        Ok(value) => Ok(Some(value)),
+        Err(Lost::Nothing) => Ok(None),
+        Err(lost) => Err(lost),
+    };
+    let role = known(el.get("AXRole", until))?.map(|r| r.text());
+    if role.as_deref() == Some("AXMenuBar") {
+        return Ok(None);
     }
+    let inside = known(el.get("AXChildren", until))?.map(|c| c.elements()).unwrap_or_default();
+    if role.as_deref() == Some("AXMenu") && !inside.is_empty() {
+        return Ok(Some(el.clone()));
+    }
+    if depth > 60 {
+        return Err(Lost::Unclear);
+    }
+    let mut lost = None;
+    for one in &inside {
+        match menu(one, depth + 1, until) {
+            Ok(None) => {}
+            Ok(found) => return Ok(found),
+            Err(why) => lost = Some(why),
+        }
+    }
+    lost.map_or(Ok(None), Err)
 }

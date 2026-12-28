@@ -50,7 +50,7 @@ jobs:
         run: crates/mac/tests/hosted.sh contract
       - name: The engine on these hands
         if: "!cancelled()"
-        timeout-minutes: 4
+        timeout-minutes: 5
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh engine
       - name: Websites in real browsers

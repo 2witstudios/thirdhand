@@ -87,8 +87,39 @@ pub(super) fn slow_to_shut(folder: &Path) {
             "{:?}",
             out.receipts
         );
+        assert!(
+            !form.told().iter().any(|t| t.contains("Escape in the form")),
+            "a key of ours went to the form"
+        );
         letter_is_theirs(&form);
         pause(1100);
+    }
+}
+
+/// The person ends our list themselves, by Return and by Escape, and as it goes it says that it has no menu any more. A key of theirs that
+/// comes as the list is gone already can reach the form, so there it counts whose Escape it was.
+pub(super) fn they_shut_it(folder: &Path) {
+    let (form, engine) = opened(folder, 73);
+    for (name, code) in [("Return", 36), ("Escape", 53)] {
+        for n in 1..=5 {
+            let had = form.told().len();
+            let steps = json!([{"do": "choose", "target": "Quick", "text": "Business"}]);
+            let out = std::thread::scope(|s| {
+                s.spawn(|| {
+                    let open =
+                        || form.told()[had..].iter().any(|t| t.starts_with("menu begins")).then_some(());
+                    form::wait("the list", open);
+                    press(code, 1);
+                });
+                engine.act(&call(), "Contract", &steps)
+            });
+            pause(1200);
+            let told = form.told().split_off(had);
+            println!("       {name} {n}: the form says {told:?}, {:?}", out.receipts);
+            let escapes = |whose| told.iter().filter(|t| t.ends_with(whose) && t.contains("Escape")).count();
+            assert_eq!(escapes("ours"), 0, "a key of ours went to the form");
+            assert!(count(&told, "Cancel") <= escapes("theirs"), "Cancel was pressed, and not by them");
+        }
     }
 }
 

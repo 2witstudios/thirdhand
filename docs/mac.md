@@ -282,8 +282,10 @@ just before. Nothing else here opens a menu: no context menu, no menu button on 
   theirs and is left alone.
 - **One that doesn't shut counts as open for as long as it is seen,** however long that is: a key of theirs is told, no other list is opened, and the
   answer says that it may have their keyboard. That the window server says nothing is neither open nor shut.
-- **Escape goes only to a list that is seen open, still names its options and was told to shut 0.4 s before, and once.** It goes to whatever has
-  the app's cursor, so where the list was just shutting it could press the form's Cancel. After a click of theirs in that app none is sent.
+- **Escape goes only to a list that is seen open and has had its time to shut, and once.** One with a menu inside its button has to name its options
+  still, 0.4 s after it was told to shut; if that menu is gone, the list is shut and gets no key, though its window can still be seen. One that never
+  had such a menu, as in a browser, gets it 0.4 s after it was first seen. After a click of theirs in that app none is sent.
+- **Known limit:** Escape goes to whatever has the app's cursor. If the list shuts between our last look and the key, it can press the form's Cancel.
 - **Known limit:** a click that an open list swallows isn't told.
 - A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
   was decided on; it isn't built yet, and the hands say that they can't.
