@@ -73,8 +73,10 @@ pub(crate) fn ask_for(window: isize) {
         }
         let _ = SetForegroundWindow(at(window));
     }
-    // Another app than before is what the person has just called, or the way there.
-    let same = |f: isize| before.is_none_or(|b| desk::app_of(b) == desk::app_of(f));
+    // Another app than before is what the person has just called, or the way there. The taskbar is the same app as a folder.
+    let same = |f: isize| {
+        before.is_none_or(|b| b == f || desk::app_of(b) == desk::app_of(f) && !desk::is_launcher(f))
+    };
     let Some(front) = desk::front().filter(|f| *f != window && same(*f)) else { return };
     if desk::answers(front, clock::now() + quirks::HANGS) {
         join_for(window, front);
