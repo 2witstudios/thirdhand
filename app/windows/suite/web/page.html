@@ -42,7 +42,7 @@ const pop=(id,label,rows,load,linked)=>{const b=document.createElement("div"),l=
 let one,three;pop("region","Region",["North","South"],f=>f());pop("one","One",["One A","One B"],f=>one=f);pop("two","Two",["Two A","Two B"],f=>{one&&setTimeout(one,300);setTimeout(f,1300)});
 pop("three","Three",["Three A","Three B"],f=>three=f,true);pop("four","Four",["Four A","Four B"],f=>{three&&setTimeout(three,300);setTimeout(f,1300)},true);
 // Its list comes only once something is typed in it.
-$("owner").onclick=()=>{const on=$("people").hidden;$("people").hidden=!on;$("owner").ariaExpanded=on};
+$("owner").onclick=()=>{const on=$("people").hidden;$("people").hidden=!on;$("owner").ariaExpanded=on;$("who").value="";$("found-people").replaceChildren()};
 $("who").oninput=()=>$("found-people").replaceChildren(...["Ana","Anton"].map(n=>{const o=document.createElement("div");o.role="option";o.textContent=n;o.onclick=()=>{S.owner=$("owner").textContent=n;$("people").hidden=true;$("owner").ariaExpanded="false";send()};return o}));
 $("search").onclick=()=>{$("found").hidden=false};[...$("found").children].forEach(o=>o.onclick=()=>{S.found=o.textContent;send()});
 $("save").onclick=()=>{S.saved={version:S.version,notes:S.notes,description:S.description,category:S.category,phased:S.phased,when:S.when,build:S.build};$("status").textContent="Draft saved";send()};
