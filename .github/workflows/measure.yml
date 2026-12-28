@@ -8,7 +8,7 @@ jobs:
     name: "${{ matrix.kind }} ${{ matrix.os }}"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    strategy: { fail-fast: false, max-parallel: 8, matrix: { os: [windows-2025, windows-11-arm], kind: [Start, Start2, Start22, Button, Button2, GivenBack, Mix, Quick, Twice, Clock, Own, Nothing, Itself] } }
+    strategy: { fail-fast: false, max-parallel: 8, matrix: { os: [windows-2025, windows-11-arm], kind: [Own, Own2, Start, Start2, Button, Button2, Escape, Escape2, GivenBack, Mix, Quick, Twice, Clock, Nothing, Itself] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: rustup toolchain install
