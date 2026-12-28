@@ -254,11 +254,10 @@ fn tap(browser: isize, key: u16, scan: u32, char: Option<u16>, until: Moment) ->
         && say(browser, WM_KEYUP, key.into(), up, until)
 }
 
-/// Whether a control of a page can be typed in, whatever else it is.
+/// Whether a control of a page can be typed in, whatever else it is. Chrome says of every pop-up that its value can be
+/// changed, but has text to work with only in a field.
 pub(crate) fn takes_text(node: &Node) -> bool {
-    let value = node.element.can::<IUIAutomationValuePattern>(UIA_ValuePatternId);
-    // SAFETY: an ordinary call. One that doesn't say counts as one.
-    value.is_some_and(|v| !unsafe { v.CurrentIsReadOnly() }.is_ok_and(|b| b.as_bool()))
+    node.element.can::<IUIAutomationTextPattern>(UIA_TextPatternId).is_some()
 }
 
 /// Whether there is a dialog in a browser's window, the page's or its own. If that can't be told, there may be.
