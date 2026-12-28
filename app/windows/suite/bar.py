@@ -67,6 +67,10 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
     def seen(own): return holds(own), holds("Field"), title(window), len(opened)
     ADDRESS, FIND = "Address and search bar", "Find"
     WORDS = [0x5A, 0x51, 0x4A]  # z, q, j
+    # The very first thing an agent does is a click on a button. The browser and its address bar were there before it came.
+    for press in ("x", "enter"):
+        c = start(full=True); rest(); on = in_theirs((CTRL, L), *WORDS); time.sleep(2.2); did = c.act(a, ("click", "Go"))[1]; was = seen(ADDRESS); ok, out, _ = c.act(a, ("press", press)); time.sleep(.3); now = seen(ADDRESS)
+        check(f"{name}: after an agent's very first click, {press} doesn't go into the address bar", on and "zqj" in (was[0] or "") and not ok and now == was, (on, was, now, lines(did), lines(out)))
     # c) Nobody has used the field yet.
     in_theirs((CTRL, L), *WORDS); time.sleep(2.2); c.act(a, ("click", "Field")); was = seen(ADDRESS); ok, out, _ = c.act(a, ("press", "x")); time.sleep(.3); now = seen(ADDRESS)
     check(f"{name}: letters are in the address bar to begin with", was[0] and "zqj" in was[0], (was, c.look(a)[1]))
