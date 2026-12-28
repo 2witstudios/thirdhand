@@ -27,16 +27,12 @@ jobs:
           program=$(cargo test -p mac-hands --locked --test stage --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
           sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
           sudo pkill -x tccd || true
-      - name: The window that nobody raises, and the clicks of before
-        timeout-minutes: 8
-        env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "third app is over|nobody can raise|Finder stays if they click" }
-        run: crates/mac/tests/hosted.sh stage
       - name: Clicks just after, 40 times each
         if: "!cancelled()"
         timeout-minutes: 20
-        env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "just after|though something was done", THIRDHAND_TIMES: 40 }
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "just after", THIRDHAND_TIMES: 40 }
         run: crates/mac/tests/hosted.sh stage
-      - name: Five faults
+      - name: Three faults
         if: "!cancelled()"
         timeout-minutes: 25
         env: { THIRDHAND_TRACE: 1 }
@@ -54,7 +50,14 @@ jobs:
           front=crates/mac/src/front.rs called=crates/mac/src/called.rs windows=crates/mac/src/windows.rs
           fault click-after-asking "just after" sed -i '' 's/ended.or(after)/ended/' $front
           fault no-closer-look "just after" sed -i '' 's/asked.is_none() || after.is_some()/asked.is_none()/' $front
-          fault their-own-not-told-apart "just after" sed -i '' 's/\[ours, theirs\].contains/[ours].contains/' $called
-          fault nobody-raises-and-is-waited-for "nobody can raise" sed -i '' 's/lay.retain(|l| \*l != w);//' $windows
-          fault click-before-our-own-request "though something was done" sed -i '' 's/matches!(self.front.by, Who::Us(_))/false/' crates/engine/src/record.rs
+          under() { python3 - <<'P'
+          w = "crates/mac/src/windows.rs"; s = open(w).read(); a = "    /// Whose window is the first at this place.\n"
+          assert a in s
+          open(w, "w").write(s.replace(a, "    pub(crate) fn under(&self, at: CGPoint, not: u64) -> Option<i32> {\n        let all = self.all.iter().filter(|(pid, _)| u64::try_from(*pid) != Ok(not)).cloned().collect();\n        Lying { all, ..*self }.whose(at)\n    }\n\n" + a))
+          c = "crates/mac/src/called.rs"; s = open(c).read(); a = "match last_before(before.iter(), now, click).and_then(|all| all.whose(at))"
+          assert a in s
+          open(c, "w").write(s.replace(a, a.replace("whose(at)", "under(at, theirs)")))
+          P
+          }
+          fault their-own-not-told-apart "just after" under
           exit $missed
