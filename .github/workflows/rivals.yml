@@ -1,5 +1,5 @@
 name: Rivals
-on: { workflow_dispatch: { inputs: { runs: { description: Runs of each job, default: "5" } } }, push: { branches: [pu/rivals-mac], paths: [proof/rivals/**, .github/workflows/rivals.yml] } }
+on: { workflow_dispatch: { inputs: { runs: { description: Runs of each job, default: "5" } } }, push: { branches: [pu/rivals-mac], paths: [proof/as-an-app.sh, proof/rivals/**, .github/workflows/rivals.yml] } }
 env: { PYTHONUTF8: 1 }
 permissions: { contents: read }
 concurrency: { group: "rivals-${{ github.ref }}", cancel-in-progress: true }
@@ -44,7 +44,8 @@ jobs:
       - uses: ./.github/actions/mac
         with: { allow: proof/witness/target/release/witness }
       - run: proof/rivals/setup/mac.sh
-      - run: proof/run.sh rivals 2200 python3 proof/rivals/run.py ${{ matrix.run }}-${{ matrix.run }} all thirdhand thirdhand-new cua cua-in-front agent-desktop playwright playwright-headless
+      - run: proof/as-an-app.sh python3 proof/waits.py
+      - run: proof/as-an-app.sh proof/run.sh rivals 2200 python3 proof/rivals/run.py ${{ matrix.run }}-${{ matrix.run }} all thirdhand thirdhand-new cua cua-in-front agent-desktop playwright playwright-headless
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: "rivals on the Mac, run ${{ matrix.run }}", path: build/rivals/raw.jsonl, retention-days: 30 }

@@ -46,9 +46,13 @@ Each is the newest version on the day of the run, set up as its makers' document
 
 Nothing of ours is in their environment, and they run only on GitHub's hosted machines.
 
+**How each is started on the Mac.** Their makers have an MCP server started by the agent's program, which itself is an app in use or runs in one, such as Terminal. So the whole comparison runs as one job that launchd starts in the way it starts such an app (`proof/as-an-app.sh`, `ProcessType` `Interactive`), and the comparison starts every tool from there, as an agent would, and the simulated person too. The one exception is the prototype's own app, which macOS starts, as on a person's Mac. Each run first measures how late its waits end, in what it starts too (`proof/waits.py`). The runs from before this are named below.
+
 ## Mac, 2026-12-27, before the mends
 
 These were single runs, made to try the set-up, and thirdhand did badly in them. They stay here as they were. Our Mac hands were then changed because of what they showed, so the five runs of each job that will make the Mac's table come after that, and this isn't part of it.
+
+**The waits in these runs ended late, and not for all alike.** macOS ends the timers late of whatever a hosted machine's runner starts itself: a wait of 20 ms took up to 102 ms, against up to 15 ms longer than asked for what launchd starts as an app in use ([run 52197548466](https://github.com/2witstudios/thirdhand/actions/runs/52197548466)). The new thirdhand, every rival and the simulated person were started by the runner. The prototype wasn't: macOS started it as an app. So the times of the others can be worse than they are on a person's Mac, and the person typed more slowly than they were meant to: by the number of their keys they took 1.45 times as long as planned, in the middle of 43 runs, and on Windows 1.09 times.
 
 - **thirdhand, new: 3 of 11 right**, each job once, at commit 0cc74e1 ([run 52191848609](https://github.com/2witstudios/thirdhand/actions/runs/52191848609), `results/mac-52191848609.jsonl`). Right were the row far down a list, the menu bar and the file picker. Wrong:
   - all five jobs in a page, in Chrome and in Electron: it gave up while the page was still loading, and told the agent to look again. The route didn't do that yet, for either thirdhand;
