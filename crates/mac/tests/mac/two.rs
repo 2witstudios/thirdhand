@@ -3,6 +3,8 @@
 //! `cargo test -p mac-hands --test two -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "cursors.rs"]
+mod cursors;
 #[path = "dialogs.rs"]
 mod dialogs;
 mod form;
@@ -370,7 +372,8 @@ pub(crate) fn main() {
     front::watch(main);
     std::thread::spawn(|| {
         let port = serve();
-        let each: [(&str, Try); 8] = [
+        let each: [(&str, Try); 9] = [
+            ("cursors", Box::new(move || cursors::told(port))),
             ("clicks that are heard", Box::new(heard::clicks)),
             ("launchers", Box::new(launchers::measured)),
             ("fields that are left", Box::new(left::fields)),
