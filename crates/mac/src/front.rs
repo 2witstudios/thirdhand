@@ -175,8 +175,7 @@ fn gone(pid: i32) {
         };
         CAME.notify_all();
         if let Some(back) = back {
-            ask(back);
-            back::see_it_back(back, front);
+            back::after_its_end(run, back, front);
         }
     }
     ears::quit(pid);

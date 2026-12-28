@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use engine::hands::{Event, Moment, What};
 use engine::record::{Front, Who};
 
-use crate::{clock, ears, lock, quirks, touch};
+use crate::{called, clock, ears, lock, quirks, touch};
 
 /// A time in which an app has the person's keyboard.
 struct Holds {
@@ -63,7 +63,14 @@ pub(crate) fn by_front(front: Front, asked: Moment) {
         over(&mut all, |h| !h.list);
     } else if matches!(front.by, Who::Us(_)) && !all.iter().any(|h| !h.list && h.to.is_none()) {
         begins(&mut all, pid, false, asked);
+        // Where a click goes from here on. Not here: the main thread mustn't be slow.
+        std::thread::spawn(called::before);
     }
+}
+
+/// Since when an app has the front that isn't theirs.
+pub(crate) fn lent_since() -> Option<Moment> {
+    lock(&HOLDS).iter().find(|h| !h.list && h.to.is_none()).map(|h| h.from)
 }
 
 /// Notes the keys that came since the last look. Says whether there is anything left to look at.

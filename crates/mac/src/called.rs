@@ -7,6 +7,7 @@ use std::time::Duration;
 use engine::hands::Moment;
 use engine::record::TOUCHED;
 
+use crate::ax::El;
 use crate::front::back::SEEN;
 use crate::windows::Lying;
 use crate::{clock, lock, quirks, touch, windows};
@@ -115,6 +116,42 @@ pub(crate) fn since(run: u64) -> Duration {
     let its = |all: &Lying| all.whose(at).and_then(|pid| u64::try_from(pid).ok()) == Some(run);
     let its = its(&lie) && meant(lately(), now, click, its);
     if its || windows::in_the_margin(at) { click } else { Duration::MAX }
+}
+
+/// Where a click was that the person made while an app had the front from us.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Clicked {
+    /// Nowhere, or in an app that they didn't choose by it: their own, or the one that has the front.
+    Nothing,
+    /// In a window of another app or on something in the Dock, so that is their choice.
+    Another,
+    /// It can't be known in what.
+    Unknown,
+}
+
+/// Whether they clicked since this app came forward, and in whose window.
+pub(crate) fn clicked(since: Moment, ours: u64, theirs: u64) -> Clicked {
+    let (now, click) = (clock::now(), touch::since_click());
+    if click > now.since(since) {
+        return Clicked::Nothing;
+    }
+    let at = touch::pointer();
+    if windows::in_the_margin(at) {
+        // The Dock's own windows don't say it: they are as large as the screen.
+        let on =
+            El::everything().at(at, now + quirks::ASKS).and_then(|el| el.get("AXRole", now + quirks::ASKS));
+        return if on.is_ok_and(|role| role.text() == "AXDockItem") {
+            Clicked::Another
+        } else {
+            Clicked::Unknown
+        };
+    }
+    let before = lock(&BEFORE);
+    match last_before(before.iter(), now, click).and_then(|all| all.whose(at)) {
+        Some(pid) if u64::try_from(pid).is_ok_and(|pid| [ours, theirs].contains(&pid)) => Clicked::Nothing,
+        Some(_) => Clicked::Another,
+        None => Clicked::Unknown,
+    }
 }
 
 #[cfg(test)]
