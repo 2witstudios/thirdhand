@@ -169,7 +169,7 @@ impl Facts {
         {
             let alone = self.alone_since_its_step(agent);
             self.began = Some((agent, 0, began));
-            if alone {
+            if alone || true {
                 self.up.insert((agent, window), told(window).1);
             }
         }
