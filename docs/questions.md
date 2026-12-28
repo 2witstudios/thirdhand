@@ -215,7 +215,8 @@ The rows are gone through from the top, and the first that fits holds.
 - **A yes has to say that it knew**: `"dev.purepoint/locked": true` in its `_meta`, beside `answered-by`. The daemon beside thirdhand writes it only if the question had the line and the answer came from the person's press, in the chat there or on the other machine. Its own yes for "Never ask me" goes another way there. Without it the yes is none, since `answered-by` is the same for its "Never ask me".
 - **Only a client gets it that names `dev.purepoint/locked-question`**, and is vouched for. The daemon on the computer whose apps they are names it, and is the only one that reads the mark.
 - **A daemon on another machine, where the agent's chat is, never sees the mark.** It gets the question in PurePoint's own form, and an older one would leave out a field that it doesn't know, show the question without the line, and send back a yes. So that daemon says with each call whether it can show such a question, as it does for a plan. If it doesn't, the first daemon asks nobody and answers `cancel` with `"dev.purepoint/unanswered": "locked"`, and the question rests with `locked`, or is over if the client can't do that.
-- **The first daemon writes the line into the card's text itself**, so an app or a phone that is older shows it too.
+- **The daemon in whose chat the card stands writes the line into its text**, from the field, so an app or a phone that is older shows it too. The line doesn't count towards the 300 characters.
+- **Such a question counts as asked, also with "Never ask me" on**: at most 16 in a call, and not the 1000 that the setting may answer.
 - **On Windows it goes to the phones**, to a client that names `dev.purepoint/signed-question`. The line is the first of `words` in Q, so it is signed too. It needs no field of its own: thirdhand knows from having written it whether a question had it, as with `job`, and doesn't look for its words. An app's text that says the same only makes a question look stricter. The `message` around Q is then "An agent needs your leave. Answer on your phone."
 - **Who can't get it:** the question rests with `locked` if the client can do that. If it can't, or no phone is connected on Windows, nothing is done, and the agent hears at once: "The computer is locked, so the person can't be asked. Nothing was done at that step."
 - thirdhand's own window can't be answered then, so no question goes there and no minute runs. One that is open there when the computer locks rests in the same way, or is over if the client can't do that. If it is open on a phone too, it goes on there.
@@ -279,6 +280,7 @@ The 8 hours go on through all of it. No word goes out when the computer is unloc
 | the same with the setting on | done, and in the note |
 | a "never", with the setting on | refused |
 | "Never ask me" in PurePoint, on before or turned on while the question is open | the person sees it, and nobody answers for them |
+| "Never ask me" on, and 17 such questions in one call | the 17th gets `limit`, and the person sees 16 at most |
 | a yes with `answered-by: person` and without `dev.purepoint/locked` | nothing is done |
 | a daemon beside thirdhand that doesn't know `locked` in the mark, also with "Never ask me" on | no yes comes |
 | an agent on another machine whose daemon doesn't say that it can show such a question | nobody is asked, and it rests with `locked` |
