@@ -8,6 +8,7 @@ as it is: putting back only the window they are in would leave the agent's over 
 import collections, ctypes, json, os, pathlib, random, sys, threading, time
 import here, mcp
 from order import Order, switch_to, t, u
+from typist import Person, arrived, click, find_field, into, title
 if "CI" not in os.environ: sys.exit("this takes the front, the pointer and the keyboard. Run it in CI")
 PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF / "proof/apps")); os.environ["PROOF_BESIDE"] = "1"
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
@@ -15,35 +16,8 @@ import check
 check.App.how_it_opened = lambda app, shown: ""  # that story needs their own watcher, and isn't read here
 NAME, ROUNDS = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 10
 WHY, CAME = "the person is in another window of this app", ("the person came to another window of this app", "A key of the person's came while the app had the keyboard")
-u.SetProcessDPIAware()
-def title(): text = ctypes.create_unicode_buffer(99); u.GetWindowTextW(t.HWND(u.GetForegroundWindow()), text, 99); return text.value
-def click(x, y): u.SetCursorPos(x, y); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0)
-
-class Person(threading.Thread):
-    """Types letters, some eleven a second, and never a z: that is the agent's. Notes each window that was in front meanwhile."""
-    def __init__(self): super().__init__(daemon=True); self.typed, self.on, self.front = "", True, collections.Counter(); self.start()
-    def run(self):
-        while self.on:
-            letter = "abcdefghijklmnopqrstuvwxy"[len(self.typed) % 25]; key = ord(letter.upper()); self.typed += letter
-            u.keybd_event(key, u.MapVirtualKeyW(key, 0), 0, 0); time.sleep(.03); u.keybd_event(key, u.MapVirtualKeyW(key, 0), 2, 0)
-            for _ in range(10): self.front[title()] += 1; time.sleep(.006)
-    def stop(self): self.on = False; self.join(); time.sleep(.2); return self
-
 c = mcp.start(full=True); app = check.App(NAME); ours, theirs, wrong, table = f"Proof {NAME}", "Theirs", [], collections.defaultdict(collections.Counter)
-box = t.RECT(); u.GetWindowRect(t.HWND(u.FindWindowW(None, theirs)), ctypes.byref(box)); field = box.left + 90, box.top + (box.bottom - box.top) // 2
-def into_theirs():
-    """At the end of the field, wherever this toolkit draws it: the letters show whether it was met."""
-    click(*field); time.sleep(.05); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 1, 0); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 3, 0); time.sleep(.2)
-def find_field():
-    global field
-    for y in range(box.top + 34, box.bottom - 8, 6):
-        before = len(app.rows()); click(box.left + 60, y); time.sleep(.1); u.keybd_event(65, 0, 0, 0); u.keybd_event(65, 0, 2, 0); time.sleep(.15)
-        if any(r["control"] == "Theirs" for r in app.rows()[before:]): field = box.left + 60, y; return
-    sys.exit("the person's own field wasn't found: this shows nothing")
-def shown(rows): return next((r["value"] for r in reversed(rows) if r["control"] == "Theirs"), "")
-def arrived(before, after, typed):
-    """Every letter once and in order, after what was there. The app notes the last 200."""
-    return shown(after) == (shown(before) + typed)[-200:]
+into_theirs = lambda: into(field)
 
 order = Order(u.FindWindowW(None, ours))
 here.app_up("HandFixture", "form", here.OUT / "same-app-other.json"); time.sleep(1); other = here.ours["HandFixture"]
@@ -77,7 +51,7 @@ def steps(n):
     yield "key", [("press", "z")], None, False  # after a step of its own in the other window, and they are back in theirs: it must not go there
 
 try:
-    find_field(); zs = 0
+    field = find_field(app); zs = 0
     for n in range(ROUNDS):
         took = {}
         for name, do, want, must in steps(n):
