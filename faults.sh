@@ -210,6 +210,12 @@ window-back-unseen@own_window ~ watch.rs ~ f.window == Window::Theirs }, until) 
 window-asked-is-there@own_window ~ receipt.rs ~ && person.front.window != Window::Asked; ~ ;
 window-never-came@own_window ~ watch.rs ~ is_none_or(|a| a == app) && front.window != Window::Asked; ~ is_none_or(|a| a == app);
 window-outlives-the-app@own_window ~ record.rs ~ if known {\n            self.front.window ~ if false {\n            self.front.window
+asked-forgotten-by-the-next@woke ~ record.rs ~ if o.behind { o.asked } else { o.until } ~ None
+asked-forgotten-by-the-second@woke ~ record.rs ~ if o.behind { o.asked } else { o.until } ~ o.until.filter(|_| !o.behind)
+asked-for-longer-each-time@woke ~ record.rs ~ if o.behind { o.asked } else { o.until } ~ if o.behind { Some(until) } else { o.until }
+asked-though-it-answered-since@woke ~ record.rs ~ if ours.behind { &mut ours.asked } else { &mut ours.until } ~ if ours.behind { continue } else { &mut ours.until }
+asked-without-an-end@woke ~ record.rs ~ ours.asked.is_none_or(|t| at > t) ~ ours.asked.is_none()
+stirred-like-asked@woke ~ record.rs ~ until: Some(until), behind: true, asked } ~ until: Some(until), behind: asked.is_none(), asked }
 report-is-never-late@front ~ record.rs ~ SETTLES: Duration = Duration::from_millis(750) ~ SETTLES: Duration = Duration::from_millis(500)
 asked-comes-only-once@front ~ record.rs ~ if !ours.came && ours.behind { ~ if !ours.came {
 end-told-twice@record ~ record.rs ~ .or(self.ended); ~ ;
