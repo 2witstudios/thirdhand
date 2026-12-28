@@ -27,6 +27,8 @@ pub(crate) struct Tally {
     kept: usize,
     /// Lists in which a key of the person's may have gone to the app.
     keyed: usize,
+    /// Lists in which a page was still loading as it was read.
+    loading: usize,
     longest_borrow: Duration,
     longest_run: Duration,
 }
@@ -45,6 +47,7 @@ impl Tally {
         self.changed += o.changed;
         self.kept += o.kept;
         self.keyed += o.keyed;
+        self.loading += o.loading;
         self.longest_borrow = self.longest_borrow.max(o.longest_borrow);
         self.longest_run = self.longest_run.max(o.longest_run);
     }
@@ -68,6 +71,7 @@ impl Tally {
         let kept = out.borrowed.iter().any(|b| b.back == Back::Kept);
         self.kept += usize::from(kept);
         self.keyed += usize::from(!world.keyed.is_empty());
+        self.loading += usize::from(world.history.iter().any(|s| s.loading));
         // How long it stays where the system won't is no doing of the engine's.
         let longest =
             world.borrowed.iter().filter(|_| !kept).map(|(_, took)| *took).max().unwrap_or_default();
@@ -87,6 +91,7 @@ impl Tally {
             self.changed,
             self.kept,
             self.keyed,
+            self.loading,
         ];
         let mut all = endings.iter().chain(&met);
         assert!(all.all(|n| *n as u64 >= lists / 200), "the lists are too tame: {self}");
@@ -97,7 +102,7 @@ impl fmt::Display for Tally {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "{} confirmed, {} sent, {} refused, {} failed; asked {} times, {} risky actions, {} by a rule that was kept; {} reads hung; front borrowed {} times, and the app did something as it came {} times; {} times it was said that it may not be back; {} times a key may have gone to the app; otherwise {} ms at most in front; the longest list took {:.1} s of the desktop's time",
+            "{} confirmed, {} sent, {} refused, {} failed; asked {} times, {} risky actions, {} by a rule that was kept; {} reads hung; front borrowed {} times, and the app did something as it came {} times; {} times it was said that it may not be back; {} times a key may have gone to the app; {} times the page was loading; otherwise {} ms at most in front; the longest list took {:.1} s of the desktop's time",
             self.confirmed,
             self.sent,
             self.refused,
@@ -110,6 +115,7 @@ impl fmt::Display for Tally {
             self.changed,
             self.kept,
             self.keyed,
+            self.loading,
             self.longest_borrow.as_millis(),
             self.longest_run.as_secs_f64()
         )
