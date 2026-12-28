@@ -86,6 +86,7 @@ key-after-a-list@keys_lists ~ steps.rs ~ std::mem::take(&mut self.grabbed).then(
 menu-read-all-the-same@keys_went ~ watch.rs ~ self.patiently(end, true, ~ self.patiently(end, false,
 never-asked-to-come@keys_went ~ watch.rs ~ if why.words == LATE); ~ if !why.words.is_empty());
 grabs-at-once@keys_lists ~ watch.rs ~ seen.as_read(&mut permit); ~ seen.as_read(&mut permit);\n        permit.pause(self.now());
+kept-goes-on ~ clicks.rs ~ b.back == Back::Kept ~ b.back == Back::Kept && false
 slow-in-front@front ~ watch.rs ~ matches!(why, Trouble::Hung) { ~ matches!(why, Trouble::Hung) && false {
 reason-lost@slow ~ watch.rs ~ Trouble::Cannot(why) => failed(format!("It can't be read: {why}.")), ~ Trouble::Cannot(_) => failed(HANGS),
 stop-unheard@openings ~ opening.rs ~ if let Some(why) = halt() {\n                return Err(why ~ if let Some(why) = halt().filter(|_| false) {\n                return Err(why

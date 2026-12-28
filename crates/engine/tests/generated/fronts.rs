@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use engine::front::Back;
 use engine::{Limits, Outcome};
 use hands::fake::{Does, Entry, FakeApp, Mischief, World};
 use hands::{Action, Moment};
@@ -34,6 +35,17 @@ pub(crate) fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Ch
             world.asked.len(),
             out.borrowed.len()
         ));
+    }
+    // Once it isn't sure that they have it back, nothing more is done but closing a list of ours.
+    let mut ends = world.asked.iter().zip(&out.borrowed).filter(|(_, b)| b.back == Back::Kept);
+    if let Some(end) = ends.next().map(|(at, b)| *at + b.took) {
+        let done = world.journal.iter().find(|e| e.asked > end && !matches!(e.action, Action::Fold(_)));
+        if done.is_some() || world.asked.iter().any(|at| *at > end) {
+            return Err(format!(
+                "this was done though the front wasn't given back: {:?}",
+                done.map(|e| &e.action)
+            ));
+        }
     }
     let itself = scenario.mischief.iter().any(|m| matches!(m, Mischief::Itself(_, Does::ComeForward)));
     // One that hangs as it comes, and calls itself forward when it wakes. Later than half a second that isn't our doing.

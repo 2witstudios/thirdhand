@@ -163,6 +163,20 @@ fn it_is_asked_for_twice_and_then_said() {
     }
 }
 
+/// They may be looking at the app by now, or have called it. So nothing more is done there in this call, and the next one goes on.
+#[test]
+fn the_call_ends_when_the_front_was_not_given_back() {
+    let desk = form();
+    desk.fake.world().clings = 2;
+    let more = [("click", "Newsletter", ""), ("press", "cmd+s", "")];
+    let out = desk.does(&[&[("press", "cmd+s", "")], &more[..]].concat());
+    let line = out.text.lines().find(|l| l.starts_with("2. ")).unwrap();
+    assert!(line.contains("This wasn't done, because the app may still be in front"), "{}", out.text);
+    assert!(out.receipts.len() == 2 && out.failed && desk.fake.world().asked.len() == 1, "{}", out.text);
+    assert_eq!(desk.fake.world().journal.len(), 1);
+    assert_eq!(confirmed(&desk.does(&more[..1])), 1);
+}
+
 /// The front was the person's all along, so nothing may be said of giving it back.
 #[test]
 fn an_app_that_refuses_to_come_keeps_nothing() {
