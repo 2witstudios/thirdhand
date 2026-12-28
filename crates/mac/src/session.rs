@@ -51,8 +51,7 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    /// `started`: whether a step of ours has just started it.
-    pub(crate) fn new(pid: i32, key: &str, started: bool) -> Session {
+    pub(crate) fn new(pid: i32, key: &str) -> Session {
         Session {
             pid,
             app: El::app(pid),
@@ -60,7 +59,7 @@ impl Session {
             key: key.to_owned(),
             menus: Known::default(),
             aimed: None,
-            ours: if started { Ours::started() } else { Ours::default() },
+            ours: Ours::default(),
             wake: Wake::default(),
             kept: Kept::new(),
             wrote: Moment::default(),
@@ -76,7 +75,6 @@ impl Session {
     pub(crate) fn read(&mut self, scope: Scope, until: Moment) -> Result<View, Trouble> {
         clock::trace_read(|| "to read".to_owned());
         self.forget_wrote();
-        self.sees();
         self.wake.ask(&self.app, &self.key, until);
         let at = clock::now();
         let sorts = &self.sorts;

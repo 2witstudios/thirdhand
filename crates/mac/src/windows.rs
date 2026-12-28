@@ -2,7 +2,7 @@
 //! the front back raises only those of the app that had it. The rest are put back here, afterwards, and nobody
 //! waits for it.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::time::Duration;
@@ -65,9 +65,9 @@ fn shown(which: CGWindowListOption) -> Vec<(Window, i64)> {
 }
 
 /// The numbers of all windows that this app has, on any desktop.
-pub(crate) fn numbers(pid: i32) -> HashSet<i64> {
+pub(crate) fn numbers(pid: i32) -> BTreeSet<u64> {
     let all = shown(CGWindowListOption::OptionAll);
-    all.into_iter().filter(|(w, _)| w.pid == pid).map(|(w, _)| w.id).collect()
+    all.into_iter().filter(|(w, _)| w.pid == pid).filter_map(|(w, _)| u64::try_from(w.id).ok()).collect()
 }
 
 /// Which windows there are, as far as it matters for whether the person called an app.

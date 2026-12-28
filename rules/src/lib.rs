@@ -22,8 +22,8 @@ pub const LONGEST_FILE: usize = 400;
 /// that looks on while its page loads. 35 for a stop key that another program took: it is noticed while no agent is at
 /// work, and said with the other way to stop. And 125 for the keyboard while something of ours has it: a key of the
 /// person's that went there is told, stops the call and proves nothing, and a list that takes the keyboard from behind
-/// waits for still hands. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 12_845;
+/// waits for still hands. And 186 for the rule in which window of an app a key may go, which was in both platforms before. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 13_031;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -42,8 +42,8 @@ const APART: [(&[&str], usize); 7] = [
     // another program has. What can go is taken out next, and the limit is what is left. 266 are for an app's own lists, which open
     // from behind: SwiftUI on macOS 15 needed 180 to 697 ms for one with the front lent, and 170 ms was all there was.
     // 119 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
-    // 389 keep our keys and menu commands out of the person's other window of the same app.
-    (&["crates/mac/"], 7_584),
+    // 333 find out in which window the person was last, for the rule that keeps our keys and menu commands out of the person's other window of the same app.
+    (&["crates/mac/"], 7_528),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
     (&["crates/mac-app/", "app/mac/"], 2_186),
 ];

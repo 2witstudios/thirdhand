@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use engine::claims::Agent;
 use engine::guard::Permit;
 use engine::hands::{
     Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble, What,
@@ -56,8 +57,8 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(Default)]
 pub struct Mac {
     sessions: Mutex<HashMap<i32, Known>>,
-    /// The app that a step started last, and when.
-    started: Mutex<Option<(String, Moment)>>,
+    /// The app that a step started last, whose step that was, and when.
+    started: Mutex<Option<(String, Agent, Moment)>>,
 }
 
 /// What is known of the app with a process number, when that process began and the system's name for it.
@@ -83,9 +84,14 @@ impl Mac {
         if !all.contains_key(&pid) {
             all.retain(|pid, _| apps::runs(*pid));
         }
-        let by_us = || lock(&self.started).take_if(|(key, _)| *key == app.key).map(|(_, at)| at);
-        let by_us = || by_us().is_some_and(|at| clock::now().since(at) < quirks::PAGES);
-        let new = || (started, app.key.clone(), Arc::new(Mutex::new(Session::new(pid, &app.key, by_us()))));
+        let new = || {
+            let mut session = Session::new(pid, &app.key);
+            let by_us = lock(&self.started).take_if(|(key, ..)| *key == app.key);
+            if let Some((_, who, at)) = by_us.filter(|(.., at)| clock::now().since(*at) < quirks::PAGES) {
+                session.opens(who, at, false);
+            }
+            (started, app.key.clone(), Arc::new(Mutex::new(session)))
+        };
         Ok(Arc::clone(&all.entry(pid).or_insert_with(new).2))
     }
 
@@ -104,7 +110,7 @@ impl Mac {
         // Where the pointer is now is what it is compared with.
         let _ = touch::still();
         let began = clock::now();
-        let app = permit.app();
+        let (app, who) = (permit.app(), Agent::default());
         if !may_use(&app.key) {
             return Err(No::NotAllowed);
         }
@@ -115,9 +121,9 @@ impl Mac {
         if let Action::Start(file) = permit.action() {
             let running = i32::try_from(app.run).ok().filter(|pid| *pid > 0 && apps::runs(*pid));
             if running.is_none() {
-                *lock(&self.started) = Some((app.key.clone(), began));
+                *lock(&self.started) = Some((app.key.clone(), who, began));
             } else if let Ok(session) = self.session(app) {
-                lock(&session).opens();
+                lock(&session).opens(who, began, true);
             }
             return start::start(app, file.as_deref(), permit.ticket(), until);
         }
@@ -127,6 +133,7 @@ impl Mac {
             return act::lend(i32::try_from(app.run).map_err(|_| No::Gone)?, permit, began, until);
         }
         let mut session = lock(&session);
+        session.comes(who, began);
         act::act(&mut session, permit, until)
     }
 }

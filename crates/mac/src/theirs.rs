@@ -26,8 +26,8 @@ struct Seen {
     window: Option<El>,
     from: Moment,
     used: Vec<(El, Moment)>,
-    /// When they last did something in any of them.
-    any: Option<Moment>,
+    /// When they last did something in one that isn't known.
+    unknown: Option<Moment>,
 }
 
 /// By the number that the ears have for it.
@@ -51,12 +51,11 @@ impl Seen {
         let (key, click) = hands();
         let at = meant(self.from, clock::now(), key, click, goes).filter(|_| self.front);
         let Some(at) = at else { return };
-        self.any = Some(at);
-        if let Some(window) = &self.window {
-            self.used.retain(|(w, _)| w != window);
-            self.used.push((window.clone(), at));
-            let more = self.used.len().saturating_sub(MOST);
-            self.used.drain(..more);
+        let Some(window) = &self.window else { return self.unknown = Some(at) };
+        self.used.retain(|(w, _)| w != window);
+        self.used.push((window.clone(), at));
+        if self.used.len() > MOST {
+            self.unknown = self.unknown.max(Some(self.used.remove(0).1));
         }
     }
 
@@ -66,6 +65,10 @@ impl Seen {
         }
         self.note(true);
         let (now, click) = (clock::now(), hands().1);
+        clock::trace(&format!(
+            "another window has the keyboard, {:?} after their last click",
+            now.since(click)
+        ));
         self.from = if now.since(click) < CLICK_TOLD { click } else { now };
         self.window = window;
     }
@@ -73,8 +76,14 @@ impl Seen {
 
 /// From now on this app is looked after.
 pub(crate) fn watch(key: usize, pid: i32) {
-    let new =
-        Seen { pid, front: front::has(pid), window: None, from: clock::now(), used: Vec::new(), any: None };
+    let new = Seen {
+        pid,
+        front: front::has(pid),
+        window: None,
+        from: clock::now(),
+        used: Vec::new(),
+        unknown: None,
+    };
     lock(&SEEN).insert(key, new);
 }
 
@@ -97,6 +106,7 @@ pub(crate) fn in_front(run: Option<u64>, called: Duration, asked: bool) {
             seen.note(false);
         }
         if front && !seen.front {
+            clock::trace(&format!("in front again, {called:?} after it was called, by us: {asked}"));
             seen.from = Moment(clock::now().0.saturating_sub(if called < CALLED && !asked {
                 called
             } else {
@@ -107,17 +117,18 @@ pub(crate) fn in_front(run: Option<u64>, called: Duration, asked: bool) {
     }
 }
 
-/// In which windows they did something, and when, and when they last did in any of this app's. `window` has the keyboard now. An app can
+/// In which windows they did something, and when, and when they last did in any of this app's, if it isn't known in which. `window` has the keyboard now. An app can
 /// tell late which one has it, so what they did since the last report counts for both.
-pub(crate) fn uses(key: usize, window: Option<&El>) -> (Vec<(El, Moment)>, Option<Moment>) {
+pub(crate) fn uses(key: usize, window: Option<&El>) -> Vec<(Option<El>, Moment)> {
     let mut seen = lock(&SEEN);
-    let Some(seen) = seen.get_mut(&key) else { return (Vec::new(), None) };
+    let Some(seen) = seen.get_mut(&key) else { return Vec::new() };
     seen.note(false);
     if let Some(window) = window.filter(|w| seen.window.as_ref() != Some(w)) {
         seen.window = Some(window.clone());
         seen.note(false);
     }
-    (seen.used.clone(), seen.any)
+    let known = seen.used.iter().map(|(w, at)| (Some(w.clone()), *at));
+    known.chain(seen.unknown.map(|at| (None, at))).collect()
 }
 
 #[cfg(test)]
