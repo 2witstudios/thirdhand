@@ -223,16 +223,16 @@ option-pastes-before-anyone-says@text_keys ~ done_on.rs ~ Action::Pick { of, opt
 held-not-counted@held ~ held.rs ~ if more.is_empty() || ~ if true || 
 held-only-in-one-call@held ~ run.rs ~ refs.borrow_mut().held.step = None; ~ refs.borrow_mut().held = Default::default();
 held-also-by-the-person@held_seen ~ run.rs ~ refs.borrow_mut().held.step = None; ~
-held-only-when-on@held ~ held.rs ~ tick: c.tick.map(|_| Tick::On), ~
+held-only-when-on@held_leaks ~ held.rs ~ { c.tick.map(|_| Tick::On) } ~ { c.tick }
 held-without-its-heading@held ~ held.rs ~ at.and_then(|at| about(&view.controls, at)) ~ at.and(None)
-held-though-taken-back@held ~ held.rs ~ self.all.retain(|h| h.c.id != c.id || !alike(&h.c, c)); ~
-held-though-off-again@held ~ held.rs ~ || c.role == Role::Radio && c.tick == Some(Tick::Off) ~ 
+held-though-taken-back@held_leaks ~ held.rs ~ self.all.retain(|h| h.c.id != c.id || !alike(&h.c, c)); ~
+held-though-off-again@held ~ held.rs ~ if c.role == Role::Radio { c.tick } else ~ if false { c.tick } else
 held-for-what-refuses@held ~ held.rs ~ answers(&c.label) != Some(Answers::Refuses) && ~ 
-held-by-the-name-alone@held ~ held.rs ~ && (harms || named(&c.label)), ~ && harms,
+held-by-the-name-alone@held ~ held.rs ~ != Some(Answers::Refuses) && (harms || named(&c.label)), ~ != Some(Answers::Refuses) && harms,
 held-and-out-of-sight-untold@held ~ asking.rs ~ unseen(case).into_iter().map(str::to_owned).collect() ~ Vec::new()
 held-for-ever@held_seen ~ held.rs ~ .for_each(|h| h.over = true) ~ .for_each(drop)
-held-ended-though-unseen@held_seen ~ held.rs ~ ends && gone(&h.c)) ~ ends && there(&h.c).is_empty())
-held-ended-by-one-of-two@held_seen ~ held.rs ~ ends && gone(&h.c)) ~ ends)
+held-ended-though-unseen@held_seen ~ held.rs ~ { ends && gone(c) } ~ { ends && there(c).is_empty() }
+held-ended-by-one-of-two@held_seen ~ held.rs ~ { ends && gone(c) } ~ { ends }
 held-not-when-drawn-anew@held_seen ~ held.rs ~ (h.c.id, h.over) = (c.id, false); ~ h.over = false;
 held-not-when-back@held_seen ~ held.rs ~ (h.c.id, h.over) = (c.id, false); ~ h.c.id = c.id;
 held-ended-by-next@held_seen ~ held.rs ~ && !turns(l); ~ ;
@@ -241,8 +241,16 @@ held-in-its-frame-alone@held_seen ~ held.rs ~ place.pages().into_iter().next(); 
 held-not-from-a-button-with-a-list@held_seen ~ held.rs ~ | Thing::Command { .. } => true, ~ => true,
 held-though-done-at-once@held_seen ~ held.rs ~ c.role != Role::MenuButton || ~ true ||
 held-though-it-shows@held_seen ~ held.rs ~ own.clone().filter(|_| !shows) ~ own.clone()
-held-as-it-was-called@held_seen ~ held.rs ~ same(&h.c, view).map_or(Vec::new(), |c| kinds(c, view)); ~ same(&h.c, view).map_or(Vec::new(), |_| Vec::new());
-held-after-leaving@held_seen ~ held.rs ~ let ends = left || ~ let ends = false && left ||
+held-as-it-was-called@held_seen ~ held.rs ~ Some(c) => [h.risks.clone(), kinds(c, view)].concat(), ~ Some(_) => h.risks.clone(),
+held-after-leaving@held_seen ~ held.rs ~ let away = |c: &Control| if left { ~ let away = |c: &Control| if false && left {
+held-after-leaving-if-away@held_leaks ~ held.rs ~ if left { there(c).is_empty() } ~ if left { gone(c) }
+held-lost-if-another-turned@held_leaks ~ held.rs ~ shows |= its(c).is_some(); ~ shows |= own.as_ref().is_some_and(|o| o.c.role == c.role);
+held-as-the-list-says-alone@held_leaks ~ held.rs ~ its(c).map_or(Vec::new(), |o| o.risks.clone()) ~ Vec::new()
+held-as-it-was-left@held_leaks ~ held.rs ~ if h.shows && (c.tick, &c.value) ~ if false && (c.tick, &c.value)
+held-not-for-a-save-with-a-list@held_leaks ~ held.rs ~ Thing::Chosen(c) => c.role == Role::MenuButton && harms && !harmless(&c.label), ~ Thing::Chosen(_) => false,
+held-not-for-a-save-on-a-list@held_leaks ~ held.rs ~ harms || named(&of.label) || named(&option.label) ~ harms || named(&of.label)
+held-not-for-the-list-of-a-save@held_leaks ~ held.rs ~ harms || named(&of.label) || named(&option.label) ~ harms || named(&option.label)
+held-not-for-a-long-list@held_leaks ~ held.rs ~ all.iter().any(|c| c.role == Role::Option && named(&c.label)) ~ false && all.is_empty()
 held-not-for-a-key@held_seen ~ held.rs ~ || c.role.unfolds() ~ 
 held-not-for-rows@held_seen ~ held.rs ~ c.in_page() && c.role == Role::Row ~ false
 held-not-for-options@held_seen ~ held.rs ~ chooses(c) || c.role == Role::Option ~ chooses(c)

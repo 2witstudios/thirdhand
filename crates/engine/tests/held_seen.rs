@@ -8,49 +8,14 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use common::form::{PAGE, SAVE, asks, does, hide, list, on, page, save};
 use common::odd::Odd;
 use common::{Desk, SITE, allows, known};
 use engine::guard::Permit;
 use engine::rules::{Caller, What, Where};
 use engine::{Engine, Limits};
 use hands::fake::{Does, Fake, FakeApp, Widget, w};
-use hands::{Action, Answer, Hands, Id, Kind, Role, Site, Tick, Trouble};
-
-type Step = (&'static str, &'static str, &'static str);
-
-const PAGE: &str = "https://example.com/";
-const SAVE: Step = ("click", "Save", "");
-
-/// A page in a browser with these on it, the first with id 3. Whatever isn't known, or sends, goes unasked.
-fn page(widgets: Vec<Widget>) -> Desk {
-    let own = |w: &Widget| w.control.place.is_page() || w.control.label == "Address";
-    let on_page = |w: Widget| if own(&w) { w } else { w.at(PAGE) };
-    let mut all = vec![w(Role::Window, "Shop"), w(Role::Page, "Shop").at(PAGE)];
-    all.extend(widgets.into_iter().map(on_page));
-    let mut app = FakeApp::new(1, "Browser", all);
-    app.app.kind = Kind::Browser;
-    let mut desk = Desk::new(vec![app]);
-    desk.caller = known(Caller::default());
-    let site = || Where::Site(Site::Host(SITE.into()));
-    let places =
-        [site(), Where::AnyApp].into_iter().flat_map(|p| [(p.clone(), What::Unclear), (p, What::Send)]);
-    desk.caller.kept.extend(places.map(|(place, what)| allows("kept", Some(what), place)));
-    desk.person.yes.store(true, Ordering::SeqCst);
-    desk
-}
-
-fn save() -> Widget {
-    w(Role::Button, "Save").does(vec![Does::Record("saved".into())])
-}
-
-fn on(mut c: Widget) -> Widget {
-    (c.control.tick, c.knows.tick) = (Some(Tick::On), Some(Tick::On));
-    c
-}
-
-fn list(name: &str) -> Widget {
-    w(Role::Popup, name).offers(&["Private", "Unlisted", "Public"])
-}
+use hands::{Action, Answer, Hands, Id, Role, Site, Trouble};
 
 /// What this key does in the app.
 fn keys(desk: &mut Desk, does: fn(&str) -> Vec<Does>) {
@@ -68,22 +33,6 @@ fn keys(desk: &mut Desk, does: fn(&str) -> Vec<Does>) {
         Ok(Answer::Handled)
     });
     desk.engine = Engine::new(Arc::new(Odd { act, ..Odd::new(&desk.fake) }), Limits::default());
-}
-
-fn hide(desk: &Desk, id: u64, hidden: bool) {
-    desk.fake.world().apps[0].nth(id).unwrap().hidden = hidden;
-}
-
-fn does(desk: &Desk, steps: &[Step]) {
-    let out = desk.does(steps);
-    assert!(!out.failed, "{}", out.text);
-}
-
-/// How often the person was asked. What isn't known goes unasked here, so each time it is about what was chosen.
-fn asks(desk: &Desk, steps: &[Step]) -> usize {
-    desk.person.asked.lock().unwrap().clear();
-    does(desk, steps);
-    desk.person.asked.lock().unwrap().len()
 }
 
 /// The way back to "Private" didn't work, so it is public still.

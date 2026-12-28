@@ -10,7 +10,7 @@ use crate::guard::Case;
 use crate::hands::{Action, App};
 use crate::known::SAVES;
 use crate::list::distinct;
-use crate::names::{Answers, answers, commits};
+use crate::names::{Answers, answers, commits, harmless};
 use crate::place::Place;
 use crate::price::Prices;
 use crate::reach::{Thing, reach};
@@ -29,6 +29,8 @@ pub struct Held {
     pub(crate) said: String,
     /// What it is known to come to, whichever way it was turned.
     pub(crate) risks: Vec<Risk>,
+    /// Whether the control shows that it was chosen.
+    pub(crate) shows: bool,
     /// Its form is gone. It counts again if it comes back.
     pub(crate) over: bool,
 }
@@ -59,11 +61,16 @@ fn known(mut risks: Vec<Risk>) -> Vec<Risk> {
     distinct(risks)
 }
 
-/// What it comes to that this is set, or was until now.
-fn kinds(c: &Control, view: &View) -> Vec<Risk> {
-    let on = Control { tick: c.tick.map(|_| Tick::On), ..c.clone() };
+/// What it comes to that this is set as it is.
+fn as_is(c: &Control, view: &View) -> Vec<Risk> {
     let at = view.controls.iter().position(|o| o.id == c.id);
-    known(does(&on, at.and_then(|at| about(&view.controls, at)), &Prices::of(view, &[], c, false)))
+    known(does(c, at.and_then(|at| about(&view.controls, at)), &Prices::of(view, &[], c, false)))
+}
+
+/// The same, or that it was set until now: nobody turns off a radio button by itself.
+fn kinds(c: &Control, view: &View) -> Vec<Risk> {
+    let tick = if c.role == Role::Radio { c.tick } else { c.tick.map(|_| Tick::On) };
+    as_is(&Control { tick, ..c.clone() }, view)
 }
 
 /// What this action chooses, for as long as the window doesn't show it.
@@ -79,7 +86,7 @@ fn choice(app: &App, action: &Action, view: &View) -> Option<Held> {
     let mut risks = known(found.risks);
     // From a button's list "Public" is a choice, and "Delete" is done at once.
     risks.retain(|r| c.role != Role::MenuButton || matches!(r, Risk::Publish | Risk::Share));
-    (!risks.is_empty()).then_some(Held { c, said: found.title, risks, over: false })
+    (!risks.is_empty()).then_some(Held { c, said: found.title, risks, shows: false, over: false })
 }
 
 impl Choices {
@@ -102,23 +109,30 @@ impl Choices {
         let Some((action, before, own)) = &self.step else { return };
         let sets = |c: &Control| chooses(c) || c.role.unfolds() || c.role == Role::Combo || c.role.counts();
         let turned = |c: &Control| same(c, before).is_some_and(|b| (b.tick, &b.value) != (c.tick, &c.value));
+        // It changed itself, or shows now what was picked elsewhere.
+        let its = |c: &Control| own.as_ref().filter(|o| o.c.id == c.id || o.said.contains(&quoted(&c.value)));
         let mut shows = own.is_none();
         for c in now.controls.iter().filter(|c| sets(c) && turned(c)) {
-            shows |= own.as_ref().is_some_and(|o| c.role == o.c.role || o.said.contains(&quoted(&c.value)));
+            shows |= its(c).is_some();
             self.all.retain(|h| h.c.id != c.id || !alike(&h.c, c));
-            let risks = kinds(c, now);
-            if !(risks.is_empty() || c.role == Role::Radio && c.tick == Some(Tick::Off)) {
-                self.all.push(Held { c: c.clone(), said: shown(c).unwrap_or_default(), risks, over: false });
+            // An option can say more than the list does once it is chosen.
+            let risks = distinct([kinds(c, now), its(c).map_or(Vec::new(), |o| o.risks.clone())].concat());
+            if !risks.is_empty() {
+                let said = shown(c).unwrap_or_default();
+                self.all.push(Held { c: c.clone(), said, risks, shows: true, over: false });
             }
         }
-        self.all.retain(|h| Some(h) != own.as_ref());
+        self.all.retain(|h| h.shows || own.as_ref().is_none_or(|o| (o.c.id, &o.said) != (h.c.id, &h.said)));
         self.all.extend(own.clone().filter(|_| !shows));
         let gone = |c: &Control| same(c, before).is_some() && there(c).is_empty();
         // "Next" goes to another page of the same form.
         let over = |l: &str| (named(l) || answers(l) == Some(Answers::Refuses)) && !turns(l);
         let left = reach(app, action, before).iter().any(|thing| matches!(thing, Thing::Address(_)));
-        let ends = left || action.control().is_some_and(|c| over(&c.label) && gone(c));
-        self.all.iter_mut().filter(|h| ends && gone(&h.c)).for_each(|h| h.over = true);
+        let ends = action.control().is_some_and(|c| over(&c.label) && gone(c));
+        let away = |c: &Control| if left { there(c).is_empty() } else { ends && gone(c) };
+        self.all.iter_mut().filter(|h| away(&h.c)).for_each(|h| h.over = true);
+        let few = self.all.len() < 200;
+        self.all.retain(|h| few || !h.over);
     }
 }
 
@@ -142,9 +156,15 @@ pub(crate) fn unseen<'a>(case: &Case<'a>) -> Vec<&'a str> {
 /// What a step comes to with all that it commits. No yes to that lasts: next time something else is chosen.
 pub(crate) fn along(case: &Case<'_>, mut found: Option<Found>) -> Option<Found> {
     let Case { app, action, view, .. } = case;
-    // It may be called something else by now, or stand under another heading.
-    let now = |h: &Held| same(&h.c, view).map_or(Vec::new(), |c| kinds(c, view));
-    let more: Vec<Risk> = counted(case).flat_map(|h| [h.risks.clone(), now(h)].concat()).collect();
+    let more: Vec<Risk> = counted(case)
+        .flat_map(|h| match same(&h.c, view) {
+            // Whoever set it otherwise since, it is what it is now.
+            Some(c) if h.shows && (c.tick, &c.value) != (h.c.tick, &h.c.value) => as_is(c, view),
+            // It may be called something else by now, or stand under another heading.
+            Some(c) => [h.risks.clone(), kinds(c, view)].concat(),
+            None => h.risks.clone(),
+        })
+        .collect();
     if more.is_empty() || !commits_it(app, action, view, found.as_ref()) {
         if let Some(all) = found.as_mut().and_then(|f| f.habit.as_mut()?.exactly.as_mut()) {
             all.extend(unseen(case).iter().map(|one| format!("out of sight {one}")));
@@ -165,7 +185,11 @@ fn commits_it(app: &App, action: &Action, view: &View, found: Option<&Found>) ->
         Thing::Used(c) => answers(&c.label) != Some(Answers::Refuses) && (harms || named(&c.label)),
         Thing::Item(path) => harms || saves(path),
         Thing::Sent(..) | Thing::Hidden(_) => true,
-        Thing::Command { .. } | Thing::Dark(_) => harms,
+        // Save with a list beside it, and Save on one.
+        Thing::Chosen(c) => c.role == Role::MenuButton && harms && !harmless(&c.label),
+        Thing::Command { of, option } => harms || named(&of.label) || named(&option.label),
+        Thing::OneOf(all, _) => all.iter().any(|c| c.role == Role::Option && named(&c.label)),
+        Thing::Dark(_) => harms,
         _ => false,
     })
 }

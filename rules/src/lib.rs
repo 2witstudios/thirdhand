@@ -32,9 +32,9 @@ pub const LONGEST_FILE: usize = 400;
 /// out, nor is anything pasted, where nobody can tell. And 68 for a ref that isn't used for what is called something else
 /// since that agent was told of it. And 8 for a key that may have gone to a window which came in front just then, and for
 /// menu items that close one. 131 more for what may go to a window where the agent has used nothing yet, and for the question before
-/// it saves what the person did there. And 186 for what the agent chose: "Public" counts for the Save that commits it, however it
+/// it saves what the person did there. And 209 for what the agent chose: "Public" counts for the Save that commits it, however it
 /// was chosen and also in a later call. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 13_475;
+pub const MOST_SHIPPED: usize = 13_498;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
