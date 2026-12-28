@@ -237,7 +237,10 @@ fn came(window: isize, when: Moment) -> bool {
     // From a list of apps, the taskbar or the start menu they go on to what they want, and that is what they
     // called.
     if pid == 0 || desk::is_launcher(window) {
-        state(|s| s.lent.opened(window));
+        state(|s| s.lent.opened(window, false));
+        return true;
+    }
+    if choice::click_awaited(pid, window) {
         return true;
     }
     if state(|s| s.lent.came(pid)) {

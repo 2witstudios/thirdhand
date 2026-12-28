@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 use engine::hands::{Moment, What};
 
-use crate::{clicks, clock, desk, ears, focus, front, lock, quirks};
+use crate::{choice, clicks, clock, desk, ears, focus, front, lock, quirks};
 
 struct Beside {
     app: u32,
@@ -50,10 +50,9 @@ pub(crate) fn came(window: isize) {
 
 fn back(app: u32, window: isize, theirs: isize, since: u64) {
     let called = || {
-        let last = ears::last();
         // What brought them to their own window is heard a little later.
         let after = since + quirks::HEARD.as_millis() as u64;
-        if last.clicked == 0 { ears::switched_since(after) } else { last.window == window }
+        choice::clicked_window().map_or_else(|| ears::switched_since(after), |last| last == window)
     };
     // They may have clicked just now.
     let may_have = clicks::under_the_pointer().1 == window;

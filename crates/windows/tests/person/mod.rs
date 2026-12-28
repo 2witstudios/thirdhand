@@ -154,6 +154,35 @@ pub(crate) fn click_in(window: HWND) {
     }
 }
 
+/// The pointer goes there, and nothing is pressed.
+pub(crate) fn point_at(window: HWND) {
+    let mut place = RECT::default();
+    // SAFETY: the rectangle lives here.
+    unsafe {
+        GetWindowRect(window, &mut place).unwrap();
+        let _ = SetCursorPos(place.right - 20, place.bottom - 20);
+    }
+}
+
+fn button(does: MOUSE_EVENT_FLAGS) {
+    let mi = MOUSEINPUT { dwFlags: does, ..Default::default() };
+    // SAFETY: passed with its size.
+    unsafe {
+        SendInput(&[INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }], size_of::<INPUT>() as i32)
+    };
+}
+
+/// A button goes down in one window and stays so, while the pointer goes on over another.
+pub(crate) fn hold_over(from: HWND, to: HWND) {
+    point_at(from);
+    button(MOUSEEVENTF_LEFTDOWN);
+    point_at(to);
+}
+
+pub(crate) fn drop_it() {
+    button(MOUSEEVENTF_LEFTUP);
+}
+
 /// A click on the taskbar where it has nothing: between the apps in the middle and the clock.
 pub(crate) fn click_beside_the_apps() {
     let mut bar = RECT::default();

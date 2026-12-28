@@ -12,10 +12,8 @@ use windows::core::{BSTR, Error};
 use crate::classic::{self, Sort};
 use crate::read::{self, Node};
 use crate::session::Session;
-use crate::{
-    No, bars, beside, boxes, clicks, clock, desk, ears, focus, front, held, keys, menus, pages, quirks,
-    uia::{self, Element},
-};
+use crate::uia::{self, Element};
+use crate::{No, bars, boxes, clicks, clock, desk, ears, focus, front, held, keys, menus, pages, quirks};
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     let action = permit.action();
@@ -30,7 +28,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         if desk::choosing() {
             return Err(No::CHOOSING);
         }
-        // It was asked to, and may still come, whether it answers or not.
+        // It may still come, whether it answers or not.
         return if front::bring(s.pid, top, permit.ticket()) { Ok(Answer::Shown) } else { Err(No::Hung) };
     }
     let most = quirks::CLOSING.min(clock::left(until));
@@ -40,7 +38,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     if !s.in_front() {
         held::no_more(s.pid);
         front::watch(s.pid, permit.ticket());
-        beside::watch(s.worked, top);
+        crate::beside::watch(s.worked, top);
         if opens(action) {
             // Where the system refuses, the step goes on all the same.
             let _ = clicks::watch(s.pid);

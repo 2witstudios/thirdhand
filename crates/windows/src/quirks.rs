@@ -106,6 +106,7 @@ pub(crate) const CHOSEN: Duration = Duration::from_millis(50);
 /// be asked to keep one app back.
 pub(crate) const HUSH: Duration = Duration::from_millis(600);
 
-/// Windows 11 and Server 2025. What the person does is heard up to 63 ms after it was done (run 52219085310). Test:
-/// `late.py`. Goes if the report says when it was.
+/// Windows 11 and Server 2025. What the person does is heard up to 63 ms after it was done (run 52219085310). Waited for only
+/// if a mouse button was pressed, and it ends when that is heard. Test: `after_it_the_person_goes_where_they_want`, `late.py`. Goes if
+/// Windows tells of the click before the front changes.
 pub(crate) const HEARD: Duration = Duration::from_millis(70);

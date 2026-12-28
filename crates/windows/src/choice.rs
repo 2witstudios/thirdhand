@@ -1,17 +1,68 @@
 //! What the person chooses while an app is lent the front, or just after: with a list of windows, on the taskbar, or with
 //! a click in the app itself. It goes by what was seen, and never by how long ago that was.
 
+use std::sync::Mutex;
+
+use engine::hands::Moment;
+use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_ESCAPE, VK_LWIN, VK_RWIN};
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 use crate::front::{afresh, ask_for, missed, state, to_front};
-use crate::{clock, desk, ears, quirks, uia};
+use crate::{clicks, clock, desk, ears, lock, quirks, uia};
+
+/// What the person did last.
+#[derive(Clone, Copy)]
+struct Last {
+    /// The app they clicked in, unless they have pressed a key since.
+    clicked: u32,
+    /// The window.
+    window: isize,
+    /// Where they clicked.
+    spot: (i32, i32),
+    /// Whether it was Escape or the Windows key. Both leave what is open without a choice.
+    escaped: bool,
+}
+
+static LAST: Mutex<Last> = Mutex::new(Last { clicked: 0, window: 0, spot: (0, 0), escaped: false });
+
+/// They clicked there.
+pub(crate) fn clicked(window: isize, spot: (i32, i32)) {
+    *lock(&LAST) = Last { clicked: desk::app_of(window), window, spot, escaped: false };
+    if desk::is_launcher(window) {
+        state(|s| s.lent.opened(window, true));
+    }
+}
+
+/// They pressed a key, or let go of it.
+pub(crate) fn pressed(key: VIRTUAL_KEY, up: bool) {
+    let windows = [VK_LWIN, VK_RWIN].contains(&key);
+    let was = up && lock(&LAST).escaped;
+    *lock(&LAST) = Last { clicked: 0, window: 0, spot: (0, 0), escaped: was || windows || key == VK_ESCAPE };
+    if windows {
+        state(|s| s.lent.coming = true);
+    }
+}
+
+/// Whether an app got the last of what they did.
+pub(crate) fn clicked_last(pid: u32) -> bool {
+    lock(&LAST).clicked == pid
+}
+
+/// The window they clicked in, if that was the last thing they did.
+pub(crate) fn clicked_window() -> Option<isize> {
+    Some(lock(&LAST).window).filter(|w| *w != 0)
+}
 
 /// The app that was lent the front last, and what the person did since.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Lent {
     pid: u32,
-    /// Which of Windows' own surfaces was in front since, if no other app was after it.
+    /// Which of Windows' own surfaces was in front since, or was clicked.
     seen: Option<isize>,
+    /// It was clicked, or the Windows key was pressed, and it isn't in front yet.
+    coming: bool,
+    /// Another app was in front after it.
+    over: bool,
     /// How they left that, once it is known. While somebody finds out, that is noted too.
     left: Option<Left>,
     reading: bool,
@@ -33,14 +84,20 @@ impl Lent {
         Lent { pid, ..Lent::default() }
     }
 
-    /// One of Windows' own surfaces is in front.
-    pub(crate) fn opened(&mut self, window: isize) {
-        (self.seen, self.left) = (Some(window), None);
+    /// One of Windows' own surfaces is in front, or is clicked and will be.
+    pub(crate) fn opened(&mut self, window: isize, coming: bool) {
+        *self = Lent { seen: Some(window), coming, over: false, left: None, ..*self };
     }
 
     /// An app is. Whether it has to be found out first if they chose it.
     pub(crate) fn came(&mut self, pid: u32) -> bool {
         if self.pid != pid {
+            self.over = true;
+            return false;
+        }
+        // Their click can come just as we give the front back. Then their own app is there first, and what they clicked
+        // comes after it.
+        if self.over && !on_the_taskbar(*lock(&LAST)) {
             (self.seen, self.left) = (None, None);
         }
         self.seen.is_some() && self.left.is_none()
@@ -49,6 +106,10 @@ impl Lent {
     pub(crate) fn left(&self, pid: u32) -> Option<Left> {
         self.left.filter(|_| self.pid == pid)
     }
+}
+
+fn on_the_taskbar(last: Last) -> bool {
+    last.clicked != 0 && last.clicked == desk::process_of(desk::shell())
 }
 
 /// The app that was lent the front came after one of Windows' own surfaces. The app isn't noted before it is known whether
@@ -67,14 +128,45 @@ pub(crate) fn read(pid: u32) {
     }));
 }
 
+/// The app that came with a click we may still hear of, and until when that is waited for.
+static AWAITED: Mutex<Option<(u32, Moment)>> = Mutex::new(None);
+
+/// Whether an app that would be sent back may have been clicked just now. The front changes at once, and we hear of the click
+/// up to 63 ms after it. So if a button is down over it, or was, that is waited for, and then the app is noted.
+pub(crate) fn click_awaited(pid: u32, window: isize) -> bool {
+    let (now, since) = (clock::now(), ears::tick());
+    // Looked up under one lock: Windows tells only the first who asks that a button was pressed.
+    let mut awaited = lock(&AWAITED);
+    if let Some((_, until)) = awaited.filter(|a| a.0 == pid) {
+        return now < until;
+    }
+    let new = state(|s| s.kept(pid) && s.now != pid);
+    if !new || !desk::mouse_button() || clicks::under_the_pointer().1 != window {
+        return false;
+    }
+    *awaited = Some((pid, now + quirks::HEARD));
+    drop(std::thread::spawn(move || {
+        ears::until(pid, quirks::HEARD, || ears::switched_since(since));
+        *lock(&AWAITED) = Some((pid, clock::now()));
+        afresh();
+        *lock(&AWAITED) = None;
+    }));
+    true
+}
+
+/// Whether they opened something that isn't in front yet. A key we haven't heard of yet counts, too.
+fn is_coming() -> bool {
+    desk::windows_key() || state(|s| s.lent.coming)
+}
+
 /// Asks for the person's window: at once, and if wanted sees that it came, or once they have chosen one.
 pub(crate) fn put_back(window: isize, sees: bool) {
     // The start menu may be just coming up, and then nothing is in front.
     let opening = || desk::front().is_none() && ears::since_called() < quirks::FRONT;
-    let key = desk::windows_key();
-    if key || state(|s| s.lent.seen.is_some()) || desk::choosing() || desk::in_a_launcher() || opening() {
+    let coming = is_coming();
+    if coming || state(|s| s.lent.seen.is_some()) || desk::choosing() || desk::in_a_launcher() || opening() {
         let turn = state(|s| s.turns);
-        drop(std::thread::spawn(move || after_the_choice(window, turn, key)));
+        drop(std::thread::spawn(move || after_the_choice(window, turn, coming)));
     } else if sees {
         to_front(window);
     } else {
@@ -86,9 +178,9 @@ pub(crate) fn put_back(window: isize, sees: bool) {
 /// the front while the list is up closes it, and they would be back where they were. If they choose the app
 /// that the front was lent to, it is theirs. If they chose nothing, the front is given back. The same goes for the
 /// start menu, the taskbar and all else of Windows' own that they open: what they type is for that.
-fn after_the_choice(window: isize, turn: u64, key: bool) {
+fn after_the_choice(window: isize, turn: u64, coming: bool) {
     let before = state(|s| s.record.front().app);
-    settle(key);
+    settle(coming);
     let there = desk::front().map(desk::app_of);
     let lent = state(|s| s.lent.pid);
     let Some(app) = there.filter(|app| *app == lent || Some(u64::from(*app)) == before) else { return };
@@ -100,9 +192,9 @@ fn after_the_choice(window: isize, turn: u64, key: bool) {
 /// Waits until they are done. Between the list and what they chose, the app before can be there once more. After the
 /// Windows key the start menu may still be on its way. If the front is asked for then, it doesn't come, and Windows takes
 /// it for open: the next press of the key brings nothing either. But the key may bring no menu, as in Win+E, so that is
-/// waited for only so long.
-fn settle(key: bool) {
-    let mut coming = key.then(clock::now);
+/// waited for only so long. The same goes for the taskbar after a click on it.
+fn settle(coming: bool) {
+    let mut coming = coming.then(clock::now);
     let mut shown = state(|s| s.lent.seen).filter(|w| desk::is_list(*w)).map(|_| clock::now());
     while desk::choosing()
         || coming.is_some_and(|at| clock::now().since(at) < quirks::FRONT)
@@ -113,9 +205,10 @@ fn settle(key: bool) {
         if desk::listed() || desk::in_a_launcher() {
             // SAFETY: takes nothing.
             let window = unsafe { GetForegroundWindow() }.0 as isize;
-            state(|s| s.lent.opened(window));
+            state(|s| s.lent.opened(window, false));
             (shown, coming) = (Some(clock::now()), None);
-        } else if coming.is_none() && desk::windows_key() {
+            let _ = desk::windows_key();
+        } else if coming.is_none() && is_coming() {
             coming = Some(clock::now());
         }
         std::thread::park_timeout(quirks::UNANNOUNCED);
@@ -128,12 +221,11 @@ fn left(app: u32) -> Left {
     if let Some(left) = lent.left(app) {
         return left;
     }
-    let last = ears::last();
+    let last = *lock(&LAST);
     let Some(seen) = lent.seen.filter(|_| lent.pid == app) else {
         return if last.clicked == app { theirs() } else { Left::Without };
     };
-    let on_the_taskbar = last.clicked == desk::process_of(desk::shell());
-    let part = on_the_taskbar.then(|| uia::id_at(last.spot)).flatten();
+    let part = on_the_taskbar(last).then(|| uia::id_at(last.spot)).flatten();
     let left = how(last.clicked == app, desk::is_list(seen), last.escaped, part.as_deref());
     state(|s| s.lent.left = Some(left));
     if left == Left::With { theirs() } else { left }
