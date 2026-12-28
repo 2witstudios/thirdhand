@@ -40,7 +40,7 @@ const APART: [(&[&str], usize); 7] = [
     (&["crates/windows/", "app/windows/"], 6_600),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left.
-    (&["crates/mac/"], 7_312),
+    (&["crates/mac/"], 6_810),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
     (&["crates/mac-app/", "app/mac/"], 2_186),
 ];
