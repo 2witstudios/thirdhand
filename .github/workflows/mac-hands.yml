@@ -33,10 +33,10 @@ jobs:
         run: crates/mac/tests/hosted.sh stage
       - name: Clicks just after, 40 times each
         if: "!cancelled()"
-        timeout-minutes: 16
-        env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "just after", THIRDHAND_TIMES: 40 }
+        timeout-minutes: 20
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_ONLY: "just after|though something was done", THIRDHAND_TIMES: 40 }
         run: crates/mac/tests/hosted.sh stage
-      - name: Four faults
+      - name: Five faults
         if: "!cancelled()"
         timeout-minutes: 25
         env: { THIRDHAND_TRACE: 1 }
@@ -56,4 +56,5 @@ jobs:
           fault no-closer-look "just after" sed -i '' 's/asked.is_none() || after.is_some()/asked.is_none()/' $front
           fault their-own-not-told-apart "just after" sed -i '' 's/\[ours, theirs\].contains/[ours].contains/' $called
           fault nobody-raises-and-is-waited-for "nobody can raise" sed -i '' 's/lay.retain(|l| \*l != w);//' $windows
+          fault click-before-our-own-request "though something was done" sed -i '' 's/matches!(self.front.by, Who::Us(_))/false/' crates/engine/src/record.rs
           exit $missed
