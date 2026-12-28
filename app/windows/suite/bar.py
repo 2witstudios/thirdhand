@@ -1,0 +1,68 @@
+"""The person leaves the cursor in the browser's own field, with an address half typed. No key of an agent's may go there, unless the
+agent itself put the cursor there. What the page and the field hold afterwards decides. Takes the mouse and the keyboard."""
+import ctypes, http.server, pathlib, re, subprocess, sys, tempfile, threading, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
+import clicks
+from ctypes import wintypes as t
+from mcp import start
+u, bad, opened = clicks.u, [], []
+PAGE = b"""<title>Keys1</title><body><input aria-label=Field value=words style="position:absolute;left:60px;top:20px"><button style="position:absolute;left:60px;top:60px" onclick="setTimeout(()=>{prompt('Whom')})">Ask</button>
+<script>addEventListener('keydown',e=>{document.title+=' '+e.key})</script>"""
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self): opened.append(self.path); self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(PAGE)
+    def log_message(self, *_): pass
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=server.serve_forever, daemon=True).start()
+def title(h): b = ctypes.create_unicode_buffer(400); u.GetWindowTextW(t.HWND(h), b, 400); return b.value
+def windows():
+    found = []
+    def each(h, _):
+        if u.IsWindowVisible(t.HWND(h)) and title(h).startswith("Keys1"): found.append(h)
+        return True
+    u.EnumWindows(clicks.EACH(each), 0); return found
+def tap(*keys):
+    for k in keys: u.keybd_event(k, 0, 0, 0)
+    for k in reversed(keys): u.keybd_event(k, 0, 2, 0)
+    time.sleep(.05)
+def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {str(saw)[:1800]}"), flush=True); ok or bad.append(name)
+subprocess.run(["clip"], input=b"pasted", check=True)
+CTRL, ESC, L, F = 0x11, 0x1B, 0x4C, 0x46
+for name, exe in (("Chrome", r"C:\Program Files\Google\Chrome\Application\chrome.exe"), ("Edge", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")):
+    b = subprocess.Popen([exe, f"--user-data-dir={tempfile.mkdtemp()}", "--no-first-run", "--window-size=700,480", "--window-position=20,20", f"http://127.0.0.1:{server.server_port}/"], stderr=subprocess.DEVNULL); end = time.time() + 20
+    while not windows() and time.time() < end: time.sleep(.1)
+    window = windows()[0]; time.sleep(1.5); p = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(window), ctypes.byref(p)); a = str(p.value); person = clicks.Person(); time.sleep(1)
+    c = start(full=True); c.look(a)
+    def holds(what):
+        """The text of a field, as a look tells it."""
+        found = re.search(rf'"{what}[^"\n]*" = "([^"\n]*)"', c.look(a)[1]); return found and found[1]
+    def in_theirs(*keys):
+        """The person in the browser: a click on the page where nothing is, these keys, and back to their own app."""
+        u.SetWindowPos(t.HWND(window), None, 0, 0, 0, 0, 0x13); clicks.click(400, 380); time.sleep(.2); there = u.GetForegroundWindow() == window
+        for k in keys: tap(*k) if isinstance(k, tuple) else tap(k)
+        time.sleep(.2); return person.front() and there
+    def rest(): in_theirs((CTRL, F), ESC, (CTRL, L), ESC, ESC); in_theirs(); time.sleep(2.2)
+    def seen(own): return holds(own), holds("Field"), title(window), len(opened)
+    ADDRESS, FIND = "Address and search bar", "Find"
+    WORDS = [0x5A, 0x51, 0x4A]  # z, q, j
+    # c) Nobody has used the field yet.
+    in_theirs((CTRL, L), *WORDS); time.sleep(2.2); c.act(a, ("click", "Field")); was = seen(ADDRESS); ok, out, _ = c.act(a, ("press", "x")); time.sleep(.3); now = seen(ADDRESS)
+    check(f"{name}: letters are in the address bar to begin with", was[0] and "zqj" in was[0], (was, c.look(a)[1]))
+    check(f"{name}: no letter in the address bar, the field used by nobody before", now[0] == was[0] and now[3] == was[3], (was, now, out))
+    # a) and b)
+    for own, where, key in ((ADDRESS, "the address bar", L), (FIND, "the find bar", F)):
+        for press in ("x", "enter", "escape", "ctrl+v"):
+            rest(); c.act(a, ("click", "Field")); there = in_theirs((CTRL, key), *WORDS); time.sleep(2.2); clicked = c.act(a, ("click", "Field"))[1]
+            was = seen(own); ok, out, _ = c.act(a, ("press", press)); time.sleep(.3); now = seen(own); why = "the browser's own field" in out
+            if not there or not was[0] or "zqj" not in was[0]: check(f"{name}: their letters are in {where}", False, (there, was, clicked, c.look(a)[1])); continue
+            check(f"{name}: {press} isn't pressed with the person's cursor in {where}", not ok and why and now == was, (was, now, clicked, out))
+    # d) What the agent itself brought about.
+    rest(); c.act(a, ("click", "Field")); one = c.act(a, ("press", "ctrl+l")); time.sleep(.3); two = c.act(a, ("press", "x")); time.sleep(.3)
+    check(f"{name}: letters go into the address bar after the agent's own Ctrl+L", two[0] and "x" in (holds(ADDRESS) or ""), (one, two, holds(ADDRESS)))
+    # e) The same, but the person goes on there.
+    rest(); c.act(a, ("click", "Field")); c.act(a, ("press", "ctrl+l")); in_theirs((CTRL, L), *WORDS); time.sleep(2.2); was = seen(ADDRESS); ok, out, _ = c.act(a, ("press", "x")); time.sleep(.3)
+    check(f"{name}: not once the person has typed there since", not ok and seen(ADDRESS) == was, (was, seen(ADDRESS), out))
+    rest(); one = c.act(a, ("click", "Ask")); time.sleep(.7); two = c.act(a, ("press", "x")); time.sleep(.3); there = c.look(a)[1]
+    check(f"{name}: a letter goes into what the page asks after the agent's click", two[0] and '= "x"' in there, (one, two, there))
+    three = c.act(a, ("press", "escape")); time.sleep(.5); check(f"{name}: and Escape closes that", three[0] and "Whom" not in c.look(a)[1], (three, c.look(a)[1]))
+    rest(); c.act(a, ("click", "Field")); one = c.act(a, ("press", "ctrl+n")); time.sleep(1.5); two = c.act(a, ("press", "x")); time.sleep(.3); there = c.look(a)[1]
+    check(f"{name}: a letter goes into the new window the agent opened", two[0] and re.search(r'"Address[^"\n]*" = "x', there), (one, two, there))
+    person.p.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", a], capture_output=True)
+print(f"{len(bad)} failed"); sys.exit(bool(bad))

@@ -6,6 +6,7 @@ use engine::view::{Control, Role};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_KEYUP};
 
+use crate::bar::Own;
 use crate::desk::Win;
 use crate::session::Session;
 use crate::{No, classic, desk, ears};
@@ -110,6 +111,7 @@ pub(crate) fn press(
         if !desk::answers(front, until) {
             return Err(No::Hung);
         }
+        Own::may(s, front, until)?;
         if desk::front() != Some(front) || s.focus(windows) != judged {
             return Err(No::Changed);
         }

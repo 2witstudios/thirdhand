@@ -251,6 +251,25 @@ pub(crate) fn window(handle: isize, near: bool) -> Result<Element> {
     unsafe { uia.api.ElementFromHandleBuildCache(crate::desk::at(handle), request) }.map(Element)
 }
 
+/// What has the keyboard, as Windows itself says.
+pub(crate) struct Cursor {
+    pub(crate) number: Vec<i32>,
+    /// Whether it is a web page or something in one.
+    pub(crate) in_page: bool,
+}
+
+/// Nothing if it can't be told.
+pub(crate) fn cursor() -> Option<Cursor> {
+    let uia = uia().ok()?;
+    // SAFETY: ordinary calls.
+    let (at, up) = unsafe { (uia.api.GetFocusedElement().ok()?, uia.api.ControlViewWalker().ok()?) };
+    // SAFETY: as above. The desktop has nothing around it.
+    let around = std::iter::successors(Some(at.clone()), |e| unsafe { up.GetParentElement(e) }.ok());
+    // SAFETY: as above.
+    let page = |e: IUIAutomationElement| unsafe { e.CurrentControlType() } == Ok(UIA_DocumentControlTypeId);
+    Some(Cursor { in_page: around.take(200).any(page), number: Element(at).number_in_system() })
+}
+
 /// The control with the keyboard, whichever app it is in.
 pub(crate) fn focused() -> Option<Element> {
     let uia = uia().ok()?;
