@@ -318,7 +318,7 @@ impl Session {
             })
         };
         let now = match node.element.0 {
-            None => boxes::again(node),
+            None => boxes::again(node, &self.nodes),
             _ if classic::is_option(node) => classic::again(node),
             _ => read(),
         };

@@ -13,7 +13,9 @@ use crate::classic::{self, Sort};
 use crate::read::{self, Node};
 use crate::session::Session;
 use crate::uia::Element;
-use crate::{No, bars, clicks, clock, desk, ears, focus, front, held, keys, menus, pages, quirks, uia};
+use crate::{
+    No, bars, boxes, clicks, clock, desk, ears, focus, front, held, keys, menus, pages, quirks, uia,
+};
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     let action = permit.action();
@@ -120,7 +122,8 @@ fn done(
     after: fn(&Error) -> Result<Answer, No>,
 ) -> Result<Answer, No> {
     let (tell, done) = channel();
-    let (element, ways) = (node.element.clone(), ways.to_vec());
+    let (element, ways, app) = (node.element.clone(), ways.to_vec(), desk::owner(node.host));
+    let before = boxes::how_many(app);
     let chromium = desk::class(node.host).starts_with("Chrome_");
     std::thread::spawn(move || {
         let done = ways.into_iter().find_map(|w| {
@@ -133,7 +136,14 @@ fn done(
         });
         let _ = tell.send(done);
     });
-    match done.recv_timeout(clock::left(until)) {
+    let answer = loop {
+        let answer = done.recv_timeout(quirks::UNANNOUNCED.min(clock::left(until)));
+        // An app that asks something in a message box answers only once that is closed.
+        if answer.is_ok() || clock::left(until).is_zero() || boxes::how_many(app) > before {
+            break answer;
+        }
+    };
+    match answer {
         Ok(None) => Err(No::Cannot("it offers no way to do that from behind")),
         Err(_) => Ok(Answer::Silent),
         Ok(Some(done)) => done.map_or_else(|e| after(&e), |()| Ok(Answer::Shown)),

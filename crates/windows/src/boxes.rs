@@ -2,34 +2,55 @@
 //! Automation, as when a tick brings it up, keeps UI Automation from reading it: each look ended after 5 s with nothing, and
 //! nobody could press its button. Test: `app/windows/suite/boxes.py`.
 
-use engine::view::{Control, Role};
-use windows::Win32::UI::WindowsAndMessaging::{BS_DEFPUSHBUTTON, WS_DISABLED};
+use std::collections::HashMap;
 
-use crate::desk;
+use engine::view::{Control, Id, Role};
+use windows::Win32::UI::WindowsAndMessaging::{BS_DEFPUSHBUTTON, BS_TYPEMASK, WS_DISABLED};
+
+use crate::desk::{self, class, id_in_parent, inside, shown, style};
 use crate::read::{Node, bare};
 use crate::uia::Element;
 
-/// What is in it. Nothing if it isn't one: they have texts and buttons to press, and no more.
+/// The numbers a message box gives its buttons, from OK to Continue.
+const ANSWERS: std::ops::RangeInclusive<usize> = 1..=11;
+/// No more of a text is read.
+const LONGEST: usize = 1000;
+
+/// What is in a message box: texts, and buttons that answer it. Nothing if there is anything else, or if not all can be
+/// known, such as a very long text. Then it is an app's own dialog, or may be, and is read as any window.
 pub(crate) fn read(window: isize) -> Option<Vec<Node>> {
-    if desk::class(window) != "#32770" {
+    if class(window) != "#32770" {
         return None;
     }
     let mut all = vec![node(window, Role::Dialog)];
-    for part in desk::inside(window).into_iter().filter(|p| desk::shown(*p)) {
-        let role = match &*desk::class(part) {
+    for part in inside(window) {
+        let role = match &*class(part) {
             "Static" => Role::Text,
-            "Button" if desk::style(part) & 0xF <= BS_DEFPUSHBUTTON as u32 => Role::Button,
+            "Button"
+                if style(part) as i32 & BS_TYPEMASK <= BS_DEFPUSHBUTTON
+                    && ANSWERS.contains(&id_in_parent(part)) =>
+            {
+                Role::Button
+            }
             _ => return None,
         };
         all.push(node(part, role));
+        if !shown(part) || all.iter().any(|n| n.control.words().encode_utf16().count() > LONGEST) {
+            return None;
+        }
     }
     // The picture is a text that says nothing.
     all.retain(|n| n.control.role != Role::Text || !n.control.value.is_empty());
-    (all.len() > 1).then_some(all)
+    all.iter().any(|n| n.control.role == Role::Button).then_some(all)
+}
+
+/// How many an app shows now.
+pub(crate) fn how_many(app: u32) -> usize {
+    desk::windows().into_iter().filter(|w| w.pid == app && read(w.handle).is_some()).count()
 }
 
 fn node(window: isize, role: Role) -> Node {
-    let (text, style) = (desk::title(window), desk::style(window));
+    let (text, style) = (desk::title(window), style(window));
     let (label, value) = match role {
         Role::Text => (String::new(), text),
         // The letter after it is the one that Alt presses.
@@ -42,8 +63,11 @@ fn node(window: isize, role: Role) -> Node {
     Node { key: (vec![42, window as i32], 0), window, ..bare(&Element(None), control, window) }
 }
 
-/// The same control as it is now.
-pub(crate) fn again(node: &Node) -> Option<Node> {
+/// The same control as it is now, if its box still asks what it did when it was `seen`.
+pub(crate) fn again(node: &Node, seen: &HashMap<Id, Node>) -> Option<Node> {
     let window = if node.control.role == Role::Dialog { node.window } else { desk::parent(node.window)? };
-    read(window)?.into_iter().find(|n| n.key == node.key)
+    let is = |n: &Node, o: &Node| o.key == n.key && o.control.words() == n.control.words();
+    let now = read(window)?;
+    let same = now.iter().all(|n| seen.values().any(|o| is(n, o)));
+    now.into_iter().find(|n| same && n.key == node.key)
 }
