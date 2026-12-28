@@ -147,6 +147,7 @@ pub(crate) fn how(pid: u32, seen: Seen) -> Left {
 
 /// Asks for the person's window: at once, and if wanted sees that it came, or once they have chosen one.
 pub(crate) fn put_back(window: isize, sees: bool) {
+    crate::stop();
     // The start menu may be just coming up, and then nothing is in front.
     let opening = || desk::front().is_none() && ears::since_called() < quirks::FRONT;
     // To ask for the front in the moment of their click takes the click from the taskbar.
