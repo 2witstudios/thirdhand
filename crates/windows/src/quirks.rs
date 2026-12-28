@@ -26,6 +26,11 @@ pub(crate) const MISSED: Duration = Duration::from_millis(700);
 /// Not a wait by itself: it ends with the event.
 pub(crate) const FRONT: Duration = Duration::from_millis(300);
 
+/// How long a WPF field may take to be entered or left. If its app brings up a message then, the call ends only once that
+/// is closed.
+/// Measured: 13 ms, 231 ms at most (https://github.com/2witstudios/thirdhand/actions/runs/52239387594).
+pub(crate) const LEAVES: Duration = Duration::from_secs(1);
+
 /// Chrome 159. A minimised window that is put back may come forward by itself a moment later.
 /// Test: the web suite's minimised window. Ends when it does. Goes when Chrome stays behind.
 pub(crate) const RESTORED: Duration = Duration::from_millis(150);

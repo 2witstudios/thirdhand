@@ -13,7 +13,7 @@ use crate::classic::{self, Sort};
 use crate::read::{self, Node};
 use crate::session::Session;
 use crate::uia::Element;
-use crate::{No, bars, clicks, clock, desk, ears, focus, front, held, keys, menus, pages, quirks, uia};
+use crate::{No, bars, clicks, clock, desk, ears, focus, front, held, keys, menus, pages, quirks, uia, wpf};
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     let action = permit.action();
@@ -246,14 +246,9 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
         return Err(No::Cannot("it takes no text from behind"));
     };
     // SAFETY: an ordinary call.
-    let answer =
-        unsafe { value.SetValue(&BSTR::from(text)) }.map_or_else(|e| after(&e), |()| Ok(Answer::Shown))?;
-    // A field that WPF binds to the app's data hands its text over when the focus leaves it, and it hasn't had it.
-    // SAFETY: an ordinary call.
-    if unsafe { node.element.0.CurrentFrameworkId() }.is_ok_and(|f| f == "WPF") {
-        ears::tell(s.pid, What::LeaveUnheard);
-    }
-    Ok(answer)
+    let set =
+        || unsafe { value.SetValue(&BSTR::from(text)) }.map_or_else(|e| after(&e), |()| Ok(Answer::Shown));
+    if wpf::is_one(&node) { wpf::write(s, &node, until, set) } else { set() }
 }
 
 fn set(node: &Node, number: f64, until: Moment) -> Result<Answer, No> {

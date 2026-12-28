@@ -41,6 +41,7 @@ mod start_menu;
 mod taken;
 mod turn;
 mod uia;
+mod wpf;
 
 use session::Session;
 

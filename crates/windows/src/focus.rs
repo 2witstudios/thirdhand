@@ -4,11 +4,16 @@
 //! window in front of theirs and takes what they type along, into the agent's form. So whoever wants it asks right before
 //! whether they are there, and right after whether they came. Test: `app/windows/suite/same_app.py`.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::Duration;
 
 use engine::hands::What;
 use engine::record::Who;
 use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::UI::Accessibility::{
+    IUIAutomationLegacyIAccessiblePattern, UIA_LegacyIAccessiblePatternId,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{BM_CLICK, GA_ROOT, GA_ROOTOWNER, GetAncestor};
 use windows::core;
@@ -31,6 +36,15 @@ fn owner(window: isize) -> isize {
 fn theirs_beside(window: isize) -> Option<isize> {
     let front = front::theirs().filter(|f| desk::app_of(*f) == desk::app_of(window))?;
     (!matches!(front::known().by, Who::Us(_))).then_some(front)
+}
+
+/// Whether the person is in this control's app, in whichever window.
+pub(crate) fn is_theirs(node: &Node) -> bool {
+    theirs_beside(node.host).is_some()
+}
+
+pub(crate) fn same_window(one: &Node, other: &Node) -> bool {
+    root(one.host) == root(other.host)
 }
 
 /// What [`theirs_beside`] says of a control, or [`No::THEIRS`] if the person is in another window of its app.
@@ -83,6 +97,23 @@ pub(crate) fn window(node: &Node) -> Result<bool, No> {
         }
     };
     give(node, quirks::FRONT, take, has).map(|(_, there)| there)
+}
+
+/// To a control that has no window of its own and stays behind, the older way: 1 is "take the focus". If its app brings up a
+/// message by that, the call ends only once that is closed. So another thread asks, and until it is back it isn't there.
+pub(crate) fn older(node: &Node, most: Duration) -> Result<bool, No> {
+    let (element, back) = (node.element.clone(), Arc::new(AtomicBool::new(false)));
+    let tell = back.clone();
+    let take = || {
+        std::thread::spawn(move || {
+            let old = element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
+            // SAFETY: an ordinary call.
+            tell.store(old.is_some_and(|old| unsafe { old.Select(1) }.is_ok()), SeqCst);
+        })
+    };
+    // SAFETY: an ordinary call.
+    let has = || unsafe { node.element.0.CurrentHasKeyboardFocus() }.is_ok_and(|b| b.as_bool());
+    give(node, most, take, || back.load(SeqCst) && has()).map(|(_, there)| there)
 }
 
 /// To a control of the app in front.
