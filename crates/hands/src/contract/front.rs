@@ -40,6 +40,7 @@ fn front_is(s: &dyn Stage, run: u64, what: &str, within: Duration) -> Result {
 pub(super) fn fronts(s: &dyn Stage) -> Result {
     let (h, app) = (s.hands(), app(s)?);
     behind_another(s)?;
+    act(s, Action::Focus(control(&view(s)?, "Name")?))?;
     let save = h
         .menu(&app, Menu::Keys(&Chord::parse("cmd+s")?), h.now() + LONGEST_CALL)
         .map_err(|e| format!("{e:?}"))?;

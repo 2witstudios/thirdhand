@@ -364,6 +364,8 @@ fn waits(s: &dyn Stage) -> Result {
 }
 
 fn menus(s: &dyn Stage) -> Result {
+    // A menu's command goes only to a window the agent has used something in.
+    act(s, Action::Focus(control(&view(s)?, "Name")?))?;
     let (h, app) = (s.hands(), app(s)?);
     let under = |path: &[&str]| {
         let path: Vec<String> = path.iter().map(|&p| p.to_owned()).collect();

@@ -15,6 +15,7 @@ use hands::{Action, Hands, LONGEST_CALL, Menu, MenuItem, Scope, Trouble};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::w;
 use windows_hands::Windows;
 
 mod person;
@@ -111,12 +112,31 @@ fn a_menu_that_was_opened_is_no_app_that_hangs() {
     let form = open(&folder, 0, "hollow");
     let app = form.hands.find("Contract").unwrap();
     let view = form.hands.read(&app, Scope::Whole, form.hands.now() + LONGEST_CALL).unwrap();
+    let go = view.controls.iter().find(|c| c.label == "Go").unwrap().clone();
     let item = MenuItem { path: vec!["Hollow".to_owned(), "Save".to_owned()], leads: false };
     let table = Table::new(Caller::at(Level::Full), Vec::new());
-    let (action, now) = (Action::Menu(item), form.hands.now());
-    let case = Case { app: app.clone(), action, view: &view, gone: &[], marked: false, stood: false, now };
-    let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
-    let said = form.hands.act(permit, form.hands.now() + LONGEST_CALL);
+    let act = |action| {
+        let now = form.hands.now();
+        let case =
+            Case { app: app.clone(), action, view: &view, gone: &[], marked: false, stood: false, now };
+        let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
+        form.hands.act(permit, form.hands.now() + LONGEST_CALL)
+    };
+    // A menu's command goes only to a window the agent has used something in. Another isn't even opened, and in front not
+    // to be read either: what the person types would go into it.
+    let unsure = |said: String| said.contains("no key was sent");
+    let early = format!("{:?}", act(Action::Menu(item.clone())));
+    let theirs = form.front().unwrap();
+    // SAFETY: the names outlive the call.
+    switch_to(unsafe { FindWindowW(None, w!("Contract")) }.unwrap());
+    wait(&form.hands, "the form", || form.front() == Some(app.run));
+    let under = Menu::Under(&["Hollow".to_owned()]);
+    let looked = format!("{:?}", form.hands.menu(&app, under, form.hands.now() + LONGEST_CALL));
+    switch_to(shown(theirs));
+    assert!(unsure(early.clone()) && unsure(looked.clone()), "{early}, {looked}");
+    assert!(!form.told().iter().any(|t| t == "Hollow"), "its menu was opened: {early}, {looked}");
+    act(Action::Press(go)).unwrap();
+    let said = act(Action::Menu(item));
     println!("it said {said:?}, and the form was told {:?}", form.told());
     assert!(form.told().iter().any(|t| t == "Hollow"), "its menu wasn't opened: {said:?}");
     assert!(matches!(said, Err(Trouble::Cannot(why)) if why.contains("was opened")), "{said:?}");

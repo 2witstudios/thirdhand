@@ -78,6 +78,7 @@ pub(crate) fn press(
     if system {
         return Err(No::Cannot("those keys work Windows, not the app"));
     }
+    s.own(windows)?;
     if let Some(c) = at {
         s.same(c)?;
     }
@@ -98,7 +99,6 @@ pub(crate) fn press(
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
-    s.own(windows)?;
     // Of a window that isn't the agent's nothing is known. In front the agent's comes first.
     let node = at.and_then(|c| s.nodes.get(&c.id)).filter(|n| s.ours.has(n.host));
     if let Some(node) = node.filter(|n| n.control.in_page() && plain)
