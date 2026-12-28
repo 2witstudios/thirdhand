@@ -44,7 +44,8 @@ pub const MOST_SHIPPED: usize = 13_289;
 /// into the agent's. And 17 for a box that doesn't say whether it is on, and 4 for keys where nobody
 /// can say what has the cursor. And 162 for a message box that comes while an app is told something: neither it nor the app's
 /// window could be read, each look took 5 s, and nobody could press an answer. And 214 for what the person chooses while an app
-/// is lent the front: 13 of 408 clicks on the taskbar were undone, and their Windows key could do nothing, twice.
+/// is lent the front: 13 of 408 clicks on the taskbar were undone, and their Windows key could do nothing, twice. And 41 for a click
+/// that is heard after the app came: 3 of 300 were undone.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
