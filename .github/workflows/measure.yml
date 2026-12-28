@@ -1,0 +1,20 @@
+name: Measure
+on: { push: { branches: [pu/measure-order1] } }
+permissions: { contents: read }
+jobs:
+  order:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], what: [new, 4603f72e, b2cc5968] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - if: matrix.what != 'new'
+        run: git rm -rqf crates/windows/src && git checkout -q ${{ matrix.what }} -- crates/windows/src
+        shell: bash
+      - run: cargo test -p windows-hands --locked --test order --no-run
+      - run: ./.github/clear-desktop.ps1
+      - timeout-minutes: 12
+        shell: bash
+        run: for n in 1 2 3; do cargo test -p windows-hands --locked --test order -- --ignored --nocapture --test-threads 1 || bad=1; done; exit ${bad:-0}
