@@ -3,7 +3,7 @@ does meanwhile. A step that would take the cursor waits for a pause of theirs; i
 busy. Used by toolkits.py; takes the mouse and the keyboard."""
 import ctypes, itertools, threading, time
 from ctypes import wintypes as t
-import clicks
+import clicks, here
 from clicks import MARK, u
 BUSY = "busy at the computer"
 def window(app):
@@ -26,10 +26,17 @@ def settle(app, field="Full name"):
     was = None
     while (now := holds(app, field)) != was: was = now; time.sleep(.3)
     return now
+def in_front(app): p = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(u.GetForegroundWindow()), ctypes.byref(p)); return p.value == int(app.id)
 def comes(app, agent):
-    """The person has the app in front, and the cursor in its first field."""
-    h, _, (left, top, right, bottom) = window(app); u.SetWindowPos(t.HWND(h), None, 0, 0, 0, 0, 0x13); clicks.click(right - 40, bottom - 40); time.sleep(1.2)
-    said = agent.act(app, ("click", "Full name")); time.sleep(.2); p = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(u.GetForegroundWindow()), ctypes.byref(p)); return said[0] and p.value == int(app.id), said
+    """The person has the app in front, by a click on its title, and the cursor in its first field."""
+    said = "never tried"
+    for _ in range(3):
+        h, kind, (left, top, right, bottom) = window(app); u.SetWindowPos(t.HWND(h), None, 0, 0, 0, 0, 0x13); time.sleep(.1); there = clicks.click(left + 160, top + 12); time.sleep(1.2)
+        if not in_front(app): said = f"clicked {there} for {h} ({kind}, {left, top, right, bottom}), in front: {here.front_app()}"; continue
+        said = agent.act(app, ("click", "Full name")); time.sleep(.2)
+        if said[0] and in_front(app): return True, said
+        said = f"after the step in front: {here.front_app()}; {said}"
+    return False, said
 def typing_in_the_same_app(app, agent):
     menu = [("click", "Actions"), ("click", "Refresh")] if app.name == "web" else [("menu", "Actions > Refresh")]
     steps = {"a text": [("type", "Email", "ada@example.com")], "a list": [("choose", "Plan", "Enterprise")], "a checkbox": [("click", "Newsletter")], "a row": [("click", "Parcel 1003")],
@@ -66,20 +73,19 @@ LENT = {"the step front, then a click": [("front", ""), ("click", "Newsletter")]
 def what_they_type_while_the_front_is_lent(app, agent, rounds=3):
     """The app has the front for some milliseconds, and its cursor is in the field the agent typed in last. A key of the person's in
     just that time is not for that app."""
-    person, seen, wrong, pid = clicks.Person(), [], [], int(app.id); time.sleep(.5)
-    def in_front(): p = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(u.GetForegroundWindow()), ctypes.byref(p)); return p.value == pid
+    person, seen, wrong = clicks.Person(), [], []; time.sleep(.5)
     try:
         for n, (why, name, late) in enumerate((w, k, l) for l in (0, .03, .07)[:rounds] for w in LENT for k in KEYS):
             if not person.front(): seen.append((why, name, "their window wasn't in front")); continue
             text = f"ada{n}"; ok, out = agent.act(app, ("type", "Email", text)); clipboard("theirs"); settle(app, "Email"); mark, since, going, hit = len(app.rows()), time.time(), True, {}
             def watch():
-                while going and not in_front(): pass
+                while going and not in_front(app): pass
                 if not going: return
-                came = time.perf_counter(); time.sleep(late); there = in_front()
+                came = time.perf_counter(); time.sleep(late); there = in_front(app)
                 for k in KEYS[name]: u.keybd_event(k, 0, 0, MARK)
                 for k in reversed(KEYS[name]): u.keybd_event(k, 0, 2, MARK)
-                hit.update(there=there, still=in_front())
-                while in_front() and time.perf_counter() - came < 2: pass
+                hit.update(there=there, still=in_front(app))
+                while in_front(app) and time.perf_counter() - came < 2: pass
                 hit["ms"] = round((time.perf_counter() - came) * 1000)
             eyes = threading.Thread(target=watch); eyes.start(); time.sleep(1.1); ok, said = agent.act(app, *LENT[why]); time.sleep(.5); going = False; eyes.join()
             if not hit or not hit["there"]: seen.append((why, name, f"the front was {'back already' if hit else 'never lent'}")); continue
