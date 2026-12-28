@@ -97,6 +97,7 @@ The person may be asleep. So a question in the chat, or on the phone as in part 
 | `app` | another agent is at work in the app, and still was after a minute |
 | `long` | the question is too long for the chat |
 | `locked` | the computer is locked, and the step can't be asked about or done like that. [Below](#a-locked-computer) stands when it rests and when it is refused |
+| `screen` | Windows is showing a screen of its own, such as its question for an administrator |
 
 A new question begins at rest if it is `busy` or `app`, or `locked` where only the client can't show it. A step that can't work behind the lock is no question at all. One that is too long for the chat is in thirdhand's window first, for its minute, and then rests with `long`.
 
@@ -108,7 +109,7 @@ A new question begins at rest if it is `busy` or `app`, or `locked` where only t
 | something else is there now | the question as it is now. In the chat it has `"dev.thirdhand/changed": true` in its `_meta`, and on Windows a line of its own in Q, so that it is signed too | "The window has changed since. This is the question now:", and that. The words are PurePoint's in the chat, so they take none of its 300 characters |
 | the step can't be done any more, as the app, the window or the button is gone, and the computer isn't locked | the call's result, with `"dev.thirdhand/over": "gone"` in its `_meta` | "There is nothing to ask any more. What it was about is gone." |
 | a rule says "never" by now | the same, with `"never"` | "There is nothing to ask any more. A rule forbids it now." |
-| it can't be asked now | `dev.thirdhand/rests` once more, and why | "Another question is open. Answer that first.", "Another agent is using this app. Try again in a moment.", "This question is too long to show here. Answer it at your computer.", or "Your PC is locked. This can be asked once it is unlocked." (on a Mac, "Your Mac") |
+| it can't be asked now | `dev.thirdhand/rests` once more, and why | "Another question is open. Answer that first.", "Another agent is using this app. Try again in a moment.", "This question is too long to show here. Answer it at your computer.", "Your PC is locked. This can be asked once it is unlocked." (on a Mac, "Your Mac"), or "Windows is showing a screen of its own. This can be asked once it is gone." |
 
 - **`again` itself never does a step.** The person pressed "Open", and may want to say no. If a rule allows the step by now, or "Never ask me" was turned on, it is asked about all the same, this once, and offers `once` alone.
 - **What the person opens goes first.** A question that is open and that nobody opened goes to rest at once, if it is in the way. Three can't be put off, and then the one that was just opened gets `busy`: one that was opened itself, one that is in thirdhand's window alone, and one whose window the person is at. On Windows any program can send `again` for a question of its own, and so send away one that nobody opened. That costs an answer and never makes a yes.
@@ -181,7 +182,7 @@ A draft, not to land before both second measurements (Windows 11 and macOS) are 
 
 **Locking never allows more, and only a yes that knew of the lock counts.** The lock keeps out whoever stands at the computer. The person with their phone is somewhere else.
 
-**What counts as locked.** The person's session is locked, isn't the one in use (another account is in front, a remote session was cut), or it can't be told, also where two signs disagree. A remote session that somebody is working in isn't locked. Every kind of lock counts the same, by hand, after a pause or by closing the lid, since a system may not say which it was. It is looked at right before each step, not once for a call, and once more right after it.
+**What counts as locked.** The person's session is locked, isn't the one in use (another account is in front, a remote session was cut), or it can't be told, also where two signs disagree, but for the one case below. A remote session that somebody is working in isn't locked. Every kind of lock counts the same, by hand, after a pause or by closing the lid, since a system may not say which it was. It is looked at right before each step, not once for a call, and once more right after it.
 
 | While it is locked | |
 |---|---|
@@ -192,6 +193,8 @@ A draft, not to land before both second measurements (Windows 11 and macOS) are 
 | The lock screen, a prompt for a password, Windows' question for an administrator | never touched. thirdhand never unlocks anything |
 
 The rows are gone through from the top, and the first that fits holds.
+
+**Windows' own screen on an unlocked PC**, such as its question for an administrator or what Ctrl+Alt+Del brings, isn't a lock, and "locked" would be untrue. The session says that it isn't locked, and the desktop that takes keys is another than the ordinary one. thirdhand does nothing but read then, also with the setting below, and asks nobody. The agent hears: "Windows is showing a screen of its own. This step can't be done until it is gone." If it comes between the question and the yes, the yes doesn't count and the question rests with `screen`, or is over if the client can't do that.
 
 **What thirdhand says of a step there has to be true.** Behind the lock an app can do a step and report that it failed. So a step that was sent and isn't seen to have worked is told as "It isn't known whether this was done. Look first.", and never as failed. The same holds if the computer was locked or unlocked while the step was being done: between the look and the press there is a moment that nothing can close.
 
@@ -289,6 +292,7 @@ The 8 hours go on through all of it. No word goes out when the computer is unloc
 | the setting turned off in the middle of a call | the next step isn't done |
 | an app's text that says "Your PC is locked." in a question from before the lock, then the lock and a yes | the yes doesn't count |
 | whether it is locked can't be told | as if locked |
+| Windows' question for an administrator on an unlocked PC, before a question and between it and the yes | nothing is done, and neither the agent nor the person reads "locked" |
 
 ## 5. Knowing that the client is PurePoint
 
