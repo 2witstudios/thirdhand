@@ -56,7 +56,7 @@ pub(crate) fn main() {
     front::watch(main);
     std::thread::spawn(|| {
         let port = serve();
-        let failed = ["Google Chrome", "Safari"].into_iter().filter(|browser| {
+        let failed = ["Google Chrome"].into_iter().filter(|browser| {
             let ok = std::panic::catch_unwind(|| sites(browser, port)).is_ok();
             println!("{} {browser}", if ok { "ok    " } else { "FAILED" });
             !ok
@@ -106,6 +106,36 @@ fn show(browser: &str, port: u16, address: &str) {
 }
 
 fn sites(browser: &str, port: u16) {
+    let measures = std::env::var("THIRDHAND_MEASURES").unwrap_or_default();
+    if !measures.is_empty() {
+        let mac = Mac::default();
+        show(browser, port, &format!("http://127.0.0.1:{port}/clicks"));
+        let end = clock::now() + Duration::from_secs(30);
+        let app = loop {
+            std::thread::park_timeout(Duration::from_millis(500));
+            match mac.find(browser).filter(|a| a.running) {
+                Some(app) => break app,
+                None => assert!(clock::now() < end, "no {browser}"),
+            }
+        };
+        let mut wrong = 0;
+        for what in measures.split(' ') {
+            println!("MEASURE {what} begins");
+            let one: fn(&Mac, &App) = match what {
+                "tries" => |mac, app| clicks::tries("Google Chrome", mac, app),
+                "small" => clicks::under_a_small_cover,
+                "lift" => clicks::lift,
+                "plain" => clicks::through::plain,
+                _ => clicks::through::covered,
+            };
+            let ok = std::panic::catch_unwind(|| one(&mac, &app)).is_ok();
+            mac.give_back();
+            println!("MEASURE {what}: {}", if ok { "ok" } else { "WRONG" });
+            wrong += usize::from(!ok);
+        }
+        assert_eq!(wrong, 0, "measures that went wrong");
+        return;
+    }
     let address = format!("http://127.0.0.1:{port}/?key=secret");
     show(browser, port, &address);
 

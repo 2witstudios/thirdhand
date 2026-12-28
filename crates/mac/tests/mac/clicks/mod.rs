@@ -12,7 +12,7 @@ use objc2_core_graphics::{
 
 use super::{act, lines, named, until};
 
-mod through;
+pub(super) mod through;
 
 pub(super) const PAGE: &str = include_str!("page.html");
 
@@ -220,7 +220,7 @@ pub(super) fn tries(browser: &str, mac: &Mac, app: &App) {
 }
 
 /// Something lies over the middle of a button alone, and others are right beside it. The page answers late and one question at a time.
-fn under_a_small_cover(mac: &Mac, app: &App) {
+pub(super) fn under_a_small_cover(mac: &Mac, app: &App) {
     let does = |name: &str| {
         let view = read(mac, app);
         act(mac, app, &view, Action::Press(named(&view, name).unwrap())).unwrap();
@@ -244,4 +244,10 @@ fn under_a_small_cover(mac: &Mac, app: &App) {
             does("Lift cover");
         }
     }
+}
+
+/// What lies over the button in the row is gone.
+pub(super) fn lift(mac: &Mac, app: &App) {
+    let view = read(mac, app);
+    act(mac, app, &view, Action::Press(named(&view, "Lift cover").unwrap())).unwrap();
 }

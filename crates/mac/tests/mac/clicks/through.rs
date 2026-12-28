@@ -71,7 +71,7 @@ fn click(engine: &Engine, name: &str) -> Outcome {
 }
 
 /// What nothing lies over is clicked.
-pub(super) fn plain(mac: &Mac, app: &App) {
+pub(in super::super) fn plain(mac: &Mac, app: &App) {
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
     let mut failed = Vec::new();
     for name in ["Shadow button", "Shadow tick", "Row button", "Own"] {
@@ -94,7 +94,7 @@ pub(super) fn plain(mac: &Mac, app: &App) {
 }
 
 /// The page lays something over the button as its window comes to the front.
-pub(super) fn covered(mac: &Mac, app: &App) {
+pub(in super::super) fn covered(mac: &Mac, app: &App) {
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
     for name in ["Cover on focus", "Cover and busy"] {
         let mut count = Count::default();
