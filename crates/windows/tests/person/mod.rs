@@ -154,6 +154,22 @@ pub(crate) fn click_in(window: HWND) {
     }
 }
 
+/// The thread of this program that hears of the front, and of what the person does.
+pub(crate) fn ears() -> u32 {
+    let mut last = None;
+    loop {
+        // SAFETY: the name outlives the call.
+        let ears = unsafe { FindWindowExW(Some(HWND_MESSAGE), last, w!("thirdhand ears"), None) }.unwrap();
+        let mut pid = 0;
+        // SAFETY: the number is written here.
+        let thread = unsafe { GetWindowThreadProcessId(ears, Some(&mut pid)) };
+        if pid == std::process::id() {
+            return thread;
+        }
+        last = Some(ears);
+    }
+}
+
 /// The pointer goes there, and nothing is pressed.
 pub(crate) fn point_at(window: HWND) {
     let mut place = RECT::default();

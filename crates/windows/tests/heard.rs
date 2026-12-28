@@ -1,8 +1,9 @@
-//! A click of the person's that we may not have heard of yet is waited for, and nothing else is.
+//! A click of the person's that we haven't heard of yet is waited for, and nothing else is.
 //! `cargo test -p windows-hands -- --ignored` on a machine nobody is using.
 //!
-//! Two faults that must turn it red, on Server 2025 and on ARM:
-//! - `choice::click_awaited` doesn't ask whether the click was heard already.
+//! Three faults that must turn it red, on Server 2025 and on ARM:
+//! - `choice::click_awaited` says no each time.
+//! - It doesn't ask whether the click was heard already.
 //! - `desk::mouse_button` says yes each time, as if a mouse button were always down.
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
@@ -11,7 +12,8 @@ use std::time::Duration;
 
 use hands::Hands;
 use hands::contract::Stage;
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{CloseHandle, HWND};
+use windows::Win32::System::Threading::{OpenThread, ResumeThread, SuspendThread, THREAD_SUSPEND_RESUME};
 use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_APP};
 
 mod person;
@@ -46,6 +48,64 @@ fn median(mut all: Vec<Duration>) -> Duration {
 fn slow_once(form: HWND) {
     // SAFETY: a message without content.
     unsafe { SendMessageW(form, WM_APP, None, None) };
+}
+
+/// Nothing is heard of the person until this is done. What they do meanwhile is heard after it.
+fn unheard(does: impl FnOnce()) {
+    // SAFETY: a thread of this program, and it goes on whatever happens in between. It waits for a message just now, so
+    // it holds nothing that others need.
+    unsafe {
+        let ears = OpenThread(THREAD_SUSPEND_RESUME, false, person::ears()).unwrap();
+        assert!(SuspendThread(ears) != u32::MAX, "it can't be held");
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(does));
+        assert!(ResumeThread(ears) != u32::MAX, "it can't go on");
+        CloseHandle(ears).unwrap();
+        done.unwrap();
+    }
+}
+
+/// They click in the app that a step works in from behind. It is in front, and looked at, before we hear of the click.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn a_click_that_isnt_heard_yet_counts() {
+    let folder = folder("unheard");
+    let form = open(&folder, 0, "form");
+    let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+    let (engine, call) = at_full();
+    let mut wrong = Vec::new();
+    for round in 0..10 {
+        // Up again before anybody asks for the button, or still down.
+        let short = round % 2 == 0;
+        switch_to(shown(theirs));
+        wait(&form.hands, "their app", || form.hands.person().front.theirs == Some(theirs));
+        pass(&form, 1300);
+        engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }]));
+        pass(&form, 100);
+        let mut waited = false;
+        unheard(|| {
+            if short {
+                click_in(shown(other));
+            } else {
+                person::hold_over(shown(other), shown(other));
+            }
+            wait(&form.hands, "the app they clicked in", || in_front() == Some(other));
+            waited = form.hands.person().front.theirs != Some(other);
+            pass(&form, 20);
+        });
+        pass(&form, 500);
+        let (is, front) = (in_front(), form.hands.person().front);
+        if !short {
+            person::drop_it();
+        }
+        println!(
+            "{round}, short {short}: not heard yet {waited}, in front {is:?}, {other} is what they clicked, {front:?}"
+        );
+        assert!(waited, "it was heard, so this shows nothing");
+        if is != Some(other) || front.theirs != Some(other) {
+            wrong.push((round, short));
+        }
+    }
+    assert!(wrong.is_empty(), "sent back: {wrong:?}");
 }
 
 #[test]
