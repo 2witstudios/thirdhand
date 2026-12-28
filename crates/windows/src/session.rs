@@ -201,7 +201,9 @@ impl Session {
         let mut windows = self.windows();
         // In front the app's own order holds, unless the person has another window there than the agent's.
         let last = self.facts.last().filter(|w| !self.in_front() || focus::is_elsewhere(*w));
+        let was: Vec<isize> = windows.iter().map(|w| w.handle).collect();
         windows.sort_by_key(|w| Some(w.handle) != last);
+        eprintln!("ORDER was {was:?}, last {last:?} of {:?}, front {:?}", self.facts.last(), desk::front());
         windows
     }
 
