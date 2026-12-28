@@ -123,8 +123,8 @@ pub(crate) fn since(run: u64) -> Duration {
 pub(crate) enum Clicked {
     /// Nowhere, or in an app that they didn't choose by it: their own, or the one that has the front.
     Nothing,
-    /// In a window of another app or on something in the Dock, so that is their choice.
-    Another,
+    /// In a window of this other app, or on something in the Dock, so that is their choice.
+    Another(Option<u64>),
     /// It can't be known in what.
     Unknown,
 }
@@ -141,15 +141,17 @@ pub(crate) fn clicked(since: Moment, ours: u64, theirs: u64) -> Clicked {
         let on =
             El::everything().at(at, now + quirks::ASKS).and_then(|el| el.get("AXRole", now + quirks::ASKS));
         return if on.is_ok_and(|role| role.text() == "AXDockItem") {
-            Clicked::Another
+            Clicked::Another(None)
         } else {
             Clicked::Unknown
         };
     }
     let before = lock(&BEFORE);
     match last_before(before.iter(), now, click).and_then(|all| all.whose(at)) {
-        Some(pid) if u64::try_from(pid).is_ok_and(|pid| [ours, theirs].contains(&pid)) => Clicked::Nothing,
-        Some(_) => Clicked::Another,
+        Some(pid) => match u64::try_from(pid) {
+            Ok(pid) if [ours, theirs].contains(&pid) => Clicked::Nothing,
+            pid => Clicked::Another(pid.ok()),
+        },
         None => Clicked::Unknown,
     }
 }

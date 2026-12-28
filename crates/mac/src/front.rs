@@ -79,13 +79,15 @@ fn note(app: Option<&NSRunningApplication>) {
         Some(run) if asked.is_none() => called::since(run),
         _ => touch::since_click(),
     };
+    let ended;
     let back = {
         let mut record = record();
         let record = record.get_or_insert_default();
         let was = record.front().app.filter(|was| Some(*was) != run);
         LAST.with(was, at);
         // Its end may be told only after this, and the record has to know first.
-        if let Some(was) = was.filter(|was| i32::try_from(*was).is_ok_and(|pid| !has_app(pid))) {
+        ended = was.filter(|was| i32::try_from(*was).is_ok_and(|pid| !has_app(pid)));
+        if let Some(was) = ended {
             record.ended(was, at);
         }
         match run {
@@ -117,6 +119,9 @@ fn note(app: Option<&NSRunningApplication>) {
     };
     CAME.notify_all();
     let front = now();
+    if let Some(ended) = ended {
+        back::put_there_after(ended, front);
+    }
     typed::by_front(front, asked.unwrap_or(at));
     if let Some(theirs) = front.app.filter(|_| front.app == front.theirs) {
         match front.by {

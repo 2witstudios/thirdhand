@@ -36,7 +36,8 @@ fn running() -> Vec<Retained<NSRunningApplication>> {
 /// When a process began, in seconds and what is left in millionths. Nothing if it can't be known.
 pub(crate) type Began = Option<(u64, u64)>;
 
-/// When the process with this number began.
+/// When the process with this number began. One that is ending counts as gone already: it answers nothing any more, and was still
+/// there for up to 69 ms after it was killed (macOS 26, run 52218294024).
 pub(crate) fn started(pid: i32) -> Began {
     /// `proc_bsdinfo` in `sys/proc_info.h`, of which only the end matters here.
     #[repr(C)]
@@ -46,11 +47,13 @@ pub(crate) fn started(pid: i32) -> Began {
     }
     /// `PROC_PIDTBSDINFO`.
     const ABOUT: i32 = 3;
+    /// `PROC_FLAG_INEXIT`, in the first number.
+    const ENDING: u32 = 4;
     let mut info = Info([0; 30], 0, 0);
     let size = i32::try_from(size_of::<Info>()).ok()?;
     // SAFETY: the place is ours and as large as is said, and any bytes make such numbers.
     let given = unsafe { proc_pidinfo(pid, ABOUT, 0, &raw mut info, size) };
-    (given == size).then_some((info.1, info.2))
+    (given == size && info.0[0] & ENDING == 0).then_some((info.1, info.2))
 }
 
 /// Whether this process is still a running app. For a moment AppKit can know nothing of one that runs (`docs/mac.md`). Then
