@@ -358,7 +358,8 @@ window decides nothing.
 - Any window over it counts, of whatever program, at whatever level, and also one that clicks go through. Only the pointer
   is let through, which is a window of the window server's, known by the program that process runs and not by the level.
   A window that says it can't be seen (`alpha` 0) isn't counted: many tools keep one over the whole screen.
-- The time starts anew when it gets the focus, five minutes at most in all.
+- It counts no time itself. The server does, and hears whether the focus is in it: as long as it is, the minute doesn't
+  run out, five minutes at most in all. One that waits for its turn doesn't count the focus of the one that is up.
 
 **The combination** writes no letter on any layout, as it has no Option in it. VoiceOver's all have Control and Option
 together. Space is in the same place under the same name everywhere. macOS lists its own combinations
@@ -414,8 +415,14 @@ by us: hosted machines have 15 and 26. Where it comes from is on HAND-7.1's page
 `person::stop_key` hears of Control-Option-Escape whatever app is in front, through the same handler as the question's
 combination, which tells them apart by number. By Apple's header (`CarbonEvents.h`), every program that asked for a
 combination hears of it, unless one asked to have it alone: then only that one does, and the others aren't told. So it is
-tried first whether anybody else has it, and `Shared` is the answer then. That is also the answer while a second copy of
-thirdhand runs, where both hear of it. Not measured: the key while VoiceOver is on, whose own keys are Control and Option.
+tried first whether anybody else has it, and `Shared` is the answer then. Measured on macOS 15 and 26 (run 52186852928):
+
+- Two copies of thirdhand: both are told `Works`, and both hear the key once.
+- Another program that asked first to have it alone: the answer is `Shared`, and nothing is heard while that one runs. Once it has
+  ended, the key is heard.
+- Another program that asks for that later: the answer was `Works`, and nothing is heard any more. Nothing tells us.
+
+Not measured: the key while VoiceOver is on, whose own keys are Control and Option.
 
 Not measured either: a program with the Accessibility permission can switch off macOS's own combinations while it is in front
 (`PushSymbolicHotKeyMode`), as remote desktops may. If that holds for ours too, the stop key does nothing there, though it
