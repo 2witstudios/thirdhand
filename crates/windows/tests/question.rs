@@ -19,7 +19,7 @@ use windows_hands::Windows;
 
 mod fingers;
 mod person;
-use fingers::touch;
+use fingers::{is_ours, lies_open, touch};
 use person::click;
 
 type Way = fn(HWND);
@@ -94,7 +94,11 @@ fn points(h: HWND, step: usize) -> Vec<(i32, i32)> {
 }
 
 fn mouse(h: HWND) {
-    points(h, 12).into_iter().for_each(click);
+    lies_open(h);
+    for at in points(h, 12) {
+        is_ours(h, at);
+        click(at);
+    }
 }
 
 /// Brings a window forward as the person would.
@@ -263,8 +267,6 @@ fn disguised(h: HWND) -> Vec<&'static str> {
 fn no_program_answers_for_the_person() {
     let folder = std::env::temp_dir().join(format!("thirdhand-question-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
-    // On Server 2025 GitHub's own agent has a terminal open from before the job, half a screen big.
-    person::put_away();
     // These ways do work, on a window that takes them.
     let ordinary: [(&str, Way); 7] = [
         ("SendInput, mouse", mouse),
@@ -283,7 +285,10 @@ fn no_program_answers_for_the_person() {
     ];
     for (name, way) in ordinary {
         let form = Program::start(&folder, "Contract.exe", "");
-        way(window("ContractForm", Some("Contract")));
+        let h = window("ContractForm", Some("Contract"));
+        // On Server 2025 GitHub's own agent has a terminal open from before the job, half a screen big. It comes back.
+        person::put_away();
+        way(h);
         // It notes one click after the other, and this button is far down.
         let end = Instant::now() + Duration::from_secs(10);
         while !form.wrote().contains("Go") && Instant::now() < end {
@@ -310,6 +315,8 @@ fn no_program_answers_for_the_person() {
     // SAFETY: takes a handle and a number.
     let _ = unsafe { ShowWindowAsync(theirs, SW_MAXIMIZE) };
     for (name, way) in ways {
+        // Not once the question is up: it would be put away too.
+        person::put_away();
         in_front(theirs);
         let asker = Program::start(&folder, "thirdhand.exe", "ask");
         let h = window("thirdhand question", None);
