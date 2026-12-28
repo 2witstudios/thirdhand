@@ -61,6 +61,9 @@ const OPENS_A_MENU: &str = "it opens a menu, which would take the person's keybo
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     s.listen(until);
     s.wrote(None);
+    if let Some(c) = permit.action().control().filter(|_| !matches!(permit.action(), Action::Keys(..))) {
+        s.works_in(c, until);
+    }
     match permit.action() {
         Action::Press(c) => press(s, c, until),
         Action::Open(c) => {

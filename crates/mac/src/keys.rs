@@ -61,6 +61,8 @@ fn layout() -> HashMap<char, Key> {
     told.recv_timeout(quirks::MAIN_THREAD).unwrap_or_default()
 }
 
+const ELSEWHERE: &str = "the app's cursor isn't known to be in the window you work in, and another one can be the person's, so no key was sent. Use what your window shows instead";
+
 /// Presses them, where the permit says they land.
 pub(crate) fn press(
     s: &mut Session,
@@ -126,6 +128,10 @@ pub(crate) fn press(
         if on {
             held |= flag;
         }
+    }
+    // Last, since they can go to another window at any moment.
+    if !s.is_ours("AXFocusedWindow", until) {
+        return Err(No::Cannot(ELSEWHERE));
     }
     // With a command the app reads the key itself.
     let letter = letter
