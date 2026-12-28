@@ -32,8 +32,8 @@ class Person(threading.Thread):
 c = mcp.start(full=True); app = check.App(NAME); ours, theirs, wrong, table = f"Proof {NAME}", "Theirs", [], collections.defaultdict(collections.Counter)
 box = t.RECT(); u.GetWindowRect(t.HWND(u.FindWindowW(None, theirs)), ctypes.byref(box)); field = box.left + 90, box.top + (box.bottom - box.top) // 2
 def into_theirs():
-    """In the field, wherever this toolkit draws it: the letters show whether it was met."""
-    click(*field); time.sleep(.25)
+    """At the end of the field, wherever this toolkit draws it: the letters show whether it was met."""
+    click(*field); time.sleep(.05); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 1, 0); u.keybd_event(35, u.MapVirtualKeyW(35, 0), 3, 0); time.sleep(.2)
 def find_field():
     global field
     for y in range(box.top + 34, box.bottom - 8, 6):
@@ -42,8 +42,8 @@ def find_field():
     sys.exit("the person's own field wasn't found: this shows nothing")
 def shown(rows): return next((r["value"] for r in reversed(rows) if r["control"] == "Theirs"), "")
 def arrived(before, after, typed):
-    """Every letter once and in order, at the one place where their click had put the cursor, and all else as it was."""
-    old, new = shown(before), shown(after); return any(new == old[:i] + typed + old[i:] for i in range(len(old) + 1))
+    """Every letter once and in order, after what was there. The app notes the last 200."""
+    return shown(after) == (shown(before) + typed)[-200:]
 
 three = Three(u.FindWindowW(None, ours))
 
@@ -58,7 +58,7 @@ def steps(n):
     yield "choose", [("choose", "Plan", plan)], ("changed", "Plan", plan), True
     yield "tick", [("click", "Newsletter")], ("changed", "Newsletter", ON), True
     yield "press", [("click", "Save")], ("saved", "Save", ...), True
-    yield "menu", [("menu", "Actions > Refresh")], ("menu", "Actions > Refresh", ...), True
+    yield "menu", [("menu", "Actions > Refresh")], ("menu", "Actions > Refresh", ...), NAME != "winforms"  # there an open menu takes every key of the app
     yield "row", [("click", f"Parcel {1001 + n % 4}")], ("selected", "Parcels", f"Parcel {1001 + n % 4}"), False
     yield "cursor", [("click", "Email")], None, False
     yield "type, key", [("type", "Email", f"ada{n}@example.com"), ("press", "z")], None, False
@@ -84,7 +84,7 @@ try:
     for n in range(3 * ROUNDS):
         click(box.left + 60, box.bottom + 150); time.sleep(.3); away = title(); past = app.rows(); before = len(past); got = {}
         agent = threading.Thread(target=lambda: got.update(out=c.act(app.id, ("type", "Full name", f"Eve {n}"), ("click", "Email"))[1])); agent.start(); time.sleep(when.uniform(0, .5))
-        click(*field); time.sleep(.05); person = Person(); agent.join(); time.sleep(.5); person.stop(); rows, out = app.rows()[before:], got["out"]; whole = arrived(past, past + rows, person.typed); told = any(w in out for w in CAME)
+        into_theirs(); person = Person(); agent.join(); time.sleep(.5); person.stop(); rows, out = app.rows()[before:], got["out"]; whole = arrived(past, past + rows, person.typed); told = any(w in out for w in CAME)
         table["they come"]["it says so" if told else "refused" if WHY in out else "done", "–", "yes" if whole else "NO", "yes" if set(person.front) - {theirs} else "no"] += 1
         if away == theirs: wrong.append(f"they come, try {n}: they were there already, so this shows nothing")
         if not whole and not told: wrong.append(f"they come, try {n} of seed {seed}: keys astray, and the answer doesn't say so: {person.typed}, {rows[-3:]}: {out[:400]}")
@@ -92,4 +92,8 @@ finally: three.close(); app.close(); mcp.stop()
 print(f"\n### {NAME}: the person types in another window of the same app\n\n| Step | The answer | The app heard it | Every key of theirs arrived | Another window was in front | Times |\n|---|---|---|---|---|---|")
 for name, of in table.items():
     for seen, k in of.items(): print(f"| {name} | " + " | ".join(seen) + f" | {k} |")
-print(*(f"FAIL {w}" for w in wrong[:25]), sep="\n"); print(f"{len(wrong)} wrong"); sys.exit(bool(wrong))
+some = collections.Counter()  # three of each step are enough to read
+for w in wrong:
+    step = w.split(", round")[0].split(", try")[0]; some[step] += 1
+    if some[step] < 4: print(f"FAIL {w}")
+print(f"{len(wrong)} wrong"); sys.exit(bool(wrong))
