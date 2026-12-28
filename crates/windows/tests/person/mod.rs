@@ -278,6 +278,12 @@ pub(crate) fn shown(run: u64) -> HWND {
     if_shown(run).unwrap()
 }
 
+/// Whether its app looks at messages.
+pub(crate) fn answers(window: HWND) -> bool {
+    // SAFETY: a message without content, which nothing is done with.
+    unsafe { SendMessageTimeoutW(window, WM_NULL, WPARAM(0), LPARAM(0), SMTO_NORMAL, 1000, None) }.0 != 0
+}
+
 pub(crate) fn if_shown(run: u64) -> Option<HWND> {
     let mut last = None;
     loop {
