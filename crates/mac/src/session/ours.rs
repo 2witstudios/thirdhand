@@ -1,161 +1,207 @@
-//! Which windows of an app are ours to type in. The person can have others in the same app, and a key goes to whichever has the
-//! cursor. Ours are those that something was used in, their sheets, and what opened during a step of ours while the person did nothing
-//! there. One that turned up between two steps isn't known to be ours until something in it is used.
+//! In which window of an app a key of ours may be pressed, or a menu command given. The person can have windows in the same app, and
+//! both go to whichever is in use there. The rule is the same on both systems.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use engine::hands::Moment;
 use engine::view::Control;
 
 use super::Session;
+use crate::act::No;
+use crate::asking::FIELDS;
 use crate::ax::{El, Lost};
-use crate::ears::Opened;
-use crate::{clock, front, touch};
+use crate::{clock, theirs, windows};
 
-/// The engine goes on asking for as long as a step lasts, and an agent takes longer than this from one call to the next [guess].
-const GOES_ON: Duration = Duration::from_millis(500);
-/// So long after a click or a key of the person's a window can still come of it [guess].
-const COMES_LATER: Duration = Duration::from_secs(1);
-/// As long as the engine waits for an app that it started.
-pub(crate) const STARTS: Duration = Duration::from_secs(10);
-/// So many are kept.
-const MOST: usize = 16;
+const THEIRS: &str =
+    "The person was in that window last. Click or type into a control there first, then press the key.";
+const ANOTHER: &str = "This isn't the window you used last, and the person has been in this app since. Click or type into a control there first, then press the key.";
+const NOTHING: &str = "Nothing in this app was used yet. Click or type into a control in the window you mean first, then press the key.";
+const DRAFT: &str = "The cursor may be in a text that was there before. Click or type into a control in the window you mean first, then press the key.";
+const UNKNOWN: &str = "The app doesn't say which of its windows is in use, so nothing was sent. Click or type into a control first, then press the key.";
 
-/// A step of ours, from what was done until the engine last asked something about it.
-#[derive(Clone, Copy, Debug)]
-struct Step {
-    from: Moment,
-    to: Moment,
-    /// Whether the person may have been in the app then.
-    theirs: bool,
-}
+/// What they did so shortly before a step of ours counts as done after it.
+const BEFORE: Duration = Duration::from_secs(2);
 
+/// What we have done in the app, by window.
 #[derive(Default)]
 pub(crate) struct Ours {
-    /// The one used last at the end.
-    windows: Vec<El>,
-    step: Option<Step>,
-    /// This step started the app, so what it shows first is ours.
+    /// Those that were there when we first came to it. None before that.
+    first: Option<HashSet<i64>>,
+    /// Where something was used, and when that step began. The last one at the end.
+    used: Vec<(El, Moment)>,
+    /// The app is a new process that a step of ours started, or a step of ours opened something in it.
+    started: bool,
+    /// How many windows, and tabs in the one in use, there were as our last key or menu command went.
+    had: Option<(El, usize, usize)>,
+}
+
+/// What is asked of a window before a key goes there.
+#[derive(Clone, Copy, Debug)]
+struct Asked {
+    /// When we used it last, and when they did.
+    ours: Option<Moment>,
+    theirs: Option<Moment>,
+    /// Whether we used it last of all.
+    last: bool,
+    /// Whether they did anything in the app since we came to it.
+    in_app: bool,
+    /// Whether it was there before us.
+    old: bool,
+    /// Whether we used anything in the app, or started it.
+    any: bool,
     started: bool,
 }
 
-/// Whether this app has the front, or had it so shortly ago that a window may still come of what was done there.
-pub(crate) fn in_use(pid: i32) -> bool {
-    let lost = || u64::try_from(pid).ok().and_then(front::lost_by);
-    front::has(pid) || lost().is_some_and(|at| clock::now().since(at) < COMES_LATER)
-}
-
-/// Whether a window came of this step: it opened while that went on, and the person did nothing in the app that it can come of.
-fn of_it(step: Step, at: Moment, touched: Moment, in_use: bool) -> bool {
-    let theirs = (step.theirs || in_use) && step.from.since(touched) < COMES_LATER;
-    (step.from..=step.to).contains(&at) && !theirs
+fn may(w: Asked) -> Result<(), &'static str> {
+    if !w.any && !w.started {
+        return Err(NOTHING);
+    }
+    if w.theirs.is_some_and(|at| w.ours.is_none_or(|ours| Moment(at.0 + BEFORE) > ours)) {
+        return Err(THEIRS);
+    }
+    if !w.last && w.in_app {
+        return Err(ANOTHER);
+    }
+    if w.old && w.ours.is_none() { Err(ANOTHER) } else { Ok(()) }
 }
 
 impl Ours {
-    /// For an app that a step of ours started then, whose windows come only now.
-    pub(crate) fn started(from: Moment) -> Ours {
-        Ours {
-            windows: Vec::new(),
-            step: Some(Step { from, to: clock::now(), theirs: false }),
-            started: true,
-        }
+    /// Of an app that a step of ours has just started, so nothing in it was there before.
+    pub(crate) fn started() -> Ours {
+        Ours { first: Some(HashSet::new()), started: true, ..Ours::default() }
     }
 
-    /// The engine asks something, so its step isn't over.
-    pub(crate) fn goes_on(&mut self) {
-        let now = clock::now();
-        if let Some(step) = self.step.as_mut().filter(|s| now.since(s.to) < GOES_ON) {
-            step.to = now;
-        }
-    }
-
-    /// Takes in what opened by the step before this one.
-    fn take(&mut self, opened: Vec<Opened>) {
-        for o in opened {
-            let ours = self.step.is_some_and(|step| of_it(step, o.at, o.touched, o.in_use));
-            if let Some(step) = self.step {
-                let (came, over) = (o.at.since(step.from), step.to.since(step.from));
-                clock::trace(&format!(
-                    "a window came {came:?} after a step began that took {over:?}, ours: {ours}"
-                ));
-            }
-            if ours {
-                self.add(o.window);
-            }
-        }
-    }
-
-    fn add(&mut self, window: El) {
-        self.windows.retain(|w| *w != window);
-        self.windows.push(window);
-        let more = self.windows.len().saturating_sub(MOST);
-        self.windows.drain(..more);
+    /// Nothing is ours any more until something is used again.
+    fn ends(&mut self) {
+        (self.used, self.started, self.had) = (Vec::new(), false, None);
     }
 }
 
 impl Session {
-    /// A step begins, after which the one before is over.
-    pub(crate) fn begins(&mut self) {
-        self.ours.goes_on();
-        self.ours.take(self.ears.take_opened());
-        let now = clock::now();
-        self.ours.step = Some(Step { from: now, to: now, theirs: in_use(self.pid) });
-        self.ours.started = false;
-    }
-
     /// The window that this is in.
     pub(crate) fn window_of(&self, c: &Control, until: Moment) -> Option<El> {
-        self.kept.el(c.id)?.get("AXWindow", until).ok()?.element()
+        around(self.kept.el(c.id)?.get("AXWindow", until).ok()?.element()?, until).ok()
     }
 
-    /// Something in this window was used. If it isn't known which one, nor is it any more which one was used last.
-    pub(crate) fn used(&mut self, window: Option<El>) {
-        match window {
-            Some(window) => self.ours.add(window),
-            None => self.ours.windows.clear(),
-        }
+    /// Something in this window was used by a step that began then. If it isn't known which one, nothing is ours.
+    pub(crate) fn used(&mut self, window: Option<El>, began: Moment) {
+        let Some(window) = window else { return self.ours.ends() };
+        self.ours.had = None;
+        self.ours.used.retain(|(w, _)| *w != window);
+        self.ours.used.push((window, began));
     }
 
-    /// These windows were read. The first ones of an app that we started are ours.
-    pub(super) fn shows(&mut self, windows: &[El]) {
-        self.ours.goes_on();
-        let going = self.ours.step.is_some_and(|s| clock::now().since(s.to) < GOES_ON);
-        if !self.ours.started || going && windows.is_empty() {
-            return;
-        }
-        self.ours.started = false;
-        if going && !(in_use(self.pid) && touch::idle() < COMES_LATER) {
-            windows.iter().cloned().for_each(|w| self.ours.add(w));
-        }
+    /// The app is looked at, or is about to be used. What it has open the first time, on any desktop, was there before us.
+    pub(super) fn sees(&mut self) {
+        self.ours.first.get_or_insert_with(|| windows::numbers(self.pid));
     }
 
-    /// Whether this is a window of ours: `AXFocusedWindow`, which gets the keys, or `AXMainWindow`, which a menu's command is for. While
-    /// the person is in this app only the one used last is, since they can have gone on in any other. Our Tab took their cursor out of
-    /// their text in another window of the same app (Chrome on macOS 15 and 26, run 52222673159).
-    pub(crate) fn is_ours(&mut self, which: &'static str, until: Moment) -> bool {
-        let gone = |w: &El| w.get("AXRole", until).err() == Some(Lost::Gone);
-        // A dialog that has closed gives way to the window it came from.
-        while self.ours.windows.pop_if(|w| gone(w)).is_some() {}
-        let from = if self.has_the_person() { self.ours.windows.len().saturating_sub(1) } else { 0 };
-        let ours = &self.ours.windows[from..];
-        let mut window = self.app.get(which, until).ok().and_then(|w| w.element());
-        // A sheet is in the window it belongs to, and can have one of its own.
+    /// A step of ours is about to open something in this app, which runs already. What it has open now was there before that.
+    pub(crate) fn opens(&mut self) {
+        self.ours.first.get_or_insert_default().extend(windows::numbers(self.pid));
+        self.ours.started = true;
+    }
+
+    fn windows(&self, until: Moment) -> Vec<El> {
+        self.app.get("AXWindows", until).map(|w| w.elements()).unwrap_or_default()
+    }
+
+    /// The one that `which` names: `AXFocusedWindow` for keys, and `AXMainWindow` for a menu's command.
+    fn in_use(&self, which: &'static str, until: Moment) -> Result<El, Lost> {
+        around(self.app.get(which, until)?.element().ok_or(Lost::Nothing)?, until)
+    }
+
+    /// How many windows there are, and how many tabs in this one.
+    fn count(&self, window: &El, until: Moment) -> (usize, usize) {
+        let inside = |el: &El| el.get("AXChildren", until).map(|c| c.elements()).unwrap_or_default();
+        let is_tabs = |el: &El| el.get("AXRole", until).is_ok_and(|r| r.text() == "AXTabGroup");
+        // A browser has them a few levels down.
+        let mut level = inside(window);
         for _ in 0..4 {
-            let Some(w) = window else { return false };
-            if ours.contains(&w) {
-                return true;
+            if let Some(tabs) = level.iter().find(|el| is_tabs(el)) {
+                return (self.windows(until).len(), inside(tabs).len());
             }
-            window = w.get("AXParent", until).ok().and_then(|p| p.element());
+            level = level.iter().take(MOST).flat_map(inside).collect();
         }
-        false
+        (self.windows(until).len(), 0)
     }
 
-    /// Whether the person has this app in front, and not we.
-    pub(crate) fn has_the_person(&self) -> bool {
-        let now = front::now();
-        front::has(self.pid) && now.app == now.theirs
+    /// Whether a key of ours may go to the window in use, or a menu's command be given there. Asked last before it is sent. `closes`: it is
+    /// the one that closes a window or a tab. After that nothing is ours, as after any other that did so.
+    pub(crate) fn may_send(&mut self, which: &'static str, closes: bool, until: Moment) -> Result<(), No> {
+        if let Some((window, windows, tabs)) = self.ours.had.take() {
+            let now = self.count(&window, until);
+            if now.0 < windows || now.1 < tabs {
+                self.ours.ends();
+            }
+        }
+        let any = !self.ours.used.is_empty();
+        if !any && self.ours.started && self.may_be_a_draft(until) {
+            return Err(No::Cannot(DRAFT));
+        }
+        let had = self.in_use(which, until).ok().map(|w| (self.count(&w, until), w));
+        // From here on it has to be quick, since they can go to another window at any moment.
+        let window = match self.in_use(which, until) {
+            Ok(window) => Some(window),
+            // An app without a window takes a menu's command all the same, and there is none that it could be meant for.
+            Err(Lost::Nothing) if which == "AXMainWindow" && self.windows(until).is_empty() => None,
+            Err(_) => return Err(No::Cannot(UNKNOWN)),
+        };
+        let (uses, in_app) = theirs::uses(self.ears.key(), window.as_ref());
+        // What they did in a sheet was in its window.
+        let is_it = |w: &El| window.is_some() && around(w.clone(), until).ok() == window;
+        let asked = Asked {
+            ours: self.ours.used.iter().find(|(w, _)| Some(w) == window.as_ref()).map(|(_, at)| *at),
+            theirs: uses.into_iter().filter(|(w, _)| is_it(w)).map(|(_, at)| at).max(),
+            last: self.ours.used.last().is_some_and(|(w, _)| Some(w) == window.as_ref()),
+            in_app: in_app.is_some(),
+            old: window.as_ref().is_some_and(|w| {
+                let known = w.window().zip(self.ours.first.as_ref());
+                known.is_none_or(|(number, first)| first.contains(&number))
+            }),
+            any,
+            started: self.ours.started,
+        };
+        let may = may(asked);
+        clock::trace(&format!("may it go there: {may:?}, {asked:?}"));
+        may.map_err(No::Cannot)?;
+        if closes {
+            self.ours.ends();
+        } else {
+            self.ours.had = had.map(|((windows, tabs), w)| (w, windows, tabs));
+        }
+        Ok(())
+    }
+
+    /// Whether the cursor is in a text that isn't empty, or it can't be told.
+    fn may_be_a_draft(&self, until: Moment) -> bool {
+        let focus = match self.app.get("AXFocusedUIElement", until) {
+            Err(Lost::Nothing) => return false,
+            focus => focus.ok().and_then(|f| f.element()),
+        };
+        let Some(el) = focus else { return true };
+        match (el.get("AXRole", until).map(|r| r.text()), el.get("AXValue", until)) {
+            (Ok(role), Ok(value)) if FIELDS.contains(&role.as_str()) => !value.text().is_empty(),
+            (Ok(role), _) => {
+                FIELDS.contains(&role.as_str())
+                    || matches!(role.as_str(), "AXWebArea" | "AXGroup" | "AXUnknown")
+            }
+            _ => true,
+        }
     }
 }
+
+/// This window, or the one that it is a sheet of.
+fn around(mut window: El, until: Moment) -> Result<El, Lost> {
+    while window.get("AXRole", until)?.text() == "AXSheet" {
+        window = window.get("AXParent", until)?.element().ok_or(Lost::Unclear)?;
+    }
+    Ok(window)
+}
+
+/// So many things of one level are looked through for the tabs.
+const MOST: usize = 40;
 
 #[cfg(test)]
 #[path = "../../tests/unit/ours.rs"]

@@ -6,11 +6,11 @@
 mod form;
 #[path = "ours.rs"]
 mod ours;
+mod placed;
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::Command;
-use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -20,12 +20,12 @@ use engine::rules::{Caller, Level};
 use engine::{Call, Engine, Limits};
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
-use objc2_application_services::{AXUIElement, AXValue, AXValueType};
-use objc2_core_foundation::{CFArray, CFRetained, CFString, CFType, CGPoint, CGSize};
+use objc2_core_foundation::CGPoint;
 use objc2_core_graphics::{
     CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType,
     CGMouseButton,
 };
+use placed::placed;
 use serde_json::{Value, json};
 
 /// The window we work in. It tells each key it gets, and each time it gets or loses the keyboard.
@@ -104,40 +104,6 @@ fn click(at: CGPoint) {
         CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
         pause(20);
     }
-}
-
-/// A window of this process, by a word of its title, put here at this size, and its middle.
-fn placed(pid: u32, title: &str, x: f64) -> CGPoint {
-    let ask = |el: &AXUIElement, name: &'static str| {
-        let mut got: *const CFType = std::ptr::null();
-        // SAFETY: a name, and a place of ours to write to. What it gives is ours to let go of.
-        unsafe {
-            el.copy_attribute_value(&CFString::from_static_str(name), NonNull::from(&mut got));
-            NonNull::new(got.cast_mut()).map(|got| CFRetained::from_raw(got))
-        }
-    };
-    let window = form::wait(title, || {
-        // SAFETY: a number.
-        let all = ask(&*unsafe { AXUIElement::new_application(pid as i32) }, "AXWindows")?;
-        // SAFETY: it is a list of windows, as its documentation says.
-        let all = unsafe { CFRetained::cast_unchecked::<CFArray<AXUIElement>>(all) };
-        all.iter().find(|w| {
-            let named = ask(w, "AXTitle");
-            named.is_some_and(|t| t.downcast_ref::<CFString>().is_some_and(|t| t.to_string().contains(title)))
-        })
-    });
-    let (mut at, mut size) = (CGPoint::new(x, 40.0), CGSize::new(495.0, 500.0));
-    // SAFETY: each value is made of what its type says.
-    unsafe {
-        let size = AXValue::new(AXValueType::CGSize, NonNull::from(&mut size).cast()).unwrap();
-        let at = AXValue::new(AXValueType::CGPoint, NonNull::from(&mut at).cast()).unwrap();
-        // Twice: what it may have depends on where it stands.
-        for _ in 0..2 {
-            window.set_attribute_value(&CFString::from_static_str("AXSize"), &size);
-            window.set_attribute_value(&CFString::from_static_str("AXPosition"), &at);
-        }
-    }
-    CGPoint::new(x + 247.0, 330.0)
 }
 
 /// Like the form's, but as long as a browser may take to open.

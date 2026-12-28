@@ -17,11 +17,10 @@ use crate::ears::Ears;
 use crate::menus::Known;
 use crate::wake::Wake;
 use crate::walk::{self, Kept, Wrote};
-use crate::{apps, clock, quirks};
+use crate::{apps, clock, quirks, theirs};
 
 mod ours;
 use ours::Ours;
-pub(crate) use ours::{STARTS, in_use};
 
 /// Asked of a window as well, in the same question.
 const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
@@ -52,8 +51,8 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    /// `started`: when a step of ours started it, if one did.
-    pub(crate) fn new(pid: i32, key: &str, started: Option<Moment>) -> Session {
+    /// `started`: whether a step of ours has just started it.
+    pub(crate) fn new(pid: i32, key: &str, started: bool) -> Session {
         Session {
             pid,
             app: El::app(pid),
@@ -61,7 +60,7 @@ impl Session {
             key: key.to_owned(),
             menus: Known::default(),
             aimed: None,
-            ours: started.map(Ours::started).unwrap_or_default(),
+            ours: if started { Ours::started() } else { Ours::default() },
             wake: Wake::default(),
             kept: Kept::new(),
             wrote: Moment::default(),
@@ -77,7 +76,7 @@ impl Session {
     pub(crate) fn read(&mut self, scope: Scope, until: Moment) -> Result<View, Trouble> {
         clock::trace_read(|| "to read".to_owned());
         self.forget_wrote();
-        self.goes_on();
+        self.sees();
         self.wake.ask(&self.app, &self.key, until);
         let at = clock::now();
         let sorts = &self.sorts;
@@ -96,6 +95,9 @@ impl Session {
         clock::trace_read(|| "told which windows".to_owned());
         let [in_use, windows, focus] = &top[..] else { return Err(Trouble::Hung) };
         let roots = roots(in_use, windows);
+        if let Some(window) = in_use.element() {
+            theirs::has_keys(self.ears.key(), window);
+        }
 
         let (mut default, mut files) = (None, Vec::new());
         let (mut real, mut ahead) = (Vec::new(), HashMap::new());
@@ -133,16 +135,10 @@ impl Session {
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
-        self.shows(&real);
         let mut view = View { at, controls, focus, default, files, cut, loading };
         view.loading |=
             self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
         Ok(view)
-    }
-
-    /// The engine asks something, so the step it is at isn't over.
-    pub(crate) fn goes_on(&mut self) {
-        self.ours.goes_on();
     }
 
     /// Has the app say what happens in it from now on.

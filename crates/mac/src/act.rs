@@ -61,13 +61,13 @@ const OPENS_A_MENU: &str = "it opens a menu, which would take the person's keybo
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     s.listen(until);
     s.wrote(None);
-    s.begins();
+    let began = clock::now();
     // Before it is done, since that can close it.
     let used = permit.action().control().filter(|_| !matches!(permit.action(), Action::Keys(..)));
     let window = used.map(|c| s.window_of(c, until));
     let done = carry_out(s, permit, until);
     if let (Some(window), Ok(_)) = (window, &done) {
-        s.used(window);
+        s.used(window, began);
     }
     done
 }

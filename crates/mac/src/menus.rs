@@ -201,7 +201,6 @@ fn look(app: &El, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Lost>
 }
 
 const PASSWORD: &str = "the cursor is in a password field";
-const THEIR_WINDOW: &str = "the person is in this app, and its menu would act on the window that is in use there, which isn't known to be the one you work in, so it wasn't used. Use what your window shows, or wait until they are in another app";
 
 /// Chooses an item. Its menu stays shut. A press works only if macOS was asked just before and says that the item is
 /// enabled; otherwise it does nothing and still answers "done".
@@ -241,11 +240,8 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
         return Err(if early { No::Changed } else { No::Front });
     }
     s.menus.hold = None;
-    // Last, since they can go to another window at any moment. With no window at all it can't act on one of theirs.
-    let window = || s.app.get("AXMainWindow", until).err() != Some(Lost::Nothing);
-    if s.has_the_person() && window() && !s.is_ours("AXMainWindow", until) {
-        return Err(No::Cannot(THEIR_WINDOW));
-    }
+    // Last, since they can go to another window at any moment.
+    s.may_send("AXMainWindow", found.held & NO_COMMAND == 0 && found.letter == "w", until)?;
     act::perform(s, &found.el, &["AXPress"], until)
 }
 

@@ -47,7 +47,8 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         defer: false)
     let second = NSWindow(
         contentRect: NSRect(x: 200, y: 200, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
-    let dialog = NSPanel(
+    /// Made as it is first needed, as apps do.
+    lazy var dialog = NSPanel(
         contentRect: NSRect(x: 260, y: 260, width: 240, height: 90), styleMask: [.titled], backing: .buffered, defer: false)
     let asked = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
     let whole = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
@@ -258,6 +259,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         let bar = NSMenu(), file = NSMenu(title: "File"), export = NSMenu(title: "Export")
         export.addItem(withTitle: "As text", action: #selector(exported), keyEquivalent: "").target = self
         file.addItem(withTitle: "Save", action: #selector(save), keyEquivalent: "s").target = self
+        file.addItem(withTitle: "Shut it", action: #selector(shutIt), keyEquivalent: "w").target = self
         file.addItem(withTitle: "Export", action: nil, keyEquivalent: "").submenu = export
         for menu in [NSMenu(title: window.title), file] {
             let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
@@ -276,6 +278,10 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     @objc func volumeSet() { told("Volume=\(volume.integerValue)") }
     @objc func offPressed() { told("Off") }
     @objc func save() { told("Save") }
+    @objc func shutIt() {
+        NSApp.keyWindow?.close()
+        told("closed")
+    }
     @objc func exported() { told("Export") }
     @objc func go() {
         told("Go")

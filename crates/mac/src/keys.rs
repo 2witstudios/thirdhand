@@ -61,8 +61,6 @@ fn layout() -> HashMap<char, Key> {
     told.recv_timeout(quirks::MAIN_THREAD).unwrap_or_default()
 }
 
-const ELSEWHERE: &str = "This key could go into a window of the person's, so it wasn't pressed. Click the field or a control in the window first.";
-
 /// Presses them, where the permit says they land.
 pub(crate) fn press(
     s: &mut Session,
@@ -129,14 +127,12 @@ pub(crate) fn press(
             held |= flag;
         }
     }
-    // Last, since they can go to another window at any moment.
-    if !s.is_ours("AXFocusedWindow", until) {
-        return Err(No::Cannot(ELSEWHERE));
-    }
     // With a command the app reads the key itself.
     let letter = letter
         .filter(|_| !chord.commands())
         .map(|l| if chord.shift { l.to_uppercase().collect() } else { l.to_string() });
+    // Last, since they can go to another window at any moment.
+    s.may_send("AXFocusedWindow", chord.cmd && matches!(chord.key.as_str(), "w" | "q"), until)?;
     send(s.pid, code, held, letter.as_deref())?;
     Ok(Answer::Told)
 }

@@ -26,7 +26,7 @@ fn a_wait_ends_with_the_bell_or_on_time() {
 
 #[test]
 fn of_many_changes_the_first_and_the_last_are_kept() {
-    let mut heard = Heard { pid: 0, events: Vec::new(), opened: 0, windows: Vec::new() };
+    let mut heard = Heard { pid: 0, events: Vec::new(), opened: 0 };
     (0..5).for_each(|_| heard.note(What::Changed));
     heard.note(What::Quit);
     assert_eq!(heard.events.len(), 3);

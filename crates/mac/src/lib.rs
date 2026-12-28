@@ -36,6 +36,7 @@ pub mod question;
 pub mod quirks;
 mod session;
 mod start;
+mod theirs;
 mod touch;
 mod typed;
 mod wake;
@@ -83,7 +84,7 @@ impl Mac {
             all.retain(|pid, _| apps::runs(*pid));
         }
         let by_us = || lock(&self.started).take_if(|(key, _)| *key == app.key).map(|(_, at)| at);
-        let by_us = || by_us().filter(|at| clock::now().since(*at) < session::STARTS);
+        let by_us = || by_us().is_some_and(|at| clock::now().since(at) < quirks::PAGES);
         let new = || (started, app.key.clone(), Arc::new(Mutex::new(Session::new(pid, &app.key, by_us()))));
         Ok(Arc::clone(&all.entry(pid).or_insert_with(new).2))
     }
@@ -113,9 +114,10 @@ impl Mac {
         }
         if let Action::Start(file) = permit.action() {
             let running = i32::try_from(app.run).ok().filter(|pid| *pid > 0 && apps::runs(*pid));
-            match running.and_then(|pid| lock(&self.sessions).get(&pid).map(|(.., s)| Arc::clone(s))) {
-                Some(session) => lock(&session).begins(),
-                None => *lock(&self.started) = running.is_none().then(|| (app.key.clone(), began)),
+            if running.is_none() {
+                *lock(&self.started) = Some((app.key.clone(), began));
+            } else if let Ok(session) = self.session(app) {
+                lock(&session).opens();
             }
             return start::start(app, file.as_deref(), permit.ticket(), until);
         }
@@ -216,7 +218,6 @@ impl Hands for Mac {
             };
             let key = {
                 let mut session = lock(&session);
-                session.goes_on();
                 // That it ended is known without asking it.
                 if may_use(&app.key) {
                     session.listen(until);

@@ -12,7 +12,7 @@ use objc2_application_services::{AXError, AXObserver, AXUIElement};
 use objc2_core_foundation::{CFRetained, CFRunLoop, CFString, kCFRunLoopCommonModes};
 
 use crate::ax::El;
-use crate::{apps, called, clock, lock, session, touch, typed};
+use crate::{apps, called, clock, lock, theirs, typed};
 
 /// Asked of the app itself, which then tells it of everything in it.
 const NAMES: [&str; 26] = [
@@ -50,22 +50,7 @@ struct Heard {
     events: Vec<Event>,
     /// How many windows, sheets and menus it opened, ever.
     opened: usize,
-    /// The windows among them that nobody asked for yet.
-    windows: Vec<Opened>,
 }
-
-/// A window that an app has opened.
-pub(crate) struct Opened {
-    pub(crate) window: El,
-    pub(crate) at: Moment,
-    /// When the person had last pressed a key or a button.
-    pub(crate) touched: Moment,
-    /// Whether they may have done that in this app.
-    pub(crate) in_use: bool,
-}
-
-/// Of so many windows an app says that they opened, until somebody asks.
-const KEPT: usize = 32;
 
 /// What was heard of every app that is listened to.
 struct Book {
@@ -102,22 +87,11 @@ unsafe extern "C-unwind" fn hear(
     // SAFETY: macOS gives a name that lives as long as this call.
     let name = unsafe { name.as_ref() }.to_string();
     let opens = matches!(name.as_str(), "AXWindowCreated" | "AXSheetCreated" | "AXMenuOpened");
-    let pid = lock(&BOOK).apps.get(&key.addr()).map(|h| h.pid);
-    let window = pid.filter(|_| name == "AXWindowCreated").map(|pid| {
-        let at = clock::now();
+    if name == "AXFocusedWindowChanged" {
         // SAFETY: macOS lends it for as long as this call.
-        let window = El::lent(unsafe { el.as_ref() });
-        Opened {
-            window,
-            at,
-            touched: Moment(at.0.saturating_sub(touch::idle())),
-            in_use: session::in_use(pid),
-        }
-    });
+        theirs::has_keys(key.addr(), El::lent(unsafe { el.as_ref() }));
+    }
     if let Some(heard) = lock(&BOOK).apps.get_mut(&key.addr()) {
-        heard.windows.extend(window);
-        let more = heard.windows.len().saturating_sub(KEPT);
-        heard.windows.drain(..more);
         heard.opened += usize::from(opens);
         heard.note(What::Changed);
     }
@@ -143,7 +117,8 @@ impl Ears {
     pub(crate) fn new(pid: i32) -> Ears {
         static NEXT: AtomicUsize = AtomicUsize::new(1);
         let key = NEXT.fetch_add(1, Relaxed);
-        lock(&BOOK).apps.insert(key, Heard { pid, events: Vec::new(), opened: 0, windows: Vec::new() });
+        lock(&BOOK).apps.insert(key, Heard { pid, events: Vec::new(), opened: 0 });
+        theirs::watch(key, pid);
         Ears { key, pid, observer: None, asked: 0 }
     }
 
@@ -173,16 +148,12 @@ impl Ears {
     pub(crate) fn opened(&self) -> usize {
         lock(&BOOK).apps.get(&self.key).map_or(0, |h| h.opened)
     }
-
-    /// The windows that opened since this was last asked.
-    pub(crate) fn take_opened(&self) -> Vec<Opened> {
-        lock(&BOOK).apps.get_mut(&self.key).map(|h| std::mem::take(&mut h.windows)).unwrap_or_default()
-    }
 }
 
 impl Drop for Ears {
     fn drop(&mut self) {
         lock(&BOOK).apps.remove(&self.key);
+        theirs::forget(self.key);
         if let (Some(Observer(o)), Some(main)) = (&self.observer, CFRunLoop::main()) {
             // SAFETY: a source of the observer's own, and a constant.
             unsafe { main.remove_source(Some(&o.run_loop_source()), kCFRunLoopCommonModes) };

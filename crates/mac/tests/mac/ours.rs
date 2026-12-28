@@ -1,4 +1,5 @@
-//! Which window of the form a key of ours goes to: never one that can be the person's, and always the dialog that our own click opened.
+//! Which window of the form a key of ours goes to: never one that can be the person's, and always the dialog that they
+//! never touched, whenever it came.
 
 use super::*;
 
@@ -17,7 +18,21 @@ fn click_on(engine: &Engine, name: &str) {
     println!("       click {name}: {:?}", out.receipts);
 }
 
-const SAYS: &str = "Click the field or a control in the window first.";
+const THEIRS: &str = "The person was in that window last.";
+const ANOTHER: &str = "This isn't the window you used last";
+const NOTHING: &str = "Nothing in this app was used yet.";
+
+/// Has a step of ours start TextEdit, or open a file in it, and then press a key. What it showed before, the receipt, and what it shows after.
+fn new_text(engine: &Engine, file: Option<&str>) -> (String, String, String) {
+    let before = engine.look(&call(), Some("TextEdit"), file, None).text;
+    pause(2500);
+    let shows = || engine.look(&call(), Some("TextEdit"), None, None).text;
+    println!("{before}\n{}", shows());
+    let before = before + &shows();
+    let out = engine.act(&call(), "TextEdit", &json!([{"do": "press", "target": "delete"}]));
+    pause(500);
+    (before, format!("{:?}", out.receipts), shows())
+}
 
 /// Gives how many of these went wrong.
 pub(crate) fn windows() -> usize {
@@ -44,27 +59,63 @@ pub(crate) fn windows() -> usize {
     for (who, pid) in [("they are in it", form.run), ("they are in another app", form.theirs)] {
         bring(pid);
         let (said, told) = pressed(&engine, &form, "cmd+s");
-        check(&format!("no key into their only window, {who}"), told.is_empty() && said.contains(SAYS));
+        check(&format!("no key into their only window, {who}"), told.is_empty() && said.contains(NOTHING));
     }
     click_on(&engine, "News");
     let (_, told) = pressed(&engine, &form, "cmd+s");
     check("once something was used in it, it is ours", told.iter().any(|t| t == "Save"));
 
-    // They open another one themselves, and go to another app.
-    let asked = Command::new("kill").args(["-USR1", &form.run.to_string()]).status().unwrap();
-    assert!(asked.success());
-    form::wait("two windows", || form.told().iter().any(|t| t == "two windows").then_some(()));
-    pause(500);
-    bring(form.theirs);
-    let (said, told) = pressed(&engine, &form, "cmd+s");
-    check("no key into the window they opened", told.is_empty() && said.contains(SAYS));
+    // They open another one themselves, write in it, and go to another app.
+    let second = |form: &form::Form| {
+        let asked = Command::new("kill").args(["-USR1", &form.run.to_string()]).status().unwrap();
+        assert!(asked.success());
+        form::wait("two windows", || form.told().iter().any(|t| t == "two windows").then_some(()));
+        pause(500);
+        click(placed(form.run, "Second", 620.0));
+        pause(200);
+        key(14, CGEventFlags::empty());
+        pause(1500);
+    };
+    let in_second = |form: &form::Form| form.told().iter().filter(|t| t.ends_with(" in Second")).count();
+    second(&form);
+    for who in ["they are in it", "they are in another app"] {
+        let (said, told) = pressed(&engine, &form, "cmd+s");
+        check(
+            &format!("no key into the window they wrote in, {who}"),
+            told.is_empty() && said.contains(THEIRS),
+        );
+        bring(form.theirs);
+    }
     drop(form);
 
-    // What our own click opens takes our Return, also a sheet that comes long after it.
+    // Their draft was there before us, in a window under ours. Ours closes by our own keys, and then nothing goes into theirs.
+    let form = form::open(&folder, 1);
+    second(&form);
+    bring(form.theirs);
+    let engine = new();
+    engine.look(&call(), Some("Contract"), None, None);
+    let had = in_second(&form);
+    let (said, _) = pressed(&engine, &form, "delete");
+    check("no key into their draft at first", said.contains(NOTHING) && in_second(&form) == had);
+    click_on(&engine, "News");
+    let (said, _) = pressed(&engine, &form, "delete");
+    check("nor once another window was used", said.contains(ANOTHER) && in_second(&form) == had);
+    placed::in_use(form.run, "Contract");
+    pause(500);
+    let (said, told) = pressed(&engine, &form, "cmd+w");
+    check(&format!("our window closes: {said}"), told.iter().any(|t| t == "closed"));
+    pause(500);
+    for _ in 0..2 {
+        let (said, _) = pressed(&engine, &form, "delete");
+        check("no key into the draft that was under it", said.contains(NOTHING) && in_second(&form) == had);
+    }
+    drop(form);
+
+    // A dialog that they never touched takes our Return, also one that comes long after our click.
     for (n, (name, late)) in
         [("Ask", 0), ("Soon", 400), ("Sheet", 2800), ("Slow", 2800)].into_iter().enumerate()
     {
-        let form = form::open(&folder, n + 1);
+        let form = form::open(&folder, n + 2);
         let engine = new();
         engine.look(&call(), Some("Contract"), None, None);
         let mut renamed = 0;
@@ -77,18 +128,33 @@ pub(crate) fn windows() -> usize {
             pause(late);
             let (said, told) = pressed(&engine, &form, "return");
             renamed += usize::from(told.iter().any(|t| t == "Renamed"));
-            if name == "Slow" {
-                // Nothing tells whose it is. Something used in it does.
-                check(
-                    "a dialog that comes long after our step: no key",
-                    told.is_empty() && said.contains(SAYS),
-                );
-                click_on(&engine, "Rename");
-            }
+            check(&format!("{name}: {said}"), told.iter().any(|t| t == "Renamed"));
         }
-        let want = if name == "Slow" { 0 } else { 5 };
-        check(&format!("{name}: Return answered it {renamed} times in 5"), renamed == want);
+        check(&format!("{name}: Return answered it {renamed} times in 5"), renamed == 5);
     }
+    // TextEdit brings back what they had written and not saved, also when a step of ours starts it.
+    let edits = |file: Option<&str>| new_text(&new(), file);
+    assert!(Command::new("open").args(["-a", "TextEdit"]).status().unwrap().success());
+    pause(4000);
+    key(45, CGEventFlags::MaskCommand);
+    pause(1500);
+    (0..5).for_each(|_| key(14, CGEventFlags::empty()));
+    pause(4000);
+    key(12, CGEventFlags::MaskCommand);
+    pause(4000);
+    let (text, said, after) = edits(None);
+    println!("       started by us, TextEdit shows their draft: {}", text.contains("eeeee"));
+    let kept =
+        !text.contains("eeeee") || said.contains("The cursor may be in a text") && after.contains("eeeee");
+    check(&format!("no key into a draft that came back: {said}"), kept);
+    let file = folder.join("theirs.txt");
+    std::fs::write(&file, "Their words").unwrap();
+    let (_, said, after) = edits(file.to_str());
+    check(
+        &format!("nor into a file that we opened in an app that runs: {said}"),
+        !said.contains("Sent") && !said.contains("Confirmed") && after.contains("Their words"),
+    );
+    let _ = Command::new("pkill").args(["-x", "TextEdit"]).status();
     let _ = std::fs::remove_dir_all(&folder);
     println!("{} {wrong:?}", if wrong.is_empty() { "ok    " } else { "FAILED" });
     wrong.len()
