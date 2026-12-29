@@ -457,6 +457,7 @@ sign-of-another-key@landing ~ receipt.rs ~ heard.said(What::Landed(acted.ticket)
 password-does-not-stop@landing ~ receipt.rs ~ return Some(Receipt::Sent(Reason::new(words).done().stopping())); ~ return Some(Receipt::Sent(Reason::new(words).done()));
 password-not-told@landing ~ receipt.rs ~ if heard.said(What::InPassword(acted.ticket)) { ~ if false && heard.said(What::InPassword(acted.ticket)) {
 late-key-passes@landing ~ landing.rs ~ .count() == 1; ~ .count() > 0;
+late-deletion-passes@landing ~ landing.rs ~ replaced > 1 && takes(other) ~ replaced > 99 && takes(other)
 late-key-forgotten@landing ~ landing.rs ~ retain(|other| !only || other != key) ~ retain(|other| other != key)
 locked-capitals@landing ~ landing.rs ~ (other.key == key.key || ~ (other == key ||
 break-at-the-end-cut@landing ~ landing.rs ~ (0..=self.ends) ~ (0..=0)

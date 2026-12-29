@@ -69,7 +69,7 @@ fn seen_after(first: &str, second: &str) -> bool {
     let mut page = Unseen::default();
     page.goes(&key(first));
     page.goes(&key(second));
-    page.landed(&key(second))
+    page.landed(&key(second), 0)
 }
 
 #[test]
@@ -97,21 +97,35 @@ fn a_key_that_is_still_on_its_way_never_passes_for_another() {
 }
 
 #[test]
+fn a_letter_over_a_selection_can_be_a_late_deletion() {
+    let aab = |from, to, pressed: &str| field("aab", from, to).after(&key(pressed));
+    assert_eq!(aab(0, 2, "a"), aab(1, 1, "backspace"));
+    for (first, replaced, seen) in
+        [("backspace", 2, false), ("delete", 2, false), ("backspace", 1, true), ("n", 2, true)]
+    {
+        let mut page = Unseen::default();
+        page.goes(&key(first));
+        page.goes(&key("a"));
+        assert_eq!(page.landed(&key("a"), replaced), seen, "{first}, then a letter over {replaced}");
+    }
+}
+
+#[test]
 fn only_its_own_sign_ends_it_and_each_key_counts() {
     let (mut page, n) = (Unseen::default(), key("n"));
     for _ in 0..3 {
         page.goes(&n);
-        assert!(page.landed(&n), "each was seen before the next one went");
+        assert!(page.landed(&n, 0), "each was seen before the next one went");
     }
     page.goes(&n);
     // The next one went before that was seen: what shows then can be either's, so neither is told, nor any later.
     for _ in 0..3 {
         page.goes(&n);
-        assert!(!page.landed(&n));
+        assert!(!page.landed(&n, 0));
     }
     page.goes(&key("a"));
-    assert!(page.landed(&key("a")));
-    assert!(!Unseen::default().landed(&n), "it never went");
+    assert!(page.landed(&key("a"), 0));
+    assert!(!Unseen::default().landed(&n, 0), "it never went");
 }
 
 const HERE: &str = "The field it was meant for changed just as this key changes it.";

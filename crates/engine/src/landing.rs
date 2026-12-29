@@ -53,18 +53,23 @@ impl Unseen {
         self.0.push(key.clone());
     }
 
-    /// Whether a field that shows what this key gives shows this key, and not another one that is still on its way.
-    pub fn landed(&mut self, key: &Chord) -> bool {
-        let only = self.0.iter().filter(|other| alike(other, key)).count() == 1;
+    /// Whether a field that shows what this key gives shows this key, and not another one that is still on its way. If it
+    /// replaced more than one character, one taken out can give the same: "aab" becomes "ab" either way.
+    pub fn landed(&mut self, key: &Chord, replaced: usize) -> bool {
+        let same = |other: &&Chord| alike(other, key) || replaced > 1 && takes(other);
+        let only = self.0.iter().filter(same).count() == 1;
         self.0.retain(|other| !only || other != key);
         only
     }
 }
 
+fn takes(key: &Chord) -> bool {
+    matches!(&*key.key, "backspace" | "delete") && !key.commands()
+}
+
 /// Whether another key can do to a text what this one does. Capitals can be locked, and what a key gives with shift or
 /// AltGr is the keyboard's to say, but for the letters of English.
 fn alike(other: &Chord, key: &Chord) -> bool {
-    let takes = |k: &Chord| matches!(&*k.key, "backspace" | "delete");
     let plain = |k: &Chord| letter(k).is_none_or(|c| c.is_ascii_alphabetic());
     let third = other.ctrl && other.alt;
     let unsure = letter(other).is_some() && (third || other.shift && !plain(other));
