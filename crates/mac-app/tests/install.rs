@@ -66,7 +66,11 @@ impl Mac {
 
     /// The script with this Mac's folder and programs, all but the `real` ones.
     fn script(&self, team: &str, real: &[&str]) -> String {
-        let mut script = SCRIPT.replace("\nTEAM=\n", &format!("\nTEAM={team}\n"));
+        let ours = SCRIPT.lines().find(|l| l.starts_with("TEAM=")).unwrap();
+        let named =
+            |t: &str| t.len() == 10 && t.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
+        assert!(named(&ours[5..]), "no team");
+        let mut script = SCRIPT.replace(&format!("\n{ours}\n"), &format!("\nTEAM={team}\n"));
         script = script.replace("=/Applications/", &format!("={}/Applications/", self.0.display()));
         for name in ["sw_vers", "codesign", "open", "curl", "id", "mv"] {
             let there = if name == "mv" { "/bin/mv".to_owned() } else { format!("/usr/bin/{name}") };
@@ -154,7 +158,6 @@ fn what_isnt_ours_never_gets_there() {
 #[test]
 fn it_says_what_is_missing_before_it_downloads() {
     let mac = Mac::new("missing");
-    mac.refuses(&mac.script("", &[]), "there is no release yet");
     mac.has("sw_vers", "echo 14.7");
     mac.refuses(&mac.script("ABCDE12345", &[]), "it needs macOS 15 or later, and this is 14.7");
     mac.has("sw_vers", "echo 27.3");

@@ -40,7 +40,12 @@ fn a_stranger_hears_only_that_it_is_one() {
 fn purepoints_daemon_hears_what_is_missing() {
     assert_eq!(callers(Err("no version".to_owned())).says(Ok(true)), "no version");
     let waits = callers(Ok(Introduced::default())).says(Ok(true));
-    assert_eq!(waits, "PurePoint's app hasn't introduced its daemon yet");
+    assert!(
+        waits.starts_with("PurePoint's app hasn't introduced its daemon yet. Opening PurePoint"),
+        "{waits}"
+    );
+    // PurePoint's chat shows no more of it.
+    assert!(waits.ends_with("what to do") && waits.chars().count() <= 300, "{waits}");
     // A copy that was built here has no team to know anyone by, and says so of itself.
     let unsigned = Callers { daemon: Err("not signed".to_owned()), introduced: Err("not signed".to_owned()) };
     assert_eq!(unsigned.why(&Peer::default()), "not signed");

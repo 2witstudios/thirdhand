@@ -1,6 +1,8 @@
 //! Who is calling. PurePoint's daemon speaks for the person, once its app has introduced it (contract C14). Everyone
 //! else is asked about, in thirdhand's own window.
 
+use std::time::Duration;
+
 use mac_app::introduce::{self, Introduced, Wants};
 use mac_app::signature::{self, Wanted, own_team};
 use server::{Known, Peer, Strangers, Who};
@@ -9,8 +11,12 @@ use server::{Known, Peer, Strangers, Who};
 const APP: &str = "com.2witstudios.PurePoint";
 /// The first version of it that starts its daemon in an environment it made itself. Before that, an agent could have it
 /// introduce a daemon of the agent's choice: `docs/questions.md`, part 5. None is out yet, so nobody is vouched for.
+/// Set last, to the version of exactly the build that passed `introduction.yml`. A signed candidate counts as its version for
+/// good, since somebody may have a copy: if it had a fault, the mended one has a higher number, and that one goes here.
 const SINCE: Option<&str> = None;
 const DAEMON: &str = "pu-engine";
+/// How long its introduction gets if its first call is here before that. The app introduces it 1 s after we ended.
+const WAIT: Duration = Duration::from_secs(5);
 
 /// Who was introduced, or why nobody can be.
 pub(crate) struct Callers {
@@ -20,26 +26,35 @@ pub(crate) struct Callers {
 }
 
 impl Callers {
-    /// Listens for introductions. Nobody can be introduced to a copy that has no team of its own, as one that was built
-    /// here, or that launchd didn't start.
+    /// Listens for introductions, each time launchd starts us: PurePoint's app introduces its daemon again whenever that
+    /// connects, so a restart of either is no matter.
     pub(crate) fn hear(id: &str) -> Callers {
         let team = own_team().ok_or("this copy of thirdhand isn't signed by a team, so it trusts no program");
         let team = team.map_err(str::to_owned);
         let daemon = team.clone().and_then(|team| Wanted::from_team(&team, DAEMON, ""));
-        let introduced = team.and_then(|team| {
+        let wants = team.and_then(|team| {
             let since = SINCE.ok_or("no version of PurePoint's app is trusted with your answers yet")?;
             let since = format!("and info [CFBundleShortVersionString] >= \"{since}\"");
             let (app, any) = (Wanted::from_team(&team, APP, &since)?, Wanted::from_team(&team, APP, "")?);
-            let wants = Wants { app, any, daemon: daemon.clone()? };
-            introduce::listen(&format!("{id}.introduce"), wants, |judged| match judged {
-                Ok(()) => eprintln!("introduced: vouched for"),
-                Err(why) => eprintln!("introduced: not vouched for: {why}"),
-            })
+            Ok(Wants { app, any, daemon: daemon.clone()? })
         });
+        // It is answered in any case, and with why nobody can be: launchd keeps starting us for one that isn't taken.
+        let nobody = wants.as_ref().err().cloned();
+        let heard = introduce::listen(&format!("{id}.introduce"), wants, |judged| match judged {
+            Ok(token) => eprintln!("introduced: vouched for process {:?}", introduce::number(token)),
+            Err(why) => eprintln!("introduced: not vouched for: {why}"),
+        });
+        let introduced = nobody.map_or(heard, Err);
         if let Err(why) = &introduced {
             eprintln!("nobody can be introduced: {why}");
         }
         Callers { daemon, introduced }
+    }
+
+    /// Whether it is PurePoint's daemon, by its signature.
+    fn is_daemon(&self, peer: &Peer) -> Result<bool, &String> {
+        let is = |daemon| peer.token.is_some_and(|token| signature::process(&token, daemon).is_ok());
+        self.daemon.as_ref().map(is)
     }
 
     /// Why nobody vouches for a process, by whether it is PurePoint's daemon. If it isn't, it hears nothing of the others.
@@ -65,9 +80,13 @@ impl Who for Callers {
         known
     }
 
+    fn waits(&self, peer: &Peer, over: &dyn Fn() -> bool) -> bool {
+        let Some((introduced, token)) = self.introduced.as_ref().ok().zip(peer.token) else { return false };
+        introduced.comes(&token, || self.is_daemon(peer) == Ok(true), over, WAIT)
+    }
+
     fn why(&self, peer: &Peer) -> String {
-        let is = |daemon| peer.token.is_some_and(|token| signature::process(&token, daemon).is_ok());
-        self.says(self.daemon.as_ref().map(is))
+        self.says(self.is_daemon(peer))
     }
 }
 
