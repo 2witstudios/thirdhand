@@ -1,0 +1,34 @@
+name: Measure
+on: { push: { branches: [pu/measure-sign-again] } }
+permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  late:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+        part: [Chrome, Edge, planted]
+    env: { PYTHONUTF8: 1, PROOF: . }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
+          Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
+      - if: matrix.part == 'planted'
+        run: python app/windows/suite/plant.py page-believed not-asked no-block field-block believed
+      - if: matrix.part == 'planted'
+        run: proof/apps/windows/build.ps1 wpf
+      - run: ./.github/clear-desktop.ps1
+      - timeout-minutes: 32
+        shell: bash
+        run: |
+          n=0; r() { echo "=== $*"; timeout "$@" || { echo "BROKE OFF OR RED: $*"; n=1; }; }; s=app/windows/suite; b=${{ matrix.part }}
+          case $b in
+            planted) r 1500 python $s/plant.py --suites ;;
+            *) r 900 python $s/web/elsewhere.py $b 12 held there back list; r 900 python $s/web/landed.py $b 9 ;;
+          esac; exit $n
