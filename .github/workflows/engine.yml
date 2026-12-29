@@ -1,23 +1,24 @@
 name: Engine
-on: { workflow_dispatch: }
+on:
+  push: { branches: [main, "break/**"] }
+  pull_request:
+  schedule:
+    - cron: "17 3 * * *" # each night
+    - cron: "17 5 * * 0" # each week
+  workflow_dispatch: # both, or the planted faults alone
+    inputs: { faults_only: { type: boolean, description: "Only the planted faults" } }
 permissions: { contents: read }
+concurrency: { group: "engine-${{ github.event_name }}-${{ github.event.schedule }}-${{ inputs.faults_only }}-${{ github.ref }}", cancel-in-progress: true }
+
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { path: new }
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { path: old, ref: d00bbd39f2e849df3065fabe15bd3f4fc1726c5f }
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { path: main, ref: 8ae210c4c33030788a65d4fdb803524f6de88e01 }
-      - run: cd new && rustup toolchain install && rustup target add aarch64-apple-darwin
-      - run: new/crates/mac/tests/turns.sh put
-      - run: |
-          for t in new main old; do (cd $t && rustup toolchain install && rustup target add aarch64-apple-darwin); done
-      - run: cd old && cargo check -p mac-hands --test item --locked --target aarch64-apple-darwin
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin
+      - run: cargo clippy -p mac-hands --all-targets --locked --target aarch64-apple-darwin -- -D warnings
       - if: always()
-        run: cd main && cargo check -p mac-hands --test item --locked --target aarch64-apple-darwin
+        run: cargo clippy -p engine -p hands -p server --all-targets --locked -- -D warnings
       - if: always()
-        run: cd new && cargo check -p mac-hands --test item --locked --target aarch64-apple-darwin
+        run: ./check.sh fmt rules
