@@ -1,3 +1,5 @@
+use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_MORE_DATA, ERROR_SUCCESS};
+
 use super::*;
 
 /// What isn't said to be unlocked and in use counts as locked.
@@ -65,4 +67,14 @@ fn until_free(looks: &Looks, left: usize) {
     while looks.0.load(Ordering::SeqCst) > left {
         std::thread::yield_now();
     }
+}
+
+#[test]
+fn only_a_rule_that_is_off_or_not_there_leaves_it_to_the_person() {
+    let text = |text: &str| text.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
+    let on = |read, value: &[u8]| is_on(read, Some(value));
+    assert!(!on(ERROR_FILE_NOT_FOUND, &[]) && !on(ERROR_SUCCESS, &text("0")) && !on(ERROR_SUCCESS, &[0; 4]));
+    assert!(on(ERROR_SUCCESS, &text("1")) && on(ERROR_SUCCESS, &[1, 0, 0, 0]));
+    // Whatever can't be read or understood may be one.
+    assert!(on(ERROR_ACCESS_DENIED, &[]) && on(ERROR_SUCCESS, &text("yes")) && is_on(ERROR_MORE_DATA, None));
 }
