@@ -10,11 +10,12 @@ use windows::Win32::UI::Accessibility::*;
 use windows::core::{BSTR, Error};
 
 use crate::classic::{self, Sort};
+use crate::desk::Win;
 use crate::read::{self, Node};
 use crate::session::Session;
 use crate::uia::Element;
 use crate::{
-    No, bars, boxes, clicks, clock, desk, ears, focus, front, held, keys, menus, pages, quirks, uia,
+    No, bars, boxes, claim, clicks, clock, desk, ears, focus, front, held, keys, menus, pages, quirks,
 };
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
@@ -23,7 +24,8 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     if !matches!(action, Action::Keys(..)) {
         s.worked_in(action.control());
     }
-    let windows = s.windows();
+    let (windows, tabs, began) = (s.in_order(), s.tabs(), clock::now());
+    s.facts.look(&tabs);
     let top = windows.first().ok_or(No::Gone)?.handle;
     if matches!(action, Action::Front) {
         // To ask for the front closes their list.
@@ -45,6 +47,10 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
             let _ = clicks::watch(s.pid);
         }
     }
+    claim::told(s, action, &tabs, began, |s| go_on(s, action, &windows, until))
+}
+
+fn go_on(s: &mut Session, action: &Action, windows: &[Win], until: Moment) -> Result<Answer, No> {
     s.still_opens(action)?;
     // What opens may come in front of them, and take what they type.
     if opens(action) && focus::is_elsewhere(s.worked) {
@@ -60,10 +66,12 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         Action::Fold(c) => fold(s, c, until),
         Action::Pick { of, option } => pick(s, of, option, until),
         // Its commands would work on what the field holds.
-        Action::Menu(_) if in_password(s, top) => Err(No::Cannot("the cursor is in a password field")),
-        Action::Menu(item) if menus::has_bar(&windows) => menus::choose(&windows, item, s.in_front(), until),
-        Action::Menu(item) => bars::choose(s.pid, &|| s.windows(), item, s.in_front(), until),
-        Action::Keys(chord, at) => keys::press(s, &windows, chord, at.as_ref(), until),
+        Action::Menu(_) if keys::in_password(s, windows) => {
+            Err(No::Cannot("the cursor is in a password field"))
+        }
+        Action::Menu(item) if menus::has_bar(windows) => menus::choose(s, windows, item, until),
+        Action::Menu(item) => bars::choose(s, item, until),
+        Action::Keys(chord, at) => keys::press(s, windows, chord, at.as_ref(), until),
         // Handled before: the first needs no running app.
         Action::Start(_) | Action::Front => Err(No::Gone),
     };
@@ -82,16 +90,6 @@ fn opens(action: &Action) -> bool {
         Action::Menu(item) => item.path.last().is_some_and(|name| asks(name)),
         _ => false,
     }
-}
-
-/// Whether the cursor is in a password field. Also if the control that has it doesn't say.
-fn in_password(s: &Session, top: isize) -> bool {
-    let focus = desk::focus_of(top);
-    if focus.is_some_and(desk::hides_text) {
-        return true;
-    }
-    // Behind other apps only classic windows have a cursor, and those were just asked.
-    s.in_front() && uia::focused().is_some_and(|e| e.secure())
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

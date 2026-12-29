@@ -1,10 +1,11 @@
 //! A click of the person's that we haven't heard of yet is waited for, and nothing else is.
 //! `cargo test -p windows-hands -- --ignored` on a machine nobody is using.
 //!
-//! Three faults that must turn it red, on Server 2025 and on ARM:
+//! Four faults that must turn it red, on Server 2025 and on ARM:
 //! - `choice::click_awaited` says no each time.
-//! - It doesn't ask whether the click was heard already.
+//! - It doesn't ask whether the app would be sent back at all.
 //! - `ears::unheard` says yes each time.
+//! - `ears::hands` notes a key as it does a move.
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
@@ -14,14 +15,17 @@ use hands::Hands;
 use hands::contract::Stage;
 use windows::Win32::Foundation::{CloseHandle, HWND};
 use windows::Win32::System::Threading::{OpenThread, ResumeThread, SuspendThread, THREAD_SUSPEND_RESUME};
+use windows::Win32::UI::Input::KeyboardAndMouse::VK_X;
 use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_APP};
+use windows_hands::Windows;
 
 mod person;
 mod stage;
 use person::{click_in, in_front, shown, switch_to};
 use stage::{Form, at_full, folder, open, wait};
 
-/// A wait for a click takes 70 ms if none comes. To bring the app and have it go back takes some 40 ms on a slow machine.
+/// A wait for a click takes 70 ms if nothing is heard, and 35 if it can have come in the same step of the clock as the last that
+/// was heard.
 const NO_WAIT: Duration = Duration::from_millis(60);
 const ONE_WAIT: Duration = Duration::from_millis(130);
 
@@ -52,12 +56,20 @@ fn slow_once(form: HWND) {
 }
 
 /// Nothing is heard of the person until this is done. What they do meanwhile is heard after it.
-fn unheard(does: impl FnOnce()) {
-    // SAFETY: a thread of this program, and it goes on whatever happens in between. It waits for a message just now, so
-    // it holds nothing that others need.
+fn unheard(hands: &Windows, does: impl FnOnce()) {
+    // SAFETY: a thread of this program, and it goes on whatever happens in between.
     unsafe {
         let ears = OpenThread(THREAD_SUSPEND_RESUME, false, person::ears()).unwrap();
-        assert!(SuspendThread(ears) != u32::MAX, "it can't be held");
+        // It can be holding what others need just then. So they are asked first, and it goes on once more if they get no answer.
+        while !std::thread::scope(|s| {
+            assert!(SuspendThread(ears) != u32::MAX, "it can't be held");
+            let asks = s.spawn(|| hands.person());
+            let end = hands.now() + Duration::from_millis(200);
+            while !asks.is_finished() && hands.now() < end {
+                std::thread::yield_now();
+            }
+            asks.is_finished() || ResumeThread(ears) == u32::MAX
+        }) {}
         let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(does));
         assert!(ResumeThread(ears) != u32::MAX, "it can't go on");
         CloseHandle(ears).unwrap();
@@ -83,7 +95,7 @@ fn a_click_that_isnt_heard_yet_counts() {
         engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }]));
         pass(&form, 100);
         let mut waited = false;
-        unheard(|| {
+        unheard(&form.hands, || {
             if how == "after a move of ours" {
                 person::move_by_nothing();
             }
@@ -129,7 +141,7 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
     };
 
     // They press the button in an app that is slow, and we hear of it before it comes forward. It is theirs at once.
-    let slow = (0..5).map(|_| {
+    let slow = (0..7).map(|_| {
         scene();
         // The click that the last round ended with is over.
         pass(&form, 1100);
@@ -139,7 +151,8 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
         pass(&form, 50);
         person::drop_it();
         assert_eq!(in_front(), Some(theirs), "it came forward too soon");
-        wait(&form.hands, "the app they clicked in", || in_front() == Some(other));
+        // The mouse moves until then, as our own does after a step. That can hide no click that was heard before it.
+        person::moving(|| wait(&form.hands, "the app they clicked in", || in_front() == Some(other)));
         until(&form, "the record", || form.hands.person().front.theirs == Some(other))
     });
     let slow = median(slow.collect());
@@ -154,14 +167,24 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
         });
         form.hands.now().since(began)
     };
-    let old = (0..9).map(|_| {
+    // They type a letter, in turns 100 ms before it and just before it. It is heard, and calls no app, so it holds up nothing.
+    let (mut old, mut letters) = (Vec::new(), Vec::new());
+    for round in 0..18 {
         scene();
         click_in(shown(theirs));
         pass(&form, 1300);
         person::point_at(shown(other));
-        comes()
-    });
-    let old = median(old.collect());
+        let just_now = round % 2 == 1;
+        if !just_now {
+            person::tap(VK_X);
+        }
+        pass(&form, 100);
+        if just_now {
+            person::tap(VK_X);
+        }
+        (if just_now { &mut letters } else { &mut old }).push(comes());
+    }
+    let (old, letters) = (median(old), median(letters));
 
     // They only move the mouse over it, all the while. A step goes on as ever, and an app that comes by itself goes back after
     // one wait.
@@ -179,7 +202,17 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
     });
     let moves = median(moves.collect());
 
-    println!("sent back after: a click heard already {slow:?}, an old click {old:?}, moves {moves:?}");
-    assert!(slow < NO_WAIT && old < NO_WAIT, "heard already: {slow:?}, an old click: {old:?}");
+    println!(
+        "sent back after: a click heard already {slow:?}, an old click {old:?}, moves {moves:?}, letters {letters:?}"
+    );
+    // It is only noted, and nothing comes or goes.
+    assert!(
+        slow < Duration::from_millis(10) && old < NO_WAIT,
+        "heard already: {slow:?}, an old click: {old:?}"
+    );
+    assert!(
+        letters < old + Duration::from_millis(15),
+        "a letter just before: {letters:?}, and earlier: {old:?}"
+    );
     assert!(moves < ONE_WAIT, "moves: {moves:?}");
 }

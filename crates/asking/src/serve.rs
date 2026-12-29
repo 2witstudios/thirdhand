@@ -33,15 +33,15 @@ pub fn serve(program: &impl Program, from: impl BufRead, to: impl Write + Send +
     Connection::new(program, Box::new(to)).serve(from);
 }
 
-/// That a question of this call is asked elsewhere, why, and for how long.
-struct Elsewhere<C> {
-    talk: Arc<Talk<C>>,
-    count: News,
-    why: Option<&'static str>,
-    most: Duration,
+/// What a client is told of a call that goes on.
+enum Tells {
+    /// A question for its user.
+    Asks(Reply),
+    /// That one is asked elsewhere, why, and for how long. Whoever waits for this hears when it was told.
+    Elsewhere { count: News, why: Option<&'static str>, most: Duration, told: Sender<()> },
 }
 
-type Queue<C> = VecDeque<(Elsewhere<C>, Sender<()>)>;
+type Queue<C> = VecDeque<(Arc<Talk<C>>, Tells)>;
 
 /// A connected client.
 struct Connection<'p, P: Program> {
@@ -133,6 +133,12 @@ impl<'p, P: Program> Connection<'p, P> {
     }
 
     fn reply(&self, reply: Reply) {
+        let line = self.line(reply);
+        self.send(&line);
+    }
+
+    /// A reply as it goes out. Its request has had its answer then.
+    fn line(&self, reply: Reply) -> Value {
         let (waiting, kind, result) = match reply {
             Reply::Ask { waiting, result } => (waiting, Kind::InputRequired, result),
             Reply::Done { waiting, done } => {
@@ -145,40 +151,55 @@ impl<'p, P: Program> Connection<'p, P> {
             }
         };
         lock(&self.calls).remove(&waiting.id.to_string());
-        self.send(&rpc::result(&self.about, &waiting.id, waiting.modern, kind, result));
+        rpc::result(&self.about, &waiting.id, waiting.modern, kind, result)
     }
 
-    /// Tells a client that the person is asked elsewhere, before they are if that is quick. On a thread of its own: a client
-    /// that doesn't read would keep the window from coming, and the app from everyone, past the person's stop. There is one
-    /// such thread at a time, or each question would leave another behind.
-    fn tell<'s, 'e>(&'s self, scope: &'s Scope<'s, 'e>, news: Elsewhere<P::Caller>) {
-        let (tell, told) = channel();
+    /// Tells a client of a call that goes on, one after another. On a thread of its own: a client that doesn't read would
+    /// keep the call from hearing the person's stop, the window from coming, and the app from everyone. There is one such
+    /// thread at a time, or each question would leave another behind.
+    fn tell<'s, 'e>(&'s self, scope: &'s Scope<'s, 'e>, talk: &Arc<Talk<P::Caller>>, tells: Tells) {
         let mut waiting = lock(&self.news);
-        waiting.1.retain(|(news, _)| news.talk.wants(&news.count));
-        waiting.1.push_back((news, tell));
-        if !std::mem::replace(&mut waiting.0, true) {
-            scope.spawn(|| while self.tell_next() {});
-        }
+        waiting.1.retain(|(talk, tells)| match tells {
+            Tells::Asks(_) => !talk.ended(),
+            Tells::Elsewhere { count, .. } => talk.wants(count),
+        });
+        waiting.1.push_back((Arc::clone(talk), tells));
+        let idle = !std::mem::replace(&mut waiting.0, true);
         drop(waiting);
-        let _ = told.recv_timeout(NEWS);
+        let all = || while self.tell_next() {};
+        // If the system gives no thread, it has to be this one.
+        if idle && std::thread::Builder::new().spawn_scoped(scope, all).is_err() {
+            all();
+        }
     }
 
-    /// Whether there was anything to tell.
+    /// Whether there was anything to tell. It may have to wait until the client reads again, and be out of date then.
     fn tell_next(&self) -> bool {
         let mut waiting = lock(&self.news);
         let next = waiting.1.pop_front();
         waiting.0 = next.is_some();
         drop(waiting);
-        // Whoever waits for this one hears that it is over as `tell` goes.
-        let Some((Elsewhere { talk, count, why, most }, _tell)) = next else { return false };
-        let find = || why.map_or_else(|| self.program.why_elsewhere(), str::to_owned);
-        let Ok(why) = catch_unwind(AssertUnwindSafe(find)) else { return true };
-        let line = rpc::elsewhere(&count.0, count.1, self.about.name, &why, most.as_secs());
+        let Some((talk, tells)) = next else { return false };
+        let news = match &tells {
+            Tells::Asks(_) => None,
+            Tells::Elsewhere { count, why, most, .. } => {
+                let find = || why.map_or_else(|| self.program.why_elsewhere(), str::to_owned);
+                let Ok(why) = catch_unwind(AssertUnwindSafe(find)) else { return true };
+                Some(rpc::elsewhere(&count.0, count.1, self.about.name, &why, most.as_secs()))
+            }
+        };
         let mut out = lock(&self.out);
-        // It may have had to wait until the client read again.
-        if talk.wants(&count) {
-            let _ = lines::say(&mut *out, &line);
-        }
+        let (line, _told) = match tells {
+            Tells::Asks(reply) => {
+                let reply = talk.goes(reply);
+                if let Some(Reply::Done { .. }) = reply {
+                    lock(&self.talks).remove(&talk.number);
+                }
+                (reply.map(|reply| self.line(reply)), None)
+            }
+            Tells::Elsewhere { count, told, .. } => (news.filter(|_| talk.wants(&count)), Some(told)),
+        };
+        let _ = line.map(|line| lines::say(&mut *out, &line));
         true
     }
 
@@ -292,8 +313,13 @@ impl<'p, P: Program> Connection<'p, P> {
         lock(&self.talks).insert(talk.number, (Arc::clone(&talk), Arc::clone(&what)));
         let (asks, plans) = (about.asks, about.plans);
         scope.spawn(move || {
-            let (token, send) = (|| self.token(), |reply| self.reply(reply));
-            let tell = |count, why, most| self.tell(scope, Elsewhere { talk: Arc::clone(&talk), count, why, most });
+            let (token, send) = (|| self.token(), |reply| self.tell(scope, &talk, Tells::Asks(reply)));
+            let tell = |count, why, most| {
+                let (told, heard) = channel();
+                self.tell(scope, &talk, Tells::Elsewhere { count, why, most, told });
+                // Before the person is asked, if that is quick.
+                let _ = heard.recv_timeout(NEWS);
+            };
             let chat = Chat { talk: &talk, asks, plans, token: &token, send: &send, tell: &tell };
             // Without an answer the agent would wait for ever, and the call would keep its place.
             let run = AssertUnwindSafe(|| self.program.run(&what, caller, &chat));
@@ -303,7 +329,8 @@ impl<'p, P: Program> Connection<'p, P> {
             let reply = talk.finish(out);
             // Kept if nobody was there to be told: they may still come back.
             let over = reply.is_some() || talk.ended();
-            // It counts as open until the client has taken it, or one that doesn't read could have calls without end.
+            // It counts as open until the client has taken it, or one that doesn't read could have calls without end. So one
+            // that has as many open as it may can hear that there are too many if it sends the next at that very moment.
             if let Some(reply) = reply {
                 self.reply(reply);
             }
