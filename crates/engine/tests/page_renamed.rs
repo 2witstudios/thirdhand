@@ -50,6 +50,7 @@ fn app(kind: Kind, called: &str) -> FakeApp {
         w(Role::Heading, "To Ana").in_page(),
         w(Role::Button, "Send").in_page().does(used("sent")),
         w(Role::Field, "Message").in_page().holds("abc"),
+        w(Role::Button, "Share").does(used("shared")),
     ];
     for (at, depth) in [(CLOSE, 2), (HEADING, 2), (SEND, 2), (FIELD, 2)] {
         widgets[at].control.depth = depth;
@@ -200,6 +201,7 @@ fn a_name_with_a_sum_a_file_or_an_address_in_it_counts() {
 fn outside_a_page_the_name_counts() {
     let other = |app: &mut FakeApp| calls_itself(app, "(2) Inbox");
     assert_eq!(asked(inbox(), "Close", &other), (true, Vec::new()), "the tab that is closed");
+    assert_eq!(asked(inbox(), "Share", &other), (true, Vec::new()), "the browser's own button for the page");
     let mail = app(Kind::Ordinary, "(1) Inbox");
     assert_eq!(asked(mail, "Send", &other), (true, Vec::new()), "another app");
 }
