@@ -21,3 +21,4 @@ jobs:
       - run: python app/windows/suite/web/paste.py edge
         if: always()
         timeout-minutes: 6
+
