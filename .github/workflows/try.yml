@@ -1,0 +1,40 @@
+name: Try pasted
+on: { push: { branches: ["try/pasted"] } }
+permissions: { contents: read }
+concurrency: { group: try-pasted, cancel-in-progress: true }
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - run: ./check.sh fmt rules
+      - run: cargo clippy -p engine -p hands -p server --all-targets --locked -- -D warnings
+        if: "!cancelled()"
+      - run: cargo test -p engine --locked --test pasted --test cursor --test text_keys --test contract --no-fail-fast
+        if: "!cancelled()"
+      - run: cargo test -p hands --locked
+        if: "!cancelled()"
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - run: cargo clippy -p mac-hands --all-targets --locked -- -D warnings
+      - run: cargo test -p mac-hands --lib --locked
+        if: "!cancelled()"
+  alert:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26, xcode-27] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: |
+          sw_vers
+          swiftc probe/main.swift -o kinds; cp kinds whole
+          for d in -g kinds whole; do defaults write $d EnablePasteboardPrivacyDeveloperPreview -bool yes; done
+          printf words | pbcopy
+          echo "== kinds only"; ./kinds
+          echo "== contents, which has to bring the alert if the setting works"; ./whole contents
