@@ -1,35 +1,46 @@
 name: Introduction
-# Before `SINCE` in app/mac/src/callers.rs names a version of PurePoint, that version has to pass this: the three ways of
-# docs/questions.md, part 5, in which an agent could have its app introduce a daemon of the agent's choice.
-on:
-  workflow_dispatch:
-    inputs:
-      run: { description: "The run of PurePoint's that signed the candidate and kept its dmg: its number", required: true }
+# A trial: the published PurePoint 0.22.0, before the run that counts. `SINCE` stays as it is.
+on: { push: { branches: [pu/mac-introduction-trial] } }
 permissions: { contents: read }
 concurrency: { group: "introduction-${{ github.ref }}", cancel-in-progress: true }
 jobs:
+  # Whether this repository's own token gets an artifact of a run of PurePoint's. Only a small one is fetched, and only its size is told.
+  token:
+    if: "!contains(github.event.head_commit.message, '[attacks]')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh api repos/2witstudios/PurePoint/actions/runs/52488384225/artifacts --jq '.artifacts[].name' || echo "the list: no"
+          if gh run download 52488384225 -R 2witstudios/PurePoint -n macos-appcast -D one; then echo "with the token: yes"; du -ab one; else echo "with the token: no"; fi
+          if GH_TOKEN= curl -sS -o none.zip -w 'without any token: %{http_code}\n' -L https://api.github.com/repos/2witstudios/PurePoint/actions/artifacts/18133159248/zip; then :; fi
+          if gh release download v0.22.0 -R 2witstudios/PurePoint -p '*.zip.sha256' -D release; then echo "a published release: yes"; fi
   attacks:
-    name: ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    if: "contains(github.event.head_commit.message, '[attacks]')"
+    runs-on: macos-26
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
       - run: rustup toolchain install
       # Nothing of PurePoint's runs here: it is only unpacked, and must be signed and checked by Apple as it is for a person.
       - name: Get PurePoint
-        env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}" }
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          mkdir got older
-          gh run download "$RUN" -R 2witstudios/PurePoint -D got
-          # The last release before the app introduced anybody.
+          gh release download v0.22.0 -R 2witstudios/PurePoint -p 'PurePoint-0.22.0.dmg' -D got
           gh release download v0.21.1 -R 2witstudios/PurePoint -p 'PurePoint-*.dmg' -D older
+          # As the release named it when this was written.
+          echo "8393f7949ab0dd10fb2f7b84a9d37a2df777eb90c861433ad03049f07f189585  got/PurePoint-0.22.0.dmg" | shasum -a 256 -c -
           for which in got older; do
             hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/image-$which" "$(find $which -name 'PurePoint-*.dmg' | head -1)"
             ditto "$RUNNER_TEMP/image-$which/PurePoint.app" "$RUNNER_TEMP/$which/PurePoint.app"
+            codesign --verify --deep --strict "$RUNNER_TEMP/$which/PurePoint.app"
             spctl --assess --type execute --verbose=2 "$RUNNER_TEMP/$which/PurePoint.app"
           done
+          # Both by the same team.
+          team() { codesign -dvv "$1" 2>&1 | sed -n 's/^TeamIdentifier=//p'; }
+          [ "$(team "$RUNNER_TEMP/got/PurePoint.app")" = "$(team "$RUNNER_TEMP/older/PurePoint.app")" ]
       - name: Try to have another daemon introduced
         run: |
           hears=$(cargo test -p mac-app --locked --test hears --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
