@@ -90,7 +90,7 @@ impl<'a> Run<'a> {
             let permit = self.permit(make, &mut said)?;
             self.still_behind(&mut lent)?;
             self.refs.borrow_mut().acts();
-            self.refs.borrow_mut().held.acts(&self.watch.app, permit.action(), &self.seen);
+            self.refs.borrow_mut().held.acts(&self.watch.app, &permit, &self.seen, self.at);
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
             let done = if lent.is_none() && self.only_in_front(permit.action()) {
@@ -103,7 +103,7 @@ impl<'a> Run<'a> {
             while let Err(Undone::Needs { permit, front }) = done {
                 done = self.lent_once(permit, make, front, &mut lent);
             }
-            self.opened.extend(self.watch.opened.take().map(|of| (of.id, (self.at, of))));
+            self.opened.extend(self.watch.unfolding.last.take().map(|of| (of.id, (self.at, of))));
             match done {
                 Ok(acted) => {
                     handing::typed(self.table, &acted);
@@ -140,6 +140,7 @@ impl<'a> Run<'a> {
         let forward = self.forward().map_err(Undone::Over)?;
         let before = self.table.noted();
         self.table.note(self.at, &by, true);
+        self.refs.borrow_mut().held.acts(&self.watch.app, &permit, &self.seen, self.at);
         if !lend {
             self.table.note(self.at, permit.by(), true);
             let still = self.watch.are_still().inspect(|at| permit.pause(*at));
@@ -169,6 +170,7 @@ impl<'a> Run<'a> {
             self.table.strange.set(self.refs.borrow().strange(view));
             let case = Case { app: app.clone(), action, view, gone: &gone, marked, stood, now };
             let Verdict::Go(permit) = self.guard.judge(self.table, case, yes.as_ref()) else { return None };
+            self.refs.borrow_mut().held.acts(&app, &permit, view, self.at);
             // It may be other rules that let it through as it is now.
             self.table.take_back(came);
             self.table.note(self.at, permit.by(), true);

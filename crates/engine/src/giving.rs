@@ -7,7 +7,6 @@ use serde_json::json;
 
 use crate::chord::Stays;
 use crate::guard::Verdict;
-use crate::handing;
 use crate::hands::{Action, Kind, Scope};
 use crate::place::Place;
 use crate::receipt::{Reason, Receipt, failed};
@@ -31,8 +30,6 @@ const FIRST: &str =
     " Click the first folder of the path that is there, or ask the person to choose the file. Then";
 const OPENS: &str = "That could give the website a file that the person wasn't asked about, so it wasn't done. Click the \
     button that opens, or use `choose`.";
-const ROWS_ONLY: &str = "A window for files is open, and only its rows and the buttons that open and cancel are used in it, so \
-    nothing was done.";
 const NOT_IT: &str =
     "The window for files doesn't show that file, so nothing was opened, and the window is still open.";
 
@@ -57,8 +54,8 @@ impl Run<'_> {
         self.seen.file_windows.iter().find(|w| w.open == open)
     }
 
-    /// In a window that takes no path only what is known to open no file and to change none goes: nobody could be told which one, and for
-    /// which website. A menu there renames a file, or puts it into the Trash.
+    /// Nothing that could open a file in a window that takes no path: nobody could be told which one, and for which website. Only
+    /// what is known to open none goes there, and to another window.
     pub(crate) fn opens_none(&mut self, action: Action) -> Result<Action, Receipt> {
         let Some(window) = self.seen.file_windows.iter().find(|w| w.field.is_none()) else {
             return Ok(action);
@@ -66,26 +63,17 @@ impl Run<'_> {
         let cursor = self.seen.focus.and_then(|id| self.seen.get(id));
         let page = cursor.is_some_and(Control::in_page);
         let lists = |c: &Control| c.role == Role::Row || c.role.writes() || !c.role.acts();
-        let inside =
-            |c: &Control| self.seen.dialog(window.open).is_some_and(|all| all.iter().any(|o| o.id == c.id));
-        let chooses = |c: &Control| c.role == Role::Row || window.asks_with(c, &self.seen);
-        let (goes, why) = match &action {
+        let goes = match &action {
             Action::Keys(chord, _) if !page => match chord.stays() {
-                Some(Stays::Moves) => (true, OPENS),
-                Some(_) => (cursor.is_none_or(lists), OPENS),
-                None => (false, OPENS),
+                Some(Stays::Moves) => true,
+                Some(_) => cursor.is_none_or(lists),
+                None => false,
             },
-            Action::Menu(_) => (page, OPENS),
-            Action::Open(c) => (!inside(c), OPENS),
-            // The platform knows which of its fields holds no file's name.
-            Action::Keys(..) | Action::Focus(_) | Action::Write(..) | Action::Fold(_) => (true, ROWS_ONLY),
-            other => match other.control().filter(|c| !c.in_page()) {
-                Some(c) if inside(c) => {
-                    let presses = matches!(other, Action::Press(_)) && chooses(c);
-                    (presses || handing::withheld(other, &self.seen).is_some(), ROWS_ONLY)
-                }
-                c => (c.is_none_or(|c| c.role != Role::MenuItem), ROWS_ONLY),
-            },
+            Action::Menu(_) => page,
+            Action::Open(c) => {
+                !self.seen.dialog(c.id).is_some_and(|all| all.iter().any(|o| o.id == window.open))
+            }
+            _ => true,
         };
         if goes {
             return Ok(action);
@@ -94,7 +82,7 @@ impl Run<'_> {
         let window = window.clone();
         self.table.chord = None;
         let hears = self.seen.get(window.open).is_some_and(|open| self.hears(&window, open));
-        Err(failed(if hears { why } else { NOT_NOW }))
+        Err(failed(if hears { OPENS } else { NOT_NOW }))
     }
 
     pub(crate) fn give(&mut self, of: &Control, path: &str) -> Result<Receipt, Receipt> {

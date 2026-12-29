@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use serde_json::json;
 
+use crate::deed::No;
 use crate::found::Found;
 use crate::hands::{Action, App, Kind, Moment};
 use crate::names::{Answers, answers};
@@ -18,6 +19,7 @@ use crate::risk::{Risk, quoted_to, told};
 use crate::rules::{Answer, What};
 use crate::table::{Ruling, Table};
 use crate::text::plainly;
+use crate::told::names_pages;
 use crate::view::{Control, Id, Role, View};
 use crate::watch::Acted;
 
@@ -41,8 +43,6 @@ pub struct FileWindow {
     /// What only shows another folder in the same window when it is pressed: its places and plain folders, no package and
     /// no link. Nothing where a press can open one.
     pub folders: Vec<Id>,
-    /// What gives nothing from here, and why. It is for the person, who isn't asked about it either.
-    pub withheld: Vec<(Id, &'static str)>,
 }
 
 /// The window for files that this only looks around in, and whether it leaves the folder that shows. Only in one that a
@@ -56,25 +56,10 @@ pub(crate) fn around<'v>(action: &Action, view: &'v View) -> Option<(&'v FileWin
     (leaves || window.rows.contains(&c.id)).then_some((window, leaves))
 }
 
-/// Why this gives nothing from here, if the platform says so.
-pub(crate) fn withheld(action: &Action, view: &View) -> Option<&'static str> {
-    let c = action.control()?;
-    view.file_windows.iter().flat_map(|w| &w.withheld).find(|(id, _)| *id == c.id).map(|(_, why)| *why)
-}
-
 impl FileWindow {
     /// One as it is found. Whose it is and what is in it comes after.
     pub fn found(field: Option<Id>, open: Id, files: Option<Vec<String>>) -> FileWindow {
-        FileWindow {
-            field,
-            open,
-            asleep: false,
-            files,
-            page: None,
-            rows: Vec::new(),
-            folders: Vec::new(),
-            withheld: Vec::new(),
-        }
+        FileWindow { field, open, asleep: false, files, page: None, rows: Vec::new(), folders: Vec::new() }
     }
 
     /// Whether this is what the page asks with: the field, and the buttons that open and refuse. All else in there is the
@@ -85,6 +70,19 @@ impl FileWindow {
         let refuses = || c.role == Role::Button && answers(&c.label) == Some(Answers::Refuses);
         Some(c.id) == self.field || c.id == self.open || beside() && refuses()
     }
+}
+
+/// What is said of it to one who may not know that such a window is open.
+const NOT_NOW: &str = "It can't be used now, so nothing was done. Look again, and use what shows there.";
+
+/// Why the platform doesn't have this used, if it is so. Escape closes such a window, whatever has the cursor.
+pub(crate) fn withheld(app: &App, action: &Action, view: &View, table: &Table) -> Option<No> {
+    if matches!(action, Action::Keys(chord, _) if chord.key == "escape" && !chord.commands()) {
+        return None;
+    }
+    let c = action.control()?;
+    let (_, why) = view.withheld.iter().find(|(id, _)| *id == c.id)?;
+    Some(No::new(if names_pages(app, table) { why } else { NOT_NOW }, "always/withheld"))
 }
 
 /// Browsers let a page ask for files this long after something was done to it, and no longer. Its window can take a while to

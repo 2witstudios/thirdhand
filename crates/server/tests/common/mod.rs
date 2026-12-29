@@ -2,6 +2,7 @@
 #![allow(dead_code, unreachable_pub, clippy::unwrap_used, clippy::panic)]
 
 pub mod asking;
+pub mod mute;
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, PipeWriter, Write, pipe};

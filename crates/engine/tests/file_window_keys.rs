@@ -281,7 +281,7 @@ fn what_is_withheld_is_neither_asked_about_nor_pressed() {
     for sees in [None, Some(20)] {
         for step in [("click", "Open", ""), ("open", "Open", "")] {
             let desk = sees_after(sees);
-            desk.fake.world().apps[0].opens.as_mut().unwrap().withheld = vec![(6, why)];
+            desk.fake.world().apps[0].withheld = vec![(6, why)];
             let out = desk.does(&[step]);
             assert!(
                 out.failed && out.text.contains(why) && out.borrowed.is_empty(),

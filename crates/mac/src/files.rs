@@ -12,12 +12,11 @@ use objc2_core_foundation::CFBoolean;
 
 use crate::act::No;
 use crate::ax::{El, Lost, Names, Value};
+use crate::panels::NOT_NOW;
 use crate::{clock, ears, front, quirks};
 
-pub(crate) mod cursor;
 mod disk;
 mod whose;
-use cursor::NOT_NOW;
 use disk::{leads, path, whole};
 use whose::theirs;
 
@@ -41,6 +40,8 @@ struct Open {
     panel: El,
     since: Moment,
     told: FileWindow,
+    /// What gives nothing there, and why.
+    withheld: Vec<(Id, &'static str)>,
     /// Which file or folder each of its entries was.
     entries: Vec<(Id, PathBuf)>,
 }
@@ -83,7 +84,7 @@ impl Files {
             let since = self.open.iter().find(|o| o.panel == panel).map_or_else(clock::now, |o| o.since);
             let files = chosen(&panel, until);
             let told = FileWindow::found(None, open, files);
-            now.push(Open { panel, since, told, entries: Vec::new() });
+            now.push(Open { panel, since, told, withheld: Vec::new(), entries: Vec::new() });
             panels.push(i);
         }
         for (i, o) in panels.into_iter().zip(&mut now) {
@@ -98,6 +99,7 @@ impl Files {
         let theirs = theirs(self.key, self.app, self.on.clone(), until);
         self.asked.seen(&seen, |w| there(w, until), theirs, clock::now());
         now.iter_mut().for_each(|o| o.told.page = self.asked.by(&o.panel));
+        view.withheld.extend(now.iter().flat_map(|o| o.withheld.clone()));
         self.open = now;
         self.open.iter().map(|o| o.told.clone()).collect()
     }
@@ -106,22 +108,6 @@ impl Files {
     /// were selected from behind (run 52313914372).
     pub(crate) fn opens(&self, button: Id) -> bool {
         self.open.iter().any(|o| o.told.open == button && o.told.files.is_some())
-    }
-
-    /// Those that are open still, also one that nobody has read.
-    fn now(&self, until: Moment) -> impl Iterator<Item = &El> {
-        let new = self.there.iter().filter(|w| self.open.iter().all(|o| o.panel != **w));
-        self.open.iter().map(|o| &o.panel).chain(new).filter(move |w| there(w, until))
-    }
-
-    pub(crate) fn are_open(&self, until: Moment) -> bool {
-        self.now(until).next().is_some()
-    }
-
-    /// Whether one of them hangs on this window, or can't say on which.
-    pub(crate) fn hangs_on(&self, el: &El, until: Moment) -> bool {
-        let on = |w: &El| w.get("AXParent", until).ok().and_then(|w| w.element());
-        self.now(until).any(|w| on(w).is_none_or(|w| w == *el))
     }
 
     /// Looks right before a step whether the same files are chosen still, and where links lead. `on` is what in a page it is for.
@@ -217,7 +203,7 @@ impl Open {
         // Safari's button stays so from behind, whatever the page wants. The front is lent only for files that are known.
         let folder = self.told.files.is_none() && chosen.iter().any(|path| path.is_dir());
         let button = controls.iter().find(|c| folder && c.disabled && c.id == self.told.open);
-        self.told.withheld.extend(button.map(|c| (c.id, FOLDER)));
+        self.withheld.extend(button.map(|c| (c.id, FOLDER)));
         let mut pictures = Vec::new();
         for c in controls[1..].iter_mut().take_while(|c| c.depth > depth) {
             row = row.filter(|row| c.depth > *row);
@@ -243,7 +229,7 @@ impl Open {
         }
         // In "icon view" one stands for a file, and says only its name. In the others it is a preview.
         if self.entries.is_empty() {
-            self.told.withheld.append(&mut pictures);
+            self.withheld.append(&mut pictures);
         }
     }
 }

@@ -62,6 +62,10 @@ harness = false
 name = "files"
 harness = false
 
+[[test]]
+name = "names"
+harness = false
+
 # What counts as a loss in the memory test. It opens nothing.
 [[test]]
 name = "steps"

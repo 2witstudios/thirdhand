@@ -279,7 +279,8 @@ impl Session {
         self.told = focus.filter(|id| !self.nodes.contains_key(id));
         let file_windows = files::windows(self.pid, &self.nodes, &mut self.asked);
         self.file_windows.clone_from(&file_windows);
-        let view = View { at, focus, default, files, file_windows, cut, loading, controls };
+        let withheld = Vec::new();
+        let view = View { at, focus, default, files, file_windows, withheld, cut, loading, controls };
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });
         Ok(view)
     }

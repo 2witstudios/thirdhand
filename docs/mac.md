@@ -430,20 +430,28 @@ happens; why it did isn't known.
 While a window for files, a sheet or a modal dialog is open, command keys are refused, except select all, copy, cut,
 paste and undo. Command-Shift-G in such a window opens a field that takes any path, past the rules about files.
 
+A file's name in such a window takes text, and that renames the file. So do "Rename", "Duplicate" and "Move to Trash" in its menu
+what they say. Until this was found, an agent that may do everything could do all of that there, on macOS 15 and 26. So only what is known is
+used in the system's windows for opening and saving (`crates/mac/src/panels.rs`), by the names that macOS gives its parts:
+
+- its rows, its search field, the buttons that open, save and cancel, and Escape. Where a file is saved also the field for the new
+  file's name, which is asked about like any other text, the pop-ups and tick boxes, and the buttons of a dialog over it;
+- in its list and its search field keys that only move, letters and Space. Return is refused in both: it can open or rename a file.
+
+Right before each key and each item of the menu bar it is looked at once more what has the cursor. If that can't be told, or if it is in a
+window that isn't an app's ordinary one, nothing is sent while such a window is open: "Rename" brings up a field in a
+small window of its own, which says nothing of a file. A key goes to a page or a field beside it only if no such window hangs on
+that one's window. Between that look and the key a person can still put a name into writing. That is a few thousandths of a second.
+
+While a window for files is open in one window, a page in another takes keys as before. A double click on a file is refused: it would open it,
+and the question could not say which file it is.
+
 ## Which files a window for files would open
 
 `files.rs`. The window is known by the names macOS gives its parts, `open-panel` and `OKButton`. An entry in it says which
 file it is by its number on the disk, and the path comes from that, so a name on the screen counts for nothing. The files
-are looked at again right before a press or a key. A file's name takes text there, which
-would rename the file, so neither text nor the cursor nor a key goes to one. An editor over the name needn't say that it is
-one, so it goes by what is around the cursor, up to the window (`files/cursor.rs`): anything in a row, a cell or something with
-a file's name is one. While a window that opens files is there a key or a menu item goes only to a list, a button or the search
-field in it, or to another window. If it can't be told what has the cursor, it is refused. Escape goes everywhere. Return,
-any key with a modifier, a menu item and a double click go nowhere in it. Two clicks on a name start no renaming there, but "Rename" in
-its menu does. The field for that is in a small window of its own, which hangs on nothing and says nothing of a file (Safari and
-Chrome on 15, run 52432080961). It is known by its name, `ShrinkToFit Text Field`, and while such a window is open any other small
-window that isn't a standard one gets nothing either. That is looked at again right before each is sent. Where the cursor is in a page the
-refusal names no such window: whoever works there may not know that one is open.
+are looked at again right before a press or a key. What is used in it and
+where a key goes stands above.
 
 In columns and pictures an entry has no row, only that name, so the name is told as one. A press on an entry selects it,
 through its row or the list it is in, and in a list it unfolds a folder. Nothing is ever opened by it: where a page asks

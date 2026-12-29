@@ -5,9 +5,8 @@ use engine::hands::{Answer, Menu, MenuItem, Moment};
 
 use crate::act::{self, No};
 use crate::ax::{El, Lost, Names, Value};
-use crate::files::cursor;
 use crate::session::Session;
-use crate::{clock, ears, front, keys, quirks};
+use crate::{clock, ears, front, keys, panels, quirks};
 
 /// Asked of every item, in the order of [`Item`].
 const FACTS: [&str; 7] = [
@@ -243,17 +242,10 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
         return Err(if early { No::Changed } else { No::Front });
     }
     s.menus.hold = None;
-    // It is for the window with the cursor, and nobody can tell what an item does. One can have come since the look.
-    // Many apps can't say what has the cursor, and only here does it matter.
-    let asks = s.files.are_open(until) || s.in_dialog(until)?;
-    let focus = keys::focus(s, until);
-    let focus = if asks { focus? } else { focus.ok().flatten() };
-    cursor::may_go(s, focus.as_ref(), cursor::Sent::Other, until)?;
+    // One can have come since the look, and what has the cursor counts last of all.
     s.files.come(until)?;
     s.files.same(until)?;
-    if asks && keys::focus(s, until)? != focus {
-        return Err(No::Changed);
-    }
+    panels::may_choose(s, until)?;
     clock::trace(&format!("an item is pressed {:?} after it was asked for", clock::now().since(asked)));
     act::perform(s, &found.el, &["AXPress"], until)
 }

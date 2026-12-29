@@ -3,10 +3,8 @@ use std::os::unix::fs::symlink;
 
 use objc2_foundation::{NSString, NSURL};
 
-use super::cursor::{Around, NOT_NOW, Sent, refused};
 use super::whose::brought;
 use super::*;
-use engine::chord::Stays;
 
 struct Folder(PathBuf);
 
@@ -128,7 +126,7 @@ fn a_list_of_ours_closes_whatever_the_window_says() {
     let mut files = Files::new(i32::MAX, usize::MAX - 9);
     let told = FileWindow::found(None, Id(1), Some(vec!["/made-up/a.txt".into()]));
     let panel = El::app(i32::MAX);
-    files.open.push(Open { panel, since: clock::now(), told, entries: Vec::new() });
+    files.open.push(Open { panel, since: clock::now(), told, withheld: Vec::new(), entries: Vec::new() });
     let until = clock::now() + Duration::from_secs(1);
     let list = Control { id: Id(2), role: Role::Popup, ..Control::default() };
     assert!(files.still(&Action::Fold(list.clone()), None, until).is_ok());
@@ -228,80 +226,4 @@ fn a_window_that_answers_late_may_be_one_for_files() {
     }
     // What closes meanwhile brings no window.
     assert_eq!(panels(windows(), |_| Err(Lost::Gone), |_| Err(Lost::Gone)), Ok(vec![]));
-}
-
-/// From the inside out: what has the cursor, what that is in, and the window for files or none.
-#[test]
-fn a_key_goes_only_where_it_reaches_no_name_of_a_file() {
-    let around = |all: &str| -> Vec<Around> {
-        let one = |told: &str| {
-            let (role, more) = told.split_once(':').unwrap_or((told, ""));
-            let subrole = match more {
-                "search" => "AXSearchField",
-                _ => "",
-            };
-            let id = match more {
-                "renames" => "ShrinkToFit Text Field",
-                "other" => "Name Field",
-                more if more.ends_with("panel") => more,
-                _ => "",
-            };
-            Around { role: format!("AX{role}"), subrole: subrole.into(), id: id.into(), file: more == "file" }
-        };
-        all.split_whitespace().map(one).collect()
-    };
-    let says = |all: &str, open| {
-        let all = around(all);
-        [Sent::Text, Sent::Key(Stays::Moves), Sent::Key(Stays::Types), Sent::Key(Stays::Takes), Sent::Other]
-            .map(|sent| refused(&all, open, sent).map_or("goes", |why| &why[..8]))
-    };
-    let (name, unknown, opens, goes) = ("it is th", "a window", "it could", "goes");
-    let later = &NOT_NOW[..8];
-    for (all, told) in [
-        // The name itself, and an editor in its place that says nothing of a file.
-        ("TextField:file Cell Row Outline Sheet:open-panel Window:under", [name; 5]),
-        ("TextArea TextField:file Cell Row Outline Sheet:open-panel Window:under", [name; 5]),
-        ("TextArea Cell Outline Sheet:open-panel Window:under", [name; 5]),
-        ("TextField Group:file List Sheet:open-panel Window:under", [name; 5]),
-        // One that isn't in a row, and could be a name all the same.
-        ("TextArea ScrollArea Sheet:open-panel Window:under", [unknown, unknown, opens, opens, opens]),
-        ("ComboBox Sheet:open-panel Window:under", [unknown, unknown, opens, opens, opens]),
-        ("TextField:search Group Sheet:open-panel Window:under", [goes, goes, goes, goes, opens]),
-        ("Outline ScrollArea Sheet:open-panel Window:under", [goes, goes, goes, opens, opens]),
-        // A space presses it.
-        ("Button Sheet:open-panel Window:under", [goes, goes, opens, opens, opens]),
-        // Whatever isn't in there. Whoever has the cursor there may not know of the window for files.
-        ("Window Application", [later; 5]),
-        ("TextField WebArea Group Window Application", [later; 5]),
-        ("TextField Group Window Application", [later; 5]),
-        // The field that "Rename" brings up in a window of its own, and one like it by another name, or by none.
-        ("TextField:renames Window Application", [name; 5]),
-        ("TextField:other Window Application", [later; 5]),
-        ("TextField Window Application", [later; 5]),
-        ("", [later; 5]),
-    ] {
-        assert_eq!(says(all, true), told, "{all}");
-    }
-    let tells = ["window", "file", "dialog", "page"].into_iter().find(|word| NOT_NOW.contains(word));
-    assert_eq!(tells, None);
-    // Where a file is saved its name is the agent's to write, and those that are there aren't.
-    for (all, told) in [
-        ("TextField Sheet:save-panel Window", goes),
-        ("TextArea Row Outline Sheet:save-panel Window", name),
-        ("TextField Sheet Window", goes),
-        ("TextField:renames Window Application", name),
-        ("", goes),
-    ] {
-        assert_eq!(says(all, false), [told; 5], "{all}");
-    }
-}
-
-/// One that came since the last read, of which nothing can be told: a key and a menu item count it, and any window may have it.
-#[test]
-fn a_window_that_nobody_has_read_counts_as_open() {
-    let mut files = Files::new(i32::MAX, usize::MAX - 8);
-    let until = clock::now() + Duration::from_secs(1);
-    assert!(!files.are_open(until));
-    files.there.push(El::app(i32::try_from(std::process::id()).unwrap()));
-    assert!(files.are_open(until) && files.hangs_on(&El::app(i32::MAX), until));
 }

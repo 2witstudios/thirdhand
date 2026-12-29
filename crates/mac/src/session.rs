@@ -18,7 +18,7 @@ use crate::files::Files;
 use crate::menus::Known;
 use crate::wake::Wake;
 use crate::walk::{self, Kept, Wrote};
-use crate::{apps, clock, quirks, theirs};
+use crate::{apps, clock, keys, panels, quirks, theirs};
 
 /// Asked of a window as well, in the same question.
 const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
@@ -30,7 +30,7 @@ pub(crate) struct Session {
     pub(crate) app: El,
     pub(crate) ears: Ears,
     /// The system's name for it.
-    pub(crate) key: String,
+    key: String,
     pub(crate) menus: Known,
     pub(crate) files: Files,
     /// What waits for the front to be clicked, and since when.
@@ -133,8 +133,12 @@ impl Session {
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
-        let mut view = View { at, controls, focus, default, files, cut, loading, file_windows: Vec::new() };
+        let (file_windows, withheld) = Default::default();
+        let mut view = View { at, controls, focus, default, files, file_windows, withheld, cut, loading };
         view.file_windows = self.files.windows(&mut view, |id| self.kept.el(id), until);
+        // Its reason is the first that is found, and says more.
+        let more = panels::withheld(&view.controls, |c| panels::about(self.kept.el(c.id), until));
+        view.withheld.extend(more.map_err(trouble)?);
         view.loading |=
             self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
         Ok(view)
@@ -224,6 +228,15 @@ impl Session {
     /// Whose options are told from now on, and what these were while it was open.
     pub(crate) fn unfolded(&mut self, of: Option<Id>, held: Vec<El>) {
         (self.kept.unfolded, self.kept.held) = (of, held);
+    }
+
+    pub(crate) fn is_finder(&self) -> bool {
+        self.key == "com.apple.finder"
+    }
+
+    /// What has the cursor in this app, if anything. One that can't say isn't one where nothing has it.
+    pub(crate) fn cursor(&self, until: Moment) -> Result<Option<El>, No> {
+        keys::known(self.app.get("AXFocusedUIElement", until).map(|v| v.element()))
     }
 
     /// Whether the cursor is in a password field, or in something that can't say.

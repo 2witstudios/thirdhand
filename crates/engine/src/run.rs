@@ -88,7 +88,7 @@ impl<'a> Run<'a> {
         table.read(&told);
         table.shown = Refs::of(refs, table).began(&told, &seen);
         // What has changed since the last call, the person did.
-        refs.borrow_mut().held.step = None;
+        refs.borrow_mut().held.begins();
         Ok(Run {
             watch,
             refs,
@@ -154,6 +154,7 @@ impl<'a> Run<'a> {
     /// What the agent may hear of the window, by what is allowed now.
     fn tell(&mut self) {
         self.unshown = self.unshown.filter(|of| self.seen.options(*of).next().is_none());
+        self.watch.unfolding.seen(&self.seen);
         self.told = Told::of(&self.seen, &self.watch.app, self.table);
         self.table.read(&self.told);
         self.refs.borrow_mut().learn(&self.told, &self.seen);
@@ -223,8 +224,7 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// The action, as long as it is where the step was to be done. What was meant for one website is never done
-    /// on another, whoever would allow it there.
+    /// The action, if it is where the step was to be done: never on another website, whoever would allow it there.
     pub(crate) fn make(&mut self, make: &Make<'_, 'a>) -> Result<Action, Receipt> {
         let action = make(self)?;
         let mut action = self.opens_none(action)?;
@@ -278,6 +278,7 @@ impl<'a> Run<'a> {
     pub(crate) fn judge(&self, action: Action, yes: Option<&Yes>) -> Verdict {
         let gone = gone(&self.set, &self.refs.borrow().held.all, &self.seen);
         self.table.strange.set(self.refs.borrow().strange(&self.seen));
+        self.table.kept.set(self.refs.borrow().held.keeps(&action));
         let case = Case {
             app: self.watch.app.clone(),
             view: &self.seen,

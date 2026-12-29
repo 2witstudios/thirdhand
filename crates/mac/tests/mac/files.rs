@@ -7,6 +7,7 @@ mod beside;
 #[allow(dead_code)]
 mod form;
 mod nowhere;
+#[allow(dead_code)]
 mod panel;
 mod shop;
 
@@ -288,7 +289,6 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     beside::another_window(&mut t, &one);
     beside::their_window(&mut t);
     nowhere::names(&mut t, &one);
-    nowhere::keys_in_a_name(&mut t, &one);
     nowhere::keys_that_open(&mut t, &one);
     nowhere::their_own(&mut t);
     nowhere::an_item_does_what_it_says(&mut t);

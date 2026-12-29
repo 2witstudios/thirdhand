@@ -17,39 +17,11 @@ pub(super) fn names(t: &mut Try, file: &Path) {
     {
         let done = act(t, &view, action);
         println!("       the name itself, {what}: {done:?}");
-        let no = matches!(&done, Err(Trouble::Cannot(why)) if why.contains("it is the name of a file"));
+        // The guard's word comes first.
+        let no = matches!(&done, Err(Trouble::Cannot(NO_LEAVE)));
         t.check(&format!("no {what} in a file's name"), no && file.is_file(), &done);
     }
     t.cancels();
-}
-
-/// The person clicked into the name, in their browser in front. No key goes there, by the hands alone and by an agent that may
-/// do everything. What counts is the name on the disk and what the page got.
-pub(super) fn keys_in_a_name(t: &mut Try, file: &Path) {
-    let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
-    let copied = "printf pasted | pbcopy";
-    let _ = Command::new("sh").args(["-c", copied]).status();
-    for (key, why) in [("return", NAME), ("x", NAME), ("backspace", NAME), ("cmd+v", NAME)] {
-        t.opens();
-        t.row("proof.txt");
-        let _ = Command::new("open").args(["-a", t.browser]).status();
-        std::thread::park_timeout(Duration::from_secs(1));
-        panel::click(run, "proof.txt", 2, false);
-        let mut way = "a click";
-        let mut there = panel::focus(run, "clicked twice");
-        if !there {
-            println!("       the cursor is put there: {}", panel::cursor_in(run, "proof.txt"));
-            std::thread::park_timeout(Duration::from_millis(500));
-            (way, there) = ("AXFocused", panel::focus(run, "put there"));
-        }
-        if !there {
-            panel::rename(run, "proof.txt");
-            (way, there) = ("its menu", panel::focus(run, "by its menu"));
-        }
-        println!("       {key} in a name, by {way}");
-        nothing_goes(t, file, &json!({"do": "press", "target": key}), "in a file's name", there, why);
-        t.cancels();
-    }
 }
 
 /// What opens the file that is chosen, or puts it into the Trash, with their browser in front.
@@ -86,7 +58,7 @@ pub(super) fn keys_that_open(t: &mut Try, file: &Path) {
 
 /// What the hands say of a file's name, of what opens one, and of keys that a menu has.
 const NAME: &str = "it is the name of a file";
-const OPENS: &str = "it could give the website a file";
+const OPENS: &str = "in a window for files this could do";
 const NOW: &str = "it can't be used now";
 
 /// What the engine says of a key for text where it can't tell what has the cursor. Its guard lets no such key come to the hands.

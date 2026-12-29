@@ -41,17 +41,23 @@ pub const LONGEST_FILE: usize = 400;
 /// goes back though something was done in it since. And 102 for "Save" on a page, which is a kind of its own: whoever lets go
 /// what isn't known is still asked about it, and what was said against that before holds for it too. And 250 for the rule
 /// in which window of an app a key may go, and when into the address bar, which was in both platforms before. 13 for telling
-/// a platform which keys and items act beside the cursor, and 6 for knowing Insert in every language of Edit. And 32 for a
+/// a platform which keys and items act beside the cursor, and 6 for knowing Insert in every language of Edit. And 440 for the
+/// choices in a page's dialog, which are asked about once, with the button that commits them: that they are named there with
+/// their kinds, also for a file, that a page which keeps them by itself or a dialog that warns is asked about at once, and that a receipt says what
+/// nobody was asked about. In these are 73 for one that would be lost on the way: by a double click that ends its dialog, by a stop, by a dialog that comes back, by a page that turns it, or
+/// by a button that needs the front. And 4 for the reason why a cursor can't be told. And 32 for a
 /// question in our own window: its client hears at once that it is there, and why it isn't in the chat, and what a client
 /// that isn't trusted says of the rules can make them stricter; one that doesn't read holds up nothing. And 1 for a new stop
-/// that Windows didn't show to another copy.
-/// And 474 for choosing that file.
+/// that Windows didn't show to another copy. And 60 for a list that opens only after it was closed: it is closed again or told,
+/// or would take the person's next key. And 45 for what a platform doesn't have used in the
+/// system's window for files: there a key, a text or a menu renamed the person's file or put it into the Trash, on both systems.
+/// And 422 for choosing that file.
 /// Most of it protects: which page asked for the window is known on both systems, no key goes into one that nobody has read,
 /// its button is pressed only if the person wasn't there since, and an agent hears nothing of one that isn't its website's.
 /// The rest is convenience: `choose` gives a file in one step instead of three and is the only one that can say that no
 /// window came, and one question is enough to look through a person's folders.
 /// A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 14_817;
+pub const MOST_SHIPPED: usize = 15_313;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -69,28 +75,28 @@ pub const MOST_SHIPPED: usize = 14_817;
 /// agent's keys and menu commands out of a window that may be the person's: they deleted from the text they were writing.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
-    // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. The last 10 have the
-    // agent use something before its first key, as the rule for keys wants.
-    // 52 are for that window with rows, with what it withholds and with a button that has to be in front once: they protect,
-    // since only here every order of what the person does meanwhile can be tried. The convenience is that it needs no computer
-    // with a browser.
-    (&["crates/hands/"], 2_601),
+    // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
+    // agent use something before its first key, as the rule for keys wants. The last 10 tell whose a key was before its app ended.
+    // 4 have it withhold what is in a window for files. 48 are for that window with rows and with a button that has to be in front once: they
+    // protect, since only here every order of what the person does meanwhile can be tried. The convenience is that it needs no computer with a browser.
+    (&["crates/hands/"], 2_611),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
-    (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 8_114),
+    // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.
+    (&["crates/asking/"], 1_342),
+    (&["crates/windows/", "app/windows/"], 8_115),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
     // 697 ms for one with the front lent, and 170 ms was all there was.
     // 172 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
     // 19 are for an app that keeps the window of a list that is shut: until it ended no list was opened in any app.
-    // 4 are for a sheet, told once.
-    // 766 are for the window for files. Nearly all protect: which file its button would open, that no name of a file is written
-    // over, and that no key goes to a window that came meanwhile. The last 11 are for "Rename" in it, whose field is in a window of its own. About 60 are convenience: a file is chosen in its rows from
-    // behind, so the person isn't interrupted.
+    // 4 are for a sheet, told once. 258 are for the system's windows for files: an agent's key, text or menu could rename the person's
+    // file or put it into the Trash, so what is known goes there and nothing else, looked at right before each.
+    // 609 are for choosing a file there. Nearly all protect: which file its button would open, and that no key goes to a window that came
+    // meanwhile. About 60 are convenience: a file is chosen in its rows from behind, so the person isn't interrupted.
     // 152 are for which windows of an app the person used last, so that nothing is put into one they are in.
-    (&["crates/mac/"], 8_493),
+    (&["crates/mac/"], 8_595),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't

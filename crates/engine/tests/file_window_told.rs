@@ -143,13 +143,13 @@ fn what_stands_in_the_field_is_told_to_the_one_that_typed_it_alone() {
 const WHY: &str = "Ask the person to give the folder.";
 
 /// The window's files are icons, one of them called like a button of the browser's, and its button is off for a folder.
-fn withholds(desk: &Desk, told: bool) {
+fn withholds(desk: &Desk) {
     let app = &mut desk.fake.world().apps[0];
     app.nth(OPEN).unwrap().control.disabled = true;
-    app.opens.as_mut().unwrap().withheld = if told { vec![(OPEN, WHY), (12, WHY)] } else { Vec::new() };
+    app.withheld = vec![(OPEN, WHY), (12, WHY)];
 }
 
-/// Until it may be on a website it hears nothing of it, not even why something can't be done there.
+/// Until it may be on every website it hears at most that this can't be used now. It may be asked about the place first.
 #[test]
 fn why_something_is_withheld_is_told_only_to_whom_may_be_there() {
     let evil = || Some(Place::page("https://evil.example.net/", None));
@@ -157,34 +157,28 @@ fn why_something_is_withheld_is_told_only_to_whom_may_be_there() {
         [(None, false), (None, true), (evil(), false), (evil(), true), (Some(on_site()), false)]
     {
         for target in ["Reload", "Open"] {
-            let [before, now] = [false, true].map(|told| {
-                let mut desk = desk();
-                if never {
-                    only(&mut desk);
-                }
-                desk.person.yes.store(false, std::sync::atomic::Ordering::Relaxed);
-                desk.fake.world().apps[0].opens.as_mut().unwrap().page.clone_from(&page);
-                withholds(&desk, told);
-                let out = desk.does(&[("click", target, "")]);
-                let asked: Vec<_> =
-                    desk.person.asked.lock().unwrap().iter().map(|q| q.what.clone()).collect();
-                assert!(desk.record().is_empty(), "{:?}", desk.record());
-                (out.text, asked)
-            });
-            assert_eq!(before, now, "{page:?} {never} {target}");
-            assert!(!now.0.contains(WHY), "{}", now.0);
+            let mut desk = desk();
+            if never {
+                only(&mut desk);
+            }
+            desk.fake.world().apps[0].opens.as_mut().unwrap().page.clone_from(&page);
+            withholds(&desk);
+            let out = desk.does(&[("click", target, "")]);
+            let asked = desk.person.asked.lock().unwrap().iter().any(|q| q.what.contains(target));
+            let nothing = out.failed && desk.record().is_empty() && !asked;
+            assert!(nothing && !out.text.contains(WHY), "{page:?} {never} {target}: {}", out.text);
         }
     }
-    // Who may read all of it hears it, and nobody is asked. A rule that says never is said first.
+    // Who may read all of it hears it, and nobody is asked, whatever a rule says of it.
     for never in [false, true] {
         for target in ["Reload", "Open"] {
             let mut desk = desk();
             desk.caller.kept.push(allows("sites", None, Where::AnySite));
             let no = Rule { answer: Answer::Never, ..allows("no", Some(What::Upload), Where::AnySite) };
             desk.caller.layers[0].rules.extend(never.then_some(no));
-            withholds(&desk, true);
+            withholds(&desk);
             let out = desk.does(&[("click", target, "")]);
-            assert_eq!(out.text.contains(WHY), !never, "{target}: {}", out.text);
+            assert!(out.text.contains(WHY), "{never} {target}: {}", out.text);
             assert!(out.failed && desk.person.asked.lock().unwrap().is_empty(), "{target}: {}", out.text);
         }
     }

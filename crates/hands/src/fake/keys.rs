@@ -83,6 +83,15 @@ impl World {
         self.held = (!over).then_some(held);
     }
 
+    /// An app is about to end. Whose the keyboard was until now can't be told any more after that.
+    pub(super) fn leaves(&mut self, run: u64) {
+        self.overhear();
+        self.held = self.held.filter(|held| held.run != run);
+        if self.lent.is_some_and(|(_, to)| to == run) {
+            self.returned();
+        }
+    }
+
     /// Closes a list, or has it load once more.
     pub(super) fn shut(&mut self, run: u64, list: Id) {
         let Some(w) = self.app(run).and_then(|a| a.find(list)) else { return };

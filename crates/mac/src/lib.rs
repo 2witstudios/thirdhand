@@ -32,6 +32,7 @@ mod keys;
 mod kinds;
 mod menus;
 mod opening;
+mod panels;
 pub mod person;
 mod popups;
 pub mod question;

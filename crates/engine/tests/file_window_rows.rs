@@ -211,24 +211,6 @@ impl Ask for Fills {
     }
 }
 
-/// What the question names is a file and a website. The page behind goes on loading while they read it, and so may the list.
-#[test]
-fn a_yes_to_a_file_holds_whatever_else_changes_meanwhile() {
-    let gives = |page| {
-        let desk = rows();
-        assert!(!desk.does(&[("click", "taxes 2026.pdf", "")]).failed);
-        let fills = Fills(desk.fake.clone(), Mutex::default(), page);
-        let call = Call { caller: desk.caller.clone(), person: &fills, cancelled: &|| false };
-        let out = desk.engine.act(&call, "Browser", &json!([{ "do": "click", "target": "Open" }]));
-        let all = fills.1.into_inner().unwrap();
-        assert!(all.len() == 1 && all[0].contains(TAXES), "{all:?}");
-        (out.failed, desk.record())
-    };
-    assert_eq!(gives(None), (false, vec![format!("opened {TAXES}")]));
-    // But for no other website.
-    assert_eq!(gives(Some("https://shop.example.net/")), (true, vec![]));
-}
-
 #[test]
 fn a_yes_to_looking_is_for_the_window_whatever_it_shows_by_now() {
     let looks = |page| {
@@ -260,6 +242,7 @@ fn whatever_may_hand_over_or_is_not_known_is_asked_as_before() {
         change(&mut app.nth(WAY).unwrap().control);
         app.opens.as_mut().unwrap().rows.push(WAY);
     };
+    let button = |desk: &Desk| named(desk, |c| c.role = Role::Button);
     let in_page = |desk: &Desk| named(desk, |c| c.place = Place::page("https://shop.example.net/", None));
     let outside = |desk: &Desk| {
         named(desk, |_| {});
@@ -268,7 +251,8 @@ fn whatever_may_hand_over_or_is_not_known_is_asked_as_before() {
         other.control.id = Id(1_000);
         all.insert(all.len() - 1, other);
     };
-    let cases: [(&str, Change<'_>, Value); 6] = [
+    let cases: [(&str, Change<'_>, Value); 7] = [
+        ("a button among the rows", &button, json!({"do": "click", "target": "way"})),
         ("a row of the page", &in_page, json!({"do": "click", "target": "way"})),
         ("a row outside of it", &outside, json!({"do": "click", "target": "way"})),
         ("a link", &none, json!({"do": "click", "target": "way"})),
@@ -356,52 +340,6 @@ fn nothing_that_could_open_a_file_goes_where_the_window_takes_no_path() {
         }
     }
     assert!(wrong.is_empty(), "{} wrong, the first: {}", wrong.len(), wrong[0]);
-}
-
-/// A menu there, or beside it, renames the person's files or puts them into the Trash, whoever opened it. Only the rows and the two
-/// buttons are used, by whoever may do everything too.
-#[test]
-fn nothing_else_in_the_window_is_pressed() {
-    for (role, name) in [
-        (Role::MenuItem, "Rename"),
-        (Role::MenuItem, "Move to Trash"),
-        (Role::MenuItem, "Duplicate"),
-        (Role::Button, "New Folder"),
-        (Role::Checkbox, "Hide extension"),
-        (Role::Popup, "Tags"),
-        (Role::Link, "way there"),
-    ] {
-        for (who, inside) in [("ask", true), ("full", true), ("site", true), ("ask", false), ("full", false)]
-        {
-            if !inside && role != Role::MenuItem {
-                continue;
-            }
-            let mut desk = rows();
-            match who {
-                "full" => desk.caller = Caller::at(Level::Full),
-                "site" => {
-                    let place = Where::Site(Site::Host(SITE.into()));
-                    let no = Rule { answer: Answer::Never, ..allows("no", None, place) };
-                    desk.caller.layers[0].rules.push(no);
-                }
-                _ => {}
-            }
-            let mut more = w(role, name).does(vec![Does::Record("changed".into())]);
-            more.control.depth = u8::from(inside);
-            desk.fake.world().apps[0].widgets.push(more);
-            let out = desk.does(&[("click", name, "")]);
-            let quiet = out.failed && desk.record().is_empty() && asked(&desk).is_empty();
-            let told = out.text.contains("only its rows and the buttons");
-            assert!(
-                quiet && told == (who != "site"),
-                "{who} {inside} {name}: {:?} {}",
-                asked(&desk),
-                out.text
-            );
-        }
-    }
-    let desk = rows();
-    assert!(!desk.does(&[("click", "Cancel", "")]).failed, "that one closes it");
 }
 
 /// A space on a button presses it, and letters look for a name in a list.

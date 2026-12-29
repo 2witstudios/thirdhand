@@ -12,7 +12,8 @@ use mac_hands::{clock, front};
 use objc2_application_services::{AXError, AXUIElement, AXValue, AXValueType};
 use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType, CGPoint};
 use objc2_core_graphics::{
-    CGEvent, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType, CGMouseButton,
+    CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType,
+    CGMouseButton,
 };
 
 /// When the browser was in front, when its button that opens was awake, and when the front was back.
@@ -121,18 +122,25 @@ pub(crate) fn focus(run: i32, when: &str) -> bool {
     writes && file
 }
 
-/// Chooses "Rename" in the menu of this name, if it has one there.
-pub(crate) fn rename(run: i32, name: &str) {
+/// Chooses "Rename" in the menu of this name, and tells whether it has one there.
+pub(crate) fn rename(run: i32, name: &str) -> bool {
+    click(run, name, 1, false);
     click(run, name, 1, true);
+    std::thread::park_timeout(Duration::from_millis(500));
     let bar = ["AXWebArea", "AXMenuBar"];
-    let Some(menu) = find(run, "AXRole", "AXMenu", &bar) else { return println!("       no menu came") };
+    let Some(menu) = find(run, "AXRole", "AXMenu", &bar) else {
+        println!("       no menu came");
+        return false;
+    };
     let text = |el: &AXUIElement| Some(get(el, "AXTitle")?.downcast::<CFString>().ok()?.to_string());
     println!("       its menu: {:?}", inside(&menu).iter().filter_map(|el| text(el)).collect::<Vec<_>>());
     let item = inside(&menu).into_iter().find(|el| text(el).is_some_and(|name| name.starts_with("Rename")));
+    let renames = item.is_some();
     let (of, what) = if let Some(item) = item { (item, "AXPress") } else { (menu, "AXCancel") };
     // SAFETY: it takes a name and gives a number.
     println!("       {what}: {:?}", unsafe { of.perform_action(&CFString::from_str(what)) });
     std::thread::park_timeout(Duration::from_millis(1000));
+    renames
 }
 
 /// Clicks this name in a window for files as from the hardware, so often, each click by itself.
@@ -219,6 +227,39 @@ fn cursor_to(el: &AXUIElement, that: &str) -> bool {
     let has = get(el, "AXFocused").and_then(|v| v.downcast::<CFBoolean>().ok()).is_some_and(|v| v.as_bool());
     println!("       the cursor is put on {that}: {done:?}, and it says that it has it: {has}");
     has
+}
+
+pub(crate) fn hosted() -> bool {
+    std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted")
+}
+
+/// Whether a list of files has the cursor.
+pub(crate) fn on_a_list(run: i32) -> bool {
+    // SAFETY: any number will do.
+    let app = unsafe { AXUIElement::new_application(run) };
+    let at = get(&app, "AXFocusedUIElement").and_then(|v| v.downcast::<AXUIElement>().ok());
+    let role = at.and_then(|el| get(&el, "AXRole")?.downcast::<CFString>().ok()).map(|v| v.to_string());
+    println!("       the cursor is on {role:?}");
+    role.is_some_and(|role| ["AXOutline", "AXTable", "AXList", "AXBrowser"].contains(&&*role))
+}
+
+/// A key of the person's, as from the hardware.
+pub(crate) fn key(code: u16, held: CGEventFlags) {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    for down in [true, false] {
+        let key = CGEvent::new_keyboard_event(source.as_deref(), code, down);
+        CGEvent::set_flags(key.as_deref(), held);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, key.as_deref());
+    }
+}
+
+/// A key as our hands send one, but without looking where it goes.
+pub(crate) fn to_app(run: i32, code: u16) {
+    let source = CGEventSource::new(CGEventSourceStateID::Private);
+    for down in [true, false] {
+        let key = CGEvent::new_keyboard_event(source.as_deref(), code, down);
+        CGEvent::post_to_pid(run, key.as_deref());
+    }
 }
 
 fn get(el: &AXUIElement, what: &str) -> Option<CFRetained<CFType>> {
