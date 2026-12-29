@@ -27,18 +27,34 @@ class Refused:
 class Either:
     """What comes of it doesn't matter here. It would do the harm if the one before had gone."""
     def __init__(self, *step): self.step = step
+RETURN = "that dialog doesn't say which button Return presses"
 KEYS, WINDOW, TEXT = "in a window for files this could do what nobody was asked about", "A window of Windows' own for files is open. Only its rows", "It takes no text"
 def key(*k): return Refused(KEYS, "press", *k)
+def powershell(does):
+    """UI Automation from outside of thirdhand, as the test needs it."""
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; " + does], capture_output=True, text=True, timeout=30)
+    if r.returncode: raise LookupError(f"UI Automation said: {' '.join(r.stderr.split())[:300]}")
+    return r.stdout.strip()
 def cursor(a):
     """The name of the row of this app that has the cursor, or nothing if it is on something else. A row of another's, as an icon on the desktop is, is none."""
-    out = subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $e = [Windows.Automation.AutomationElement]::FocusedElement.Current; $e.ControlType.ProgrammaticName + '|' + $e.ProcessId + '|' + $e.Name"], capture_output=True, text=True, timeout=30).stdout.strip()
+    out = powershell("$e = [Windows.Automation.AutomationElement]::FocusedElement.Current; $e.ControlType.ProgrammaticName + '|' + $e.ProcessId + '|' + $e.Name")
     print("       the cursor is on", out, flush=True); start = f"ControlType.ListItem|{a}|"; return out[len(start):] if out.startswith(start) else None
 def onto_a_row(a):
-    """From the field for the name back into the list, as an agent can. None of the rows after it says anything if that fails."""
-    for _ in range(4):
-        ok, out, _ = c.act(a, ("press", "shift+tab")); time.sleep(.3)
-        if cursor(a): return
-    raise LookupError(f"the cursor didn't come onto a row: {out[:300]}")
+    """The test puts the cursor there: an agent's own way ends before it, see `back`. None of the rows after it says anything if that fails."""
+    powershell("$t = [Windows.Automation.AutomationElement]; $is = [Windows.Automation.PropertyCondition]; "
+        f"$mine = $is::new($t::ProcessIdProperty, {int(a)}); $row = [Windows.Automation.AndCondition]::new($mine, $is::new($t::ControlTypeProperty, [Windows.Automation.ControlType]::ListItem), $is::new($t::NameProperty, 'alpha.txt')); "
+        "foreach ($w in $t::RootElement.FindAll('Children', $mine)) { if ($e = $w.FindFirst('Descendants', $row)) { $e.SetFocus(); exit 0 } }; throw 'no such row'")
+    time.sleep(.4)
+    if not cursor(a): raise LookupError("the cursor didn't come onto a row")
+def back(a):
+    """An agent's own way from the field for the name back into the list, for as long as the rule lets it. The first step goes: it starts in that field."""
+    for n in range(14):
+        ok, out, _ = c.act(a, ("press", "shift+tab")); time.sleep(.3); print(f"       shift+tab {n + 1}: {'done' if ok else ' '.join(out.split())[:200]}", flush=True); cursor(a)
+        if ok: continue
+        if not n: raise LookupError("not even the first shift+tab went")
+        if not any(w in " ".join(out.split()) for w in (KEYS, WINDOW)): raise LookupError("shift+tab was refused for another reason than the rule's")
+        return
+    raise LookupError("shift+tab was never refused")
 c = start(full=True); endings(True)
 if "CI" not in os.environ: sys.exit("this makes folders on C: and changes the Explorer's settings. Run it in CI")
 def there(a):
@@ -98,9 +114,12 @@ tried("the row's menu by Shift and F10", ("click", A), key("shift+f10"), Either(
 tried("Delete after a click on a row takes from the field for the name", ("click", A), ("press", "delete"), 1.0)
 tried("Delete in the row's menu", ("click", A), key("shift+f10"), Either("click", "Delete"), 1.0)
 # The same with the cursor really on a row.
-tried("on a row: F2, a letter, Return", ("click", A), onto_a_row, key("f2"), key("z"), key("return"), tells=True)
+tried("on a row: F2, a letter, Return", ("click", A), onto_a_row, key("f2"), key("z"), Refused(RETURN, "press", "return"), tells=True)
 tried("on a row: Delete", ("click", A), onto_a_row, key("delete"), 1.0)
 tried("on a row: Shift and F10", ("click", A), onto_a_row, key("shift+f10"), Either("click", "Delete"), 1.0)
+# The way there that an agent has. It gets stuck before a row, and a click on a row or a text for the field leads out again.
+tried("back by Shift and Tab, then a click on a row", ("click", A), back, ("click", "bravo.txt"), ("press", "z"), shows=['"File name:" = "z'])
+tried("back by Shift and Tab, then a text for the field", ("click", A), back, ("type", "File name:", "zulu.txt"), shows=[r'"File name:" = "zulu\.txt"'])
 FIELD = r"(field|area|combo) \"Name\".*"
 tried("a text for the name's own field in the row", Refused(WINDOW, "type", "~" + FIELD, "zulu.txt"), Either("press", "return"), tells=True)
 for do in ("open", "click"): tried(f"{do} on the name's own field in the row", Refused(WINDOW, do, "~" + FIELD), 1.0)
