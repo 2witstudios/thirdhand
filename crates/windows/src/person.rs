@@ -4,8 +4,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
+use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::System::RemoteDesktop::*;
+use windows::Win32::System::StationsAndDesktops::*;
 use windows::Win32::System::SystemInformation::{ComputerNamePhysicalDnsHostname, GetComputerNameExW};
 use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -62,21 +64,43 @@ pub fn has_a_desktop() -> bool {
     unsafe { ProcessIdToSessionId(std::process::id(), &mut session) }.is_ok() && session != 0
 }
 
-/// How long Windows has to say whether the session is locked.
+/// Why nothing can be done here now.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Shut {
+    /// The session is locked, isn't the one in use, or nobody can tell.
+    Locked,
+    Saver,
+    /// Windows' own, such as its question for an administrator. It is there for a moment after a lock too.
+    Screen,
+}
+
+/// How long Windows has to say so.
 const SOON: Duration = Duration::from_secs(1);
 
-/// Whether the person's session is locked, isn't the one in use, or that can't be told, or not in time.
-pub fn is_locked() -> bool {
+fn shut() -> Option<Shut> {
     static ASKED: Looks = Looks(AtomicUsize::new(0));
     let began = clock::now();
-    let locked = ASKED.locked(says_locked, SOON);
-    clock::trace(&format!("locked: {locked} after {:?}", clock::now().since(began)));
-    locked
+    let shut = ASKED.shut(looks, SOON);
+    clock::trace(&format!("shut: {shut:?} after {:?}", clock::now().since(began)));
+    shut
+}
+
+/// Whether the person can't be here: it is locked, a screen saver runs, or that can't be told, or not in time.
+pub fn is_locked() -> bool {
+    matches!(shut(), Some(Shut::Locked | Shut::Saver))
 }
 
 /// Nothing if things can be done on this computer now.
 pub(crate) fn can_work() -> Result<(), No> {
-    if is_locked() { Err(No::LOCKED) } else { Ok(()) }
+    shut().map_or(Ok(()), |shut| {
+        Err(No::Cannot(match shut {
+            Shut::Locked => "The computer is locked. Nothing is done until it is unlocked.",
+            Shut::Saver => "A screen saver is running. This step can't be done until it has ended.",
+            Shut::Screen => {
+                "Windows is showing a screen of its own. This step can't be done until it is gone."
+            }
+        }))
+    })
 }
 
 /// How many of these looks have had no answer yet. One that never has keeps its thread, so there are only so many.
@@ -85,7 +109,7 @@ struct Looks(AtomicUsize);
 impl Looks {
     const MOST: usize = 64;
 
-    fn locked(&'static self, look: fn() -> bool, most: Duration) -> bool {
+    fn shut(&'static self, look: fn() -> Option<Shut>, most: Duration) -> Option<Shut> {
         let (tell, told) = channel();
         if self.0.fetch_add(1, Ordering::SeqCst) < Self::MOST {
             std::thread::spawn(move || {
@@ -95,20 +119,44 @@ impl Looks {
         } else {
             self.0.fetch_sub(1, Ordering::SeqCst);
         }
-        told.recv_timeout(most).unwrap_or(true)
+        told.recv_timeout(most).unwrap_or(Some(Shut::Locked))
     }
 }
 
-fn says_locked() -> bool {
+fn looks() -> Option<Shut> {
     let (mut said, mut size) = (PWSTR::null(), 0);
     // SAFETY: Windows gives a buffer of this size, which is read only as far as it goes, and given back once.
-    unsafe {
+    let info = unsafe {
         let asked =
             WTSQuerySessionInformationW(None, WTS_CURRENT_SESSION, WTSSessionInfoEx, &mut said, &mut size);
         let whole = asked.is_ok() && size as usize >= size_of::<WTSINFOEXW>();
         let info = whole.then(|| said.0.cast::<WTSINFOEXW>().read_unaligned());
         WTSFreeMemory(said.0.cast());
-        !is_used(info)
+        info
+    };
+    if is_used(info) { on(desktop().as_deref()) } else { Some(Shut::Locked) }
+}
+
+/// The desktop that takes the keys. Windows lets nobody open those of its own screens.
+fn desktop() -> Option<String> {
+    let mut name = [0_u16; 64];
+    // SAFETY: writes no more than the buffer's size, and the desktop is closed again.
+    let read = unsafe {
+        let open = OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_READOBJECTS).ok()?;
+        let (into, size) = (Some(name.as_mut_ptr().cast()), size_of_val(&name) as u32);
+        let read = GetUserObjectInformationW(HANDLE(open.0), UOI_NAME, into, size, None);
+        let _ = CloseDesktop(open);
+        read
+    };
+    read.ok()?;
+    Some(String::from_utf16_lossy(name.split(|c| *c == 0).next()?))
+}
+
+fn on(desktop: Option<&str>) -> Option<Shut> {
+    match desktop {
+        Some("Default") => None,
+        Some("Screen-saver") => Some(Shut::Saver),
+        _ => Some(Shut::Screen),
     }
 }
 

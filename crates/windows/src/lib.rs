@@ -64,7 +64,6 @@ pub(crate) enum No {
 }
 
 impl No {
-    const LOCKED: No = No::Cannot("The computer is locked. Nothing is done until it is unlocked");
     const CHOOSING: No = No::Cannot("the person is just choosing a window");
     const UNTOLD: No = No::Cannot("it can't be told what the cursor is in; click the control first");
     const THEIRS: No = No::Cannot(
