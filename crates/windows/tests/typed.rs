@@ -2,12 +2,11 @@
 //! What the two apps wrote down says where it went. It isn't always the agent's app: if the front goes back before that has fetched
 //! the key, Windows drops it, and nobody gets it. `cargo test -p windows-hands -- --ignored` on a machine nobody is using.
 //!
-//! Seven faults that must turn it red:
+//! Six faults that must turn it red:
 //! - `typed::pressed` does nothing.
 //! - `typed::over` does nothing.
 //! - A key counts for the moment it is heard, and not for its own time.
 //! - Nothing begins for an app that comes by itself.
-//! - An app that has ended is told before the key that isn't heard yet.
 //! - What was heard of an app is dropped once that has ended.
 //! - Our own keys count.
 #![cfg(windows)]

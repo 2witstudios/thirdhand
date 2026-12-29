@@ -127,22 +127,19 @@ fn request(pid: u32, on: bool) {
 pub(crate) fn events(pid: u32, until: Moment) -> Vec<Event> {
     let mut all = lines();
     loop {
-        let mut most = clock::left(until);
         if let Some(line) = all.get_mut(&pid) {
-            // It can have ended by a key of theirs, and that is told first.
-            if line.process.over() && typed::awaited(pid) {
-                most = most.min(quirks::UNANNOUNCED);
-            } else if line.process.over() {
+            if line.process.over() {
                 line.events.push(Event { at: clock::now(), what: What::Quit });
             }
             if !line.events.is_empty() {
                 return std::mem::take(&mut line.events);
             }
         }
-        if most.is_zero() {
+        let left = clock::left(until);
+        if left.is_zero() {
             return Vec::new();
         }
-        all = ears().bell.wait_timeout(all, most).unwrap_or_else(PoisonError::into_inner).0;
+        all = ears().bell.wait_timeout(all, left).unwrap_or_else(PoisonError::into_inner).0;
     }
 }
 

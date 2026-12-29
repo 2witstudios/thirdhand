@@ -58,11 +58,6 @@ impl Typed {
         (hold.told, self.last) = (true, None);
         Some((hold.pid, at))
     }
-
-    /// Whether a key that isn't heard yet can still have gone to this app.
-    fn open(&self, pid: u32) -> bool {
-        self.holds.iter().any(|h| h.pid == pid && !h.told)
-    }
 }
 
 /// `ears` is asked only once this is free again: it asks here too.
@@ -87,11 +82,6 @@ pub(crate) fn over() {
 /// They pressed a key then.
 pub(crate) fn pressed(at: u64) {
     tell(|t| t.pressed(at));
-}
-
-/// Whether the app may have ended by a key of theirs that isn't heard yet.
-pub(crate) fn awaited(pid: u32) -> bool {
-    lock(&TYPED).open(pid) && ears::unheard(ears::last_input())
 }
 
 #[cfg(test)]

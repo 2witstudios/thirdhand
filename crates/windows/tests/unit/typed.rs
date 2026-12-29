@@ -28,13 +28,11 @@ fn a_key_that_was_heard_before_the_app_was_seen_counts() {
 fn each_time_is_told_once() {
     let mut typed = Typed::new();
     typed.begins(7, 100);
-    assert!(typed.open(7) && !typed.open(8));
     assert!(typed.pressed(120).is_some());
     assert_eq!(typed.pressed(140), None);
     // It is still the same time.
     assert_eq!(typed.begins(7, 160), None);
     typed.over(200);
-    assert!(!typed.open(7));
     typed.begins(7, 300);
     assert_eq!(typed.pressed(310), Some((7, 310)));
 }
