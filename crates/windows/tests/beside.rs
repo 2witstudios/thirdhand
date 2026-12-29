@@ -21,13 +21,6 @@ use engine::table::Table;
 use hands::contract::Stage;
 use hands::{Action, App, Hands, Scope};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
-};
-use windows::Win32::System::Variant::VARIANT;
-use windows::Win32::UI::Accessibility::{
-    CUIAutomation8, IUIAutomation, TreeScope_Children, TreeScope_Subtree, UIA_ProcessIdPropertyId,
-};
 use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowW, SC_MINIMIZE, SendMessageW, WM_APP, WM_COMMAND, WM_SYSCOMMAND,
@@ -37,8 +30,8 @@ use windows::core::{HSTRING, w};
 mod person;
 mod stage;
 use person::{
-    click, click_beside_the_apps, click_in, kind_in_front, minimised, on_the_taskbar, point_at, run_of,
-    shown, switch_to, title_in_front,
+    click, click_beside_the_apps, click_in, kind_in_front, minimised, on_the_taskbar, run_of, shown,
+    switch_to, title_in_front,
 };
 use stage::{at_full, folder, open, pass, unheard, wait};
 
@@ -47,61 +40,15 @@ fn named(title: &str) -> HWND {
     unsafe { FindWindowW(w!("ContractForm"), &HSTRING::from(title)) }.unwrap()
 }
 
-/// The name, the kind and the middle of something on the screen.
-type Shown = (String, String, (i32, i32));
-
-/// A click on this window's picture over the taskbar, which comes up as they click on the button of an app with several. If the
-/// pictures were there once, a click can bring up nothing. Then they leave the button, and click on it again.
-fn click_on_the_preview(form: &stage::Form, title: &str) {
-    // SAFETY: an ordinary call on this thread.
-    let system: IUIAutomation = unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER).unwrap()
-    };
-    // All that Windows' own windows but the taskbar and the desktop show.
-    let all = || -> windows::core::Result<Vec<Shown>> {
-        let mut found = Vec::new();
-        // SAFETY: ordinary calls, within the bounds of what they give.
-        unsafe {
-            let any = system.CreateTrueCondition()?;
-            let bar =
-                system.ElementFromHandle(FindWindowW(w!("Shell_TrayWnd"), None)?)?.CurrentProcessId()?;
-            let own = system.CreatePropertyCondition(UIA_ProcessIdPropertyId, &VARIANT::from(bar))?;
-            let windows = system.GetRootElement()?.FindAll(TreeScope_Children, &own)?;
-            for window in (0..windows.Length()?).filter_map(|n| windows.GetElement(n).ok()) {
-                if ["Shell_TrayWnd", "Progman", "WorkerW"].contains(&&*window.CurrentClassName()?.to_string())
-                {
-                    continue;
-                }
-                let inside = window.FindAll(TreeScope_Subtree, &any)?;
-                for it in (0..inside.Length()?).filter_map(|n| inside.GetElement(n).ok()) {
-                    let r = it.CurrentBoundingRectangle()?;
-                    let kind = it.CurrentClassName()?.to_string();
-                    found.push((
-                        it.CurrentName()?.to_string(),
-                        kind,
-                        ((r.left + r.right) / 2, (r.top + r.bottom) / 2),
-                    ));
-                }
-            }
-        }
-        Ok(found)
-    };
-    let mut seen = Vec::new();
-    for tries in 1..=5 {
-        point_at(named("Theirs"));
-        pass(form, 300);
-        click(on_the_taskbar("Contract"));
-        let end = form.hands.now() + Duration::from_millis(1500);
-        while form.hands.now() < end {
-            seen = all().unwrap_or(seen);
-            if let Some(it) = seen.iter().find(|it| it.0.starts_with(title)) {
-                println!("their click {tries} on the button brought up {:?}", it.0);
-                return click(it.2);
-            }
-        }
-    }
-    assert!(seen.is_empty(), "no preview of {title}, only {seen:?}");
+/// A click on the picture of "Contract" over the taskbar. The pictures come up as they click on the button of an app with several
+/// windows: side by side over its middle, 213 wide, the window opened last on the right. UI Automation names them only the first
+/// time they come up on a machine, so this goes by the place ([run](https://github.com/2witstudios/thirdhand/actions/runs/52519840152)).
+fn click_on_the_preview(form: &stage::Form) {
+    let (x, y) = on_the_taskbar("Contract");
+    click((x, y));
+    wait(&form.hands, "the previews", || kind_in_front() == "XamlExplorerHostIslandWindow");
+    pass(form, 700);
+    click((x + 107, y - 70));
 }
 
 #[test]
@@ -140,7 +87,7 @@ fn theirs_comes_back_unless_they_went_there() {
         match how {
             // SAFETY: a window of the test's form, and a message without content.
             "by itself" => drop(unsafe { SendMessageW(agents, WM_APP, None, None) }),
-            "by its preview" => click_on_the_preview(&form, "Contract"),
+            "by its preview" => click_on_the_preview(&form),
             // SAFETY: as above.
             "minimised" => unsafe {
                 SendMessageW(own, WM_SYSCOMMAND, Some(WPARAM(SC_MINIMIZE as usize)), Some(LPARAM(0)));
