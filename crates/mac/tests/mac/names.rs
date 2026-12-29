@@ -145,6 +145,11 @@ fn photo(c: &Control) -> bool {
     c.in_page() && c.role.acts() && (label.contains("photo") || label.starts_with("no file"))
 }
 
+/// The search field of such a window. On macOS 26 it comes before the new file's name, on 15 after it.
+fn searches(c: &Control) -> bool {
+    c.label.to_lowercase().contains("search")
+}
+
 /// What is in the window for files itself. The browser's own bar can stand after it.
 fn inside(view: &View) -> &[Control] {
     let Some(at) = view.controls.iter().position(|c| c.role == Role::Dialog && !c.in_page()) else {
@@ -267,17 +272,15 @@ impl Try {
         let buttons = used.iter().filter(|c| c.role == Role::Button).count();
         self.check(&format!("its two buttons can be used {when}"), buttons == 2, &says(&used));
         let fields: Vec<Control> = used.iter().filter(|c| c.role.writes()).map(|c| (*c).clone()).collect();
-        // Where one is saved the name is the first.
         self.check(&format!("its fields {when}"), fields.len() > usize::from(saves), &fields);
         for (n, field) in fields.into_iter().enumerate() {
-            let id = field.id;
+            let (id, named) = (field.id, !searches(&field));
             let done = self.act(&view, Action::Write(field, "made-up-pro".into()));
             std::thread::park_timeout(PAUSE);
             let now = self.read().unwrap();
             let holds = now.get(id).map(|c| c.value.clone());
             let holds_it = done.is_ok() && holds.as_deref() == Some("made-up-pro");
-            // Safari on 15 has the hands say that its name is another by then. That is told here, and nothing was written.
-            let named = saves && n == 0;
+            // In Safari the hands say of the new file's name that it is another field by then. That is told here, and nothing was written.
             let other =
                 named && matches!(done, Err(Trouble::Changed)) && holds.as_deref() != Some("made-up-pro");
             let right = (holds_it || other) && self.same();
@@ -316,7 +319,7 @@ impl Try {
         if !self.renames(saves) {
             return self.cancels();
         }
-        let Some(field) = known.last().cloned() else {
+        let Some(field) = known.into_iter().find(searches) else {
             self.check("a field that a key was judged for", false, &key);
             return self.cancels();
         };

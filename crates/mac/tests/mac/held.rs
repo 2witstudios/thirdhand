@@ -5,6 +5,9 @@ use objc2_core_graphics::CGEventFlags;
 
 use super::{FILE, PAUSE, Try, no_leave, panel};
 
+/// What it is called, and what is done to the app with this number.
+type Way = (&'static str, fn(i32));
+
 impl Try {
     /// The menu of a file has "Rename", "Move to Trash" and "Duplicate" there.
     pub(super) fn a_menu(&mut self, saves: bool) {
@@ -67,7 +70,7 @@ impl Try {
     /// The faults: what the hands do, without the look before. One of them renames the file, or none of this says anything. The
     /// person's own keys come last: if they don't rename it either, the test is wrong.
     pub(super) fn without_the_look(&mut self) {
-        let ways: [(&str, fn(i32)); 3] = [
+        let ways: [Way; 3] = [
             ("keys sent to the app", |run| {
                 panel::to_app(run, 7, "x");
                 std::thread::park_timeout(PAUSE);
