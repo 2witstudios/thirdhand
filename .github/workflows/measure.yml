@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-quit] } }
+on: { push: { branches: [pu/choice-force] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -17,5 +17,5 @@ jobs:
           Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
       - run: proof/apps/windows/build.ps1 winforms
       - run: ./.github/clear-desktop.ps1
-      - run: python app/windows/suite/ends.py winforms
+      - run: python app/windows/suite/ends.py winforms force
         timeout-minutes: 15

@@ -1,14 +1,14 @@
-"""thirdhand is quit in the middle of a call. Red if a key or a mouse button stays held; whether the front came back is printed.
+"""thirdhand is quit in the middle of a call, or ended by force. Red if a key or a mouse button stays held; whether the front came back is printed.
 Keys: an agent presses Shift with a key, for which the app is lent the front, and thirdhand is quit at another moment each time.
 Mouse: the person drags just as an agent opens a menu over their window, when thirdhand holds their mouse back for a moment.
-usage: ends.py winforms   (PROOF is a checkout with the test apps built)"""
+usage: ends.py winforms [force]   (PROOF is a checkout with the test apps built)"""
 import collections, ctypes, os, pathlib, subprocess, sys, threading, time
 from ctypes import wintypes as t
 import clicks, gestures, here, mcp
 if not here.CI: raise SystemExit("this takes the keyboard and the mouse. Run it in CI")
 PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF / "proof/apps")); here.WINDOWS, here.close_thirdhand = True, mcp.stop
 import check
-u = clicks.u; bad = []; app = check.App(sys.argv[1]); person = clicks.Person(); time.sleep(1)
+u = clicks.u; FORCE = "force" in sys.argv[2:]; bad = []; app = check.App(sys.argv[1]); person = clicks.Person(); time.sleep(1)
 def pid_of(h): p = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(h or 0), ctypes.byref(p)); return p.value
 def front(): return {person.p.pid: "theirs", int(app.id): "the app"}.get(pid_of(u.GetForegroundWindow()), "another")
 def alive(p): return p.poll() is None
@@ -23,7 +23,7 @@ def round_(ms, do, how=None):
     def quits():
         while not began[0] and going: time.sleep(.0005)
         while time.perf_counter() < began[0] + ms / 1000 and going: pass
-        if going: k = ctypes.windll.kernel32; h = k.OpenProcess(0x100001, 0, hub[0]); was = front(); subprocess.Popen([mcp.FULL, "quit"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); k.WaitForSingleObject(t.HANDLE(h), 5000); saw.append((was, front(), bool(done), k.WaitForSingleObject(t.HANDLE(h), 0) == 0)); k.CloseHandle(t.HANDLE(h))
+        if going: k = ctypes.windll.kernel32; h = k.OpenProcess(0x100001, 0, hub[0]); was = front(); k.TerminateProcess(t.HANDLE(h), 1) if FORCE else subprocess.Popen([mcp.FULL, "quit"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); k.WaitForSingleObject(t.HANDLE(h), 5000); saw.append((was, front(), bool(done), k.WaitForSingleObject(t.HANDLE(h), 0) == 0)); k.CloseHandle(t.HANDLE(h))
     ends = threading.Thread(target=quits); ends.start(); hit = None; since = time.time()
     if how:
         def hand(x, y): began[0] = time.perf_counter(); return how(x, y)
