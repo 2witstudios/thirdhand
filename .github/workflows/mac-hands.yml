@@ -27,3 +27,18 @@ jobs:
         if: "!cancelled()"
       - run: cargo test -p rules --locked
         if: "!cancelled()"
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - run: cargo test -p engine --locked
+  fault:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - run: ./faults.sh --there
+      - run: ./faults.sh page-dropped-by-its-new-name
