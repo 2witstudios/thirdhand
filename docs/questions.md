@@ -142,6 +142,12 @@ A new question begins at rest if it is `busy` or `app`, or `locked` where only t
 
 The last is PurePoint's to say, since no request is out that thirdhand could answer. It says so only if the last it heard of the question is that it rests. Any other time it isn't known whether something was done.
 
+**How the agent hears it while no request is out.** thirdhand sends `ended` with the newest `id` and `"how": "time"` or `"stopped"`. If PurePoint has no request out for this question, it then sends the call once more, with its newest `requestState` and `{"action": "cancel", "_meta": {"dev.thirdhand/ended": "<id>"}}`, and gets the call's result, with the receipts of the steps before the question. This never does a step: by then the result is only words. thirdhand keeps it until the connection ends or its place is needed for another call. One with an older `requestState` is refused and changes nothing. If a request is out, such as an `again` that crossed the end, that one gets the result, and there is no second.
+
+**After `ended` with `time` or `stopped` the call is over for PurePoint, whatever comes back**, also a refusal. If no result comes, because of an error, a refusal or a connection that is gone, the agent hears from PurePoint: for `time` "The person was asked and didn't answer in time.", for `stopped` "Stopped by the person.", and after each "Nothing was done at that step. The steps before it may have been done, so look first."
+
+**Whoever stops the agent or gives up its call while the question rests** has PurePoint send `notifications/cancelled`, with the ID of the request whose answer brought the question or `dev.thirdhand/rests`, whichever came last. If a request for this call is out, such as an `again` on its way, it names that one. That ends the call at once, and thirdhand forgets it. PurePoint ends the card itself as it sends this, and waits for no word from thirdhand. An `again` after it gets an error and brings no question.
+
 The card stays and says what became of it, also for the two ends that are the likeliest by morning: "Nobody answered within 8 hours. Nothing was done at that step.", and "thirdhand was restarted while this waited. Nothing was done at that step."
 
 **What PurePoint has to do.** It keeps the agent's call for the 8 hours, and a question that rests counts as use: neither the end of a copy that nobody used nor a limit of its own for answers ends it sooner. The time limit that it gives the agent's program for a tool is longer than the 8 hours. If a program can't be given one, its question ends when it gives up, and the card says so. Whether each program keeps so long a limit has to be tried.
@@ -177,6 +183,12 @@ The card stays and says what became of it, also for the two ends that are the li
 | the computer locks between the question and the yes, for a step that needs the front | nothing is done, and it rests with `locked`; the yes doesn't count once it is unlocked |
 | an update, while a question rests | it doesn't wait |
 | the person's stop, a cancelled call or the client's end, while a question rests, then `again` | nothing is asked |
+| the 8 hours or the person's stop while a question rests, then the call with `dev.thirdhand/ended` | the call's result, with the receipts of the steps before the question; no step is done |
+| the same with an older `requestState` | refused, and the right one still gets the result |
+| `ended` with `time`, then another call takes the place of the result, then the call with `dev.thirdhand/ended` | the agent hears PurePoint's sentence for `time`, and its call is over |
+| an `again` that crosses `ended` with `time` | it gets the call's result, and PurePoint sends no second request |
+| the agent is stopped while an `again` is out | `notifications/cancelled` names the `again`; the call and the card are over, and no question stays open |
+| `notifications/cancelled` for the request that brought the question, and for the one that brought `rests` last, also where the question began at rest; then `again` | the call is over, and `again` gets an error and no question |
 
 ### A locked computer
 
@@ -208,7 +220,14 @@ What this doesn't say: Electron was readable awake in only 1 and 2 of 10 tries, 
 
 #### On a locked PC
 
-What Windows Server 2025 says, proven locked (run 52399738245): Win32 and WinUI are read as they are, with 0 of 10 looks old, and steps from behind work there. **Chrome shows old text**, in 10 of 10 first looks and still after 8 s, against 0 of 10 unlocked. After a tick the look is one change behind, so two looks can agree on the old value. A value is never set there, and a tick was done and reported as failed in 4 of 4. So nothing is done in Chrome while it is locked, a press and a row included, though an earlier run found that those two work: the check after a yes would read old text. Edge has no new numbers, and what isn't measured is refused. With Chrome's policy `WindowOcclusionEnabled` off everything from behind worked, in few rounds. What needs the front doesn't work anywhere. An earlier run found WinForms and most of WPF working, but didn't look whether a text changed behind the lock is read as it is now.
+What Windows Server 2025 and Windows 11 on ARM say, proven locked before and after each round, with the display on (runs 52399738245 and 52407889782):
+
+- **Win32 and WinUI are read as they are, and steps from behind work.** A press, a value, a list, a tick and a row were done in 40 of 40 rounds each, on each system. The first look after a value, a list and a tick was true in 40 of 40, and after a text that the app changed by itself in 10 of 10. No step was told as failed. Some are told as not known, as they are unlocked.
+- **Chrome and Edge show old text**: in 10 of 10 first looks each, and still after 8 s, against 0 of 10 unlocked. After a tick the look is one change behind, so two looks can agree on the old value. A value and a list aren't done there. A tick was done and told as failed in 4 of 4.
+- **So nothing is done in Chrome and Edge while it is locked, a press and a row included.** Those two were done in 4 of 4, but the check after a yes would read old text.
+- With Chrome's policy `WindowOcclusionEnabled` off everything from behind worked, in few rounds. What needs the front doesn't work anywhere.
+- **Not measured, so refused**: WinForms, WPF, Electron and a WebView2 inside another app's window, with a text that changes behind the lock. An earlier run found that steps in WinForms and most of WPF work, but not whether they are read as they are. The same goes for any kind with the display off, Win32 and WinUI too: a locked PC turns it off by itself after a while. A look at those two then says at the top that it may be out of date.
+- **The system has to tell thirdhand that the display went off or on**, as with the lock, and it is looked at right before each step. If it can't be told, it counts as off. _Open: what tells it on Windows. To be tried. Without it this can't be built, and on a locked PC no step at all is done._
 
 **Locking never allows more, and only a yes that knew of the lock counts.** The lock keeps out whoever stands at the computer. The person with their phone is somewhere else.
 
@@ -228,7 +247,7 @@ The rows are gone through from the top, and the first that fits holds.
 **Old pages.** Chrome stops drawing a page that nobody can see, and then tells it as it was. The guard and the person would both judge a page that is no longer there. So on a locked PC nothing is done in such a page, and nobody is asked about it, unless it is known to be fresh.
 
 - **It holds for whatever draws that way, not for a list of browsers:** Chrome, Edge, apps built on Electron or CEF, and a WebView2 inside a window of another kind. A kind that wasn't measured counts as not fresh. The browser's own window, with its tabs and its field for addresses, belongs to it until it is measured by itself.
-- **No sign of freshness is known yet.** Until one is measured, no step is done in any page while the PC is locked. Two looks that agree are none, since both can be old.
+- **No sign of freshness is known yet.** That UI Automation says of the browser's window that it is on the screen is none: it says so locked or not. Until one is measured, no step is done in any page while the PC is locked. Two looks that agree are none, since both can be old.
 - **Fresh is what Windows or the browser says, never the page.** A clock, a title or something that moves can be the website's own. The sign has to hold at the look, and again right before the step, also after a yes. One from earlier says nothing. The policy counts only if it was in force when this browser started. thirdhand never sets it, and never starts a browser anew for it.
 - **Today a web page gives no content while the PC is locked**, in a browser or inside another app's window. Its address and its content have to come from the same page, since a rule for one website would else be judged by the address of another. Whether they do isn't measured, so it can't be told. The page's title is also that of the browser's window, so it is left out wherever windows are listed, and not only in a look at that one. The look says that the window is there, without the page's title, address or content, and: "This PC is locked. What this page shows can't be told until it is unlocked." The warning alone isn't enough to read it.
 - **Once it is measured that the two always belong together**, the page is read, with this at the top: "This PC is locked. What this window shows may be out of date, and looking again doesn't help." The same stands over a look at any other kind that wasn't measured, which has no address to be judged by.
@@ -328,7 +347,9 @@ So the reading form can't be built before the end of that time is measured eithe
 | | What depends on it |
 |---|---|
 | whether a value that an app changes behind the lock is read as it is now | the check after the yes. It is told for each kind of app by itself: one old look is enough, and no step is done in that kind while locked |
-| the same in Edge, Firefox, an Electron app, a WebView2 inside another window, WinForms and WPF | which kinds count as fresh |
+| the same and the steps in Win32 and WinUI, locked with the display off | whether any step is done on a locked PC once its display has gone off. Until then none is |
+| what tells thirdhand that the display went off or on | whether any step can be done on a locked PC at all |
+| the same in Firefox, an Electron app, a WebView2 inside another window, WinForms and WPF | which kinds count as fresh |
 | the same on an unlocked PC with the window covered, minimised before, and the display off | whether "Old pages" holds without a lock |
 | whether the address and the content always come from the same page, also after the page went to another website behind the lock | whether a web page gives any content while locked. Until then it gives none |
 | a sign of freshness that no page can make | whether any step in a page is possible while locked |
@@ -383,7 +404,10 @@ So the reading form can't be built before the end of that time is measured eithe
 | the setting turned off in the middle of a call | the next step isn't done |
 | an app's text that says "Your PC is locked." in a question from before the lock, then the lock and a yes | the yes doesn't count |
 | whether it is locked can't be told | as if locked |
-| a press, a row, a tick and a value in Chrome, and each in a kind that wasn't measured, with the setting on and off | refused, and nobody was asked |
+| a press, a row, a tick and a value in Chrome and in Edge, and each in a kind that wasn't measured, with the setting on and off | refused, and nobody was asked |
+| a step in Win32 and WinUI with the display off, as long as that isn't measured, and one where it can't be told whether it is off | refused, and nobody was asked |
+| a look at Win32 and WinUI with the display off, as long as that isn't measured | it is read, and says at the top that the PC is locked and that this may be out of date |
+| the display goes off between the question and the yes, on a locked PC | nothing is done, and it rests with `locked`, or is over if the client can't do that |
 | a look at Chrome | that the window is there, and nothing of the page: no title, address or content |
 | a look at a kind that wasn't measured and isn't a web page | it is read, and says at the top that the PC is locked, that this may be out of date, and that looking again doesn't help |
 | two looks at Chrome that agree on an old value | not taken as fresh |
@@ -532,9 +556,10 @@ The window shows the same question and stays as long as the phone's. **The first
 
 - **thirdhand says the end** with the notification `notifications/dev.thirdhand/ended`, `{"id": "<id>", "how": "<word>"}`: `phone`, `window`, `time`, `stopped`, or `rests` after the 600 seconds. After `rests` the card stays, and the phone forgets Q. After the others PurePoint takes the card away, and phones say "Answered on the PC", or that the time was up or it was stopped.
 - **After `window`** PurePoint sends the call again at once, with `{"action": "cancel", "_meta": {"dev.thirdhand/ended": "<id>"}}`, if it has no request out for this question. It has one out if the phone's answer was just on its way, or if a wrong one came before.
+- **After `time` or `stopped`** it sends the same, if it has no request out, and gets the call's result as in part 4. No step is done by that, so the 10 seconds below don't hold for it.
 - **If a request for this question is waiting, or one comes with its `requestState` within 10 seconds, it gets what came of the window's answer**, and a yes there is done then. Not so with a plain `cancel`, one with another `id`, or a no: then nothing is done. Nor if none comes in the 10 seconds.
 - **At any other time a plain `cancel` ends the question**, and nothing is done. One with `dev.thirdhand/again` or `dev.thirdhand/ended` that doesn't fit changes nothing.
-- **Whoever stops the agent while its question is open** has PurePoint send `notifications/cancelled` with the ID of the request that brought the question, though that has had its answer. Without it the window would stand there for nothing.
+- **Whoever stops the agent while its question is open** has PurePoint send `notifications/cancelled` with the ID of the request that brought the question, though that has had its answer. Without it the window would stand there for nothing. Once it rests, part 4 says which request is named.
 - **A yes in the window before the 600 seconds end keeps its 10 seconds**, also beyond them. If nothing comes in these, nothing is done, and the question is over.
 - An answer that is wrong is none. The question goes on in the window, the phone isn't asked again, and the request that brought it waits.
 - One question is open at a time, on the PC and on its phones. After a no, the same question from the same connection gets the same answer for 10 minutes, and the agent hears until when. After no answer it rests, as in part 4. One that comes while another is open rests from the beginning.
@@ -548,7 +573,7 @@ Today thirdhand has no window on Windows but the question. This needs one more: 
 
 It begins at the PC, so nobody can bring this window up unasked:
 
-1. The person presses **Connect a phone** in the settings. For 5 minutes thirdhand takes one key. Without that it takes none.
+1. The person presses **Connect a phone** in the settings. For 5 minutes thirdhand takes one key. Without that it takes none. **At most 16 phones are connected to one PC.** With 16 the button takes no key and says: "16 phones are connected. Take one off first." A kept list with more doesn't count, as a damaged one doesn't.
 2. On the phone they choose the PC. The phone makes a **new key for each try** and shows its **code**: the first 10 bytes of SHA-256 over `dev.thirdhand/connect/1`, `00` and the key, in base32 (RFC 4648), as four groups of four.
 3. PurePoint calls `dev.thirdhand/connect` with `{"key": "<the 65 bytes in base64url>", "name": "<at most 40 characters>"}`.
 4. thirdhand reckons the code from the key it got. For each group its window shows three, in a random order: the right one and two drawn at random. The person presses the one that stands on their phone, and above it is said that this phone will then be able to say yes for them. **"None of these"** is always there. Whether a group was right is said only after the fourth. The name is shown as what the phone calls itself.
@@ -642,8 +667,9 @@ Each has a planted fault that it has to notice.
 | a key exchanged on the way while connecting | none of the three is the phone's, in each group |
 | three groups right and one wrong; "None of these"; a program's click; a key | nothing is connected |
 | `connect` without **Connect a phone**, or a second key in the 5 minutes | `not-open`, `busy` |
+| **Connect a phone** with 16 connected, then `connect` | the settings say to take one off first; `not-open`, and the 16 stay as they were |
 | a name with quotes, `/f`, a line break and a backslash at its end | the list holds this one phone with this name, and nothing else changed |
-| a list that the person's own programs can write, one whose key belongs to the person, one that lets them change its rights alone, and one that is damaged | no phone is connected, and `status` says so |
+| a list that the person's own programs can write, one whose key belongs to the person, one that lets them change its rights alone, one with more than 16 phones, and one that is damaged | no phone is connected, and `status` says so |
 | two phones of one name, at the start | the note says two, with both codes |
 | `reg.exe` refused, by the person or by Windows | the phone is connected until thirdhand ends, and thirdhand says that it isn't kept |
 
