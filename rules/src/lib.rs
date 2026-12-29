@@ -62,7 +62,7 @@ pub const MOST_SHIPPED: usize = 14_526;
 /// And 17 so that we don't ask for the front a second time over what they have just chosen.
 /// And 708 more keep an
 /// agent's keys and menu commands out of a window that may be the person's: they deleted from the text they were writing.
-/// And 315 for a page that its browser isn't drawing, as with the display off. It was told as it had been, 60 of 60 times, and
+/// And 320 for a page that its browser isn't drawing, as with the display off. It was told as it had been, 60 of 60 times, and
 /// an agent pressed what had become another button. It is looked at before each look, after it and right before each step.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
