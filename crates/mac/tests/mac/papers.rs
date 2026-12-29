@@ -60,15 +60,19 @@ fn role(el: &AXUIElement) -> String {
     get(el, "AXRole").ok().and_then(|v| told(&v)).unwrap_or_default()
 }
 
-/// Each thing from the first page down, with all that it says of itself.
-pub(super) fn print(pid: i32) {
+/// Each thing from the first page down, with all that it says of itself, and whether anything there says "Inner paper".
+pub(super) fn print(pid: i32, loud: bool) -> bool {
+    let mut found = false;
     // SAFETY: takes any number.
     let mut open = vec![(unsafe { AXUIElement::new_application(pid) }, 0, false)];
     let mut told_of = 0;
     while let Some((el, deep, within)) = open.pop() {
         let role = role(&el);
         let within = within || role.contains("AXWebArea");
-        if within && told_of < 40 {
+        let says =
+            |name| get(&el, name).ok().and_then(|v| told(&v)).is_some_and(|v| v.contains("Inner paper"));
+        found |= says("AXValue") || says("AXDescription") || says("AXTitle");
+        if loud && within && told_of < 40 {
             told_of += 1;
             let mark =
                 get(&el, "AXStartTextMarker").map_or_else(|e| format!("error {e}"), |m| format!("{m:?}"));
@@ -106,4 +110,5 @@ pub(super) fn print(pid: i32) {
             open.extend(kids(&el).into_iter().rev().map(|k| (k, deep + 1, within)));
         }
     }
+    found
 }

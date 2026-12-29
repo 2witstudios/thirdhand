@@ -1,65 +1,103 @@
-//! A Chrome whose page is gone for good, as after a crash of what draws it: however long ago that was, no look passes the
-//! rest of the window off as all there is.
+//! Trial: a paper in a page of Safari that isn't told now and then. Is it Safari that doesn't tell it, and does our reading set that off?
 
-use std::path::Path;
-use std::process::Command;
-use std::sync::Arc;
 use std::time::Duration;
 
-use engine::{Engine, Limits};
+use engine::Call;
+use engine::rules::{Caller, Level};
+use hands::{App, Hands, LONGEST_CALL, Scope, View};
 use mac_hands::{Mac, clock};
+use serde_json::json;
 
-use super::{call, text};
+use super::pages::{NEXT, SENT};
+use super::says_no::{Person, pause, words};
+use super::{Trial, papers};
 
-const MISSING: &str = "A window of this app has no page that can be read";
-/// Longer than a page is waited for (10 s), so that what is said afterwards is seen too.
-const WATCHED: Duration = Duration::from_secs(20);
-
-fn pause() {
-    std::thread::park_timeout(Duration::from_millis(200));
+fn told(view: &View) -> bool {
+    view.controls.iter().any(|c| words(c).contains("Inner paper"))
 }
 
-pub(crate) fn for_good(folder: &Path) {
-    let page = folder.join("missing.html");
-    std::fs::write(&page, "<!doctype html><title>Shop</title><button>Buy</button>").unwrap();
-    let profile = format!("--user-data-dir={}", folder.join("missing").display());
-    let mut open = Command::new("open");
-    open.args(["-g", "-a", "Google Chrome", "-n", "--args", "--no-first-run", "--no-default-browser-check"]);
-    assert!(open.arg(&profile).arg(&page).status().unwrap().success());
-    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
-    let look = || engine.look(&call(), Some("Google Chrome"), None, None);
-    let from = clock::now();
-    while !look().text.contains("\"Buy\"") {
-        assert!(clock::now().since(from) < Duration::from_secs(30), "the page never came");
-        pause();
-    }
-    assert!(!look().text.contains(MISSING), "the page is there");
+fn run(app: &App) -> i32 {
+    i32::try_from(app.run).unwrap()
+}
 
-    // The processes that draw pages, of this Chrome alone.
-    let drawing = format!("type=renderer.*{profile}|{profile}.*type=renderer");
-    assert!(Command::new("pkill").args(["-9", "-f", "--", &drawing]).status().unwrap().success());
-    let (from, mut last, mut bare, mut end) = (clock::now(), "", Vec::new(), String::new());
-    while clock::now().since(from) < WATCHED {
-        let seen = look();
-        let after = clock::now().since(from);
-        let now = match &seen.text {
-            _ if seen.failed => "no answer",
-            t if t.contains("\"Buy\"") => "the page",
-            t if t.contains(MISSING) => "missing",
-            t if t.contains("still loading") => "loading",
-            _ => "nothing said",
-        };
-        if now != last {
-            println!("       after {after:?}: {now}");
-            last = now;
+impl Trial {
+    /// Goes to this page and asks nothing of the browser until 5 s after it got the paper.
+    fn go_blind(&mut self, name: &str) -> Option<(App, View)> {
+        SENT.lock().unwrap().take();
+        *NEXT.lock().unwrap() = Some(self.address(name));
+        let end = clock::now() + Duration::from_secs(15);
+        while SENT.lock().unwrap().is_none() {
+            if clock::now() > end {
+                println!("       the paper wasn't asked for");
+                break;
+            }
+            pause(50);
         }
-        if now == "nothing said" {
-            bare.push(after);
-        }
-        end = text(&seen);
-        pause();
+        pause(5000);
+        self.read()
     }
-    let _ = Command::new("pkill").args(["-f", "--", &profile]).status();
-    assert!(bare.is_empty(), "passed off as all there is, {} times from {:?}:\n{end}", bare.len(), bare[0]);
-    assert_eq!(last, "missing", "{end}");
+
+    pub(super) fn missing(&mut self) {
+        let mut shown = false;
+        let mut counts = std::collections::BTreeMap::new();
+        for round in 0..10 {
+            for blind in [false, true] {
+                for name in ["pdf-frame", "pdf-frame-none", "pdf-object", "pdf-embed", "pdf-same"] {
+                    println!("\n       ## round {round}, blind {blind}, {name}");
+                    let from = clock::now();
+                    let seen = if blind { self.go_blind(name) } else { self.go(name) };
+                    let Some((app, view)) = seen else {
+                        self.bad(name, "it couldn't be read".into());
+                        continue;
+                    };
+                    let there = told(&view);
+                    println!(
+                        "       told {there}, after {:?}, loading {}",
+                        clock::now().since(from),
+                        view.loading
+                    );
+                    let count: &mut (u32, u32) = counts.entry((blind, name)).or_default();
+                    count.0 += 1;
+                    count.1 += u32::from(!there);
+                    if !there {
+                        self.is_missing(name, &app, &view);
+                    } else if !shown {
+                        shown = true;
+                        println!("       plain read: {}", papers::print(run(&app), true));
+                    }
+                }
+            }
+        }
+        for ((blind, name), (all, not)) in counts {
+            println!("       COUNT blind {blind}, {name}: missing {not} of {all}");
+        }
+    }
+
+    fn is_missing(&mut self, name: &str, app: &App, view: &View) {
+        let from = clock::now();
+        println!("       MISSING, plain read finds it: {}", papers::print(run(app), true));
+        let new = Mac::default().read(app, Scope::Whole, clock::now() + LONGEST_CALL);
+        println!("       MISSING, a new reader finds it: {:?}", new.as_ref().map(told));
+        for c in view.controls.iter().filter(|c| c.in_page()) {
+            println!("       {} {:?}", c.line(), c.place.told());
+        }
+        let person = Person::default();
+        let call = Call { caller: Caller::at(Level::Full), person: &person, cancelled: &|| false };
+        let look = self.engine.look(&call, Some(self.browser), None, None).text;
+        println!("       the agent hears: {}", look.replace('\n', " | "));
+        for key in ["space", "x"] {
+            let (did, _, text) = self.does(self.never(), &json!([{ "do": "press", "target": key }]));
+            println!("       never, {key}: {did:?} {}", text.replace('\n', " | "));
+            let (did, asked, _) = self.does(self.asks(), &json!([{ "do": "press", "target": key }]));
+            println!("       ask, {key}: {did:?} {asked:?}");
+        }
+        let later = self.until(15_000, told).is_some();
+        println!("       MISSING, told later: {later}, {:?}", clock::now().since(from));
+        if later {
+            return;
+        }
+        println!("       MISSING, plain read finds it then: {}", papers::print(run(app), false));
+        let again = self.go_blind(name).is_some_and(|(_, v)| told(&v));
+        println!("       MISSING, told after a reload that nobody read: {again}");
+    }
 }

@@ -6,6 +6,8 @@ use std::sync::Mutex;
 
 use super::cases::{CASES, TURNS};
 
+/// When a paper was sent last.
+pub(super) static SENT: Mutex<Option<hands::Moment>> = Mutex::new(None);
 /// Where the browser is to go next. The page that it shows asks for it.
 pub(super) static NEXT: Mutex<Option<String>> = Mutex::new(None);
 /// What was done on a page, as it tells the server.
@@ -135,6 +137,7 @@ fn answer(mut to: TcpStream, port: u16) {
         write!(to, "{head}\r\nContent-Length: {}\r\n\r\n", body.len()).and_then(|()| to.write_all(&body));
     if path.starts_with("/i/paper") {
         println!("       sent: {sent:?}");
+        *SENT.lock().unwrap() = Some(mac_hands::clock::now());
     }
 }
 

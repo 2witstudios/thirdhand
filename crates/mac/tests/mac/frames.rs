@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod cases;
+mod missing;
 mod pages;
 mod papers;
 mod says_no;
@@ -35,7 +36,7 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let port = pages::serve();
         let mut failed = 0;
-        for browser in ["Safari"] {
+        for browser in ["Google Chrome", "Safari"].into_iter().skip(1) {
             let wrong = std::panic::catch_unwind(|| Trial::new(browser, port).all());
             let wrong = wrong.unwrap_or_else(|_| vec!["it broke off".into()]);
             wrong.iter().for_each(|w| println!("WRONG  {browser}: {w}"));
@@ -66,44 +67,6 @@ impl Trial {
         let engine = Engine::new(mac.clone(), Limits::default());
         let (own, other) = (format!("127.0.0.1:{port}"), format!("localhost:{port}"));
         Trial { browser, port, mac, engine, own, other, wrong: Vec::new(), took: Vec::new() }
-    }
-
-    /// Trial: a paper in a page that isn't told now and then. What Safari itself says of it then, and what a reader that knows nothing
-    /// yet is told.
-    fn missing(&mut self) {
-        let mut shown = false;
-        for round in 0..10 {
-            for name in ["pdf-frame", "pdf-frame-none", "pdf-object", "pdf-embed", "pdf-same"] {
-                println!("\n       ## round {round}, {name}");
-                let from = clock::now();
-                let Some((app, view)) = self.go(name) else {
-                    self.bad(name, "it couldn't be read".into());
-                    continue;
-                };
-                let told = |v: &View| v.controls.iter().any(|c| words(c).contains("Inner paper"));
-                let there = told(&view);
-                println!("       told {there} after {:?}", clock::now().since(from));
-                if there && shown {
-                    continue;
-                }
-                shown |= there;
-                papers::print(i32::try_from(app.run).unwrap());
-                if there {
-                    continue;
-                }
-                self.bad(name, format!("round {round}: not told"));
-                let new = Mac::default().read(&app, Scope::Whole, clock::now() + LONGEST_CALL);
-                println!("       a new reader: {:?}", new.as_ref().map(told));
-                for control in view.controls.iter().filter(|c| c.in_page()) {
-                    println!("       {:?} {} {:?}", control.role, control.line(), control.place.told());
-                }
-                let later = self.until(30_000, told).is_some();
-                println!("       told after all: {later}, {:?}", clock::now().since(from));
-                if !later {
-                    papers::print(i32::try_from(app.run).unwrap());
-                }
-            }
-        }
     }
 
     fn all(mut self) -> Vec<String> {
