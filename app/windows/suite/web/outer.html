@@ -5,6 +5,7 @@ const how = location.search.slice(1), other = `http://localhost:${location.port}
 window.say = what => fetch("/", { method: "POST", body: JSON.stringify({ what, n: 0, seen: document.visibilityState }) });  // so that a page written into a frame can call it
 const frame = (role, src = other) => { const f = document.createElement("iframe"); if (role) f.setAttribute("role", role); f.title = "Other"; f.src = src; f.width = 500; f.height = 200; document.body.append(f); };
 if (how == "ordinary") frame("");
+if (how == "pdf") frame("", "/a.pdf");
 if (how == "presentation" || how == "none") frame(how);
 if (how == "nested") frame("presentation", `http://127.0.0.1:${location.port}/outer?presentation`);
 if (how == "nested-ordinary") frame("", `http://127.0.0.1:${location.port}/outer?none`);
@@ -18,5 +19,14 @@ else if (how.startsWith("forged") || how == "srcdoc-nested") frame("none", `${ot
 if (how.endsWith("-hidden")) document.querySelector("iframe").setAttribute("aria-hidden", "true");
 if (how == "srcdoc" || how == "srcdoc-ordinary") { frame(how == "srcdoc" ? "none" : "", "about:blank"); document.querySelector("iframe").srcdoc = "<p>Forbidden words</p><label>Forbidden field <input oninput='parent.say(`inner typed`)'></label><button onclick='parent.say(`inner`)'>Forbidden button</button>"; }
 if (how == "same-site") frame("presentation", `http://127.0.0.1:${location.port}/inner`);
+if (how.startsWith("held")) {
+  const button = (name, does) => { const b = document.createElement("button"); b.textContent = name; b.onclick = does; document.body.append(b); };
+  for (const what of ["button", "field"]) button("Take " + what, () => setTimeout(() => document.querySelector("iframe").contentWindow.postMessage(what[0], "*"), 400));
+  button("Last button", () => say("outer last")); document.body.append(document.createElement("br")); frame("none", `${other}?${how}`);
+  if (how != "held-inside") document.querySelector("iframe").setAttribute("aria-hidden", "true");
+}
+const put = document.querySelector("iframe");
+if (put) setTimeout(() => { const r = put.getBoundingClientRect(); say(`at ${Math.round(screenX + (outerWidth - innerWidth) / 2 + r.left + 40)} ${Math.round(screenY + outerHeight - innerHeight + r.top + 18)}`); }, 1500);
+onkeydown = e => say("outer key " + e.key);
 if (top == window) { say("open"); fetch("/goes", { cache: "no-store" }).then(r => r.text()).then(t => { location.href = t.split(" ")[1]; }); }
 </script>
