@@ -134,8 +134,8 @@ fn theirs_comes_back_unless_they_went_there() {
     assert!(wrong.is_empty(), "the wrong window is in front: {wrong:?}");
 }
 
-/// They click in the window that a dialog of its own has switched off, and Windows brings up the dialog for that. In every other
-/// round the dialog comes by itself, as they are in another window of that one's which can be used: then theirs comes back.
+/// They click in the window that a dialog of its own has switched off, and Windows brings up the dialog for that. In the other
+/// rounds the dialog comes by itself, as they are in another window of that one's which can be used: then theirs comes back.
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn a_click_behind_a_dialog_brings_it_up_for_good() {
@@ -150,10 +150,13 @@ fn a_click_behind_a_dialog_brings_it_up_for_good() {
     wait(&form.hands, "its dialog", || title_in_front() == "Dialog");
     // SAFETY: as above.
     let _ = unsafe { EnableWindow(owner, false) };
-    // SAFETY: as above.
-    unsafe { SetWindowLongPtrW(own, GWLP_HWNDPARENT, owner.0 as isize) };
     for round in 0..10 {
-        let by_itself = round % 2 == 1;
+        let by_itself = round > 4;
+        if round == 5 {
+            // Only now: with two windows that belong to the one they click in, Windows may bring up either.
+            // SAFETY: as above.
+            unsafe { SetWindowLongPtrW(own, GWLP_HWNDPARENT, owner.0 as isize) };
+        }
         switch_to(elsewhere);
         wait(&form.hands, "another app", || form.front() == run_of(elsewhere));
         pass(&form, 1300);
