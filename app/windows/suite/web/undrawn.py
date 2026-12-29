@@ -262,9 +262,9 @@ class Test:
             if not fine or ms > most: bad(f"{row}, link {k}: told {fine}, after {ms} ms, and {most} is the most: {'' if fine else seen[-300:]!r}"); fine or self.tells()
             self.changes()
         print(f"LINKS {row}: {len(took)} of {rounds}; a look right after one takes {statistics.median(took or [0])} ms (longest {max(took or [0])}), {sum(ms > WAIT for ms in took)} waited as for a page that came back; the browser made a new window {turned} times", flush=True)
-    def links(self):
+    def links(self, many=10, how=""):
         """The person's most ordinary step. Without the rows to another site the page could stay away for good and all else be green."""
-        one, other = "127.0.0.1", "localhost"; self.link(10, "to another site", (other, one), 5000); self.link(10, "within the site", (one, one), 2500)
+        one, other = "127.0.0.1", "localhost"; self.link(many, "to another site" + how, (other, one), 5000); self.link(many, "within the site" + how, (one, one), 2500)
     def two_windows(self):
         """The same with a second window of the browser open on the same address: each page has a window of its own, and both are told."""
         mine = lambda: [h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))]
@@ -368,7 +368,10 @@ if __name__ == "__main__":
         if "moves" in sys.argv:
             threading.Thread(target=listen, args=(test.w.pid,), daemon=True).start()
             for slow in (0, 500, 2000): test.never_hidden("in sight", 40, slow)
-            row("links", test.links)
+            row("links", test.links); test.known(); row("two windows", test.two_windows)
+            for ahead, name in ((False, "Back"), (True, "made ready ahead")):
+                got = row(name + ", looks all the while", lambda: test.through(name, many, ahead)); got = got[0] if isinstance(got, tuple) else got
+                if got["TOO SOON"] or got["never told"] or got["in time"] < many * 3 / 4: bad(f"{name}, looks all the while: {dict(got)}")
             for ahead, name in ((False, "Back"), (True, "made ready ahead")):
                 for slow in (500, 2000):
                     got, counted = row(name, lambda: test.moves_on(name, many, slow, ahead))
@@ -392,7 +395,7 @@ if __name__ == "__main__":
                 wrong += wrong_of(got); all_ += got["WRONG PRESS"] + got["nothing pressed"]; print(f"SUM {row}: {wrong} wrong of {all_}", flush=True)
                 if strict and (wrong or all_ < 12): bad(f"{row}: {wrong} wrong of {all_}")
                 if not strict and not wrong: bad(f"{row}: the row stays green with this fault, so it shows nothing")
-        busy_page("as it is", True); threading.Thread(target=listen, args=(test.w.pid,), daemon=True).start(); test.links()
+        busy_page("as it is", True); threading.Thread(target=listen, args=(test.w.pid,), daemon=True).start(); test.links(); test.known(); test.two_windows()
         # Another page is there now, with another clock.
         test.knows_its_clock()
         for slow in (0, 500, 2000): test.never_hidden("in sight", 40 if many >= 40 or busy and many > 12 and not slow else 8, slow)
