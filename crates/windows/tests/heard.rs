@@ -222,7 +222,7 @@ fn in_the_same_step() {
     let (engine, call) = at_full();
     for ms in [0, 20, 30, 40, 60] {
         let (mut stayed, mut rounds, mut tries) = (0, 0, 0);
-        while rounds < 15 && tries < 45 {
+        while rounds < 30 && tries < 90 {
             tries += 1;
             switch_to(shown(theirs));
             wait(&form.hands, "their app", || form.hands.person().front.theirs == Some(theirs));
@@ -262,5 +262,81 @@ fn in_the_same_step() {
             }
         }
         println!("STEPS held back {ms} ms: stayed {stayed} of {rounds}, {tries} tries");
+    }
+}
+
+#[test]
+#[ignore = "measuring"]
+fn letters_that_land() {
+    let folder = folder("land");
+    let form = open(&folder, 0, "form");
+    let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+    let (engine, call) = at_full();
+    let keys = || {
+        std::fs::read_to_string(format!("{}.keys", form.book.display())).unwrap_or_default().lines().count()
+    };
+    let (mut landed, mut stays) = (0, Vec::new());
+    let typed = std::sync::atomic::AtomicUsize::new(0);
+    for round in 0..40u64 {
+        switch_to(shown(theirs));
+        wait(&form.hands, "their app", || form.hands.person().front.theirs == Some(theirs));
+        engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }]));
+        pass(&form, 1300);
+        person::point_at(shown(other));
+        let before = keys();
+        let over = std::sync::atomic::AtomicBool::new(false);
+        let mut stay = Duration::ZERO;
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                while !over.load(std::sync::atomic::Ordering::SeqCst) {
+                    person::tap(VK_X);
+                    typed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    std::thread::park_timeout(Duration::from_millis(110));
+                }
+            });
+            pass(&form, 300 + round * 7);
+            switch_to(shown(other));
+            let came = form.hands.now();
+            let end = came + Duration::from_millis(400);
+            while form.hands.now() < end {
+                if in_front() == Some(other) {
+                    stay = form.hands.now().since(came);
+                }
+            }
+            over.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        landed += keys() - before;
+        stays.push(stay);
+    }
+    stays.sort();
+    println!("LETTERS landed {landed} of {typed:?} typed in 40 rounds, in front for {stays:?}");
+}
+
+/// Each kind of key: what the clock says of it is printed as it is heard.
+#[test]
+#[ignore = "measuring"]
+fn keys_and_the_clock() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_MENU, VK_TAB};
+    let folder = folder("clock");
+    let form = open(&folder, 0, "form");
+    let theirs = form.front().unwrap();
+    for _ in 0..60 {
+        switch_to(shown(theirs));
+        println!("KIND letter");
+        person::tap(VK_X);
+        pass(&form, 60);
+        println!("KIND held");
+        for _ in 0..8 {
+            person::press(VK_X, false);
+            pass(&form, 30);
+        }
+        person::press(VK_X, true);
+        pass(&form, 60);
+        println!("KIND Alt+Tab");
+        person::press(VK_MENU, false);
+        person::tap(VK_TAB);
+        person::press(VK_MENU, true);
+        pass(&form, 700);
+        println!("KIND none");
     }
 }
