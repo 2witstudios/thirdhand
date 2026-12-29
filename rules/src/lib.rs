@@ -51,8 +51,9 @@ pub const LONGEST_FILE: usize = 400;
 /// that Windows didn't show to another copy. And 60 for a list that opens only after it was closed: it is closed again or told,
 /// or would take the person's next key. And 352 for a
 /// question that stands at the person's phones and in the window at once, where the phone signs its answer: what both show,
-/// whose question is open, a lock meanwhile, and that nobody is asked the same again and again. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 15_198;
+/// whose question is open, a lock meanwhile, and that nobody is asked the same again and again. And 285 to connect a phone by its code and take it
+/// off, and for "Never ask me" by hand at the computer. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 15_483;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -75,7 +76,7 @@ pub const MOST_SHIPPED: usize = 15_198;
 /// And 144 to look whether the PC is locked, or shows a screen saver with a password or a screen of Windows' own, right before every step.
 /// No answer in time counts as locked.
 /// And 42 for Windows' own cryptography, which checks what a phone signed, and 68 to ask at phones beside the window: whether
-/// the session is locked, and this computer's name.
+/// the session is locked, and this computer's name. And 70 for the window in which the person picks their phone's code.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
@@ -87,8 +88,9 @@ const APART: [(&[&str], usize); 8] = [
     // 44 tell a client that a question is over, and why, if no request of its waits to be told.
     // 161 are for a question that a phone answers with a signature: its bytes, and what counts as a yes.
     // 249 put that question to the phones and the window at once: the first answer that counts ends it in both places.
-    (&["crates/asking/"], 1_812),
-    (&["crates/windows/", "app/windows/"], 8_441),
+    // 29 let the program behind it answer methods of its own, which connect a phone.
+    (&["crates/asking/"], 1_841),
+    (&["crates/windows/", "app/windows/"], 8_511),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
