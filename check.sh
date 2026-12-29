@@ -13,6 +13,8 @@ windows() {
   cargo clippy --target $on -p windows-hands -p thirdhand-windows --all-targets --locked --quiet -- -D warnings
 }
 rules() { cargo run --quiet --locked -p rules; }
+# Whether each fault that is planted once a week still quotes one place in the engine, and only one.
+faults() { ./faults.sh --there; }
 tests() { run --workspace; }
 # The same in two parts, which CI does on two machines.
 tests_engine() { run -p engine; }
@@ -56,7 +58,7 @@ secrets() (
 
 # Every part runs, so one failure doesn't hide another.
 failed=
-for part in ${*:-fmt lint windows rules tests supply secrets}; do
+for part in ${*:-fmt lint windows rules faults tests supply secrets}; do
   echo "== $part"
   "$part" || failed="$failed $part"
 done
