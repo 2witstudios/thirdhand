@@ -6,7 +6,7 @@ jobs:
   signin:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], browser: [edge] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], browser: [chrome, edge] } }
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

@@ -78,6 +78,9 @@ pub(crate) fn press(
     if system {
         return Err(No::Cannot("those keys work Windows, not the app"));
     }
+    if s.in_front() {
+        s.trial("as the key is judged");
+    }
     if bar::loses(s, at) {
         return Err(No::Cannot(bar::LOST));
     }
@@ -144,9 +147,11 @@ pub(crate) fn press(
                 c.id
             ))
         ));
+        s.trial("right before the key");
         s.sent(front, closes, cursor, brings);
         clock::trace("a key goes");
         let sent = send(s.pid, &keys, front);
+        Session::claims(front);
         if let Some(told) = told {
             crate::landed::after(&told);
         }

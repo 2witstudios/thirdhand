@@ -19,7 +19,7 @@ $is = New-Object Windows.Automation.OrCondition (New-Object Windows.Automation.P
 $own = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, PID
 foreach ($w in $A::RootElement.FindAll('Children', $own)) { "WINDOW '$($w.Current.Name)'"; foreach ($e in $w.FindAll('Descendants', $is)) { "FIELD " + (Say $e) } }"""
 def tells(pid): return [l.strip()[:330] for l in subprocess.run(["pwsh", "-NoProfile", "-Command", ASK.replace("PID", str(pid))], capture_output=True, text=True, timeout=60).stdout.splitlines() if l.strip()]
-URLS = ["https://en.wikipedia.org/w/index.php?title=Special:UserLogin"] * 4 + ["https://archive.org/", "https://developer.mozilla.org/en-US/"]
+URLS = ["https://en.wikipedia.org/w/index.php?title=Special:UserLogin"] * 6 + ["https://archive.org/", "https://developer.mozilla.org/en-US/"]
 try:
     for n, url in enumerate(URLS):
         p = subprocess.Popen([exe, f"--user-data-dir={tempfile.mkdtemp(prefix='proof-')}", "--no-first-run", "--no-default-browser-check", "--disable-sync", url])
@@ -29,10 +29,13 @@ try:
             field = re.search(r'\[(e\d+)\] (?:textfield|searchfield|combobox|textarea|textbox)[^\n]*', inside)
             if not field: print("NO FIELD in its page", flush=True); continue
             print("TAKES", field[0][:150], flush=True); print("\n".join("  before: " + l for l in tells(p.pid)), flush=True)
-            for step in [("click", field[1]), ("press", "z"), ("press", "q"), ("press", "backspace")]:
-                was, asked = len(traced()), len(c.asked); ok, out, ms = c.act(str(p.pid), step)
+            # As an agent does it, all in one call; each by itself; and with a second between.
+            each = [("click", field[1]), ("press", "z"), ("press", "q"), ("press", "backspace")]; way = ["at once", "one by one", "a second between"][n % 3]; print("WAY", way, flush=True)
+            for step in [each] if way == "at once" else [[s] for s in each]:
+                was, asked = len(traced()), len(c.asked); ok, out, ms = c.act(str(p.pid), *step)
+                if way == "a second between": time.sleep(1)
                 print(f"STEP {step}: {out[:900]!r}\n  ASKED: {[a[0] for a in c.asked[asked:]]}", flush=True)
-                print("\n".join("  trace: " + l[:200] for l in traced()[was:] if re.search("MEANT|LANDED|a key goes|cursor has moved|ANOTHER|DIFFER|names no window", l)), flush=True)
+                print("\n".join("  trace: " + l[:260] for l in traced()[was:]), flush=True)
                 print("\n".join("  after: " + l for l in tells(p.pid)), flush=True)
             here.picture(here.OUT / f"{NAME}-{HOW}-{n}.png")
         finally: p.terminate(); p.wait()

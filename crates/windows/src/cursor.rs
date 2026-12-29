@@ -4,14 +4,15 @@ use engine::claims::Cursor;
 use engine::hands::Moment;
 use engine::view::{Id, Role};
 use windows::Win32::UI::Accessibility::{
-    UIA_IsTextPatternAvailablePropertyId, UIA_IsValuePatternAvailablePropertyId,
+    TreeScope_Subtree, UIA_HasKeyboardFocusPropertyId, UIA_IsTextPatternAvailablePropertyId,
+    UIA_IsValuePatternAvailablePropertyId,
 };
 
 use crate::classic;
 use crate::desk::{self, Win};
 use crate::read::{self, Node};
 use crate::session::Session;
-use crate::uia;
+use crate::{clock, uia};
 
 /// The focus is on something that isn't told. No control has this number.
 const ELSEWHERE: Id = Id(u64::MAX);
@@ -54,16 +55,79 @@ impl Session {
         let known = judged.and_then(|id| self.nodes.get(&id)).cloned();
         let front = desk::front().and_then(desk::focus_of);
         if known.as_ref().is_some_and(|n| front.is_some_and(|w| owns(n, w))) {
+            clock::trace("STILL by its window alone");
             return true;
         }
+        clock::trace(if known.as_ref().is_some_and(|n| n.focused) {
+            "STILL asks that control alone"
+        } else {
+            "STILL asks the system"
+        });
         let (own, key) = (known.clone().filter(|n| n.focused), known.map(|n| n.key));
         let now = uia::in_time(until, move || match own {
             Some(n) => read::again(&n).filter(|n| n.focused).map(|n| n.key),
             None => uia::focused().map(|e| (e.number_in_system(), read::sort(&e).0)),
         });
-        let Some(now) = now else { return false };
+        let Some(now) = now else {
+            clock::trace("STILL no answer");
+            return false;
+        };
         let told = || self.nodes.values().any(|n| n.key == now && n.control.role.acts());
         key.as_ref() == Some(&now) || !types && !told()
+    }
+
+    /// Trial: every control that said at the look that it has the focus, and what the system says now. No text.
+    pub(crate) fn trial(&self, when: &str) {
+        for n in self.nodes.values().filter(|n| n.focused) {
+            let c = &n.control;
+            clock::trace(&format!(
+                "SAYS {when}: {:?} {:?}, in the page {}, {} deep, a password's {}",
+                c.id,
+                c.role,
+                c.in_page(),
+                c.depth,
+                c.secure
+            ));
+        }
+        let now = uia::focused().map(|e| {
+            let key = (e.number_in_system(), read::sort(&e).0);
+            let told = self.nodes.values().find(|n| n.key == key);
+            let told = told.map(|n| (n.control.id, n.control.role, n.control.in_page(), n.focused));
+            // SAFETY: ordinary calls.
+            let kind = unsafe {
+                (
+                    e.ask(|e| e.CurrentControlType()).ok(),
+                    e.ask(|e| e.CurrentFrameworkId()).ok().map(|s| s.to_string()),
+                )
+            };
+            format!("{kind:?}, a password's {}, told as {told:?}", e.secure())
+        });
+        clock::trace(&format!("SYSTEM {when}: {now:?}"));
+    }
+
+    /// Trial: everything in the window that says now that it has the focus.
+    pub(crate) fn claims(window: isize) {
+        let all = || -> windows::core::Result<Vec<String>> {
+            let Ok(uia) = uia::uia() else { return Ok(vec!["no UI Automation".into()]) };
+            // SAFETY: ordinary calls, and an index within the bounds.
+            unsafe {
+                let has = uia.api.CreatePropertyCondition(UIA_HasKeyboardFocusPropertyId, &true.into())?;
+                let all = uia.api.ElementFromHandle(desk::at(window))?.FindAll(TreeScope_Subtree, &has)?;
+                (0..all.Length()?)
+                    .map(|i| {
+                        let e = all.GetElement(i)?;
+                        Ok(format!(
+                            "{:?} by {} class {} password {:?}",
+                            e.CurrentControlType()?,
+                            e.CurrentFrameworkId()?,
+                            e.CurrentClassName()?,
+                            e.CurrentIsPassword()?
+                        ))
+                    })
+                    .collect()
+            }
+        };
+        clock::trace(&format!("CLAIMS right after the key: {:?}", all()));
     }
 
     /// Where the cursor is, for the rule. What isn't known to hold no text can be a canvas that is written in.
