@@ -110,8 +110,8 @@ const APART: [(&[&str], usize); 8] = [
     // click isn't: one step has one page, and only if the person has touched nothing meanwhile.
     // 23 are for Finder: on macOS 15 nobody has the front once the person's app has ended, and none was lent then.
     // 40 are for a field and its label that tell no window, as "Save As:" does: without them nobody's agent can name a file.
-    // 319 are for the system's windows for files: by the code an agent's key, text or menu could rename the person's file or put it into
-    // the Trash, so what is known goes there and nothing else, looked at right before each. No run has shown it on a Mac yet.
+    // 319 are for the system's windows for files: a text set as an agent's step sets one renamed the person's file (run 52485152516), and by
+    // the code a key or a menu could too. So what is known goes there and nothing else, looked at right before each.
     (&["crates/mac/"], 8_821),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),

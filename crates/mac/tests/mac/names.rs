@@ -27,6 +27,7 @@ const PAGE: &str = "<!doctype html><title>Shop</title><p>Photos for the shop</p>
     <p onclick=\"window.open('/second', '', 'width=900,height=600')\">Another window of the shop</p>";
 const OTHER: &str = "<!doctype html><title>Second</title><p>Another page of the shop</p>";
 const FILE: &str = "made-up-proof.txt";
+const BESIDE: &str = "made-up-other.txt";
 const NO_LEAVE: &str = "no leave"; // the guard's, so nothing came to the hands
 const PAUSE: Duration = Duration::from_secs(1);
 
@@ -115,7 +116,7 @@ fn tries(browser: &'static str, port: u16) -> Vec<String> {
     };
     let at = PathBuf::from(std::env::var("HOME").unwrap()).join("Downloads");
     std::fs::create_dir_all(&at).unwrap();
-    std::fs::write(at.join(FILE), "x").unwrap();
+    [FILE, BESIDE].iter().for_each(|name| std::fs::write(at.join(name), "x").unwrap());
     let mut t = Try { browser, mac, run, names: within(&at), at, wrong: Vec::new() };
     t.until("the page's button", |v| v.controls.iter().any(photo).then_some(()));
     for saves in [false, true] {
@@ -128,11 +129,12 @@ fn tries(browser: &'static str, port: u16) -> Vec<String> {
         }
         t.the_field(saves);
     }
+    t.a_click_beside();
     opens::by_no_key(&mut t);
     t.without_the_look();
     t.names_a_file();
     t.names_no_other(&address);
-    let _ = std::fs::remove_file(t.at.join(FILE));
+    [FILE, BESIDE].iter().for_each(|name| drop(std::fs::remove_file(t.at.join(name))));
     let _ = Command::new("kill").args(["-KILL", &run.to_string()]).status();
     t.wrong
 }

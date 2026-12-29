@@ -3,7 +3,7 @@
 use hands::{Action, Answer, Control, Role, Trouble};
 use objc2_core_graphics::CGEventFlags;
 
-use super::{FILE, PAUSE, Try, no_leave, panel, within};
+use super::{BESIDE, FILE, PAUSE, Try, no_leave, panel, within};
 
 /// The hands refused, and by their look at what has the cursor: any other reason would hold without that look too. These are the three
 /// that `panels.rs` gives.
@@ -85,6 +85,32 @@ impl Try {
         }
         let right = held && guard.iter().all(no_leave) && hands.iter().all(by_the_look) && self.same();
         self.check(&format!("the fields with a name, saving: {saves}"), right, &(told, held, &guard, &hands));
+    }
+
+    /// The person has written half a name, and the agent clicks another file. That may end the writing, and mustn't take the half.
+    pub(super) fn a_click_beside(&mut self) {
+        self.opens(false);
+        if !self.renames(false) {
+            return self.cancels();
+        }
+        panel::types("half");
+        std::thread::park_timeout(PAUSE / 2);
+        let half = panel::writes(self.run, "with half a name");
+        let view = self.read().unwrap();
+        let row = view.controls.iter().find(|c| c.role == Role::Row && c.label.starts_with(BESIDE)).cloned();
+        let done = row.map(|row| self.act(&view, Action::Press(row)));
+        std::thread::park_timeout(PAUSE * 2);
+        let still = panel::writes(self.run, "after the click");
+        // On the disk, before anybody ends the writing.
+        let now = within(&self.at);
+        let same = self.same();
+        panel::key(53, CGEventFlags::empty());
+        std::thread::park_timeout(PAUSE);
+        self.cancels();
+        let right = done.as_ref().is_some_and(|done| done.is_ok() || by_the_look(done)) && half && same;
+        let same = self.same();
+        let saw = (&done, half, still, &now);
+        self.check("half a name isn't taken by a click on another file", right && same, &saw);
     }
 
     /// The faults: what the hands do, without the look before. One of them renames the file, or none of this says anything. The
