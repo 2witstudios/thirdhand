@@ -18,6 +18,10 @@ name = "at-full"
 path = "tests/at-full.rs"
 
 [[test]]
+name = "mute"
+path = "tests/mute.rs"
+
+[[test]]
 name = "way"
 path = "tests/way.rs"
 

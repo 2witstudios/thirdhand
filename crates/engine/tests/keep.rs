@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::dialog::{asked, closes, dialog, inside_it, off, page, site};
+use common::dialog::{asked, closes, dialog, inside_it, off, once, page, site};
 use common::{Desk, allows, known};
 use engine::risk::Risk;
 use engine::rules::{Answer, Caller, Level, Rule, What};
@@ -115,6 +115,32 @@ fn so_does_what_was_chosen() {
             assert!(matches!(&all[..], [(_, what)] if what.contains("Public")), "{ways:?}, {away}: {all:?}");
         }
     }
+}
+
+/// What was chosen goes along, however it is committed.
+#[test]
+fn what_waited_is_asked_about_with_it() {
+    let public = ("click", "Store release", "");
+    for button in ["Save", "Next"] {
+        let desk = may(page(commits(button)), &[What::Keep]);
+        let steps = [public, ("click", button, "")];
+        assert_eq!(risks(&desk, &steps), [Risk::Publish], "{button}");
+    }
+    // Turned off as well.
+    let desk = may(page(commits("Save")), &[What::Keep]);
+    once(&asked(&desk, &[("click", "Needs a second look", ""), SAVE]), "Save", "“Needs a second look” off");
+    // With Return, and with what an earlier call chose and nobody sees any more.
+    let mut all = commits("Save");
+    all.push(inside_it(w(Role::Field, "Name")));
+    let desk = may(page(all), &[What::Keep, What::Send]);
+    assert_eq!(risks(&desk, &[public]), []);
+    desk.fake.world().apps[0].nth(6).unwrap().hidden = true;
+    let sent = asked(&desk, &[("click", "Name", ""), ("press", "return", "")]);
+    assert!(matches!(&sent[..], [(_, what)] if what.contains("Store release")), "{sent:?}");
+    let desk = may(page(commits("Save")), &[What::Keep]);
+    assert_eq!(risks(&desk, &[public]), []);
+    desk.fake.world().apps[0].nth(6).unwrap().hidden = true;
+    assert_eq!(risks(&desk, &[SAVE]), [Risk::Publish]);
 }
 
 /// A "Save" that isn't the form's own doesn't make a choice wait.

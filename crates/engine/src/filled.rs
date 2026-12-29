@@ -138,7 +138,15 @@ impl Filled {
 pub(crate) fn gone(set: &[Filled], held: &[Held], view: &View) -> Vec<Held> {
     let gone = set.iter().filter(|f| f.goes() && holds(&f.action, view).is_none());
     let filled = gone.filter_map(|f| {
-        Some(Held { said: along(&f.left)?, c: f.left.clone(), risks: Vec::new(), shows: true, over: false })
+        Some(Held {
+            said: along(&f.left)?,
+            c: f.left.clone(),
+            risks: Vec::new(),
+            shows: true,
+            over: false,
+            dialog: None,
+            waits: None,
+        })
     });
     held.iter().cloned().chain(filled).collect()
 }
