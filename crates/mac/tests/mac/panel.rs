@@ -1,5 +1,7 @@
 //! What macOS says of a window for files, asked past our hands, and what a person does there.
 
+mod keys;
+
 use std::collections::BTreeSet;
 use std::process::Command;
 use std::ptr::NonNull;
@@ -13,6 +15,8 @@ use objc2_core_graphics::{
     CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType,
     CGMouseButton, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowOwnerPID,
 };
+
+pub(crate) use keys::key;
 
 pub(crate) fn hosted() -> bool {
     std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted")
@@ -198,23 +202,6 @@ pub(crate) fn shows(view: &str) {
     for name in ["NSNavPanelFileListModeForOpenMode2", "NSNavPanelFileLastListModeForOpenModeKey"] {
         let _ = Command::new("defaults").args(["write", "-g", name, "-int", view]).status();
     }
-}
-
-/// A key of the person's, as from the hardware.
-pub(crate) fn key(code: u16, held: CGEventFlags) {
-    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
-    let send = |code, down, flags| {
-        let key = CGEvent::new_keyboard_event(source.as_deref(), code, down);
-        CGEvent::set_flags(key.as_deref(), flags);
-        CGEvent::post(CGEventTapLocation::HIDEventTap, key.as_deref());
-    };
-    // Shift and Command go down before it and up after it, as by a hand: else macOS takes them as held from then on, and the hands
-    // wait for whoever holds one (run 52584617311, where the test after this one didn't begin).
-    let with = [(56, CGEventFlags::MaskShift), (55, CGEventFlags::MaskCommand)];
-    let with = with.into_iter().filter(|(_, flag)| held.contains(*flag));
-    with.clone().for_each(|(key, _)| send(key, true, held));
-    [true, false].into_iter().for_each(|down| send(code, down, held));
-    with.for_each(|(key, _)| send(key, false, CGEventFlags::empty()));
 }
 
 /// A text that the person writes.
