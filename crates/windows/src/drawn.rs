@@ -146,6 +146,9 @@ impl Walk {
             // An open list is a window of its own, and says of the page under it that it is in there too. Whose page it is says only the
             // window that has it: here it isn't read, and the walk through that one finds it.
             let its = if apart(page, top) { shows(e, desk::root(top)) } else { Some(page) };
+            if its != Some(page) {
+                clock::trace(&format!("SIGHT apart: page {page:x} of {:x}, read in {top:x} of class {}, there it is {its:x?}", desk::root(page), desk::class(top)));
+            }
             let Some(page) = its else {
                 self.seen.remove(&node.key.0);
                 return false;
@@ -154,6 +157,8 @@ impl Walk {
                 clock::trace("a page names no window that it is drawn in");
             }
             if page == 0 || !sight::told(page, began) {
+                clock::trace(&format!("SIGHT not told: page {page:x}, own {:x}, around {around:x}, its window {:x}, top {top:x} of class {}, in it {:x?}",
+                    node.window, e.window_around(), desk::class(top), desk::inside(top).into_iter().filter(|w| desk::class(*w) == PAGE).map(|w| (w, desk::shown(w))).collect::<Vec<_>>()));
                 self.drawing.hidden.push((top, page));
                 return false;
             }
@@ -253,6 +258,9 @@ pub(crate) fn before(s: &Session, action: &Action, windows: &[Win]) -> Result<()
     }
     let none = pages.clone().next().is_none();
     let still = none || sight::caught_up() && pages.all(|(_, page, began)| sight::told(*page, *began));
+    if !still {
+        clock::trace("SIGHT the step ends: its page isn't counted as drawn all the while");
+    }
     if still { Ok(()) } else { Err(WENT) }
 }
 
