@@ -23,7 +23,7 @@ use hands::{Action, App, Hands, Scope};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, SC_MINIMIZE, SendMessageW, WM_APP, WM_COMMAND, WM_SYSCOMMAND,
+    FindWindowW, SC_MINIMIZE, SendMessageW, SetCursorPos, WM_APP, WM_COMMAND, WM_SYSCOMMAND,
 };
 use windows::core::{HSTRING, w};
 
@@ -40,14 +40,18 @@ fn named(title: &str) -> HWND {
     unsafe { FindWindowW(w!("ContractForm"), &HSTRING::from(title)) }.unwrap()
 }
 
-/// A click on the picture of "Contract" over the taskbar. The pictures come up as they click on the button of an app with several
-/// windows: side by side over its middle, 213 wide, the window opened last on the right. UI Automation names them only the first
+/// A click on the picture of "Contract" over the taskbar. The pictures come up as they point at the button of an app, and nothing
+/// says so: side by side over its middle, 213 wide, the window opened last on the right. UI Automation names them only the first
 /// time they come up on a machine, so this goes by the place ([run](https://github.com/2witstudios/thirdhand/actions/runs/52519840152)).
 fn click_on_the_preview(form: &stage::Form) {
     let (x, y) = on_the_taskbar("Contract");
-    click((x, y));
-    wait(&form.hands, "the previews", || kind_in_front() == "XamlExplorerHostIslandWindow");
-    pass(form, 700);
+    for left in (0..10).rev() {
+        // SAFETY: takes numbers.
+        let _ = unsafe { SetCursorPos(x + left, y) };
+        person::move_by_nothing();
+    }
+    pass(form, 1500);
+    println!("they pointed at the button, and a {:?} is in front", kind_in_front());
     click((x + 107, y - 70));
 }
 
