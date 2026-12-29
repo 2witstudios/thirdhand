@@ -112,6 +112,17 @@ fn a_browser_whose_pages_are_never_told_is_not_tried_again() {
         assert!(line.contains(OFF) && line.contains(says), "{line}");
         assert_eq!(line.contains("new tab"), instead.is_none(), "{line}");
     }
+    let once = |said: &str| {
+        said.matches("It is always so in this browser. Use the other browser instead.").count() == 1
+    };
+    for step in [("press", "cmd+r", ""), ("click", "Pay now", ""), ("wait", "Paid", "")] {
+        let desk = undrawn(Level::Full);
+        desk.fake.world().apps[0].instead = Some("the other browser");
+        let look = desk.engine.look(&desk.call(), Some("App"), None, None).text;
+        assert!(once(&look), "{look}");
+        let out = desk.does(&[step]);
+        assert!(once(receipt(&out)), "{step:?}: {}", out.text);
+    }
 }
 
 #[test]

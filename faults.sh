@@ -472,6 +472,7 @@ undrawn-closes-it@undrawn ~ done_on.rs ~ Action::Keys(chord, _) if chord.command
 undrawn-minimised-and-off-everywhere@minimised ~ lacks.rs ~ [Some(MINIMISED), Some(MINIMISED_AND_OFF)] ~ [Some(MINIMISED)]
 undrawn-front-with-the-display-off@minimised ~ lacks.rs ~ MINIMISED => "Begin ~ MINIMISED | MINIMISED_AND_OFF => "Begin
 undrawn-new-tab-where-none-helps@undrawn ~ lacks.rs ~ other.as_deref().unwrap_or(way) ~ None.unwrap_or(way)
+undrawn-look-names-no-other@undrawn ~ lacks.rs ~ self.instead.map(|other| ~ None::<&str>.map(|other|
 undrawn-front-for-a-covered-page@undrawn_apps ~ lacks.rs ~ COVERED => "A piece of its window has to be in sight, and the person can move what lies over it", ~ COVERED => "Begin with a `front` step to have it there",
 undrawn-windows-know-one-reason@minimised ~ done_on.rs ~ !minimised(view.why(window)) ~ view.why(window) != Some(crate::MINIMISED)
 undrawn-others-know-one-reason@minimised ~ done_on.rs ~ !minimised(Some(*why)) ~ *why != crate::MINIMISED
