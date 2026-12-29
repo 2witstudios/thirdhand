@@ -395,46 +395,104 @@ fn how_late_the_front_is_reported() {
     told("Alt+Tab, from letting go until it is in front", took);
 }
 
-/// Measuring: the very first reads of an app that has just come, again and again, and what there is when one says that it hangs.
+/// How much of the machine was at work between two of these, in percent.
+fn busy(from: [u64; 2], to: [u64; 2]) -> u64 {
+    let (idle, all) = (to[0] - from[0], to[1] - from[1]);
+    if all == 0 { 0 } else { 100 - 100 * idle.min(all) / all }
+}
+
+/// What the machine's processors have idled, and all their time.
+fn worked() -> [u64; 2] {
+    use windows::Win32::Foundation::FILETIME;
+    let mut t = [FILETIME::default(); 3];
+    let [idle, kernel, user] = &mut t;
+    // SAFETY: writes the three it is given.
+    unsafe { windows::Win32::System::Threading::GetSystemTimes(Some(idle), Some(kernel), Some(user)) }.unwrap();
+    let of = |t: FILETIME| (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime);
+    // The kernel's has the idle time in it.
+    [of(t[0]), of(t[1]) + of(t[2])]
+}
+
+fn summed(what: &str, mut all: Vec<(u128, u64)>) {
+    all.sort_unstable();
+    let ms = |of: usize| all[all.len() * of / 100].0;
+    let over = |least: u128| all.iter().filter(|a| a.0 >= least).count();
+    println!(
+        "ALL {what}: {}; median {} ms, 95 of 100 in {}; from 500 ms {}, from 1000 ms {}; longest (ms, busy %) {:?}",
+        all.len(), ms(50), ms(95), over(500), over(1000), &all[all.len() - 5..]
+    );
+}
+
+/// Measuring: the first reads of an app that has just come, and what there is when one says that it hangs.
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn first_reads() {
     let folder = folder("first");
-    let mut took = [Vec::new(), Vec::new()];
-    let mut hung = 0;
+    let (mut first, mut later) = ([Vec::new(), Vec::new()], Vec::new());
+    let mut hung = [0, 0];
+    let began = std::time::Instant::now();
     for n in 0..200 {
+        if began.elapsed() > Duration::from_secs(420) {
+            break;
+        }
         let shows = ["form", "lists"][n % 2];
+        let before = worked();
         let form = open(&folder, n, shows);
         let app = form.hands.find("Contract").unwrap();
         let own = app.run == u64::from(form.apps[0].id());
+        let opening = busy(before, worked());
         let _ = form.hands.events(&app, form.hands.now() + Duration::from_millis(40));
         for nth in 0..3 {
-            let from = form.hands.now();
+            let (at, from) = (worked(), form.hands.now());
             let said = form.hands.read(&app, Scope::Whole, from + LONGEST_CALL);
             let ms = form.hands.now().since(from).as_millis();
-            if nth == 0 {
-                took[n % 2].push(ms);
-            }
+            let load = busy(at, worked());
+            if nth == 0 { first[n % 2].push((ms, load)) } else { later.push((ms, load)) }
             if let Err(why) = said {
-                hung += 1;
+                hung[usize::from(nth > 0)] += 1;
                 let from = form.hands.now();
                 let answers = person::answers(shown(app.run));
                 let after = form.hands.now().since(from).as_millis();
-                println!(
-                    "ROUND {n} {shows}, read {nth}: {why:?} after {ms} ms; its own process: {own}; a message is answered: {answers} in {after} ms"
-                );
+                println!("NO ANSWER, round {n} {shows}, read {nth}: {why:?} after {ms} ms, machine {load} % busy, {opening} % while it opened; its own process: {own}; right after, a message is answered: {answers}, in {after} ms");
             }
         }
     }
-    for (mut all, shows) in took.into_iter().zip(["form", "lists"]) {
-        all.sort_unstable();
-        println!(
-            "FIRST READS, {shows}: {} rounds, median {} ms, 95 of 100 in {}, longest {:?}",
-            all.len(),
-            all[all.len() / 2],
-            all[all.len() * 95 / 100],
-            &all[all.len() - 5..]
-        );
+    let [form, lists] = first;
+    summed("first reads, form", form);
+    summed("first reads, lists", lists);
+    summed("later reads", later);
+    println!("ALL reads without an answer: {} first, {} later", hung[0], hung[1]);
+}
+
+/// Measuring: clicks that are said to be without an answer, in an app that did hear them.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn clicks_answered() {
+    let folder = folder("clicks");
+    let mut all = Vec::new();
+    let mut late = 0;
+    let began = std::time::Instant::now();
+    for n in 0..40 {
+        let form = open(&folder, n, "lists");
+        let (engine, call) = at_full();
+        for (label, told) in [("Two", "Tab=1"), ("Row 45", "Row=45"), ("Line 1", "Line=1"), ("Line 50", "Line=50"), ("Row 3", "Row=3"), ("Line 2", "Line=2")] {
+            if began.elapsed() > Duration::from_secs(480) {
+                break;
+            }
+            let steps = serde_json::json!([{ "do": "click", "target": label }]);
+            let (at, from) = (worked(), form.hands.now());
+            let done = engine.act(&call, "Contract", &steps).text;
+            let ms = form.hands.now().since(from).as_millis();
+            let load = busy(at, worked());
+            all.push((ms, load));
+            if !done.contains("confirmed:") {
+                late += 1;
+                let heard = form.told();
+                let line = done.lines().nth(1).unwrap_or_default();
+                println!("NOT CONFIRMED, round {n}, {label}, {ms} ms, machine {load} % busy, the app heard it: {}: {line}", heard.last().map(String::as_str) == Some(told));
+            }
+        }
     }
-    println!("READS THAT SAID IT HANGS: {hung}");
+    summed("clicks", all);
+    println!("ALL clicks not confirmed: {late}");
 }

@@ -5,7 +5,7 @@ jobs:
   reads:
     name: "${{ matrix.of }} ${{ matrix.n }}"
     runs-on: windows-11-arm
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy: { fail-fast: false, matrix: { of: [tree, main], n: [1, 2, 3] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -20,4 +20,7 @@ jobs:
       - run: cargo test -p windows-hands --locked --no-run
       - run: ./.github/clear-desktop.ps1
       - run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture first_reads
+        timeout-minutes: 14
+      - run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture clicks_answered
+        if: always()
         timeout-minutes: 14
