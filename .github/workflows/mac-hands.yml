@@ -39,11 +39,17 @@ jobs:
       - name: The Rust version this repository names
         run: rustup toolchain install
       - name: Allow Accessibility
-        run: crates/mac/tests/allow.sh files
+        run: crates/mac/tests/allow.sh files names
       - name: Files for a page
         timeout-minutes: 28
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh files
+      # The one row that no run has shown yet.
+      - name: Two windows for saving in Chrome
+        if: ${{ !cancelled() && matrix.os == 'macos-15' }}
+        timeout-minutes: 6
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_TWO: 1 }
+        run: crates/mac/tests/hosted.sh names
   contract:
     if: ${{ !inputs.only_files }}
     runs-on: ${{ matrix.os }}
