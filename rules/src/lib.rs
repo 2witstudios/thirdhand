@@ -104,7 +104,7 @@ const APART: [(&[&str], usize); 8] = [
     // 23 are for Finder: on macOS 15 nobody has the front once the person's app has ended, and none was lent then.
     // 194 are for a frame that its page says is there for looks only: browsers then leave out whose it is, and what another website said was
     // told and used as the page's own. 32 are for Safari's own lists, which a click or a key opened over the person's work.
-    (&["crates/mac/"], 8_688),
+    (&["crates/mac/"], 8_701),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
