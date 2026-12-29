@@ -48,7 +48,9 @@ fn a_minimised_window_costs_the_others_nothing() {
     let page = || {
         vec![page(), does(w(Role::Button, "Pay now").at(SHOP), 1), does(w(Role::Button, "Next").at(SHOP), 1)]
     };
-    for level in [Level::Ask, Level::Full] {
+    for (level, why) in
+        [Level::Ask, Level::Full].iter().flat_map(|l| [(*l, MINIMISED), (*l, MINIMISED_AND_OFF)])
+    {
         for step in [
             ("click", "Pay now", ""),
             ("click", "Next", ""),
@@ -68,7 +70,7 @@ fn a_minimised_window_costs_the_others_nothing() {
                 if beside {
                     let mut world = desk.fake.world();
                     let window = world.apps[0].widgets.last().unwrap().control.id;
-                    world.apps[0].pageless = vec![(window, Some(MINIMISED))];
+                    world.apps[0].pageless = vec![(window, Some(why))];
                 }
                 let out = desk.does(&[step]);
                 (desk.asked(), desk.fake.world().journal.len(), receipt(&out).to_owned())
@@ -177,7 +179,7 @@ fn an_unknown_word_for_quitting_is_asked_about() {
     }
 }
 
-/// To have it in front helps only if the display is on. Else it has to wait. For the other windows both are the same.
+/// To have it in front helps only if the display is on. Else it has to wait.
 #[test]
 fn with_the_display_off_nobody_is_sent_to_the_front() {
     for (why, front) in [(MINIMISED, true), (MINIMISED_AND_OFF, false)] {
@@ -189,14 +191,6 @@ fn with_the_display_off_nobody_is_sent_to_the_front() {
             (line.contains("`front`"), line.contains("it has to wait until its page is drawn")),
             (front, !front),
             "{line}"
-        );
-        let other = vec![page(), does(w(Role::Button, "Next").at(SHOP), 1), w(Role::Window, "")];
-        let desk = beside(desk(Level::Ask, [bar("shop.example"), other].concat()));
-        desk.fake.world().apps[0].pageless[0].1 = Some(why);
-        assert!(
-            !desk.does(&[("click", "Downloads", "")]).failed && desk.asked().len() < 2,
-            "{:?}",
-            desk.asked()
         );
     }
 }
