@@ -315,6 +315,7 @@ the mend that was so in both browsers on macOS 15 and 26, and with it in none of
 - **Safari doesn't say.** Each part of a page tells where its page's text begins (`AXStartTextMarker`). If that is another place than the
   page itself tells, or none, the part is another page's, and its website can't be told, also if it is the same as the page's around it. A
   page can change between the two answers, so both are asked anew, three times at most.
+- **A PDF inside a page can't be told in Safari**, also if it is the page's own (run 52561581917). Neither its text nor anything else in it tells a place where it begins, and nothing in it has an address. In an ordinary frame the page around the PDF does have the address of the PDF, but thirdhand doesn't go by that yet. Before the mend a PDF was told as the page's own, whoever's it was, unless it stood in such a frame. Chrome shows a PDF in a page of its own that can't be told either. It still said that it was loading after about 12 seconds, though the PDF's words were there by then, and it did so before the mend too.
 - **What it costs** can't be seen among the rest: half of the reads of the rows took up to 17 ms with it, and up to 19 ms without.
 - **Not noticed:** Chrome answers for a whole window at once, and what it couldn't tell there is left out without a word. A frame whose
   address was left out like that would be the page's own. By Chromium's source that answer is only ever left out where there is no address,
