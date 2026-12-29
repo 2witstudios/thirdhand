@@ -436,8 +436,11 @@ with Command held. Until then `press cmd+k` was judged as Command-K and could be
 - Of the 264 layouts of macOS 27.2, 113 write something other than V with the key that is Command-V: K on "Dvorak - QWERTY ⌘", М on
   the Russian one. On 160 some key was heard as another one than was judged. Looked up this way, there is none.
 - The other way round, 122 have no V of their own, so Command-V couldn't be pressed there at all. Now it can.
-- With Control it is the same: wherever a layout has the 26 Control letters, they are on the keys that have these letters with
-  Command. So Control uses the same table.
+- Control uses the same table, and that is right only for an app that goes by the letter. One can also go by the Control character,
+  and 12 of the 250 layouts that have all 26 of those have some on other keys: Y and Z are swapped on Czech - QWERTY, Polish,
+  Slovak - QWERTY, Albanian, Croatian - PC and Slovenian. It is A and S on Hebrew - PC, M, W and Z on Italian - Pro, M on
+  Kabyle - AZERTY, A, M and Q on Tifinagh - AZERTY, I on Turkish - QWERTY PC, and Q, W and X on Turkish - Standard. There
+  `press ctrl+y` can be Control-Z to such an app. Which apps go by which isn't known.
 - What isn't there while Command is held, such as М, isn't pressed: "this keyboard has no such key". On 4 of them that is so for
   Command-Plus.
 
