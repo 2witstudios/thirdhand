@@ -59,6 +59,8 @@ struct Trial {
     /// Where it was sent last, to be shown by hand if the page before doesn't go there.
     wrong: Vec<String>,
     took: Vec<Duration>,
+    /// How many pages with a paper in them were read, and in how many it was told.
+    papers: (u32, u32),
 }
 
 impl Trial {
@@ -66,7 +68,7 @@ impl Trial {
         let mac = Arc::new(Mac::default());
         let engine = Engine::new(mac.clone(), Limits::default());
         let (own, other) = (format!("127.0.0.1:{port}"), format!("localhost:{port}"));
-        Trial { browser, port, mac, engine, own, other, wrong: Vec::new(), took: Vec::new() }
+        Trial { browser, port, mac, engine, own, other, wrong: Vec::new(), took: Vec::new(), papers: (0, 0) }
     }
 
     fn all(mut self) -> Vec<String> {
@@ -91,6 +93,7 @@ impl Trial {
         if wanted("paper") {
             self.paper();
         }
+        println!("       {} of {} PDFs in a page were told", self.papers.1, self.papers.0);
         self.took.sort();
         let at = |part: usize| self.took.get(self.took.len() * part / 100).copied().unwrap_or_default();
         println!("       {} reads: half within {:?}, 95 of 100 within {:?}", self.took.len(), at(50), at(95));
@@ -269,6 +272,9 @@ impl Trial {
         }
         lines.dedup();
         lines.iter().take(16).for_each(|l| println!("       {l}"));
+        if name.starts_with("pdf") {
+            self.papers = (self.papers.0 + 1, self.papers.1 + u32::from(inner > 0));
+        }
         let paper = inner == 0 && name.starts_with("pdf") && self.browser == "Safari";
         if paper {
             // Safari can leave one out by itself (`docs/mac.md`). If it doesn't, one that isn't told is the hands' fault.
