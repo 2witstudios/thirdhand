@@ -12,7 +12,7 @@ use engine::guard::{Ask, Question, Said};
 use engine::risk::Risk;
 use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use hands::fake::{Does, FakeApp, Widget, w};
-use hands::{Id, Kind, Role};
+use hands::{Id, Kind, Role, Tick};
 use serde_json::json;
 
 const MAILS: [&str; 2] = ["Lunch on Friday", "Tax records 2026"];
@@ -227,6 +227,21 @@ fn what_one_is_called_counts_for_itself_and_for_ok() {
                     "{role:?} {kind:?} {target}: {asked:?}"
                 );
             }
+        }
+    }
+}
+
+/// One that is ticked is no mail: whatever stands beside it may do what it says.
+#[test]
+fn a_ticked_option_still_counts() {
+    for (tick, risk) in [(Tick::On, Risk::Delete), (Tick::Mixed, Risk::Delete), (Tick::Off, Risk::Unclear)] {
+        for kind in [Kind::Ordinary, Kind::Browser] {
+            let mut one = w(Role::Option, "Empty the trash when done");
+            (one.control.tick, one.knows.tick) = (Some(tick), Some(tick));
+            let desk = of(kind, vec![w(Role::Window, "Post"), one, w(Role::Button, "Cedar")]);
+            desk.does(&[("click", "Cedar", "")]);
+            let asked = desk.person.asked.lock().unwrap().clone();
+            assert!(asked.len() == 1 && asked[0].risk == risk, "{kind:?} {tick:?}: {asked:?}");
         }
     }
 }
