@@ -428,6 +428,21 @@ happens; why it did isn't known.
 While a window for files, a sheet or a modal dialog is open, command keys are refused, except select all, copy, cut,
 paste and undo. Command-Shift-G in such a window opens a field that takes any path, past the rules about files.
 
+## Letters while Command or Control is held
+
+Many keyboards have other letters while Command is held, and an app goes by those. So the key for a letter with Command is looked up
+with Command held. Until then `press cmd+k` was judged as Command-K and could be Command-V to the app.
+
+- Of the 264 layouts of macOS 27.2, 113 write something other than V with the key that is Command-V: K on "Dvorak - QWERTY ⌘", М on
+  the Russian one. On 160 some key was heard as another one than was judged. Looked up this way, there is none.
+- The other way round, 122 have no V of their own, so Command-V couldn't be pressed there at all. Now it can.
+- With Control it is the same: wherever a layout has the 26 Control letters, they are on the keys that have these letters with
+  Command. So Control uses the same table.
+- What isn't there while Command is held, such as М, isn't pressed: "this keyboard has no such key". On 4 of them that is so for
+  Command-Plus.
+
+Read from the layouts by a program that presses nothing. That an app goes by them wasn't tried on such a layout.
+
 ## Options in a page's own list
 
 Some pages build a list from plain text, with nothing to press. Such a text counts as an option, and can be clicked,
