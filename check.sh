@@ -13,10 +13,14 @@ windows() {
   cargo clippy --target $on -p windows-hands -p thirdhand-windows --all-targets --locked --quiet -- -D warnings
 }
 rules() { cargo run --quiet --locked -p rules; }
+# Whether each fault that is planted once a week still quotes one place in the engine, and only one.
+faults() { ./faults.sh --there; }
 tests() { run --workspace; }
 # The same in two parts, which CI does on two machines.
 tests_engine() { run -p engine; }
 tests_rest() { run --workspace --exclude engine; }
+# For breaks.sh, which needs no more than that a test fails, or never ends.
+tests_lib() { run -p engine --lib; }
 # The test programs side by side, each in its package's folder and told where that is, as cargo would. One that fails shows
 # all it said, and `limit.sh` ends one that goes on without end. How long each test took is only told with the variable that
 # opens what isn't settled in Rust; nothing is compiled with it.
@@ -56,7 +60,7 @@ secrets() (
 
 # Every part runs, so one failure doesn't hide another.
 failed=
-for part in ${*:-fmt lint windows rules tests supply secrets}; do
+for part in ${*:-fmt lint windows rules faults tests supply secrets}; do
   echo "== $part"
   "$part" || failed="$failed $part"
 done
