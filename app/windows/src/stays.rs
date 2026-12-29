@@ -76,7 +76,7 @@ impl Signs for Screen {
             Pressed::Allow => guard::Said::Once,
             Pressed::Dont => guard::Said::No,
             Pressed::Unseen => guard::Said::Nobody,
-            _ => guard::Said::Nothing,
+            Pressed::Nothing | Pressed::Choice(_) => guard::Said::Nothing,
         }
     }
 
