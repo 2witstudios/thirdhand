@@ -8,6 +8,7 @@ use engine::view::{Control, Role, Tick};
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::{BS_DEFPUSHBUTTON, ES_MULTILINE};
 
+use crate::frames::{self, Frame};
 use crate::rows::{Lists, Tables, is_row};
 use crate::uia::Element;
 use crate::{desk, drawn, pages};
@@ -48,6 +49,8 @@ pub(crate) struct Around {
     pub(crate) row: bool,
     /// The app's own window, or the page this is in.
     pub(crate) place: Place,
+    /// The browser's number for the frame this is in.
+    pub(crate) frame: Option<Frame>,
     pub(crate) popup: Option<Key>,
     pub(crate) list: Option<Key>,
     /// In a menu bar.
@@ -99,14 +102,8 @@ pub(crate) fn everything(walk: &mut Walk, root: &Element) {
 pub(crate) fn again(node: &Node) -> Option<Node> {
     let now = node.element.again().ok()?;
     let popup = node.of.clone();
-    let place = match &node.control.place {
-        // A page is on itself. What it is in is around it.
-        Place::Page(page) if node.control.role == Role::Page => {
-            page.within.clone().map_or(Place::App, Place::Page)
-        }
-        place => place.clone(),
-    };
-    let around = Around { host: node.host, row: node.in_row, place, popup, ..Around::default() };
+    let (place, frame) = frames::around(node);
+    let around = Around { host: node.host, row: node.in_row, place, frame, popup, ..Around::default() };
     let mut walk = Walk::default();
     walk.drawing.begins(node.host, 0);
     walk.go(&now, &around);
@@ -140,6 +137,7 @@ impl Walk {
             return;
         }
         let Some(mut node) = node(e, (number, sort(e).0), &class, around) else { return };
+        let frame = frames::enters(e, &mut node, around);
         let (role, open) = (node.control.role, node.open);
         let framed = around.place.is_page();
         if role == Role::Page {
@@ -163,6 +161,7 @@ impl Walk {
             host: node.host,
             row: around.row || role == Role::Row,
             place: node.control.place.clone(),
+            frame,
             popup: if open { Some(node.key.clone()) } else { around.popup.clone() },
             list: if sort(e) == UIA_ListControlTypeId { Some(node.key.clone()) } else { around.list.clone() },
             bar: sort(e) == UIA_MenuBarControlTypeId,

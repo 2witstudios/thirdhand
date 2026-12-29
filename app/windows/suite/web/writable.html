@@ -1,0 +1,15 @@
+<!doctype html><title>Writable</title><h1>Heading</h1><p id="w">Words 1</p><button onclick="say('pressed')">Pay</button>
+<script>
+const how = location.search.slice(1), say = what => fetch("/", { method: "POST", body: JSON.stringify({ what, n: 0, seen: document.visibilityState }) }); let slow = 0;
+if (how.endsWith("role")) for (const e of [document.documentElement, document.body]) e.setAttribute("role", "none");
+if (how.startsWith("design")) document.designMode = "on";
+if (how == "body") document.body.contentEditable = true;
+if (how == "html") document.documentElement.contentEditable = true;
+if (how == "frame") document.body.append(Object.assign(document.createElement("iframe"), { title: "Editor", srcdoc: "<p>Their draft</p><script>document.designMode = 'on'; document.oninput = () => parent.say('written')<\/script>" }));
+document.addEventListener("input", () => say("written"));
+document.onvisibilitychange = () => { if (slow && document.visibilityState == "visible") for (const end = performance.now() + slow; performance.now() < end;); };
+say("open");
+(async () => { for (;;) { const [word, one] = (await (await fetch("/goes", { cache: "no-store" })).text()).split(" ");
+  if (word == "go") { location.href = one; return; }
+  w.textContent = "Words " + word; slow = +one; say("changed"); } })();
+</script>

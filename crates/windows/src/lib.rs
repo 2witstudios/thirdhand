@@ -27,6 +27,7 @@ mod drawn;
 mod ears;
 mod files;
 mod focus;
+mod frames;
 mod front;
 mod held;
 pub mod icon;
