@@ -399,8 +399,18 @@ just before. Nothing else here opens a menu: no context menu, no menu button on 
   option shown than before says that a key may have gone there: asked right after, and once more when the 10 s are over. **Known
   limits:** a key that shut such a list and chose nothing, as Escape does, leaves no sign and isn't told; nor is one if the app
   doesn't say what its list shows.
-- A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
+- A browser's own list on a page (`<select>`) is never opened. Typing the option's name into the closed list is the way that
   was decided on; it isn't built yet, and the hands say that they can't.
+- **Which list is the browser's own:** Chrome has the chosen option inside it, or all of them if the page calls it a link.
+  Safari tells nothing inside, so each was taken for a page's button and pressed: it stood open over the person's work, 4 s after
+  the click and longer (macOS 15 and 26, run 52603834763). But `AXExpanded` can be set on each of Safari's own pop-up lists, also on
+  an empty one and one that the page calls a button or a link, and on none of the page's own buttons there. Those all say
+  `AXHasPopup`. A pop-up with the first sign or without the second counts as the browser's own.
+  A combobox that a page makes says `AXHasPopup` too, and in Safari its `AXExpanded` can be set as well (macOS 15 and 26, run
+  52618655545). It has another role, `AXComboBox`, so it isn't judged by these signs and is still used.
+- **Keys open it too,** from behind and in front (macOS 15 and 26, run 52607122966): with the cursor on it, space, up and down do in Chrome and
+  Safari, whatever else is held, and f4 in Chrome. They are refused there. Return, left, right, home, end and page down don't open it. A letter
+  chooses at once and the list stays shut. Behind another app Safari doesn't say where the cursor is, so no key goes there at all.
 
 ## Some controls on a page take only a real click
 
