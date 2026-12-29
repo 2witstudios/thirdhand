@@ -12,7 +12,7 @@ use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceSta
 use objc2_foundation::NSOperationQueue;
 
 use crate::act::No;
-use crate::ax::El;
+use crate::ax::{El, Lost};
 use crate::files::cursor::{self, Sent};
 use crate::session::Session;
 use crate::{front, quirks};
@@ -168,10 +168,15 @@ pub(crate) fn press(
 }
 
 /// What has the cursor in this app, if anything.
-fn focus(s: &Session, until: Moment) -> Result<Option<El>, No> {
-    match s.app.get("AXFocusedUIElement", until) {
-        Err(crate::ax::Lost::Nothing) => Ok(None),
-        focus => Ok(focus?.element()),
+pub(crate) fn focus(s: &Session, until: Moment) -> Result<Option<El>, No> {
+    known(s.app.get("AXFocusedUIElement", until).map(|v| v.element()))
+}
+
+/// An app that couldn't say isn't one where nothing has the cursor.
+fn known<T>(said: Result<Option<T>, Lost>) -> Result<Option<T>, No> {
+    match said {
+        Err(Lost::Nothing) => Ok(None),
+        said => Ok(said?),
     }
 }
 

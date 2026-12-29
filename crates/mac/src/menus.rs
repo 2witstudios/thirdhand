@@ -242,9 +242,15 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
     }
     s.menus.hold = None;
     // It is for the window with the cursor, and nobody can tell what an item does. One can have come since the look.
-    s.files.come(until)?;
-    let focus = s.app.get("AXFocusedUIElement", until).ok().and_then(|focus| focus.element());
+    // Many apps can't say what has the cursor, and only here does it matter.
+    let asks = s.files.are_open(until) || s.in_dialog(until)?;
+    let focus = if asks { keys::focus(s, until)? } else { None };
     cursor::may_go(s, focus.as_ref(), cursor::Sent::Other, until)?;
+    s.files.come(until)?;
+    s.files.same(until)?;
+    if asks && keys::focus(s, until)? != focus {
+        return Err(No::Changed);
+    }
     act::perform(s, &found.el, &["AXPress"], until)
 }
 
