@@ -1,5 +1,9 @@
 //! The icon beside the clock, and how another process of ours says that it was meant.
 
+use std::ffi::c_void;
+use std::ptr::null_mut;
+use std::sync::atomic::{AtomicPtr, Ordering};
+
 use windows::Win32::Foundation::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::*;
@@ -11,6 +15,7 @@ const CLASS: PCWSTR = w!("thirdhand icon");
 /// window that no program can press.
 const TOLD: u32 = WM_APP;
 const MEANT: u32 = WM_APP + 1;
+static OURS: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
 
 /// Puts it there. It belongs to this thread, whose loop asks [`meant`] of each message.
 pub fn show() {
@@ -41,7 +46,17 @@ pub fn press() -> bool {
     }
 }
 
+/// Takes it away, or it would stay there until the mouse comes by.
+pub(crate) fn hide() {
+    let of = HWND(OURS.load(Ordering::SeqCst));
+    let icon =
+        NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: of, ..Default::default() };
+    // SAFETY: passed with its size.
+    let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &icon) };
+}
+
 fn put(window: HWND) {
+    OURS.store(window.0, Ordering::SeqCst);
     let mut icon = NOTIFYICONDATAW {
         cbSize: size_of::<NOTIFYICONDATAW>() as u32,
         hWnd: window,

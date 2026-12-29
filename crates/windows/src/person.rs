@@ -226,6 +226,7 @@ pub fn computer() -> String {
 /// one of them held a lock.
 pub fn end() -> ! {
     crate::held::let_go();
+    crate::icon::hide();
     // SAFETY: ends this very process.
     let _ = unsafe { TerminateProcess(GetCurrentProcess(), 0) };
     std::process::exit(0)

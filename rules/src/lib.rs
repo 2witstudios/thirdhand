@@ -76,7 +76,7 @@ pub const MOST_SHIPPED: usize = 15_492;
 /// And 144 to look whether the PC is locked, or shows a screen saver with a password or a screen of Windows' own, right before every step.
 /// No answer in time counts as locked.
 /// And 42 for Windows' own cryptography, which checks what a phone signed, and 68 to ask at phones beside the window: whether
-/// the session is locked, and this computer's name. And 70 for the window in which the person picks their phone's code, and 241 for
+/// the session is locked, and this computer's name. And 70 for the window in which the person picks their phone's code, and 257 for
 /// the settings on this PC: phones, "Never ask me", the stop, and the icon beside the clock that opens them.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
