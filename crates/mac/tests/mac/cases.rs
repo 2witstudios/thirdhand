@@ -211,12 +211,6 @@ pub(super) const CASES: &[(&str, &str, Want)] = &[
       <button>Inner button</button><p>Inner text</p>",
         Own,
     ),
-    (
-        "keyed",
-        "<select id=k aria-label='Outer keyed'><option>Birch<option>Cedar<option>Maple</select><button>Inner button</button><p>Inner text</p>\
-      <script>k.focus();onload=()=>k.focus();onfocus=()=>k.focus()</script>",
-        Own,
-    ),
     // Of all sorts, and each has to be told as the page's own.
     (
         "ordinary",

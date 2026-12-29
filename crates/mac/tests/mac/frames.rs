@@ -88,9 +88,6 @@ impl Trial {
             self.case(name, *want);
             println!("       {:?} for it", clock::now().since(from));
         }
-        if wanted("keyed") {
-            self.keys_on_a_list();
-        }
         // Last, as its tab stays open and is called by its whole address.
         if wanted("paper") {
             self.paper();

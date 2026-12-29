@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-use std::time::Duration;
 
 use engine::Call;
 use engine::rules::{Answer, Caller, Level, Where};
@@ -67,61 +66,6 @@ impl Trial {
         }
     }
 
-    /// Does this, and says what lists came up meanwhile and within 1.5 s after it: whose, and when each was seen first and last.
-    fn watched(&self, step: &serde_json::Value) -> (String, BTreeMap<(i64, i64), (Duration, Duration)>) {
-        let (before, over, from) = (lists(), AtomicBool::new(false), clock::now());
-        std::thread::scope(|s| {
-            let watch = s.spawn(|| {
-                // When each was seen first and last.
-                let mut came = BTreeMap::new();
-                while !over.load(SeqCst) {
-                    let now = clock::now().since(from);
-                    for w in lists().into_iter().filter(|w| !before.contains(w)) {
-                        came.entry(w).or_insert((now, now)).1 = now;
-                    }
-                    pause(5);
-                }
-                came
-            });
-            let (_, _, text) = self.does(Caller::at(Level::Full), step);
-            // One that was asked for can come up later than the answer.
-            pause(1500);
-            over.store(true, SeqCst);
-            (text, watch.join().unwrap())
-        })
-    }
-
-    /// Trial: which keys open the browser's own list when the cursor is on it, with the browser in front and behind another app.
-    pub(super) fn keys_on_a_list(&mut self) {
-        for behind in [false, true] {
-            for key in ["space", "down", "up", "return", "c", "alt+down"] {
-                self.show("keyed");
-                pause(2500);
-                if behind {
-                    let finder = std::process::Command::new("open").args(["-a", "Finder"]).status();
-                    assert!(finder.unwrap().success());
-                    pause(1500);
-                }
-                let cursor = self.read().map(|(_, v)| {
-                    let at = v.focus.and_then(|f| v.controls.iter().find(|c| c.id == f).map(Control::line));
-                    let list = v.controls.iter().find(|c| c.label == "Outer keyed").map(Control::line);
-                    (at, list)
-                });
-                let (text, came) = self.watched(&json!([{ "do": "press", "target": key }]));
-                let after = self.read().and_then(|(_, v)| {
-                    v.controls.iter().find(|c| c.label == "Outer keyed").map(Control::line)
-                });
-                println!(
-                    "       KEYED {} behind {behind}, {key}: lists {came:?} | cursor and list {cursor:?} | list after {after:?} | {}",
-                    self.browser,
-                    text.replace('\n', " | ")
-                );
-                self.does(Caller::at(Level::Full), &json!([{ "do": "press", "target": "escape" }]));
-                pause(700);
-            }
-        }
-    }
-
     /// Its list would open over the person's work and take their keys, so neither step on it is done, and no list comes up, not even
     /// for a moment.
     pub(super) fn opens_no_list(&mut self, name: &str) {
@@ -130,7 +74,26 @@ impl Trial {
             json!([{ "do": "choose", "target": "Outer plan", "text": "Team" }]),
         ];
         for step in steps {
-            let (text, came) = self.watched(&step);
+            let (before, over, from) = (lists(), AtomicBool::new(false), clock::now());
+            let (text, came) = std::thread::scope(|s| {
+                let watch = s.spawn(|| {
+                    // When each was seen first and last.
+                    let mut came = BTreeMap::new();
+                    while !over.load(SeqCst) {
+                        let now = clock::now().since(from);
+                        for w in lists().into_iter().filter(|w| !before.contains(w)) {
+                            came.entry(w).or_insert((now, now)).1 = now;
+                        }
+                        pause(5);
+                    }
+                    came
+                });
+                let (_, _, text) = self.does(Caller::at(Level::Full), &step);
+                // One that was asked for can come up later than the answer.
+                pause(1500);
+                over.store(true, SeqCst);
+                (text, watch.join().unwrap())
+            });
             println!("       the list, {step}: {came:?} {}", text.replace('\n', " | "));
             let refused = ["without opening it over the person's work", "it opens a menu"];
             if !refused.iter().any(|r| text.contains(r)) {
