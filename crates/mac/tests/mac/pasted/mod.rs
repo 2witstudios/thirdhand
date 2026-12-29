@@ -88,7 +88,7 @@ pub(super) fn tries(mac: &Mac, app: &App) {
         copies_a_file(&engine);
         for way in &ways {
             let (out, asked) = pastes(true, way);
-            assert!(out.failed && asked == 0, "{way}: {asked} {}", out.text);
+            assert!(text::untold(&out) && asked == 0, "{way}: {asked} {}", out.text);
             std::thread::park_timeout(Duration::from_millis(700));
             says("Pasted 0: ready");
         }
