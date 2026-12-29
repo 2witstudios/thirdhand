@@ -8,7 +8,8 @@ use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType, CG
 /// The windows it lists.
 fn windows(pid: i32) -> Vec<CFRetained<AXUIElement>> {
     // SAFETY: takes any number.
-    let all = get(&unsafe { AXUIElement::new_application(pid) }, "AXWindows").expect("it tells no windows");
+    let app = unsafe { AXUIElement::new_application(pid) };
+    let all = get(&app, "AXWindows").expect("it tells no windows");
     let all = all.downcast::<CFArray>().unwrap();
     // SAFETY: a list of windows, and those in it, kept for longer than the list is.
     let one =
@@ -51,6 +52,20 @@ pub(crate) fn apart(pid: i32, name: &str) {
                 .map(|(what, to)| window.set_attribute_value(&CFString::from_static_str(what), &to))
         };
         println!("       {:?} is laid at {at:?}: {done:?}", title(window));
+    }
+}
+
+/// Closes every other window of this app, as rows before leave some: Safari's with its start page took so long to read that none of
+/// the time in front was left for the click (run 52630946614).
+pub(crate) fn alone(pid: i32, name: &str) {
+    let all = windows(pid);
+    if !all.iter().any(|w| title(w).starts_with(name)) {
+        return println!("       no window is called {name:?}, so none is closed");
+    }
+    for window in all.iter().filter(|w| !title(w).starts_with(name)) {
+        let close = get(window, "AXCloseButton").and_then(|b| b.downcast::<AXUIElement>().ok());
+        println!("       {:?} is closed: {}", title(window), close.is_some());
+        close.iter().for_each(|close| press(close));
     }
 }
 

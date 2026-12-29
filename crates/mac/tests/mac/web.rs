@@ -216,6 +216,15 @@ fn sites(browser: &str, port: u16) {
     };
     let pasted = wrong("what is pasted", &|| {
         page("pasted");
+        // Whatever ran before this, and in whatever order.
+        until(&mac, &app, "the page to paste in", |v| {
+            !v.loading && lines(v).iter().any(|l| l.contains("Pasted 0: ready"))
+        });
+        let run = i32::try_from(app.run).unwrap();
+        raw::alone(run, "Pasted 0");
+        until(&mac, &app, "that window alone", |v| {
+            v.controls.iter().filter(|c| c.role == Role::Window && c.depth == 0).count() == 1
+        });
         pasted::tries(&mac, &app);
     });
     let opened = wrong("an opened list", &|| opened::asks(browser, &mac, &app, page));

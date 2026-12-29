@@ -17,6 +17,10 @@ use super::panel::{find, get};
 #[allow(dead_code)]
 #[path = "raw.rs"]
 mod raw;
+#[allow(dead_code)]
+#[path = "seen.rs"]
+mod seen;
+pub(crate) use seen::lies;
 
 /// When the browser was in front, when its button that opens was awake, and when the front was back.
 pub(crate) struct Times {

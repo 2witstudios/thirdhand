@@ -9,6 +9,8 @@ mod form;
 mod heap;
 mod order;
 mod reading;
+// Only a little of it is used here.
+#[allow(dead_code)]
 mod seen;
 mod starts;
 mod typed;

@@ -123,6 +123,9 @@ impl Try {
         let call = Call { caller: self.caller.clone(), person: &self.person, cancelled: &|| false };
         let out = self.engine.act(&call, self.browser, &json!([step]));
         println!("       {step}: {:?}, {:?}", clock::now().since(from), out.receipts);
+        if out.text.contains(engine::COVERED) {
+            window::lies(i32::try_from(self.mac.find(self.browser).unwrap().run).unwrap());
+        }
         (out, self.person.asked.lock().unwrap().clone())
     }
 
