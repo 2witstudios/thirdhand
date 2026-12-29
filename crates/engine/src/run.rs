@@ -18,7 +18,7 @@ use crate::step::Step;
 use crate::table::Table;
 use crate::told::Told;
 use crate::view::{Control, Id, View};
-use crate::watch::{Acted, Seen, Undone, Watch};
+use crate::watch::{Acted, Seen, Watch};
 use crate::{halt::Going, handing};
 
 /// Before a question whose first yes no longer counts.
