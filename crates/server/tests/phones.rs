@@ -257,7 +257,9 @@ fn a_yes_is_for_one_step() {
         assert!(read(&c.answer(sent)).0 && desk.record() == ["import"]);
         until("the window has closed", || here.open.load(SeqCst) == 0);
         asks(&mut c);
-        assert!(here.shown.lock().unwrap().len() == 2 && desk.record() == ["import"], "window: {window}");
+        // The window's own thread shows it, and may be a moment later than the phone.
+        until("the window shows it too", || here.shown.lock().unwrap().len() == 2);
+        assert_eq!(desk.record(), ["import"], "window: {window}");
     }
 }
 
