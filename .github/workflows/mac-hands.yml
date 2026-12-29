@@ -29,6 +29,7 @@ jobs:
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
       # A red test above keeps nothing from running below: a hosted Mac is waited for too long to be asked only half. The job stays red.
       - name: Allow Accessibility
+        if: "!cancelled()"
         run: |
           for test in names; do
             program=$(cargo test -p mac-hands --locked --test $test --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
@@ -38,6 +39,7 @@ jobs:
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
       - name: No file is renamed in a window for files
+        if: "!cancelled()"
         timeout-minutes: 35
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh names
