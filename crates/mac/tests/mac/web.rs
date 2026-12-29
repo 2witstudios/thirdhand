@@ -5,7 +5,6 @@
 mod clicks;
 mod heap;
 mod slow;
-mod unopened;
 mod whose;
 
 use std::io::{BufRead, BufReader, Write};
@@ -75,7 +74,6 @@ fn answer(mut to: TcpStream, port: u16) {
     let text = match () {
         () if asked.contains("/frame") => FRAME,
         () if asked.contains("/clicks") => clicks::PAGE,
-        () if asked.contains("/lists") => unopened::PAGE,
         () => PAGE,
     }
     .replace("PORT", &port.to_string());
@@ -196,8 +194,6 @@ fn sites(browser: &str, port: u16) {
     slow::loads(&mac, &app, |address| show(browser, port, address));
     show(browser, port, &format!("http://127.0.0.1:{port}/clicks"));
     clicks::tries(browser, &mac, &app);
-    show(browser, port, &format!("http://127.0.0.1:{port}/lists"));
-    unopened::tries(browser, &mac, &app);
     // Back to the first page.
     show(browser, port, &address);
     // WebKit makes some of a page's things anew just after it is loaded (run 52108948710), so two reads have to agree.

@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod cases;
+mod keyed;
 mod pages;
 mod says_no;
 mod turned;
@@ -81,6 +82,9 @@ impl Trial {
             let from = clock::now();
             self.case(name, *want);
             println!("       {:?} for it", clock::now().since(from));
+        }
+        if wanted("keyed") {
+            self.keyed();
         }
         // Last, as its tab stays open and is called by its whole address.
         if wanted("paper") {
