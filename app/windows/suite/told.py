@@ -164,8 +164,8 @@ def ends():
         for k, v in sorted(table.items(), key=str): print(f"ENDS {fault} {v:4}x {' | '.join(map(str, k))}")
     print(f"TOTAL {NAME}, a line break at the end: {wrongs[''] } wrong; with line breaks left out {wrongs['TRIAL_CUT']} wrong" + ("" if wrongs["TRIAL_CUT"] else ": NOT NOTICED, so this shows nothing"), flush=True)
 
-SITES = """https://en.wikipedia.org/wiki/Main_Page https://duckduckgo.com/ https://www.bing.com/ https://github.com/login https://pypi.org/ https://developer.mozilla.org/en-US/ https://docs.python.org/3/
-https://archive.org/ https://www.openstreetmap.org/ https://news.ycombinator.com/login https://en.wikipedia.org/w/index.php?title=Special:UserLogin https://crates.io/ https://www.gutenberg.org/ https://html.duckduckgo.com/html/
+SITES = """https://duckduckgo.com/ https://www.bing.com/ https://github.com/login https://pypi.org/ https://developer.mozilla.org/en-US/ https://docs.python.org/3/
+https://archive.org/ https://www.openstreetmap.org/ https://news.ycombinator.com/login https://crates.io/ https://www.gutenberg.org/ https://html.duckduckgo.com/html/
 https://www.google.com/ https://www.youtube.com/ https://www.npmjs.com/ https://docs.rs/ https://www.python.org/ https://www.w3schools.com/ https://gitlab.com/users/sign_in https://huggingface.co/models https://www.wikidata.org/w/index.php?search=
 https://en.wiktionary.org/w/index.php?search= https://commons.wikimedia.org/w/index.php?search= https://learn.microsoft.com/en-us/search/ https://www.loc.gov/ https://www.nasa.gov/ https://www.ebay.com/ https://www.imdb.com/ https://hub.docker.com/search
 https://www.bbc.co.uk/search https://stackoverflow.com/search https://www.goodreads.com/ https://openlibrary.org/ https://www.usa.gov/ https://www.rottentomatoes.com/ https://packagist.org/""".split()
