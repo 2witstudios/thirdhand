@@ -268,7 +268,7 @@ What this doesn't say: Electron was readable awake in only 1 and 2 of 10 tries, 
   - **Two more rows.** A page that is idle otherwise and changes every 100 ms is never told or pressed more than 0.3 s behind. And a page with tasks of 40 ms and 10 ms between them counts as idle by the 50 ms above. If that one is old for longer than 0.3 s, it is decided anew before anybody calls it a known limit.
   - **The busy rows don't stop at the first wrong press:** 20 rounds each, busy for 0.5 s and for 2 s, so that the known limit has a real number. Each number stands with the rounds that were done.
   - These limits stand in the test before it runs.
-  - **This is for the Mac's 0.3.0 alone.** The first Windows release keeps the stricter rule. On a Mac the sign closes it, with 0.3.1.
+  - **This is for the Mac's 0.3.0 and the first Windows release.** On both the sign closes it: on a Mac with 0.3.1, on Windows after the first release.
 - **Whether a harmless question brings a covered page up to date** is tried in the same run, with idle pages that are only looked at beside it.
 
 #### On a locked PC
@@ -349,7 +349,7 @@ The rows are gone through from the top, and the first that fits holds.
   - **The first change doesn't close that**, which is its limit: it stops what is read or done in a page that isn't drawn, and not in one that is shown and busy.
   - **The second change needs a sign from the browser, about this very page,** that it is up to date, before each look and right before each step. Nothing the website does can make it: no title, clock or event of its script counts. It answers this very question and not an earlier one, and what is read afterwards holds whatever the page changed before the answer. A frame of another website needs a sign of its own, or isn't told.
   - **If no answer comes in time,** nothing is read or done, and nobody is asked. The agent hears: "This page is busy, and may be old. Nothing was done. Look again in a moment." That is said only of a page that is drawn. One that isn't goes first and keeps its own sentence. If it comes after a yes, the yes is used up and the question rests with `old`, or is over if the client can't do that. A question opened with `again` while its page is busy rests with `old` too.
-  - **The first Windows release waits for it:** no old look and no wrong press with a busy page.
+  - **The first Windows release doesn't wait for it.** Until the sign is there, a page counts once it has been drawn for 3 seconds, and one whose script is busy is a known limit by the rule of "Steadily in sight" for the Mac: if it is still old 0.3 s after its script has let go, that holds up the release. With an idle page on a busy computer there is no old look and no wrong press.
   - _Open: which sign, and how long to wait for it. One to try is to ask the browser what lies at the middle of the page. In a page that wasn't drawn, that made 120 of 120 looks true and stopped 120 of 120 steps by the old name. With a busy page it wasn't tried. Also open is whether the inner window is shown behind the lock where pages are true, with the browser's policy off._
   - **On a Mac** it is the same, also in an idle page whose window stays covered: see "Old pages on a Mac". There 0.3.0 refuses a covered page and gives one that is back in sight 3 seconds. The sign comes after it.
   - **A page that writes its changes only when it is drawn** gets a row of its own in the trial of the sign, on Windows as on a Mac.
@@ -362,12 +362,12 @@ The rows are gone through from the top, and the first that fits holds.
   | WebView2, in one test app | 20 of 20 looks true, and no wrong press | the check all the same, as other apps that hold one aren't measured |
   | Firefox | 80 of 80 looks true, and no wrong press, half of them covered as well, but only looked at shortly after the change. **But covered with the display on it can be old:** on Windows Server 2025 in 9 of the first 10 looks, 0.3 s after the change, with 4 wrong presses, and then in none of 10. On Windows 11 on ARM in none of 20. Why isn't known | the rule below. It isn't built yet: until then the build on main still goes on without a check |
 
-  **Firefox is in the first Windows release, in one of two ways.** Knowing why it was old isn't the condition; one of these is:
+  **Firefox's pages are refused in the first Windows release, unless their own PR is ready by then.** The release doesn't wait for it. Knowing why a page was old isn't the condition for that PR; one of these is:
   - Something is found that keeps a covered page of Firefox up to date, or by which Firefox tells that it is. Then it is worked in as any other while it is known to be up to date. If it isn't, or that can't be told, the second way holds.
   - Or it goes by the window, as "can't be told" isn't fresh here either:
     - **Wholly covered or minimised, or that can't be told:** nothing is read or done in its pages, and nobody is asked. The reason is "it can't be told whether the browser is drawing it". With the display on, the way on is "Begin with a `front` step to have it there."
     - **In sight, or partly, with the display on:** it goes on as today.
-    - **With the display off:** _open until a page is also looked at 20 s and 60 s after the change. The first Windows release waits for that too._
+    - **With the display off:** _open until a page is also looked at 20 s and 60 s after the change. The PR waits for that too._
 
   Electron and WebView2 weren't tried with the window covered and the display off at once. An app built on Chromium in which the inner window isn't found is refused. None of this says anything of a locked PC.
 - With the display off only 8 looks counted, since the page never caught up there.
@@ -448,32 +448,37 @@ The 8 hours go on through all of it. No word goes out when the computer is unloc
 
 So the reading form can't be built before the end of that time is measured either.
 
-**What else the first Windows release waits for.** One line for each, with where it is done. "No PR yet" means that nothing is built.
+**What else the first Windows release waits for.** Only what does the wrong thing silently in ordinary use holds it up, as with the Mac's 0.3.0. Each has one line with where it is done. "No PR yet" means that nothing is built.
 
-- **The person's phone signs the answer**: part 7
-- **A busy page and a busy computer: no old look and no wrong press**, in Chrome and Edge on both systems. That takes the sign named in "Old pages" above, which is being tried on `pu/measure-sign` and isn't built. A page also has to have been drawn for 3 s first: `pu/page-must-be-drawn`, which stands on #197. The 3 s alone don't close it, since a script can be busy for longer. If they aren't enough, a page that came back from minimised is refused until the sign is there. What that costs is measured.
-- **Pages covered by another window are measured**, at least 40 counted rounds for each browser and system: the same branch
-- **An Electron app and a WebView2 in another window**: a page in sight is read, and one that isn't drawn is refused: the same branch
-- **Firefox: nothing of another tab is told or pressed**, and its first look tells no password field and no disabled button as an ordinary one. Its covered pages are above, and so is the display off, looked at 20 s and 60 s after the change. No PR yet, next after the clipboard and the sign
+- **The person's phone signs the answer**, so that they can answer from anywhere: part 7
+- **A page that isn't drawn, or of which that isn't known, is refused**, also in an Electron app and in a WebView2 in another window: `pu/page-must-be-drawn`, which stands on #197
+- **A page counts once it has been drawn for 3 s**: the same branch. If they aren't enough, a page that came back from minimised is refused until the sign is there. What that costs is measured
+- **A busy computer and an idle page: no old look and no wrong press**, in Chrome and Edge on both systems. The same branch
+- **A page whose own script is busy: the Mac's rule**, as in "Steadily in sight" above. It is a known limit with its numbers, and holds up the release only if the page is still old 0.3 s after its script has let go
+- **Pages covered by another window are measured**, at least 40 counted rounds for each browser and system, or they are refused: the same branch
+- **Firefox's pages are refused**, unless their own PR is ready by then. With it, a covered or minimised page is refused all the same, or kept up to date, its page is also right 20 s and 60 s after a change with the display off, nothing of another tab is told or pressed, and its first look tells no password field and no disabled button as an ordinary one. No PR yet
 - **In a window for files no agent renames, makes or throws away anything**: by the text of a row's name, by F2, by a new folder or by `open` on the name's field: `pu/file-names-windows`, with #196
 - **A file that is called like a refusing button is asked about like any other**: #200
 - **A file on the clipboard goes into a page only by a yes for that paste**: #203, and `pu/pasted-files-windows` for the Windows hands
+- **A field that gets the focus brings no window over the person's**: #202
 - **Someone who presses Alt+Tab quickly while an agent works gets the window they chose.** On one ARM machine they didn't in 21 of 100 tries, with the build of `pu/choice-tab`. The same build had 0 of 100 on another ARM machine and 0 of 100 on Server 2025, and main 0 of 200 on two ARM machines and 0 of 100 on Server 2025 (run 52409680819, stopped before all its jobs were through). Main never ran on the machine where it went wrong, so whose doing it was isn't known. Closed by both side by side on the same ARM machines, or by a found cause. Leaf HAND-3.2
-- **The person's click with a held key**: with the key held for 100 and 120 ms no click lost or wrong in 400 each, and any other told. To be counted for the release
-- **Keys the person types while an app is lent the front are told**, and the call stops after an agent's own real keys: no PR yet
-- **Keys arrive in a page**, at least 99 of 100 for each browser and system, with x, Return, Ctrl+V, Escape and the arrows, and none of the person's lost or astray meanwhile: no PR yet
-- **The browser's focus goes back to where the person had it** after a step in a page's field: no PR yet
-- **Every window is back where it stood once the front was lent**, also with two windows of the person's, and a window that a step opens stays behind theirs. #202 has one part, a field that gets the focus; no PR yet for the rest on Windows
-- **The agent's window of a browser never comes over the person's window of the same browser**: no PR yet
-- **At most 3 of 1,200 aimed tries** put a key into the person's window (`docs/guard.md`), counted anew for the release
-- **Five letters typed right after a message box came all arrive, or the answer says so**: #168 is on main, to be counted
-- **An app that comes in front of the person by itself**, as HandSettings did in 2 of 59 and 6 of 59 rounds: whether a key pressed in that moment is lost. No PR yet
-- **A step that worked is never told as "It didn't change"**, as a tick in Chrome behind the lock was: no PR yet
-- **Where a link leads is told**, so that the rules for websites hold for it: no PR yet
-- **Which window a dialog belongs to is told**, so that a question can name the website: no PR yet
-- **A page's own list of options**: whether a choice in it runs unasked. To be measured in Chrome and Edge
-- **A Store app in full screen** counts as the person's while an app is lent the front. To be measured
-- **Touch and pen** are measured, or named in `docs/known-limits.md`
+- **Keys, counted once on the head that is released:** at least 99 of 100 arrive in a page for each browser and system, with x, Return, Ctrl+V, Escape and the arrows, and none of the person's are lost or astray meanwhile. At most 3 of 1,200 aimed tries put a key into the person's window (`docs/guard.md`). No PR yet for the first
+
+**What comes after it.** Each is a known limit of the first Windows release, and goes into `docs/known-limits.md` in these words with that release:
+
+- **Keys you type while an agent's app is in front for a moment** can go into that app, and nobody tells you. _Open, the lead's: whether this holds up the release after all. 248 of 250 such keys went there (run 52206143804), so a Return can press a button that nobody meant._
+- **An agent's window of a browser can come over your window of the same browser.** Your next click then lands in the agent's page. _Open, the lead's: whether this holds up the release after all. It is what #202 mends for a field that gets the focus._
+- **A page's own list of options:** it isn't measured whether a choice in it can run without a question. _Open, the lead's: whether it is measured before the release. If one runs unasked, it belongs above._
+- **After a step in a page's field the cursor stays there.** When you come back to that browser, your next letters can go into that field and not where you had the cursor
+- **Your windows can be in another order** after an app was in front for an agent, above all if you have two windows of one app open. A window that a step opens can stay in front of yours
+- **An app can come in front of you by itself.** HandSettings did in 2 of 59 and 6 of 59 rounds. It isn't known whether a key you press in that moment is lost
+- **A click with a key held for less than 100 ms** can lose the key while an agent's app is brought forward. _To be counted: none lost or wrong in 400 each at 100 and 120 ms, and any other told_
+- **Letters typed right after a message box came** can be lost. The answer to the agent is meant to say so (#168). _To be counted_
+- **A step that worked can be told as "It didn't change".** Seen with a tick in Chrome behind the lock. An agent may then do it once more
+- **Where a link leads isn't told.** So a rule for a website doesn't stop a link that leads there, and the question can't name the address
+- **The question about a dialog may not name its website**
+- **A Store app in full screen** may not count as yours while an agent's app is in front. It isn't measured
+- **Touch and pen** aren't measured. While an agent works, use the mouse and the keyboard
 
 **To be measured before the part on a locked PC is built**, on Windows 11. What the Mac has to measure stands in its own part:
 
@@ -483,12 +488,12 @@ So the reading form can't be built before the end of that time is measured eithe
 | the same and the steps in Win32 and WinUI, locked with the display off | whether any step is done on a locked PC once its display has gone off. Until then none is |
 | whether what Windows says of the display, off or on, can be relied on behind the lock too | whether any step can be done on a locked PC at all |
 | the same in Firefox, an Electron app, a WebView2 inside another window, WinForms and WPF | which kinds count as fresh |
-| whether a page of Firefox is still true 20 s and 60 s after a change, with the display off too | whether it can be read with the display off. The first Windows release waits for it |
+| whether a page of Firefox is still true 20 s and 60 s after a change, with the display off too | whether it can be read with the display off. Firefox's PR waits for it |
 | why a look had nothing of a page of Firefox that was in sight, in 1 of the first 10 looks on each system | nothing old was told, but nobody has looked into it |
-| what keeps a covered or minimised page of Firefox up to date, or tells whether it is. If nothing does: what tells that its window is covered | which of the two ways the first Windows release has. It waits for one of them |
+| what keeps a covered or minimised page of Firefox up to date, or tells whether it is. If nothing does: what tells that its window is covered | which of the two ways Firefox's PR has. It waits for one of them |
 | the first change in Chrome, Edge, an Electron app and a WebView2: a page in sight is read, and one that isn't drawn is refused | whether the first change can go in |
 | whether the address and the content always come from the same page, also after the page went to another website behind the lock | whether a web page gives any content while locked. Until then it gives none |
-| a sign from the browser that this very page is up to date, which no website can make, with a page whose script is busy, also in a frame of another website, and how long to wait for it | the second change, and with it the first Windows release |
+| a sign from the browser that this very page is up to date, which no website can make, with a page whose script is busy, also in a frame of another website, and how long to wait for it | the second change, which comes after the first Windows release |
 | a sign of freshness that no page can make | whether any step in a page is possible while locked |
 | what tells thirdhand of each lock and unlocking, and of a screen saver that begins or ends, also if it lasts only a moment | whether the time after unlocking can be trusted, or starts anew after each gap |
 | how long after unlocking, and after a screen saver, a page can still be old, with its window in sight and covered | the time that a page waits. Without it or a sign neither form can be built for Windows |
