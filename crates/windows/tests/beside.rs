@@ -1,5 +1,5 @@
-//! The person is in one window of an app while the agent works in another. If that one comes forward by itself, theirs comes
-//! back. If they went there, it stays. `cargo test -p windows-hands -- --ignored` on a machine nobody is using.
+//! The person comes to a window of the app that the agent has just worked in, and not to the one it worked in. If that one
+//! comes forward by itself, theirs comes back. If they went there, it stays. `cargo test -p windows-hands -- --ignored` on a machine nobody is using.
 //!
 //! Four faults of `src/beside.rs` that must turn it red:
 //! - `came` does nothing.
@@ -9,13 +9,14 @@
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
+use hands::contract::Stage;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, SendMessageW, WM_APP};
 use windows::core::{HSTRING, w};
 
 mod person;
 mod stage;
-use person::{click_beside_the_apps, click_in, kind_in_front, switch_to, title_in_front};
+use person::{click_beside_the_apps, click_in, kind_in_front, run_of, shown, switch_to, title_in_front};
 use stage::{at_full, folder, open, pass, unheard, wait};
 
 fn named(title: &str) -> HWND {
@@ -28,23 +29,25 @@ fn named(title: &str) -> HWND {
 fn theirs_comes_back_unless_they_went_there() {
     let folder = folder("beside");
     let form = open(&folder, 0, "two");
-    let (agents, own) = (named("Contract"), named("Theirs"));
+    let (elsewhere, agents, own) = (shown(form.front().unwrap()), named("Contract"), named("Theirs"));
     let (engine, call) = at_full();
     let mut wrong = Vec::new();
     for round in 0..20 {
         let how = ["by itself", "a click", "a click heard late", "by the taskbar"][round % 4];
         // On Server 2025 the taskbar keeps the front, and then only a click takes it for sure.
         if kind_in_front() == "Shell_TrayWnd" {
-            click_in(own);
+            click_in(elsewhere);
         }
-        switch_to(own);
-        wait(&form.hands, "their window", || title_in_front() == "Theirs");
+        switch_to(elsewhere);
+        wait(&form.hands, "another app", || form.front() == run_of(elsewhere));
         pass(&form, 1300);
         let text = serde_json::json!([{ "do": "type", "target": "Name", "text": format!("a{round}") }]);
         let said = engine.act(&call, "Contract", &text).text;
         assert!(said.contains(&format!("= \"a{round}\"")), "it wasn't done, so this shows nothing: {said}");
-        assert_eq!(title_in_front(), "Theirs");
-        pass(&form, 200);
+        click_in(own);
+        wait(&form.hands, "their window of the app", || title_in_front() == "Theirs");
+        pass(&form, 300);
+        assert_eq!(title_in_front(), "Theirs", "it doesn't stay, so this shows nothing");
         let clicks = || {
             click_in(agents);
             wait(&form.hands, "the window they clicked in", || title_in_front() == "Contract");
