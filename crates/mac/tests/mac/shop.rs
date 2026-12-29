@@ -48,6 +48,9 @@ n.onclick = () => fetch('/said nothing');
 o.onclick = () => { location.href = '/kept'; };
 u.onclick = () => { location.href = '/kept?2500'; };
 </script>";
+const OFTEN: &str = "<!doctype html><title>Often</title><button>Buy 900</button><script>
+setInterval(() => { const end = performance.now() + 1500; while (performance.now() < end); }, 4000);
+</script>";
 /// Leads to another like it, and that one to the next.
 const PLAIN: &str = "<!doctype html><title>Plain</title><h1 id=h></h1><a id=a>Next</a><script>
 const n = +location.search.slice(1);
@@ -100,6 +103,7 @@ pub(crate) fn serve() -> u16 {
                     () if asked.contains("/other") => "<!doctype html><title>Other</title>",
                     () if asked.contains(" /kept") => KEPT,
                     () if asked.contains(" /away") => AWAY,
+                    () if asked.contains(" /often") => OFTEN,
                     () if asked.contains(" /plain") => PLAIN,
                     () if asked.contains(" /before") => BEFORE,
                     () if asked.contains(" /ahead") => AHEAD,

@@ -275,4 +275,49 @@ impl Trial {
             self.row(what);
         }
     }
+
+    /// In sight all the while, and its script is busy for 1.5 s of every 4. Whether it is told, and how long a look takes.
+    pub(super) fn often(&self, port: u16) {
+        self.opens(&format!("http://127.0.0.1:{port}/often"));
+        let (began, mut told) = (clock::now(), 0);
+        for n in 0..30 {
+            let from = clock::now();
+            let is = self.look().text.contains("\"Buy 900\"");
+            println!(
+                "       often busy, {n}: told {is}, {:?} from the start, the look took {:?}",
+                from.since(began),
+                clock::now().since(from)
+            );
+            told += usize::from(is);
+            pause(700);
+        }
+        println!("RESULT {}, often busy: told in {told} of 30 looks", self.browser);
+    }
+
+    /// The person types in another app all the while. How often a link waits then is the price, so it is only counted.
+    pub(super) fn typing(&self, port: u16) {
+        let notes = self.folder.join("notes.txt");
+        std::fs::write(&notes, "").unwrap();
+        assert!(Command::new("open").args(["-a", "TextEdit"]).arg(&notes).status().unwrap().success());
+        pause(3000);
+        let (counts, over) = (self.counts.replace(true), std::sync::atomic::AtomicBool::new(false));
+        println!("RESULT {}, the person types in TextEdit from here:", self.browser);
+        std::thread::scope(|all| {
+            all.spawn(|| {
+                // The page is opened first, and that brings the browser forward.
+                pause(2000);
+                let _ = Command::new("open").args(["-a", "TextEdit"]).status();
+                pause(1000);
+                while !over.load(SeqCst) {
+                    panel::key(7, CGEventFlags::empty());
+                    pause(400);
+                }
+            });
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.links(port)));
+            over.store(true, SeqCst);
+        });
+        self.counts.set(counts);
+        let _ = Command::new("pkill").args(["-KILL", "-x", "TextEdit"]).status();
+        pause(2500);
+    }
 }
