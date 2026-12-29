@@ -12,7 +12,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, VIRTUAL_KEY, VK_
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
-use crate::moves::{RAISE, SLOW, come_forward, raise, slow};
+use crate::moves::{DIALOG, RAISE, SLOW, come_forward, dialog, raise, slow};
 use crate::own;
 
 const NAME: usize = 1;
@@ -173,6 +173,7 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
         }
         // It raises its window, as an app may at any time.
         RAISE => raise(h),
+        DIALOG => dialog(h),
         // For one click it is slow: it comes forward only a while after they pressed the button.
         WM_APP => slow(h, true),
         WM_LBUTTONDOWN if SLOW.swap(false, SeqCst) => {

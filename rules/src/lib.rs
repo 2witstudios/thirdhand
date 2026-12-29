@@ -70,7 +70,7 @@ pub const MOST_SHIPPED: usize = 14_846;
 /// isn't asked for again meanwhile. And 6 so that an app that came in time goes back however long that wait took, and to test the wait's end.
 /// And 708 more keep an
 /// agent's keys and menu commands out of a window that may be the person's: they deleted from the text they were writing.
-/// And 20 for a window that a field brought up over the person's, where it stayed.
+/// And 38 for windows that a field brought up over the person's, where they stayed; 18 of them tell what rose from what the person moved.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
@@ -80,7 +80,7 @@ const APART: [(&[&str], usize); 8] = [
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.
     (&["crates/asking/"], 1_342),
-    (&["crates/windows/", "app/windows/"], 8_207),
+    (&["crates/windows/", "app/windows/"], 8_225),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to

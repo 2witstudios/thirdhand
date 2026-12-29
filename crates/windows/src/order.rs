@@ -102,22 +102,34 @@ pub(crate) fn reordered() {
     }
 }
 
-/// Does something that brings up a window of an app from behind, and lays it back under the one it was under. What we do
-/// ourselves isn't announced to us, so [`reordered`] hears nothing of it.
+/// Does something that brings up windows of an app from behind, and lays them back. What we do ourselves isn't announced to
+/// us, so [`reordered`] hears nothing of it.
 pub(crate) fn kept(pid: u32, does: impl FnOnce()) {
-    let under = |all: &[Win]| -> Vec<(isize, isize)> {
-        let own = |two: &&[Win]| desk::app_of(two[1].handle) == pid && !always_on_top(two[0].handle);
-        all.windows(2).filter(own).map(|two| (two[1].handle, two[0].handle)).collect()
-    };
-    let before = under(&desk::windows());
+    // What is laid behind one that is always on top becomes one itself.
+    let ordinary = || desk::windows().into_iter().filter(|w| !always_on_top(w.handle));
+    let before: Vec<_> = ordinary().map(|w| (w.handle, w.pid)).collect();
     does();
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
         return;
     }
-    let now = under(&desk::windows());
-    for (window, above) in before.into_iter().filter(|w| !now.contains(w)) {
+    for (window, above) in risen(pid, &before, &ordinary().map(|w| w.handle).collect::<Vec<_>>()) {
         lay(window, above);
     }
+}
+
+/// The app's windows that rose, and what each belongs under: the nearest that was over it and is still there. It rose if it
+/// lies over that one now, or over the nearest of another app: a dialog that rises brings its owner along. The person may have
+/// brought up a window of theirs meanwhile, or closed one, and that alone moves nothing. The topmost are first.
+fn risen(pid: u32, before: &[(isize, u32)], now: &[isize]) -> Vec<(isize, isize)> {
+    let at = |window: isize| now.iter().position(|w| *w == window);
+    let rose = |(n, &(window, _)): (usize, &(isize, u32))| {
+        let is = at(window)?;
+        let over = |w: &&(isize, u32)| at(w.0).is_some_and(|a| is < a);
+        let above = || before[..n].iter().rev().filter(|w| at(w.0).is_some());
+        let under = above().next()?;
+        (over(&under) || above().find(|w| w.1 != pid).as_ref().is_some_and(over)).then_some((window, under.0))
+    };
+    before.iter().enumerate().filter(|(_, w)| w.1 == pid).filter_map(rose).collect()
 }
 
 /// The window that is lent the front, and the one of its app that lay right over it: that can be the person's own.
@@ -208,3 +220,7 @@ pub(crate) fn raise(window: isize) {
     // SAFETY: handles and numbers.
     let _ = unsafe { SetWindowPos(at(window), Some(HWND_TOP), 0, 0, 0, 0, how) };
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/order.rs"]
+mod tests;
