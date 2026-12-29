@@ -1,17 +1,8 @@
 name: Measure
-on: { push: { branches: [pu/measure-dark] } }
+on: { push: { branches: [pu/measure-dark-row] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
-  steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - run: rustup toolchain install
-      - run: |
-          cargo clippy -p windows-hands -p thirdhand-windows --all-targets --locked --quiet -- -D warnings; if ($LASTEXITCODE) { exit 1 }
-          cargo test -p windows-hands -p thirdhand-windows --locked
-      - if: success() || failure()
-        run: cargo test -p server -p asking --locked
-  # The prototype's checks, on the new program. Its test apps are used as they are.
   build:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
