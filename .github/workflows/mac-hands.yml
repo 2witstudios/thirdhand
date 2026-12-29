@@ -49,8 +49,8 @@ jobs:
         run: crates/mac/tests/hosted.sh undrawn
       - name: Another tab in a Safari that names none
         if: "!cancelled()"
-        timeout-minutes: 8
-        env: { THIRDHAND_TRACE: 1, THIRDHAND_ROWS: "unnamed" }
+        timeout-minutes: 14
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_ROWS: "unnamed often" }
         run: |
           trap 'git checkout HEAD -- crates/mac/src' EXIT
           sed -i '' 's/let tab = tab.and_then(|tab| el(tab.id));/let tab = tab.and_then(|tab| el(tab.id)).filter(|_| false);/' crates/mac/src/drawn.rs

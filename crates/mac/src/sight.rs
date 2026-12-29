@@ -45,7 +45,8 @@ pub(crate) struct Shown {
     /// From the window down to its page, the outermost: a frame in it can load by itself.
     pub(crate) way: Vec<El>,
     /// Whether it is still the one if its page doesn't answer. Safari's doesn't while its script is busy, so nothing old can be told of it.
-    /// Not if nobody can say whether another tab is there.
+    /// Not if nobody can say whether another tab is there. In a window that names none though it isn't in full screen, a tab that was left and
+    /// come back to while the page was silent all along isn't noticed.
     pub(crate) may_be_silent: bool,
 }
 

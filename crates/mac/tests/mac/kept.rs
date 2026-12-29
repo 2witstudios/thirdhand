@@ -308,7 +308,7 @@ impl Trial {
         self.until("\"Buy 900\"");
         self.comes_to_the_front();
         let to = |title| raw::press(&raw::find(self.pid, "AXRadioButton", title).expect("no such tab"));
-        let (mut late, mut was) = (0, ("Often", "\"Buy 900\""));
+        let (mut late, mut quick, mut was) = (0, 0, ("Often", "\"Buy 900\""));
         for n in 0..12 {
             let other = if was.0 == "Often" { ("Shop", "\"Buy 1") } else { ("Often", "\"Buy 900\"") };
             // It has been in sight for long enough, and is told at once unless its script is busy.
@@ -333,9 +333,13 @@ impl Trial {
                 "       no tab named, {n}, to {}, there and back {back}: told after {took:?}, before it after {before:?}",
                 was.0
             );
-            late += usize::from(took >= Duration::from_secs(2));
+            // A script that is busy makes a look slow too, so without a change it has to be quicker than this.
+            let slow = |t| t >= Duration::from_secs(2);
+            quick += usize::from(!slow(before));
+            late += usize::from(slow(took));
         }
         println!("RESULT {}: {late} of 12 changes of tab were noticed though no tab is named", self.browser);
+        assert_eq!(quick, 12, "a look was slow without a change, so its round shows nothing");
         assert_eq!(late, 12, "a change of tab wasn't noticed");
     }
 
