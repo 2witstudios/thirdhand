@@ -33,7 +33,7 @@ pub(crate) enum Lost {
 
 /// Something in an app's window, as long as it lives. The same one is equal however often it is found.
 #[derive(Clone, Debug)]
-pub(crate) struct El(CFRetained<AXUIElement>);
+pub(crate) struct El(pub(crate) CFRetained<AXUIElement>);
 
 // SAFETY: an AXUIElement is an immutable name for something in another process, counted atomically, and
 // Accessibility's calls may come from any thread.
@@ -129,14 +129,19 @@ impl Value {
 
     /// Whether the app couldn't say. That it has no such thing is an answer.
     pub(crate) fn unclear(&self) -> bool {
-        let Some(v) = self.0.as_ref().and_then(|v| v.downcast_ref::<AXValue>()) else { return false };
+        self.error().is_some_and(|e| !matches!(e, AXError::NoValue | AXError::AttributeUnsupported))
+    }
+
+    /// Why there is none, if it said that.
+    pub(crate) fn error(&self) -> Option<AXError> {
+        let v = self.0.as_ref()?.downcast_ref::<AXValue>()?;
         let mut error = AXError::Success;
         // SAFETY: the type is asked for first, and an AXError is what a value of this type holds.
         let is = unsafe {
             v.r#type() == AXValueType::AXError
                 && v.value(AXValueType::AXError, NonNull::from(&mut error).cast())
         };
-        is && !matches!(error, AXError::NoValue | AXError::AttributeUnsupported)
+        is.then_some(error)
     }
 }
 
@@ -322,7 +327,7 @@ impl El {
     }
 
     /// What became of something the app was to do. Late too if it broke off: it may have done it.
-    fn done(error: AXError, until: Moment) -> Result<(), Lost> {
+    pub(crate) fn done(error: AXError, until: Moment) -> Result<(), Lost> {
         match error {
             AXError::CannotComplete | AXError::Failure => Err(Lost::Late),
             // Only of the action itself does it say that there is none. These are about something else, and it may be done.
@@ -333,10 +338,8 @@ impl El {
 
     /// Gives the next question the time that is left, if any is.
     fn hurry(&self, until: Moment) -> Result<(), Lost> {
-        let left = clock::left(until);
-        if left < Duration::from_millis(1) {
-            return Err(Lost::Late);
-        }
+        let enough = |left: &Duration| *left >= Duration::from_millis(1);
+        let left = Some(clock::left(until)).filter(enough).ok_or(Lost::Late)?;
         // SAFETY: takes a number, and keeps it on our side. Zero would mean six seconds, and it isn't zero.
         unsafe { self.0.set_messaging_timeout(left.as_secs_f32()) };
         Ok(())

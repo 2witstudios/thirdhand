@@ -64,8 +64,14 @@ pub const LONGEST_FILE: usize = 400;
 /// they wait for the button too. And 2 so that what an option of a list is called is said of no other control, unless it is ticked. And 73 for
 /// questions that say what is done, and where: of the system's window for files not the person's files and the page behind, for every click on a row there, with the
 /// window of a browser that the step is in and not the first one, and nothing of the browser's own tab that the window's name says already. And 4 so that a question names no other window where nothing tells which one a menu is for. And 5 so that an agent whose question gets an earlier
-/// answer hears that nobody was asked this time. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 16_096;
+/// answer hears that nobody was asked this time.
+/// And 422 for choosing that file.
+/// Most of it protects: which page asked for the window is known on both systems, no key goes into one that nobody has read,
+/// its button is pressed only if the person wasn't there since, and an agent hears nothing of one that isn't its website's.
+/// The rest is convenience: `choose` gives a file in one step instead of three and is the only one that can say that no
+/// window came, and one question is enough to look through a person's folders.
+/// A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 16_518;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -97,7 +103,9 @@ const APART: [(&[&str], usize); 8] = [
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
     // agent use something before its first key, as the rule for keys wants. 10 tell whose a key was before its app ended. 9 are a window without its page and a locked computer. The last 9 have it withhold what is in a window for files.
     // 14 are a clipboard, on which something else can be copied at any moment.
-    (&["crates/hands/"], 2_591),
+    // 48 are for that window with rows and with a button that has to be in front once: only here can every order of what the person does
+    // meanwhile be tried.
+    (&["crates/hands/"], 2_639),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.
@@ -112,7 +120,8 @@ const APART: [(&[&str], usize); 8] = [
     // 35 so that the browsers stop drawing covered pages once thirdhand has ended, also after one that was ended by force.
     // 33 so that a key goes only if what it was judged for still has the cursor, also where an app draws its own fields. No answer in
     // time is a no. And 6 because what is general in three long files has one of its own.
-    (&["crates/windows/", "app/windows/"], 9_298),
+    // And 11 tell which page asked for such a window, by the rule that both systems share now.
+    (&["crates/windows/", "app/windows/"], 9_309),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
@@ -135,9 +144,12 @@ const APART: [(&[&str], usize); 8] = [
     // 319 are for the system's windows for files: a text set as an agent's step sets one renamed the person's file (run 52485152516), and by
     // the code a key or a menu could too. So what is known goes there and nothing else, looked at right before each.
     // 29 look at what has the cursor before another field takes it: the name could be taken half written.
+    // 618 are for choosing a file there. Nearly all protect: which file its button would open, that no key goes to a window that came
+    // meanwhile, and which windows of an app the person used last. About 60 are convenience: a file is chosen in its rows from behind, so
+    // the person isn't interrupted.
     // 55: a click doesn't take a name that is being written either ("Cancel" did in Safari on 26), and a part of such a window that can't
     // say what it is costs nobody the whole read.
-    (&["crates/mac/"], 8_963),
+    (&["crates/mac/"], 9_581),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
@@ -228,6 +240,7 @@ pub fn check(root: &Path) -> Vec<String> {
         found.extend(personal(&f.path, &f.text));
     }
     found.extend(targets::check(&files));
+    found.extend(watched(&files));
     if shipped > MOST_SHIPPED {
         found.push(format!("{shipped} shipped lines in the shared code, and {MOST_SHIPPED} is the most"));
     }
@@ -238,6 +251,17 @@ pub fn check(root: &Path) -> Vec<String> {
         }
     }
     found
+}
+
+/// What a hosted test waits for, one path on each line. One that is gone would keep it from running, and nobody would see.
+const WATCHED: &str = "crates/mac/tests/mac/files.txt";
+
+fn watched(files: &[File]) -> Vec<String> {
+    let there =
+        |path: &str| files.iter().any(|f| f.path == path || path.ends_with('/') && f.path.starts_with(path));
+    let list = files.iter().find(|f| f.path == WATCHED).map_or("", |f| f.text.as_str());
+    let gone = (1..).zip(list.lines()).filter(|(_, l)| !l.is_empty() && !l.starts_with('#') && !there(l));
+    gone.map(|(n, path)| format!("{WATCHED}:{n}: {path} is no longer there")).collect()
 }
 
 /// The fake desktop is counted too, though nobody gets it, and has a limit of its own. An app's tests aren't, nor are

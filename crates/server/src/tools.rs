@@ -12,7 +12,7 @@ The person is asked before anything that sends, deletes, buys or publishes. If t
 
 const ACT: &str = "\
 Do steps in one app, in order; stops at the first failure and shows the window afterwards.
-click: `target`. open: double-click `target`. type: replaces all of field `target` with `text` (keep text that should stay); on a slider or stepper, `text` is the number. choose: option `text` in pop-up `target`; words found in only one option are enough. menu: `target` is a path like \"File > Save\". press: `target` is keys like \"cmd+s\"; on Windows cmd is Control. wait: until `target` text appears, for up to `seconds`. front: bring the app forward for the steps up to the next wait. It interrupts the person, so only if a step did nothing without it.";
+click: `target`. open: double-click `target`. type: replaces all of field `target` with `text` (keep text that should stay); on a slider or stepper, `text` is the number. choose: option `text` in pop-up `target`; words found in only one option are enough; or on a page's button for a file, the file's full path. menu: `target` is a path like \"File > Save\". press: `target` is keys like \"cmd+s\"; on Windows cmd is Control. wait: until `target` text appears, for up to `seconds`. front: bring the app forward for the steps up to the next wait. It interrupts the person, so only if a step did nothing without it.";
 
 const RISKY: &str = "\
 Only for a click whose label hides that it sends a message, deletes, pays or publishes (an icon, a bare OK). Interrupts the person, who has to answer. Never for ordinary changes inside the app";

@@ -440,6 +440,8 @@ used again for another row isn't pressed".
   every row. So such a number is of no use once the table is sorted or a row above it is gone.
 - Right before a control in a row is used, its row is read afresh. Another row, other words, or words that can't be read, and
   it is `Changed`: nothing is done, and the old number is gone for everybody.
+  A row that says which file it stands for is known by that file where a part of it says nothing, as the pictures in a window
+  for files do in list view (run 52324366217). Not on a page.
 - **What that costs:** in a row whose words change all the time, such as a download's progress, a number from an earlier look
   is of no use. The agent has to name it, or look again.
 - Outside tables nothing tells one row from another. A page that uses the parts of a list again without calling it a table
@@ -526,6 +528,34 @@ sheets too (a browser saves a page as a PDF from over the one that prints), and 
 every window that it hangs on, so also on the one below the sheet that it is over. On macOS 15 a program of the
 system's answers for a part of these windows too, and on 26 the browser alone. thirdhand doesn't find that program, by which an agent would have to
 name it. It is on the list of what is off limits all the same, and no run has shown that line doing anything (52485152516).
+
+While a window for files is open in one window, a page in another takes keys as before. A double click on a file is refused: it would open it,
+and the question could not say which file it is.
+
+## Which files a window for files would open
+
+`files.rs`. The window is known by the names macOS gives its parts, `open-panel` and `OKButton`. An entry in it says which
+file it is by its number on the disk, and the path comes from that, so a name on the screen counts for nothing. The files
+are looked at again right before a press or a key. What is used in it and
+where a key goes stands above.
+
+In columns and pictures an entry has no row, only that name, so the name is told as one. A press on an entry selects it,
+through its row or the list it is in, and in a list it unfolds a folder. Nothing is ever opened by it: where a page asks
+for a whole folder, opening one from behind gives it to the page at once. Pictures don't show what is in a folder that is
+selected. A package, a link to a folder and an alias are neither files nor folders here, so a press on one is asked about.
+
+Which browser window it hangs on is asked in two ways, `AXParent` and `AXWindow` of the sheet. Both named the window with the page
+that was pressed, in Safari and Chrome on 15 and 26, also with the person in another window (run 52403349427). Its own button names
+no window. What the person did in that one in the last 20 s, by `theirs.rs`, makes the page unknown (`files/whose.rs`):
+
+- A click or a key counts for the window that had the keyboard then, and for each that got it later until the one for files was seen.
+- If both don't name the same window, or it isn't the pressed page's, the page isn't known.
+- If one of them can't say, or the app was listened to for less than 20 s, the whole browser counts.
+- A window for files gets the keyboard also when we bring it behind another app (run 52424634220). Only if its app was in front then, it can
+  be what the person did, whichever window they clicked in by what the app said so far.
+- Not noticed: they click in the window with the page, the app is late to say so, and they are in another app before the window for
+  files comes. The other way round, one of ours counts as theirs while they type in another window of the browser with it in
+  front: then nobody knows which page it is for, and the upload is refused.
 
 ## What is on the clipboard
 

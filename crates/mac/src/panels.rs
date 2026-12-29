@@ -2,6 +2,7 @@
 //! the file, and so does a menu there; what has the cursor while a name is written needn't say that it is one. So everything is
 //! left alone but what is known, by the names that macOS gives its parts and never by what they are called.
 
+use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use engine::chord::{Chord, Stays};
@@ -326,6 +327,13 @@ pub(crate) fn withheld(
         }
     }
     Ok(found.into_iter().map(|id| (id, WHY)).collect())
+}
+
+/// All of these but what is a row by now. In columns a file is a field with its name, which `files.rs` tells as the row it stands for once
+/// it is known what the window shows: a press on it only selects, and nothing is written there.
+pub(crate) fn but_rows(all: Vec<(Id, &'static str)>, controls: &[Control]) -> Vec<(Id, &'static str)> {
+    let rows: HashSet<Id> = controls.iter().filter(|c| c.role == Role::Row).map(|c| c.id).collect();
+    all.into_iter().filter(|(id, _)| !rows.contains(id)).collect()
 }
 
 /// What it says of its role, its kind and its name, each nothing where it couldn't say.

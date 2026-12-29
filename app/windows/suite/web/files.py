@@ -29,6 +29,9 @@ def files(c, w, a, check):
                                  ("one with a short folder name", str(short / "proof.txt"), ["proof.txt 3"]), ("two at once", f'"{one}" "{two}"', ["proof.txt 3", "zwei Wörter 文.txt 5"]), ("two of two folders", f'"{one}" "{deep}"', ["proof.txt 3", "proof.txt 7"])):
             lay.append(opened()); ok, out, ms = c.act(a, ("type", "File name:", said), ("click", "Open")); right = got(want) and ok; check(f"{name} ({ms} ms)", right, (w.state["files"], out, lay[-1]))
             if not right: c.act(a, ("click", "Cancel"))
+        for name, path, want in (("a file in one step", one, ["proof.txt 3"]), ("another in one step", two, ["zwei Wörter 文.txt 5"])):
+            ok, out, ms = c.act(a, ("choose", "Screenshots: No file chosen", path)); check(f"{name} ({ms} ms)", got(want) and ok, (w.state["files"], out))
+        before = w.state["files"]; ok, out, _ = c.act(a, ("choose", "Screenshots: No file chosen", str(long / "none.txt"))); check("one step for a file that isn't there sends nothing", not ok and w.state["files"] == before, (w.state["files"], out)); c.act(a, ("click", "Cancel"))
         for name, said in (("a file that isn't there", str(long / "none.txt")), ("a folder", str(long / "in here"))):
             before = w.state["files"]; lay.append(opened()); ok, out, _ = c.act(a, ("type", "File name:", said), ("click", "Open")); end = time.time() + 3
             while "File name" not in (now := c.look(a)[1]) and time.time() < end: time.sleep(.1)
@@ -84,6 +87,10 @@ def asked(start, w, a, check):
                 one, want = new(); opens(); types(one); may(*rules); parts = f"Give the website the file “{one}” on {site}.", ALWAYS + (NOT_ALL if "upload" in rules else ""); for_ = f"{name}, allowed besides: {', '.join(rules) or 'nothing'}"
                 shown.update(refused(for_, step, lambda read, _: len(read) == 1 and parts[0] in read[0] and read[0].endswith(parts[1]))); before = w.state["files"]; ok, told, read = does("yes", step)
                 check(f"after a yes that file goes, and no other: {for_}", got(want) and before != want and len(read) == 1 and parts[0] in read[0], (before, w.state["files"], want, read, told))
+        # The same in one step: the page's button, the path, and Open.
+        one, want = new(); may("unclear"); fits = lambda read: len(read) == 1 and f"the file “{one}” on {site}." in read[0]
+        refused("choose with a path", ("choose", "Screenshots: No file chosen", one), lambda read, _: fits(read)); before = w.state["files"]; ok, told, read = does("yes", ("choose", "Open", one))
+        check("after a yes to choose with a path that file goes, and no other", ok and got(want) and before != want and fits(read), (before, w.state["files"], want, read, told))
         for question in sorted(shown): print(f"asked  {question}", flush=True)
         one, want = new(); opens(); types(one)
         for q in refused("Alt and O", ("press", "alt+o"), one_that("it can't be told which")): print(f"asked  {' '.join(q.split())[:600]}", flush=True)

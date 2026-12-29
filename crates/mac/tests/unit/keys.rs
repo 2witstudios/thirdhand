@@ -102,3 +102,13 @@ fn with_ctrl_no_key_is_pressed_that_writes_another_ones_control_character() {
     // With cmd nobody goes by them.
     assert_eq!(key_for(&controls(&polish), 'y', CMD), Some((6, false)));
 }
+
+/// A key and a menu item go by it: what is late could be a file's name that is being written.
+#[test]
+fn an_app_that_is_late_does_not_say_that_nothing_has_the_cursor() {
+    assert!(matches!(known(Ok(Some(1))), Ok(Some(1))));
+    assert!(matches!(known::<i32>(Err(Lost::Nothing)), Ok(None)));
+    for lost in [Lost::Late, Lost::Refused, Lost::Unclear, Lost::Gone] {
+        assert!(known::<i32>(Err(lost)).is_err());
+    }
+}

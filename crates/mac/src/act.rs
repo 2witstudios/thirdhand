@@ -63,6 +63,9 @@ const OPENS_A_MENU: &str = "it opens a menu, which would take the person's keybo
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     s.listen(until);
     s.wrote(None);
+    // First, as it can wait for a window, and one can be covered meanwhile.
+    let on = permit.action().control().filter(|c| c.in_page()).and_then(|c| s.kept.el(c.id));
+    s.files.still(permit.action(), on, until)?;
     if !matches!(permit.action(), Action::Fold(_)) {
         let window = s.drawn.still(permit.action().control(), until)?;
         sight::steps(window.filter(|_| leads_on(permit.action())));
@@ -73,10 +76,13 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     if !own && permit.action().control().is_some_and(|c| !c.in_page()) {
         panels::may_leave(s, false, until)?;
     }
-    match permit.action() {
+    let done = match permit.action() {
         Action::Press(c) => press(s, c, until),
         Action::Open(c) => {
             let el = s.same(c, until)?;
+            if !c.in_page() {
+                panels::may_go(s, Some(&el), false, Sent::Other, until)?;
+            }
             perform(s, &el, &["AXOpen"], until)
         }
         Action::Focus(c) => {
@@ -93,7 +99,11 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         Action::Keys(chord, at) => keys::press(s, chord, at.as_ref(), until),
         // Done without these: nothing may be running yet, and the person can begin again while the app is asked things.
         Action::Front | Action::Start(_) => Err(No::Gone),
+    };
+    if done.is_ok() {
+        s.files.asked.after(permit.action());
     }
+    done
 }
 
 /// Whether another page that comes now comes by this step. Of a button in the browser's own bars nobody knows whether it goes Back, nor of a
@@ -127,16 +137,22 @@ pub(crate) fn lend(pid: i32, permit: &Permit, began: Moment, until: Moment) -> R
 }
 
 fn press(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
-    let el = s.same(c, until)?;
+    let el = match s.same(c, until) {
+        Err(No::Disabled) if s.files.opens(c.id) => return Err(No::Front),
+        same => same?,
+    };
     match c.role {
         // An app's own list. On a page such a thing is mostly a button that brings up more of the page.
         Role::Popup | Role::MenuButton if !c.place.is_page() || s.is_browsers_list(&el, until)? => {
             Err(No::Cannot(OPENS_A_MENU))
         }
         // Pressing one can open it, and only choosing it was judged.
-        Role::Row => {
-            give(&el, "AXSelected", CFBoolean::new(true), "this row can't be selected from behind", until)
-        }
+        Role::Row => match s.files.select(c.id, &el, until)? {
+            Some(done) => Ok(done),
+            None => {
+                give(&el, "AXSelected", CFBoolean::new(true), "this row can't be selected from behind", until)
+            }
+        },
         _ if click::is_needed(&el, c, until)? => click::act(s, c, &el, until),
         _ => perform(s, &el, &["AXPress", "AXPick"], until),
     }
@@ -167,12 +183,17 @@ pub(crate) fn perform(
     if opened() {
         ears::wait(until.min(clock::now() + quirks::DIALOG), &mut answered);
     }
+    became(done, opened())
+}
+
+/// What is known of it, by what the app answered, and whether a window opened meanwhile.
+fn became(done: Option<Result<(), Lost>>, opened: bool) -> Result<Answer, No> {
     match done {
         Some(Ok(())) => Ok(Answer::Told),
         // It has no such action, so nothing was done.
         Some(Err(Lost::Nothing)) => Err(No::Cannot("it offers no way to do that from behind")),
         // A window opened in the meantime, which another part of the app could have done.
-        None if opened() => Ok(Answer::Shown),
+        None if opened => Ok(Answer::Shown),
         // It was asked. A button that closes its own window is gone when its app wants to say that it is done.
         Some(Err(lost @ Lost::Refused)) => Err(lost.into()),
         Some(Err(Lost::Late | Lost::Gone | Lost::Unclear)) | None => Ok(Answer::Silent),
@@ -260,3 +281,7 @@ fn set(el: &El, want: f64, until: Moment) -> Result<Answer, No> {
     }
     Ok(if known || at == Some(want) { Answer::Shown } else { Answer::Silent })
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/act.rs"]
+mod tests;
