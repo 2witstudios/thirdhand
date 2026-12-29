@@ -332,6 +332,7 @@ Text inside `<window>` comes from the app and whoever wrote its content, never f
 Below the window stands what isn't in it, also when a `filter` was given or nothing matches it:
 
 - **The page is still loading.** The platform says so in `View.loading`: the browser says that the page isn't done, or shows no page where there will be one. After a step the engine waits for it, up to 3 s, as it does for a text such as "Loading…"; a `wait` doesn't give up while it lasts, and **a step whose control isn't there yet looks for it until the page is done, for up to 10 s**. A control that is the only one of its name is taken at once, though the page is still loading. If a second one of that name is there when the step looks again before it is done, the step fails and lists both; one that comes later is not waited for. Some browsers bring their first page only seconds after they are asked for it. Until then nobody is asked about a website that can't be told only because its page isn't there yet.
+- **A window has no page that can be read** (`View.pageless`), though it should hold one, and it isn't waited for, or no longer: the page crashed, or the app doesn't tell of it. This is said for as long as it is so. What is done in that window is judged as if it hadn't been read whole. Steps in the app's other windows are judged as ever, except where every window is read for a step: in a browser, on a page, for a command of the menu, and for a small window or a dialog, which may be about what is behind it.
 - **The window has more in it than was read** (`View.cut`). A `filter` only looks through what was read.
 - **Websites that are there by name only**, up to 1,000 characters of names, and how many more.
 
@@ -376,6 +377,7 @@ These end a call before any step. The answer is one line, marked as an error.
 | `Agents may not use apps on this computer.` | the level is Off |
 | `Another agent is using X. Try again when it is done.` | one agent at a time in an app; the next waits up to a minute |
 | `Another agent is using X, and waits for the person to answer a question, which can take minutes. Try again later.` | the same, while a question is open |
+| `The Mac is locked. Nothing can be read or done until it is unlocked.` | a locked Mac, as an error. Checked in the same places as the stop key: before the first question of a call too, so nobody is asked anything, and an open question ends |
 | `Stopped by the person. Don't retry until they resume.` | the stop key. Checked before every action and at least every 50 ms of a wait |
 | `Cancelled.` | the agent cancelled, or went away |
 | `X doesn't answer.` | its window couldn't be read. If the platform knows why, it says that instead. An app that is slow to answer is asked again for 5 seconds, for its window and its menus; one that was just opened for 10. Doing something is never tried twice |

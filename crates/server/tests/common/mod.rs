@@ -38,6 +38,9 @@ impl Hands for Paced {
     fn uptime(&self) -> Option<Duration> {
         self.0.uptime()
     }
+    fn shut(&self) -> Option<&'static str> {
+        self.0.shut()
+    }
     fn apps(&self) -> Vec<App> {
         self.0.apps()
     }

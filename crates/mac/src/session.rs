@@ -17,7 +17,7 @@ use crate::ears::Ears;
 use crate::menus::Known;
 use crate::wake::Wake;
 use crate::walk::{self, Kept, Wrote};
-use crate::{apps, clock, quirks};
+use crate::{apps, clock, quirks, theirs};
 
 /// Asked of a window as well, in the same question.
 const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
@@ -45,6 +45,11 @@ pub(crate) struct Session {
     window: Names,
     sorts: RefCell<Sorts>,
 }
+
+/// What an agent hears at whatever it asks for while the Mac is locked.
+pub(crate) const SHUT: &str = "The Mac is locked. Nothing can be read or done until it is unlocked.";
+/// The same as the reason why an app couldn't be read, where the lock came just then.
+const LOCKED: &str = "the Mac is locked, and nothing can be read or done until it is unlocked";
 
 impl Session {
     pub(crate) fn new(pid: i32, key: &str) -> Session {
@@ -88,6 +93,9 @@ impl Session {
         clock::trace_read(|| "told which windows".to_owned());
         let [in_use, windows, focus] = &top[..] else { return Err(Trouble::Hung) };
         let roots = roots(in_use, windows);
+        if let Some(window) = in_use.element() {
+            theirs::has_keys(self.ears.key(), window);
+        }
 
         let (mut default, mut files) = (None, Vec::new());
         let (mut real, mut ahead) = (Vec::new(), HashMap::new());
@@ -111,6 +119,10 @@ impl Session {
             real.push(w);
         }
 
+        // While the Mac is locked no app has any (macOS 15 and 26, run 52386193527), and "it has no window" would send the agent looking for one.
+        if real.is_empty() && quirks::locked() {
+            return Err(Trouble::Cannot(LOCKED));
+        }
         clock::trace_read(|| format!("{} windows known", real.len()));
         let asking = Asking {
             questions: &self.questions,
@@ -126,9 +138,10 @@ impl Session {
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
-        let mut view = View { at, controls, focus, default, files, cut, loading, file_windows: Vec::new() };
-        view.loading |=
-            self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
+        let mut view = View { at, controls, focus, default, files, cut, loading, ..View::default() };
+        let waits = self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
+        view.loading |= waits;
+        view.pageless = if waits { Vec::new() } else { self.wake.misses(&view) };
         Ok(view)
     }
 

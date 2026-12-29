@@ -28,6 +28,7 @@ pub mod helper;
 mod hotkeys;
 mod keys;
 mod kinds;
+mod locked;
 mod menus;
 mod opening;
 pub mod person;
@@ -36,6 +37,7 @@ pub mod question;
 pub mod quirks;
 mod session;
 mod start;
+mod theirs;
 mod touch;
 mod typed;
 mod wake;
@@ -103,6 +105,10 @@ impl Mac {
         if !may_use(&app.key) {
             return Err(No::NotAllowed);
         }
+        // What `shut` says can be a moment old.
+        if quirks::locked() {
+            return Err(No::Cannot(session::SHUT));
+        }
         // Before the app is asked anything, since it can come forward by that at once.
         if !matches!(permit.action(), Action::Front | Action::Start(_)) {
             front::behind(app.run, permit.ticket());
@@ -147,6 +153,10 @@ impl Hands for Mac {
 
     fn uptime(&self) -> Option<Duration> {
         clock::uptime()
+    }
+
+    fn shut(&self) -> Option<&'static str> {
+        locked::lately().then_some(session::SHUT)
     }
 
     fn apps(&self) -> Vec<App> {

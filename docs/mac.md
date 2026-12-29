@@ -102,6 +102,8 @@ For the record of the desk (HAND-2.7). Measured on hosted macOS 15 and 26 (runs 
 - On macOS 26 the display's sleep also locked the screen: `loginwindow` came 0.8 s after the notice about the sleep.
 - So `loginwindow` in front doesn't mean that the screen is locked; only the session says that, and in the first 67 to 123 ms of a lock it doesn't yet. On macOS 26 `loginwindow` came 0.8 s later than the session said so. Without a lock the name isn't there at all. Mostly the answer takes under 5 ms, and at worst it took 44 ms, or 184 ms during a lock (asked every 2 ms).
 - For a moment AppKit can know nothing of an app that runs, asked by its process number from another thread than the main one: once in 140 times that an app was opened, 0.4 s after it began and for at least 4 ms, while the system still had the process (macOS 15, run 52177389012). An agent then heard that the app is no longer running. So the system's own list of processes tells whether it is there, except for the record of the front: an app that quits can be gone from AppKit while its process still runs, and whoever comes in front then comes because it ended. Why AppKit does that isn't known.
+- While the screen is locked no app has a window for Accessibility: a form of ours, Chrome and Safari gave nothing in 10 of 10 looks each on macOS 15 and 26 (run 52386193527), after 6 to 12 ms. So the agent hears that the Mac is locked, as an error, and not that the app has no window. While calls run a thread asks the session every 100 ms, and the engine only reads what it said: asked there, the session could hold up the person's stop by 184 ms. That answer can be a moment old, so each step asks the session itself, right before anything is sent. Only the 67 to 123 ms are left then in which the session doesn't say it yet. What was found before the lock can't be pressed or read behind it anyway (AXError -25202 on both, runs 52403041824 and 52403153101).
+- In that run macOS 15 counted as locked as soon as the display slept, and no longer once it woke, without a password. macOS 26 didn't lock there, unlike in the earlier run above. When a Mac asks for the password is a setting, and these machines' wasn't looked at.
 - The menu bar's app stays the old one during a question and a lock. It is no sign of either.
 - Not measured: the question whether to shut down and the Force Quit window, which may also belong to `loginwindow` [from memory]. Starting an app isn't refused while they are open, and if it comes forward, the person's app is put over them. Also not measured: a lock by keys on macOS 26 (the keys sent didn't lock it), another user's session, and how much of this a person at the computer changes.
 
@@ -205,7 +207,13 @@ page; it fails if there are two, or if the looks alone or the loss on purpose is
   tab may have crashed. Not yet tried on a hosted Mac.
 - **Safari** has no page either for a moment before a new one comes: 0.6 s after it was asked for one, on macOS 26 (run
   52125777032). Its window has the button `ReloadButton` then, and none on the start page. So a window without a page counts as
-  loading only if it has that button, whatever language Safari speaks. After 10 s without a page it is told as it is.
+  loading only if it has that button, whatever language Safari speaks.
+- **After 10 s without a page** it no longer counts as loading, and `View.pageless` says that a page is missing, for as long as
+  it is. After a click on a link Electron showed a window without its page in 8 of 10 tries on macOS 15 and 9 of 10 on 26,
+  Chrome in 8 of 10 on 15 and none on 26 (HAND-ISSUE.20), and nothing was said of it. Why the page goes isn't known yet. Every window of
+  Chrome's and Electron's counts by itself, dialogs aside, so one that never holds a page, such as Chrome's Task Manager,
+  is told with that sentence too. Steps in the app's other windows are judged as ever, except in a browser, where every
+  window is read for each step (`docs/contract.md`).
 
 ## Dialogs
 
@@ -525,8 +533,10 @@ alone and gives it back. Measured on macOS 26 with a second program (run 5220189
   press of 30 was lost, and without any 0 of 30.
 - Once the other program has ended, ours is heard again.
 
-A press can be lost, so the app looks only as a call begins while no other runs, for `status`, and when Third Hand is opened, at
-most every 10 s. **The limit:** a key that is lost in the middle of a long call shows only at the next one. If macOS ever doesn't give
+A press can be lost, so the app never looks while a call runs in the same copy: only as a call begins while no other runs, for
+`status`, and when Third Hand is opened, at most every 10 s. A second copy, such as the test version beside the stable one, doesn't
+know of the first one's calls, and its look can lose a press for both. Nobody is told of a lost press, since nobody hears of it: whoever
+sees an agent go on presses again. **The limit:** a key that is lost in the middle of a long call shows only at the next one. If macOS ever doesn't give
 ours back, that counts as lost at once, and it is tried again at every look, without the 10 s. If the
 main thread doesn't get to the look within 250 ms, the look isn't done at all: an agent could be at work by then. Two copies of
 thirdhand that look in the same moment can each take the other for another app. That is rare, and right again at the next look.
@@ -542,6 +552,18 @@ was said to work.
 Measured by the lane that builds the app, on macOS 26 with a program that launchd started through `SMAppService` (run
 52120092898): the front was borrowed and given back five times, 3 to 38 ms each way by macOS's reports. The second process
 that shuts an open list counts as thirdhand for macOS and has its permission.
+
+## Which window of an app the person used last
+
+Before something is put into a window, it has to be known whether the person is in it. For each app that is worked in, `theirs.rs` keeps in
+which windows they last pressed a key or a button, and when. It never has which key or where: macOS says when the last one was, and
+the app says when another of its windows gets the keyboard (`AXFocusedWindowChanged`). A key or a click counts for the window that had the
+keyboard then, with its app in front.
+
+- A click less than 300 ms before another window gets the keyboard was meant for that one [guess].
+- If the app hasn't said which window has it, what they did is kept with no window, and whoever asks has to count it for every one.
+- An app can tell late. So what they did since its last word counts for the window before and for the one now.
+- 32 windows are kept for each app, and an older one is then counted as not known. All of it is in memory only, and gone with the app.
 
 ## When the app in front ends
 
