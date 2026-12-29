@@ -277,3 +277,98 @@ fn a_page_that_goes_ends_nothing_that_was_chosen() {
         assert_eq!(named, its_own, "{:?}", desk.asked());
     }
 }
+
+/// Two windows of an app, the second one minimised.
+fn beside(mut desk: Desk) -> Desk {
+    desk = desk.without_never();
+    desk.person.yes.store(true, Ordering::SeqCst);
+    let mut world = desk.fake.world();
+    let window = world.apps[0].widgets.last().unwrap().control.id;
+    world.apps[0].pageless = vec![(window, Some(MINIMISED))];
+    drop(world);
+    desk
+}
+
+/// Quitting ends the page in the minimised window too, whatever was typed there.
+#[test]
+fn what_reaches_every_window_counts_a_minimised_one() {
+    for level in [Level::Ask, Level::Full] {
+        for step in [
+            ("press", "cmd+q", ""),
+            ("press", "cmd+alt+w", ""),
+            ("click", "Quit Browser", ""),
+            ("click", "Exit", ""),
+            ("click", "Close all windows", ""),
+        ] {
+            for cursor in [false, true] {
+                let own = ["Quit Browser", "Exit", "Close all windows"]
+                    .map(|l| does(w(Role::Button, l), 1))
+                    .to_vec();
+                let all = [bar("shop.example"), own, vec![page(), w(Role::Window, "")]].concat();
+                let mut desk = beside(desk(level, all));
+                if cursor {
+                    desk = at_field(desk);
+                }
+                let out = desk.does(&[step]);
+                assert!(out.failed && receipt(&out).contains(MINIMISED), "{step:?}: {}", out.text);
+                assert!(desk.fake.world().journal.is_empty() && desk.asked().is_empty(), "{step:?}");
+            }
+        }
+    }
+}
+
+/// The same where a dialog asks about it. Any other question has nothing to do with that window.
+#[test]
+fn a_dialog_about_every_window_counts_a_minimised_one() {
+    for (says, counts) in [("Quit without saving?", true), ("Delete “Lunch”?", false)] {
+        let dialog = vec![w(Role::Dialog, says), does(w(Role::Button, "Delete"), 1)];
+        let all = [vec![w(Role::Window, "Notes")], dialog, vec![w(Role::Window, "")]].concat();
+        let desk = beside(desk(Level::Ask, all));
+        desk.fake.world().apps[0].app.kind = hands::Kind::Ordinary;
+        desk.does(&[("click", "Delete", "")]);
+        let asked = desk.asked();
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert_eq!(asked[0].contains("has no page that can be read"), counts, "{asked:?}");
+    }
+}
+
+/// The person minimises the one window while the agent's step in the other one ends a form there.
+#[test]
+fn minimising_a_window_ends_nothing_that_was_chosen_there() {
+    let form = vec![w(Role::Checkbox, "Public").at(SHOP), does(w(Role::Button, "Save").at(SHOP), 1)];
+    let goes =
+        [7, 8, 9].into_iter().map(|id| Does::Show(id + 1, false)).chain([Does::Show(19, false)]).collect();
+    let other = vec![page(), w(Role::Button, "Cancel").at(SHOP).does(goes)];
+    let desk =
+        desk(Level::Ask, [bar("shop.example"), vec![page()], form, bar("shop.example"), other].concat())
+            .without_never();
+    desk.person.yes.store(true, Ordering::SeqCst);
+    let ids: Vec<_> =
+        desk.fake.world().apps[0].widgets.iter().map(|w| (w.control.id, w.control.label.clone())).collect();
+    assert!(ids[18].1 == "Cancel" && ids[8].1 == "Public", "{ids:?}");
+    assert!(!desk.does(&[("click", "Public", "")]).failed);
+    desk.fake.world().apps[0].pageless = vec![(ids[0].0, Some(MINIMISED))];
+    let out = desk.does(&[("click", "Cancel", "")]);
+    assert_eq!(desk.fake.world().journal.len(), 2, "{}", out.text);
+    desk.person.asked.lock().unwrap().clear();
+    back_again(&desk);
+    // The form is at its next page, where that isn't in sight.
+    desk.fake.world().apps[0].widgets[8].hidden = true;
+    desk.does(&[("click", "Save", "")]);
+    assert!(desk.asked().iter().any(|what| what.contains("“Public”")), "{:?}", desk.asked());
+}
+
+/// A reason beside a step that was sent never reads as if it wasn't done.
+#[test]
+fn a_reason_leaves_a_sent_step_sent() {
+    let desk = with(
+        does(w(Role::Button, "Pay now").at(SHOP), 1).does(vec![Does::Show(8, false), Does::Show(9, false)]),
+    );
+    let window = desk.fake.world().apps[0].widgets[0].control.id;
+    desk.fake.world().apps[0].pageless = vec![(window, Some(OFF))];
+    let out = desk.does(&[("click", "Pay now", "")]);
+    let line = receipt(&out);
+    assert_eq!(desk.fake.world().journal.len(), 1, "{line}");
+    assert!(line.contains("SENT, NOT CONFIRMED") && line.contains(OFF), "{line}");
+    assert!(line.contains("Check before you call it done") && !line.contains("Nothing was done"), "{line}");
+}

@@ -148,6 +148,13 @@ pub(crate) static RELOADS: List = List::new(
     reload, reload this page, reload page, refresh, neu laden, seite neu laden, recharger, recharger la page, actualiser, \
     recargar, recarregar, ricarica, vernieuwen",
 );
+/// What reaches every window of an app. "Exit" is one only by itself: "Exit full screen" isn't.
+pub(crate) static ENDS_ALL: List = List::new(
+    "\
+    quit, relaunch, close all, close all windows, exit all, beenden, alle schließen, alle fenster schließen, quitter, \
+    tout fermer, fermer toutes les fenêtres, salir, cerrar todo, cerrar todas las ventanas, sair, fechar tudo, esci, \
+    chiudi tutto, afsluiten, alles sluiten, avsluta, afslut, avslutt, zakończ, выйти, 退出, 結束, 終了, 종료",
+);
 /// What opens a page of its own, and leaves the one there as it is.
 pub(crate) static OPENS_ANEW: List = List::new(
     "\

@@ -3,7 +3,9 @@
 
 use std::ops::Range;
 
-use crate::says::behind_too;
+use crate::letters::{readable, spaced};
+use crate::phrases::ENDS_ALL;
+use crate::says::{asks, behind_too};
 use crate::view::{Control, Id, View};
 
 /// Why the page of a minimised window isn't told. Nothing else in the app has to do with that one.
@@ -17,6 +19,16 @@ pub(crate) fn not_done(why: &str) -> String {
         "A new tab may work; if its page isn't drawn either, it has to wait until the display is on"
     };
     format!("What is known of this page may be old: {why}. Nothing was done. {way}.")
+}
+
+fn says_all(c: &Control) -> bool {
+    ends_all(&c.label) || !c.role.writes() && ends_all(&c.value)
+}
+
+/// Whether a name or a question is about every window of the app: "Quit", or "Close all windows?".
+pub(crate) fn ends_all(words: &str) -> bool {
+    let words = spaced(&readable(words));
+    ENDS_ALL.has(&words) || words.trim() == "exit"
 }
 
 impl View {
@@ -45,14 +57,23 @@ impl View {
         self.pageless.iter().find(|(id, _)| *id == first)?.1
     }
 
+    /// Whether this control was in a window whose page is missing now.
+    pub(crate) fn lost(&self, c: &Control, before: &View) -> bool {
+        let mut windows = before.controls.chunk_by(|_, next| next.depth > 0);
+        let its = windows.find(|window| window.iter().any(|o| o.id == c.id));
+        its.is_some_and(|window| self.pageless.iter().any(|(id, _)| *id == window[0].id))
+    }
+
     /// Whether some of what stands around a step is missing. Nothing around it: nobody knows, so any missing page counts.
     pub(crate) fn lacks(&self, around: &[Control]) -> bool {
+        // A question that is about them all counts them all.
+        let every = asks(around) && around.len() < self.controls.len() && around.iter().any(says_all);
         let around = behind_too(self, around);
         let has = |all: &[Control], one: &Control| all.iter().any(|c| c.id == one.id);
         // Beside other windows a minimised one counts only for itself.
         let beside = |w: &[Control]| {
             let alone = around.first().is_some_and(|c| has(w, c)) && around[1..].iter().all(|c| c.depth > 0);
-            self.why(w) == Some(MINIMISED) && w.len() < self.controls.len() && !alone
+            self.why(w) == Some(MINIMISED) && w.len() < self.controls.len() && !alone && !every
         };
         let mut missing = self.missing().map(|w| &self.controls[w]).filter(|w| !beside(w));
         self.partial()

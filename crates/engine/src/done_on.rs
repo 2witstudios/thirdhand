@@ -4,7 +4,7 @@
 use crate::asking::about;
 use crate::hands::{Action, App, Kind, Scope};
 use crate::known::{LEAVES, ON_PAGE};
-use crate::lacks::{MINIMISED, not_done};
+use crate::lacks::{MINIMISED, ends_all, not_done};
 use crate::list::distinct;
 use crate::names::pastes;
 use crate::own::asked;
@@ -88,8 +88,27 @@ fn used(action: &Action, view: &View) -> Option<Control> {
     on.or_else(|| if let Cursor::In(c) = cursor(view) { Some(c) } else { None })
 }
 
+/// Whether it reaches every window, as quitting does. What a page calls so is only about that page.
+fn everywhere(action: &Action, view: &View) -> bool {
+    let named = match action {
+        Action::Keys(chord, _) if chord.commands() => {
+            return chord.key == "q" || chord.key == "w" && chord.alt;
+        }
+        Action::Menu(item) => item.path.last().is_some_and(|l| ends_all(l)),
+        Action::Pick { option, .. } => !option.in_page() && ends_all(&option.label),
+        _ => false,
+    };
+    let on = used(action, view).filter(|c| !c.in_page() && !c.role.writes());
+    let says = |c: &Control| !c.in_page() && ends_all(&c.label);
+    named || on.is_some_and(|c| says(&c) || view.dialog(c.id).is_some_and(|all| all.iter().any(says)))
+}
+
 /// The windows that a browser's own buttons, menus and keys can be about: the one they or the cursor are in, or else any.
 pub(crate) fn windows<'v>(action: &Action, view: &'v View) -> Vec<&'v [Control]> {
+    // Where the page of any isn't told, what ends them all counts that one, too.
+    if view.undrawn().is_some() && everywhere(action, view) {
+        return view.controls.chunk_by(|_, next| next.depth > 0).collect();
+    }
     let id = used(action, view).map(|c| c.id);
     let all = || view.controls.chunk_by(|_, next| next.depth > 0);
     let its = all().find(|window| window.iter().any(|c| Some(c.id) == id));
@@ -106,6 +125,11 @@ pub(crate) fn undrawn(action: &Action, view: &View) -> Option<&'static str> {
     let paged = |window: &&[Control]| window.iter().any(Control::in_page);
     let others = || view.pageless.iter().filter_map(|(_, why)| *why).find(|why| *why != MINIMISED);
     why.or_else(|| if its.iter().any(paged) { None } else { others() })
+}
+
+/// What is said once a page that a step was about isn't told any more. That it isn't there now is nothing that changed.
+pub(crate) fn went(action: &Action, view: &View) -> Option<String> {
+    undrawn(action, view).and_then(|_| view.undrawn())
 }
 
 /// The pages that a window shows. In a window for files it is the page that asked, for what that asks with alone: a key in

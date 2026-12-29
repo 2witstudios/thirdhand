@@ -134,7 +134,7 @@ impl Choices {
         let other = now.controls.iter().any(Control::in_page) && !before.controls.iter().any(stays);
         // What wasn't read may be there all the same.
         let read = !windows(action, before).iter().any(|window| now.lacks(window));
-        let away = |c: &Control| read && if left { other } else { ends && gone(c) };
+        let away = |c: &Control| read && !now.lost(c, before) && if left { other } else { ends && gone(c) };
         self.all.iter_mut().filter(|h| away(&h.c)).for_each(|h| h.over = true);
         let few = self.all.len() < 200;
         self.all.retain(|h| few || !h.over);

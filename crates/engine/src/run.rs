@@ -5,7 +5,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 
-use crate::done_on::{sites, undrawn};
+use crate::done_on::{sites, went};
 use crate::engine::{CHANGED, Going};
 use crate::filled::{Filled, gone};
 use crate::find::Refs;
@@ -348,15 +348,15 @@ impl<'a> Run<'a> {
                 return unseen(why);
             }
             let changed = !self.told.same(&before);
-            if let Some(evidence) = Evidence::find(acted, &self.seen, &self.watch.heard, changed) {
+            let (lost, heard) = (went(&acted.action, &self.seen), &self.watch.heard);
+            if let Some(evidence) = Evidence::find(acted, &self.seen, heard, changed && lost.is_none()) {
                 return Receipt::Confirmed(evidence);
             }
             let hope = receipt::may_come(acted, &self.seen, &self.watch.heard);
             // With no hope of proof, still see what comes of it. What has a state to show is as asked then.
             let answered = !hope && (changed || !receipt::by_word(acted));
             if answered || self.watch.now() >= end {
-                let receipt = receipt::unconfirmed(acted, &self.seen, &self.watch.heard, changed);
-                return receipt.because(undrawn(&acted.action, &self.seen).and_then(|_| self.seen.undrawn()));
+                return receipt::unconfirmed(acted, &self.seen, &self.watch.heard, changed).because(lost);
             }
             if let Err(Receipt::Failed(why)) = self.watch.pause(end) {
                 return unseen(why);
