@@ -119,7 +119,7 @@ fn a_key_that_went_to_the_agents_app_is_told() {
                         }
                         types();
                         if how.contains("goes") {
-                            // Somebody looks who is in front, as our hands do all along. Else nobody would know of it.
+                            // Somebody looks who is in front. If nobody does, the key goes untold: see the top of typed.rs.
                             form.hands.person();
                             // Before the wait for a click in it is over.
                             pass(&form, 40);
