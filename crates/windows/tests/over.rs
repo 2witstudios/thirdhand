@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use hands::Hands;
 use hands::contract::Stage;
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GW_HWNDPREV, GetWindow, SendMessageW, WM_APP};
 use windows::core::w;
 
@@ -26,35 +26,44 @@ fn a_field_of_a_dialog_brings_nothing_over_theirs() {
     let folder = folder("over");
     let (engine, call) = at_full();
     let mut wrong = Vec::new();
-    for round in 0..3 {
+    for round in 0..9 {
+        // Of two dialogs the second lies on top.
+        let (two, label) = [(false, "Nickname"), (true, "Motto"), (true, "Nickname")][round % 3];
         let form = open(&folder, round, "form");
         let theirs = shown(form.front().unwrap());
         let owner = shown(form.hands.find("Contract").unwrap().run);
-        // SAFETY: a message without content, and names that outlive the call. The dialog is there once the first is back.
-        let dialog = unsafe {
-            SendMessageW(owner, DIALOG, None, None);
-            FindWindowW(w!("ContractDialog"), None).unwrap()
-        };
-        let over = || {
+        let mut all = vec![("their owner", owner)];
+        for (n, title) in [w!("Dialog"), w!("Tools")].into_iter().enumerate().take(1 + usize::from(two)) {
+            // SAFETY: a message with a number, and names that outlive the call. The dialog is there once the first is back.
+            let dialog = unsafe {
+                SendMessageW(owner, DIALOG, Some(WPARAM(n)), None);
+                FindWindowW(w!("ContractDialog"), title).unwrap()
+            };
+            all.push((["the first dialog", "the second"][n], dialog));
+        }
+        let over = || -> Vec<&str> {
             // SAFETY: takes a handle.
             let above = |h: &HWND| unsafe { GetWindow(*h, GW_HWNDPREV) }.ok();
-            let all: Vec<_> = std::iter::successors(Some(theirs), above).collect();
-            [("the dialog", dialog), ("its owner", owner)].map(|(what, w)| all.contains(&w).then_some(what))
+            let there: Vec<_> = std::iter::successors(Some(theirs), above).collect();
+            all.iter().filter(|w| there.contains(&w.1)).map(|w| w.0).collect()
         };
-        // It opened over theirs, and they go on in their own.
+        // They opened over theirs, and they go on in their own.
         wait(&form.hands, "their window on top", || {
             switch_to(theirs);
-            over() == [None; 2]
+            over().is_empty()
         });
-        let text = serde_json::json!([{ "do": "type", "target": "Nickname", "text": "Ada" }]);
+        let text = serde_json::json!([{ "do": "type", "target": label, "text": "Ada" }]);
         let done = engine.act(&call, "Contract", &text).text;
         let end = form.hands.now() + Duration::from_millis(500);
         while form.hands.now() < end {
             std::thread::yield_now();
         }
-        println!("{round}: over theirs {:?}: {done}", over());
+        let over = over();
+        println!("{round}, two {two}, in {label}: over theirs {over:?}: {done}");
         assert!(done.contains("= \"Ada"), "it wasn't done, so this shows nothing: {done}");
-        wrong.extend(over().into_iter().flatten().map(|what| (round, what)));
+        if !over.is_empty() {
+            wrong.push((round, two, label, over));
+        }
     }
     assert!(wrong.is_empty(), "over their window: {wrong:?}");
 }
