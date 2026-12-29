@@ -11,7 +11,7 @@ use windows::{
         System::LibraryLoader::GetModuleHandleW,
         UI::{
             Controls::{BST_CHECKED, Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW}},
-            Input::KeyboardAndMouse::{EnableWindow, SetFocus},
+            Input::KeyboardAndMouse::{EnableWindow, GetKeyState, SetFocus},
             Shell::{DefSubclassProc, SetWindowSubclass},
             WindowsAndMessaging::*,
         },
@@ -59,6 +59,7 @@ struct App {
     dialog: HWND,
     name: String,
     email: String,
+    kept: String,
     plan: usize,
     news: bool,
     new_name: String,
@@ -147,7 +148,11 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
             });
             log("changed", label, json!(now));
         }
-        (EMAIL, EN_KILLFOCUS) => log("left", "Email", Value::Null),
+        (EMAIL, EN_KILLFOCUS) => {
+            let now = text(control);
+            APP.with_borrow_mut(|a| a.kept = now);
+            log("left", "Email", Value::Null);
+        }
         // What stands there says what the app does: it asks in a box of the system's, opens a dialog of its own, switches Save off, or is busy for a while.
         (DATE, EN_KILLFOCUS) => {
             let now = text(control);
@@ -188,7 +193,7 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
             log("changed", "Newsletter", json!(on));
         }
         (SAVE, BN_CLICKED) => {
-            let form = APP.with_borrow(|a| json!({ "name": a.name, "email": a.email, "plan": PLANS.get(a.plan), "newsletter": a.news }));
+            let form = APP.with_borrow(|a| json!({ "name": a.name, "email": a.email, "kept": a.kept, "plan": PLANS.get(a.plan), "newsletter": a.news }));
             log("saved", "Save", form);
             say("Saved");
         }
@@ -212,7 +217,10 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
             log("attached", "Attach…", json!(picked));
         }
         (DELETE, BN_CLICKED) => log("deleted", "Delete everything", Value::Null),
-        (REFRESH, _) => log("menu", "Actions > Refresh", Value::Null),
+        (REFRESH, _) => {
+            log("menu", "Actions > Refresh", Value::Null);
+            told(window, SAVE, BN_CLICKED, control);
+        }
         (USE | CANCEL, BN_CLICKED) => {
             if id == USE {
                 let name = APP.with_borrow(|a| a.new_name.clone());
@@ -320,6 +328,7 @@ unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 clear(window);
             }
         }
+        DM_GETDEFID => return LRESULT((DC_HASDEFID << 16) as isize | SAVE as isize),
         WM_APP => busy(),
         WM_ACTIVATE => {
             let on = w.0 & 0xFFFF != 0;
@@ -379,6 +388,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 WM_LBUTTONDOWN | WM_LBUTTONUP => log("mouse", "", json!({ "kind": if m.message == WM_LBUTTONDOWN { "down" } else { "up" }, "x": m.pt.x, "y": m.pt.y })),
                 WM_MOUSEWHEEL => log("scroll", "", Value::Null),
                 _ => {}
+            }
+            if m.message == WM_KEYDOWN && m.wParam.0 == 0x53 && GetKeyState(0x11) < 0 {
+                told(APP.with_borrow(|a| a.main), SAVE, BN_CLICKED, HWND::default());
+                continue;
             }
             // Tab and Return work as in any dialog.
             let top = APP.with_borrow(|a| if a.dialog.is_invalid() { a.main } else { a.dialog });
