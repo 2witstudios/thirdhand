@@ -14,7 +14,7 @@ use mac_hands::Mac;
 use super::{act, lines, until};
 
 /// Pages give their lists other roles, and choices without words. In Safari each of them opens all the same. The choices and
-/// comboboxes that are a `<div>` listen for clicks themselves; Pine doesn't, and only the document would hear it.
+/// comboboxes that are a `<div>` listen for clicks themselves; Pine and Plum don't, and only the document would hear it.
 pub(crate) const PAGE: &str = r#"<!doctype html><title>Lists</title><p id=heard>Heard nothing</p>
 <select aria-label="Own plain"><option>Birch<option>Cedar</select>
 <select aria-label="Own empty"><option value=""></option><option>Cedar</select>
@@ -30,7 +30,7 @@ pub(crate) const PAGE: &str = r#"<!doctype html><title>Lists</title><p id=heard>
 <input role=combobox aria-label="Typed input" aria-expanded=false>
 <div role=combobox tabindex=0 aria-label="Page pick" aria-expanded=false>Birch</div>
 <div id=more role=listbox aria-label=Trees hidden><div role=option>Maple</div></div>
-<div role=listbox aria-label=Plains><div role=option>Pine</div></div>
+<div role=listbox aria-label=Plains><div role=option>Pine</div><div role=option aria-selected=true>Plum</div></div>
 <div role=menu tabindex=0 aria-label="Page keys" aria-activedescendant=first><div role=menuitem id=first>First</div>
 <div role=menuitem>Second</div></div>
 <div role=menu tabindex=0 aria-label="Page bare"><div role=menuitem>Fourth</div></div>
@@ -77,25 +77,33 @@ impl Ask for Nobody {
 }
 
 /// A press on what doesn't listen itself: what an agent and the hands are told, and whether the page heard it. It is only said
-/// here and not judged, since that is the browser's to decide.
-fn says_of_a_plain_one(browser: &str, mac: &Mac, app: &App) {
+/// here and not judged, since that is the browser's to decide. Plum shows as selected before anybody presses it.
+fn says_of_a_plain_one(browser: &str, mac: &Mac, app: &App, name: &str) {
     let after = |before: u32| {
         // As long as a slow page takes, and no error if nothing comes.
         let heard = (0..20).any(|_| {
             std::thread::park_timeout(Duration::from_millis(100));
-            clicked(&until(mac, app, "the page", |_| true), "Pine") > before
+            clicked(&until(mac, app, "the page", |_| true), name) > before
         });
         if heard { "the page heard it" } else { "THE PAGE DIDN'T HEAR IT" }
     };
-    let before = clicked(&until(mac, app, "Pine", |v| find(v, "Pine").is_some()), "Pine");
+    let shown = || until(mac, app, name, |v| find(v, name).is_some());
+    let view = shown();
+    let (line, before) = (find(&view, name).unwrap().line(), clicked(&view, name));
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
     let call = Call { caller: Caller::at(Level::Full), person: &Nobody, cancelled: &|| false };
-    let step = serde_json::json!([{ "do": "click", "target": "Pine" }]);
+    let step = serde_json::json!([{ "do": "click", "target": name }]);
     let told = engine.act(&call, browser, &step).text.replace('\n', " / ");
-    println!("       PLAIN DIV in {browser}, an agent's click: {}; it is told: {told}", after(before));
-    let view = until(mac, app, "Pine", |v| find(v, "Pine").is_some());
-    let done = act(mac, app, &view, Action::Press(find(&view, "Pine").unwrap()));
-    println!("       PLAIN DIV in {browser}, the hands' press: {}; {done:?}", after(clicked(&view, "Pine")));
+    println!(
+        "       PLAIN DIV in {browser}, {line}, an agent's click: {}; it is told: {told}",
+        after(before)
+    );
+    let view = shown();
+    let done = act(mac, app, &view, Action::Press(find(&view, name).unwrap()));
+    println!(
+        "       PLAIN DIV in {browser}, {line}, the hands' press: {}; {done:?}",
+        after(clicked(&view, name))
+    );
 }
 
 pub(crate) fn tries(browser: &str, mac: &Mac, app: &App) {
@@ -199,8 +207,10 @@ pub(crate) fn tries(browser: &str, mac: &Mac, app: &App) {
             }
         }
     });
-    if catch_unwind(AssertUnwindSafe(|| says_of_a_plain_one(browser, mac, app))).is_err() {
-        println!("       PLAIN DIV in {browser}: it couldn't be tried");
+    for name in ["Pine", "Plum"] {
+        if catch_unwind(AssertUnwindSafe(|| says_of_a_plain_one(browser, mac, app, name))).is_err() {
+            println!("       PLAIN DIV in {browser}, {name}: it couldn't be tried");
+        }
     }
     assert!(wrong.is_empty(), "{browser}: not right: {wrong:?}");
 }
