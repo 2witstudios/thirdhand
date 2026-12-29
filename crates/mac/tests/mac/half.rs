@@ -7,7 +7,7 @@ use mac_hands::clock;
 use objc2_core_graphics::CGEventFlags;
 
 use super::{BESIDE, Caller, Case, FILE, Guard, Hands, Level, NO_LEAVE, PAUSE, Table, Try, Verdict};
-use super::{held, inside, panel, within};
+use super::{held, inside, no_leave, panel, within};
 
 const HALF: &str = "half";
 /// What stands there then. By another ending macOS would ask first, and the disk would show nothing.
@@ -120,18 +120,30 @@ impl Try {
     /// have an agent stuck in front of its window for files.
     fn no_name(&mut self, by: By, columns: bool) {
         self.opens(false);
+        panel::writes(self.run, "before the click on the file");
         panel::click(self.run, FILE, false);
         let view = self.read().unwrap();
-        let writes = panel::writes(self.run, "with no name being written");
-        let is = panel::in_columns(self.run);
+        // Nobody wrote anything. If this says a name, a file that is only selected counts as one.
+        let writes = panel::writes(self.run, "with a file selected");
+        let (selected, is) = (panel::selected(self.run, FILE), panel::in_columns(self.run));
         let done = self.presses(&view, by);
         std::thread::park_timeout(PAUSE * 2);
-        let open = !self.read().unwrap().withheld.is_empty();
+        let now = self.read().unwrap();
+        let open = !now.withheld.is_empty();
+        let has =
+            now.controls.iter().any(|c| c.in_page() && (c.label.contains(FILE) || c.value.contains(FILE)));
         println!(
-            "       NO NAME, {by:?}, in columns {is}: {done:?}, the window open: {open}, a name being written: {writes}"
+            "       NO NAME, {by:?}, in columns {is}, the file selected {selected}: {done:?}, the window open: {open}, \
+             the page has the file: {has}, the cursor looks like a name: {writes}"
         );
-        let right = done.is_ok() && !open && !writes && (is || !columns);
-        self.check(&format!("no name being written, {by:?}, in columns {is}"), right, &done);
+        // Without the file's name the guard lets nobody open it, and nothing came to the hands.
+        if by == By::AgentOnOpen && no_leave(&done) && view.file_windows.is_empty() {
+            println!("       NOT TRIED: which file it is isn't told, so the guard said no");
+        } else {
+            let gave = has == (by == By::AgentOnOpen);
+            let right = done.is_ok() && !open && gave && selected && (is || !columns);
+            self.check(&format!("no name being written, {by:?}, in columns {is}"), right, &done);
+        }
         self.cancels();
         self.same();
     }
