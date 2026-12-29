@@ -40,7 +40,7 @@ jobs:
       matrix:
         os: [windows-2025, windows-11-arm]
         browser: [chrome, edge]
-        kinds: ["idle:100 gaveup:16 noarm:10 moves:16 many:16 many-missed:12"]
+        kinds: ["leftover:60 leftover-one:60", "idle:100 slow:16 slower:12 moves:16 mouse:16 fails:6"]
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

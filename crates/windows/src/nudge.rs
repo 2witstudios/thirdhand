@@ -12,16 +12,50 @@ unsafe extern "system" fn note(h: HWND, into: LPARAM) -> BOOL {
     true.into()
 }
 
-/// What a page says lies at a point: itself, something in it, or nothing.
-fn at(page: &IAccessible, p: (i32, i32)) -> char {
-    // SAFETY: an ordinary call on an object of our own; only the kind of the answer is read.
+/// What a page says lies at a point.
+enum Hit {
+    Itself,
+    One(IAccessible),
+    Nothing,
+    Failed,
+}
+
+fn hit(page: &IAccessible, p: (i32, i32)) -> Hit {
+    // SAFETY: an ordinary call on an object of our own; the kind is looked at before the object is taken.
     unsafe {
-        match page.accHitTest(p.0, p.1).map(|v| v.Anonymous.Anonymous.vt.0) {
-            Ok(3) => 'S',
-            Ok(9) => 'c',
-            Ok(_) => '0',
-            Err(_) => 'x',
+        let Ok(v) = page.accHitTest(p.0, p.1) else { return Hit::Failed };
+        let v = &v.Anonymous.Anonymous;
+        match v.vt.0 {
+            3 => Hit::Itself,
+            9 => match v.Anonymous.pdispVal.as_ref().and_then(|d| d.cast().ok()) {
+                Some(one) => Hit::One(one),
+                None => Hit::Failed,
+            },
+            _ => Hit::Nothing,
         }
+    }
+}
+
+/// Whether it is that thing, or lies in it. Two of the same are one object, as COM has it.
+fn within(one: &IAccessible, thing: &IAccessible) -> bool {
+    let same = |a: &IAccessible| {
+        a.cast::<windows::core::IUnknown>()
+            .ok()
+            .is_some_and(|a| thing.cast().is_ok_and(|b: windows::core::IUnknown| a == b))
+    };
+    // SAFETY: an ordinary call on an object of our own.
+    let up = |a: &IAccessible| unsafe { a.accParent() }.ok().and_then(|p| p.cast::<IAccessible>().ok());
+    std::iter::successors(Some(one.clone()), up).take(10).any(|a| same(&a))
+}
+
+/// 'S' the page itself, 'c' that thing, 'o' another one, '0' nothing, 'x' a call that failed.
+fn at(page: &IAccessible, p: (i32, i32), thing: Option<&IAccessible>) -> char {
+    match hit(page, p) {
+        Hit::Itself => 'S',
+        Hit::One(one) if thing.is_some_and(|t| within(&one, t)) => 'c',
+        Hit::One(_) => 'o',
+        Hit::Nothing => '0',
+        Hit::Failed => 'x',
     }
 }
 
@@ -65,8 +99,11 @@ fn document(one: &IAccessible) -> bool {
     }
 }
 
-/// The points in a few small things of a page, and the pages in frames of it.
-fn small(page: &IAccessible, whole: Place) -> (Vec<(i32, i32)>, Vec<IAccessible>) {
+/// A small thing of a page: a point in it, and itself.
+type Small = ((i32, i32), IAccessible);
+
+/// A few of those, and the pages in frames of it.
+fn small(page: &IAccessible, whole: Place) -> (Vec<Small>, Vec<IAccessible>) {
     let (mut found, mut frames, mut asked) = (Vec::new(), Vec::new(), 0);
     let mut next = std::collections::VecDeque::from(inside(page));
     while let Some(one) = next.pop_front() {
@@ -82,7 +119,7 @@ fn small(page: &IAccessible, whole: Place) -> (Vec<(i32, i32)>, Vec<IAccessible>
             let within =
                 x >= whole.0 && y >= whole.1 && x + w <= whole.0 + whole.2 && y + t <= whole.1 + whole.3;
             if found.len() < 4 && within && w > 4 && t > 4 && t * 4 < whole.3 {
-                found.push((x + (w / 2).min(12), y + t / 2));
+                found.push(((x + (w / 2).min(12), y + t / 2), one.clone()));
             }
         }
         next.extend(inside(&one));
@@ -90,77 +127,115 @@ fn small(page: &IAccessible, whole: Place) -> (Vec<(i32, i32)>, Vec<IAccessible>
     (found, frames)
 }
 
-/// Set when a look gave up: some of what it asked can still be answered.
-static LEFT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The pages and frames that were asked something of which it isn't known that it was answered.
+static OPEN: std::sync::Mutex<Vec<(isize, usize)>> = std::sync::Mutex::new(Vec::new());
+
+fn open<T>(f: impl FnOnce(&mut Vec<(isize, usize)>) -> T) -> T {
+    f(&mut OPEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+}
+
+fn set(name: &str) -> bool {
+    std::env::var_os(name).is_some()
+}
 
 /// Proof that a page, or one in a frame of it, has answered since this began. First a place where nothing is, until the browser holds the whole page for
-/// what was hit last: then it says 'S' of every place. Then a small thing in the one asked about: 'S' goes on until that one itself has answered.
-/// `again` gives the small things as they are known by then: one can have moved or gone.
+/// what was hit last: then it says 'S' at the place of a small thing, too. Then that same one: 'S' goes on until it has answered, and only that thing counts.
+/// Each other small thing begins with the first half anew. `again` gives them as they are known by then: one can have moved or gone.
 fn sure(
     page: &IAccessible,
     whole: Place,
-    first: (i32, i32),
-    again: &dyn Fn() -> Vec<(i32, i32)>,
+    key: (isize, usize),
+    again: &dyn Fn() -> Vec<Small>,
 ) -> (bool, String) {
     let began = std::time::Instant::now();
     let ms = || began.elapsed().as_millis();
+    let pause = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
     let gives_up = std::env::var("TRIAL_GIVES_UP").ok().and_then(|t| t.parse().ok()).unwrap_or(6000);
+    let left = open(|o| o.contains(&key));
+    let needs = if left && !set("TRIAL_NEEDS_ONE") { 2 } else { 1 };
     let mut kids = again();
-    if kids.is_empty() {
-        return (false, "NOTHING SMALL".into());
-    }
-    if std::env::var_os("TRIAL_NOARM").is_some() {
-        let mut asked = 0;
-        while at(page, kids[asked % kids.len()]) == 'S' && ms() < gives_up {
-            asked += 1;
-        }
-        return (true, format!("PROVEN without its first half, {} ms, at={:.4}", ms(), epoch()));
-    }
+    let Some(first) = kids.first().map(|k| k.0) else { return (false, "NOTHING SMALL".into()) };
+    open(|o| o.push(key));
     let (x, y, w, t) = whole;
     let bare =
         [(x + 2, first.1), (x + w - 24, first.1), (x + w / 2, y + t - 3), (x + 2, y + t - 3), (x + 2, y + 2)];
-    let (mut turns, mut said, mut anew, mut seen) = (0, String::new(), 0, 0);
-    let needs = if LEFT.load(std::sync::atomic::Ordering::SeqCst) { 2 } else { 1 };
-    let (mut armed, mut looked) = (None, 0);
+    // How often a bare place and a small thing were asked, how often the one was seen after the other, and what came instead.
+    let (mut blanks, mut asked, mut seen, mut things, mut odd) = (0, 0, 0, 0, String::new());
+    let mut said = String::new();
+    let mut fails = if set("TRIAL_FAILS") { 5 } else { 0 };
+    let mut ever = false;
     while ms() < gives_up {
-        if ms() > looked + 400 {
-            // What the page told meanwhile, or the same again.
-            looked = ms();
-            let now = again();
-            anew += u32::from(now != kids && !now.is_empty());
-            kids = if now.is_empty() { kids } else { now };
-        }
-        let kid = kids[turns % kids.len()];
-        turns += 1;
-        if armed.is_none() {
-            let blank = at(page, bare[turns % bare.len()]);
-            std::thread::sleep(std::time::Duration::from_millis(4));
-            let small = at(page, kid);
+        let (p, thing) = &kids[things % kids.len()];
+        // The first half, at this one's place.
+        let mut armed = false;
+        for _ in 0..6 {
+            blanks += 1;
+            let blank = at(page, bare[blanks % bare.len()], None);
+            pause(4);
+            asked += 1;
+            let small = at(page, *p, Some(thing));
             if said.len() < 24 {
                 said.extend([blank, small]);
             }
-            armed = (small == 'S').then(ms);
-        } else if at(page, kid) != 'S' {
-            seen += 1;
-            armed = None;
-            if seen == needs {
-                LEFT.store(false, std::sync::atomic::Ordering::SeqCst);
-                let at = epoch();
-                return (
-                    true,
-                    format!(
-                        "PROVEN took {} ms, turns {turns}, switches {seen}, small things anew {anew}, at={at:.4} {said}",
-                        ms()
-                    ),
-                );
+            armed = small == 'S';
+            if armed || ms() >= gives_up {
+                break;
             }
-        } else {
-            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        ever |= armed;
+        let (since, mut proven) = (ms(), false);
+        while armed && ms() < gives_up {
+            asked += 1;
+            let mut answer = at(page, *p, Some(thing));
+            if fails > 0 {
+                (fails, answer) = (fails - 1, 'x');
+            }
+            if answer == 'S' {
+                // One that isn't there any more is never what is hit.
+                if ms() > since + 400
+                    && place(thing)
+                        .is_none_or(|(x, y, w, t)| !(x..x + w).contains(&p.0) || !(y..y + t).contains(&p.1))
+                {
+                    break;
+                }
+                pause(2);
+                continue;
+            }
+            if odd.len() < 12 {
+                odd.push(answer);
+            }
+            proven = answer == 'c' || set("TRIAL_ANYTHING");
+            break;
+        }
+        if !proven {
+            things += 1;
+            let now = again();
+            kids = if now.is_empty() { kids } else { now };
+            continue;
+        }
+        seen += 1;
+        if seen == needs {
+            // All that was asked was seen to be answered only if each question was seen by itself.
+            let all = !left && blanks == seen && (key.1 == 0 || asked == 2 * seen);
+            open(|o| o.retain(|k| *k != key || !all));
+            open(|o| (o.sort_unstable(), o.dedup()));
+            let (took, at) = (ms(), epoch());
+            return (
+                true,
+                format!(
+                    "PROVEN took {took} ms, turns {blanks}, asked {asked}, switches {seen} of {needs}, things {things}, last {odd}, at={at:.4} {said}"
+                ),
+            );
         }
     }
-    LEFT.store(true, std::sync::atomic::Ordering::SeqCst);
-    let what = if armed.is_some() { "NEVER ANSWERED" } else { "NEVER ARMED" };
-    (false, format!("{what} turns {turns}, switches {seen}, small things anew {anew}, {} ms, {said}", ms()))
+    let what = if ever { "NEVER ANSWERED" } else { "NEVER ARMED" };
+    (
+        false,
+        format!(
+            "{what} turns {blanks}, asked {asked}, switches {seen} of {needs}, things {things}, last {odd}, {} ms, {said}",
+            ms()
+        ),
+    )
 }
 
 /// What isn't proven: the page itself, or one in a frame.
@@ -170,19 +245,19 @@ pub(crate) struct Unproven {
     pub(crate) frame: bool,
 }
 
-fn proof(page: &IAccessible, bad: &mut Unproven) -> String {
+fn proof(page: &IAccessible, h: isize, bad: &mut Unproven) -> String {
     let Some(whole) = place(page) else {
         bad.page = true;
         return "NO PLACE".into();
     };
-    let (kids, frames) = small(page, whole);
-    let first = kids.first().copied().unwrap_or((whole.0 + 4, whole.1 + 4));
-    let (fine, mut said) = sure(page, whole, first, &|| small(page, whole).0);
+    let frames = small(page, whole).1;
+    let (fine, mut said) = sure(page, whole, (h, 0), &|| small(page, whole).0);
     bad.page |= !fine;
-    for frame in frames {
+    for (n, frame) in frames.into_iter().enumerate() {
         let area = place(&frame);
-        let (fine, line) = area
-            .map_or((false, "NO PLACE".into()), |area| sure(page, whole, first, &|| small(&frame, area).0));
+        let (fine, line) = area.map_or((false, "NO PLACE".into()), |area| {
+            sure(page, whole, (h, n + 1), &|| small(&frame, area).0)
+        });
         bad.frame |= !fine;
         said += &format!(" / FRAME {area:?} {line}");
     }
@@ -221,7 +296,7 @@ pub(crate) fn all(pid: u32) -> Unproven {
                 }
                 let page = IAccessible::from_raw(found);
                 if std::env::var_os("TRIAL_SURE").is_some() {
-                    said.push(proof(&page, &mut bad));
+                    said.push(proof(&page, h.0 as isize, &mut bad));
                     continue;
                 }
                 let place = page.accLocation(&mut x, &mut y, &mut w, &mut t, &VARIANT::from(0i32));
