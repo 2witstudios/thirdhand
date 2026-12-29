@@ -3,7 +3,7 @@
 use std::fmt::Write;
 use std::sync::Arc;
 
-pub use crate::handing::{Asked, COMES, FileWindow};
+pub use crate::handing::{Asked, FileWindow};
 use crate::hands::Moment;
 use crate::place::{Page, Place, Site};
 use crate::text::{begun, long};
@@ -24,6 +24,9 @@ pub struct View {
     pub files: Vec<File>,
     /// The system's own windows for opening files that are open.
     pub file_windows: Vec<FileWindow>,
+    /// What isn't used from here, and why: in the system's window for files, all but what is known to rename none and to put
+    /// none into the Trash. No rule allows it, and nobody is asked.
+    pub withheld: Vec<(Id, &'static str)>,
     /// Whether some controls were left out because there were too many.
     pub cut: bool,
     /// Whether a page isn't there yet, or not all of it: the browser says that it is still loading, or shows no page
@@ -241,11 +244,6 @@ impl Control {
 }
 
 impl View {
-    /// Whether there is more than what was read, apart from a missing page. Nothing here says then that something isn't there.
-    pub fn partial(&self) -> bool {
-        self.cut || self.loading
-    }
-
     /// The same, with the browser's tools for developers put where the page is that they show: the one beside them
     /// in their window. In a window of their own, or beside two, nobody can tell which.
     pub(crate) fn settled(mut self) -> View {

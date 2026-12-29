@@ -258,10 +258,6 @@ Read from the layouts by a program that presses nothing. That an app goes by the
   - **What is a break** is looked at every 250 ms until nobody has asked for 60 s, so a page that stays in sight is waited for once: the
     window covered or minimised, the display off, the Mac locked or asleep, another tab. Chrome goes on drawing until it has been covered for 1 s, by
     its source. A screen saver counts as a window over all of the screen, and that isn't measured.
-  - **A page in Safari whose script is often busy** counts as a break too, though it stays in sight: a browser that says for 0.8 s neither which
-    tab nor which page it shows isn't known any more. Safari's page doesn't answer while it is busy, and it is asked first, so its tab has no
-    time left to. Busy for 1.5 of every 4 s it was told in 7 of 30 looks on macOS 15 and 3 of 30 on 26 (run 52470313425), and in 29 of 30 on
-    each without that question. Chrome answers all the while: 29 of 30.
   - **Another tab** is a break also if the person left the shown one and came back between two looks. The browser is asked whether the tab is
     still selected. A window that shows no tabs can't be asked, as in full screen without its bar. There another page begins them anew, also after
     a link, and one that was left and came back between two looks isn't noticed. That is read from the code and has no row on a Mac.
@@ -430,6 +426,8 @@ used again for another row isn't pressed".
   every row. So such a number is of no use once the table is sorted or a row above it is gone.
 - Right before a control in a row is used, its row is read afresh. Another row, other words, or words that can't be read, and
   it is `Changed`: nothing is done, and the old number is gone for everybody.
+  A row that says which file it stands for is known by that file where a part of it says nothing, as the pictures in a window
+  for files do in list view (run 52324366217). Not on a page.
 - **What that costs:** in a row whose words change all the time, such as a download's progress, a number from an earlier look
   is of no use. The agent has to name it, or look again.
 - Outside tables nothing tells one row from another. A page that uses the parts of a list again without calling it a table
@@ -489,6 +487,52 @@ happens; why it did isn't known.
 
 While a window for files, a sheet or a modal dialog is open, command keys are refused, except select all, copy, cut,
 paste and undo. Command-Shift-G in such a window opens a field that takes any path, past the rules about files.
+
+A file's name in such a window takes text, and that renames the file. So do "Rename", "Duplicate" and "Move to Trash" in its menu what they say. A
+text that is set in the name while it is being written, as an agent's step sets one, renames the file as soon as the person presses Return: seen in
+Safari's and Chrome's windows for opening on macOS 15 and 26 (run 52485152516). Keys sent to the app as ours are renamed nothing there. An agent that
+does all of it by itself wasn't tried. So only what is known is used in the system's windows for opening and saving
+(`crates/mac/src/panels.rs`), by the names that macOS gives its parts:
+
+- its rows, its search field, the buttons that open, save and cancel, and Escape. Where a file is saved also the field for the new
+  file's name, which is asked about like any other text, the pop-ups and tick boxes, and the buttons of a dialog over it;
+- in its list and its search field keys that only move, letters and Space. Return is refused in both: it can open or rename a file.
+
+Right before each key and each item of the menu bar it is looked at once more what has the cursor. If that can't be told, or if it is in a window that
+isn't an app's ordinary one, nothing is sent while such a window is open: "Rename" brings up a field in a small window of its own, which says nothing
+of a file. A key goes to a page or a field beside it only if no such window hangs on that one's window. Such a window is looked for on sheets over
+sheets too (a browser saves a page as a PDF from over the one that prints), and around the cursor even if the app tells of none. It counts as one on
+every window that it hangs on, so also on the one below the sheet that it is over. On macOS 15 a program of the
+system's answers for a part of these windows too, and on 26 the browser alone. thirdhand doesn't find that program, by which an agent would have to
+name it. It is on the list of what is off limits all the same, and no run has shown that line doing anything (52485152516).
+
+While a window for files is open in one window, a page in another takes keys as before. A double click on a file is refused: it would open it,
+and the question could not say which file it is.
+
+## Which files a window for files would open
+
+`files.rs`. The window is known by the names macOS gives its parts, `open-panel` and `OKButton`. An entry in it says which
+file it is by its number on the disk, and the path comes from that, so a name on the screen counts for nothing. The files
+are looked at again right before a press or a key. What is used in it and
+where a key goes stands above.
+
+In columns and pictures an entry has no row, only that name, so the name is told as one. A press on an entry selects it,
+through its row or the list it is in, and in a list it unfolds a folder. Nothing is ever opened by it: where a page asks
+for a whole folder, opening one from behind gives it to the page at once. Pictures don't show what is in a folder that is
+selected. A package, a link to a folder and an alias are neither files nor folders here, so a press on one is asked about.
+
+Which browser window it hangs on is asked in two ways, `AXParent` and `AXWindow` of the sheet. Both named the window with the page
+that was pressed, in Safari and Chrome on 15 and 26, also with the person in another window (run 52403349427). Its own button names
+no window. What the person did in that one in the last 20 s, by `theirs.rs`, makes the page unknown (`files/whose.rs`):
+
+- A click or a key counts for the window that had the keyboard then, and for each that got it later until the one for files was seen.
+- If both don't name the same window, or it isn't the pressed page's, the page isn't known.
+- If one of them can't say, or the app was listened to for less than 20 s, the whole browser counts.
+- A window for files gets the keyboard also when we bring it behind another app (run 52424634220). Only if its app was in front then, it can
+  be what the person did, whichever window they clicked in by what the app said so far.
+- Not noticed: they click in the window with the page, the app is late to say so, and they are in another app before the window for
+  files comes. The other way round, one of ours counts as theirs while they type in another window of the browser with it in
+  front: then nobody knows which page it is for, and the upload is refused.
 
 ## Options in a page's own list
 
@@ -631,10 +675,6 @@ Measured by quitting, forcing and killing the app in front, 5 times each on both
   until it is there, as when an app came forward by itself.
   Twice in one run macOS 15 did put Finder there, 8 to 11 ms after the process had ended and 14 to 27 ms before AppKit had lost the app
   (run 52220211873). So the next point holds for both systems.
-  If the person's own app ends and they click nothing, nobody has the front, and there is nobody to give it back to: an agent's `front` was
-  refused for that after 10 s, some 14 s after the end (run 52488502846). It would have stayed so until an app came. So once the
-  engine wants to know whose the front is, and nobody has had it and their hands were still for 1.5 s, Finder is asked for.
-  Not sooner: Spotlight can have their keys then, and it isn't told as the app in front.
 - **macOS 26:** 15 of 15 times the app that had been in front before was reported in front, and 0.3 to 5 ms later that the
   other had ended. Until then macOS often still says that it runs. A third app can come instead of the person's: twice in one run
   it was Finder (52215233225). AppKit still had the app that was killed, so Finder was taken for the person's choice, and stayed. Its

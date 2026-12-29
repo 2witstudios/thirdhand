@@ -4,7 +4,7 @@ use super::*;
 use hands::What;
 
 /// Presses the letter A as from the hardware, and says when. If held, macOS gets it only so long after it was made.
-pub(super) fn letter(held: u64) -> Moment {
+fn letter(held: u64) -> Moment {
     let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
     let keys = [true, false].map(|down| CGEvent::new_keyboard_event(source.as_deref(), 0, down));
     if held > 0 {

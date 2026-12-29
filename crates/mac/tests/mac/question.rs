@@ -3,9 +3,6 @@
 //! `cargo test -p mac-hands --test question -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-// Only its keys are used here.
-#[allow(dead_code)]
-mod hardware;
 mod notice;
 mod stop;
 mod system;
@@ -236,7 +233,12 @@ const SUMMONS: CGEventFlags =
     CGEventFlags::MaskCommand.union(CGEventFlags::MaskShift).union(CGEventFlags::MaskControl);
 
 fn press(key: u16, with: CGEventFlags, pid: i32, post: Post) {
-    hardware::chord(key, with, 20, &|e| post(pid, e));
+    for down in [true, false] {
+        let e = CGEvent::new_keyboard_event(source().as_deref(), key, down).unwrap();
+        CGEvent::set_flags(Some(&e), with);
+        post(pid, &e);
+        pause(20);
+    }
 }
 
 /// Everything that Accessibility lets a program do to it, inside and out. Gives how much it found.

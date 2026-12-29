@@ -241,6 +241,12 @@ impl Element {
         self.ask(on).unwrap_or(false)
     }
 
+    /// What it lies in.
+    pub(crate) fn around(&self) -> Option<Element> {
+        // SAFETY: ordinary calls.
+        self.ask(|e| unsafe { uia()?.api.ControlViewWalker()?.GetParentElement(e) }).ok().map(Element::from)
+    }
+
     /// The same control as it is now, or nothing if it is gone.
     pub(crate) fn again(&self) -> Result<Element> {
         // SAFETY: an ordinary call.

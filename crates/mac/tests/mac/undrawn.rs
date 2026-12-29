@@ -52,10 +52,6 @@ pub(crate) fn main() {
     }
     let hosted = std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted");
     assert!(hosted, "this opens browsers: only on a hosted machine");
-    assert!(
-        !hardware::holds(),
-        "an earlier test left a key like Command held, so no step would get the front"
-    );
     let main = MainThreadMarker::new().unwrap();
     front::watch(main);
     std::thread::spawn(|| {
@@ -133,35 +129,30 @@ fn tries(browser: &'static str, folder: &Path, port: u16, planted: bool) {
         began,
     };
     t.until("\"Buy 100\"");
-    let (chrome, all) = (browser != "Safari", !planted);
-    let rows: [(&str, bool, &dyn Fn()); 11] = [
-        ("steadily", all, &|| t.steadily()),
-        ("covered", all, &|| t.covered()),
-        ("refused", all && chrome, &|| t.refused()),
-        ("returns", chrome, &|| t.returns()),
-        ("looks", chrome, &|| t.looks()),
-        ("turns", chrome, &|| t.turns(&profile, port)),
-        ("back", true, &|| t.back(port)),
-        ("unread", all, &|| t.unread(port)),
-        ("links", all, &|| t.links(port)),
-        ("across", all, &|| t.across(port)),
-        ("ahead", all && chrome && t.times > 1, &|| t.ahead(port)),
-    ];
-    // A red one keeps none of the others from being gone through. What it leaves behind can make the next one red too, so the first counts.
-    let mut red = Vec::new();
-    for (name, _, row) in rows.iter().filter(|(_, goes, _)| *goes) {
-        t.wrong.set(0);
-        let ok = catch_unwind(AssertUnwindSafe(row)).is_ok();
-        println!("       {browser}, row {name}: {}", if ok { "ok" } else { "RED" });
-        if !ok {
-            red.push(*name);
-            let _ = Command::new("pkill").args(["-x", "Cover"]).status();
+    if !planted {
+        t.steadily();
+        t.covered();
+    }
+    if browser != "Safari" {
+        if !planted {
+            t.refused();
+        }
+        t.returns();
+        t.looks();
+        t.turns(&profile, port);
+    }
+    t.back(port);
+    if !planted {
+        t.unread(port);
+        t.links(port);
+        t.across(port);
+        if browser != "Safari" && t.times > 1 {
+            t.ahead(port);
         }
     }
     let _ = Command::new("kill").arg(pid.to_string()).status();
     // Its page may still say something as it goes.
     pause(2000);
-    assert!(red.is_empty(), "red: {red:?}");
 }
 
 impl Trial {

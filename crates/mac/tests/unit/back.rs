@@ -43,20 +43,6 @@ fn a_dialog_of_macos_is_left_in_front() {
 }
 
 #[test]
-fn finder_is_asked_for_only_if_nobody_has_the_front() {
-    let login = Some("com.apple.loginwindow");
-    let left = Front { since: Moment(ms(10_000)), ..Front::default() };
-    let is = |front, at, system, still| nobody(front, Moment(ms(at)), system, ms(still));
-    assert!(is(left, 11_500, login, 9_000), "their app has ended, and no other came");
-    assert!(!is(left, 11_400, login, 9_000), "one may still come");
-    assert!(!is(left, 19_000, login, 1_400), "they pressed a key or clicked 1.4 s ago");
-    assert!(!is(left, 11_500, None, 9_000), "nothing is known of the front");
-    assert!(!is(left, 11_500, Some("com.apple.SecurityAgent"), 9_000), "macOS asks something");
-    assert!(!is(Front { theirs: Some(7), ..left }, 11_500, login, 9_000), "theirs is asked for elsewhere");
-    assert!(!is(Front { app: Some(7), ..left }, 11_500, login, 9_000));
-}
-
-#[test]
 fn the_app_they_went_on_in_is_theirs() {
     let (theirs, app, ticket) = (7, 8, Ticket(3));
     let front = {

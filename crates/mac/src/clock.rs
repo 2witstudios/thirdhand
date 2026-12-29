@@ -36,6 +36,13 @@ pub fn left(until: Moment) -> Duration {
 }
 
 /// Says it on the error output, if `THIRDHAND_TRACE` is set. Never what an app shows.
+/// Trial only: goes by the page that comes first, as before the mend.
+pub static OLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn old() -> bool {
+    OLD.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub(crate) fn trace(what: &str) {
     if traced().is_some() {
         eprintln!("{:.6} {what}", now().0.as_secs_f64());

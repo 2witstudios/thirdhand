@@ -7,7 +7,7 @@ use super::app::{Does, FakeApp, Known};
 use super::journal::{Entry, Snapshot};
 use super::keys::Held;
 use super::mischief::Twist;
-use crate::{Action, Chord, Event, FrontRecord, Id, Moment, Role, Ticket, View, What};
+use crate::{Action, Chord, Event, FrontRecord, Id, Moment, Place, Role, Ticket, View, What};
 
 /// What an app says aloud when it does something.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -96,6 +96,8 @@ pub struct World {
     pub thinks: u64,
     pub acts: usize,
     pub reads: usize,
+    /// The pages that are to bring a window for files.
+    pub awaited: Vec<Place>,
     /// When a menu was read. Some have to be opened for it.
     pub menus: Vec<Moment>,
     /// What was done, by whose leave.
@@ -146,6 +148,7 @@ impl World {
         let knows = app.widgets.iter().map(|w| (w.control.id, w.knows.clone())).collect();
         let (files, cut, loading) = (app.files.clone(), app.cut, now < app.loads);
         let (file_windows, pageless) = (app.file_windows(), app.pageless.clone());
+        let withheld = app.withheld.iter().map(|(n, why)| (app.id(*n), *why)).collect();
         self.history.push(Snapshot {
             at: now,
             run,
@@ -160,7 +163,18 @@ impl World {
         // Even the platform never sees what a password field holds.
         shown.iter_mut().filter(|c| c.secure).for_each(|c| c.value.clear());
         let focus = focus.filter(|_| !mum);
-        Some(View { at: now, controls: shown, focus, default, files, file_windows, cut, loading, pageless })
+        Some(View {
+            at: now,
+            controls: shown,
+            focus,
+            default,
+            files,
+            file_windows,
+            withheld,
+            cut,
+            loading,
+            pageless,
+        })
     }
 
     pub(super) fn put(&mut self, after: Duration, run: u64, work: Work) {

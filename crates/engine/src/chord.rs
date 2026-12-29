@@ -20,6 +20,15 @@ const NAMED: [&str; 14] = [
     "pagedown",
 ];
 
+/// What a key does that opens nothing by itself: a letter looks for a name in a list, and a space presses a button.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[allow(missing_docs)]
+pub enum Stays {
+    Moves,
+    Types,
+    Takes,
+}
+
 /// One key, and the modifiers held with it.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 #[allow(missing_docs)]
@@ -79,6 +88,23 @@ impl Chord {
         let types =
             !self.cmd && (!self.ctrl || self.alt) && (self.key.chars().count() == 1 || self.is("space"));
         types || matches!(&*self.key, "backspace" | "delete" | "v" | "x" | "y")
+    }
+
+    /// What it does where files are listed or in a field, if it is one of those that open nothing. Nothing of all others.
+    pub fn stays(&self) -> Option<Stays> {
+        let one = self.key.chars().next().filter(|_| self.key.chars().count() == 1);
+        match &*self.key {
+            _ if self.commands() => None,
+            "tab" => Some(Stays::Moves),
+            "space" if !self.shift => Some(Stays::Types),
+            _ if one.is_some_and(char::is_alphanumeric) => Some(Stays::Types),
+            _ if self.shift => None,
+            "backspace" | "delete" => Some(Stays::Takes),
+            "left" | "right" | "up" | "down" | "home" | "end" | "pageup" | "pagedown" | "escape" => {
+                Some(Stays::Moves)
+            }
+            _ => None,
+        }
     }
 
     /// Whether it is this key, whatever is held.

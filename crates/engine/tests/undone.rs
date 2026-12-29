@@ -16,7 +16,9 @@ use engine::receipt::Receipt;
 use engine::rules::{Rule, What};
 use engine::{Call, Engine, Limits, Outcome};
 use hands::fake::{Does, Fake, FakeApp, Mischief, Twist, apps, w};
-use hands::{Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Role, Scope, Trouble, View};
+use hands::{
+    Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Place, Role, Scope, Trouble, View,
+};
 use serde_json::{Value, json};
 
 /// A form with a pop-up and a button that opens a list of commands.
@@ -152,6 +154,9 @@ impl Hands for Slow {
     }
     fn person(&self) -> Person {
         self.0.person()
+    }
+    fn awaits(&self, app: &App, page: &Place) {
+        self.0.awaits(app, page);
     }
     fn give_back(&self) {
         self.2.store(true, Ordering::SeqCst);
