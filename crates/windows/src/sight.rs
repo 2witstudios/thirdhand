@@ -20,6 +20,10 @@ use crate::{clock, desk, ears, lock, quirks};
 pub(crate) const LONG: Duration = Duration::from_secs(3);
 /// When a link leads to another page of the same tab, the window of the one goes as that of the other comes.
 const TURN: Duration = Duration::from_millis(100);
+/// Chrome and Edge 159. For each link, within a website too, a browser makes a new window, and hides the last page's 9 to 37 ms later: 400
+/// links on two systems, run 52479087906. One that was made longer before was made ready ahead, and its page may be old. On a busy computer
+/// it takes longer, and then the page waits.
+const MADE: Duration = Duration::from_millis(50);
 /// What went is kept this long.
 const KEPT: Duration = Duration::from_secs(60);
 /// The window that Chromium draws a page in.
@@ -29,8 +33,10 @@ pub(crate) const PAGE: &str = "Chrome_RenderWidgetHostHWND";
 struct Shown {
     since: Moment,
     gone: Option<Moment>,
-    /// When it was made, if that was heard, it was never hidden, and no page has gone since.
-    new: Option<Moment>,
+    /// When it was made, if that was heard.
+    made: Option<Moment>,
+    /// Whether it was ever hidden again, or is no more. Its number may be another's then.
+    spent: bool,
 }
 
 /// What is heard of the windows that pages are drawn in.
@@ -61,7 +67,7 @@ impl Heard {
             self.goes(page, now);
             return None;
         }
-        let s = self.pages.entry(page).or_insert(Shown { since: now, gone: None, new: None });
+        let s = self.pages.entry(page).or_insert(Shown { since: now, gone: None, made: None, spent: false });
         if s.gone.take().is_some() {
             s.since = now;
         }
@@ -70,24 +76,30 @@ impl Heard {
 
     /// Not drawn yet.
     fn made(&mut self, page: isize, when: Moment) {
-        self.pages.insert(page, Shown { since: when, gone: Some(when), new: Some(when) });
+        self.pages.insert(page, Shown { since: when, gone: Some(when), made: Some(when), spent: false });
     }
 
     fn comes(&mut self, page: isize, when: Moment) {
-        let new = self.pages.get(&page).and_then(|s| s.new);
         // The last page's window counts for this one.
         let old = self.pages.values().map(|s| s.since).min().filter(|_| fault("TRIAL_OLD"));
-        self.pages.insert(page, Shown { since: old.unwrap_or(when), gone: None, new });
+        let s = self.pages.get(&page).copied();
+        let (made, spent) = s.map_or((None, false), |s| (s.made, s.spent));
+        self.pages.insert(page, Shown { since: old.unwrap_or(when), gone: None, made, spent });
     }
 
     fn goes(&mut self, page: isize, when: Moment) {
         let Some(s) = self.pages.get_mut(&page).filter(|s| s.gone.is_none()) else { return };
-        s.gone = Some(when);
-        self.pages.values_mut().for_each(|s| s.new = None);
+        (s.gone, s.spent) = (Some(when), true);
     }
 
-    /// A window shows this page in this tab. If a link led there from one that was drawn, it was in sight all along. Only a page that
-    /// was made after the last one went: one that is kept for Back, or was made ready ahead, was hidden, and is as old as any that was.
+    fn ends(&mut self, page: isize, when: Moment) {
+        self.goes(page, when);
+        self.pages.entry(page).and_modify(|s| s.spent = true);
+    }
+
+    /// A window shows this page in this tab. If a link led there from one that was drawn, it is as if it had been in sight all along.
+    /// Only one that was made just before the last one went: one that is kept for Back, or was made ready ahead, was hidden, and is as old
+    /// as any that was. If two were made then, it can't be told which the link made.
     fn shows(&mut self, window: isize, page: isize, tab: Option<Key>) -> bool {
         let Some(tab) = tab else {
             self.tabs.remove(&window);
@@ -96,13 +108,20 @@ impl Heard {
         let was = self.tabs.insert(window, (tab.clone(), page));
         let Some((_, last)) = was.filter(|(t, last)| *t == tab && *last != page) else { return false };
         let last = self.pages.get(&last).copied();
-        let (Some(Shown { since, gone: Some(gone), .. }), Some(now)) = (last, self.pages.get_mut(&page))
-        else {
-            return false;
-        };
-        let apart = if gone > now.since { gone.since(now.since) } else { now.since.since(gone) };
-        let new = now.new.is_some_and(|new| new >= gone) || fault("TRIAL_TAKES");
-        let led = new && apart <= TURN && since < now.since;
+        let Some(Shown { since, gone: Some(gone), .. }) = last else { return false };
+        let any = fault("TRIAL_TAKES");
+        let most = if fault("TRIAL_MADE") { Duration::from_secs(10) } else { MADE };
+        let just = |s: &Shown| s.made.is_some_and(|made| made <= gone && gone.since(made) <= most);
+        let all = self.pages.values().filter(|s| just(s)).count();
+        let Some(now) = self.pages.get_mut(&page) else { return false };
+        let new = just(now) && (all == 1 || most > MADE) && !now.spent && now.since.since(gone) <= TURN;
+        let led = (new || any) && since < now.since;
+        clock::trace(&format!(
+            "from one page to another in the same tab: taken over {led}; made {:?} ms before the last one went, {all} made then, spent {}, it came {} ms after that",
+            now.made.map(|made| gone.since(made).as_millis()),
+            now.spent,
+            now.since.since(gone).as_millis()
+        ));
         if led {
             now.since = since;
         }
@@ -127,7 +146,8 @@ pub(crate) fn hears(event: u32, window: isize, when: Moment) {
     match event {
         EVENT_OBJECT_CREATE if desk::class(window) == PAGE => heard(|h| h.made(window, when)),
         EVENT_OBJECT_SHOW if desk::class(window) == PAGE => heard(|h| h.comes(window, when)),
-        EVENT_OBJECT_HIDE | EVENT_OBJECT_DESTROY => heard(|h| h.goes(window, when)),
+        EVENT_OBJECT_HIDE => heard(|h| h.goes(window, when)),
+        EVENT_OBJECT_DESTROY => heard(|h| h.ends(window, when)),
         _ => {}
     }
 }
@@ -211,10 +231,10 @@ pub(crate) fn says(page: isize, then: Moment) -> String {
     let now = clock::now();
     heard(|h| {
         let ago = |at: Moment| now.since(at).as_millis();
-        let s = h.pages.get(&page).map(|s| (ago(s.since), s.gone.map(ago), s.new.map(ago)));
+        let s = h.pages.get(&page).map(|s| (ago(s.since), s.gone.map(ago), s.made.map(ago), s.spent));
         let missed = h.missed.get(&page).map(|m| ago(*m));
         format!(
-            "shown {}, (since, gone, new) ms ago {s:?}, anew {}, missed {missed:?}, asked {}",
+            "shown {}, (since, gone, made, spent) ms ago {s:?}, anew {}, missed {missed:?}, asked {}",
             desk::shown(page),
             ago(h.anew),
             ago(then)
