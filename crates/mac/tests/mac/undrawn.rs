@@ -4,7 +4,8 @@
 //! `cargo test -p mac-hands --test undrawn -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-// Only `bundle` of it is used here.
+mod covered;
+// Only a little of it is used here.
 #[allow(dead_code)]
 mod form;
 mod hardware;
@@ -175,16 +176,6 @@ impl Trial {
         said(self.began, "changed ", 0).map_or(100, |l| number(&l))
     }
 
-    fn covers(&self) {
-        let mut open = Command::new("open");
-        open.arg(self.folder.join("Cover.app")).arg("--args").arg(self.folder.join("cover.pid"));
-        assert!(open.status().unwrap().success());
-    }
-
-    fn uncovers(&self) {
-        assert!(Command::new("pkill").args(["-x", "Cover"]).status().unwrap().success());
-    }
-
     /// One that stays in sight is waited for once, and never again.
     fn steadily(&self) {
         let mut longest = Duration::ZERO;
@@ -213,15 +204,6 @@ impl Trial {
         assert!(step.failed && step.text.contains(why), "the step doesn't say why");
         let blind = self.act(&json!([{"do": "press", "target": "cmd+r"}]));
         assert!(blind.failed && blind.text.contains("`front`"), "the way on isn't named: {}", blind.text);
-    }
-
-    /// Nothing is asked of the page, which may not notice.
-    fn covered(&self) {
-        self.covers();
-        pause(1500);
-        self.hidden(COVERED);
-        self.uncovers();
-        self.until(&format!("\"Buy {}\"", self.now()));
     }
 
     /// How a row came out: none wrong, and some if nobody waited.
