@@ -63,14 +63,16 @@ pub(crate) fn press(node: &Node, own: bool, until: Moment) -> Result<Answer, No>
     let kind = style(node.window) as i32 & BS_TYPEMASK;
     // One that its app draws itself may go by the mouse and nothing else, so it gets the click or nothing.
     let clicked = [BS_AUTORADIOBUTTON, BS_OWNERDRAW].contains(&kind);
-    if own && !clicked {
+    // Windows Forms draws all of its own and would still leave the field. But a radio button of it is chosen by having the focus.
+    if if own { !clicked } else { node.control.role != Role::Radio } {
         // A click that is posted would take the focus once the app hears of it. If it was busy and the person has come to another
         // window of it meanwhile, this one would come over theirs. And in a dialog that isn't active a click does nothing.
-        return match focus::window(node, until) {
-            Err(No::CAME) => Err(No::CAME),
-            Err(No::Hung) => Ok(Answer::Silent),
-            _ => press_unfocused(node, until),
-        };
+        match focus::window(node, until) {
+            Err(No::CAME) => return Err(No::CAME),
+            Err(No::Hung) => return Ok(Answer::Silent),
+            _ if own => return press_unfocused(node, until),
+            _ => {}
+        }
     }
     match focus::press(node) {
         // The code of Windows Forms decides what a press does, and hears nothing of a message to its window.
