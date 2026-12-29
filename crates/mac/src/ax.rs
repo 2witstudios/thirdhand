@@ -16,6 +16,7 @@ use objc2_core_foundation::{
 
 use crate::{clock, quirks};
 
+mod page;
 mod whole;
 pub(crate) use whole::Whole;
 

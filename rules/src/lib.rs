@@ -70,8 +70,9 @@ pub const LONGEST_FILE: usize = 400;
 /// its button is pressed only if the person wasn't there since, and an agent hears nothing of one that isn't its website's.
 /// The rest is convenience: `choose` gives a file in one step instead of three and is the only one that can say that no
 /// window came, and one question is enough to look through a person's folders.
+/// And 17 so that a row is never called by what another website's frame in it says, one way for all systems.
 /// A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 16_518;
+pub const MOST_SHIPPED: usize = 16_535;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -152,8 +153,10 @@ const APART: [(&[&str], usize); 8] = [
     // the person isn't interrupted.
     // 55: a click doesn't take a name that is being written either ("Cancel" did in Safari on 26), and a part of such a window that can't
     // say what it is costs nobody the whole read.
-    // 23 because two files are in two parts, as they get longer than 400 lines with what comes next.
-    (&["crates/mac/"], 9_604),
+    // 191 are for a frame that its page says is there for looks only: browsers then leave out whose it is, and what another website said was
+    // told and used as the page's own.
+    // 22 because two files are in two parts: they were longer than 400 lines.
+    (&["crates/mac/"], 9_794),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
