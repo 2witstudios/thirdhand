@@ -92,6 +92,10 @@ jobs:
         if: success() || failure()
         timeout-minutes: 3
         run: cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1
+      - name: The window worked in, and theirs in the same app
+        if: success() || failure()
+        timeout-minutes: 5
+        run: cargo test -p windows-hands --locked --test beside -- --ignored --nocapture --test-threads 1
       - name: A field of a dialog brings nothing over the person's window
         if: success() || failure()
         timeout-minutes: 3
@@ -177,7 +181,7 @@ jobs:
     needs: [what, build]
     if: needs.what.outputs.runs == 'all'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 36
+    timeout-minutes: 45
     strategy: { fail-fast: false, max-parallel: 3, matrix: { os: [windows-2025, windows-11-arm], app: [win32, winforms, wpf, winui] } }
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
@@ -194,6 +198,10 @@ jobs:
         if: success() || failure()
         timeout-minutes: 6
         run: python app/windows/suite/boxes.py ${{ matrix.app }}
+      - name: The person answers the box that a field asks in as a step leaves it
+        if: (success() || failure()) && (matrix.app == 'win32' || matrix.app == 'winforms')
+        timeout-minutes: 10
+        run: python app/windows/suite/left.py ${{ matrix.app }}
       - name: A field that gets the focus brings nothing over the person's window
         if: success() || failure()
         timeout-minutes: 5
@@ -202,6 +210,17 @@ jobs:
         if: (success() || failure()) && (matrix.app == 'wpf' || matrix.app == 'winui')
         timeout-minutes: 5
         run: python app/windows/suite/moves.py ${{ matrix.app }} 40
+      - name: They come to another window of the app while it is busy with a step
+        if: success() || failure()
+        timeout-minutes: 8
+        run: python app/windows/suite/late.py ${{ matrix.app }}
+      # The last ones here, since nothing unlocks the machine again: one round in each job.
+      - name: The computer is locked while a step waits for the app
+        if: (success() || failure()) && (matrix.app == 'win32' || matrix.app == 'winforms')
+        timeout-minutes: 5
+        run: |
+          proof/apps/windows/build.ps1 win32
+          python app/windows/suite/locked_late.py ${{ matrix.app == 'win32' && 'press' || 'text' }}
 
   # The hosted account is an administrator. Here thirdhand and the apps run without those rights.
   ordinary:
