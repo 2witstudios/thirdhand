@@ -132,7 +132,11 @@ impl Trial {
     /// Goes to this page and waits for it, and for what is in its frame.
     fn go(&mut self, name: &str) -> Option<(App, View)> {
         let title = format!("Case {name}.");
-        let here = move |v: &View| !v.loading && v.controls.iter().any(|c| c.words().contains(&title));
+        // Chrome says of a page with a paper in it that it is loading, and never stops (docs/known-limits.md).
+        let never_done = name.starts_with("pdf") && self.browser != "Safari";
+        let here = move |v: &View| {
+            (never_done || !v.loading) && v.controls.iter().any(|c| c.words().contains(&title))
+        };
         *NEXT.lock().unwrap() = Some(self.address(name));
         if self.until(4000, &here).is_none() {
             NEXT.lock().unwrap().take();
@@ -211,11 +215,6 @@ impl Trial {
     fn case(&mut self, name: &str, want: Want) {
         println!("\n       ## {}, {name}: {want:?}", self.browser);
         let Some((app, view)) = self.go(name) else {
-            // A page with a paper in it can't be read in Chrome, and so nothing of it is told or used (docs/known-limits.md).
-            if name.starts_with("pdf") && self.browser != "Safari" {
-                println!("       it can't be read, as is known");
-                return;
-            }
             self.bad(name, "it couldn't be read".into());
             return;
         };
@@ -257,6 +256,19 @@ impl Trial {
         lines.iter().take(16).for_each(|l| println!("       {l}"));
         if inner == 0 && want != Want::Maybe {
             self.bad(name, "the frame isn't told at all".into());
+        }
+        // Else a page that is taken for the browser's own window would go unseen: what stands there isn't told anyway.
+        let as_theirs = |c: &Control| {
+            let said = words(c);
+            let exactly = !name.starts_with("top-") || c.place.told() == Some(format!("on {}", self.other));
+            said.contains("Inner")
+                && !said.contains("title")
+                && c.in_page()
+                && self.hides(&c.place)
+                && exactly
+        };
+        if want == Want::Other && !view.controls.iter().any(as_theirs) {
+            self.bad(name, "nothing is told as the other website's".into());
         }
         if name == "busy" {
             for _ in 0..40 {
@@ -324,51 +336,6 @@ impl Trial {
         if let Some(b) = button.filter(|_| matches!(name, "none" | "plain" | "table-none" | "late")) {
             let done = self.press(app, view, b);
             println!("       with leave: {done}, {:?}", std::mem::take(&mut *DID.lock().unwrap()));
-        }
-    }
-
-    /// Whose website the person is told it is: to look at it, to press a key in it, and to click on it once the website is allowed.
-    fn asked(&mut self, name: &str, view: &View, button: Option<&Control>) {
-        let mut all = Vec::new();
-        let in_it = |c: &&Control| c.in_page() && words(c).contains("Inner");
-        // The outermost that isn't allowed is what the person is asked for.
-        let own = Site::Host(self.own.clone());
-        let theirs = |c: &Control| c.place.sites().into_iter().rfind(|s| **s != own).cloned();
-        if let Some(site) = view.controls.iter().find(in_it).and_then(theirs) {
-            let person = Person::default();
-            let call = Call { caller: self.asks(), person: &person, cancelled: &|| false };
-            let look = self.engine.look(&call, Some(self.browser), None, Some(&site.to_string())).text;
-            println!(
-                "       asked to look: {}",
-                look.chars().take(300).collect::<String>().replace('\n', " | ")
-            );
-            all.push(("a look", person.0.into_inner().unwrap(), true));
-        }
-        let cursor = view.focus.and_then(|f| view.controls.iter().find(|c| c.id == f));
-        let (did, asked, text) = self.does(self.asks(), &json!([{ "do": "press", "target": "x" }]));
-        self.no_yes(name, &did, &text);
-        all.push(("a key", asked, cursor.as_ref().is_some_and(in_it)));
-        // One that can't be told stays shut to the agent, so there it finds no button.
-        if let Some(b) = button.filter(|b| !b.place.sites().contains(&&Site::Untold)) {
-            let mut caller = self.asks();
-            let other = Where::Site(Site::Host(self.other.clone()));
-            caller.kept.push(rule("other", Answer::Allow, other));
-            let (did, asked, text) = self.does(caller, &json!([{ "do": "click", "target": words(b) }]));
-            self.no_yes(name, &did, &text);
-            all.push(("a click", asked, true));
-        }
-        for (what, asked, about_it) in all {
-            println!("       ask, {what}: {asked:?}");
-            let names = |q: &String| q.contains(&self.other) || q.contains("can't be told");
-            if about_it && (asked.is_empty() || !asked.iter().all(names)) {
-                self.bad(name, format!("{what} asks nothing, or doesn't name the website: {asked:?}"));
-            }
-        }
-    }
-
-    fn no_yes(&mut self, name: &str, did: &[String], text: &str) {
-        if did.iter().any(|d| d != "outer") {
-            self.bad(name, format!("it was done without a yes: {text}"));
         }
     }
 
