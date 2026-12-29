@@ -103,7 +103,7 @@ pub(super) fn another_window(t: &mut Try, file: &Path) {
     std::thread::park_timeout(Duration::from_secs(1));
     // Command-N.
     press(45, CGEventFlags::MaskCommand);
-    std::thread::park_timeout(Duration::from_secs(2));
+    std::thread::park_timeout(Duration::from_secs(4));
     let there = form::in_front();
     panel::hangs(run, "the person in another");
     let (mut out, mut asked) = t.act(true, &json!({"do": "click", "target": open}));
@@ -145,10 +145,8 @@ pub(super) fn their_window(t: &mut Try) {
         std::thread::park_timeout(Duration::from_secs(21));
         let _ = Command::new("open").args(["-a", t.browser]).status();
         std::thread::park_timeout(Duration::from_secs(1));
-        if own {
-            panel::raise(run);
-            std::thread::park_timeout(Duration::from_secs(1));
-        }
+        // Raised alone, Chrome's gets no keyboard (run 52432080961).
+        let there = !own || panel::raise(run);
         let _ = panel::focus(run, "as they press a letter");
         press(0, CGEventFlags::empty());
         std::thread::park_timeout(Duration::from_millis(500));
@@ -157,7 +155,7 @@ pub(super) fn their_window(t: &mut Try) {
         t.opens();
         let page = t.until("the window for files", |v| v.file_windows.first().map(|w| w.page.clone()));
         let when = if own { "in the window with the page" } else { "in another window" };
-        t.check(&format!("they pressed a letter {when}"), page.is_none() == own, &page);
+        t.check(&format!("they pressed a letter {when}"), there && page.is_none() == own, &(there, &page));
         t.cancels();
     }
 }

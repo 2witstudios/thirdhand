@@ -236,8 +236,16 @@ fn a_key_goes_only_where_it_reaches_no_name_of_a_file() {
     let around = |all: &str| -> Vec<Around> {
         let one = |told: &str| {
             let (role, more) = told.split_once(':').unwrap_or((told, ""));
-            let subrole = if more == "search" { "AXSearchField" } else { "" };
-            let id = if more.ends_with("panel") { more } else { "" };
+            let subrole = match more {
+                "search" => "AXSearchField",
+                "own" => "AXStandardWindow",
+                _ => "",
+            };
+            let id = match more {
+                "renames" => "ShrinkToFit Text Field",
+                more if more.ends_with("panel") => more,
+                _ => "",
+            };
             Around {
                 role: format!("AX{role}"),
                 subrole: subrole.into(),
@@ -274,8 +282,11 @@ fn a_key_goes_only_where_it_reaches_no_name_of_a_file() {
         ("TextField Group Window:under Application", [later; 5]),
         ("TextField WebArea Group Window:under Application", [later; 5]),
         ("", [later; 5]),
+        // The field that "Rename" brings up, and one that nobody knows, each in a small window of its own.
+        ("TextField:renames Window Application", [name; 5]),
+        ("TextField Window Application", [later; 5]),
         // Another window of the browser.
-        ("TextField Group Window Application", [goes; 5]),
+        ("TextField Group Window:own Application", [goes; 5]),
     ] {
         assert_eq!(says(all, true), told, "{all}");
     }
@@ -286,6 +297,7 @@ fn a_key_goes_only_where_it_reaches_no_name_of_a_file() {
         ("TextField Sheet:save-panel Window", goes),
         ("TextArea Row Outline Sheet:save-panel Window", name),
         ("TextField Sheet Window", goes),
+        ("TextField:renames Window Application", name),
         ("", goes),
     ] {
         assert_eq!(says(all, false), [told; 5], "{all}");

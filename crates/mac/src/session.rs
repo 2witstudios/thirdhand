@@ -30,7 +30,7 @@ pub(crate) struct Session {
     pub(crate) app: El,
     pub(crate) ears: Ears,
     /// The system's name for it.
-    key: String,
+    pub(crate) key: String,
     pub(crate) menus: Known,
     pub(crate) files: Files,
     /// What waits for the front to be clicked, and since when.

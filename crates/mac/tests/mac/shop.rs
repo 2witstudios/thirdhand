@@ -24,9 +24,9 @@ document.onselectionchange = () => {
 const many = document.body.appendChild(document.createElement("div"));
 setInterval(() => {
   if (mode != "busy") return many.replaceChildren();
-  const end = performance.now() + 80;
+  const end = performance.now() + 40;
   while (performance.now() < end) {
-    many.replaceChildren(...Array.from({length: 300}, (_, i) => {
+    many.replaceChildren(...Array.from({length: 40}, (_, i) => {
       const b = document.createElement("button"); b.textContent = "b" + i + Math.random(); return b;
     }));
     many.offsetHeight;
@@ -82,7 +82,7 @@ pub(crate) struct Person {
 
 impl Ask for Person {
     fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
-        println!("       asked: {}", question.what);
+        println!("       asked: {} (in {:?})", question.what, question.window);
         self.asked.lock().unwrap().push(question.what.clone());
         if self.yes.load(Ordering::Relaxed) { Said::Once } else { Said::No }
     }

@@ -246,7 +246,8 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
     // It is for the window with the cursor, and nobody can tell what an item does. One can have come since the look.
     // Many apps can't say what has the cursor, and only here does it matter.
     let asks = s.files.are_open(until) || s.in_dialog(until)?;
-    let focus = if asks { keys::focus(s, until)? } else { None };
+    let focus = keys::focus(s, until);
+    let focus = if asks { focus? } else { focus.ok().flatten() };
     cursor::may_go(s, focus.as_ref(), cursor::Sent::Other, until)?;
     s.files.come(until)?;
     s.files.same(until)?;

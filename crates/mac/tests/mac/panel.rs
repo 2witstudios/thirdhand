@@ -109,9 +109,9 @@ pub(crate) fn focus(run: i32, when: &str) -> bool {
     let (mut at, mut all, mut roles) = (up(&app, "AXFocusedUIElement"), Vec::new(), Vec::new());
     let mut file = false;
     while let Some(el) = at.filter(|_| all.len() < 12) {
-        let told = ["AXRole", "AXIdentifier", "AXFilename", "AXValue"]
+        let told = ["AXRole", "AXIdentifier", "AXFilename", "AXValue", "AXSubrole"]
             .map(|what| text(&el, what).unwrap_or("-".into()));
-        file |= told[2] != "-" || told[0] == "AXRow";
+        file |= told[2] != "-" || told[0] == "AXRow" || told[1] == "ShrinkToFit Text Field";
         roles.push(told[0].clone());
         all.push(told.join(" "));
         at = up(&el, "AXParent");
@@ -140,9 +140,13 @@ pub(crate) fn click(run: i32, name: &str, times: usize, right: bool) {
     let Some(el) = find(run, "AXFilename", name, &["AXWebArea"]) else {
         return println!("       no name to click");
     };
+    press(&el, times, right);
+}
+
+fn press(el: &AXUIElement, times: usize, right: bool) {
     let pair = |what, kind| {
         let mut to = [0f64; 2];
-        let value = get(&el, what)?.downcast::<AXValue>().ok()?;
+        let value = get(el, what)?.downcast::<AXValue>().ok()?;
         // SAFETY: a point and a size are two numbers each, and the kind is checked by the call.
         unsafe { value.value(kind, NonNull::from(&mut to).cast()) }.then_some(to)
     };
@@ -169,13 +173,20 @@ pub(crate) fn click(run: i32, name: &str, times: usize, right: bool) {
     }
 }
 
-/// Brings the window with the page over the others of its app.
-pub(crate) fn raise(run: i32) {
-    let window = find(run, "AXRole", "AXWebArea", &[]).and_then(|page| get(&page, "AXWindow"));
-    let window = window.and_then(|w| w.downcast::<AXUIElement>().ok()).unwrap();
+/// Brings the window with the page over the others of its app, and clicks into the page. Whether that has the cursor then.
+pub(crate) fn raise(run: i32) -> bool {
+    let up = |el: &AXUIElement, what| get(el, what).and_then(|v| v.downcast::<AXUIElement>().ok());
+    let words = find(run, "AXValue", "Photos for the shop", &[]).unwrap();
+    let window = up(&words, "AXWindow").unwrap();
     // SAFETY: it takes a name and gives a number.
     let done = unsafe { window.perform_action(&CFString::from_str("AXRaise")) };
-    println!("       the window with the page is raised: {done:?}");
+    std::thread::park_timeout(Duration::from_millis(500));
+    press(&words, 1, false);
+    // SAFETY: any number will do.
+    let app = unsafe { AXUIElement::new_application(run) };
+    let has = up(&app, "AXFocusedWindow") == Some(window);
+    println!("       the window with the page is raised: {done:?}, and has the keyboard: {has}");
+    has
 }
 
 /// Puts the cursor into this name in a window for files.

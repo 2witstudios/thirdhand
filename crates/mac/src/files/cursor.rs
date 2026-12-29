@@ -18,6 +18,9 @@ pub(crate) const NOT_NOW: &str =
     "it can't be used now, so nothing was sent. Look again, and use what shows there";
 const OPENS: &str = "it could give the website a file that the person wasn't asked about. Click the button that opens \
     instead, or use `choose`";
+/// The field that "Rename" in such a window brings up. It is in a small window of its own, which hangs on nothing and says nothing
+/// of a file (Safari and Chrome on 15, run 52432080961).
+const RENAMES: &str = "ShrinkToFit Text Field";
 /// What shows files.
 const LISTS: [&str; 4] = ["AXOutline", "AXTable", "AXList", "AXBrowser"];
 /// Windows in windows for files are less deep than this.
@@ -50,11 +53,16 @@ pub(super) struct Around {
 pub(super) fn refused(all: &[Around], open: bool, sent: Sent) -> Option<&'static str> {
     let panel = |a: &Around| matches!(a.id.as_str(), "open-panel" | "save-panel");
     let first = all.first();
+    if first.is_some_and(|a| a.id == RENAMES) {
+        return Some(NAME);
+    }
     let Some(at) = all.iter().position(panel) else {
         // The page behind such a window is off, and a window alone says nothing.
         let nothing =
             first.is_none_or(|a| matches!(a.role.as_str(), "AXApplication" | "AXWindow" | "AXSheet"));
-        return (open && (nothing || all.iter().any(|a| a.under))).then_some(NOT_NOW);
+        // Nor is a small window beside it known to be another of the app's own.
+        let odd = |a: &Around| a.under || a.role == "AXWindow" && a.subrole != "AXStandardWindow";
+        return (open && (nothing || all.iter().any(odd))).then_some(NOT_NOW);
     };
     if all[..at].iter().any(|a| a.file || matches!(a.role.as_str(), "AXRow" | "AXCell")) {
         return Some(NAME);
@@ -87,7 +95,9 @@ pub(crate) fn may_go(s: &Session, el: Option<&El>, sent: Sent, until: Moment) ->
     static ASKED: LazyLock<Names> =
         LazyLock::new(|| Names::new(&["AXRole", "AXSubrole", "AXIdentifier", "AXFilename", "AXParent"]));
     let open = s.files.are_open(until);
-    if !open && !s.in_dialog(until)? {
+    // Where files are saved such a field has the app's attention, and not the dialog. In Finder it is anybody's to use.
+    let renames = || s.key != "com.apple.finder" && el.is_some_and(|el| super::is(el, RENAMES, until));
+    if !open && !s.in_dialog(until)? && !renames() {
         return Ok(());
     }
     let (mut all, mut at) = (Vec::new(), el.cloned());
