@@ -292,7 +292,16 @@ The rows are gone through from the top, and the first that fits holds.
   - **The first Windows release waits for it:** no old look and no wrong press with a busy page.
   - _Open: which sign, and how long to wait for it. One to try is to ask the browser what lies at the middle of the page. In a page that wasn't drawn, that made 120 of 120 looks true and stopped 120 of 120 steps by the old name. With a busy page it wasn't tried. Also open is whether the inner window is shown behind the lock where pages are true, with the browser's policy off._
   - **On a Mac** this isn't measured yet. Its trial with the display off gets the same row.
-- **Apps without such a window, on an unlocked PC with the display off,** aren't measured. An app built on Chromium in which it isn't found is refused. Firefox, Win32, WinUI, WinForms and WPF go on as today, which is a limit: they may be old there, and nobody would notice. The first Windows release waits for these numbers too.
+- **Other kinds of app, on an unlocked PC with the display off.** Measured on both systems with the window in sight, 20 rounds for each kind (run 52423527780), in which something in the app changed once the display was off:
+
+  | | with the display off | so |
+  |---|---|---|
+  | Win32, WinForms, WPF and WinUI | 20 of 20 looks true, and 20 of 20 presses arrived, for each | they go on as today, without a check |
+  | Electron | 20 of 20 looks old, and 20 of 20 wrong presses. With the first change, nothing read or pressed in 20 of 20, and the agent heard why | the check |
+  | WebView2, in one test app | 20 of 20 looks true, and no wrong press | the check all the same, as other apps that hold one aren't measured |
+  | Firefox | not known: the look had nothing of the page, whatever the display did | it goes on as today, which is a limit: it may be old there, and nobody would notice. The first Windows release waits for this number |
+
+  With the window covered as well and the display off, none of them was tried. An app built on Chromium in which the inner window isn't found is refused. None of this says anything of a locked PC.
 - With the display off only 8 looks counted, since the page never caught up there.
 - **What it costs:** an agent can't work in web pages once the display has gone off, so not overnight either. _Open, the owner's to decide: a setting, off at first, by which thirdhand keeps the display on while an agent works. Whether that holds, and whether it would turn on a display that is off, is to be measured._
 
@@ -379,7 +388,8 @@ So the reading form can't be built before the end of that time is measured eithe
 | the same and the steps in Win32 and WinUI, locked with the display off | whether any step is done on a locked PC once its display has gone off. Until then none is |
 | what tells thirdhand that the display went off or on | whether any step can be done on a locked PC at all |
 | the same in Firefox, an Electron app, a WebView2 inside another window, WinForms and WPF | which kinds count as fresh |
-| Firefox, Win32, WinUI, WinForms and WPF on an unlocked PC with the display off | whether they need a check as well. The first Windows release waits for it |
+| Firefox on an unlocked PC with the display off | whether it needs a check as well. The first Windows release waits for it |
+| Win32, WinUI, WinForms and WPF on an unlocked PC, covered and with the display off at once | whether they can go on without a check there too |
 | whether the address and the content always come from the same page, also after the page went to another website behind the lock | whether a web page gives any content while locked. Until then it gives none |
 | a sign from the browser that this very page is up to date, which no website can make, with a page whose script is busy, also in a frame of another website, and how long to wait for it | the second change, and with it the first Windows release |
 | a sign of freshness that no page can make | whether any step in a page is possible while locked |
