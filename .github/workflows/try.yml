@@ -1,0 +1,22 @@
+name: Trial
+# Only a throwaway branch: whether it compiles for the Mac and Windows, and what the new tests and faults say.
+on: { push: { branches: [try/frames] } }
+permissions: { contents: read }
+concurrency: { group: try-frames, cancel-in-progress: true }
+jobs:
+  part:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - cargo test -p engine --locked --test places --test websites
+          - ./check.sh tests_engine
+          - ./check.sh fmt lint rules faults
+          - ./faults.sh yes-to-a-frame-shows-its-name yes-to-a-frame-goes-by-its-site question-speaks-of-one-part frame-gone-is-not-said own-page-looked-for-in-itself
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - run: ${{ matrix.run }}
