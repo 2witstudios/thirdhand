@@ -7,6 +7,8 @@ mod cipher;
 mod common;
 #[path = "phones/connect.rs"]
 mod connect;
+#[path = "phones/never.rs"]
+mod never;
 #[path = "phones/pc.rs"]
 mod pc;
 
