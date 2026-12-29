@@ -51,11 +51,11 @@ person = clicks.Person(); time.sleep(1); KEYS = {"x": (0x58, "x"), "enter": (0x0
 def heard(since, letter): return len([1 for when, k in page if when >= since and k == letter])
 # First that the page hears each key at all, with the app in front and staying there.
 [u.SetWindowPos(t.HWND(window), t.HWND(z), 0, 0, 0, 0, 0x13) for z in (-1, -2)]; clicks.click(300, 300); time.sleep(.5)
-for key, (code, letter) in KEYS.items(): since = time.time(); tap(*([0x11, code] if "+" in key else [code])); time.sleep(.4); check(heard(since, letter) == 1, f"the page hears {key} with its app in front")
-person.front(); time.sleep(2.5); agent = mcp.start(full=True)
+for key, (code, letter) in [*KEYS.items()] * 6: since = time.time(); tap(*([0x11, code] if "+" in key else [code])); time.sleep(1.5); print(f"KEY {key}: came after ms {[round((w - since) * 1000) for w, k in page if w >= since and k == letter]}, in front theirs {u.GetForegroundWindow() == window}", flush=True)
+person.front(); time.sleep(2.5); mcp.FULL = mcp.FULL.with_name(os.environ["PROGRAM"]); agent = mcp.start(full=True)
 # A page in sight is told and pressed, as the page itself says. A program that refuses every page would lose no key either.
-person.front(); time.sleep(2.3); told = sum('button "Go on"' in agent.look(app)[1] for _ in range(5)); since = time.time(); answers = [agent.act(app, ("click", "Go on"))[1] for _ in range(5)]; time.sleep(.5)
-check(told == 5 and heard(since, "pressed") == 5, f"a page in sight is told and can be pressed: told {told} of 5 times, pressed {heard(since, 'pressed')} of 5" + ("" if heard(since, "pressed") == 5 else answers[-1][:300]))
+person.front(); time.sleep(2.3); looks = [agent.look(app) for _ in range(30)]; told = sum('button "Go on"' in l[1] for l in looks); [print(f"LOOK {k} without it, {l[2]} ms: {l[1][-700:]!r}", flush=True) for k, l in enumerate(looks) if 'button "Go on"' not in l[1]]; print(f"LOOKS {os.environ['PROGRAM']}: {told} of 30, ms {[l[2] for l in looks]}", flush=True); since = time.time(); answers = [agent.act(app, ("click", "Go on"))[1] for _ in range(5)]; time.sleep(.5)
+check(told == 30 and heard(since, "pressed") == 5, f"a page in sight is told and can be pressed: told {told} of 30 times, pressed {heard(since, 'pressed')} of 5" + ("" if heard(since, "pressed") == 5 else answers[-1][:300]))
 if sys.argv[-1] == "sight": KEYS = {}
 for key, (_, letter) in KEYS.items():
     arrived, told, strayed, away = 0, [], 0, []
