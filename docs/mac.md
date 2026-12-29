@@ -631,6 +631,9 @@ Measured by quitting, forcing and killing the app in front, 5 times each on both
   until it is there, as when an app came forward by itself.
   Twice in one run macOS 15 did put Finder there, 8 to 11 ms after the process had ended and 14 to 27 ms before AppKit had lost the app
   (run 52220211873). So the next point holds for both systems.
+  If the person's own app ends and they click nothing, nobody has the front, and there is nobody to give it back to: an agent's `front` was
+  refused for that after 10 s, some 14 s after the end (run 52488502846). It would have stayed so until an app came. So once the
+  engine wants to know whose the front is, and nobody has had it and nothing was clicked for 1.5 s, Finder is asked for.
 - **macOS 26:** 15 of 15 times the app that had been in front before was reported in front, and 0.3 to 5 ms later that the
   other had ended. Until then macOS often still says that it runs. A third app can come instead of the person's: twice in one run
   it was Finder (52215233225). AppKit still had the app that was killed, so Finder was taken for the person's choice, and stayed. Its
