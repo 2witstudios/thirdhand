@@ -322,7 +322,8 @@ impl Exactly {
         if in_page && !known {
             let draft = Draft::of(app, action, view, around, found);
             (draft.whom, draft.sums).hash(&mut all);
-        } else if !known {
+        } else if !found.given.as_ref().is_some_and(handing::Given::is_known) {
+            // Where the page that asked can't be told, the question names the window.
             says::title(app, action, view).hash(&mut all);
         }
         let says: HashSet<&str> = found.says.iter().map(String::as_str).collect();

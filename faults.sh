@@ -519,6 +519,7 @@ row-of-another-dialog-only-selects@file_window_rows ~ handing.rs ~ o.id == w.ope
 another-question-spared-in-the-window@lib ~ handing.rs ~ .all(|need| need.what == Some(What::Upload)) ~ .all(|_| true)
 next-is-a-row-without-a-name@file_window_rows ~ giving.rs ~ .filter(|name| !name.is_empty()) ~ .filter(|_| true)
 known-files-asked-twice@file_window_once ~ asking.rs ~ let known = found.given.as_ref().is_some_and(|g| g.files.is_some()); ~ let known = false;
+new-title-where-no-page-is-told@file_window_once ~ asking.rs ~ else if !found.given.as_ref().is_some_and(handing::Given::is_known) { ~ else if !known {
 named-by-a-frame@by_words ~ by_words.rs ~ c.place == of.place && ~ 
 page-renamed-asks-again@page_renamed ~ asking.rs ~ in_page && like_the_page(c) ~ false && in_page && like_the_page(c)
 page-renamed-with-a-sum@page_renamed ~ asking.rs ~ && amounts(&c.label).is_empty() && !carries(&c.label); ~ && !carries(&c.label);

@@ -29,9 +29,12 @@ impl Ask for Meanwhile {
 /// What the question names is a file and a website. The page behind goes on loading while they read it, and so may the list.
 #[test]
 fn a_yes_to_a_file_holds_whatever_else_changes_meanwhile() {
-    let gives = |change| {
+    let of = |known: bool, change| {
         let desk = rows();
         assert!(!desk.does(&[("click", "taxes 2026.pdf", "")]).failed);
+        if !known {
+            desk.fake.world().apps[0].opens.as_mut().unwrap().page = None;
+        }
         let person = Meanwhile(desk.fake.clone(), Mutex::default(), change);
         let call = Call { caller: desk.caller.clone(), person: &person, cancelled: &|| false };
         let out = desk.engine.act(&call, "Browser", &json!([{ "do": "click", "target": "Open" }]));
@@ -39,11 +42,16 @@ fn a_yes_to_a_file_holds_whatever_else_changes_meanwhile() {
         assert!(all[0].contains(TAXES), "{all:?}");
         (all.len(), all.last().unwrap().contains(TAXES), desk.record().len(), out.failed)
     };
+    let gives = |change| of(true, change);
     let once = (1, true, 1, false);
     assert_eq!(gives(|_| ()), once);
     assert_eq!(gives(|app| app.widgets.push(w(Role::Button, "One more"))), once, "the page goes on loading");
     assert_eq!(gives(|app| app.widgets[0].control.label = "Shop, 3 new".into()), once, "and has a new title");
     assert_eq!(gives(|app| app.nth(WAY).unwrap().control.selected = true), once, "another row lights up");
+    // Where nobody can tell which page asked, the name of the window is all the person has to go by.
+    assert_eq!(of(false, |_| ()), once);
+    let (times, same, ..) = of(false, |app| app.widgets[0].control.label = "Shop, 3 new".into());
+    assert_eq!((times, same), (2, true), "a new title, and no page is told");
     // Another file is another question, and so is another button.
     let other = |app: &mut FakeApp| app.nth(FIELD).unwrap().control.value = NOTES.into();
     let (times, same, ..) = gives(other);
