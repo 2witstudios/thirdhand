@@ -52,6 +52,7 @@ fn tried(chromium: bool, webkit: bool, in_safari: bool) -> bool {
 impl Drawn {
     /// What keeps the pages of these windows from being drawn, before they are read. Not asked for an app that has shown none.
     /// As long as a page has only just come in sight, the app is said not to answer: then the engine asks again, and hears the person meanwhile.
+    /// It isn't read then, but if nobody knows any more which page that is, a read has to say so first: the 3 seconds count from there.
     pub(crate) fn before(
         &mut self,
         roots: &[El],
@@ -63,7 +64,7 @@ impl Drawn {
         }
         if let Some(w) = self.young.take().filter(|_| self.patient)
             && hidden(std::slice::from_ref(&w), until) == [None]
-            && is_young(&w, self.began)
+            && w.window().is_some_and(|window| sight::waits(window, self.began))
         {
             self.young = Some(w);
             return Err(Trouble::Hung);

@@ -90,6 +90,12 @@ impl Sight {
         now
     }
 
+    /// Whether a window that is in sight since then can be waited for without a read that began at `began`. Not if it isn't known what it shows, as
+    /// after the browser was silent: the read that notes that begins the time anew, so waiting before it would only be waiting twice.
+    fn waits(&self, window: i64, since: Moment, began: Moment) -> bool {
+        began.since(since) < LONG && self.tabs.iter().any(|(known, ..)| *known == window)
+    }
+
     /// A step is about to be sent, by any agent. `window`: the one whose page it can lead away from, if it is such a step.
     fn steps(&mut self, window: Option<i64>, now: Moment) {
         let was = self.tabs.iter().find(|(known, ..)| Some(*known) == window).map(|(_, was, _)| was.clone());
@@ -186,6 +192,12 @@ pub(crate) fn since(window: i64) -> Moment {
         });
     }
     sight.since(window, now, awake)
+}
+
+/// Whether its page has only just come in sight, and it is known which one that is.
+pub(crate) fn waits(window: i64, began: Moment) -> bool {
+    let since = since(window);
+    lock(&SIGHT).waits(window, since, began)
 }
 
 /// It was seen not to be, between two looks.

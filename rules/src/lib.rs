@@ -180,7 +180,8 @@ const APART: [(&[&str], usize); 8] = [
     // And 54 so that a long list is told as far as it was read: its windows say what they are before the rows out of view, but not while
     // the app has the front for us.
     // 33 are for Safari's own lists, which a click or a key opened over the person's work.
-    (&["crates/mac/"], 9_885),
+    // 13 are for a page that a browser was silent about: it is waited for once, and not twice.
+    (&["crates/mac/"], 9_898),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
