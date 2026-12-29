@@ -58,7 +58,6 @@ fn look<T: Tree>(tree: &T, kept: &mut Kept<T::El>, el: &T::El) -> Result<(Contro
         out: Vec::new(),
         rows: HashSet::new(),
         words: Vec::new(),
-        silent: Vec::new(),
         named: false,
     };
     let mut at = Spot::default();

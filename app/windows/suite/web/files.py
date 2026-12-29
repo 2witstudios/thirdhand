@@ -1,6 +1,6 @@
 """Files for a page, through Windows' own file window: its full path in the field "File name", then Open. The person is in another app
 all the while, and what the page got is what counts. Their window stays for what comes next, and gets the front back."""
-import itertools, json, pathlib, random, re, shutil, subprocess, sys, tempfile, time
+import itertools, json, pathlib, random, shutil, subprocess, sys, tempfile, time
 from here import Watch, front_app
 from clicks import at, click, t, u
 HERE = pathlib.Path(__file__).parent.parent
@@ -28,9 +28,6 @@ def files(c, w, a, check):
                                  ("one with a short folder name", str(short / "proof.txt"), ["proof.txt 3"]), ("two at once", f'"{one}" "{two}"', ["proof.txt 3", "zwei Wörter 文.txt 5"]), ("two of two folders", f'"{one}" "{deep}"', ["proof.txt 3", "proof.txt 7"])):
             lay.append(opened()); ok, out, ms = c.act(a, ("type", "File name:", said), ("click", "Open")); right = got(want) and ok; check(f"{name} ({ms} ms)", right, (w.state["files"], out, lay[-1]))
             if not right: c.act(a, ("click", "Cancel"))
-        for name, path, want in (("a file in one step", one, ["proof.txt 3"]), ("another in one step", two, ["zwei Wörter 文.txt 5"])):
-            ok, out, ms = c.act(a, ("choose", "Screenshots: No file chosen", path)); check(f"{name} ({ms} ms)", got(want) and ok, (w.state["files"], out))
-        before = w.state["files"]; ok, out, _ = c.act(a, ("choose", "Screenshots: No file chosen", str(long / "none.txt"))); check("one step for a file that isn't there sends nothing", not ok and w.state["files"] == before, (w.state["files"], out)); c.act(a, ("click", "Cancel"))
         for name, said in (("a file that isn't there", str(long / "none.txt")), ("a folder", str(long / "in here"))):
             before = w.state["files"]; lay.append(opened()); ok, out, _ = c.act(a, ("type", "File name:", said), ("click", "Open")); end = time.time() + 3
             while "File name" not in (now := c.look(a)[1]) and time.time() < end: time.sleep(.1)
@@ -81,10 +78,6 @@ def asked(start, w, a, check):
                 one, want = new(); opens(); types(one); may(*rules); parts = f"Give the website the file “{one}” on {site}.", ALWAYS + (NOT_ALL if "upload" in rules else ""); for_ = f"{name}, allowed besides: {', '.join(rules) or 'nothing'}"
                 shown.update(refused(for_, step, lambda read, _: len(read) == 1 and parts[0] in read[0] and read[0].endswith(parts[1]))); before = w.state["files"]; ok, told, read = does("yes", step)
                 check(f"after a yes that file goes, and no other: {for_}", got(want) and before != want and len(read) == 1 and parts[0] in read[0], (before, w.state["files"], want, read, told))
-        # The same in one step: the page's button, the path, and Open.
-        one, want = new(); may("unclear"); fits = lambda read: len(read) == 1 and f"the file “{one}” on {site}." in read[0]
-        refused("choose with a path", ("choose", "Screenshots: No file chosen", one), lambda read, _: fits(read)); before = w.state["files"]; ok, told, read = does("yes", ("choose", "Open", one))
-        check("after a yes to choose with a path that file goes, and no other", ok and got(want) and before != want and fits(read), (before, w.state["files"], want, read, told))
         for question in sorted(shown): print(f"asked  {question}", flush=True)
         one, want = new(); opens(); types(one)
         for q in refused("Alt and O", ("press", "alt+o"), lambda _, told: "asked: " in told and "it can't be told which" in told): print(f"asked  {' '.join(q.split())[:600]}", flush=True)
@@ -93,14 +86,6 @@ def asked(start, w, a, check):
         # What holds more than a chat takes is asked at the computer; what was asked is in the answer all the same.
         for name, said, want in (("a folder that is a link", str(long / "way" / "proof.txt"), f"“{long / 'real' / 'proof.txt'}” on {site}"), ("a file that isn't there", str(long / "none.txt"), "it can't be told which"), ("a name without its folder", "proof.txt", "it can't be told which")):
             types(said); refused(name, ("click", "Open"), lambda _, told: "asked: " in told and want in told)
-        # A double click on its row hands a file over just as Open does. The folder's path brings its rows. Their names can be without an ending.
-        holds = "".join(random.choices("abcdefgh", k=20)); (long / "rowfile.txt").write_text(holds); want = ["rowfile.txt 20"]; types(str(long)); does("yes", ("click", "Open")); row, end = None, time.time() + 6
-        while not row and time.time() < end: row = re.search(r'row "(rowfile[^"]*)"', c.look(a)[1]); time.sleep(.1)
-        check("the folder's rows are told", bool(row), c.look(a)[1][:1500])
-        if row:
-            refused("a double click on its row", ("open", row[1]), lambda _, told: "asked: " in told and "it can't be told which" in told); check("and the page read nothing of it", holds not in w.state["read"], w.state["read"]); _, told, _ = does("yes", ("open", row[1])); went, end = got(want), time.time() + 3
-            while w.state["read"] != [holds] and time.time() < end: time.sleep(.05)
-            check("after a yes to that the page has just that file, by what is in it", went and w.state["read"] == [holds], (w.state["files"], w.state["read"], holds, told)); opens()
         types(one); may("unclear", upload="never"); refused("where files are never given", ("click", "Open"), lambda read, told: not read and "asked: " not in told)
         # Who may use this website alone is told the field and the two buttons, and of the field only their own words.
         may(only=site); ok, out, _ = c.look(a); field = [l for l in out.splitlines() if "File name:" in l]; lines = out.splitlines(); at_ = next((i for i, l in enumerate(lines) if l.strip().split(" ")[0] == "dialog"), 0)

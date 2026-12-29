@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_KEYDOWN, W
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, bar, classic, desk, ears, panels, uia};
+use crate::{No, bar, classic, desk, ears, uia};
 
 struct Keys {
     ctrl: bool,
@@ -126,7 +126,6 @@ pub(crate) fn press(
         if s.focus(windows) != judged {
             return Err(No::Changed);
         }
-        panels::may_press(s, front, None, chord, until)?;
         s.sent(front, closes, cursor, brings);
         return send(s.pid, &keys, front);
     }
@@ -139,10 +138,8 @@ pub(crate) fn press(
     let window = window.ok_or(No::Gone)?;
     s.sure(window)?;
     let Some(node) = node else { return Err(No::Front) };
-    let to = classic::field(&node).map_or(node.window, |f| f.0);
-    panels::may_press(s, window, Some(to), chord, until)?;
     s.sent(window, closes, None, brings);
-    if !post(&keys, to) {
+    if !post(&keys, classic::field(&node).map_or(node.window, |f| f.0)) {
         return Err(No::Front);
     }
     Ok(Answer::Shown)

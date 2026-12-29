@@ -58,9 +58,6 @@ impl Hands for Odd {
     fn person(&self) -> Person {
         self.fake.person()
     }
-    fn awaits(&self, app: &App, page: &Place) {
-        self.fake.awaits(app, page);
-    }
     fn give_back(&self) {
         self.fake.give_back();
     }

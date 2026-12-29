@@ -6,7 +6,6 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 
 use engine::hands::Moment;
-use objc2_application_services::AXError;
 
 use crate::ax::{El, Lost, Names, Value, Whole};
 use crate::clock;
@@ -38,7 +37,6 @@ const HINT: &str = "AXPlaceholderValue";
 const TEXT: &str = "AXStaticText";
 /// Its name and what describes it.
 const TITLE: std::ops::Range<usize> = 2..4;
-const DESCRIPTION: usize = 3;
 const VALUE: usize = 5;
 const ADDRESS: usize = 9;
 const LOADED: usize = 10;
@@ -131,19 +129,11 @@ pub(crate) fn facts(all: &[Value]) -> Option<Facts<El>> {
             // A worse name than the one it couldn't tell would be taken for it.
             name: names.iter().take_while(|n| n.text().is_empty()).any(Value::unclear),
             value: value.unclear(),
-            fails: fails(all),
             inside: children.unclear(),
             address: address.unclear(),
         },
         children: children.elements(),
     })
-}
-
-/// Whether it failed to say what describes it, and that is all it couldn't say or left out. So does the picture beside a file's
-/// name in the window for files, every time (run 52330135417).
-fn fails(all: &[Value]) -> bool {
-    let other = |(at, v): (usize, &Value)| at != DESCRIPTION && (v.unclear() || v.missing());
-    all[DESCRIPTION].error() == Some(AXError::Failure) && !all[..FACTS.len()].iter().enumerate().any(other)
 }
 
 /// Whether it says that it has no title. Then the text that it says is its name is one, even if it can't tell what
@@ -159,7 +149,6 @@ fn silent(all: &[Value], about: &Facts<El>) -> bool {
     let speaks = matches!(about.role.as_str(), TEXT | "AXHeading");
     let wordless = speaks && about.label.is_empty() && about.value.is_empty();
     wordless && missing(TITLE.start..VALUE + 1)
-        || about.role == "AXImage" && about.unread.name && missing(0..FACTS.len())
         || matches!(about.role.as_str(), "AXWebArea" | "AXLink") && missing(ADDRESS..ADDRESS + 1)
         || about.role == "AXWebArea" && missing(LOADED..LOADED + 1)
 }
@@ -224,13 +213,7 @@ impl Asking<'_> {
                 Some(words) => Some(words.clone()),
                 None => words(
                     || text.get("AXRole", self.until).map(|role| role.text()),
-                    || {
-                        let role = |el: &El| el.get("AXRole", self.until).map(|role| role.text());
-                        let [one, other] = [&text, el];
-                        together([one, other].map(|el| window(el, self.until)), |n| {
-                            sheet([one, other][n], |el| self.parent(el), role)
-                        })
-                    },
+                    || Ok(window(&text, self.until)? == window(el, self.until)?),
                     || text.get("AXValue", self.until),
                 )?,
             },
@@ -250,40 +233,6 @@ impl Asking<'_> {
         }
         Ok(about)
     }
-}
-
-/// How far up a window or a sheet is looked for.
-const LEVELS: usize = 16;
-
-/// Whether two things are in the same window, by what each says is its own. In the system's window for saving neither tells one
-/// (run 52471467890): then by what each is in. If only one of them tells, it isn't known.
-fn together<W: PartialEq>(
-    told: [Result<W, Lost>; 2],
-    sheet: impl Fn(usize) -> Result<W, Lost>,
-) -> Result<bool, Lost> {
-    match told {
-        [Err(Lost::Unclear | Lost::Nothing), Err(Lost::Unclear | Lost::Nothing)] => {
-            Ok(sheet(0)? == sheet(1)?)
-        }
-        [one, other] => Ok(one? == other?),
-    }
-}
-
-/// The first window or sheet around this. One on the way that can't tell its role could be one.
-fn sheet<W>(
-    el: &W,
-    up: impl Fn(&W) -> Result<W, Lost>,
-    role: impl Fn(&W) -> Result<String, Lost>,
-) -> Result<W, Lost> {
-    let mut at = up(el)?;
-    for _ in 0..LEVELS {
-        match role(&at)?.as_str() {
-            "" => break,
-            "AXWindow" | "AXSheet" => return Ok(at),
-            _ => at = up(&at)?,
-        }
-    }
-    Err(Lost::Unclear)
 }
 
 /// The window that this is in.
@@ -366,10 +315,6 @@ impl Tree for Asking<'_> {
 
     fn place(&self, row: &El) -> Option<usize> {
         row.get("AXIndex", self.until).ok()?.text().parse().ok()
-    }
-
-    fn file(&self, row: &El) -> Option<String> {
-        crate::files::file(row, self.until)
     }
 
     fn parent(&self, el: &El) -> Result<El, Lost> {

@@ -30,7 +30,6 @@ mod folders;
 mod forbidden;
 mod found;
 pub mod front;
-mod giving;
 pub mod guard;
 mod habit;
 mod halt;

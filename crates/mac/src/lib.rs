@@ -10,7 +10,6 @@ use engine::guard::Permit;
 use engine::hands::{
     Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble, What,
 };
-use engine::place::Place;
 use engine::view::View;
 
 use objc2::rc::autoreleasepool;
@@ -25,7 +24,6 @@ mod click;
 pub mod clock;
 mod drawn;
 mod ears;
-mod files;
 pub mod front;
 pub mod helper;
 mod hotkeys;
@@ -34,7 +32,6 @@ mod kinds;
 mod locked;
 mod menus;
 mod opening;
-mod panels;
 pub mod person;
 mod popups;
 pub mod question;
@@ -235,14 +232,11 @@ impl Hands for Mac {
         })
     }
 
-    fn awaits(&self, app: &App, page: &Place) {
-        if let Ok(session) = self.session(app) {
-            lock(&session).files.asked.awaits(page);
-        }
-    }
-
     fn person(&self) -> Person {
-        pool(|| Person { front: front::now(), idle: touch::still() })
+        pool(|| {
+            front::back::somebody();
+            Person { front: front::now(), idle: touch::still() }
+        })
     }
 
     fn give_back(&self) {

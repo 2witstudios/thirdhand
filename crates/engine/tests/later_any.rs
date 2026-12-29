@@ -86,7 +86,7 @@ fn form(odds: Odds) -> Desk {
         deep(w(Role::Button, "Open"), 22, 2),
     ]);
     let disk = vec![(FILE.to_owned(), FILE.to_owned())];
-    app.opens = Some(Opens { by: (21, 22), disk, page: Some(Place::page(PAGE, None)), ..Opens::default() });
+    app.opens = Some(Opens { by: (21, 22), disk, page: Some(Place::page(PAGE, None)) });
     drop(world);
     desk
 }

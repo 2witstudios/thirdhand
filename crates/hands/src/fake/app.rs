@@ -126,8 +126,6 @@ pub struct FakeApp {
     pub files: Vec<File>,
     /// Its window for opening files.
     pub opens: Option<Opens>,
-    /// What the platform doesn't have used, by its number, and why.
-    pub withheld: Vec<(u64, &'static str)>,
     /// Whether it has more than is ever read.
     pub cut: bool,
     /// Until when its page says that it is still loading.
@@ -227,8 +225,14 @@ impl FakeApp {
         for (id, widget) in (1..).zip(&mut widgets) {
             widget.control.id = Id(run * 1000 + id);
         }
-        let (name, key) = (name.to_owned(), format!("test.{}", name.to_lowercase()));
-        let app = App { run, name, key, kind: Kind::Ordinary, running: true, installed: true };
+        let app = App {
+            run,
+            name: name.to_owned(),
+            key: format!("test.{}", name.to_lowercase()),
+            kind: Kind::Ordinary,
+            running: true,
+            installed: true,
+        };
         FakeApp {
             app,
             widgets,
@@ -239,7 +243,6 @@ impl FakeApp {
             default: None,
             files: Vec::new(),
             opens: None,
-            withheld: Vec::new(),
             cut: false,
             loads: Moment::default(),
             pageless: Vec::new(),
