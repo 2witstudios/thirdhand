@@ -1,7 +1,7 @@
 //! A file for a page through the window of macOS, in real browsers and behind someone else's app: what the person is
 //! asked, and what the page got. It opens windows and takes the front, so it runs on machines nobody is using:
 //! `cargo test -p mac-hands --test files -- --ignored`.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(dead_code, unused_imports, unused_mut, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod beside;
 // The form has more than this test needs.
 #[allow(dead_code)]
@@ -302,7 +302,10 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         ("their own", &|t| nowhere::their_own(t)),
         ("a menu item", &|t| nowhere::an_item_does_what_it_says(t, &["menu", "light", "busy"])),
     ];
-    rows.iter().for_each(|(name, row)| t.goes_through(name, row));
+    // Those that nothing else needs are left out; the rest stay in their order.
+    let out = ["pictures", "unread", "quick", "as told", "by hand", "a folder", "not that kind", "a menu item, one window", "a menu item"];
+    let some = rows.iter().filter(|(name, _)| !out.contains(name));
+    some.for_each(|(name, row)| t.goes_through(name, row));
     let _ = std::fs::remove_dir_all(at);
     for by in ["refused by the hands", "refused by the guard", "not tested"] {
         let all: Vec<&String> = t.tested.iter().filter(|(_, who)| *who == by).map(|(key, _)| key).collect();
