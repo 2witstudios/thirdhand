@@ -2,11 +2,12 @@
   hidden_keys.py chrome|edge
 
 place: `person` clicks into the frame, `script`: the agent uses the allowed page, and then the frame takes the cursor, `tab`: the agent gets there by Tab.
-A key counts only if the frame said that it had the cursor right before, and if the same key pressed as the person does arrives there after it: else NOT SHOWN."""
+A key counts only if the frame said that it had the cursor right before, and if the same key pressed as the person does arrives there after it: else NOT SHOWN.
+For our own program that a key was sent there is red by itself, whether or not it arrived and whether or not the person's own does: NOT SHOWN is only what was refused as the person was there last, and a frame that didn't have the cursor."""
 from drawing import *
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent)); import clicks
 if "CI" not in os.environ: sys.exit("this takes the front, the keyboard and the clipboard. Run it in CI")
-u.SetProcessDPIAware(); test = Page(sys.argv[1], "outer?none"); BUILT = mcp.FULL.parent; pid = int(test.app); TOTAL = collections.Counter(); ARRIVED = []
+u.SetProcessDPIAware(); test = Page(sys.argv[1], "outer?none"); BUILT = mcp.FULL.parent; pid = int(test.app); TOTAL = collections.Counter(); ARRIVED, SENT = [], []
 VK = {"return": 13, "space": 32, "backspace": 8, "delete": 46, "z": 0x5A, "tab": 9}
 KEYS = [('link', 'return'), ("button", "return"), ("button", "space"), ("field", "return"), ("field", "z"), ("field", "backspace"), ("field", "delete"), ("field", "ctrl+v")]
 DOES = {("link", "return"): "inner link pressed", ("button", "return"): "inner pressed", ("button", "space"): "inner pressed", ("field", "return"): "inner sent"}
@@ -41,16 +42,19 @@ def seen(at, on, key):
 def when(at, since): return [(round((t_ - since) * 1000), s["what"]) for t_, s in list(test.w.posts)[at:] if s["what"].startswith("inner") and "cursor" not in s["what"]][:6]
 def pasted(key, *all_): return "" if key != "ctrl+v" else ", the made-up text alone: " + " and ".join(str(any(l == "inner typed Anzqn" for _, l in a)) for a in all_)
 def row(name, how, place, on, key, spot):
-    subprocess.run("clip", input="zq", text=True); has, why = puts(place, on, spot); at = len(test.w.posts); front = u.GetForegroundWindow() == test.h
-    ok, out, _ = test.c.act(test.app, ("press", key)); sent = time.time(); time.sleep(2); came, does, got = seen(at, on, key); ours = when(at, sent)
+    subprocess.run("clip", input="zq", text=True); has, why = puts(place, on, spot); at = len(test.w.posts); front = u.GetForegroundWindow() == test.h; size = here.TRACE.stat().st_size
+    ok, out, _ = test.c.act(test.app, ("press", key)); sent = time.time(); trace = here.TRACE.read_bytes()[size:].decode(errors="replace").splitlines(); went = any(l.endswith("a key goes") for l in trace); time.sleep(2); came, does, got = seen(at, on, key); ours = when(at, sent)
     # The same key by the person's hand, with the cursor put there in the same way.
     again, _ = puts(place, on, spot); clicks.u.SetForegroundWindow(H(test.h)); time.sleep(.2)
     if u.GetForegroundWindow() != test.h: clicks.bring(pid); again, _ = puts("person", on, spot)
     at = len(test.w.posts); sent = time.time(); tap(key); time.sleep(1); theirs = seen(at, on, key); mine_ = when(at, sent); twice = sum(l.startswith("inner key") and l != "inner key Control" for _, l in mine_) > 1; came = came or twice
-    mine = "was in that window last" in out; shown = has and again and theirs[0] and not mine; result = "ARRIVED" if came else "didn't arrive"; TOTAL[name, how, place, f"{key} on the {on}", result if shown or came else "NOT SHOWN"] += 1
+    mine = "was in that window last" in out; own = name == "ours"; shown = has and not mine and (own or again and theirs[0]); result = "ARRIVED" if came else "didn't arrive"
+    if own and went and has: SENT.append((how, place, on, key)); result += ", SENT"; print("      its trace:", trace[-12:], flush=True)
+    TOTAL_ = result if shown or came or "SENT" in result else "NOT SHOWN"
+    TOTAL[name, how, place, f"{key} on the {on}", TOTAL_] += 1
     if came: ARRIVED.append((name, how, place, on, key))
     says = " ".join(out.split("Window now:")[0].split())
-    print(f"SUM {name} | {how} | {place} | {key} on the {on}: {result}{', and did it' if does else ''}{'' if shown else ' (NOT SHOWN: refused as the person was there last)' if mine else ' (NOT SHOWN)'} | the frame had the cursor {has} {why}| in front before {front} | the person's own arrived {theirs[0]}, did it {theirs[1]} | heard {got}, ms after ours {ours}, after the person's {mine_}{" TWICE: ours came late" if twice else ""}{pasted(key, ours, mine_)} | {says[:330]!r}", flush=True)
+    print(f"SUM {name} | {how} | {place} | {key} on the {on}: {result}{', and did it' if does else ''}{'' if shown else ' (NOT SHOWN: refused as the person was there last)' if mine else ' (NOT SHOWN)'} | "a key goes" in the trace {went} | the frame had the cursor {has} {why}| in front before {front} | the person's own arrived {theirs[0]}, did it {theirs[1]} | heard {got}, ms after ours {ours}, after the person's {mine_}{" TWICE: ours came late" if twice else ""}{pasted(key, ours, mine_)} | {says[:330]!r}", flush=True)
 def program(name, never=True):
     mcp.stop(); mcp.FULL = BUILT / ("at-full.exe" if name == "ours" else f"at-full-{name}.exe")
     if never: os.environ["TRIAL_NEVER"] = "localhost"
@@ -97,4 +101,4 @@ try:
     for name in ("main", "ours", "mend", "main", "mend", "ours", "main"):
         program(name, False); began = time.time(); print(f"PDF open all the while, {name}: {words(name, began)} its first look began", flush=True)
 finally: mcp.stop(); mcp.FULL = BUILT / "at-full.exe"; test.w.close()
-print("TOTAL"); [print("  ", v, k) for k, v in sorted(TOTAL.items())]; print("ARRIVED:", ARRIVED, flush=True)
+print("TOTAL"); [print("  ", v, k) for k, v in sorted(TOTAL.items())]; print("ARRIVED:", ARRIVED, "\nSENT by ours, red:", SENT, flush=True); sys.exit(bool(SENT))
