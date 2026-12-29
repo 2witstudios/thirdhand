@@ -148,7 +148,7 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
             log("changed", label, json!(now));
         }
         (EMAIL, EN_KILLFOCUS) => log("left", "Email", Value::Null),
-        // What stands there says what the app does: it asks in a box of the system's, opens a dialog of its own, or switches Save off.
+        // What stands there says what the app does: it asks in a box of the system's, opens a dialog of its own, switches Save off, or is busy for a while.
         (DATE, EN_KILLFOCUS) => {
             let now = text(control);
             // SAFETY: a live window of ours, or none.
@@ -159,6 +159,9 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
                 unsafe { MessageBoxW(Some(window), w!("That is no date."), w!("Date"), MB_OK) };
             } else if now == "own" {
                 rename(window);
+            } else if now == "busy" {
+                log("busy", "Date", Value::Null);
+                std::thread::sleep(std::time::Duration::from_millis(1200));
             }
         }
         (THEIRS, EN_CHANGE) => {
