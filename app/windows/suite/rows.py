@@ -55,6 +55,8 @@ try:
             for how in ("another in its place", "one of its name comes before it", "the first of two", "the second of two", "the second, and the first goes"):
                 for row in (1003, 1150): changing(n, how, row)
             changing(n, "a twin comes as it scrolls", 1150); changing(n, "it is called something else", 1003)
+        # A refusal is right each time in these, but not every time.
+        wrong += [f"{how}: the judged one was never chosen" for how in ("one of its name comes before it", "the second, and the first goes", "a twin comes as it scrolls") if not seen[how, "the judged one"]]
 finally:
     if app: app.close()
     mcp.stop()
