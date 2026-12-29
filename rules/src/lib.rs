@@ -134,7 +134,8 @@ const APART: [(&[&str], usize); 8] = [
     // 12 so that a click of the person's that is just bringing an app forward isn't lost with the letters after it.
     // 679 so that a page of Chrome or Edge is told and used only while its browser draws it. 13 of those say that a page is still loading
     // also where another window of the browser has one, and 18 that a question which the browser doesn't answer is never taken for an answer.
-    // 47 so that a button isn't pressed before the app has taken the text in the fields that we never entered or left: it saved the old one.
+    // 50 so that a button isn't pressed before the app has taken the text in the fields that we never entered or left: it saved the old one.
+    // 3 of those let it go on in a dialog that opened without taking the front.
     (&["crates/windows/", "app/windows/"], 10_323),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
