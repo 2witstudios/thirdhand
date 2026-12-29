@@ -40,12 +40,12 @@ def tried(kind, target, keys):
     time.sleep(.2); lines = here.TRACE.read_bytes()[was:].decode("utf8", "replace").splitlines(); got = all_[kind]; got["asked for"] += 2 * len(keys)
     got["went"] += sum(l.endswith("a key goes") for l in lines); got["by its own window"] += sum(l.endswith("STILL by its window") for l in lines); got["arrived"] += sum(r["what"] == "key there" for r in app.rows()[rows:])
     for l in lines:
-        if not (m := re.search(r"STILL claims (\w+) old (\w+) new (\w+) fits (\w+) judged (\d+) named (\S+) oldlate (\w+) newlate (\w+) took (\d+) left (\d+)", l)): continue
-        claims, old, new, fits, judged, at, oldlate, newlate, took, left = m.groups(); own = "it said so itself" if claims == "true" else "Windows' word alone, as before"; small[kind].append(int(took) / 1000); got[own] += 1
+        if not (m := re.search(r"STILL claims (\w+) old (\w+) new (\w+) fits (\w+) judged (\d+) named (\S+) oldlate (\w+) newlate (\w+) took (\d+) left (\d+) types (\w+)", l)): continue
+        claims, old, new, fits, judged, at, oldlate, newlate, took, left, types = m.groups(); own = "it said so itself" if claims == "true" else "Windows' word alone, as before"; small[kind].append(int(took) / 1000); own += ", a key that types" if types == "true" else ", a key that types nothing"; got[own] += 1
         if fits == "false": got[own + ": refused by both"] += 1
         if oldlate == "true": got["no answer in time, by both"] += 1
         elif newlate == "true": got["no answer in time, ONLY THE NEW ONE"] += 1
-        if old == "true" and new == "false": got["REFUSED ONLY BY THE NEW ONE"] += 1; at = re.sub(r"\D", "", at); named[kind][f"judged {SORTS.get(int(judged), judged)}, Windows names {SORTS.get(int(at or 0), at or 'nothing')}, late {newlate}, {left} ms were left"] += 1; print("ONLY BY THE NEW ONE", kind, [re.findall(r"^\d+\. .{0,300}", s, re.M) for s in said], flush=True)
+        if old == "true" and new == "false": got["REFUSED ONLY BY THE NEW ONE, " + own] += 1; at = re.sub(r"\D", "", at); named[kind][f"judged {SORTS.get(int(judged), judged)}, Windows names {SORTS.get(int(at or 0), at or 'nothing')}, late {newlate}, {left} ms were left"] += 1; print("ONLY BY THE NEW ONE", kind, [re.findall(r"^\d+\. .{0,300}", s, re.M) for s in said], flush=True)
     return said
 try:
     if person: person.front()

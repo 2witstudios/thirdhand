@@ -79,7 +79,7 @@ impl Session {
         let fits = |k: &Option<read::Key>| k.is_some() && (*k == key || !types);
         let new = named.clone().flatten() == now && now.is_some();
         clock::trace(&format!(
-            "STILL claims {claims} old {} new {new} fits {} judged {sort} named {:?} oldlate {} newlate {} took {took} left {left}",
+            "STILL claims {claims} old {} new {new} fits {} judged {sort} named {:?} oldlate {} newlate {} took {took} left {left} types {types}",
             now.is_some(),
             fits(&now),
             named.as_ref().and_then(|n| n.as_ref().map(|k| k.1)),
