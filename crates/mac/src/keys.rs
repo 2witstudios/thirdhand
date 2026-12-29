@@ -129,12 +129,13 @@ pub(crate) fn press(
         // What has the cursor counts only there.
         return Err(No::Front);
     }
-    let focus = s.app.get("AXFocusedUIElement", until);
-    let focus: Option<El> = match focus {
-        Ok(value) => value.element(),
-        Err(crate::ax::Lost::Nothing) => None,
-        Err(lost) => return Err(lost.into()),
+    let app = s.app.clone();
+    let cursor = || match app.get("AXFocusedUIElement", until) {
+        Ok(value) => Ok(value.element()),
+        Err(crate::ax::Lost::Nothing) => Ok(None),
+        Err(lost) => Err(No::from(lost)),
     };
+    let focus: Option<El> = cursor()?;
     match (&focus, at) {
         (Some(el), Some(c)) => {
             if s.same(c, until)? != *el {
@@ -173,6 +174,10 @@ pub(crate) fn press(
     let letter = letter
         .filter(|_| !chord.commands())
         .map(|l| if chord.shift { l.to_uppercase().collect() } else { l.to_string() });
+    // Last of all: the app was asked more since, and can have been busy and then put its cursor into a password field.
+    if cursor()? != focus {
+        return Err(No::Changed);
+    }
     send(s.pid, code, held, letter.as_deref())?;
     Ok(Answer::Told)
 }
