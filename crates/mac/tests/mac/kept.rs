@@ -6,10 +6,9 @@ use std::sync::atomic::Ordering::SeqCst;
 use std::time::Duration;
 
 use mac_hands::clock;
-use objc2_core_graphics::CGEventFlags;
 use serde_json::{Value, json};
 
-use super::shop::{SLOW, mark, number, pause, said};
+use super::shop::{SAID, SLOW, mark, number, pause, said};
 use super::{Trial, hardware, raw};
 
 /// What the browser calls its button for Back or Forward.
@@ -25,10 +24,17 @@ fn bar(browser: &str, forward: bool) -> &'static str {
 /// The person has this browser in front, and presses a key as from the hardware, or its button.
 fn person(browser: &str, run: i32, forward: bool, by_key: bool) {
     if by_key {
-        hardware::key(if forward { 30 } else { 33 }, CGEventFlags::MaskCommand);
+        hardware::key(if forward { 30 } else { 33 }, true);
     } else {
         hardware::press(&raw::find(run, "AXButton", bar(browser, forward)).expect("no such button"));
     }
+}
+
+/// What it became as it came back as the browser had kept it.
+fn came_back(from: usize) -> String {
+    let changed = said(from, "changed ", 10_000);
+    changed
+        .unwrap_or_else(|| panic!("it didn't come back as it was kept: {:?}", &SAID.lock().unwrap()[from..]))
 }
 
 impl Trial {
@@ -49,7 +55,7 @@ impl Trial {
     /// Of two rounds one asks for the button as it was. A person who has just used the computer can hold a press up, so then only a wrong one
     /// counts (`theirs`).
     fn goes_by(&self, what: &str, n: usize, was: u64, from: usize, told: &str, theirs: bool) {
-        let changed = said(from, "changed ", 10_000).expect("it didn't come back as it was kept");
+        let changed = came_back(from);
         let began = clock::now();
         let look = self.look().text;
         let (looked, free) = (clock::now().since(began), said(from, "free", 0).is_some());
@@ -145,13 +151,14 @@ impl Trial {
                 pause(600);
                 let (from, away) = (mark(), area());
                 let told = comes();
-                said(from, "changed ", 10_000).expect("it didn't come back as it was kept");
+                came_back(from);
+                self.goes_by(what, n, was, from, &told, what.contains("person"));
+                // Safari names its page only once the script is done.
                 println!(
                     "       ELEMENTS: the page after the link is the one before it {}, and the one after Back is {}",
                     away == before,
                     area() == before
                 );
-                self.goes_by(what, n, was, from, &told, what.contains("person"));
                 was += 1;
                 pause(300);
             }
