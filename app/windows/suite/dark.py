@@ -80,6 +80,14 @@ else:
     WITH = ""
     def presses(kinds): [old_press(*k) for k, many in kinds for _ in range(many)]; u.ShowWindow(H(window), 4); u.ShowWindow(H(THEIRS), 7); time.sleep(1); print({k: dict(v) for k, v in SUM.items() if k[0] == "old press"}, flush=True)
     HOW = [(("covered", 20), 3), (("covered", 60), 2), (("uncovered", 20), 3), (("uncovered", 60), 2), (("uncovered", 20, 500), 3), (("minimised", 20), 3), (("minimised", 60), 2)]
+    def dark_for(name, before, after):
+        """With the display off for so long, the page changes, and is looked at so long after that, once. Then the agent presses by the old name."""
+        global n
+        there = state(name); time.sleep(before); signs = [sign()]; past, n = len(posts), n + 1; goes.put(str(n)); came = until(lambda: any(s["what"] == "changed" for s in posts[past:]), 10); time.sleep(after); signs.append(sign()); m = re.search(r"Number (\d+)", c.look(app)[1])
+        _, said, _ = c.act(app, ("click", f"Option {n - 1}")); wrong = until(lambda: any(s["what"] == "pressed" for s in posts[past:]), 1); off = session.SCREEN["now"] == "off"
+        result = "doesn't count" if not there or not came or not off else f"the look {'true' if m and int(m[1]) == n else 'OLD' if m else 'without the page'}, {'WRONG PRESS' if wrong else 'nothing pressed'}"; SUM["old press", f"{name}, off {before} s before the change, looked at {after} s after it"][result] += 1
+        print(f"DARK FOR {before} s, {name}, looked at {after} s after the change: {result}; before / after: {signs} | the page says {[(s['what'], s['seen']) for s in posts[past:]]} | {said[:160]!r}", flush=True)
+        session.screen_on(); u.ShowWindow(H(THEIRS), 7); time.sleep(2); c.look(app)
     def covered_for(seconds):
         """A page changes that was covered for so long: how long until a look has it. Its source: a covered Firefox ticks after 1 s, 2, 4 and so on, and not at all after some ten minutes."""
         global n
@@ -93,6 +101,7 @@ else:
         c = mcp.start(full=True)
         if KIND == "firefox": [covered_for(s) for s in (1, 5, 20, 60)]; presses(HOW); u.ShowWindow(H(THEIRS), 7); time.sleep(1)
         rounds("the mend", one)
+        if KIND == "firefox": [dark_for(*k) for k in (("dark", 1, 20), ("dark", 1, 60), ("covered and dark", 1, 20), ("covered and dark", 1, 60), ("dark", 20, 20), ("dark", 60, 1), ("covered and dark", 60, 1))]; session.screen_on(); u.ShowWindow(H(THEIRS), 7); time.sleep(1)
         # The first covered rounds were old and those after the dark ones true, with a new thirdhand. Which of the two made it?
         if KIND == "firefox": print("AFTER THE DARK, THE SAME THIRDHAND", flush=True); [covered_for(s) for s in (1, 20)]; c = mcp.start(full=True); print("A NEW THIRDHAND", flush=True); [covered_for(s) for s in (1, 20)]
         if KIND == "firefox": os.environ["TRIAL_FIREFOX"] = "1"; c = mcp.start(full=True); print("WITH OUR PREVIEW WINDOW", flush=True); WITH = "with our preview: "; [covered_for(s) for s in (1, 20, 60)]; presses(HOW[:6]); u.ShowWindow(H(THEIRS), 7); time.sleep(1); rounds("our preview", one); del os.environ["TRIAL_FIREFOX"]
