@@ -14,7 +14,7 @@ use crate::session::Session;
 use crate::uia::Element;
 use crate::{
     No, bars, beside, boxes, claim, clicks, clock, desk, drawn, ears, focus, front, keys, menus, pages,
-    panels, quirks,
+    panels, person, quirks,
 };
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
@@ -247,6 +247,8 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
             Err(No::Hung) => return Ok(Answer::Silent),
             has => has.is_err(),
         };
+        // That can have taken a while: see `press_unfocused`.
+        person::can_work(false)?;
         let answer = classic::write(field, node.control.role == Role::Area, text, own, until)?;
         if without {
             ears::tell(s.pid, What::LeaveUnheard, clock::now());
