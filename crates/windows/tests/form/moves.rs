@@ -1,13 +1,16 @@
-//! What the form does with its own window: comes forward, raises itself, or stays where it is.
+//! What the form does with its own window: comes forward, raises itself, stays where it is, or opens a dialog.
 
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::{PCWSTR, w};
 
 /// What a test sends for this window to raise itself.
 pub(crate) const RAISE: u32 = WM_APP + 1;
+/// And for this it opens a dialog of its own, which doesn't become the active window.
+pub(crate) const DIALOG: u32 = WM_APP + 2;
 pub(crate) static SLOW: AtomicBool = AtomicBool::new(false);
 
 /// Whether a click leaves this window where it is.
@@ -37,5 +40,32 @@ pub(crate) fn come_forward(window: HWND) {
         if joined {
             let _ = AttachThreadInput(me, them, false);
         }
+    }
+}
+
+unsafe extern "system" fn plain(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    // SAFETY: passed on as it came.
+    unsafe { DefWindowProcW(h, message, w, l) }
+}
+
+/// One text, named by the word before it. Nothing here gives it the focus, as the system's own dialogs do.
+pub(crate) fn dialog(owner: HWND) {
+    let class =
+        WNDCLASSW { lpfnWndProc: Some(plain), lpszClassName: w!("ContractDialog"), ..Default::default() };
+    let show = |class: PCWSTR, words, style, (x, y, width, height), of| {
+        let none = WINDOW_EX_STYLE(0);
+        // SAFETY: the owner or the parent is ours, and the words outlive the call.
+        unsafe { CreateWindowExW(none, class, words, style, x, y, width, height, Some(of), None, None, None) }
+    };
+    // SAFETY: the class and its name live as long as the program.
+    unsafe { RegisterClassW(&class) };
+    if let Ok(new) =
+        show(class.lpszClassName, w!("Dialog"), WS_POPUPWINDOW | WS_CAPTION, (60, 60, 320, 120), owner)
+    {
+        let inside = WS_CHILD | WS_VISIBLE;
+        let _ = show(w!("Static"), w!("Nickname"), inside, (10, 10, 80, 24), new);
+        let _ = show(w!("Edit"), w!(""), inside | WS_TABSTOP | WS_BORDER, (100, 10, 180, 24), new);
+        // SAFETY: a window of ours.
+        let _ = unsafe { ShowWindow(new, SW_SHOWNOACTIVATE) };
     }
 }
