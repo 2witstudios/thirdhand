@@ -1,9 +1,9 @@
 <!doctype html><title>Undrawn</title><h1>Undrawn</h1><p id="n">Number 0</p><button id="b">Option 0</button><button id="g">Go on</button>
 <script>
 // Changes by itself when the test says so, and writes down what it is and what was pressed. ?slow=300: its thread is busy for so long
-// each time it is seen again, as a big site's is. ?lines=1200: that many lines above.
+// each time it is seen again, as a big site's is. ?lines=1200: that many lines below.
 const asks = new URLSearchParams(location.search), slow = +asks.get("slow"); let label = 0;
-for (let i = 0; i < +asks.get("lines"); i++) document.body.prepend(Object.assign(document.createElement("p"), { textContent: "Line " + i }));
+for (let i = 0; i < +asks.get("lines"); i++) document.body.append(Object.assign(document.createElement("p"), { textContent: "Line " + i }));
 const say = what => fetch("/", { method: "POST", body: JSON.stringify({ what, n: label, seen: document.visibilityState }) });
 b.onclick = () => say("pressed"); g.onclick = () => say("went");
 document.onvisibilitychange = () => { if (slow && document.visibilityState == "visible") for (const end = performance.now() + slow; performance.now() < end;); say("seen"); };
