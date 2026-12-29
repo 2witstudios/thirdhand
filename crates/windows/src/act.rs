@@ -51,8 +51,8 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
 }
 
 fn go_on(s: &mut Session, action: &Action, windows: &[Win], until: Moment) -> Result<Answer, No> {
-    crate::person::can_work(false)?; // First: it may wait, and a page can stop being drawn meanwhile.
-    drawn::before(s, action, windows)?;
+    crate::person::can_work(false)?; // First, as it may wait.
+    drawn::before(s, action)?;
     s.still_opens(action)?;
     panels::may(s, action)?;
     // What opens may come in front of them, and take what they type.
