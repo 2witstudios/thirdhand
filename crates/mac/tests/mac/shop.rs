@@ -43,7 +43,8 @@ l.onclick = () => { location.href = '/away'; };
 </script>";
 const AWAY: &str = "<!doctype html><title>Away</title><button onclick='history.back()'>Return</button>
 <button id=n>Nothing</button><button id=o>On</button><button id=u>Unread</button><script>
-addEventListener('pageshow', () => fetch('/said away'));
+// Another address each time: a page that Chrome loads again for a Back or Forward gets its answers from the cache, so nobody hears it [guess].
+addEventListener('pageshow', () => fetch('/said away ' + Math.random()));
 n.onclick = () => fetch('/said nothing');
 o.onclick = () => { location.href = '/kept'; };
 u.onclick = () => { location.href = '/kept?2500'; };
