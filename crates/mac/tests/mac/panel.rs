@@ -33,6 +33,9 @@ pub(crate) fn writes(run: i32, when: &str) -> bool {
     let text =
         |el: &AXUIElement, what: &str| get(el, what)?.downcast::<CFString>().ok().map(|v| v.to_string());
     let (mut at, mut all, mut roles) = (up(&app, "AXFocusedUIElement"), Vec::new(), Vec::new());
+    if at.is_none() {
+        println!("       {when}, no cursor is told: {:?}", fails(&app, "AXFocusedUIElement"));
+    }
     let mut file = false;
     while let Some(el) = at.filter(|_| all.len() < 12) {
         let told = ["AXRole", "AXIdentifier", "AXFilename", "AXValue", "AXSubrole", "AXRoleDescription"]
