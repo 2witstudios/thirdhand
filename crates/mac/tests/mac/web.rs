@@ -6,6 +6,7 @@ mod clicks;
 mod heap;
 mod opened;
 mod pasted;
+mod probe;
 mod slow;
 mod whose;
 
@@ -194,10 +195,13 @@ fn sites(browser: &str, port: u16) {
         });
         assert!(hung <= 3, "{hung} reads had no answer in time");
     };
-    reads("reads of the page at first", 640);
-    slow::loads(&mac, &app, |address| show(browser, port, address));
-    show(browser, port, &format!("http://127.0.0.1:{port}/clicks"));
-    clicks::tries(browser, &mac, &app);
+    let rows = std::env::var("THIRDHAND_ROWS").unwrap_or_default();
+    if rows.is_empty() {
+        reads("reads of the page at first", 640);
+        slow::loads(&mac, &app, |address| show(browser, port, address));
+        show(browser, port, &format!("http://127.0.0.1:{port}/clicks"));
+        clicks::tries(browser, &mac, &app);
+    }
     // Each tells for itself what is wrong: hosted Macs are few.
     let page = |path: &str| show(browser, port, &format!("http://127.0.0.1:{port}/{path}"));
     let wrong = |what: &str, tries: &dyn Fn()| {
@@ -205,11 +209,21 @@ fn sites(browser: &str, port: u16) {
         println!("{} {what} in {browser}", if ok { "ok    " } else { "FAILED" });
         !ok
     };
-    let pasted = wrong("what is pasted", &|| {
+    let pasted = rows != "probe" && wrong("what is pasted", &|| {
         page("pasted");
         pasted::tries(&mac, &app);
     });
-    let opened = wrong("an opened list", &|| opened::asks(browser, &mac, &app, page));
+    let opened = rows != "files" && rows != "probe" && wrong("an opened list", &|| opened::asks(browser, &mac, &app, page));
+    if rows == "both" || rows == "probe" {
+        wrong("the probe", &|| {
+            page("pasted");
+            probe::tries(browser, &mac, &app, &page);
+        });
+    }
+    if !rows.is_empty() {
+        assert!(!pasted && !opened, "told above");
+        return;
+    }
     // Back to the first page.
     show(browser, port, &address);
     // WebKit makes some of a page's things anew just after it is loaded (run 52108948710), so two reads have to agree.

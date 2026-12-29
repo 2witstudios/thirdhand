@@ -94,6 +94,17 @@ pub(super) fn tries(mac: &Mac, app: &App) {
         }
         return;
     }
+    if std::env::var("THIRDHAND_ROWS").is_ok_and(|rows| rows == "files") {
+        copies_a_file(&engine);
+        for way in &ways {
+            let (_, asked) = pastes(false, way);
+            std::thread::park_timeout(Duration::from_millis(700));
+            let there = lines(&says("Pasted "));
+            let heard = there.iter().find(|l| l.contains("Pasted")).unwrap();
+            println!("       UNCHECKED {} by {way}: asked {asked} times about a file, {}", app.name, heard.trim());
+        }
+        return;
+    }
     for (file, what) in [(true, "a file"), (false, "the promise of one")] {
         if file {
             copies_a_file(&engine)

@@ -1,0 +1,7 @@
+//! Measuring on main's code, which has no look at the clipboard: only the text.
+mod text;
+pub(super) use text::PAGE;
+pub(super) fn tries(mac: &mac_hands::Mac, app: &hands::App) {
+    let engine = engine::Engine::new(std::sync::Arc::new(mac_hands::Mac::default()), engine::Limits::default());
+    println!("       before a paste: {:?}", text::goes_in(mac, &engine, app));
+}
