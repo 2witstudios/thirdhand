@@ -486,8 +486,8 @@ So the reading form can't be built before the end of that time is measured eithe
 - **The window for choosing a folder, and older windows for files,** aren't measured. _Open: whether an agent is kept from everything there that isn't known, as in the ones that are. If not, it belongs above, with the windows for files_
 - **An agent can't use the box for the file type** in a window for files, nor get to it with Tab. Choose the type yourself
 - **An app that doesn't hold on to the mouse** can miss that you pressed or let go of a button while an agent opens a menu under the pointer: 4 of 360 on Server 2025 with a test window made that way. With one that holds on to it, as real controls do, it was 0 of 360 on each system
-- **Quitting thirdhand ends it at once**, in the middle of what an agent is doing. The agent hears that it isn't known whether that was done. _Open, the lead's: whether this holds up the release_
-- **A question ends after 60 s, also while you are in it with the keyboard or a screen reader.** That counts as a no. On a Mac its time starts anew. _Open, the lead's: whether this holds up the release_
+- **Quitting thirdhand ends it at once**, in the middle of what an agent is doing. The agent may not hear whether that was done. _Open, the lead's: whether this holds up the release_
+- **A question ends after 60 s, also while you are in it with the keyboard or a screen reader.** Nothing is done then. On a Mac its time starts anew. _Open, the lead's: whether this holds up the release_
 - **Touch and pen** aren't measured. While an agent works, use the mouse and the keyboard
 
 **To be measured before the part on a locked PC is built**, on Windows 11. What the Mac has to measure stands in its own part:
