@@ -101,8 +101,14 @@ impl Drawn {
             let Some(page) = page(window) else { continue };
             let root = el(window[0].id).and_then(|w| roots.iter().position(|r| *r == w));
             if let Some(at) = root {
-                let first = window.iter().find(|c| c.in_page());
-                tells([first, Some(page)].map(|c| c.and_then(|c| el(c.id))), &roots[at], until);
+                // One of each page, and before them the one that is gone by.
+                let mut each: Vec<&Control> = vec![page];
+                for c in window.iter().filter(|c| c.in_page()) {
+                    if each[1..].iter().all(|known| known.place != c.place) {
+                        each.push(c);
+                    }
+                }
+                tells(each.into_iter().map(|c| el(c.id)).collect(), &roots[at], until);
             }
             let why = root.map_or(Some(UNKNOWN), |at| {
                 before.get(at).copied().unwrap_or(Some(UNKNOWN)).or(now.get(at).copied().flatten())
@@ -178,8 +184,8 @@ fn page(window: &[Control]) -> Option<&Control> {
     in_no_sheet(window).chain(window).find(|c| c.in_page())
 }
 
-/// Trial only: what the first page and the one that is gone by are, and each step down to them. Said when it changes.
-fn tells(pages: [Option<El>; 2], window: &El, until: Moment) {
+/// Trial only: which page is gone by, then every page there is in the order they are told, and each step down to them. Said when it changes.
+fn tells(pages: Vec<Option<El>>, window: &El, until: Moment) {
     static SAID: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
     let text = |el: &El, name| el.get(name, until).map_or_else(|e| format!("{e:?}"), |v| v.text());
     let up = |el: &El| if el == window { None } else { el.get("AXParent", until).ok()?.element() };
@@ -190,18 +196,21 @@ fn tells(pages: [Option<El>; 2], window: &El, until: Moment) {
             .windows(2)
             .map(|two| {
                 let has = two[0].get("AXChildren", until).map(|all| all.elements().contains(&two[1]));
-                format!("{} {:?} {has:?}", text(&two[1], "AXRole"), text(&two[1], "AXIdentifier"))
+                let (role, id) = (text(&two[1], "AXRole"), text(&two[1], "AXIdentifier"));
+                format!("{role} {id:?} in window {:?}, among its parent's children {has:?}", two[1].window())
             })
             .collect();
         let page = way.iter().find(|el| text(el, "AXRole") == "AXWebArea");
         let page = page.map(|el| (text(el, "AXURL"), text(el, "AXDescription"), text(el, "AXTitle")));
-        format!("page {page:?}, reaches the window {}, steps {steps:?}", way.first() == Some(window))
+        format!("  page {page:?}, reaches the window {}, steps {steps:?}", way.first() == Some(window))
     };
-    let [first, taken] = pages.map(one);
-    let now = format!("  first: {first}\n  taken: {taken}");
+    let now = pages.into_iter().map(one).collect::<Vec<_>>().join("\n");
     let mut said = SAID.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if *said != now {
-        clock::trace(&format!("PAGES, as before the mend {}:\n{now}", clock::old()));
+        let (old, window) = (clock::old(), window.window());
+        clock::trace(&format!(
+            "PAGES of {window:?}, as before the mend {old}, first the one that is gone by:\n{now}"
+        ));
         *said = now;
     }
 }

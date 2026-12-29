@@ -20,9 +20,13 @@ fn reads(t: &Try) -> String {
 
 /// The person presses this in the browser, and goes back to their own app.
 fn presses(t: &Try, key: u16) {
+    holds(t, key, CGEventFlags::empty());
+}
+
+fn holds(t: &Try, key: u16, held: CGEventFlags) {
     let _ = Command::new("open").args(["-a", t.browser]).status();
     std::thread::park_timeout(Duration::from_millis(1500));
-    press(key, CGEventFlags::empty());
+    press(key, held);
     std::thread::park_timeout(Duration::from_millis(1500));
     let _ = Command::new("open").arg(&t.theirs_at).status();
     std::thread::park_timeout(Duration::from_millis(800));
@@ -60,4 +64,22 @@ pub(super) fn each_view(t: &mut Try) {
         say("after that, mended", reads(t));
         t.cancels();
     }
+}
+
+/// Where the page of the browser's window for printing stands, which the person opens.
+pub(super) fn printing(t: &mut Try) {
+    holds(t, 35, CGEventFlags::MaskCommand);
+    std::thread::park_timeout(Duration::from_secs(4));
+    for old in [false, true] {
+        clock::OLD.store(old, Ordering::Relaxed);
+        println!("       MEASURED {}, printing, as before the mend {old}: {}", t.browser, reads(t));
+        let app = t.mac.find(t.browser).unwrap();
+        let Ok(v) = t.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL) else { continue };
+        for c in v.controls.iter().filter(|c| c.role == Role::Dialog || c.depth == 0 || c.role.acts()) {
+            println!("       | {}{}, in a page {}", " ".repeat(c.depth.into()), c.line(), c.in_page());
+        }
+    }
+    clock::OLD.store(false, Ordering::Relaxed);
+    presses(t, 53);
+    println!("       MEASURED {}, printing closed: {}", t.browser, reads(t));
 }
