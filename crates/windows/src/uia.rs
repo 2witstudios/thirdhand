@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use engine::view::Tick;
 use windows::Win32::Foundation::POINT;
+use windows::Win32::Graphics::Gdi::PtInRect;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoIncrementMTAUsage};
 use windows::Win32::System::Ole::{
     SafeArrayDestroy, SafeArrayGetElement, SafeArrayGetLBound, SafeArrayGetUBound,
@@ -221,6 +222,25 @@ impl Element {
         }
     }
 
+    /// Whether it stands on a tab itself, as the button does that closes one. What some apps show under a tab is said to be
+    /// inside it as well, but lies elsewhere.
+    pub(crate) fn on_a_tab(&self) -> bool {
+        // SAFETY: ordinary calls, and rectangles that live here.
+        let on = |e: &IUIAutomationElement| unsafe {
+            let walker = uia()?.api.ControlViewWalker()?;
+            let (mut up, own) = (e.clone(), e.CurrentBoundingRectangle()?);
+            for _ in 0..3 {
+                up = walker.GetParentElement(&up)?;
+                if up.CurrentControlType()? == UIA_TabItemControlTypeId {
+                    let middle = POINT { x: (own.left + own.right) / 2, y: (own.top + own.bottom) / 2 };
+                    return Ok(PtInRect(&up.CurrentBoundingRectangle()?, middle).as_bool());
+                }
+            }
+            Ok(false)
+        };
+        self.ask(on).unwrap_or(false)
+    }
+
     /// The same control as it is now, or nothing if it is gone.
     pub(crate) fn again(&self) -> Result<Element> {
         // SAFETY: an ordinary call.
@@ -288,6 +308,25 @@ pub(crate) fn answers(handle: isize, most: Duration) -> bool {
         let _ = tell.send(uia().and_then(one).is_ok());
     });
     said.recv_timeout(most).unwrap_or(false)
+}
+
+/// What has the keyboard, as Windows itself says.
+pub(crate) struct Cursor {
+    pub(crate) number: Vec<i32>,
+    /// Whether it is a web page or something in one.
+    pub(crate) in_page: bool,
+}
+
+/// Nothing if it can't be told.
+pub(crate) fn cursor() -> Option<Cursor> {
+    let uia = uia().ok()?;
+    // SAFETY: ordinary calls.
+    let (at, up) = unsafe { (uia.api.GetFocusedElement().ok()?, uia.api.ControlViewWalker().ok()?) };
+    // SAFETY: as above. The desktop has nothing around it.
+    let around = std::iter::successors(Some(at.clone()), |e| unsafe { up.GetParentElement(e) }.ok());
+    // SAFETY: as above.
+    let page = |e: IUIAutomationElement| unsafe { e.CurrentControlType() } == Ok(UIA_DocumentControlTypeId);
+    Some(Cursor { in_page: around.take(200).any(page), number: Element::from(at).number_in_system() })
 }
 
 /// What a program calls the control at this place, for itself. That is no text on the screen, so it isn't translated.

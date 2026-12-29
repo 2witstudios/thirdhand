@@ -7,7 +7,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::asking::{self, Exactly, Words};
-pub use crate::deed::No;
+pub use crate::deed::{Case, No};
 use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
 use crate::first;
 use crate::folders::looks_into;
@@ -16,7 +16,7 @@ use crate::found::Found;
 pub use crate::handing::FOR_FILES;
 use crate::handing::Given;
 use crate::hands::{Action, App, Moment, Ticket};
-use crate::held::{self, Held};
+use crate::held;
 use crate::later::{LATER, later};
 use crate::money::amounts;
 use crate::place::{Place, Site};
@@ -28,7 +28,7 @@ use crate::says::{in_front, title};
 use crate::table::{Button, Deed, FILES, Need, Ruling, Table};
 use crate::text::{clip, plainly};
 use crate::told::reading;
-use crate::view::{Control, Id, View};
+use crate::view::{Control, Id};
 
 /// Leave to do one thing, once. Only [`Guard`] makes them, and doing the thing uses them up.
 #[derive(Debug)]
@@ -47,6 +47,7 @@ struct Leave {
     goes: String,
     paused: Option<Moment>,
     first: Option<Moment>,
+    beside: bool,
 }
 
 impl Permit {
@@ -84,6 +85,12 @@ impl Permit {
     /// When the agent was last shown the app, if this may go first there. docs/contract.md says to which window.
     pub fn first(&self) -> Option<Moment> {
         self.0.first
+    }
+
+    /// Whether nothing says that it acts on the cursor or on what is selected, whatever the agent has used there. If not, it
+    /// goes only with the agent's own cursor. Cmd+S is one, though an app can end the editing with it.
+    pub fn beside_cursor(&self) -> bool {
+        self.0.beside
     }
 
     /// When the person's hands were seen to have been still for long enough to take their keyboard, if somebody looked. If
@@ -181,8 +188,10 @@ impl Guard {
         let go = |by, yes, goes| {
             let (ticket, paused) = (Ticket(self.given.fetch_add(1, Ordering::Relaxed)), None);
             let first = table.shown.filter(|_| first::may(table, app.kind, action));
+            let beside = first::beside(table, app.kind, action);
             let (app, action, agent) = (app.clone(), action.clone(), table.agent(ticket));
-            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, agent, by, yes, goes, paused, first })))
+            let leave = Leave { app, action, ticket, agent, by, yes, goes, paused, first, beside };
+            Verdict::Go(Permit(Box::new(leave)))
         };
         // Closing a list that we opened is tidying up. A question for it would first close the list, and so on.
         if let Action::Fold(_) = action {
@@ -348,25 +357,6 @@ fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, ex
         open: Vec::new(),
         exactly,
     }
-}
-
-/// What is about to be done, and what the guard may go by.
-#[derive(Debug)]
-pub struct Case<'a> {
-    /// The app.
-    pub app: App,
-    /// What will be done, with the control as the app shows it.
-    pub action: Action,
-    /// The window, as last read.
-    pub view: &'a View,
-    /// What was set there before, for whatever commits it, and what of that the window no longer shows.
-    pub gone: &'a [Held],
-    /// Whether the agent itself calls it risky.
-    pub marked: bool,
-    /// Whether what it is done to was there before anything was done in the app for an agent.
-    pub stood: bool,
-    /// The time, for the clocks that a window shows.
-    pub now: Moment,
 }
 
 /// No list of options that we opened stays open.

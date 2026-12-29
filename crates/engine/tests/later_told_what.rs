@@ -280,3 +280,15 @@ fn an_option_that_answers_is_asked_about_with_its_question() {
     let desk = with(all.into_iter().map(inside_it).collect());
     once(&asked(&desk, &[click("Yes")]), "Yes", "“Do you agree to the terms?”");
 }
+
+/// A row that is called like a button and goes with what was asked about ends nothing: it only chooses.
+#[test]
+fn a_row_that_is_called_like_a_button_ends_nothing() {
+    let goes = [3, 4].map(|id| Does::Show(id, false)).into();
+    let all = vec![w(Role::Radio, "Make public"), w(Role::Row, "Create").does(goes), w(Role::Button, "Save")];
+    let desk = page(all);
+    assert_eq!(asked(&desk, &[click("Make public")])[0].0, Risk::Publish);
+    asked(&desk, &[click("Create")]);
+    let all = asked(&desk, &[click("Save")]);
+    assert!(matches!(&all[..], [(Risk::Publish, _)]), "{all:?}");
+}
