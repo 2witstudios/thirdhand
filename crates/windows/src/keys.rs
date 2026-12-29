@@ -124,10 +124,10 @@ pub(crate) fn press(
         }
         person::can_work(true)?;
         let cursor = bar::may(s, front, until)?;
+        panels::may_press(s, front, None, chord, until)?;
         if s.focus(windows) != judged {
             return Err(No::Changed);
         }
-        panels::may_press(s, front, None, chord, until)?;
         s.sent(front, closes, cursor, brings);
         return send(s.pid, &keys, front);
     }
