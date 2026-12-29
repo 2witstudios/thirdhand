@@ -23,6 +23,8 @@ static class Program
     }
 }
 
+public sealed class Line { public string First { get; set; } = ""; public string Second { get; set; } = ""; }
+
 /// A field that says it has the cursor, whoever has it.
 sealed class Claims : TextBox
 {
@@ -62,6 +64,12 @@ sealed class MainWindow : Window
             after.TextChanged += (_, _) => Shared.Move(after.Text, () => name.Focus(), () => secret.Focus());
             ((StackPanel)Content).Children.Insert(1, Stack(Orientation.Horizontal, after, secret));
         }
+        var town = new ComboBox { IsEditable = true, ItemsSource = new[] { "Aachen", "Aalen", "Bonn" }, Width = 200 }; AutomationProperties.SetName(town, "Town");
+        var rows = new ListBox { ItemsSource = new[] { "Row one", "Row two", "Row three", "Row four", "Row five" }, Height = 90, Width = 200 }; AutomationProperties.SetName(rows, "Rows");
+        var table = new DataGrid { ItemsSource = Enumerable.Range(1, 6).Select(n => new Line { First = $"Cell {n}", Second = $"Other {n}" }).ToList(), Height = 130, Width = 300, CanUserAddRows = false }; AutomationProperties.SetName(table, "Table");
+        var kinds = Stack(Orientation.Vertical, Field("Plain"), town, rows, table);
+        kinds.PreviewKeyDown += (_, k) => Log.Write("key there", "", k.Key.ToString());
+        ((StackPanel)Content).Children.Insert(1, kinds);
         if (Shared.Claims)
         {
             var claims = new Claims { Width = 240 }; AutomationProperties.SetName(claims, "Claims");

@@ -66,6 +66,13 @@ sealed partial class MainWindow : Window
             after.TextChanged += (_, _) => Shared.Move(after.Text, () => name.Focus(FocusState.Programmatic), () => secret.Focus(FocusState.Programmatic));
             all.Children.Insert(1, Stack(Orientation.Horizontal, after, secret));
         }
+        var town = new ComboBox { IsEditable = true, ItemsSource = new[] { "Aachen", "Aalen", "Bonn" }, Width = 200 }; AutomationProperties.SetName(town, "Town");
+        var rows = new ListView { ItemsSource = new[] { "Row one", "Row two", "Row three", "Row four", "Row five" }, Height = 120, Width = 200 }; AutomationProperties.SetName(rows, "Rows");
+        var suggest = new AutoSuggestBox { Width = 200 }; AutomationProperties.SetName(suggest, "Suggest"); suggest.TextChanged += (s, _) => s.ItemsSource = new[] { s.Text + "a", s.Text + "b", s.Text + "c" };
+        var amount = new NumberBox { Width = 200, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline }; AutomationProperties.SetName(amount, "Amount");
+        var kinds = Stack(Orientation.Vertical, Field("Plain"), town, suggest, amount, rows);
+        kinds.PreviewKeyDown += (_, k) => Log.Write("key there", "", k.Key.ToString());
+        all.Children.Insert(1, kinds);
         Content = all;
         Activated += (_, e) => Log.Activated(e.WindowActivationState != WindowActivationState.Deactivated);
     }

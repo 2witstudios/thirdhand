@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><title>Kinds</title><body>
+<script>
+const log = (what, control = '', value = null) => fetch('/log', { method: 'POST', body: JSON.stringify({ at: Math.round((performance.timeOrigin + performance.now()) * 1000), what, control, value }), keepalive: true })
+const field = '<label>NAME <input aria-label="NAME"></label><br>'
+if (location.hostname == 'localhost') document.body.innerHTML = field.replaceAll('NAME', 'Far field')
+else {
+  const some = n => [1, 2, 3, 4, 5].map(i => `<div role="option" id="${n}${i}">${n} ${i}</div>`).join('')
+  document.body.innerHTML = field.replaceAll('NAME', 'Plain') + `<textarea aria-label="Area"></textarea><div contenteditable role="textbox" aria-label="Editor" style="border:1px solid">words</div><div contenteditable aria-label="Bare editor" style="border:1px solid">words</div>
+<select aria-label="Choice"><option>alpha<option>beta<option>gamma<option>delta</select>
+<input role="combobox" aria-label="City" aria-expanded="false" aria-controls="cities" aria-autocomplete="list"><div role="listbox" id="cities" hidden>${some('City')}</div>
+<div role="listbox" tabindex="0" aria-label="Fruits" id="fruits" aria-activedescendant="Fruit1">${some('Fruit')}</div>
+<div role="grid" tabindex="0" aria-label="Sheet" id="sheet" aria-activedescendant="c1"><div role="row">${[1, 2, 3, 4, 5].map(i => `<span role="gridcell" id="c${i}">Cell ${i}</span> `).join('')}</div></div>
+<iframe title="Far" src="http://localhost:${location.port}/" width="300" height="50"></iframe><button id="fill">Fill</button><div id="much"></div>`
+  fill.onclick = () => { much.innerHTML = Array.from({ length: 4000 }, (_, i) => `<p>Line ${i} <a href="#${i}">more</a></p>`).join(''); document.activeElement.blur(); scrollTo(0, 0) }
+  const moves = (e, ids, open) => { let n = 0; e.addEventListener('keydown', k => {
+    if (open && k.key.length == 1) { open.hidden = false; e.setAttribute('aria-expanded', 'true') }
+    if (['ArrowDown', 'ArrowRight'].includes(k.key)) { n = n % 5 + 1; e.setAttribute('aria-activedescendant', ids + n); for (const o of document.querySelectorAll(`[id^="${ids}"]`)) if (o.role == 'option') o.setAttribute('aria-selected', o.id == ids + n); k.preventDefault() } }) }
+  moves(document.querySelector('[role=combobox]'), 'City', cities); moves(fruits, 'Fruit'); moves(sheet, 'c')
+}
+addEventListener('keydown', e => log('key there', document.activeElement.getAttribute('aria-label') ?? '', e.key), true)
+if (top == window) requestAnimationFrame(() => log('ready'))
+</script>

@@ -1,0 +1,21 @@
+name: Measure
+on: { push: { branches: [pu/measure-still-kinds] } }
+permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  kinds:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PYTHONUTF8: 1, PROOF: . }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - shell: bash
+        run: |
+          rustup toolchain install; mkdir -p app/windows/suite/build
+          cargo build --release --locked -p thirdhand-windows --bins --examples && cp target/release/thirdhand.exe target/release/examples/at-full.exe app/windows/suite/build/
+      - run: proof/apps/windows/build.ps1 wpf, winui
+      - run: ./.github/clear-desktop.ps1
+      - shell: bash
+        run: |
+          n=0; for a in "web 4 chrome" "web 4 edge" "wpf 6" "winui 6"; do echo "=== $a"; timeout 600 python app/windows/suite/kinds.py $a || { echo "BROKE OFF: $a"; n=1; }; done; exit $n

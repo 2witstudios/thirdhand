@@ -390,6 +390,12 @@ pub(crate) fn focused() -> Option<Element> {
     unsafe { uia.api.GetFocusedElementBuildCache(&uia.row) }.ok().map(Element::from)
 }
 
+pub(crate) fn focused_whole() -> Option<Element> {
+    let uia = uia().ok()?;
+    // SAFETY: an ordinary call.
+    unsafe { uia.api.GetFocusedElementBuildCache(&uia.whole) }.ok().map(Element::from)
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/uia.rs"]
 mod tests;

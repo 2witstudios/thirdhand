@@ -55,16 +55,36 @@ impl Session {
         let known = judged.and_then(|id| self.nodes.get(&id)).cloned();
         let front = desk::front().and_then(desk::focus_of);
         if known.as_ref().is_some_and(|n| front.is_some_and(|w| owns(n, w))) {
+            clock::trace("STILL by its window");
             return true;
         }
+        let known_sort = known.as_ref().map_or(0, |n| n.key.1);
         let (own, key) = (known.clone().filter(|n| n.focused), known.map(|n| n.key));
         let system = || uia::focused().map(|e| (e.number_in_system(), read::sort(&e).0));
-        let now = clock::in_time(until, move || match own {
-            Some(n) => {
-                read::again(&n).filter(|n| n.focused).map(|n| n.key).filter(|k| system() == Some(k.clone()))
-            }
-            None => system(),
+        // The trial: both answers are asked for, the old one decides, and each is told.
+        let claims = own.is_some();
+        let sort = known_sort;
+        let both = clock::in_time(until, move || {
+            let began = std::time::Instant::now();
+            let named = system();
+            let small = began.elapsed().as_micros();
+            let again = std::time::Instant::now();
+            let _ = uia::focused_whole();
+            let whole = again.elapsed().as_micros();
+            let old = match own {
+                Some(n) => read::again(&n).filter(|n| n.focused).map(|n| n.key),
+                None => named.clone(),
+            };
+            Some((old, named, small, whole))
         });
+        let (now, named, small, whole) = both.unwrap_or_default();
+        let new = !claims || now.is_some() && now == named;
+        clock::trace(&format!(
+            "STILL claims {claims} old {} new {new} judged {sort} named {:?} small {small} whole {whole} same number {}",
+            now.is_some(),
+            named.as_ref().map(|k| k.1),
+            now.as_ref().map(|k| &k.0) == named.as_ref().map(|k| &k.0)
+        ));
         let Some(now) = now else { return false };
         let told = || self.nodes.values().any(|n| n.key == now && n.control.role.acts());
         key.as_ref() == Some(&now) || !types && !told()
