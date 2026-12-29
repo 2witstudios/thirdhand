@@ -130,6 +130,7 @@ pub(crate) fn press(
             return Err(No::Changed);
         }
         s.sent(front, closes, cursor, brings);
+        clock::trace("a key goes");
         return send(s.pid, &keys, front);
     }
     // A message can't say that Control or Shift is held.
