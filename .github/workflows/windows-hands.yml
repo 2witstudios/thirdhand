@@ -2,16 +2,24 @@ name: Measure
 on: { push: { branches: [pu/choice-rows] } }
 permissions: { contents: read, actions: read }
 jobs:
-  two:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 18
-    strategy: { fail-fast: false, matrix: { os: [windows-2025], browser: [chrome, edge] } }
+  without:
+    runs-on: windows-2025
+    timeout-minutes: 30
     env: { PYTHONUTF8: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
       - uses: actions/download-artifact@v4
-        with: { name: "suites-${{ matrix.os }}", run-id: 52531626305, github-token: '${{ github.token }}' }
+        with: { name: suites-windows-2025, run-id: 52531626305, github-token: '${{ github.token }}' }
       - run: git checkout -- app/windows/suite
+      - run: rustup toolchain install
       - run: ./.github/clear-desktop.ps1
-      - run: python app/windows/suite/web/two.py ${{ matrix.browser }}
-        timeout-minutes: 14
+      - name: Without each
+        shell: bash
+        run: |
+          for v in 7a519d2a24742f0afc6f2740af0ba8b629269ddd ad885c879cf55479ca5739ca2359b4b5fa44f9dc; do
+            git checkout -q crates; python without.py $v; touch crates/engine/src/*.rs
+            cargo build -q --release --locked -p thirdhand-windows --bins --examples || exit 1
+            cp target/release/thirdhand.exe target/release/examples/at-full.exe app/windows/suite/build/
+            echo "== without $v"; python app/windows/suite/web/two.py chrome && echo "GREEN without $v" || echo "RED without $v"
+          done
