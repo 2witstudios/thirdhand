@@ -107,14 +107,20 @@ fn press(el: &AXUIElement, right: bool) {
 
 /// Brings the window with the page over the others of its app, and clicks into the page.
 pub(crate) fn raise(run: i32) {
+    assert!(raise_with(run, "Photos for the shop"), "the page isn't there");
+}
+
+/// The same for the window whose page has these words. Tells whether one has.
+pub(crate) fn raise_with(run: i32, words: &str) -> bool {
     let up = |el: &AXUIElement, what| get(el, what).and_then(|v| v.downcast::<AXUIElement>().ok());
-    let words = find(run, "AXValue", "Photos for the shop", &[]).unwrap();
+    let Some(words) = find(run, "AXValue", words, &[]) else { return false };
     let window = up(&words, "AXWindow").unwrap();
     // SAFETY: it takes a name and gives a number.
     let done = unsafe { window.perform_action(&CFString::from_str("AXRaise")) };
     std::thread::park_timeout(Duration::from_millis(500));
     press(&words, false);
     println!("       the window with the page is raised: {done:?}");
+    true
 }
 
 /// A key of the person's, as from the hardware.
