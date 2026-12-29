@@ -127,10 +127,6 @@ impl Session {
             let Ok(now) = walk(these, None, None, Lists::new(), none, until) else { return true };
             *all = now;
             let was = std::mem::replace(&mut much, size(all));
-            // As long as it is empty it may fill, and then it needn't wait either.
-            if all.drawing.may_fill() {
-                return false;
-            }
             // A page that a link led to may only have come with this one. It needn't wait after all, but this look left it out.
             if drawn::led(all) {
                 return false;

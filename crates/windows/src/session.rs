@@ -263,7 +263,7 @@ impl Session {
         let back = drawn::led(&all) || back;
         self.young = all.drawing.young();
         let waits = waking || back || new && pages::loading(&all, &windows);
-        if self.young.is_empty() && waits || all.drawing.may_fill() {
+        if self.young.is_empty() && waits {
             self.await_page(&windows, &mut all, until);
             self.young = all.drawing.young();
         }

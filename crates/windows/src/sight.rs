@@ -14,7 +14,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::read::Key;
-use crate::{clock, desk, drawn, ears, lock, quirks};
+use crate::{clock, desk, ears, lock, quirks};
 
 /// How long a page has to have been drawn to be told. A script that is busy for longer is a known limit.
 pub(crate) const LONG: Duration = Duration::from_secs(3);
@@ -37,16 +37,11 @@ struct Shown {
     made: Option<Moment>,
     /// Whether it was ever hidden again, or is no more. Its number may be another's then.
     spent: bool,
-    /// When it was last seen in sight with nothing in it, and whether it has filled since. What it says then is new.
-    bare: Option<Moment>,
-    filled: bool,
-    /// Whether there is a frame in it. That is told by itself, and can be old in a page that is new.
-    framed: bool,
 }
 
 impl Shown {
     fn at(since: Moment, gone: Option<Moment>, made: Option<Moment>, spent: bool) -> Shown {
-        Shown { since, gone, made, spent, bare: None, filled: false, framed: false }
+        Shown { since, gone, made, spent }
     }
 }
 
@@ -83,30 +78,6 @@ impl Heard {
             *s = Shown::at(now, None, s.made, s.spent);
         }
         Some(s.since.max(self.anew))
-    }
-
-    /// This page is in sight, and has nothing in it or not. A browser that has read a page once goes on telling it as it was then. One that has
-    /// nothing to tell hasn't read it yet, or not this page, so what comes while it is in sight is how the page is now.
-    fn looked(&mut self, page: isize, bare: bool, now: Moment) {
-        let anew = self.anew;
-        let Some(s) = self.pages.get_mut(&page).filter(|s| s.gone.is_none() && !s.framed) else { return };
-        if bare {
-            (s.bare, s.filled) = (Some(now), false);
-        } else {
-            s.filled = s.bare.is_some_and(|at| at > anew);
-        }
-    }
-
-    /// Whether it was empty in sight, and has filled since, before this moment.
-    fn filled(&self, page: isize, then: Moment) -> bool {
-        self.pages
-            .get(&page)
-            .is_some_and(|s| s.filled && s.bare.is_some_and(|at| self.anew < at && at <= then))
-    }
-
-    /// A frame was found in it, so it waits.
-    fn framed(&mut self, page: isize) {
-        self.pages.entry(page).and_modify(|s| (s.bare, s.filled, s.framed) = (None, false, true));
     }
 
     /// Not drawn yet.
@@ -229,61 +200,7 @@ pub(crate) fn told(page: isize, then: Moment) -> bool {
         ears::also(pid);
         return false;
     }
-    heard(|h| h.since(page, drawn, now).is_some_and(|since| since + LONG <= then || h.filled(page, then)))
-}
-
-/// A page that isn't told yet was looked at. One whose process nobody listens to can have been hidden meanwhile.
-pub(crate) fn looked(page: isize, bare: bool) {
-    if desk::shown(page) && heard(|h| h.of.contains(&desk::process_of(page))) {
-        heard(|h| h.looked(page, bare, clock::now()));
-    }
-}
-
-/// There is a frame in this page.
-pub(crate) fn framed(page: isize) {
-    heard(|h| h.framed(page));
-}
-
-/// Whether it is in sight, not for long enough yet, and nothing is known of what was in it.
-fn is_new(page: isize) -> bool {
-    young(page) && heard(|h| h.pages.get(&page).is_some_and(|s| s.bare.is_none()))
-}
-
-/// Whether this is so by the browser's own word. While it is busy, UI Automation can give its window without what it says of it, and
-/// that looks as if there were nothing. So the window has to answer right before and right after, and all of it be quick.
-pub(crate) fn sure(page: isize, so: impl FnOnce() -> bool) -> bool {
-    let end = clock::now() + quirks::TELLS;
-    let answers = || desk::answers(page, end) && !clock::left(end).is_zero();
-    answers() && so() && answers()
-}
-
-/// Whether Chromium says that there is no page in this window yet, or one with nothing in it. Its own answer is told from what Windows says of
-/// any window by this: [it calls this window no control](https://chromium.googlesource.com/chromium/src/+/main/content/browser/renderer_host/legacy_render_widget_host_win.cc).
-fn says_nothing(page: isize) -> bool {
-    let Some(window) = drawn::inside(page) else { return false };
-    // SAFETY: reads what was brought already. Where there are none it gives none, and says that it went well. To ask again would be too late:
-    // by the first question the browser begins to tell of its page.
-    let none = window.ask(|e| unsafe { e.GetCachedChildren() }).is_err_and(|e| e.code().is_ok());
-    let kids = window.kids();
-    let nothing = none || !kids.is_empty() && kids.iter().all(drawn::empty);
-    // SAFETY: an ordinary call.
-    nothing && window.ask(|e| unsafe { e.CurrentIsControlElement() }).is_ok_and(|is| !is.as_bool())
-}
-
-/// Asks each window here that has only just come whether the browser has anything to tell of the page in it. One that nobody has asked yet
-/// has nothing. That is asked before the window around it is read: by that the browser begins to read its pages.
-pub(crate) fn asks_new(top: isize) {
-    let new = |w: &isize| desk::class(*w) == PAGE && is_new(*w);
-    for page in desk::inside(top).into_iter().filter(new) {
-        if sure(page, || says_nothing(page)) {
-            looked(page, true);
-        }
-    }
-}
-
-/// Whether it is in sight and was empty when last looked at: it may fill, and then needn't wait.
-pub(crate) fn may_fill(page: isize) -> bool {
-    young(page) && heard(|h| h.pages.get(&page).is_some_and(|s| s.bare.is_some() && !s.filled))
+    heard(|h| h.since(page, drawn, now).is_some_and(|since| since + LONG <= then))
 }
 
 /// Whether it is drawn, and only not for long enough yet.

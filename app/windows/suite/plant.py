@@ -10,9 +10,6 @@ SRC = ROOT / "crates/windows/src"
 PROGRAMS = {
     "loading": ("drawn.rs", "self.busy |= self.lacks_page(top);", "self.busy |= top == -1 && self.lacks_page(top);"),
     "led": ("pages.rs", "if drawn::led(all) {\n                return false;", "if drawn::led(all) {"),
-    "bare": ("sight.rs", "if sure(page, || says_nothing(page)) {", "if drawn::inside(page).is_some_and(|w| w.kids().iter().all(drawn::empty)) {"),
-    "early": ("sight.rs", "(s.bare, s.filled) = (Some(now), false);", "(s.bare, s.filled) = (Some(now), true);"),
-    "framed": ("sight.rs", "    heard(|h| h.framed(page));", "    if page == -1 {\n        heard(|h| h.framed(page));\n    }"),
 }
 # The same, and before it the test that has to turn red.
 TESTS = {

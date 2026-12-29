@@ -8,9 +8,9 @@ use windows::Win32::UI::Accessibility::{
     UIA_ValuePatternId, UIA_ValueValuePropertyId,
 };
 
+use crate::drawn;
 use crate::read::{self, Around, Node};
 use crate::uia::{self, Element};
-use crate::{drawn, sight};
 
 /// The browser's own number for a frame.
 pub(crate) type Frame = (i32, i32);
@@ -93,7 +93,6 @@ pub(crate) fn enters(e: &Element, node: &mut Node, around: &Around) -> Option<Fr
                 }
             }
         }
-        sight::framed(around.host);
         return inside.filter(|_| around.frame.is_some());
     }
     // The topmost page. A role on it changes nothing: the browser calls it a document whatever the website says. Should something of a page

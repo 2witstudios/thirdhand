@@ -15,7 +15,6 @@ use windows::Win32::System::Power::{
     DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS, POWERBROADCAST_SETTING, PowerSettingRegisterNotification,
 };
 use windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE;
-use windows::Win32::UI::Accessibility::TreeScope_Children;
 use windows::Win32::UI::WindowsAndMessaging::{DEVICE_NOTIFY_CALLBACK, IsIconic};
 
 use crate::desk::{self, Win, at};
@@ -73,16 +72,8 @@ fn apart(page: isize, top: isize) -> bool {
     page != 0 && desk::shown(page) && desk::root(page) != desk::root(top)
 }
 
-/// Whether there is nothing in this page now, in or out of view. If that can't be told it isn't empty.
-pub(crate) fn empty(page: &Element) -> bool {
-    // SAFETY: ordinary calls.
-    let all = page
-        .ask(|e| unsafe { e.FindAll(TreeScope_Children, &uia::uia()?.api.CreateTrueCondition()?)?.Length() });
-    all == Ok(0)
-}
-
 /// What Chromium says of the window that a page is drawn in, with what is right inside it.
-pub(crate) fn inside(page: isize) -> Option<Element> {
+fn inside(page: isize) -> Option<Element> {
     let uia = uia::uia().ok()?;
     // SAFETY: an ordinary call; a window that is gone gives an error.
     unsafe { uia.api.ElementFromHandleBuildCache(at(page), &uia.first) }.ok().map(Element::from)
@@ -130,7 +121,6 @@ impl Drawing {
     }
 
     pub(crate) fn begins(&mut self, top: isize, first: usize) {
-        sight::asks_new(top);
         (self.top, self.began, self.first) = (top, clock::now(), first);
     }
 
@@ -150,11 +140,6 @@ impl Drawing {
     pub(crate) fn back(&self) -> bool {
         let now = clock::now();
         self.may_be().all(|pages| pages.iter().any(|p| sight::told(*p, now)))
-    }
-
-    /// Whether one of them is in sight with nothing in it yet.
-    pub(crate) fn may_fill(&self) -> bool {
-        self.hidden.iter().any(|h| sight::may_fill(h.1))
     }
 
     /// Those that are drawn, and only not for long enough yet.
@@ -187,15 +172,7 @@ impl Walk {
             if page == 0 {
                 clock::trace("a page names no window that it is drawn in");
             }
-            let mut told = page != 0 && sight::told(page, began);
-            if page != 0 && !told {
-                let bare = empty(e);
-                if !bare || sight::sure(page, || empty(e)) {
-                    sight::looked(page, bare);
-                }
-                told = sight::told(page, began);
-            }
-            if !told {
+            if page == 0 || !sight::told(page, began) {
                 self.drawing.hidden.push((top, page));
                 return false;
             }
