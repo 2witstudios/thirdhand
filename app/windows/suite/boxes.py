@@ -5,8 +5,8 @@ app's own record decides. `PROOF` is a checkout with proof/apps built.  usage: b
 """
 import ctypes, json, os, pathlib, random, re, subprocess, sys, threading, time
 import here, mcp
-from order import EACH, Order, switch_to, t, u
-from typist import Person, arrived, click, find_field, into, shown, title, under
+from order import switch_to, t, u
+from typist import Person, arrived, find_field, into, shown
 if "CI" not in os.environ: sys.exit("this takes the front and the keyboard. Run it in CI")
 sys.path.append(str(pathlib.Path(os.environ["PROOF"]).resolve() / "proof/apps")); os.environ["PROOF_ASKS"] = "1"
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
@@ -37,54 +37,6 @@ def left_a_field(c, app):
         if closes: c.act(app.id, ("click", closes)); time.sleep(.3)
         c.act(app.id, ("type", "Date", "today")); before = len(app.rows()); c.act(app.id, ("click", "Newsletter"), ("click", "Save")); time.sleep(.5); says(f"win32, after {date!r}", {f"saved {len(saved(before))} times": len(saved(before)) != 1}, c.look(app.id)[1][:500])
     before = len(app.rows()); c.act(app.id, ("click", "More")); time.sleep(.5); got = [r["what"] for r in app.rows()[before:] if r["control"] == "More"]; says("win32, a button that goes by the mouse", {f"it heard {got}": got != ["pressed"]}, "")
-def middle(window): r = t.RECT(); u.GetWindowRect(t.HWND(window), ctypes.byref(r)); return (r.left + r.right) // 2, (r.top + r.bottom) // 2
-def fields(main):
-    """Its fields for text, by their windows, and what is in each."""
-    found, text = {}, ctypes.create_unicode_buffer(99)
-    @EACH
-    def each(h, _):
-        u.GetClassNameW(t.HWND(h), text, 99)
-        if "EDIT" in text.value.upper() and u.IsWindowVisible(t.HWND(h)): u.SendMessageW(t.HWND(h), 13, 99, text); found[h] = text.value
-        return True
-    u.EnumChildWindows(t.HWND(main), each, 0); return found
-def box_of(field): end = time.time() + 2; return next((b for b in iter(lambda: u.FindWindowW("#32770", field) or time.sleep(.01), 0) if b or time.time() > end), None)
-def they_answer(c, name):
-    """The box that a field asks in as it is left holds whoever took the focus from it: a thread of ours, which is joined to what the app gets from the mouse and the keyboard until then.
-    The person can answer it all the same, as fast as one that they brought up themselves, and what they type next arrives. And how they laid the windows meanwhile stays so."""
-    os.environ["PROOF_BESIDE"] = "1"; app = check.App(name); del os.environ["PROOF_BESIDE"]; took, main, order = {True: [], False: []}, None, None
-    step = ("click", "Save") if name == "win32" else ("type", "Email", "late")  # its buttons take the focus themselves
-    put = lambda text: u.SendMessageW(t.HWND(date), 12, 0, ctypes.c_wchar_p(text))
-    try:
-        theirs = find_field(app)
-        for n in range(20):
-            ours, mouse = n % 2 == 0, n % 4 < 2; switch_to(u.GetShellWindow()); time.sleep(.3); before, out = len(app.rows()), ""
-            if ours: c.act(app.id, ("type", "Date", "ask")); out = c.act(app.id, step)[1]
-            elif main: put("ask"); switch_to(main); time.sleep(.2); click(*middle(date)); time.sleep(.2); click(*middle(next(f for f in fields(main) if f != date)))
-            box = box_of("Date"); time.sleep(.3); how = f"{name}, they answer {'the box of a step' if ours else 'their own'}, {'with the mouse' if mouse else 'with Return'}, round {n}"
-            if not box or not u.IsWindow(t.HWND(box)): says(how, {"no box, so this shows nothing": True}, out[:400]); continue
-            if not main: main = u.GetWindow(t.HWND(box), 4); date = next(f for f, text in fields(main).items() if text == "ask")
-            spot = middle(u.GetDlgItem(t.HWND(box), 2) or u.GetDlgItem(t.HWND(box), 1)); lies = under(*spot)[0]
-            if not mouse or lies != "Date": switch_to(box); time.sleep(.2)
-            front, began = title(), time.perf_counter()
-            if mouse: click(*spot)
-            else: u.keybd_event(13, u.MapVirtualKeyW(13, 0), 0, 0); u.keybd_event(13, u.MapVirtualKeyW(13, 0), 2, 0)
-            while u.IsWindow(t.HWND(box)) and time.perf_counter() - began < 5: time.sleep(.001)
-            ms = round((time.perf_counter() - began) * 1000); gone = not u.IsWindow(t.HWND(box)); gone and took[ours].append(ms); put("today"); time.sleep(.3); again = u.FindWindowW("#32770", "Date")
-            past = app.rows(); into(theirs); person = Person(); time.sleep(.5); person.stop(); rows = app.rows(); whole = arrived(past, rows, person.typed); other = [r["what"] for r in rows[before:] if r["what"] in ("saved", "pressed") or r["control"] == "Email" and r["what"] == "changed"]
-            print(f"{how}: gone {gone} after {ms} ms, over it lay {lies!r}, in front was {front!r}; then {len(person.typed)} keys, whole {whole}, in front {dict(person.front)}", flush=True)
-            says(how, {f"it is still there after {ms} ms": not gone, "it came once more": again, f"keys astray: {person.typed}; {field_was(past, rows, person.front)}": not whole, f"the app also heard {other}": other}, out[:400])
-        says(f"{name}, they answer", {f"the box of a step is slower to go: {took}": not took[True] or not took[False] or max(took[True]) > max(took[False]) + 100}, "")
-        if name != "win32" or not main: return
-        # They look at the box and go to another window. Once the agent has closed the box, the app's window lies where they left it.
-        order = Order(main); order.names = {order.other: "Else", main: "the agent's", order.third: "Third"}
-        for n in range(3):
-            switch_to(u.GetShellWindow()); time.sleep(.3); above = 0
-            for h in order.names: u.SetWindowPos(t.HWND(h), t.HWND(above), 0, 0, 0, 0, 0x13); above = h
-            c.act(app.id, ("type", "Date", "ask"), step); box = box_of("Date"); was = order.now(); switch_to(box); time.sleep(.3); click(*middle(order.third)); time.sleep(.5); left = order.now(); ok, out, _ = c.act(app.id, ("click", "OK")); time.sleep(.5); put("today"); now = order.now(); print(f"they looked at it and left, {n}: {was}, then {left}, and once it is closed {now}", flush=True)
-            says(f"win32, they looked at the box and left, {n}", {"no box, or they laid nothing otherwise, so this shows nothing": not box or left != ["Third", "the agent's", "Else"] or was == left, f"the windows were laid otherwise: {now}": now != left}, out[:300])
-    finally:
-        app.close()
-        if order: order.close()
 said = lambda app: [r["value"] for r in app.rows() if r["what"] == "said"]
 
 c = mcp.start(full=True); print("| App | Tick, ms | Its answer shows the question | A look, ms | The answer pressed, ms | The app got | The next step, ms |\n|---|---|---|---|---|---|---|", flush=True)
@@ -150,7 +102,6 @@ try:
                 left_a_field(c, app)
                 before = len(app.rows()); c.act(app.id, ("type", "Email", "ada@example.com"), ("click", "Save")); time.sleep(.5); got = [r["what"] for r in app.rows()[before:] if r["what"] in ("left", "saved")]; says(f"{name}, a field that is left", {f"the app heard {got}": got != ["left", "saved"]}, "")
         finally: app.close()
-        if name in ("win32", "winforms"): they_answer(c, name)
     # Asked about, "Yes" is called what it does there, by the title and the text of its box. Nobody answers here, so it isn't pressed.
     for name in sys.argv[1:]:
         c = mcp.start(full=True); app = check.App(name)

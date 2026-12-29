@@ -116,6 +116,7 @@ pub(crate) fn window(node: &Node, until: Moment) -> Result<bool, No> {
                 if let Some(_joined) = Joined::new(me, desk::thread_of(window)) {
                     // SAFETY: takes a handle.
                     let _ = unsafe { SetFocus(Some(at(window))) };
+                    clock::trace("the focus: asked for, and back");
                 }
             });
         };
