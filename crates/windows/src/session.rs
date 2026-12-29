@@ -115,6 +115,7 @@ pub(crate) fn walk(
             walk.drawing.begins(w.handle, walk.nodes.len());
             let Some(root) = root(w, near, full.contains(&w.handle), until)? else { return Ok(()) };
             walk.full.extend(says(&root).then_some(w.handle));
+            crate::trial::dump(&root, w.handle);
             read::everything(&mut walk, &root);
             walk.names_undrawn(&root);
             Ok(())

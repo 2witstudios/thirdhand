@@ -6,6 +6,8 @@ window.say = what => fetch("/", { method: "POST", body: JSON.stringify({ what, n
 const frame = (role, src = other) => { const f = document.createElement("iframe"); if (role) f.setAttribute("role", role); f.title = "Other"; f.src = src; f.width = 500; f.height = 200; document.body.append(f); };
 if (how == "ordinary") frame("");
 if (how == "pdf") frame("", "/a.pdf");
+// Older dialogs have this around their buttons.
+if (how == "document") document.body.insertAdjacentHTML("beforeend", "<div role='dialog' aria-label='Dialog'><div role='document'><p>Dialog words</p><button onclick='say(`in document`)'>Dialog button</button><label>Dialog field <input oninput='say(`document typed`)'></label></div></div>");
 if (how == "presentation" || how == "none") frame(how);
 if (how == "nested") frame("presentation", `http://127.0.0.1:${location.port}/outer?presentation`);
 if (how == "nested-ordinary") frame("", `http://127.0.0.1:${location.port}/outer?none`);

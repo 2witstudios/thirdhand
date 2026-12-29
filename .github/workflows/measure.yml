@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-pdf-words] } }
+on: { push: { branches: [pu/measure-pdf-cause] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:

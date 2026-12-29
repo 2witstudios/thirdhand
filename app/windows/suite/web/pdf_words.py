@@ -66,18 +66,24 @@ def shows(what, out):
     lines = out.splitlines(); at = next((i for i, l in enumerate(lines) if "page" in l), 0); print("\n".join(f"      {what} {l[:260]}" for l in lines[max(at - 1, 0):at + 45]), flush=True)
 def opened(): at = len(test.w.posts); test.w.goes.put(f"go {test.w.url}outer?pdf"); until(lambda: "open" in said(at), 10)
 seen_ = set()
-def one(row, name, end=9):
-    """One program's words. The first that has them and each that lacks them say what the look and Windows had."""
-    program(name, False); began = time.time()
-    if row == "just opened": opened(); began = time.time()
-    ok, how, out = words(began, end); print(f"WORDS {row}, {name}: {how}", flush=True)
-    if (row, name, ok) not in seen_ or not ok: seen_.add((row, name, ok)); shows(f"{row}, {name}, look:", out); tree(f"{row}, {name}, Windows:")
-    if not ok:
-        time.sleep(2); again = "Invoice words" in test.c.look(test.app)[1]; print(f"WORDS {row}, {name}, one more look after 2 s without any: {'told' if again else 'NOT told'}", flush=True)
-    return ok
+def one(asks, n):
+    """The page is opened after the program has begun. Which of its questions it asks as the frame comes is what differs."""
+    os.environ["TRIAL_ASKS"] = asks; program("mend" if asks == "mend" else "ours", False); before = here.TRACE.stat().st_size if here.TRACE.exists() else 0; opened(); began = time.time(); times, ok, out = [], False, ""
+    while time.time() - began < 9 and not ok:
+        t0 = time.time(); out = test.c.look(test.app)[1]; ok = "Invoice words" in out
+        if len(times) < 4: times.append((round(t0 - began, 2), round(time.time() - t0, 2)))
+    TOTAL[asks, "told" if ok else "NOT TOLD"] += 1; print(f"WORDS {n} {asks}: {'told' if ok else 'NOT TOLD'}; the first looks (begin, seconds) {times}", flush=True)
+    if not ok or (asks, ok) not in seen_:
+        seen_.add((asks, ok)); said = here.TRACE.read_bytes()[before:].decode(errors="replace").splitlines(); said = [l for l in said if "DUMP" in l or "ROOT" in l]
+        print("\n".join(f"      {asks} {l[:2600]}" for l in said[:12] + ["..."] + said[-8:]), flush=True)
+    if not ok: shows(asks, out)
+def document(name):
+    """An allowed page with a role of `document` around ordinary things."""
+    program(name, False); os.environ.pop("TRIAL_ASKS", None); at = len(test.w.posts); test.w.goes.put(f"go {test.w.url}outer?document"); until(lambda: "open" in said(at), 10); time.sleep(2)
+    out = test.c.look(test.app)[1]; shows(f"document, {name}", out); at = len(test.w.posts); one_, two_ = (test.c.act(test.app, s)[1][:200] for s in (("click", "Dialog button"), ("type", "Dialog field", "zq"))); time.sleep(.5)
+    print(f"DOCUMENT {name}: words told {'Dialog words' in out}, website that can't be told {'can' + chr(39) + 't be told' in out}, pressed {'in document' in said(at)}, typed {'document typed' in said(at)} | {one_!r} {two_!r}", flush=True); tree(f"document, {name}")
 try:
-    for n in range(6):
-        if not one("just opened", "ours"): one("the same page after that", "mend"); one("the same page after that", "ours")
-    one("just opened", "mend")
-    for n in range(4): one("open for a while", ("main", "mend")[n % 2]); one("open for a while", "ours")
-finally: mcp.stop(); mcp.FULL = BUILT / "at-full.exe"; test.w.close()
+    for name in ("main", "mend", "ours"): document(name)
+    for n in range(8):
+        for asks in ("all", "mend", "id,up", "id,text", "up,text", "none"): one(asks, n)
+finally: mcp.stop(); mcp.FULL = BUILT / "at-full.exe"; test.w.close(); print("TOTAL", sorted(TOTAL.items()), flush=True)

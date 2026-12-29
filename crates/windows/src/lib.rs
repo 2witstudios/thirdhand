@@ -28,6 +28,7 @@ mod ears;
 mod files;
 mod focus;
 mod frames;
+mod trial;
 mod front;
 mod held;
 pub mod icon;

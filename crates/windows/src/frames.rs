@@ -75,9 +75,14 @@ fn has_text(e: &Element) -> Option<bool> {
 
 fn root(e: &Element) -> bool {
     // SAFETY: an ordinary call.
-    let id = e.ask(|e| unsafe { e.CurrentAutomationId() }).unwrap_or_default();
-    let around = up(e).map_or(Own::Odd, |up| own(&up.number_in_system()));
-    leads(&id.to_string(), has_text(e), around, own(&e.number_in_system()))
+    let asks = crate::trial::asks;
+    let id = if asks("id") { e.ask(|e| unsafe { e.CurrentAutomationId() }).unwrap_or_default().to_string() } else { "RootWebArea".into() };
+    let around = if asks("up") { up(e).map_or(Own::Odd, |up| own(&up.number_in_system())) } else { Own::Bare };
+    let text = if asks("text") { has_text(e) } else { Some(true) };
+    let inside = own(&e.number_in_system());
+    let is = leads(&id, text, around, inside);
+    crate::clock::trace(&format!("ROOT id {id:?} text {text:?} around {around:?} inside {inside:?}: {is}"));
+    is
 }
 
 /// Whether this is the browser's own beginning of a frame's page, and never if something couldn't be asked. A website can give its elements
