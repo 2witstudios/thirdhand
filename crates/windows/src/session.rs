@@ -17,7 +17,8 @@ use crate::popups::Popups;
 use crate::read::{self, Key, Node, Walk};
 use crate::rows::{Lists, Tables};
 use crate::{
-    No, apps, boxes, classic, clock, desk, ears, files, focus, order, pages, panels, preview, quirks, uia,
+    No, apps, boxes, classic, clock, desk, drawn, ears, files, focus, order, pages, panels, quirks, sight,
+    uia,
 };
 
 /// Two reads in a row, with nothing done or heard between, are one read.
@@ -52,7 +53,11 @@ pub(crate) struct Session {
     last: Option<Last>,
     /// What the last look told has the cursor, if that is no control.
     pub(crate) told: Option<Id>,
-    /// What it told has the cursor.
+    /// The pages it was read from.
+    pub(crate) pages: Vec<(isize, isize, Moment)>,
+    /// The pages that have only just come in sight, and whether the browser was woken for them.
+    young: Vec<isize>,
+    woke: bool,
     pub(crate) cursor: Option<Id>,
     /// The button Return presses, found out just before it would have.
     default: Option<Id>,
@@ -61,7 +66,7 @@ pub(crate) struct Session {
     /// Whose window is whose.
     pub(crate) facts: Facts,
     /// The page that was waited for in vain, or that there was none. Some never finish loading.
-    waited: Option<Option<Key>>,
+    pub(crate) waited: Option<Option<Key>>,
     /// The pop-up that isn't opened before the person has paused, and since when.
     pub(crate) waits: Option<(Key, Moment)>,
     /// The windows for opening files as they were read last, and who asked for them.
@@ -114,7 +119,7 @@ pub(crate) fn walk(
             walk.names_undrawn(&root);
             Ok(())
         });
-        let _ = tell.send(read.map(|()| walk));
+        let _ = tell.send(read.and_then(|()| walk.ends()));
     });
     done.recv_timeout(clock::left(until)).unwrap_or(Err(No::Hung))
 }
@@ -155,6 +160,9 @@ impl Session {
             lists: Lists::new(),
             last: None,
             told: None,
+            pages: Vec::new(),
+            young: Vec::new(),
+            woke: false,
             cursor: None,
             default: None,
             used: None,
@@ -225,22 +233,43 @@ impl Session {
             self.last = Some(last);
             return Ok(view);
         }
+        // As long as a page is too young, the app is said not to answer: the engine asks again, and hears the person.
+        let patient = sight::patient(until);
+        if patient && !sight::ripe(self.pid, &self.young, until) {
+            return Err(No::Hung);
+        }
+        self.young.clear();
         let windows = self.windows();
         order::lay_behind(self.pid, &windows);
-        let waking = pages::wake(self.pid, &windows);
+        let waking = pages::wake(self.pid, &windows) | self.woke;
         let held = (scope == Scope::Visible).then(|| self.tables.take()).flatten();
+        let kept = drawn::as_read(&self.pages);
+        let held = held.filter(|_| kept);
         let whole = held.is_none();
         // Looking again at what is in view, the rows nobody has made yet are the ones known. A look at
         // everything asks for them anew, but where the last one ran out of time it reads on.
         let mut lists = std::mem::take(&mut self.lists);
-        lists.retain(|_, (_, all)| scope == Scope::Visible || !*all);
+        lists.retain(|_, (_, all)| kept && (scope == Scope::Visible || !*all));
         let mut all = walk(windows.clone(), held, self.used.clone(), lists, self.full.clone(), until)?;
+        self.woke = false;
         if self.waited == Some(None) && all.page.is_some() {
             self.waited = None;
         }
+        let begins = scope == Scope::Whole || waking;
+        let back = begins
+            && !all.drawing.lacking.is_empty()
+            && drawn::brings_back(self.pid, &windows, &all.drawing, until);
         let new = scope == Scope::Whole && self.waited.as_ref() != Some(&all.page);
-        if waking || new && pages::loading(&all, &windows) {
+        let back = drawn::led(&all) || back;
+        self.young = all.drawing.young();
+        let waits = waking || back || new && pages::loading(&all, &windows);
+        if self.young.is_empty() && waits {
             self.await_page(&windows, &mut all, until);
+            self.young = all.drawing.young();
+        }
+        if patient && !self.young.is_empty() {
+            (self.woke, self.lists) = (waking || back, all.named);
+            return Err(No::Hung);
         }
         let loading = pages::loading(&all, &windows);
         let Walk { mut nodes, cut, tables, hidden, named, full, silent, drawing, .. } = all;
@@ -286,6 +315,7 @@ impl Session {
         let default = default.map(|c| c.id).or(self.default).filter(|id| self.nodes.contains_key(id));
         let (focus, files) = (self.focus(&windows), self.open_files(&windows));
         self.cursor = focus;
+        self.pages = drawing.read;
         self.told = focus.filter(|id| !self.nodes.contains_key(id));
         let file_windows = files::windows(self.pid, &self.nodes, &mut self.asked);
         self.file_windows.clone_from(&file_windows);
@@ -305,31 +335,6 @@ impl Session {
         };
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });
         Ok(view)
-    }
-
-    /// Reads on until the page says it has loaded, and has stopped growing.
-    fn await_page(&mut self, windows: &[Win], all: &mut Walk, until: Moment) {
-        let mut size = pages::size(all);
-        let mut again = clock::now() + quirks::MISSED;
-        let mut renewed = false;
-        ears::until(self.pid, clock::left(until), || {
-            let (these, none) = (windows.to_vec(), Vec::new());
-            let Ok(now) = walk(these, None, None, Lists::new(), none, until) else { return true };
-            *all = now;
-            let was = std::mem::replace(&mut size, pages::size(all));
-            // One that has loaded and still has nothing in it after that is empty.
-            let mut empty = false;
-            if size == 0 && clock::left(again).is_zero() {
-                empty = renewed;
-                renewed = true;
-                preview::anew();
-                again = clock::now() + quirks::MISSED;
-            }
-            !pages::loading(all, windows) && (empty || size > 0 && size == was)
-        });
-        if pages::loading(all, windows) {
-            self.waited = Some(all.page.clone());
-        }
     }
 
     /// Notes which lists there are before a pop-up opens.

@@ -96,6 +96,8 @@ def nothing_stays_taken(first, agent):
             if tries == 8: break
             app = check.App("electron")  # the menu stays open in one whose thirdhand was ended
             if not person.front(): app.close(); continue
+            # Its page is new, and waits 3 s at its first look. That isn't what this is about, and the answers below get 2 s.
+            vars(agent).pop("PATIENCE", None); agent.look(app)
             ends = [ctypes.c_void_p(k.OpenProcess(1, False, p)) for p in here.pids("at-full") if p != agent.c.p.pid]
             def how(x, y):
                 u.SetCursorPos(x, y); there = clicks.at(x, y); u.mouse_event(2, 0, 0, 0, MARK)
@@ -109,5 +111,5 @@ def nothing_stays_taken(first, agent):
             then = [(w, b) for w, b, *_ in mouse(person, since) if w != "double"]
             if stuck or pressed() or then != [("down", 1), ("up", 1)]: wrong.append(f"still down: {stuck} {pressed()}; the next click: {then}, made on {'the person’s window' if there == person.window else 'another, not theirs: ' + here.front_app()}")
             app.close(); agent.__init__()
-    finally: check.OUT = kept; person.p.terminate(); del agent.PATIENCE; agent.__init__()
+    finally: check.OUT = kept; person.p.terminate(); vars(agent).pop("PATIENCE", None); agent.__init__()
     print(f"       clicked: ended {tries} times, and {held} times the click hadn't been sent again", flush=True); time.sleep(.3); first.began = time.time(); return tries > 3 and not wrong, wrong or f"only {tries} tries"
