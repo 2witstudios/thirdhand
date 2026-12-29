@@ -99,7 +99,7 @@ The person may be asleep. So a question in the chat, or on the phone as in part 
 | `locked` | the computer is locked, and the step can't be asked about or done like that. [Below](#a-locked-computer) stands when it rests and when it is refused |
 | `screen` | Windows is showing a screen of its own, such as its question for an administrator |
 | `saver` | a screen saver is running on a computer that isn't locked. A word of its own, since the person's words are chosen by it |
-| `old` | the computer was unlocked just now, or a screen saver ended, and the page may still be old. [Below](#a-locked-computer) stands when that is over |
+| `old` | the computer was unlocked just now, a screen saver ended, or the page isn't being drawn, and it may be old. [Below](#a-locked-computer) stands when that is over |
 
 A new question begins at rest if it is `busy` or `app`, or `locked` where only the client can't show it. A step that can't work behind the lock is no question at all. One that is too long for the chat is in thirdhand's window first, for its minute, and then rests with `long`.
 
@@ -269,12 +269,12 @@ The rows are gone through from the top, and the first that fits holds.
 
 | The PC is unlocked, and | the first look was old |
 |---|---|
-| the window is covered, for 5 s or 60 s, also in a browser that started later | in 0 of 224 |
+| the window is covered, for 5 s or 60 s, also in a browser that started later, and where thirdhand's own window for such pages had gone in between | in 0 of 384 |
 | it was minimised | in 0 of 80 |
 | **the display is off**, with the window covered or in sight | **in 8 of 8**, and still after 8 s |
 | the window is covered, and thirdhand's own window that keeps such pages drawn doesn't come (a planted fault) | in 60 of 60. A step pressed a button that had become another one in 60 of 60 |
 
-- **So the rule holds there too:** nothing is read or done in such a page, and nobody is asked. The agent hears, as an error: "The display of this PC is off, and this page may be old. Nothing was done. It has to wait until the display is on." It isn't told as a lock.
+- **So the rule holds there too:** nothing is read or done in such a page, and nobody is asked. The agent hears, as an error: "The display of this PC is off, and this page may be old. Nothing was done. It has to wait until the display is on." It isn't told as a lock. If it comes between the question and the yes, the yes is used up, nothing is done, and the question rests with `old`, or is over if the client can't do that.
 - **What tells it:** whether Windows shows the inner window that the browser draws its page in (`Chrome_RenderWidgetHostHWND`). It wasn't shown in any of the 128 rounds with an old page or a wrong button, whatever the reason was. **Not shown means not fresh**, looked at before each look and right before each step. If it isn't known why, the agent hears "This page isn't being drawn, and may be old." and the rest as above.
 - **This is built before anything else of this part**, as a change of its own, since it is wrong today without any lock.
 - **Shown doesn't mean fresh yet:** it is shown some 9 ms before the page has drawn. That may follow in a second change. _Open: a second sign for the moment after it comes back, and whether it is shown behind the lock where pages are true, with the browser's policy off._
@@ -426,6 +426,7 @@ So the reading form can't be built before the end of that time is measured eithe
 | two looks at Chrome that agree on an old value | not taken as fresh |
 | on an unlocked PC, the display off, then a look and a step in a page that changed since, also with the window in sight | the error that names the display, nothing read or done, and nobody was asked |
 | the window that keeps covered pages drawn doesn't come, then the same | the error that says the page isn't being drawn, and nothing read or done |
+| the display goes off between the question and the yes, for a step in a page | nothing is done, and it rests with `old`, or is over if the client can't do that |
 | the display goes on again, then a look | nothing old is told |
 | a screen saver on an unlocked PC, before a question and between it and the yes, also with the setting on | nothing is done, the question rests with `saver`, and the agent and the person read of the screen saver and not of a lock |
 | Windows' question for an administrator on an unlocked PC, before a question and between it and the yes | nothing is done, and neither the agent nor the person reads "locked" |
