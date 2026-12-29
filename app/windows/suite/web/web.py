@@ -4,7 +4,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent)); import here; from
 HERE = pathlib.Path(__file__).parent
 class Web:
     def __init__(self, page="", **browser):
-        self.state, self.asked, self.goes, self.posts, self.sent = {}, [], queue.Queue(), [], []; web = self; self.rest, self.picture = threading.Event(), threading.Event(); self.parks = 0  # so many pages that ask what to do next never hear
+        self.state, self.asked, self.goes, self.posts, self.sent, self.did, self.again = {}, [], queue.Queue(), [], [], [], threading.Event(); web = self; self.rest, self.picture = threading.Event(), threading.Event(); self.parks = 0  # so many pages that ask what to do next never hear
         class H(http.server.BaseHTTPRequestHandler):
             def log_message(self, *a): pass
             def do_GET(self):
@@ -13,12 +13,13 @@ class Web:
                 if self.path == "/goes" and web.parks: web.parks -= 1; return threading.Event().wait()
                 if self.path == "/goes": where = web.goes.get(); web.sent.append(time.perf_counter()); self.send_response(200); self.end_headers(); return self.wfile.write(where.encode())
                 if self.path.startswith("/till"): self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); return self.wfile.write(b"<!doctype html><title>Till</title><button>Pay now</button>")
+                if self.path == "/again": web.again.wait(); web.again.clear(); self.send_response(200); return self.end_headers()
                 if self.path == "/other": self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); return self.wfile.write(b'''<!doctype html><title>Other tab</title><button onclick="fetch('/', {method: 'POST', body: JSON.stringify({what: 'paid', n: 0, seen: document.visibilityState})})">Pay the other</button>''')
                 if self.path == "/mine": self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); return self.wfile.write(b'<!doctype html><title>Mine</title><textarea autofocus aria-label="Mine" style="position:fixed;inset:0" oninput="document.title=value">their words</textarea>')
                 # A server that takes a second: `held` before it says anything, and `half` with the first line there.
                 if "held=" in self.path: time.sleep(1)
                 if "half=" in self.path: first, rest = (HERE / "undrawn.html").read_bytes().split(b"\n", 1); self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(first); self.wfile.flush(); time.sleep(1); return self.wfile.write(rest)
-                ok = {"/": "page.html", "/leaves": "away.html", "/new": "away.html", "/undrawn": "undrawn.html"}.get(self.path.split("?")[0]); self.send_response(200 if ok else 404); self.send_header("Content-Type", "text/html"); self.end_headers()
+                ok = {"/": "page.html", "/leaves": "away.html", "/new": "away.html", "/undrawn": "undrawn.html", "/lists": "lists.html", "/few": "lists.html", "/left": "left.html"}.get(self.path.split("?")[0]); self.send_response(200 if ok else 404); self.send_header("Content-Type", "text/html"); self.end_headers()
                 if ok: self.wfile.write((HERE / ok).read_bytes())
             def slow(self):
                 # Half a page, the rest when the test says so, and then its picture.
@@ -27,7 +28,9 @@ class Web:
                 self.wfile.write(b"<!doctype html><title>Slow Store</title>"); self.wfile.flush(); web.rest.wait(30)
                 self.wfile.write(b'<h1>Here at last</h1><button>Buy nothing</button><img src="/picture" alt="A picture">'
                                  + f'<iframe src="http://localhost:{web.server.server_port}/till?key=secret"></iframe><iframe src="data:text/html,<title>Nobody</title><button>Whose is it</button>"></iframe>'.encode())
-            def do_POST(self): web.asked.append((round(time.time(), 3), "its state")); came = time.perf_counter(); web.state = {**json.loads(self.rfile.read(int(self.headers["Content-Length"]))), "came": came}; web.posts.append((time.time(), web.state)); self.send_response(204); self.end_headers()
+            def do_POST(self):
+                if self.path == "/did": web.did.append(json.loads(self.rfile.read(int(self.headers["Content-Length"])))); self.send_response(204); return self.end_headers()
+                web.asked.append((round(time.time(), 3), "its state")); came = time.perf_counter(); web.state = {**json.loads(self.rfile.read(int(self.headers["Content-Length"]))), "came": came}; web.posts.append((time.time(), web.state)); self.send_response(204); self.end_headers()
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_port}/"; self.profile = tempfile.mkdtemp(prefix="thirdhand-chrome-")
         if not quiet(): raise SystemExit("someone is using the computer, and a new Chrome would come forward")

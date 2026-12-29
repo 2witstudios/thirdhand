@@ -285,6 +285,7 @@ impl Session {
             if silent.is_empty() && drawing.lacking.is_empty() { HashMap::new() } else { self.ids.clone() };
         let numbered: Vec<(Id, Node)> = nodes
             .into_iter()
+            .map(pages::option)
             .map(|n| {
                 let id = self.ids.get(&n.key).copied().unwrap_or_else(fresh);
                 ids.insert(n.key.clone(), id);
