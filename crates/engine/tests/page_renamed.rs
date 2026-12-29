@@ -10,7 +10,7 @@ use common::{Desk, ONCE_MORE};
 use engine::Call;
 use engine::guard::{Ask, Question, Said};
 use hands::fake::{Does, Fake, FakeApp, Widget, w};
-use hands::{Kind, Place, Role};
+use hands::{Clipboard, Holds, Kind, Place, Role};
 use serde_json::json;
 
 const WINDOW: usize = 0;
@@ -21,6 +21,7 @@ const ADDRESS: usize = 4;
 const PAGE: usize = 5;
 const HEADING: usize = 6;
 const SEND: usize = 7;
+const FIELD: usize = 8;
 
 /// This happens while they read. They say yes, and no once it is something else.
 struct Meanwhile<'a>(&'a Fake, &'a (dyn Fn(&mut FakeApp) + Sync), Mutex<Vec<String>>);
@@ -45,8 +46,9 @@ fn app(kind: Kind, called: &str) -> FakeApp {
         w(Role::Page, called).in_page(),
         w(Role::Heading, "To Ana").in_page(),
         w(Role::Button, "Send").in_page().does(used("sent")),
+        w(Role::Field, "Message").in_page().holds("abc"),
     ];
-    for (at, depth) in [(CLOSE, 2), (HEADING, 2), (SEND, 2)] {
+    for (at, depth) in [(CLOSE, 2), (HEADING, 2), (SEND, 2), (FIELD, 2)] {
         widgets[at].control.depth = depth;
     }
     widgets[TAB].control.selected = true;
@@ -64,14 +66,33 @@ fn calls_itself(app: &mut FakeApp, name: &str) {
 
 /// Whether the person is asked once more about using this, and what has been used then.
 fn asked(app: FakeApp, target: &str, meanwhile: &(dyn Fn(&mut FakeApp) + Sync)) -> (bool, Vec<String>) {
+    does(app, ("click", target), meanwhile)
+}
+
+fn does(
+    app: FakeApp,
+    (verb, target): (&str, &str),
+    meanwhile: &(dyn Fn(&mut FakeApp) + Sync),
+) -> (bool, Vec<String>) {
     let desk = Desk::new(vec![app]);
+    desk.fake.world().clipboard = Some(Clipboard { holds: Holds::Plain, count: 0 });
     let person = Meanwhile(&desk.fake, meanwhile, Mutex::default());
-    let steps = json!([{"do": "click", "target": target, "risky": true}]);
+    let steps = json!([{"do": verb, "target": target, "risky": true}]);
     let _ = desk.engine.act(&Call { person: &person, ..desk.call() }, "App", &steps);
     let asked = person.2.into_inner().unwrap();
     let again: Vec<bool> = asked.iter().map(|what| what.starts_with(ONCE_MORE)).collect();
     assert!(again == [false] || again == [false, true], "{asked:?}");
     (again.len() == 2, desk.record())
+}
+
+/// With the cursor in the page's field, and a menu.
+fn writing(mut app: FakeApp) -> FakeApp {
+    let items = [("Edit > Paste", "cmd+v"), ("Message > Go", "cmd+return"), ("File > Close Tab", "cmd+w")];
+    for (path, keys) in items {
+        app = app.item(path, keys, vec![Does::Record("done".into())], false);
+    }
+    app.focus = Some(app.widgets[FIELD].control.id);
+    app
 }
 
 fn inbox() -> FakeApp {
@@ -113,14 +134,58 @@ fn nothing_is_done_on_another_website() {
     assert_eq!(asked(inbox(), "Send", &moves), (false, Vec::new()));
 }
 
-/// The question can say these: for how much, and which file may go along.
+/// With the cursor in the page, what is put in goes there, and so does Return. "Close Tab" is the browser's all the same.
 #[test]
-fn a_name_with_a_sum_or_a_file_in_it_counts() {
-    let names =
-        [("Order for $20", "Order for $900"), ("plan.pdf", "salaries.pdf"), ("Order", "Order for $900")];
+fn only_what_goes_into_the_page_is_in_it() {
+    let ways = [
+        (("press", "cmd+v"), false),
+        (("menu", "Edit > Paste"), false),
+        (("press", "cmd+return"), false),
+        (("press", "cmd+w"), true),
+        (("menu", "File > Close Tab"), true),
+    ];
+    for (step, again) in ways {
+        let done = if again { Vec::new() } else { vec!["done".to_owned()] };
+        assert_eq!(
+            does(writing(inbox()), step, &|app| calls_itself(app, "(2) Inbox")),
+            (again, done),
+            "{step:?}"
+        );
+    }
+}
+
+/// The question says whom something is for and what a sum is for, and it can have both from the page's name.
+#[test]
+fn a_name_that_the_question_says_counts() {
+    let no = (true, Vec::new());
+    assert_eq!(asked(app(Kind::Browser, "To: Ana"), "Send", &|app| calls_itself(app, "To: Bob")), no);
+    let mut order = app(Kind::Browser, "Ana's order");
+    order.widgets[HEADING].control.label = "$20".into();
+    assert_eq!(asked(order, "Send", &|app| calls_itself(app, "Bob's order")), no);
+}
+
+/// What is missing could say that it is another.
+#[test]
+fn in_a_page_that_was_not_read_whole_the_name_counts() {
+    let mut cut = inbox();
+    cut.cut = true;
+    assert_eq!(asked(cut, "Send", &|app| calls_itself(app, "(2) Inbox")), (true, Vec::new()));
+}
+
+/// The question can say these: for how much, and which file or address may go along.
+#[test]
+fn a_name_with_a_sum_a_file_or_an_address_in_it_counts() {
+    let names = [
+        ("Order for $20", "Order for $900"),
+        ("plan.pdf", "salaries.pdf"),
+        ("Order", "Order for $900"),
+        ("ana@example.com", "bob@example.com"),
+    ];
     for (was, is) in names {
-        let came = asked(app(Kind::Browser, was), "Send", &|app| calls_itself(app, is));
-        assert_eq!(came, (true, Vec::new()), "{was}, then {is}");
+        for step in [("click", "Send"), ("press", "cmd+v")] {
+            let came = does(writing(app(Kind::Browser, was)), step, &|app| calls_itself(app, is));
+            assert_eq!(came, (true, Vec::new()), "{was}, then {is}: {step:?}");
+        }
     }
 }
 

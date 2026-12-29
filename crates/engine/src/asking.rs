@@ -6,8 +6,8 @@ use std::hash::{BuildHasher, Hash, Hasher, RandomState};
 use std::sync::LazyLock;
 
 use crate::clipboard::Pastes;
-use crate::done_on::places;
-use crate::draft::{Draft, NEAR, along, along_to};
+use crate::done_on::{places, puts};
+use crate::draft::{Draft, NEAR, along, along_to, carries};
 use crate::found::Found;
 use crate::guard::Case;
 use crate::handing;
@@ -283,8 +283,9 @@ impl Exactly {
         let Case { app, action, view, now: at, .. } = case;
         let mut all = KEYS.build_hasher();
         let mut clocks = Vec::new();
-        (app.run, &app.key, &found.risks, &found.title, view.lacks(draws_on(case, found)), &found.open)
-            .hash(&mut all);
+        let around = draws_on(case, found);
+        let lacks = view.lacks(around);
+        (app.run, &app.key, &found.risks, &found.title, lacks, &found.open).hash(&mut all);
         unseen(case).for_each(|h| h.said.hash(&mut all));
         found.says.iter().for_each(|text| text.hash(&mut all));
         action.control().map(|c| c.id).hash(&mut all);
@@ -298,13 +299,26 @@ impl Exactly {
         }
         // For what is on the clipboard now, and for where the cursor is.
         clipboard.map(|what| (what, view.focus)).hash(&mut all);
-        let around = draws_on(case, found);
         places(app, action, view).hash(&mut all);
-        // While the person reads, a page can call itself "(2) Inbox". For a step in it that is no other question: its website, its
-        // address, which tab is selected and all that stands there still count, and so does a name with a sum or a file in it.
-        let in_page = app.kind == Kind::Browser && used(app, action, view).is_some_and(|c| c.in_page());
-        let renames = |c: &Control| in_page && like_the_page(c) && amounts(&c.label).is_empty() && !file(&c.label);
-        (!in_page).then(|| says::title(app, action, view)).hash(&mut all);
+        // While the person reads, a page can call itself "(2) Inbox". For a step in it that is no other question: its website, what the
+        // address field shows, which tab is selected and all that stands there still count, and so does a name with a sum, a file or
+        // an address in it, or one that says whom it is for. What is missing could say more than the name.
+        let to_page = match action {
+            // Another shortcut or menu item is mostly the browser's own: "Close Tab".
+            Action::Keys(chord, _) if chord.key == "return" || !chord.commands() => true,
+            Action::Keys(..) | Action::Menu(_) => puts(action),
+            _ => true,
+        };
+        let in_page = app.kind == Kind::Browser && !lacks && to_page;
+        let in_page = in_page && used(app, action, view).is_some_and(|c| c.in_page());
+        let renames =
+            |c: &Control| in_page && like_the_page(c) && amounts(&c.label).is_empty() && !carries(&c.label);
+        if in_page {
+            let draft = Draft::of(app, action, view, around, found);
+            (draft.whom, draft.sums).hash(&mut all);
+        } else {
+            says::title(app, action, view).hash(&mut all);
+        }
         let says: HashSet<&str> = found.says.iter().map(String::as_str).collect();
         for c in view.controls.iter().filter(|c| c.selected && in_list(c)) {
             (c.id, &c.label).hash(&mut all);
