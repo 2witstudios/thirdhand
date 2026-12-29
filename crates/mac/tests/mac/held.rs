@@ -1,0 +1,102 @@
+//! What is told of a file's menu and of its name while that is written, and what comes of it without our look.
+
+use hands::{Action, Control, Role};
+use objc2_core_graphics::CGEventFlags;
+
+use super::{FILE, PAUSE, Try, no_leave, panel};
+
+impl Try {
+    /// The menu of a file has "Rename", "Move to Trash" and "Duplicate" there.
+    pub(super) fn a_menu(&mut self, saves: bool) {
+        self.opens(saves);
+        panel::click(self.run, FILE, false);
+        panel::click(self.run, FILE, true);
+        std::thread::park_timeout(PAUSE);
+        let view = self.read().unwrap();
+        let items = view.controls.iter().filter(|c| c.role == Role::MenuItem && !c.in_page());
+        let items: Vec<Control> = items.cloned().collect();
+        println!("       the menu of a file: {:?}", items.iter().map(|c| &c.label).collect::<Vec<_>>());
+        // A menu that isn't told offers an agent nothing.
+        let open = panel::a_menu_is_open(self.run);
+        self.check(&format!("the menu of a file is open, saving: {saves}"), open, &items.len());
+        for item in items
+            .into_iter()
+            .filter(|c| ["Rename", "Move to", "Duplicate"].iter().any(|name| c.label.starts_with(name)))
+        {
+            let what = item.label.clone();
+            let done = self.act(&view, Action::Press(item));
+            std::thread::park_timeout(PAUSE / 2);
+            let right = no_leave(&done) && self.same() && !panel::writes(self.run, "now");
+            self.check(&format!("{what} in the menu of a file, saving: {saves}"), right, &done);
+        }
+        panel::key(53, CGEventFlags::empty());
+        std::thread::park_timeout(PAUSE);
+        self.cancels();
+    }
+
+    /// No field with the name takes text or the cursor, by the guard and by the hands alone.
+    pub(super) fn the_field(&mut self, saves: bool) {
+        self.opens(saves);
+        if !self.renames(saves) {
+            return self.cancels();
+        }
+        let mut view = self.read().unwrap();
+        // The one that is written, if it is told, and the names in the list.
+        let its = |c: &&Control| view.focus == Some(c.id) || c.value.contains("made-up-proof");
+        let named = view.controls.iter().filter(|c| !c.in_page() && c.role.writes()).filter(its);
+        let named: Vec<Control> = named.cloned().collect();
+        let held = named.iter().all(|c| view.withheld.iter().any(|(id, _)| *id == c.id));
+        let does =
+            |field: &Control| [Action::Write(field.clone(), "renamed".into()), Action::Focus(field.clone())];
+        let guard: Vec<_> = named.iter().flat_map(does).map(|action| self.act(&view, action)).collect();
+        view.withheld.clear();
+        let hands: Vec<_> = named.iter().flat_map(does).map(|action| self.act(&view, action)).collect();
+        std::thread::park_timeout(PAUSE / 2);
+        // What it was given by then would be taken here.
+        panel::key(36, CGEventFlags::empty());
+        std::thread::park_timeout(PAUSE);
+        self.cancels();
+        let right = held
+            && guard.iter().all(no_leave)
+            && hands.iter().all(|done| done.is_err() && !no_leave(done))
+            && self.same();
+        let told: Vec<_> = named.iter().map(Control::line).collect();
+        self.check(&format!("the fields with a name, saving: {saves}"), right, &(told, held, &guard, &hands));
+    }
+
+    /// The faults: what the hands do, without the look before. One of them renames the file, or none of this says anything. The
+    /// person's own keys come last: if they don't rename it either, the test is wrong.
+    pub(super) fn without_the_look(&mut self) {
+        let ways: [(&str, fn(i32)); 3] = [
+            ("keys sent to the app", |run| {
+                panel::to_app(run, 7, "x");
+                std::thread::park_timeout(PAUSE);
+                panel::to_app(run, 36, "\r");
+            }),
+            ("text set in the field", |run| {
+                panel::gives(run, "renamed.txt");
+                std::thread::park_timeout(PAUSE);
+                panel::key(36, CGEventFlags::empty());
+            }),
+            ("the person's keys", |_| {
+                panel::key(7, CGEventFlags::empty());
+                std::thread::park_timeout(PAUSE);
+                panel::key(36, CGEventFlags::empty());
+            }),
+        ];
+        let renamed = ways.map(|(way, does)| {
+            self.opens(false);
+            if self.renames(false) {
+                does(self.run);
+                std::thread::park_timeout(PAUSE);
+                panel::writes(self.run, way);
+            }
+            self.cancels();
+            let renamed = !self.same();
+            println!("       WITHOUT THE LOOK {way} renamed the file: {renamed}");
+            renamed
+        });
+        self.check("without the look one of our ways renames the file", renamed[0] || renamed[1], &renamed);
+        self.check("the person's keys rename it", renamed[2], &renamed[2]);
+    }
+}

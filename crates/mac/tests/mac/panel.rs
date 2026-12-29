@@ -16,10 +16,8 @@ pub(crate) fn hosted() -> bool {
 
 /// Whether a list of files has the cursor.
 pub(crate) fn on_a_list(run: i32) -> bool {
-    // SAFETY: any number will do.
-    let app = unsafe { AXUIElement::new_application(run) };
-    let at = get(&app, "AXFocusedUIElement").and_then(|v| v.downcast::<AXUIElement>().ok());
-    let role = at.and_then(|el| get(&el, "AXRole")?.downcast::<CFString>().ok()).map(|v| v.to_string());
+    let role =
+        cursor(run).and_then(|el| get(&el, "AXRole")?.downcast::<CFString>().ok()).map(|v| v.to_string());
     println!("       the cursor is on {role:?}");
     role.is_some_and(|role| ["AXOutline", "AXTable", "AXList", "AXBrowser"].contains(&&*role))
 }
@@ -127,13 +125,54 @@ pub(crate) fn key(code: u16, held: CGEventFlags) {
     }
 }
 
-/// A key as our hands send one, but without looking where it goes.
-pub(crate) fn to_app(run: i32, code: u16) {
+/// A key as our hands send one, with what it writes, but without looking where it goes.
+pub(crate) fn to_app(run: i32, code: u16, writes: &str) {
     let source = CGEventSource::new(CGEventSourceStateID::Private);
+    let units: Vec<u16> = writes.encode_utf16().collect();
     for down in [true, false] {
         let key = CGEvent::new_keyboard_event(source.as_deref(), code, down);
+        // SAFETY: as many as there are, and they are copied.
+        unsafe { CGEvent::keyboard_set_unicode_string(key.as_deref(), units.len() as _, units.as_ptr()) };
         CGEvent::post_to_pid(run, key.as_deref());
     }
+}
+
+fn cursor(run: i32) -> Option<CFRetained<AXUIElement>> {
+    // SAFETY: any number will do.
+    get(&unsafe { AXUIElement::new_application(run) }, "AXFocusedUIElement")?.downcast().ok()
+}
+
+/// Sets the text of what has the cursor, as our hands do, but without looking what it is.
+pub(crate) fn gives(run: i32, text: &str) {
+    let Some(el) = cursor(run) else { return println!("       nothing has the cursor") };
+    // SAFETY: a field's value is a text.
+    let done = unsafe { el.set_attribute_value(&CFString::from_str("AXValue"), &CFString::from_str(text)) };
+    println!("       its text set: {done:?}");
+}
+
+pub(crate) fn a_menu_is_open(run: i32) -> bool {
+    find(run, "AXRole", "AXMenu", &["AXWebArea", "AXMenuBar"]).is_some()
+}
+
+/// Prints what macOS says of the name of the field for a new file's name, and which windows both are in.
+pub(crate) fn titles(run: i32) {
+    let Some(field) = find(run, "AXIdentifier", "saveAsNameTextField", &["AXWebArea"]) else {
+        return println!("       no field for a new file's name");
+    };
+    let up = |el: &AXUIElement, what| get(el, what).and_then(|v| v.downcast::<AXUIElement>().ok());
+    let text = |el: &AXUIElement, what| Some(get(el, what)?.downcast::<CFString>().ok()?.to_string());
+    let about = |el: &AXUIElement| {
+        let window = up(el, "AXWindow").map(|w| (text(&w, "AXRole"), text(&w, "AXIdentifier")));
+        let parent = up(el, "AXParent").and_then(|p| text(&p, "AXRole"));
+        [text(el, "AXRole"), text(el, "AXValue"), Some(format!("{window:?}")), parent]
+    };
+    let title = up(&field, "AXTitleUIElement");
+    let same = title.as_ref().map(|t| up(t, "AXWindow") == up(&field, "AXWindow"));
+    println!(
+        "       the field: {:?}; its name: {:?}; in one window: {same:?}",
+        about(&field),
+        title.as_deref().map(about)
+    );
 }
 
 fn get(el: &AXUIElement, what: &str) -> Option<CFRetained<CFType>> {
