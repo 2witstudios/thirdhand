@@ -66,6 +66,11 @@ fn shows(e: &Element, top: isize) -> Option<isize> {
     only(shown.filter(holds))
 }
 
+/// Whether this window is shown, and in another than the one that is read.
+fn apart(page: isize, top: isize) -> bool {
+    page != 0 && desk::shown(page) && desk::root(page) != desk::root(top)
+}
+
 fn only(mut all: impl Iterator<Item = isize>) -> Option<isize> {
     all.next().filter(|_| all.next().is_none())
 }
@@ -138,6 +143,13 @@ impl Walk {
             return false;
         }
         if let Some(page) = of(e, node.window, around, top) {
+            // An open list is a window of its own, and says of the page under it that it is in there too. Whose page it is says only the
+            // window that has it: here it isn't read, and the walk through that one finds it.
+            let its = if apart(page, top) { shows(e, desk::root(top)) } else { Some(page) };
+            let Some(page) = its else {
+                self.seen.remove(&node.key.0);
+                return false;
+            };
             if page == 0 {
                 clock::trace("a page names no window that it is drawn in");
             }
