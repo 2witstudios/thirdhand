@@ -26,6 +26,7 @@ done <<'LIST'
 a_window_over_a_sheet_hangs_on_the_window_below_too~panels.rs~if last {~if true {
 a_key_goes_only_to_what_is_known_to_be_no_name_of_a_file~panels.rs~if first.id == RENAMES {~if false && first.id == RENAMES {
 the_cursor_is_taken_from_no_name_of_a_file~panels.rs~"AXRow" | "AXCell"~"AXCell"
+the_cursor_is_taken_from_no_name_of_a_file~panels.rs~ || all[..at].iter().any(listed)~
 what_is_not_known_in_a_window_for_files_is_withheld~panels.rs~is_none_or(|id| id == RENAMES)~is_some_and(|id| id == RENAMES)
 what_is_not_known_in_a_window_for_files_is_withheld~panels.rs~let [_, _, Some(id)] = about(c)? else { return Err(Lost::Late) };~let id = about(c)?[2].take().unwrap_or_default();
 what_breaks_off_while_there_is_time_is_not_taken_for_an_ordinary_window~panels.rs~Err(Lost::Unclear) => Ok([const { None }; 3])~Err(Lost::Unclear) => Ok([const { Some(String::new()) }; 3])
