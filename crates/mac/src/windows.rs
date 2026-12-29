@@ -67,8 +67,8 @@ fn shown(which: CGWindowListOption) -> Vec<(Window, i64)> {
 pub(crate) struct Lying {
     /// How many windows as large as the screen the Dock has over the apps' own.
     pub(crate) of_the_dock: usize,
-    /// The others that can be seen, the front one first: whose each is, and where.
-    all: Vec<(i32, CGRect)>,
+    /// The others that can be seen, the front one first: whose each is, where, and its number.
+    all: Vec<(i32, CGRect, i64)>,
 }
 
 impl Lying {
@@ -78,7 +78,7 @@ impl Lying {
             let (x, y) = (at.x - r.origin.x, at.y - r.origin.y);
             x >= 0.0 && y >= 0.0 && x < r.size.width && y < r.size.height
         };
-        self.all.iter().find(|(_, r)| holds(r)).map(|(pid, _)| *pid)
+        self.all.iter().find(|(_, r, _)| holds(r)).map(|(pid, ..)| *pid)
     }
 }
 
@@ -104,8 +104,8 @@ pub(crate) fn lying() -> Option<Lying> {
     let dock = dock.firstObject()?.processIdentifier();
     let all = told(HERE)?;
     // SAFETY: names that the system defines and never changes.
-    let (owner, layer, alpha, bounds) =
-        unsafe { (kCGWindowOwnerPID, kCGWindowLayer, kCGWindowAlpha, kCGWindowBounds) };
+    let (owner, layer, alpha, bounds, named) =
+        unsafe { (kCGWindowOwnerPID, kCGWindowLayer, kCGWindowAlpha, kCGWindowBounds, kCGWindowNumber) };
     let screen = CGDisplayBounds(CGMainDisplayID()).size;
     let pointer = i64::from(CGWindowLevelForKey(CGWindowLevelKey::CursorWindowLevelKey));
     let mut lying = Lying { of_the_dock: 0, all: Vec::new() };
@@ -123,10 +123,26 @@ pub(crate) fn lying() -> Option<Lying> {
         if pid == f64::from(dock) && at.size == screen {
             lying.of_the_dock += usize::from(level > 0.0);
         } else {
-            lying.all.push((pid as i32, at));
+            lying.all.push((pid as i32, at, number(named).map_or(0, |n| n as i64)));
         }
     }
     Some(lying)
+}
+
+/// Every window on the screen that shows anything, the front one first: its number, and where. What the Dock has over all of the screen is clear,
+/// and so is the pointer's. Nothing if it can't be known.
+pub(crate) fn from_the_front() -> Option<Vec<(i64, CGRect)>> {
+    let lying = lying()?;
+    Some(lying.all.iter().map(|(_, at, number)| (*number, *at)).collect())
+}
+
+/// Where the displays are that are on.
+pub(crate) fn displays_on() -> Vec<CGRect> {
+    let (mut all, mut n) = ([0; 16], 0);
+    // SAFETY: room for as many as are asked for, and the number is ours.
+    let known = unsafe { CGGetActiveDisplayList(16, all.as_mut_ptr(), &raw mut n) };
+    let all = if known == CGError::Success { &all[..n as usize] } else { &[] };
+    all.iter().filter(|d| !quirks::is_asleep(**d)).map(|d| CGDisplayBounds(*d)).collect()
 }
 
 /// The ordinary windows over the app's own. None if it has none on the screen: then nothing was covered in order.

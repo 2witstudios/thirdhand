@@ -9,6 +9,7 @@ mod lists;
 mod missing;
 mod named;
 mod seen;
+mod undrawn;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -72,6 +73,7 @@ pub(crate) fn main() {
             ("an app that the agent quits", dies::by_a_step),
             ("a Chrome just started", starts),
             ("a Chrome whose page is gone for good", missing::for_good),
+            ("a page that isn't drawn isn't told or used", undrawn::isnt_told),
         ];
         let failed = tests.into_iter().filter(|(name, test)| {
             let ok = catch_unwind(AssertUnwindSafe(|| test(&folder))).is_ok();

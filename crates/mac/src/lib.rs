@@ -22,6 +22,7 @@ mod ax;
 mod called;
 mod click;
 pub mod clock;
+mod drawn;
 mod ears;
 pub mod front;
 pub mod helper;
