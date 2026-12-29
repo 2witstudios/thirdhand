@@ -183,7 +183,7 @@ class Test:
         while k < len(waits) or sum(a < 50 for a in ages) < young and k < most:
             wait = waits[k % len(waits)]; at = len(self.w.posts); self.w.goes.put(f"go {home}")
             if not until(lambda: self.since("open", at), 10): raise RuntimeError(f"{name}: the page didn't open")
-            self.n = 0; assert self.known(); there = f"{home}{'&' if '?' in home else '?'}ahead={slow}&k={name[:3]}{slow}{k}".replace(" ", ""); at = len(self.w.posts); WINDOWS.clear(); self.w.goes.put(f"atonce {there} {wait}"); k += 1
+            self.n = 0; assert self.known(); there = f"{home}{'&' if '?' in home else '?'}ahead={slow}&k={name[:3]}{slow}{k}".replace(" ", ""); at = len(self.w.posts); said = said_size(); WINDOWS.clear(); self.w.goes.put(f"atonce {there} {wait}"); k += 1
             until(lambda: self.since("ahead", at) or self.since("open", at), 10, 0)
             if not self.since("ahead", at): got["any age"]["it wasn't ready when it was shown"] += 1; continue
             began = time.perf_counter()
@@ -194,6 +194,7 @@ class Test:
             age = round((hidden[0] - made[shown[-1][0]]) * 1000) if shown and hidden and shown[-1][0] in made else None; ages += [age] if age is not None else []
             row = "age not known" if age is None else "under 50 ms" if age < 50 else "older"; got[row][what] += 1; got[row]["taken over"] += how == "look" and took < 2500 and what in ("true", "OLD")
             print(f"   {name}, busy {slow} ms, link after {wait} ms: its window was made {age} ms before the last one went; {how}: {what} after {took} ms", flush=True)
+            print("".join(f"      | {l}\n" for l in said_since(said) if "from one page to another" in l), end="", flush=True)
             if what == "not told": print(f"      {out[-500:]!r}", flush=True)
         for row, all_ in got.items(): print(f"SUM {name}, busy {slow} ms, {row}: {wrong_of(all_)} wrong; {dict(all_)}", flush=True)
         return got
@@ -454,7 +455,7 @@ if __name__ == "__main__":
                 wrong += wrong_of(got); all_ += got["WRONG PRESS"] + got["nothing pressed"]; print(f"SUM {row}: {wrong} wrong of {all_}", flush=True)
                 if strict and (wrong or all_ < 12): bad(f"{row}: {wrong} wrong of {all_}")
                 if not strict and not wrong: bad(f"{row}: the row stays green with this fault, so it shows nothing")
-        busy_page("as it is", True); threading.Thread(target=listen, args=(test.w.pid,), daemon=True).start(); test.links(); test.known(); test.two_windows()
+        busy_page("as it is", True); threading.Thread(target=listen, args=(test.w.pid,), daemon=True).start(); row("links", test.links); test.known(); row("two windows", test.two_windows); test.known()
         # Another page is there now, with another clock.
         test.knows_its_clock()
         for slow in (0, 500, 2000): test.never_hidden("in sight", 40 if many >= 40 or busy and many > 12 and not slow else 8, slow)
