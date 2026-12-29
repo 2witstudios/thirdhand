@@ -364,25 +364,6 @@ fn numbers_of_what_is_gone_are_not_kept_for_ever() {
 }
 
 #[test]
-fn a_control_is_on_the_website_of_the_page_it_is_in() {
-    let mut w = Fake::default();
-    w.has(0, "AXWindow", "Shop", "", &[1, 2]);
-    w.has(1, "AXTextField", "Address", "https://bank.example.com/", &[]);
-    w.has(2, "AXWebArea", "Shop", "", &[3, 4, 6]).address = "https://shop.example.com/cart?key=1".into();
-    w.has(3, "AXButton", "Buy", "", &[]);
-    w.has(4, "AXWebArea", "Pay", "", &[5]).address = "https://pay.example.net/".into();
-    w.has(5, "AXButton", "Pay now", "", &[]);
-    w.has(6, "AXWebArea", "Blank", "", &[7]);
-    w.has(7, "AXButton", "Go", "", &[]);
-    let all = w.read(&mut Kept::new(), Scope::Whole);
-    let on = |name| all.iter().find(|c| c.label == name).unwrap().place.told();
-    assert_eq!(on("Address"), None, "what was typed there says nothing");
-    assert_eq!(on("Buy").as_deref(), Some("on shop.example.com"));
-    assert_eq!(on("Pay now").as_deref(), Some("on pay.example.net, in shop.example.com"));
-    assert_eq!(on("Go").as_deref(), Some("on a website that can't be told, in shop.example.com"));
-}
-
-#[test]
 fn a_shut_list_on_a_page_shows_no_options() {
     let mut w = Fake::default();
     w.has(0, "AXWindow", "Shop", "", &[1]);

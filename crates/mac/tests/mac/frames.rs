@@ -4,20 +4,19 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod pages;
-#[allow(dead_code)]
-mod raw;
+mod says_no;
 
 use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
-use engine::guard::{Ask, Question, Said};
-use engine::rules::{Answer, Caller, Level, Rule, Where};
+use engine::rules::{Answer, Caller, Level, Where};
 use engine::{Call, Engine, Limits};
 use hands::{Action, App, Control, Hands, LONGEST_CALL, Moment, Place, Role, Scope, Site, View};
 use mac_hands::{Mac, clock, front};
 use objc2::MainThreadMarker;
 use pages::{CASES, DID, NEXT, TURNS, Want};
+use says_no::{Person, pause, rule, words};
 use serde_json::{Value, json};
 
 pub(crate) fn main() {
@@ -42,29 +41,6 @@ pub(crate) fn main() {
         std::process::exit(i32::from(failed > 0));
     });
     front::turn(main);
-}
-
-fn pause(ms: u64) {
-    let end = clock::now() + Duration::from_millis(ms);
-    while clock::now() < end {
-        std::thread::park_timeout(clock::left(end));
-    }
-}
-
-/// Says no, and keeps what was asked.
-#[derive(Default)]
-struct Person(Mutex<Vec<String>>);
-
-impl Ask for Person {
-    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
-        self.0.lock().unwrap().push(question.what.clone());
-        Said::No
-    }
-}
-
-fn rule(id: &str, answer: Answer, place: Where) -> Rule {
-    let (id, place) = (id.into(), Some(place));
-    Rule { id, answer, what: None, place, control: None, exactly: None, until: None, times: None }
 }
 
 struct Trial {
@@ -234,6 +210,10 @@ impl Trial {
                 );
             }
         }
+        // The rest of a page's address can hold a password.
+        for c in view.controls.iter().filter(|c| format!("{} {}", c.label, c.value).contains("/i/")) {
+            self.bad(name, format!("an address is told whole: {}", c.line()));
+        }
         lines.dedup();
         lines.iter().take(16).for_each(|l| println!("       {l}"));
         if inner == 0 && want != Want::Maybe {
@@ -309,10 +289,42 @@ impl Trial {
                 self.bad(name, format!("a question doesn't name the website: {asked:?}"));
             }
         }
+        if name.starts_with("cell") || name.starts_with("grid") || name.starts_with("in-button") {
+            self.around(name);
+        }
         // The hands by themselves use it if they may, and it is the same control right before.
         if let Some(b) = button.filter(|_| matches!(name, "none" | "plain" | "table-none" | "late")) {
             let done = self.press(app, view, b);
             println!("       with leave: {done}, {:?}", std::mem::take(&mut *DID.lock().unwrap()));
+        }
+    }
+
+    /// What has no name on the page itself isn't called by what the frame in it says, in a look or in a question.
+    fn around(&mut self, name: &str) {
+        let mut caller = Trial::asks();
+        caller.kept.push(rule("own", Answer::Allow, Where::Site(Site::Host(self.own.clone()))));
+        let person = Person::default();
+        let call = Call { caller: caller.clone(), person: &person, cancelled: &|| false };
+        let look = self.engine.look(&call, Some(self.browser), None, None).text;
+        let nameless =
+            |l: &&str| (l.contains("] row") || l.contains("] button")) && !l.contains("Outer button");
+        for line in look.lines().filter(nameless).take(12) {
+            let Some(at) = line.split_once('[').and_then(|(_, l)| l.split_once(']')) else { continue };
+            let (did, asked, text) = self.does(caller.clone(), &json!([{ "do": "click", "target": at.0 }]));
+            println!(
+                "       around it, {}: {did:?} asked {asked:?} {}",
+                line.trim(),
+                text.lines().next().unwrap_or_default()
+            );
+            if line.contains("Inner")
+                || asked.iter().any(|q| q.contains("Inner"))
+                || did.iter().any(|d| d == "inner")
+            {
+                self.bad(
+                    name,
+                    format!("what is around the frame is called by its words: {line}, {asked:?}, {did:?}"),
+                );
+            }
         }
     }
 
@@ -376,9 +388,4 @@ impl Trial {
             self.bad(name, format!("a click was done on a forbidden website: {text}"));
         }
     }
-}
-
-/// All that it says.
-fn words(c: &Control) -> String {
-    if c.label.is_empty() { c.value.clone() } else { c.label.clone() }
 }
