@@ -106,10 +106,10 @@ fn in_full(time: Option<u32>, now: u64) -> u64 {
     if ago <= i32::MAX as u32 { now.saturating_sub(ago.into()) } else { now }
 }
 
-/// Until when all is heard, once this is. A move can be stamped later than the last thing the system noted, which may be a click
+/// Notes until when all is heard, now that this is. A move can be stamped later than the last thing the system noted, which may be a click
 /// still to come. Hardly anybody clicks within 16 ms of a key, and whoever types would be waited for all the time.
-fn heard_by(message: u64, last: u64, key: bool) -> u64 {
-    message.min(last) + u64::from(key)
+fn note(heard: &AtomicU64, message: u64, last: u64, key: bool) {
+    heard.fetch_max(message.min(last) + u64::from(key), SeqCst);
 }
 
 /// Whether a click made by then may not have been heard yet. All is heard in the order it was done. Windows' clock goes in steps of
@@ -376,8 +376,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
         }
         // SAFETY: takes nothing, and is the time of the message that is just handled.
         let at = in_full(Some(unsafe { GetMessageTime() } as u32), tick());
-        let at = heard_by(at, last_input(), raw.header.dwType == RIM_TYPEKEYBOARD.0);
-        ears().heard.fetch_max(at, SeqCst);
+        note(&ears().heard, at, last_input(), raw.header.dwType == RIM_TYPEKEYBOARD.0);
     }
     // SAFETY: passed on as it came.
     unsafe { DefWindowProcW(window, message, w, l) }

@@ -60,7 +60,7 @@ pub const MOST_SHIPPED: usize = 14_343;
 /// is lent the front: 13 of 408 clicks on the taskbar were undone, and their Windows key could do nothing, twice.
 /// And 17 so that we don't ask for the front a second time over what they have just chosen.
 /// And 35 for a click of theirs in the lent app that is heard only after the app came: it was undone. And 17 so that what was seen
-/// in one lending is never noted in the next. And 27 so that a quick click is
+/// in one lending is never noted in the next. And 26 so that a quick click is
 /// waited for too, also behind a move that is stamped later than it, one that was heard already isn't, and their old window
 /// isn't asked for again meanwhile.
 /// And 708 more keep an
@@ -75,7 +75,7 @@ const APART: [(&[&str], usize); 8] = [
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.
     (&["crates/asking/"], 1_342),
-    (&["crates/windows/", "app/windows/"], 8_202),
+    (&["crates/windows/", "app/windows/"], 8_201),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
