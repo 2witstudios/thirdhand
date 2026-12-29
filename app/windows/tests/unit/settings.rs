@@ -132,7 +132,7 @@ fn what_changes_meanwhile_is_there_at_once() {
     assert!(!before.contains("Red") && after.contains("1. “Red”") && after.contains("2. “Blue”"), "{after}");
     let [_, after] = meanwhile(&host, &[], &|| host.take_off(host.phones()[1].key.id()));
     assert!(!after.contains("Red"), "{after}");
-    let [_, after] = meanwhile(&host, &[], &|| drop(host.stop()));
+    let [_, after] = meanwhile(&host, &[], &|| assert!(host.stop()));
     assert!(after.contains("Agents are stopped."), "{after}");
     host.go_on().unwrap();
 }
