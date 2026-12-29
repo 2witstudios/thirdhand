@@ -48,7 +48,11 @@ def box_up():
 
 def answered(c, app, name, date, email, other, main):
     took, counted, rounds, lost, ends = collections.defaultdict(list), collections.Counter(), collections.Counter(), collections.Counter(), collections.defaultdict(collections.Counter)
-    called = lambda h: {date: "Date", email: "Email", other: "Theirs"}.get(h, "another control" if h else "none")
+    deaf = collections.Counter()
+    def called(h):
+        if h in (date, email, other): return {date: "Date", email: "Email", other: "Theirs"}[h]
+        of, kind, words = u.GetAncestor(t.HWND(h), 2) if h else None, ctypes.create_unicode_buffer(99), ctypes.create_unicode_buffer(99); u.GetClassNameW(t.HWND(h), kind, 99); u.GetWindowTextW(t.HWND(of), words, 99)
+        return "nothing" if not h else f"the window {words.value!r} itself" if of == h else f"a {kind.value} of {words.value!r}"
     def one(ours, how, where):
         kind, own = (ours, how, where), where == "its own window"; out, went_by = "", True; before = len(app.rows()); rounds[kind] += 1
         switch_to(u.GetShellWindow()); time.sleep(.3); text(date, "today"); text(email, ""); text(other, "")
@@ -65,16 +69,21 @@ def answered(c, app, name, date, email, other, main):
             u.PostMessageW(t.HWND(box), 0x10, None, None); time.sleep(.5); print(f"{what}: NOT COUNTED, it didn't come about: in front was {front!r}, under the pointer {lies!r}", flush=True); return
         if how == "Return": key(13)
         else: click(*spot)
-        while u.IsWindow(t.HWND(box)) and now() - began < 5: time.sleep(.0005)
-        gone, ms = not u.IsWindow(t.HWND(box)), round((now() - began) * 1000)
+        while u.IsWindow(t.HWND(box)) and now() - began < 2: time.sleep(.0005)
+        # A box that is shown while the focus is on its way can be deaf to the keyboard. That is the app's doing, and then they click.
+        gone = not u.IsWindow(t.HWND(box)); deaf[kind] += not gone
+        if not gone:
+            began = now(); click(*spot)
+            while u.IsWindow(t.HWND(box)) and now() - began < 2: time.sleep(.0005)
+        closed, ms = not u.IsWindow(t.HWND(box)), round((now() - began) * 1000)
         if not own: click(*middle(other))
         first = called(cursor())
         for letter in LETTERS: key(ord(letter.upper())); time.sleep(.02)
-        last = called(cursor()); time.sleep(.4); freed = [round((at - began) * 1000, 1) for at in back()[had:]]; stands = {called(f): text(f) for f in (date, email, other)}; again = u.FindWindowW("#32770", "Date"); held = went_by and (not ours or bool(freed) and freed[0] > 0)
+        last = called(cursor()); time.sleep(.4); freed = [round((at - began) * 1000, 1) for at in back()[had:]]; stands = {called(f): text(f) for f in (date, email, other)}; again = u.FindWindowW("#32770", "Date"); held = closed and went_by and (not ours or bool(freed) and freed[0] > 0)
         if again: u.PostMessageW(t.HWND(again), 0x10, None, None); time.sleep(.2)
         there = "late" in stands["Email"]; rest = stands | {"Email": stands["Email"].replace("late", "", 1)}; whole = [f for f, v in rest.items() if v == LETTERS]; astray = {f: v for f, v in rest.items() if f not in whole and v not in ("", "ask", "today")}
-        did = [r["what"] for r in app.rows()[before:] if r["what"] in ("saved", "pressed")]; counted[kind] += held; lost[kind] += not whole; ends[kind][first, last] += 1; gone and took[ours].append(ms)
-        print(f"{what}: {'counted' if held else 'NOT COUNTED: ' + ('nothing was held' if went_by else 'the clocks differ')}; in front was {front!r}, over it lay {lies!r}; gone {gone} after {ms} ms, the thread free after {freed} ms; the cursor at their first letter in {first!r}, after the last in {last!r}; there stands {stands}{', and it asked once more' if again else ''}; the agent heard {out.splitlines()[1][:170] if out.count(chr(10)) else out[:170]!r}", flush=True)
+        did = [r["what"] for r in app.rows()[before:] if r["what"] in ("saved", "pressed")]; counted[kind] += held; lost[kind] += not whole; ends[kind][first, last] += 1; closed and gone and took[ours].append(ms)
+        print(f"{what}: {'counted' if held else 'NOT COUNTED: ' + ('the clocks differ' if not went_by else 'nothing was held' if closed else 'the box stayed')}; in front was {front!r}, over it lay {lies!r}; {'gone' if gone else 'deaf to the key, and gone by a click' if closed else 'still there'} after {ms} ms, the thread free after {freed} ms; the cursor at their first letter in {first!r}, after the last in {last!r}; there stands {stands}{', and it asked once more' if again else ''}; the agent heard {out.splitlines()[1][:170] if out.count(chr(10)) else out[:170]!r}", flush=True)
         if ours:
             says(what, {f"it is still there after {ms} ms": not gone, f"their letters lie elsewhere too: {astray}": whole and astray, f"the app also heard {did}": did, "both texts are in one field": there and "Email" in whole,
                 "it says that nothing was done, and the text is there": there and "FAILED" in out, "it says that it was done, and nothing is there": own and not there and "FAILED" not in out and "NOT CONFIRMED" not in out}, out[:300])
@@ -88,9 +97,9 @@ def answered(c, app, name, date, email, other, main):
                 print(f"{name}, {how}, then into {where}: one more round with letters lost than with their own box, so {MORE} more of each", flush=True)
                 for _ in range(MORE): one(True, how, where); one(False, how, where)
             ours, own = ((of, how, where) for of in (True, False))
-            says(f"{name}, {how}, then into {where}", {f"too few count: {counted[ours]} of {rounds[ours]} of a step's, {counted[own]} of {rounds[own]} of their own": any(counted[k] * 5 < rounds[k] * 4 for k in (ours, own)),
+            says(f"{name}, {how}, then into {where}", {f"the box of a step was deaf to the key {deaf[ours]} times, and their own {deaf[own]}": deaf[ours] > deaf[own], f"too few count: {counted[ours]} of {rounds[ours]} of a step's, {counted[own]} of {rounds[own]} of their own": any(counted[k] * 5 < rounds[k] * 4 for k in (ours, own)),
                 f"letters lost in {lost[ours]} rounds, and with their own box in {lost[own]}": lost[ours] > lost[own], f"the cursor was in {dict(ends[ours])}, and after their own box in {dict(ends[own])}": set(ends[ours]) - set(ends[own])}, "")
-    print(f"{name}: counted {dict(counted)}; letters lost in {dict(lost)}; the cursor {dict(ends)}; ms until it was gone, of a step {sorted(took[True])}, their own {sorted(took[False])}", flush=True)
+    print(f"{name}: counted {dict(counted)}; letters lost in {dict(lost)}; the cursor {dict(ends)}; deaf to the key {dict(deaf)}; ms until it was gone, of a step {sorted(took[True])}, their own {sorted(took[False])}", flush=True)
     says(name, {f"the box of a step is slower to go: {took}": not took[True] or not took[False] or max(took[True]) > max(took[False]) + 100}, "")
 
 def laid_otherwise(c, app, date, main):
