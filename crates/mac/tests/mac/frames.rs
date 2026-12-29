@@ -5,7 +5,9 @@
 
 mod cases;
 mod pages;
+mod papers;
 mod says_no;
+mod starts;
 mod turned;
 
 use std::process::Command;
@@ -80,10 +82,43 @@ impl Trial {
             self.case(name, *want);
             println!("       {:?} for it", clock::now().since(from));
         }
+        if wanted("pdf") {
+            self.papers();
+        }
+        if wanted("starts") && self.browser == "Safari" {
+            self.starts();
+        }
         self.took.sort();
         let at = |part: usize| self.took.get(self.took.len() * part / 100).copied().unwrap_or_default();
         println!("       {} reads: half within {:?}, 95 of 100 within {:?}", self.took.len(), at(50), at(95));
         self.wrong
+    }
+
+    /// Papers by themselves, and pages that show one and nothing else.
+    fn papers(&mut self) {
+        for (what, path) in [
+            ("a paper", "i/paper"),
+            ("a paper called otherwise", "i/paper-too"),
+            ("a page with nothing but one", "p/pdf-alone"),
+            ("a page with nothing but another's", "p/pdf-alone-other"),
+            ("a paper in a frame", "p/pdf-frame"),
+            ("a paper as an object", "p/pdf-object"),
+        ] {
+            println!("\n       ## {}, paper: {what}", self.browser);
+            self.open(&format!("http://{}/{path}", self.own));
+            pause(3500);
+            let Some(app) = self.mac.find(self.browser) else { continue };
+            match self.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL) {
+                Ok(v) => {
+                    println!("       loading {}", v.loading);
+                    for c in v.controls.iter().filter(|c| c.in_page()).take(30) {
+                        println!("       {:?}  {}", c.place.told().unwrap_or_default(), c.line());
+                    }
+                }
+                Err(e) => println!("       {e:?}"),
+            }
+            papers::print(i32::try_from(app.run).unwrap());
+        }
     }
 
     /// Whose page this is: those that are written in stand on the forbidden website by themselves.
@@ -93,7 +128,11 @@ impl Trial {
 
     /// Opens this address in it. Chrome gets a profile of its own.
     fn show(&self, name: &str) {
-        let (address, mut open) = (self.address(name), Command::new("open"));
+        self.open(&self.address(name));
+    }
+
+    fn open(&self, address: &str) {
+        let mut open = Command::new("open");
         open.args(["-a", self.browser]);
         if self.browser == "Safari" {
             open.arg(address);

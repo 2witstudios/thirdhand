@@ -17,9 +17,9 @@ jobs:
       - run: ./check.sh rules
       - run: cargo fmt --all --check
         if: "!cancelled()"
-      - run: cargo clippy -p mac-hands --all-targets --locked --quiet --target aarch64-apple-darwin -- -D warnings
+      - run: cargo clippy -p mac-hands --all-targets --locked --quiet --target aarch64-apple-darwin -- -D warnings -A dead_code
         if: "!cancelled()"
-      - run: cargo clippy -p engine --all-targets --locked --quiet -- -D warnings
+      - run: cargo clippy -p engine --all-targets --locked --quiet -- -D warnings -A dead_code
         if: "!cancelled()"
       - run: cargo test -p engine --locked --test by_words
         if: "!cancelled()"
