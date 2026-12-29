@@ -178,16 +178,24 @@ def asks(p, url, ref, before):
     code = "Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $f = [Windows.Automation.AutomationElement]::FocusedElement; $c = $f.Current; $v = $null; [void]$f.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$v); $t = $null; [void]$f.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$t); \"$($c.ControlType.ProgrammaticName) name '$($c.Name)' class '$($c.ClassName)' id '$($c.AutomationId)' at $($c.BoundingRectangle) value '$(if ($v) { $v.Current.Value })' text '$(if ($t) { $t.DocumentRange.GetText(80) })'\""
     print("   has the focus:", subprocess.run(["pwsh", "-NoProfile", "-Command", code], capture_output=True, text=True, timeout=30).stdout.strip()[:400], flush=True)
 
+ERRORS = re.compile(r"too many requests|access denied|forbidden|\b(?:403|404|429|50[0234])\b|error|just a moment|not found|blocked|can.t be reached|captcha", re.I)
+def the_page(seen):
+    """What is told of the page itself, and its title: a browser has fields of its own, told after the page, and they were taken for the page's once."""
+    lines = seen.splitlines(); at = next((i for i, l in enumerate(lines) if re.match(r" *(?:\[e\d+\] )?page \"", l)), None)
+    if at is None: return "", ""
+    deep = lambda l: len(l) - len(l.lstrip(" ")); end = next((i for i in range(at + 1, len(lines)) if lines[i].strip() and deep(lines[i]) <= deep(lines[at])), len(lines))
+    return "\n".join(lines[at:end]), re.search(r'page "([^"]*)', lines[at])[1]
 def sites():
     """One letter, another and one taken away again, in the first field of ordinary pages. Nothing is ever sent off."""
     exe = next(p for v in ("ProgramFiles", "ProgramFiles(x86)") if (p := pathlib.Path(os.environ[v], EXE)).exists()); all, secrets = collections.Counter(), collections.Counter()
     for url in SITES:
         p = subprocess.Popen([exe, f"--user-data-dir={tempfile.mkdtemp(prefix='proof-')}", "--no-first-run", "--no-default-browser-check", "--disable-sync", url])
         try:
-            time.sleep(7); clicks.bring(p.pid); time.sleep(3); ok, seen, ms = c.look(str(p.pid)); inside = seen[seen.find('page "'):] if 'page "' in seen else ""
+            time.sleep(7); clicks.bring(p.pid); time.sleep(3); ok, seen, ms = c.look(str(p.pid)); inside, title = the_page(seen); print(f"PAGE {url}: title {title!r}, {len(inside.splitlines())} lines", flush=True)
+            if not inside or ERRORS.search(title) or len(inside.splitlines()) < 40 and ERRORS.search(inside): print(f"SITE {url}: NOT THE PAGE, so it doesn't count: {[l.strip()[:80] for l in inside.splitlines()][:12]}", flush=True); secrets["not the page"] += 1; continue
             field = re.search(r'\[(e\d+)\] (?:textfield|searchfield|combobox|textarea|textbox)[^\n]*', inside)
             if not field: print(f"SITE {url}: no field found: {[l.strip()[:70] for l in (inside or seen).splitlines()][:14]}", flush=True); secrets["no field"] += 1; continue
-            was = len(traced()); ok, out, ms = c.act(str(p.pid), ("click", field[1]), ("press", "z"), ("press", "q"), ("press", "backspace")); new = traced()[was:]; says = verdicts(new); went = sum(l.endswith("a key goes") for l in new); all.update(s[1] for s in says); all["sent, and no sign: counts as not known"] += went - len(says); all["never sent: doesn't count"] += 3 - went; holds = {b[2] for b in before(new)}; secrets.update(holds)
+            was = len(traced()); ok, out, ms = c.act(str(p.pid), ("click", field[1]), *[("press", k) for k in (("5", "7") if "archive.org" in url else ("z", "q"))], ("press", "backspace")); new = traced()[was:]; says = verdicts(new); went = sum(l.endswith("a key goes") for l in new); all.update(s[1] for s in says); all["sent, and no sign: counts as not known"] += went - len(says); all["never sent: doesn't count"] += 3 - went; holds = {b[2] for b in before(new)}; secrets.update(holds)
             print(f"SITE {url}: {field[0][:80]} -> {[(s[1], round(s[2])) for s in says]}, passwords {holds}, asked in {[round(b[1], 1) for b in before(new)]} ms{'' if len(says) == 3 else ': ' + out[-260:]!r}", flush=True)
             if len(says) != 3 or any(s[1] != "here" for s in says): print(f"   {url}: {went} of 3 keys went, each judged for {meant(new)}; the answer: {out[:900]!r}", flush=True); asks(p, url, field[1], seen)
         finally: p.terminate(); p.wait()
