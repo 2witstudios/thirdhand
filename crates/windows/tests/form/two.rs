@@ -2,7 +2,7 @@
 //! when a button of the first asks for it. Control+N opens one more, Control+W closes the one with the cursor and brings
 //! "Theirs" forward, and Return writes "done". The first has a password too, and says so once that is changed.
 
-use std::sync::atomic::{AtomicI32, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering::SeqCst};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
@@ -27,6 +27,8 @@ const REFRESH: usize = 9;
 const SECRET: usize = 8;
 const PASSWORD: &str = "hunter2";
 const WM_CURSOR: u32 = WM_APP + 1;
+/// Once, this window takes a while to become the active one, as a question that comes up can.
+const WM_SLOW: u32 = WM_APP + 2;
 const EM_SETSEL: u32 = 0xB1;
 
 fn child(window: HWND, class: PCWSTR, words: &str, style: u32, id: usize, y: i32) {
@@ -89,6 +91,7 @@ fn show(title: &str, label: &str, words: &str, at: (i32, i32), owner: Option<HWN
     Some(window)
 }
 
+static SLOW: AtomicBool = AtomicBool::new(false);
 /// The control that has the cursor whenever the app is in front.
 static CURSOR: AtomicI32 = AtomicI32::new(TEXT);
 
@@ -129,6 +132,12 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
             CURSOR.store(w.0 as i32, SeqCst);
             let _ = GetDlgItem(Some(h), w.0 as i32).and_then(|it| SetFocus(Some(it)));
         },
+        WM_SLOW => SLOW.store(true, SeqCst),
+        // The app hangs for a moment, which is what the test is about.
+        #[allow(clippy::disallowed_methods)]
+        WM_ACTIVATE if w.0 != 0 && SLOW.swap(false, SeqCst) => {
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
         WM_TIMER => {
             // SAFETY: as above.
             let _ = unsafe { KillTimer(Some(h), w.0) };
