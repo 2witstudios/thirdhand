@@ -4,6 +4,7 @@
 
 mod clicks;
 mod heap;
+mod probe;
 mod slow;
 mod whose;
 
@@ -71,7 +72,9 @@ pub(crate) fn main() {
 fn answer(mut to: TcpStream, port: u16) {
     let mut asked = String::new();
     let _ = BufReader::new(&to).read_line(&mut asked);
+    let kinds = probe::page();
     let text = match () {
+        () if asked.contains("/kinds") => kinds.as_str(),
         () if asked.contains("/frame") => FRAME,
         () if asked.contains("/clicks") => clicks::PAGE,
         () => PAGE,
@@ -168,6 +171,10 @@ fn sites(browser: &str, port: u16) {
             !view.controls.iter().any(|c| c.role == Role::Text && c.words().is_empty()),
             "all could be read"
         );
+    }
+    if std::env::var("THIRDHAND_ROWS").is_ok() {
+        let page = |path: &str| show(browser, port, &format!("http://127.0.0.1:{port}/{path}"));
+        return probe::tries(browser, &mac, &app, &page);
     }
     let reads = |what: &str, times| {
         // One read of thousands had no answer in 1.5 s; why isn't known (Safari on macOS 26, run 52160882220). Up to three are let
