@@ -121,7 +121,7 @@ fn tries(browser: &'static str, port: u16) -> Vec<String> {
     let mut t = Try { browser, mac, run, names: within(&at), at, wrong: Vec::new() };
     t.until("the page's button", |v| v.controls.iter().any(photo).then_some(()));
     if std::env::var("THIRDHAND_TWO").is_ok() {
-        t.a_click_beside();
+        t.half_a_name();
         if browser != "Safari" {
             t.names_a_file();
             t.names_no_other(&address);
