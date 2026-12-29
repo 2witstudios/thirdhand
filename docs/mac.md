@@ -670,6 +670,10 @@ Measured by quitting, forcing and killing the app in front, 5 times each on both
   clicked is asked for. If it can't be known, theirs is asked for only after 0.1 s without a change.
   Where they clicked is noted within some 5 ms while the front is lent, so a hand that goes on at once changes nothing. If what they clicked in the
   Dock is no running app, such as a folder, and nobody has come 1.5 s later [guess], theirs is asked for: else what they type goes nowhere.
+  **Not solved:** if macOS puts Finder in front just as they click a folder in the Dock, Finder is taken for what they clicked. It stays, and
+  what they type goes to it until they click. Five of five times in each of two runs on macOS 15 (52279385504 and 52631456091); in both it
+  was `called.rs`, which counts any click in the Dock as calling whoever comes. Why macOS chose Finder there and their own app in other
+  runs isn't known. A click on the Trash does call Finder, so the kind of thing clicked in the Dock has to be looked at.
 - **A process that was killed is still there for up to 69 ms,** and says anything of its windows meanwhile. macOS marks it as ending, and that
   counts as ended, before any other reason.
   Only that, or that the kernel knows no such process. That it won't say is no end: it refuses the long answer about another user's process, such
