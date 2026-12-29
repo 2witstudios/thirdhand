@@ -127,11 +127,11 @@ impl Told {
         page.map(|w| w.place.clone()).filter(|page| self.can_ask(page))
     }
 
-    /// Leaves only what is at the place that the person was asked about, or lies in it. In a window that shows no page that is all.
+    /// Leaves only what is at the place that the person was asked about, or lies in it. For a window's own page that is all.
     pub(crate) fn only(&mut self, page: &Place) -> Result<(), Receipt> {
-        let all = *page == Place::page("", None) && !self.controls.iter().any(Control::in_page);
+        let all = page.pages().len() == 1;
         self.view.controls.retain(|c| all || c.place.pages().contains(page));
-        (!self.controls.is_empty()).then_some(()).ok_or_else(|| failed("That page is gone. Look again."))
+        (!self.controls.is_empty()).then_some(()).ok_or_else(|| failed("That page isn't told now. Look again."))
     }
 
     /// What the agent is told of the pages that it can't see.

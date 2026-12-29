@@ -377,7 +377,7 @@ yes-to-a-frame-shows-its-name@websites ~ engine.rs ~ asked = filter.filter(|name
 yes-to-a-frame-goes-by-its-site@websites ~ told.rs ~ || c.place.pages().contains(page)) ~ || c.place.sites().contains(&page.sites()[0]))
 question-speaks-of-one-part@websites ~ guard.rs ~ let of = around.filter(|_| !matches!(site, Site::Host(_))); ~ let of = around.filter(|_| false);
 frame-gone-is-not-said@websites ~ told.rs ~ (!self.controls.is_empty()).then_some(()) ~ Some(())
-window-without-a-page-is-gone@websites ~ told.rs ~ retain(|c| all || c.place ~ retain(|c| all && false || c.place
+own-page-looked-for-in-itself@websites ~ told.rs ~ retain(|c| all || c.place ~ retain(|c| all && false || c.place
 page-dropped-by-its-new-name@places ~ view.rs ~ .filter(|c| c.depth == 0 || !others || !within(c)).cloned().map(at) ~ .cloned().map(at).filter(|c| c.depth == 0 || !others || !within(c))
 later-kinds-untold@later_told ~ held.rs ~ if kinds.is_empty() { said } ~ if true { said }
 later-not-named@later_told ~ held.rs ~ open: open.iter().map(|h| (h.c.id, h.told(view))).collect(), ~
