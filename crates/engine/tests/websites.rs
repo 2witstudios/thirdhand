@@ -167,7 +167,7 @@ fn a_yes_for_a_frame_tells_that_one_and_no_other() {
         (part("about:blank", SHOP, "second secret"), true),
     ] {
         for first in [&one[..], &one[1..]] {
-            let desk = open_ones([first, &[more.clone()]].concat());
+            let desk = open_ones([first, std::slice::from_ref(&more)].concat());
             desk.person.yes.store(true, Ordering::SeqCst);
             let text = desk.engine.look(&desk.call(), Some("App"), None, Some(UNTOLD)).text;
             assert_eq!(asked(&desk), [every.as_str()]);
