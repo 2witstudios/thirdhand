@@ -44,6 +44,10 @@ pub(crate) fn main() {
         println!("not run: it opens windows and takes the front. `-- --ignored` runs it on a hosted Mac");
         return;
     }
+    if std::env::var("LOOP").is_ok() {
+        opens_only();
+        return;
+    }
     let main = MainThreadMarker::new().unwrap();
     front::watch(main);
     std::thread::spawn(|| {
@@ -263,6 +267,22 @@ fn used_again(s: &dyn Stage) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Only the two apps are opened, again and again.
+fn opens_only() {
+    let folder = std::env::temp_dir().join(format!("thirdhand-opens-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    form::build(&folder);
+    let (began, mut rounds, mut wrong) = (clock::now(), 0_usize, 0);
+    while clock::now().since(began) < Duration::from_secs(60 * 30) {
+        let running =
+            || std::process::Command::new("pgrep").args(["-x", "Contract|Someone"]).output().unwrap();
+        form::wait("the last ones to end", || running().stdout.is_empty().then_some(()));
+        rounds += 1;
+        wrong += usize::from(catch_unwind(AssertUnwindSafe(|| drop(form::open(&folder, rounds)))).is_err());
+    }
+    println!("ok     RESULT: {wrong} of {rounds} rounds went wrong");
 }
 
 /// Runs every test on a form of its own, and says whether all passed.
