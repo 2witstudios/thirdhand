@@ -133,8 +133,8 @@ fn a_frame_of_another_website_is_asked_for_by_its_name() {
 
 const UNTOLD: &str = "a website that can't be told";
 
-/// What an agent hears that names this website as the filter, and what the person was asked.
-fn named(more: Vec<Widget>, yes: bool, name: &str) -> (Desk, String) {
+/// Two websites that are open, and more in them.
+fn open_ones(more: Vec<Widget>) -> Desk {
     let pages = vec![
         w(Role::Window, "Shop"),
         w(Role::Page, "Shop").at(SHOP),
@@ -146,42 +146,65 @@ fn named(more: Vec<Widget>, yes: bool, name: &str) -> (Desk, String) {
     app.app.kind = Kind::Browser;
     let mut desk = Desk::new(vec![app]);
     desk.caller.layers[0].rules.push(allows("ferries", None, site(FERRIES)));
-    desk.person.yes.store(yes, Ordering::SeqCst);
-    let text = desk.engine.look(&desk.call(), Some("App"), None, Some(name)).text;
-    (desk, text)
+    desk
 }
 
-fn frame(address: &str, around: &str, holds: &str) -> [Widget; 2] {
-    [w(Role::Page, holds).framed(address, around), w(Role::Text, "").framed(address, around).holds(holds)]
+/// What a frame holds, as it is told in Safari where nobody knows whose it is: without the frame itself.
+fn part(address: &str, around: &str, holds: &str) -> Widget {
+    w(Role::Text, "").framed(address, around).holds(holds)
 }
 
 #[test]
 fn a_yes_for_a_frame_tells_that_one_and_no_other() {
-    let two = |other: [Widget; 2]| [frame("about:blank", SHOP, "first secret"), other].concat();
-    // Another website in the same page, and one that can't be told in another page. Both would open with the first by its name alone.
-    for other in [frame(BANK, SHOP, "second secret"), frame("about:blank", FERRIES, "second secret")] {
-        let (desk, text) = named(two(other), true, UNTOLD);
-        assert_eq!(asked(&desk), [format!("open and use {UNTOLD}")]);
-        assert!(text.contains("first secret") && !text.contains("second secret"), "{text}");
-        assert!(!text.contains("Next page") && !text.contains("There is another"), "{text}");
+    let page = w(Role::Page, "").framed("about:blank", SHOP);
+    let one = [page, part("about:blank", SHOP, "first secret")];
+    let every = format!("open and use every part of example.com on {UNTOLD}");
+    // A website that is closed, and a part that can't be told in another page. Going by the name both would be told.
+    for (more, both) in [
+        (part(BANK, SHOP, "second secret"), false),
+        (part("about:blank", FERRIES, "second secret"), false),
+        // Nothing tells this one from the first, so the question is about every one.
+        (part("about:blank", SHOP, "second secret"), true),
+    ] {
+        for first in [&one[..], &one[1..]] {
+            let desk = open_ones([first, &[more.clone()]].concat());
+            desk.person.yes.store(true, Ordering::SeqCst);
+            let text = desk.engine.look(&desk.call(), Some("App"), None, Some(UNTOLD)).text;
+            assert_eq!(asked(&desk), [every.as_str()]);
+            assert!(text.contains("first secret") && !text.contains("Next page"), "{text}");
+            assert_eq!(text.contains("second secret"), both, "{text}");
+        }
     }
-    // Nothing tells these two apart.
-    let (_, text) = named(two(frame("about:blank", SHOP, "second secret")), true, UNTOLD);
-    assert!(text.contains("first secret") && !text.contains("second secret"), "{text}");
-    assert!(text.contains("There is another page like this one"), "{text}");
-    // These are the same website, which is what the yes was for.
-    let both = [frame(BANK, SHOP, "first secret"), frame(BANK, SHOP, "second secret")].concat();
-    let (_, text) = named(both, true, "bank.example.org");
-    assert!(text.contains("first secret") && text.contains("second secret"), "{text}");
 }
 
 #[test]
 fn after_a_no_to_a_frame_nothing_is_told_and_it_is_asked_again() {
-    let (desk, text) = named(frame(BANK, SHOP, "secret").into(), false, "bank.example.org");
-    assert!(!text.contains("secret"), "{text}");
-    let again = desk.engine.look(&desk.call(), Some("App"), None, Some("bank.example.org"));
-    assert!(!again.text.contains("secret"), "{}", again.text);
-    assert_eq!(asked(&desk).len(), 2);
+    let desk = open_ones(vec![part(BANK, SHOP, "secret")]);
+    for questions in 1..3 {
+        let out = desk.engine.look(&desk.call(), Some("App"), None, Some("bank.example.org"));
+        assert!(!out.text.contains("secret"), "{}", out.text);
+        assert_eq!(asked(&desk).len(), questions);
+    }
+}
+
+/// Says yes, and meanwhile the frame has gone to another website.
+struct Moves<'a>(&'a Desk);
+
+impl Ask for Moves<'_> {
+    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
+        let there = part("https://pay.example.net/", SHOP, "").control.place;
+        self.0.fake.world().apps[0].widgets.last_mut().unwrap().control.place = there;
+        Said::Once
+    }
+}
+
+#[test]
+fn a_frame_that_went_elsewhere_while_they_read_is_not_there_any_more() {
+    let desk = open_ones(vec![part(BANK, SHOP, "secret")]);
+    let call = Call { person: &Moves(&desk), ..desk.call() };
+    let out = desk.engine.look(&call, Some("App"), None, Some("bank.example.org"));
+    assert!(out.failed && out.text.contains("isn't in the window any more"), "{}", out.text);
+    assert!(!out.text.contains("secret"), "{}", out.text);
 }
 
 #[test]

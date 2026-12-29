@@ -374,8 +374,9 @@ later-by-each-invite@later_told ~ later.rs ~ .count() == 1; ~ .count() > 0;
 later-not-by-invite@later_told ~ later.rs ~ settles(l) || one(l)) ~ settles(l))
 later-an-address-is-a-deed@later_told ~ later.rs ~ && !DETAILS.names(name) ~
 yes-to-a-frame-shows-its-name@websites ~ engine.rs ~ asked = filter.filter(|name| page.is_called(name)).map(|_| page); ~ asked = None;
-yes-to-a-frame-goes-by-its-site@websites ~ told.rs ~ && c.place.pages().contains(page) ~ && c.place.sites().contains(&page.sites()[0])
-yes-to-a-frame-shows-its-twin@websites ~ told.rs ~ (apart || pages < 2) ~ (apart || pages < 99)
+yes-to-a-frame-goes-by-its-site@websites ~ told.rs ~ retain(|c| c.place.pages().contains(page)) ~ retain(|c| c.place.sites().contains(&page.sites()[0]))
+question-speaks-of-one-part@websites ~ guard.rs ~ let of = around.filter(|_| !matches!(site, Site::Host(_))); ~ let of = around.filter(|_| false);
+frame-gone-is-not-said@websites ~ told.rs ~ !self.view.controls.is_empty() ~ true
 page-dropped-by-its-new-name@places ~ view.rs ~ .filter(|c| c.depth == 0 || !others || !within(c)).cloned().map(at) ~ .cloned().map(at).filter(|c| c.depth == 0 || !others || !within(c))
 later-kinds-untold@later_told ~ held.rs ~ if kinds.is_empty() { said } ~ if true { said }
 later-not-named@later_told ~ held.rs ~ open: open.iter().map(|h| (h.c.id, h.told(view))).collect(), ~

@@ -107,7 +107,6 @@ impl Place {
         left.iter().rfold(None, put).map_or_else(|| self.clone(), Place::Page)
     }
 
-    /// Whether an agent that says this name means it.
     pub(crate) fn is_called(&self, name: &str) -> bool {
         self.sites().first().is_some_and(|site| site.to_string() == name.trim())
     }

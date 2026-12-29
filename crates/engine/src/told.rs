@@ -126,16 +126,10 @@ impl Told {
         page.map(|w| w.place.clone()).filter(|page| self.can_ask(page))
     }
 
-    /// Leaves only the page that the person was asked about, with what lies in it. If two that can't be told lie in the
-    /// same page nothing tells them apart, and the question was about one: that is the first. Says so then.
-    pub(crate) fn only(&mut self, page: &Place) -> Option<&'static str> {
-        let apart = matches!(page.sites()[..], [Site::Host(_), ..]);
-        let mut pages = 0;
-        self.view.controls.retain(|c| {
-            pages += usize::from(c.role == Role::Page && c.place == *page);
-            (apart || pages < 2) && c.place.pages().contains(page)
-        });
-        (!apart && pages > 1).then_some("There is another page like this one in the same place. It isn't shown, as the person was asked about one.")
+    /// Leaves only what is at the place that the person was asked about, or lies in it. Whether anything does.
+    pub(crate) fn only(&mut self, page: &Place) -> bool {
+        self.view.controls.retain(|c| c.place.pages().contains(page));
+        !self.view.controls.is_empty()
     }
 
     /// What the agent is told of the pages that it can't see.
