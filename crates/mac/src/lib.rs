@@ -37,6 +37,7 @@ mod popups;
 pub mod question;
 pub mod quirks;
 mod session;
+mod sight;
 mod start;
 mod theirs;
 mod touch;

@@ -127,7 +127,7 @@ impl Session {
             return Err(Trouble::Cannot(LOCKED));
         }
         clock::trace_read(|| format!("{} windows known", real.len()));
-        let before = self.drawn.before(&real, until);
+        let before = self.drawn.before(&real, until)?;
         let asking = Asking {
             questions: &self.questions,
             rows: &self.rows,
@@ -147,7 +147,7 @@ impl Session {
         view.loading |= waits;
         view.pageless = if waits { Vec::new() } else { self.wake.misses(&view) };
         let kept = &self.kept;
-        if self.drawn.leaves_out(&mut view, &before, &real, |id| kept.el(id), self.key == SAFARI, until) {
+        if self.drawn.leaves_out(&mut view, &before, &real, |id| kept.el(id), self.key == SAFARI, until)? {
             return self.read(scope, until);
         }
         Ok(view)

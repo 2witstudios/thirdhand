@@ -2,18 +2,22 @@
 //! have become another meanwhile (measured: covered, minimised and with the display off, run 52437220106). So nothing in such a page is read
 //! or used. It counts as drawn only if some of its window can be seen on a display that is on; what can't be known counts as not drawn.
 
-use engine::hands::Moment;
+use std::time::Duration;
+
+use engine::hands::{Moment, Trouble};
 use engine::view::{Control, Id, View};
 use engine::{COVERED, MINIMISED, MINIMISED_AND_OFF};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 
 use crate::act::No;
 use crate::ax::{El, Lost};
-use crate::{clock, quirks, windows};
+use crate::{clock, quirks, sight, windows};
 
 const OFF: &str = "the display is off, so the browser isn't drawing it";
 const NOT: &str = "the browser isn't drawing it";
 const UNKNOWN: &str = "it can't be told whether the browser is drawing it";
+/// A read that has less time than this can't be asked again: the front is lent for it. Then a page that has just come in sight isn't told.
+const PATIENT: Duration = Duration::from_secs(1);
 /// Said right before a step. It isn't tried again by itself: what it was judged by may be old.
 const WENT: No = No::Cannot(
     "just before this step the browser stopped drawing the page, so what is known of it may be old. Nothing was done. Look again",
@@ -29,7 +33,14 @@ const CHROMIUM: &str = "ChromeAXNodeId";
 pub(crate) struct Drawn {
     /// Whether the app has shown a page, once it was read.
     pages: Option<bool>,
-    told: Vec<(El, Vec<Id>)>,
+    /// Each with since when it was in sight.
+    told: Vec<(El, Option<Moment>, Vec<Id>)>,
+    /// One with a page that has only just come in sight.
+    young: Option<El>,
+    /// Whether the read that is under way can be asked again.
+    patient: bool,
+    /// When that read began: what it says of a page can be from then.
+    began: Moment,
 }
 
 /// Whether pages of this engine in sight were tried, and none was old. No list of browsers, but WebKit was tried in Safari alone.
@@ -39,8 +50,29 @@ fn tried(chromium: bool, webkit: bool, in_safari: bool) -> bool {
 
 impl Drawn {
     /// What keeps the pages of these windows from being drawn, before they are read. Not asked for an app that has shown none.
-    pub(crate) fn before(&self, roots: &[El], until: Moment) -> Vec<Option<&'static str>> {
-        if self.pages == Some(false) { Vec::new() } else { hidden(roots, until) }
+    /// As long as a page has only just come in sight, the app is said not to answer: then the engine asks again, and hears the person meanwhile.
+    pub(crate) fn before(
+        &mut self,
+        roots: &[El],
+        until: Moment,
+    ) -> Result<Vec<Option<&'static str>>, Trouble> {
+        (self.began, self.patient) = (clock::now(), clock::left(until) >= PATIENT);
+        if self.pages == Some(false) {
+            return Ok(Vec::new());
+        }
+        if let Some(w) = self.young.take().filter(|_| self.patient)
+            && hidden(std::slice::from_ref(&w), until) == [None]
+            && is_young(&w, self.began)
+        {
+            self.young = Some(w);
+            return Err(Trouble::Hung);
+        }
+        let all = hidden(roots, until);
+        // From now on, however long reading takes.
+        roots.iter().zip(&all).filter(|(_, why)| why.is_none()).for_each(|(w, _)| {
+            since(w);
+        });
+        Ok(all)
     }
 
     /// Takes the pages out that aren't drawn, or weren't as reading began. True if it has to be read once more, as only now it is known that
@@ -53,15 +85,15 @@ impl Drawn {
         el: impl Fn(Id) -> Option<El>,
         in_safari: bool,
         until: Moment,
-    ) -> bool {
+    ) -> Result<bool, Trouble> {
         self.told.clear();
         let known = self.pages;
         self.pages = Some(view.controls.iter().any(Control::in_page));
         if self.pages == Some(false) {
-            return false;
+            return Ok(false);
         }
         if known == Some(false) {
-            return true;
+            return Ok(true);
         }
         let (now, mut lacking) = (hidden(roots, until), Vec::new());
         for window in view.controls.chunk_by(|_, next| next.depth > 0) {
@@ -72,7 +104,15 @@ impl Drawn {
             });
             match (why, root) {
                 (None, Some(at)) if el(page.id).is_some_and(|page| is_tried(page, in_safari, until)) => {
-                    self.told.push((roots[at].clone(), window.iter().map(|c| c.id).collect()))
+                    let root = &roots[at];
+                    if !is_young(root, self.began) {
+                        self.told.push((root.clone(), since(root), window.iter().map(|c| c.id).collect()));
+                    } else if self.patient {
+                        self.young = Some(root.clone());
+                        return Err(Trouble::Hung);
+                    } else {
+                        lacking.push((window[0].id, Some(UNKNOWN)));
+                    }
                 }
                 _ => lacking.push((window[0].id, why.or(Some(UNKNOWN)))),
             }
@@ -89,19 +129,20 @@ impl Drawn {
             view.pageless.retain(|(id, _)| lacking.iter().all(|(other, _)| other != id));
             view.pageless.extend(lacking);
         }
-        false
+        Ok(false)
     }
 
     /// Right before a step: the page it was judged by is still drawn. For a control that is its own window's, else all that were told.
     pub(crate) fn still(&self, c: Option<&Control>, until: Moment) -> Result<(), No> {
-        let its = c.and_then(|c| self.told.iter().find(|(_, ids)| ids.contains(&c.id)));
+        let its = c.and_then(|c| self.told.iter().find(|(.., ids)| ids.contains(&c.id)));
         // One in no such window is in a page that may be old, or in none at all.
         if c.is_some() && its.is_none() {
             return Ok(());
         }
-        let all: Vec<El> =
-            self.told.iter().filter(|w| its.is_none_or(|its| its.0 == w.0)).map(|w| w.0.clone()).collect();
-        if hidden(&all, until).iter().all(Option::is_none) { Ok(()) } else { Err(WENT) }
+        let all = || self.told.iter().filter(|w| its.is_none_or(|its| its.0 == w.0));
+        let seen = hidden(&all().map(|w| w.0.clone()).collect::<Vec<_>>(), until).iter().all(Option::is_none);
+        // One that was covered since the look isn't as it was told either, though it is in sight again.
+        if seen && all().all(|(w, was, _)| since(w) == *was) { Ok(()) } else { Err(WENT) }
     }
 }
 
@@ -119,29 +160,58 @@ fn is_tried(inside: El, in_safari: bool, until: Moment) -> bool {
     marks.is_some_and(|(chromium, webkit)| tried(chromium, webkit, in_safari))
 }
 
+/// Since when this window, which can be seen, has been in sight without a break.
+fn since(window: &El) -> Option<Moment> {
+    window.window().map(sight::since)
+}
+
+/// Whether that wasn't long enough before a read that began then.
+fn is_young(window: &El, began: Moment) -> bool {
+    since(window).is_none_or(|since| began.since(since) < sight::LONG)
+}
+
+/// What can be seen of which window.
+pub(crate) struct Screen {
+    displays: Vec<CGRect>,
+    all: Option<Vec<(i64, CGRect)>>,
+}
+
+impl Screen {
+    pub(crate) fn now() -> Screen {
+        Screen { displays: windows::displays_on(), all: windows::from_the_front() }
+    }
+
+    /// Why nothing of this one can be seen, by the window server's number.
+    pub(crate) fn why(&self, window: i64) -> Option<&'static str> {
+        if self.displays.is_empty() {
+            return Some(OFF);
+        }
+        let Some(all) = &self.all else { return Some(UNKNOWN) };
+        let Some(at) = all.iter().position(|w| w.0 == window) else { return Some(NOT) };
+        let over: Vec<CGRect> = all[..at].iter().map(|w| w.1).collect();
+        let seen = |over: &[CGRect]| self.displays.iter().any(|d| shows(all[at].1, *d, over));
+        if seen(&over) { None } else { Some(if seen(&[]) { COVERED } else { NOT }) }
+    }
+}
+
 /// Why nothing of each of these windows can be seen, if that is so or can't be known.
 fn hidden(windows: &[El], until: Moment) -> Vec<Option<&'static str>> {
     if windows.is_empty() {
         return Vec::new();
     }
-    let (displays, all) = (windows::displays_on(), windows::from_the_front());
+    let screen = Screen::now();
     let one = |window: &El| {
         let minimised = match window.get("AXMinimized", until) {
             Ok(is) => is.flag() == Some(true),
             Err(Lost::Nothing) => false,
             Err(_) => return Some(UNKNOWN),
         };
-        match (minimised, displays.is_empty()) {
-            (true, true) => return Some(MINIMISED_AND_OFF),
-            (true, false) => return Some(MINIMISED),
-            (false, true) => return Some(OFF),
-            (false, false) => {}
+        if minimised {
+            return Some(if screen.displays.is_empty() { MINIMISED_AND_OFF } else { MINIMISED });
         }
-        let (Some(number), Some(all)) = (window.window(), &all) else { return Some(UNKNOWN) };
-        let Some(at) = all.iter().position(|w| w.0 == number) else { return Some(NOT) };
-        let over: Vec<CGRect> = all[..at].iter().map(|w| w.1).collect();
-        let seen = |over: &[CGRect]| displays.iter().any(|d| shows(all[at].1, *d, over));
-        if seen(&over) { None } else { Some(if seen(&[]) { COVERED } else { NOT }) }
+        let Some(number) = window.window() else { return Some(UNKNOWN) };
+        let why = screen.why(number);
+        why.inspect(|_| sight::broke(number))
     };
     windows.iter().map(one).collect()
 }

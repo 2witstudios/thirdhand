@@ -230,7 +230,11 @@ page; it fails if there are two, or if the looks alone or the loss on purpose is
 - **Only what was tried goes on**, by engine and by case: a page in sight of Chromium's (Electron's apps too), and one in sight in Safari.
   Any other page isn't told: Firefox's, one of WebKit's in another app, and Safari's while it is hidden. The app's own controls beside such a
   page, and a browser's own bar, are told and used as ever.
-- **Not mended by this:** a page that has just come back in sight, with a busy script, can still be old for as long as that runs.
+- **One that has just come back counts only after 3 s in sight** (`src/sight.rs`). A script that is busy as the page is seen again keeps it as it
+  was for that long, and a `front` step leads there. Until then a read says that there is no answer yet, and the engine asks again, so the person's stop works.
+  Every 250 ms it is looked which windows are in sight, until nobody has asked for 60 s. So a page that stays in sight is waited for once. While the
+  front is lent for a moment there is no time to wait, and such a page isn't told.
+- **A known limit:** a script that is busy for more than 3 s after the page is back. For so long the page is told as it was.
 
 ## Dialogs
 
