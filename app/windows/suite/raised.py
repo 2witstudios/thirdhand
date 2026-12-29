@@ -14,11 +14,17 @@ check.App.how_it_opened = lambda app, shown: ""  # that story needs their own wa
 u.WindowFromPoint.restype = u.GetAncestor.restype = t.HWND
 ROUNDS, FRAME, wrong = 3, 16, []  # what is over theirs for less than one picture of the screen isn't seen
 def named(h): text = ctypes.create_unicode_buffer(99); u.GetWindowTextW(t.HWND(h), text, 99); return text.value
+HIDDEN = set()
+def cloaked(h):
+    """Whether Windows keeps it from the screen, though it says that it shows: a window of the system's that waits, or one on another desktop. Nobody sees whether another goes past it, and thirdhand doesn't count it either."""
+    is_ = t.DWORD(); ctypes.windll.dwmapi.DwmGetWindowAttribute(t.HWND(h), 14, ctypes.byref(is_), 4); return is_.value
 def lie():
-    """Every window that shows and has a name, the topmost first."""
+    """Every window that the person can see and that has a name, the topmost first."""
     found = []
     @EACH
-    def each(h, _): u.IsWindowVisible(t.HWND(h)) and named(h) and found.append(named(h)); return True
+    def each(h, _):
+        if u.IsWindowVisible(t.HWND(h)) and named(h): HIDDEN.add((named(h), cloaked(h))) if cloaked(h) else found.append(named(h))
+        return True
     u.EnumWindows(each, 0); return found
 def place(h): r = t.RECT(); u.GetWindowRect(t.HWND(h), ctypes.byref(r)); return r.left, r.top, r.right, r.bottom
 class Over(threading.Thread):
@@ -53,4 +59,4 @@ try:
             finally: order.close(); app.close()
 finally: mcp.stop()
 for w in wrong[:12]: print("FAIL", w)
-print(f"{len(wrong)} wrong"); sys.exit(bool(wrong))
+print(f"not counted, since they are cloaked: {sorted(HIDDEN) or 'none'}\n{len(wrong)} wrong"); sys.exit(bool(wrong))

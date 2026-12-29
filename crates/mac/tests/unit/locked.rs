@@ -16,17 +16,13 @@ const LATE: Duration = Duration::from_millis(60);
 const _: () = assert!(LATE.as_millis() > SOON.as_millis() && FIRST.as_millis() > SLOWEST.as_millis());
 
 #[test]
-fn a_lock_is_known_soon_and_nobody_waits_for_a_slow_answer() {
+fn a_lock_is_known_soon() {
     static IS: AtomicBool = AtomicBool::new(false);
     static ASKED: AtomicUsize = AtomicUsize::new(0);
-    /// While an answer is waited for.
-    static OUT: AtomicBool = AtomicBool::new(false);
     static SLOW: Keeps = Keeps::new(|| {
         let first = ASKED.fetch_add(1, SeqCst) == 0;
         let is = IS.load(SeqCst);
-        OUT.store(true, SeqCst);
         waits(if first { LATE } else { SLOWEST });
-        OUT.store(false, SeqCst);
         is
     });
     // The first look has nothing to go by, and waits for a slow answer too, though not for ever.
@@ -36,24 +32,46 @@ fn a_lock_is_known_soon_and_nobody_waits_for_a_slow_answer() {
     assert!(clock::now().since(from) < Duration::from_millis(400), "{:?}", clock::now().since(from));
     waits(Duration::from_millis(250));
     IS.store(true, SeqCst);
-    let (from, mut looks, mut meanwhile) = (clock::now(), Vec::new(), false);
-    loop {
-        let began = clock::now();
-        let is = SLOW.lately();
-        let (took, out) = (clock::now().since(began), OUT.load(SeqCst));
-        looks.push(took);
-        meanwhile |= out && took < SOON;
-        if is {
-            break;
-        }
+    let from = clock::now();
+    while !SLOW.lately() {
         assert!(clock::now().since(from) < Duration::from_secs(3), "the lock was never known");
         waits(Duration::from_millis(10));
     }
     // Two answers of 184 ms and the time between them, and room for a slow machine.
     assert!(clock::now().since(from) < Duration::from_millis(900), "{:?}", clock::now().since(from));
-    // One came back soon, with an answer still out. How long the slowest took says less: a machine was late for two of them (112 ms, run
-    // 52468686231).
-    assert!(meanwhile, "every look waited for the answer: {looks:?}");
+}
+
+/// The answer comes only once the looks are back, so a look that waited for it would never be. How fast the machine is doesn't matter: the
+/// looks were timed before, and a machine that was some 30 ms late for each wait had none that counted (runs 52488502846 and 52491441164).
+#[test]
+fn nobody_waits_for_a_slow_answer() {
+    static HELD: AtomicBool = AtomicBool::new(false);
+    /// While an answer is held back.
+    static OUT: AtomicBool = AtomicBool::new(false);
+    static SLOW: Keeps = Keeps::new(|| {
+        let end = clock::now() + Duration::from_secs(20);
+        while HELD.load(SeqCst) && clock::now() < end {
+            OUT.store(true, SeqCst);
+            waits(Duration::from_millis(5));
+        }
+        OUT.store(false, SeqCst);
+        false
+    });
+    assert!(!SLOW.lately());
+    HELD.store(true, SeqCst);
+    let from = clock::now();
+    while !OUT.load(SeqCst) {
+        assert!(clock::now().since(from) < Duration::from_secs(10), "it was never asked again");
+        SLOW.lately();
+        waits(Duration::from_millis(10));
+    }
+    // One with the last answer still good, if the machine is quick, and one with it too old for certain.
+    for waited in [Duration::ZERO, HOLDS + SOON] {
+        waits(waited);
+        SLOW.lately();
+        assert!(OUT.load(SeqCst), "a look waited for the answer");
+    }
+    HELD.store(false, SeqCst);
 }
 
 #[test]
