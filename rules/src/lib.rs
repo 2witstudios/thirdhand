@@ -101,7 +101,9 @@ const APART: [(&[&str], usize); 8] = [
     // 74 are for a page that comes back by Back or Forward as the browser kept it. It is waited for, and one that comes by the agent's own
     // click isn't: one step has one page, and only if the person has touched nothing meanwhile.
     // 23 are for Finder: on macOS 15 nobody has the front once the person's app has ended, and none was lent then.
-    (&["crates/mac/"], 8_462),
+    // 17 tell the website's page from a page in a sheet: with a file selected in columns Safari couldn't be read (run 52504901932), and
+    // the preview there is thought to be why.
+    (&["crates/mac/"], 8_479),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
