@@ -1,12 +1,12 @@
 name: Measure
-run-name: "Save after a text, with the click just before Save: each row, and each part left out"
-on: { push: { branches: [pu/choice-saveboth] } }
+run-name: "Save after a text, with the click just before Save: without asking whether it can still be pressed"
+on: { push: { branches: [pu/choice-savecan] } }
 permissions: { contents: read, actions: read }
 jobs:
   left:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
-    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-2025], what: [mend, faults0, faults1, faults2] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-2025], what: [faults] } }
     env: { PYTHONUTF8: 1, PROOF: "." }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -25,7 +25,7 @@ jobs:
         run: python app/windows/suite/unleft.py win32 5
       - if: matrix.what != 'mend'
         run: |
-          foreach ($part in @(@("the focus first in Windows Forms", "remembering a field of Windows Forms that had the focus", "remembering a field written without the focus", "entering the fields", "asking whether it was changed", "forgetting it once it was left", "refusing if Save itself does not get the focus", "saying that a control did not get the focus", "asking whether it can still be pressed") | Select-Object -Skip ([int]"${{ matrix.what }}".Substring(6) * 3) -First 3)) {
+          foreach ($part in @("asking whether it can still be pressed")) {
             python .github/fault.py $part; if ($LASTEXITCODE) { exit 1 }
             cargo build --release --locked -p thirdhand-windows --bins --examples 2>&1 | Select-String "^error" ; if ($LASTEXITCODE) { "PART $part DOESN'T BUILD"; continue }
             Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force

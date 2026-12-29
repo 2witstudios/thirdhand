@@ -13,5 +13,5 @@ PARTS = {
     "asking whether it can still be pressed": (C, "        still_can(node)?;\n        if !left {", "        if !left {"),
 }
 subprocess.run(["git", "checkout", "--", "crates"], check=True)
-path, a, b = PARTS[sys.argv[1]]; s = open(path, encoding="utf8", newline="").read(); assert s.count(a) == 1, a
+path, a, b = PARTS[sys.argv[1]]; s = open(path, encoding="utf8").read(); assert s.count(a) == 1, a
 open(path, "w", encoding="utf8", newline="").write(s.replace(a, b))

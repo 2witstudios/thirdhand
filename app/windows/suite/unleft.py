@@ -104,16 +104,16 @@ try:
             if (saved if text[0] == "o" else not told) or "confirmed: click" in out: wrong.append(f"{name}, round {n}: saved {saved}, told {told}: {out[:500]}")
             write("Email", f"good{n}@example.com"); act(SAVE)
     # They come back between the field that is left and Save. The old text is never saved untold.
-    met = 0
+    ended = []
     for n in range(40):
         new = f"eve{n}@example.com"; name = "they come back just before Save"; there(); write("Email", new); order.leave(); time.sleep(.2); past, said = len(app.rows()), []
-        does = threading.Thread(target=lambda: said.append(act(SAVE))); of = control(new); hit = between(does, of, n / 10000); does.join(); time.sleep(.4)
-        out, saved = said[0], [r["value"] for r in app.rows()[past:] if r["what"] == "saved"]; refused = NOT_PRESSED in out; met += refused
-        old = any(s["kept"] != new for s in saved); table[name]["not pressed" if refused else "ended as they came" if "just as this one took the keyboard" in out else "pressed", "nothing" if not saved else "THE OLD TEXT" if old else "what was written"] += 1
-        print(f"{n / 10} ms after the field got the focus ({hit}): saved {[s['kept'] for s in saved]}, {title()!r} is in front: {out[:160]!r}")
+        does = threading.Thread(target=lambda: said.append(act(SAVE))); of = control(new); hit = between(does, of, n / 5000); does.join(); time.sleep(.4)
+        out, saved = said[0], [r["value"] for r in app.rows()[past:] if r["what"] == "saved"]; refused = NOT_PRESSED in out; ended.append(refused or "just as this one took the keyboard" in out)
+        old = any(s["kept"] != new for s in saved); table[name]["not pressed" if refused else "ended as they came" if ended[-1] else "pressed", "nothing" if not saved else "THE OLD TEXT" if old else "what was written"] += 1
+        print(f"{n / 5} ms after the field got the focus ({hit}): saved {[s['kept'] for s in saved]}, {title()!r} is in front: {out[:160]!r}")
         if not hit or old and LOOK not in out or refused and saved: wrong.append(f"{name}, round {n}: the field had the focus {hit}, saved {saved}: {out[:500]}")
         order.leave(); act(SAVE)
-    if met < 3: wrong.append(f"they come back just before Save, round -: only {met} came before it, so this shows nothing")
+    if sum(ended) < 5 or ended[-1]: wrong.append(f"they come back just before Save, round -: they missed the moment, so this shows nothing: {ended}")
 finally: order.close(); app.close(); mcp.stop()
 print(f"\n### {NAME}: Save after a text\n\n| The person | Save was | The app saved | Times |\n|---|---|---|---|")
 for name, of in table.items():
