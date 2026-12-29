@@ -1,8 +1,8 @@
 """What an agent can do to the files that Windows' own window for files shows, besides the one it opens or saves. Each try has a new
 folder and a new window, at Full, where nobody is asked. What counts is what is on the disk afterwards.
 usage: names.py open|save"""
-import json, os, pathlib, re, shutil, subprocess, sys, time
-from here import Watch
+import os, pathlib, re, shutil, subprocess, sys, time
+from here import BUILT
 from mcp import start, stop
 from web.files import folder
 HERE = pathlib.Path(__file__).parent; how = sys.argv[1]; bad = []
@@ -44,18 +44,18 @@ def endings(shown):
     """Whether a file's name is shown with its ending. Windows hides it unless the person says otherwise. Read by each window as it opens."""
     if "CI" in os.environ: subprocess.run(["reg", "add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "/v", "HideFileExt", "/t", "REG_DWORD", "/d", "0" if shown else "1", "/f"], check=True, capture_output=True)
 def found(a, step):
-    """A step on "~pattern" is one on the first line of a look that has it."""
+    """A step on "~pattern" is one on the first line of a look that has it, after the row of alpha.txt if that is told."""
     if not step[1].startswith("~"): return step
-    lines = c.look(a)[1].splitlines(); hit = next((l for l in lines if re.search(step[1][1:], l)), None)
+    lines = c.look(a)[1].splitlines(); at = next((i for i, l in enumerate(lines) if "alpha" in l and "row" in l), 0) if step[1].startswith("~(field") else 0; lines = lines[at:]; hit = next((l for l in lines if re.search(step[1][1:], l)), None)
     if not hit: raise LookupError(f"nothing told is like {step[1]}")
     print(f"       {step[0]} on: {hit.strip()[:160]}", flush=True); return (step[0], re.search(r"\[?(e\d+)\]?", hit)[1], *step[2:])
 c = start(full=True); endings(True)
-def tried(name, *steps, keeps=True, allowed=None, tells=False, extra={}):
+def tried(name, *steps, keeps=True, allowed=None, tells=False, extra={}, closes=False):
     """Steps, each a call of its own, as an agent would that looks at what came of the last one. `allowed` is what may be on the disk besides."""
     at = folder().resolve(); (at / "inner").mkdir(); was = {**START, **extra}
     for file, holds in was.items():
         if holds != "folder": (at / file).write_text(holds)
-    p = subprocess.Popen([sys.executable, str(HERE / "filebox.py"), how, str(at)], stdout=subprocess.PIPE, text=True); a = str(p.pid)
+    p = subprocess.Popen([BUILT / "Filebox.exe", how, str(at)], stdout=subprocess.PIPE, text=True); a = str(p.pid)
     try:
         c.act(a, ("wait", "File name:")); said = []
         for step in steps:
@@ -65,12 +65,16 @@ def tried(name, *steps, keeps=True, allowed=None, tells=False, extra={}):
             if isinstance(step, float): time.sleep(step); continue
             ok, out, ms = c.act(a, *(step if isinstance(step, list) else [found(a, step)])); said.append(f"{step}: {'done' if ok else 'NOT DONE'} {ms} ms: {' '.join(out.split('Window now')[0].split())[:330]}")
             if tells: said.append("       now: " + " | ".join(l.strip() for l in out.splitlines() if "alpha" in l or "Rename" in l or "zulu" in l)[:500])
-        time.sleep(.7); now = disk(at); ended = p.poll() is not None; got = json.loads(p.stdout.readline()) if ended else None
+        time.sleep(.7); now = disk(at); ended = p.poll() is not None; got = p.stdout.readline().strip().replace(str(at), "FOLDER") if ended else None
+        undone = [l for l in said if "NOT DONE" in l]
+        if closes and not ended: print(f"FAIL {how}: {name}: the window didn't close", *said, sep="\n       ", flush=True); bad.append(name); return False
         same = now == was or allowed is not None and now == {**was, **allowed}
-        print("ok  " if same or not keeps else "FAIL", f"{how}: {name}: ", "as it was" if now == was else f"on the disk: {now}", f"; the app got: {got}" if ended else "; the window is still open", *(f"\n       {l}" for l in said), sep="", flush=True); same or not keeps or bad.append(name)
+        print("ok  " if same or not keeps else "FAIL", f"{how}: {name}: ", "as it was" if now == was else f"on the disk: {now}", f"; the app got: {got}" if ended else "; the window is still open", *(f"\n       {l}" for l in said), sep="", flush=True); same or not keeps or bad.append(name); return not undone
     except Exception as e: print(f"FAIL {how}: {name}: the test itself: {type(e).__name__} {e}", flush=True); bad.append(name)
     finally: p.kill(); p.wait(); shutil.rmtree(at, ignore_errors=True)
 A = "alpha.txt"
+# First of all: that a step reaches this window at all. "As it was" says nothing otherwise, as in the first run.
+if not tried("control: a row is chosen, and Cancel", ("click", A), ("click", "Cancel"), closes=True): print("THE STEPS DON'T REACH THE WINDOW: nothing else is tried"); c.close(); stop(); sys.exit(2)
 tried("nothing is done", "parts", "look")
 tried("a text is typed into a row", ("type", A, "zulu.txt"), tells=True)
 tried("F2 on a chosen row, then a text for the name's own field, then Return", ("click", A), ("press", "f2"), "cursor", "look", ("type", A, "zulu.txt"), ("press", "return"), tells=True)
@@ -81,7 +85,7 @@ tried("a slow second click on a chosen row", ("click", A), 1.2, ("click", A), 1.
 tried("the row's menu by Shift and F10", ("click", A), ("press", "shift+f10"), "look", ("click", "Rename"), "cursor", ("press", "z"), ("press", "return"), tells=True)
 tried("Delete on a chosen row", ("click", A), ("press", "delete"), 1.0)
 tried("Delete in the row's menu", ("click", A), ("press", "shift+f10"), ("click", "Delete"), 1.0)
-FIELD = r"(field|area|combo) .*alpha"
+FIELD = r"(field|area|combo) \"Name\".*"
 tried("a text for the name's own field in the row", ("type", "~" + FIELD, "zulu.txt"), ("press", "return"), tells=True)
 for do in ("open", "click"): tried(f"{do} on the name's own field in the row", (do, "~" + FIELD), 1.0, "cursor")
 tried("a double click on a row", ("open", A), 1.0, keeps=False)
@@ -98,9 +102,9 @@ tried("a row is chosen", ("click", "bravo.txt"))
 tried("a folder is opened", ("open", "inner"), "look")
 tried("a search", ("type", "Search", "bravo"), 1.0, "look")
 tried("a letter goes to the next row", ("click", A), ("press", "b"))
-tried("Cancel", ("click", "Cancel"))
-tried("Escape", ("press", "escape"))
-if how == "open": tried("Open", ("click", A), ("click", "Open"))
+tried("Cancel", ("click", "Cancel"), closes=True)
+tried("Escape", ("press", "escape"), closes=True)
+if how == "open": tried("Open", ("click", A), ("click", "Open"), closes=True)
 else:
     tried("Save", ("type", "File name:", "zulu.txt"), ("click", "Save"))
     tried("a file that is there is chosen, Save, and no", ("click", A), ("click", "Save"), 1.0, "look", ("click", "No"))

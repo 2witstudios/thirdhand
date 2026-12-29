@@ -14,6 +14,7 @@ jobs:
           rustup toolchain install
           cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
           New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
+          & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /out:app\windows\suite\build\Filebox.exe app\windows\suite\Filebox.cs; if ($LASTEXITCODE) { exit 1 }
           Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
       - run: python -m pip install --disable-pip-version-check comtypes==1.4.8
       - run: ./.github/clear-desktop.ps1
