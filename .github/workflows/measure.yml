@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-undrawn] } }
+on: { push: { branches: [pu/measure-moves] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -11,14 +11,6 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { ref: pu/windows, path: prototype }
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { ref: main, path: main }
-      - name: Main's program, to compare with
-        run: |
-          rustup toolchain install
-          cargo build --release --locked --manifest-path main/Cargo.toml --target-dir main/target -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
-          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
-          Copy-Item main/target/release/examples/at-full.exe app/windows/suite/build/at-full-main.exe
       - id: old
         uses: actions/cache@v4
         with: { path: prototype/build/windows, key: "prototype-${{ matrix.os }}-${{ hashFiles('prototype/windows/**') }}" }
@@ -39,38 +31,15 @@ jobs:
           Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
       - uses: actions/upload-artifact@v4
         with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
-  # One short job for each: a page in sight is told and can be pressed. All the others wait for these.
-  sight:
-    needs: build
-    runs-on: windows-2025
-    timeout-minutes: 8
-    strategy: { fail-fast: false, matrix: { what: [chrome, edge, electron, webview] } }
-    env: { PYTHONUTF8: 1, PROOF: . }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: actions/download-artifact@v4
-        with: { name: suites-windows-2025 }
-      - run: npm install --no-audit --no-fund; npx install-electron
-        if: matrix.what == 'electron'
-        working-directory: proof/apps/electron
-      - run: ./.github/clear-desktop.ps1
-      - timeout-minutes: 5
-        shell: bash
-        run: |
-          case "${{ matrix.what }}" in
-            electron) python app/windows/suite/chromium.py electron proof/apps/electron/node_modules/electron/dist/electron.exe sight;;
-            webview) python app/windows/suite/chromium.py webview sight;;
-            *) python app/windows/suite/web/undrawn.py ${{ matrix.what }} tiny 2 sight;;
-          esac
   apps:
-    needs: [build, sight]
+    needs: build
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 65
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        what: ["chrome tiny 40", "edge tiny 40", "chrome heavy 40", "edge heavy 40", "chrome heavy 24 busy", "edge heavy 24 busy", native, chromiums]
+        what: ["chrome tiny 12", "edge tiny 12"]
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -82,12 +51,7 @@ jobs:
         if: matrix.what == 'chromiums'
         working-directory: proof/apps/electron
       - run: ./.github/clear-desktop.ps1
-      - timeout-minutes: 60
+      - timeout-minutes: 35
         shell: bash
         run: |
-          case "${{ matrix.what }}" in
-            native) python app/windows/suite/news.py || echo "FAILED news"; for k in win32 winforms wpf winui; do python app/windows/suite/dark.py $k || echo "FAILED $k"; done;;
-            chromiums) python app/windows/suite/dark.py electron proof/apps/electron/node_modules/electron/dist/electron.exe; python app/windows/suite/dark.py webview;;
-            firefox) python app/windows/suite/dark.py firefox tabs; python app/windows/suite/dark.py firefox;;
-            *) python app/windows/suite/web/undrawn.py ${{ matrix.what }} TRIAL_SHOWN TRIAL_BLIND TRIAL_PREVIEW;;
-          esac
+          python app/windows/suite/web/undrawn.py ${{ matrix.what }} moves TRIAL_TAKES

@@ -147,9 +147,12 @@ fn blind(step: &Value, world: &World, began: Moment, end: Moment, beside: bool) 
     let mut windows = world.history[before..].iter().take_while(|s| s.at <= end);
     let target = step["target"].as_str().unwrap_or("");
     let mut during = world.history.iter().filter(|s| s.at > began && s.at <= end);
+    // What it says once the front is given back comes too late for the key.
+    let lent = world.borrowed.iter().filter(|(at, _)| *at > began && *at <= end);
+    let back = lent.map(|(at, long)| *at + *long).max().unwrap_or(end);
     let text = step["do"] == "press" && Chord::parse(target).is_ok_and(|c| puts(&c));
     // The person's own app has said it for long, and the window that is lent has yet to.
-    if text && if beside { during.any(|s| !s.said) } else { !during.any(|s| s.said) } {
+    if text && if beside { during.any(|s| !s.said) } else { !during.any(|s| s.said && s.at <= back) } {
         return true;
     }
     let text = text || step["do"] == "menu" && target.contains("Paste");

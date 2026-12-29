@@ -9,7 +9,7 @@ fn a_page_without_a_window_is_not_drawn() {
     let now = clock::now();
     assert!(!sight::told(0, now) && !sight::told(-1, now));
     if !display_off() {
-        assert!(why(desktop, false) == UNKNOWN && why(desktop, true) == NOT, "which of the two it is");
+        assert!(why(desktop, false) == UNKNOWN && why(desktop, true) == COVERED, "which of the two it is");
     }
 }
 

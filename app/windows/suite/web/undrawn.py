@@ -35,7 +35,15 @@ def display(on):
     return until(lambda: DISPLAY[0] == (1 if on else 0), 10, .05)
 def burn():
     while True: pass
-BAD, SUM = [], collections.defaultdict(collections.Counter)
+BAD, SUM, CLOCKS, WINDOWS = [], collections.defaultdict(collections.Counter), {}, []
+def listen(pid):
+    """Writes down when each window that a page is drawn in is made, shown, hidden and gone."""
+    NAMES, known, m = {0x8000: "made", 0x8001: "gone", 0x8002: "shown", 0x8003: "hidden"}, set(), t.MSG()
+    @ctypes.WINFUNCTYPE(None, H, t.DWORD, H, t.LONG, t.LONG, t.DWORD, t.DWORD)
+    def heard(_, event, w, obj, *more):
+        if event in NAMES and obj == 0 and w and (w in known or cls(w) == "Chrome_RenderWidgetHostHWND"): known.add(w); WINDOWS.append((NAMES[event], w, time.perf_counter()))
+    u.SetWinEventHook.argtypes = [t.DWORD, t.DWORD, H, H, t.DWORD, t.DWORD, t.DWORD]; u.SetWinEventHook.restype = H; assert u.SetWinEventHook(0x8000, 0x8003, None, ctypes.cast(heard, H), pid, 0, 0)
+    while u.GetMessageW(ctypes.byref(m), None, 0, 0) > 0: u.DispatchMessageW(ctypes.byref(m))
 def bad(what): BAD.append(what); print("FAILED", what, flush=True)
 
 class Test:
@@ -79,16 +87,52 @@ class Test:
         finally: person.kill()
         print(f"COVERED {name}: {dict(got)}", flush=True); return got
     def never_hidden(self, name, many, slow):
-        """Drawn all the while and known for long, it changes, and its script is busy right after. No wait can help here: what is on the screen is old as well."""
-        got = collections.Counter()
+        """Drawn all the while and known for long, it changes, and its script is busy right after. Until that is painted the screen is as old as what is told, and a
+        person would press the same: that is counted by itself. What is painted before the agent's call begins has to be told."""
+        got = collections.Counter(); assert self.known(); at = len(self.w.posts); self.changes(); me = self.since("changed", at)[-1]["me"]; low, high = self.clock(me); got[f"the two clocks are known to {(high - low) * 1000:.1f} ms"] = 1
         for k in range(many):
-            assert self.known(); at, self.n, began = len(self.w.posts), self.n + 1, time.perf_counter(); self.w.goes.put(f"{self.n} {slow} now")
-            fine = until(lambda: self.since("changed", at), 5, 0) and time.perf_counter() - began < slow / 2000
+            assert self.known(); at, self.n = len(self.w.posts), self.n + 1; self.w.goes.put(f"{self.n} {slow} now"); late = k % 4 > 1; fine = until(lambda: self.since("painted" if late else "changed", at), slow / 1000 + 5, 0); began = time.perf_counter()
             if k % 2: seen = self.number(self.c.look(self.app)[1]); what = "true" if seen == self.n else "OLD" if seen == self.n - 1 else "not told"
-            else: self.c.act(self.app, ("click", f"Option {self.n - 1}")); time.sleep(slow / 1000); what = "WRONG PRESS" if self.since("pressed", at) else "nothing pressed"
-            got[what if fine else "doesn't count"] += 1; time.sleep(slow / 1000)
-        print(f"NEVER HIDDEN, {name}, its script busy for {slow / 1000} s right after it changed: {dict(got)}", flush=True)
-        if got["OLD"] or got["WRONG PRESS"] or got["doesn't count"] > many // 2: bad(f"never hidden, {name}, {slow} ms: {dict(got)}")
+            else: self.c.act(self.app, ("click", f"Option {self.n - 1}")); until(lambda: self.since("painted", at), slow / 1000 + 3); time.sleep(.2); what = "WRONG PRESS" if self.since("pressed", at) else "nothing pressed"
+            if what in ("OLD", "WRONG PRESS"): what += ", " + self.whose(at, self.n, began)
+            got[("painted, " if late else "at once, ") + what if fine else "doesn't count"] += 1; until(lambda: self.since("painted", at), slow / 1000 + 3)
+        ours = sum(n for what, n in got.items() if what.endswith(("painted before", "never painted"))); not_yet = sum(n for what, n in got.items() if what.endswith("not painted yet"))
+        print(f"NEVER HIDDEN, {name}, its script busy for {slow / 1000} s right after it changed: {ours} old though painted, {not_yet} as old as the screen, of {many}: {dict(got)}", flush=True)
+        if ours or got["doesn't count"] > many // 4: bad(f"never hidden, {name}, {slow} ms: {dict(got)}")
+    def clock(self, me):
+        """What the page's clock is in ours. Both count the same ticks of the computer, from another moment: it lies between these two."""
+        for _ in range(12):
+            at = len(self.w.posts); self.w.goes.put("tick")
+            if not until(lambda: self.since("tick", at), 5, 0): raise LookupError("the page doesn't say its clock")
+            tick = self.since("tick", at)[-1]
+            if tick["me"] == me: low, high = CLOCKS.get(me, (-1e12, 1e12)); CLOCKS[me] = max(low, self.w.sent[-1] - tick["t"] / 1000), min(high, tick["came"] - tick["t"] / 1000)
+        return CLOCKS[me]
+    def whose(self, at, number, began):
+        """Of an old look or a wrong press: whether the page had been painted with what is new before it began. Then it is our fault, and in doubt too."""
+        if not until(lambda: any(s["n"] == number for s in self.since("painted", at)), 6): return "it was never painted"
+        said = next(s for s in self.since("painted", at) if s["n"] == number); return "painted before" if said["t"] / 1000 + CLOCKS[said["me"]][0] < began else "not painted yet"
+    def moves_on(self, name, many, slow, ahead=False):
+        """Back to a page that the browser kept, or on to one it made ready ahead. Both were hidden, and come in the same tab just as another goes.
+        Such a page becomes another as it is shown, and then its script is busy. Only rounds count in which the page says it was so."""
+        got, home = collections.Counter(), self.w.url + self.page
+        for k in range(many):
+            at = len(self.w.posts); self.w.goes.put(f"go {home}")
+            if not until(lambda: self.since("open", at), 10): bad(f"{name}: the page didn't open"); return got
+            self.n = 0; self.changes(); assert self.known(); at = len(self.w.posts)
+            if ahead:
+                there = f"{home}{'&' if '?' in home else '?'}ahead={slow}&k={k}"; self.w.goes.put(f"ahead {there}"); ready = until(lambda: self.since("readied", at), 6); time.sleep(.5); was, word = 40, f"go {there}"
+            else:
+                was = self.n; self.w.goes.put(f"keep {slow} {self.w.url.replace('127.0.0.1', 'localhost')}{self.page}"); ready = until(lambda: self.since("open", at), 10); self.n = 0; assert self.known(); time.sleep(3.2); assert self.known(); word = "back"
+            if not ready: got["it wasn't made ready"] += 1; continue
+            at = len(self.w.posts); WINDOWS.clear(); self.w.goes.put(word); came = lambda: self.since("ahead" if ahead else "kept", at)
+            until(lambda: came() or self.since("open", at), 10, 0)
+            if not came(): got["it was made anew"] += 1; continue
+            began = time.perf_counter()
+            if k % 2: number = self.number(out := self.c.look(self.app)[1]); what = "true" if number == was + 1 else "OLD" if number == was else "not told"
+            else: _, out, _ = self.c.act(self.app, ("click", f"Option {was}")); until(lambda: self.since("pressed", at), slow / 1000 + .3); what = "WRONG PRESS" if self.since("pressed", at) else "nothing pressed"
+            took = round((time.perf_counter() - began) * 1000); got[what] += 1; print(f"   {name} {k}: {what} after {took} ms; its windows: {' '.join(f'{e}:{w:x}@{(when - began) * 1000:.0f}' for e, w, when in WINDOWS)}", flush=True)
+            until(lambda: self.since("painted", at), 5); self.n = was + 1
+        fine = got["true"] + got["nothing pressed"]; wrong = got["OLD"] + got["WRONG PRESS"]; print(f"SUM {name}, busy for {slow / 1000} s: {wrong} wrong of {fine + wrong}: {dict(got)}", flush=True); return got
     def covers(self):
         """The person's window over the page, which our preview goes on having drawn."""
         person = subprocess.Popen([sys.executable, pathlib.Path(here.__file__).parent / "person.py"], stdout=subprocess.PIPE, text=True); over = json.loads(person.stdout.readline())["value"]; threading.Thread(target=person.stdout.read, daemon=True).start()
@@ -233,11 +277,24 @@ if __name__ == "__main__":
         test.c = mcp.start(full=True)
         if not test.in_sight(2 if "sight" in sys.argv else 8): raise SystemExit("a page in sight isn't told or pressed, so nothing else here would say anything")
         if "sight" in sys.argv: raise SystemExit(bool(BAD))
+        # Pages that come back in the same tab, and what is told while a page isn't painted yet.
+        if "moves" in sys.argv:
+            threading.Thread(target=listen, args=(test.w.pid,), daemon=True).start()
+            for slow in (500, 2000): test.never_hidden("in sight", max(12, many), slow)
+            WINDOWS.clear(); test.link(4); print("   the links' windows:", " ".join(f"{e}:{w:x}@{(when - WINDOWS[0][2]) * 1000:.0f}" for e, w, when in WINDOWS), flush=True)
+            for ahead, name in ((False, "Back"), (True, "made ready ahead")):
+                for slow in (500, 2000):
+                    got = test.moves_on(name, many, slow, ahead); counted = sum(got[x] for x in ("true", "nothing pressed", "OLD", "WRONG PRESS"))
+                    if got["OLD"] or got["WRONG PRESS"] or counted < many * .6: bad(f"{name}, {slow} ms: {dict(got)}")
+                if "TRIAL_TAKES" in sys.argv:
+                    os.environ["TRIAL_TAKES"] = "1"; test.c = mcp.start(full=True); got = test.moves_on("TRIAL_TAKES, " + name, max(6, many // 2), 2000, ahead); del os.environ["TRIAL_TAKES"]; test.c = mcp.start(full=True)
+                    if not got["OLD"] and not got["WRONG PRESS"]: bad(f"TRIAL_TAKES wasn't noticed: {name}")
+            raise SystemExit(bool(BAD))
         test.price("as it is"); [p.start() for p in busy]
         wrong, all_ = test.turns("as it is", many, (0, 50)); print(f"SUM as it is: {wrong} wrong of {all_}", flush=True)
         if wrong or all_ < many * 2: bad(f"{wrong} wrong of {all_} rounds that count")
-        # Covered is claimed only from 40 rounds that count on. With every processor busy it is one more look at the same.
-        least = 8 if busy else 40; got = test.covered("as it is", least + 4)
+        # Covered is claimed from 40 rounds that count on (ROUNDS of 40). Each ordinary run looks at it 8 times.
+        least = 40 if many >= 40 and not busy else 8; got = test.covered("as it is", least + 4)
         if got["OLD"] or got["WRONG PRESS"] or got["the right one isn't pressed"] or got["nothing pressed"] < least: bad(f"covered: {dict(got)}, and at least {least} have to count")
         def busy_page(name, strict):
             """Its own script is busy for so long once it is seen again, as a big site's is."""

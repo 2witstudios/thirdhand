@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use engine::hands::Moment;
 use windows::Win32::UI::Accessibility::NotifyWinEvent;
-use windows::Win32::UI::WindowsAndMessaging::{EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_SHOW};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_SHOW,
+};
 
 use crate::read::Key;
 use crate::{clock, desk, ears, lock, quirks};
@@ -26,6 +28,8 @@ pub(crate) const PAGE: &str = "Chrome_RenderWidgetHostHWND";
 struct Shown {
     since: Moment,
     gone: Option<Moment>,
+    /// When it was made, if that was heard, it was never hidden, and no page has gone since.
+    new: Option<Moment>,
 }
 
 /// What is heard of the windows that pages are drawn in.
@@ -53,19 +57,34 @@ impl Heard {
     fn since(&mut self, page: isize, drawn: bool, now: Moment) -> Option<Moment> {
         self.pages.retain(|_, s| s.gone.is_none_or(|at| now.since(at) < KEPT));
         if !drawn {
-            if let Some(s) = self.pages.get_mut(&page) {
-                s.gone.get_or_insert(now);
-            }
+            self.goes(page, now);
             return None;
         }
-        let s = self.pages.entry(page).or_insert(Shown { since: now, gone: None });
+        let s = self.pages.entry(page).or_insert(Shown { since: now, gone: None, new: None });
         if s.gone.take().is_some() {
             s.since = now;
         }
         Some(s.since.max(self.anew))
     }
 
-    /// A window shows this page in this tab. If a link led there from one that was drawn, it was in sight all along.
+    /// Not drawn yet.
+    fn made(&mut self, page: isize, when: Moment) {
+        self.pages.insert(page, Shown { since: when, gone: Some(when), new: Some(when) });
+    }
+
+    fn comes(&mut self, page: isize, when: Moment) {
+        let new = self.pages.get(&page).and_then(|s| s.new);
+        self.pages.insert(page, Shown { since: when, gone: None, new });
+    }
+
+    fn goes(&mut self, page: isize, when: Moment) {
+        let Some(s) = self.pages.get_mut(&page).filter(|s| s.gone.is_none()) else { return };
+        s.gone = Some(when);
+        self.pages.values_mut().for_each(|s| s.new = None);
+    }
+
+    /// A window shows this page in this tab. If a link led there from one that was drawn, it was in sight all along. Only a page that
+    /// was made after the last one went: one that is kept for Back, or was made ready ahead, was hidden, and is as old as any that was.
     fn shows(&mut self, window: isize, page: isize, tab: Option<Key>) -> bool {
         let Some(tab) = tab else {
             self.tabs.remove(&window);
@@ -74,11 +93,13 @@ impl Heard {
         let was = self.tabs.insert(window, (tab.clone(), page));
         let Some((_, last)) = was.filter(|(t, last)| *t == tab && *last != page) else { return false };
         let last = self.pages.get(&last).copied();
-        let (Some(Shown { since, gone: Some(gone) }), Some(now)) = (last, self.pages.get_mut(&page)) else {
+        let (Some(Shown { since, gone: Some(gone), .. }), Some(now)) = (last, self.pages.get_mut(&page))
+        else {
             return false;
         };
         let apart = if gone > now.since { gone.since(now.since) } else { now.since.since(gone) };
-        let led = apart <= TURN && since < now.since;
+        let new = now.new.is_some_and(|new| new >= gone) || fault("TRIAL_TAKES");
+        let led = new && apart <= TURN && since < now.since;
         if led {
             now.since = since;
         }
@@ -101,12 +122,9 @@ pub(crate) fn hears(event: u32, window: isize, when: Moment) {
         std::thread::sleep(Duration::from_millis(250));
     }
     match event {
-        EVENT_OBJECT_SHOW if desk::class(window) == PAGE => {
-            heard(|h| h.pages.insert(window, Shown { since: when, gone: None }));
-        }
-        EVENT_OBJECT_HIDE | EVENT_OBJECT_DESTROY => {
-            heard(|h| h.pages.get_mut(&window).map(|s| *s.gone.get_or_insert(when)));
-        }
+        EVENT_OBJECT_CREATE if desk::class(window) == PAGE => heard(|h| h.made(window, when)),
+        EVENT_OBJECT_SHOW if desk::class(window) == PAGE => heard(|h| h.comes(window, when)),
+        EVENT_OBJECT_HIDE | EVENT_OBJECT_DESTROY => heard(|h| h.goes(window, when)),
         _ => {}
     }
 }

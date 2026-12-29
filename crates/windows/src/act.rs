@@ -33,7 +33,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
             return Err(No::CHOOSING);
         }
         // It was asked to, and may still come, whether it answers or not.
-        return if front::bring(s.pid, top, permit.ticket()) { Ok(Answer::Shown) } else { Err(No::Hung) };
+        return front::bring(s.pid, &windows, permit.ticket());
     }
     let most = quirks::CLOSING.min(clock::left(until));
     if !ears::until(s.pid, most, || desk::answers(top, until) || !desk::shown(top)) {

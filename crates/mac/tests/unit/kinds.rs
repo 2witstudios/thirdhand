@@ -9,6 +9,8 @@ fn an_app_is_known_by_the_beginning_of_its_name() {
     assert_eq!(of("com.apple.finder"), Kind::Files);
     assert_eq!(of("com.apple.TextEdit"), Kind::Ordinary);
     assert_eq!(of(""), Kind::Unknown);
+    // Where macOS runs another app's window for files.
+    assert_eq!(of("com.apple.appkit.xpc.openAndSavePanelService"), Kind::OffLimits);
 }
 
 #[test]
