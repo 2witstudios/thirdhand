@@ -128,17 +128,19 @@ impl Session {
             early: RefCell::new(early),
             texts: RefCell::default(),
         };
-        let (controls, cut, loading) = walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
+        let (mut controls, cut, loading) =
+            walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
         let focus = self.focus(focus);
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
+        let more = panels::withheld(&mut controls, |c| panels::about(self.kept.el(c.id), until));
+        let more = more.map_err(trouble)?;
         let (file_windows, withheld) = Default::default();
         let mut view = View { at, controls, focus, default, files, file_windows, withheld, cut, loading };
         view.file_windows = self.files.windows(&mut view, |id| self.kept.el(id), until);
         // Its reason is the first that is found, and says more.
-        let more = panels::withheld(&view.controls, |c| panels::about(self.kept.el(c.id), until));
-        view.withheld.extend(more.map_err(trouble)?);
+        view.withheld.extend(more);
         view.loading |=
             self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
         Ok(view)

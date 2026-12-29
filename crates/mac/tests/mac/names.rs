@@ -123,7 +123,7 @@ fn tries(browser: &'static str, port: u16) -> Vec<String> {
         }
         t.the_field(saves);
     }
-    ["return", "cmd+o", "cmd+down"].iter().for_each(|key| opens::from_the_list(&mut t, key));
+    opens::by_no_key(&mut t);
     t.without_the_look();
     let _ = std::fs::remove_file(t.at.join(FILE));
     let _ = Command::new("kill").args(["-KILL", &run.to_string()]).status();

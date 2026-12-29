@@ -91,12 +91,13 @@ const APART: [(&[&str], usize); 8] = [
     // 697 ms for one with the front lent, and 170 ms was all there was.
     // 172 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
     // 19 are for an app that keeps the window of a list that is shut: until it ended no list was opened in any app.
-    // 4 are for a sheet, told once. 258 are for the system's windows for files: an agent's key, text or menu could rename the person's
+    // 4 are for a sheet, told once. 318 are for the system's windows for files: an agent's key, text or menu could rename the person's
     // file or put it into the Trash, so what is known goes there and nothing else, looked at right before each.
+    // 60 of them for such a window over another sheet, and for a cursor in one that the app doesn't tell of.
     // 609 are for choosing a file there. Nearly all protect: which file its button would open, and that no key goes to a window that came
     // meanwhile. About 60 are convenience: a file is chosen in its rows from behind, so the person isn't interrupted.
     // 152 are for which windows of an app the person used last, so that nothing is put into one they are in.
-    (&["crates/mac/"], 8_595),
+    (&["crates/mac/"], 8_655),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't

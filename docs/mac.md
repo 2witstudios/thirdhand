@@ -441,7 +441,8 @@ used in the system's windows for opening and saving (`crates/mac/src/panels.rs`)
 Right before each key and each item of the menu bar it is looked at once more what has the cursor. If that can't be told, or if it is in a
 window that isn't an app's ordinary one, nothing is sent while such a window is open: "Rename" brings up a field in a
 small window of its own, which says nothing of a file. A key goes to a page or a field beside it only if no such window hangs on
-that one's window. Between that look and the key a person can still put a name into writing. That is a few thousandths of a second.
+that one's window. Such a window is looked for on sheets over sheets too (a browser saves a page as a PDF from over the one that
+prints), and around the cursor even if the app tells of none. One over another sheet hangs on the window below as well. The program in which macOS runs these windows for some apps is off limits.
 
 While a window for files is open in one window, a page in another takes keys as before. A double click on a file is refused: it would open it,
 and the question could not say which file it is.
