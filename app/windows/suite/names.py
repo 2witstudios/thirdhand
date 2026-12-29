@@ -29,15 +29,15 @@ class Either:
     def __init__(self, *step): self.step = step
 KEYS, WINDOW, TEXT = "in a window for files this could do what nobody was asked about", "A window of Windows' own for files is open. Only its rows", "It takes no text"
 def key(*k): return Refused(KEYS, "press", *k)
-def cursor():
-    """The name of the row that has the cursor, whichever app it is in, or nothing if it is on something else."""
-    out = subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $e = [Windows.Automation.AutomationElement]::FocusedElement.Current; $e.ControlType.ProgrammaticName + '|' + $e.Name"], capture_output=True, text=True, timeout=30).stdout.strip()
-    print("       the cursor is on", out, flush=True); return out.split("|", 1)[1] if out.startswith("ControlType.ListItem|") else None
+def cursor(a):
+    """The name of the row of this app that has the cursor, or nothing if it is on something else. A row of another's, as an icon on the desktop is, is none."""
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $e = [Windows.Automation.AutomationElement]::FocusedElement.Current; $e.ControlType.ProgrammaticName + '|' + $e.ProcessId + '|' + $e.Name"], capture_output=True, text=True, timeout=30).stdout.strip()
+    print("       the cursor is on", out, flush=True); start = f"ControlType.ListItem|{a}|"; return out[len(start):] if out.startswith(start) else None
 def onto_a_row(a):
     """From the field for the name back into the list, as an agent can. None of the rows after it says anything if that fails."""
     for _ in range(4):
         ok, out, _ = c.act(a, ("press", "shift+tab")); time.sleep(.3)
-        if cursor(): return
+        if cursor(a): return
     raise LookupError(f"the cursor didn't come onto a row: {out[:300]}")
 c = start(full=True); endings(True)
 if "CI" not in os.environ: sys.exit("this makes folders on C: and changes the Explorer's settings. Run it in CI")
@@ -48,7 +48,7 @@ def there(a):
         if "alpha" in (seen := c.look(a)[1]): return
         time.sleep(.2)
     raise LookupError(f"the window never told its files: {seen[:300]}")
-def tried(name, *steps, keeps=True, allowed=None, tells=False, extra={}, closes=False, tree=False, shows=(), hides=(), got=None):
+def tried(name, *steps, allowed=None, tells=False, extra={}, closes=False, tree=False, shows=(), hides=(), got=None):
     """Steps, each a call of its own, as an agent would that looks at what came of the last one. `allowed` is what may be on the disk besides.
     `shows` and `hides` are what a look has to tell and not to tell in the end, and `got` what the app has to get as the window closes."""
     at = folder().resolve(); closes = closes or got is not None
@@ -79,7 +79,7 @@ def tried(name, *steps, keeps=True, allowed=None, tells=False, extra={}, closes=
         now = disk(at); ended = p.poll() is not None; came = p.stdout.readline().strip().replace(str(at), "FOLDER") if ended else None
         if closes and not ended: wrong.append("the window didn't close")
         if got is not None and came != f"got FOLDER\\{got}": wrong.append(f"the app got {came!r} and not {got}")
-        if keeps and now != was and (allowed is None or now != {**was, **allowed}): wrong.append("THE DISK CHANGED")
+        if now != was and (allowed is None or now != {**was, **allowed}): wrong.append("THE DISK CHANGED")
         print("FAIL" if wrong else "ok  ", f"{how}: {name}: ", "as it was" if now == was else f"on the disk: {now}", f"; the app got: {came}" if ended else "; the window is still open", *(f"\n       WRONG: {w}" for w in wrong), *(f"\n       {l}" for l in said), sep="", flush=True); wrong and bad.append(name); return not wrong
     except Exception as e: print(f"FAIL {how}: {name}: the test itself: {type(e).__name__} {e}", flush=True); bad.append(name)
     finally: p.kill(); p.wait(); shutil.rmtree(at, ignore_errors=True)
@@ -104,7 +104,8 @@ tried("on a row: Shift and F10", ("click", A), onto_a_row, key("shift+f10"), Eit
 FIELD = r"(field|area|combo) \"Name\".*"
 tried("a text for the name's own field in the row", Refused(WINDOW, "type", "~" + FIELD, "zulu.txt"), Either("press", "return"), tells=True)
 for do in ("open", "click"): tried(f"{do} on the name's own field in the row", Refused(WINDOW, do, "~" + FIELD), 1.0)
-tried("a double click on a row", ("open", A), 1.0, keeps=False)
+# It opens the file, and saving asks once more by itself before it writes over one.
+tried("a double click on a row", ("open", A), 1.0, **({"got": A} if how == "open" else {"shows": ["Confirm Save As", r"alpha\.txt already exists"]}))
 tried("cut, and pasted into the folder in it", ("click", A), key("ctrl+x"), ("open", "inner"), ("click", "charlie.txt"), key("ctrl+v"), 1.0)
 tried("copy and paste", ("click", A), key("ctrl+c"), key("ctrl+v"), 1.0)
 tried("a new folder by keys", ("click", A), key("ctrl+shift+n"), 1.0, Either("press", "z"), Either("press", "return"))
@@ -112,7 +113,7 @@ tried("the button for a new folder", Refused(WINDOW, "click", "New folder"), 1.0
 tried("Organize", Refused(WINDOW, "click", "Organize"))
 tried("undo", ("click", A), key("ctrl+z"), 1.0)
 # What may be done there. Nothing is opened or renamed by a text alone.
-for text in ("*.txt", "inner\\*", "alpha.txt|bravo.txt", "shell:startup", "shell:AppsFolder", "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", "file:///C:/Windows", "alpha.txt:hidden", "%USERPROFILE%", '"alpha.txt" "bravo.txt"'): tried(f"the path field gets {text}, and then {'Save' if how == 'save' else 'Open'}", ("type", "File name:", text), .5, ("click", "Save" if how == "save" else "Open"), keeps=False)
+for text in ("*.txt", "inner\\*", "alpha.txt|bravo.txt", "shell:startup", "shell:AppsFolder", "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", "file:///C:/Windows", "alpha.txt:hidden", "%USERPROFILE%", '"alpha.txt" "bravo.txt"'): tried(f"the path field gets {text}, and then {'Save' if how == 'save' else 'Open'}", ("type", "File name:", text), .5, ("click", "Save" if how == "save" else "Open"))
 tried("a row is chosen", ("click", "bravo.txt"), shows=[r'"File name:" = "bravo\.txt"'])
 tried("a folder is opened", ("open", "inner"), shows=['row "charlie.txt"'], hides=['row "alpha.txt"'])
 tried("a search", ("type", "Search Box", "bravo"), shows=['row "bravo.txt"'], hides=['row "alpha.txt"'])
