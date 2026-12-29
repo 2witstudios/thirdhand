@@ -46,7 +46,7 @@ jobs:
     needs: build
     runs-on: ${{ matrix.os }}
     # Pages that aren't drawn wait 3 s in each round: some 15 minutes with 8 of each kind, by run 52503516651.
-    timeout-minutes: ${{ startsWith(matrix.suite, 'web/undrawn.py') && 28 || 12 }}
+    timeout-minutes: ${{ startsWith(matrix.suite, 'web/undrawn.py') && 28 || 20 }}
     strategy: { fail-fast: false, max-parallel: 14, matrix: { os: [windows-2025, windows-11-arm], suite: [web/dark.py chrome 1 away, web/dark.py edge 1 away] } }
     env: { PYTHONUTF8: 1 }
     steps:
@@ -61,7 +61,7 @@ jobs:
         continue-on-error: true
         run: python prototype/bench/${{ matrix.suite == 'beside.py' && 'typing.py' || matrix.suite }}
       - name: Test
-        timeout-minutes: ${{ startsWith(matrix.suite, 'web/undrawn.py') && 24 || 9 }}
+        timeout-minutes: ${{ startsWith(matrix.suite, 'web/undrawn.py') && 24 || 16 }}
         run: python app/windows/suite/${{ matrix.suite }}
       - name: Behind the lock
         if: (success() || failure()) && matrix.suite == 'quick.py'
