@@ -14,7 +14,7 @@ use crate::price::Prices;
 use crate::reach::{Cursor, cursor};
 use crate::risk::Risk;
 use crate::sentences::{as_it_is, goes_too};
-use crate::set::sets;
+use crate::set::{in_list, sets};
 use crate::text::{clip, plainly};
 use crate::view::{Control, Role, Tick, View};
 
@@ -89,13 +89,15 @@ pub(crate) fn names_it(c: &Control) -> bool {
 const QUOTES: [char; 8] = ['"', '“', '„', '‘', '«', '‹', '「', '『'];
 
 /// Everything said there that could be about this control, in whatever role it is said. What is in a list was
-/// written by anyone, and counts only if asked for.
+/// written by anyone, and counts only if asked for, or if it is an option that is ticked.
 pub(crate) fn said_around<'v>(app: &App, around: &'v [Control], c: &Control, rows: bool) -> Vec<&'v str> {
     let mut all: Vec<&str> = Vec::new();
-    for t in around.iter().filter(|t| t.id != c.id && !t.secure && (rows || t.role != Role::Row)) {
+    let ticked = |t: &Control| matches!(t.tick, Some(Tick::On | Tick::Mixed));
+    let counts = |t: &Control| rows || !in_list(t) || t.role == Role::Option && ticked(t);
+    for t in around.iter().filter(|t| t.id != c.id && !t.secure && counts(t)) {
         let tells = !t.role.acts() || matches!(t.role, Role::Row | Role::Image);
         // What stands on another control is its own affair, unless it is a sentence or it is ticked.
-        let on = sets(t) && matches!(t.tick, Some(Tick::On | Tick::Mixed)) && !risks(&t.label).is_empty();
+        let on = sets(t) && ticked(t) && !risks(&t.label).is_empty();
         if (tells || on || sentence(&t.label)) && t.label != app.name {
             all.push(&t.label);
         }

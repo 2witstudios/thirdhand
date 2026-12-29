@@ -486,6 +486,8 @@ yes-for-another-selected-option@selected_options ~ asking.rs ~ filter(|c| c.sele
 selected-option-not-seen@selected_options ~ receipt.rs ~ _ if in_list(c) => ~ _ if in_list(c) && c.role == Role::Row =>
 selected-option-not-committed@selected_options ~ set.rs ~ matches!(c.role, Role::Tab | Role::Disclosure) ~ matches!(c.role, Role::Tab | Role::Option | Role::Disclosure)
 selected-option-done-by-sending@selected_options ~ using.rs ~ (!in_list(o) || self.kind == Kind::Keeps) ~ (!in_list(o) || o.role == Role::Option || self.kind == Kind::Keeps)
+option-said-of-another@selected_options ~ says.rs ~ rows || !in_list(t) || ~ rows || t.role != Role::Row ||
+ticked-option-not-said@selected_options ~ says.rs ~  || t.role == Role::Option && ticked(t) ~ 
 marked-option-is-selected@selected_options ~ set.rs ~ (c.role, Role::Row | Role::Option) && c.of.is_none() ~ (c.role, Role::Row | Role::Option)
 LIST
 }
