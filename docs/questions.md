@@ -81,7 +81,13 @@ PurePoint shows the same question only once after a no or after no answer: asked
 
 ### A question that nobody answers rests
 
-A plan. None of it is built. Today a question ends after its 10 minutes.
+A plan, and one part of it is built: **a client that names `dev.purepoint/resting-question` is told that its question is over**. Today a question ends after its 10 minutes and doesn't rest.
+
+- **No released client names it before it can do all of this part**, resting too. A later thirdhand takes the name for all of it, and sends `rests`, a question with nothing in it to answer. For a client that names `dev.purepoint/signed-question` alone nothing is sent yet: the change that brings part 7's phones has to send it `ended` too.
+- Each question to it has its `dev.thirdhand/id`. If it ends without an answer and no request of the client's is out for it, thirdhand sends `ended` with `time` or `stopped`, as below. A request with the question's `requestState` then gets the call's result, which is kept until the connection ends or its place is needed.
+- Nothing is sent after an answer or a `notifications/cancelled`. A request that crosses the end gets the result, and `ended` can come before it.
+- `stopped` stands for every end but the time, for now also for a computer that was locked: part 7's `locked` isn't sent yet. The result says which it was.
+- `rests`, `again` and `dev.thirdhand/over` aren't sent or understood yet. A client that doesn't name the extension gets what it always did.
 
 The person may be asleep. So a question in the chat, or on the phone as in part 7, can be answered for **8 hours** from when it was first asked, by the clock that nobody can set. But it is **open for 10 minutes at a time at most**, and rests in between. A yes would otherwise be for what the window said last night, whoever carries it could hold it back until it suits them, and the app would be shut for every other agent all night. In thirdhand's own window alone, where nothing goes to a chat or a phone, all stays as it is: a minute, and then it is over.
 
