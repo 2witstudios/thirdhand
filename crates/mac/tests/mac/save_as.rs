@@ -58,23 +58,30 @@ impl Try {
         panel::key(36, CGEventFlags::empty());
         // As in the first window: only once the page is there, and with a click into it, does cmd+S save it.
         let comes = || within_ten(|| panel::raise_with(self.run, "Another page of the shop").then_some(()));
-        let came = comes().or_else(|| {
+        let way = comes().map(|()| "by cmd+N and its address").or_else(|| {
             // Safari's didn't come so (run 52491441164). Then the page opens it, with a click of the person's.
             panel::writes(self.run, "no second page by cmd+N and its address");
             println!("       a click for it: {}", panel::raise_with(self.run, "Another window of the shop"));
-            comes()
+            comes().map(|()| "by a click in the first page")
         });
-        let second = came.is_some() && saves("Second");
+        let second = way.is_some() && saves("Second");
         panel::raise(self.run);
         let first = saves("Shop");
         println!(
-            "       the second page came: {}, its field: {second}, the first one's: {first}",
-            came.is_some()
+            "       the second page came {}; its field: {second}, the first one's: {first}",
+            way.unwrap_or("in neither way")
         );
         let before = panel::fields(self.run);
         // Without the second one this tests nothing, and is red.
         let both = holds(&before, "Shop") == 1 && holds(&before, "Second") == 1;
         self.check("two windows each have a field for a name", both, &before);
+        if !both {
+            return self.check(
+                "NOT TESTED: the name goes into the one field, with another beside it",
+                false,
+                &way,
+            );
+        }
         // A page that has just come in sight isn't told for 3 s. The hands say "read once more" then, as everywhere.
         let mut said = Vec::new();
         let found = within_ten(|| match self.read() {
