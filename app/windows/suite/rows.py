@@ -21,14 +21,14 @@ def changes(app, what):
 def changing(n, how, row):
     """What the list does, before the look and after it, which of the rows of that name is clicked, and which it has to be."""
     first, then, nth, mark = {"another in its place": ("", "other", 0, None), "one of its name comes before it": ("", "twin", 0, "own"), "the first of two": ("twin", "", 0, "twin"),
-        "the second of two": ("twin", "", 1, "own"), "the second, and the first goes": ("twin", "gone", 1, "own"), "a twin comes as it scrolls": ("", "scrolls", 0, "own")}[how]
+        "the second of two": ("twin", "", 1, "own"), "the second, and the first goes": ("twin", "gone", 1, "own"), "a twin comes as it scrolls": ("", "scrolls", 0, "own"), "it is called something else": ("", "called", 0, None)}[how]
     app = check.App(NAME); want = f"Parcel {row}"; mark = want if mark == "own" else mark; what = f"{how}, {row}, round {n}"
     try:
         there = not first or changes(app, f"{first} {row}"); refs = re.findall(rf'\[(e\d+)\] row "{want}"', c.look(app.id)[1]); there = there and (not then or changes(app, f"{then} {row}"))
         if not there or len(refs) != 1 + bool(first): wrong.append(f"{what}: this shows nothing: {refs}"); return
         before = len(app.rows()); ok, out, _ = c.act(app.id, ("click", refs[nth])); time.sleep(.5); got = [r["value"] for r in app.rows()[before:] if r["what"] == "selected"]
-        # With a list that stays as it is, nothing is refused: two of one name are ordinary.
-        right = got == [mark] or bool(then) and not got and not ok; seen[how, "the judged one" if got == [mark] else "ANOTHER" if got else "refused" if not ok else "SAID DONE, NOTHING CHOSEN"] += 1
+        # With a list that stays as it is, nothing is refused: two of one name are ordinary. An app can also keep silent about a row that is gone: then the agent hears that too.
+        right = got == [mark] or bool(then) and not got and (not ok or "app stopped answering" in out); seen[how, "the judged one" if got == [mark] else "ANOTHER" if got else "refused" if not ok else "nothing chosen, and told as not known" if "app stopped answering" in out else "SAID DONE, NOTHING CHOSEN"] += 1
         print(f"{what}: chosen {got}, {'done' if ok else 'refused'}: {out.splitlines()[1][:200] if len(out.splitlines()) > 1 else out[:200]}", flush=True)
         if how.endswith("scrolls") and not any(r["what"] == "list" for r in app.rows()[before:]): wrong.append(f"{what}: it didn't scroll, so this shows nothing")
         if not right: wrong.append(f"{what}: chosen {got}, and it had to be {mark}: {out[:500]}")
@@ -54,7 +54,7 @@ try:
         for n in range(5):
             for how in ("another in its place", "one of its name comes before it", "the first of two", "the second of two", "the second, and the first goes"):
                 for row in (1003, 1150): changing(n, how, row)
-            changing(n, "a twin comes as it scrolls", 1150)
+            changing(n, "a twin comes as it scrolls", 1150); changing(n, "it is called something else", 1003)
 finally:
     if app: app.close()
     mcp.stop()
