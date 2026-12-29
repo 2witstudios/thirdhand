@@ -23,8 +23,8 @@ use mac_hands::{Mac, clock, front};
 use objc2::MainThreadMarker;
 use objc2_core_graphics::CGEventFlags;
 
-const PAGE: &str =
-    "<!doctype html><title>Shop</title><p>Photos for the shop</p><input type=file aria-label=Photo>";
+const PAGE: &str = "<!doctype html><title>Shop</title><p>Photos for the shop</p><input type=file aria-label=Photo>\
+    <p onclick=\"window.open('/second', '', 'width=900,height=600')\">Another window of the shop</p>";
 const OTHER: &str = "<!doctype html><title>Second</title><p>Another page of the shop</p>";
 const FILE: &str = "made-up-proof.txt";
 const NO_LEAVE: &str = "no leave"; // the guard's, so nothing came to the hands
