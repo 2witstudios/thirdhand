@@ -300,9 +300,8 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         ("names", &|t| nowhere::names(t, one)),
         ("keys that open", &|t| nowhere::keys_that_open(t, one)),
         ("their own", &|t| nowhere::their_own(t)),
-        // Safari has no answer in 5 s from the busiest. There it counts only that nothing is said to be done that the page doesn't have.
         ("a menu item", &|t| {
-            nowhere::an_item_does_what_it_says(t, &[("menu", 10), ("light", 1), ("busy", 0)])
+            nowhere::an_item_does_what_it_says(t, &[("menu", 10), ("light", 1), ("busy", 1)])
         }),
     ];
     rows.iter().for_each(|(name, row)| t.goes_through(name, row));
