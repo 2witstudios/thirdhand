@@ -19,11 +19,9 @@ const WENT: No = No::Cannot(
     "just before this step the browser stopped drawing the page, so what is known of it may be old. Nothing was done. Look again",
 );
 
-/// What only WebKit answers of a page, by its source and by those of Chromium and Firefox. That it is answered counts, and not what. It says
-/// which engine it is and not that a page is never old: only Safari was tried, and no other app with such pages.
-/// No list of browsers, and none of versions: a page of any other engine counts as Chromium's, which is in Electron's apps too.
+/// What only WebKit answers of a page, by its source and by those of Chromium and Firefox. That it is answered counts, and not what.
 const WEBKIT: &str = "AXPreventKeyboardDOMEventDispatch";
-/// What Chromium answers of everything. One that answers both isn't known.
+/// What Chromium answers of everything, in Electron's apps too. One that answers both isn't known, and one that answers neither isn't either.
 const CHROMIUM: &str = "ChromeAXNodeId";
 
 /// The windows whose page was told, to be asked again before a step.
@@ -32,6 +30,11 @@ pub(crate) struct Drawn {
     /// Whether the app has shown a page, once it was read.
     pages: Option<bool>,
     told: Vec<(El, Vec<Id>)>,
+}
+
+/// Whether pages of this engine in sight were tried, and none was old. No list of browsers, but WebKit was tried in Safari alone.
+fn tried(chromium: bool, webkit: bool, in_safari: bool) -> bool {
+    chromium != webkit && (chromium || in_safari)
 }
 
 impl Drawn {
@@ -48,6 +51,7 @@ impl Drawn {
         before: &[Option<&'static str>],
         roots: &[El],
         el: impl Fn(Id) -> Option<El>,
+        in_safari: bool,
         until: Moment,
     ) -> bool {
         self.told.clear();
@@ -67,11 +71,10 @@ impl Drawn {
                 before.get(at).copied().unwrap_or(Some(UNKNOWN)).or(now.get(at).copied().flatten())
             });
             match (why, root) {
-                (Some(_), _) if el(page.id).is_some_and(|page| is_webkits(page, until)) => {}
-                (None, Some(at)) => {
+                (None, Some(at)) if el(page.id).is_some_and(|page| is_tried(page, in_safari, until)) => {
                     self.told.push((roots[at].clone(), window.iter().map(|c| c.id).collect()))
                 }
-                _ => lacking.push((window[0].id, why)),
+                _ => lacking.push((window[0].id, why.or(Some(UNKNOWN)))),
             }
         }
         if !lacking.is_empty() {
@@ -102,14 +105,18 @@ impl Drawn {
     }
 }
 
-/// Whether a page is WebKit's, going up to it from something inside it. Not if it doesn't answer.
-fn is_webkits(inside: El, until: Moment) -> bool {
+/// The same of the page that this is in, going up to it. Not if it doesn't answer.
+fn is_tried(inside: El, in_safari: bool, until: Moment) -> bool {
     let up = |el: &El| el.get("AXParent", until).ok()?.element();
     let is_page = |el: &El| el.get("AXRole", until).is_ok_and(|role| role.text() == "AXWebArea");
+    let has = |page: &El, mark| match page.get(mark, until) {
+        Ok(_) => Some(true),
+        Err(Lost::Nothing) => Some(false),
+        Err(_) => None,
+    };
     let page = std::iter::successors(Some(inside), up).take(quirks::DEEP).find(is_page);
-    page.is_some_and(|page| {
-        page.get(WEBKIT, until).is_ok() && matches!(page.get(CHROMIUM, until), Err(Lost::Nothing))
-    })
+    let marks = page.and_then(|page| Some((has(&page, CHROMIUM)?, has(&page, WEBKIT)?)));
+    marks.is_some_and(|(chromium, webkit)| tried(chromium, webkit, in_safari))
 }
 
 /// Why nothing of each of these windows can be seen, if that is so or can't be known.

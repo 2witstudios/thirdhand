@@ -84,7 +84,8 @@ const APART: [(&[&str], usize); 8] = [
     // 172 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
     // 19 are for an app that keeps the window of a list that is shut: until it ended no list was opened in any app.
     // 4 are for a sheet, told once. 13 are for a page that is missing for good, in any of the app's windows.
-    (&["crates/mac/"], 7_588),
+    // 224 are for a page that the browser may not be drawing: whether its window can be seen, which engine it is, and both again before a step.
+    (&["crates/mac/"], 7_812),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't

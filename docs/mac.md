@@ -221,9 +221,11 @@ page; it fails if there are two, or if the looks alone or the loss on purpose is
 - **So such a page isn't told and nothing in it is used**, and the agent hears why (`src/drawn.rs`). It counts as drawn if a piece of its
   window of 20 points each way can be seen on a display that is on, between all the windows in front of it. A window that is clear counts as
   one that covers: macOS doesn't say what can be seen through it. It is asked before and after each read, and again right before a step.
-- **Which engine it is** says the page and no list. Only WebKit's web areas answer `AXPreventKeyboardDOMEventDispatch`, and only Chromium's
-  elements `ChromeAXNodeId`. A page that is WebKit's is told though it is hidden: Safari's was never old in the 56 rounds that count, all of
-  them minimised or with the display off. Covered, it hasn't been measured, and neither have other apps with such pages.
+- **Which engine it is** says the page and no list of browsers. Only WebKit's web areas answer `AXPreventKeyboardDOMEventDispatch`, and only
+  Chromium's elements `ChromeAXNodeId`.
+- **Only what was tried goes on**, by engine and by case: a page in sight of Chromium's (Electron's apps too), and one in sight in Safari.
+  Any other page isn't told: Firefox's, one of WebKit's in another app, and Safari's while it is hidden. The app's own controls beside such a
+  page, and a browser's own bar, are told and used as ever.
 - **Not mended by this:** a page that has just come back in sight, with a busy script, can still be old for as long as that runs.
 
 ## Dialogs

@@ -40,7 +40,11 @@ pub(crate) fn isnt_told(folder: &Path) {
     let waits = |has: &str| {
         let from = clock::now();
         while !look().text.contains(has) {
-            assert!(clock::now().since(from) < Duration::from_secs(30), "never told {has}: {}", text(&look()));
+            assert!(
+                clock::now().since(from) < Duration::from_secs(30),
+                "never told {has}: {}",
+                text(&look())
+            );
             pause(100);
         }
     };
@@ -56,9 +60,8 @@ pub(crate) fn isnt_told(folder: &Path) {
         assert!(seen.text.contains("has no page that can be read: "), "the look doesn't say why");
         assert!(step.failed && step.text.contains(OLD), "the step doesn't say why");
     };
-    let step = |target: &str| {
-        engine.act(&call(), "Google Chrome", &json!([{"do": "click", "target": target}]))
-    };
+    let step =
+        |target: &str| engine.act(&call(), "Google Chrome", &json!([{"do": "click", "target": target}]));
     hidden(&step("Buy one"), &look());
     assert!(Command::new("pkill").args(["-x", "Cover"]).status().unwrap().success());
     waits("\"Buy two\"");

@@ -135,7 +135,7 @@ impl Session {
         view.loading |= waits;
         view.pageless = if waits { Vec::new() } else { self.wake.misses(&view) };
         let kept = &self.kept;
-        if self.drawn.leaves_out(&mut view, &before, &real, |id| kept.el(id), until) {
+        if self.drawn.leaves_out(&mut view, &before, &real, |id| kept.el(id), self.key == SAFARI, until) {
             return self.read(scope, until);
         }
         Ok(view)
