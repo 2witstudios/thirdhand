@@ -114,7 +114,7 @@ fn a_click_into_another_window_of_that_app_counts_too() {
     let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
     let (agents, own) = (named("Contract"), named("Theirs"));
     let (engine, call) = at_full();
-    let (mut seen, mut wrong) = (0, Vec::new());
+    let (mut seen, mut nothing, mut wrong) = (0, 0, Vec::new());
     for round in 0..24 {
         if seen == 12 {
             break;
@@ -152,18 +152,20 @@ fn a_click_into_another_window_of_that_app_counts_too() {
         pass(&form, 500);
         let (is, title) = (in_front(), person::title_in_front());
         println!("{round}, {how}: first {first}, then {title:?} of {is:?}, {:?}", form.hands.person().front);
-        // It is there for 30 ms, and a busy machine may not look in time. Then the round shows nothing.
-        if first != "Contract" {
-            continue;
-        }
-        seen += 1;
         let right = if how == "in another app" { is == Some(theirs) } else { title == "Theirs" };
         if !right {
             wrong.push((round, how));
         }
+        // It is there for 30 ms, and a busy machine may not look in time. Then a round that ends right shows nothing.
+        if first == "Contract" {
+            seen += 1;
+        } else {
+            nothing += 1;
+        }
     }
-    assert_eq!(seen, 12, "the agent's window hardly ever came first");
+    println!("{nothing} rounds showed nothing: the agent's window wasn't seen first");
     assert!(wrong.is_empty(), "the front went to the wrong one: {wrong:?}");
+    assert_eq!(seen, 12, "the agent's window hardly ever came first");
 }
 
 /// For 5 s after a step an app's coming is our doing (`quirks::LATE`). It comes by itself just before they are over, with their
