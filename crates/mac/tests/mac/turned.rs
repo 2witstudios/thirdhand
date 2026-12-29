@@ -147,6 +147,9 @@ impl Trial {
             self.no_yes(name, &did, &text);
             all.push(("a click", asked, true));
         }
+        if button.is_none() {
+            println!("       NOT SHOWN: a click, as no button is told");
+        }
         if button.is_some_and(|b| b.place.sites().contains(&&Site::Untold)) {
             println!(
                 "       NOT SHOWN: a click, as nobody can allow a website that can't be told for longer than a look"
