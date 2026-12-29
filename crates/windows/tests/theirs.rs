@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use hands::Hands;
 use hands::contract::Stage;
-use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, *};
 use windows_hands::Windows;
 
 mod person;
@@ -177,16 +177,30 @@ fn after_it_the_person_goes_where_they_want() {
         || engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }])).text;
     it_is_theirs(theirs);
     let mut wrong = Vec::new();
-    for when in ["after a step", "when it is ended", "while it works on"] {
-        for what in [
-            "a click",
-            "Alt+Tab",
-            "a quick Alt+Tab",
-            "Win+Tab",
-            "the taskbar",
-            "a program they start",
-            "a dialog of theirs",
-        ] {
+    let many = std::env::var_os("MANY").is_some();
+    for when in if many {
+        vec!["while it works on"]
+    } else {
+        vec!["after a step", "when it is ended", "while it works on"]
+    } {
+        for what in if many {
+            vec!["a quick Alt+Tab"; 50]
+        } else {
+            vec![
+                "a click",
+                "Alt+Tab",
+                "a quick Alt+Tab",
+                "Win+Tab",
+                "the taskbar",
+                "a program they start",
+                "a dialog of theirs",
+            ]
+        } {
+            if many && (person::switching() || person::kind_in_front().starts_with("Xaml")) {
+                println!("LIST LEFT OPEN by the round before: {}", person::what_is_in_front());
+                tap(VK_ESCAPE);
+                pass(&form.hands, 500);
+            }
             person(&format!("scene {other} {theirs}"));
             let before = last_input();
             let mut works = None;
@@ -206,6 +220,15 @@ fn after_it_the_person_goes_where_they_want() {
                 }
                 "Alt+Tab" | "a quick Alt+Tab" | "Win+Tab" | "the taskbar" => {
                     person::point_at(shown(other));
+                    // What counts is settled here, before any key: something is in front, and no list is open.
+                    let (open, nobody) = (person::switching(), in_front().is_none());
+                    println!(
+                        "BEFORE list open {open}, nobody in front {nobody}, {} in front",
+                        person::what_is_in_front()
+                    );
+                    if open || nobody {
+                        println!("LEFT OUT");
+                    }
                     person(match what {
                         "Alt+Tab" => "switches",
                         "a quick Alt+Tab" => "taps",
@@ -397,4 +420,98 @@ fn an_app_comes_to_stay_only_if_they_called_it() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+fn rest(ms: u64) {
+    std::thread::sleep(Duration::from_millis(ms));
+}
+
+fn soon(what: &str, done: impl Fn() -> bool) {
+    let end = std::time::Instant::now() + Duration::from_secs(10);
+    while !done() {
+        assert!(std::time::Instant::now() < end, "{what}: {}", person::what_is_in_front());
+        std::thread::yield_now();
+    }
+}
+
+/// Not a test: the person, in a program that has nothing of thirdhand's running.
+#[test]
+#[ignore = "started by the next one"]
+fn as_the_person_alone() {
+    let Ok(does) = std::env::var("DOES") else { return };
+    let words: Vec<&str> = does.split(' ').collect();
+    let run = |n: usize| words[n].parse::<u64>().unwrap();
+    match words[0] {
+        "scene" => {
+            click_in(shown(run(1)));
+            soon("the app they clicked in", || in_front() == Some(run(1)));
+            soon("the other one", || {
+                switch_to(shown(run(2)));
+                in_front() == Some(run(2))
+            });
+            rest(100);
+        }
+        "taps" => {
+            press(VK_MENU, false);
+            tap(VK_TAB);
+            press(VK_MENU, true);
+        }
+        _ => person::put_away(),
+    }
+}
+
+/// The same rounds with no thirdhand running at all.
+#[test]
+#[ignore = "measuring"]
+fn without_thirdhand() {
+    let person = |does: &str| {
+        let me = std::env::current_exe().unwrap();
+        let args = ["--ignored", "--exact", "as_the_person_alone"];
+        let done = Command::new(me).args(args).env("DOES", does).output().unwrap();
+        assert!(done.status.success(), "{does}: {}", String::from_utf8_lossy(&done.stdout));
+    };
+    let folder = folder("without");
+    person::put_away();
+    let mut apps = Vec::new();
+    for (name, book, how) in [("Contract.exe", "0.txt", "form"), ("Someone.exe", "someone.txt", "front")] {
+        let to = folder.join(name);
+        std::fs::copy(env!("CARGO_BIN_EXE_contract-form"), &to).unwrap();
+        let app = Command::new(to).arg(folder.join(book)).arg(how).spawn().unwrap();
+        let run = u64::from(app.id());
+        apps.push(app);
+        soon("its window", || person::if_shown(run).is_some_and(person::answers));
+    }
+    let (other, theirs) = (u64::from(apps[0].id()), u64::from(apps[1].id()));
+    rest(1000);
+    for _ in 0..50 {
+        if person::switching() || person::kind_in_front().starts_with("Xaml") {
+            println!("LIST LEFT OPEN by the round before: {}", person::what_is_in_front());
+            tap(VK_ESCAPE);
+            rest(500);
+        }
+        person(&format!("scene {other} {theirs}"));
+        // As long as thirdhand needs to start and do its first step.
+        rest(500);
+        person::point_at(shown(other));
+        let (open, nobody) = (person::switching(), in_front().is_none());
+        println!(
+            "BEFORE list open {open}, nobody in front {nobody}, {} in front",
+            person::what_is_in_front()
+        );
+        if open || nobody {
+            println!("LEFT OUT");
+        }
+        person("taps");
+        rest(1500);
+        let is = chosen();
+        person("tidies");
+        println!("{is:?} is in front, {theirs} was theirs, {other} is the agent's");
+        println!(
+            "a quick Alt+Tab, while it works on: it came forward: {}",
+            is.is_some() && is != Some(theirs)
+        );
+    }
+    for mut app in apps {
+        app.kill().and_then(|()| app.wait()).unwrap();
+    }
 }

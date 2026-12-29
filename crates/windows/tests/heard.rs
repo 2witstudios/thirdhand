@@ -216,3 +216,103 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
     );
     assert!(moves < ONE_WAIT, "moves: {moves:?}");
 }
+
+/// A move of ours is heard, then they click in the same step of the clock, and that is heard only so much later.
+#[test]
+#[ignore = "measuring"]
+fn in_the_same_step() {
+    let folder = folder("step");
+    let form = open(&folder, 0, "form");
+    let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+    let (engine, call) = at_full();
+    for ms in [0, 20, 30, 40, 60] {
+        let (mut stayed, mut rounds, mut tries) = (0, 0, 0);
+        while rounds < 30 && tries < 180 {
+            tries += 1;
+            switch_to(shown(theirs));
+            wait(&form.hands, "their app", || form.hands.person().front.theirs == Some(theirs));
+            pass(&form, 1300);
+            engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }]));
+            pass(&form, 100);
+            person::point_at(shown(other));
+            pass(&form, 100);
+            // SAFETY: opens a thread of this program, and is closed below.
+            let ears = unsafe { OpenThread(THREAD_SUSPEND_RESUME, false, person::ears()).unwrap() };
+            // Just as a step of the clock begins.
+            // SAFETY: takes nothing.
+            let tick = || unsafe { windows::Win32::System::SystemInformation::GetTickCount() };
+            let from = tick();
+            while tick() == from {}
+            person::move_by_nothing();
+            // It is noted a little later than it is sent.
+            pass(&form, 3);
+            let moved = person::last_input();
+            // SAFETY: as above.
+            assert!(unsafe { SuspendThread(ears) } != u32::MAX);
+            person::click_in(shown(other));
+            let same = person::last_input() == moved;
+            let clicked = form.hands.now();
+            while form.hands.now() < clicked + Duration::from_millis(ms) {}
+            // SAFETY: as above.
+            unsafe {
+                assert!(ResumeThread(ears) != u32::MAX);
+                CloseHandle(ears).unwrap();
+            }
+            pass(&form, 500);
+            let stays = in_front() == Some(other);
+            println!("STEP held back {ms} ms, same step {same}, stayed {stays}");
+            if same {
+                rounds += 1;
+                stayed += u32::from(stays);
+            }
+        }
+        println!("STEPS held back {ms} ms: stayed {stayed} of {rounds}, {tries} tries");
+    }
+}
+
+#[test]
+#[ignore = "measuring"]
+fn letters_that_land() {
+    let folder = folder("land");
+    let form = open(&folder, 0, "form");
+    let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+    let (engine, call) = at_full();
+    let keys = || {
+        std::fs::read_to_string(format!("{}.keys", form.book.display())).unwrap_or_default().lines().count()
+    };
+    let (mut landed, mut stays) = (0, Vec::new());
+    let typed = std::sync::atomic::AtomicUsize::new(0);
+    for round in 0..40u64 {
+        switch_to(shown(theirs));
+        wait(&form.hands, "their app", || form.hands.person().front.theirs == Some(theirs));
+        engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }]));
+        pass(&form, 1300);
+        person::point_at(shown(other));
+        let before = keys();
+        let over = std::sync::atomic::AtomicBool::new(false);
+        let mut stay = Duration::ZERO;
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                while !over.load(std::sync::atomic::Ordering::SeqCst) {
+                    person::tap(VK_X);
+                    typed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    std::thread::park_timeout(Duration::from_millis(110));
+                }
+            });
+            pass(&form, 300 + round * 7);
+            switch_to(shown(other));
+            let came = form.hands.now();
+            let end = came + Duration::from_millis(400);
+            while form.hands.now() < end {
+                if in_front() == Some(other) {
+                    stay = form.hands.now().since(came);
+                }
+            }
+            over.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        landed += keys() - before;
+        stays.push(stay);
+    }
+    stays.sort();
+    println!("LETTERS landed {landed} of {typed:?} typed in 40 rounds, in front for {stays:?}");
+}

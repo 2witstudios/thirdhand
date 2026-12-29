@@ -1,0 +1,81 @@
+name: Measure
+# A throwaway branch. Never merged.
+on: { push: { branches: ["pu/choice-anew"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+env: { MAIN: 1af528bf70730cd746a90f35274abd5cc2d4d6f4 }
+jobs:
+  load:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-2025], n: [1, 2] } }
+    env: { MANY: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - run: ./.github/clear-desktop.ps1
+      - run: |
+          foreach ($which in "main", "new") {
+            git worktree add -q ../$which HEAD; Push-Location ../$which
+            if ($which -eq "main") { git rm -rq crates/windows/src; git checkout $env:MAIN -- crates/windows/src }
+            python plant.py $(if ($which -eq "main") { "asks" } else { "waits" })
+            cargo test -p windows-hands --locked --test theirs --no-run; if ($LASTEXITCODE) { exit 1 }; Pop-Location }
+          # The first Alt+Tab of a machine may fail whoever does what.
+          Push-Location ../main; cargo test -p windows-hands --locked --test theirs -- --ignored --test-threads 1 the_zero; Pop-Location
+          $all = "main", "new", "without"; $n = ${{ matrix.n }}
+          foreach ($busy in 0, 12, 4, 12) {
+            $load = 1..12 | Select-Object -First $busy | ForEach-Object { Start-Process python -ArgumentList "-c", "`"while True: pass`"" -PassThru -WindowStyle Hidden }
+            foreach ($i in 0..2) {
+              $which = $all[($i + $n) % 3]; echo "TURN $busy $which"
+              Push-Location $(if ($which -eq "main") { "../main" } else { "../new" })
+              cargo test -p windows-hands --locked --test theirs -- --ignored --nocapture --test-threads 1 $(if ($which -eq "without") { "without_thirdhand" } else { "after_it" }); Pop-Location }
+            $n++
+            $load | Stop-Process -Force }
+          exit 0
+  faults:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-2025] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - run: ./.github/clear-desktop.ps1
+      - run: |
+          foreach ($fault in "none", "never", "goes", "always", "key", "stamp", "none again") {
+            if ($fault -notlike "none*") { python plant.py $fault }; echo "FAULT $fault"
+            cargo test -p windows-hands --locked --lib ears::; echo "FAULT $fault, small tests end with $LASTEXITCODE"
+            cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1 a_click only_a
+            echo "FAULT $fault ends with $LASTEXITCODE"; git checkout crates }
+          exit 0
+  step:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { include: [{ os: windows-11-arm, n: 1 }, { os: windows-11-arm, n: 2 }, { os: windows-2025, n: 3 }] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - run: ./.github/clear-desktop.ps1
+      - run: |
+          python plant.py waits
+          cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1 in_the
+          exit 0
+  letters:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-2025] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - run: ./.github/clear-desktop.ps1
+      - run: |
+          git worktree add -q ../main HEAD; Push-Location ../main
+          git rm -rq crates/windows/src; git checkout $env:MAIN -- crates/windows/src; Pop-Location
+          foreach ($turn in 1..5) {
+            foreach ($which in $(if ($turn % 2) { "new", "main" } else { "main", "new" })) {
+              echo "LETTERS OF $which"; Push-Location $(if ($which -eq "main") { "../main" } else { "." })
+              cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1 letters; Pop-Location } }
+          exit 0
