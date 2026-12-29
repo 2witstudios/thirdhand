@@ -107,6 +107,10 @@ impl Place {
         left.iter().rfold(None, put).map_or_else(|| self.clone(), Place::Page)
     }
 
+    pub(crate) fn is_called(&self, name: &str) -> bool {
+        self.sites().first().is_some_and(|site| site.to_string() == name.trim())
+    }
+
     /// Whether it is part of a web page.
     pub fn is_page(&self) -> bool {
         matches!(self, Place::Page(_))
