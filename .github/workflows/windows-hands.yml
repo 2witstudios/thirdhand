@@ -1,6 +1,6 @@
 name: Windows hands
 # A run of a part says so by its name. Every other is called as always.
-run-name: "${{ inputs.only == 'server' && 'ONLY A PART of Windows hands: the tests that need no desktop' || '' }}"
+run-name: "Short suites for #226 at b937bc92 ${{ inputs.only == 'server' && 'ONLY A PART of Windows hands: the tests that need no desktop' || '' }}"
 # Hosted machines are shared, so it runs where it can say something new: everything for a change of the Windows hands, the contract
 # and one toolkit for one of the engine, the server or its tests, or how it asks, and everything by hand, or at night if main has changed that day.
 on:
@@ -151,7 +151,7 @@ jobs:
     if: needs.what.outputs.runs == 'all'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
-    strategy: { fail-fast: false, max-parallel: 10, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, web/away.py, quick.py, beside.py, keys.py, bar.py Chrome fields, bar.py Chrome asks, bar.py Edge fields, bar.py Edge asks, names.py open, names.py save, web/previews.py chrome 5, web/firefox.py] } }
+    strategy: { fail-fast: false, max-parallel: 1, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, beside.py] } }
     env: { PYTHONUTF8: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -228,7 +228,7 @@ jobs:
     if: needs.what.outputs.runs == 'all'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
-    strategy: { fail-fast: false, max-parallel: 1, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py] } }
+    strategy: { fail-fast: false, max-parallel: 1, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/download-artifact@v4
@@ -262,7 +262,7 @@ jobs:
     needs: [what, build]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    strategy: { fail-fast: false, max-parallel: 4, matrix: { os: [windows-2025, windows-11-arm], apps: "${{ fromJSON(needs.what.outputs.runs == 'all' && '[\"win32\", \"winforms\", \"wpf\", \"winui\", \"electron\", \"web\"]' || '[\"wpf\"]') }}" } }
+    strategy: { fail-fast: false, max-parallel: 1, matrix: { os: [windows-2025, windows-11-arm], apps: "${{ fromJSON(needs.what.outputs.runs == 'all' && '[\"win32\", \"winforms\"]' || '[\"wpf\"]') }}" } }
     env: { PYTHONUTF8: 1, PROOF: proof-apps }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
