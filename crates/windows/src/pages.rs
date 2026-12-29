@@ -16,7 +16,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetWindowPlacement, HWND_BOTTOM, IsIconic, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SetWindowPlacement, SetWindowPos, WINDOWPLACEMENT, WM_CHAR, WM_KEYDOWN, WM_KEYUP,
+    SetWindowPlacement, SetWindowPos, WINDOWPLACEMENT, WM_CHAR, WM_KEYDOWN, WM_KEYUP, WS_MINIMIZEBOX,
 };
 use windows::core::{BOOL, BSTR};
 
@@ -24,7 +24,7 @@ use crate::act::after;
 use crate::desk::{self, Win, at};
 use crate::read::{self, Node, Walk};
 use crate::uia::{self, Element};
-use crate::{No, clock, ears, front, lock, preview};
+use crate::{No, clock, drawn, ears, front, lock, preview};
 
 /// The browser window that takes the keys.
 pub(crate) fn browser(windows: &[Win]) -> Option<isize> {
@@ -40,12 +40,21 @@ pub(crate) fn browser_of(node: &Node, windows: &[Win]) -> Option<isize> {
 /// Sees that a browser's pages can be read. True if they may still be coming.
 pub(crate) fn wake(pid: u32, windows: &[Win]) -> bool {
     let Some(window) = browser(windows) else { return false };
-    let folded = unfold(pid, window);
+    // With the display off it would be drawn no more than before, and a second window stays as the person left it.
+    let folded = !drawn::display_off() && !other_open(windows) && unfold(pid, window);
     let new = preview::show(pid);
     if folded && !new {
         preview::anew();
     }
     folded || new
+}
+
+/// Whether the browser has a window that isn't minimised. One that can't be, as a notice or a small video on top, doesn't count.
+fn other_open(windows: &[Win]) -> bool {
+    // SAFETY: takes a handle.
+    let folded = |w: &Win| unsafe { IsIconic(at(w.handle)) }.as_bool();
+    let folds = |w: &Win| desk::style(w.handle) & WS_MINIMIZEBOX.0 != 0;
+    windows.iter().any(|w| w.class.starts_with("Chrome_WidgetWin") && folds(w) && !folded(w))
 }
 
 /// Browsers whose window was minimised until now. Their page still says what has its focus, and takes no

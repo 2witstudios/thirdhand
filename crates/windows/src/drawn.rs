@@ -251,7 +251,7 @@ fn says(folded: bool, off: bool, named: bool) -> &'static str {
 /// 0 is off, as Windows says it. Nobody has said anything yet at 9.
 static DISPLAY: AtomicU8 = AtomicU8::new(9);
 
-fn display_off() -> bool {
+pub(crate) fn display_off() -> bool {
     DISPLAY.load(SeqCst) == 0
 }
 

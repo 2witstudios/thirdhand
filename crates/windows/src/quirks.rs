@@ -22,8 +22,9 @@ pub(crate) const PREVIEW: Duration = Duration::from_secs(45);
 /// has it shown once more. Not a wait by itself: it ends when the page is there.
 pub(crate) const MISSED: Duration = Duration::from_millis(700);
 
-/// Chrome and Edge 159. A page is told as it is now only once it has been drawn, up to 20 ms after its window is shown (340
-/// rounds, run 52408892626), and nothing says when. Enough only if the page's script isn't busy (FINDINGS.md). Test: `undrawn.py`. Goes if a page tells it.
+/// Chrome and Edge 159. A page is told as it is now only once it has been drawn, up to 20 ms after its window is shown on an
+/// idle computer, and nothing says when. NOT ENOUGH while the page's script or every processor is busy: with those busy 26 of
+/// 374 were old or pressed wrongly (run 52442196311, FINDINGS.md). Test: `undrawn.py`. Goes once a page tells it.
 pub(crate) const DRAWS: Duration = Duration::from_millis(50);
 
 /// Chrome and Edge 159. A page's window is shown within some 10 ms once Windows shows previews, or not at all, as with the

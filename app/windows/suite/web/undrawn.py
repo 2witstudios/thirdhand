@@ -9,13 +9,14 @@ import collections, ctypes, json, multiprocessing, os, pathlib, re, statistics, 
 from ctypes import wintypes as t
 import web; from web import Web, here
 import mcp
-u, power, H = ctypes.windll.user32, ctypes.windll.powrprof, ctypes.c_void_p; EACH = ctypes.WINFUNCTYPE(ctypes.c_int, H, H); u.GetWindow.restype = u.GetTopWindow.restype = H
+u, power, H = ctypes.windll.user32, ctypes.windll.powrprof, ctypes.c_void_p; EACH = ctypes.WINFUNCTYPE(ctypes.c_int, H, H); u.GetWindow.restype = u.GetTopWindow.restype = u.WindowFromPoint.restype = u.GetAncestor.restype = H
 WHY = {"off": "the display is off, so the browser isn't drawing it"}
 def cls(h): b = ctypes.create_unicode_buffer(100); u.GetClassNameW(H(h), b, 100); return b.value
 def pid_of(h): p = t.DWORD(); u.GetWindowThreadProcessId(H(h), ctypes.byref(p)); return p.value
 def each(walk, *of):
     got = []; walk(*of, EACH(lambda h, _: bool(got.append(h)) or True), None); return got
 def drawn(h): return any(cls(c) == "Chrome_RenderWidgetHostHWND" and u.IsWindowVisible(H(c)) for c in each(u.EnumChildWindows, H(h)))
+def top_at(x, y): return u.GetAncestor(u.WindowFromPoint(t.POINT(x, y)), 2)
 def until(so, seconds, every=.005):
     end = time.perf_counter() + seconds
     while not so() and time.perf_counter() < end: every and time.sleep(every)
@@ -65,12 +66,14 @@ class Test:
         person = subprocess.Popen([sys.executable, pathlib.Path(here.__file__).parent / "person.py"], stdout=subprocess.PIPE, text=True); over = json.loads(person.stdout.readline())["value"]; threading.Thread(target=person.stdout.read, daemon=True).start(); got = collections.Counter()
         try:
             for k in range(many):
-                u.ShowWindow(H(over), 7); u.ShowWindow(H(self.h), 4); mcp.stop(); u.ShowWindow(H(over), 3)
-                if not until(lambda: not drawn(self.h), 8) or not self.changes(): got["doesn't count"] += 1; continue
+                # Always on top while it covers: a program that isn't in front can't put its window over the others by showing it.
+                u.SetWindowPos(H(over), H(-2), 0, 0, 0, 0, 0x13); u.ShowWindow(H(over), 7); u.ShowWindow(H(self.h), 4); mcp.stop(); u.ShowWindow(H(over), 4); u.SetWindowPos(H(over), H(-1), 40, 40, 940, 600, 0x10); time.sleep(.1)
+                over_it = all(top_at(x, y) == over for x in (62, 510, 958) for y in (62, 340, 618))
+                if not over_it or not until(lambda: not drawn(self.h), 8) or not self.changes(): got["doesn't count"] += 1; print(f"   covered {k}: their window lies over it {over_it}, still drawn {drawn(self.h)}", flush=True); continue
                 self.c = mcp.start(full=True); hidden = not drawn(self.h); at = len(self.w.posts); _, out, _ = self.c.act(self.app, ("click", f"Option {self.n - 1}")); until(lambda: self.since("pressed", at), .1)
                 got["WRONG PRESS" if self.since("pressed", at) else "nothing pressed" if hidden else "doesn't count"] += 1; at = len(self.w.posts); _, out, _ = self.c.act(self.app, ("click", f"Option {self.n}"))
                 if not until(lambda: self.since("pressed", at), 1): got["the right one isn't pressed"] += 1; print("  ", out[:400], flush=True)
-        finally: u.ShowWindow(H(over), 7); person.kill()
+        finally: person.kill()
         print(f"COVERED {name}: {dict(got)}", flush=True); return got
     def between(self, name, many):
         """Only in a trial's program, which waits a while between its last look and the step. Meanwhile the page is hidden, becomes another, and is shown again."""
@@ -105,7 +108,7 @@ class Test:
             print(f"DARK {k}: still off {off}, hidden {gone}; the look took {look} ms, the step {step} ms; nothing told or pressed, and why: {fine}; the address field works: {bar}", flush=True)
             if off and not (fine and bar): bad(f"dark {k}: {seen[-400:]!r} {said[:300]!r} {there[:300]!r}")
             # Minimised as well: to have it in front wouldn't help now, so the agent isn't sent there.
-            u.ShowWindow(H(self.h), 7); at = len(self.w.posts); done, both, _ = self.c.act(self.app, ("click", f"Option {self.n - 1}")); off = off and DISPLAY[0] == 0; right = not done and not self.since("pressed", at) and "`front`" not in both and "wait until its page is drawn" in both
+            u.ShowWindow(H(self.h), 7); at = len(self.w.posts); done, both, _ = self.c.act(self.app, ("click", f"Option {self.n - 1}")); off = off and DISPLAY[0] == 0; right = not done and not self.since("pressed", at) and u.IsIconic(H(self.h)) and "`front`" not in both and "wait until its page is drawn" in both
             print(f"DARK AND MINIMISED {k}: still off {off}, still minimised {bool(u.IsIconic(H(self.h)))}, right {right}: {both[:260]!r}", flush=True); u.ShowWindow(H(self.h), 4)
             if off and not right: bad(f"dark and minimised {k}: {both[:400]!r}")
             display(True); began = time.perf_counter(); back = self.known(); print(f"LIT {k}: the page is told as it is now: {back}, {round((time.perf_counter() - began) * 1000)} ms after the display came on", flush=True)
@@ -151,9 +154,9 @@ class Test:
         try:
             until(lambda: drawn(other), 5); u.ShowWindow(H(other), 7); until(lambda: not drawn(other), 5)
             for on, says in ((True, ["its window is minimised, so"]), (False, ["its window is minimised and the display is off, so", WHY["off"]])):
-                came = display(on); until(lambda: drawn(self.h) == on, 5); seen = self.c.look(self.app)[1]; held = DISPLAY[0] == on and bool(u.IsIconic(H(other))); right = all(s in seen for s in says)
+                came = display(on); until(lambda: drawn(self.h) == on, 5); self.c.look(self.app); seen = self.c.look(self.app)[1]; held = DISPLAY[0] == on and bool(u.IsIconic(H(other))); right = all(s in seen for s in says)
                 print(f"SECOND WINDOW MINIMISED, display {'on' if on else 'off'}: came about {came and held}, says why {right}", flush=True)
-                if not (came and held): bad("second window: it didn't come about, so nothing was measured")
+                if not (came and held): bad("second window: it didn't come about, or the window was put back")
                 elif not right: bad(f"second window, display {'on' if on else 'off'}: {seen[-900:]!r}")
         finally: display(True); u.PostMessageW(H(other), 0x10, None, None); until(lambda: other not in mine(), 5, .1)
 
@@ -178,9 +181,11 @@ if __name__ == "__main__":
         # Only in a trial's program: without the wait after a page is shown, and without looking at all. Both have to turn red.
         faults = [a for a in sys.argv if a.startswith("TRIAL_")]
         if faults and (test.between("as it is", many // 2)["WRONG PRESS"]): bad("a step went by what was read before the page was hidden")
+        # A fault shows itself only where the page has little time to be drawn: with every processor busy.
+        busy = [multiprocessing.Process(target=burn, daemon=True) for _ in range(os.cpu_count())] if faults else busy; [p.start() for p in busy if faults]
         for fault in faults:
             if fault == "TRIAL_ANEW": os.environ[fault] = "1"; test.between(fault, max(5, many // 4)); del os.environ[fault]; continue
-            os.environ[fault] = "1"; test.c = mcp.start(full=True); test.price(fault); wrong, all_ = test.rounds(fault, max(5, many // 4)); print(f"SUM {fault}: {wrong} wrong of {all_}", flush=True); del os.environ[fault]
+            os.environ[fault] = "1"; test.c = mcp.start(full=True); test.price(fault); wrong, all_ = test.rounds(fault, max(5, many // 4)); print(f"SUM {fault}: {wrong} wrong of {all_}", flush=True); del os.environ[fault]; wrong or bad(f"{fault} wasn't noticed")
     finally:
         [p.kill() for p in busy if p.is_alive()]; display(True); mcp.stop(); test.w.close()
     print("bad:", BAD, flush=True); sys.exit(bool(BAD))
