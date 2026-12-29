@@ -20,7 +20,7 @@ jobs:
           rustup toolchain install
           for v in mend fault main; do
             [ $v = fault ] && python plant.py
-            [ $v = main ] && git checkout -q origin/main -- crates
+            [ $v = main ] && git checkout -q f93c351e -- crates
             touch crates/windows/src/*.rs; cargo build --release --locked -p thirdhand-windows --bins --examples || exit 1
             mkdir -p kept/$v; cp target/release/thirdhand.exe target/release/examples/at-full.exe kept/$v/
           done
