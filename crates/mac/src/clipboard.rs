@@ -13,7 +13,7 @@ pub(crate) fn now() -> Clipboard {
     let count = || board.changeCount().unsigned_abs() as u64;
     let before = count();
     // Of everything that is there, and not only of the first thing.
-    let kinds = board.types().map(|all| all.iter().map(|kind| kind.to_string()).collect::<Vec<_>>());
+    let kinds = board.types().map(|all| all.to_vec().iter().map(|kind| kind.to_string()).collect::<Vec<_>>());
     Clipboard { holds: holds(kinds.as_deref().filter(|_| count() == before)), count: before }
 }
 
