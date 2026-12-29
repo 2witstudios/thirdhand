@@ -45,9 +45,9 @@ impl Keys {
     }
 
     /// Whether a field in that page that shows what this key gives shows this key. One meant for the browser's own field can come late too, once
-    /// the cursor is in a page, so none like it may be on its way there: put beside those, it has to be the only one.
+    /// the cursor is in a page, so none like it may be on its way there: put beside a copy of those, it has to be the only one.
     fn landed(&mut self, pid: u32, page: &Meant, key: &Chord, replaced: usize) -> bool {
-        let own = self.of(pid, &Meant::Own);
+        let mut own = self.of(pid, &Meant::Own).clone();
         own.goes(key);
         let alone = own.landed(key, replaced);
         let untold = self.0.iter().any(|(of, to, _)| *of == pid && *to == Meant::Untold);

@@ -111,17 +111,23 @@ fn a_shorter_text_can_be_the_doing_of_any_late_key() {
     assert_eq!(gives("aab", 0, 2, "a"), gives("aab", 1, 1, "backspace"));
     assert_eq!(gives("abb", 0, 2, "a"), gives("abb", 1, 3, "b"));
     assert_eq!(gives("ba", 0, 0, "delete"), gives("ba", 0, 2, "a"));
+    // Return over both characters of "x⏎" leaves the same.
+    assert_eq!(gives("x\n", 1, 1, "backspace"), ["\n"]);
     for (first, second, replaced, seen) in [
         ("backspace", "a", 2, false),
         ("delete", "a", 2, false),
         ("b", "a", 2, false),
         ("space", "a", 2, false),
+        ("return", "a", 2, false),
+        ("return", "delete", 0, false),
+        ("tab", "delete", 0, false),
         ("a", "delete", 0, false),
         ("a", "backspace", 3, false),
         // One for one, or one more, only that key gives.
         ("backspace", "a", 1, true),
         ("b", "a", 1, true),
         ("b", "a", 0, true),
+        ("return", "a", 1, true),
         // These put nothing in and take nothing out.
         ("left", "a", 2, true),
         ("cmd+n", "delete", 0, true),
