@@ -185,6 +185,10 @@ fn all() {
     let opens = old.look(&call(Level::Full), Some("Calculator"), None, None);
     println!("       the same, with an old answer: {}", opens.text);
     assert!(opens.failed && opens.text.contains(LOCKED), "with an old answer: {}", opens.text);
+    // And reading says so by itself, instead of that the app has no window.
+    let reads = old.look(&call(Level::Full), Some("Contract"), None, None);
+    println!("       an app that runs, with an old answer: {}", reads.text);
+    assert!(reads.failed && reads.text.contains(LOCKED), "read with an old answer: {}", reads.text);
     for app in ["Contract", "Finder"] {
         let out = look(app);
         println!("       {app}, locked: {}", out.text);
