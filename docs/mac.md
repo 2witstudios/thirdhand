@@ -251,8 +251,9 @@ Read from the layouts by a program that presses nothing. That an app goes by the
 - **Just back in sight:** a page counts as in sight only once it has been in sight for 3 seconds without a break: its window, and its tab in
   that window (`src/sight.rs`). thirdhand waits that out itself and then looks anew, before a look and before a step, and after `front`. If
   it can't tell since when, the 3 seconds begin then. So does another page in the same tab, as a browser can have kept it from before (Back,
-  Forward) and shows it as it was. It doesn't if it came within 2 s after the agent's own click, Return or address in that window and the
-  person has touched nothing from 2 s before it on, nor does a reload. The time was chosen by Chrome's busy scripts that were tried, of 2 s
+  Forward) and shows it as it was. It doesn't if it came within 2 s after the agent's own click, Return or address in that window, the
+  person has touched nothing from 2 s before it on, and it is none of the last 500 pages that thirdhand saw. Nor does a reload. So a page that
+  the person had open and no agent has read isn't waited for if the agent goes back to it by a button in the page (from the code, not tried). The time was chosen by Chrome's busy scripts that were tried, of 2 s
   at most, and isn't measured for Safari. Until it is over a read says that there is no answer yet, and the engine asks again, so the
   person's stop works. While the front is lent for a moment there is no time to wait, and such a page isn't told.
   - **What is a break** is looked at every 250 ms until nobody has asked for 60 s, so a page that stays in sight is waited for once: the
