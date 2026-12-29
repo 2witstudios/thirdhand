@@ -300,9 +300,8 @@ impl Exactly {
         // For what is on the clipboard now, and for where the cursor is.
         clipboard.map(|what| (what, view.focus)).hash(&mut all);
         places(app, action, view).hash(&mut all);
-        // While the person reads, a page can call itself "(2) Inbox". For a step in it that is no other question: its website, what the
-        // address field shows, which tab is selected and all that stands there still count, and so does a name with a sum, a file or
-        // an address in it, or one that says whom it is for. What is missing could say more than the name.
+        // While the person reads, a page can call itself "(2) Inbox". For a step in it that is no other question. All else still
+        // counts, also a name with a sum, a file or an address, or that says whom it is for. What is missing could say more.
         let to_page = match action {
             // Another shortcut or menu item is mostly the browser's own: "Close Tab".
             Action::Keys(chord, _) if chord.key == "return" || !chord.commands() => true,

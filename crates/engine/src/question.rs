@@ -61,9 +61,20 @@ impl Question {
     /// Whether a yes to this is one to that, which would be asked now.
     pub(crate) fn still(&self, now: &Question) -> bool {
         // What is read is made of what was judged, and has the clocks in it. So is the window's name.
-        let Question { exactly, open, window, what, first, always, for_job, never, each_time, .. } = now.clone();
-        let same =
-            Question { exactly, open, window, what, first, always, for_job, never, each_time, ..self.clone() };
+        let Question { exactly, open, window, what, first, always, for_job, never, each_time, .. } =
+            now.clone();
+        let same = Question {
+            exactly,
+            open,
+            window,
+            what,
+            first,
+            always,
+            for_job,
+            never,
+            each_time,
+            ..self.clone()
+        };
         same == *now && self.exactly.still(&now.exactly)
     }
 }
