@@ -462,7 +462,7 @@ So the reading form can't be built before the end of that time is measured eithe
 | that window is missing once, and comes when it is shown anew | the page is read and worked in as at any time |
 | two windows of one browser, one drawn and one not, then a look and a step in the one that isn't | the error. The fault: any inner window of that browser that is shown is enough |
 | Windows doesn't say whether it is shown, and an app built on Chromium where none is found | the error, with the reason that it can't be told, and not that the page isn't drawn |
-| a second window that is minimised, a step in its page and one in another window of the app, with the display on and off | the first is refused, and only with the display on is the agent sent to `front`. The other isn't held up by the minimised window |
+| a second window that is minimised, a step in its page and one in another window of the app, with the display on and off. The other step is one that is judged by what stands around it, such as "Pay now", and not only one such as "Downloads" | the first is refused, and only with the display on is the agent sent to `front`. The other goes as it would without the minimised window. The fault: with the display off, the minimised window counts for the others too |
 | the first look at a page that has only just come, with its window in sight and the display on | the page is read, and the agent doesn't hear that it isn't drawn |
 | the page stops being drawn while it is read | nothing of it is told |
 | the page is hidden between that look and the press, and could be shown again at once | nothing is pressed. The fault: it is drawn anew and then pressed |
