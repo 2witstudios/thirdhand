@@ -6,12 +6,11 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 
 use crate::done_on::{sites, went};
-use crate::engine::{CHANGED, Going};
+use crate::engine::CHANGED;
 use crate::filled::{Filled, gone};
 use crate::find::Refs;
 use crate::front::OneFront;
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
-use crate::handing;
 use crate::hands::{Action, Moment, Scope};
 use crate::place::Site;
 use crate::receipt::{self, Evidence, Reason, Receipt, failed};
@@ -20,6 +19,7 @@ use crate::table::Table;
 use crate::told::Told;
 use crate::view::{Control, Id, View};
 use crate::watch::{Acted, Seen, Undone, Watch};
+use crate::{halt::Going, handing};
 
 /// Before a question whose first yes no longer counts.
 const AGAIN: &str = "Something changed since your yes, so once more: ";

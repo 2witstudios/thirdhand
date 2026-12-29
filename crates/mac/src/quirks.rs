@@ -1,6 +1,6 @@
 //! Every wait that isn't for an event, and every way round something macOS does, each with its reason.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::ptr::NonNull;
 use std::sync::OnceLock;
@@ -51,6 +51,19 @@ pub(crate) const MENU_KNOWN: Duration = Duration::from_secs(25);
 /// How much later than an app's list takes the keyboard it can be seen among the windows [guess]. On another desktop than the person's
 /// they chose in it within some 60 ms, and it was seen only after that (macOS 26, run 52279385504).
 pub(crate) const MENU_NAMED: Duration = Duration::from_millis(100);
+
+/// Whether this display is off. A plain function of the system's that the bindings leave out.
+pub(crate) fn is_asleep(display: u32) -> bool {
+    unsafe extern "C" {
+        fn CGDisplayIsAsleep(display: u32) -> u32;
+    }
+    // SAFETY: a number goes in and one comes out.
+    unsafe { CGDisplayIsAsleep(display) != 0 }
+}
+
+/// How much of a window has to be seen, each way, for its page to count as drawn [guess]: macOS doesn't say when it calls one covered, and
+/// the rounded corners of a window over it leave a little.
+pub(crate) const A_PIECE: f64 = 20.0;
 
 /// How long an open menu gets to shut after it was told to, before Escape is tried [guess]. Chrome's take no word but the
 /// key (measured by the proof lane, runs 52070513944 and 52072326259).
@@ -233,10 +246,10 @@ fn locked_by(said: &CFDictionary<CFString, CFType>) -> bool {
     })
 }
 
-/// Where each character is on the keyboard in use: the key, and whether shift is held for it. Only the main
+/// What each key of the keyboard in use writes: with cmd held or not, with shift or not, and by the key's number. Only the main
 /// thread may ask. No framework we use has these calls, so they are named here; all are documented by Apple
 /// or in its headers.
-pub(crate) fn layout() -> HashMap<char, (u16, bool)> {
+pub(crate) fn layout() -> BTreeMap<(bool, bool, u16), char> {
     #[link(name = "Carbon", kind = "framework")]
     unsafe extern "C" {
         static kTISPropertyUnicodeKeyLayoutData: *const CFString;
@@ -259,9 +272,10 @@ pub(crate) fn layout() -> HashMap<char, (u16, bool)> {
     }
     const DISPLAY: u16 = 3;
     const NO_DEAD_KEYS: u32 = 1;
+    const CMD: u32 = 1;
     const SHIFT: u32 = 2;
 
-    let mut keys = HashMap::new();
+    let mut keys = BTreeMap::new();
     // SAFETY: takes nothing, and what it gives belongs to us.
     let source =
         unsafe { NonNull::new(TISCopyCurrentKeyboardLayoutInputSource()).map(|s| CFRetained::from_raw(s)) };
@@ -271,7 +285,7 @@ pub(crate) fn layout() -> HashMap<char, (u16, bool)> {
         unsafe { TISGetInputSourceProperty(&raw const *source, kTISPropertyUnicodeKeyLayoutData).as_ref() };
     // Some have none, such as those for Chinese; their letters are written and not pressed.
     let Some(layout) = layout else { return keys };
-    for held in [0, SHIFT] {
+    for held in [0, SHIFT, CMD, CMD | SHIFT] {
         // Above these are the keypad and the keys with names.
         for key in 0..=50_u16 {
             let (mut dead, mut written, mut text) = (0, 0, [0_u16; 4]);
@@ -291,7 +305,7 @@ pub(crate) fn layout() -> HashMap<char, (u16, bool)> {
                 )
             };
             if let (0, 1, Some(Ok(letter))) = (error, written, char::decode_utf16(text).next()) {
-                keys.entry(letter).or_insert((key, held != 0));
+                keys.insert((held & CMD != 0, held & SHIFT != 0, key), letter);
             }
         }
     }

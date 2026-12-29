@@ -65,7 +65,7 @@ jobs:
   apps:
     needs: [build, sight]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 65
+    timeout-minutes: 85
     strategy:
       fail-fast: false
       matrix:
@@ -82,7 +82,7 @@ jobs:
         if: matrix.what == 'chromiums'
         working-directory: proof/apps/electron
       - run: ./.github/clear-desktop.ps1
-      - timeout-minutes: 60
+      - timeout-minutes: 80
         shell: bash
         run: |
           case "${{ matrix.what }}" in

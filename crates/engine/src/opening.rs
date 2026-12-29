@@ -1,8 +1,9 @@
 //! Which apps there are, and opening one or a file in it.
 
-use crate::engine::{CHANGED, Engine, Going, Outcome, words};
+use crate::engine::{CHANGED, Engine, Outcome, words};
 use crate::front::BUSY;
 use crate::guard::{Case, Verdict};
+use crate::halt::Going;
 use crate::hands::{Action, App, Kind, LONGEST_CALL, Scope};
 use crate::place::Place;
 use crate::rules::{Level, OFF};
