@@ -151,3 +151,28 @@ fn minimising_a_window_ends_nothing_that_was_chosen_there() {
     desk.does(&[("click", "Save", "")]);
     assert!(desk.asked().iter().any(|what| what.contains("“Public”")), "{:?}", desk.asked());
 }
+
+/// A word for quitting that is in no list: it counts only its own window, but it never runs unasked.
+#[test]
+fn an_unknown_word_for_quitting_is_asked_about() {
+    for label in ["Lopeta", "Fluxor all"] {
+        for step in [("menu", "", ""), ("click", label, "")] {
+            let own = vec![does(w(Role::Button, label), 1), page(), w(Role::Window, "")];
+            let desk = beside(desk(Level::Ask, [bar("shop.example"), own].concat()));
+            desk.person.yes.store(false, Ordering::SeqCst);
+            let item = hands::fake::Item {
+                path: vec!["File".into(), label.into()],
+                keys: None,
+                does: vec![Does::Record("done".into())],
+                shy: false,
+            };
+            desk.fake.world().apps[0].items.push(item);
+            let path = format!("File > {label}");
+            let step = if step.0 == "menu" { ("menu", path.as_str(), "") } else { step };
+            let out = desk.does(&[step]);
+            // A button of the browser's own that nobody knows may name a page, so the agent isn't even told of it.
+            assert_eq!(desk.asked().len(), usize::from(step.0 == "menu"), "{step:?}: {}", out.text);
+            assert!(out.failed && desk.record().is_empty(), "{step:?}: {}", out.text);
+        }
+    }
+}
