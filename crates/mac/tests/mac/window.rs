@@ -101,7 +101,8 @@ pub(crate) fn hangs(run: i32, when: &str) {
 pub(crate) fn has_the_keyboard(run: i32) -> Option<String> {
     // SAFETY: any number will do.
     let app = unsafe { AXUIElement::new_application(run) };
-    title(&get(&app, "AXFocusedWindow")?.downcast::<AXUIElement>().ok()?)
+    let window = get(&app, "AXFocusedWindow")?.downcast::<AXUIElement>().ok()?;
+    title(&window)
 }
 
 fn title(el: &AXUIElement) -> Option<String> {
