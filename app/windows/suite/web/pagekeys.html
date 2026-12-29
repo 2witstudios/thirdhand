@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><title>Keys</title><label>Words <textarea id=words rows=8></textarea></label>
+<script>
+let n = 0; const S = { ready: true }, did = (...what) => navigator.sendBeacon("/did", JSON.stringify([++n, ...what]));
+addEventListener("keydown", e => ["Control", "Shift", "Alt"].includes(e.key) || did("key", (e.ctrlKey ? "ctrl+" : "") + e.key, document.activeElement.id), true);
+addEventListener("paste", () => did("paste", "", document.activeElement.id), true);
+onload = () => fetch("/state", { method: "POST", body: JSON.stringify(S) });
+</script>
