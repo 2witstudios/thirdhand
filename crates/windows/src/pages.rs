@@ -105,11 +105,11 @@ pub(crate) fn wraps(page: &Element, address: &str) -> bool {
 
 /// Whether a page says that it is still loading. Chrome says so until the document and all it needs are
 /// there, and also of the empty page it shows before it knows the real one. The older state for this,
-/// `STATE_SYSTEM_BUSY`, is gone as soon as there is anything in the page.
+/// `STATE_SYSTEM_BUSY`, is gone as soon as there is anything in the page. One that can't be asked isn't known to be all there.
 pub(crate) fn busy(page: &Element) -> bool {
     // SAFETY: an ordinary call.
-    let says = page.ask(|e| unsafe { e.CurrentAriaProperties() }).unwrap_or_default().to_string();
-    says.split(';').any(|p| p == "busy=true")
+    let says = page.ask(|e| unsafe { e.CurrentAriaProperties() });
+    says.map_or(true, |says| says.to_string().split(';').any(|p| p == "busy=true"))
 }
 
 /// Whether a browser's page isn't all there. On the way from one page to the next there is none.

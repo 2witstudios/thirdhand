@@ -27,9 +27,27 @@ fn a_minimised_window_with_the_display_off_is_both() {
 /// As a link leads on, both windows of a tab could say that they hold its page.
 #[test]
 fn one_window_holds_a_page_or_none_is_taken() {
-    for (all, one) in [(&[][..], None), (&[7][..], Some(7)), (&[7, 8][..], None)] {
+    let (yes, no) = (Some(true), Some(false));
+    for (all, one) in [
+        (&[][..], None),
+        (&[(7, yes)][..], Some(7)),
+        (&[(6, no), (7, yes)][..], Some(7)),
+        (&[(7, yes), (8, yes)][..], None),
+        // One that couldn't be asked may be the other that says so.
+        (&[(7, yes), (8, None)][..], None),
+        (&[(6, None)][..], None),
+    ] {
         assert_eq!(only(all.iter().copied()), one, "{all:?}");
     }
+}
+
+/// An element that can't be asked: each question to it fails, as if it were gone.
+#[test]
+fn a_question_that_fails_is_no_answer() {
+    let gone = Element(None);
+    assert!(chromium(&gone), "whose page it is isn't known, so it isn't told unjudged");
+    assert_eq!(of(&gone, 0, 0, desk::shell()), Some(0), "and in which window neither");
+    assert!(pages::busy(&gone), "nor that it is all there");
 }
 
 /// A page that the walk through a list leaves to another window is found there. If no walk finds it, it is remembered, once.
