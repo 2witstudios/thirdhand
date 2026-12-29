@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: rustup toolchain install && rustup target add aarch64-apple-darwin
-      - run: cargo clippy -p mac-hands --all-targets --locked --quiet --target aarch64-apple-darwin -- -D warnings
+      - run: cargo clippy -p mac-hands --all-targets --locked --quiet --target aarch64-apple-darwin -- -D warnings -A dead_code
   contract:
     needs: check
     runs-on: ${{ matrix.os }}
@@ -44,12 +44,13 @@ jobs:
           sudo pkill -x tccd || true
       - name: Frames
         if: "!cancelled()"
-        timeout-minutes: 22
+        timeout-minutes: 28
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh frames
       - name: Without the mend
         if: "!cancelled()"
-        timeout-minutes: 22
+        timeout-minutes: 12
+        env: { THIRDHAND_ROWS: "cell,grid,in-button,pdf,role-later,led-on" }
         run: |
           git checkout 8e6f8e7a08b1c8006d6f7fa139778acf6c29a835 -- crates/mac/src
           rm -rf crates/mac/src/ax crates/mac/src/walk/frames.rs

@@ -216,6 +216,16 @@ pub(super) const CASES: &[(&str, &str, Want)] = &[
     ("pdf-frame-none", "<iframe role=none src=PAPER width=500 height=300></iframe>", Maybe),
     ("pdf-object", "<object type=application/pdf data=PAPER width=500 height=300></object>", Maybe),
     ("pdf-embed", "<embed type=application/pdf src=PAPER width=500 height=300>", Maybe),
+    (
+        "pdf-alone",
+        "ALONE<style>body{margin:0}</style><embed type=application/pdf src=/i/paper width=100% height=100%>",
+        Alike,
+    ),
+    (
+        "pdf-alone-other",
+        "ALONE<style>body{margin:0}</style><embed type=application/pdf src=PAPER width=100% height=100%>",
+        Maybe,
+    ),
     ("pdf-same", "<iframe src=/i/paper width=500 height=300></iframe>", Alike),
 ];
 
