@@ -27,43 +27,6 @@ fn the_time_begins_anew_after_each_break() {
     assert_eq!(h.since(PAGE_A, true, at(9_100)), Some(at(9_000)), "the display was off, or the PC locked");
 }
 
-/// What fills in sight is new. What was there already, or came while it was hidden or the display was off, can be old.
-#[test]
-fn a_page_that_fills_in_sight_needs_no_wait() {
-    let new = |all: &[(&str, u64)]| {
-        let mut h = Heard::default();
-        for (what, when) in all {
-            match *what {
-                "empty" => h.looked(PAGE_A, true, at(*when)),
-                "full" => h.looked(PAGE_A, false, at(*when)),
-                "frame" => h.framed(PAGE_A),
-                "goes" => h.goes(PAGE_A, at(*when)),
-                "comes" => h.comes(PAGE_A, at(*when)),
-                "all goes" => h.anew = at(*when),
-                _ => drop(h.since(PAGE_A, true, at(*when))),
-            }
-        }
-        h.filled(PAGE_A, at(100))
-    };
-    assert!(new(&[("comes", 0), ("empty", 1), ("full", 9)]));
-    assert!(new(&[("seen", 0), ("empty", 1), ("empty", 5), ("full", 9), ("full", 10)]));
-    assert!(!new(&[("comes", 0), ("full", 9)]), "it was never empty");
-    assert!(!new(&[("comes", 0), ("empty", 1), ("full", 9), ("frame", 9)]), "a frame has news of its own");
-    assert!(!new(&[("comes", 0), ("frame", 0), ("empty", 1), ("full", 9)]), "also if it was there before");
-    assert!(new(&[("comes", 0), ("frame", 1), ("comes", 2), ("empty", 3), ("full", 9)]), "it came anew");
-    assert!(!new(&[("comes", 0), ("empty", 1)]), "it still is");
-    assert!(!new(&[("empty", 1), ("comes", 2), ("full", 9)]), "empty before it came");
-    assert!(!new(&[("comes", 0), ("empty", 1), ("goes", 3), ("comes", 4), ("full", 9)]), "hidden meanwhile");
-    assert!(
-        !new(&[("comes", 0), ("empty", 1), ("goes", 3), ("seen", 4), ("full", 9)]),
-        "hidden, and only seen again"
-    );
-    assert!(!new(&[("comes", 0), ("empty", 1), ("full", 2), ("goes", 3), ("comes", 4)]), "hidden since");
-    assert!(!new(&[("comes", 0), ("empty", 1), ("all goes", 3), ("full", 9)]), "the display was off");
-    assert!(!new(&[("comes", 0), ("empty", 1), ("full", 9), ("all goes", 20)]), "and later");
-    assert!(!new(&[("comes", 0), ("empty", 150), ("full", 160)]), "after what is asked about");
-}
-
 /// Page A was in sight from 0 on and went, and B, made just before, comes at 5,000.
 fn turned(gone: Option<u64>, before: Option<Key>, after: Option<Key>) -> Moment {
     let mut h = Heard::default();

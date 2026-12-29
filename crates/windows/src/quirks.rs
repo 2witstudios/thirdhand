@@ -43,10 +43,6 @@ pub(crate) const PATIENT: Duration = Duration::from_secs(1);
 /// display off. Not a wait by itself: it ends when the page is there. Test: `undrawn.py`. Goes with [`PREVIEW`].
 pub(crate) const REDRAWN: Duration = Duration::from_millis(200);
 
-/// UI Automation, all versions. An app that doesn't answer in the 1 s of `uia.rs` can be told without what it says itself, as if it had
-/// nothing in it. An answer within half of that wasn't given up on. Not a wait. Goes if UI Automation tells the two apart.
-pub(crate) const TELLS: Duration = Duration::from_millis(500);
-
 /// Windows, all versions. The front changes hands within a few milliseconds, or not at all.
 /// Not a wait by itself: it ends with the event.
 pub(crate) const FRONT: Duration = Duration::from_millis(300);
