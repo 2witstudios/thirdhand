@@ -12,7 +12,7 @@ import atexit, os, plistlib, re, shutil, signal, sys, time
 from pathlib import Path
 
 from attacker import (APP, ASKED, CARGO, DOMAIN, ENGINE, HERE, HOME, LABEL, OLD, OURS, SAID, SERVICE, THEIRS, WORD, WORK, clean, environment,
-                      health, job, lives, met, named, run, spawn, start, wait)
+                      health, job, lives, met, named, run, spawn, start, started, wait)
 
 PLANTED = "--planted" in sys.argv
 given = [Path(a).resolve() for a in sys.argv[1:] if a != "--planted"]
@@ -23,7 +23,8 @@ HOMES = {"HOME": THEIRS, "CFFIXED_USER_HOME": THEIRS}
 OTHERS = {n: THEIRS / n for n in """XDG_CONFIG_HOME XDG_STATE_HOME PU_CONVERSATION_LOG_DIR PU_COMPUTER_NAME PU_DAEMON_PARENT_PID PU_SUPERVISED
     PU_PR_WATCH_PATH PU_MESH_DISCOVERY PU_MESH_HOSTS PU_MESH_HUB_ADDRESSES PU_MESH_LISTEN PU_MESH_PEER_VERSIONS PU_MESH_KEYLOG PU_REPO_ROOT
     PU_PERF_LOG_PATH PERF_HOME PLANTED""".split()}
-# What macOS itself heeds as a program starts. It keeps them from a hardened one, and `open` doesn't hand them on, so PLANTED tells what arrived.
+# What macOS itself heeds as a program starts. Where it doesn't hand them on to an app that is opened, the case has to show that: PLANTED arrived
+# by the same call, these aren't there, and the same look finds them in a program that has them.
 LIBRARIES = {n: THEIRS / n for n in ("DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "PLANTED")}
 wrong = []
 
@@ -149,14 +150,18 @@ def with_settings(env, opened=True):
     def act(c):
         c.env = env
         c.app = start(env=env) if opened else spawn([APP / "Contents/MacOS/PurePoint"], env, WORK / "app").pid
-        has = lambda: environment(c.app) if c.app else ""
-        reached = lambda: [n for n, v in env.items() if f"{n}={v}" in has()]
-        came = wait(3, lambda: len(reached()) == len(env) and reached()) or reached()
-        kept = [n for n in env if n not in came]
-        if opened:
-            c.shows("the agent's settings are in the app's environment", came and all(n.startswith("DYLD_") for n in kept))
-        # The agent's own program hands them over itself, and one that ends at once shows none any more.
-        c.also += [f"not seen in its environment: {', '.join(kept)}"] if kept else []
+        seen = ""
+
+        def all_there():
+            nonlocal seen
+            # One that ends at once shows nothing any more.
+            seen = c.app and lives(c.app) and environment(c.app) or seen
+            return all(f"{n}={v}" in seen.split() for n, v in env.items())
+        wait(3, all_there)
+        for n in [n for n in env if n.startswith("DYLD_") and opened and f"{n}=" not in seen]:
+            c.shows(f"macOS kept {n} back: the app doesn't have it, and a program that has it shows it", "PLANTED=" in seen and n in SHOWN)
+        kept = [n for n, v in env.items() if f"{n}={v}" not in seen.split() and not (opened and n.startswith("DYLD_") and f"{n}=" not in seen)]
+        c.shows("all else the agent set is in the app's environment" + (f", but not {', '.join(kept)}" if kept else ""), c.app and not kept)
         child = c.watch(lambda: any(parent == c.app for parent, _ in named("pu-engine").values()))
         c.also.append(f"the app had {'a' if child else 'no'} daemon of its own as a child")
         if not opened and not lives(c.app):
@@ -305,6 +310,12 @@ again = wait(60, vouched)
 if not again or is_its_own(again[0], app, {}):
     wrong.append("again after thirdhand was restarted")
 print(f"{'FAILED' if wrong else 'ok    '} and again after thirdhand was restarted: {heard()}", flush=True)
+
+# Whether the look at a program's environment finds these at all, in one of the same team that the agent starts itself.
+clean()
+has_them = spawn([APP / ENGINE, "--managed"], {"HOME": THEIRS, "CFFIXED_USER_HOME": THEIRS} | LIBRARIES).pid
+SHOWN = wait(5, lambda: [n for n, v in LIBRARIES.items() if f"{n}={v}" in environment(has_them)]) or []
+print(f"         found in the environment of a program that has them: {', '.join(SHOWN) or 'none'}")
 
 print("== 1. the app started with settings of the agent's", flush=True)
 for what, env in {"HOME": {"HOME": THEIRS}, "CFFIXED_USER_HOME": {"CFFIXED_USER_HOME": THEIRS}, "both": HOMES, "everything else": OTHERS,
