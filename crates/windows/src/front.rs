@@ -64,6 +64,7 @@ pub(crate) fn theirs() -> Option<isize> {
 /// Asks the system to bring a window forward. Waits for nobody: an app in front that hangs would hold
 /// whoever joins it, so that is left to another thread.
 pub(crate) fn ask_for(window: isize) {
+    clock::trace(&format!("the front: asked for, window {window}"));
     held::let_go();
     let before = desk::front();
     // SAFETY: calls that take handles and numbers.
@@ -249,6 +250,7 @@ fn came(window: isize, when: Moment, at: u64) -> bool {
         typed::over();
         return true;
     }
+    clock::trace(&format!("came: window {window} of {pid} at {at}, tick {}, in front {}", ears::tick(), is_front(window)));
     if choice::click_awaited(pid, when) {
         // It can be gone again before that is over.
         typed::begins(pid, at);

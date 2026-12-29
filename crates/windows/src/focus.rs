@@ -51,7 +51,7 @@ fn theirs_beside(window: isize) -> Option<isize> {
 /// they type goes nowhere.
 fn free(host: isize) -> Result<Option<isize>, No> {
     let (there, app) = (theirs_beside(host), desk::app_of(host));
-    let comes = || desk::front().is_none_or(|f| desk::app_of(f) != app) && choice::clicked_last(app);
+    let comes = || desk::front().is_none_or(|f| desk::app_of(f) != app) && choice::clicked_last(app) && !std::env::var_os("THIRDHAND_TRY").is_some_and(|t| t == "old");
     let taken = there.is_some_and(|f| f != root(host)) || comes() && ears::since_called() < quirks::FRONT;
     if taken { Err(No::THEIRS) } else { Ok(there) }
 }
@@ -117,13 +117,15 @@ pub(crate) fn window(node: &Node, until: Moment) -> Result<bool, No> {
             let mut asked = false;
             order::kept(app, || {
                 // To get here takes some milliseconds, and they may have clicked in them.
-                asked = free(host).is_ok();
+                asked = free(host).is_ok() || std::env::var_os("THIRDHAND_TRY").is_some_and(|t| t == "old");
+                if !asked { clock::trace("the focus: LEFT, they come"); }
                 if !asked {
                     return;
                 }
                 // SAFETY: takes nothing.
                 let me = unsafe { GetCurrentThreadId() };
                 if let Some(_joined) = Joined::new(me, desk::thread_of(window)) {
+                    clock::trace(&format!("the focus: joined, asks for {window}"));
                     // SAFETY: takes a handle.
                     let _ = unsafe { SetFocus(Some(at(window))) };
                     clock::trace("the focus: asked for, and back");

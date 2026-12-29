@@ -36,6 +36,7 @@ fn is_taskbar(window: isize) -> bool {
 
 /// They clicked there.
 pub(crate) fn clicked(window: isize, spot: (i32, i32)) {
+    clock::trace(&format!("their click is heard, in window {window}, tick {}", ears::tick()));
     let taskbar = is_taskbar(window).then_some(spot);
     if taskbar.is_some() {
         // It can be in front and gone again before anybody sees it there.
