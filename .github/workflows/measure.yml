@@ -1,0 +1,24 @@
+name: Measure
+run-name: "When in an app's coming forward the focus loses it the front"
+on: { push: { branches: [pu/choice-clickwhen] } }
+permissions: { contents: read }
+jobs:
+  when:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - shell: python
+        run: |
+          def put(a, b):
+              p = "crates/windows/src/focus.rs"; s = open(p, encoding="utf8", newline="").read().replace("\r\n", "\n"); assert s.count(a) == 1, a
+              open(p, "w", encoding="utf8", newline="").write(s.replace(a, b))
+          put("goes = free(host).is_ok();", "goes = host != 0;")
+          put("&& choice::clicked_last(app);", "&& choice::clicked_last(0);")
+      - run: cargo test -p windows-hands --locked --test beside --no-run
+      - run: ./.github/clear-desktop.ps1
+      - run: |
+          cargo test -p windows-hands --locked --test beside -- --ignored --nocapture their_click 2>&1 | Out-File -Encoding utf8 all.txt
+          Get-Content all.txt | Select-String "the letter went|panicked|error|test result" | ForEach-Object Line; exit 0

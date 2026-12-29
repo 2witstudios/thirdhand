@@ -97,7 +97,13 @@ static SLOW: AtomicBool = AtomicBool::new(false);
 /// The control that has the cursor whenever the app is in front.
 static CURSOR: AtomicI32 = AtomicI32::new(TEXT);
 
+static WHEN: AtomicI32 = AtomicI32::new(-1);
+
 unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    #[allow(clippy::disallowed_methods)]
+    if WHEN.compare_exchange(message as i32, -1, SeqCst, SeqCst).is_ok() {
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
     match message {
         // SAFETY: a control of ours, or none.
         WM_SETFOCUS => unsafe {
@@ -140,8 +146,7 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
         WM_ACTIVATE if w.0 != 0 && SLOW.swap(false, SeqCst) => {
             std::thread::sleep(std::time::Duration::from_millis(30));
         }
-        #[allow(clippy::disallowed_methods)]
-        WM_BUSY => std::thread::sleep(std::time::Duration::from_millis(30)),
+        WM_BUSY => WHEN.store(w.0 as i32, SeqCst),
         WM_TIMER => {
             // SAFETY: as above.
             let _ = unsafe { KillTimer(Some(h), w.0) };

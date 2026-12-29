@@ -29,8 +29,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_Q,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GWLP_HWNDPARENT, GetSystemMetrics, PostMessageW, SC_MINIMIZE, SM_CXSCREEN, SM_CYSCREEN,
-    SendMessageW, SetWindowLongPtrW, WM_APP, WM_COMMAND, WM_SYSCOMMAND,
+    FindWindowW, GWLP_HWNDPARENT, GetSystemMetrics, SC_MINIMIZE, SM_CXSCREEN, SM_CYSCREEN, SendMessageW,
+    SetWindowLongPtrW, WM_APP, WM_COMMAND, WM_SYSCOMMAND,
 };
 use windows::core::{HSTRING, w};
 
@@ -247,7 +247,20 @@ fn their_click_goes_before_the_focus() {
     let (elsewhere, app) = (shown(form.front().unwrap()), form.hands.find("Contract").unwrap());
     let own = named("Theirs");
     let mut wrong = Vec::new();
-    for round in 0..120 {
+    let whens = [
+        (0x21, "MOUSEACTIVATE"),
+        (0x46, "WINDOWPOSCHANGING"),
+        (0x47, "WINDOWPOSCHANGED"),
+        (0x86, "NCACTIVATE"),
+        (0x1C, "ACTIVATEAPP"),
+        (0x06, "ACTIVATE"),
+        (0x84, "NCHITTEST"),
+        (0x07, "SETFOCUS"),
+        (0x08, "KILLFOCUS"),
+        (0, "nothing"),
+    ];
+    for round in 0..480u32 {
+        let (when, name) = whens[round as usize / 48];
         switch_to(elsewhere);
         wait(&form.hands, "another app", || form.front() == run_of(elsewhere));
         pass(&form, 300);
@@ -258,15 +271,15 @@ fn their_click_goes_before_the_focus() {
         let before = ["Theirs", "Contract"].map(text);
         // It takes the hands some milliseconds until they ask for the focus, and the click comes at each of them in turn. The app is
         // busy just then, as else it comes forward at once, and Windows seldom has the time to go wrong.
-        let (later, alone) = (Duration::from_micros(200) * (round / 4 + round % 4 * 10), round % 4 == 3);
+        let (later, alone) = (Duration::from_micros(150) * (round % 48), round % 12 == 11);
+        // SAFETY: a window of the test's form, and a number.
+        unsafe { SendMessageW(own, WM_APP + 3, Some(WPARAM(when)), None) };
         let since = form.hands.now();
         let did = std::thread::scope(|s| {
             let does = (!alone).then(|| s.spawn(|| form.hands.act(permit, since + Duration::from_secs(1))));
             while form.hands.now().since(since) < later {
                 std::hint::spin_loop();
             }
-            // SAFETY: a window of the test's form, and a message without content.
-            unsafe { PostMessageW(Some(own), WM_APP + 3, WPARAM(0), LPARAM(0)) }.unwrap();
             click_in(own);
             does.map(|does| does.join().unwrap())
         });
@@ -284,7 +297,7 @@ fn their_click_goes_before_the_focus() {
         };
         let wrote = now[1].replace('q', "") == format!("a{round}");
         println!(
-            "{round}, {later:?} after the step began: the letter went to {went}, {front:?} is in front, {did:?}, written {wrote}"
+            "{name} {round}, {later:?} after the step began: the letter went to {went}, {front:?} is in front, {did:?}, written {wrote}"
         );
         if went != "their field" || !alone && !wrote {
             wrong.push((round, went, wrote));
