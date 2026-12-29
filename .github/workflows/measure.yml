@@ -1,0 +1,28 @@
+name: Measure
+run-name: "Their click before the focus: the test, and each part left out"
+on: { push: { branches: [pu/choice-clickparts] } }
+permissions: { contents: read }
+jobs:
+  parts:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], what: [mend, joined, again] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - shell: python
+        run: |
+          def put(p, a, b):
+              p = "crates/windows/" + p; s = open(p, encoding="utf8", newline="").read().replace("\r\n", "\n"); assert s.count(a) == 1, a
+              open(p, "w", encoding="utf8", newline="").write(s.replace(a, b))
+          what = "${{ matrix.what }}"
+          if what == "joined": put("src/desk.rs", "one != other && front().is_some() && unsafe", "one != other && unsafe")
+          if what == "again": put("src/focus.rs", "Some(false) => Err(No::Front),", "Some(false) => gave.map(|(_, there)| there),")
+      - run: cargo test -p windows-hands --locked --test beside --no-run
+      - run: ./.github/clear-desktop.ps1
+      - run: |
+          $bad = 0
+          foreach ($n in 1..2) { cargo test -p windows-hands --locked --test beside -- --ignored --nocapture their_click 2>&1 | Out-File -Encoding utf8 all.txt; if ($LASTEXITCODE) { $bad++ }; Get-Content all.txt | Select-String "the letter went|^JOIN|panicked|missed|error|elsewhere|test result" | ForEach-Object Line }
+          "RESULT ${{ matrix.what }}: red $bad of 2"; exit 0
+      - if: matrix.what == 'mend'
+        run: cargo test -p windows-hands --locked --test beside -- --ignored --nocapture --test-threads 1
