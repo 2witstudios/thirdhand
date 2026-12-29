@@ -1,9 +1,10 @@
 """What is on the clipboard and an agent pastes into a page. A file goes to whoever runs the website, so the person is asked each time; a text isn't one.
 What the page got is what counts.   paste.py chrome|edge"""
-import ctypes, shutil, subprocess, sys, time
+import ctypes, os, shutil, subprocess, sys, time
 from web import Web, here
 import mcp
 from files import folder
+os.environ["THIRDHAND_TRACE"] = "1"
 if not here.CI: raise SystemExit("this changes what is on the clipboard. Run it in CI")
 def put(how, what): subprocess.run(["powershell", "-NoProfile", "-Command", f"Set-Clipboard -{how} '{what}'"], check=True, timeout=30)
 def from_explorer(at, name):
@@ -55,7 +56,12 @@ try:
     print("a format named in two spellings is the same one, and is called:", *spelling(), flush=True)
     _, told = file("explorer.txt", 14); put("Value", "before it"); names = from_explorer(at, "explorer.txt"); print("Explorer's formats:", names, flush=True); check("Explorer copied it", "Shell IDList Array" in names, names)
     # After that the browser didn't come forward once on Windows 11, for the step `front`: seven times of seven (run 52474774577). Whether ours asks wrongly, or nobody can.
-    print("after Explorer, in front:", here.front_app(), "; the step `front`:", " ".join(c.act(a, {"do": "front"})[1].split())[:200], flush=True); print("       the test's own way brings it forward:", person_in_the_browser(), here.front_app(), flush=True)
+    for n in range(6):
+        if n == 3: print("       THE TEST'S OWN WAY brings it forward:", person_in_the_browser(), here.front_app(), flush=True); them = subprocess.Popen([sys.executable, str(here.HERE / "person.py")], stdout=subprocess.DEVNULL); time.sleep(1.5)
+        size = (here.OUT / "said.txt").stat().st_size; was = here.front_app(); did = " ".join(c.act(a, {"do": "front"})[1].split())[:160]
+        print(f"       AFTER EXPLORER {n}{', and after the test brought it once and another app of theirs came' if n > 2 else ''}: in front before {was}, idle {here.idle():.1f} s; the step `front`: {did}; after {here.front_app()}", flush=True)
+        print("".join(f"         | {l}\n" for l in (here.OUT / "said.txt").read_bytes()[size:].decode(errors="replace").splitlines() if "the front" in l), end="", flush=True)
+    them.kill()
     ok, asked, out, got = pasted(c, "no"); check("a file copied in Explorer is asked about, and after a no the page has 0 files", len(asked) == 1 and "a file" in asked[0] and not any(s["files"] for s in got) and not got, (ok, asked, out, got))
     ok, asked, out, got = pasted(c, "yes"); check("and after a yes it has that one", len(asked) == 1 and [s["files"] for s in got] == [[told]], (ok, asked, out, got))
     path, told = file("proof.txt", 12); put("LiteralPath", path); ok, asked, out, got = pasted(c, "no"); print("the question:", asked, flush=True)

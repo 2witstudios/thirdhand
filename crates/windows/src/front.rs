@@ -71,13 +71,21 @@ pub(crate) fn ask_for(window: isize) {
         if IsIconic(at(window)).as_bool() {
             let _ = ShowWindowAsync(at(window), SW_RESTORE);
         }
-        let _ = SetForegroundWindow(at(window));
+        let said = SetForegroundWindow(at(window));
+        clock::trace(&format!(
+            "the front: asked plainly for {window:x} {}, before {before:x?}, answered {said:?}, now {:x?}",
+            desk::class(window),
+            desk::front()
+        ));
     }
     // Another app than before is what the person has just called, or the way there. The taskbar is the same app as a folder.
     let same = |f: isize| {
         before.is_none_or(|b| b == f || desk::app_of(b) == desk::app_of(f) && !desk::is_launcher(f))
     };
-    let Some(front) = desk::front().filter(|f| *f != window && same(*f)) else { return };
+    let Some(front) = desk::front().filter(|f| *f != window && same(*f)) else {
+        clock::trace("the front: not joined, as another is there or it came");
+        return;
+    };
     if desk::answers(front, clock::now() + quirks::HANGS) {
         join_for(window, front);
     } else {
@@ -91,9 +99,15 @@ fn join_for(window: isize, front: isize) {
     // SAFETY: calls that take handles and numbers. The threads are parted again before this ends.
     unsafe {
         let _joined = desk::Joined::new(GetCurrentThreadId(), desk::thread_of(front));
-        let _ = AllowSetForegroundWindow(GetCurrentProcessId());
-        let _ = BringWindowToTop(at(window));
-        let _ = SetForegroundWindow(at(window));
+        let allowed = AllowSetForegroundWindow(GetCurrentProcessId());
+        let top = BringWindowToTop(at(window));
+        let said = SetForegroundWindow(at(window));
+        clock::trace(&format!(
+            "the front: joined to {front:x} {} of {}: allowed {allowed:?}, on top {top:?}, answered {said:?}, now {:x?}",
+            desk::class(front),
+            desk::process_of(front),
+            desk::front()
+        ));
     }
 }
 
