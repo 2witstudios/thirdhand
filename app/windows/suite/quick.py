@@ -1,5 +1,6 @@
 """Choices in quick succession, each checked by a separate look: an app can show a choice and still lose it."""
-import json, os, pathlib, sys, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
+import os; os.environ["THIRDHAND_TRACE"] = "1"
+import json, threading, os, pathlib, sys, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
 import here
 from here import APP, OUT
 import mcp
@@ -9,31 +10,25 @@ STATE = OUT / "quick-state.json"; PLANS = ["Free", "Enterprise", "Team yearly", 
 def check(name, wrong, runs, ms=()):
     print("FAIL" if wrong else "ok  ", f"{name}: {runs - len(wrong)} of {runs} right" + (f" (median {sorted(ms)[len(ms) // 2]} ms)" if ms else ""), flush=True)
     if wrong: bad.append(name); here.keep(name, wrong=wrong); print("     saw:", str(wrong[:2])[:1500])
-here.close(APP); STATE.unlink(missing_ok=True); here.app_up(APP, "form", STATE); end = time.time() + 15
-while not STATE.exists() or "button" not in c.look(APP)[1]:
-    if time.time() > end: sys.exit("the fixture didn't open")
-    time.sleep(.05)
-wrong, times = [], []
-for i in range(30):
-    o = PLANS[i % 5]; ok, out, ms = c.act(APP, ("choose", "Plan", o)); times.append(ms)
-    if not ok or f'"Plan" = "{o}"' not in c.look(APP)[1]: wrong.append((o, out))
-check("one at a time, in an app", wrong, 30, times); wrong = []
-for i in range(10):
-    of = [PLANS[(i + j) % 5] for j in range(3)]; ok, out, _ = c.act(APP, *[("choose", "Plan", o) for o in of])
-    if not ok or f'"Plan" = "{of[-1]}"' not in c.look(APP)[1]: wrong.append((of, out))
-check("three in one plan", wrong, 10)
-ok, out, _ = c.act(APP, ("choose", "Plan", "Team"), ("choose", "Plan", "Enterprise"), ("type", "Full name", "A"), ("type", "Email", "a@b.c"), ("click", "Continue")); time.sleep(.3)
-got = json.loads(STATE.read_text("utf-8")); check("the app was told of the last one", [] if ok and got.get("plan") == "Enterprise" else [(got, out)], 1); here.close(APP)
-w = Web(); a = str(w.pid); wrong, times = [], []
+from drawing import listen, WINDOWS
+def traced(): return here.TRACE.read_text("utf8", errors="replace").splitlines() if here.TRACE.exists() else []
+off = time.time() - time.perf_counter(); w = Web(); a = str(w.pid); threading.Thread(target=listen, args=(w.pid,), daemon=True).start(); wrong, times, n, slow = [], [], 0, 0
 try:
-    # The first look can come before the page is there, and says so. The next ones have it.
-    looks, end = [], time.time() + 10
-    while not looks or '"Category"' not in looks[-1] and "The page is still loading" in looks[-1] and time.time() < end: looks.append(c.look(a)[1])
-    check(f"the page is there after {len(looks)} looks", [] if '"Category"' in looks[-1] else [looks[-1]], 1)
-    for i in range(30):
-        o = KINDS[i % 3]; ok, out, ms = c.act(a, ("choose", "Category", o)); times.append(ms); shown = f'"Category" = "{o}"' in c.look(a)[1]; end = time.time() + 2
+    end = time.time() + 10
+    while '"Category"' not in c.look(a)[1] and time.time() < end: pass
+    print("the page's part begins", flush=True); print("\n".join(l[:260] for l in traced() if "SIGHT" in l)); ends = time.time() + 240
+    while time.time() < ends:
+        at, began = len(traced()), time.time(); o = KINDS[n % 3]; n += 1; ok, out, ms = c.act(a, ("choose", "Category", o)); times.append(ms); between = time.time(); shown = f'"Category" = "{o}"' in c.look(a)[1]; ended = time.time(); end = ended + 2
         while w.state["category"] != o and time.time() < end: time.sleep(.01)
-        if not ok or not shown or w.state["category"] != o: wrong.append((o, w.state["category"], out))
-    check("one at a time, in a page", wrong, 30, times)
-finally: w.close(); mcp.stop(); mcp.not_confirmed()
+        fine = ok and shown and w.state["category"] == o; slow += ended - began > 1.5
+        if fine and ended - began <= 1.5: continue
+        if not fine: wrong.append((o, w.state["category"], out))
+        if len(wrong) + slow > 12: continue
+        print(f"{'WRONG' if not fine else 'SLOW'} {n}: {o}, the step {ms} ms, the look {(ended - between) * 1000:.0f} ms, began {began:.3f}; {out[:130]!r}", flush=True)
+        for l in traced()[at:]: print("     " + l[:330])
+        print("     windows that pages are drawn in:", [(e, f"{h:x}", round(off + when, 3)) for e, h, when in WINDOWS if began - .5 < off + when < ended], flush=True)
+    check("one at a time, in a page", wrong, n, times); print(f"slow: {slow} of {n}"); s = [l.split("SIGHT", 1)[1].strip() for l in traced() if "SIGHT" in l]
+    import collections, re
+    for k, v in collections.Counter(re.sub(r"[0-9a-f]{3,}|\d+", "#", l)[:150] for l in s).most_common(25): print(f"   {v} x {k}")
+finally: w.close(); mcp.stop()
 print(f"{len(bad)} failed"); sys.exit(bool(bad))

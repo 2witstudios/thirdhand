@@ -64,11 +64,13 @@ impl Heard {
     fn since(&mut self, page: isize, drawn: bool, now: Moment) -> Option<Moment> {
         self.pages.retain(|_, s| s.gone.is_none_or(|at| now.since(at) < KEPT));
         if !drawn {
+            clock::trace(&format!("SIGHT {page:x} isn't shown as it is asked"));
             self.goes(page, now);
             return None;
         }
         let s = self.pages.entry(page).or_insert(Shown { since: now, gone: None, made: None, spent: false });
         if s.gone.take().is_some() {
+            clock::trace(&format!("SIGHT {page:x} is shown again, as it is asked"));
             s.since = now;
         }
         Some(s.since.max(self.anew))
@@ -81,11 +83,13 @@ impl Heard {
 
     fn comes(&mut self, page: isize, when: Moment) {
         let s = self.pages.get(&page).copied();
+        clock::trace(&format!("SIGHT {page:x} heard shown, for {} ms; it was {s:?}", clock::now().since(when).as_millis()));
         let (made, spent) = s.map_or((None, false), |s| (s.made, s.spent));
         self.pages.insert(page, Shown { since: when, gone: None, made, spent });
     }
 
     fn goes(&mut self, page: isize, when: Moment) {
+        clock::trace(&format!("SIGHT {page:x} goes, {} ms ago", clock::now().since(when).as_millis()));
         let Some(s) = self.pages.get_mut(&page).filter(|s| s.gone.is_none()) else { return };
         (s.gone, s.spent) = (Some(when), true);
     }
@@ -120,6 +124,7 @@ impl Heard {
 
 /// What was known of this process's windows ends here: from now on it is listened to, or no longer.
 pub(crate) fn listens(pid: u32, on: bool) {
+    clock::trace(&format!("SIGHT listens to {pid}: {on}"));
     heard(|h| {
         h.of.retain(|of| *of != pid);
         h.of.extend(on.then_some(pid));
@@ -159,6 +164,9 @@ pub(crate) fn caught_up() -> bool {
     let (mut all, late) =
         CAME.wait_timeout_while(lock(&AWAITED), quirks::NEWS, waits).unwrap_or_else(PoisonError::into_inner);
     all.retain(|w| *w != word);
+    if late.timed_out() {
+        clock::trace("SIGHT our word wasn't heard within 1 s");
+    }
     !late.timed_out()
 }
 
@@ -170,6 +178,7 @@ pub(crate) fn word(one: i32, other: i32) {
 
 /// Every page may just have been hidden: the display was off, or another desktop was shown.
 pub(crate) fn anew() {
+    clock::trace("SIGHT everything anew");
     heard(|h| h.anew = clock::now());
 }
 
@@ -180,6 +189,7 @@ pub(crate) fn misses(page: isize) -> bool {
     heard(|h| {
         let done = h.missed.get(&page).is_some_and(|at| now.since(*at) < KEPT);
         if !done {
+            clock::trace(&format!("SIGHT the preview is shown anew for {page:x}"));
             h.missed.insert(page, now);
         }
         !done
@@ -191,6 +201,7 @@ pub(crate) fn misses(page: isize) -> bool {
 pub(crate) fn told(page: isize, then: Moment) -> bool {
     let (pid, drawn, now) = (desk::process_of(page), desk::shown(page), clock::now());
     if drawn && !heard(|h| h.of.contains(&pid)) {
+        clock::trace(&format!("SIGHT {page:x} is of {pid}, who isn't listened to"));
         ears::also(pid);
         return false;
     }

@@ -142,6 +142,8 @@ impl Walk {
                 clock::trace("a page names no window that it is drawn in");
             }
             if page == 0 || !sight::told(page, began) {
+                clock::trace(&format!("SIGHT not told: page {page:x}, own {:x}, around {around:x}, its window {:x}, top {top:x}, in it {:x?}, named {:?}",
+                    node.window, e.window_around(), desk::inside(top).into_iter().filter(|w| desk::class(*w) == PAGE).map(|w| (w, desk::shown(w))).collect::<Vec<_>>(), node.control.label));
                 self.drawing.hidden.push((top, page));
                 return false;
             }
@@ -160,6 +162,7 @@ impl Walk {
         let went: Vec<_> =
             self.drawing.read.iter().filter(|r| r.0 == top && !still(r)).map(|r| (top, r.1)).collect();
         if !went.is_empty() {
+            clock::trace(&format!("SIGHT read and then left out: {went:x?}, all heard: {heard}"));
             self.drawing.hidden.extend(went);
             self.drawing.read.retain(|r| r.0 != top);
             let mut at = 0;
@@ -241,6 +244,9 @@ pub(crate) fn before(s: &Session, action: &Action, windows: &[Win]) -> Result<()
     }
     let none = pages.clone().next().is_none();
     let still = none || sight::caught_up() && pages.all(|(_, page, began)| sight::told(*page, *began));
+    if !still {
+        clock::trace("SIGHT the step ends: its page isn't counted as drawn all the while");
+    }
     if still { Ok(()) } else { Err(WENT) }
 }
 
