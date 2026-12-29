@@ -54,10 +54,10 @@ impl Unseen {
     }
 
     /// Whether a field that shows what this key gives shows this key, and not another one that is still on its way. A
-    /// text that got shorter can be the doing of any, Return too: "ba" becomes "a" by Delete, and by a late "a" over all.
+    /// text that got shorter can be the doing of any: "ba" becomes "a" by a late "a" over all. Return isn't counted: it never has a sign.
     pub fn landed(&mut self, key: &Chord, replaced: usize) -> bool {
         let shorter = replaced > 1 || matches!(&*key.key, "backspace" | "delete");
-        let same = |o: &&Chord| alike(o, key) || shorter && (o.puts() || matches!(&*o.key, "return" | "tab"));
+        let same = |o: &&Chord| alike(o, key) || shorter && o.puts();
         let only = self.0.iter().filter(same).count() == 1;
         self.0.retain(|other| !only || other != key);
         only

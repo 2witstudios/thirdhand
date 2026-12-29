@@ -501,8 +501,7 @@ password-not-told@landing ~ receipt.rs ~ if heard.said(What::InPassword(acted.ti
 late-key-passes@landing ~ landing.rs ~ .count() == 1; ~ .count() > 0;
 late-deletion-passes@landing ~ landing.rs ~ let shorter = replaced > 1 || ~ let shorter = replaced > 99 ||
 late-key-passes-for-a-deletion@landing ~ landing.rs ~ let shorter = replaced > 1 || matches!(&*key.key, "backspace" | "delete"); ~ let shorter = replaced > 1;
-late-letter-over-more-passes@landing ~ landing.rs ~ shorter && (o.puts() || ~ shorter && (matches!(&*o.key, "backspace" | "delete") ||
-late-return-passes@landing ~ landing.rs ~ (o.puts() || matches!(&*o.key, "return" | "tab")) ~ o.puts()
+late-letter-over-more-passes@landing ~ landing.rs ~ shorter && o.puts() ~ shorter && matches!(&*o.key, "backspace" | "delete")
 late-key-forgotten@landing ~ landing.rs ~ retain(|other| !only || other != key) ~ retain(|other| other != key)
 locked-capitals@landing ~ landing.rs ~ (other.key == key.key || ~ (other == key ||
 capital-of-any-letter@landing ~ landing.rs ~ if key.shift && c.is_ascii_alphabetic() => Some(c.to_ascii_uppercase()) ~ if key.shift && c.is_alphabetic() => c.to_uppercase().next()

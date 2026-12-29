@@ -118,9 +118,9 @@ fn a_shorter_text_can_be_the_doing_of_any_late_key() {
         ("delete", "a", 2, false),
         ("b", "a", 2, false),
         ("space", "a", 2, false),
-        ("return", "a", 2, false),
-        ("return", "delete", 0, false),
-        ("tab", "delete", 0, false),
+        ("return", "a", 2, true),
+        ("return", "delete", 0, true),
+        ("tab", "delete", 0, true),
         ("a", "delete", 0, false),
         ("a", "backspace", 3, false),
         // One for one, or one more, only that key gives.
