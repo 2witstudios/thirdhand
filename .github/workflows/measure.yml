@@ -1,0 +1,32 @@
+name: Measure
+# A throwaway branch. Never merged.
+on: { push: { branches: ["pu/choice-load"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  turns:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm], n: [1, 2, 3], include: [{ os: windows-2025, n: 4 }] } }
+    env: { MANY: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - run: ./.github/clear-desktop.ps1
+      - name: Main, old and new, in turns, idle and busy
+        run: |
+          foreach ($which in "main", "old", "new") {
+            git worktree add -q ../$which HEAD; Push-Location ../$which
+            if ($which -ne "new") { git rm -rq crates/windows/src; git checkout $(if ($which -eq "main") { "origin/main" } else { "7b1c5c719f658613c57a2a21ec130725d2d5c52c" }) -- crates/windows/src }
+            python plant.py $(if ($which -eq "main") { "asks" } elseif ($which -eq "old") { "old" } else { "waits" })
+            cargo test -p windows-hands --locked --test theirs --no-run; if ($LASTEXITCODE) { exit 1 }; Pop-Location }
+          # The first Alt+Tab of a machine may fail whoever does what.
+          Push-Location ../main; cargo test -p windows-hands --locked --test theirs -- --ignored --test-threads 1 the_zero; Pop-Location
+          foreach ($busy in 0, 4, 12, 0, 4, 12) {
+            $load = 1..12 | Select-Object -First $busy | ForEach-Object { Start-Process python -ArgumentList "-c", "`"while True: pass`"" -PassThru -WindowStyle Hidden }
+            foreach ($which in "main", "old", "new") {
+              echo "TURN $busy $which"; Push-Location ../$which
+              cargo test -p windows-hands --locked --test theirs -- --ignored --nocapture --test-threads 1 after_it; Pop-Location }
+            $load | Stop-Process -Force }
+          exit 0
