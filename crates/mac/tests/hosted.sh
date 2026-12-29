@@ -1,5 +1,6 @@
 #!/bin/bash
-# The tests that open windows, on a hosted Mac: `hosted.sh stage` runs one, and `hosted.sh` says whether each of them ran.
+# The tests that open windows, on a hosted Mac: `hosted.sh stage` runs one, and `hosted.sh` says whether each of them ran,
+# or `hosted.sh without files` whether all but that one did.
 # One that says it didn't run fails, and so does one that nobody ran: else a test could be left out without anybody seeing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -49,7 +50,7 @@ P
 fi
 
 # Those with a harness of their own open windows. None found would be a change to Cargo.toml that this doesn't read.
-all=$(awk -F'"' '/^\[/ {name = ""} /^name = / {name = $2} /^harness = false/ {print name}' Cargo.toml)
+all=$(awk -F'"' '/^\[/ {name = ""} /^name = / {name = $2} /^harness = false/ {print name}' Cargo.toml | grep -vxF "${2:-nothing}")
 [ -n "$all" ] || { echo "FAILED: Cargo.toml names no window test" >&2; exit 1; }
 failed=0
 for name in $all; do

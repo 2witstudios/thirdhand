@@ -105,22 +105,25 @@ fn press(el: &AXUIElement, right: bool) {
     std::thread::park_timeout(Duration::from_millis(1200));
 }
 
-/// Brings the window with the page over the others of its app, and clicks into the page.
-pub(crate) fn raise(run: i32) {
-    assert!(raise_with(run, "Photos for the shop"), "the page isn't there");
+/// Brings the window with the page over the others of its app, and clicks into the page. Whether that has the cursor then.
+pub(crate) fn raise(run: i32) -> bool {
+    raise_with(run, "Photos for the shop").expect("the page isn't there")
 }
 
-/// The same for the window whose page has these words. Tells whether one has.
-pub(crate) fn raise_with(run: i32, words: &str) -> bool {
+/// The same for the window whose page has these words, if one has.
+pub(crate) fn raise_with(run: i32, words: &str) -> Option<bool> {
     let up = |el: &AXUIElement, what| get(el, what).and_then(|v| v.downcast::<AXUIElement>().ok());
-    let Some(words) = find(run, "AXValue", words, &[]) else { return false };
+    let words = find(run, "AXValue", words, &[])?;
     let window = up(&words, "AXWindow").unwrap();
     // SAFETY: it takes a name and gives a number.
     let done = unsafe { window.perform_action(&CFString::from_str("AXRaise")) };
     std::thread::park_timeout(Duration::from_millis(500));
     press(&words, false);
-    println!("       the window with the page is raised: {done:?}");
-    true
+    // SAFETY: any number will do.
+    let app = unsafe { AXUIElement::new_application(run) };
+    let has = up(&app, "AXFocusedWindow") == Some(window);
+    println!("       the window with the page is raised: {done:?}, and has the keyboard: {has}");
+    Some(has)
 }
 
 /// A key of the person's, as from the hardware.
@@ -252,7 +255,7 @@ pub(crate) fn fields(run: i32) -> Vec<String> {
     found
 }
 
-fn get(el: &AXUIElement, what: &str) -> Option<CFRetained<CFType>> {
+pub(crate) fn get(el: &AXUIElement, what: &str) -> Option<CFRetained<CFType>> {
     let mut out: *const CFType = std::ptr::null();
     // SAFETY: the name outlives the call, and the place is ours.
     let said = unsafe { el.copy_attribute_value(&CFString::from_str(what), NonNull::from(&mut out)) };
@@ -271,7 +274,7 @@ fn inside(el: &AXUIElement) -> Vec<CFRetained<AXUIElement>> {
 }
 
 /// The first one in this app whose `what` is that, not looked for in these roles.
-fn find(run: i32, what: &str, that: &str, skip: &[&str]) -> Option<CFRetained<AXUIElement>> {
+pub(crate) fn find(run: i32, what: &str, that: &str, skip: &[&str]) -> Option<CFRetained<AXUIElement>> {
     let text = |el: &AXUIElement, what| Some(get(el, what)?.downcast::<CFString>().ok()?.to_string());
     // SAFETY: any number will do.
     let mut left = vec![(unsafe { AXUIElement::new_application(run) }, 0)];

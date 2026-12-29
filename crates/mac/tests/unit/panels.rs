@@ -209,3 +209,11 @@ fn what_is_not_known_in_a_window_for_files_is_withheld() {
         "one that can't say may be such a window"
     );
 }
+
+#[test]
+fn a_name_that_is_told_as_a_row_is_used_and_one_that_stays_a_field_is_not() {
+    let one = |id, role| Control { id: Id(id), role, ..Control::default() };
+    let controls = [one(1, Role::Dialog), one(2, Role::Row), one(3, Role::Field)];
+    let left = but_rows(vec![(Id(2), WHY), (Id(3), WHY)], &controls);
+    assert_eq!(left, [(Id(3), WHY)]);
+}

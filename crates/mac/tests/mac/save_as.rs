@@ -62,12 +62,15 @@ impl Try {
         panel::types(&format!("{address}second"));
         panel::key(36, CGEventFlags::empty());
         // As in the first window: only once the page is there, and with a click into it, does cmd+S save it.
-        let comes = || within_ten(|| panel::raise_with(self.run, "Another page of the shop").then_some(()));
-        let way = comes().map(|()| "by cmd+N and its address").or_else(|| {
+        let comes = || within_ten(|| panel::raise_with(self.run, "Another page of the shop"));
+        let way = comes().map(|_| "by cmd+N and its address").or_else(|| {
             // Safari's didn't come so (run 52491441164). Then the page opens it, with a click of the person's.
             panel::writes(self.run, "no second page by cmd+N and its address");
-            println!("       a click for it: {}", panel::raise_with(self.run, "Another window of the shop"));
-            comes().map(|()| "by a click in the first page")
+            println!(
+                "       a click for it: {:?}",
+                panel::raise_with(self.run, "Another window of the shop")
+            );
+            comes().map(|_| "by a click in the first page")
         });
         let second = way.is_some() && saves("Second");
         panel::raise(self.run);

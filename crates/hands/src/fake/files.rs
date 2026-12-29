@@ -1,5 +1,7 @@
 //! What an app opens: files, through the system's own window for them, and pages.
 
+use std::time::Duration;
+
 use super::FakeApp;
 use crate::{FileWindow, Id, Place};
 
@@ -12,13 +14,21 @@ pub struct Opens {
     pub disk: Vec<(String, String)>,
     /// The page that asked for a file, if the platform can tell.
     pub page: Option<Place>,
+    /// Whether it has no field that takes a path.
+    pub bare: bool,
+    /// What only selects in it, and what is a plain folder.
+    pub rows: Vec<u64>,
+    #[allow(missing_docs)]
+    pub folders: Vec<u64>,
+    /// So many milliseconds after its app was first asked to come in front its button works, wherever the app is then.
+    pub sees: Option<u64>,
 }
 
 impl FakeApp {
     /// That window as a platform tells it, while it shows.
     pub(super) fn file_windows(&self) -> Vec<FileWindow> {
         let shown = |n| self.controls().into_iter().find(|c| c.id == self.id(n));
-        let told = self.opens.as_ref().and_then(|Opens { by, disk, page }| {
+        let told = self.opens.as_ref().and_then(|Opens { by, disk, page, bare, rows, folders, sees }| {
             let (field, open) = (shown(by.0)?, shown(by.1)?.id);
             let names: Vec<&str> = match field.value.contains('"') {
                 true => field.value.split('"').skip(1).step_by(2).collect(),
@@ -26,9 +36,32 @@ impl FakeApp {
             };
             let whole = |name: &&str| Some(disk.iter().find(|(path, _)| path == name)?.1.clone());
             let files = names.iter().map(whole).collect();
-            Some(FileWindow { field: Some(field.id), open, files, page: page.clone() })
+            let [rows, folders] = [rows, folders].map(|all| all.iter().map(|n| self.id(*n)).collect());
+            Some(FileWindow {
+                field: (!bare).then_some(field.id),
+                open,
+                asleep: sees.is_some(),
+                files,
+                page: page.clone(),
+                rows,
+                folders,
+            })
         });
         told.into_iter().collect()
+    }
+
+    /// Whether this is its button and hasn't seen yet what is chosen, so long after its app was asked to come in front.
+    pub(super) fn blind(&self, id: Id, since: Option<Duration>) -> bool {
+        let sees = self.opens.as_ref().filter(|opens| self.id(opens.by.1) == id).and_then(|opens| opens.sees);
+        sees.is_some_and(|sees| since.is_none_or(|since| since < Duration::from_millis(sees)))
+    }
+
+    /// The person chooses another file in that window.
+    pub(super) fn choose(&mut self, path: &str) {
+        let field = self.opens.as_ref().map(|opens| opens.by.0);
+        if let Some(field) = field.and_then(|field| self.nth(field)) {
+            path.clone_into(&mut field.control.value);
+        }
     }
 
     /// Takes the page a control is on to another address.
