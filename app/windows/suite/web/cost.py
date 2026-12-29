@@ -77,6 +77,7 @@ def nav():
             if not new: all_["no next page"] += 1; back(pid); continue
             keys = [d for d in rows if d[2] == "key"]; old = [d for d in keys if d[0] != new[0]]; late = [d for d in keys if d[0] == new[0]]; early = [d for d in late if float(d[6]) < let - 30]
             made_before = [d for d in late if float(d[6]) < float(new[1])]
+            held = sum(float(d[6]) < let - 30 for d in old); before = sum(s < let - 30 for s in sent); all_["held: sent"] += before; all_["held: in the page before"] += held; all_["held: nowhere"] += before - held - len(early)
             all_["rounds"] += 1; all_["keys in the page before"] += len(old); all_["keys in the next page"] += len(late); all_["keys nowhere"] += len(sent) - len(keys)
             all_["IN THE NEXT PAGE, SENT WHILE THE ONE BEFORE WAS HELD UP"] += len(early); all_["in the next page, sent before its script ran"] += len(made_before); all_["of these it had in its field"] += sum(d[5] == "First" for d in made_before)
             if early or n < 4: print(f"   nav {first}: let go at 0; keys sent {[round(s - let) for s in sent]}; {[(d[0] == new[0] and 'next' or 'before', d[2], round(float(d[1]) - let), *d[3:6]) for d in rows]}", flush=True)
@@ -112,7 +113,10 @@ def sites():
             ok, out, ms = c.act(str(p.pid), ("click", field[1]), *[("press", k) for k in KEYS]); lines = said(out)
             ends = ["told" if SHOWN in (l := lines.get(i + 2, "")) else "PASSWORD" if PASSWORD in l else "not told" if "SENT" in l else "not pressed" for i in range(len(KEYS))]
             for i, (k, e) in enumerate(zip(KEYS, ends)): by[kind(k), "first time" if i < 4 else "second time", e] += 1
-            all_["every key told" if set(ends) == {"told"} else "some told" if "told" in ends else "none told"] += 1; print(f"SITE {WHO} {url}: {field[0][:70]!r} {ends} {ms} ms" + ("" if set(ends) == {"told"} else f"; {[l[:130] for l in lines.values()][-8:]}"), flush=True)
+            all_["every key told" if set(ends) == {"told"} else "some told" if "told" in ends else "none told"] += 1; print(f"SITE {WHO} {url} ({name[:60]}; {len(re.findall(chr(91) + 'e[0-9]+' + chr(93), inside))} controls told): {field[0][:70]!r} {ends} {ms} ms" + ("" if set(ends) == {"told"} else f"; the click: {lines.get(1)}; {[l[:130] for l in lines.values()][-8:]}"), flush=True)
+            if "told" not in ends:
+                # A field for numbers takes no letters: does it tell a number?
+                ok, out, ms = c.act(str(p.pid), ("click", field[1]), *[("press", k) for k in "1212"]); print(f"DIGITS {WHO} {url}: {ms} ms\n" + "\n".join("      " + l[:170] for l in out.splitlines()[:7]), flush=True)
         except Exception as e: all_[f"broke off: {type(e).__name__}"] += 1; print(url, repr(e)[:200], flush=True)
         finally: subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
     mcp.stop(); print(f"SUM sites {WHO} {NAME}: {dict(all_)}")
