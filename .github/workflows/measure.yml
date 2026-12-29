@@ -1,0 +1,18 @@
+name: Measure
+run-name: "Told keys: the fault that must turn the round that looks itself red"
+on: { push: { branches: [pu/choice-toldwaited] } }
+permissions: { contents: read }
+jobs:
+  typed:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - run: cargo test -p windows-hands --locked --test typed --no-run
+      - run: ./.github/clear-desktop.ps1
+      - run: |
+          cargo test -p windows-hands --locked --test typed -- --ignored --nocapture 2>&1 | Out-File -Encoding utf8 all.txt; $bad = $LASTEXITCODE
+          Get-Content all.txt | Select-String "typed 1|typed 0|^\[\(|panicked|test result" | ForEach-Object Line
+          "RESULT waited, exit code $bad"; exit 0

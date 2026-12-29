@@ -250,8 +250,6 @@ fn came(window: isize, when: Moment, at: u64) -> bool {
         return true;
     }
     if choice::click_awaited(pid, when) {
-        // It can be gone again before that is over.
-        typed::begins(pid, at);
         return true;
     }
     if state(|s| s.lent.came(pid)) {
