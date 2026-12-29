@@ -238,21 +238,15 @@ fn a_key_goes_only_where_it_reaches_no_name_of_a_file() {
             let (role, more) = told.split_once(':').unwrap_or((told, ""));
             let subrole = match more {
                 "search" => "AXSearchField",
-                "own" => "AXStandardWindow",
                 _ => "",
             };
             let id = match more {
                 "renames" => "ShrinkToFit Text Field",
+                "other" => "Name Field",
                 more if more.ends_with("panel") => more,
                 _ => "",
             };
-            Around {
-                role: format!("AX{role}"),
-                subrole: subrole.into(),
-                id: id.into(),
-                file: more == "file",
-                under: more == "under",
-            }
+            Around { role: format!("AX{role}"), subrole: subrole.into(), id: id.into(), file: more == "file" }
         };
         all.split_whitespace().map(one).collect()
     };
@@ -276,17 +270,15 @@ fn a_key_goes_only_where_it_reaches_no_name_of_a_file() {
         ("Outline ScrollArea Sheet:open-panel Window:under", [goes, goes, goes, opens, opens]),
         // A space presses it.
         ("Button Sheet:open-panel Window:under", [goes, goes, opens, opens, opens]),
-        // Nothing but a window, or the page behind it. Whoever has the cursor there may not know of the window for files.
-        ("Sheet:open-panel Window:under", [unknown; 5]),
-        ("Window:under Application", [later; 5]),
-        ("TextField Group Window:under Application", [later; 5]),
-        ("TextField WebArea Group Window:under Application", [later; 5]),
-        ("", [later; 5]),
-        // The field that "Rename" brings up, and one that nobody knows, each in a small window of its own.
+        // Whatever isn't in there. Whoever has the cursor there may not know of the window for files.
+        ("Window Application", [later; 5]),
+        ("TextField WebArea Group Window Application", [later; 5]),
+        ("TextField Group Window Application", [later; 5]),
+        // The field that "Rename" brings up in a window of its own, and one like it by another name, or by none.
         ("TextField:renames Window Application", [name; 5]),
+        ("TextField:other Window Application", [later; 5]),
         ("TextField Window Application", [later; 5]),
-        // Another window of the browser.
-        ("TextField Group Window:own Application", [goes; 5]),
+        ("", [later; 5]),
     ] {
         assert_eq!(says(all, true), told, "{all}");
     }

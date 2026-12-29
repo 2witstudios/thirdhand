@@ -45,8 +45,6 @@ pub(super) struct Around {
     pub(super) id: String,
     /// Whether it says which file it is.
     pub(super) file: bool,
-    /// Whether a window for files hangs on it.
-    pub(super) under: bool,
 }
 
 /// Why this doesn't go to what has all that around it, itself first, while a window that opens files is `open`.
@@ -57,12 +55,8 @@ pub(super) fn refused(all: &[Around], open: bool, sent: Sent) -> Option<&'static
         return Some(NAME);
     }
     let Some(at) = all.iter().position(panel) else {
-        // The page behind such a window is off, and a window alone says nothing.
-        let nothing =
-            first.is_none_or(|a| matches!(a.role.as_str(), "AXApplication" | "AXWindow" | "AXSheet"));
-        // Nor is a small window beside it known to be another of the app's own.
-        let odd = |a: &Around| a.under || a.role == "AXWindow" && a.subrole != "AXStandardWindow";
-        return (open && (nothing || all.iter().any(odd))).then_some(NOT_NOW);
+        // What isn't in there can be the name of a file that is being written, in a window of its own.
+        return open.then_some(NOT_NOW);
     };
     if all[..at].iter().any(|a| a.file || matches!(a.role.as_str(), "AXRow" | "AXCell")) {
         return Some(NAME);
@@ -107,9 +101,8 @@ pub(crate) fn may_go(s: &Session, el: Option<&El>, sent: Sent, until: Moment) ->
         if all.len() == DEEP || file.unclear() || open && told.iter().any(Value::unclear) {
             return Err(No::Cannot(NOT_NOW));
         }
-        let under = s.files.hangs_on(&el, until);
         let [role, subrole, id, file] = [role, subrole, id, file].map(Value::text);
-        all.push(Around { role, subrole, id, file: !file.is_empty(), under });
+        all.push(Around { role, subrole, id, file: !file.is_empty() });
         at = parent.element();
     }
     refused(&all, open, sent).map_or(Ok(()), |why| Err(No::Cannot(why)))

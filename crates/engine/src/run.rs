@@ -226,7 +226,8 @@ impl<'a> Run<'a> {
     /// The action, as long as it is where the step was to be done. What was meant for one website is never done
     /// on another, whoever would allow it there.
     pub(crate) fn make(&mut self, make: &Make<'_, 'a>) -> Result<Action, Receipt> {
-        let mut action = make(self)?;
+        let action = make(self)?;
+        let mut action = self.opens_none(action)?;
         self.seen.recall(self.cursor.get());
         self.seen.aim(&mut action);
         // Which website it is will be told by the page that comes, and the step is judged by it then.

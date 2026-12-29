@@ -30,10 +30,7 @@ impl<'a> Run<'a> {
         let target = step.target.as_str();
         match &step.verb {
             Verb::Click => self.click(target),
-            Verb::Open => self.do_and_see(&|run| {
-                let of = run.usable(target)?;
-                run.opens_none(Action::Open(of))
-            }),
+            Verb::Open => self.do_and_see(&|run| Ok(Action::Open(run.usable(target)?))),
             Verb::Type(text) => self.fill(target, text),
             Verb::Choose(option) => {
                 let of = self.find(target)?;
@@ -43,10 +40,7 @@ impl<'a> Run<'a> {
                 let of = self.able(of)?;
                 self.pick(&of, option)
             }
-            Verb::Menu(path) => self.do_and_see(&|run| {
-                let item = run.menu_item(path)?;
-                run.opens_none(Action::Menu(item))
-            }),
+            Verb::Menu(path) => self.do_and_see(&|run| Ok(Action::Menu(run.menu_item(path)?))),
             Verb::Press(chord) => self.do_and_see(&|run| run.keys(chord)),
             Verb::Wait(limit) => self.wait(target, *limit),
             Verb::Front => self.front(),
@@ -312,11 +306,11 @@ impl<'a> Run<'a> {
         if chord.commands() {
             let items = self.watch.menu(Menu::Keys(chord))?;
             if let Some(item) = items.into_iter().find(|i| !i.leads) {
-                return self.opens_none(Action::Menu(item));
+                return Ok(Action::Menu(item));
             }
         }
         self.look(Scope::Visible)?;
-        self.opens_none(Action::Keys(chord.clone(), None))
+        Ok(Action::Keys(chord.clone(), None))
     }
 
     fn wait(&mut self, text: &str, limit: Duration) -> Result<Receipt, Receipt> {
