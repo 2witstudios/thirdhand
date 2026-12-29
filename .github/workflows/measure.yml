@@ -1,0 +1,18 @@
+name: Measure
+run-name: "test.py as it is on the told keys' head"
+on: { push: { branches: [pu/choice-toldtest] } }
+permissions: { contents: read, actions: read }
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      # The program of 8ca08a50: what is shipped hasn't changed since.
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}", run-id: 52560621316, github-token: '${{ github.token }}' }
+      - run: git checkout -- app/windows/suite
+      - run: ./.github/clear-desktop.ps1
+      - run: python app/windows/suite/test.py
