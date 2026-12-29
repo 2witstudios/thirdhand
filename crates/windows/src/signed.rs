@@ -35,9 +35,9 @@ fn with<T>(key: &[u8; 65], does: impl FnOnce(BCRYPT_KEY_HANDLE) -> T) -> Option<
     let mut held = BCRYPT_KEY_HANDLE::default();
     // SAFETY: the blob is laid out as `BCRYPT_ECCKEY_BLOB` asks, and the key is let go right after its one use.
     unsafe {
-        let alg = BCRYPT_ECDSA_P256_ALG_HANDLE;
-        let is_one = BCryptImportKeyPair(alg, None, BCRYPT_ECCPUBLIC_BLOB, &mut held, &blob, 0);
-        if key[0] != 4 || is_one.is_err() {
+        let (alg, kind) = (BCRYPT_ECDSA_P256_ALG_HANDLE, BCRYPT_ECCPUBLIC_BLOB);
+        let is_one = key[0] == 4 && BCryptImportKeyPair(alg, None, kind, &mut held, &blob, 0).is_ok();
+        if !is_one {
             return None;
         }
         let done = does(held);
