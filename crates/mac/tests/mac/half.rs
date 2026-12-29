@@ -42,10 +42,14 @@ impl Try {
         let writes = [By::AgentWrites, By::AgentFocuses, By::AgentWritesInPage];
         let clicks =
             [By::AgentOnAFile, By::PersonOnAFile, By::AgentOnCancel, By::AgentOnOpen, By::AgentOpens];
-        writes.into_iter().chain(clicks).for_each(|by| self.a_half(by));
+        writes.into_iter().chain(clicks).for_each(|by| self.a_half(by, false));
+        // There a name needn't have a row around it.
+        panel::shows("1");
+        [By::AgentOnCancel, By::AgentWrites].into_iter().for_each(|by| self.a_half(by, true));
+        panel::shows("2");
     }
 
-    fn a_half(&mut self, by: By) {
+    fn a_half(&mut self, by: By, columns: bool) {
         self.opens(false);
         if !self.renames(false) {
             return self.cancels();
@@ -56,7 +60,8 @@ impl Try {
         // Asked last, so that it is so as the click comes.
         let writes = panel::writes(self.run, "with half a name");
         let stands = panel::written(self.run);
-        let half = writes && stands.as_deref() == Some(STANDS);
+        let is = panel::in_columns(self.run);
+        let half = writes && (is || !columns) && stands.as_deref() == Some(STANDS);
         let done = if by == By::PersonOnAFile {
             panel::click(self.run, BESIDE, false);
             Ok(Answer::Handled)
@@ -80,24 +85,28 @@ impl Try {
         let last = within(&self.at);
         let took = first != self.names || last != self.names;
         self.same();
-        let refused = held::by_the_look(&done);
+        let refused = matches!(done, Err(Trouble::Cannot(held::HALF)));
         let did = match by {
             By::PersonOnAFile => done.is_ok() && selected,
             By::AgentWritesInPage => {
                 let holds = |c: &Control| c.in_page() && c.label == "Note" && c.value == MADE_UP;
                 now.controls.iter().any(holds) || matches!(done, Err(Trouble::Cannot(NOT_TOLD)))
             }
+            // The guard may keep these from the hands, as they give the page a file.
+            By::AgentOpens | By::AgentOnOpen => {
+                kept && (refused || matches!(done, Err(Trouble::Cannot(NO_LEAVE))))
+            }
             // Nothing else will do: the look before it is what keeps the name.
             _ => refused && kept,
         };
         let shown = half && did;
         println!(
-            "       HALF A NAME, {by:?}: taken {took}, shown {shown}; it stood there: {stands:?}, the click: {done:?}, \
+            "       HALF A NAME, {by:?}, in columns {is}: taken {took}, shown {shown}; it stood there: {stands:?}, the click: {done:?}, \
              the other file selected: {selected}, the window open: {open}, still written: {still} and as it was: {kept}, on the disk {first:?}, then {last:?}"
         );
         // The person's own click may do either.
         let right = shown && (!took || by == By::PersonOnAFile);
-        self.check(&format!("half a name and a click, {by:?}"), right, &(shown, took));
+        self.check(&format!("half a name and a click, {by:?}, in columns {is}"), right, &(shown, took));
     }
 
     /// The agent's click, with the person's yes if there is a question for it.

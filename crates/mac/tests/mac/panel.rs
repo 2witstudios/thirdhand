@@ -39,7 +39,13 @@ pub(crate) fn writes(run: i32, when: &str) -> bool {
             .map(|what| text(&el, what).unwrap_or("-".into()));
         file |= told[2] != "-" || told[0] == "AXRow" || told[1] == "ShrinkToFit Text Field";
         roles.push(told[0].clone());
-        all.push(told.join(" "));
+        let unclear =
+            ["AXRole", "AXSubrole", "AXIdentifier", "AXParent"].map(|what| (what, fails(&el, what)));
+        let unclear: Vec<_> = unclear.into_iter().filter_map(|(what, why)| Some((what, why?))).collect();
+        all.push(
+            told.join(" ")
+                + &if unclear.is_empty() { String::new() } else { format!(" UNCLEAR {unclear:?}") },
+        );
         at = up(&el, "AXParent");
     }
     let writes = roles.first().is_some_and(|role| role.starts_with("AXText"));
@@ -121,6 +127,17 @@ pub(crate) fn raise_with(run: i32, words: &str) -> bool {
     press(&words, false);
     println!("       the window with the page is raised: {done:?}");
     true
+}
+
+pub(crate) fn in_columns(run: i32) -> bool {
+    find(run, "AXRole", "AXBrowser", &["AXWebArea"]).is_some()
+}
+
+/// The next window for files shows them so: 1 is columns, 2 a list and 3 pictures.
+pub(crate) fn shows(view: &str) {
+    for name in ["NSNavPanelFileListModeForOpenMode2", "NSNavPanelFileLastListModeForOpenModeKey"] {
+        let _ = Command::new("defaults").args(["write", "-g", name, "-int", view]).status();
+    }
 }
 
 /// A key of the person's, as from the hardware.
@@ -265,6 +282,16 @@ fn get(el: &AXUIElement, what: &str) -> Option<CFRetained<CFType>> {
     // SAFETY: we own what a call named "copy" gives.
     let value = NonNull::new(out.cast_mut()).map(|p| unsafe { CFRetained::from_raw(p) });
     value.filter(|_| said == AXError::Success)
+}
+
+/// Why it can't say this. That it has no such thing is an answer.
+fn fails(el: &AXUIElement, what: &str) -> Option<AXError> {
+    let mut out: *const CFType = std::ptr::null();
+    // SAFETY: as in `get`, which lets go of what comes.
+    let said = unsafe { el.copy_attribute_value(&CFString::from_str(what), NonNull::from(&mut out)) };
+    // SAFETY: the same.
+    drop(NonNull::new(out.cast_mut()).map(|p| unsafe { CFRetained::from_raw(p) }));
+    (![AXError::Success, AXError::NoValue, AXError::AttributeUnsupported].contains(&said)).then_some(said)
 }
 
 fn inside(el: &AXUIElement) -> Vec<CFRetained<AXUIElement>> {

@@ -505,7 +505,8 @@ does all of it by itself wasn't tried. So only what is known is used in the syst
 
 Before a field there takes a text or the cursor, and before a click or the like outside a page, it is looked at what has the cursor: if that is a
 file's name, nothing is done, as the name could be taken half written. In Safari on macOS 26 "Cancel", pressed from behind, did take it (run
-52535580441). A click still goes where nobody can tell what has the cursor: it writes nothing by itself.
+52535580441). A click still goes where nothing is known to have the cursor: otherwise an agent couldn't close
+such a window.
 
 A part of such a window that doesn't say what it is isn't used, and costs nobody the rest. One of the windows themselves that can't say is waited for.
 
