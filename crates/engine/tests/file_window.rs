@@ -21,6 +21,7 @@ const LINK: &str = "C:\\made-up\\papers\\holiday.png";
 const SECRET: &str = "C:\\made-up\\keys\\id_rsa";
 const GONE: &str = "C:\\made-up\\papers\\gone.pdf";
 const FIELD: u64 = 5;
+const ROW: u64 = 6;
 const OPEN: u64 = 7;
 
 fn deep(mut widget: Widget, depth: u8) -> Widget {
@@ -361,5 +362,24 @@ fn the_website_is_the_one_that_asked_for_the_file() {
             desk.caller.kept.push(rule.clone());
             assert_eq!(one(&desk, does).risk.to_string(), "hands a file to a website");
         }
+    }
+}
+
+/// Where endings are hidden, "Cancel.txt" is a row called "Cancel". A double click hands it over like any other file.
+#[test]
+fn a_file_that_is_called_like_a_refusing_button_is_asked_about_too() {
+    for name in ["Cancel", "No", "notes.txt"] {
+        let desk = wide(desk("Shop", TAXES, "Open"), &[What::Unclear]);
+        for (at, label) in [(ROW, name), (OPEN + 1, "Abbrechen")] {
+            desk.fake.world().apps[0].nth(at).unwrap().control.label = label.to_owned();
+        }
+        let out = desk.does(&[("open", name, "")]);
+        let asked = asked(&desk);
+        assert!(
+            !asked.is_empty() && desk.record().is_empty(),
+            "{name}: {asked:?} {:?} {}",
+            desk.record(),
+            out.text
+        );
     }
 }
