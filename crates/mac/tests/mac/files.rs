@@ -276,12 +276,13 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     t.cancels();
     let (one, made) = (&*one, &*made);
     let short = Duration::from_millis(300);
-    let rows: [(&str, Row<'_>); 19] = [
+    let rows: [(&str, Row<'_>); 20] = [
         ("choose", &|t| chooses(t, one)),
         // As the person may have set it: pictures, columns and a list.
         ("pictures", &|t| beside::pictures(t)),
         ("columns", &|t| by_rows(t, "1", made, one)),
         ("measured", &|t| measured::each_view(t)),
+        ("printing", &|t| measured::printing(t)),
         ("list", &|t| by_rows(t, "2", made, one)),
         ("unread", &|t| beside::unread(t)),
         ("quick", &|t| beside::quick(t, one)),
