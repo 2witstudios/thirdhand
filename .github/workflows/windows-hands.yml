@@ -50,8 +50,11 @@ jobs:
         timeout-minutes: 6
         run: cargo test -p server -p asking --locked
       - name: Clear the desktop
+        # Without it Windows' own first windows lie over everything, and all that follows is red for that.
+        if: success() || failure()
         run: ./.github/clear-desktop.ps1
       - name: The contract
+        if: success() || failure()
         timeout-minutes: 4
         run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture the_contract
       - name: Lists tell their app, and how long reading takes

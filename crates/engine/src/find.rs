@@ -189,6 +189,7 @@ impl Refs {
     /// Something was done to a control, which no key is.
     pub(crate) fn uses(&mut self, acted: Acted) -> Acted {
         let its = acted.action.control().filter(|_| !matches!(acted.action, Action::Keys(..)));
+        self.held.done();
         self.used.extend(its.and_then(|c| acted.before.around(c.id).first()).map(|w| (self.agent, w.id)));
         acted
     }

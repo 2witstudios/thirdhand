@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use crate::clicks::Clicks;
+use crate::done_on::UNTOLD;
 use crate::engine::{Engine, Limits};
 use crate::front::{Back, Borrowed};
 use crate::guard::Permit;
@@ -16,7 +17,8 @@ use crate::hands::{
 use crate::reach::{blind, cursor};
 use crate::receipt::{Evidence, Reason, Receipt, failed};
 use crate::record::{Front, Who, Window};
-use crate::view::{Control, Id, View};
+use crate::unfolding::Unfolding;
+use crate::view::{Id, View};
 
 /// How long a cancelled call can go unnoticed.
 pub(crate) const NOTICE: Duration = Duration::from_millis(20);
@@ -71,8 +73,7 @@ pub(crate) struct Watch<'a> {
     pub(crate) borrowed: RefCell<Vec<Borrowed>>,
     /// When the first key of the person's came that may have gone to the app, of those heard of in this call.
     pub(crate) key: Option<Moment>,
-    /// The list that the app was asked to open last, until the step that did it has noted that.
-    pub(crate) opened: Option<Control>,
+    pub(crate) unfolding: Unfolding,
     /// Controls that were given something their app may not have heard of. Kept between calls.
     doubts: &'a Doubts,
 }
@@ -98,8 +99,8 @@ impl<'a> Watch<'a> {
         doubts: &'a Doubts,
     ) -> Watch<'a> {
         let Engine { hands, limits, clicks, .. } = engine;
-        let (heard, borrowed) = (Heard::default(), RefCell::default());
-        Watch { hands: &**hands, app, limits, halt, heard, clicks, borrowed, key: None, opened: None, doubts }
+        let (heard, borrowed, unfolding) = (Heard::default(), RefCell::default(), Unfolding::default());
+        Watch { hands: &**hands, app, limits, halt, heard, clicks, borrowed, key: None, unfolding, doubts }
     }
 
     pub(crate) fn now(&self) -> Moment {
@@ -210,10 +211,7 @@ impl<'a> Watch<'a> {
             Undone::Needs { front: front || permit.paused().is_some(), permit }
         };
         let done = self.hands.act(permit, until);
-        // One that gave no answer may still open it.
-        if let (Action::Unfold(of), Ok(_) | Err(Trouble::Hung)) = (&action, &done) {
-            self.opened = Some(of.clone());
-        }
+        self.unfolding.note(&action, ticket, &done, &self.heard);
         match done {
             Ok(answer) => {
                 let mut doubts = self.doubts.0.borrow_mut();
@@ -321,6 +319,7 @@ impl Lease<'_, '_> {
         loop {
             let mut now = self.watch.read_until(Scope::Visible, end).map_err(Undone::Over)?;
             let soon = self.watch.now() + Duration::from_millis(10);
+            let mut late = TOO_LARGE;
             if puts && (now.focus.is_none() || blind(&cursor(&now))) {
                 // It may take a moment to say, and name its window first. If it doesn't, the cursor is somewhere that can't be told.
                 if soon + takes * 2 + NOTICE < end {
@@ -328,10 +327,11 @@ impl Lease<'_, '_> {
                     continue;
                 }
                 now.recall(Some(Id(u64::MAX)));
+                late = UNTOLD;
             }
             if !now.alike(&seen) {
                 if self.watch.now() + takes * 2 >= end {
-                    return Err(Undone::Over(failed(TOO_LARGE)));
+                    return Err(Undone::Over(failed(late)));
                 }
                 permit = judge(permit, &now, self.watch.now()).ok_or(Undone::Changed)?;
                 seen = now;

@@ -4,71 +4,52 @@
 
 mod common;
 
-use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Read, Write};
-use std::sync::atomic::Ordering;
-use std::sync::mpsc::{Receiver, channel};
-use std::time::{Duration, Instant};
+use std::io::{BufRead, BufReader};
+use std::sync::mpsc::channel;
+use std::time::Duration;
 
 use common::asking::{arguments, form};
-use common::{Desk, FRIEND, LONG, read};
+use common::mute::{Mute, full, look, over, pause, stop};
+use common::{Client, Desk, LONG, read};
 use hands::Role;
 use hands::fake::w;
 use serde_json::{Value, json};
-use server::Served;
 
-/// Its call has come to the question, and there is no room for that to be written.
-fn full(desk: &Desk) -> (PipeReader, PipeWriter, Receiver<Served>) {
-    desk.person.pace.slow.store(500, Ordering::SeqCst);
-    let (from, mut to, end) = desk.connect(Some(FRIEND));
-    to.write_all(b"{\"thirdhand\":1,\"want\":\"mcp\"}\n").unwrap();
-    let mut client = desk.friend();
-    let steps = json!([{"do": "type", "target": "Full name", "text": "Ana"}, {"do": "click", "target": "Import", "risky": true}]);
-    let act = json!({"name": "act", "arguments": {"app": "Form", "steps": steps}});
-    to.write_all(format!("{}\n", client.message("tools/call", act).1).as_bytes()).unwrap();
-    // While the first step is done.
-    for _ in 0..100 {
-        to.write_all(format!("{}\n", client.message("tools/list", json!({})).1).as_bytes()).unwrap();
-    }
-    let began = Instant::now();
-    while desk.person.pace.begun.load(Ordering::SeqCst) == 0 {
-        assert!(began.elapsed() < LONG, "the first step never began");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    // The first step, and the way to the question.
-    std::thread::sleep(Duration::from_millis(1500));
-    (from, to, end)
+/// An app with so much in it that few looks at it fill the pipe.
+fn wordy() -> Desk {
+    let desk = form();
+    let long = |i: usize| w(Role::Text, &format!("{i} {}", "long ".repeat(50))).on(0);
+    desk.fake.world().apps[0].widgets.extend((0..50).map(long));
+    desk
 }
 
-fn look(desk: &Desk) -> Value {
-    let began = Instant::now();
-    let look = desk.client().ask("tools/call", json!({"name": "look", "arguments": {"app": "Form"}}));
-    assert!(read(&look).0 && began.elapsed() < Duration::from_secs(5), "{look}");
-    look
+fn a_look(client: &mut Client) -> (u64, String) {
+    client.message("tools/call", json!({"name": "look", "arguments": {"app": "Form"}}))
+}
+
+fn an_act(client: &mut Client) -> (u64, String) {
+    client.message("tools/call", json!({"name": "act", "arguments": arguments()}))
 }
 
 #[test]
 fn the_persons_stop_ends_it() {
     let desk = form();
-    let (mut from, to, end) = full(&desk);
-    assert!(desk.host.stop());
-    desk.host.go_on().unwrap();
+    let mute = full(&desk, Mute::new(&desk));
+    stop(&desk);
     look(&desk);
     // Whenever it reads again, nobody is asked about what is over. The answer comes in place of the question.
-    drop(to);
-    let mut all = String::new();
-    from.read_to_string(&mut all).unwrap();
-    assert!(all.len() > 2 * 65536, "{}", all.len());
-    assert!(all.contains("Stopped by the person") && !all.contains("input_required"), "{all}");
-    end.recv_timeout(LONG).unwrap();
+    let (said, mute) = mute.answer();
+    assert!(said.contains("Stopped by the person"), "{said}");
+    assert!(!mute.rest().0.contains("input_required"));
     assert!(desk.person.asked.lock().unwrap().is_empty() && desk.record().is_empty());
 }
 
 #[test]
 fn so_does_the_end_of_the_client() {
     let desk = form();
-    let (from, to, end) = full(&desk);
+    let Mute { from, to, end, .. } = full(&desk, Mute::new(&desk));
     drop((from, to));
-    end.recv_timeout(Duration::from_secs(5)).unwrap();
+    over(&end);
     look(&desk);
 }
 
@@ -76,95 +57,71 @@ fn so_does_the_end_of_the_client() {
 #[test]
 fn a_client_that_reads_late_is_asked() {
     let desk = form();
-    let (mut from, to, end) = full(&desk);
-    let reads = std::thread::spawn(move || {
-        let mut all = String::new();
-        from.read_to_string(&mut all).unwrap();
-        all
+    let Mute { from, to, end, .. } = full(&desk, Mute::new(&desk));
+    let (tell, asked) = channel();
+    std::thread::spawn(move || {
+        let mut lines = BufReader::new(from).lines().map_while(Result::ok);
+        lines.by_ref().filter(|l| l.contains("input_required")).for_each(|l| drop(tell.send(l)));
     });
-    std::thread::sleep(Duration::from_millis(500));
+    assert!(asked.recv_timeout(LONG).is_ok(), "it was never asked");
     drop(to);
-    end.recv_timeout(LONG).unwrap();
-    assert!(reads.join().unwrap().contains("input_required"));
+    over(&end);
 }
 
 /// Each question that couldn't be told keeps the place of its call, or there could be any number of them.
 #[test]
 fn a_client_that_asks_on_and_reads_nothing_comes_to_an_end() {
-    let desk = form();
-    // So that few answers fill the pipe.
-    let long = |i: usize| w(Role::Text, &format!("{i} {}", "long ".repeat(50))).on(0);
-    desk.fake.world().apps[0].widgets.extend((0..50).map(long));
-    let (from, mut to, end) = desk.connect(Some(FRIEND));
-    to.write_all(b"{\"thirdhand\":1,\"want\":\"mcp\"}\n").unwrap();
-    let mut client = desk.friend();
-    let mut line = |params: Value| format!("{}\n", client.message("tools/call", params).1);
-    for _ in 0..10 {
-        to.write_all(line(json!({"name": "look", "arguments": {"app": "Form"}})).as_bytes()).unwrap();
-    }
-    std::thread::sleep(Duration::from_millis(1500));
+    let desk = wordy();
+    let (mute, mut client) = (Mute::new(&desk), desk.friend());
+    let looks = mute.fill(40, || a_look(&mut client));
     for _ in 0..40 {
-        to.write_all(line(json!({"name": "act", "arguments": arguments()})).as_bytes()).unwrap();
-        std::thread::sleep(Duration::from_millis(60));
-        assert!(desk.host.stop());
-        desk.host.go_on().unwrap();
+        mute.send(an_act(&mut client));
+        pause(60);
+        stop(&desk);
     }
+    let Mute { from, to, end, .. } = mute;
     let (tell, heard) = channel();
     std::thread::spawn(move || BufReader::new(from).lines().all(|line| tell.send(line.unwrap()).is_ok()));
     let hears = || std::iter::from_fn(|| heard.recv_timeout(Duration::from_secs(1)).ok());
     let mut all: Vec<String> = hears().collect();
     // One that came after them is asked now that somebody reads, and has the app until this.
-    assert!(desk.host.stop());
-    desk.host.go_on().unwrap();
+    stop(&desk);
     all.extend(hears());
     // Now that it reads, each has its one answer, and there is room again.
     let count = |text: &str| all.iter().filter(|l| l.contains(text)).count();
     assert!(count("Too many calls at once") > 0 && count("input_required") <= 1, "{all:?}");
-    assert_eq!(count(r#""id":"#), 50, "{all:?}");
+    assert_eq!(count(r#""id":"#), looks + 40, "{all:?}");
     for _ in 0..10 {
-        to.write_all(line(json!({"name": "act", "arguments": arguments()})).as_bytes()).unwrap();
+        to.send(an_act(&mut client).1).unwrap();
     }
-    std::thread::sleep(Duration::from_millis(300));
-    assert!(desk.host.stop());
+    pause(300);
+    stop(&desk);
     all = hears().collect();
     assert!(all.len() == 10 && !all.iter().any(|l| l.contains("Too many calls at once")), "{all:?}");
     drop(to);
-    end.recv_timeout(LONG).unwrap();
+    over(&end);
 }
 
 /// Stopped, and then cancelled before its question went out: nobody can come back for it, so it keeps no place.
 #[test]
 fn calls_that_are_stopped_and_then_cancelled_leave_room() {
-    let desk = form();
-    let long = |i: usize| w(Role::Text, &format!("{i} {}", "long ".repeat(50))).on(0);
-    desk.fake.world().apps[0].widgets.extend((0..50).map(long));
-    let (from, mut to, end) = desk.connect(Some(FRIEND));
-    to.write_all(b"{\"thirdhand\":1,\"want\":\"mcp\"}\n").unwrap();
-    let mut client = desk.friend();
-    let look = json!({"name": "look", "arguments": {"app": "Form"}});
-    for _ in 0..10 {
-        let line = client.message("tools/call", look.clone()).1;
-        to.write_all(format!("{line}\n").as_bytes()).unwrap();
-    }
-    std::thread::sleep(Duration::from_millis(1500));
+    let desk = wordy();
+    let (mute, mut client) = (Mute::new(&desk), desk.friend());
+    mute.fill(40, || a_look(&mut client));
     for _ in 0..32 {
-        let (id, line) = client.message("tools/call", json!({"name": "act", "arguments": arguments()}));
-        to.write_all(format!("{line}\n").as_bytes()).unwrap();
-        std::thread::sleep(Duration::from_millis(60));
-        assert!(desk.host.stop());
-        desk.host.go_on().unwrap();
-        std::thread::sleep(Duration::from_millis(60));
+        let (id, line) = an_act(&mut client);
+        mute.send((id, line));
+        pause(60);
+        stop(&desk);
+        pause(60);
         let gone =
             json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": id}});
-        to.write_all(format!("{gone}\n").as_bytes()).unwrap();
+        mute.send((id, gone.to_string()));
     }
-    let (last, line) = client.message("tools/call", look);
-    to.write_all(format!("{line}\n").as_bytes()).unwrap();
-    std::thread::sleep(Duration::from_millis(300));
-    drop(to);
-    let all: Vec<Value> =
-        BufReader::new(from).lines().map(|line| serde_json::from_str(&line.unwrap()).unwrap()).collect();
-    end.recv_timeout(LONG).unwrap();
+    let (last, line) = a_look(&mut client);
+    mute.send((last, line));
+    pause(300);
+    let all: Vec<Value> = mute.rest().0.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
     let asked = |m: &&Value| m["result"]["resultType"] == "input_required";
     assert!(!all.iter().any(|m| m.to_string().contains("Too many calls at once")), "{all:?}");
     assert!(read(all.iter().find(|m| m["id"] == last).unwrap()).0);
