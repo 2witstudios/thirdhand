@@ -145,6 +145,13 @@ pub(crate) fn selected(run: i32, name: &str) -> bool {
         if of || says.is_some_and(|v| v.as_bool()) {
             return true;
         }
+        let role = get(&el, "AXRole").and_then(|v| v.downcast::<CFString>().ok()).map(|v| v.to_string());
+        let many = ["AXSelectedChildren", "AXSelectedRows"]
+            .map(|what| (elements(&el, what).len(), fails(&el, what)));
+        println!(
+            "       not selected by {role:?}: AXSelected {:?}, selected in it {many:?}",
+            fails(&el, "AXSelected")
+        );
         at = up;
     }
     false
