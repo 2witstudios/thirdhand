@@ -2,6 +2,8 @@
 the same field. `PROOF` is a checkout with proof/apps built.
 
   claims.py wpf [ROUNDS]    the field "Claims" always says it, and lies deeper, so it is the one that is believed; the cursor is in "Full name"
+
+That no key arrives in "Full name" is also so if the click never puts the cursor there. Only the same run with the mend taken out shows that it does, and has to be red: this one counts only beside that.
 """
 import collections, os, pathlib, sys, time
 import clicks, here, mcp
