@@ -221,7 +221,7 @@ impl Session {
         let windows = self.windows();
         order::lay_behind(self.pid, &windows);
         let waking = pages::wake(self.pid, &windows);
-        crate::nudge::all(self.pid);
+        let unproven = crate::nudge::all(self.pid);
         let held = (scope == Scope::Visible).then(|| self.tables.take()).flatten();
         let whole = held.is_none();
         // Looking again at what is in view, the rows nobody has made yet are the ones known. A look at
@@ -238,6 +238,9 @@ impl Session {
         }
         let loading = pages::loading(&all, &windows);
         let Walk { mut nodes, cut, tables, hidden, named, full, silent, .. } = all;
+        nodes.retain(|n| {
+            !(unproven.page && n.control.in_page() || unproven.frame && n.control.place.pages().len() > 1)
+        });
         self.full.retain(|w| silent.contains(w));
         self.full.extend(full);
         let long = tables.values().any(|t| t.len() > LONG);

@@ -67,7 +67,7 @@ impl Place {
     }
 
     /// The pages it is in, the outermost first.
-    pub(crate) fn pages(&self) -> Vec<Place> {
+    pub fn pages(&self) -> Vec<Place> {
         let mut all: Vec<Place> = self.within().map(|page| Place::Page(Arc::clone(page))).collect();
         all.reverse();
         all

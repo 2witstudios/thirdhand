@@ -33,60 +33,81 @@ fn place(of: &IAccessible) -> Option<Place> {
     Some((x, y, w, t))
 }
 
-/// The middles of a few small things in a page, as the browser knows them now, perhaps old.
-fn small(page: &IAccessible, whole: Place) -> Vec<(i32, i32)> {
-    let (mut found, mut next, mut asked) = (Vec::new(), std::collections::VecDeque::from([page.clone()]), 0);
-    while let Some(one) = next.pop_front() {
-        asked += 1;
-        if asked > 80 || found.len() > 3 {
-            break;
-        }
-        let mut some: [VARIANT; 12] = std::array::from_fn(|_| VARIANT::default());
-        let mut n = 0;
-        // SAFETY: the list and the number live here, and the list is as long as is said.
-        if unsafe { AccessibleChildren(&one, 0, &mut some, &mut n) }.is_err() {
-            continue;
-        }
-        for v in &some[..n as usize] {
-            // SAFETY: the kind is looked at before the object is taken.
-            let kid = unsafe {
-                if v.Anonymous.Anonymous.vt.0 != 9 {
-                    continue;
-                }
-                v.Anonymous.Anonymous.Anonymous.pdispVal.as_ref().and_then(|d| d.cast::<IAccessible>().ok())
-            };
-            let Some(kid) = kid else { continue };
-            if let Some((x, y, w, t)) = place(&kid) {
-                let inside =
-                    x >= whole.0 && y >= whole.1 && x + w <= whole.0 + whole.2 && y + t <= whole.1 + whole.3;
-                if inside && w > 4 && t > 4 && t * 4 < whole.3 {
-                    found.push((x + (w / 2).min(12), y + t / 2));
-                }
-            }
-            next.push_back(kid);
-        }
-    }
-    found
+fn epoch() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |t| t.as_secs_f64())
 }
 
-/// Proof that a page has answered since this began. First a place where nothing is, until the browser holds the whole page for what was hit
-/// last: then it says 'S' of every place. Then a small thing: 'S' goes on until the page itself has answered, and with its answer came all it had to tell.
-fn sure(page: &IAccessible) -> String {
+/// The things in one of a page's, as the browser knows them now.
+fn inside(one: &IAccessible) -> Vec<IAccessible> {
+    let mut some: [VARIANT; 12] = std::array::from_fn(|_| VARIANT::default());
+    let mut n = 0;
+    // SAFETY: the list and the number live here, and the list is as long as is said.
+    if unsafe { AccessibleChildren(one, 0, &mut some, &mut n) }.is_err() {
+        return Vec::new();
+    }
+    let kid = |v: &VARIANT| {
+        // SAFETY: the kind is looked at before the object is taken.
+        unsafe {
+            let v = &v.Anonymous.Anonymous;
+            (v.vt.0 == 9).then(|| v.Anonymous.pdispVal.as_ref()?.cast::<IAccessible>().ok()).flatten()
+        }
+    };
+    some[..n as usize].iter().filter_map(kid).collect()
+}
+
+fn document(one: &IAccessible) -> bool {
+    // SAFETY: an ordinary call; the number is only read if it is one.
+    unsafe {
+        one.get_accRole(&VARIANT::from(0i32)).is_ok_and(|v| {
+            let v = &v.Anonymous.Anonymous;
+            v.vt.0 == 3 && v.Anonymous.lVal == 15
+        })
+    }
+}
+
+/// The points in a few small things of a page, and the pages in frames of it.
+fn small(page: &IAccessible, whole: Place) -> (Vec<(i32, i32)>, Vec<IAccessible>) {
+    let (mut found, mut frames, mut asked) = (Vec::new(), Vec::new(), 0);
+    let mut next = std::collections::VecDeque::from(inside(page));
+    while let Some(one) = next.pop_front() {
+        asked += 1;
+        if asked > 80 {
+            break;
+        }
+        if document(&one) {
+            frames.push(one);
+            continue;
+        }
+        if let Some((x, y, w, t)) = place(&one) {
+            let within =
+                x >= whole.0 && y >= whole.1 && x + w <= whole.0 + whole.2 && y + t <= whole.1 + whole.3;
+            if found.len() < 4 && within && w > 4 && t > 4 && t * 4 < whole.3 {
+                found.push((x + (w / 2).min(12), y + t / 2));
+            }
+        }
+        next.extend(inside(&one));
+    }
+    (found, frames)
+}
+
+/// Proof that a page, or one in a frame of it, has answered since this began. First a place where nothing is, until the browser holds the whole page for
+/// what was hit last: then it says 'S' of every place. Then a small thing in the one asked about: 'S' goes on until that one itself has answered.
+fn sure(page: &IAccessible, whole: Place, first: (i32, i32), kids: &[(i32, i32)]) -> (bool, String) {
     let began = std::time::Instant::now();
     let ms = || began.elapsed().as_millis();
-    let Some(whole) = place(page) else { return "no place".into() };
-    let kids = small(page, whole);
-    let Some(first) = kids.first().copied() else { return format!("nothing small in it, {} ms", ms()) };
+    if kids.is_empty() {
+        return (false, "NOTHING SMALL".into());
+    }
     let (x, y, w, t) = whole;
     let bare =
         [(x + 2, first.1), (x + w - 24, first.1), (x + w / 2, y + t - 3), (x + 2, y + t - 3), (x + 2, y + 2)];
-    let (found, mut turns, mut said) = (ms(), 0, String::new());
+    let (mut turns, mut said) = (0, String::new());
     while ms() < 4000 {
         let blank = at(page, bare[turns % bare.len()]);
         std::thread::sleep(std::time::Duration::from_millis(4));
-        let kid = at(page, first);
+        let kid = at(page, kids[0]);
         turns += 1;
-        if said.len() < 40 {
+        if said.len() < 24 {
             said.extend([blank, kid]);
         }
         if kid != 'S' {
@@ -94,23 +115,54 @@ fn sure(page: &IAccessible) -> String {
         }
         let armed = ms();
         let mut asked = 0;
-        while ms() < 8000 {
+        while ms() < 6000 {
             asked += 1;
             if at(page, kids[asked % kids.len()]) != 'S' {
-                return format!(
-                    "PROVEN {whole:?} found {found}, armed {armed} at turn {turns}, answered {} after {asked}, {said}",
-                    ms()
+                let at = epoch();
+                return (
+                    true,
+                    format!(
+                        "PROVEN armed {armed} at turn {turns}, answered {} after {asked}, at={at:.4} {said}",
+                        ms()
+                    ),
                 );
             }
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
-        return format!("NEVER ANSWERED {whole:?} armed {armed} at turn {turns}, {} ms, {said}", ms());
+        return (false, format!("NEVER ANSWERED armed {armed} at turn {turns}, {} ms, {said}", ms()));
     }
-    format!("NEVER ARMED {whole:?} found {found}, small {kids:?}, turns {turns}, {} ms, {said}", ms())
+    (false, format!("NEVER ARMED turns {turns}, {} ms, {said}", ms()))
 }
 
-pub(crate) fn all(pid: u32) {
-    let Some(times) = std::env::var("TRIAL_HIT").ok().and_then(|t| t.parse::<u32>().ok()) else { return };
+/// What isn't proven: the page itself, or one in a frame.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Unproven {
+    pub(crate) page: bool,
+    pub(crate) frame: bool,
+}
+
+fn proof(page: &IAccessible, bad: &mut Unproven) -> String {
+    let Some(whole) = place(page) else {
+        bad.page = true;
+        return "NO PLACE".into();
+    };
+    let (kids, frames) = small(page, whole);
+    let first = kids.first().copied().unwrap_or((whole.0 + 4, whole.1 + 4));
+    let (fine, mut said) = sure(page, whole, first, &kids);
+    bad.page |= !fine;
+    for frame in frames {
+        let area = place(&frame);
+        let (fine, line) =
+            area.map_or((false, "NO PLACE".into()), |area| sure(page, whole, first, &small(&frame, area).0));
+        bad.frame |= !fine;
+        said += &format!(" / FRAME {area:?} {line}");
+    }
+    format!("{whole:?} {said}")
+}
+
+pub(crate) fn all(pid: u32) -> Unproven {
+    let (mut bad, from) = (Unproven::default(), epoch());
+    let Some(times) = std::env::var("TRIAL_HIT").ok().and_then(|t| t.parse::<u32>().ok()) else { return bad };
     let began = std::time::Instant::now();
     let (mut tops, mut inner) = (Vec::<HWND>::new(), Vec::<HWND>::new());
     // SAFETY: the lists live until these calls are over.
@@ -121,6 +173,10 @@ pub(crate) fn all(pid: u32) {
         }
     }
     inner.retain(|h| crate::desk::class(h.0 as isize) == "Chrome_RenderWidgetHostHWND");
+    if std::env::var_os("TRIAL_IN_SIGHT").is_some() {
+        // SAFETY: only asks whether a window is shown.
+        inner.retain(|h| unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(*h) }.as_bool());
+    }
     let mut said = Vec::new();
     for _ in 0..times {
         for h in &inner {
@@ -136,7 +192,7 @@ pub(crate) fn all(pid: u32) {
                 }
                 let page = IAccessible::from_raw(found);
                 if std::env::var_os("TRIAL_SURE").is_some() {
-                    said.push(sure(&page));
+                    said.push(proof(&page, &mut bad));
                     continue;
                 }
                 let place = page.accLocation(&mut x, &mut y, &mut w, &mut t, &VARIANT::from(0i32));
@@ -149,11 +205,16 @@ pub(crate) fn all(pid: u32) {
         }
     }
     if let Some(file) = std::env::var_os("TRIAL_HIT_LOG") {
-        let line = format!("{} inner windows, {} ms, {said:?}\n", inner.len(), began.elapsed().as_millis());
+        let line = format!(
+            "from={from:.4} {} inner windows, {} ms, {said:?}\n",
+            inner.len(),
+            began.elapsed().as_millis()
+        );
         let _ = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(file)
             .map(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
     }
+    bad
 }

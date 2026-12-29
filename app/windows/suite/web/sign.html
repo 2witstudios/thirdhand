@@ -1,0 +1,16 @@
+<!doctype html><title>Sign</title><h1>Sign</h1><p id="n"></p><button id="b"></button>
+<script>
+// Changes when the test says so and writes down what it does, with the time. ?slow=500: once it is seen again after a change, its thread is busy for so long.
+// ?lines=3000. ?overlay: something of its own lies over all of it. ?churn: title and content change all the time. ?frame=PORT: the same page of another website
+// in a frame, with ?inner and ?islow for how long that one is busy.
+const asks = new URLSearchParams(location.search), inner = asks.has("inner"), slow = +asks.get("slow"), I = inner ? "Inner " : ""; let label = 0, late = false;
+const say = what => fetch("/", { method: "POST", body: JSON.stringify({ two: inner, what, n: label, seen: document.visibilityState, at: Date.now() / 1000 }) });
+const show = () => { n.textContent = (inner ? "Inner number " : "Number ") + label; b.textContent = (inner ? "Inner option " : "Option ") + label; }; show();
+b.onclick = () => say("pressed");
+document.onvisibilitychange = () => { say("seen"); if (document.visibilityState == "visible" && late) { late = false; for (const end = performance.now() + slow; performance.now() < end;); say("free"); } };
+for (let i = 0; i < +asks.get("lines"); i++) document.body.append(Object.assign(document.createElement("p"), { textContent: "Line " + i }));
+if (asks.has("overlay")) { const o = document.createElement("div"); o.style = "position:fixed;inset:0"; o.onclick = () => say("over"); o.setAttribute("aria-label", "Over it all"); o.setAttribute("role", "group"); document.body.append(o); }
+if (asks.has("churn")) { const p = document.body.appendChild(document.createElement("p")); let i = 0; const c = new MessageChannel(); c.port1.onmessage = () => { p.textContent = "Turn " + ++i; document.title = "Sign " + i; setTimeout(() => c.port2.postMessage(0), 4); }; c.port2.postMessage(0); }
+if (asks.has("frame")) { const f = document.createElement("iframe"); f.width = 500; f.height = 220; f.src = `http://localhost:${asks.get("frame")}/sign?inner&slow=${asks.get("islow") || 0}`; document.body.append(f); }
+(async () => { say("open"); for (;;) { label = +await (await fetch(inner ? "/goes2" : "/goes")).text(); late = document.visibilityState != "visible"; show(); say("changed"); } })();
+</script>

@@ -193,13 +193,13 @@ def two_windows(rounds):
     try:
         for k in range(rounds):
             # Both in sight and known; then the person's window goes over one of them only.
-            cover(False); u.SetWindowPos(H(a), None, 0, 0, 480, 600, 0x14); u.SetWindowPos(H(b), None, 500, 0, 480, 600, 0x14); hidden, seen_one, posts = ((a, b, w.posts), (b, a, w.posts2))[k % 2]; time.sleep(.5); known = numbers()
-            u.ShowWindow(H(THEIRS), 4); u.SetWindowPos(H(THEIRS), H(0), *((0, 0, 490, 700) if hidden == a else (495, 0, 500, 700)), 0x10); until(lambda: posts[-1][1]["seen"] == "hidden" and any(s["what"] == "seen" for _, s in posts), 6); time.sleep(1)
+            cover(False); u.SetWindowPos(H(a), None, 0, 0, 480, 560, 0x14); time.sleep(.1); u.SetWindowPos(H(b), None, rect(a)[2] + 8, 0, 480, 560, 0x14); time.sleep(.1); hidden, seen_one, posts = ((a, b, w.posts), (b, a, w.posts2))[k % 2]; time.sleep(.5); known = numbers()
+            u.ShowWindow(H(THEIRS), 4); l_, t_, r_, b_ = rect(hidden); u.SetWindowPos(H(THEIRS), H(-1), l_ - 2, t_ - 2, r_ - l_ + 4, b_ - t_ + 4, 0x10); until(lambda: posts[-1][1]["seen"] == "hidden" and any(s["what"] == "seen" for _, s in posts), 6); time.sleep(1)
             n = 100 + k; w.goes.put(str(n)); w.goes2.put(str(n)); time.sleep(1.5); says = {name: (p[-1][1]["n"], p[-1][1]["seen"]) for name, p in (("Old or new", w.posts), ("The other one", w.posts2))}; now = numbers(); signs = {"covered one": [s for _, s in inner(hidden)], "one in sight": [s for _, s in inner(seen_one)]}; proven = (covered(hidden), covered(seen_one))
             name = {a: "Old or new", b: "The other one"}; result = f"covered page {'OLD' if now[name[hidden]] != n else 'new'}, its inner window {signs['covered one']}; page in sight {'OLD' if now[name[seen_one]] != n else 'new'}, its inner window {signs['one in sight']}"; ok = proven == (True, False); got[result if ok else "DOESN'T COUNT"] += 1
-            print(f"ROUND two {k} | counts {ok} | {result} | covered {proven} | knew {known}, now looks have {now}, the pages say {says}", flush=True)
+            print(f"ROUND two {k} | counts {ok} | {result} | covered {proven}, where {rect(THEIRS)} over {rect(hidden)}, beside {rect(seen_one)} | knew {known}, now looks have {now}, the pages say {says}", flush=True)
             if k < 2: print("  hosts", hosts(w.pid), "handles", {name[h]: inner(h) for h in (a, b)}, flush=True)
-    finally: u.SetWindowPos(H(THEIRS), H(0), 0, 0, 1000, 700, 0x10); cover(True); w.close(); SUM["two"] = (dict(got), {}, ""); print("SUM", BROWSER, "two", SUM["two"], flush=True)
+    finally: u.SetWindowPos(H(THEIRS), H(-2), 0, 0, 1000, 700, 0x10); cover(True); w.close(); SUM["two"] = (dict(got), {}, ""); print("SUM", BROWSER, "two", SUM["two"], flush=True)
 def tells(w):
     """What UI Automation and the window itself say of whose page this is, each by itself."""
     r = here.sh("powershell", "-NoProfile", "-Command", "Add-Type -A UIAutomationClient,UIAutomationTypes; $A=[Windows.Automation.AutomationElement]; $T=[Windows.Automation.TreeScope]; $V=[Windows.Automation.ValuePattern]::ValueProperty; $x=$A::FromHandle([IntPtr]%d); foreach($k in 'Document','Edit'){ foreach($d in $x.FindAll($T::Descendants,(New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty,[Windows.Automation.ControlType]::$k)))){ \"$k '$($d.Current.Name)' = $($d.GetCurrentPropertyValue($V))\" } }" % w.h)

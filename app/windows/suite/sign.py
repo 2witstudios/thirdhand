@@ -1,0 +1,121 @@
+"""Is there a sign that a page has answered since a look began? A page changes while it isn't drawn; then an agent looks, or presses its button by the old name.
+thirdhand asks what lies at a bare place of the page, until the browser says "the page itself" of a small thing too, and then of the small thing until it says so no more: that
+answer the page has to give. Without it nothing of the page is told. Printed beside it: when the page's script let go. An answer before that would prove nothing.
+
+  sign.py chrome|edge KIND:ROUNDS...      half of them looks and half steps. plain-KIND is the same without asking the page, and has to go wrong
+     missed    covered, and thirdhand's preview window never comes: the page is never drawn         unlit    the display is off
+     slow, slower, forever   covered, brought back by thirdhand, and then busy for 0.5 s, 2 s, 12 s
+     back      the person takes their window away, and the look comes at once; busy for 0.5 s        mouse    the same while the mouse goes over it and another program asks what lies there
+     big       3,000 lines, and every core busy      overlay   something of the page's lies over all of it      churn   it changes its title and content all the time, and is busy for 0.5 s
+     frame     the button is in a frame of another website, and that one is busy for 0.5 s           frame-missed, frame-unlit
+     sites     well-known websites as they are: how often there is no bare place, or nothing small
+"""
+import collections, ctypes, json, os, pathlib, random, re, statistics, subprocess, sys, threading, time
+from ctypes import wintypes as t
+sys.path[:0] = [str(pathlib.Path(__file__).parent / "web")]
+import here, mcp, session
+from web import Web
+if not here.CI: raise SystemExit("this puts the display out. Run it in CI")
+u, H = ctypes.windll.user32, ctypes.c_void_p; EACH = ctypes.WINFUNCTYPE(ctypes.c_int, H, H); BROWSER = sys.argv[1]; EXE = {} if BROWSER == "chrome" else {"browser": "Microsoft/Edge/Application/msedge.exe"}
+PROGRAM = pathlib.Path(os.environ["ProgramFiles"], "Google/Chrome/Application/chrome.exe") if BROWSER == "chrome" else pathlib.Path(os.environ["ProgramFiles(x86)"], EXE["browser"])
+SITES = "en.wikipedia.org/wiki/Cat github.com/rust-lang/rust www.bbc.com/news www.google.com/search?q=cat www.amazon.com www.youtube.com www.reddit.com stackoverflow.com/questions developer.mozilla.org/en-US/ news.ycombinator.com www.microsoft.com docs.python.org/3/ www.apple.com www.nytimes.com www.booking.com www.ebay.com maps.google.com www.openstreetmap.org www.figma.com www.linkedin.com".split()
+def cls(h): b = ctypes.create_unicode_buffer(100); u.GetClassNameW(H(h), b, 100); return b.value
+def pid_of(h): p = t.DWORD(); u.GetWindowThreadProcessId(H(h), ctypes.byref(p)); return p.value
+def every(walk, *of):
+    got = []; walk(*of, EACH(lambda h, _: bool(got.append(h)) or True), None); return got
+def shown(h): return any(cls(c) == "Chrome_RenderWidgetHostHWND" and u.IsWindowVisible(H(c)) for c in every(u.EnumChildWindows, H(h)))
+def until(so, seconds, every=.01):
+    end = time.time() + seconds
+    while not so() and time.time() < end: every and time.sleep(every)
+    return bool(so())
+person = subprocess.Popen([sys.executable, pathlib.Path(here.__file__).parent / "person.py"], stdout=subprocess.PIPE, text=True); THEIRS = json.loads(person.stdout.readline())["value"]; threading.Thread(target=person.stdout.read, daemon=True).start()
+def cover(on): u.ShowWindow(H(THEIRS), 3 if on else 7)
+class Mouse:
+    """The person's mouse goes over the page, and another program asks Windows what lies there."""
+    def __init__(self): self.on, self.asked = True, 0; self.t = threading.Thread(target=self.run, daemon=True); self.t.start()
+    def run(self):
+        ole = ctypes.windll.oleacc; ctypes.windll.ole32.CoInitializeEx(None, 0)
+        while self.on:
+            at = t.POINT(random.randrange(80, 800), random.randrange(180, 560)); u.SetCursorPos(at.x, at.y); got, var = H(), (ctypes.c_byte * 24)()
+            if not ole.AccessibleObjectFromPoint(at, ctypes.byref(got), ctypes.byref(var)) and got: self.asked += 1; ctypes.WINFUNCTYPE(ctypes.c_ulong, H)(ctypes.cast(ctypes.cast(got, ctypes.POINTER(H))[0], ctypes.POINTER(H))[2])(got)
+            time.sleep(.003)
+    def end(self): self.on = False; self.t.join(3); return self.asked
+KINDS = {  # the page, thirdhand's own trial switch, how it is hidden, the button that changes
+    "missed": ("", "MISSED", "cover", ""), "unlit": ("", "", "dark", ""), "slow": ("slow=500", "SOON", "cover", ""), "slower": ("slow=2000", "SOON", "cover", ""), "forever": ("slow=12000", "SOON", "cover", ""),
+    "back": ("slow=500", "MISSED", "back", ""), "mouse": ("slow=500", "MISSED", "back", ""), "big": ("lines=3000", "SOON", "cover", ""), "overlay": ("overlay", "MISSED", "cover", ""), "churn": ("churn&slow=500", "SOON", "cover", ""),
+    "frame": ("frame=PORT&islow=500", "SOON", "cover", "Inner "), "frame-missed": ("frame=PORT", "MISSED", "cover", "Inner "), "frame-unlit": ("frame=PORT", "", "dark", "Inner ")}
+LOG, SUM = here.OUT / "sign.log", {}
+def proofs(since): return [l for l in (LOG.read_text("utf-8").splitlines() if LOG.exists() else []) if float(re.match(r"from=([\d.]+)", l)[1]) >= since - .002]
+def start(switch, asks):
+    for k in [k for k in os.environ if k.startswith("TRIAL_")]: del os.environ[k]
+    if switch: os.environ["TRIAL_" + switch] = "1"
+    if asks: os.environ.update(TRIAL_HIT="1", TRIAL_SURE="1", TRIAL_HIT_LOG=str(LOG))
+    return mcp.start(full=True)
+def kind(name, rounds):
+    plain = name.startswith("plain-"); base = name.removeprefix("plain-"); page, switch, how, I = KINDS[base]; got = {d: collections.Counter() for d in ("look", "step")}; true_after, gaps, early = [], [], 0; c = None
+    cover(False); time.sleep(.3)
+    class Site(Web):  # its own port has to be in the address
+        def __init__(self): super().__init__("sign?" + page, **EXE)
+    if "PORT" in page:
+        import http.server; port = 18471; real = http.server.ThreadingHTTPServer.__init__; http.server.ThreadingHTTPServer.__init__ = lambda s, at, h: real(s, (at[0], port), h); page = page.replace("PORT", str(port))
+        try: w = Site()
+        finally: http.server.ThreadingHTTPServer.__init__ = real
+    else: w = Site()
+    h = next(h for h in every(u.EnumWindows) if pid_of(h) == w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))); u.SetWindowPos(H(h), None, 60, 60, 900, 560, 0x14); app, n = str(w.pid), 0
+    burn = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(os.cpu_count())] if base == "big" else []
+    def numbers(out): return tuple(int(m[1]) if (m := re.search(p, out)) else None for p in ((r"\bNumber (\d+)", r"Inner number (\d+)") if I else (r"\bNumber (\d+)",)))
+    def all_said(what, since): return [[s for _, s in posts[at:] if s["what"] == what] for posts, at in zip((w.posts, w.posts2) if I else (w.posts,), since)]
+    try:
+        c = start(switch, not plain)
+        for k in range(rounds):
+            deed = "step" if k % 2 else "look"; want = (n, n) if I else (n,)
+            if how == "dark" and session.SCREEN["now"] == "off": session.screen_on()
+            cover(False)
+            if not until(lambda: numbers(c.look(app)[1]) == want, 40, .1) and base != "overlay": got[deed]["never known"] += 1; print(f"ROUND {name} {k}: not known: {proofs(time.time() - 3)[-1:]}", flush=True); continue
+            cover(True) if how != "dark" else session.screen_off()
+            if not until(lambda: not shown(h), 10): got[deed]["it stayed drawn"] += 1; continue
+            time.sleep(3.5 if switch == "SOON" else .5); since = (len(w.posts), len(w.posts2)); n += 1; w.goes.put(str(n)); I and w.goes2.put(str(n))
+            if not until(lambda: all(all_said("changed", since)), 20): got[deed]["the page didn't change"] += 1; continue
+            time.sleep(random.uniform(.3, .9)); hidden = not shown(h); mouse = Mouse() if base == "mouse" else None
+            if mouse: time.sleep(.2)
+            if how == "back": cover(False); until(lambda: shown(h), 3, 0)
+            t0, looks, asked = time.time(), [], 0; target = f"{I}option {n - 1}".capitalize()
+            if deed == "step": out = c.act(app, ("click", target))[1]; until(lambda: any(all_said("pressed", since)), .3); first = "WRONG PRESS" if any(all_said("pressed", since)) else "nothing pressed"
+            limit = {"forever": 6, "overlay": 6}.get(base, 25)
+            while time.time() - t0 < limit:
+                a = time.time(); r = numbers(c.look(app)[1]); looks.append((round((a - t0) * 1000), round((time.time() - t0) * 1000), r))
+                if all(x == n for x in r): break
+                time.sleep(.02)
+            olds = [l for l in looks if any(x is not None and x < n for x in l[2])]
+            if deed == "look": first = "OLD" if olds else "true at once" if len(looks) == 1 else "not told, then true" if all(x == n for x in looks[-1][2]) else "not told"
+            elif olds: first += ", then an OLD look"
+            if all(x == n for x in looks[-1][2]): true_after.append(looks[-1][1])
+            asked = mouse.end() if mouse else 0; time.sleep(.2); seen, free = all_said("seen", since), all_said("free", since); lines = proofs(t0)
+            # The page itself is proven before " / FRAME", the one in its frame after.
+            ends = []
+            for part, (s, f) in enumerate(zip(seen, free)):
+                s = [x["at"] for x in s if x["seen"] == "visible"]; mine = [float(m[1]) for l in lines for i, half in enumerate(l.split(" / FRAME")) if min(i, 1) == part for m in re.finditer(r"PROVEN[^/]*?at=([\d.]+)", half)]
+                if s and f: ends.append((round((s[0] - t0) * 1000), round((f[0]["at"] - t0) * 1000), [round((m - t0) * 1000) for m in mine[:4]])); before = [m for m in mine if s[0] + .002 < m < f[0]["at"] - .002]; early += bool(before); gaps.extend((m - f[0]["at"]) * 1000 for m in mine[:1])
+                if s and not f and mine and max(mine) > s[0] + .05: early += base == "forever"
+            fine = hidden and (how != "dark" or session.SCREEN["now"] == "off"); got[deed][first if fine else "doesn't count"] += 1
+            print(f"ROUND {name} {k} {deed} | counts {fine} | {first} | looks (begun, ended, what) {looks[:4]}{'...' if len(looks) > 4 else ''} | each page's script (seen, let go, proofs), ms: {ends} | {f'others asked {asked} times | ' if mouse else ''}{[l[22:420] for l in lines[:2]]}", flush=True)
+    finally:
+        [b.kill() for b in burn]
+        if how == "dark": session.screen_on()
+        cover(False); mcp.stop(); w.close()
+        SUM[name] = f"{dict(got['look'])} | {dict(got['step'])} | {early if not plain else '-'} | " + (f"median {statistics.median(true_after):.0f}, longest {max(true_after)}" if true_after else "never") + (f"; proof after the script's end: {min(gaps):.0f} to {max(gaps):.0f}" if gaps else ""); print("SUM", BROWSER, name, SUM[name], flush=True)
+def sites():
+    cover(False); w = Web("sign", **EXE); h = next(h for h in every(u.EnumWindows) if pid_of(h) == w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))); got = collections.Counter(); c = start("", True); os.environ["TRIAL_IN_SIGHT"] = "1"; c = mcp.start(full=True)
+    try:
+        for s in SITES:
+            subprocess.Popen([PROGRAM, f"--user-data-dir={w.profile}", "https://" + s], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4)); time.sleep(7); c.look(str(w.pid)); t0 = time.time(); c.look(str(w.pid)); b = ctypes.create_unicode_buffer(100); u.GetWindowTextW(H(h), b, 100)
+            lines = proofs(t0); main = [l.split(" / FRAME")[0] for l in lines]; r = "nothing asked" if not main else "PROVEN" if "PROVEN" in main[-1] else re.search(r"NEVER \w+|NOTHING SMALL|NO PLACE|no page", main[-1] + "no page")[0]; got[r] += 1
+            frames = lines[-1].split(" / FRAME")[1:] if lines else []; print(f"SITE {s} | {b.value[:50]!r} | {r} | frames {len(frames)}, proven {sum('PROVEN' in f for f in frames)} | {[l[22:260] for l in lines[-1:]]}", flush=True)
+    finally: mcp.stop(); w.close(); SUM["sites"] = f"{dict(got)} | | | "; print("SUM", BROWSER, "sites", SUM["sites"], flush=True)
+print("SCREEN", session.state(), flush=True); session.touched(); bad = 0
+for a in sys.argv[2:]:
+    name, _, many = a.partition(":"); print(f"\n== {name}", flush=True)
+    try: sites() if name == "sites" else kind(name, int(many))
+    except Exception: import traceback; traceback.print_exc(); bad = 1
+print("\n| | looks | steps | an answer before the script let go | true after, ms |\n|---|---|---|---|---|"); [print(f"| {BROWSER}, {n} | {s} |") for n, s in SUM.items()]
+person.terminate(); sys.exit(bad)
