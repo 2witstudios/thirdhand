@@ -306,14 +306,14 @@ The rows are gone through from the top, and the first that fits holds.
   | Win32, WinForms, WPF and WinUI | 20 of 20 looks true, and 20 of 20 presses arrived, for each. The same with the window covered as well | they go on as today, without a check |
   | Electron | 20 of 20 looks old, and 20 of 20 wrong presses | the check. _Not shown yet: that it works as this rule has it. A first build refused all 20, but looked for the inner window in another way. The next one never found it, and so refused every page built on Chromium, those in sight too (run 52431126707)._ |
   | WebView2, in one test app | 20 of 20 looks true, and no wrong press | the check all the same, as other apps that hold one aren't measured |
-  | Firefox | 80 of 80 looks true, and no wrong press, half of them covered as well, but only looked at shortly after the change. **But covered with the display on it can be old:** on Windows Server 2025 in 9 of the first 10 looks, 0.3 s after the change, with 4 wrong presses, and then in none of 10. On Windows 11 on ARM in none of 20. Why isn't known | the rule below. It isn't built yet, and main goes on as today while this is measured |
+  | Firefox | 80 of 80 looks true, and no wrong press, half of them covered as well, but only looked at shortly after the change. **But covered with the display on it can be old:** on Windows Server 2025 in 9 of the first 10 looks, 0.3 s after the change, with 4 wrong presses, and then in none of 10. On Windows 11 on ARM in none of 20. Why isn't known | the rule below. It isn't built yet: until then the build on main still goes on without a check |
 
   **Firefox is in the first Windows release, in one of two ways.** Knowing why it was old isn't the condition; one of these is:
-  - Something is found that keeps a covered page of Firefox up to date, or by which Firefox tells that it is. Then it is worked in as any other.
+  - Something is found that keeps a covered page of Firefox up to date, or by which Firefox tells that it is. Then it is worked in as any other while it is known to be up to date. If it isn't, or that can't be told, the second way holds.
   - Or it goes by the window, as "can't be told" isn't fresh here either:
     - **Wholly covered or minimised, or that can't be told:** nothing is read or done in its pages, and nobody is asked. The reason is "it can't be told whether the browser is drawing it". With the display on, the way on is "Begin with a `front` step to have it there."
     - **In sight, or partly, with the display on:** it goes on as today.
-    - **With the display off:** _open until a page is also looked at 60 s after the change. The first Windows release waits for that too._
+    - **With the display off:** _open until a page is also looked at 20 s and 60 s after the change. The first Windows release waits for that too._
 
   Electron and WebView2 weren't tried with the window covered and the display off at once. An app built on Chromium in which the inner window isn't found is refused. None of this says anything of a locked PC.
 - With the display off only 8 looks counted, since the page never caught up there.
@@ -402,7 +402,7 @@ So the reading form can't be built before the end of that time is measured eithe
 | the same and the steps in Win32 and WinUI, locked with the display off | whether any step is done on a locked PC once its display has gone off. Until then none is |
 | whether what Windows says of the display, off or on, can be relied on behind the lock too | whether any step can be done on a locked PC at all |
 | the same in Firefox, an Electron app, a WebView2 inside another window, WinForms and WPF | which kinds count as fresh |
-| a page of Firefox 60 s after it changed, with the display off | whether it can be read then. The first Windows release waits for it |
+| whether a page of Firefox is still true 20 s and 60 s after a change, with the display off too | whether it can be read with the display off. The first Windows release waits for it |
 | why a look had nothing of a page of Firefox that was in sight, in 1 of the first 10 looks on each system | nothing old was told, but nobody has looked into it |
 | what keeps a covered or minimised page of Firefox up to date, or tells whether it is. If nothing does: what tells that its window is covered | which of the two ways the first Windows release has. It waits for one of them |
 | the first change in Chrome, Edge, an Electron app and a WebView2: a page in sight is read, and one that isn't drawn is refused | whether the first change can go in |
