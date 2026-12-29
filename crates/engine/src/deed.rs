@@ -17,7 +17,8 @@ use crate::reason::signs_in;
 use crate::risk::{Risk, opens};
 use crate::rules::{Answer, By, LONGEST, Level, OFF, Rule, What, Where};
 use crate::saving::save_button;
-use crate::table::{Button, Deed, Need, Ruling, Table, named, sites};
+use crate::table::{Button, Deed, Need, Ruling, Table, sites};
+use crate::text::named;
 use crate::view::{Control, Role, View};
 
 /// What is about to be done, and what the guard may go by.

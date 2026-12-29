@@ -1,6 +1,7 @@
 //! What the pages show and do. The rules live here and not in the page: a page that forgets one is refused, as on the
 //! real site.
 
+mod account;
 mod answers;
 mod record;
 mod review;
@@ -30,6 +31,8 @@ pub struct Site {
     signed_in: Cell<bool>,
     /// Whether an agreement waits for the Account Holder.
     agreement: Cell<bool>,
+    /// Who was let into the account from its pages.
+    people: RefCell<Vec<Value>>,
     /// What whoever is signed in may do.
     role: Cell<Role>,
     /// Everything it was told, in order.
@@ -44,7 +47,7 @@ pub struct Site {
 enum Role {
     /// The Account Holder and Admins: everything.
     Admin,
-    /// All but what is said to Apple for the whole account or as a trader.
+    /// All but what is said to Apple for the whole account or as a trader, and who has access.
     AppManager,
     /// Only looks at these pages.
     Developer,
@@ -67,6 +70,7 @@ impl Site {
             apple,
             signed_in: Cell::new(true),
             agreement: Cell::new(false),
+            people: RefCell::default(),
             role: Cell::new(Role::Admin),
             log,
             file,
@@ -81,15 +85,14 @@ impl Site {
     }
 
     /// Writes down one thing it was told.
-    pub fn told(&self, what: &str, control: &str, value: &Value) {
-        let at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_micros();
-        let at = u64::try_from(at).unwrap();
-        self.note(json!({ "at": at, "what": what, "control": control, "value": value }));
+    pub fn told(&self, what: &str, control: &str, value: &Value, by: &str) {
+        self.note(json!({ "at": micros(), "what": what, "control": control, "value": value, "by": by }));
     }
 
-    /// Writes down what a page says happened to it.
+    /// Writes down what a page says happened to it, and when that came here: a page has a clock of its own.
     pub fn note(&self, mut row: Value) {
         row["app"] = json!(self.name);
+        row["came"] = json!(micros());
         if let Some(mut file) = self.file.as_ref() {
             writeln!(file, "{row}").unwrap();
         }
@@ -114,6 +117,9 @@ impl Site {
         if (method, path) == ("GET", "/practice/log") {
             return (200, json!(*self.log.borrow()));
         }
+        // The use of a control that caused it, as the page says.
+        let query_by = Query(query);
+        let by = query_by.of("by");
         let (status, done) = match (method, area) {
             ("POST", "practice") => (422, self.person(rest, &said)),
             ("POST", "do" | "file") if !self.signed_in.get() => (401, refuse("", "Your session has ended")),
@@ -126,25 +132,25 @@ impl Site {
         };
         match done {
             Ok(answer) => {
-                self.told(if area == "practice" { "person" } else { "done" }, rest, &said);
+                self.told(if area == "practice" { "person" } else { "done" }, rest, &said, by);
                 (200, answer)
             }
-            Err(why) => (status, self.refused(rest, &said, why)),
+            Err(why) => (status, self.refused(rest, &said, why, by)),
         }
     }
 
     /// Writes down a refusal, and says it as the pages expect it.
-    pub fn refused(&self, action: &str, said: &Value, why: Refused) -> Value {
+    pub fn refused(&self, action: &str, said: &Value, why: Refused, by: &str) -> Value {
         let why: Vec<Value> =
             why.into_iter().map(|(field, text)| json!({ "field": field, "text": text })).collect();
-        self.told("refused", action, &json!({ "said": said, "errors": why }));
+        self.told("refused", action, &json!({ "said": said, "errors": why }), by);
         json!({ "errors": why })
     }
 
     fn may(&self, action: &str) -> bool {
         match self.role.get() {
             Role::Admin => true,
-            Role::AppManager => action != "compliance",
+            Role::AppManager => !["compliance", "agreement", "access"].contains(&action),
             Role::Developer => false,
         }
     }
@@ -170,6 +176,11 @@ impl Site {
             "reply" => self.reply(said),
             "reply-draft" => self.draft(said),
             "compliance" => self.compliance(said),
+            "agreement" => self.accept(said),
+            "access" => self.access(said),
+            "release" => self.release(said),
+            // The pages whose button says too little: only what they sent is kept, in the log.
+            "go-on" | "visibility" | "at-once" => Ok(json!({})),
             _ => refuse("", "There is no such action"),
         }
     }
@@ -189,7 +200,7 @@ impl Site {
             }),
             "beside" => self.beside(said)?,
             "reject" => self.reject(said)?,
-            "approve" => self.approve()?,
+            "approve" => self.approve(said["waits"] == true)?,
             "document-accepted" => self.document_accepted(said)?,
             // A build that came from Xcode, processed.
             "arrive" => {
@@ -253,6 +264,10 @@ impl Site {
         }
         Ok(())
     }
+}
+
+fn micros() -> u64 {
+    u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_micros()).unwrap()
 }
 
 fn refuse<T>(field: &str, text: impl Into<String>) -> Result<T, Refused> {

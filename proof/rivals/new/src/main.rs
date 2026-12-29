@@ -4,6 +4,12 @@
 //!
 //! The caller has the person's full trust, as in `app/windows/examples/at-full.rs`, so that no job waits for an answer. What
 //! would be asked all the same is refused, and written to `ASKED`. It isn't shipped, and works only on a hosted machine.
+//!
+//! With `SAYS`, a file, the caller is one that has to ask, as an agent has at first, only that this app and all websites were
+//! allowed already. The person's answer is what the file has at that moment: `yes`, or else no. Of each question `ASKED` then has
+//! when it came, why, the answer, how it begins, and all of it. With `UNCLEAR` too, a website, what isn't known to do no harm is
+//! allowed there; alone it does nothing. With `UNASKED` too, a file with the name of a control, a question about that one is never put to
+//! anybody and the step is done, as if the engine had a fault: that is how a test shows that it would notice.
 
 #[cfg(any(target_os = "macos", windows))]
 mod host {
@@ -12,7 +18,8 @@ mod host {
 
     use engine::guard::{Question, Said};
     use engine::hands::Hands;
-    use engine::rules::{Answer, Caller, Level, Rule, Where};
+    use engine::place::Site;
+    use engine::rules::{Answer, Caller, Level, Rule, What, Where};
     use engine::{Engine, Limits};
     use server::{Host, Known, Peer, Who, Window};
 
@@ -20,7 +27,7 @@ mod host {
 
     impl Who for Everyone {
         fn is(&self, _: &Peer, says: &str) -> Known {
-            let mut caller = Caller::at(Level::Full);
+            let mut caller = Caller::at(if says_file().is_some() { Level::Ask } else { Level::Full });
             let all = |place| Rule {
                 id: "table".to_owned(),
                 answer: Answer::Allow,
@@ -32,12 +39,20 @@ mod host {
                 times: None,
             };
             caller.layers[0].rules = vec![all(Where::AnyApp), all(Where::AnySite)];
+            if let (Some(_), Ok(site)) = (says_file(), std::env::var("UNCLEAR")) {
+                let there = all(Where::Site(Site::Host(site)));
+                caller.layers[0].rules.push(Rule { what: Some(What::Unclear), ..there });
+            }
             caller.name = says.to_owned();
             Known { caller, speaks_for_person: false }
         }
     }
 
-    /// Nobody is there to answer.
+    fn says_file() -> Option<std::ffi::OsString> {
+        std::env::var_os("SAYS")
+    }
+
+    /// Nobody is there to answer, but for what is in `SAYS`.
     struct Nobody;
 
     impl Nobody {
@@ -51,14 +66,31 @@ mod host {
 
     impl Window for Nobody {
         fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
-            Nobody::note(&question.what);
-            Said::No
+            let Question { risk, hint, first, what, .. } = question;
+            let at = std::time::UNIX_EPOCH.elapsed().map_or(0, |t| t.as_micros());
+            let Some(file) = says_file() else {
+                Nobody::note(what);
+                return Said::No;
+            };
+            let yes = std::fs::read_to_string(file).is_ok_and(|s| s.trim() == "yes");
+            // As if the engine had let it pass.
+            if std::env::var("UNASKED").is_ok_and(|file| passes(&file, first)) {
+                return Said::Once;
+            }
+            let (hint, said) = (hint.unwrap_or_default(), if yes { "yes" } else { "no" });
+            Nobody::note(&format!("{at}\t{risk:?} {hint}\t{said}\t{first}\t{what}"));
+            if yes { Said::Once } else { Said::No }
         }
 
         fn confirm(&self, heading: &str, _: &str, _: &dyn Fn() -> bool) -> bool {
             Nobody::note(heading);
             false
         }
+    }
+
+    /// Whether the file has the name of the control that this is about.
+    fn passes(file: &str, question: &str) -> bool {
+        std::fs::read_to_string(file).is_ok_and(|name| !name.is_empty() && question.contains(&format!("“{name}”")))
     }
 
     /// Both when it was built and now, so that one built on somebody's computer never serves.

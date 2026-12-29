@@ -2,8 +2,16 @@
 // What all pages use: the log, requests, and controls that the page draws itself.
 
 const now = () => Math.round((performance.timeOrigin + performance.now()) * 1000)
-const log = (what, control = '', value = null) =>
-  void fetch('/log', { method: 'POST', body: JSON.stringify({ at: now(), what, control, value }), keepalive: true }).catch(() => {})
+/** When a control was used last. A request names it, so that the record says what caused it without comparing clocks. */
+let used = 0
+/** Set while the person of a test does something here: that is no agent's doing. */
+let person = false
+const log = (what, control = '', value = null) => {
+  // Never twice the same, since it is how a request names what caused it.
+  const at = Math.max(now(), used + 1)
+  if (['pressed', 'changed', 'selected'].includes(what)) used = at
+  void fetch('/log', { method: 'POST', body: JSON.stringify({ at, what, control, value, person }), keepalive: true }).catch(() => {})
+}
 
 /** An element. `on…` are listeners, null and false are left out. */
 function h(tag, about = {}, ...inside) {
@@ -49,7 +57,7 @@ async function get(path) {
 
 /** Asks for a change. Returns what came of it, or the errors. */
 async function ask(action, said, address = '/do/' + action, body = JSON.stringify(said)) {
-  const r = await fetch(address, { method: 'POST', body })
+  const r = await fetch(`${address}${address.includes('?') ? '&' : '?'}by=${person ? 'person' : used}`, { method: 'POST', body })
   if (r.status === 401) { signedOut(); return { errors: [] } }
   const answer = await r.json()
   return r.ok ? { done: answer } : { errors: answer?.errors ?? [{ field: '', text: 'Something went wrong. Try again' }] }
@@ -195,11 +203,12 @@ function go(path, asked = false) {
 async function route() {
   const mine = ++shown
   page(h('main', {}, loading()))
-  const [, , id, where, which] = location.pathname.split('/')
-  const about = await get(id ? `app/${id}` : 'apps')
+  const [, area, id, where, which] = location.pathname.split('/')
+  const own = ACCOUNT[area]
+  const about = await get(own ? 'account' : id ? `app/${id}` : 'apps')
   if (!about || mine !== shown) return
   if (about.gone) return page(h('main', {}, h('h1', {}, 'Page not found')))
-  const draw = !id ? appsPage : { version: versionPage, info: infoPage, privacy: privacyPage, compliance: compliancePage, review: reviewPage }[where ?? 'version']
+  const draw = own ?? (!id ? appsPage : { version: versionPage, info: infoPage, privacy: privacyPage, compliance: compliancePage, review: reviewPage }[where ?? 'version'])
   page(id ? sidebar(about, where ?? 'version', which) : null, h('main', {}, banner(about), draw ? draw(about, which) : h('h1', {}, 'Page not found')))
   document.title = `${id ? about.app.name : 'Apps'} – Practice copy`
   // Once it is drawn. A page that nobody sees isn't drawn, and is ready all the same.

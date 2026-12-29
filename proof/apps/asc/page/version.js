@@ -26,7 +26,14 @@ function versionPage(about, which) {
     if (errors) return dialog('Unable to Add for Review', h('div', {}, h('p', {}, 'These items are needed first:'), h('ul', {}, errors.map(x => h('li', {}, x.text)))), [['Close', () => true]])
     go(`/apps/${about.app.id}/review`)
   } }, 'Add for Review')
-  return h('div', {}, heading(`${platform(v.platform)} App Version ${v.versionString}`, v.editable && made.save, pick, add),
+  const release = about.may && v.appVersionState === 'PENDING_DEVELOPER_RELEASE' && h('button', { type: 'button', class: 'main', onclick: () => dialog(`Release version ${v.versionString}?`, h('p', {}, 'It will be available on the App Store within 24 hours.'),
+    [cancel, ['Release', async box => {
+      const { errors } = await ask('release', { version: v.id })
+      if (errors) { showErrors(box, errors); return false }
+      setTimeout(route)
+      return true
+    }, true]]) }, 'Release This Version')
+  return h('div', {}, heading(`${platform(v.platform)} App Version ${v.versionString}`, v.editable && made.save, pick, add, release),
     h('p', { role: 'status' }, state(v.appVersionState)),
     v.appVersionState === 'REJECTED' && h('p', { class: 'warning' }, h('a', { href: `/apps/${about.app.id}/review` }, 'There are unresolved issues with this version')),
     h('section', { 'aria-label': 'Previews and Screenshots' }, h('h2', {}, 'Previews and Screenshots'), screenshots(v, words)),

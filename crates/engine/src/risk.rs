@@ -9,10 +9,12 @@ use crate::found::Found;
 use crate::habit::habit;
 use crate::handing;
 use crate::hands::{Action, App, Kind};
+use crate::instructs::answering;
 use crate::known::{FORMATS, LOOKING, OPENS, SORTS};
+use crate::later::waits;
 use crate::letters::{disguised, readable, spaced};
 use crate::list::distinct;
-use crate::names::{self, answers};
+use crate::names;
 use crate::own::{asked, hands_over};
 use crate::place::Site;
 use crate::reach::{Cursor, Thing, reach};
@@ -131,8 +133,10 @@ pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Optio
 fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
     match thing {
         Thing::Used(c) if chooses(c) => choice(app, c, None, view),
+        // Some systems tell the rows of an open list as options. Anywhere else one can do something at once.
+        Thing::Used(c) if c.role == Role::Option && waits(app, c, view) => row(app, c, view),
         Thing::Used(c) => used(app, c, view),
-        Thing::Chosen(c) if names::agrees(&c.label) || answers(&c.label).is_some() => used(app, c, view),
+        Thing::Chosen(c) if answering(c, view) => used(app, c, view),
         // In a file manager a click only selects.
         Thing::Chosen(c) if c.role == Role::Row && app.kind == Kind::Files && !c.in_page() => None,
         Thing::Chosen(c) if c.role == Role::Row => row(app, c, view),
