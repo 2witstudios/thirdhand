@@ -48,9 +48,10 @@ pub const LONGEST_FILE: usize = 400;
 /// by a button that needs the front. And 4 for the reason why a cursor can't be told. And 32 for a
 /// question in our own window: its client hears at once that it is there, and why it isn't in the chat, and what a client
 /// that isn't trusted says of the rules can make them stricter; one that doesn't read holds up nothing. And 1 for a new stop
-/// that Windows didn't show to another copy. And 12 for the rows of a list that a system tells as options: in such a dialog
+/// that Windows didn't show to another copy. And 60 for a list that opens only after it was closed: it is closed again or told,
+/// or would take the person's next key. And 12 for the rows of a list that a system tells as options: in such a dialog
 /// they wait for the button too. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 14_799;
+pub const MOST_SHIPPED: usize = 14_858;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -68,12 +69,13 @@ pub const MOST_SHIPPED: usize = 14_799;
 /// agent's keys and menu commands out of a window that may be the person's: they deleted from the text they were writing.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
-    // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. The last 10 have the
-    // agent use something before its first key, as the rule for keys wants.
-    (&["crates/hands/"], 2_549),
+    // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
+    // agent use something before its first key, as the rule for keys wants. The last 10 tell whose a key was before its app ended.
+    (&["crates/hands/"], 2_559),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
-    (&["crates/asking/"], 1_300),
+    // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.
+    (&["crates/asking/"], 1_342),
     (&["crates/windows/", "app/windows/"], 8_103),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
