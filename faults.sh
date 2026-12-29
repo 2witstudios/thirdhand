@@ -34,7 +34,7 @@ open-is-milder ~ reach.rs ~ if content || runs { vec![Thing::Opened(c.clone())] 
 space-is-milder ~ reach.rs ~ Cursor::In(c) => by_key(c, view),\n        _ ~ Cursor::In(_) => Vec::new(),\n        _
 default-unjudged ~ reach.rs ~ => all.extend(press(d, view)), ~ => all.extend(press(d, view).into_iter().take(0)),
 choices-uncommitted ~ choosing.rs ~ || !known && !waits(c, view) ~ || !known && !waits(c, view) && false
-no-end ~ run.rs ~ if answered || self.watch.now() >= end ~ if answered
+no-end ~ run.rs ~ if self.watch.now() >= end || !hopes && ( ~ if !hopes && (
 marks-pass ~ text.rs ~ c == '<' && opens_mark(&s[at + 1..]) ~ c == '<' && at == 0 && opens_mark(&s[at + 1..])
 list-left-open ~ steps.rs ~ if let Some(of) = self.unfolded.clone() { ~ if let Some(of) = self.unfolded.clone().filter(|_| self.at > 90) {
 any-change-confirms ~ receipt.rs ~ shows_elsewhere(acted) && took && changed ~ shows_elsewhere(acted) && changed
@@ -388,7 +388,7 @@ held-not-from-a-button-with-a-list@held_seen ~ held.rs ~ | Thing::Command { .. }
 held-though-done-at-once@held_seen ~ held.rs ~ c.role != Role::MenuButton || ~ true ||
 held-though-it-shows@held_seen ~ held.rs ~ own.clone().filter(|_| !shows) ~ own.clone()
 held-as-it-was-called@held_seen ~ held.rs ~ Some(c) => [self.risks.clone(), kinds(c, view)].concat(), ~ Some(_) => self.risks.clone(),
-held-after-leaving@held_seen ~ held.rs ~ let away = |c: &Control| if left { ~ let away = |c: &Control| if false && left {
+held-after-leaving@held_seen ~ held.rs ~ !unread(c) && if left { ~ !unread(c) && if false && left {
 held-after-leaving-if-away@held_leaks ~ held.rs ~ if left { other } ~ if left { gone(c) }
 held-ended-by-an-address@held_leaks ~ held.rs ~ if left { other } ~ if left { there(c).is_empty() }
 held-ended-by-a-blank-page@held_leaks ~ held.rs ~ now.controls.iter().any(Control::in_page) && ~ 
@@ -407,6 +407,30 @@ held-not-for-the-menu@held_seen ~ held.rs ~ Thing::Item(path) => harms || saves(
 undrawn-in-browsers-alone@undrawn_apps ~ done_on.rs ~ own_or_untold) || into()) ~ own_or_untold) || into() && false)
 covered-costs-the-others@undrawn_apps ~ lacks.rs ~ || why == Some(COVERED) && !around.is_empty(); ~ || why == Some(COVERED) && false;
 held-not-for-return@held ~ held.rs ~ Thing::Sent(..) | Thing::Hidden(_) => true, ~ Thing::Sent(..) => false,
+undrawn-people-are-asked@undrawn ~ told.rs ~ self.undrawn().is_none() || self ~ true || self
+undrawn-reloads@undrawn ~ done_on.rs ~ (undrawn(action, view).is_some() || !things.iter().all(reloads)) ~ !things.iter().all(reloads)
+undrawn-step-on-it@undrawn ~ done_on.rs ~ undrawn(action, view).filter(|_| missing) ~ undrawn(action, view).filter(|_| false)
+undrawn-not-found-says-why@undrawn ~ run.rs ~ Receipt::from(m).because(self.seen.undrawn()) ~ Receipt::from(m)
+undrawn-wait-says-why@undrawn ~ steps.rs ~ .because(self.seen.undrawn()) ~
+undrawn-another-windows-page@undrawn ~ told.rs ~ self.undrawn().is_none() || self.controls.iter().any(|c| c.place == *page) ~ self.undrawn().is_none()
+undrawn-receipt-after-it-went@undrawn ~ run.rs ~ .because(lost) ~
+undrawn-going-proves-a-press@undrawn ~ run.rs ~ changed && lost.is_none() ~ changed
+undrawn-any-window-ends-a-choice@undrawn ~ held.rs ~ now.lacks(window) ~ now.undrawn().is_some()
+undrawn-quitting-counts-one@minimised ~ done_on.rs ~ view.undrawn().is_some() && everywhere(action, view) ~ false && everywhere(action, view)
+undrawn-dialog-about-quitting@minimised ~ lacks.rs ~ && !alone && !every ~ && !alone
+undrawn-minimised-counts-everywhere@minimised ~ lacks.rs ~ minimised(self.why(w)) && w.len() ~ false && w.len()
+undrawn-step-without-a-window@minimised ~ done_on.rs ~ !minimised(view.why(window)) ~ true || !minimised(view.why(window))
+undrawn-closes-it@undrawn ~ done_on.rs ~ Action::Keys(chord, _) if chord.commands() && chord.key == "w" => !stays, ~ Action::Keys(chord, _) if chord.commands() && chord.key == "w" => true,
+undrawn-minimised-and-off-everywhere@minimised ~ lacks.rs ~ [Some(MINIMISED), Some(MINIMISED_AND_OFF)] ~ [Some(MINIMISED)]
+undrawn-front-with-the-display-off@minimised ~ lacks.rs ~ let way = if why == MINIMISED { ~ let way = if minimised(Some(why)) {
+undrawn-windows-know-one-reason@minimised ~ done_on.rs ~ !minimised(view.why(window)) ~ view.why(window) != Some(crate::MINIMISED)
+undrawn-others-know-one-reason@minimised ~ done_on.rs ~ !minimised(Some(*why)) ~ *why != crate::MINIMISED
+undrawn-unread-dialog-is-closed@undrawn_later ~ held.rs ~ filter(|d| !unread(d) && now.get(d.id).is_none()) ~ filter(|d| now.get(d.id).is_none())
+undrawn-unread-button-is-gone@undrawn_later ~ held.rs ~ && !(unread(c) || commits(c, before) ~ && !(now.partial() || commits(c, before)
+undrawn-unread-choice-is-gone@undrawn ~ held.rs ~ !unread(c) && if left ~ if left
+undrawn-choice-ends-with-its-window@undrawn ~ held.rs ~ !read || now.lost(c, before); ~ now.lost(c, before);
+undrawn-minimised-ends-a-choice@minimised ~ held.rs ~ !read || now.lost(c, before); ~ !read;
+undrawn-choice-on-another-website@undrawn_later ~ held.rs ~ maybe || here.contains(&page) ~ maybe || true
 LIST
 }
 
