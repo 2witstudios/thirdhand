@@ -54,10 +54,17 @@ pub fn has_a_desktop() -> bool {
     unsafe { ProcessIdToSessionId(std::process::id(), &mut session) }.is_ok() && session != 0
 }
 
+/// Once this copy is the one that serves.
+pub fn begins() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(crate::preview::begins);
+}
+
 /// Ends this process at once. The ordinary way first cuts off the other threads, and hangs for good if
 /// one of them held a lock.
 pub fn end() -> ! {
     crate::held::let_go();
+    crate::preview::ends();
     // SAFETY: ends this very process.
     let _ = unsafe { TerminateProcess(GetCurrentProcess(), 0) };
     std::process::exit(0)
