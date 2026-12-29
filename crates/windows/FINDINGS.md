@@ -336,4 +336,5 @@ Many apps take a text only as its field is left. An agent typed into one, presse
 - **If Save itself doesn't get the focus**, because they come back in that very moment, it isn't pressed either. If the app gives the focus to nothing else, Save is pressed, not confirmed, and the agent is told to look at what was saved.
 - **Behind a screen saver without a password** nothing is in front, so no field is entered or left. After a text a button is refused until it is over. Without a text it is pressed as before.
 - **Not seen:** if the app itself changes the text later, such as a date that it puts in order, the field counts as changed by somebody else. It isn't entered again then.
+- **A field that never takes the focus again**, because the app switched it off right after the text, stays remembered. Each later press of a button in that window waits for it, and the agent is told to look at what was saved.
 - `unleft.py` holds all of it.
