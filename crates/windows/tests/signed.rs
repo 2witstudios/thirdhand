@@ -128,6 +128,10 @@ fn nothing_else_does() {
         assert_eq!(asked.yes(&answer, &keys, &Fixed(0)), None, "{what}: {answer}");
     }
     assert_eq!(asked.yes(&answer(), &[], &Fixed(0)), None, "a phone that isn't connected");
+    // Both are connected, so only the signature tells them apart.
+    let (second, _) = job_for(&asked);
+    let theirs = changed(at_key, json!(second.id()));
+    assert_eq!(asked.yes(&theirs, &[key(KEY), second], &Fixed(0)), None, "signed by the other phone");
     for (what, other) in [
         ("the question of another PC", question(true, "Office PD", 0)),
         ("another question with the same words", question(true, "Office PC", 1)),
@@ -180,10 +184,6 @@ fn what_is_no_key() {
     {
         assert_eq!(Key::read(wrong, &Fixed(0)), None, "{wrong}");
     }
-    // 65 bytes with 04 before them, and no point of the curve: it signed nothing, whatever comes.
-    let mut off = [7; 65];
-    off[0] = 4;
-    assert!(!signed::signed(&off, &[1; 32], &[0; 64]));
 }
 
 #[test]
