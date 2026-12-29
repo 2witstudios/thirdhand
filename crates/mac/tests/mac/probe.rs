@@ -388,7 +388,7 @@ fn presses(pid: i32, name: &str) {
 }
 
 /// Its id, what it is on the page, and whether `choose` is tried on it too.
-const KINDS: [(&str, &str, bool); 20] = [
+const KINDS: [(&str, &str, bool); 27] = [
     ("sel", "<label>Kind sel <select id=k-sel><option>Birch<option>Cedar</select></label>", true),
     (
         "sel-empty",
@@ -457,6 +457,41 @@ const KINDS: [(&str, &str, bool); 20] = [
     ("details", "<details><summary id=k-details>Kind details</summary>More</details>", false),
     ("button", "<button id=k-button>Kind button</button>", false),
     ("link", "<a id=k-link href='#there'>Kind link</a>", false),
+    (
+        "sel-says",
+        "<label>Kind sel-says <select id=k-sel-says aria-haspopup=true><option>Birch<option>Cedar</select></label>",
+        false,
+    ),
+    (
+        "sel-false",
+        "<label>Kind sel-false <select id=k-sel-false aria-haspopup=false><option>Birch<option>Cedar</select></label>",
+        false,
+    ),
+    (
+        "sel-lists",
+        "<label>Kind sel-lists <select id=k-sel-lists aria-haspopup=listbox aria-expanded=false><option>Birch<option>Cedar</select></label>",
+        false,
+    ),
+    (
+        "sel-combo",
+        "<label>Kind sel-combo <select id=k-sel-combo role=combobox><option>Birch<option>Cedar</select></label>",
+        false,
+    ),
+    (
+        "sel-button",
+        "<label>Kind sel-button <select id=k-sel-button role=button aria-haspopup=menu><option>Birch<option>Cedar</select></label>",
+        false,
+    ),
+    (
+        "sel-menu",
+        "<label>Kind sel-menu <select id=k-sel-menu role=menu><option>Birch<option>Cedar</select></label>",
+        false,
+    ),
+    (
+        "sel-link",
+        "<label>Kind sel-link <select id=k-sel-link role=link><option>Birch<option>Cedar</select></label>",
+        false,
+    ),
 ];
 
 pub(super) fn page() -> String {
