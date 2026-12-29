@@ -32,10 +32,9 @@ let n = q.get("n") || "0";
 let slow = 0;
 document.onvisibilitychange = () => {
   heard("Seen " + document.visibilityState + " " + Date.now());
-  if (!slow || document.visibilityState != "visible") return;
-  const end = performance.now() + slow; while (performance.now() < end);
-  heard("Free " + Date.now());
+  if (slow && document.visibilityState == "visible") works(slow);
 };
+const works = ms => { const end = performance.now() + ms; while (performance.now() < end); heard("Free " + Date.now()); };
 const show = how => {
   document.title = "Page " + n; now.textContent = "Now " + n; b.textContent = "Press " + n; f.value = "value " + n;
   heard(how + " " + n + " " + document.visibilityState);
@@ -49,6 +48,7 @@ new EventSource("/events?" + who).onmessage = e => {
   const [what, to] = e.data.split(" ");
   if (what == "set") { n = to; show("Set"); }
   if (what == "slow") { slow = +to; heard("Slow " + to); }
+  if (what == "busy") heard("Busy " + Date.now()).then(() => works(+to));
   if (what == "go") {
     const host = location.hostname == "localhost" ? "127.0.0.1" : "localhost";
     location.href = `http://${host}:${location.port}/old?who=${who}&n=${to}`;

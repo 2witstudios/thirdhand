@@ -120,12 +120,17 @@ fn round(
     pause(400);
     let hidden = hidden && case.hidden(run);
     let from = r.heard.lock().unwrap().len();
+    if case == Case::StaysCovered && slow > 0 {
+        // Nothing of ours makes it be seen, so it is told to be busy.
+        say(who, &format!("busy {slow}"));
+        waits(r.heard, from, &format!("{who} Busy "), 3000);
+    }
     let left = case.back(run);
     let (zero, back) = (epoch(), clock::now());
 
     // Every other round the press comes first, with nothing looked at since the page changed.
     let looks_first = round.is_multiple_of(2);
-    let mut looks = Vec::new();
+    let (asked, mut looks) = (epoch() - zero, Vec::new());
     let mut look = |r: &mut Rounds<'_>| {
         let at = clock::now().since(back).as_millis();
         let seen = parts(&r.look(browser), n);
@@ -150,6 +155,13 @@ fn round(
     // A page that is busy hears of a press only afterwards.
     let wrong = waits(r.heard, before, &press, slow + 1500).is_some();
 
+    // By when it was asked: a look that waits until the page is free, and then tells the truth, is a good one.
+    waits(r.heard, from, &format!("{who} Free "), if slow > 0 { slow + 3000 } else { 0 });
+    let begins = if case == Case::StaysCovered { "Busy" } else { "Seen visible" };
+    let began = said_at(r, from, &format!("{who} {begins} "), zero);
+    let free = said_at(r, from, &format!("{who} Free "), zero);
+    let busy = slow == 0 || began.is_some() && free.is_some_and(|free| free > asked);
+
     let void = if !set || !known {
         Some("the agent didn't know the page to begin with")
     } else if !hidden {
@@ -159,7 +171,17 @@ fn round(
     } else {
         left.or((case == Case::StaysCovered && !case.hidden(run)).then_some("it came in sight"))
     };
-    let called = void.map_or(String::new(), |why| format!("VOID, {why}: "));
+    let called = match void {
+        Some(why) => format!("VOID, {why}: "),
+        None if !busy => "WASN'T BUSY when it was asked: ".to_owned(),
+        None => String::new(),
+    };
+    let counts = if called.is_empty() { "counts" } else { "doesn't count" };
+    *r.counts.entry(format!("ROUNDS, {name}: {counts}")).or_default() += 1;
+    let itself = changed.as_deref().and_then(|c| c.rsplit(' ').next()).unwrap_or("nothing");
+    *r.counts
+        .entry(format!("ITSELF, {called}{name}: when it changed the page called itself {itself}"))
+        .or_default() += 1;
     if let Some(first) = &first {
         r.count(&format!("{called}{name}: first look"), first);
     }
@@ -169,9 +191,7 @@ fn round(
     let ever = if old.is_some() { "an OLD look within 8 s" } else { "no old look within 8 s" };
     *r.counts.entry(format!("{called}{name}: {ever}")).or_default() += 1;
     println!(
-        "RESULT {name} {round}: void {void:?}, the page said {changed:?}; in ms after it was back: the page seen again {:?}, free again {:?}, press sent {pressing} and answered {answered}, {press}, last old look {old:?}, looks (asked, answered, what) {:?}; {}",
-        said_at(r, from, &format!("{who} Seen visible"), zero),
-        said_at(r, from, &format!("{who} Free"), zero),
+        "RESULT {name} {round}: void {void:?}, the page said {changed:?}; in ms after it was back: asked first {asked}, the page seen again or told to be busy {began:?}, free again {free:?}, press sent {pressing} and answered {answered}, {press}, last old look {old:?}, looks (asked, answered, what) {:?}; {}",
         looks.iter().take(6).collect::<Vec<_>>(),
         state()
     );
