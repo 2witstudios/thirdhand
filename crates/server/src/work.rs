@@ -52,11 +52,12 @@ impl Work {
         Some(Running(self))
     }
 
-    /// Lets nothing new begin for good, and waits until all that runs is over, for this long at `most`.
-    pub(crate) fn end(&self, most: Duration) {
+    /// Lets nothing new begin for good, and waits until the steps under way are over: all keys let go and the front given
+    /// back. One takes 1.5 s at most, and 3 s is the end of it.
+    pub(crate) fn end(&self) {
         let mut now = self.now();
         now.ends = true;
-        drop(self.less.wait_timeout_while(now, most, |now| now.running > 0));
+        drop(self.less.wait_timeout_while(now, Duration::from_secs(3), |now| now.running > 0));
     }
 
     /// Whether what runs has to end after the step that it is at.
