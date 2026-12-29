@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_KEYDOWN, W
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, bar, classic, clock, desk, ears, uia};
+use crate::{No, bar, classic, clock, desk, ears, panels, person, uia};
 
 struct Keys {
     ctrl: bool,
@@ -117,16 +117,20 @@ pub(crate) fn press(
         }
         let front = desk::front().ok_or(No::Changed)?;
         s.sure(front)?;
-        // To ask took a moment. A window that the app is only just bringing forward isn't in front yet and would get the key,
-        // so first it has to be done with that. It may have moved its cursor by then too.
+        // To ask took a moment. A window only just coming forward isn't in front yet and would get the key, so that has to be over
+        // first. The PC may be locked by then. In a window for files that look can wait too. So the cursor comes last.
         if !desk::answers(front, until) {
             return Err(No::Hung);
         }
+        person::can_work(true)?;
         let cursor = bar::may(s, front, until)?;
-        if s.focus(windows) != judged {
+        panels::may_press(s, front, None, chord, until)?;
+        if s.focus(windows) != judged || !s.still(judged, chord.puts(), until) {
+            clock::trace("the cursor has moved since the look");
             return Err(No::Changed);
         }
         s.sent(front, closes, cursor, brings);
+        clock::trace("a key goes");
         return send(s.pid, &keys, front);
     }
     // A message can't say that Control or Shift is held.
@@ -138,8 +142,10 @@ pub(crate) fn press(
     let window = window.ok_or(No::Gone)?;
     s.sure(window)?;
     let Some(node) = node else { return Err(No::Front) };
+    let to = classic::field(&node).map_or(node.window, |f| f.0);
+    panels::may_press(s, window, Some(to), chord, until)?;
     s.sent(window, closes, None, brings);
-    if !post(&keys, classic::field(&node).map_or(node.window, |f| f.0)) {
+    if !post(&keys, to) {
         return Err(No::Front);
     }
     Ok(Answer::Shown)

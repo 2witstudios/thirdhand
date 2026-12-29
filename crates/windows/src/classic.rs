@@ -9,7 +9,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use crate::act::{Way, by};
 use crate::desk::{ask, class, id_in_parent, parent, post, style};
 use crate::read::Node;
-use crate::{No, clock, desk, focus};
+use crate::{No, clock, desk, focus, person};
 
 const TRACKBAR_LOWEST: u32 = WM_USER + 1;
 const TRACKBAR_HIGHEST: u32 = WM_USER + 2;
@@ -60,18 +60,22 @@ pub(crate) fn press(node: &Node, own: bool, until: Moment) -> Result<Answer, No>
     if node.element.0.is_none() {
         return press_unfocused(node, until);
     }
-    let radio = style(node.window) as i32 & BS_TYPEMASK == BS_AUTORADIOBUTTON;
-    if own && !radio {
+    let kind = style(node.window) as i32 & BS_TYPEMASK;
+    // One that its app draws itself may go by the mouse and nothing else, so it gets the click.
+    if own && ![BS_AUTORADIOBUTTON, BS_OWNERDRAW].contains(&kind) {
         // A click that is posted would take the focus once the app hears of it. If it was busy and the person has come to another
         // window of it meanwhile, this one would come over theirs. And in a dialog that isn't active a click does nothing.
-        return match focus::window(node) {
+        return match focus::window(node, until) {
             Err(No::CAME) => Err(No::CAME),
+            Err(No::Hung) => Ok(Answer::Silent),
             _ => press_unfocused(node, until),
         };
     }
     match focus::press(node) {
         // The code of Windows Forms decides what a press does, and hears nothing of a message to its window.
         Err(No::THEIRS) if !own => by(node, &[Way::Invoke, Way::Toggle, Way::Select, Way::Default], until),
+        // One of a group of radio buttons would have to change the others as well.
+        Err(No::THEIRS) if kind != BS_AUTORADIOBUTTON => press_unfocused(node, until),
         pressed => pressed?.then(|| told(own)).ok_or(No::Gone),
     }
 }
@@ -83,12 +87,22 @@ fn press_unfocused(node: &Node, until: Moment) -> Result<Answer, No> {
         BS_AUTO3STATE => 3,
         _ => 0,
     };
-    if marks > 0 {
-        let is = ask(node.window, BM_GETCHECK, 0, 0, until).ok_or(No::Hung)?;
-        if ask(node.window, BM_SETCHECK, (is + 1) % marks, 0, until).is_none() {
-            // It may still change when it wakes.
-            return Ok(Answer::Silent);
+    let get = || ask(node.window, BM_GETCHECK, 0, 0, until).ok_or(No::Hung);
+    let is = if marks > 0 { get()? } else { 0 };
+    // As the focus left a field, the app can have switched the button off, or opened something over the window. And the
+    // computer can be locked by now. The window would hear of the press all the same.
+    if node.element.0.is_some() {
+        person::can_work(false)?;
+        if !desk::usable(node.window) {
+            return Err(No::Disabled);
         }
+        if !desk::usable(desk::root(node.window)) {
+            return Err(No::Changed);
+        }
+    }
+    if marks > 0 && ask(node.window, BM_SETCHECK, (is + 1) % marks, 0, until).is_none() {
+        // It may still change when it wakes.
+        return Ok(Answer::Silent);
     }
     let up = parent(node.window).ok_or(No::Gone)?;
     let pressed = (BN_CLICKED as usize) << 16 | id_in_parent(node.window) & 0xFFFF;

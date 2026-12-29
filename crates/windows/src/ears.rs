@@ -11,12 +11,10 @@ use std::time::Duration;
 
 use engine::hands::{Event, Moment, What};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
-    VK_SHIFT,
+    GetAsyncKeyState, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::Input::{
     GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT, RIDEV_INPUTSINK,
@@ -33,7 +31,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::process::Process;
-use crate::{choice, claim, clicks, clock, desk, front, held, order, quirks, typed, used};
+use crate::ticks::{in_full, note};
+pub(crate) use crate::ticks::{last_input, tick};
+use crate::{choice, claim, clicks, clock, desk, front, held, lock, order, quirks, sight, typed, used};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -86,32 +86,6 @@ fn lines() -> MutexGuard<'static, HashMap<u32, Line>> {
     ears().lines.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The system's milliseconds.
-pub(crate) fn tick() -> u64 {
-    // SAFETY: takes nothing.
-    unsafe { GetTickCount64() }
-}
-
-/// The system's own note of the last thing done, heard or not. It counts the pointer's moves too.
-pub(crate) fn last_input() -> u64 {
-    let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
-    // SAFETY: the structure says its own size.
-    let known = unsafe { GetLastInputInfo(&mut last) }.as_bool();
-    in_full(known.then_some(last.dwTime), tick())
-}
-
-/// That time has 32 bits and begins anew after 49.7 days. One that isn't known, or lies ahead, is taken for now.
-fn in_full(time: Option<u32>, now: u64) -> u64 {
-    let ago = time.map_or(0, |t| (now as u32).wrapping_sub(t));
-    if ago <= i32::MAX as u32 { now.saturating_sub(ago.into()) } else { now }
-}
-
-/// Notes until when all is heard, now that this is. A move can be stamped later than the last thing the system noted, which may be a click
-/// still to come. Hardly anybody clicks within 16 ms of a key, and whoever types would be waited for all the time.
-fn note(heard: &AtomicU64, message: u64, last: u64, key: bool) {
-    heard.fetch_max(message.min(last) + u64::from(key), SeqCst);
-}
-
 /// Whether a click made by then may not have been heard yet.
 pub(crate) fn unheard(by: u64) -> bool {
     choice::can_come(by, ears().heard.load(SeqCst), tick())
@@ -130,6 +104,8 @@ pub(crate) fn runs(pid: u32) -> bool {
 
 /// Listens to an app from now on. False if it isn't running.
 pub(crate) fn listen(pid: u32) -> bool {
+    // Nobody's number: those that have ended are let go.
+    also(0);
     let mut lines = lines();
     if let Some(line) = lines.get(&pid) {
         if !line.process.over() {
@@ -142,6 +118,21 @@ pub(crate) fn listen(pid: u32) -> bool {
     lines.insert(pid, Line { process, events: Vec::new(), count: 0 });
     request(pid, true);
     true
+}
+
+/// Hears the windows of a process that draws for an app too. It is held on to, so that no other gets its number meanwhile.
+pub(crate) fn also(pid: u32) {
+    static OTHERS: Mutex<Vec<(u32, Process)>> = Mutex::new(Vec::new());
+    let mut others = lock(&OTHERS);
+    for (pid, _) in others.extract_if(.., |(_, p)| p.over()) {
+        request(pid, false);
+    }
+    if !others.iter().any(|o| o.0 == pid)
+        && let Some(process) = Process::open(pid)
+    {
+        others.push((pid, process));
+        request(pid, true);
+    }
 }
 
 fn request(pid: u32, on: bool) {
@@ -275,6 +266,7 @@ fn run(ready: &Sender<()>) {
     ears().thread.store(unsafe { GetCurrentThreadId() }, SeqCst);
     let all = hook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0);
     let switch = hook(EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_DESKTOPSWITCH, 0);
+    let _ = hook(sight::WORD, sight::WORD, 0);
     let mut hooks: HashMap<u32, HWINEVENTHOOK> = HashMap::new();
     let mut m = MSG::default();
     let _ = ready.send(());
@@ -282,8 +274,9 @@ fn run(ready: &Sender<()>) {
     while unsafe { GetMessageW(&mut m, None, 0, 0) }.0 > 0 {
         if m.message == LISTEN && m.hwnd.is_invalid() {
             let pid = m.wParam.0 as u32;
-            let old =
-                if m.lParam.0 == 0 { hooks.insert(pid, hook(FIRST, LAST, pid)) } else { hooks.remove(&pid) };
+            let new = (m.lParam.0 == 0).then(|| hook(FIRST, LAST, pid));
+            sight::listens(pid, new.is_some_and(|h| !h.is_invalid()));
+            let old = if let Some(new) = new { hooks.insert(pid, new) } else { hooks.remove(&pid) };
             if let Some(old) = old {
                 // SAFETY: a hook this thread set.
                 let _ = unsafe { UnhookWinEvent(old) };
@@ -311,17 +304,26 @@ unsafe extern "system" fn heard(
     event: u32,
     window: HWND,
     object: i32,
-    _: i32,
+    child: i32,
     _: u32,
     at: u32,
 ) {
+    if event == sight::WORD {
+        return sight::word(object, child);
+    }
     if event == EVENT_SYSTEM_DESKTOPSWITCH {
+        sight::anew();
         return front::missed();
     }
-    if event == EVENT_SYSTEM_FOREGROUND {
-        let window = window.0 as isize;
+    let when = || {
         let ago = Duration::from_millis((tick() as u32).wrapping_sub(at).into());
-        return front::reported(window, Moment(clock::now().0.saturating_sub(ago)));
+        Moment(clock::now().0.saturating_sub(ago))
+    };
+    if event == EVENT_SYSTEM_FOREGROUND {
+        return front::reported(window.0 as isize, when());
+    }
+    if object == OBJID_WINDOW.0 {
+        sight::hears(event, window.0 as isize, when());
     }
     if object == OBJID_WINDOW.0 && [EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW].contains(&event) {
         order::lay_on_its_app(window.0 as isize);

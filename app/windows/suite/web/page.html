@@ -26,7 +26,7 @@
 <div id="far"><button id="below">Below the fold</button></div><a href="/slow">Slow Store</a>
 <script>
 // Keeps its own copy of every field, as React pages do: a value set without an event is not known here.
-const S={version:"",notes:"",description:"",category:"Games",phased:false,when:"manual",build:"",track:"",region:"",found:"",one:"",two:"",three:"",four:"",owner:"",late:"",sticky:"",inner:"",deaf:"",zone:"",brief:"",dialog:false,remark:"",town:"Oslo",port:"Oslo",quay:"Oslo",street:"Oslo",county:"Oslo",escapes:0,showing:[],files:[],saved:null,submitted:0,below:0,events:[],webdriver:navigator.webdriver},$=i=>document.getElementById(i);
+const S={version:"",notes:"",description:"",category:"Games",phased:false,when:"manual",build:"",track:"",region:"",found:"",one:"",two:"",three:"",four:"",owner:"",late:"",sticky:"",inner:"",deaf:"",zone:"",brief:"",dialog:false,remark:"",town:"Oslo",port:"Oslo",quay:"Oslo",street:"Oslo",county:"Oslo",escapes:0,showing:[],files:[],read:[],saved:null,submitted:0,below:0,events:[],webdriver:navigator.webdriver},$=i=>document.getElementById(i);
 let q=Promise.resolve();const send=()=>{const b=JSON.stringify(S);q=q.then(()=>fetch("/state",{method:"POST",body:b}).catch(()=>{}))};
 for(const t of ["pointermove","mousedown","mouseup","click","keydown","beforeinput","input","change","focusin","visibilitychange"])document.addEventListener(t,e=>{
  if(t==="pointermove"&&S.events.at(-1)?.t===t)return;
@@ -38,7 +38,7 @@ $("category").addEventListener("change",e=>S.category=e.target.value);
 $("phased").addEventListener("change",e=>S.phased=e.target.checked);
 document.querySelectorAll("[name=when]").forEach(r=>r.addEventListener("change",e=>S.when=e.target.value));
 document.addEventListener("change",()=>setTimeout(send));document.addEventListener("input",()=>setTimeout(send));
-$("shots").addEventListener("change",e=>{S.files=[...e.target.files].map(f=>`${f.name} ${f.size}`);e.target.value="";$("status").textContent=S.files.length+" screenshots added"});
+$("shots").addEventListener("change",e=>{const got=[...e.target.files];S.files=got.map(f=>`${f.name} ${f.size}`);S.read=[];Promise.all(got.map(f=>f.text())).then(all=>{S.read=all;send()});e.target.value="";$("status").textContent=S.files.length+" screenshots added"});
 $("build").onclick=()=>{$("build").setAttribute("aria-expanded","true");$("builds").hidden=false;$("builds").textContent="Loading…";setTimeout(()=>{$("builds").replaceChildren(...["41","42","43"].map(n=>{const o=document.createElement("div");o.role="option";o.textContent="Build "+n;o.onclick=()=>{S.build=n;$("build").textContent="Build "+n;$("builds").hidden=true;$("build").setAttribute("aria-expanded","false");send()};return o}))},600)};
 const track=on=>{$("tracks").hidden=!on;$("track").setAttribute("aria-expanded",on)};$("track").onclick=()=>track(true);
 [...$("tracks").children].forEach(o=>o.onclick=()=>{S.track=$("track").textContent=o.textContent;track(false);send()});

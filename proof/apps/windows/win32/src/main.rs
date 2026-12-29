@@ -12,6 +12,7 @@ use windows::{
         UI::{
             Controls::{BST_CHECKED, Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW}},
             Input::KeyboardAndMouse::{EnableWindow, SetFocus},
+            Shell::{DefSubclassProc, SetWindowSubclass},
             WindowsAndMessaging::*,
         },
     },
@@ -45,6 +46,9 @@ const LAST_CLEAR: usize = CLEAR + CLEARS_MS.len() - 1;
 const THEIRS: usize = 130;
 const UPDATES: usize = 131;
 const ASK: usize = 132;
+/// A field that looks at what is in it as it is left, and a button that goes by the mouse alone.
+const DATE: usize = 133;
+const DRAWN: usize = 134;
 
 /// What the app itself believes, from what it was told.
 #[derive(Default)]
@@ -144,6 +148,19 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
             log("changed", label, json!(now));
         }
         (EMAIL, EN_KILLFOCUS) => log("left", "Email", Value::Null),
+        // What stands there says what the app does: it asks in a box of the system's, opens a dialog of its own, or switches Save off.
+        (DATE, EN_KILLFOCUS) => {
+            let now = text(control);
+            // SAFETY: a live window of ours, or none.
+            unsafe { GetDlgItem(Some(window), SAVE as i32).map(|save| EnableWindow(save, now != "off")) }.ok();
+            if now == "ask" {
+                log("asked", "Date", Value::Null);
+                // SAFETY: a live window and strings of the program's own.
+                unsafe { MessageBoxW(Some(window), w!("That is no date."), w!("Date"), MB_OK) };
+            } else if now == "own" {
+                rename(window);
+            }
+        }
         (THEIRS, EN_CHANGE) => {
             let now = text(control);
             log("changed", "Theirs", json!(now[now.len().saturating_sub(200)..]));
@@ -277,6 +294,16 @@ fn busy() {
     }
 }
 
+/// Hears of the mouse, and doesn't tell its window, as a button with a menu of its own does.
+unsafe extern "system" fn drawn(window: HWND, message: u32, w: WPARAM, l: LPARAM, _: usize, _: usize) -> LRESULT {
+    if message == WM_LBUTTONUP {
+        log("pressed", "More", Value::Null);
+        return LRESULT(0);
+    }
+    // SAFETY: passed on as it came.
+    unsafe { DefSubclassProc(window, message, w, l) }
+}
+
 unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match message {
         WM_COMMAND => told(window, w.0 & 0xFFFF, (w.0 >> 16) as u32, HWND(l.0 as _)),
@@ -331,6 +358,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // A box that asks something in a message box of the system's while it is ticked.
         if std::env::var("PROOF_ASKS").is_ok_and(|v| v == "1") {
             add(main, w!("BUTTON"), "Ask", BS_AUTOCHECKBOX, ASK, (360, 164, 100, 22));
+            add(main, w!("STATIC"), "Date", 0, 0, (290, 60, 100, 18));
+            add(main, w!("EDIT"), "", ES_AUTOHSCROLL | WS_BORDER.0 as i32, DATE, (290, 80, 160, 24));
+            let _ = SetWindowSubclass(add(main, w!("BUTTON"), "More", BS_OWNERDRAW, DRAWN, (290, 110, 100, 28)), Some(drawn), 0, 0);
         }
         if std::env::var("PROOF_BESIDE").is_ok_and(|v| v == "1") {
             // For a person who works in the same app. What they type there is written down.

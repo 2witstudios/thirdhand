@@ -59,6 +59,13 @@ sealed partial class MainWindow : Window
         all.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => Log.Write("mouse", "", new { kind = "up" })), true);
         all.Loaded += (_, _) => { if (Shared.Beside) Theirs(); Log.Write("ready"); };
         if (Shared.Asks) { var ask = new CheckBox { Content = "Ask" }; ask.Checked += (_, _) => Shared.Ask(WinRT.Interop.WindowNative.GetWindowHandle(this)); all.Children.Insert(1, ask); }
+        if (Shared.Moves)
+        {
+            var after = Field("Moves after"); var secret = new PasswordBox { Width = 200 }; AutomationProperties.SetName(secret, "Password");
+            name.PreviewKeyDown += (_, k) => Log.Write("key there", "Full name", k.Key.ToString()); secret.PreviewKeyDown += (_, k) => Log.Write("key there", "Password", k.Key.ToString());
+            after.TextChanged += (_, _) => Shared.Move(after.Text, () => name.Focus(FocusState.Programmatic), () => secret.Focus(FocusState.Programmatic));
+            all.Children.Insert(1, Stack(Orientation.Horizontal, after, secret));
+        }
         Content = all;
         Activated += (_, e) => Log.Activated(e.WindowActivationState != WindowActivationState.Deactivated);
     }

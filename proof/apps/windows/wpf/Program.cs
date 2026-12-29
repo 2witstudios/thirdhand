@@ -48,6 +48,13 @@ sealed class MainWindow : Window
         var clears = Stack(Orientation.Horizontal, [note, .. Shared.Clears.Select(ms => Press($"Clear after {ms} ms", () => Clear(ms)))]);
         Content = Stack(Orientation.Vertical, menu, Said("Full name"), name, Said("Email"), email, Said("Plan"), plan, news, buttons, orders, Press("Delete everything", () => Log.Write("deleted", "Delete everything")), status, clears);
         if (Shared.Asks) { var ask = new CheckBox { Content = "Ask" }; ask.Checked += (_, _) => Shared.Ask(new WindowInteropHelper(this).Handle); ((StackPanel)Content).Children.Insert(1, ask); }
+        if (Shared.Moves)
+        {
+            var after = Field("Moves after"); var secret = new PasswordBox { Width = 240 }; AutomationProperties.SetName(secret, "Password");
+            name.PreviewKeyDown += (_, k) => Log.Write("key there", "Full name", k.Key.ToString()); secret.PreviewKeyDown += (_, k) => Log.Write("key there", "Password", k.Key.ToString());
+            after.TextChanged += (_, _) => Shared.Move(after.Text, () => name.Focus(), () => secret.Focus());
+            ((StackPanel)Content).Children.Insert(1, Stack(Orientation.Horizontal, after, secret));
+        }
         Activated += (_, _) => Log.Activated(true); Deactivated += (_, _) => Log.Activated(false);
         SourceInitialized += (_, _) => Log.PutBehind(new WindowInteropHelper(this).Handle); ContentRendered += (_, _) => { if (Shared.Beside) Theirs(); Log.Write("ready"); };
     }

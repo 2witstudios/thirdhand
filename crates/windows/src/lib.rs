@@ -23,17 +23,20 @@ mod clicks;
 mod clock;
 mod cursor;
 mod desk;
+mod drawn;
 mod ears;
 mod files;
 mod focus;
 mod front;
 mod held;
+pub mod icon;
 mod keys;
 mod kinds;
 mod look;
 mod menus;
 mod order;
 mod pages;
+mod panels;
 pub mod person;
 pub mod pipe;
 mod popups;
@@ -44,8 +47,11 @@ mod quirks;
 mod read;
 mod rows;
 mod session;
+mod sight;
+pub mod signed;
 mod start_menu;
 mod taken;
+mod ticks;
 mod turn;
 mod typed;
 mod uia;
@@ -75,7 +81,8 @@ impl No {
     );
 
     fn trouble(self, permit: Permit) -> Trouble {
-        if self == No::Front { Trouble::NeedsFront(permit) } else { self.reading() }
+        let why = if self == No::Front { person::can_work(true).err() } else { Some(self) };
+        why.map_or(Trouble::NeedsFront(permit), No::reading)
     }
 
     /// Reading never needs the front.
@@ -114,6 +121,7 @@ impl Windows {
     pub fn new() -> Windows {
         uia::start();
         ears::start();
+        drawn::start();
         Windows::default()
     }
 
@@ -128,6 +136,7 @@ impl Windows {
     }
 
     fn carry_out(&self, permit: &Permit, until: Moment) -> Result<Answer, No> {
+        person::can_work(false)?;
         if let Action::Start(file) = permit.action() {
             let app = permit.app();
             let before = desk::open();
@@ -194,6 +203,10 @@ impl Hands for Windows {
             menus::list(&windows, which, until)
         } else {
             let mut judged = None;
+            if matches!(which, Menu::Under(_)) {
+                // It is opened to be read.
+                person::can_work(false).map_err(No::reading)?;
+            }
             if let Menu::Under(path @ [_, ..]) = which
                 && session.in_front()
             {

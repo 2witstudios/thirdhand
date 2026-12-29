@@ -12,13 +12,15 @@ use serde_json::Value;
 use crate::clicks::Clicks;
 use crate::find::Refs;
 use crate::front::{Borrowed, OneFront};
-use crate::guard::{Ask, Guard, Question, Said, Verdict};
+use crate::guard::{Ask, Guard, Verdict};
+use crate::halt::Going;
 use crate::hands::{App, Hands, Moment, Scope};
 use crate::jobs::Jobs;
 use crate::place::Place;
+use crate::question::Asking;
 use crate::receipt::{Receipt, failed};
 use crate::report;
-use crate::rules::{Caller, Level};
+use crate::rules::Caller;
 use crate::run::Run;
 use crate::step;
 use crate::table::{Ruled, Table};
@@ -102,14 +104,6 @@ pub struct Call<'a> {
     pub cancelled: &'a dyn Fn() -> bool,
 }
 
-/// A call that is under way.
-pub(crate) struct Going<'a> {
-    pub(crate) person: &'a dyn Ask,
-    pub(crate) cancelled: &'a dyn Fn() -> bool,
-    /// How often the person had stopped everything when it began.
-    stops: u64,
-}
-
 /// What came of a call.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Outcome {
@@ -143,29 +137,6 @@ struct Chair {
     asking: AtomicBool,
 }
 
-/// The person, with a note at the chair while a question to them is open.
-struct Asking<'a> {
-    person: &'a dyn Ask,
-    note: &'a AtomicBool,
-}
-
-impl Ask for Asking<'_> {
-    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
-        self.note.store(true, Ordering::SeqCst);
-        let said = self.person.ask(question, over);
-        self.note.store(false, Ordering::SeqCst);
-        said
-    }
-
-    fn newest(&self) -> Option<Caller> {
-        self.person.newest()
-    }
-
-    fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
-        self.person.allows(app, level, over)
-    }
-}
-
 /// Turns look and act into work on a platform.
 pub struct Engine {
     pub(crate) hands: Arc<dyn Hands + Send + Sync>,
@@ -174,8 +145,8 @@ pub struct Engine {
     chairs: Mutex<HashMap<u64, Arc<Chair>>>,
     one_front: OneFront,
     pub(crate) clicks: Clicks,
-    stopped: AtomicBool,
-    jobs: Arc<Jobs>,
+    pub(crate) stopped: AtomicBool,
+    pub(crate) jobs: Arc<Jobs>,
 }
 
 /// What was asked about isn't what would be done now.
@@ -208,18 +179,6 @@ impl Engine {
         if stopped {
             self.jobs.stop();
         }
-    }
-
-    pub(crate) fn halted(&self, call: &Going<'_>) -> Option<&'static str> {
-        if self.stopped.load(Ordering::SeqCst) {
-            return Some("Stopped by the person. Don't retry until they resume.");
-        }
-        if self.jobs.stops() != call.stops {
-            return Some(
-                "Stopped by the person while this ran. They let agents go on since, but not with this.",
-            );
-        }
-        (call.cancelled)().then_some("Cancelled.")
     }
 
     /// Shows an app's window, opening the app or a file in it if asked. Without an app, lists them.

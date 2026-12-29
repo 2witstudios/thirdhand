@@ -82,7 +82,7 @@ pub(crate) struct Watch<'a> {
 fn unread(why: Trouble) -> Receipt {
     match why {
         Trouble::Gone => failed(GONE),
-        Trouble::Cannot(why) => failed(format!("It can't be read: {why}.")),
+        Trouble::Cannot(why) => failed(format!("It can't be read: {}.", why.trim_end_matches('.'))),
         _ => failed(HANGS),
     }
 }
@@ -247,12 +247,13 @@ impl<'a> Watch<'a> {
     /// too: waiting with the front borrowed doesn't compile.
     pub(crate) fn borrow<'w>(&'w mut self, forward: Permit, before: &Seen) -> Result<Lease<'w, 'a>, Undone> {
         let (began, from, ticket) = (self.are_still()?, self.person().front.theirs, forward.ticket());
-        let mut lease = Lease { watch: self, began, from, ticket, asked: true };
+        let mut lease = Lease { watch: self, began, from, ticket, asked: true, put_back: false };
         let end = lease.end();
         let came = lease.watch.spend(forward, before, end, LATE);
         let late = |no: &Undone| matches!(no, Undone::Over(Receipt::Failed(why)) if why.words == LATE);
         lease.asked = came.as_ref().err().is_none_or(late);
-        came.map(|_| lease)
+        lease.put_back = came?.answer == Answer::PutBack;
+        Ok(lease)
     }
 
     /// Waits until the system says so of the app in front, until then at most. Not [`pause`](Self::pause),
@@ -301,6 +302,7 @@ pub(crate) struct Lease<'w, 'a> {
     ticket: Ticket,
     /// Whether the app was asked to come, or may have been. Otherwise there is nothing to give back.
     asked: bool,
+    put_back: bool,
 }
 
 impl Lease<'_, '_> {
@@ -390,6 +392,6 @@ impl Drop for Lease<'_, '_> {
         };
         let took = self.watch.now().since(began);
         let (from, ticket) = (self.from, self.ticket);
-        self.watch.borrowed.borrow_mut().push(Borrowed { ticket, from, took, back });
+        self.watch.borrowed.borrow_mut().push(Borrowed { ticket, from, took, back, put_back: self.put_back });
     }
 }

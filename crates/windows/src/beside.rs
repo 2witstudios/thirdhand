@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 use engine::hands::{Moment, What};
 
-use crate::{choice, clock, desk, ears, focus, front, held, lock, quirks};
+use crate::{choice, claim, clock, desk, drawn, ears, focus, front, held, lock, quirks};
 
 struct Beside {
     app: u32,
@@ -55,7 +55,9 @@ fn back(app: u32, window: isize, theirs: isize, since: u64) {
     let called = || {
         // What brought them to their own window is heard a little later.
         let after = since + quirks::HEARD.as_millis() as u64;
-        choice::clicked_window().map_or_else(|| ears::switched_since(after), |last| last == window)
+        // A click in a window that is switched off brings up what is open over it.
+        let there = |last| claim::number(last) == claim::number(window);
+        choice::clicked_window().map_or_else(|| ears::switched_since(after), there)
     };
     let last = ears::last_input();
     // They may have done something just now that isn't heard yet.
@@ -69,7 +71,9 @@ fn back(app: u32, window: isize, theirs: isize, since: u64) {
         }
         return;
     }
-    if desk::front() == Some(window) && desk::shown(theirs) {
+    // One that they minimised stays so. And while the front is lent, the app's windows are the agent's to order.
+    let still = || front::known().theirs == Some(app.into()) && !drawn::folded(theirs);
+    if desk::front() == Some(window) && desk::shown(theirs) && still() {
         clock::trace("the front: the window worked in came over theirs, and theirs is put back");
         front::ask_for(theirs);
         if ears::touched_since(since) {

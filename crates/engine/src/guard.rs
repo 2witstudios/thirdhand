@@ -14,7 +14,7 @@ use crate::folders::looks_into;
 use crate::forbidden::forbidden;
 use crate::found::Found;
 pub use crate::handing::FOR_FILES;
-use crate::handing::Given;
+use crate::handing::{Given, withheld};
 use crate::hands::{Action, App, Moment, Ticket};
 use crate::held;
 use crate::later::{LATER, later};
@@ -214,7 +214,8 @@ impl Guard {
         if let Err(verdict) = arrives(table, app, &there) {
             return verdict;
         }
-        if let Some(no) = forbidden(app, action, view, table.puts()) {
+        let no = forbidden(app, action, view, table.puts());
+        if let Some(no) = no.or_else(|| withheld(app, action, view, table)) {
             return Verdict::Never(no);
         }
         let mut ruling = table.rule(&deed);

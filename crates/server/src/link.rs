@@ -37,7 +37,7 @@ pub enum Want {
     Leave,
     /// The same to go back to the version before, which the person is asked about: it is a way to a guard that knows less.
     Back,
-    /// To end.
+    /// To end, once the steps under way are over.
     Quit,
 }
 

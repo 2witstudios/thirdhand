@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
+use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
 use hands::{Hands, Kind};
@@ -123,7 +124,7 @@ fn go(form: HWND) -> HWND {
     }
 }
 
-fn key(key: VIRTUAL_KEY, held: Option<VIRTUAL_KEY>) {
+fn key(key: VIRTUAL_KEY, held: &[VIRTUAL_KEY]) {
     let one = |key, up| {
         let flags = if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) };
         INPUT {
@@ -138,17 +139,36 @@ fn key(key: VIRTUAL_KEY, held: Option<VIRTUAL_KEY>) {
     unsafe { SendInput(&all, size_of::<INPUT>() as i32) };
 }
 
+/// The icon's thread waits for Explorer, and for whatever it opens. None of that may hold up the key that stops everything.
+#[test]
+#[ignore = "presses the stop key, on a machine nobody is using"]
+fn the_stop_key_works_while_the_icon_hangs() {
+    let ((hang, hangs), (stop, stopped)) = (channel(), channel());
+    windows_hands::icon::show(move || {
+        let _ = hang.send(());
+        loop {
+            std::thread::park();
+        }
+    });
+    assert!(windows_hands::icon::press(std::process::id()));
+    hangs.recv_timeout(Duration::from_secs(5)).expect("the icon's thread hears of the press");
+    std::thread::spawn(move || windows_hands::person::stop_key(move || _ = stop.send(())));
+    pause(500);
+    key(VK_ESCAPE, &[VK_CONTROL, VK_MENU]);
+    stopped.recv_timeout(Duration::from_secs(3)).expect("the stop key is heard");
+}
+
 fn keys(_: HWND) {
     for k in [VK_RETURN, VK_SPACE, VK_Y, VK_A, VK_TAB, VK_SPACE, VK_RETURN, VK_ESCAPE] {
-        key(k, None);
+        key(k, &[]);
     }
-    [VK_A, VK_Y, VK_O].into_iter().for_each(|k| key(k, Some(VK_MENU)));
-    key(VK_RETURN, Some(VK_CONTROL));
+    [VK_A, VK_Y, VK_O].into_iter().for_each(|k| key(k, &[VK_MENU]));
+    key(VK_RETURN, &[VK_CONTROL]);
     // Through everything that can have the focus, pressing each.
     for _ in 0..12 {
-        key(VK_TAB, None);
+        key(VK_TAB, &[]);
         pause(20);
-        key(VK_SPACE, None);
+        key(VK_SPACE, &[]);
         pause(20);
     }
 }
@@ -354,7 +374,7 @@ fn typing_goes_on_and_answers_nothing() {
         if n == 10 {
             asker = Some(Program::start(&folder, "thirdhand.exe", "ask"));
         }
-        key(typed[n % typed.len()], None);
+        key(typed[n % typed.len()], &[]);
         pause(20);
         // SAFETY: takes nothing.
         let front = unsafe { GetForegroundWindow() };

@@ -15,6 +15,7 @@ use crate::price::owing;
 use crate::reach::{Thing, reach};
 use crate::risk::{Risk, blank, quoted, quoted_to, title};
 use crate::says::scope;
+use crate::set::in_list;
 use crate::view::{Control, Id, Role, Tick, View};
 
 /// How many controls a window has at most when it is about one thing.
@@ -171,9 +172,9 @@ impl Draft {
     }
 }
 
-/// The rows that are selected in the window behind these.
+/// What is selected in a list in the window behind these.
 pub(crate) fn selected_behind<'v>(view: &'v View, these: &[Control]) -> impl Iterator<Item = &'v Control> {
-    view.controls.iter().filter(|c| c.selected && c.role == Role::Row && !these.contains(c))
+    view.controls.iter().filter(|c| c.selected && in_list(c) && !these.contains(c))
 }
 
 /// Whether a field of this name says who gets it.
