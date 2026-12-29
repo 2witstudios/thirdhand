@@ -258,6 +258,10 @@ Read from the layouts by a program that presses nothing. That an app goes by the
   - **What is a break** is looked at every 250 ms until nobody has asked for 60 s, so a page that stays in sight is waited for once: the
     window covered or minimised, the display off, the Mac locked or asleep, another tab. Chrome goes on drawing until it has been covered for 1 s, by
     its source. A screen saver counts as a window over all of the screen, and that isn't measured.
+  - **A page in Safari whose script is often busy** counts as a break too, though it stays in sight: a browser that says for 0.8 s neither which
+    tab nor which page it shows isn't known any more. Safari's page doesn't answer while it is busy, and it is asked first, so its tab has no
+    time left to. Busy for 1.5 of every 4 s it was told in 7 of 30 looks on macOS 15 and 3 of 30 on 26 (run 52470313425), and in 29 of 30 on
+    each without that question. Chrome answers all the while: 29 of 30.
   - **Another tab** is a break also if the person left the shown one and came back between two looks. The browser is asked whether the tab is
     still selected. A window that shows no tabs can't be asked, as in full screen without its bar. There another page begins them anew, also after
     a link, and one that was left and came back between two looks isn't noticed. That is read from the code and has no row on a Mac.
