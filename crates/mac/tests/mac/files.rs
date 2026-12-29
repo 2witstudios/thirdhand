@@ -281,8 +281,8 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         // As the person may have set it: pictures, columns and a list.
         ("pictures", &|t| beside::pictures(t)),
         ("columns", &|t| by_rows(t, "1", made, one)),
-        ("list", &|t| by_rows(t, "2", made, one)),
         ("measured", &|t| measured::each_view(t)),
+        ("list", &|t| by_rows(t, "2", made, one)),
         ("unread", &|t| beside::unread(t)),
         ("quick", &|t| beside::quick(t, one)),
         ("as told", &|t| beside::as_told(t, one)),
