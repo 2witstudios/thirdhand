@@ -1,0 +1,70 @@
+name: Measure
+on: { push: { branches: [pu/choice-options] } }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: pu/windows, path: prototype }
+      - id: old
+        uses: actions/cache@v4
+        with: { path: prototype/build/windows, key: "prototype-${{ matrix.os }}-${{ hashFiles('prototype/windows/**') }}" }
+      - name: The program with the mend, with it left out, and main's
+        shell: bash
+        run: |
+          rustup toolchain install
+          for v in mend fault main; do
+            [ $v = fault ] && python plant.py
+            [ $v = main ] && git checkout -q origin/main -- crates
+            touch crates/windows/src/*.rs; cargo build --release --locked -p thirdhand-windows --bins --examples || exit 1
+            mkdir -p kept/$v; cp target/release/thirdhand.exe target/release/examples/at-full.exe kept/$v/
+          done
+      - name: The prototype and its test apps
+        if: steps.old.outputs.cache-hit != 'true'
+        run: |
+          # It lies inside this workspace here, and is none of its members.
+          Add-Content prototype/windows/Cargo.toml "`n[workspace]"
+          prototype/windows/build.ps1; if ($LASTEXITCODE) { exit 1 }
+      - name: Together
+        run: |
+          foreach ($v in "mend", "fault", "main") {
+            New-Item -ItemType Directory -Force app/windows/suite/$v | Out-Null
+            Copy-Item prototype/build/windows/* app/windows/suite/$v -Force
+            Copy-Item kept/$v/* app/windows/suite/$v -Force
+          }
+      - uses: actions/upload-artifact@v4
+        with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
+  lists:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], browser: [Chrome, Edge], built: [mend, fault, main] } }
+    env: { PYTHONUTF8: 1, PROOF: ., BUILT: "${{ github.workspace }}/app/windows/suite/${{ matrix.built }}" }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}" }
+      - run: ./.github/clear-desktop.ps1
+      - name: Test
+        timeout-minutes: 30
+        run: python app/windows/suite/web/lists.py ${{ matrix.browser }} 2
+  # The same machine for both, in turns.
+  long:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], browser: [Chrome, Edge] } }
+    env: { PYTHONUTF8: 1, PROOF: . }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}" }
+      - run: ./.github/clear-desktop.ps1
+      - name: How long a page with 500 options takes to read
+        shell: bash
+        run: for v in main mend mend main main mend; do echo "== $v"; BUILT="$PWD/app/windows/suite/$v" python app/windows/suite/web/long.py ${{ matrix.browser }}; done
