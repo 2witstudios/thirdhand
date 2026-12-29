@@ -125,7 +125,7 @@ pub(crate) fn press(
         person::can_work(true)?;
         let cursor = bar::may(s, front, until)?;
         panels::may_press(s, front, None, chord, until)?;
-        if s.focus(windows) != judged || !s.still(judged) {
+        if s.focus(windows) != judged || !s.still(judged, chord.puts(), until) {
             clock::trace("the cursor has moved since the look");
             return Err(No::Changed);
         }

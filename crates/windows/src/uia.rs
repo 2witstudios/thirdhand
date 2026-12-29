@@ -4,6 +4,7 @@ use std::sync::OnceLock;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
+use engine::hands::Moment;
 use engine::view::Tick;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Gdi::PtInRect;
@@ -14,6 +15,8 @@ use windows::Win32::System::Ole::{
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
 use windows::core::{BSTR, Interface, Result};
+
+use crate::clock;
 
 /// A control, as the system hands it out. Nothing for one that was read without UI Automation.
 #[derive(Clone)]
@@ -342,6 +345,16 @@ pub(crate) fn id_at((x, y): (i32, i32)) -> Option<String> {
         .ok()
         .map(|id| id.to_string())
         .filter(|id| !id.is_empty())
+}
+
+/// What this finds, if it does within this time. Asked on another thread: an app can stop answering halfway.
+pub(crate) fn in_time<T: Send + 'static>(
+    until: Moment,
+    what: impl FnOnce() -> Option<T> + Send + 'static,
+) -> Option<T> {
+    let (tell, told) = channel();
+    std::thread::spawn(move || tell.send(what()));
+    told.recv_timeout(clock::left(until)).ok().flatten()
 }
 
 /// The control with the keyboard, whichever app it is in.

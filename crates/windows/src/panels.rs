@@ -3,7 +3,6 @@
 //! names that Windows gives its parts and never by what they are called.
 
 use std::collections::HashMap;
-use std::sync::mpsc::channel;
 
 use engine::chord::{Chord, Stays};
 use engine::hands::{Action, Moment};
@@ -13,7 +12,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow, IDCANCEL, IDO
 use crate::desk::{self, Win, at, class, id_in_parent, parent};
 use crate::read::Node;
 use crate::session::Session;
-use crate::{No, clock, files, uia};
+use crate::{No, files, uia};
 
 const WHY: &str = "A window of Windows' own for files is open. Only its rows, its search field, the field for the file's name and \
     the buttons that open, save and cancel are used there: anything else could rename a file or throw it away. So nothing was done.";
@@ -138,23 +137,19 @@ fn drawn(until: Moment) -> Place {
     }
 }
 
-/// The name and the class that UI Automation has for something. Asked on another thread: an app can stop answering halfway.
+/// The name and the class that UI Automation has for something.
 fn told(
     until: Moment,
     what: impl FnOnce() -> Option<uia::Element> + Send + 'static,
 ) -> Option<(String, String)> {
-    let (tell, told) = channel();
-    std::thread::spawn(move || {
-        let names = |e: uia::Element| {
-            // SAFETY: an ordinary call.
-            let id = e.ask(|e| unsafe { e.CurrentAutomationId() }).ok()?;
-            // SAFETY: the same.
-            let class = e.ask(|e| unsafe { e.CurrentClassName() }).ok()?;
-            Some((id.to_string(), class.to_string()))
-        };
-        tell.send(what().and_then(names))
-    });
-    told.recv_timeout(clock::left(until)).ok().flatten()
+    uia::in_time(until, move || {
+        let e = what()?;
+        // SAFETY: an ordinary call.
+        let id = e.ask(|e| unsafe { e.CurrentAutomationId() }).ok()?;
+        // SAFETY: the same.
+        let class = e.ask(|e| unsafe { e.CurrentClassName() }).ok()?;
+        Some((id.to_string(), class.to_string()))
+    })
 }
 
 /// Whether this key goes there. Most others work on the chosen file, or on the window: Ctrl+Shift+N makes a folder from any of these.
