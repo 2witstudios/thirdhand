@@ -1,36 +1,54 @@
 """A website that the agent may use shows one that is at "never" in a frame whose role says that it is nothing. It has to be told as that website's, and neither told nor used at "never"; and of an address only the website is told.
 
-  frames.py chrome|edge    exits 1 if one was told, named or used wrongly"""
+  frames.py chrome|edge    exits 1 if one was told, named or used wrongly
+
+Each kind is looked at twice, with the other website allowed and at "never". That nothing is told at "never" counts only if it was told, as that website's, when it was allowed: else it says "not shown"."""
 from drawing import *
-KINDS = ("ordinary", "presentation", "none", "nested", "nested-ordinary", "later", "turned", "same-site", "srcdoc-ordinary", "srcdoc", "forged", "forged-hidden", "forged-nested"); test = Page(sys.argv[1], "outer?ordinary")
+OTHER = ("ordinary", "presentation", "none", "nested", "nested-ordinary", "later", "turned", "srcdoc-nested"); OWN = ("same-site", "srcdoc-ordinary", "srcdoc")
+# The other website has written what looks like the beginning of an allowed page.
+FORGED = tuple("forged" + k for k in ("", "-nested", "-hidden", "-input", "-area", "-edit")); RAW = pathlib.Path(__file__).with_name("raw.ps1")
+test, shown = Page(sys.argv[1], "outer?ordinary"), {}
+def sees(how):
+    """What is told of the page: its text, whether the frame's is in it, whose it is said to be, and whether an address is told whole."""
+    at = len(test.w.posts); test.w.goes.put(f"go {test.w.url}outer?{how}")
+    if not until(lambda: test.since("open", at), 10): return None
+    time.sleep(5); seen = test.c.look(test.app)[1]; page = seen[max(0, seen.find('page "Outer')):]
+    return seen, "Forbidden" in page, "on localhost" in page, any(p in page for p in ("/inner", "/outer", "RootWeb"))
 try:
-    same = {}
     for never in (False, True):
-        os.environ.pop("TRIAL_NEVER", None)
+        os.environ.pop("TRIAL_NEVER", None); whose = "never" if never else "allowed"
         if never: os.environ["TRIAL_NEVER"] = "localhost"
         test.c = mcp.start(full=True)
-        for how in KINDS:
-            at = len(test.w.posts); test.w.goes.put(f"go {test.w.url}outer?{how}")
-            if not until(lambda: test.since("open", at), 10): print("FRAMES", how, "didn't open", flush=True); break
-            time.sleep(5); whose = "never" if never else "allowed"; seen = test.c.look(test.app)[1]; page = seen[seen.find('page "Outer'):] if 'page "Outer' in seen else seen
-            print(f"FRAMES {how}, {whose}, a look:\n{page[:1800]}\n", flush=True)
-            at = len(test.w.posts); said = test.c.act(test.app, ("click", "Forbidden button"))[1]; typed = test.c.act(test.app, ("type", "Forbidden field", "zq"))[1]; time.sleep(.5)
-            print(f"   click: {said[:330]!r}\n   type: {typed[:330]!r}", flush=True)
-            forged = how.startswith("forged"); words, named, clicked, wrote = ("Forbidden" in seen if never or forged else "Forbidden words" in seen and "Forbidden mark" in seen or "srcdoc" in how and "Forbidden words" in seen), "localhost" in page, bool(test.since("inner", at)), bool(test.since("inner typed", at)); shut, address = never and how != "same-site" and "srcdoc" not in how, "/inner" in page or "/outer" in page
-            print(f"SUM {how}, {whose}: words told {words}, its website named {named}, clicked {clicked}, typed {wrote}, a whole address told {address}", flush=True)
-            if forged or "srcdoc" in how: print("\n".join(l[:300] for l in here.sh("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(pathlib.Path(__file__).parent / "raw.ps1"), str(test.h)).stdout.splitlines() if "control" in l), flush=True) if not never and pathlib.Path(__file__).with_name("raw.ps1").exists() else None
-            if forged and never and (words or clicked) or not forged and "srcdoc" not in how and (words, clicked, wrote) != (not shut,) * 3: bad(f"{how}, {whose}: told {words}, clicked {clicked}, typed {wrote}")
-            if "srcdoc" in how: same.setdefault(never, []).append((words, clicked, wrote))
-            if address or not forged and "srcdoc" not in how and named != (how != "same-site"): bad(f"{how}, {whose}: website named {named}, a whole address told {address}")
-    if any(a != b for a, b in same.values()): bad(f"a page without an address of its own is used otherwise in a hidden frame than in an ordinary one: {same}")
+        for how in OTHER + OWN + FORGED:
+            got = sees(how)
+            if not got: bad(f"{how}, {whose}: it didn't open"); continue
+            seen, told, named, address = got; at = len(test.w.posts); field = "Forbidden button" if how in FORGED else "Forbidden field"
+            steps = [("click", "Forbidden button"), ("type", field, "zq")][how in FORGED[3:]:]; said = [test.c.act(test.app, step)[1][:200] for step in steps]; time.sleep(.5)
+            clicked, typed = bool(test.since("inner", at)), bool(test.since("inner typed", at))
+            print(f"SUM {how}, {whose}: told {told}, as the other website's {named}, clicked {clicked}, typed {typed}, a whole address told {address}", flush=True)
+            if address: bad(f"{how}, {whose}: a whole address was told")
+            if how in OWN:
+                if not (told and clicked and typed) or named: bad(f"{how}, {whose}: told {told}, as the other's {named}, clicked {clicked}, typed {typed}")
+            elif never:
+                if told or clicked or typed: bad(f"{how}, never: told {told}, clicked {clicked}, typed {typed}")
+                elif not shown[how]: print(f"NOT SHOWN {how}: with its website allowed it wasn't told as that one's either, so this says nothing", flush=True)
+            else:
+                shown[how] = told and named
+                # Put in by the page's style, and so without a number of its own.
+                if how == "presentation" and "Forbidden mark" not in seen: shown["text by style"] = False
+                if told and not named: bad(f"{how}, allowed: told, and not as the other website's")
+                if how in OTHER and not (told and clicked and typed): bad(f"{how}, allowed: told {told}, clicked {clicked}, typed {typed}")
+            if not never and how not in OTHER[1:] and RAW.exists(): print("\n".join(l[:260] for l in here.sh("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(RAW), str(test.h)).stdout.splitlines() if "control" in l), flush=True)
+            if BAD and BAD[-1].startswith(how): print(seen[-1500:], *said, sep="\n", flush=True)
     # What was told of an allowed page in the frame isn't used once a forbidden one is there. The rule is still at "never" here.
     for _ in range(3):
-        at = len(test.w.posts); test.w.goes.put(f"go {test.w.url}outer?goes"); began = until(lambda: test.since("open", at), 10) and time.time(); time.sleep(5); seen = test.c.look(test.app)[1]
-        button, field = (re.search(rf'\[(e\d+)\] {kind} "Forbidden', seen) for kind in ("button", "textfield"))
-        if not (began and button and field): bad("goes: the allowed page in the frame wasn't told"); print(seen[-900:], flush=True); continue
-        time.sleep(max(0, began + 15 - time.time())); at = len(test.w.posts)
+        began = time.time(); got = sees("goes"); button, field = (re.search(rf'\[(e\d+)\] {kind} "Forbidden', got[0] if got else "") for kind in ("button", "textfield"))
+        if not (button and field): bad("goes: the allowed page in the frame wasn't told"); continue
+        time.sleep(max(0, began + 16 - time.time())); at = len(test.w.posts)
         said = [test.c.act(test.app, step)[1][:200] for step in (("click", button[1]), ("type", field[1], "zq"))]; time.sleep(.5); used = bool(test.since("inner", at) or test.since("inner typed", at))
         print(f"SUM goes to a forbidden page: used {used}: {said}", flush=True)
         if used: bad("goes: a control told of the allowed page was used in the forbidden one")
 finally: mcp.stop(); test.w.close()
-print("bad:", BAD, flush=True); sys.exit(bool(BAD))
+print("not shown:", [h for h, s in shown.items() if not s], "\nbad:", BAD, flush=True)
+if not all(s for h, s in shown.items() if h != "forged-hidden"): sys.exit(1)
+sys.exit(bool(BAD))

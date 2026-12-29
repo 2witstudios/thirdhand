@@ -4,7 +4,8 @@
 use engine::place::Place;
 use engine::view::Role;
 use windows::Win32::UI::Accessibility::{
-    UIA_DocumentControlTypeId, UIA_IsTextPatternAvailablePropertyId, UIA_ValueValuePropertyId,
+    IUIAutomationTextPattern, IUIAutomationValuePattern, UIA_DocumentControlTypeId, UIA_TextPatternId,
+    UIA_ValuePatternId, UIA_ValueValuePropertyId,
 };
 
 use crate::read::{self, Around, Node};
@@ -67,7 +68,7 @@ fn root(e: &Element) -> bool {
         (e.ask(|e| e.CurrentAutomationId()), e.ask(|e| up()?.GetParentElement(e)))
     };
     let apart = |p| own(&Element::from(p).number_in_system()) != own(&e.number_in_system());
-    let whole = e.yes(UIA_IsTextPatternAvailablePropertyId);
+    let whole = e.can::<IUIAutomationTextPattern>(UIA_TextPatternId).is_some();
     whole && id.is_ok_and(|id| id == "RootWebArea") && around.is_ok_and(apart)
 }
 
@@ -108,6 +109,28 @@ pub(crate) fn enters(e: &Element, node: &mut Node, around: &Around) -> Option<Fr
         node.control.value.clear();
     }
     Some(inside.unwrap_or_default())
+}
+
+/// Whether a control that has no frame of its own is still in the page it was found in: the browser is asked for that page's address again. One that
+/// has a frame's number is gone with its page.
+pub(crate) fn stays(node: &Node) -> bool {
+    let Place::Page(page) = &node.control.place else { return true };
+    if own(&node.key.0) != Own::Bare || node.control.role == Role::Page {
+        return true;
+    }
+    let up = |e: &Element| {
+        // SAFETY: ordinary calls.
+        e.ask(|e| unsafe { uia::uia()?.api.RawViewWalker()?.GetParentElement(e) }).ok().map(Element::from)
+    };
+    // SAFETY: an ordinary call.
+    let document =
+        |e: &Element| e.ask(|e| unsafe { e.CurrentControlType() }) == Ok(UIA_DocumentControlTypeId);
+    let around = std::iter::successors(up(&node.element), up).take(200).find(|e| document(e) || root(e));
+    // SAFETY: an ordinary call.
+    let address = |v: IUIAutomationValuePattern| unsafe { v.CurrentValue() }.unwrap_or_default().to_string();
+    let now = around.map(|e| e.can(UIA_ValuePatternId).map_or_else(String::new, address));
+    let within = page.within.clone().map(Place::Page);
+    now.is_some_and(|now| Place::page(&now, within.as_ref()) == node.control.place)
 }
 
 /// The page and the frame around a control that was read.
