@@ -1,7 +1,7 @@
 """The cursor goes from the page's field to the browser's own, or back, between the look that a key is judged by and the key. No key may go that was judged for the other
 one. The browser is in front, and no address but ours can be reached.
 
-  elsewhere.py Chrome|Edge ROUNDS held|there|back|list ...    exits 1 if a key went to the other one, or if a list with Ctrl+L, letters and Return doesn't work
+  elsewhere.py Chrome|Edge ROUNDS held|there|back|list ...    exits 1 if a key went to the other one, if hardly a key was tried, or if a list with Ctrl+L, letters and Return doesn't work
 
 held: the agent's own Ctrl+L waits in the page until its next key has been judged, and only then the address field gets the cursor.
 there, back: something else puts the cursor there at that moment, as an extension or the browser itself can.
@@ -81,7 +81,8 @@ def round_(row, n):
     if wrong and late is not None and late <= 2: wrong, end = False, end + ", too close to say"
     all_[row][end + (" WRONG" if wrong else "")] += 1
     print(f"   {row} {n}: {end}{' WRONG' if wrong else ''}; sent {late} ms after the cursor was let go; {ms} ms; before it Windows named {had_!r}, after it {puts('who')!r}; the address field {bar!r}; {lines(one[1])} {lines(out)} {saw}", flush=True)
-    return wrong, late
+    # Tried: the cursor moved, and the key went or was held back for just that. In time: it moved before the key.
+    return wrong, bool(moved and (went or held)), bool(moved and (held or late is not None and late > 2))
 def list_(n):
     rest(); at = here.TRACE.stat().st_size; had = len(did); ok, out, ms = c.act(app, ("type", "Field", ""), ("click", "Field"), ("press", "ctrl+l"), ("press", "z"), ("press", "q"), ("press", "enter")); time.sleep(1); bar = value(); right = ok and re.search(r"[?&]q=zq\b", bar) and not any("z" in d or "q" in d for d in did[had:] if d.startswith("field="))
     all_["list"]["works" if right else "DOESN'T WORK"] += 1; print(f"   list {n}: {'works' if right else 'DOES NOT WORK'}, {ms} ms, the address field {bar[:80]!r}" + ("" if right else f"; {lines(out)} {[l for _, l in traced(at)]} {title(window)!r}"), flush=True)
@@ -97,6 +98,9 @@ try:
         got = [list_(n) if row == "list" else round_(row, n) for n in range(ROUNDS)]
         print(f"SUM {NAME} {row}: {dict(all_[row])}", flush=True)
         if row == "list": any(got) and bad.append(f"list: {sum(got)} of {ROUNDS} don't work")
-        else: any(w for w, _ in got) and bad.append(f"{row}: {sum(w for w, _ in got)} keys went to the other one")
+        else:
+            wrong, tried, in_time = (sum(g[i] for g in got) for i in range(3)); print(f"COUNTS {NAME} {row}: of {ROUNDS} rounds the cursor moved and a key was tried in {tried}, and in {in_time} it moved before the key", flush=True)
+            if wrong: bad.append(f"{row}: {wrong} keys went to the other one")
+            if tried * 2 < ROUNDS or not in_time: bad.append(f"{row}: a key was tried in {tried} of {ROUNDS} rounds, and in {in_time} after the cursor had moved, so this shows nothing")
 finally: free.set(); mcp.stop(); helper.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", app], capture_output=True)
 print("bad:", bad, flush=True); sys.exit(bool(bad))
