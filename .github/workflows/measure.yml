@@ -24,7 +24,7 @@ jobs:
           New-Item -ItemType Directory -Force app/windows/suite/build, kept | Out-Null
           Copy-Item target/release/examples/at-full.exe kept; Copy-Item crates/windows/src/drawn.rs kept
           $now = Get-Content -Raw crates/windows/src/drawn.rs; $new = $now.Replace(" && apps::runs(pid, kinds::BROWSERS))", " && (true || apps::runs(pid, kinds::BROWSERS)))"); if ($new -eq $now) { exit 1 }
-          Set-Content -NoNewline crates/windows/src/drawn.rs $new
+          [IO.File]::WriteAllText("$PWD/crates/windows/src/drawn.rs", $new)
           cargo build --release --locked -p thirdhand-windows --example at-full; if ($LASTEXITCODE) { exit 1 }
           Copy-Item target/release/examples/at-full.exe app/windows/suite/build/at-full-main.exe
           Copy-Item kept/drawn.rs crates/windows/src/drawn.rs; Copy-Item kept/at-full.exe target/release/examples/at-full.exe
