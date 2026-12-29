@@ -103,7 +103,9 @@ impl Try {
         let before = self.wrong.len();
         if catch_unwind(AssertUnwindSafe(|| row(self))).is_err() {
             self.wrong.push(format!("{name}: it panicked"));
-            window::aside(i32::try_from(self.mac.find(self.browser).unwrap().run).unwrap());
+            if let Some(app) = self.mac.find(self.browser) {
+                window::aside(app.run as i32);
+            }
             println!("       the window for files is gone: {}", beside::closes(self));
             *self.wants.lock().unwrap() = "";
             let _ = Command::new("open").arg(&self.theirs_at).status();
