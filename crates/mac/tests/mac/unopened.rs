@@ -60,14 +60,11 @@ pub(crate) fn tries(browser: &str, mac: &Mac, app: &App) {
             stays_shut(browser, c, &act(mac, app, &view, way(c.clone())));
         }
     }
-    // Each opens as before, and what came up can be chosen from.
-    let mut steps = Vec::new();
-    for c in &pages {
-        // Safari's page doesn't hear a press on what it calls a combobox, before this mend neither. The engine only puts the
-        // cursor there.
-        let deaf = browser == "Safari" && c.role == Role::Combo;
-        steps.extend(ways.into_iter().skip(usize::from(deaf)).map(|way| (c.label.clone(), way)));
-    }
+    // Each opens as before, and what came up can be chosen from. Safari's page hears nothing of a press on what it calls a
+    // combobox while the cursor is elsewhere (macOS 26, run 52618655545), so there these only have to be let through.
+    let (quiet, heard): (Vec<_>, Vec<_>) =
+        pages.iter().partition(|c| browser == "Safari" && c.role == Role::Combo);
+    let mut steps: Vec<_> = heard.iter().flat_map(|c| ways.map(|way| (c.label.clone(), way))).collect();
     steps.push(("Maple".into(), Action::Press));
     for (n, (name, way)) in steps.into_iter().enumerate() {
         let c = view
@@ -79,12 +76,15 @@ pub(crate) fn tries(browser: &str, mac: &Mac, app: &App) {
         let heard = format!("Heard {name} {}", n + 1);
         view = until(mac, app, &heard, |v| lines(v).iter().any(|l| l.contains(&heard)));
     }
-    // One to type in only has to be let through: whether its page hears a press is the browser's to say.
-    for way in ways {
-        let input = view.controls.iter().find(|c| c.label == "Typed input").expect("no input").clone();
-        let done = act(mac, app, &view, way(input.clone()));
-        println!("       {}: {done:?}", input.line());
-        assert!(done.is_ok(), "{browser}: {} is refused: {done:?}", input.line());
+    // Last, since one that is heard after all would be counted above. Whether a page hears a press on one to type in is the
+    // browser's to say.
+    for name in quiet.iter().map(|c| c.label.as_str()).chain(["Typed input"]) {
+        for way in ways {
+            let c = view.controls.iter().find(|c| c.label == name).unwrap_or_else(|| panic!("no {name}"));
+            let done = act(mac, app, &view, way(c.clone()));
+            println!("       {}: {done:?}", c.line());
+            assert!(done.is_ok(), "{browser}: {} is refused: {done:?}", c.line());
+        }
     }
     // With the cursor on it a key opens the browser's own, and is for the page in a menu that the page draws. macOS says where
     // the cursor is once the browser is in front, and until then the hands refuse as if it were elsewhere.
