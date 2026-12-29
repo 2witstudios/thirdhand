@@ -18,7 +18,7 @@ jobs:
   contract:
     needs: check
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
@@ -35,7 +35,7 @@ jobs:
       - name: Allow Accessibility
         if: "!cancelled()"
         run: |
-          for test in frames; do
+          for test in frames web; do
             program=$(cargo test -p mac-hands --locked --test $test --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
             sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
           done
@@ -44,13 +44,18 @@ jobs:
           sudo pkill -x tccd || true
       - name: Frames
         if: "!cancelled()"
-        timeout-minutes: 28
+        timeout-minutes: 34
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh frames
+      - name: Websites in real browsers
+        if: "!cancelled()"
+        timeout-minutes: 9
+        env: { THIRDHAND_TRACE: 1, MallocStackLogging: lite }
+        run: crates/mac/tests/hosted.sh web
       - name: Without the mend
         if: "!cancelled()"
-        timeout-minutes: 12
-        env: { THIRDHAND_ROWS: "cell,grid,in-button,pdf,role-later,led-on" }
+        timeout-minutes: 14
+        env: { THIRDHAND_ROWS: "plain,design,html,body,top,ordinary,pdf,starts,role-later,led-on" }
         run: |
           git checkout 8e6f8e7a08b1c8006d6f7fa139778acf6c29a835 -- crates/mac/src
           rm -rf crates/mac/src/ax crates/mac/src/walk/frames.rs

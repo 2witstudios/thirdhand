@@ -84,6 +84,9 @@ fn a_group_that_is_a_page_belongs_to_its_own_website() {
     w.all.get_mut(&3).unwrap().unread.address = true;
     w.groups.clear();
     assert_eq!(places(&w), [OUTER, UNTOLD], "its address couldn't be told");
+    w.has(3, "AXTextArea", "", "", &[4, 5]).address = "https://bank.example.com/".into();
+    w.groups.insert(3, true);
+    assert_eq!(places(&w), [OUTER, "on bank.example.com, in shop.example.com"], "one that is written in");
 }
 
 #[test]
