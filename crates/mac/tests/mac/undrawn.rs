@@ -52,6 +52,10 @@ pub(crate) fn main() {
     }
     let hosted = std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted");
     assert!(hosted, "this opens browsers: only on a hosted machine");
+    assert!(
+        !hardware::holds(),
+        "an earlier test left a key like Command held, so no step would get the front"
+    );
     let main = MainThreadMarker::new().unwrap();
     front::watch(main);
     std::thread::spawn(|| {
