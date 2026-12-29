@@ -1,0 +1,22 @@
+name: Measure
+# A throwaway branch. Never merged.
+on: { push: { branches: ["pu/server-seen"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  tried:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - run: |
+          foreach ($how in "now", "before #179", "now", "now") {
+            if ($how -ne "now") { git checkout 1af528bf^1 -- crates/asking/src }
+            foreach ($which in @("server", "unheard"), @("thirdhand-windows", "mute")) {
+              cargo test -p $which[0] --locked --test $which[1] 2>&1 | ForEach-Object { "$_".Substring(0, [Math]::Min(300, "$_".Length)) }
+              "TRIED $how, $($which[1]): $LASTEXITCODE" }
+            git checkout -q HEAD -- crates/asking/src }
+          exit 0
