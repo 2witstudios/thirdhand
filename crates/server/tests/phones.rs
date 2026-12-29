@@ -279,6 +279,7 @@ fn the_place_is_held_until_the_step_is_done() {
     let pace = Arc::clone(&desk.person.pace);
     pace.slow.store(1_000, SeqCst);
     asked.back(&mut c, steps, asked.yes());
+    asked.is_told(&mut c, "phone");
     until("the step has begun", || pace.begun.load(SeqCst) == 1);
     assert!(!may_ask(&desk) && desk.record().is_empty());
     until("the step is done", || desk.record() == ["import"]);
@@ -339,10 +340,11 @@ fn a_locked_computer_ends_it() {
     assert!(!ok && !text.contains("same answer") && here.shown.lock().unwrap().len() == 1);
     has(&text, LOCKED);
     here.locked.store(false, SeqCst);
-    // A yes that is quicker than the next look.
+    // A yes that is quicker than the next look: answered at the phone, and not done.
     let asked = asks(&mut c);
     here.locked.store(true, SeqCst);
     let sent = asked.back(&mut c, risky(), asked.yes());
+    asked.is_told(&mut c, "phone");
     has(&read(&c.answer(sent)).1, LOCKED);
     assert!(desk.record().is_empty());
 }

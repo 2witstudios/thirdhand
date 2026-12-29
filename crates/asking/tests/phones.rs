@@ -54,6 +54,8 @@ fn a_right_yes_is_done_once() {
     let mut c = Client::new(LONG);
     let asked = c.asked();
     let sent = c.back(&asked, yes(&asked, 2));
+    // Answered, which isn't done yet.
+    c.is_told(&asked, "phone");
     assert_eq!(c.result(sent), "done");
     // The same once more finds nothing that waits.
     c.back(&asked, yes(&asked, 2));
@@ -95,6 +97,7 @@ fn a_wrong_yes_leaves_it_open() {
         let sent = c.back(&asked, wrong(&asked, &taken));
         c.quiet();
         c.does(|here| here.window = Some(Answer::Yes(Word::Once)));
+        c.is_told(&asked, "window");
         assert_eq!(c.result(sent), "done", "{what}");
         c.quiet();
     }
@@ -106,20 +109,24 @@ fn a_phone_that_is_taken_off_says_nothing_more() {
     let asked = c.asked();
     c.does(|here| here.keys.truncate(1));
     let sent = c.back(&asked, yes(&asked, 2));
+    c.is_told(&asked, "time");
     assert_eq!(c.result(sent), "The person was asked and didn't answer in time");
 }
 
 /// A field that isn't known can spoil a yes, and never a no.
 #[test]
 fn a_no_and_a_plain_cancel_end_it() {
-    for (answer, says) in [
-        (json!({"action": "decline"}), "The person couldn't be asked, or said no"),
-        (json!({"action": "decline", "by": "x"}), "The person couldn't be asked, or said no"),
-        (json!({"action": "cancel"}), "The person couldn't be asked"),
+    for (answer, answered, says) in [
+        (json!({"action": "decline"}), true, "The person couldn't be asked, or said no"),
+        (json!({"action": "decline", "by": "x"}), true, "The person couldn't be asked, or said no"),
+        (json!({"action": "cancel"}), false, "The person couldn't be asked"),
     ] {
         let mut c = Client::new(LONG);
         let asked = c.asked();
         let sent = c.back(&asked, answer);
+        if answered {
+            c.is_told(&asked, "phone");
+        }
         assert_eq!(c.result(sent), says);
         c.quiet();
     }
@@ -165,6 +172,8 @@ fn an_answer_in_the_window_ends_it_at_the_phones() {
         c.quiet();
         let sent = c.back(&asked, if crosses { yes(&asked, 1) } else { heard(&asked.id) });
         assert_eq!(c.result(sent), "done");
+        // One end for each question.
+        c.quiet();
     }
 }
 

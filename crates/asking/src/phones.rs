@@ -1,6 +1,7 @@
 //! A question that stands in the program's own window and on the person's phones at once: the first answer that counts
 //! ends it in both places. `docs/questions.md`, part 7.
 
+use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -8,7 +9,7 @@ use serde_json::{Value, json};
 use crate::answer::{Answer, Why, Word};
 use crate::question::{KEY, NOTICE, Talk};
 use crate::signed::{Crypto, Key, OPEN, Signed};
-use crate::tells::Tells;
+use crate::tells::{NEWS, Tells};
 
 const QUESTION: &str = "dev.thirdhand/question";
 const KEYS: &str = "dev.thirdhand/keys";
@@ -104,7 +105,12 @@ impl<C> Talk<C> {
             return Answer::Unanswered(Why::Nobody);
         };
         send(Tells::Asks(asks));
-        let ended = |how| send(Tells::Ended(phones.question.id().to_owned(), how));
+        let ended = |how| {
+            let (told, heard) = channel();
+            send(Tells::Ended(phones.question.id().to_owned(), how, Some(told)));
+            // Before the step, if that is quick.
+            let _ = heard.recv_timeout(NEWS);
+        };
         let stopped = || match (phones.stops)() {
             Some(Stops::Stopped) => Some(("stopped", Why::Withdrawn)),
             Some(Stops::Locked) => Some(("locked", Why::Locked)),
@@ -131,8 +137,14 @@ impl<C> Talk<C> {
                 return Answer::Unanswered(Why::Timeout);
             }
             match self.came().map(|answer| phones.read(&answer, crypto)) {
-                Some(Came::Yes(word)) => return Answer::Yes(word),
-                Some(Came::No) => return Answer::Unanswered(Why::Refused),
+                Some(Came::Yes(word)) => {
+                    ended("phone");
+                    return Answer::Yes(word);
+                }
+                Some(Came::No) => {
+                    ended("phone");
+                    return Answer::Unanswered(Why::Refused);
+                }
                 Some(Came::Cancel) => return Answer::Unanswered(Why::Nobody),
                 // It goes on in the window, and the request that brought this waits.
                 Some(Came::Heard(_) | Came::Wrong) | None => self.rests(NOTICE),

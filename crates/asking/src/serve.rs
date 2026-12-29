@@ -8,7 +8,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::Scope;
-use std::time::Duration;
 
 use serde_json::{Value, json};
 
@@ -17,14 +16,11 @@ use crate::question::{Talk, Waiting};
 use crate::rpc::{
     self, Client, INVALID_PARAMS, INVALID_REQUEST, Kind, Message, NO_SUCH_METHOD, Request, Wrong,
 };
-use crate::tells::{Reply, Tells};
+use crate::tells::{NEWS, Reply, Tells};
 use crate::{About, Done, Program, lines};
 
 /// More at once than any agent has use for.
 const MOST: usize = 32;
-
-/// How long a question elsewhere waits for the client to be told of it.
-const NEWS: Duration = Duration::from_millis(100);
 
 /// Uses of tools with what each was given, by a number of their own.
 type Open<U, C> = HashMap<u64, (Arc<Talk<C>>, Arc<U>)>;
@@ -191,7 +187,10 @@ impl<'p, P: Program> Connection<'p, P> {
                 (reply.map(|reply| self.line(reply)), None)
             }
             // A request that came meanwhile gets the result, and needs no word of the end.
-            Tells::Ended(id, how) => (talk.untold().then(|| rpc::ended(&id, how)), None),
+            Tells::Ended(id, how, told) => {
+                let tells = if told.is_some() { !talk.ended() } else { talk.untold() };
+                (tells.then(|| rpc::ended(&id, how)), told)
+            }
             Tells::Elsewhere { count, told, .. } => (news.filter(|_| talk.wants(&count)), Some(told)),
         };
         let _ = line.map(|line| lines::say(&mut *out, &line));
