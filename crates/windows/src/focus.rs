@@ -99,7 +99,7 @@ fn give<T>(
 
 /// To a control that is a window of its own. A box gives it to its field. Its app stays behind. [`No::Hung`] if the app didn't let
 /// go of it in time: one can ask something in a box as a field is left, and the focus goes on only once that is closed. And
-/// [`No::Front`] if nothing is in front: see [`Joined`].
+/// [`No::Front`] if it wasn't asked for, as while nothing is in front: see [`Joined`].
 pub(crate) fn window(node: &Node, until: Moment) -> Result<bool, No> {
     let window = classic::field(node).map_or(node.window, |(field, _)| field);
     // Whether it was asked for. Nothing if the app holds that up.
@@ -112,16 +112,15 @@ pub(crate) fn window(node: &Node, until: Moment) -> Result<bool, No> {
         let app = desk::app_of(window);
         // The threads are parted before anything is laid back: while they are joined, that would wait for the app.
         let moves = move || {
-            let mut goes = true;
+            let mut goes = false;
             order::kept(app, || {
                 // SAFETY: takes nothing.
                 let me = unsafe { GetCurrentThreadId() };
-                let joined = Joined::new(me, desk::thread_of(window));
-                goes = joined.is_some() || desk::front().is_some();
-                if joined.is_some() {
+                if let Some(_joined) = Joined::new(me, desk::thread_of(window)) {
                     // SAFETY: takes a handle.
                     let _ = unsafe { SetFocus(Some(at(window))) };
                     clock::trace("the focus: asked for, and back");
+                    goes = true;
                 }
             });
             goes

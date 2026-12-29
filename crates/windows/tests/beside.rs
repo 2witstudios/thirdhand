@@ -285,8 +285,9 @@ fn their_click_goes_before_the_focus() {
     };
     let field = scene::field("Contract");
     let mut wrong = Vec::new();
-    // The hands need 3 to 7 ms until the focus.
-    for round in 20..80 {
+    // Whether nothing was in front as each step stopped. The hands need 3 to 7 ms until the focus.
+    let mut stopped = Vec::new();
+    for round in 10..80 {
         switch_to(elsewhere);
         wait(&form.hands, "another app", || form.front() == run_of(elsewhere));
         pass(&form, 300);
@@ -346,6 +347,9 @@ fn their_click_goes_before_the_focus() {
             (_, true) => "the agent's field",
             _ => "nowhere",
         };
+        if !alone {
+            stopped.push(called);
+        }
         // The step did without the focus, and said so.
         let without = unleft();
         println!(
@@ -356,6 +360,9 @@ fn their_click_goes_before_the_focus() {
             wrong.push((round, to, untold));
         }
     }
+    // Else the clicks all came too early or too late, and this shows nothing.
+    let before = stopped.iter().filter(|nothing| **nothing).count();
+    assert!(before >= 5 && stopped.last() == Some(&false), "they missed the moment: {stopped:?}");
     assert!(
         wrong.is_empty(),
         "the letter went elsewhere, or a step without the focus wasn't told as one: {wrong:?}"
