@@ -6,6 +6,7 @@ mod beside;
 // The form has more than this test needs.
 #[allow(dead_code)]
 mod form;
+mod measured;
 mod nowhere;
 mod over;
 #[allow(dead_code)]
@@ -275,12 +276,13 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     t.cancels();
     let (one, made) = (&*one, &*made);
     let short = Duration::from_millis(300);
-    let rows: [(&str, Row<'_>); 18] = [
+    let rows: [(&str, Row<'_>); 19] = [
         ("choose", &|t| chooses(t, one)),
         // As the person may have set it: pictures, columns and a list.
         ("pictures", &|t| beside::pictures(t)),
         ("columns", &|t| by_rows(t, "1", made, one)),
         ("list", &|t| by_rows(t, "2", made, one)),
+        ("measured", &|t| measured::each_view(t)),
         ("unread", &|t| beside::unread(t)),
         ("quick", &|t| beside::quick(t, one)),
         ("as told", &|t| beside::as_told(t, one)),
