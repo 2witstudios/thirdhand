@@ -9,6 +9,7 @@
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
+use hands::Hands;
 use hands::contract::Stage;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, SendMessageW, WM_APP};
