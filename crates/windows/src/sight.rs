@@ -75,7 +75,9 @@ impl Heard {
 
     fn comes(&mut self, page: isize, when: Moment) {
         let new = self.pages.get(&page).and_then(|s| s.new);
-        self.pages.insert(page, Shown { since: when, gone: None, new });
+        // The last page's window counts for this one.
+        let old = self.pages.values().map(|s| s.since).min().filter(|_| fault("TRIAL_OLD"));
+        self.pages.insert(page, Shown { since: old.unwrap_or(when), gone: None, new });
     }
 
     fn goes(&mut self, page: isize, when: Moment) {

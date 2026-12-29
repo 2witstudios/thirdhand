@@ -42,6 +42,7 @@ fn up(from: isize) -> Option<isize> {
 /// The window that is shown and says that this page is in it. After a link a browser keeps the window of the last page, hidden, for Back.
 /// Every window of a tab says that the tab's page is in it, and Chromium takes any of them if it is asked in which the page is:
 /// [`GetFragmentRootParentOf`](https://chromium.googlesource.com/chromium/src/+/main/ui/accessibility/platform/ax_fragment_root_win.cc).
+/// If two that are shown say so, one is just going, and none is taken.
 fn shows(e: &Element, top: isize) -> Option<isize> {
     let page = Some(e.number_in_system()).filter(|n| !n.is_empty())?;
     let inside = |w: isize| {
@@ -49,12 +50,24 @@ fn shows(e: &Element, top: isize) -> Option<isize> {
         // SAFETY: an ordinary call; a window that is gone gives an error.
         unsafe { uia.api.ElementFromHandleBuildCache(at(w), &uia.first) }.ok().map(Element::from)
     };
-    let mut all = desk::inside(top).into_iter().filter(|w| desk::class(*w) == PAGE && desk::shown(*w));
-    all.find(|w| {
+    let began = clock::now();
+    let holds = |w: &isize| {
         let kids = inside(*w).map(|w| w.kids().iter().map(Element::number_in_system).collect::<Vec<_>>());
         clock::trace(&format!("the shown page window {w:x} holds {kids:?}"));
         kids.is_some_and(|k| k.contains(&page))
-    })
+    };
+    let shown = desk::inside(top).into_iter().filter(|w| desk::class(*w) == PAGE && desk::shown(*w));
+    let all: Vec<_> = shown.filter(holds).collect();
+    clock::trace(&format!(
+        "SHOWS took {} us, {} windows hold it",
+        clock::now().since(began).as_micros(),
+        all.len()
+    ));
+    only(all.into_iter())
+}
+
+fn only(mut all: impl Iterator<Item = isize>) -> Option<isize> {
+    all.next().filter(|_| all.next().is_none())
 }
 
 /// The window of the page that this is in. Nothing if the page isn't Chromium's. One that can't be told is 0, which is never
@@ -134,8 +147,10 @@ impl Walk {
         self.page.get_or_insert_with(|| node.key.clone());
         let (top, began) = (self.drawing.top, self.drawing.began);
         if let Some(page) = of(e, node.window, around, top) {
+            let address = e.text(windows::Win32::UI::Accessibility::UIA_ValueValuePropertyId);
             clock::trace(&format!(
-                "a page: window {page:x}, its own {:x}, around it {around:x}, by itself {:x}; {}",
+                "a page: {address}, number {:?}: window {page:x}, its own {:x}, around it {around:x}, by itself {:x}; {}",
+                e.number_in_system(),
                 node.window,
                 e.window_around(),
                 sight::says(page, began)

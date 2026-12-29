@@ -5,7 +5,7 @@ The page writes down each press, and what the button was by then: there may be n
 
 First its window comes back from being minimised, and the agent's call begins 0 to 50 ms after the browser shows the page again. Then it is covered, as pages are
 all day, and changed, and thirdhand itself brings it back and is to do a step at once. Then the display goes off."""
-import collections, ctypes, json, multiprocessing, os, pathlib, re, statistics, subprocess, sys, threading, time, traceback
+import collections, ctypes, json, multiprocessing, os, pathlib, random, re, statistics, subprocess, sys, threading, time, traceback
 from ctypes import wintypes as t
 import web; from web import Web, here
 import mcp
@@ -35,6 +35,13 @@ def display(on):
     return until(lambda: DISPLAY[0] == (1 if on else 0), 10, .05)
 def burn():
     while True: pass
+class Class(ctypes.Structure): _fields_ = [("style", t.UINT), ("proc", H), ("a", ctypes.c_int), ("b", ctypes.c_int), ("inst", H), ("icon", H), ("cursor", H), ("brush", H), ("menu", t.LPCWSTR), ("name", t.LPCWSTR)]
+def previews_end():
+    """Chrome draws covered pages from when a window of this class comes until one goes, and by the class it has when Chrome hears of that. thirdhand's own is gone at once with
+    its process, so Chrome never hears it, and no page would count as covered after the first."""
+    name = "TaskListThumbnailWnd"; u.CreateWindowExW.restype = H; u.RegisterClassW(ctypes.byref(Class(proc=ctypes.cast(u.DefWindowProcW, H).value, name=name)))
+    h = H(u.CreateWindowExW(0x08000080, name, None, 0x80000000, -32000, -32000, 1, 1, None, None, None, None)); u.ShowWindow(h, 4); u.ShowWindow(h, 0); time.sleep(.2); u.DestroyWindow(h); ENDED[0] += 1
+ENDED = [0]
 # Only for a page that was in sight all along: old, and its script hadn't let go for 0.3 s yet. Whether it was painted is counted apart.
 YET, MEANWHILE, PAINTED = ", but it wasn't painted yet", ", painted while the look ran", ", though it was painted"
 BAD, SUM, CLOCKS, WINDOWS, SAID = [], collections.defaultdict(collections.Counter), {}, [], collections.defaultdict(collections.Counter)
@@ -52,21 +59,26 @@ def nothing(row, out):
     SAID[row][re.sub(r"\d+", "#", " ".join(out.split()))[:170]] += 1; return "doesn't count" if "isn't running" in out else "nothing pressed"
 def reasons():
     for row, got in SAID.items(): print(f"WHY NOTHING WAS PRESSED, {row}:", *(f"\n   {n} x {why}" for why, n in got.most_common(6)), flush=True)
-def said_size(): return (here.OUT / "said.txt").stat().st_size
-def said_since(at): return (here.OUT / "said.txt").read_bytes()[at:].decode(errors="replace").splitlines()
+# What thirdhand says of its looks, if a trial has it written into a file.
+SAYS = here.OUT / "said.txt"
+def said_size(): return SAYS.stat().st_size if SAYS.exists() else 0
+def said_since(at): return SAYS.read_bytes()[at:].decode(errors="replace").splitlines() if SAYS.exists() else []
 def bad(what): BAD.append(what); print("FAILED", what, flush=True)
 
 class Test:
     def __init__(self, browser, page):
         exe = {} if browser == "chrome" else {"browser": "Microsoft/Edge/Application/msedge.exe"}
-        self.page = "undrawn" + ("?lines=1200" if page == "heavy" else "?deep=30"); self.w = Web(self.page, **exe); self.n, self.slow, self.app = 0, 0, str(self.w.pid)
+        self.page = "undrawn" + ("?lines=1200" if page == "heavy" else "?deep=30"); self.w = Web(self.page, **exe); self.n, self.slow, self.app, self.windows = 0, 0, str(self.w.pid), 1
         self.h = next(h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))); u.SetWindowPos(H(self.h), None, 60, 60, 900, 560, 0x14)
     def since(self, what, at): return [s for _, s in self.w.posts[at:] if s["what"] == what]
     def changes(self):
         """The page becomes another. True once it has."""
         at, self.n = len(self.w.posts), self.n + 1; self.w.goes.put(f"{self.n} {self.slow}"); return until(lambda: self.since("changed", at), 5)
     def number(self, text): m = re.search(r"Number (\d+)", text); return int(m[1]) if m else None
-    def known(self): return until(lambda: self.number(self.c.look(self.app)[1]) == self.n, 15, .1)
+    def tells_all(self, text):
+        """Whether the page is told as it is now, and with it that of the browser's other window, if it has one with the same page."""
+        all_ = [int(n) for n in re.findall(r"Number (\d+)", text)]; return len(all_) == 2 and self.n in all_ and f"Option {self.n}" in text if self.windows == 2 else all_[:1] == [self.n]
+    def known(self): return until(lambda: self.tells_all(self.c.look(self.app)[1]), 15, .1)
     def back(self, ms, deed):
         """One round: hidden, changed, shown again, and so many ms later the agent's call. What came of it, or None if it doesn't count."""
         u.ShowWindow(H(self.h), 7)
@@ -86,7 +98,7 @@ class Test:
         try:
             for k in range(many):
                 # Always on top while it covers: a program that isn't in front can't put its window over the others by showing it.
-                u.SetWindowPos(H(over), H(-2), 0, 0, 0, 0, 0x13); u.ShowWindow(H(over), 7); u.ShowWindow(H(self.h), 4); mcp.stop(); u.ShowWindow(H(over), 4); u.SetWindowPos(H(over), H(-1), 40, 40, 940, 600, 0x10); time.sleep(.1)
+                u.SetWindowPos(H(over), H(-2), 0, 0, 0, 0, 0x13); u.ShowWindow(H(over), 7); u.ShowWindow(H(self.h), 4); mcp.stop(); previews_end(); u.ShowWindow(H(over), 4); u.SetWindowPos(H(over), H(-1), 40, 40, 940, 600, 0x10); time.sleep(.1)
                 over_it = all(top_at(x, y) == over for x in (62, 510, 958) for y in (62, 340, 618))
                 if not over_it or not until(lambda: not drawn(self.h), 8) or not self.changes(): got["doesn't count"] += 1; print(f"   covered {k}: their window lies over it {over_it}, still drawn {drawn(self.h)}", flush=True); continue
                 self.c = mcp.start(full=True); hidden = not drawn(self.h); at = len(self.w.posts)
@@ -94,7 +106,7 @@ class Test:
                 _, out, _ = self.c.act(self.app, ("click", f"Option {self.n - 1}")); until(lambda: self.since("pressed", at), .1)
                 got["WRONG PRESS" if self.since("pressed", at) else nothing("covered", out) if hidden else "doesn't count"] += 1; at = len(self.w.posts); _, out, _ = self.c.act(self.app, ("click", f"Option {self.n}"))
                 if not until(lambda: self.since("pressed", at), 1): got["the right one isn't pressed"] += 1; print("  ", out[:400], flush=True)
-        finally: person.kill()
+        finally: person.kill(); print(f"   covered: THE TEST ITSELF ended the previews, {ENDED[0]} times by now, so this says nothing of how thirdhand ends them", flush=True)
         print(f"COVERED {name}: {dict(got)}", flush=True); return got
     def never_hidden(self, name, many, slow):
         """Drawn all the while and known for long, it changes, and its script is busy right after, or once that is painted. While it is busy it is told as it was: a
@@ -139,19 +151,38 @@ class Test:
         """Once for each page, before anything keeps the computer busy, as the two clocks are known the better the quicker the page answers."""
         at = len(self.w.posts); self.changes(); me = self.since("changed", at)[-1]["me"]
         if me not in CLOCKS: low, high = self.clock(me); print(f"   the page's clock is known to {(high - low) * 1000:.1f} ms", flush=True)
+    def hides(self, name, k, slow, ahead, home):
+        """Another page is in the tab, and the one that is kept, or was made ready, is hidden: the number it has, and the word that brings it."""
+        at = len(self.w.posts); self.w.goes.put(f"go {home}")
+        if not until(lambda: self.since("open", at), 10): raise RuntimeError(f"{name}: the page didn't open")
+        self.n = 0; self.knows_its_clock(); assert self.known(); at = len(self.w.posts)
+        if ahead:
+            there = f"{home}{'&' if '?' in home else '?'}ahead={slow}&k={k}"; self.w.goes.put(f"ahead {there}"); ready = until(lambda: self.since("readied", at), 6); time.sleep(.5); return (40, f"go {there}") if ready else None
+        self.changes(), self.changes(); was, at = self.n, len(self.w.posts); self.w.goes.put(f"keep {slow} {home.replace('127.0.0.1', 'localhost')}"); ready = until(lambda: self.since("open", at), 10)
+        self.n = 0; assert self.known(); time.sleep(3.2); assert self.known(); return (was, "back") if ready else None
+    def through(self, name, many, ahead):
+        """Looks that go on right through the change from one page to the other. For a moment a browser could show the new page's name while the last page's window, shown for minutes, is still
+        there. So whatever a look says, the page that comes isn't told before it has been in sight for 3 s."""
+        got, soon = collections.Counter(), []
+        for k in range(many):
+            if not (ready := self.hides(name, k, 0, ahead, self.w.url + "undrawn?lines=1200")): got["it wasn't made ready"] += 1; continue
+            was, word = ready; said = said_size(); at = len(self.w.posts); WINDOWS.clear(); looks = []; threading.Timer(random.uniform(0, .4), self.w.goes.put, (word,)).start(); end = time.perf_counter() + 12
+            while time.perf_counter() < end:
+                began = time.perf_counter(); number = self.number(self.c.look(self.app)[1]); looks.append((began, time.perf_counter(), number))
+                if number in (was, was + 1): break
+            shown = [when for e, _, when in WINDOWS if e == "shown"]; self.n = was + 1
+            if not self.since("ahead" if ahead else "kept", at) or not shown: got["it was made anew"] += 1; continue
+            told = number in (was, was + 1); after = round((looks[-1][1] - shown[-1]) * 1000); what = "never told" if not told else "TOO SOON" if after < 2900 else "in time"; got[what] += 1; soon.append(after)
+            print(f"   {name} {k}: {what}, {after} ms after its window was shown; looks, in ms from then: {' '.join(f'{(b - shown[-1]) * 1000:.0f}..{(e - shown[-1]) * 1000:.0f}:{n}' for b, e, n in looks[-6:])}; windows: {' '.join(f'{e}:{w:x}@{(when - shown[-1]) * 1000:.0f}' for e, w, when in WINDOWS)}", flush=True)
+            if what != "in time" or k < 2: print("".join(f"      | {l}\n" for l in said_since(said)[-40:]), end="", flush=True)
+        print(f"THROUGH {name}: {dict(got)} of {many}; told at the soonest {min(soon or [0])} ms after its window was shown", flush=True); return got
     def moves_on(self, name, many, slow, ahead=False):
         """Back to a page that the browser kept, or on to one it made ready ahead. Both were hidden, and come in the same tab just as another goes.
         Such a page becomes another as it is shown, and then its script is busy. Only rounds count in which the page says it was so."""
-        got, home = collections.Counter(), self.w.url + self.page
+        got = collections.Counter()
         for k in range(many):
-            at = len(self.w.posts); self.w.goes.put(f"go {home}")
-            if not until(lambda: self.since("open", at), 10): bad(f"{name}: the page didn't open"); return got, 0
-            self.n = 0; self.knows_its_clock(); assert self.known(); at = len(self.w.posts)
-            if ahead:
-                there = f"{home}{'&' if '?' in home else '?'}ahead={slow}&k={k}"; self.w.goes.put(f"ahead {there}"); ready = until(lambda: self.since("readied", at), 6); time.sleep(.5); was, word = 40, f"go {there}"
-            else:
-                was = self.n; self.w.goes.put(f"keep {slow} {self.w.url.replace('127.0.0.1', 'localhost')}{self.page}"); ready = until(lambda: self.since("open", at), 10); self.n = 0; assert self.known(); time.sleep(3.2); assert self.known(); word = "back"
-            if not ready: got["it wasn't made ready"] += 1; continue
+            if not (ready := self.hides(name, k, slow, ahead, self.w.url + self.page)): got["it wasn't made ready"] += 1; continue
+            was, word = ready
             at = len(self.w.posts); WINDOWS.clear(); self.w.goes.put(word); came = lambda: self.since("ahead" if ahead else "kept", at)
             until(lambda: came() or self.since("open", at), 10, 0)
             if not came(): got["it was made anew"] += 1; continue
@@ -218,23 +249,33 @@ class Test:
     def link(self, rounds, row, sites, most):
         """Links in the same tab, one after the other. Each page has to be told within so many ms. To another site another program draws the page, in another window: that one waits
         its 3 s, a known limit. Within the site nobody waits. Run 52475696710: after the first or second link to another site the page wasn't told any more at all, as it named the last page's window."""
-        took, turned, WAIT = [], 0, 2500
+        took, turned, WAIT, start = [], 0, 2500, said_size()
         for k in range(rounds):
             if not self.known():
                 bad(f"{row}, before link {k}: the page isn't told any more"); self.tells(); self.c = mcp.start(full=True)
                 if not self.known(): bad(f"{row}: nor by a thirdhand started anew"); break
             at = len(self.w.posts); said = said_size(); WINDOWS.clear(); self.w.goes.put(f"go http://{sites[k % 2]}:{self.w.server.server_port}/{self.page}")
             if not until(lambda: self.since("open", at), 10): bad(f"{row}, link {k}: the other page didn't open"); break
-            opened = time.perf_counter(); self.n = 0; _, seen, ms = self.c.look(self.app); fine = self.number(seen) == 0 and "Option 0" in seen; turned += any(e == "made" for e, *_ in WINDOWS)
+            opened = time.perf_counter(); self.n = 0; _, seen, ms = self.c.look(self.app); fine = self.tells_all(seen) and "Option 0" in seen; turned += any(e == "made" for e, *_ in WINDOWS)
             if not fine: fine = self.known(); ms = round((time.perf_counter() - opened) * 1000)
             took.append(ms); print(f"   {row}, link {k}: told {fine}, {ms} ms; its windows, in ms from when it was open: {' '.join(f'{e}:{w:x}@{(when - opened) * 1000:.0f}' for e, w, when in WINDOWS)}", flush=True)
             if k < 4 or not fine or ms > most: print("".join(f"      | {l}\n" for l in said_since(said)[-30:]), end="", flush=True)
             if not fine or ms > most: bad(f"{row}, link {k}: told {fine}, after {ms} ms, and {most} is the most: {'' if fine else seen[-300:]!r}"); fine or self.tells()
             self.changes()
         print(f"LINKS {row}: {len(took)} of {rounds}; a look right after one takes {statistics.median(took or [0])} ms (longest {max(took or [0])}), {sum(ms > WAIT for ms in took)} waited as for a page that came back; the browser made a new window {turned} times", flush=True)
-    def links(self, many=40, how=""):
+        asked = [int(us) for l in said_since(start) for us in re.findall(r"SHOWS took (\d+) us", l)]; two = sum("us, 2 windows" in l for l in said_since(start))
+        print(f"   {row}: asked {len(asked)} times which window holds the page: {round(statistics.median(asked or [0]))} us, the longest {max(asked or [0])} us; two shown ones said so {two} times", flush=True)
+    def links(self, many=10, how=""):
         """The person's most ordinary step. Without the rows to another site the page could stay away for good and all else be green."""
         one, other = "127.0.0.1", "localhost"; self.link(many, "to another site" + how, (other, one), 5000); self.link(many, "within the site" + how, (one, one), 2500)
+    def two_windows(self):
+        """The same with a second window of the browser open on the same address: each page has a window of its own, and both are told."""
+        mine = lambda: [h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))]
+        before, self.w.parks = mine(), 1; subprocess.run([here.ours[self.w.profile].args[0], f"--user-data-dir={self.w.profile}", "--new-window", self.w.url + self.page], timeout=20)
+        if not until(lambda: set(mine()) - set(before), 10, .1) or not until(lambda: not self.w.parks, 10, .1): return bad("two windows: the second didn't open")
+        other = next(iter(set(mine()) - set(before))); u.SetWindowPos(H(other), None, 300, 160, 700, 500, 0x14); self.windows = 2
+        try: self.links(10, ", two windows on one address")
+        finally: self.windows = 1; u.PostMessageW(H(other), 0x10, None, None); until(lambda: other not in mine(), 5, .1)
     def tells(self):
         """Every window that a page of this browser is drawn in, and what lies over the browser."""
         for top in [h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid]:
@@ -330,12 +371,20 @@ if __name__ == "__main__":
         if "moves" in sys.argv:
             threading.Thread(target=listen, args=(test.w.pid,), daemon=True).start()
             for slow in (0, 500, 2000): test.never_hidden("in sight", 40, slow)
-            os.environ["THIRDHAND_TRACE"] = "1"; test.c = mcp.start(full=True); row("links", test.links); test.known(); person = test.covers()
+            os.environ["THIRDHAND_TRACE"] = "1"; test.c = mcp.start(full=True); row("links", lambda: test.links(40)); test.known(); person = test.covers()
             try: row("links, covered", lambda: test.links(10, ", covered"))
             finally: person.kill()
             # The old rule: these have to be red, and only these.
             n = len(BAD); os.environ["TRIAL_NAMED"] = "1"; test.c = mcp.start(full=True); row("links, TRIAL_NAMED", lambda: test.link(6, "TRIAL_NAMED", ("localhost", "127.0.0.1"), 5000)); red = BAD[n:]; del BAD[n:], os.environ["TRIAL_NAMED"], os.environ["THIRDHAND_TRACE"]; test.c = mcp.start(full=True)
             print("TRIAL_NAMED was noticed:", bool(red), flush=True); red or bad("TRIAL_NAMED wasn't noticed")
+            os.environ["THIRDHAND_TRACE"] = "1"; test.c = mcp.start(full=True); test.known(); row("two windows", test.two_windows)
+            for ahead, name in ((False, "Back"), (True, "made ready ahead")):
+                got = row(name + ", looks all the while", lambda: test.through(name, many, ahead)); got = got[0] if isinstance(got, tuple) else got
+                if got["TOO SOON"] or got["never told"] or got["in time"] < many * 3 / 4: bad(f"{name}, looks all the while: {dict(got)}")
+                # The last page's window counts for the new one: this row has to notice it.
+                os.environ["TRIAL_OLD"] = "1"; test.c = mcp.start(full=True); got = row("TRIAL_OLD, " + name, lambda: test.through("TRIAL_OLD, " + name, 6, ahead)); got = got[0] if isinstance(got, tuple) else got; del os.environ["TRIAL_OLD"]; test.c = mcp.start(full=True)
+                print("TRIAL_OLD was noticed:", got["TOO SOON"], "of 6", flush=True); got["TOO SOON"] or bad(f"TRIAL_OLD wasn't noticed: {name}")
+            del os.environ["THIRDHAND_TRACE"]; test.c = mcp.start(full=True)
             for ahead, name in ((False, "Back"), (True, "made ready ahead")):
                 for slow in (500, 2000):
                     got, counted = row(name, lambda: test.moves_on(name, many, slow, ahead))
@@ -359,7 +408,7 @@ if __name__ == "__main__":
                 wrong += wrong_of(got); all_ += got["WRONG PRESS"] + got["nothing pressed"]; print(f"SUM {row}: {wrong} wrong of {all_}", flush=True)
                 if strict and (wrong or all_ < 12): bad(f"{row}: {wrong} wrong of {all_}")
                 if not strict and not wrong: bad(f"{row}: the row stays green with this fault, so it shows nothing")
-        busy_page("as it is", True); threading.Thread(target=listen, args=(test.w.pid,), daemon=True).start(); test.links()
+        busy_page("as it is", True); threading.Thread(target=listen, args=(test.w.pid,), daemon=True).start(); test.links(); test.known(); test.two_windows()
         # Another page is there now, with another clock.
         test.knows_its_clock()
         for slow in (0, 500, 2000): test.never_hidden("in sight", 40 if many >= 40 or busy and many > 12 and not slow else 8, slow)
