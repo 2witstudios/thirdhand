@@ -59,17 +59,19 @@ fn begins(around: Option<Frame>, own: Own, document: bool, root: impl FnOnce() -
     }
 }
 
+/// What is around it, also what a look leaves out.
+fn up(e: &Element) -> Option<Element> {
+    // SAFETY: ordinary calls.
+    e.ask(|e| unsafe { uia::uia()?.api.RawViewWalker()?.GetParentElement(e) }).ok().map(Element::from)
+}
+
 /// Whether this is the browser's own beginning of a frame's page. A website can give its elements the same name and an address too. But what is
 /// around those is in the same frame, and a link or a group has no text pattern.
 fn root(e: &Element) -> bool {
-    // SAFETY: ordinary calls.
-    let (id, around) = unsafe {
-        let up = || uia::uia()?.api.RawViewWalker();
-        (e.ask(|e| e.CurrentAutomationId()), e.ask(|e| up()?.GetParentElement(e)))
-    };
-    let apart = |p| own(&Element::from(p).number_in_system()) != own(&e.number_in_system());
-    let whole = e.can::<IUIAutomationTextPattern>(UIA_TextPatternId).is_some();
-    whole && id.is_ok_and(|id| id == "RootWebArea") && around.is_ok_and(apart)
+    // SAFETY: an ordinary call.
+    let named = e.ask(|e| unsafe { e.CurrentAutomationId() }).is_ok_and(|id| id == "RootWebArea");
+    let apart = |p: Element| own(&p.number_in_system()) != own(&e.number_in_system());
+    named && e.can::<IUIAutomationTextPattern>(UIA_TextPatternId).is_some() && up(e).is_some_and(apart)
 }
 
 /// Puts an element with which another page begins into that one, and gives the frame that what is inside it is in.
@@ -111,24 +113,22 @@ pub(crate) fn enters(e: &Element, node: &mut Node, around: &Around) -> Option<Fr
     Some(inside.unwrap_or_default())
 }
 
-/// Whether a control that has no frame of its own is still in the page it was found in: the browser is asked for that page's address again. One that
-/// has a frame's number is gone with its page.
+/// Whether a control is still in the page it was found in: the browser is asked for that page's address again. Its number alone doesn't say so, as
+/// Chromium counts what is in a page anew for each website.
 pub(crate) fn stays(node: &Node) -> bool {
     let Place::Page(page) = &node.control.place else { return true };
-    if own(&node.key.0) != Own::Bare || node.control.role == Role::Page {
+    if node.control.role == Role::Page {
         return true;
     }
-    let up = |e: &Element| {
-        // SAFETY: ordinary calls.
-        e.ask(|e| unsafe { uia::uia()?.api.RawViewWalker()?.GetParentElement(e) }).ok().map(Element::from)
-    };
     // SAFETY: an ordinary call.
     let document =
         |e: &Element| e.ask(|e| unsafe { e.CurrentControlType() }) == Ok(UIA_DocumentControlTypeId);
+    let began = std::time::Instant::now();
     let around = std::iter::successors(up(&node.element), up).take(200).find(|e| document(e) || root(e));
     // SAFETY: an ordinary call.
     let address = |v: IUIAutomationValuePattern| unsafe { v.CurrentValue() }.unwrap_or_default().to_string();
     let now = around.map(|e| e.can(UIA_ValuePatternId).map_or_else(String::new, address));
+    crate::clock::trace(&format!("STAYS {} us", began.elapsed().as_micros()));
     let within = page.within.clone().map(Place::Page);
     now.is_some_and(|now| Place::page(&now, within.as_ref()) == node.control.place)
 }
