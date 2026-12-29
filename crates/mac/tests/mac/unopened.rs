@@ -1,6 +1,6 @@
 //! The browser's own list isn't opened from behind, since it takes the person's keyboard. What a page makes itself still opens.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::time::Duration;
@@ -57,14 +57,18 @@ fn find(view: &View, name: &str) -> Option<Control> {
     acts.or_else(|| on_page().find(|c| c.label == name)).cloned()
 }
 
-/// The number of the click that the page heard last, if it was on this.
-fn clicked(view: &View, name: &str) -> u32 {
-    let start = format!("Heard {name} ");
-    let number = |l: &String| {
-        let rest = l.split_once(&start)?.1;
-        rest.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+/// The click that the page heard last: on what, and how many that makes. Nothing if it heard a key since.
+fn last_click(view: &View) -> (String, u32) {
+    let click = |l: &String| {
+        let (on, n) = l.split_once("Heard ")?.1.split('"').next()?.rsplit_once(' ')?;
+        Some((on.to_owned(), n.parse().ok()?))
     };
-    lines(view).iter().find_map(number).unwrap_or(0)
+    lines(view).iter().find_map(click).unwrap_or_default()
+}
+
+/// The number of that click, if it was on this.
+fn clicked(view: &View, name: &str) -> u32 {
+    Some(last_click(view)).filter(|(on, _)| on == name).map_or(0, |(_, n)| n)
 }
 
 /// Nothing here is to be asked.
@@ -134,25 +138,34 @@ pub(crate) fn tries(browser: &str, mac: &Mac, app: &App) {
             wrong.push(name.to_owned());
         }
     };
-    // Says which click the page had heard before.
+    // How many clicks the page has to have heard. Each press is one: two would shut again what it opened.
+    let clicks = Cell::new(0);
+    let one_each = |view: &View| {
+        let (was, (on, now)) = (clicks.get(), last_click(view));
+        clicks.set(now);
+        assert_eq!(now, was, "{browser}: clicks heard, the last on {on}");
+    };
     let pressed = |name: &str, way: fn(Control) -> Action| {
         let view = until(mac, app, name, |v| find(v, name).is_some());
         let c = find(&view, name).unwrap();
         let done = act(mac, app, &view, way(c.clone()));
         println!("       {}: {done:?}", c.line());
         assert!(done.is_ok(), "{browser}: {} is refused: {done:?}", c.line());
-        clicked(&view, name)
     };
     // Each opens as before, and what came up can be chosen from.
     for name in pages.iter().map(|c| c.label.as_str()).chain(["Maple"]) {
         part(name, &|| {
             for way in &ways[..if name == "Maple" { 1 } else { 2 }] {
-                let before = pressed(name, *way);
-                until(mac, app, &format!("Heard {name} after {before}"), |v| clicked(v, name) > before);
+                one_each(&until(mac, app, "the page", |_| true));
+                pressed(name, *way);
+                let next = clicks.get() + 1;
+                until(mac, app, &format!("Heard {name} {next}"), |v| clicked(v, name) >= next);
+                clicks.set(next);
             }
         });
     }
     // Whether a page hears a press on one to type in is the browser's to say.
+    part("one click for each press", &|| one_each(&until(mac, app, "the page", |_| true)));
     part("Typed input", &|| {
         for way in ways {
             pressed("Typed input", way);
