@@ -112,11 +112,9 @@ fn note(heard: &AtomicU64, message: u64, last: u64, key: bool) {
     heard.fetch_max(message.min(last) + u64::from(key), SeqCst);
 }
 
-/// Whether a click made by then may not have been heard yet. All is heard in the order it was done. Windows' clock goes in steps of
-/// 16 ms. So a click can be that much later than its time, or follow a move in the same step, and then it is heard soon after.
+/// Whether a click made by then may not have been heard yet.
 pub(crate) fn unheard(by: u64) -> bool {
-    let (heard, most) = (ears().heard.load(SeqCst), crate::quirks::HEARD.as_millis() as u64);
-    by >= heard && tick().saturating_sub(by) < if by == heard { most / 2 } else { most + 16 }
+    choice::can_come(by, ears().heard.load(SeqCst), tick())
 }
 
 /// Begins to listen, before anything else touches an app.
