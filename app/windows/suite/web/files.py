@@ -1,7 +1,7 @@
 """Files for a page, through Windows' own file window: its full path in the field "File name", then Open. The person is in another app
 all the while, and what the page got is what counts. Their window stays for what comes next, and gets the front back."""
-import itertools, json, pathlib, random, re, shutil, subprocess, sys, tempfile, time
-from here import Watch, front_app
+import itertools, json, os, pathlib, random, re, shutil, subprocess, sys, tempfile, time
+from here import TRACE, Watch, front_app
 from clicks import at, click, t, u
 from mcp import ANSWER
 HERE = pathlib.Path(__file__).parent.parent
@@ -58,7 +58,7 @@ def asked(start, w, a, check):
     def may(*whats, only=None, agent="ag-1", upload="allow"):
         c.caller = {"agent": agent, "name": "Tests", "machine": "tests", "job": "turn-1", "layers": [{"who": "machine", "name": "tests", "level": "ask", "rules": [{"id": "no", "what": "upload", "answer": "never"}] if upload == "never" else []}],
                     "kept": [{"id": "apps", "app": "*", "answer": "allow"}, {"id": "sites", "site": only or "*", "answer": "allow"}, *({"id": what, "what": what, "answer": "allow"} for what in whats)]}
-    def begin(): nonlocal c; c = start(chat=True); may("unclear")
+    def begin(): nonlocal c; os.environ["THIRDHAND_TRACE"] = "1"; c = start(chat=True); del os.environ["THIRDHAND_TRACE"]; may("unclear")
     def opens(*rules): may("unclear", *rules); c.says = "yes"; ok, out, _ = c.act(a, ("click", "Screenshots: No file chosen"), ("wait", "File name:")); ok or check("a file window opens for an agent at Ask", ok, (out, c.asked)); c.asked.clear()
     def does(says, step):
         """Whether it was done, what the agent heard, and each question. One longer than a chat takes is asked at the computer, and gets the same answer there."""
@@ -101,6 +101,17 @@ def asked(start, w, a, check):
             _, told, read = does("yes", ("open", row[1])); went, end = got(want), time.time() + 3
             while w.state["read"] != [holds] and time.time() < end: time.sleep(.05)
             check("after a yes to that the page has just that file, by what is in it", went and w.state["read"] == [holds] and right(read), (w.state["files"], w.state["read"], holds, told, read)); opens()
+            # One click only selects it. By the press that selects a row some systems open its file, so that is asked about too.
+            types(str(long)); does("yes", ("click", "Open")); told_of = lambda: next((l.strip() for l in c.look(a)[1].splitlines() if f'row "{row[1]}"' in l), ""); end = time.time() + 6
+            while not told_of() and time.time() < end: time.sleep(.1)
+            one_click = lambda read: one_that(f"click “{row[1]}”")(read) and "it can't be told which" in read[0]; chosen = lambda: " selected" in told_of(); before, was = (w.state["files"], w.state["read"]), told_of()
+            ok, told, read = does("no", ("click", row[1])); time.sleep(.5); check("one click on its row is asked about once, and after a no it isn't selected and the page gets nothing", was and not chosen() and not ok and one_click(read) and (w.state["files"], w.state["read"]) == before, (was, told_of(), w.state["files"], before, read, told))
+            if read: print(f"asked  {' '.join(read[0].split())}", flush=True)
+            seen = len(TRACE.read_text(encoding="utf8", errors="replace")); ok, told, read = does("yes", ("click", row[1])); end = time.time() + 3
+            while not chosen() and time.time() < end: time.sleep(.05)
+            time.sleep(.5); there = c.look(a)[1]; check("after a yes it is selected, the window stays and the page gets nothing", chosen() and "File name:" in there and one_click(read) and (w.state["files"], w.state["read"]) == before, (told_of(), w.state["files"], before, read, told, there[:1000]))
+            ways = re.findall(r"\b((?:Select|Invoke|Toggle|Default): .*)", TRACE.read_text(encoding="utf8", errors="replace")[seen:]); print(f"way    one click on a file's row: {ways or 'none was told'}", flush=True)
+            c.act(a, ("click", "Cancel")); opens()
         types(one); may("unclear", upload="never"); refused("where files are never given", ("click", "Open"), lambda read, told: not read and "asked: " not in told)
         # Who may use this website alone is told the field and the two buttons, and of the field only their own words.
         may(only=site); ok, out, _ = c.look(a); field = [l for l in out.splitlines() if "File name:" in l]; lines = out.splitlines(); at_ = next((i for i, l in enumerate(lines) if l.strip().split(" ")[0] == "dialog"), 0)
