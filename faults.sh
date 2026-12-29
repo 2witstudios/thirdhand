@@ -497,6 +497,10 @@ undrawn-choice-on-another-website@undrawn_later ~ held.rs ~ maybe || here.contai
 selected-option-not-told-behind@selected_options ~ draft.rs ~ c.selected && in_list(c) && ~ c.selected && in_list(c) && c.role == Role::Row &&
 selected-option-says-nothing-of-it@selected_options ~ asking.rs ~ beside(&|c| c.selected && in_list(c)) ~ beside(&|c| c.selected && c.role == Role::Row)
 yes-for-another-selected-option@selected_options ~ asking.rs ~ filter(|c| !known && c.selected && in_list(c)) { ~ filter(|c| !known && c.selected && c.role == Role::Row) {
+already-selected-confirms@selected_options ~ receipt.rs ~ already(acted) || acted.doubted ~ acted.doubted
+already-on-confirms@selected_options ~ receipt.rs ~ Aim::Selected(_) | Aim::Tick(..)) ~ Aim::Selected(_))
+already-selected-waited-for@selected_options ~ receipt.rs ~ !by_word && !already(acted) || ~ !by_word ||
+already-selected-not-said@selected_options ~ receipt.rs ~ (Look::AsAsked(_), _) if already(acted) => ~ (Look::AsAsked(_), _) if !already(acted) =>
 selected-option-not-seen@selected_options ~ receipt.rs ~ _ if in_list(c) => ~ _ if in_list(c) && c.role == Role::Row =>
 selected-option-not-committed@selected_options ~ set.rs ~ matches!(c.role, Role::Tab | Role::Disclosure) ~ matches!(c.role, Role::Tab | Role::Option | Role::Disclosure)
 selected-option-done-by-sending@selected_options ~ using.rs ~ (!in_list(o) || self.kind == Kind::Keeps) ~ (!in_list(o) || o.role == Role::Option || self.kind == Kind::Keeps)
