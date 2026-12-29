@@ -71,7 +71,12 @@ pub(crate) fn ask_for(window: isize) {
         if IsIconic(at(window)).as_bool() {
             let _ = ShowWindowAsync(at(window), SW_RESTORE);
         }
-        let _ = SetForegroundWindow(at(window));
+        let said = SetForegroundWindow(at(window)).as_bool();
+        clock::trace(&format!(
+            "JOIN not yet: said {said}, there {}, touched {:?} ago",
+            desk::front() == Some(window),
+            ears::since_touched()
+        ));
     }
     // Another app than before is what the person has just called, or the way there. The taskbar is the same app as a folder.
     let same = |f: isize| {
@@ -90,10 +95,16 @@ pub(crate) fn ask_for(window: isize) {
 fn join_for(window: isize, front: isize) {
     // SAFETY: calls that take handles and numbers. The threads are parted again before this ends.
     unsafe {
-        let _joined = desk::Joined::new(GetCurrentThreadId(), desk::thread_of(front));
-        let _ = AllowSetForegroundWindow(GetCurrentProcessId());
+        let joined = desk::Joined::new(GetCurrentThreadId(), desk::thread_of(front));
+        let allowed = AllowSetForegroundWindow(GetCurrentProcessId()).is_ok();
         let _ = BringWindowToTop(at(window));
-        let _ = SetForegroundWindow(at(window));
+        let said = SetForegroundWindow(at(window)).as_bool();
+        clock::trace(&format!(
+            "JOIN behind {}: joined {}, allowed {allowed}, said {said}, there {}",
+            desk::class(front),
+            joined.is_some(),
+            desk::front() == Some(window)
+        ));
     }
 }
 

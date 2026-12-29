@@ -30,6 +30,30 @@ def step(whose, kind, state):
     row = f"{whose}, {kind}, {state}"; got[row]["was in front already" if before and pid_of(before) == test.w.pid else "worked" if fine else "didn't"] += 1; late[row].append(ms)
     print(f"{row}: {fine}, {ms} ms; {touched_ago()}; before it {cls(before) if before else 'nobody'}; {' '.join(seen)}; {said[:230]!r}", flush=True)
     if kind == "menu" and fine: print("   its menu is closed:", test.c.act(test.app, ("press", "escape"))[0], flush=True); time.sleep(.4)
+class ENTRY(ctypes.Structure): _fields_ = [("size", t.DWORD), ("usage", t.DWORD), ("thread", t.DWORD), ("owner", t.DWORD), ("a", t.LONG), ("b", t.LONG), ("flags", t.DWORD)]
+class GUI(ctypes.Structure): _fields_ = [("size", t.DWORD), ("flags", t.DWORD), ("active", H), ("focus", H), ("capture", H), ("menu", H), ("moves", H), ("caret", H), ("r", t.RECT)]
+def whose_window(h):
+    """Which program and thread Windows names for a window, and which threads of any program say that it is their active one."""
+    k = ctypes.windll.kernel32; k.CreateToolhelp32Snapshot.restype = H; snap, e, found = H(k.CreateToolhelp32Snapshot(4, 0)), ENTRY(ctypes.sizeof(ENTRY)), []; more = k.Thread32First(snap, ctypes.byref(e))
+    names = {p: n for n, ps in here.names().items() for p in ps}
+    while more:
+        g = GUI(ctypes.sizeof(GUI))
+        if u.GetGUIThreadInfo(e.thread, ctypes.byref(g)) and g.active == h: found.append((names.get(e.owner, "?"), e.thread))
+        more = k.Thread32Next(snap, ctypes.byref(e))
+    k.CloseHandle(snap); p = t.DWORD(); named = u.GetWindowThreadProcessId(H(h), ctypes.byref(p)); return f"{cls(h)}: Windows names {names.get(p.value, '?')}, thread {named}; active in {found}"
+def after():
+    """Many first tries after a key of the person's, 5 s and 40 s later, each on a program that has been running a while: ours and main's in turns."""
+    for turn in range(2):
+        for front in ("a console", "the person's window"):
+            for whose, exe in (("ours", ours), ("main", main))[::1 if turn else -1]:
+                mcp.stop(); mcp.FULL = exe; test.c = mcp.start(full=True); until(lambda: "Number" in test.c.look(test.app)[1], 10, .1)
+                if front == "a console": person = subprocess.Popen([r"C:\Windows\System32\conhost.exe", "cmd.exe", "/k", "title theirs"], creationflags=0x10); time.sleep(1.5); h = next((w for w in each(u.EnumWindows) if cls(w) == "ConsoleWindowClass" and u.IsWindowVisible(H(w)) and top_at(300, 300) == w), None); print("console:", h, flush=True); h and u.SetWindowPos(H(h), None, 40, 40, 900, 500, 0)
+                else: person = test.covers()
+                clicks_on(person); print("  ", whose_window(u.GetForegroundWindow() or 0), flush=True)
+                for wait in (5, 40, 5, 5, 40, 5, 5):
+                    u.keybd_event(0x10, 0, 0, 0); time.sleep(.03); u.keybd_event(0x10, 0, 2, 0); time.sleep(wait); at = len(here.TRACE.read_text("utf8", errors="replace").splitlines()) if here.TRACE.exists() else 0
+                    step(f"{whose}, behind {front}", "address", f"{wait} s after a key"); print("\n".join("       " + l[:200] for l in (here.TRACE.read_text("utf8", errors="replace").splitlines()[at:] if here.TRACE.exists() else []) if "front" in l or "JOIN" in l), flush=True)
+                person.kill(); person.wait(); time.sleep(.5)
 def click(whose, state):
     before, at = u.GetForegroundWindow(), time.perf_counter(); fine, said, ms = test.c.act(test.app, ("click", "Address and search bar")); time.sleep(1.5)
     # Whose window had the front when, up to 1.5 s after the answer.
@@ -62,7 +86,7 @@ def like():
             until(lambda: not drawn(test.h), 5); test.changes(); test.c.look(test.app); print("   a step before it:", test.c.act(test.app, ("click", "Option 9999"))[1][:160].__repr__(), flush=True)
             click(whose, "off, like the row"); print("   still off:", DISPLAY[0] == 0, flush=True); display(True); time.sleep(1)
 try:
-    if sys.argv[3:]: away() if sys.argv[3] == 'away' else like()
+    if sys.argv[3:]: {'away': away, 'after': after, 'like': like}[sys.argv[3]]()
     for k in range(0 if sys.argv[3:] else many):
         for whose, exe in (("ours", ours), ("main", main))[::1 if k % 2 else -1]:
             mcp.stop(); mcp.FULL = exe; test.c = mcp.start(full=True); until(lambda: "Number" in test.c.look(test.app)[1], 10, .1); person = test.covers()
