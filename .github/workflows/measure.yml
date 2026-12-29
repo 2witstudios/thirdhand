@@ -1,12 +1,12 @@
 name: Measure
-run-name: "Options of a page's own list: lists.py, which reads every question now"
-on: { push: { branches: [pu/choice-listsread] } }
+run-name: "Options of a page's own list: web/test.py with the search in a pop-up"
+on: { push: { branches: [pu/choice-webtest] } }
 permissions: { contents: read, actions: read }
 jobs:
   lists:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], browser: [Chrome, Edge] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
     env: { PYTHONUTF8: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -14,4 +14,4 @@ jobs:
         with: { name: "suites-${{ matrix.os }}", run-id: 52572652612, github-token: '${{ github.token }}' }
       - run: git checkout -- app/windows/suite
       - run: ./.github/clear-desktop.ps1
-      - run: python app/windows/suite/web/lists.py ${{ matrix.browser }}
+      - run: python app/windows/suite/web/test.py
