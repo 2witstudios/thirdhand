@@ -249,10 +249,12 @@ Read from the layouts by a program that presses nothing. That an app goes by the
   Any other page isn't told: Firefox's, one of WebKit's in another app, and Safari's while it is hidden. The app's own controls beside such a
   page, and a browser's own bar, are told and used as ever.
 - **Just back in sight:** a page counts as in sight only once it has been in sight for 3 seconds without a break: its window, and its tab in
-  that window (`src/sight.rs`). thirdhand waits that out itself and then looks anew, before a look and before a step, and after `front`. If it
-  can't tell since when, the 3 seconds begin then. A link or a reload in the same tab doesn't start them. The time was chosen by Chrome's busy
-  scripts that were tried, of 2 s at most, and isn't measured for Safari. Until it is over a read says that there is no answer yet, and the
-  engine asks again, so the person's stop works. While the front is lent for a moment there is no time to wait, and such a page isn't told.
+  that window (`src/sight.rs`). thirdhand waits that out itself and then looks anew, before a look and before a step, and after `front`. If
+  it can't tell since when, the 3 seconds begin then. So does another page in the same tab, as a browser can have kept it from before (Back,
+  Forward) and shows it as it was. It doesn't if it came within 2 s after the agent's own click, Return or address in that window and the
+  person has touched nothing from 2 s before it on, nor does a reload. The time was chosen by Chrome's busy scripts that were tried, of 2 s
+  at most, and isn't measured for Safari. Until it is over a read says that there is no answer yet, and the engine asks again, so the
+  person's stop works. While the front is lent for a moment there is no time to wait, and such a page isn't told.
   - **What is a break** is looked at every 250 ms until nobody has asked for 60 s, so a page that stays in sight is waited for once: the
     window covered or minimised, the display off, the Mac locked or asleep, another tab. Chrome goes on drawing until it has been covered for 1 s, by
     its source. A screen saver counts as a window over all of the screen, and that isn't measured.
@@ -483,21 +485,6 @@ happens; why it did isn't known.
 
 While a window for files, a sheet or a modal dialog is open, command keys are refused, except select all, copy, cut,
 paste and undo. Command-Shift-G in such a window opens a field that takes any path, past the rules about files.
-
-A file's name in such a window takes text, and that renames the file. So do "Rename", "Duplicate" and "Move to Trash" in its menu
-what they say. Until this was found, an agent that may do everything could do all of that there, on macOS 15 and 26. So only what is known is
-used in the system's windows for opening and saving (`crates/mac/src/panels.rs`), by the names that macOS gives its parts:
-
-- its rows, its search field, the buttons that open, save and cancel, and Escape. Where a file is saved also the field for the new
-  file's name, which is asked about like any other text, the pop-ups and tick boxes, and the buttons of a dialog over it;
-- in its list and its search field keys that only move, letters and Space. Return is refused in both: it can open or rename a file.
-
-Right before each key and each item of the menu bar it is looked at once more what has the cursor. If that can't be told, or if it is in a
-window that isn't an app's ordinary one, nothing is sent while such a window is open: "Rename" brings up a field in a
-small window of its own, which says nothing of a file. A key goes to a page or a field beside it only if no such window hangs on
-that one's window. Such a window is looked for on sheets over sheets too (a browser saves a page as a PDF from over the one that
-prints), and around the cursor even if the app tells of none. But whether one hangs on that one's window is known only of a sheet
-right on it: with one over another sheet, a key can still go to what the app says has the cursor in the window below [guess]. The program in which macOS runs these windows for some apps is off limits.
 
 ## Options in a page's own list
 

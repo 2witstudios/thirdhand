@@ -386,10 +386,6 @@ file-open-is-read-with-it@file_window_held ~ asking.rs ~ {first}{}{}", part((OPE
 file-always-with-what-is-open@file_window_held ~ asking.rs ~ found.open.first().map(|_| NEVER_ASKED) ~ None
 file-sum-of-its-path@file_window_held ~ held.rs ~ sale: found.gives_files(), ~ sale: false,
 file-called-like-a-refusal@file_window ~ own.rs ~ c.id == w.open || c.role != Role::Button || ~ c.id == w.open ||
-withheld-is-used@file_window_withheld ~ guard.rs ~ no.or_else(|| withheld(app, action, view, table)) ~ no.or_else(|| withheld(app, action, view, table).filter(|_| false))
-withheld-window-told-to-all@file_window_withheld ~ handing.rs ~ if names_pages(app, table) { why } else { NOT_NOW } ~ if names_pages(app, table) || true { why } else { NOT_NOW }
-withheld-window-stays-open@file_window_withheld ~ handing.rs ~ chord.key == "escape" && !chord.commands()) ~ chord.key == "none" && !chord.commands())
-unknown-key-opens-nothing@file_window_withheld ~ chord.rs ~ _ if self.shift => None, ~ _ if self.shift => Some(Stays::Moves),
 held-in-its-frame-alone@held_seen ~ held.rs ~ place.pages().into_iter().next() ~ place.pages().into_iter().last()
 held-not-from-a-button-with-a-list@held_seen ~ held.rs ~ | Thing::Command { .. } => true, ~ => true,
 held-though-done-at-once@held_seen ~ held.rs ~ c.role != Role::MenuButton || ~ true ||
@@ -444,6 +440,13 @@ server-begins-as-it-ends@quitting ~ work.rs ~ if now.ends || now.is_closed() ~ i
 server-late-yes-at-the-end@quitting ~ host.rs ~  && !ends() ~
 server-quit-waits-for-an-answer@quitting ~ host.rs ~ self.patience, &ends, ask) ~ self.patience, &|| false, ask)
 undrawn-choice-on-another-website@undrawn_later ~ held.rs ~ maybe || here.contains(&page) ~ maybe || true
+selected-option-not-told-behind@selected_options ~ draft.rs ~ c.selected && in_list(c) && ~ c.selected && in_list(c) && c.role == Role::Row &&
+selected-option-says-nothing-of-it@selected_options ~ asking.rs ~ beside(&|c| c.selected && in_list(c)) ~ beside(&|c| c.selected && c.role == Role::Row)
+yes-for-another-selected-option@selected_options ~ asking.rs ~ filter(|c| c.selected && in_list(c)) { ~ filter(|c| c.selected && c.role == Role::Row) {
+selected-option-not-seen@selected_options ~ receipt.rs ~ _ if in_list(c) => ~ _ if in_list(c) && c.role == Role::Row =>
+selected-option-not-committed@selected_options ~ set.rs ~ matches!(c.role, Role::Tab | Role::Disclosure) ~ matches!(c.role, Role::Tab | Role::Option | Role::Disclosure)
+selected-option-done-by-sending@selected_options ~ using.rs ~ (!in_list(o) || self.kind == Kind::Keeps) ~ (!in_list(o) || o.role == Role::Option || self.kind == Kind::Keeps)
+marked-option-is-selected@selected_options ~ set.rs ~ (c.role, Role::Row | Role::Option) && c.of.is_none() ~ (c.role, Role::Row | Role::Option)
 LIST
 }
 

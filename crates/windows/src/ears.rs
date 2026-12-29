@@ -25,10 +25,10 @@ use windows::Win32::UI::Input::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_CREATE,
     EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_REORDER,
-    EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_FOREGROUND, GetMessageW, HWND_MESSAGE, MSG,
-    OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW, PostThreadMessageW, RI_KEY_BREAK, RegisterClassW,
-    WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT,
-    WNDCLASSW,
+    EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_FOREGROUND, GetMessageTime, GetMessageW,
+    HWND_MESSAGE, MSG, OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW, PostThreadMessageW, RI_KEY_BREAK,
+    RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP,
+    WM_INPUT, WNDCLASSW,
 };
 use windows::core::w;
 
@@ -59,6 +59,8 @@ struct Ears {
     touched: AtomicU64,
     /// When they last clicked, or pressed a key that can bring an app forward.
     switched: AtomicU64,
+    /// When the last thing was done that we have heard of, a move or what we send ourselves too. One more for a key.
+    heard: AtomicU64,
     /// Since when we listen.
     began: AtomicU64,
     started: AtomicBool,
@@ -90,13 +92,29 @@ pub(crate) fn tick() -> u64 {
     unsafe { GetTickCount64() }
 }
 
-/// Before we listened, the system's own note has to do. It counts the pointer's moves too.
-fn last_input() -> u64 {
+/// The system's own note of the last thing done, heard or not. It counts the pointer's moves too.
+pub(crate) fn last_input() -> u64 {
     let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
     // SAFETY: the structure says its own size.
     let known = unsafe { GetLastInputInfo(&mut last) }.as_bool();
-    let now = tick();
-    if known { now - u64::from((now as u32).wrapping_sub(last.dwTime)) } else { now }
+    in_full(known.then_some(last.dwTime), tick())
+}
+
+/// That time has 32 bits and begins anew after 49.7 days. One that isn't known, or lies ahead, is taken for now.
+fn in_full(time: Option<u32>, now: u64) -> u64 {
+    let ago = time.map_or(0, |t| (now as u32).wrapping_sub(t));
+    if ago <= i32::MAX as u32 { now.saturating_sub(ago.into()) } else { now }
+}
+
+/// Notes until when all is heard, now that this is. A move can be stamped later than the last thing the system noted, which may be a click
+/// still to come. Hardly anybody clicks within 16 ms of a key, and whoever types would be waited for all the time.
+fn note(heard: &AtomicU64, message: u64, last: u64, key: bool) {
+    heard.fetch_max(message.min(last) + u64::from(key), SeqCst);
+}
+
+/// Whether a click made by then may not have been heard yet.
+pub(crate) fn unheard(by: u64) -> bool {
+    choice::can_come(by, ears().heard.load(SeqCst), tick())
 }
 
 /// Begins to listen, before anything else touches an app.
@@ -354,6 +372,9 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 choice::clicked(window, spot);
             }
         }
+        // SAFETY: takes nothing, and is the time of the message that is just handled.
+        let at = in_full(Some(unsafe { GetMessageTime() } as u32), tick());
+        note(&ears().heard, at, last_input(), raw.header.dwType == RIM_TYPEKEYBOARD.0);
     }
     // SAFETY: passed on as it came.
     unsafe { DefWindowProcW(window, message, w, l) }
@@ -369,3 +390,7 @@ fn touched(switches: bool, window: Option<isize>) {
         ears().switched.store(tick(), SeqCst)
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/ears.rs"]
+mod tests;

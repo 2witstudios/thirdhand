@@ -41,16 +41,27 @@ for ($i = 0; $i -lt 60 -and $good -lt 12; $i++) {
 # once, before anything counts. It goes by the list itself: Explorer is in front without it too.
 function Up($class) { $c = [Text.StringBuilder]::new(80); [void][W.U]::GetClassName([W.U]::GetForegroundWindow(), $c, 80); "$c" -eq $class }
 function Key($key, $does) { [W.U]::keybd_event($key, 0, $does, [UIntPtr]::Zero) }
+# Not in front for a whole second, within 4.
+function Gone($class) {
+  $since = Get-Date; $away = Get-Date
+  while (((Get-Date) - $since).TotalSeconds -lt 4) { if (Up $class) { $away = Get-Date }; if (((Get-Date) - $away).TotalSeconds -ge 1) { return $true }; Start-Sleep -Milliseconds 50 }
+  $false
+}
 $list = 'XamlExplorerHostIslandWindow'
-foreach ($first in @{ name = 'Alt+Tab'; key = 18; with = 9; class = $list }, @{ name = 'Win+Tab'; key = 91; with = 9; class = $list }, @{ name = 'Win+A'; key = 91; with = 65; class = 'ControlCenterWindow' }) {
+foreach ($first in @{ name = 'Alt+Tab'; key = 18; with = 9; class = $list; of = 'explorer' }, @{ name = 'Win+Tab'; key = 91; with = 9; class = $list; of = 'explorer' }, @{ name = 'Win+A'; key = 91; with = 65; class = 'ControlCenterWindow'; of = 'ShellHost' }) {
   $since = Get-Date; Key $first.key 0; Key $first.with 0; Key $first.with 2
   if ($first.key -eq 91) { Key 91 2 }
   for ($i = 0; $i -lt 150 -and -not (Up $first.class); $i++) { Start-Sleep -Milliseconds 100 }
   $there = Up $first.class; $came = [int]((Get-Date) - $since).TotalMilliseconds
   if ($first.key -eq 18) { Key 18 2 }
   Start-Sleep -Milliseconds 700
-  for ($i = 0; $i -lt 60 -and (Up $first.class); $i++) { Key 27 0; Key 27 2; Start-Sleep -Milliseconds 250 }
-  "the first $($first.name): it came: $there, after $came ms, and is gone: $(-not (Up $first.class))"
+  # Escape once and then time to go: with one every 250 ms, quick settings stayed on 8 of 237 machines, all of them Server 2025.
+  $closed = 'itself'; $gone = -not (Up $first.class) -and (Gone $first.class)
+  for ($i = 0; $i -lt 2 -and -not $gone; $i++) { Key 27 0; Key 27 2; $closed = 'Escape'; $gone = Gone $first.class }
+  # Windows starts either of them again.
+  if (-not $gone) { Stop-Process -Name $first.of -Force; $closed = "ending $($first.of)"; $gone = Gone $first.class }
+  "the first $($first.name): it came: $there, after $came ms, and is gone: $gone, by $closed"
+  if (-not $gone) { throw "$($first.name) stays on the screen, over whatever the tests open. Nothing on this machine would count." }
 }
 "in front: $n"
 exit 0

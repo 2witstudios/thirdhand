@@ -5,7 +5,8 @@ use std::ptr::NonNull;
 use objc2_application_services::AXUIElement;
 use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType};
 
-pub(crate) fn minimises(pid: i32) {
+/// All its windows, into the Dock or out of it.
+pub(crate) fn minimises(pid: i32, to: bool) {
     // SAFETY: takes any number, and what is given back belongs to us. The place for it is ours.
     let all = unsafe {
         let app = AXUIElement::new_application(pid);
@@ -19,7 +20,7 @@ pub(crate) fn minimises(pid: i32) {
         unsafe {
             let window = &*all.value_at_index(n).cast::<AXUIElement>();
             let name = CFString::from_static_str("AXMinimized");
-            let _ = window.set_attribute_value(&name, CFBoolean::new(true));
+            let _ = window.set_attribute_value(&name, CFBoolean::new(to));
         }
     }
 }

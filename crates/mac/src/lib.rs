@@ -32,7 +32,6 @@ mod kinds;
 mod locked;
 mod menus;
 mod opening;
-mod panels;
 pub mod person;
 mod popups;
 pub mod question;
@@ -104,6 +103,7 @@ impl Mac {
         // Where the pointer is now is what it is compared with.
         let _ = touch::still();
         let began = clock::now();
+        sight::steps(None);
         let app = permit.app();
         if !may_use(&app.key) {
             return Err(No::NotAllowed);

@@ -65,6 +65,10 @@ jobs:
         if: success() || failure()
         timeout-minutes: 5
         run: cargo test -p windows-hands --locked --test theirs --test unreported -- --ignored --nocapture --test-threads 1
+      - name: A click of theirs that isn't heard yet
+        if: success() || failure()
+        timeout-minutes: 3
+        run: cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1
       - name: A key goes into the agent's window or nowhere
         if: success() || failure()
         timeout-minutes: 8

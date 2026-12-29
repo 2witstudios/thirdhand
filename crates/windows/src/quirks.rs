@@ -106,7 +106,7 @@ pub(crate) const CHOSEN: Duration = Duration::from_millis(50);
 /// be asked to keep one app back.
 pub(crate) const HUSH: Duration = Duration::from_millis(600);
 
-/// Windows 11 and Server 2025. What the person does is heard up to 63 ms after it was done (run 52219085310). Waited for only
-/// if nothing is in front as the front is given back, and it ends when their key is heard. Test: `tests/choice.rs`. Goes if
-/// Windows tells of the key before it takes the front away.
+/// Windows 11 and Server 2025. What the person does is heard within 0.7 ms as a rule, 2 of 2,400 clicks later than this (run
+/// 52405971040). Waited for only if something was done that we haven't heard of, or if nothing is in front as the front is given
+/// back. Tests: `tests/heard.rs`, `tests/choice.rs`. Goes if Windows tells of them before it changes the front.
 pub(crate) const HEARD: Duration = Duration::from_millis(70);
