@@ -604,7 +604,7 @@ So the reading form can't be built before the end of that time is measured eithe
 
 ## 5. Knowing that the client is PurePoint
 
-Built on the Mac, in `crates/mac-app` (`introduce.rs`, `signature.rs`) and `app/mac/src/callers.rs`, and switched off: `SINCE` there names no version of PurePoint yet, because none that is out starts its daemon as the second point below asks. PurePoint's `main` does since [#815](https://github.com/2witstudios/PurePoint/pull/815), and it is in no release yet: 0.21.1 is older. Until `SINCE` names one, nobody is vouched for, and every question goes to thirdhand's window. On Windows none of it is built. What follows is the plan it was built by. What is marked [tested] was tried on a hosted Mac with macOS 26.7.3 and PurePoint 0.21.0, as it is delivered ([run 52047872295](https://github.com/2witstudios/thirdhand/actions/runs/52047872295), branch `pu/mac-gate`).
+Built on the Mac, in `crates/mac-app` (`introduce.rs`, `signature.rs`) and `app/mac/src/callers.rs`, and switched on since thirdhand 0.3.0: `SINCE` there is 0.22.1, the version of PurePoint that passed `.github/workflows/introduction.yml` (run RUN_NUMBER). A daemon that no such app has introduced isn't vouched for, and its questions go to thirdhand's window. On Windows none of it is built. What follows is the plan it was built by. What is marked [tested] was tried on a hosted Mac with macOS 26.7.3 and PurePoint 0.21.0, as it is delivered ([run 52047872295](https://github.com/2witstudios/thirdhand/actions/runs/52047872295), branch `pu/mac-gate`).
 
 **PurePoint's daemon connects to thirdhand's socket itself** for questions that go to a chat. The first line of [`link`](../crates/server/src/link.rs) allows that already. The relay, `thirdhand mcp`, stays for everyone else. Its signature is thirdhand's own, whoever started it, so nothing that comes through it is vouched for.
 
@@ -647,7 +647,7 @@ So no single check is enough. An introduction counts only if all of these hold:
 2. It started it with an environment it made itself, and with the home from the user's account, not from `HOME`. This closes the first.
 3. thirdhand checks the introduced process by its token, against PurePoint's team and the identifier `pu-engine`, and checks the app on disk too (`SecStaticCodeCheckValidity`). This closes the third.
 
-The first two are PurePoint's to build, and thirdhand can't check the second from outside. So it takes introductions only from a version of the app that has both. It hasn't been tried with the real app yet: before `SINCE` names a version, the three ways are tried again and each must be refused. `.github/workflows/introduction.yml` does that with a signed PurePoint, taken from the run that signed it, on both macOS versions: `app/mac/tests/attacks.py` wants an ordinary start vouched for first, and again after each of the two was restarted, since a refusal says nothing otherwise.
+The first two are PurePoint's to build, and thirdhand can't check the second from outside. So it takes introductions only from a version of the app that has both. Before `SINCE` names a version, the three ways are tried again with the real app, and each must be refused. `.github/workflows/introduction.yml` does that with a signed PurePoint, taken from the run that signed it, on both macOS versions, and 0.22.1 passed it (run RUN_NUMBER): `app/mac/tests/attacks.py` wants an ordinary start vouched for first, and again after each of the two was restarted, since a refusal says nothing otherwise.
 
 ### After a restart
 
