@@ -10,7 +10,7 @@ SRC = ROOT / "crates/windows/src"
 PROGRAMS = {
     "loading": ("drawn.rs", "self.busy |= self.lacks_page(top);", "self.busy |= top == -1 && self.lacks_page(top);"),
     # Only what the browser says of an element, and not that the frame begins with it: a website can write all of that itself.
-    "leads": ("frames.rs", "    leads(own(&up(e)?.number_in_system()), own(&e.number_in_system()))", "    up(e).map(|_| true)"),
+    "leads": ("frames.rs", "around != inside && around != Own::Odd", "around != Own::Odd"),
     "led": ("pages.rs", "if drawn::led(all) {\n                return false;", "if drawn::led(all) {"),
 }
 # The same, and before it the test that has to turn red.
@@ -18,6 +18,7 @@ TESTS = {
     "another-website": ("frames::tests::a_yes_for_one", "frames.rs", "    is.first() != was.first()\n", "    now.disabled && !now.disabled\n"),
     "nobody-asks": ("frames::tests::a_step_asks", "session.rs", "if frames::another(control, is) {", "if is.label != control.label {"),
     "by-its-kind-alone": ("frames::tests::another_page_begins", "frames.rs", "if around != own =>", "if around != own && document =>"),
+    "leads": ("frames::tests::only_the_browser", *PROGRAMS["leads"]),
     "any-number": ("frames::tests::a_number_that_says", "frames.rs", "(Some(_), Own::Odd) => Begins::Untold,", "(Some(_), Own::Odd) => Begins::Nothing,"),
 }
 

@@ -48,13 +48,19 @@ fn what_can_not_be_asked_says_nothing_of_whose_page_it_is() {
     let mut node = Node { key: (vec![42, 262284, 4, 6, 20, 17], 0), ..read::bare(&gone, control, 0) };
     assert_eq!(enters(&gone, &mut node, &Around::default()), PAGE);
     assert_eq!((node.control.role, &*node.control.value), (Role::Page, ""));
-    assert_eq!(root(&gone), None);
-    let (one, other) = (Own::In((6, 20)), Own::In((7, 21)));
-    assert_eq!(
-        [leads(one, other), leads(one, one), leads(Own::Bare, one)],
-        [Some(true), Some(false), Some(true)]
-    );
-    assert_eq!([leads(Own::Odd, one), leads(one, Own::Odd)], [None, None]);
+    assert!(!root(&gone));
+}
+
+/// A forbidden website can write all but the number: a text field with that name, and an allowed address in it.
+#[test]
+fn only_the_browser_can_begin_a_page_in_another_frame() {
+    let (outer, inner) = (Own::In((6, 20)), Own::In((7, 21)));
+    let forged = |around, inside| leads("RootWebArea", Some(true), around, inside);
+    assert!(forged(outer, inner) && forged(Own::Bare, inner), "the browser's own");
+    assert!(!forged(inner, inner), "what is around it is in the same frame");
+    assert!(!forged(Own::Odd, inner) && !forged(outer, Own::Odd) && !forged(outer, Own::Bare));
+    assert!(!leads("Pay", Some(true), outer, inner));
+    assert!(!leads("RootWebArea", Some(false), outer, inner) && !leads("RootWebArea", None, outer, inner));
 }
 
 #[test]
