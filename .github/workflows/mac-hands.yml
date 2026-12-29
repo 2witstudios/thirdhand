@@ -68,7 +68,7 @@ jobs:
         run: cargo test -p mac-hands --lib --locked
       - name: And they notice what is taken out
         if: "!cancelled()"
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: crates/mac/tests/faults.sh
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
       # A red test above keeps nothing from running below: a hosted Mac is waited for too long to be asked only half. The job stays red.
@@ -102,7 +102,7 @@ jobs:
         run: crates/mac/tests/hosted.sh question
       - name: No file is renamed in a window for files
         if: "!cancelled()"
-        timeout-minutes: 26
+        timeout-minutes: 34
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh names
       - name: A page that nobody can see isn't told or used

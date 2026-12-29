@@ -137,6 +137,32 @@ pub(crate) fn raise_with(run: i32, words: &str) -> Option<bool> {
     Some(has)
 }
 
+/// The app in front, as macOS calls it.
+pub(crate) fn in_front() -> String {
+    let said = |args: &[&str]| {
+        let said = Command::new("lsappinfo").args(args).output();
+        said.map_or(String::new(), |said| String::from_utf8_lossy(&said.stdout).trim().to_owned())
+    };
+    said(&["info", "-only", "name", &said(&["front"])])
+}
+
+/// What stands in the field that "Rename" brings up, whoever has the cursor. Prints this app's windows with it: from behind an app needn't
+/// tell its cursor.
+pub(crate) fn renaming(run: i32) -> Option<String> {
+    let text = |el: &AXUIElement, what| Some(get(el, what)?.downcast::<CFString>().ok()?.to_string());
+    // SAFETY: any number will do.
+    let app = unsafe { AXUIElement::new_application(run) };
+    println!("       its cursor: {:?}, {:?}", cursor(run).is_some(), fails(&app, "AXFocusedUIElement"));
+    for window in elements(&app, "AXWindows") {
+        let its = ["AXRole", "AXSubrole", "AXIdentifier"].map(|what| text(&window, what));
+        let on: Vec<_> =
+            inside(&window).iter().map(|el| (text(el, "AXRole"), text(el, "AXIdentifier"))).collect();
+        println!("       a window {its:?} with {on:?}");
+    }
+    let field = find(run, "AXIdentifier", "ShrinkToFit Text Field", &["AXWebArea"])?;
+    Some(text(&field, "AXValue").unwrap_or_default())
+}
+
 /// Whether this file is selected in a window for files: itself, what it is in, or as a child of its list.
 pub(crate) fn selected(run: i32, name: &str) -> bool {
     let mut at = find(run, "AXFilename", name, &["AXWebArea"]);
