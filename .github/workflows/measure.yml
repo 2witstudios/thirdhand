@@ -62,7 +62,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        what: ["chrome tiny 40", "edge tiny 40", "chrome heavy 40", "edge heavy 40", "chrome heavy 24 busy", "edge heavy 24 busy", native, chromiums, firefox]
+        what: ["chrome tiny 40", "edge tiny 40", "chrome heavy 40", "edge heavy 40", "chrome heavy 24 busy", "edge heavy 24 busy", native, chromiums]
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
