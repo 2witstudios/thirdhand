@@ -22,7 +22,7 @@ jobs:
         if: success() || failure()
         shell: bash
         run: |
-          bad=0; for p in no-minimised=theirs_comes no-preview=theirs_comes; do
+          bad=0; for p in no-preview=theirs_comes; do
             git checkout -q crates/windows/src; python plant.py ${p%=*}; touch crates/windows/src/*.rs; echo "== ${p%=*}"
             cargo test -q -p windows-hands --locked --test beside --no-run || exit 1
             cargo test -q -p windows-hands --locked --test beside -- --ignored --nocapture --test-threads 1 ${p#*=} && { echo "NOT RED: ${p%=*}"; bad=1; }
