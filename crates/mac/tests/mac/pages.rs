@@ -116,6 +116,9 @@ fn answer(mut to: TcpStream, port: u16) {
     let mut asked = String::new();
     let _ = BufReader::new(&to).read_line(&mut asked);
     let path = asked.split(' ').nth(1).unwrap_or_default();
+    if path.starts_with("/i/paper") || path.starts_with("/p/") {
+        println!("       asked for: {asked:?} at {:?}", mac_hands::clock::now());
+    }
     let (kind, body) = if path.starts_with("/i/paper") {
         ("application/pdf", paper())
     } else if let Some(what) = path.strip_prefix("/did?") {
@@ -128,7 +131,11 @@ fn answer(mut to: TcpStream, port: u16) {
     };
     let head =
         format!("HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nCache-Control: no-store\r\nConnection: close");
-    let _ = write!(to, "{head}\r\nContent-Length: {}\r\n\r\n", body.len()).and_then(|()| to.write_all(&body));
+    let sent =
+        write!(to, "{head}\r\nContent-Length: {}\r\n\r\n", body.len()).and_then(|()| to.write_all(&body));
+    if path.starts_with("/i/paper") {
+        println!("       sent: {sent:?}");
+    }
 }
 
 pub(super) fn serve() -> u16 {
