@@ -29,6 +29,14 @@ class Watch(threading.Thread):
             if is_ != was: was = is_; self.seen.append((now(), whose(self.app), *(words(h) for h in is_[:4]), "a menu" if of.menu else "", of.flags))
             time.sleep(.001)
     def stop(self): self.on = False; self.join(); return self.seen
+said = None
+def clicks_at(field, later):
+    """They click so long after thirdhand has looked for lists that are open, which is right before it asks for the focus."""
+    end, line = now() + .6, b""
+    while b"shut:" not in line and now() < end: line += said.read()
+    end = now() + later
+    while now() < end: pass
+    at = now(); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0); return at
 c = mcp.start(full=True); app = check.App(NAME); theirs, tries, lost, blinks, shown = "Theirs", collections.Counter(), collections.Counter(), collections.Counter(), 0
 order = Order(u.FindWindowW(None, f"Proof {NAME}")); seed = random.randrange(1 << 30); when = random.Random(seed); n = 0
 def tell(what, n, clicked, person, watch, rows, out, began):
@@ -38,14 +46,14 @@ def tell(what, n, clicked, person, watch, rows, out, began):
         + [(person.began + at / 1000, f"LETTER {letter}") for at, letter, _ in person.saw if letter] + [(r["at"] / 1e6, f"APP {r['what']} {r['control']!r} {str(r['value'])[-60:]!r}") for r in rows]
         + [(float(l.split(" ", 1)[0]), "OURS " + l.split(" ", 1)[1]) for l in here.TRACE.read_text("utf8", errors="replace").splitlines()[-400:] if l[:9].isdigit() and float(l.split(" ", 1)[0]) >= min(began, clicked) - .05]): print(f"   {ms(at):8} {line}", flush=True)
 try:
-    field = find_field(app); joins, hears = [97.], [10.]; close = collections.Counter()
+    field = find_field(app); close = collections.Counter()
     while time.time() < END:
-        n += 1; agent_ = n % 8 != 0; order.leave(); past = app.rows(); before = len(past); got = {"out": ""}; watch = Watch(app.process.pid); began = now()
-        agent = threading.Thread(target=lambda: got.update(out=c.act(app.id, ("type", "Full name", f"Eve {n}"), ("click", "Email"))[1]) if agent_ else time.sleep(.3)); agent.start(); time.sleep(max(0, (sorted(joins[-15:])[len(joins[-15:]) // 2] - sorted(hears[-15:])[len(hears[-15:]) // 2] + when.uniform(-5, 2)) / 1000 - now() + began))
-        clicked = now(); into(field); person = Person(app.process.pid); agent.join(); time.sleep(.5); person.stop(); time.sleep(.1); seen = watch.stop(); rows, out = app.rows()[before:], got["out"]
+        n += 1; agent_ = n % 8 != 0; order.leave(); past = app.rows(); before = len(past); got = {"out": ""}; watch = Watch(app.process.pid); u.SetCursorPos(*field); said = open(here.TRACE, 'rb'); said.seek(0, 2); began = now()
+        agent = threading.Thread(target=lambda: got.update(out=c.act(app.id, ("type", "Full name", f"Eve {n}"), ("click", "Email"))[1]) if agent_ else time.sleep(.3)); agent.start(); clicked = clicks_at(field, when.uniform(0, 7) / 1000); time.sleep(.05); [u.keybd_event(35, u.MapVirtualKeyW(35, 0), f, 0) for f in (1, 3)]; time.sleep(.2)
+        person = Person(app.process.pid); agent.join(); time.sleep(.5); person.stop(); time.sleep(.1); seen = watch.stop(); rows, out = app.rows()[before:], got["out"]
         ours = [(float(l.split(' ', 1)[0]), l) for l in here.TRACE.read_text('utf8', errors='replace').splitlines()[-300:] if l[:9].isdigit() and float(l.split(' ', 1)[0]) >= began]
         join = next((at for at, l in ours if 'the focus: joined' in l or 'the focus: LEFT' in l), None); hear = next((at for at, l in ours if 'their click is heard' in l), None); refused = any('the focus: LEFT' in l for _, l in ours)
-        if join and hear and join - began < .3: joins.append((join - began) * 1000); hears.append((hear - clicked) * 1000); close['join %+d ms after the click was heard' % max(-9, min(9, round((join - hear) * 1000)))] += 1; close['left, they come'] += refused
+        if join and hear and join - began < .4: close['join %+d ms after the click was heard' % max(-9, min(9, round((join - hear) * 1000)))] += 1; close['left, they come'] += refused
         kind = "with an agent" if agent_ else "without"; tries[kind] += 1; whole = arrived(past, past + rows, person.typed); told = any(w in out for w in CAME); fronts = [f for at, _, f, *_ in seen if at > clicked]; there = next((i for i, f in enumerate(fronts) if theirs in f), len(fronts)); blink = any(theirs not in f for f in fronts[there:]); blinks[kind, "lost" if not whole else "whole"] += blink
         if not whole and hear and join: lost['join %+.1f ms after' % ((join - hear) * 1000)] += 1
         if not whole: lost[kind, "told" if told else "NOT TOLD"] += 1
