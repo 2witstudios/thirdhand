@@ -26,6 +26,9 @@ for (const [name, what, third = "Amber", long = "for every order of today"] of L
   put(make("label", {}, name + " real ", real), make("label", {}, name + " set ", set));
   // Those the page draws: open all the time, or opened by a button.
   const open = box("listbox", name + " open"); open.append(...among("option", open, name, what, "open", [...options, long])); put(open);
+  // As in most: a click puts the cursor in the list, and an arrow chooses the next one at once.
+  open.tabIndex = 0; open.addEventListener("click", () => open.focus());
+  open.onkeydown = e => { if (e.key === "ArrowDown") { e.preventDefault(); open.querySelector("[aria-selected=true]").nextSibling?.click(); } };
   const list = box("listbox", name + " drawn list", { hidden: true }), button = make("div", { role: "combobox", "aria-label": name + " drawn", "aria-expanded": "false", tabindex: "0" }, "Birch");
   const show = on => { list.hidden = !on; button.setAttribute("aria-expanded", String(on)); }; button.onclick = () => show(list.hidden); addEventListener("keydown", e => e.key === "Escape" && show(false));
   list.append(...among("option", list, name, what, "drawn", options, o => o, o => { button.textContent = o; show(false); })); put(button, list);

@@ -6,6 +6,7 @@ from mcp import start; from web import Web
 ONLY = [a for a in sys.argv[1:] if not a.isdigit()]; ROUNDS = next((int(a) for a in sys.argv[1:] if a.isdigit()), 1); seen = collections.Counter(); bad = []
 LISTS = {"Size": "nothing", "Colour": "sends", "Shape": "leaves", "Style": "deletes", "Batch": "deletes, and says so"}
 LIMITS = ("a row of a grid", "a tree's item")  # taken for a list in which a click only chooses, whatever they do
+KEY = "an arrow in the list"
 def may(*whats):
     """Apps and websites are allowed, and of all else only this."""
     return {"agent": "ag-1", "name": "Tests", "machine": "tests", "job": "turn-1", "layers": [{"who": "machine", "name": "tests", "level": "ask", "rules": []}],
@@ -56,6 +57,9 @@ for browser, exe in (("Chrome", "Google/Chrome/Application/chrome.exe"), ("Edge"
                     c.caller = may(); one(browser, c, w, a, does, way, option, steps, lambda asked, did, _: way in LIMITS or does == "nothing" or asked and not did)
                     if does.startswith("deletes"): c.caller = may("unclear", "delete"); one(browser, c, w, a, "deletes, and that is allowed", way, option, steps, lambda asked, did, _: bool(did) and not asked)
             c.caller = may(); one(browser, c, w, a, "counts once it is saved", "in a dialog", "Cedar", (("click", "Theme Cedar"), ("click", "Save")), lambda asked, did, all: bool(did) and asked and ["Theme dialog", "saved", "Save"] not in all)
+            # Where moving chooses too, an arrow isn't asked about, and a click is. Only counted.
+            fresh(w); c.caller = may("unclear", "send"); first = c.act(a, ("click", "Colour Birch")); time.sleep(.7); w.did.clear(); c.caller = may(); c.asked.clear(); ok, out, ms = c.act(a, ("press", "down")); time.sleep(.7)
+            result = f"{'asked' if c.asked or 'The person was asked' in out else 'NOT ASKED'}, {'done' if w.did else 'not done'}"; seen[browser, "sends", KEY, result] += 1; print(f"{browser} | sends | {KEY} | {result} | {w.did} | the click before: {first[0]} | {ms} ms | {re.findall(r'(?m)^[0-9]. .*', out)}", flush=True)
             # Where several can be chosen, one click after the other.
             for name in ("Topping", "Filling"):
                 fresh(w); c.caller = may("unclear"); ok, out, ms = c.act(a, ("click", f"{name} Cedar"), ("click", f"{name} Amber")); time.sleep(.7); shown = re.findall(rf'"{name} (\w+)" selected', c.look(a)[1])
@@ -63,5 +67,5 @@ for browser, exe in (("Chrome", "Google/Chrome/Application/chrome.exe"), ("Edge"
                 if not w.did or "Amber" not in w.did[-1][2] or shown != w.did[-1][2].split("+"): bad.append(f"{browser}, several of {name}: {w.did}, told as selected: {shown}")
     finally: w.close()
 mcp.stop()
-for (browser, does, way, result), k in seen.items(): print(f"COUNT | {browser} | {does} | {way} | {result} | {k}{' | known limit' if way in LIMITS else ''}")
+for (browser, does, way, result), k in seen.items(): print(f"COUNT | {browser} | {does} | {way} | {result} | {k}{' | known limit' if way in (*LIMITS, KEY) else ''}")
 print("bad:", *bad, sep="\n   "); sys.exit(bool(bad))
