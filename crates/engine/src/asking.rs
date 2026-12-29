@@ -11,16 +11,17 @@ use crate::draft::{Draft, NEAR, along, along_to};
 use crate::found::Found;
 use crate::guard::Case;
 use crate::handing;
-use crate::hands::{Action, App, Moment};
+use crate::hands::{Action, App, Kind, Moment};
 use crate::held::unseen;
 use crate::list::distinct;
 use crate::money::amounts;
 use crate::names::{Answers, answers, confirms, everywhere, file, pastes};
+use crate::own::like_the_page;
 use crate::place::Place;
 use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{Risk, SHORTENED, blank, quoted, title};
 use crate::rules::Where;
-use crate::says::{asks, behind_too, names_it, questions, scope, sentence};
+use crate::says::{self, asks, behind_too, names_it, questions, scope, sentence};
 use crate::set::in_list;
 use crate::text::{clip, plainly};
 use crate::view::{Control, Id, Role, View};
@@ -299,6 +300,11 @@ impl Exactly {
         clipboard.map(|what| (what, view.focus)).hash(&mut all);
         let around = draws_on(case, found);
         places(app, action, view).hash(&mut all);
+        // While the person reads, a page can call itself "(2) Inbox". For a step in it that is no other question: its website, its
+        // address, which tab is selected and all that stands there still count, and so does a name with a sum or a file in it.
+        let in_page = app.kind == Kind::Browser && used(app, action, view).is_some_and(|c| c.in_page());
+        let renames = |c: &Control| in_page && like_the_page(c) && amounts(&c.label).is_empty() && !file(&c.label);
+        (!in_page).then(|| says::title(app, action, view)).hash(&mut all);
         let says: HashSet<&str> = found.says.iter().map(String::as_str).collect();
         for c in view.controls.iter().filter(|c| c.selected && in_list(c)) {
             (c.id, &c.label).hash(&mut all);
@@ -311,7 +317,8 @@ impl Exactly {
             let value = if time.is_some() { "a clock" } else { &c.value };
             // An option can be another each time its list is shown, and says the same.
             let id = c.of.is_none().then_some(c.id);
-            (id, &c.label, value, c.tick.map(|t| t as u8), c.selected, c.secure, &c.place).hash(&mut all);
+            let label = if renames(c) { "" } else { &c.label };
+            (id, label, value, c.tick.map(|t| t as u8), c.selected, c.secure, &c.place).hash(&mut all);
         }
         Exactly { all: all.finish(), clocks, at: *at }
     }

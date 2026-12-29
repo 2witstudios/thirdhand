@@ -495,6 +495,16 @@ selected-option-done-by-sending@selected_options ~ using.rs ~ (!in_list(o) || se
 option-said-of-another@selected_options ~ says.rs ~ rows || !in_list(t) || ~ rows || t.role != Role::Row ||
 ticked-option-not-said@selected_options ~ says.rs ~  || t.role == Role::Option && ticked(t) ~ 
 marked-option-is-selected@selected_options ~ set.rs ~ (c.role, Role::Row | Role::Option) && c.of.is_none() ~ (c.role, Role::Row | Role::Option)
+page-renamed-asks-again@page_renamed ~ asking.rs ~ in_page && like_the_page(c) ~ false && in_page && like_the_page(c)
+page-renamed-with-a-sum@page_renamed ~ asking.rs ~ && amounts(&c.label).is_empty() && !file(&c.label); ~ && !file(&c.label);
+page-renamed-with-a-file@page_renamed ~ asking.rs ~ && amounts(&c.label).is_empty() && !file(&c.label); ~ && amounts(&c.label).is_empty();
+tab-closed-by-another-name@page_renamed ~ asking.rs ~ app.kind == Kind::Browser && used(app, action, view).is_some_and(|c| c.in_page()); ~ app.kind == Kind::Browser;
+app-renamed-like-a-page@page_renamed ~ asking.rs ~ app.kind == Kind::Browser && used( ~ app.kind != Kind::Files && used(
+anything-renamed-like-a-page@page_renamed ~ own.rs ~ c.role == Role::Page || matches!(c.role, Role::Window | Role::Tab) && !c.in_page() ~ c.role == Role::Page || !c.role.writes()
+another-tab-is-the-same@page_renamed ~ asking.rs ~ c.tick.map(|t| t as u8), c.selected, ~ c.tick.map(|t| t as u8), c.selected && !renames(c),
+window-around-uncounted@page_renamed ~ asking.rs ~ (!in_page).then(|| says::title(app, action, view)) ~ (!in_page).then(|| says::title(app, action, view).len() > 999)
+memory-of-a-pages-own-tab@page_renamed ~ own.rs ~ self.role == Role::Tab && !self.in_page() ~ self.role == Role::Tab
+memory-of-anything@page_renamed ~ own.rs ~ self.role == Role::Tab && !self.in_page() ~ !self.in_page()
 LIST
 }
 

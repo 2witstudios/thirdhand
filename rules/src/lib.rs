@@ -64,8 +64,9 @@ pub const LONGEST_FILE: usize = 400;
 /// they wait for the button too. And 2 so that what an option of a list is called is said of no other control, unless it is ticked. And 73 for
 /// questions that say what is done, and where: of the system's window for files not the person's files and the page behind, for every click on a row there, with the
 /// window of a browser that the step is in and not the first one, and nothing of the browser's own tab that the window's name says already. And 4 so that a question names no other window where nothing tells which one a menu is for. And 5 so that an agent whose question gets an earlier
-/// answer hears that nobody was asked this time. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 16_096;
+/// answer hears that nobody was asked this time. And 23 so that a page may call itself something else while the person reads the question, and
+/// a tab is told without its memory on every system. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 16_119;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -115,7 +116,7 @@ const APART: [(&[&str], usize); 8] = [
     // 151 for a step that waits in a busy app while the person comes to another window of it: the app comes over theirs, late. An app
     // that asks something as a field is left isn't waited for, what it switched off meanwhile isn't pressed, and how the person laid
     // the windows by then stays so.
-    (&["crates/windows/", "app/windows/"], 9_449),
+    (&["crates/windows/", "app/windows/"], 9_443),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
@@ -134,7 +135,8 @@ const APART: [(&[&str], usize); 8] = [
     // 23 are for Finder: on macOS 15 nobody has the front once the person's app has ended, and none was lent then.
     // 40 say what sort of thing is on the clipboard, by the names of its kinds.
     // And 18 for ctrl, where an app can go by the Control character: ctrl+Y was Control-Z on a Polish one.
-    (&["crates/mac/"], 8_520),
+    // And 1 for a tab that is told without its memory.
+    (&["crates/mac/"], 8_521),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
