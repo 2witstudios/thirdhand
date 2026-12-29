@@ -213,7 +213,11 @@ impl Asking<'_> {
                 Some(words) => Some(words.clone()),
                 None => words(
                     || text.get("AXRole", self.until).map(|role| role.text()),
-                    || Ok(window(&text, self.until)? == window(el, self.until)?),
+                    || {
+                        together([&text, el].map(|el| told(el, "AXWindow", self.until)), |n| {
+                            self.sheet([&text, el][n])
+                        })
+                    },
                     || text.get("AXValue", self.until),
                 )?,
             },
@@ -232,6 +236,44 @@ impl Asking<'_> {
             _ => {}
         }
         Ok(about)
+    }
+
+    /// The first window or sheet around this.
+    fn sheet(&self, el: &El) -> Result<El, Lost> {
+        let mut at = el.clone();
+        for _ in 0..LEVELS {
+            at = told(&at, "AXParent", self.until)?.ok_or(Lost::Unclear)?;
+            if matches!(at.get("AXRole", self.until)?.text().as_str(), "AXWindow" | "AXSheet") {
+                return Ok(at);
+            }
+        }
+        Err(Lost::Unclear)
+    }
+}
+
+/// How far up a window or a sheet is looked for.
+const LEVELS: usize = 16;
+
+/// What it names there. None if it says that there is none, or leaves it out.
+fn told(el: &El, name: &'static str, until: Moment) -> Result<Option<El>, Lost> {
+    match el.get(name, until) {
+        Err(Lost::Nothing) => Ok(None),
+        // It couldn't tell.
+        Ok(value) if value.unclear() => Err(Lost::Unclear),
+        said => Ok(said?.element()),
+    }
+}
+
+/// Whether two things are in the same window, by what each says is its own. In the system's window for saving neither tells one
+/// (run 52471467890): then by what each is in, which the second question finds. If only one of them tells, it isn't known.
+fn together<W: PartialEq>(
+    [one, other]: [Result<Option<W>, Lost>; 2],
+    sheet: impl Fn(usize) -> Result<W, Lost>,
+) -> Result<bool, Lost> {
+    match (one?, other?) {
+        (Some(one), Some(other)) => Ok(one == other),
+        (None, None) => Ok(sheet(0)? == sheet(1)?),
+        _ => Err(Lost::Unclear),
     }
 }
 
