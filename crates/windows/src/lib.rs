@@ -47,7 +47,6 @@ mod quirks;
 mod read;
 mod rows;
 mod session;
-mod sight;
 pub mod signed;
 mod start_menu;
 mod taken;
@@ -120,7 +119,6 @@ impl Windows {
     pub fn new() -> Windows {
         uia::start();
         ears::start();
-        drawn::start();
         Windows::default()
     }
 
