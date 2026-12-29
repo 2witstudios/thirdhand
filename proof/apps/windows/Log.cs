@@ -64,7 +64,7 @@ static class Shared
     static readonly string? Changes = Environment.GetEnvironmentVariable("PROOF_CHANGES");
     sealed class Parcel(string name, string mark) { public readonly string Mark = mark; public override string ToString() => name; }
     static readonly ObservableCollection<Parcel> Parcels = [.. Orders.Select(o => new Parcel(o, o))];
-    public static object Rows => Changes is null ? Orders : Parcels;
+    public static System.Collections.IEnumerable Rows => Changes is null ? Orders : Parcels;
     public static object? Mark(object? row) => row is Parcel p ? p.Mark : row;
     public static async void Change()
     {
