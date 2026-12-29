@@ -256,7 +256,9 @@ fn is_new(page: isize) -> bool {
 pub(crate) fn sure(page: isize, so: impl FnOnce() -> bool) -> bool {
     let end = clock::now() + quirks::TELLS;
     let answers = || desk::answers(page, end) && !clock::left(end).is_zero();
-    answers() && so() && answers()
+    let (a, b, c) = (answers(), so(), answers());
+    clock::trace(&format!("WHY {page:x}: answers before {a}, so {b}, answers after {c}, with {} ms left", clock::left(end).as_millis()));
+    a && b && c
 }
 
 /// Whether Chromium says that there is no page in this window yet, or one with nothing in it. By this pattern its own answer is told from
@@ -267,6 +269,7 @@ fn says_nothing(page: isize) -> bool {
     // by the first question the browser begins to tell of its page.
     let none = window.ask(|e| unsafe { e.GetCachedChildren() }).is_err_and(|e| e.code().is_ok());
     let kids = window.kids();
+    clock::trace(&format!("WHY {page:x}: the first answer has {} in it ({:?}); asked again it is empty: {}; each one in it: {:?}; its pattern: {}", kids.len(), window.ask(|e| unsafe { e.GetCachedChildren() }).map(|_| ()).map_err(|e| e.code()), drawn::empty(&window), kids.iter().map(drawn::empty).collect::<Vec<_>>(), window.can::<IUIAutomationItemContainerPattern>(UIA_ItemContainerPatternId).is_some()));
     let nothing = none || !kids.is_empty() && kids.iter().all(drawn::empty);
     nothing && window.can::<IUIAutomationItemContainerPattern>(UIA_ItemContainerPatternId).is_some()
 }

@@ -186,6 +186,7 @@ impl Walk {
             let mut told = page != 0 && sight::told(page, began);
             if page != 0 && !told {
                 let bare = empty(e);
+                clock::trace(&format!("WHY {page:x} isn't told: empty {bare}"));
                 if !bare || sight::sure(page, || empty(e)) {
                     sight::looked(page, bare);
                 }
