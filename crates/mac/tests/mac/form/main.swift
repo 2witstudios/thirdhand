@@ -49,6 +49,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         contentRect: NSRect(x: 200, y: 200, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
     let asked = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
     let whole = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
+    let raised = DispatchSource.makeSignalSource(signal: SIGHUP, queue: .main)
     let news = NSButton(checkboxWithTitle: "News", target: nil, action: nil)
     let plan = NSPopUpButton()
     /// Three whose lists come up late, as in an app that is busy, and one that doesn't. Slow takes its time to shut. After Stands
@@ -118,7 +119,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         } else {
             window.orderBack(nil)
         }
-        if someone { offersSecond() }
+        if someone { offersSecond(); offersRaised() }
         offersWhole()
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { told("click"); return $0 }
         // The letter A, and not the Escape that shuts a list.
@@ -149,6 +150,13 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
             told("two windows")
         }
         asked.resume()
+    }
+
+    /// Asked by a signal, it puts its window in front. Never by itself: during a test that is for the hands to do.
+    func offersRaised() {
+        signal(SIGHUP, SIG_IGN)
+        raised.setEventHandler { [self] in window.orderFrontRegardless() }
+        raised.resume()
     }
 
     /// Asked by a signal, its window goes to a desktop of its own, as large as the screen.

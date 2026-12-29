@@ -152,7 +152,7 @@ fn without_a_phone_or_a_client_that_reaches_them_it_is_the_windows_alone() {
     let (ok, text) = desk.client().act("Form", risky());
     assert!(!ok && here.shown.lock().unwrap().is_empty());
     has(&text, NOTHING);
-    assert!(!text.contains("same answer"), "{text}");
+    assert!(!text.contains("holds for"), "{text}");
     assert_eq!(desk.person.asked.lock().unwrap().len(), 1);
     // The same with a client that does, and no phone.
     let (mut desk, here) = pc(200);
@@ -173,7 +173,7 @@ fn while_a_phone_has_one_every_other_is_refused_at_once() {
         let (ok, text) = c.act("Other", risky());
         assert!(!ok, "{text}");
         has(&text, BUSY);
-        assert!(!text.contains("same answer"), "{text}");
+        assert!(!text.contains("holds for"), "{text}");
     }
     assert_eq!(here.shown.lock().unwrap().len(), 1);
     let sent = asked.back(&mut c, risky(), json!({"action": "decline"}));
@@ -288,7 +288,7 @@ fn a_locked_computer_ends_it() {
     asked.is_told(&mut c, "locked");
     // Nobody is asked behind it, and it wasn't an answer.
     let (ok, text) = c.act("Form", risky());
-    assert!(!ok && !text.contains("same answer") && here.shown.lock().unwrap().len() == 1);
+    assert!(!ok && !text.contains("holds for") && here.shown.lock().unwrap().len() == 1);
     has(&text, LOCKED);
     here.locked.store(false, SeqCst);
     // A yes that is quicker than the next look: answered at the phone, and not done.
