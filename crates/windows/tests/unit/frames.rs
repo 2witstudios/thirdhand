@@ -55,11 +55,6 @@ fn what_can_not_be_asked_says_nothing_of_whose_page_it_is() {
         [Some(true), Some(false), Some(true)]
     );
     assert_eq!([leads(Own::Odd, one), leads(one, Own::Odd)], [None, None]);
-    // On the way up from 0 a frame's page begins at 2, and the page around it at 4.
-    let up = |at: &i32| (*at < 5).then_some(at + 1);
-    assert_eq!(nearest(0, up, |at| Some(at % 2 == 0)), Some(2));
-    assert_eq!(nearest(0, up, |at| (*at != 2).then_some(*at == 4)), None, "the frame's can't be asked");
-    assert_eq!(nearest(0, up, |_| Some(false)), None);
 }
 
 #[test]
@@ -76,9 +71,12 @@ fn a_yes_for_one_website_is_none_for_another_that_was_read_since() {
     assert!(another(&judged, &on(&["", outer])), "whose it is can't be told now");
     assert!(another(&judged, &on(&[])), "it is in no page any more");
     assert!(another(&on(&[]), &judged));
-    // The engine leaves out empty pages around, and puts the page that is shown in place of the tools for developers.
+    // The engine leaves out empty pages around.
     assert!(!another(&on(&[allowed]), &on(&[allowed, "", outer])));
-    assert!(!another(&judged, &on(&["devtools://devtools/bundled/inspector.html"])));
+    assert!(
+        another(&judged, &on(&["devtools://devtools/bundled/inspector.html"])),
+        "it has gone to the browser's tools"
+    );
     assert!(another(&judged, &Control { label: "Delete".into(), ..judged.clone() }));
 }
 

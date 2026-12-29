@@ -6,7 +6,7 @@ Each kind is looked at twice, with the other website allowed and at "never". Tha
 from drawing import *
 OTHER = ("ordinary", "presentation", "none", "nested", "nested-ordinary", "later", "turned", "srcdoc-nested"); OWN = ("same-site", "srcdoc-ordinary", "srcdoc")
 # The other website has written what looks like the beginning of an allowed page.
-FORGED = tuple("forged" + k for k in ("", "-nested", "-hidden", "-input", "-area", "-edit")); RAW = pathlib.Path(__file__).with_name("raw.ps1")
+FORGED = tuple("forged" + k for k in ("", "-nested", "-hidden", "-input", "-area", "-edit", "-area-hidden", "-edit-hidden")); RAW = pathlib.Path(__file__).with_name("raw.ps1")
 test, shown = Page(sys.argv[1], "outer?ordinary"), {}
 def sees(how):
     """What is told of the page: its text, whether the frame's is in it, whose it is said to be, and whether an address is told whole."""
@@ -50,5 +50,5 @@ try:
         if used: bad("goes: a control told of the allowed page was used in the forbidden one")
 finally: mcp.stop(); test.w.close()
 print("not shown:", [h for h, s in shown.items() if not s], "\nbad:", BAD, flush=True)
-if not all(s for h, s in shown.items() if h != "forged-hidden"): sys.exit(1)
+if not all(s for h, s in shown.items() if not h.endswith("-hidden")): sys.exit(1)
 sys.exit(bool(BAD))

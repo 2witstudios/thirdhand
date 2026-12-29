@@ -1,13 +1,11 @@
 //! Where in a browser's page another one begins. A website can have the browser keep quiet about it, by a role on the frame: the page in it
 //! is then a group, and the kind alone would put a forbidden website into the allowed page around it.
 
-use engine::place::{Place, Site};
+use engine::place::Place;
 use engine::view::{Control, Role};
 use windows::Win32::UI::Accessibility::{
-    IUIAutomationTextPattern, IUIAutomationValuePattern, UIA_DocumentControlTypeId, UIA_PATTERN_ID,
-    UIA_TextPatternId, UIA_ValuePatternId, UIA_ValueValuePropertyId,
+    IUIAutomationTextPattern, UIA_DocumentControlTypeId, UIA_TextPatternId, UIA_ValueValuePropertyId,
 };
-use windows::core::Interface;
 
 use crate::drawn;
 use crate::read::{self, Around, Node};
@@ -66,12 +64,12 @@ fn up(e: &Element) -> Option<Element> {
     e.ask(|e| unsafe { uia::uia()?.api.RawViewWalker()?.GetParentElement(e) }).ok().map(Element::from)
 }
 
-/// What it can do, or that it can't. Nothing if it can't be asked.
-fn offers<T: Interface>(e: &Element, pattern: UIA_PATTERN_ID) -> Option<Option<T>> {
+/// Whether it has a text of its own, as a page does. Nothing if it can't be asked.
+fn has_text(e: &Element) -> Option<bool> {
     // SAFETY: an ordinary call; the type is checked by the interface's own query.
-    match e.ask(|e| unsafe { e.GetCurrentPatternAs::<T>(pattern) }) {
-        Err(e) if e.code().is_ok() => Some(None),
-        said => said.ok().map(Some),
+    match e.ask(|e| unsafe { e.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId) }) {
+        Err(e) if e.code().is_ok() => Some(false),
+        said => said.ok().map(|_| true),
     }
 }
 
@@ -79,9 +77,7 @@ fn offers<T: Interface>(e: &Element, pattern: UIA_PATTERN_ID) -> Option<Option<T
 /// and an address too. But what is around those is in the same frame, and a link or a group has no text pattern.
 fn root(e: &Element) -> Option<bool> {
     // SAFETY: an ordinary call.
-    if e.ask(|e| unsafe { e.CurrentAutomationId() }).ok()? != "RootWebArea"
-        || offers::<IUIAutomationTextPattern>(e, UIA_TextPatternId)?.is_none()
-    {
+    if e.ask(|e| unsafe { e.CurrentAutomationId() }).ok()? != "RootWebArea" || !has_text(e)? {
         return Some(false);
     }
     leads(own(&up(e)?.number_in_system()), own(&e.number_in_system()))
@@ -131,41 +127,14 @@ pub(crate) fn enters(e: &Element, node: &mut Node, around: &Around) -> Option<Fr
     Some(inside.unwrap_or_default())
 }
 
-/// The nearest around it with which a page begins. Nothing if there is none, or if one on the way can't be asked: the page would be taken for
-/// the one around it.
-fn nearest<T>(from: T, up: impl Fn(&T) -> Option<T>, begins: impl Fn(&T) -> Option<bool>) -> Option<T> {
-    let around = std::iter::successors(up(&from), &up).take(200);
-    around.map(|e| begins(&e).map(|page| (e, page))).find(|e| e.as_ref().is_none_or(|e| e.1))?.map(|e| e.0)
-}
-
-/// Whether a control is still in the page it was found in: the browser is asked for that page's address again. Its number alone doesn't say so, as
-/// Chromium counts what is in a page anew for each website. If it can't be asked, it isn't known to be there.
-pub(crate) fn stays(node: &Node) -> bool {
-    let Place::Page(page) = &node.control.place else { return true };
-    if node.control.role == Role::Page {
-        return true;
-    }
-    let begins = |e: &Element| {
-        // SAFETY: an ordinary call.
-        let sort = e.ask(|e| unsafe { e.CurrentControlType() }).ok()?;
-        if sort == UIA_DocumentControlTypeId { Some(true) } else { root(e) }
-    };
-    let address = |e: Element| match offers::<IUIAutomationValuePattern>(&e, UIA_ValuePatternId)? {
-        // SAFETY: an ordinary call.
-        Some(v) => unsafe { v.CurrentValue() }.ok().map(|v| v.to_string()),
-        None => Some(String::new()),
-    };
-    let within = page.within.clone().map(Place::Page);
-    let now = nearest(node.element.clone(), up, begins).and_then(address);
-    now.is_some_and(|now| Place::page(&now, within.as_ref()) == node.control.place)
-}
-
 /// Whether this isn't the control any more that was judged. Its page can have gone to another website and been read again since, by another
-/// agent's look, and then it only agrees with that look. The engine changes nothing of the page itself, but shows a page in its developer tools.
+/// agent's look, and then it only agrees with that look.
 pub(crate) fn another(judged: &Control, now: &Control) -> bool {
     let (was, is) = (judged.place.sites(), now.place.sites());
-    let moved = is.first() != was.first() && is.first() != Some(&&Site::Tools);
-    moved || now.role != judged.role || now.label != judged.label || now.secure != judged.secure
+    is.first() != was.first()
+        || now.role != judged.role
+        || now.label != judged.label
+        || now.secure != judged.secure
 }
 
 /// The page and the frame around a control that was read.

@@ -7,8 +7,8 @@ if (how == "srcdoc-nested") {
 }
 if (how.startsWith("forged")) {
   for (const e of [document.documentElement, document.body]) e.setAttribute("role", "none");
-  document.body.innerHTML = { "forged-input": `<input ${id} readonly value="${away}">`, "forged-area": `<textarea ${id} readonly>${away}</textarea>`, "forged-edit": `<div contenteditable ${id}>${away}</div>` }[how] || `<a ${id} href="${away}">Forbidden button</a>`;
+  document.body.innerHTML = { "forged-input": `<input ${id} readonly value="${away}">`, "forged-area": `<textarea ${id} readonly>${away}</textarea>`, "forged-edit": `<div contenteditable ${id}>${away}</div>` }[how.replace("-hidden", "")] || `<a ${id} href="${away}">Forbidden button</a>`;
   const only = document.body.firstChild; only.onclick = e => { e.preventDefault(); say("inner"); }; only.oninput = () => say("inner typed");
-  if (how == "forged-hidden") { document.body.setAttribute("aria-hidden", "true"); only.focus(); }
+  if (how.endsWith("-hidden")) { for (const e of [document.documentElement, document.body]) e.setAttribute("aria-hidden", "true"); only.focus(); }
 }
 </script>

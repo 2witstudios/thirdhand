@@ -100,7 +100,7 @@ pub(crate) fn everything(walk: &mut Walk, root: &Element) {
 
 /// The same control as it is now.
 pub(crate) fn again(node: &Node) -> Option<Node> {
-    let now = node.element.again().ok().filter(|_| frames::stays(node))?;
+    let now = node.element.again().ok()?;
     let popup = node.of.clone();
     let (place, frame) = frames::around(node);
     let around = Around { host: node.host, row: node.in_row, place, frame, popup, ..Around::default() };
