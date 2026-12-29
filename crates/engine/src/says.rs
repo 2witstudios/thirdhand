@@ -14,7 +14,7 @@ use crate::price::Prices;
 use crate::reach::{Cursor, cursor};
 use crate::risk::Risk;
 use crate::sentences::{as_it_is, goes_too};
-use crate::set::sets;
+use crate::set::{in_list, sets};
 use crate::text::{clip, plainly};
 use crate::view::{Control, Role, Tick, View};
 
@@ -77,7 +77,7 @@ const QUOTES: [char; 8] = ['"', '“', '„', '‘', '«', '‹', '「', '『'];
 /// written by anyone, and counts only if asked for.
 pub(crate) fn said_around<'v>(app: &App, around: &'v [Control], c: &Control, rows: bool) -> Vec<&'v str> {
     let mut all: Vec<&str> = Vec::new();
-    for t in around.iter().filter(|t| t.id != c.id && !t.secure && (rows || t.role != Role::Row)) {
+    for t in around.iter().filter(|t| t.id != c.id && !t.secure && (rows || !in_list(t))) {
         let tells = !t.role.acts() || matches!(t.role, Role::Row | Role::Image);
         // What stands on another control is its own affair, unless it is a sentence or it is ticked.
         let on = sets(t) && matches!(t.tick, Some(Tick::On | Tick::Mixed)) && !risks(&t.label).is_empty();

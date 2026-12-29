@@ -188,3 +188,45 @@ fn an_option_of_a_list_that_opens_is_none_of_these() {
     let out = desk.engine.act(&call, "Post", &json!([{"do": "click", "target": "Delete"}]));
     assert_eq!(desk.record(), ["deleted"], "{}", out.text);
 }
+
+/// The name of a mail says nothing of what stands beside it, however it is told. The same words in a text of the page do.
+#[test]
+fn what_one_is_called_is_said_of_no_other() {
+    const SAYS: &str = "Delete the order and all in it";
+    for kind in [Kind::Ordinary, Kind::Browser] {
+        for (role, deletes) in [(Role::Row, false), (Role::Option, false), (Role::Text, true)] {
+            for used in [Role::Option, Role::Button] {
+                let desk = of(kind, vec![w(Role::Window, "Post"), w(used, "Cedar"), w(role, SAYS)]);
+                desk.does(&[("click", "Cedar", "")]);
+                let asked = desk.person.asked.lock().unwrap().clone();
+                let case = format!("{kind:?}, {used:?} beside {role:?}: {asked:?}");
+                assert!(asked.len() == 1 && (asked[0].risk == Risk::Delete) == deletes, "{case}");
+            }
+        }
+    }
+}
+
+/// That takes no warning away: "OK" still does what is selected beside it, and a click on one still goes by its own name.
+#[test]
+fn what_one_is_called_counts_for_itself_and_for_ok() {
+    for role in [Role::Row, Role::Option] {
+        for kind in [Kind::Ordinary, Kind::Browser] {
+            let mut all =
+                vec![w(Role::Dialog, "Options"), selected(w(role, "Delete original")), w(role, "Other")];
+            all.push(w(Role::Button, "OK"));
+            all.iter_mut().zip([1, 2, 2, 2]).for_each(|(one, depth)| one.control.depth = depth);
+            let ok = ("OK", [vec![w(Role::Window, "Post")], all].concat());
+            let itself =
+                ("Delete order", vec![w(Role::Window, "Post"), w(role, "Delete order"), w(role, "Other")]);
+            for (target, widgets) in [ok, itself] {
+                let desk = of(kind, widgets);
+                desk.does(&[("click", target, "")]);
+                let asked = desk.person.asked.lock().unwrap().clone();
+                assert!(
+                    asked.len() == 1 && asked[0].risk == Risk::Delete,
+                    "{role:?} {kind:?} {target}: {asked:?}"
+                );
+            }
+        }
+    }
+}
