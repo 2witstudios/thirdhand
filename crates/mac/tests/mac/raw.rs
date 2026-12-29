@@ -68,7 +68,8 @@ fn get(el: &AXUIElement, name: &'static str) -> Option<CFRetained<CFType>> {
 pub(crate) fn cursor(pid: i32) -> Option<[String; 4]> {
     let up = |el: &AXUIElement, name| get(el, name)?.downcast::<AXUIElement>().ok();
     // SAFETY: takes any number.
-    let first = up(&unsafe { AXUIElement::new_application(pid) }, "AXFocusedUIElement")?;
+    let app = unsafe { AXUIElement::new_application(pid) };
+    let first = up(&app, "AXFocusedUIElement")?;
     let says = |el: &AXUIElement, name| text(el, name).unwrap_or_default();
     let role = says(&first, "AXRole");
     let mut at = first;
