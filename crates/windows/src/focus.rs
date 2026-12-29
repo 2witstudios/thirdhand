@@ -16,7 +16,7 @@ use windows::core;
 
 use crate::desk::{self, Joined, at, root};
 use crate::read::Node;
-use crate::{No, boxes, classic, clock, ears, front, order, quirks};
+use crate::{No, boxes, choice, classic, clock, ears, front, order, quirks};
 
 /// Whether a window is this one or came up over it, as a dialog does. To have the same owner says nothing: it can be hidden,
 /// and all windows of the app have it.
@@ -46,10 +46,14 @@ fn theirs_beside(window: isize) -> Option<isize> {
     (front::known().theirs == Some(app.into())).then_some(front)
 }
 
-/// What [`theirs_beside`] says of a control, or [`No::THEIRS`] if the person is in another window of its app.
-fn free(node: &Node) -> Result<Option<isize>, No> {
-    let there = theirs_beside(node.host);
-    if there.is_some_and(|f| f != root(node.host)) { Err(No::THEIRS) } else { Ok(there) }
+/// What [`theirs_beside`] says of a control's window, or [`No::THEIRS`] if the person is in another window of its app, or a click of
+/// theirs is just bringing the app forward. If the focus is asked for in the middle of that, nothing is in front after it, and what
+/// they type goes nowhere.
+fn free(host: isize) -> Result<Option<isize>, No> {
+    let (there, app) = (theirs_beside(host), desk::app_of(host));
+    let comes = || desk::front().is_none_or(|f| desk::app_of(f) != app) && choice::clicked_last(app);
+    let taken = there.is_some_and(|f| f != root(host)) || comes() && ears::since_called() < quirks::FRONT;
+    if taken { Err(No::THEIRS) } else { Ok(there) }
 }
 
 /// Whether the person is in another window than the one worked in last, for keys that go to whatever has the focus. A
@@ -87,7 +91,7 @@ fn give<T>(
     take: impl FnOnce() -> T,
     has: impl Fn() -> bool,
 ) -> Result<(T, bool), No> {
-    let before = free(node)?;
+    let before = free(node.host)?;
     let said = take();
     let mut late = false;
     let there = ears::until(desk::app_of(node.host), most, || {
@@ -101,8 +105,8 @@ fn give<T>(
 /// go of it in time: one can ask something in a box as a field is left, and the focus goes on only once that is closed.
 pub(crate) fn window(node: &Node, until: Moment) -> Result<bool, No> {
     let window = classic::field(node).map_or(node.window, |(field, _)| field);
-    let held = Cell::new(false);
-    let has = || held.get() || desk::focus_of(window) == Some(window);
+    let (host, held, left) = (node.host, Cell::new(false), Cell::new(false));
+    let has = || held.get() || left.get() || desk::focus_of(window) == Some(window);
     let take = || {
         if has() {
             return;
@@ -110,7 +114,13 @@ pub(crate) fn window(node: &Node, until: Moment) -> Result<bool, No> {
         let app = desk::app_of(window);
         // The threads are parted before anything is laid back: while they are joined, that would wait for the app.
         let moves = move || {
+            let mut asked = false;
             order::kept(app, || {
+                // To get here takes some milliseconds, and they may have clicked in them.
+                asked = free(host).is_ok();
+                if !asked {
+                    return;
+                }
                 // SAFETY: takes nothing.
                 let me = unsafe { GetCurrentThreadId() };
                 if let Some(_joined) = Joined::new(me, desk::thread_of(window)) {
@@ -119,10 +129,17 @@ pub(crate) fn window(node: &Node, until: Moment) -> Result<bool, No> {
                     clock::trace("the focus: asked for, and back");
                 }
             });
+            asked
         };
-        held.set(boxes::waited(app, until, moves).is_none());
+        let asked = boxes::waited(app, until, moves);
+        held.set(asked.is_none());
+        left.set(asked == Some(false));
     };
-    let (_, there) = give(node, quirks::FRONT, take, has)?;
+    let gave = give(node, quirks::FRONT, take, has);
+    if left.get() {
+        return Err(No::THEIRS);
+    }
+    let (_, there) = gave?;
     if held.get() { Err(No::Hung) } else { Ok(there) }
 }
 
@@ -140,7 +157,7 @@ fn posted(node: &Node, post: impl FnOnce() -> bool) -> Result<bool, No> {
     let host = root(node.host);
     let over = move |w: &&desk::Win| is_over(w.handle, host);
     let there: Vec<_> = desk::windows().iter().filter(over).map(|w| w.handle).collect();
-    let before = free(node)?;
+    let before = free(node.host)?;
     let went = post();
     let node = node.clone();
     if !went || before.is_some() {
