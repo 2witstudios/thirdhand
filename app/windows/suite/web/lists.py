@@ -40,7 +40,7 @@ def fresh(w):
     w.again.clear(); time.sleep(.6)
 def small(browser, exe, c):
     """On a page so small that the questions fit in a chat: what they say. A question about an option names it, and where an option of the dialog goes unasked, the question about Save does."""
-    w = Web("lists#few", browser=exe); a = str(w.pid); LONG, SHORT = "Batch Delete the order and all in it", "Batch Delete the order"
+    w = Web("few", browser=exe); a = str(w.pid); LONG, SHORT = "Batch Delete the order and all in it", "Batch Delete the order"
     try:
         until(lambda: "Batch Cedar" in c.look(a)[1] or "Batch Birch" in c.look(a)[1], 20)
         for allowed, steps, asks in (((), (SHORT,), True), ((), (LONG,), True), ((), ("Topping Cedar",), True), (("unclear",), (SHORT,), True), (("unclear",), (LONG,), True), (("unclear",), ("Topping Cedar",), False),

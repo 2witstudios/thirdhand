@@ -14,7 +14,7 @@ class Web:
                 if self.path.startswith("/till"): self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); return self.wfile.write(b"<!doctype html><title>Till</title><button>Pay now</button>")
                 if self.path == "/again": web.again.wait(); web.again.clear(); self.send_response(200); return self.end_headers()
                 if self.path == "/mine": self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); return self.wfile.write(b'<!doctype html><title>Mine</title><textarea autofocus aria-label="Mine" style="position:fixed;inset:0" oninput="document.title=value">their words</textarea>')
-                ok = {"/": "page.html", "/leaves": "away.html", "/new": "away.html", "/lists": "lists.html", "/left": "left.html"}.get(self.path); self.send_response(200 if ok else 404); self.send_header("Content-Type", "text/html"); self.end_headers()
+                ok = {"/": "page.html", "/leaves": "away.html", "/new": "away.html", "/lists": "lists.html", "/few": "lists.html", "/left": "left.html"}.get(self.path); self.send_response(200 if ok else 404); self.send_header("Content-Type", "text/html"); self.end_headers()
                 if ok: self.wfile.write((HERE / ok).read_bytes())
             def slow(self):
                 # Half a page, the rest when the test says so, and then its picture.
