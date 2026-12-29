@@ -55,8 +55,8 @@ jobs:
         env: { THIRDHAND_PLANTED: 1 }
         run: |
           trap 'git checkout -- crates/mac/src/act.rs' EXIT
-          sed -i '' -e 's/^    panels::may_leave(s, until)$/    Ok(())/' -e 's/^        match panels::may_leave(s, until) {$/        match Ok::<(), No>(()) {/' crates/mac/src/act.rs
-          if [ "$(git diff --numstat -- crates/mac/src/act.rs | cut -f1)" != 2 ]; then echo 'nothing was taken out' >&2; exit 1; fi
+          sed -i '' -e 's/^    panels::may_leave(s, true, until)$/    Ok(())/' -e '/^        panels::may_leave(s, false, until)?;$/d' crates/mac/src/act.rs
+          if [ "$(git diff --numstat -- crates/mac/src/act.rs | cut -f2)" != 2 ]; then echo 'nothing was taken out' >&2; exit 1; fi
           if crates/mac/tests/hosted.sh names; then echo 'nobody noticed' >&2; exit 1; fi
       - name: The hands' own tests
         if: ${{ !cancelled() && inputs.part == '2' && matrix.os == 'macos-26' }}

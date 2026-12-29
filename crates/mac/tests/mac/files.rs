@@ -276,7 +276,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     t.cancels();
     let (one, made) = (&*one, &*made);
     let short = Duration::from_millis(300);
-    let rows: [(&str, Row<'_>); 20] = [
+    let rows: [(&str, Row<'_>); 19] = [
         ("choose", &|t| chooses(t, one)),
         // As the person may have set it: pictures, columns and a list.
         ("pictures", &|t| beside::pictures(t)),
