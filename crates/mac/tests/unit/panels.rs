@@ -82,6 +82,8 @@ fn the_cursor_is_taken_from_no_name_of_a_file() {
         "TextField:renames Window Application",
         "TextField Row Outline Sheet:save Window:ordinary",
         "TextField:saved Cell Outline Sheet:open Window:ordinary",
+        // The list around it couldn't be told.
+        "TextField Row Sheet:open Window:ordinary",
         // In columns.
         "TextField List ScrollArea Browser Sheet:open Window:ordinary",
     ] {

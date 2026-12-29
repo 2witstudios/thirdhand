@@ -2,7 +2,8 @@
 //! shows files as they set it.
 
 use super::*;
-use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation};
+use objc2_core_graphics::CGEventFlags;
+pub(super) use panel::key as press;
 
 /// Where the guard already refuses, so that it doesn't come to the hands.
 pub(super) const NO_LEAVE: &str = "no leave";
@@ -131,16 +132,6 @@ pub(super) fn another_window(t: &mut Try, file: &Path, loads: Duration) {
     window::aside(run);
     t.cancels();
     println!("       the page's button is told again: {:?}", t.button());
-}
-
-/// A key of the person's, as from the hardware.
-pub(super) fn press(key: u16, held: CGEventFlags) {
-    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
-    for down in [true, false] {
-        let key = CGEvent::new_keyboard_event(source.as_deref(), key, down);
-        CGEvent::set_flags(key.as_deref(), held);
-        CGEvent::post(CGEventTapLocation::HIDEventTap, key.as_deref());
-    }
 }
 
 /// After a row that is red: closes the window for files as an agent does, or else as the person can. Whether it is known to be gone.

@@ -359,6 +359,8 @@ impl Try {
         };
         view.focus = Some(field.id);
         view.withheld.clear();
+        // Its menu selected the file. Judged with that known, or the hands refuse as other files are chosen and look at no cursor.
+        self.read().unwrap();
         let chord = || Chord::parse(key).unwrap();
         let hands = self.act(&view, Action::Keys(chord(), Some(field)));
         // And as it is read by now, by the hands alone and by the guard.
