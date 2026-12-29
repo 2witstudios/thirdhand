@@ -5,7 +5,8 @@ use engine::view::Control;
 
 /// A page with a button, and with a frame in it that says it is for looks only: a button in a group of its own.
 fn framed(webkit: bool) -> Fake {
-    let mut w = Fake { webkit, ..Fake::default() };
+    let mut w = Fake::default();
+    w.webkit = webkit;
     w.has(0, "AXWindow", "Shop", "", &[1]);
     w.has(1, "AXWebArea", "", "", &[2, 3]).address = "https://shop.example.com/".into();
     w.has(2, "AXButton", "Outer", "", &[]);
