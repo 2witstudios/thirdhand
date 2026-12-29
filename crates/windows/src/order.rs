@@ -102,6 +102,24 @@ pub(crate) fn reordered() {
     }
 }
 
+/// Does something that brings up a window of an app from behind, and lays it back under the one it was under. What we do
+/// ourselves isn't announced to us, so [`reordered`] hears nothing of it.
+pub(crate) fn kept(pid: u32, does: impl FnOnce()) {
+    let under = |all: &[Win]| -> Vec<(isize, isize)> {
+        let own = |two: &&[Win]| desk::app_of(two[1].handle) == pid && !always_on_top(two[0].handle);
+        all.windows(2).filter(own).map(|two| (two[1].handle, two[0].handle)).collect()
+    };
+    let before = under(&desk::windows());
+    does();
+    if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
+        return;
+    }
+    let now = under(&desk::windows());
+    for (window, above) in before.into_iter().filter(|w| !now.contains(w)) {
+        lay(window, above);
+    }
+}
+
 /// The window that is lent the front, and the one of its app that lay right over it: that can be the person's own.
 static UNDER: Mutex<Option<(isize, isize)>> = Mutex::new(None);
 

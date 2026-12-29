@@ -15,7 +15,7 @@ use windows::core;
 
 use crate::desk::{self, Joined, at};
 use crate::read::Node;
-use crate::{No, classic, clock, ears, front, quirks};
+use crate::{No, classic, clock, ears, front, order, quirks};
 
 fn root(window: isize) -> isize {
     // SAFETY: takes a handle; for none it gives none.
@@ -99,8 +99,10 @@ pub(crate) fn window(node: &Node) -> Result<bool, No> {
         if !has()
             && let Some(_joined) = Joined::new(me, desk::thread_of(window))
         {
-            // SAFETY: takes a handle.
-            let _ = unsafe { SetFocus(Some(at(window))) };
+            order::kept(desk::app_of(window), || {
+                // SAFETY: takes a handle.
+                let _ = unsafe { SetFocus(Some(at(window))) };
+            });
         }
     };
     give(node, quirks::FRONT, take, has).map(|(_, there)| there)
