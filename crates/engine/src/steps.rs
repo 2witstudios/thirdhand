@@ -62,8 +62,8 @@ impl<'a> Run<'a> {
         if asleep.is_some_and(|w| theirs && self.hears(w, &c)) {
             return Err(failed(THERE));
         }
-        // The guard says why, to whoever may hear what is in that window.
-        let why = names_pages(app, self.table) && self.seen.withheld.iter().any(|(id, _)| *id == c.id);
+        // The guard says why, and to whom.
+        let why = self.seen.withheld.iter().any(|(id, _)| *id == c.id);
         let disabled = !why && self.told.get(c.id).is_some_and(|c| c.disabled);
         if disabled { Err(failed(DISABLED)) } else { Ok(c) }
     }
