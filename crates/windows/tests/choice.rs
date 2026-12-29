@@ -1,5 +1,8 @@
 //! The person chooses a window with Alt+Tab just while the agent's app has the front: what they choose counts, and
 //! nothing of ours comes in between. `cargo test -p windows-hands -- --ignored` on a machine nobody is using.
+//!
+//! What counts for a landing is counted without `THIRDHAND_TRACE`. The trace slows us and moves the moment their click falls
+//! in, so it is for finding causes only.
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
@@ -279,11 +282,6 @@ fn a_choice_goes_before_giving_back() {
         if n > 0 && (!(listed || round == Alone) || !stayed || !right) {
             wrong.push((n, round));
         }
-    }
-    // In 2 of 464 rounds their choice was still undone. In the one with a trace, the front was asked for once more just after it.
-    if let [(n, Number)] = wrong[..] {
-        println!("{n}: the known gap of Win+number");
-        wrong.clear();
     }
     assert!(wrong.is_empty(), "{wrong:?}");
     assert!(asked > 0, "nothing ever asked for the front while they were choosing");

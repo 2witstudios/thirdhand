@@ -203,15 +203,80 @@ fn a_form_that_says_what_is_missing_asks_for_no_row() {
     }
 }
 
-/// It runs by itself only where its list shows which one is chosen. A long one is no content, as a row's words are.
+/// "Only me" is chosen in a list that a page draws itself, and "Team" is clicked: that can be done at once.
+fn people(name: &'static str, role: Role) -> Vec<Widget> {
+    let mut all = ["Only me", name].map(|name| w(role, name));
+    all[0].control.selected = true;
+    all.into()
+}
+
+/// That its list shows which one is chosen says nothing of what an option does.
 #[test]
-fn an_option_of_an_open_list_is_a_row() {
+fn an_option_outside_of_a_dialog_is_asked_about() {
+    let all = asked(&page(people("Team", Role::Option)), &[click("Team")]);
+    assert!(matches!(&all[..], [(Risk::Unclear, _)]), "{all:?}");
+}
+
+/// In a dialog that is committed later it waits for that, and is named then.
+#[test]
+fn an_option_in_a_dialog_waits_and_is_named() {
+    let desk = with(people("Team", Role::Option).into_iter().map(inside_it).collect());
+    assert_eq!(asked(&desk, &[click("Team")]), []);
+    once(&asked(&desk, &[CREATE]), "Create", "until now: “Team”");
+}
+
+/// What stands around it counts for an option as for a button, on the page and in a dialog that warns.
+#[test]
+fn an_option_under_a_warning_is_asked_about_for_that() {
+    for inside in [false, true] {
+        let desk = || {
+            let all =
+                [vec![w(Role::Text, "").holds("This deletes all messages.")], people("7 days", Role::Option)];
+            if inside { with(all.concat().into_iter().map(inside_it).collect()) } else { page(all.concat()) }
+        };
+        let all = asked(&desk(), &[click("7 days")]);
+        assert!(matches!(&all[..], [(Risk::Delete, _)]), "{inside}: {all:?}");
+        let mut strict = desk();
+        let never = Rule { answer: Answer::Never, ..allows("own", Some(What::Delete), site()) };
+        strict.caller.layers[0].rules.push(never);
+        let out = strict.does(&[click("7 days")]);
+        assert!(out.failed && out.text.contains("REFUSED"), "{inside}: {}", out.text);
+    }
+}
+
+/// An option of a risky name is asked about at once, as such a row is. What a menu holds never passes for either: it is
+/// done at once, whatever is chosen beside it and wherever it stands.
+#[test]
+fn a_risky_option_is_asked_about_and_a_menu_item_is_none() {
+    let risky = ["Delete account", "Make public", "Public", "Send to everyone", "Buy for $5", "Yes"];
     let long = "Put all of this in front of everybody";
-    let desk = || page(["Plum", "Pear", long].map(|name| w(Role::Option, name)).into());
-    let [(Risk::Unclear, what)] = &asked(&desk(), &[click("Plum")])[..] else { panic!("one question") };
-    assert!(what.contains("“Plum” in a list"), "{what}");
-    let shown = desk();
-    shown.fake.world().apps[0].nth(4).unwrap().control.selected = true;
-    assert_eq!(asked(&shown, &[click("Plum")]), []);
-    assert_eq!(asked(&desk(), &[click(long)]).len(), 1);
+    for inside in [false, true] {
+        let asks = |role, name| {
+            let all = people(name, role);
+            let desk = if inside { with(all.into_iter().map(inside_it).collect()) } else { page(all) };
+            asked(&desk, &[click(name)])
+        };
+        for name in risky {
+            let (row, option) = (asks(Role::Row, name), asks(Role::Option, name));
+            // A row that only shows something else runs in its list too.
+            assert!(option.len() == 1 && row.len() == 1, "{name}: {option:?} {row:?}");
+            assert!(option[0].0 == row[0].0, "{name}, {inside}: {option:?} {row:?}");
+        }
+        for name in risky.into_iter().chain(["Team"]) {
+            assert_eq!(asks(Role::MenuItem, name).len(), 1, "{name}, {inside}");
+        }
+        assert_eq!(asks(Role::Option, long).len(), usize::from(!inside));
+    }
+    // However long it is, it is a choice and no content.
+    let desk = with(people(long, Role::Option).into_iter().map(inside_it).collect());
+    once(&asked(&desk, &[click(long), CREATE]), "Create", &format!("until now: “{long}”"));
+}
+
+/// An answer among the options is asked about with what it answers.
+#[test]
+fn an_option_that_answers_is_asked_about_with_its_question() {
+    let mut all = people("Yes", Role::Option);
+    all.push(w(Role::Text, "").holds("Do you agree to the terms?"));
+    let desk = with(all.into_iter().map(inside_it).collect());
+    once(&asked(&desk, &[click("Yes")]), "Yes", "“Do you agree to the terms?”");
 }
