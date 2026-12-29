@@ -13,12 +13,17 @@ use hands::{Id, Kind, Role};
 
 const SHARE: u64 = 12;
 
+fn deep(mut widget: Widget, depth: u8) -> Widget {
+    widget.control.depth = depth;
+    widget
+}
+
 /// Two windows with a page each, that are called this, and "Share" in the second. A third control of the browser's own is "Send".
 fn desk(kind: Kind, called: [&str; 2], tabs: [&str; 2]) -> Desk {
-    let deep = |mut widget: Widget, depth| {
-        widget.control.depth = depth;
-        widget
-    };
+    with(kind, windows(kind, called, tabs))
+}
+
+fn windows(kind: Kind, called: [&str; 2], tabs: [&str; 2]) -> Vec<Widget> {
     let mut all = Vec::new();
     for (i, (name, tab)) in called.into_iter().zip(tabs).enumerate() {
         let page = |widget: Widget| {
@@ -35,6 +40,10 @@ fn desk(kind: Kind, called: [&str; 2], tabs: [&str; 2]) -> Desk {
             deep(page(w(Role::Button, ["Archive", "Share"][i])), 3),
         ]);
     }
+    all
+}
+
+fn with(kind: Kind, all: Vec<Widget>) -> Desk {
     let mut app = FakeApp::new(1, "App", all);
     app.app.kind = kind;
     let mut desk = Desk::new(vec![app]);
@@ -85,5 +94,49 @@ fn the_tab_is_told_if_the_window_is_called_something_else() {
         let desk = desk(Kind::Browser, ["Party - Browser", called], ["Party", "Budget"]);
         let (window, says) = named(&desk, None, ("click", "Share", ""));
         assert_eq!((window.as_str(), says.ends_with("Selected: “Budget”")), (called, told), "{says}");
+    }
+}
+
+/// The window that is named and what is said, with both windows and these beside them.
+fn beside(these: Vec<Widget>) -> (String, String) {
+    let both = windows(Kind::Browser, ["Party - Browser", "Budget - Browser"], ["Party", "Budget"]);
+    named(&with(Kind::Browser, [both, these].concat()), None, ("click", "Send link", ""))
+}
+
+/// A menu that is open can belong to any window, so none is named and the tab of each is told.
+#[test]
+fn a_menu_beside_the_windows_names_none() {
+    let (window, says) = beside(vec![deep(w(Role::MenuItem, "Send link"), 0)]);
+    assert!(window.is_empty() && says.ends_with("Selected: “Party”, “Budget”"), "{window}: {says}");
+}
+
+#[test]
+fn a_dialog_beside_the_windows_has_its_own_name() {
+    let dialog = vec![deep(w(Role::Dialog, "Share this page"), 0), deep(w(Role::Button, "Send link"), 1)];
+    let (window, says) = beside(dialog);
+    assert!(window == "Share this page" && says.ends_with("Selected: “Party”, “Budget”"), "{window}: {says}");
+}
+
+/// The menu is no second window.
+#[test]
+fn the_only_window_keeps_its_name_beside_a_menu() {
+    let all = vec![
+        deep(w(Role::Window, "Party"), 0),
+        deep(w(Role::Text, "Hi"), 1),
+        deep(w(Role::MenuItem, "Send link"), 0),
+    ];
+    assert_eq!(named(&with(Kind::Ordinary, all), None, ("click", "Send link", "")).0, "Party");
+}
+
+/// Whoever makes the page would choose the name of the window. Nor is it the other window, though that is the only one with a name.
+#[test]
+fn a_dialog_of_the_page_names_no_window() {
+    let page = |widget: Widget, depth| deep(widget.at(&format!("https://{SITE}/")), depth);
+    let dialog = page(w(Role::Dialog, "Budget - Browser"), 2);
+    let button = page(w(Role::Button, "Share"), 3);
+    let all = vec![deep(w(Role::Group, ""), 0), page(w(Role::Page, "Party"), 1), dialog, button];
+    let other = vec![deep(w(Role::Window, "Party"), 0), deep(w(Role::Text, "Hi"), 1)];
+    for all in [all.clone(), [all, other].concat()] {
+        assert_eq!(named(&with(Kind::Browser, all), None, ("click", "Share", "")).0, "");
     }
 }

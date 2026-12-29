@@ -30,26 +30,27 @@ pub(crate) fn scope<'v>(app: &App, view: &'v View, c: Option<&Control>) -> &'v [
 /// The title of the window it is about. Nothing if it can be one of several that are called differently: a wrong name is
 /// worse than none.
 pub(crate) fn title(app: &App, action: &Action, view: &View) -> String {
-    let on = action.control().cloned().or_else(|| match cursor(view) {
-        Cursor::In(c) => Some(c),
+    let on = action.control().map(|c| c.id).or_else(|| match cursor(view) {
+        Cursor::In(c) => Some(c.id),
         _ => None,
     });
-    let mut windows = view.controls.chunk_by(|_, next| next.depth > 0);
-    let named = |all: &[Control]| {
-        let window = all.iter().find(|c| matches!(c.role, Role::Window | Role::Dialog));
-        window.map_or(String::new(), |w| clip(&plainly(&w.label), 100))
-    };
-    match on {
-        // What a page draws inside its window is called by the page.
-        Some(c) if app.kind == Kind::Browser && c.in_page() => {
-            windows.find(|all| all.iter().any(|o| o.id == c.id)).map_or(String::new(), named)
-        }
-        Some(c) => named(view.around(c.id)),
-        None => {
-            let first = windows.next().map_or(String::new(), named);
-            if windows.all(|all| named(all) == first) { first } else { String::new() }
-        }
+    let all = &view.controls;
+    let at = on.and_then(|id| all.iter().position(|c| c.id == id));
+    // What a page draws inside its window is called by the page.
+    let drawn = |c: &Control| app.kind == Kind::Browser && c.in_page();
+    let own = |c: &&Control| matches!(c.role, Role::Window | Role::Dialog) && !drawn(c);
+    let name = |c: &Control| clip(&plainly(&c.label), 100);
+    let around = at.into_iter().flat_map(|at| view.enclosing(at)).map(|of| &of[0]);
+    let mut around = around.filter(own).map(name).filter(|name| !name.is_empty());
+    if at.is_some_and(|at| drawn(&all[at])) {
+        return around.last().unwrap_or_default();
     }
+    // A menu can stand beside all windows, and says nothing of which one it is for.
+    around.next().unwrap_or_else(|| {
+        let mut names = all.iter().filter(|c| c.depth == 0).filter(own).map(name);
+        let first = names.next().unwrap_or_default();
+        if names.all(|name| name == first) { first } else { String::new() }
+    })
 }
 
 /// Whether these are a window that may ask something about what is behind it: a dialog, or a small window, as some

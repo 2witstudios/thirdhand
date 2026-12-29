@@ -211,7 +211,7 @@ save-of-theirs-by-its-name@first ~ first.rs ~ is_some_and(|c| c.is("s") && comma
 save-of-theirs-as-a-draft@first ~ first.rs ~ is_some_and(|l| drafts(l)) ~ is_some_and(|_| false)
 save-of-theirs-in-front@first ~ front.rs ~ self.table.strange.set(self.refs.borrow().strange(view)); ~ 
 save-of-theirs-in-any-window@first ~ find.rs ~ { view.around(c.id) } else ~ { let _ = c; &view.controls[..1] } else
-save-of-theirs-called-by-the-first@first ~ says.rs ~ Cursor::In(c) => Some(c),\n        _ => None,\n    });\n    let mut windows ~ Cursor::In(_) => None,\n        _ => None,\n    });\n    let mut windows
+save-of-theirs-called-by-the-first@first ~ says.rs ~ Cursor::In(c) => Some(c.id), ~ Cursor::In(_) => None,
 first-where-it-was-used@first ~ first.rs ~ table.strange.get() && beside( ~ beside(
 beside-only-where-unused@first ~ guard.rs ~ let beside = first::beside( ~ let beside = first::may(
 ref-for-any-new-one@generated ~ find.rs ~ gone.get(l).filter(|_| new) ~ gone.values().next().filter(|_| new)
@@ -390,11 +390,16 @@ file-open-is-read-with-it@file_window_held ~ asking.rs ~ {first}{}{}", part((OPE
 file-always-with-what-is-open@file_window_held ~ asking.rs ~ found.open.first().map(|_| NEVER_ASKED) ~ None
 file-sum-of-its-path@file_window_held ~ held.rs ~ sale: found.gives_files(), ~ sale: false,
 file-called-like-a-refusal@file_window ~ own.rs ~ c.id == w.open || c.role != Role::Button || ~ c.id == w.open ||
-window-named-is-the-first@which_window ~ says.rs ~ windows.find(|all| all.iter().any(|o| o.id == c.id)) ~ windows.next()
-window-named-though-it-may-be-another@which_window ~ says.rs ~ windows.all(|all| named(all) == first) ~ true
+window-named-is-the-first@which_window ~ says.rs ~ all.iter().position(|c| c.id == id)); ~ all.iter().position(|c| c.id == id)).map(|_| 1);
+window-named-though-it-may-be-another@which_window ~ says.rs ~ names.all(|name| name == first) ~ true
+window-named-is-the-other@which_window ~ says.rs ~ return around.last().unwrap_or_default(); ~ if let Some(its) = around.last() { return its; } return all.iter().filter(own).map(name).last().unwrap_or_default();
+window-named-by-its-page@which_window ~ says.rs ~  && !drawn(c); ~ ;
+window-named-without-its-dialog@which_window ~ says.rs ~ matches!(c.role, Role::Window | Role::Dialog) && !drawn ~ matches!(c.role, Role::Window) && !drawn
+window-unnamed-beside-a-menu@which_window ~ says.rs ~ filter(|c| c.depth == 0).filter(own) ~ filter(|c| c.depth == 0)
 browser-tab-told@drafts ~ draft.rs ~ (window.contains(&plainly(&c.label)) || !with(c)) ~ !with(c)
 browser-tab-untold-though-it-says-more@which_window ~ draft.rs ~ (window.contains(&plainly(&c.label)) || !with(c)) ~ true
 browser-tab-of-another-window@which_window ~ draft.rs ~  || !with(c)) ~ )
+browser-tab-untold-beside-a-menu@which_window ~ draft.rs ~ is_none_or(|all| beside(all) || has(all, c.id)) ~ is_none_or(|all| has(all, c.id))
 file-row-is-an-address@file_window_asks ~ reach.rs ~  || view.file_windows.iter().any(|w| w.holds(c, view)) ~ 
 file-window-told-whole@file_window_asks ~ draft.rs ~ files.is_none_or(|w| w.chosen(c, view)) ~ true
 file-window-without-what-is-chosen@file_window_asks ~ handing.rs ~ c.selected && in_list(c) && self.holds(c, view) ~ false

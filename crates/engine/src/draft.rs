@@ -93,10 +93,13 @@ impl Draft {
             |c: &Control| !c.in_page() && Site::typed(c.value.trim()).is_some_and(|s| shown.contains(&&s));
         // The browser's own tab is called like the window it is in, and one in another window has nothing to do with it.
         let window = says::title(app, action, view);
+        // A menu or a dialog that stands beside the windows can be about any of them.
         let with = |c: &Control| {
             let has = |all: &[Control], id| all.iter().any(|o| o.id == id);
-            let all = view.controls.chunk_by(|_, next| next.depth > 0).find(|all| has(all, c.id));
-            on.is_empty() || all.is_some_and(|all| on.iter().any(|on| has(all, on.id)))
+            let beside = |all: &[Control]| all[0].role != Role::Window || all[0].in_page();
+            let window = |id| view.controls.chunk_by(|_, next| next.depth > 0).find(|all| has(all, id));
+            let one = |on: &&Control| window(on.id).is_none_or(|all| beside(all) || has(all, c.id));
+            on.is_empty() || on.iter().any(one)
         };
         let said = |c: &Control| {
             c.role == Role::Tab && !c.in_page() && (window.contains(&plainly(&c.label)) || !with(c))
