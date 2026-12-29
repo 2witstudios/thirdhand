@@ -93,11 +93,11 @@ struct Open {
 /// One of them, until it is dropped.
 pub(crate) struct Held<'a> {
     place: &'a Place,
-    phone: bool,
+    pub(crate) phone: bool,
 }
 
 impl Place {
-    fn phone(&self) -> Option<Held<'_>> {
+    pub(crate) fn phone(&self) -> Option<Held<'_>> {
         let mut open = lock(&self.0);
         let free = !open.phone && open.windows == 0;
         open.phone |= free;
@@ -214,7 +214,7 @@ impl Ask for AtPhones<'_> {
         if self.signs.locked() {
             return Said::Unanswered(Why::Locked.words());
         }
-        if !self.window.holds(false, || self.connected.place.phone()) {
+        if !self.window.holds(true) {
             return Said::Busy;
         }
         let Some(answer) = self.both(question, over) else { return self.window.ask(question, over) };
@@ -250,3 +250,7 @@ impl Ask for AtPhones<'_> {
         self.window.allows(app, level, over)
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/phones.rs"]
+mod tests;

@@ -153,13 +153,14 @@ impl<'a> OwnWindow<'a> {
         OwnWindow { window, most, tells, place, held: Mutex::default() }
     }
 
-    /// Whether the question that comes now may be asked: in a place that is held already and `fits`, or in this one.
-    pub(crate) fn holds(&self, fits: bool, take: impl FnOnce() -> Option<Held<'a>>) -> bool {
+    /// Whether the question that comes now, for a phone or for the window alone, may be asked. A place that this has already
+    /// is kept: once somebody else has it, the yes to the question before would be for nothing.
+    pub(crate) fn holds(&self, phone: bool) -> bool {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        if held.is_none() || !fits {
+        if held.as_ref().is_none_or(|held| phone && !held.phone) {
             // The old one goes first, or it would be in the way.
             *held = None;
-            *held = take();
+            *held = if phone { self.place.phone() } else { self.place.window() };
         }
         held.is_some()
     }
@@ -167,7 +168,7 @@ impl<'a> OwnWindow<'a> {
 
 impl Ask for OwnWindow<'_> {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
-        if !self.holds(true, || self.place.window()) {
+        if !self.holds(false) {
             return Said::Busy;
         }
         (self.tells)(self.most);

@@ -770,7 +770,7 @@ The window shows the same question and stays as long as the phone's. **The first
   - It says nothing of the other question: no app, no agent, no words.
   - It holds both ways, if one of the two goes to a phone: also for a question to the window alone, and for one to a phone while the window has a question of its own. Two for the window alone take turns, as part 1 says, and one that waits its turn there counts as open too. So one for a phone is refused until all of them are over.
   - **[later]** To a client that can rest, it rests from the beginning.
-- **The limit:** a program that asks and asks can keep the PC's one question busy.
+- **The limit:** a program that asks and asks can keep the PC's one question busy. And a question is the same only if all it says is the same: a window's title that counts, such as "Inbox (3)", makes a new one, so somebody who sleeps can be asked again within the 10 minutes.
 
 ### thirdhand's settings on the PC
 
