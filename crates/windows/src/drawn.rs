@@ -28,6 +28,8 @@ const OFF: &str = "the display is off, so the browser isn't drawing it";
 const NOT: &str = "the browser isn't drawing it";
 /// It names no window that it is drawn in, as one that has only just come.
 const UNKNOWN: &str = "it can't be told whether the browser is drawing it";
+/// Its pages go on being told as they last were too, and nothing it says of them that we know of tells when. Goes once something does.
+const FIREFOX: &str = "Firefox, and browsers built on it, don't say whether they are drawing it, so it isn't read or used there. Chrome and Edge can be used";
 /// Said right before a step. It isn't tried again by itself: what it was judged by may be old.
 const WENT: No = No::Cannot(
     "just before this step the browser stopped drawing the page, so what is known of it may be old. Nothing was done. Look again",
@@ -80,6 +82,8 @@ pub(crate) struct Drawing {
     /// The pages that were read: the window each is in, its own, and when reading it began.
     pub(crate) read: Vec<(isize, isize, Moment)>,
     hidden: Vec<(isize, isize)>,
+    /// The windows of Firefox with a page in them.
+    refused: Vec<isize>,
     /// The windows with a page that isn't drawn: what stands for each, and why.
     pub(crate) lacking: Vec<(Key, &'static str)>,
 }
@@ -120,6 +124,10 @@ impl Walk {
     pub(crate) fn draws(&mut self, e: &Element, node: &mut Node, around: isize) -> bool {
         self.page.get_or_insert_with(|| node.key.clone());
         let (top, began) = (self.drawing.top, self.drawing.began);
+        if desk::class(top).starts_with("Mozilla") {
+            self.drawing.refused.push(top);
+            return false;
+        }
         if let Some(page) = of(e, node.window, around, top) {
             if page == 0 {
                 clock::trace("a page names no window that it is drawn in");
@@ -150,7 +158,8 @@ impl Walk {
             // Rows and lists that are kept for the next look would be from there as well.
             (self.tables, self.named) = Default::default();
         }
-        if !self.drawing.hidden.iter().any(|h| h.0 == top) {
+        let refused = self.drawing.refused.contains(&top);
+        if !refused && !self.drawing.hidden.iter().any(|h| h.0 == top) {
             return;
         }
         let named = self.drawing.hidden.iter().any(|h| h.0 == top && h.1 != 0 && !desk::shown(h.1));
@@ -159,7 +168,9 @@ impl Walk {
             let key = (root.number_in_system(), read::sort(root).0);
             self.nodes.push(Node { key, ..read::bare(root, window, top) });
         }
-        self.drawing.lacking.push((self.nodes[first].key.clone(), why(top, named)));
+        self.drawing
+            .lacking
+            .push((self.nodes[first].key.clone(), if refused { FIREFOX } else { why(top, named) }));
     }
 }
 
