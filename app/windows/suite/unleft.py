@@ -1,10 +1,11 @@
 """An app can take a text only once its field is left. An agent writes in one and presses Save: what is saved is what it wrote, or nothing was pressed and the
 answer says why. The person is in another window of the app, or in another app, comes or goes between the two, or does something to the field. Their window stays
-in front, the windows keep their order, and the cursor of another app of theirs stays where it is. `PROOF` is a checkout with proof/apps built.
+in front, the windows keep their order, and the cursor of another app of theirs stays where it is. And they come back just as Save is
+about to be pressed: the app and thirdhand stop for their click, each time a little further on. `PROOF` is a checkout with proof/apps built.
 
   unleft.py APP [ROUNDS]     win32 or winforms
 """
-import collections, ctypes, os, pathlib, sys, time
+import collections, ctypes, os, pathlib, sys, threading, time
 import here, mcp
 from order import Order, t, u
 from typist import click, find_field, into, title, under
@@ -14,8 +15,10 @@ here.WINDOWS, here.close_thirdhand = True, mcp.stop
 import check
 check.App.how_it_opened = lambda app, shown: ""  # that story needs their own watcher, and isn't read here
 NAME, ROUNDS = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 5; FORMS = NAME == "winforms"
-NOT_PRESSED, SAVE = "Nothing was pressed. Text you typed", ("click", "Save")
+NOT_PRESSED, LOOK, SAVE = "Nothing was pressed. Text you typed", "look at what it saved", ("click", "Save")
 c = mcp.start(full=True); app = check.App(NAME); order = Order(u.FindWindowW(None, f"Proof {NAME}")); order.names = {order.agents: "the agent's", order.other: "their other", order.third: "their third", u.FindWindowW(None, "Theirs"): "theirs"}
+k, nt, H = ctypes.WinDLL("kernel32"), ctypes.WinDLL("ntdll"), ctypes.c_void_p; k.OpenThread.restype = k.OpenProcess.restype = H
+class Info(ctypes.Structure): _fields_ = [("size", t.DWORD), ("flags", t.DWORD), *[(n, t.HWND) for n in ("active", "focus", "capture", "menu", "moves", "caret")], ("at", t.RECT)]
 wrong, table = [], collections.defaultdict(collections.Counter)
 
 def act(*steps): return c.act(app.id, *steps)[1]
@@ -26,17 +29,38 @@ def there():
     if title() != "Theirs": wrong.append(f"they went to their window, round -: {title()!r} is in front, and under the click lay {under(*field)}, in the order {order.now()}")
 def cursor():
     """The window in front, and what has the cursor in it."""
-    class Info(ctypes.Structure): _fields_ = [("size", t.DWORD), ("flags", t.DWORD), *[(n, t.HWND) for n in ("active", "focus", "capture", "menu", "moves", "caret")], ("at", t.RECT)]
     info = Info(size=ctypes.sizeof(Info)); front = u.GetForegroundWindow(); u.GetGUIThreadInfo(u.GetWindowThreadProcessId(t.HWND(front), None), ctypes.byref(info)); return front, info.focus
-def middle_of(words):
-    """Where the control that shows this is, as Windows knows it."""
+def control(words):
+    """The control that shows this, as Windows knows it."""
     found = []
     @ctypes.WINFUNCTYPE(t.BOOL, t.HWND, t.LPARAM)
     def each(h, _):
         text = ctypes.create_unicode_buffer(200); u.SendMessageW(t.HWND(h), 13, 200, text)
-        if text.value == words: r = t.RECT(); u.GetWindowRect(t.HWND(h), ctypes.byref(r)); found.append(((r.left + r.right) // 2, (r.top + r.bottom) // 2))
+        if text.value == words: found.append(h)
         return True
     u.EnumChildWindows(t.HWND(order.agents), each, 0); return found[0]
+def middle_of(words): r = t.RECT(); u.GetWindowRect(t.HWND(control(words)), ctypes.byref(r)); return (r.left + r.right) // 2, (r.top + r.bottom) // 2
+def has_cursor(of):
+    """What has the focus in this app, in front or not."""
+    info = Info(size=ctypes.sizeof(Info)); u.GetGUIThreadInfo(of, ctypes.byref(info)); return info.focus
+class Held:
+    """The app's thread, or all of thirdhand, does nothing meanwhile."""
+    def __init__(self, thread=0): self.thread, self.of = thread, [k.OpenThread(2, False, thread)] if thread else [k.OpenProcess(0x800, False, p) for p in here.pids("at-full")]; assert all(self.of), "it can't be held"
+    def __enter__(self): [(k.SuspendThread if self.thread else nt.NtSuspendProcess)(H(h)) for h in self.of]
+    def __exit__(self, *_): [((k.ResumeThread if self.thread else nt.NtResumeProcess)(H(h)), k.CloseHandle(H(h))) for h in self.of]
+def between(does, of, later):
+    """Starts a step. Once the field has the focus, and this much later, they click into their window. Whether it ever had it."""
+    thread = u.GetWindowThreadProcessId(t.HWND(order.agents), None); app_held, ours_held = Held(thread), Held(); does.start(); end = time.perf_counter() + 3
+    while has_cursor(thread) != of:
+        if time.perf_counter() > end: return False
+    at = time.perf_counter() + later
+    while time.perf_counter() < at: pass
+    with app_held:
+        with ours_held:
+            click(*field); at = time.perf_counter() + .01
+            while u.GetForegroundWindow() and time.perf_counter() < at: pass
+        time.sleep(.015)
+    return True
 def key(code): u.keybd_event(code, u.MapVirtualKeyW(code, 0), 0, 0); u.keybd_event(code, u.MapVirtualKeyW(code, 0), 2, 0); time.sleep(.15)
 
 # Each does what comes before Save. `new` is what the agent writes, and each gives what is to be saved.
@@ -72,6 +96,24 @@ try:
         shown = c.look(app.id)[1]; asked = rows.count("asked"); table["the app refuses the text"]["asked " + str(asked), "SAVED" if "saved" in rows else "nothing"] += 1
         if asked != 1 or "saved" in rows or "confirmed: click" in out or "That is no address" not in out + shown: wrong.append(f"the app refuses the text, round {n}: {rows}: {out[:500]}")
         act(("click", "OK")); time.sleep(.3); write("Email", f"good{n}@example.com"); act(SAVE)
+    # A field that switches Save off as it is left, and an app that lets nothing else have the focus: Save isn't pressed, or the agent is told to look at what was saved.
+    for n in range(ROUNDS if FORMS else 0):
+        for name, text in {"leaving the field switches Save off": f"off{n}", "Save doesn't get the focus": f"back{n}"}.items():
+            order.leave(); write("Email", text); past = len(app.rows()); out = act(SAVE); time.sleep(.4); saved = any(r["what"] == "saved" for r in app.rows()[past:]); told = LOOK in out
+            table[name]["pressed" if " 1 failed" not in out else "not pressed", "something" if saved else "nothing"] += 1
+            if (saved if text[0] == "o" else not told) or "confirmed: click" in out: wrong.append(f"{name}, round {n}: saved {saved}, told {told}: {out[:500]}")
+            write("Email", f"good{n}@example.com"); act(SAVE)
+    # They come back between the field that is left and Save. The old text is never saved untold.
+    met = 0
+    for n in range(40):
+        new = f"eve{n}@example.com"; name = "they come back just before Save"; there(); write("Email", new); order.leave(); time.sleep(.2); past, said = len(app.rows()), []
+        does = threading.Thread(target=lambda: said.append(act(SAVE))); of = control(new); hit = between(does, of, n / 10000); does.join(); time.sleep(.4)
+        out, saved = said[0], [r["value"] for r in app.rows()[past:] if r["what"] == "saved"]; refused = NOT_PRESSED in out; met += refused
+        old = any(s["kept"] != new for s in saved); table[name]["not pressed" if refused else "ended as they came" if "just as this one took the keyboard" in out else "pressed", "nothing" if not saved else "THE OLD TEXT" if old else "what was written"] += 1
+        print(f"{n / 10} ms after the field got the focus ({hit}): saved {[s['kept'] for s in saved]}, {title()!r} is in front: {out[:160]!r}")
+        if not hit or old and LOOK not in out or refused and saved: wrong.append(f"{name}, round {n}: the field had the focus {hit}, saved {saved}: {out[:500]}")
+        order.leave(); act(SAVE)
+    if met < 3: wrong.append(f"they come back just before Save, round -: only {met} came before it, so this shows nothing")
 finally: order.close(); app.close(); mcp.stop()
 print(f"\n### {NAME}: Save after a text\n\n| The person | Save was | The app saved | Times |\n|---|---|---|---|")
 for name, of in table.items():

@@ -50,6 +50,9 @@ sealed class MainForm : Form
         var updates = new CheckBox { Text = "Updates", AutoSize = true, ThreeState = true, Visible = Shared.Beside };
         updates.CheckStateChanged += (_, _) => Log.Write("changed", "Updates", (int)updates.CheckState); // 0 is no mark, 1 a check mark, 2 the one in between
         var save = Press("Save", Save); AcceptButton = save;
+        // What stands in the field says what the app does: it switches Save off as the field is left, or lets nothing else have the focus.
+        email.Leave += (_, _) => save.Enabled = !email.Text.StartsWith("off"); email.TextChanged += (_, _) => save.Enabled = true;
+        save.GotFocus += (_, _) => { if (email.Text.StartsWith("back")) email.Focus(); };
         var buttons = new FlowLayoutPanel { AutoSize = true };
         buttons.Controls.AddRange([save, Press("Check", Check), Press("Rename…", Rename), Press("Attach…", Attach)]);
         var clears = new FlowLayoutPanel { AutoSize = true };

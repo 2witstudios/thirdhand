@@ -333,4 +333,6 @@ Many apps take a text only as its field is left. An agent typed into one, presse
 - **Now** a button gets the focus before it is pressed. A field that a text went into without being entered is entered first, in the order they were written, and so left. If the person is in another window of the app, that can't be done: nothing is pressed, and the agent hears why.
 - **Return, Ctrl+S and menus** save the old text in both, by hand as well: that is how such an app is made. While the person is in another window of the app they are refused.
 - **Known limit.** If the person themselves enters and leaves that field, and stays in the app, Save is still refused until they leave it. We don't see that the field was left.
+- **If Save itself doesn't get the focus**, because they come back in that very moment, it isn't pressed either. If the app gives the focus to nothing else, Save is pressed, not confirmed, and the agent is told to look at what was saved.
+- **Not seen:** if the app itself changes the text later, such as a date that it puts in order, the field counts as changed by somebody else. It isn't entered again then.
 - `unleft.py` holds all of it.
