@@ -64,8 +64,10 @@ pub const LONGEST_FILE: usize = 400;
 /// they wait for the button too. And 2 so that what an option of a list is called is said of no other control, unless it is ticked. And 73 for
 /// questions that say what is done, and where: of the system's window for files not the person's files and the page behind, for every click on a row there, with the
 /// window of a browser that the step is in and not the first one, and nothing of the browser's own tab that the window's name says already. And 4 so that a question names no other window where nothing tells which one a menu is for. And 5 so that an agent whose question gets an earlier
-/// answer hears that nobody was asked this time. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 16_096;
+/// answer hears that nobody was asked this time. And 36 so that a page may call itself something else while the person reads the question, and
+/// a tab is told without its memory on every system: 13 of them keep out the browser's own shortcuts and menu items, a page that wasn't
+/// read whole, and a name that says whom something is for or what a sum is for. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 16_132;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -91,7 +93,15 @@ pub const MOST_SHIPPED: usize = 16_096;
 /// And 42 for Windows' own cryptography, which checks what a phone signed, and 68 to ask at phones beside the window: whether
 /// the session is locked, and this computer's name. And 70 for the window in which the person picks their phone's code, and 257 for
 /// the settings on this PC: phones, "Never ask me", the stop, and the icon beside the clock that opens them.
+/// And 618 for a page that its browser isn't drawing, as with the display off. It was told as it had been, 60 of 60 times, and
+/// an agent pressed what had become another button. It is looked at before each look, after it and right before each step, and counts
+/// only once it has been drawn for 3 s, as on a Mac: 50 ms was too short for a busy one, 25 of 374 were old or wrong. Some of them wait until all
+/// that happened to its window has been heard, which can take long on a busy computer.
+/// And 19 so that a page which comes back in the same tab, as with Back, isn't taken for one that a link led to.
 /// And 3 to say that a minimised app was put back on the person's screen, as the Mac does.
+/// And 3 so that no other program can say in our name that all news of windows was heard.
+/// And 84 more: Chrome names an open list as the window its page is drawn in, 192 of 194 times that a page was refused in ordinary use. Our
+/// preview comes once as we begin, not twice, which kept a covered page busy. And a page that no window's walk took is said to be missing.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
@@ -108,7 +118,7 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/asking/"], 1_841),
     // The last 202 are for the windows for files: which of their parts are used, and which keys go there. A step could rename a file.
     // And 17 so that keys go into the field for the name of a file to save: it was never recognised, and Return after a name was refused.
-    // 96 are for Firefox's pages, which aren't used: it doesn't say whether it is drawing them.
+    // 24 are for Firefox's pages, which aren't used: it doesn't say whether it is drawing them.
     // 35 so that the browsers stop drawing covered pages once thirdhand has ended, also after one that was ended by force.
     // 33 so that a key goes only if what it was judged for still has the cursor, also where an app draws its own fields. No answer in
     // time is a no. And 6 because what is general in three long files has one of its own.
@@ -117,8 +127,10 @@ const APART: [(&[&str], usize); 8] = [
     // the windows by then stays so.
     // 10 for an option of a list that a page draws and keeps open: told as a row, it sent, left or deleted at Ask, and nobody was asked.
     // 4 to wait until a row that was just scrolled to is called by its own name, and not by that of the row in its place before.
-    // 122 to tell the agent of each key that the person typed into an app that was lent the front.
-    (&["crates/windows/", "app/windows/"], 9_585),
+    // 121 to tell the agent of each key that the person typed into an app that was lent the front.
+    // 679 so that a page of Chrome or Edge is told and used only while its browser draws it. 13 of those say that a page is still loading
+    // also where another window of the browser has one, and 18 that a question which the browser doesn't answer is never taken for an answer.
+    (&["crates/windows/", "app/windows/"], 10_257),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
@@ -137,7 +149,8 @@ const APART: [(&[&str], usize); 8] = [
     // 23 are for Finder: on macOS 15 nobody has the front once the person's app has ended, and none was lent then.
     // 40 say what sort of thing is on the clipboard, by the names of its kinds.
     // And 18 for ctrl, where an app can go by the Control character: ctrl+Y was Control-Z on a Polish one.
-    (&["crates/mac/"], 8_520),
+    // And 1 for a tab that is told without its memory.
+    (&["crates/mac/"], 8_521),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't

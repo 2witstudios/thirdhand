@@ -33,7 +33,7 @@ use windows::core::w;
 use crate::process::Process;
 use crate::ticks::{in_full, note};
 pub(crate) use crate::ticks::{last_input, tick, ticked};
-use crate::{choice, claim, clicks, clock, desk, front, held, order, quirks, typed, used};
+use crate::{choice, claim, clicks, clock, desk, front, held, lock, order, quirks, sight, typed, used};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -104,6 +104,8 @@ pub(crate) fn runs(pid: u32) -> bool {
 
 /// Listens to an app from now on. False if it isn't running.
 pub(crate) fn listen(pid: u32) -> bool {
+    // Nobody's number: those that have ended are let go.
+    also(0);
     let mut lines = lines();
     if lines.get(&pid).is_some_and(|l| !l.process.over()) {
         return true;
@@ -115,6 +117,21 @@ pub(crate) fn listen(pid: u32) -> bool {
     }
     request(pid, true);
     true
+}
+
+/// Hears the windows of a process that draws for an app too. It is held on to, so that no other gets its number meanwhile.
+pub(crate) fn also(pid: u32) {
+    static OTHERS: Mutex<Vec<(u32, Process)>> = Mutex::new(Vec::new());
+    let mut others = lock(&OTHERS);
+    for (pid, _) in others.extract_if(.., |(_, p)| p.over()) {
+        request(pid, false);
+    }
+    if !others.iter().any(|o| o.0 == pid)
+        && let Some(process) = Process::open(pid)
+    {
+        others.push((pid, process));
+        request(pid, true);
+    }
 }
 
 fn request(pid: u32, on: bool) {
@@ -245,6 +262,7 @@ fn run(ready: &Sender<()>) {
     ears().thread.store(unsafe { GetCurrentThreadId() }, SeqCst);
     let all = hook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0);
     let switch = hook(EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_DESKTOPSWITCH, 0);
+    let _ = hook(sight::WORD, sight::WORD, 0);
     let mut hooks: HashMap<u32, HWINEVENTHOOK> = HashMap::new();
     let mut m = MSG::default();
     let _ = ready.send(());
@@ -252,8 +270,9 @@ fn run(ready: &Sender<()>) {
     while unsafe { GetMessageW(&mut m, None, 0, 0) }.0 > 0 {
         if m.message == LISTEN && m.hwnd.is_invalid() {
             let pid = m.wParam.0 as u32;
-            let old =
-                if m.lParam.0 == 0 { hooks.insert(pid, hook(FIRST, LAST, pid)) } else { hooks.remove(&pid) };
+            let new = (m.lParam.0 == 0).then(|| hook(FIRST, LAST, pid));
+            sight::listens(pid, new.is_some_and(|h| !h.is_invalid()));
+            let old = if let Some(new) = new { hooks.insert(pid, new) } else { hooks.remove(&pid) };
             if let Some(old) = old {
                 // SAFETY: a hook this thread set.
                 let _ = unsafe { UnhookWinEvent(old) };
@@ -281,16 +300,24 @@ unsafe extern "system" fn heard(
     event: u32,
     window: HWND,
     object: i32,
-    _: i32,
+    child: i32,
     _: u32,
     at: u32,
 ) {
+    if event == sight::WORD {
+        return sight::word(object, child);
+    }
     if event == EVENT_SYSTEM_DESKTOPSWITCH {
+        sight::anew();
         return front::missed();
     }
+    let at = || in_full(Some(at), tick());
     if event == EVENT_SYSTEM_FOREGROUND {
-        let window = window.0 as isize;
-        return front::reported(window, in_full(Some(at), tick()));
+        return front::reported(window.0 as isize, at());
+    }
+    if object == OBJID_WINDOW.0 {
+        let ago = Duration::from_millis(tick().saturating_sub(at()));
+        sight::hears(event, window.0 as isize, Moment(clock::now().0.saturating_sub(ago)));
     }
     if object == OBJID_WINDOW.0 && [EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW].contains(&event) {
         order::lay_on_its_app(window.0 as isize);
