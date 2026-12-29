@@ -4,7 +4,9 @@ import ctypes, os, shutil, subprocess, sys, time
 from web import Web, here
 import mcp
 from files import folder
-os.environ["THIRDHAND_TRACE"] = "1"
+os.environ["THIRDHAND_TRACE"] = "1"; SAID = here.OUT / "said.txt"; SAID.write_bytes(b"")
+# Only in this trial: what thirdhand says of its way to the front goes into a file.
+mcp.serve = lambda exe, *more: subprocess.Popen([exe, "serve", *more], creationflags=0x08000000, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=open(SAID, "ab"))
 if not here.CI: raise SystemExit("this changes what is on the clipboard. Run it in CI")
 def put(how, what): subprocess.run(["powershell", "-NoProfile", "-Command", f"Set-Clipboard -{how} '{what}'"], check=True, timeout=30)
 def from_explorer(at, name):
@@ -58,9 +60,9 @@ try:
     # After that the browser didn't come forward once on Windows 11, for the step `front`: seven times of seven (run 52474774577). Whether ours asks wrongly, or nobody can.
     for n in range(6):
         if n == 3: print("       THE TEST'S OWN WAY brings it forward:", person_in_the_browser(), here.front_app(), flush=True); them = subprocess.Popen([sys.executable, str(here.HERE / "person.py")], stdout=subprocess.DEVNULL); time.sleep(1.5)
-        size = (here.OUT / "said.txt").stat().st_size; was = here.front_app(); did = " ".join(c.act(a, {"do": "front"})[1].split())[:160]
+        size = SAID.stat().st_size; was = here.front_app(); did = " ".join(c.act(a, {"do": "front"})[1].split())[:160]
         print(f"       AFTER EXPLORER {n}{', and after the test brought it once and another app of theirs came' if n > 2 else ''}: in front before {was}, idle {here.idle():.1f} s; the step `front`: {did}; after {here.front_app()}", flush=True)
-        print("".join(f"         | {l}\n" for l in (here.OUT / "said.txt").read_bytes()[size:].decode(errors="replace").splitlines() if "the front" in l), end="", flush=True)
+        print("".join(f"         | {l}\n" for l in SAID.read_bytes()[size:].decode(errors="replace").splitlines() if "the front" in l), end="", flush=True)
     them.kill()
     ok, asked, out, got = pasted(c, "no"); check("a file copied in Explorer is asked about, and after a no the page has 0 files", len(asked) == 1 and "a file" in asked[0] and not any(s["files"] for s in got) and not got, (ok, asked, out, got))
     ok, asked, out, got = pasted(c, "yes"); check("and after a yes it has that one", len(asked) == 1 and [s["files"] for s in got] == [[told]], (ok, asked, out, got))
