@@ -123,11 +123,26 @@ fn sites(browser: &str, port: u16) {
     ];
     let has = |v: &View| want.iter().all(|(name, _)| v.controls.iter().any(|c| c.label == *name));
     let mac = Mac::default();
-    let end = clock::now() + Duration::from_secs(20);
+    let (from, most, mut last) = (clock::now(), Duration::from_millis(1500), String::new());
+    let end = from + Duration::from_secs(20);
     let view = loop {
         let now = clock::now();
-        let view =
-            mac.find(browser).map(|app| mac.read(&app, Scope::Whole, now + Duration::from_millis(1500)));
+        let view = mac.find(browser).map(|app| mac.read(&app, Scope::Whole, now + most));
+        let took = clock::now().since(now);
+        // One that ends early can be our own word for a window that has only just come in sight. The trace right above says how far
+        // it got: with "windows known", the browser answered.
+        let hung = matches!(view, Some(Err(Trouble::Hung)));
+        let said = match &view {
+            None => "it isn't running".to_owned(),
+            Some(Ok(v)) => format!("read, loading {}, all there {}", v.loading, has(v)),
+            Some(Err(Trouble::Hung)) if took < most => "Hung, before its time was over".to_owned(),
+            Some(Err(Trouble::Hung)) => "Hung, no answer in its time".to_owned(),
+            Some(Err(other)) => format!("{other:?}"),
+        };
+        if hung || said != last {
+            println!("       at {:?}: {said}, a read of {took:?}", now.since(from));
+        }
+        last = said;
         match view {
             Some(Ok(view)) if !view.loading && has(&view) => break view,
             _ if now < end => std::thread::park_timeout(Duration::from_millis(100)),
