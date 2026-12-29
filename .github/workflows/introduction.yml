@@ -6,7 +6,6 @@ concurrency: { group: "introduction-${{ github.ref }}", cancel-in-progress: true
 jobs:
   # Whether this repository's own token gets an artifact of a run of PurePoint's. Only a small one is fetched, and only its size is told.
   token:
-    if: "!contains(github.event.head_commit.message, '[attacks]')"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -19,7 +18,7 @@ jobs:
   attacks:
     if: "contains(github.event.head_commit.message, '[attacks]')"
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
@@ -41,7 +40,21 @@ jobs:
           # Both by the same team.
           team() { codesign -dvv "$1" 2>&1 | sed -n 's/^TeamIdentifier=//p'; }
           [ "$(team "$RUNNER_TEMP/got/PurePoint.app")" = "$(team "$RUNNER_TEMP/older/PurePoint.app")" ]
-      - name: Try to have another daemon introduced
+      - name: Build the listener, and one whose check is taken out
         run: |
-          hears=$(cargo test -p mac-app --locked --test hears --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
-          python3 -u app/mac/tests/attacks.py "$RUNNER_TEMP/got/PurePoint.app" "$hears" "$RUNNER_TEMP/older/PurePoint.app"
+          build() {
+            made=$(cargo test -p mac-app --locked --test hears --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
+            cp "$made" "$RUNNER_TEMP/$1"
+          }
+          build hears
+          # Every program is then the one that is wanted: the app, in whatever version, and the daemon.
+          perl -pi -e 's/^pub\(crate\) fn runs_as\(.*\{$/$&\n    if true { return Ok(()); }/' crates/mac-app/src/signature.rs
+          git diff --unified=1 --exit-code && exit 1
+          build believes
+          git checkout crates/mac-app/src/signature.rs
+      - name: Try to have another daemon introduced
+        run: python3 -u app/mac/tests/attacks.py "$RUNNER_TEMP/got/PurePoint.app" "$RUNNER_TEMP/hears" "$RUNNER_TEMP/older/PurePoint.app"
+      # Green only if each attack gets through: then each was red without the check.
+      - name: The same without the check
+        if: success() || failure()
+        run: python3 -u app/mac/tests/attacks.py "$RUNNER_TEMP/got/PurePoint.app" "$RUNNER_TEMP/believes" "$RUNNER_TEMP/older/PurePoint.app" --planted
