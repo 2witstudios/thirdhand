@@ -29,6 +29,10 @@ jobs:
       # Nor do these, and nowhere else in CI are they more than empty.
       - name: The hands' own tests
         run: cargo test -p mac-hands --lib --locked
+      - name: And they notice what is taken out
+        if: "!cancelled()"
+        timeout-minutes: 8
+        run: crates/mac/tests/faults.sh
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
       # A red test above keeps nothing from running below: a hosted Mac is waited for too long to be asked only half. The job stays red.
       - name: Allow Accessibility
