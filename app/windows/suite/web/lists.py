@@ -2,7 +2,7 @@
 answered no. With what isn't known and deleting allowed, the same choices have to work.  usage: lists.py [Chrome|Edge] [ROUNDS]"""
 import collections, pathlib, re, sys, time; sys.path[:0] = [str(pathlib.Path(__file__).parent.parent), str(pathlib.Path(__file__).parent)]
 import mcp
-from mcp import start; from web import Web
+from mcp import ANSWER, start; from web import Web
 ONLY = [a for a in sys.argv[1:] if not a.isdigit()]; ROUNDS = next((int(a) for a in sys.argv[1:] if a.isdigit()), 1); seen = collections.Counter(); bad = []
 LISTS = {"Size": "nothing", "Colour": "sends", "Shape": "leaves", "Style": "deletes", "Batch": "deletes, and says so"}
 GRID, TREE, PLAIN = "a row of a grid", "a tree's item", "a plain list's item"
@@ -39,17 +39,18 @@ def fresh(w):
     else: raise SystemExit("the page didn't come back")
     w.again.clear(); time.sleep(.6)
 def small(browser, exe, c):
-    """On a page so small that the questions fit in a chat: what they say. A question about an option names it, and where an option of the dialog goes unasked, the question about Save does."""
+    """On a small page: what the questions say, in the chat or, if one is too long for that, at the computer. A question about an option names it, and where an option of the dialog goes
+    unasked, the question about Save does."""
     w = Web("few", browser=exe); a = str(w.pid); LONG, SHORT = "Batch Delete the order and all in it", "Batch Delete the order"
     try:
         until(lambda: "Batch Cedar" in c.look(a)[1] or "Batch Birch" in c.look(a)[1], 20)
         for allowed, steps, asks in (((), (SHORT,), True), ((), (LONG,), True), ((), ("Topping Cedar",), True), (("unclear",), (SHORT,), True), (("unclear",), (LONG,), True), (("unclear",), ("Topping Cedar",), False),
                                      ((), ("Theme Cedar", "Save"), None), (("unclear",), ("Theme Cedar", "Save"), None)):
-            fresh(w); c.caller = may(*allowed); c.asked.clear(); out = c.act(a, *(("click", s) for s in steps))[1]; time.sleep(.7); asked, did = [q[0] for q in c.asked], [d[2] for d in w.did]
-            print(f"QUESTION | {browser} | allowed: {allowed or 'nothing more'} | {' then '.join(steps)} | the page: {did} | {asked or 'NOT ASKED'}", flush=True); at_computer = not asked and "The person was asked" in out
+            fresh(w); c.caller = may(*allowed); c.asked.clear(); ANSWER.write_text("no"); c.act(a, *(("click", s) for s in steps)); time.sleep(.7); there = ANSWER.read_text(encoding="utf8"); ANSWER.unlink(); asked, did = [q[0] for q in c.asked] + [there] * (there != "no"), [d[2] for d in w.did]
+            print(f"QUESTION | {browser} | allowed: {allowed or 'nothing more'} | {' then '.join(steps)} | the page: {did} | {asked or 'NOT ASKED'}{' at the computer' if there != 'no' else ''}", flush=True)
             # What went through unasked has to be in the question about what comes after it.
-            wrong = "asked at the computer, so nobody sees here what it says" if at_computer else asks and (not asked or did) and "not asked, or done" or asks is False and (asked or not did) and "asked, or not done" or asked and steps[0] not in asked[0] and f"the question doesn't name {steps[0]}" or asks is None and not allowed and not asked and "neither is asked about"
-            if wrong: bad.append(f"{browser}, small page, {allowed}, {steps}: {wrong}: {asked}: {out[:200]}")
+            wrong = len(asked) > 1 and "asked more than once" or asks and (not asked or did) and "not asked, or done" or asks is False and (asked or not did) and "asked, or not done" or asked and steps[0] not in asked[0] and f"the question doesn't name {steps[0]}" or asks is None and not allowed and not asked and "neither is asked about"
+            if wrong: bad.append(f"{browser}, small page, {allowed}, {steps}: {wrong}: {asked}")
     finally: w.close()
 def one(browser, c, w, a, does, way, option, steps, right):
     """A choice, what the page did, and whether the person was asked. A question too long for a chat is asked at the computer, and refused there."""
