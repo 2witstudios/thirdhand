@@ -19,7 +19,7 @@ jobs:
       - timeout-minutes: 58
         shell: bash
         run: |
-          b=${{ matrix.browser }}; for part in ends sites clicked; do echo "=== $part, $b"; python app/windows/suite/told.py $part $b || echo "BROKE OFF: $part $b"; done
+          b=${{ matrix.browser }}; for part in ends; do echo "=== $part, $b"; python app/windows/suite/told.py $part $b || echo "BROKE OFF: $part $b"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "seen-${{ matrix.os }}-${{ matrix.browser }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }

@@ -146,13 +146,13 @@ def signs():
 
 def ends():
     """A text that ends with a line break: Return, and then the next letter. In half of the rounds the cursor goes elsewhere just then. With TRIAL_CUT the hands leave out line breaks at the end as they
-    compare, and a Return that went elsewhere has to be told as here."""
+    compare, and a Backspace that takes a line break away has to be told as here though it went elsewhere. No Return: it is told nothing of, as a key that moves the cursor."""
     here.chrome_up = functools.partial(here.chrome_up, browser=EXE); wrongs = {}
     for fault in ("", "TRIAL_CUT"):
         os.environ.pop("TRIAL_CUT", None); fault and os.environ.update({fault: "1"}); mcp.stop(); globals()["c"] = mcp.start(full=True); app = check.App("web", page="landed.html"); table = collections.Counter(); wrong = 0
         try:
             for n in range(24 if fault else 96):
-                key = "return" if fault else ("return", "z", "space", "backspace")[n % 4]; away = bool(fault) or n // 4 % 2; text, at = [("An%0A", 3), ("An%0A", 2), ("An%0A%0A", 4), ("An", 2)][n // 8 % 4]
+                key = "backspace" if fault else ("return", "z", "space", "backspace")[n % 4]; away = bool(fault) or n // 4 % 2; text, at = [("An%0A", 3), ("An%0A%0A", 4)][n % 2] if fault else [("An%0A", 3), ("An%0A", 2), ("An%0A%0A", 4), ("An", 2)][n // 8 % 4]
                 words = f"signs notes {text} {at} {at} {'away' if away else '-'} {random.randrange(0, 400)} {random.choice((500, 800))} {n} end"
                 in_front(int(app.id)); rows, was = len(app.rows()), len(traced()); ok, out, ms = c.act(app.id, ("type", "Round", words), ("press", key)); new = traced()[was:]; says = verdicts(new)
                 app.told("moved", words, seconds=3 if away else .1); time.sleep(.15); got = app.rows()[rows:]; there = [r["control"] for r in pressed(got, key, new)]; told = says[-1][1] if says else "no key: " + (out.strip().splitlines() or [""])[-1][:120]
