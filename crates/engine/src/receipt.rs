@@ -4,7 +4,7 @@
 //! only `watch` can make: a [`Seen`], which was read from the app, or what is told of one, and an [`Acted`], which a permit was
 //! spent on. So nothing but an observation makes a `Confirmed`.
 
-use crate::hands::{Action, Answer, App, Moment, Person, Ticket};
+use crate::hands::{Action, Answer, App, Moment, Person, Ticket, What};
 use crate::record::Window;
 use crate::set::in_list;
 use crate::text::same_text;
@@ -216,6 +216,10 @@ impl Evidence {
         let old_news = acted.doubted && matches!(look(&aim, &acted.before), Look::AsAsked(_));
         let reached = took || matches!(acted.answer, Answer::Told | Answer::Promised) && !old_news;
         let proves = |words, sure| Some(Evidence { words, at: seen.at, proves: Some(acted.ticket), sure });
+        if heard.said(What::Landed(acted.ticket)) {
+            // A key of the person's can have given the same.
+            return proves("The field it was meant for changed just as this key changes it.", false);
+        }
         if reached && let Look::AsAsked(words) = look(&aim, seen) {
             return proves(words, !matches!(acted.action, Action::Pick { .. }));
         }
@@ -289,6 +293,15 @@ pub(crate) fn may_come(acted: &Acted, seen: &Seen, heard: &Heard) -> bool {
         // Only that it isn't even shown can still change.
         Answer::Shown => !by_word && !matches!(look(&aim(&acted.action), seen), Look::AsAsked(_)),
     }
+}
+
+/// The receipt as soon as something tells what came of it.
+pub(crate) fn told(acted: &Acted, seen: &Seen, heard: &Heard, changed: bool) -> Option<Receipt> {
+    if heard.said(What::InPassword(acted.ticket)) {
+        let words = "This key may have gone into a password field. Stop typing here and tell the person.";
+        return Some(Receipt::Sent(Reason::new(words).done().stopping()));
+    }
+    Evidence::find(acted, seen, heard, changed).map(Receipt::Confirmed)
 }
 
 /// The receipt when no evidence came.

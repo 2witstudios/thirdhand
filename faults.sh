@@ -15,7 +15,7 @@ faults() {
 shown-confirms ~ receipt.rs ~ let reached = took || ~ let reached = true ||
 silence-confirms ~ receipt.rs ~ let took = acted.answer == Answer::Handled || ~ let took = acted.answer != Answer::Shown ||
 old-doubts ~ receipt.rs ~ && !old_news ~
-another-ticket ~ watch.rs ~ self.0.contains(&ticket) ~ !self.0.is_empty() || self.0.contains(&ticket)
+another-ticket ~ watch.rs ~ self.said(What::Handled(ticket)) ~ self.0.iter().any(|w| matches!(w, What::Handled(_)))
 nearly-that-text ~ receipt.rs ~ same_text(&n.value, text) ~ n.value.contains(text)
 nearly-that-number ~ receipt.rs ~ Some(n) if (n - want).abs() < 1e-6 ~ Some(n) if (n - want).abs() < 40.0
 any-tick ~ receipt.rs ~ c.role == Role::Radio || *was == Tick::Off ~ true
@@ -453,6 +453,14 @@ selected-option-not-seen@selected_options ~ receipt.rs ~ _ if in_list(c) => ~ _ 
 selected-option-not-committed@selected_options ~ set.rs ~ matches!(c.role, Role::Tab | Role::Disclosure) ~ matches!(c.role, Role::Tab | Role::Option | Role::Disclosure)
 selected-option-done-by-sending@selected_options ~ using.rs ~ (!in_list(o) || self.kind == Kind::Keeps) ~ (!in_list(o) || o.role == Role::Option || self.kind == Kind::Keeps)
 marked-option-is-selected@selected_options ~ set.rs ~ (c.role, Role::Row | Role::Option) && c.of.is_none() ~ (c.role, Role::Row | Role::Option)
+sign-of-another-key@landing ~ receipt.rs ~ heard.said(What::Landed(acted.ticket)) ~ (0..99).any(|n| heard.said(What::Landed(Ticket(n))))
+password-does-not-stop@landing ~ receipt.rs ~ return Some(Receipt::Sent(Reason::new(words).done().stopping())); ~ return Some(Receipt::Sent(Reason::new(words).done()));
+password-not-told@landing ~ receipt.rs ~ if heard.said(What::InPassword(acted.ticket)) { ~ if false && heard.said(What::InPassword(acted.ticket)) {
+late-key-passes@landing ~ landing.rs ~ .count() == 1; ~ .count() > 0;
+late-key-forgotten@landing ~ landing.rs ~ retain(|other| !only || other != key) ~ retain(|other| other != key)
+locked-capitals@landing ~ landing.rs ~ (other.key == key.key || ~ (other == key ||
+break-at-the-end-cut@landing ~ landing.rs ~ (0..=self.ends) ~ (0..=0)
+same-text-is-a-sign@landing ~ landing.rs ~ .filter(|new| *new != self.text) ~ .filter(|_| true)
 LIST
 }
 
