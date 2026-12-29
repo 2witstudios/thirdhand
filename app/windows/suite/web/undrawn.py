@@ -223,8 +223,10 @@ class Test(Page):
             gone = until(lambda: not drawn(self.h), 5); self.changes(); at = len(self.w.posts)
             _, seen, look = self.c.look(self.app); done, said, step = self.c.act(self.app, ("click", f"Option {self.n - 1}")); bar, there, _ = self.c.act(self.app, ("click", "Address and search bar")); off = DISPLAY[0] == 0; pressed = self.since("pressed", at)
             fine = WHY["off"] in seen and WHY["off"] in said and "Number" not in seen and "Option" not in seen and not done and not pressed
-            print(f"DARK {k}: still off {off}, hidden {gone}; the look took {look} ms, the step {step} ms; nothing told or pressed, and why: {fine}; the address field works: {bar}", flush=True)
-            if off and not (fine and bar): bad(f"dark {k}: {seen[-400:]!r} {said[:300]!r} {there[:300]!r}")
+            # The front is lent for 250 ms. On a slow machine a big page can't be read in that, with the display on or off, and main says the same: run 52604673362. A small one can.
+            short = "lines=1200" in self.page and not bar and "There wasn't enough time in front; nothing was done." in there
+            print(f"DARK {k}: still off {off}, hidden {gone}; the look took {look} ms, the step {step} ms; nothing told or pressed, and why: {fine}; the address field works: {bar}{', as the page is too big for the time in front' if short else ''}", flush=True)
+            if off and not (fine and (bar or short)): bad(f"dark {k}: {seen[-400:]!r} {said[:300]!r} {there[:300]!r}")
             # Minimised as well: to have it in front wouldn't help now, so the agent isn't sent there.
             u.ShowWindow(H(self.h), 7); at = len(self.w.posts); done, both, _ = self.c.act(self.app, ("click", f"Option {self.n - 1}")); off = off and DISPLAY[0] == 0; right = not done and not self.since("pressed", at) and u.IsIconic(H(self.h)) and "`front`" not in both and "its window is minimised and the display is off" in both
             print(f"DARK AND MINIMISED {k}: still off {off}, still minimised {bool(u.IsIconic(H(self.h)))}, right {right}: {both[:260]!r}", flush=True); u.ShowWindow(H(self.h), 4)
