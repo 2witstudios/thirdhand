@@ -537,8 +537,8 @@ does all of it by itself wasn't tried. So only what is known is used in the syst
 Before a field there takes a text or the cursor, and before a click or the like outside a page, it is looked at what has the cursor: if that is a
 file's name, nothing is done, as the name could be taken half written: a person's click on another file takes it so (run 52584617311). When another
 app comes in front, macOS ends the writing by itself, and the file has the half name before anything is clicked (Safari and Chrome on 15 and 26, the
-same run). So a click from behind couldn't be tried, and that "Cancel" took a name from behind in run 52535580441 may have been this. A click still goes where nothing is known to have the cursor: otherwise an agent couldn't close
-such a window.
+same run). So a click from behind couldn't be tried, and that "Cancel" took a name from behind in run 52535580441 may have been this. A click still
+goes where nothing is known to have the cursor: otherwise an agent couldn't close such a window.
 
 A part of such a window that doesn't say what it is isn't used, and costs nobody the rest. One of the windows themselves that can't say is waited
 for. So is anything right on a window that says nothing at all, not even its role, as it could be a window too: nothing is written or clicked in that
