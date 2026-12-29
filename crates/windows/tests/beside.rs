@@ -51,6 +51,8 @@ fn theirs_comes_back_unless_they_went_there() {
         let clicks = || {
             click_in(agents);
             wait(&form.hands, "the window they clicked in", || title_in_front() == "Contract");
+            // Whoever asks who is in front can see it before the click is heard.
+            form.hands.person();
             pass(&form, 30);
         };
         match how {
