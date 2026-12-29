@@ -243,6 +243,9 @@ What this doesn't say: Electron was readable awake in only 1 and 2 of 10 tries, 
 - **The kind of page is told by what it answers**, never by a list of browsers or versions. A page goes on without being shown up to date only if it is known to be of a kind that was measured and wasn't old. Any other counts as not known.
 - **What shows it is still open.** One sign is being tried: asking the browser what lies at a place in the page, in an order that only an answer from the page itself can bring about. A version that answers in another way counts as not known. The trial runs on today's Chrome, on a build of Chromium's main branch and on an app built on Electron, and has Safari covered as well. The sign is taken only after 200 rounds for each case with no old page told as up to date.
 - **A page that writes its changes only when it is drawn** (`requestAnimationFrame`) has a row of its own. Out of sight it can go by the new state already while its button is still the old one, and the sign can't see that. If that row fails, a covered page stays refused in 0.3.0. No looser rule takes its place.
+- **If the sign fails, Chrome isn't refused in sight for that alone.** What a window that stays in sight does is measured beside it, with an idle and a busy page, and how long a page that has come back in sight can still be old. _Open: the rule that follows from it. It is written here with its numbers._
+- **Firefox in sight** gets the same rows. It works in 0.3.0 only if they are good in time, and is refused otherwise. The release doesn't wait for it.
+- **Safari with its window covered** goes on only if the trial shows that it isn't old there. Until then it is refused.
 - **Whether a harmless question brings a covered page up to date** is tried in the same run, with idle pages that are only looked at beside it.
 
 #### On a locked PC
