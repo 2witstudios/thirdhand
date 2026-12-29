@@ -31,15 +31,38 @@ jobs:
           Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
       - uses: actions/upload-artifact@v4
         with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
-  apps:
+  # One short job for each: a page in sight is told and can be pressed. All the others wait for these.
+  sight:
     needs: build
+    runs-on: windows-2025
+    timeout-minutes: 8
+    strategy: { fail-fast: false, matrix: { what: [chrome, edge, electron, webview] } }
+    env: { PYTHONUTF8: 1, PROOF: . }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: suites-windows-2025 }
+      - run: npm install --no-audit --no-fund; npx install-electron
+        if: matrix.what == 'electron'
+        working-directory: proof/apps/electron
+      - run: ./.github/clear-desktop.ps1
+      - timeout-minutes: 5
+        shell: bash
+        run: |
+          case "${{ matrix.what }}" in
+            electron) python app/windows/suite/chromium.py electron proof/apps/electron/node_modules/electron/dist/electron.exe sight;;
+            webview) python app/windows/suite/chromium.py webview sight;;
+            *) python app/windows/suite/web/undrawn.py ${{ matrix.what }} tiny 2 sight;;
+          esac
+  apps:
+    needs: [build, sight]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        what: ["chrome tiny 40", "edge tiny 40", "chrome heavy 40", "edge heavy 40", "chrome heavy 24 busy", "edge heavy 24 busy", native, chromiums]
+        what: ["chrome tiny 40", "edge tiny 40", "chrome heavy 40", "edge heavy 40", "chrome heavy 24 busy", "edge heavy 24 busy", native, chromiums, firefox]
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -56,6 +79,7 @@ jobs:
         run: |
           case "${{ matrix.what }}" in
             native) for k in win32 winforms wpf winui; do python app/windows/suite/dark.py $k || echo "FAILED $k"; done;;
-            chromiums) python app/windows/suite/dark.py electron proof/apps/electron/node_modules/electron/dist/electron.exe; python app/windows/suite/dark.py webview; python app/windows/suite/dark.py firefox;;
+            chromiums) python app/windows/suite/dark.py electron proof/apps/electron/node_modules/electron/dist/electron.exe; python app/windows/suite/dark.py webview;;
+            firefox) python app/windows/suite/dark.py firefox;;
             *) python app/windows/suite/web/undrawn.py ${{ matrix.what }} TRIAL_SHOWN TRIAL_BLIND TRIAL_ANEW;;
           esac

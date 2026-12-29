@@ -55,7 +55,8 @@ for key, (code, letter) in KEYS.items(): since = time.time(); tap(*([0x11, code]
 person.front(); time.sleep(2.5); agent = mcp.start(full=True)
 # A page in sight is told and pressed, as the page itself says. A program that refuses every page would lose no key either.
 person.front(); time.sleep(2.3); told = sum('button "Go on"' in agent.look(app)[1] for _ in range(5)); since = time.time(); answers = [agent.act(app, ("click", "Go on"))[1] for _ in range(5)]; time.sleep(.5)
-check(told == 5 and heard(since, "pressed") == 5, f"a page in sight: told {told} of 5 times, pressed {heard(since, 'pressed')} of 5" + ("" if heard(since, "pressed") == 5 else answers[-1][:300]))
+check(told == 5 and heard(since, "pressed") == 5, f"a page in sight is told and can be pressed: told {told} of 5 times, pressed {heard(since, 'pressed')} of 5" + ("" if heard(since, "pressed") == 5 else answers[-1][:300]))
+if sys.argv[-1] == "sight": KEYS = {}
 for key, (_, letter) in KEYS.items():
     arrived, told, strayed, away = 0, [], 0, []
     person.front(); time.sleep(2.3); used, said, _ = agent.act(app, ("click", "Field")); check(used, f"a click from behind before {key}" + ("" if used else said[:300]))
