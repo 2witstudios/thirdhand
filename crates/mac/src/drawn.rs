@@ -103,26 +103,16 @@ impl Drawn {
             let why = root.map_or(Some(UNKNOWN), |at| {
                 before.get(at).copied().unwrap_or(Some(UNKNOWN)).or(now.get(at).copied().flatten())
             });
-            let page =
-                if why.is_none() { el(page.id).and_then(|c| tried_page(c, in_safari, until)) } else { None };
-            match (page, root) {
-                (Some(page), Some(at)) => {
+            let way = match root {
+                Some(at) if why.is_none() => el(page.id).and_then(|c| way(c, &roots[at], in_safari, until)),
+                _ => None,
+            };
+            match (way, root) {
+                (Some(way), Some(at)) => {
                     let root = &roots[at];
                     let tab = window.iter().find(|c| !c.in_page() && c.role == Role::Tab && c.selected);
                     if let Some(number) = root.window() {
-                        let told = match tab.and_then(|tab| el(tab.id)) {
-                            Some(tab) => Shown::Tab(tab),
-                            // Safari shows none if there is only one, unless its bar is out of sight.
-                            None if in_safari
-                                && root
-                                    .get("AXFullScreen", until)
-                                    .is_ok_and(|is| is.flag() == Some(false)) =>
-                            {
-                                Shown::One
-                            }
-                            None => Shown::Page(page),
-                        };
-                        sight::shows(number, told);
+                        sight::shows(number, Shown { tab: tab.and_then(|tab| el(tab.id)), way });
                     }
                     if !is_young(root, self.began) {
                         self.told.push((root.clone(), since(root), window.iter().map(|c| c.id).collect()));
@@ -165,17 +155,21 @@ impl Drawn {
     }
 }
 
-/// The page that this is in, going up to it, if pages of its engine were tried. Not if it doesn't answer.
-fn tried_page(inside: El, in_safari: bool, until: Moment) -> Option<El> {
-    let up = |el: &El| el.get("AXParent", until).ok()?.element();
+/// From this window down to the outermost page that this is in, if pages of its engine were tried. Not if something on the way doesn't answer.
+fn way(inside: El, window: &El, in_safari: bool, until: Moment) -> Option<Vec<El>> {
+    let up = |el: &El| if el == window { None } else { el.get("AXParent", until).ok()?.element() };
     let is_page = |el: &El| el.get("AXRole", until).is_ok_and(|role| role.text() == "AXWebArea");
     let has = |page: &El, mark| match page.get(mark, until) {
         Ok(_) => Some(true),
         Err(Lost::Nothing) => Some(false),
         Err(_) => None,
     };
-    let page = std::iter::successors(Some(inside), up).take(quirks::DEEP).find(is_page)?;
-    tried(has(&page, CHROMIUM)?, has(&page, WEBKIT)?, in_safari).then_some(page)
+    let mut way: Vec<El> = std::iter::successors(Some(inside), up).take(quirks::DEEP).collect();
+    let page = way.iter().find(|el| is_page(el))?;
+    let is_tried = tried(has(page, CHROMIUM)?, has(page, WEBKIT)?, in_safari);
+    way.drain(..way.iter().rposition(is_page)?);
+    way.reverse();
+    (is_tried && way.first() == Some(window)).then_some(way)
 }
 
 /// Since when this window, which can be seen, has been in sight without a break.

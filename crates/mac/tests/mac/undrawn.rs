@@ -7,6 +7,7 @@
 // Only `bundle` of it is used here.
 #[allow(dead_code)]
 mod form;
+mod kept;
 mod raw;
 mod shop;
 
@@ -130,7 +131,12 @@ fn tries(browser: &'static str, folder: &Path, port: u16, planted: bool) {
             t.refused();
         }
         t.returns();
+        t.looks();
         t.turns(&profile, port);
+    }
+    t.back(port);
+    if browser != "Safari" {
+        t.ahead(port);
     }
     let _ = Command::new("kill").arg(pid.to_string()).status();
     // Its page may still say something as it goes.
@@ -223,7 +229,7 @@ impl Trial {
         self.uncovers();
         self.until(&format!("\"Buy {}\"", self.now()));
         let from = mark();
-        raw::minimises(self.pid);
+        raw::minimises(self.pid, true);
         assert!(said(from, "changed ", 10_000).is_some(), "the page wasn't hidden");
         self.hidden(MINIMISED);
         // The way on takes it out of the Dock.

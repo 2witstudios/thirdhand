@@ -25,6 +25,48 @@ document.addEventListener('visibilitychange', async () => {
 b.onclick = () => say('pressed ' + n + ' ' + b.textContent.split(' ')[1]);
 </script>";
 
+/// Left and come back to, it is as the browser kept it, and becomes another at once. Busy for 500 ms and 2 s in turns.
+const KEPT: &str =
+    "<!doctype html><title>Kept</title><button id=b>Buy 500</button><button id=l>Leave it</button><script>
+let n = 500;
+const say = what => fetch('/said ' + what);
+addEventListener('pageshow', e => {
+  if (!e.persisted) { say('fresh'); return; }
+  n++; b.textContent = 'Buy ' + n; say('changed ' + n);
+  const end = performance.now() + (n % 4 < 2 ? 500 : 2000);
+  while (performance.now() < end);
+  say('free');
+});
+b.onclick = () => say('pressed ' + n + ' ' + b.textContent.split(' ')[1]);
+l.onclick = () => { location.href = '/away'; };
+</script>";
+const AWAY: &str =
+    "<!doctype html><title>Away</title><button onclick='history.back()'>Return</button><script>
+addEventListener('pageshow', () => fetch('/said away'));
+</script>";
+/// Has the browser make the next page ready before anybody goes there.
+const BEFORE: &str = "<!doctype html><title>Before</title><button id=g>Go on</button><script>
+const next = '/ahead?' + location.search.slice(1) + '&' + Math.random(), rules = document.createElement('script');
+rules.type = 'speculationrules';
+rules.textContent = JSON.stringify({ prerender: [{ urls: [next], eagerness: 'immediate' }] });
+document.head.append(rules);
+g.onclick = () => { location.href = next; };
+</script>";
+const AHEAD: &str = "<!doctype html><title>Ahead</title><button id=b>Buy 700</button><script>
+let n = 700;
+const say = what => fetch('/said ' + what);
+if (document.prerendering) {
+  say('readied');
+  document.addEventListener('prerenderingchange', () => {
+    n++; b.textContent = 'Buy ' + n; say('changed ' + n);
+    const end = performance.now() + parseInt(location.search.slice(1));
+    while (performance.now() < end);
+    say('free');
+  });
+}
+b.onclick = () => say('pressed ' + n + ' ' + b.textContent.split(' ')[1]);
+</script>";
+
 /// What the page said, in order.
 pub(crate) static SAID: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// For how long its script is busy once it is seen again, in ms.
@@ -46,6 +88,10 @@ pub(crate) fn serve() -> u16 {
                 let text = match () {
                     () if asked.contains("/slow") => slow.as_str(),
                     () if asked.contains("/other") => "<!doctype html><title>Other</title>",
+                    () if asked.contains(" /kept") => KEPT,
+                    () if asked.contains(" /away") => AWAY,
+                    () if asked.contains(" /before") => BEFORE,
+                    () if asked.contains(" /ahead") => AHEAD,
                     () => PAGE,
                 };
                 let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close";

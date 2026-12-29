@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use engine::hands::Moment;
 
-use crate::ax::{El, Lost};
+use crate::ax::{El, Lost, Value};
 use crate::drawn::Screen;
 use crate::{clock, lock, pool};
 
@@ -24,15 +24,20 @@ const ANSWER: Duration = Duration::from_millis(200);
 static SIGHT: Mutex<Sight> =
     Mutex::new(Sight { windows: Vec::new(), tabs: Vec::new(), looked: None, awake: None, wanted: None });
 
-/// What a window shows, as far as a read could tell. Another one was hidden until it came, though the window wasn't.
-#[derive(Clone, PartialEq)]
-pub(crate) enum Shown {
-    /// It can be asked whether it is still that one.
-    Tab(El),
-    /// No tab is told, as in full screen without its bar, so it goes by the page itself. After a link that can be another one too.
-    Page(El),
-    /// There is only one.
-    One,
+/// What a window shows, as far as a read could tell. Another tab or page was hidden until it came, though the window wasn't. A browser can
+/// also keep the page that is left, by a link or by Back, and bring it back as it was.
+#[derive(Clone)]
+pub(crate) struct Shown {
+    /// The tab, if the browser tells one.
+    pub(crate) tab: Option<El>,
+    /// From the window down to its page, the outermost: a frame in it can load by itself.
+    pub(crate) way: Vec<El>,
+}
+
+impl PartialEq for Shown {
+    fn eq(&self, other: &Shown) -> bool {
+        self.tab == other.tab && self.way.last() == other.way.last()
+    }
 }
 
 struct Sight {
@@ -62,30 +67,27 @@ impl Sight {
     }
 
     /// What a read has seen of the tabs of a window. Another one than was known: its page has only just come.
-    fn shows(&mut self, window: i64, tab: Shown, now: Moment) {
+    fn shows(&mut self, window: i64, shown: Shown, now: Moment) {
         let known = self.tabs.iter_mut().find(|(known, ..)| *known == window);
         match known {
-            Some((_, was, at)) if *was == tab => *at = now,
+            Some((_, was, at)) if *was == shown => *at = now,
             Some(entry) => {
-                *entry = (window, tab, now);
+                *entry = (window, shown, now);
                 self.broke(window);
             }
             None => {
-                self.tabs.push((window, tab, now));
+                self.tabs.push((window, shown, now));
                 self.broke(window);
             }
         }
     }
 
-    /// What the browser said since: whether this tab is still shown, or nothing if it didn't answer.
-    fn heard(&mut self, window: i64, tab: &El, shown: Option<bool>, now: Moment) {
-        let Some(at) = self.tabs.iter().position(|(w, t, _)| *w == window && *t == Shown::Tab(tab.clone()))
-        else {
-            return;
-        };
-        if shown == Some(true) {
+    /// What the browser said since: whether this is still shown, or nothing if it didn't answer.
+    fn heard(&mut self, window: i64, shown: &Shown, is: Option<bool>, now: Moment) {
+        let Some(at) = self.tabs.iter().position(|(w, s, _)| *w == window && s == shown) else { return };
+        if is == Some(true) {
             self.tabs[at].2 = now;
-        } else if shown == Some(false) || now.since(self.tabs[at].2) > GAP {
+        } else if is == Some(false) || now.since(self.tabs[at].2) > GAP {
             self.tabs.swap_remove(at);
             self.broke(window);
         }
@@ -128,11 +130,10 @@ pub(crate) fn since(window: i64) -> Moment {
                 let tabs = lock(&SIGHT).tabs.clone();
                 // Side by side: a browser that doesn't answer mustn't cost another one its time.
                 std::thread::scope(|all| {
-                    for (window, tab, _) in tabs {
-                        let Shown::Tab(tab) = tab else { continue };
+                    for (window, shown, _) in tabs {
                         all.spawn(move || {
-                            let shown = pool(|| is_shown(&tab));
-                            lock(&SIGHT).heard(window, &tab, shown, clock::now());
+                            let is = pool(|| is_shown(&shown));
+                            lock(&SIGHT).heard(window, &shown, is, clock::now());
                         });
                     }
                 });
@@ -156,15 +157,26 @@ pub(crate) fn shows(window: i64, shown: Shown) {
     lock(&SIGHT).shows(window, shown, clock::now());
 }
 
-/// By the same two answers as a read goes by. Nothing if the browser doesn't say.
-fn is_shown(tab: &El) -> Option<bool> {
+/// The tab by the same two answers as a read goes by, and then the page by each step of the way to it. Nothing if the browser doesn't say.
+fn is_shown(shown: &Shown) -> Option<bool> {
     let until = clock::now() + ANSWER;
-    let says = |name| match tab.get(name, until) {
-        Ok(value) => Some(value.flag() == Some(true) || value.text() == "1"),
+    let says = |el: &El, name, right: &dyn Fn(Value) -> bool| match el.get(name, until) {
+        Ok(value) => Some(right(value)),
         Err(Lost::Late | Lost::Refused) => None,
         Err(_) => Some(false),
     };
-    Some(says("AXValue")? || says("AXSelected")?)
+    let on = |value: Value| value.flag() == Some(true) || value.text() == "1";
+    if let Some(tab) = &shown.tab
+        && !(says(tab, "AXValue", &on)? || says(tab, "AXSelected", &on)?)
+    {
+        return Some(false);
+    }
+    for step in shown.way.windows(2) {
+        if !says(&step[0], "AXChildren", &|value| value.elements().contains(&step[1]))? {
+            return Some(false);
+        }
+    }
+    Some(true)
 }
 
 #[cfg(test)]

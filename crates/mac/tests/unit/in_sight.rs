@@ -56,10 +56,10 @@ fn one_that_was_not_looked_at_lately_is_not_vouched_for() {
 #[test]
 fn one_window_does_not_set_another_back() {
     let ((shop, other), mut sight) = (tabs(), began());
-    sight.shows(7, Shown::Tab(shop), at(10));
+    sight.shows(7, shop, at(10));
     sight.since(7, at(10), up(10));
     sight.since(8, at(10), up(10));
-    sight.shows(8, Shown::Tab(other.clone()), at(100));
+    sight.shows(8, other.clone(), at(100));
     sight.since(8, at(100), up(100));
     assert!(sight.looks(at(250), up(250), |window| window != 8));
     sight.heard(8, &other, None, at(1200));
@@ -76,24 +76,32 @@ fn it_ends_once_nobody_asks() {
     assert!(!sight.looks(at(60_250), up(60_250), |_| true) && sight.looked.is_none());
 }
 
-/// Two things that differ, of which nothing is asked.
-fn tabs() -> (El, El) {
-    (El::app(1), El::app(2))
+/// Two that differ, of which nothing is asked: each a tab with a page of its own.
+fn tabs() -> (Shown, Shown) {
+    (tab(1, 11), tab(2, 12))
+}
+
+fn tab(tab: i32, page: i32) -> Shown {
+    Shown { tab: Some(El::app(tab)), way: vec![El::app(100), El::app(page)] }
+}
+
+fn alone(page: i32) -> Shown {
+    Shown { tab: None, ..tab(0, page) }
 }
 
 #[test]
 fn another_tab_begins_anew_and_the_same_one_does_not() {
     let ((shop, other), mut sight) = (tabs(), began());
-    sight.shows(7, Shown::Tab(shop.clone()), at(10));
+    sight.shows(7, shop.clone(), at(10));
     assert_eq!(sight.since(7, at(10), up(10)), at(10));
-    sight.shows(7, Shown::Tab(shop), at(4000));
+    sight.shows(7, shop, at(4000));
     (sight.looked, sight.awake) = (Some(at(4000)), up(4000));
     assert_eq!(sight.since(7, at(4000), up(4000)), at(10));
-    sight.shows(7, Shown::Tab(other), at(5000));
+    sight.shows(7, other, at(5000));
     (sight.looked, sight.awake) = (Some(at(5000)), up(5000));
     assert_eq!(sight.since(7, at(5000), up(5000)), at(5000));
     // Its last tab but one was closed, and it shows none any more: that page has only just come too.
-    sight.shows(7, Shown::One, at(9000));
+    sight.shows(7, alone(12), at(9000));
     (sight.looked, sight.awake) = (Some(at(9000)), up(9000));
     assert_eq!(sight.since(7, at(9000), up(9000)), at(9000));
 }
@@ -101,19 +109,19 @@ fn another_tab_begins_anew_and_the_same_one_does_not() {
 #[test]
 fn a_tab_that_they_left_and_came_back_to_begins_anew() {
     let ((shop, _), mut sight) = (tabs(), began());
-    sight.shows(7, Shown::Tab(shop.clone()), at(10));
+    sight.shows(7, shop.clone(), at(10));
     assert_eq!(sight.since(7, at(10), up(10)), at(10));
     sight.heard(7, &shop, Some(true), at(250));
     assert_eq!(sight.since(7, at(300), up(300)), at(10));
     sight.heard(7, &shop, Some(false), at(500));
-    sight.shows(7, Shown::Tab(shop), at(900));
+    sight.shows(7, shop, at(900));
     assert_eq!(sight.since(7, at(900), up(900)), at(900));
 }
 
 #[test]
 fn a_browser_that_does_not_say_which_tab_it_shows_is_not_known_for_long() {
     let ((shop, _), mut sight) = (tabs(), began());
-    sight.shows(7, Shown::Tab(shop.clone()), at(10));
+    sight.shows(7, shop.clone(), at(10));
     sight.since(7, at(10), up(10));
     sight.heard(7, &shop, None, at(700));
     (sight.looked, sight.awake) = (Some(at(700)), up(700));
@@ -139,11 +147,29 @@ fn a_sleep_begins_anew() {
 
 #[test]
 fn a_window_that_shows_no_tabs_goes_by_its_page() {
-    let ((shop, other), mut sight) = (tabs(), began());
-    sight.shows(7, Shown::Page(shop.clone()), at(10));
+    let mut sight = began();
+    sight.shows(7, alone(1), at(10));
     assert_eq!(sight.since(7, at(10), up(10)), at(10));
-    sight.shows(7, Shown::Page(shop), at(400));
+    sight.shows(7, alone(1), at(400));
     assert_eq!(sight.since(7, at(400), up(400)), at(10));
-    sight.shows(7, Shown::Page(other), at(700));
+    sight.shows(7, alone(2), at(700));
+    assert_eq!(sight.since(7, at(700), up(700)), at(700));
+}
+
+/// A link and then Back, in the same tab. A read may have seen the page in between, or only the thread that looks.
+#[test]
+fn a_page_that_they_left_and_came_back_to_begins_anew() {
+    let mut sight = began();
+    sight.shows(7, tab(1, 11), at(10));
+    assert_eq!(sight.since(7, at(10), up(10)), at(10));
+    sight.shows(7, tab(1, 12), at(300));
+    assert_eq!(sight.since(7, at(300), up(300)), at(300));
+    sight.shows(7, tab(1, 11), at(500));
+    assert_eq!(sight.since(7, at(500), up(500)), at(500));
+    // What is said of the one that was left says nothing of this one.
+    sight.heard(7, &tab(1, 12), Some(false), at(600));
+    assert_eq!(sight.since(7, at(600), up(600)), at(500));
+    sight.heard(7, &tab(1, 11), Some(false), at(650));
+    sight.shows(7, tab(1, 11), at(700));
     assert_eq!(sight.since(7, at(700), up(700)), at(700));
 }

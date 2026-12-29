@@ -10,7 +10,7 @@ concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   contract:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 80
+    timeout-minutes: 110
     # There is one hosted Mac with macOS 27, so only a commit that says [macOS 27] takes it: one for each larger change.
     # [macOS 26 only] is for a test that was mended for that one.
     strategy:
@@ -73,13 +73,13 @@ jobs:
         run: crates/mac/tests/hosted.sh names
       - name: A page that nobody can see isn't told or used
         if: "!cancelled()"
-        timeout-minutes: 22
+        timeout-minutes: 38
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh undrawn
       # Else nobody could say that it is the wait that helps.
       - name: Without the 3 seconds the same goes wrong
         if: "!cancelled()"
-        timeout-minutes: 10
+        timeout-minutes: 15
         env: { THIRDHAND_TRACE: 1, THIRDHAND_PLANTED: 1 }
         run: |
           trap 'git checkout -- crates/mac/src/sight.rs' EXIT
