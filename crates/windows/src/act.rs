@@ -15,7 +15,8 @@ use crate::read::{self, Node};
 use crate::session::Session;
 use crate::uia::Element;
 use crate::{
-    No, bars, boxes, claim, clicks, clock, desk, ears, focus, front, held, keys, menus, pages, panels, quirks,
+    No, bars, boxes, claim, clicks, clock, desk, drawn, ears, focus, front, held, keys, menus, pages, panels,
+    quirks,
 };
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
@@ -33,7 +34,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
             return Err(No::CHOOSING);
         }
         // It was asked to, and may still come, whether it answers or not.
-        return if front::bring(s.pid, top, permit.ticket()) { Ok(Answer::Shown) } else { Err(No::Hung) };
+        return front::bring(s.pid, &windows, permit.ticket());
     }
     let most = quirks::CLOSING.min(clock::left(until));
     if !ears::until(s.pid, most, || desk::answers(top, until) || !desk::shown(top)) {
@@ -51,6 +52,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
 }
 
 fn go_on(s: &mut Session, action: &Action, windows: &[Win], until: Moment) -> Result<Answer, No> {
+    drawn::before(s, action, windows)?;
     s.still_opens(action)?;
     panels::may(s, action)?;
     // What opens may come in front of them, and take what they type.

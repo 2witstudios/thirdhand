@@ -6,15 +6,18 @@
 use std::process::Command;
 use std::time::Duration;
 
-use hands::Hands;
+use engine::guard::{Case, Guard, Verdict};
+use engine::rules::{Caller, Level};
+use engine::table::Table;
 use hands::contract::Stage;
+use hands::{Action, Answer, Hands, LONGEST_CALL, Scope};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_A, VK_SHIFT};
-use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
+use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, SW_SHOWMINNOACTIVE, ShowWindow, WM_QUIT};
 
 mod person;
 mod stage;
-use person::{click_in, in_front, shown, tap, to_front, what_is_in_front};
+use person::{click_in, in_front, minimised as is_minimised, shown, tap, to_front, what_is_in_front};
 use stage::{Form, at_full, folder, open};
 
 const HOW: [&str; 2] = ["as ever", "without reports"];
@@ -118,4 +121,35 @@ fn an_app_goes_back_though_nothing_reports_it() {
         }
     }
     assert!(wrong.is_empty(), "{how}: {wrong:?}");
+}
+
+/// The person sees it on their screen from then on, so the agent has to say it.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn a_minimised_app_brought_forward_says_that_it_was_put_back() {
+    let folder = folder("back");
+    let form = open(&folder, 0, "form");
+    let app = form.hands.find("Contract").unwrap();
+    let (window, theirs) = (shown(app.run), form.front());
+    for minimised in [true, false] {
+        if minimised {
+            // SAFETY: a window of the test's form.
+            let _ = unsafe { ShowWindow(window, SW_SHOWMINNOACTIVE) };
+            stage::wait(&form.hands, "it is minimised", || is_minimised(window));
+        }
+        let until = || form.hands.now() + LONGEST_CALL;
+        let view = form.hands.read(&app, Scope::Visible, until()).unwrap();
+        let table = Table::new(Caller::at(Level::Full), Vec::new());
+        let (action, now) = (Action::Front, form.hands.now());
+        let case =
+            Case { app: app.clone(), action, view: &view, gone: &[], marked: false, stood: false, now };
+        let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else {
+            panic!("no leave for the front")
+        };
+        let said = form.hands.act(permit, until()).unwrap();
+        assert_eq!(said == Answer::PutBack, minimised, "{said:?}");
+        assert!(!is_minimised(window));
+        form.hands.give_back();
+        stage::wait(&form.hands, "the person's app in front again", || form.front() == theirs);
+    }
 }
