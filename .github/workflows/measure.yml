@@ -1,0 +1,80 @@
+name: Measure
+on: { push: { branches: [pu/measure-page-kinds] } }
+permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  # The prototype's checks, on the new program. Its test apps are used as they are.
+  build:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: pu/windows, path: prototype }
+      - id: old
+        uses: actions/cache@v4
+        with: { path: prototype/build/windows, key: "prototype-${{ matrix.os }}-${{ hashFiles('prototype/windows/**') }}" }
+      - name: The new program, once as it is and once for a caller at Full
+        run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: 00fe5ab4c3f11144581b20172faea68b427d2e4c, path: main }
+      - name: Main's program, and one with the last sign planted out
+        run: |
+          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
+          python -X utf8 app/windows/suite/plant.py leads; if ($LASTEXITCODE) { exit 1 }
+          Set-Location main; cargo build --release --locked -p thirdhand-windows --example at-full; if ($LASTEXITCODE) { exit 1 }
+          Copy-Item target/release/examples/at-full.exe ../app/windows/suite/build/at-full-main.exe
+      - name: The prototype and its test apps
+        if: steps.old.outputs.cache-hit != 'true'
+        run: |
+          # It lies inside this workspace here, and is none of its members.
+          Add-Content prototype/windows/Cargo.toml "`n[workspace]"
+          prototype/windows/build.ps1; if ($LASTEXITCODE) { exit 1 }
+      - name: Together
+        run: |
+          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
+          Copy-Item prototype/build/windows/* app/windows/suite/build -Force
+          Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
+          # An app with nothing but Windows' own window for files.
+          & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /out:app\windows\suite\build\Filebox.exe app\windows\suite\Filebox.cs; if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
+  suite:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy: { fail-fast: false, max-parallel: 8, matrix: { os: [windows-2025, windows-11-arm], suite: [web/page_kinds.py chrome, web/page_kinds.py edge, web/frames.py chrome, web/frames.py edge, chromium.py] } }
+    env: { PYTHONUTF8: 1, THIRDHAND_TRACE: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}" }
+      - name: Clear the desktop
+        run: ./.github/clear-desktop.ps1
+      - name: The same suites with another program in place of ours
+        run: |
+          foreach ($n in 'main', 'leads') { Copy-Item app/windows/suite/build app/windows/suite/build-$n -Recurse; Copy-Item app/windows/suite/build/at-full-$n.exe app/windows/suite/build-$n/at-full.exe -Force }
+      - name: Test
+        if: matrix.suite != 'chromium.py'
+        timeout-minutes: 24
+        run: python app/windows/suite/${{ matrix.suite }}
+      - name: The forged pages with the last sign planted out
+        if: (success() || failure()) && startsWith(matrix.suite, 'web/frames.py')
+        continue-on-error: true
+        timeout-minutes: 9
+        run: $env:BUILT = "$PWD/app/windows/suite/build-leads"; python app/windows/suite/${{ matrix.suite }}
+      - name: Electron and WebView2, ours and main's
+        if: matrix.suite == 'chromium.py'
+        timeout-minutes: 12
+        run: |
+          New-Item -ItemType Directory electron | Out-Null; Set-Location electron; npm init -y | Out-Null; npm install electron --no-audit --no-fund; npx install-electron; Set-Location ..
+          $exe = (Get-ChildItem electron/node_modules/electron/dist/electron.exe).FullName; $bad = 0
+          foreach ($n in '', '-main') {
+            $env:BUILT = "$PWD/app/windows/suite/build$n"; Write-Host "PROGRAM build$n"
+            python app/windows/suite/chromium.py electron $exe sight; $bad = $bad -bor $LASTEXITCODE
+            python app/windows/suite/chromium.py webview sight; $bad = $bad -bor $LASTEXITCODE
+          }
+          exit $bad

@@ -54,6 +54,7 @@ def heard(since, letter): return len([1 for when, k in page if when >= since and
 for key, (code, letter) in KEYS.items(): since = time.time(); tap(*([0x11, code] if "+" in key else [code])); time.sleep(.4); check(heard(since, letter) == 1, f"the page hears {key} with its app in front")
 person.front(); time.sleep(2.5); agent = mcp.start(full=True)
 # A page in sight is told and pressed, as the page itself says. A program that refuses every page would lose no key either.
+person.front(); time.sleep(2.3); seen = agent.look(app)[1]; print(f"SUM {name} | untold", seen.count("can't be told"), [l.strip()[:150] for l in seen.splitlines() if "page" in l or "can't be told" in l], flush=True)
 person.front(); time.sleep(2.3); told = sum('button "Go on"' in agent.look(app)[1] for _ in range(5)); since = time.time(); answers = [agent.act(app, ("click", "Go on"))[1] for _ in range(5)]; time.sleep(.5)
 check(told == 5 and heard(since, "pressed") == 5, f"a page in sight is told and can be pressed: told {told} of 5 times, pressed {heard(since, 'pressed')} of 5" + ("" if heard(since, "pressed") == 5 else answers[-1][:300]))
 if sys.argv[-1] == "sight": KEYS = {}
