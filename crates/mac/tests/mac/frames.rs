@@ -77,16 +77,22 @@ impl Trial {
         for (name, _) in TURNS.iter().filter(|t| wanted(t.0)) {
             self.turns(name);
         }
+        // First, so that a run out of time still has them.
+        if self.browser == "Safari" {
+            if wanted("starts") {
+                self.starts();
+            }
+            if wanted("pdf") {
+                self.papers();
+            }
+        }
         for (name, _, want) in CASES.iter().filter(|c| wanted(c.0)) {
             let from = clock::now();
             self.case(name, *want);
             println!("       {:?} for it", clock::now().since(from));
         }
-        if wanted("pdf") {
+        if wanted("pdf") && self.browser != "Safari" {
             self.papers();
-        }
-        if wanted("starts") && self.browser == "Safari" {
-            self.starts();
         }
         self.took.sort();
         let at = |part: usize| self.took.get(self.took.len() * part / 100).copied().unwrap_or_default();
