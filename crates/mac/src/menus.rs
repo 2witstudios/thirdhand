@@ -216,18 +216,19 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
         let items = Reader::new(until).under(&s.app, path)?;
         items.into_iter().find(|i| i.title == *name).ok_or(No::Gone)
     };
+    let mut asked = clock::now();
     let mut found = find()?;
     let doubtful = front::lost_by(run).map(|at| at + quirks::MENU_KEPT).filter(|end| clock::now() < *end);
     if let Some(end) = doubtful.filter(|_| found.enabled) {
         // That could be from when its app was in front.
         ears::wait(until.min(end), || None::<()>);
+        asked = clock::now();
         found = find()?;
         // The cursor may have gone there meanwhile.
         if s.in_password(until)? {
             return Err(No::Cannot(PASSWORD));
         }
     }
-    let asked = clock::now();
     if found.menu.is_some() {
         return Err(No::Changed);
     }
@@ -252,7 +253,7 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
     if asks && keys::focus(s, until)? != focus {
         return Err(No::Changed);
     }
-    clock::trace(&format!("an item is pressed {:?} after it said so", clock::now().since(asked)));
+    clock::trace(&format!("an item is pressed {:?} after it was asked for", clock::now().since(asked)));
     act::perform(s, &found.el, &["AXPress"], until)
 }
 

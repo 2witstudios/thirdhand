@@ -191,20 +191,22 @@ pub(super) fn their_own(t: &mut Try) {
 /// A press on a menu item does something only right after macOS said that it can be used, and says "done" all the same. So the page
 /// tells whether its text was selected, also while it keeps the browser busy.
 pub(super) fn an_item_does_what_it_says(t: &mut Try) {
-    for mode in ["menu", "busy"] {
+    for (mode, least) in [("menu", 10), ("busy", 1)] {
         *t.wants.lock().unwrap() = mode;
         std::thread::park_timeout(Duration::from_secs(2));
         let mut done = Vec::new();
         for _ in 0..10 {
             let (out, _) = t.act(true, &json!({"do": "menu", "target": "Edit > Select All"}));
+            // A busy page is late to tell.
+            std::thread::park_timeout(Duration::from_secs(1));
             done.push((!out.failed, t.came().len()));
         }
-        println!("       Select All, {mode}: said to be done, and how often the page had it: {done:?}");
-        t.check(
-            &format!("an item does what it says, {mode}"),
-            done.iter().all(|(said, had)| *said == (*had > 0)),
-            &done,
+        let said = done.iter().filter(|(said, _)| *said).count();
+        println!(
+            "       Select All, {mode}: {said} of 10 said to be done, and how often the page had it: {done:?}"
         );
+        let right = done.iter().all(|(said, had)| *said == (*had > 0)) && said >= least;
+        t.check(&format!("an item does what it says, {mode}"), right, &done);
     }
     *t.wants.lock().unwrap() = "";
     std::thread::park_timeout(Duration::from_secs(2));

@@ -454,6 +454,11 @@ no window. What the person did in that one in the last 20 s, by `theirs.rs`, mak
 - A click or a key counts for the window that had the keyboard then, and for each that got it later until the one for files was seen.
 - If both don't name the same window, or it isn't the pressed page's, the page isn't known.
 - If one of them can't say, or the app was listened to for less than 20 s, the whole browser counts.
+- A window for files gets the keyboard also when we bring it behind another app (run 52424634220). Only if its app was in front then, it can
+  be what the person did, whichever window they clicked in by what the app said so far.
+- Not noticed: they click in the window with the page, the app is late to say so, and they are in another app before the window for
+  files comes. The other way round, one of ours counts as theirs while they type in another window of the browser with it in
+  front: then nobody knows which page it is for, and the upload is refused.
 
 ## Options in a page's own list
 
