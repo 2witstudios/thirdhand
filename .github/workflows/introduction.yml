@@ -1,10 +1,12 @@
 name: Introduction
 # Before `SINCE` in app/mac/src/callers.rs names a version of PurePoint, that version has to pass this: the three ways of
 # docs/questions.md, part 5, in which an agent could have its app introduce a daemon of the agent's choice.
+# Twice, since PurePoint builds a release anew: first its candidate, by `run`, and once it is published that, by `release`, before thirdhand is.
 on:
   workflow_dispatch:
     inputs:
-      run: { description: "The run of PurePoint's that signed the candidate and kept its dmg: its number", required: true }
+      run: { description: "The run of PurePoint's that signed the candidate and kept its dmg: its number", default: "" }
+      release: { description: "Or the tag of a published PurePoint, such as v0.22.1", default: "" }
 permissions: { contents: read }
 concurrency: { group: "introduction-${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -19,10 +21,15 @@ jobs:
       - run: rustup toolchain install
       # Nothing of PurePoint's runs here: it is only unpacked, and must be signed and checked by Apple as it is for a person.
       - name: Get PurePoint
-        env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}" }
+        env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}", RELEASE: "${{ inputs.release }}" }
         run: |
           mkdir got older
-          gh run download "$RUN" -R 2witstudios/PurePoint -n macos-dmg -D got
+          if [ -n "$RUN" ] && [ -n "$RELEASE" ] || [ -z "$RUN$RELEASE" ]; then echo "one of the two: a run or a release"; exit 1; fi
+          if [ -n "$RUN" ]; then
+            gh run download "$RUN" -R 2witstudios/PurePoint -n macos-dmg -D got
+          else
+            gh release download "$RELEASE" -R 2witstudios/PurePoint -p 'PurePoint-*.dmg' -D got
+          fi
           # The last release before the app introduced anybody.
           gh release download v0.21.1 -R 2witstudios/PurePoint -p 'PurePoint-*.dmg' -D older
           for which in got older; do
@@ -30,6 +37,11 @@ jobs:
             ditto "$RUNNER_TEMP/image-$which/PurePoint.app" "$RUNNER_TEMP/$which/PurePoint.app"
             codesign --verify --deep --strict "$RUNNER_TEMP/$which/PurePoint.app"
             spctl --assess --type execute --verbose=2 "$RUNNER_TEMP/$which/PurePoint.app"
+          done
+          echo "tried: ${RUN:+run $RUN}$RELEASE"
+          find got older -name 'PurePoint-*.dmg' -exec shasum -a 256 {} +
+          for which in got older; do
+            echo "$which: $(plutil -extract CFBundleShortVersionString raw "$RUNNER_TEMP/$which/PurePoint.app/Contents/Info.plist")"
           done
           team() { codesign -dvv "$1" 2>&1 | sed -n 's/^TeamIdentifier=//p'; }
           [ "$(team "$RUNNER_TEMP/got/PurePoint.app")" = "$(team "$RUNNER_TEMP/older/PurePoint.app")" ]
