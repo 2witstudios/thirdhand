@@ -2,8 +2,9 @@
 //! script, or the computer, is busy, and a button in it can be another by now. So it counts only after [`LONG`], as on a Mac.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicI32, Ordering::SeqCst};
-use std::sync::{Condvar, Mutex, PoisonError};
+use std::hash::{BuildHasher, RandomState};
+use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
+use std::sync::{Condvar, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use engine::hands::Moment;
@@ -125,32 +126,34 @@ pub(crate) fn hears(event: u32, window: isize, when: Moment) {
     }
 }
 
-/// An event of our own, from the numbers that Windows leaves to programs. It says nothing but that all before it were heard.
+/// An event of our own, from the numbers that Windows leaves to programs. It says nothing but that all before it were heard. Any program
+/// can raise it, and Windows tells the thread of the window it is about, not whose it is. So it carries two numbers that nobody can guess.
 pub(crate) const WORD: u32 = 0x01D3;
-static AWAITED: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+static AWAITED: Mutex<Vec<(i32, i32)>> = Mutex::new(Vec::new());
 static CAME: Condvar = Condvar::new();
 
 /// Whether all that has happened to windows until now has been heard. With every processor busy the news can be late, and a page
 /// that was hidden and is shown again would count as drawn all along. Windows gives one thread all events in the order they came.
 pub(crate) fn caught_up() -> bool {
-    static LAST: AtomicI32 = AtomicI32::new(0);
-    let word = LAST.fetch_add(1, SeqCst);
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    // Its key is made from the system's chance, once for the program.
+    static SECRET: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+    let number = SECRET.hash_one(LAST.fetch_add(1, SeqCst));
+    let word = ((number >> 32) as i32, number as i32);
     lock(&AWAITED).push(word);
     // SAFETY: a window that is always there, and numbers.
-    unsafe { NotifyWinEvent(WORD, desk::all(), std::process::id() as i32, word) };
-    let waits = |all: &mut Vec<i32>| all.contains(&word);
+    unsafe { NotifyWinEvent(WORD, desk::all(), word.0, word.1) };
+    let waits = |all: &mut Vec<_>| all.contains(&word);
     let (mut all, late) =
         CAME.wait_timeout_while(lock(&AWAITED), quirks::NEWS, waits).unwrap_or_else(PoisonError::into_inner);
     all.retain(|w| *w != word);
     !late.timed_out()
 }
 
-/// Our own word came.
-pub(crate) fn word(of: i32, word: i32) {
-    if of == std::process::id() as i32 {
-        lock(&AWAITED).retain(|w| *w != word);
-        CAME.notify_all();
-    }
+/// A word came. It counts only if it is one that is waited for.
+pub(crate) fn word(one: i32, other: i32) {
+    lock(&AWAITED).retain(|w| *w != (one, other));
+    CAME.notify_all();
 }
 
 /// Every page may just have been hidden: the display was off, or another desktop was shown.
