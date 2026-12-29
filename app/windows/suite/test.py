@@ -110,7 +110,9 @@ ok, out, _ = c.look(EDITOR, file="--args"); check("a file name can't be an optio
 print("- stopping"); fixture(); c = start(); ok, out, _ = c.look(APP); check("a caller nobody knows is asked about before it reads an app", not ok and "asked: use “HandFixture”" in out and "Full name" not in out, out); subprocess.run([BIN, "stop"], capture_output=True); ok, out, _ = c.look(APP); check("stop refuses everything", not ok and "Stopped by the person" in out, out)
 r = subprocess.run([BIN, "resume"], capture_output=True, text=True); check("an agent can't resume by itself", r.returncode == 1 and "Stopped by the person" in c.look(APP)[1], r.stderr)
 c = start(); ok, out, _ = c.look(APP); check("nor by starting it again", not ok and "Stopped by the person" in out, out)
-mcp.stop(); (pathlib.Path.home() / ".thirdhand/stopped").unlink()
+# Asked to end while it ends, it notes the stop once more: the note can go only once it is gone.
+while "wasn't running" not in subprocess.run([BIN, "quit"], capture_output=True, text=True).stdout: time.sleep(.05)
+(pathlib.Path.home() / ".thirdhand/stopped").unlink()
 
 print("- staying behind"); c = start(full=True); fixture()
 if not quiet(2, 20): skip("someone is using the computer")
