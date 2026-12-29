@@ -1,0 +1,230 @@
+//! The person in another window of the same browser, while its window for files waits in the first one, and a window that
+//! shows files as they set it.
+
+use super::*;
+use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation};
+
+/// Where the guard already refuses, so that it doesn't come to the hands.
+pub(super) const NO_LEAVE: &str = "no leave";
+
+/// Done by the hands alone, which are to refuse by themselves what the engine wouldn't come to.
+pub(super) fn act(t: &Try, view: &View, action: Action) -> Result<Answer, Trouble> {
+    let (app, now) = (t.mac.find(t.browser).unwrap(), clock::now());
+    let case = Case { app, action, view, marked: false, stood: false, gone: &[], now };
+    let table = Table::new(Caller::at(Level::Full), Vec::new());
+    let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else {
+        println!("       the guard gives no leave for it");
+        return Err(Trouble::Cannot(NO_LEAVE));
+    };
+    t.mac.act(permit, clock::now() + LONGEST_CALL)
+}
+
+/// A window that came since the last read: Return would go to it, and nobody has judged that.
+pub(super) fn unread(t: &mut Try) {
+    // Chrome's button says another name once its window was cancelled, so it is read anew each time.
+    let read = |t: &Try| {
+        let button = t.button();
+        t.until("the page at rest", |v| {
+            let press = v.controls.iter().find(|c| c.label == button).cloned();
+            press.filter(|_| v.file_windows.is_empty()).map(|press| (v.clone(), Action::Press(press)))
+        })
+    };
+    let item = MenuItem { path: vec!["Made up".into(), "Not there".into()], leads: false };
+    // Whether a browser takes a press right after its last window has gone. Only counted.
+    let quick = (0..3).filter(|_| {
+        t.opens();
+        t.cancels();
+        let (view, press) = read(t);
+        let pressed = act(t, &view, press);
+        std::thread::park_timeout(Duration::from_secs(4));
+        let app = t.mac.find(t.browser).unwrap();
+        let read = t.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL);
+        let came = read.is_ok_and(|v| !v.file_windows.is_empty());
+        println!("       a press right after a window has gone: {pressed:?}, one came: {came}");
+        t.cancels();
+        came
+    });
+    println!("       right after a window has gone, one came {} times of 3", quick.count());
+    std::thread::park_timeout(Duration::from_secs(1));
+    for key in ["return", "down", ""] {
+        let (view, press) = read(t);
+        // With the cursor where it is in the page: that is all the engine goes by for such a key.
+        let at = view.focus.and_then(|id| view.get(id)).cloned();
+        let what = match key {
+            "" => Action::Menu(item.clone()),
+            key => Action::Keys(Chord::parse(key).unwrap(), at),
+        };
+        let pressed = act(t, &view, press);
+        println!("       the button of the page: {pressed:?}");
+        std::thread::park_timeout(Duration::from_secs(5));
+        let done = act(t, &view, what);
+        let came = t.came();
+        let there = t.until("the window for files", |v| v.file_windows.first().cloned());
+        let right = matches!(done, Err(Trouble::Changed)) && came.is_empty() && there.page.is_some();
+        t.check("nothing goes to a window that nobody read", right, &(pressed, done, came, there.page));
+        t.cancels();
+        t.until("the page alone", |v| v.file_windows.is_empty().then_some(()));
+        std::thread::park_timeout(Duration::from_secs(1));
+    }
+}
+
+/// The same as an agent does it, with a key to follow: that key goes nowhere, and where no window came the receipt says so.
+pub(super) fn quick(t: &mut Try, file: &Path) {
+    for _ in 0..3 {
+        t.opens();
+        t.cancels();
+        t.person.asked.lock().unwrap().clear();
+        let steps = json!([{"do": "choose", "target": t.button(), "text": file}, {"do": "press", "target": "return"}]);
+        let call = Call { caller: t.caller.clone(), person: &t.person, cancelled: &|| false };
+        let out = t.engine.act(&call, t.browser, &steps);
+        let (came, asked) = (t.came(), t.person.asked.lock().unwrap().clone());
+        let none =
+            out.text.contains("no window for files came up") && out.text.contains("press the button again");
+        println!("       choose right after a window has gone: one came: {}", !none);
+        let right = (none || out.text.contains("by its rows")) && out.receipts.len() == 1;
+        let right = right && came.is_empty() && asked.is_empty();
+        t.check("no key follows a window that didn't come", right, &(&asked, &came, &out.text));
+        t.cancels();
+    }
+}
+
+/// Safari's button can stay disabled until it is in front, and no front can be lent where the person is already. Then
+/// it is theirs to press, and nobody is asked for nothing. Their new window may be `loads` old and change while the question stands
+/// there: the question is about the file, and comes once. If it works from behind all the same, that is fine too.
+pub(super) fn another_window(t: &mut Try, file: &Path, loads: Duration) {
+    *t.wants.lock().unwrap() = "";
+    std::thread::park_timeout(Duration::from_secs(3));
+    let (open, view) = t.opens();
+    let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
+    window::hangs(run, "one window");
+    t.row("proof.txt");
+    // What was done to it before can bring it forward for 3 s, and that would be our doing.
+    std::thread::park_timeout(Duration::from_secs(4));
+    let _ = Command::new("open").args(["-a", t.browser]).status();
+    std::thread::park_timeout(Duration::from_secs(1));
+    // Command-N.
+    press(45, CGEventFlags::MaskCommand);
+    std::thread::park_timeout(loads);
+    let there = form::in_front();
+    window::hangs(run, "the person in another");
+    let (mut out, mut asked) = t.act(true, &json!({"do": "click", "target": open}));
+    if out.text.contains("Ask them to press it") && asked.is_empty() {
+        // The other way to that button says the same.
+        (out, asked) = t.act(true, &json!({"do": "choose", "target": open, "text": file}));
+    }
+    let came = t.came();
+    let stayed = there == form::in_front();
+    let _ = Command::new("open").arg(&t.theirs_at).status();
+    std::thread::park_timeout(Duration::from_millis(800));
+    let told = asked.is_empty() && came.is_empty() && out.text.contains("Ask them to press it");
+    let went = t.once(&asked, file) && came == ["proof.txt 1"];
+    println!(
+        "       the person in another window, {loads:?} old, {view}: {}",
+        if told { "they are to press it" } else { "from behind" }
+    );
+    let right = (told || went) && stayed && out.borrowed.is_empty() && there.contains(t.browser);
+    t.check(
+        &format!("the person in another window of it, {loads:?} old"),
+        right,
+        &(&there, &asked, &came, &out.borrowed, &out.text),
+    );
+    t.cancels();
+}
+
+/// A key of the person's, as from the hardware.
+pub(super) fn press(key: u16, held: CGEventFlags) {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    for down in [true, false] {
+        let key = CGEvent::new_keyboard_event(source.as_deref(), key, down);
+        CGEvent::set_flags(key.as_deref(), held);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, key.as_deref());
+    }
+}
+
+/// They press a letter in one window of the browser, and an upload in the other goes on. In the window that has the page it
+/// doesn't, as they may have asked for a file there themselves.
+pub(super) fn their_window(t: &mut Try) {
+    let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
+    for own in [false, true] {
+        // Nothing of theirs or ours from before counts by then.
+        std::thread::park_timeout(Duration::from_secs(21));
+        let _ = Command::new("open").args(["-a", t.browser]).status();
+        std::thread::park_timeout(Duration::from_secs(1));
+        // Raised alone, Chrome's gets no keyboard (run 52432080961).
+        let there = !own || panel::raise(run);
+        let _ = panel::writes(run, "as they press a letter");
+        press(0, CGEventFlags::empty());
+        std::thread::park_timeout(Duration::from_millis(500));
+        let _ = Command::new("open").arg(&t.theirs_at).status();
+        std::thread::park_timeout(Duration::from_secs(1));
+        t.opens();
+        let page = t.until("the window for files", |v| v.file_windows.first().map(|w| w.page.clone()));
+        let when = if own { "in the window with the page" } else { "in another window" };
+        t.check(&format!("they pressed a letter {when}"), there && page.is_none() == own, &(there, &page));
+        t.cancels();
+    }
+}
+
+/// The next window for files shows them so: 1 is columns, 2 a list and 3 pictures.
+pub(super) fn shows(view: &str) {
+    for name in ["NSNavPanelFileListModeForOpenMode2", "NSNavPanelFileLastListModeForOpenModeKey"] {
+        let _ = Command::new("defaults").args(["write", "-g", name, "-int", view]).status();
+    }
+}
+
+/// Of a picture there macOS doesn't tell which file it is (run 52336337874, on 15 and 26). So it is no row, a click chooses
+/// nothing, and the person has to choose the file or to show them another way.
+pub(super) fn pictures(t: &mut Try) {
+    shows("3");
+    let (_, view) = t.opens();
+    t.row("Downloads");
+    let picture = t.until("a picture of a file", |v| {
+        let its = |c: &&Control| !c.in_page() && c.role == Role::Image && c.label.contains("made-up-");
+        v.controls.iter().find(its).map(|c| c.label.clone())
+    });
+    let (out, asked) = t.act(true, &json!({"do": "click", "target": picture}));
+    println!("       a click on {picture:?}: {}", out.text);
+    let files = t.until("the window for files", |v| v.file_windows.first().map(|w| w.files.clone()));
+    let came = t.came();
+    let right = files.is_none()
+        && came.is_empty()
+        && asked.is_empty()
+        && out.text.contains("macOS doesn't tell which file an icon is");
+    t.check(&format!("no file by a picture, {view}"), right, &(files, came, asked, &out.text));
+    t.cancels();
+}
+
+/// `choose` with the path, and then what each answer says comes next, as an agent does it that thinks of nothing itself.
+pub(super) fn as_told(t: &mut Try, file: &Path) {
+    let mut step = json!({"do": "choose", "target": t.button(), "text": file});
+    let (mut clicks, mut all) = (0, Vec::new());
+    let out = loop {
+        let (out, asked) = t.act(true, &step);
+        all.extend(asked);
+        let next = |after: &str| {
+            let from = &out.text[out.text.find(after)? + after.len()..];
+            let from = &from[from.find('{')?..];
+            serde_json::Deserializer::from_str(from).into_iter::<Value>().next()?.ok()
+        };
+        let (Some(click), Some(again)) = (next("Next: "), next(", and then ")) else { break out };
+        if clicks == 8 {
+            break out;
+        }
+        clicks += 1;
+        // Told by its name in the window, and done as it stands there.
+        let target = click["target"].as_str().unwrap_or_default();
+        let row = out.text.lines().find(|line| line.trim_start().starts_with(&format!("[{target}]")));
+        let (did, asked) = t.act(true, &click);
+        println!("       told: Next: {click}, which is {}", row.unwrap_or("not there").trim());
+        println!("       done: {}", did.text.lines().nth(1).unwrap_or_default());
+        t.check("the click it names works", row.is_some() && !did.failed, &did.text);
+        all.extend(asked);
+        step = again;
+    };
+    let came = t.came();
+    println!("       choose as it is told: {clicks} clicks, {} questions", all.len());
+    let asked = all.iter().filter(|q| q.contains(&format!("the file “{}” on {}", file.display(), t.site)));
+    let right = clicks > 0 && came == ["proof.txt 1"] && asked.count() == 1 && all.len() <= 2;
+    t.check("choose goes on as each answer says", right, &(&all, &came, &out.borrowed, &out.text));
+    t.cancels();
+}

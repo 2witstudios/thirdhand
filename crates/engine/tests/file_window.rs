@@ -58,7 +58,7 @@ fn desk(says: &str, holds: &str, open: &str) -> Desk {
     let leads = [(TAXES, TAXES), (NOTES, NOTES), (INSIDE, INSIDE), (LINK, SECRET), (&long, &long)];
     let disk = leads.map(|(path, to)| (path.to_owned(), to.to_owned())).to_vec();
     let page = Some(Place::page(&format!("https://{SITE}/"), None));
-    app.opens = Some(Opens { by: (FIELD, OPEN), disk, page });
+    app.opens = Some(Opens { by: (FIELD, OPEN), disk, page, ..Opens::default() });
     app.default = Some(Id(1000 + OPEN));
     app.focus = Some(Id(1000 + FIELD));
     let mut desk = Desk::new(vec![app]);

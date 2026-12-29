@@ -6,7 +6,8 @@ use std::time::Duration;
 use hands::contract::{ALL, Stage};
 use hands::fake::{Chance, Does, Fake, Manner, Mischief, Twist, Widget, apps};
 use hands::{
-    Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Permit, Person, Scope, Trouble, View,
+    Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Permit, Person, Place, Scope, Trouble,
+    View,
 };
 
 /// The desktop, and what works only in front on it.
@@ -214,6 +215,9 @@ impl Hands for Faulty {
             _ => {}
         }
         person
+    }
+    fn awaits(&self, app: &App, page: &Place) {
+        self.0.0.awaits(app, page);
     }
     fn give_back(&self) {
         let app = self.find("Contract").unwrap();
