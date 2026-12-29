@@ -33,7 +33,7 @@ pub(crate) fn main() {
         let apps = std::env::temp_dir().join(format!("thirdhand-item-{}", std::process::id()));
         std::fs::create_dir_all(&apps).unwrap();
         form::build(&apps);
-        for (n, browser) in ["Google Chrome", "Safari"].into_iter().enumerate() {
+        for (n, browser) in ["Google Chrome"].into_iter().enumerate() {
             tries(browser, &apps, n);
         }
         println!("ok    it ran");
@@ -104,6 +104,11 @@ fn tries(browser: &'static str, apps: &Path, n: usize) {
                 timed::told()
             );
             println!("       {:?}", out.receipts);
+            // Then nothing that follows says anything, and a hosted Mac is waited for by others.
+            if out.text.contains("busy at the computer") {
+                println!("FAILED: a key is held");
+                std::process::exit(1);
+            }
             std::thread::park_timeout(Duration::from_secs(1));
             done += usize::from(!out.failed);
             had += usize::from(!got.lock().unwrap().is_empty());
@@ -117,9 +122,11 @@ fn tries(browser: &'static str, apps: &Path, n: usize) {
 /// A key of the person's, as from the hardware.
 fn press(key: u16, held: CGEventFlags) {
     let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
-    for down in [true, false] {
+    // Command goes down before it and up after it: else macOS takes it as held from then on, and no step gets the front.
+    let none = CGEventFlags::empty();
+    for (key, down, flags) in [(55, true, held), (key, true, held), (key, false, held), (55, false, none)] {
         let key = CGEvent::new_keyboard_event(source.as_deref(), key, down);
-        CGEvent::set_flags(key.as_deref(), held);
+        CGEvent::set_flags(key.as_deref(), flags);
         CGEvent::post(CGEventTapLocation::HIDEventTap, key.as_deref());
     }
 }

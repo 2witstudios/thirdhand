@@ -32,6 +32,6 @@ else
   # Each comes first, second and third once.
   for which in old main new  new old main  main new old; do
     echo "===== $which"
-    "$at/$which/crates/mac/tests/hosted.sh" item || echo "FAILED: $which"
+    "$at/$which/crates/mac/tests/hosted.sh" item || { echo "FAILED: $which"; exit 1; }
   done
 fi
