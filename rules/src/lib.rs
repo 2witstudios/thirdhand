@@ -43,9 +43,9 @@ pub const LONGEST_FILE: usize = 400;
 /// in which window of an app a key may go, and when into the address bar, which was in both platforms before. 13 for telling
 /// a platform which keys and items act beside the cursor, and 6 for knowing Insert in every language of Edit. And 32 for a
 /// question in our own window: its client hears at once that it is there, and why it isn't in the chat, and what a client
-/// that isn't trusted says of the rules can make them stricter; one that doesn't read holds up nothing. A change that needs
-/// more finds something to take out first.
-pub const MOST_SHIPPED: usize = 14_342;
+/// that isn't trusted says of the rules can make them stricter; one that doesn't read holds up nothing. And 1 for a new stop
+/// that Windows didn't show to another copy. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 14_343;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
