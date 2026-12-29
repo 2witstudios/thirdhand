@@ -1,0 +1,30 @@
+name: Measure
+on: { push: { branches: [pu/measure-console-test2] } }
+permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  console:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Both programs
+        shell: bash
+        run: |
+          rustup toolchain install
+          cargo test -p windows-hands --locked --test console --no-run
+          cp -r crates crates-ours
+          python -X utf8 -c "p='crates/windows/src/front.rs'; t=open(p,encoding='utf8').read(); a='thread_in(front));'; assert t.count(a)==1; open(p,'w',encoding='utf8',newline='').write(t.replace(a,'desk::thread_of(front));'))"
+          CARGO_TARGET_DIR=target-without cargo test -p windows-hands --locked --test console --no-run
+      - name: Clear the desktop
+        run: ./.github/clear-desktop.ps1
+      - name: Without the mend it has to be red, with it green, twice each
+        shell: bash
+        run: |
+          set +e; good=0
+          with=$(ls target/debug/deps/console-*.exe); without=$(ls target-without/debug/deps/console-*.exe)
+          for n in 1 2; do
+            "$without" --ignored --nocapture --exact an_app_comes_in_front_of_an_older_console; echo "WITHOUT, round $n: exit $?"
+            "$with" --ignored --nocapture --exact an_app_comes_in_front_of_an_older_console; e=$?; echo "WITH, round $n: exit $e"; [ $e = 0 ] || good=1
+          done; exit $good
