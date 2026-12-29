@@ -7,7 +7,7 @@ mod cases;
 mod pages;
 mod papers;
 mod says_no;
-mod starts;
+mod started;
 mod turned;
 
 use std::process::Command;
