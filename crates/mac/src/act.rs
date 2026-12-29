@@ -202,9 +202,13 @@ fn give(el: &El, name: &'static str, to: &CFType, no: &'static str, until: Momen
     Ok(if el.set(name, to, until).is_ok() { Answer::Shown } else { Answer::Silent })
 }
 
-/// Nothing of a page is a file's name, whatever is open over it.
+/// Nothing of a page is a file's name, whatever is open over it. Asked last, as it takes the cursor from what has it.
 fn takes_text(s: &Session, c: &Control, el: &El, until: Moment) -> Result<(), No> {
-    if c.in_page() { Ok(()) } else { panels::may_go(s, Some(el), false, Sent::Text, until) }
+    if c.in_page() {
+        return Ok(());
+    }
+    panels::may_go(s, Some(el), false, Sent::Text, until)?;
+    panels::may_leave(s, until)
 }
 
 fn focus(el: &El, until: Moment) -> Result<Answer, No> {
@@ -216,11 +220,11 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
     if c.secure {
         return Err(No::Cannot("it holds a password"));
     }
-    takes_text(s, c, &el, until)?;
     // Before the cursor is moved into it.
     if !el.takes("AXValue", until)? {
         return Err(No::Cannot("it takes no text from behind"));
     }
+    takes_text(s, c, &el, until)?;
     // Some tell their app of a text only if they have the cursor. One that doesn't take it may still take the text.
     if el.set("AXFocused", CFBoolean::new(true), until) == Err(Lost::Late) {
         return Ok(Answer::Silent);

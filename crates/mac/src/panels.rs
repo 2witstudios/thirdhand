@@ -81,11 +81,21 @@ fn within(all: &[Around], renames: bool) -> bool {
     renames && all.first().is_some_and(|a| a.id == RENAMES) || all.iter().any(|a| is_one(&a.id))
 }
 
+/// Whether what has all that around it is the name of a file that is there.
+fn is_a_name(all: &[Around]) -> bool {
+    let Some(first) = all.first() else { return false };
+    if first.id == RENAMES {
+        return true;
+    }
+    let window = all.iter().position(|a| WINDOWS.contains(&&*a.role)).filter(|at| is_one(&all[*at].id));
+    window.is_some_and(|at| all[..at].iter().any(|a| matches!(&*a.role, "AXRow" | "AXCell")))
+}
+
 /// Why this doesn't go to what has all that around it, itself first, while such a window is open.
 fn refused(all: &[Around], sent: Sent) -> Option<&'static str> {
     // Nobody knows what has the cursor.
     let Some(first) = all.first() else { return Some(NOT_NOW) };
-    if first.id == RENAMES {
+    if is_a_name(all) {
         return Some(NAME);
     }
     let inner = all.iter().position(|a| WINDOWS.contains(&&*a.role));
@@ -95,9 +105,6 @@ fn refused(all: &[Around], sent: Sent) -> Option<&'static str> {
         // Only an app's ordinary window is known to be no part of it.
         let hangs = all[..=at].iter().any(|a| a.holds);
         return (!ordinary(&window.role, &window.subrole) || hangs).then_some(NOT_NOW);
-    }
-    if all[..at].iter().any(|a| matches!(&*a.role, "AXRow" | "AXCell")) {
-        return Some(NAME);
     }
     let lists = LISTS.contains(&&*first.role);
     let searches = first.subrole == SEARCHES;
@@ -115,6 +122,28 @@ fn refused(all: &[Around], sent: Sent) -> Option<&'static str> {
 
 /// Whether this goes to what has the cursor, looked at right now. `page` is whether that is in a page.
 pub(crate) fn may_go(s: &Session, el: Option<&El>, page: bool, sent: Sent, until: Moment) -> Result<(), No> {
+    let (all, free) = surrounds(s, el, page, until)?;
+    let why = if free { None } else { refused(&all, sent) };
+    why.map_or(Ok(()), |why| Err(No::Cannot(why)))
+}
+
+/// Whether the cursor may be taken from what has it now. The name of a file that the person is writing could be taken as it stands then.
+pub(crate) fn may_leave(s: &Session, until: Moment) -> Result<(), No> {
+    let cursor = match s.cursor(until) {
+        Ok(None) => return Ok(()),
+        cursor => cursor.ok().flatten(),
+    };
+    let up = |el: &El| el.get("AXParent", until).ok()?.element();
+    let is_page = |el: El| el.get("AXRole", until).is_ok_and(|role| role.text() == "AXWebArea");
+    let page = std::iter::successors(cursor.clone(), up).take(DEEP).any(is_page);
+    let (all, free) = surrounds(s, cursor.as_ref(), page, until)?;
+    let name = || if all.is_empty() { Some(NOT_NOW) } else { is_a_name(&all).then_some(NAME) };
+    let why = if free { None } else { name() };
+    why.map_or(Ok(()), |why| Err(No::Cannot(why)))
+}
+
+/// What is around this, itself first, and whether that is free for anything: no such window is open.
+fn surrounds(s: &Session, el: Option<&El>, page: bool, until: Moment) -> Result<(Vec<Around>, bool), No> {
     static ASKED: LazyLock<Names> =
         LazyLock::new(|| Names::new(&["AXRole", "AXSubrole", "AXIdentifier", "AXParent"]));
     let of = |el: &El, name| el.get(name, until).map(|all| all.elements());
@@ -150,8 +179,7 @@ pub(crate) fn may_go(s: &Session, el: Option<&El>, page: bool, sent: Sent, until
     }
     // In Finder the field for a name is anybody's to use.
     let free = open.is_empty() && !within(&all, !page && !s.is_finder());
-    let why = if free { None } else { refused(&all, sent) };
-    why.map_or(Ok(()), |why| Err(No::Cannot(why)))
+    Ok((all, free))
 }
 
 /// The same for an item of the menu bar, which works on whatever has the cursor. Many apps can't say what that is, and only where such
