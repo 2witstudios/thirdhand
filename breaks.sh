@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")"
 
-all="format lint name unsafe long dependencies reason shipped shipped-apart shipped-xcode shipped-asking direction shipped-windows shipped-mac shipped-mac-app direction-mac licence vulnerability secret personal hidden hidden-secret test runaway untested"
+all="format lint fault-gone fault-twice name unsafe long dependencies reason shipped shipped-apart shipped-xcode shipped-asking direction shipped-windows shipped-mac shipped-mac-app direction-mac licence vulnerability secret personal hidden hidden-secret test runaway untested"
 
 # What each does to the code, the part of check.sh that has to notice, and what it has to say.
 break_it() {
@@ -13,6 +13,8 @@ break_it() {
   case $1 in
     format) echo 'fn  a( ) { }' >> $engine; part=fmt says='Diff in' ;;
     lint) printf '\n/// Never what you want.\npub fn a(x: Option<u8>) -> u8 {\n    x.unwrap()\n}\n' >> $engine; part=lint says='used `unwrap()`' ;;
+    fault-gone) sed 's/ && !old_news/ \&\& !older_news/' crates/engine/src/receipt.rs > c.tmp; mv c.tmp crates/engine/src/receipt.rs; part=faults says='receipt.rs says that 0 times, not once' ;;
+    fault-twice) echo '// self.0.contains(&ticket)' >> crates/engine/src/watch.rs; part=faults says='watch.rs says that 2 times, not once' ;;
     name) printf '// Safari does this differently.\n' >> $engine; part=rules says='the engine names "Safari"' ;;
     unsafe) printf '\n/// Never here.\npub fn a() {\n    unsafe {}\n}\n' >> $engine; part=rules says='`unsafe` outside the platform crates' ;;
     long) yes '// one more line' | head -401 > crates/engine/src/long.rs; part=rules says='401 lines, and 400 is the most' ;;
@@ -38,9 +40,9 @@ break_it() {
     # Tracked, in a folder that git would ignore otherwise.
     hidden) hide lib.rs '// Safari does this differently.'; part=rules says='the engine names "Safari"' ;;
     hidden-secret) hide notes.txt "$(printf 'token = "%s_%s"' ghp x7Kq2mVb9TzR4wLp8YnD3cHs6JfG1aUe5XoB)"; part=secrets says='leaks found' ;;
-    test) printf '\n#[test]\nfn a() {\n    assert_eq!(1, 2);\n}\n' >> $engine; part=tests says='FAILED' ;;
+    test) printf '\n#[test]\nfn a() {\n    assert_eq!(1, 2);\n}\n' >> $engine; part=tests_lib says='FAILED' ;;
     # Ends by itself at 6 GB, or a limit that ends nothing would take the whole machine along.
-    runaway) printf '\n#[test]\nfn a() {\n    let mut all = Vec::new();\n    for _ in 0..1_500 {\n        all.push(vec![1_u8; 1 << 22]);\n        std::thread::sleep(std::time::Duration::from_millis(5));\n    }\n}\n' >> $engine; part=tests_engine says='without an end: a' ;;
+    runaway) printf '\n#[test]\nfn a() {\n    let mut all = Vec::new();\n    for _ in 0..1_500 {\n        all.push(vec![1_u8; 1 << 22]);\n        std::thread::sleep(std::time::Duration::from_millis(5));\n    }\n}\n' >> $engine; part=tests_lib says='without an end: a' ;;
     # Beside tests that are listed by hand, and not listed itself.
     untested) printf '#[test]\nfn a() {\n    assert_eq!(1, 2);\n}\n' > crates/windows/tests/left_out.rs; part=rules says='left_out.rs: no test target' ;;
     *) echo "no break called $1; there are: $all" >&2; exit 2 ;;
