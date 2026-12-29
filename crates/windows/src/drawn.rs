@@ -29,7 +29,7 @@ const NOT: &str = "the browser isn't drawing it";
 /// It names no window that it is drawn in, as one that has only just come.
 const UNKNOWN: &str = "it can't be told whether the browser is drawing it";
 /// Its pages go on being told as they last were too, and nothing it says of them that we know of tells when. Goes once something does.
-const FIREFOX: &str = "Firefox, and browsers built on it, don't say whether they are drawing it, so it isn't read or used there. Chrome and Edge can be used";
+const FIREFOX: &str = "Firefox, and browsers built on it, don't say whether they are drawing it, so waiting or a new tab doesn't help. Chrome and Edge can be used";
 /// Said right before a step. It isn't tried again by itself: what it was judged by may be old.
 const WENT: No = No::Cannot(
     "just before this step the browser stopped drawing the page, so what is known of it may be old. Nothing was done. Look again",
