@@ -63,6 +63,8 @@ pub(crate) fn main() {
     front::turn(main);
 }
 
+type Row<'a> = &'a dyn Fn(&mut Try);
+
 /// One round in a browser.
 struct Try {
     browser: &'static str,
@@ -96,7 +98,7 @@ impl Try {
 
     /// A row that is red, or that doesn't get to its end, keeps none of the others from being gone through. What it leaves behind can
     /// make the next one red too, so the first counts.
-    fn goes_through(&mut self, name: &str, row: &dyn Fn(&mut Try)) {
+    fn goes_through(&mut self, name: &str, row: Row<'_>) {
         let before = self.wrong.len();
         if catch_unwind(AssertUnwindSafe(|| row(self))).is_err() {
             self.wrong.push(format!("{name}: it panicked"));
@@ -277,7 +279,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     t.cancels();
     let (one, made) = (&*one, &*made);
     let short = Duration::from_millis(300);
-    let rows: [(&str, &dyn Fn(&mut Try)); 18] = [
+    let rows: [(&str, Row<'_>); 18] = [
         ("choose", &|t| chooses(t, one)),
         // As the person may have set it: pictures, columns and a list.
         ("pictures", &|t| beside::pictures(t)),
