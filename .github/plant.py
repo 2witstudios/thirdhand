@@ -2,7 +2,7 @@
 import pathlib, shutil, subprocess, sys
 D, S = "crates/windows/src/drawn.rs", "crates/windows/src/sight.rs"
 FAULTS = {"late": ("crates/windows/src/pages.rs", "if drawn::led(all) {\n                return false;", "if drawn::led(all) {"),
-          "bare": (D, "        if sure(page, || says_nothing(page)) {", "        if inside(page).is_some_and(|w| w.kids().iter().all(empty)) {"),
+          "bare": (S, "        if sure(page, || says_nothing(page)) {", "        if drawn::inside(page).is_some_and(|w| w.kids().iter().all(drawn::empty)) {"),
           "framed": (S, "    heard(|h| h.framed(page));", "    if page == -1 {\n        heard(|h| h.framed(page));\n    }")}
 for name in sys.argv[1:]:
     path, was, now = FAULTS[name]; p = pathlib.Path(path); whole = p.read_text(encoding="utf8"); assert whole.count(was) == 1, name

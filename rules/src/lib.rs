@@ -94,7 +94,7 @@ pub const MOST_SHIPPED: usize = 15_822;
 /// And 3 so that no other program can say in our name that all news of windows was heard.
 /// And 109 more: Chrome names an open list as the window its page is drawn in, 192 of 194 times that a page was refused in ordinary use. A page
 /// of which the browser had nothing to tell in sight, and then has, needs no wait. And our preview comes once as we begin, not twice, which kept a covered page busy.
-/// And 78 so that this isn't believed too easily: a busy browser can look as if it had nothing to tell, a frame in such a page has news of its own,
+/// And 90 so that this isn't believed too easily: a busy browser can look as if it had nothing to tell, a frame in such a page has news of its own,
 /// and a page that no window's walk took is said to be missing.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
@@ -115,7 +115,7 @@ const APART: [(&[&str], usize); 8] = [
     // 35 so that the browsers stop drawing covered pages once thirdhand has ended, also after one that was ended by force.
     // 33 so that a key goes only if what it was judged for still has the cursor, also where an app draws its own fields. No answer in
     // time is a no. And 6 because what is general in three long files has one of its own.
-    (&["crates/windows/", "app/windows/"], 10_053),
+    (&["crates/windows/", "app/windows/"], 10_065),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to

@@ -8,13 +8,15 @@ use std::sync::{Condvar, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use engine::hands::Moment;
-use windows::Win32::UI::Accessibility::NotifyWinEvent;
+use windows::Win32::UI::Accessibility::{
+    IUIAutomationItemContainerPattern, NotifyWinEvent, UIA_ItemContainerPatternId,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_SHOW,
 };
 
 use crate::read::Key;
-use crate::{clock, desk, ears, lock, quirks};
+use crate::{clock, desk, drawn, ears, lock, quirks};
 
 /// How long a page has to have been drawn to be told. A script that is busy for longer is a known limit.
 pub(crate) const LONG: Duration = Duration::from_secs(3);
@@ -245,8 +247,36 @@ pub(crate) fn framed(page: isize) {
 }
 
 /// Whether it is in sight, not for long enough yet, and nothing is known of what was in it.
-pub(crate) fn is_new(page: isize) -> bool {
+fn is_new(page: isize) -> bool {
     young(page) && heard(|h| h.pages.get(&page).is_some_and(|s| s.bare.is_none()))
+}
+
+/// Whether this is so by the browser's own word. While it is busy, UI Automation can give its window without what it says of it, and
+/// that looks as if there were nothing. So the window has to answer right before and right after, and all of it be quick.
+pub(crate) fn sure(page: isize, so: impl FnOnce() -> bool) -> bool {
+    let end = clock::now() + quirks::TELLS;
+    let answers = || desk::answers(page, end) && !clock::left(end).is_zero();
+    answers() && so() && answers()
+}
+
+/// Whether Chromium says that there is no page in this window yet, or one with nothing in it. By this pattern its own answer is told from
+/// what Windows says of any window: [`GetPatternProvider`](https://chromium.googlesource.com/chromium/src/+/main/ui/accessibility/platform/ax_fragment_root_win.cc).
+fn says_nothing(page: isize) -> bool {
+    let Some(window) = drawn::inside(page) else { return false };
+    let kids = window.kids();
+    let nothing = if kids.is_empty() { drawn::empty(&window) } else { kids.iter().all(drawn::empty) };
+    nothing && window.can::<IUIAutomationItemContainerPattern>(UIA_ItemContainerPatternId).is_some()
+}
+
+/// Asks each window here that has only just come whether the browser has anything to tell of the page in it. One that nobody has asked yet
+/// has nothing. That is asked before the window around it is read: by that the browser begins to read its pages.
+pub(crate) fn asks_new(top: isize) {
+    let new = |w: &isize| desk::class(*w) == PAGE && is_new(*w);
+    for page in desk::inside(top).into_iter().filter(new) {
+        if sure(page, || says_nothing(page)) {
+            looked(page, true);
+        }
+    }
 }
 
 /// Whether it is in sight and was empty when last looked at: it may fill, and then needn't wait.
