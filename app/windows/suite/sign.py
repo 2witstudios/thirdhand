@@ -59,7 +59,7 @@ def start(switch, asks, **more):
     if switch: os.environ["TRIAL_" + switch] = "1"
     if asks: os.environ.update(TRIAL_HIT="1", TRIAL_SURE="1", TRIAL_HIT_LOG=str(LOG), **more)
     return mcp.start(full=True)
-FELT = collections.Counter()
+FELT, DROPS = collections.Counter(), {}
 def idle(rounds):
     """What it takes while nothing is hidden, and with and without it."""
     cover(False); w = Web("sign", **EXE); app = str(w.pid); all_ = {}
@@ -74,7 +74,7 @@ def idle(rounds):
     finally: mcp.stop(); w.close()
 def kind(name, rounds):
     plain = name.startswith("plain-"); base = name.removeprefix("plain-"); page, switch, how, I = KINDS[base]; got = {d: collections.Counter() for d in ("look", "step")}; true_after, gaps, early = [], [], 0; c = None
-    cover(False); time.sleep(.3)
+    cover(False); time.sleep(.3); FR = []
     class Site(Web):  # its own port has to be in the address
         def __init__(self): super().__init__("sign?" + page, **EXE)
     if "PORT" in page:
@@ -112,7 +112,7 @@ def kind(name, rounds):
             if deed == "look": first = "OLD" if olds else f"true at look {1 + next(i for i, l in enumerate(looks) if l[2][0] is not None)}" if any(l[2][0] is not None for l in looks) else "never told"
             elif olds: first += ", then an OLD look"
             if all(x == n for x in looks[-1][2]): true_after.append(looks[-1][1])
-            asked = mouse.end() if mouse else 0; felt = {}; time.sleep(.2); seen, free = all_said("seen", since), all_said("free", since); lines = proofs(t0)
+            asked = mouse.end() if mouse else 0; felt = {}; time.sleep(.2); seen, free = all_said("seen", since), all_said("free", since); lines = proofs(t0); FR += [(int(a), int(b)) for l in lines for a, b in re.findall(r"dropped (\d+), on a bare part (\d+)", l)]
             # The page itself is proven before " / FRAME", the one in its frame after.
             ends = []
             for part, (s, f) in enumerate(zip(seen, free)):
@@ -126,6 +126,7 @@ def kind(name, rounds):
         [b.kill() for b in burn]
         if how == "dark": session.screen_on()
         cover(False); mcp.stop(); w.close()
+        if I: DROPS[name] = f"asked at a frame {len(FR)} times, the frame's page said and dropped {sum(FR and [d for d, _ in FR])} times in {sum(d > 0 for d, _ in FR)} of them, on a bare part {sum(b for _, b in FR)} times in {sum(b > 0 for _, b in FR)}"; print("DROPPED", BROWSER, name, DROPS[name], flush=True)
         SUM[name] = f"{dict(got['look'])} | {dict(got['step'])} | {early if not plain else '-'} | " + (f"median {statistics.median(true_after):.0f}, longest {max(true_after)}" if true_after else "never") + (f"; proof after the script's end: {min(gaps):.0f} to {max(gaps):.0f}" if gaps else ""); print("SUM", BROWSER, name, SUM[name], flush=True)
 def covered(rounds):
     """A drawn page that is busy is asked, and 0.3 s later its window is covered. How long after the browser hides it does the look end, and what is said?"""
@@ -177,8 +178,8 @@ def sites():
     try:
         for s in SITES:
             subprocess.Popen([PROGRAM, f"--user-data-dir={w.profile}", "https://" + s], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4)); time.sleep(7); c.look(str(w.pid)); t0 = time.time(); c.look(str(w.pid)); b = ctypes.create_unicode_buffer(100); u.GetWindowTextW(H(h), b, 100)
-            lines = proofs(t0); main = [l.split(" / FRAME")[0] for l in lines]; moves += any(re.search(r"last \w*m|moved [1-9]", l) is not None for l in lines); r = "nothing asked" if not main else "PROVEN" if "PROVEN" in main[-1] else re.search(r"NEVER \w+|NOTHING SMALL|NO PLACE|no page", main[-1] + "no page")[0]; got[r] += 1
-            frames = lines[-1].split(" / FRAME")[1:] if lines else []; print(f"SITE {s} | {b.value[:50]!r} | {r} | frames {len(frames)}, proven {sum('PROVEN' in f for f in frames)} | {[l[22:260] for l in lines[-1:]]}", flush=True)
+            lines = proofs(t0); main = [l.split(" / FRAME")[0] for l in lines]; moves += any(re.search(r"last \w*[mM]|moved [1-9]", l) is not None for l in lines); r = "nothing asked" if not main else "PROVEN" if "PROVEN" in main[-1] else re.search(r"NEVER \w+|NOTHING SMALL|NO PLACE|no page", main[-1] + "no page")[0]; got[r] += 1
+            frames = lines[-1].split(" / FRAME")[1:] if lines else []; print(f"SITE {s} | {b.value[:50]!r} | {r} | frames {len(frames)}, proven {sum('PROVEN' in f for f in frames)}, reasons {[re.search(r'PROVEN took .d+|STOPPED|NEVER .w+|NOTHING SMALL|NO PLACE'.replace('.d', chr(92) + 'd').replace('.w', chr(92) + 'w'), f + 'NO PLACE')[0] for f in frames]}, dropped {[int(m[1]) for f in frames if (m := re.search('dropped ([0-9]+)', f))]} | {[l[22:260] for l in lines[-1:]]}", flush=True)
     finally: mcp.stop(); w.close(); SUM["sites"] = f"{dict(got)}, something moved while it was asked on {moves} | | | "; print("SUM", BROWSER, "sites", SUM["sites"], flush=True)
 print("SCREEN", session.state(), flush=True); session.touched(); bad = 0
 for a in sys.argv[2:]:

@@ -137,7 +137,14 @@ impl Small {
         }
         let before = self.stands();
         let said = ask();
-        if before && self.seen() { said } else { 'm' }
+        // 'M' is an answer of "the page itself" that is dropped.
+        if before && self.seen() {
+            said
+        } else if matches!(said, 'F' | 'S') {
+            'M'
+        } else {
+            'm'
+        }
     }
 }
 
@@ -228,6 +235,8 @@ fn framed(
     };
     let (mut things, mut moved, mut turns, mut seen) = (0_usize, 0, 0_usize, 0);
     let (mut away, mut ever, mut said) = (false, false, String::new());
+    // How often the frame's page was said and dropped, and how often the point was on a bare part of the frame: the thing isn't there and the frame is.
+    let (mut dropped, mut bared) = (0, 0);
     while ms() < 6000 {
         if !drawn() {
             return (false, format!("STOPPED it isn't drawn any more, {} ms", ms()));
@@ -235,6 +244,11 @@ fn framed(
         // To ask at the small thing also brings the browser away from the frame's page again.
         let kid = kids[things % kids.len()].clone();
         let now = says(&kid);
+        dropped += u32::from(now == 'M');
+        bared += u32::from(
+            !place(&kid.thing).is_some_and(|l| holds(l, kid.p))
+                && place(frame).is_some_and(|l| holds(l, kid.p)),
+        );
         if said.len() < 40 {
             said.push(now);
         }
@@ -246,7 +260,7 @@ fn framed(
                     return (
                         true,
                         format!(
-                            "PROVEN took {took} ms, turns {turns}, asked {}, switches {seen} of {needs}, moved {moved}, last {now}, at={at:.4} {said}",
+                            "PROVEN took {took} ms, turns {turns}, asked {}, switches {seen} of {needs}, moved {moved}, dropped {dropped}, on a bare part {bared}, last {now}, at={at:.4} {said}",
                             turns * 3
                         ),
                     );
@@ -267,7 +281,7 @@ fn framed(
                 pause(4);
             }
             // It has moved: another begins anew.
-            'm' => {
+            'm' | 'M' => {
                 (things, moved, away) = (things + 1, moved + 1, false);
                 let now = place(frame).map_or_else(Vec::new, |area| small(frame, area).0);
                 kids = if now.is_empty() { kids } else { now };
@@ -279,7 +293,13 @@ fn framed(
         }
     }
     let what = if ever { "NEVER ANSWERED" } else { "NEVER AWAY" };
-    (false, format!("{what} turns {turns}, switches {seen} of {needs}, moved {moved}, {} ms, {said}", ms()))
+    (
+        false,
+        format!(
+            "{what} turns {turns}, switches {seen} of {needs}, moved {moved}, dropped {dropped}, on a bare part {bared}, {} ms, {said}",
+            ms()
+        ),
+    )
 }
 
 /// Proof that a page, or one in a frame of it, has answered since this began. First a place where nothing is, until the browser holds the whole page for
@@ -325,7 +345,7 @@ fn sure(
                 said.extend([blank, small]);
             }
             armed = small == 'S';
-            if armed || small == 'm' || ms() >= gives_up || !drawn() {
+            if armed || matches!(small, 'm' | 'M') || ms() >= gives_up || !drawn() {
                 break;
             }
         }
