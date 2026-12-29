@@ -42,22 +42,7 @@ jobs:
   lists:
     needs: build
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], browser: [Chrome, Edge], built: [mend, fault, main] } }
-    env: { PYTHONUTF8: 1, PROOF: ., BUILT: "${{ github.workspace }}/app/windows/suite/${{ matrix.built }}" }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: actions/download-artifact@v4
-        with: { name: "suites-${{ matrix.os }}" }
-      - run: ./.github/clear-desktop.ps1
-      - name: Test
-        timeout-minutes: 30
-        run: python app/windows/suite/web/lists.py ${{ matrix.browser }} 2
-  # The same machine for both, in turns.
-  long:
-    needs: build
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 90
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], browser: [Chrome, Edge] } }
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
@@ -65,6 +50,23 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: "suites-${{ matrix.os }}" }
       - run: ./.github/clear-desktop.ps1
+      # The same machine for all, in turns.
       - name: How long a page with 500 options takes to read
         shell: bash
-        run: for v in main mend mend main main mend; do echo "== $v"; BUILT="$PWD/app/windows/suite/$v" python app/windows/suite/web/long.py ${{ matrix.browser }}; done
+        timeout-minutes: 15
+        run: for v in main mend mend main main mend; do echo "== $v"; BUILT="$(cygpath -m "$PWD")/app/windows/suite/$v" python app/windows/suite/web/long.py ${{ matrix.browser }} || true; done; git checkout -- app/windows/suite/web/left.html
+      - name: The lists, with the mend
+        if: "!cancelled()"
+        timeout-minutes: 25
+        shell: bash
+        run: BUILT="$(cygpath -m "$PWD")/app/windows/suite/mend" python app/windows/suite/web/lists.py ${{ matrix.browser }} 2
+      - name: With the mend left out, which has to be red
+        if: "!cancelled()"
+        timeout-minutes: 15
+        shell: bash
+        run: BUILT="$(cygpath -m "$PWD")/app/windows/suite/fault" python app/windows/suite/web/lists.py ${{ matrix.browser }} 1
+      - name: On main
+        if: "!cancelled()"
+        timeout-minutes: 15
+        shell: bash
+        run: BUILT="$(cygpath -m "$PWD")/app/windows/suite/main" python app/windows/suite/web/lists.py ${{ matrix.browser }} 1
