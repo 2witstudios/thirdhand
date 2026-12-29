@@ -53,18 +53,15 @@ impl Unseen {
         self.0.push(key.clone());
     }
 
-    /// Whether a field that shows what this key gives shows this key, and not another one that is still on its way. If it
-    /// replaced more than one character, one taken out can give the same: "aab" becomes "ab" either way.
+    /// Whether a field that shows what this key gives shows this key, and not another one that is still on its way. A
+    /// text that got shorter can be the doing of any: "ba" becomes "a" by Delete, and by a late "a" over all of it.
     pub fn landed(&mut self, key: &Chord, replaced: usize) -> bool {
-        let same = |other: &&Chord| alike(other, key) || replaced > 1 && takes(other);
+        let shorter = replaced > 1 || matches!(&*key.key, "backspace" | "delete");
+        let same = |other: &&Chord| alike(other, key) || shorter && other.puts();
         let only = self.0.iter().filter(same).count() == 1;
         self.0.retain(|other| !only || other != key);
         only
     }
-}
-
-fn takes(key: &Chord) -> bool {
-    matches!(&*key.key, "backspace" | "delete") && !key.commands()
 }
 
 /// Whether another key can do to a text what this one does. Capitals can be locked, on some keyboards for more
@@ -73,6 +70,5 @@ fn alike(other: &Chord, key: &Chord) -> bool {
     let plain = |k: &Chord| letter(k).is_none_or(|c| c.is_ascii_alphabetic());
     let third = other.ctrl && other.alt;
     let unsure = letter(other).is_some() && (third || !plain(other));
-    (third || !other.commands())
-        && (other.key == key.key || takes(other) && takes(key) || unsure && !plain(key))
+    (third || !other.commands()) && (other.key == key.key || unsure && !plain(key))
 }

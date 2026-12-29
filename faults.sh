@@ -499,7 +499,9 @@ sign-of-another-key@landing ~ receipt.rs ~ heard.said(What::Landed(acted.ticket)
 password-does-not-stop@landing ~ receipt.rs ~ return Some(Receipt::Sent(Reason::new(words).done().stopping())); ~ return Some(Receipt::Sent(Reason::new(words).done()));
 password-not-told@landing ~ receipt.rs ~ if heard.said(What::InPassword(acted.ticket)) { ~ if false && heard.said(What::InPassword(acted.ticket)) {
 late-key-passes@landing ~ landing.rs ~ .count() == 1; ~ .count() > 0;
-late-deletion-passes@landing ~ landing.rs ~ replaced > 1 && takes(other) ~ replaced > 99 && takes(other)
+late-deletion-passes@landing ~ landing.rs ~ let shorter = replaced > 1 || ~ let shorter = replaced > 99 ||
+late-key-passes-for-a-deletion@landing ~ landing.rs ~ let shorter = replaced > 1 || matches!(&*key.key, "backspace" | "delete"); ~ let shorter = replaced > 1;
+late-letter-over-more-passes@landing ~ landing.rs ~ shorter && other.puts() ~ shorter && matches!(&*other.key, "backspace" | "delete")
 late-key-forgotten@landing ~ landing.rs ~ retain(|other| !only || other != key) ~ retain(|other| other != key)
 locked-capitals@landing ~ landing.rs ~ (other.key == key.key || ~ (other == key ||
 capital-of-any-letter@landing ~ landing.rs ~ if key.shift && c.is_ascii_alphabetic() => Some(c.to_ascii_uppercase()) ~ if key.shift && c.is_alphabetic() => c.to_uppercase().next()

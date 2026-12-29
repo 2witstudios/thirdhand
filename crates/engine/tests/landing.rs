@@ -87,6 +87,7 @@ fn a_key_that_is_still_on_its_way_never_passes_for_another() {
         ("return", "return"),
         ("backspace", "delete"),
         ("delete", "backspace"),
+        ("n", "backspace"),
         // What these give is up to the keyboard.
         ("shift+1", "!"),
         ("shift+é", "2"),
@@ -98,22 +99,37 @@ fn a_key_that_is_still_on_its_way_never_passes_for_another() {
         assert!(!seen_after(first, second), "{first}, then {second}");
     }
     let others = [("n", "a"), ("shift+1", "a"), ("ctrl+alt+q", "a"), ("left", "backspace"), ("space", "n")];
-    for (first, second) in others.into_iter().chain([("cmd+n", "n"), ("n", "backspace"), ("1", "a")]) {
+    for (first, second) in others.into_iter().chain([("cmd+n", "n"), ("backspace", "n"), ("1", "a")]) {
         assert!(seen_after(first, second), "{first}, then {second}");
     }
 }
 
+/// A page can select something else before the late key comes.
 #[test]
-fn a_letter_over_a_selection_can_be_a_late_deletion() {
-    let aab = |from, to, pressed: &str| field("aab", from, to).after(&key(pressed));
-    assert_eq!(aab(0, 2, "a"), aab(1, 1, "backspace"));
-    for (first, replaced, seen) in
-        [("backspace", 2, false), ("delete", 2, false), ("backspace", 1, true), ("n", 2, true)]
-    {
+fn a_shorter_text_can_be_the_doing_of_any_late_key() {
+    let gives = |text, from, to, pressed: &str| field(text, from, to).after(&key(pressed));
+    assert_eq!(gives("aab", 0, 2, "a"), gives("aab", 1, 1, "backspace"));
+    assert_eq!(gives("abb", 0, 2, "a"), gives("abb", 1, 3, "b"));
+    assert_eq!(gives("ba", 0, 0, "delete"), gives("ba", 0, 2, "a"));
+    for (first, second, replaced, seen) in [
+        ("backspace", "a", 2, false),
+        ("delete", "a", 2, false),
+        ("b", "a", 2, false),
+        ("space", "a", 2, false),
+        ("a", "delete", 0, false),
+        ("a", "backspace", 3, false),
+        // One for one, or one more, only that key gives.
+        ("backspace", "a", 1, true),
+        ("b", "a", 1, true),
+        ("b", "a", 0, true),
+        // These put nothing in and take nothing out.
+        ("left", "a", 2, true),
+        ("cmd+n", "delete", 0, true),
+    ] {
         let mut page = Unseen::default();
         page.goes(&key(first));
-        page.goes(&key("a"));
-        assert_eq!(page.landed(&key("a"), replaced), seen, "{first}, then a letter over {replaced}");
+        page.goes(&key(second));
+        assert_eq!(page.landed(&key(second), replaced), seen, "{first}, then {second} over {replaced}");
     }
 }
 
