@@ -9,7 +9,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use crate::act::{Way, by};
 use crate::desk::{ask, class, id_in_parent, parent, post, style};
 use crate::read::Node;
-use crate::{No, clock, desk, focus};
+use crate::{No, clock, desk, focus, person};
 
 const TRACKBAR_LOWEST: u32 = WM_USER + 1;
 const TRACKBAR_HIGHEST: u32 = WM_USER + 2;
@@ -52,36 +52,58 @@ fn told(own: bool) -> Answer {
     if own { Answer::Told } else { Answer::Shown }
 }
 
-/// Presses a button, checkbox or radio button. A press takes the focus, so while the person is in another window of the
-/// app it is done without: [`No::THEIRS`] where that can't be.
+/// Presses a button, checkbox or radio button. What the person or the agent wrote before may only count once the focus goes on,
+/// so the button gets it first. While the person is in another window of the app it is done without: [`No::THEIRS`] where that
+/// can't be.
 pub(crate) fn press(node: &Node, own: bool, until: Moment) -> Result<Answer, No> {
-    // A message box goes by the number of the button. A click posted to it does nothing while its app has no active window.
+    // One of a message box has no need of the focus.
     if node.element.0.is_none() {
         return press_unfocused(node, until);
+    }
+    let kind = style(node.window) as i32 & BS_TYPEMASK;
+    // One that its app draws itself may go by the mouse and nothing else, so it gets the click or nothing.
+    let clicked = [BS_AUTORADIOBUTTON, BS_OWNERDRAW].contains(&kind);
+    if own && !clicked {
+        // A click that is posted would take the focus once the app hears of it. If it was busy and the person has come to another
+        // window of it meanwhile, this one would come over theirs. And in a dialog that isn't active a click does nothing.
+        return match focus::window(node, until) {
+            Err(No::CAME) => Err(No::CAME),
+            Err(No::Hung) => Ok(Answer::Silent),
+            _ => press_unfocused(node, until),
+        };
     }
     match focus::press(node) {
         // The code of Windows Forms decides what a press does, and hears nothing of a message to its window.
         Err(No::THEIRS) if !own => by(node, &[Way::Invoke, Way::Toggle, Way::Select, Way::Default], until),
-        Err(No::THEIRS) => press_unfocused(node, until),
+        // One of a group of radio buttons would have to change the others as well.
+        Err(No::THEIRS) if !clicked => press_unfocused(node, until),
         pressed => pressed?.then(|| told(own)).ok_or(No::Gone),
     }
 }
 
 /// What a button does when it is pressed, but for taking the focus: it changes its check mark, and its window hears of it.
-/// One of a group of radio buttons would have to change the others as well.
 fn press_unfocused(node: &Node, until: Moment) -> Result<Answer, No> {
     let marks = match style(node.window) as i32 & BS_TYPEMASK {
-        BS_AUTORADIOBUTTON => return Err(No::THEIRS),
         BS_AUTOCHECKBOX => 2,
         BS_AUTO3STATE => 3,
         _ => 0,
     };
-    if marks > 0 {
-        let is = ask(node.window, BM_GETCHECK, 0, 0, until).ok_or(No::Hung)?;
-        if ask(node.window, BM_SETCHECK, (is + 1) % marks, 0, until).is_none() {
-            // It may still change when it wakes.
-            return Ok(Answer::Silent);
+    let get = || ask(node.window, BM_GETCHECK, 0, 0, until).ok_or(No::Hung);
+    let is = if marks > 0 { get()? } else { 0 };
+    // As the focus left a field, the app can have switched the button off, or opened something over the window. And the
+    // computer can be locked by now. The window would hear of the press all the same.
+    if node.element.0.is_some() {
+        person::can_work(false)?;
+        if !desk::usable(node.window) {
+            return Err(No::Disabled);
         }
+        if !desk::usable(desk::root(node.window)) {
+            return Err(No::Changed);
+        }
+    }
+    if marks > 0 && ask(node.window, BM_SETCHECK, (is + 1) % marks, 0, until).is_none() {
+        // It may still change when it wakes.
+        return Ok(Answer::Silent);
     }
     let up = parent(node.window).ok_or(No::Gone)?;
     let pressed = (BN_CLICKED as usize) << 16 | id_in_parent(node.window) & 0xFFFF;

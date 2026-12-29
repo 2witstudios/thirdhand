@@ -52,7 +52,9 @@ sealed class MainForm : Form
         clears.Controls.AddRange([note, .. Shared.Clears.Select(ms => Press($"Clear after {ms} ms", () => Clear(ms)))]);
         var all = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(12) };
         all.Controls.AddRange([Said("Full name"), name, Said("Email"), email, Said("Plan"), plan, news, updates, buttons, orders, Press("Delete everything", () => Log.Write("deleted", "Delete everything")), status, clears]);
-        if (Shared.Asks) { var ask = new CheckBox { Text = "Ask", AutoSize = true }; ask.CheckedChanged += (_, _) => { if (ask.Checked) Shared.Ask(Handle); }; all.Controls.Add(ask); all.Controls.SetChildIndex(ask, 0); }
+        if (Shared.Asks) { var ask = new CheckBox { Text = "Ask", AutoSize = true }; ask.CheckedChanged += (_, _) => { if (ask.Checked) Shared.Ask(Handle); }; all.Controls.Add(ask); all.Controls.SetChildIndex(ask, 0);
+            var date = Field("Date"); all.Controls.Add(date); all.Controls.SetChildIndex(date, 1); // it looks at what is in it as it is left
+            date.Leave += (_, _) => { if (date.Text == "ask") { Log.Write("asked", "Date"); MessageBox.Show(this, "That is no date.", "Date"); } }; }
         var actions = new ToolStripMenuItem("Actions"); actions.DropDownItems.Add("Refresh", null, (_, _) => Log.Write("menu", "Actions > Refresh"));
         var menu = new MenuStrip(); menu.Items.Add(actions); MainMenuStrip = menu;
         Controls.Add(all); Controls.Add(menu);
@@ -62,7 +64,7 @@ sealed class MainForm : Form
 
     static void Theirs()
     {
-        var text = Field("Theirs"); text.TextChanged += (_, _) => Shared.Typed(text.Text);
+        Shared.BusyWhenAsked(); var text = Field("Theirs"); text.TextChanged += (_, _) => Shared.Typed(text.Text);
         var window = new Form { Text = "Theirs", ShowInTaskbar = false, ClientSize = new(300, 160), StartPosition = FormStartPosition.Manual, Location = new(680, 80) }; window.Controls.Add(text); window.Show();
     }
 
