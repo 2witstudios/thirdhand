@@ -122,6 +122,39 @@ fn a_label_that_does_not_answer_is_not_told_and_what_is_no_text_here_is_none() {
 }
 
 #[test]
+fn two_things_that_tell_no_window_are_together_by_what_they_are_in() {
+    let never = |_| panic!("it isn't asked for what they are in");
+    assert_eq!(together([Ok(1), Ok(1)], never), Ok(true));
+    assert_eq!(together([Ok(1), Ok(2)], never), Ok(false));
+    for lost in [Lost::Unclear, Lost::Nothing] {
+        assert_eq!(together([Err(lost), Err(lost)], |_| Ok(7)), Ok(true));
+        assert_eq!(together([Err(lost), Err(lost)], Ok), Ok(false));
+        // What isn't known of one is never taken for an answer.
+        let one = |n| if n == 0 { Ok(7) } else { Err(Lost::Gone) };
+        assert_eq!(together([Err(lost), Err(lost)], one), Err(Lost::Gone));
+        assert_eq!(together([Ok(1), Err(lost)], never), Err(lost));
+        assert_eq!(together([Err(lost), Ok(1)], never), Err(lost));
+    }
+    assert_eq!(together([Err(Lost::Late), Err(Lost::Late)], never), Err(Lost::Late));
+}
+
+/// As the field and its label stand in the window for saving: right in the sheet on macOS 15, and in a split group on 26.
+#[test]
+fn the_sheet_around_something_is_found_through_what_is_between() {
+    // Each stands in the one after it.
+    let around = |all: &'static [&'static str]| {
+        let up = move |n: &usize| Some(n + 1).filter(|n| *n < all.len()).ok_or(Lost::Nothing);
+        sheet(&0, up, move |n: &usize| Ok(all[*n].to_owned()))
+    };
+    assert_eq!(around(&["AXTextField", "AXSheet", "AXWindow"]), Ok(1));
+    assert_eq!(around(&["AXTextField", "AXSplitGroup", "AXSheet", "AXWindow"]), Ok(2));
+    assert_eq!(around(&["AXTextField", "AXSplitGroup", "AXWindow"]), Ok(2));
+    assert_eq!(around(&["AXTextField", "AXSplitGroup"]), Err(Lost::Nothing), "nothing around it says so");
+    assert_eq!(around(&["AXTextField", "", "AXSheet"]), Err(Lost::Unclear), "that could be another sheet");
+    assert_eq!(around(&["AXGroup"; 40]), Err(Lost::Unclear));
+}
+
+#[test]
 fn a_text_that_left_out_its_words_is_not_kept_as_an_empty_one() {
     assert_eq!(text(&said(TEXT, "AXValue", || Value::of(Some("Plan")))), Some("Plan".to_owned()));
     assert_eq!(text(&said(TEXT, "AXValue", || Value::of(None))), None);

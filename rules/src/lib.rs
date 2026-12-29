@@ -103,7 +103,8 @@ const APART: [(&[&str], usize); 8] = [
     // 17 are for keyboards with other letters while cmd is held: cmd+K was judged, and the app heard cmd+V.
     // 74 are for a page that comes back by Back or Forward as the browser kept it. It is waited for, and one that comes by the agent's own
     // click isn't: one step has one page, and only if the person has touched nothing meanwhile.
-    (&["crates/mac/"], 8_439),
+    // 40 are for a field and its label that tell no window, as "Save As:" does: without them nobody's agent can name a file.
+    (&["crates/mac/"], 8_479),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
