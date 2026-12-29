@@ -15,16 +15,22 @@
 
 use std::time::Duration;
 
-use hands::Hands;
+use engine::guard::{Case, Guard, Permit, Verdict};
+use engine::rules::{Caller, Level, Whose};
+use engine::table::Table;
 use hands::contract::Stage;
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
+use hands::{Action, App, Hands, Scope};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
 };
-use windows::Win32::UI::Accessibility::{CUIAutomation8, IUIAutomation};
+use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::UI::Accessibility::{
+    CUIAutomation8, IUIAutomation, TreeScope_Children, TreeScope_Subtree, UIA_ProcessIdPropertyId,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GetWindowRect, SC_MINIMIZE, SendMessageW, WM_APP, WM_COMMAND, WM_SYSCOMMAND,
+    FindWindowW, SC_MINIMIZE, SendMessageW, WM_APP, WM_COMMAND, WM_SYSCOMMAND,
 };
 use windows::core::{HSTRING, w};
 
@@ -41,34 +47,56 @@ fn named(title: &str) -> HWND {
     unsafe { FindWindowW(w!("ContractForm"), &HSTRING::from(title)) }.unwrap()
 }
 
+/// The name, the kind and the middle of something on the screen.
+type Shown = (String, String, (i32, i32));
+
 /// A click on this window's picture over the taskbar, which comes up as they click on the button of an app with several.
 fn click_on_the_preview(form: &stage::Form, title: &str) {
-    let button = on_the_taskbar("Contract");
-    click(button);
-    let (mut bar, mut seen) = (RECT::default(), std::collections::BTreeSet::new());
-    // SAFETY: ordinary calls on this thread, and a rectangle that lives here.
+    click(on_the_taskbar("Contract"));
+    // SAFETY: an ordinary call on this thread.
     let system: IUIAutomation = unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        GetWindowRect(FindWindowW(w!("Shell_TrayWnd"), None).unwrap(), &mut bar).unwrap();
         CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER).unwrap()
     };
-    let end = form.hands.now() + Duration::from_secs(5);
-    while form.hands.now() < end {
-        for (over, beside) in (1..8).flat_map(|y| (-8..=8).map(move |x| (y * 25, x * 40))) {
-            let spot = POINT { x: button.0 + beside, y: bar.top - over };
-            // SAFETY: ordinary calls.
-            let there = unsafe {
-                system.ElementFromPoint(spot).and_then(|e| Ok((e.CurrentName()?, e.CurrentClassName()?)))
-            };
-            let Ok((name, class)) = there else { continue };
-            if name.to_string().starts_with(title) && !class.to_string().starts_with("ContractForm") {
-                println!("a click on {name:?}, a {class:?}, {over} over the taskbar");
-                return click((spot.x, spot.y));
+    // All that Windows' own windows but the taskbar and the desktop show.
+    let all = || -> windows::core::Result<Vec<Shown>> {
+        let mut found = Vec::new();
+        // SAFETY: ordinary calls, within the bounds of what they give.
+        unsafe {
+            let any = system.CreateTrueCondition()?;
+            let bar =
+                system.ElementFromHandle(FindWindowW(w!("Shell_TrayWnd"), None)?)?.CurrentProcessId()?;
+            let own = system.CreatePropertyCondition(UIA_ProcessIdPropertyId, &VARIANT::from(bar))?;
+            let windows = system.GetRootElement()?.FindAll(TreeScope_Children, &own)?;
+            for window in (0..windows.Length()?).filter_map(|n| windows.GetElement(n).ok()) {
+                if ["Shell_TrayWnd", "Progman", "WorkerW"].contains(&&*window.CurrentClassName()?.to_string())
+                {
+                    continue;
+                }
+                let inside = window.FindAll(TreeScope_Subtree, &any)?;
+                for it in (0..inside.Length()?).filter_map(|n| inside.GetElement(n).ok()) {
+                    let r = it.CurrentBoundingRectangle()?;
+                    let kind = it.CurrentClassName()?.to_string();
+                    found.push((
+                        it.CurrentName()?.to_string(),
+                        kind,
+                        ((r.left + r.right) / 2, (r.top + r.bottom) / 2),
+                    ));
+                }
             }
-            seen.insert(format!("{name:?}, a {class:?}"));
         }
-    }
-    assert!(seen.is_empty(), "no preview of {title} over the taskbar, only {seen:?}");
+        Ok(found)
+    };
+    let (end, mut seen) = (form.hands.now() + Duration::from_secs(5), Vec::new());
+    let spot = loop {
+        seen = all().unwrap_or(seen);
+        if let Some(it) = seen.iter().find(|it| it.0.starts_with(title)) {
+            println!("a click on {it:?}, of {seen:?}");
+            break it.2;
+        }
+        assert!(form.hands.now() < end, "no preview of {title}, only {seen:?}");
+    };
+    click(spot);
 }
 
 #[test]
@@ -166,43 +194,48 @@ fn a_click_behind_a_dialog_brings_it_up_for_good() {
     }
 }
 
+/// Leave to bring an app forward, as the engine gives it for a step that needs that.
+fn forward(form: &stage::Form, app: &App) -> Permit {
+    let hands = &form.hands;
+    let view = hands.read(app, Scope::Visible, hands.now() + Duration::from_secs(2)).unwrap();
+    let caller = Caller { agent: Some(Whose::Connection(1)), ..Caller::at(Level::Full) };
+    let (action, now) = (Action::Front, hands.now());
+    let case = Case { app: app.clone(), action, view: &view, gone: &[], marked: false, stood: false, now };
+    let judged = Guard::default().judge(&Table::new(caller, Vec::new()), case, None);
+    let Verdict::Go(permit) = judged else { unreachable!("{judged:?}") };
+    permit
+}
+
 /// While the front is lent, the app brings up its other window and then this one again. That is its own doing, or the agent's.
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn a_lent_app_orders_its_own_windows() {
     let folder = folder("lent");
     let form = open(&folder, 0, "two");
-    let elsewhere = shown(form.front().unwrap());
+    let (elsewhere, app) = (shown(form.front().unwrap()), form.hands.find("Contract").unwrap());
     let (engine, call) = at_full();
+    let comes = |title: &str| {
+        wait(&form.hands, title, || title_in_front() == title);
+        pass(&form, 200);
+        assert_eq!(title_in_front(), title, "it doesn't stay in front");
+    };
     for round in 0..5 {
         switch_to(elsewhere);
         wait(&form.hands, "another app", || form.front() == run_of(elsewhere));
         pass(&form, 1300);
-        let steps = serde_json::json!([
-            { "do": "type", "target": "Name", "text": format!("a{round}") }, { "do": "front" },
-            { "do": "wait", "target": "what never comes", "seconds": 2 },
-        ]);
-        let came = std::thread::scope(|s| {
-            let app = s.spawn(|| {
-                let until = |title| {
-                    (0..300).any(|_| {
-                        std::thread::park_timeout(Duration::from_millis(5));
-                        title_in_front() == title
-                    })
-                };
-                let mut all = vec![until("Contract")];
-                for title in ["Theirs", "Contract"] {
-                    // SAFETY: a window of the test's form, and a message without content.
-                    unsafe { SendMessageW(named(title), WM_APP, None, None) };
-                    all.push(until(title));
-                }
-                std::thread::park_timeout(Duration::from_millis(200));
-                (all, title_in_front())
-            });
-            engine.act(&call, "Contract", &steps);
-            app.join().unwrap()
-        });
-        println!("{round}, lent: {came:?}");
-        assert_eq!(came, (vec![true; 3], "Contract".to_owned()), "round {round}");
+        let text = serde_json::json!([{ "do": "type", "target": "Name", "text": format!("a{round}") }]);
+        let said = engine.act(&call, "Contract", &text).text;
+        assert!(said.contains(&format!("= \"a{round}\"")), "it wasn't done, so this shows nothing: {said}");
+        let lent = form.hands.act(forward(&form, &app), form.hands.now() + Duration::from_secs(1));
+        assert!(lent.is_ok(), "{lent:?}");
+        comes("Contract");
+        for title in ["Theirs", "Contract"] {
+            // SAFETY: a window of the test's form, and a message without content.
+            unsafe { SendMessageW(named(title), WM_APP, None, None) };
+            comes(title);
+        }
+        form.hands.give_back();
+        wait(&form.hands, "their app", || form.front() == run_of(elsewhere));
+        println!("{round}, lent: it stayed as the app ordered it");
     }
 }
