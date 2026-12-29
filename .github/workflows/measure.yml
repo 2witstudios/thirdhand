@@ -34,6 +34,7 @@ jobs:
           Copy-Item prototype/build/windows/* app/windows/suite/build -Force
           Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
           New-Item -ItemType Directory -Force app/windows/suite/build-before | Out-Null
+          Copy-Item app/windows/suite/build/* app/windows/suite/build-before -Force
           Copy-Item before/target/release/thirdhand.exe, before/target/release/examples/at-full.exe app/windows/suite/build-before -Force
           Get-FileHash app/windows/suite/build/thirdhand.exe, app/windows/suite/build-before/thirdhand.exe | Format-List Hash, Path
       - uses: actions/upload-artifact@v4
@@ -41,8 +42,8 @@ jobs:
   ordinary:
     needs: build
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { os: [windows-2025], suite: [hs_front.py 35], machine: [1, 2, 3] } }
+    timeout-minutes: 35
+    strategy: { fail-fast: false, matrix: { os: [windows-2025], suite: [turns.py 1380], machine: [1, 2, 3, 4] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/download-artifact@v4
@@ -50,7 +51,7 @@ jobs:
       - name: Clear the desktop
         run: ./.github/clear-desktop.ps1
       - name: Test
-        timeout-minutes: 26
+        timeout-minutes: 30
         run: |
           $python = (Get-Command python).Source; $out = "$PWD\ordinary.txt"; $done = "$PWD\done.txt"
           @"
@@ -63,7 +64,7 @@ jobs:
           echo %errorlevel% > $done
           "@ | Set-Content ordinary.cmd
           runas /trustlevel:0x20000 "$PWD\ordinary.cmd"
-          for ($i = 0; $i -lt 1500 -and -not (Test-Path $done); $i++) { Start-Sleep 1 }
+          for ($i = 0; $i -lt 1700 -and -not (Test-Path $done); $i++) { Start-Sleep 1 }
           Get-Content $out -Encoding utf8
           if (-not (Test-Path $done)) { "it didn't end"; exit 1 }
           exit [int](Get-Content $done).Trim()
