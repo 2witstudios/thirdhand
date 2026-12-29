@@ -63,9 +63,15 @@ pub(crate) fn of(own: isize, around: isize, top: isize) -> Option<isize> {
     if let Some(page) = [own, around].into_iter().find(|w| desk::class(*w) == PAGE) {
         return Some(page);
     }
-    let shown = || desk::inside(top).into_iter().filter(|w| desk::class(*w) == PAGE && desk::shown(*w));
-    let only = || shown().next().filter(|_| shown().count() == 1).unwrap_or(0);
+    let only = || if let [page] = shown_in(top)[..] { page } else { 0 };
     desk::class(top).starts_with("Chrome_WidgetWin").then(only)
+}
+
+/// The pages that a browser's window shows, or 0 if it shows none. Those of its other tabs are hidden.
+fn shown_in(top: isize) -> Vec<isize> {
+    let mut pages = desk::inside(top);
+    pages.retain(|w| desk::class(*w) == PAGE && desk::shown(*w));
+    if pages.is_empty() { vec![0] } else { pages }
 }
 
 /// What a look finds of the pages in the windows it reads.
@@ -87,11 +93,7 @@ impl Drawing {
 
     /// Whether the pages are drawn that weren't.
     pub(crate) fn back(&self) -> bool {
-        self.lacking.iter().all(|(_, top, _)| {
-            let mut pages = desk::inside(*top);
-            pages.retain(|w| desk::class(*w) == PAGE && desk::shown(*w));
-            !pages.is_empty() && pages.iter().all(|page| told(*page, clock::now()))
-        })
+        self.lacking.iter().all(|(_, top, _)| shown_in(*top).iter().all(|page| told(*page, clock::now())))
     }
 }
 
@@ -150,12 +152,13 @@ pub(crate) fn before(s: &Session, action: &Action, windows: &[Win], until: Momen
         Some(node) if node.control.in_page() => vec![node.host],
         Some(_) => return Ok(()),
         None => {
-            let inside = windows.first().map(|w| desk::inside(w.handle)).unwrap_or_default();
-            let known = s.nodes.values().filter(|n| n.control.in_page()).map(|n| n.host);
-            inside.into_iter().chain(known).collect()
+            let first = windows.first().filter(|w| w.class.starts_with("Chrome_WidgetWin"));
+            first.map(|w| shown_in(w.handle)).unwrap_or_default()
         }
     };
-    let pages: Vec<isize> = pages.into_iter().filter(|w| desk::class(*w) == PAGE).collect();
+    // One that closed meanwhile is found to be gone by the step itself.
+    let judged = |page: &isize| *page == 0 || desk::class(*page) == PAGE;
+    let pages: Vec<isize> = pages.into_iter().filter(judged).collect();
     ready(s.pid, windows, until, || pages.iter().all(|page| told(*page, clock::now())))
 }
 

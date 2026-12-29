@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-undrawn] } }
+on: { push: { branches: [pu/measure-dark] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -39,14 +39,23 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        browser: [chrome, edge]
-        page: [tiny, heavy, heavy busy]
+        kind: [win32, winui, winforms, wpf, chromiums]
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/download-artifact@v4
         with: { name: "suites-${{ matrix.os }}" }
+      - run: proof/apps/windows/build.ps1 ${{ matrix.kind }}
+        if: startsWith(matrix.kind, 'w')
+      - run: npm install --no-audit --no-fund; npx install-electron
+        if: matrix.kind == 'chromiums'
+        working-directory: proof/apps/electron
       - run: ./.github/clear-desktop.ps1
-      - timeout-minutes: 40
-        shell: bash
-        run: set -- ${{ matrix.page }}; python app/windows/suite/web/undrawn.py ${{ matrix.browser }} $1 40 $2 TRIAL_SHOWN TRIAL_BLIND
+      - if: matrix.kind != 'chromiums'
+        run: python app/windows/suite/dark.py ${{ matrix.kind }}
+      - if: matrix.kind == 'chromiums'
+        run: python app/windows/suite/dark.py electron proof/apps/electron/node_modules/electron/dist/electron.exe
+      - if: matrix.kind == 'chromiums' && always()
+        run: python app/windows/suite/dark.py webview
+      - if: matrix.kind == 'chromiums' && always()
+        run: python app/windows/suite/dark.py firefox

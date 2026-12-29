@@ -84,7 +84,7 @@ impl Wake {
     }
 
     /// The windows that should hold a page and have none, however long that has been so. Asked after [`waits`](Self::waits).
-    pub(crate) fn misses(&self, view: &View) -> Vec<Id> {
+    pub(crate) fn misses(&self, view: &View) -> Vec<(Id, Option<&'static str>)> {
         // What wasn't read may be the page.
         if view.cut || !self.pages && self.bare.is_none() {
             return Vec::new();
@@ -92,7 +92,7 @@ impl Wake {
         // Where there is no page at all, nobody knows which should hold it: a window without a name isn't told.
         let should = |w: &&[Control]| self.bare.is_some() || w[0].role == Role::Window;
         let windows = view.controls.chunk_by(|_, next| next.depth > 0).filter(should);
-        windows.filter(|w| !w.iter().any(|c| c.place.is_page())).map(|w| w[0].id).collect()
+        windows.filter(|w| !w.iter().any(|c| c.place.is_page())).map(|w| (w[0].id, None)).collect()
     }
 
     /// Whether the first pages are still to come. They come in pieces, so two reads have to say the same.

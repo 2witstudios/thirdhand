@@ -31,6 +31,11 @@ fn undrawn(level: Level) -> Desk {
     desk
 }
 
+/// What the agent hears of its one step.
+fn receipt(out: &engine::Outcome) -> &str {
+    out.text.lines().find(|line| line.starts_with("1. ")).unwrap()
+}
+
 fn hide(desk: &Desk) {
     let mut world = desk.fake.world();
     let app = &mut world.apps[0];
@@ -66,7 +71,7 @@ fn what_is_about_the_page_is_not_done_and_nobody_is_asked() {
         ] {
             let desk = undrawn(level);
             let out = desk.does(&[step]);
-            assert!(out.failed && out.text.contains(OFF), "{step:?}: {}", out.text);
+            assert!(out.failed && receipt(&out).contains(OFF), "{step:?}: {}", out.text);
             assert!(desk.fake.world().journal.is_empty(), "{step:?}: {}", out.text);
             assert!(desk.asked().is_empty(), "{step:?}: {:?}", desk.asked());
         }
@@ -117,12 +122,15 @@ impl Ask for Leaves<'_> {
 
 #[test]
 fn a_yes_does_nothing_in_a_page_that_went_meanwhile() {
-    let desk = with(does(w(Role::Button, "Pay now").at(SHOP), 1));
-    let person = Leaves(&desk, Mutex::default());
-    let call = Call { person: &person, ..desk.call() };
-    let out = desk.engine.act(&call, "App", &json!([{"do": "click", "target": "Pay now"}]));
-    assert_eq!(person.1.lock().unwrap().len(), 1, "{}", out.text);
-    assert!(out.failed && out.text.contains(OFF) && desk.record().is_empty(), "{}", out.text);
+    // A button of the page's, and one of the browser's that is about it.
+    for target in ["Pay now", "Downloads"] {
+        let desk = with(does(w(Role::Button, "Pay now").at(SHOP), 1));
+        let person = Leaves(&desk, Mutex::default());
+        let call = Call { person: &person, ..desk.call() };
+        let out = desk.engine.act(&call, "App", &json!([{"do": "click", "target": target}]));
+        assert_eq!(person.1.lock().unwrap().len(), 1, "{}", out.text);
+        assert!(out.failed && receipt(&out).contains(OFF) && desk.record().is_empty(), "{}", out.text);
+    }
 }
 
 /// It goes just after a tick. Nobody knows then whether that is on.

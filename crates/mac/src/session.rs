@@ -129,8 +129,7 @@ impl Session {
         let mut view = View { at, controls, focus, default, files, cut, loading, ..View::default() };
         let waits = self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
         view.loading |= waits;
-        view.pageless =
-            if waits { Vec::new() } else { self.wake.misses(&view).into_iter().map(|w| (w, None)).collect() };
+        view.pageless = if waits { Vec::new() } else { self.wake.misses(&view) };
         Ok(view)
     }
 
