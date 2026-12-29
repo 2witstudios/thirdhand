@@ -173,7 +173,7 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
         }
         // It raises its window, as an app may at any time.
         RAISE => raise(h),
-        DIALOG => dialog(h),
+        DIALOG => dialog(h, w.0 == 1),
         // For one click it is slow: it comes forward only a while after they pressed the button.
         WM_APP => slow(h, true),
         WM_LBUTTONDOWN if SLOW.swap(false, SeqCst) => {

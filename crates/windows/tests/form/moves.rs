@@ -9,7 +9,7 @@ use windows::core::{PCWSTR, w};
 
 /// What a test sends for this window to raise itself.
 pub(crate) const RAISE: u32 = WM_APP + 1;
-/// And for this it opens a dialog of its own, which doesn't become the active window.
+/// And for this it opens a dialog of its own, which doesn't become the active window. With a 1 it is the second.
 pub(crate) const DIALOG: u32 = WM_APP + 2;
 pub(crate) static SLOW: AtomicBool = AtomicBool::new(false);
 
@@ -49,7 +49,8 @@ unsafe extern "system" fn plain(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> 
 }
 
 /// One text, named by the word before it. Nothing here gives it the focus, as the system's own dialogs do.
-pub(crate) fn dialog(owner: HWND) {
+pub(crate) fn dialog(owner: HWND, second: bool) {
+    let (title, label) = if second { (w!("Tools"), w!("Motto")) } else { (w!("Dialog"), w!("Nickname")) };
     let class =
         WNDCLASSW { lpfnWndProc: Some(plain), lpszClassName: w!("ContractDialog"), ..Default::default() };
     let show = |class: PCWSTR, words, style, (x, y, width, height), of| {
@@ -59,11 +60,10 @@ pub(crate) fn dialog(owner: HWND) {
     };
     // SAFETY: the class and its name live as long as the program.
     unsafe { RegisterClassW(&class) };
-    if let Ok(new) =
-        show(class.lpszClassName, w!("Dialog"), WS_POPUPWINDOW | WS_CAPTION, (60, 60, 320, 120), owner)
+    if let Ok(new) = show(class.lpszClassName, title, WS_POPUPWINDOW | WS_CAPTION, (60, 60, 320, 120), owner)
     {
         let inside = WS_CHILD | WS_VISIBLE;
-        let _ = show(w!("Static"), w!("Nickname"), inside, (10, 10, 80, 24), new);
+        let _ = show(w!("Static"), label, inside, (10, 10, 80, 24), new);
         let _ = show(w!("Edit"), w!(""), inside | WS_TABSTOP | WS_BORDER, (100, 10, 180, 24), new);
         // SAFETY: a window of ours.
         let _ = unsafe { ShowWindow(new, SW_SHOWNOACTIVATE) };
