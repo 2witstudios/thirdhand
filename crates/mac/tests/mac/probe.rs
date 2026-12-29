@@ -2,22 +2,29 @@
 #![allow(dead_code, unused_variables)]
 use std::process::Command;
 use std::ptr::NonNull;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use hands::App;
 use mac_hands::{Mac, front};
 use objc2_application_services::{AXUIElement, AXValue, AXValueType};
 use objc2_core_foundation::{
-    CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGSize,
+    CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize,
 };
 use objc2_core_graphics::{
-    CGEvent, CGEventSource, CGEventSourceStateID, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowLayer,
-    kCGWindowNumber, kCGWindowOwnerName, kCGWindowOwnerPID,
+    CGEvent, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType, CGMouseButton,
+    CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowBounds,
+    kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerName, kCGWindowOwnerPID,
 };
 
 use super::{lines, named, until};
 
+#[allow(dead_code)]
+#[path = "hardware.rs"]
+mod hardware;
 #[allow(dead_code)]
 #[path = "raw.rs"]
 mod raw;
@@ -25,15 +32,16 @@ mod raw;
 type El = CFRetained<AXUIElement>;
 
 pub(super) const PAGE: &str = r#"<!doctype html><title>Selects</title>
-<label>Size <select id=s></select></label><button id=swap>Swap</button>
+<label>Size <select id=s></select></label><button id=soon>Swap soon</button>
 <label>Long <select id=l><optgroup label="First half"></optgroup><optgroup label="Second half"></optgroup></select></label><button id=again>Again</button><p id=done>Done: nothing</p>
 <script>
 const all = [];
 for (const name of ["Birch", "Cedar", "Delete the order"]) s.append(new Option(name));
 const say = what => { all.push(what); done.textContent = "Done: " + all.join(", ") + "; it is " + s.selectedIndex + " " + s.value; };
-for (const e of ["input", "change", "focus", "blur", "keydown", "mousedown", "click"]) s.addEventListener(e, () => say(e));
+for (const e of ["input", "change", "focus", "blur", "mousedown", "click"]) s.addEventListener(e, () => say(e));
+document.addEventListener("keydown", e => say("keydown " + e.key), true);
 const sort = names => names.forEach(n => s.append([...s.options].find(o => o.value === n)));
-swap.onclick = () => sort(["Delete the order", "Birch", "Cedar"]);
+soon.onclick = () => setTimeout(() => { sort(["Delete the order", "Birch", "Cedar"]); say("swapped"); }, 50 + Math.random() * 300);
 for (let n = 0; n < 300; n++) { const o = new Option("Row " + n); o.disabled = n === 7; l.children[n < 150 ? 0 : 1].append(o); }
 l.onchange = () => { done.textContent = "Done: long " + l.selectedIndex + " " + l.value; };
 again.onclick = () => { all.length = 0; sort(["Birch", "Cedar", "Delete the order"]); l.selectedIndex = 0; s.selectedIndex = 0; done.textContent = "Done: nothing"; };
@@ -54,7 +62,9 @@ fn text(el: &AXUIElement, name: &'static str) -> Option<String> {
 }
 
 fn kids(el: &AXUIElement) -> Vec<El> {
-    let Some(all) = get(el, "AXChildren").1.and_then(|v| v.downcast::<CFArray>().ok()) else { return Vec::new() };
+    let Some(all) = get(el, "AXChildren").1.and_then(|v| v.downcast::<CFArray>().ok()) else {
+        return Vec::new();
+    };
     let one = |n| {
         // SAFETY: a list of elements, and one of those in it, kept for longer than the list is.
         unsafe { NonNull::new(all.value_at_index(n).cast_mut().cast()).map(|p| CFRetained::retain(p)) }
@@ -66,8 +76,13 @@ fn names(el: &AXUIElement, actions: bool) -> Vec<String> {
     let mut out: *const CFArray = std::ptr::null();
     // SAFETY: the place is ours to write to, and what it is given belongs to us: a list of names.
     let all = unsafe {
-        let _ = if actions { el.copy_action_names(NonNull::from(&mut out)) } else { el.copy_attribute_names(NonNull::from(&mut out)) };
-        NonNull::new(out.cast_mut()).map(|p| CFRetained::cast_unchecked::<CFArray<CFString>>(CFRetained::from_raw(p)))
+        let _ = if actions {
+            el.copy_action_names(NonNull::from(&mut out))
+        } else {
+            el.copy_attribute_names(NonNull::from(&mut out))
+        };
+        NonNull::new(out.cast_mut())
+            .map(|p| CFRetained::cast_unchecked::<CFArray<CFString>>(CFRetained::from_raw(p)))
     };
     all.map(|all| all.iter().map(|n| n.to_string()).collect()).unwrap_or_default()
 }
@@ -129,7 +144,8 @@ fn menu(whole: &AXUIElement, select: &AXUIElement) -> Option<(&'static str, El, 
     let mut inside = Vec::new();
     all_in(select, "AXMenu", 1, &mut inside);
     full("in the select", inside).or_else(|| {
-        let beside = kids(whole).into_iter().filter(|k| text(k, "AXRole").as_deref() == Some("AXMenu")).collect();
+        let beside =
+            kids(whole).into_iter().filter(|k| text(k, "AXRole").as_deref() == Some("AXMenu")).collect();
         full("in the app", beside)
     })
 }
@@ -144,7 +160,8 @@ fn above() -> Vec<(i64, i64, i64, String)> {
         // SAFETY: names that the system defines and never changes.
         let (id, level, owner, name) =
             unsafe { (kCGWindowNumber, kCGWindowLayer, kCGWindowOwnerPID, kCGWindowOwnerName) };
-        let name = w.get(name).and_then(|n| Some(n.downcast_ref::<CFString>()?.to_string())).unwrap_or_default();
+        let name =
+            w.get(name).and_then(|n| Some(n.downcast_ref::<CFString>()?.to_string())).unwrap_or_default();
         Some((number(id)?, number(level)?, number(owner)?, name)).filter(|(_, level, ..)| *level > 0)
     };
     all.iter().filter_map(|w| of(&w)).collect()
@@ -152,7 +169,10 @@ fn above() -> Vec<(i64, i64, i64, String)> {
 
 fn place(el: &AXUIElement) -> Option<(CGPoint, CGSize)> {
     let (mut at, mut size) = (CGPoint::new(0.0, 0.0), CGSize::new(0.0, 0.0));
-    let (a, b) = (get(el, "AXPosition").1?.downcast::<AXValue>().ok()?, get(el, "AXSize").1?.downcast::<AXValue>().ok()?);
+    let (a, b) = (
+        get(el, "AXPosition").1?.downcast::<AXValue>().ok()?,
+        get(el, "AXSize").1?.downcast::<AXValue>().ok()?,
+    );
     // SAFETY: the places are ours to write to, and of the sort that is asked for.
     unsafe {
         a.value(AXValueType::CGPoint, NonNull::from(&mut at).cast());
@@ -178,141 +198,185 @@ fn wait(ms: u64) {
     std::thread::park_timeout(Duration::from_millis(ms));
 }
 
-/// Does something to the list from another thread, since a browser may answer only once the list is shut.
-fn opens(pid: i32, how: &'static str) -> Instant {
-    let (ready, go) = channel();
-    std::thread::spawn(move || {
-        let mine = raw::find(pid, "AXPopUpButton", "Size").expect("no list");
-        // SAFETY: takes any time.
-        let _ = unsafe { mine.set_messaging_timeout(3.0) };
-        ready.send(Instant::now()).unwrap();
-        if how == "AXExpanded" {
-            // SAFETY: a yes, where the app may say no.
-            let _ = unsafe { mine.set_attribute_value(&CFString::from_static_str(how), CFBoolean::new(true)) };
-        } else {
-            does(&mine, how);
+/// The list this browser has on the screen now, if any, and where. Only what is really on the screen counts: macOS lists a window also
+/// before it is shown and after it is gone.
+fn stands(pid: i32) -> Option<CGRect> {
+    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0)?;
+    // SAFETY: it is a list of such dictionaries, as its documentation says.
+    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
+    all.iter().find_map(|w| {
+        let number = |key| w.get(key)?.downcast_ref::<CFNumber>()?.as_i64();
+        // SAFETY: names that the system defines and never changes.
+        let (level, owner, bounds) = unsafe { (kCGWindowLayer, kCGWindowOwnerPID, kCGWindowBounds) };
+        if number(level)? != 101 || number(owner)? != i64::from(pid) {
+            return None;
         }
-    });
-    go.recv().unwrap()
+        let (bounds, mut at) = (w.get(bounds)?, CGRect::default());
+        // SAFETY: the system made the dictionary, and the place is ours.
+        unsafe { CGRectMakeWithDictionaryRepresentation(bounds.downcast_ref(), &raw mut at) }.then_some(at)
+    })
 }
 
-pub(super) fn tries(browser: &str, mac: &Mac, app: &App, page: &dyn Fn(&str)) {
-    let pid = i32::try_from(app.run).unwrap();
-    page("selects");
-    until(mac, app, "the page with a list", |v| !v.loading && named(v, "Again").is_some());
-    // SAFETY: takes any number, and what it gives may be told how long to wait.
-    let whole = unsafe { AXUIElement::new_application(pid) };
-    let _ = unsafe { whole.set_messaging_timeout(1.0) };
-    let done = || {
-        wait(500);
-        let view = until(mac, app, "the page", |v| lines(v).iter().any(|l| l.contains("Done: ")));
-        lines(&view).iter().find_map(|l| Some(l.split_once("Done: ")?.1.to_owned())).unwrap()
-    };
-    let select = || {
-        let el = raw::find(pid, "AXPopUpButton", "Size").expect("no list");
-        // SAFETY: as above.
-        let _ = unsafe { el.set_messaging_timeout(1.0) };
-        el
-    };
-    let again = || {
-        escape(pid);
-        wait(300);
-        raw::press(&raw::find(pid, "AXButton", "Again").expect("no button"));
-        wait(300);
-    };
-    let front = |name: &str| {
-        assert!(Command::new("open").args(["-a", name]).status().unwrap().success());
-        wait(1500);
-    };
-    front("TextEdit");
-    println!("       PROBE {browser} behind {:?}, its own number is {pid}", front::now().app);
+/// Looks at the screen all the time, and keeps when a list came and when it went.
+struct Watch(Arc<AtomicBool>, JoinHandle<Vec<(Instant, bool)>>);
 
-    let list = |name: &'static str| {
-        let el = raw::find(pid, "AXPopUpButton", name).expect("no list");
-        // SAFETY: as above.
-        let _ = unsafe { el.set_messaging_timeout(1.0) };
-        el
-    };
-    let stands = || above().iter().any(|w| w.1 == 101 && w.2 == i64::from(pid));
-    // Opens it, reads all names, and shuts it. What it held, and a line of times.
-    let reads = |name: &'static str, by_key: bool| {
-        let el = list(name);
-        let (p, s) = place(&el).unwrap();
-        let from = opens_it(pid, name);
-        let (mut window, mut first) = (None, None);
-        while first.is_none() && ms(from) < 2000 {
-            if window.is_none() && stands() {
-                window = Some(ms(from));
-            }
-            let mut inside = Vec::new();
-            all_in(&el, "AXMenu", 0, &mut inside);
-            first = inside.into_iter().find(|m| kids(m).len() > 1).or_else(|| {
-                let hit = at(&whole, p.x + 15.0, p.y + s.height / 2.0)?;
-                if text(&hit, "AXRole").as_deref() != Some("AXMenuItem") {
-                    return None;
+impl Watch {
+    fn new(pid: i32) -> Watch {
+        let end = Arc::new(AtomicBool::new(false));
+        let ends = end.clone();
+        Watch(
+            end,
+            std::thread::spawn(move || {
+                let (mut all, mut was) = (Vec::new(), false);
+                while !ends.load(Ordering::Relaxed) {
+                    let is = stands(pid).is_some();
+                    if is != was {
+                        all.push((Instant::now(), is));
+                        was = is;
+                    }
+                    wait(1);
                 }
-                get(&hit, "AXParent").1?.downcast::<AXUIElement>().ok()
-            });
-        }
-        let found = ms(from);
-        let menu_el = first?;
-        let held: Vec<(String, El)> = kids(&menu_el).into_iter().map(|o| (called(&o), o)).collect();
-        let read = ms(from);
-        let said = if by_key {
-            escape(pid);
-            0
-        } else {
-            does(&menu_el, "AXCancel")
-        };
-        while stands() && ms(from) < 3000 {
-            wait(1);
-        }
-        let gone = ms(from);
-        let line = format!("window after {window:?}, menu {found}, {} names {read}, window gone {gone} ms ({} said {said})", held.len(), if by_key { "Escape" } else { "AXCancel" });
-        if stands() {
-            escape(pid);
-        }
-        Some((held, line))
-    };
-    let ones = |held: &[(String, El)], name: &str| held.iter().find(|(n, _)| n == name).map(|(_, o)| o.clone());
-    for n in 0..24 {
-        again();
-        let (by_key, what) = (n % 2 == 1, ["Cedar", "Birch", "Cedar, swapped"][n / 2 % 3]);
-        let Some((held, line)) = reads("Size", by_key) else {
-            println!("       PROBE {browser} {n}: no menu in 2 s");
-            continue;
-        };
-        println!("       PROBE {browser} {n}: {line}; front {:?}", front::now().app);
-        let before = done();
-        if what.contains("swapped") {
-            raw::press(&raw::find(pid, "AXButton", "Swap").expect("no button"));
-            wait(500);
-        }
-        let Some(one) = ones(&held, what.split(',').next().unwrap()) else { continue };
-        let now = called(&one);
-        let from = Instant::now();
-        let said = does(&one, "AXPress");
-        let came = stands();
-        println!("       PROBE   the page before: {before}; {what}: it says “{now}” now, pressed: {said} after {} ms, window {came}; the page: {}", ms(from), done());
+                all
+            }),
+        )
     }
-    for n in 0..4 {
-        again();
-        let Some((held, line)) = reads("Long", n % 2 == 1) else {
-            println!("       PROBE {browser}, long {n}: no menu in 2 s");
-            continue;
+
+    fn told(self, from: Instant) -> String {
+        self.0.store(true, Ordering::Relaxed);
+        let all = self.1.join().unwrap();
+        let ms = |at: Instant| at.saturating_duration_since(from).as_millis();
+        let line = all.iter().map(|(at, on)| format!("{} {}", if *on { "came" } else { "went" }, ms(*at)));
+        let stood: u128 = all.chunks(2).filter(|c| c.len() == 2).map(|c| (c[1].0 - c[0].0).as_millis()).sum();
+        format!("stood {stood} ms ({})", line.collect::<Vec<_>>().join(", "))
+    }
+}
+
+/// What the person does meanwhile, in their own app that is in front.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Does {
+    Nothing,
+    Letter,
+    Return,
+    /// In their text, where no list is.
+    Beside,
+    /// Where the list stands, on its last option.
+    Over,
+}
+
+/// What is done with the list.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum How {
+    /// Not opened at all.
+    Not,
+    /// This option is pressed while it stands.
+    Open(&'static str),
+    /// Shut with Escape once it is really on the screen, and then this option, if any, is pressed.
+    Escape(Option<&'static str>),
+    /// Shut with the list's own action, and then the same.
+    Cancel(Option<&'static str>),
+}
+
+/// The person's app, with a text in it.
+struct Theirs {
+    pid: i32,
+    text: El,
+}
+
+impl Theirs {
+    fn new(browser: &str, over: (CGPoint, CGSize)) -> Theirs {
+        let file = std::env::temp_dir().join(format!("theirs-{}.txt", browser.len()));
+        std::fs::write(
+            &file,
+            format!("{}\n", "their words and no others in this line of it ".repeat(3)).repeat(30),
+        )
+        .unwrap();
+        assert!(Command::new("open").args(["-a", "TextEdit"]).arg(&file).status().unwrap().success());
+        wait(3000);
+        let pid = Command::new("pgrep").args(["-nx", "TextEdit"]).output().unwrap().stdout;
+        let pid = String::from_utf8(pid).unwrap().trim().parse().unwrap();
+        // SAFETY: takes any number.
+        let app = unsafe { AXUIElement::new_application(pid) };
+        let window = kids(&app).into_iter().find(|w| {
+            text(w, "AXRole").as_deref() == Some("AXWindow")
+                && raw::title(w).contains(&format!("theirs-{}", browser.len()))
+        });
+        let window = window.expect("no window of theirs");
+        let mut to = CGPoint::new(over.0.x - 30.0, over.0.y + over.1.height + 4.0);
+        let mut size = CGSize::new(720.0, 420.0);
+        // SAFETY: a point and a size, each given as what it is.
+        unsafe {
+            let to = AXValue::new(AXValueType::CGPoint, NonNull::from(&mut to).cast()).unwrap();
+            let size = AXValue::new(AXValueType::CGSize, NonNull::from(&mut size).cast()).unwrap();
+            let _ = window.set_attribute_value(&CFString::from_static_str("AXPosition"), &to);
+            let _ = window.set_attribute_value(&CFString::from_static_str("AXSize"), &size);
+        }
+        wait(500);
+        let mut areas = Vec::new();
+        all_in(&window, "AXTextArea", 3, &mut areas);
+        let text = areas.into_iter().next().expect("no text of theirs");
+        println!("       PROBE their text is at {:?}", place(&text));
+        Theirs { pid, text }
+    }
+
+    /// How many letters it has, and where the cursor is.
+    fn now(&self) -> (usize, isize) {
+        let mut range = [0isize; 2];
+        if let Some(v) = get(&self.text, "AXSelectedTextRange").1.and_then(|v| v.downcast::<AXValue>().ok()) {
+            // SAFETY: a range is two such numbers, and the kind is checked by the call.
+            unsafe { v.value(AXValueType::CFRange, NonNull::from(&mut range).cast()) };
+        }
+        (text(&self.text, "AXValue").unwrap_or_default().chars().count(), range[0])
+    }
+
+    /// A place in one of its lines, well to the right of any short list.
+    fn line(&self, n: usize) -> CGPoint {
+        let (at, size) = place(&self.text).expect("their text has no place");
+        // It is as high as all its lines, of which the first are in sight.
+        CGPoint::new(at.x + size.width - 120.0, at.y + 60.0 + 14.0 * n as f64)
+    }
+}
+
+fn click(to: CGPoint) {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    for kind in [CGEventType::MouseMoved, CGEventType::LeftMouseDown, CGEventType::LeftMouseUp] {
+        let event = CGEvent::new_mouse_event(source.as_deref(), kind, to, CGMouseButton::Left);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+        wait(10);
+    }
+}
+
+/// All options, also those in groups.
+fn options(menu: &AXUIElement) -> Vec<(String, El)> {
+    let mut all = Vec::new();
+    all_in(menu, "AXMenuItem", 2, &mut all);
+    all.into_iter().map(|o| (called(&o), o)).collect()
+}
+
+/// The menu of this list, once it tells more than one option.
+fn finds(whole: &AXUIElement, el: &AXUIElement, from: Instant) -> Option<(El, Vec<(String, El)>)> {
+    let (p, s) = place(el)?;
+    while ms(from) < 2000 {
+        let mut inside = Vec::new();
+        all_in(el, "AXMenu", 0, &mut inside);
+        let hit = || {
+            let mut up = at(whole, p.x + 15.0, p.y + s.height / 2.0)?;
+            for _ in 0..4 {
+                if text(&up, "AXRole").as_deref() == Some("AXMenu") {
+                    return Some(up);
+                }
+                up = get(&up, "AXParent").1?.downcast::<AXUIElement>().ok()?;
+            }
+            None
         };
-        println!("       PROBE {browser}, long {n}: {line}");
-        if n == 0 {
-            for (_, o) in held.iter().take(10).chain(held.iter().skip(148).take(6)) {
-                let on = get(o, "AXEnabled").1.and_then(|v| Some(v.downcast_ref::<CFBoolean>()?.as_bool()));
-                println!("       PROBE   {:?} title {:?} value {:?} enabled {on:?}", text(o, "AXRole"), text(o, "AXTitle"), text(o, "AXValue"));
+        for menu in inside.into_iter().chain(hit()) {
+            let all = options(&menu);
+            if all.len() > 1 {
+                return Some((menu, all));
             }
         }
-        for row in ["Row 250", "Row 7"] {
-            let said = ones(&held, row).map(|o| does(&o, "AXPress"));
-            println!("       PROBE   {row}, pressed while it is shut: {said:?}; the page: {}", done());
-        }
+        wait(1);
     }
+    None
 }
 
 fn opens_it(pid: i32, name: &'static str) -> Instant {
@@ -327,20 +391,192 @@ fn opens_it(pid: i32, name: &'static str) -> Instant {
     go.recv().unwrap()
 }
 
-#[allow(dead_code)]
-/// Safari told no options in the run before (52571909692).
-fn menu_never(browser: &str) -> bool {
-    browser == "Safari"
-}
-
 fn escape(pid: i32) {
-    press_key(pid, 53);
-}
-
-fn press_key(pid: i32, key: u16) {
     let source = CGEventSource::new(CGEventSourceStateID::Private);
     for down in [true, false] {
-        let key = CGEvent::new_keyboard_event(source.as_deref(), key, down);
+        let key = CGEvent::new_keyboard_event(source.as_deref(), 53, down);
         CGEvent::post_to_pid(pid, key.as_deref());
     }
+}
+
+fn presses(pid: i32, name: &str) {
+    raw::press(&raw::find(pid, "AXButton", name).expect("no button"));
+}
+
+pub(super) fn tries(browser: &str, mac: &Mac, app: &App, page: &dyn Fn(&str)) {
+    let pid = i32::try_from(app.run).unwrap();
+    page("selects");
+    until(mac, app, "the page with a list", |v| !v.loading && named(v, "Again").is_some());
+    // SAFETY: takes any number, and what it gives may be told how long to wait.
+    let whole = unsafe { AXUIElement::new_application(pid) };
+    let _ = unsafe { whole.set_messaging_timeout(1.0) };
+    let done = || {
+        wait(400);
+        let mut out = "nothing is told".to_owned();
+        let from = Instant::now();
+        while ms(from) < 3000 {
+            let view = until(mac, app, "the page", |_| true);
+            if let Some(l) = lines(&view).iter().find_map(|l| Some(l.split_once("Done: ")?.1.to_owned())) {
+                out = l;
+                break;
+            }
+        }
+        out
+    };
+    let list = |name: &'static str| {
+        let el = raw::find(pid, "AXPopUpButton", name).expect("no list");
+        // SAFETY: as above.
+        let _ = unsafe { el.set_messaging_timeout(1.0) };
+        el
+    };
+    let theirs = Theirs::new(browser, place(&list("Size")).unwrap());
+    println!("       PROBE {browser} is {pid} behind {:?}; theirs is {}", front::now().app, theirs.pid);
+    println!(
+        "       PROBE before anything is opened the lists say “{}” and “{}”",
+        text(&list("Size"), "AXValue").unwrap_or_default(),
+        text(&list("Long"), "AXValue").unwrap_or_default()
+    );
+
+    let mut turn = 0;
+    // One time. `late`: the page puts its options in another order so long after that was asked for.
+    let mut one = |of: &'static str, how: How, person: Does, after: u64, swaps: bool| {
+        turn += 1;
+        if stands(pid).is_some() {
+            println!("       PROBE   LEFT OPEN by the one before");
+            escape(pid);
+            wait(500);
+        }
+        presses(pid, "Again");
+        wait(300);
+        // Their cursor somewhere else than where the click will go.
+        if person == Does::Beside {
+            click(theirs.line(turn % 2 * 5));
+            wait(700);
+        }
+        let (el, was, watch) = (list(of), theirs.now(), Watch::new(pid));
+        if swaps {
+            presses(pid, "Swap soon");
+        }
+        let from = if how == How::Not { Instant::now() } else { opens_it(pid, of) };
+        let to = theirs.line((turn + 1) % 2 * 5);
+        let hand = std::thread::spawn(move || {
+            let mut to = to;
+            if person == Does::Over {
+                let Some(at) =
+                    std::iter::repeat_with(|| stands(pid)).take_while(|_| ms(from) < 1000).flatten().next()
+                else {
+                    return None;
+                };
+                to = CGPoint::new(at.origin.x + at.size.width / 2.0, at.origin.y + at.size.height - 15.0);
+            }
+            let left = (u128::from(after)).saturating_sub(if person == Does::Over { 0 } else { ms(from) });
+            wait(left as u64);
+            let (then, there) = (ms(from), stands(pid).is_some());
+            match person {
+                Does::Nothing => return None,
+                Does::Letter => hardware::key(0, false),
+                Does::Return => hardware::key(36, false),
+                Does::Beside | Does::Over => click(to),
+            }
+            Some((then, there))
+        });
+        let mut said = String::new();
+        if how != How::Not {
+            match finds(&whole, &el, from) {
+                None => said = "no menu in 2 s".to_owned(),
+                Some((menu, held)) => {
+                    said = format!("{} names after {}", held.len(), ms(from));
+                    let press = |name: &str| {
+                        let named = held.iter().filter(|(n, _)| n == name).collect::<Vec<_>>();
+                        let Some((_, o)) = named.first() else { return format!("; no option “{name}”") };
+                        let began = ms(from);
+                        let code = does(o, "AXPress");
+                        format!(
+                            "; “{name}” ({} of it) pressed at {began}: {code} at {}",
+                            named.len(),
+                            ms(from)
+                        )
+                    };
+                    let gone = || {
+                        while stands(pid).is_some() && ms(from) < 4000 {
+                            wait(1);
+                        }
+                    };
+                    match how {
+                        How::Not => {}
+                        How::Open(name) => said += &press(name),
+                        How::Escape(then) => {
+                            while stands(pid).is_none() && ms(from) < 1500 {
+                                wait(1);
+                            }
+                            said += &format!("; Escape at {}", ms(from));
+                            escape(pid);
+                            gone();
+                            said += &then.map(press).unwrap_or_default();
+                        }
+                        How::Cancel(then) => {
+                            said += &format!("; AXCancel at {}", ms(from));
+                            said += &format!(": {}", does(&menu, "AXCancel"));
+                            gone();
+                            said += &then.map(press).unwrap_or_default();
+                        }
+                    }
+                }
+            }
+        }
+        let theirs_at = hand.join().unwrap();
+        while stands(pid).is_some() && ms(from) < 4000 {
+            wait(5);
+        }
+        let left = stands(pid).is_some();
+        wait(600);
+        let stood = watch.told(from);
+        let (now, front) = (theirs.now(), front::now().app);
+        println!(
+            "       PROBE {browser} | {of} | {how:?}{} | {person:?} {after} at {theirs_at:?} | {stood}{} | {said} | the page: {} | theirs {:+} letters, cursor {} -> {}{}",
+            if swaps { " swapped" } else { "" },
+            if left { " AND IS STILL THERE" } else { "" },
+            done(),
+            now.0 as isize - was.0 as isize,
+            was.1,
+            now.1,
+            if front.map(i64::from) == Some(i64::from(theirs.pid)) {
+                ""
+            } else {
+                " | THE FRONT IS NOT THEIRS"
+            }
+        );
+        if left {
+            escape(pid);
+            wait(500);
+        }
+    };
+    let times = [20, 60, 100, 150, 200, 260];
+    // That what they do is seen here at all.
+    for person in [Does::Letter, Does::Return, Does::Beside, Does::Beside] {
+        one("Size", How::Not, person, 20, false);
+    }
+    // Pressed while it is open: alone, with the person at work, with an option that is chosen already or isn't there, and in another order.
+    for n in 0..10 {
+        one("Size", How::Open(["Cedar", "Delete the order"][n % 2]), Does::Nothing, 0, false);
+    }
+    for person in [Does::Letter, Does::Return, Does::Beside] {
+        times.into_iter().for_each(|at| one("Size", How::Open("Cedar"), person, at, false));
+    }
+    for at in [0, 0, 0, 30, 30, 60] {
+        one("Size", How::Open("Cedar"), Does::Over, at, false);
+    }
+    (0..4).for_each(|_| one("Size", How::Open("Birch"), Does::Nothing, 0, false));
+    (0..10).for_each(|_| one("Size", How::Open("Cedar"), Does::Nothing, 0, true));
+    for name in ["Row 250", "Row 250", "Row 250", "Row 7", "Row 7"] {
+        one("Long", How::Open(name), Does::Nothing, 0, false);
+    }
+    // Shut without a choice, and with one after it.
+    for n in 0..8 {
+        one("Size", How::Escape((n % 2 == 1).then_some("Cedar")), Does::Nothing, 0, false);
+        one("Size", How::Escape(None), [Does::Letter, Does::Return][n % 2], times[n % 6], false);
+    }
+    times.into_iter().for_each(|at| one("Size", How::Escape(None), Does::Beside, at, false));
+    (0..4).for_each(|_| one("Size", How::Cancel(None), Does::Nothing, 0, false));
+    times.into_iter().for_each(|at| one("Size", How::Cancel(None), Does::Letter, at, false));
 }

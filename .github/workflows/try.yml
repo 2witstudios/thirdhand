@@ -14,13 +14,13 @@ jobs:
   rows:
     needs: check
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: rustup toolchain install
       - name: Lists from behind
-        timeout-minutes: 14
+        timeout-minutes: 30
         env: { THIRDHAND_TRACE: 1, THIRDHAND_ROWS: probe }
         run: |
           program=$(cargo test -p mac-hands --locked --test web --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
