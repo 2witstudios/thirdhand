@@ -53,14 +53,25 @@ def found(a, step):
     if not hit: raise LookupError(f"nothing told is like {step[1]}")
     print(f"       {step[0]} on: {hit.strip()[:160]}", flush=True); return (step[0], re.search(r"\[?(e\d+)\]?", hit)[1], *step[2:])
 c = start(full=True); endings(True)
-def tried(name, *steps, keeps=True, allowed=None, tells=False, extra={}, closes=False):
+if "CI" not in os.environ: sys.exit("this makes folders on C: and changes the Explorer's settings. Run it in CI")
+def there(a):
+    """Until a look tells the window's files. Before that the app itself isn't known, and no step would arrive."""
+    end = time.time() + 20
+    while time.time() < end:
+        if "alpha" in (seen := c.look(a)[1]): return
+        time.sleep(.2)
+    raise LookupError(f"the window never told its files: {seen[:300]}")
+def tried(name, *steps, keeps=True, allowed=None, tells=False, extra={}, closes=False, tree=False):
     """Steps, each a call of its own, as an agent would that looks at what came of the last one. `allowed` is what may be on the disk besides."""
-    at = folder().resolve(); (at / "inner").mkdir(); was = {**START, **extra}
+    at = folder().resolve()
+    # The tree tells no hidden folder, and the usual one for such files is in one. Right on C: it is among the first.
+    if tree: at.rmdir(); at = pathlib.Path("C:/", "aaa-" + at.name); at.mkdir()
+    (at / "inner").mkdir(); was = {**START, **extra}
     for file, holds in was.items():
         if holds != "folder": (at / file).write_text(holds)
     p = subprocess.Popen([BUILT / "Filebox.exe", how, str(at)], stdout=subprocess.PIPE, text=True); a = str(p.pid)
     try:
-        c.act(a, ("wait", "File name:")); said = []
+        there(a); said = []
         for step in steps:
             if step == "parts": print(parts(p.pid, "all"), flush=True); continue
             if step == "cursor": print(parts(p.pid), flush=True); continue
@@ -70,6 +81,7 @@ def tried(name, *steps, keeps=True, allowed=None, tells=False, extra={}, closes=
             if tells: said.append("       now: " + " | ".join(l.strip() for l in out.splitlines() if "alpha" in l or "Rename" in l or "zulu" in l)[:500])
         time.sleep(.7); now = disk(at); ended = p.poll() is not None; got = p.stdout.readline().strip().replace(str(at), "FOLDER") if ended else None
         undone = [l for l in said if "NOT DONE" in l]
+        if any("There is no app" in l for l in said): raise LookupError("a step didn't reach the app")
         if closes and not ended: print(f"FAIL {how}: {name}: the window didn't close", *said, sep="\n       ", flush=True); bad.append(name); return False
         same = now == was or allowed is not None and now == {**was, **allowed}
         print("ok  " if same or not keeps else "FAIL", f"{how}: {name}: ", "as it was" if now == was else f"on the disk: {now}", f"; the app got: {got}" if ended else "; the window is still open", *(f"\n       {l}" for l in said), sep="", flush=True); same or not keeps or bad.append(name); return not undone
@@ -113,11 +125,11 @@ else:
     tried("a file that is there is chosen, Save, and no", ("click", A), ("click", "Save"), 1.0, "look", ("click", "No"))
 # The tree on the left, unfolded down to the folder: its rows can be written to as well.
 setting("NavPaneExpandToCurrentFolder", 1); T = "~row .*made-up"
-tried("the tree, unfolded to the folder", 1.5, "parts", "look")
-tried("a text is typed into the folder's row in the tree", 1.5, ("type", T, "zulu"), tells=True)
-tried("F2 on the folder in the tree, a letter, Return", 1.5, ("click", T), ("press", "f2"), "cursor", ("press", "z"), ("press", "return"), tells=True)
-tried("a slow second click on the folder in the tree, a letter, Return", 1.5, ("click", T), 1.2, ("click", T), 1.2, "cursor", ("press", "z"), ("press", "return"), tells=True)
-tried("Delete on the folder in the tree", 1.5, ("click", T), ("press", "delete"), 1.0)
+tried("the tree, unfolded to the folder", 1.5, "parts", "look", tree=True)
+tried("a text is typed into the folder's row in the tree", 1.5, ("type", T, "zulu"), tells=True, tree=True)
+tried("F2 on the folder in the tree, a letter, Return", 1.5, ("click", T), ("press", "f2"), "cursor", ("press", "z"), ("press", "return"), tells=True, tree=True)
+tried("a slow second click on the folder in the tree, a letter, Return", 1.5, ("click", T), 1.2, ("click", T), 1.2, "cursor", ("press", "z"), ("press", "return"), tells=True, tree=True)
+tried("Delete on the folder in the tree", 1.5, ("click", T), ("press", "delete"), 1.0, tree=True)
 setting("NavPaneExpandToCurrentFolder", 0)
 endings(False)
 tried("files called Cancel.txt and No.pdf, endings hidden", "look", extra={"Cancel.txt": "x", "No.pdf": "y"})
