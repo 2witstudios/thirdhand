@@ -15,8 +15,8 @@ const PARTS: &str = "<p>Inner text</p><button onclick=\"fetch('/did?inner')\">In
   <script>onkeydown=()=>{fetch('/did?key')}</script>";
 const DOT: &str = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
 
-/// It waits for the next page and writes nothing, and goes there in the same tab.
-const GOES_ON: &str = "<script>setInterval(()=>fetch('/next').then(a=>a.text()).then(t=>{if(t)location.replace(t)}),250)</script>";
+/// It waits for the next page and writes nothing, and goes there in the same tab. Only the tab in sight does.
+const GOES_ON: &str = "<script>setInterval(()=>document.hidden||fetch('/next').then(a=>a.text()).then(t=>{if(t)location.replace(t)}),250)</script>";
 
 /// The forbidden website's page, where all of it can be written in.
 fn written(how: &str, title: &str) -> String {
