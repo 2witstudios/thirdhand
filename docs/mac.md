@@ -508,7 +508,9 @@ file's name, nothing is done, as the name could be taken half written. In Safari
 52535580441). A click still goes where nothing is known to have the cursor: otherwise an agent couldn't close
 such a window.
 
-A part of such a window that doesn't say what it is isn't used, and costs nobody the rest. One of the windows themselves that can't say is waited for.
+A part of such a window that doesn't say what it is isn't used, and costs nobody the rest. One of the windows themselves that can't say is waited
+for. So is anything right on a window that says nothing at all, not even its role, as it could be a window too: nothing is written or clicked in that
+app until it answers. Not seen so far.
 
 Right before each key and each item of the menu bar it is looked at once more what has the cursor. If that can't be told, or if it is in a window that
 isn't an app's ordinary one, nothing is sent while such a window is open: "Rename" brings up a field in a small window of its own, which says nothing
