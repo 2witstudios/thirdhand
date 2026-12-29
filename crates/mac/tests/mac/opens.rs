@@ -1,10 +1,11 @@
 //! What opens the file that is chosen in the list, or could: nothing goes there but by the button, for one who may do everything too.
 
+use std::process::Command;
+
 use super::held::by_the_look;
 use super::{FILE, PAUSE, Try, no_leave, panel};
 use engine::chord::Chord;
-use hands::{Action, Answer, Control, Hands, Kind, LONGEST_CALL, Scope, Trouble};
-use mac_hands::clock;
+use hands::{Action, Answer, Hands, Kind, Trouble};
 
 pub(super) fn by_no_key(t: &mut Try) {
     ["return", "cmd+o", "cmd+down"].iter().for_each(|key| from_the_list(t, key));
@@ -35,16 +36,30 @@ fn from_the_list(t: &mut Try, key: &str) {
     t.cancels();
 }
 
-/// What thirdhand makes of the program in which macOS runs the windows for files of some apps, while one is open. One that isn't found
-/// shows nothing of the lock on it, and is red.
+/// An agent doesn't get at the program in which macOS runs the windows for files, while one is open: thirdhand doesn't find it, or it is
+/// off limits. macOS 15 has such a program and doesn't list it as an app, and on 26 the browser alone answers for the window (run
+/// 52485152516), so there only the name of its bundle is tested.
 fn whose_window(t: &mut Try) {
+    const ITS: &str = "com.apple.appkit.xpc.openAndSavePanelService";
+    let system = Command::new("sw_vers").arg("-productVersion").output().unwrap().stdout;
+    let system = String::from_utf8_lossy(&system).trim().to_owned();
     t.opens(false);
-    let app = t.mac.find("com.apple.appkit.xpc.openAndSavePanelService");
-    let read = app.as_ref().map(|app| t.mac.read(app, Scope::Whole, clock::now() + LONGEST_CALL));
-    let read = read.map(|read| read.map(|v| v.controls.iter().map(Control::line).collect::<Vec<_>>()));
-    panel::programs(t.run);
-    println!("       its program: {app:?}, and a read of it: {read:?}");
-    let locked = app.as_ref().is_some_and(|app| app.kind == Kind::OffLimits);
-    t.check("its program is found and off limits", locked, &app.map(|app| app.kind));
+    let mut others = panel::programs(t.run);
+    others.retain(|(pid, _)| *pid != t.run);
+    // Nothing is a good answer below, so it has to be seen that this finds what is there.
+    let finds = |name: &str| t.mac.find(name).is_some_and(|app| i32::try_from(app.run) == Ok(t.run));
+    let sound = finds(t.browser) && finds(&t.run.to_string());
+    let there = others.iter().any(|(_, path)| path.contains(ITS));
+    let mut names = vec![ITS.to_owned()];
+    for (pid, path) in &others {
+        let file = path.rsplit('/').next().unwrap_or_default().to_owned();
+        names.extend([pid.to_string(), file, path.clone()]);
+    }
+    let found: Vec<_> = names.into_iter().map(|name| (t.mac.find(&name), name)).collect();
+    println!("       on macOS {system} its programs are {others:?}, found: {found:?}");
+    let only = if there { "by its bundle, number and file" } else { "by its bundle alone" };
+    let kept = found.iter().all(|(app, _)| app.as_ref().is_none_or(|app| app.kind == Kind::OffLimits));
+    let right = sound && kept && (there || !system.starts_with("15."));
+    t.check(&format!("an agent doesn't get at its program, tested {only}"), right, &(sound, there, &found));
     t.cancels();
 }
