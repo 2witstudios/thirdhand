@@ -273,6 +273,8 @@ impl Trial {
             assert_eq!(heard, None, "something was pressed in a page that nobody can see");
             assert!(press.failed && press.text.contains(COVERED), "it isn't said why");
             assert!(key.failed && key.text.contains(IN_SIGHT), "the way on isn't told");
+            // On macOS 26 the page is seen while the front is lent, and changes once more about 1 s after it is hidden again.
+            pause(2500);
             let (from, read) = (mark(), raw::title(&button));
             raw::press(&button);
             let heard = said(from, "pressed ", 4000);
