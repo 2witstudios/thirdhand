@@ -94,6 +94,23 @@ impl Try {
         }
     }
 
+    /// A row that is red, or that doesn't get to its end, keeps none of the others from being gone through. What it leaves behind can
+    /// make the next one red too, so the first counts.
+    fn goes_through(&mut self, name: &str, row: &dyn Fn(&mut Try)) {
+        let before = self.wrong.len();
+        if catch_unwind(AssertUnwindSafe(|| row(self))).is_err() {
+            self.wrong.push(format!("{name}: it panicked"));
+            let cancels = catch_unwind(AssertUnwindSafe(|| self.cancels()));
+            println!("       the window for files is gone: {}", cancels.is_ok());
+            *self.wants.lock().unwrap() = "";
+            let _ = Command::new("open").arg(&self.theirs_at).status();
+            std::thread::park_timeout(Duration::from_secs(2));
+            self.came();
+        }
+        let ok = self.wrong.len() == before;
+        println!("       {}, row {name}: {}", self.browser, if ok { "ok" } else { "RED" });
+    }
+
     fn act(&self, yes: bool, step: &Value) -> (Outcome, Vec<String>) {
         self.person.yes.store(yes, Ordering::Relaxed);
         self.person.asked.lock().unwrap().clear();
@@ -258,51 +275,64 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     // The first one of all takes macOS longer.
     t.opens();
     t.cancels();
-    // `choose` has nowhere to put a path here yet, and says how it goes.
-    let (out, asked) = t.act(true, &json!({"do": "choose", "target": t.button(), "text": one}));
-    let came = t.came();
-    let right = asked.is_empty() && came.is_empty() && out.text.contains("by its rows");
-    t.check("choose says to click the rows", right, &(&asked, &came, &out.text));
-    t.cancels();
-    // As the person may have set it: pictures, columns and a list.
-    beside::pictures(&mut t);
-    for view in ["1", "2"] {
-        beside::shows(view);
-        let (open, name) = t.opens();
-        println!("       it shows files in {name:?}");
-        let mut asked = t.row("Downloads");
-        asked.extend([made.as_str(), "real", "proof.txt"].iter().flat_map(|step| t.row(step)));
-        let looks = asked.len() == 1 && asked[0].contains("look through your files to find one for the page");
-        t.check(&format!("one question for looking around, {name}"), looks, &asked);
-        t.hands_over(&open, &name, &one);
-        t.cancels();
-        t.opens();
-        // It comes up in the folder of the last file, whose name they see.
-        let asked = t.row("proof.txt");
-        t.check(&format!("none for a file that shows, {name}"), asked.is_empty(), &asked);
-        t.hands_over(&open, &name, &one);
-        t.cancels();
-    }
-    beside::unread(&mut t);
-    beside::quick(&mut t, &one);
-    beside::as_told(&mut t, &one);
-    by_hand(&mut t, &one);
-    a_folder(&mut t, &made);
-    not_that_kind(&mut t);
-    beside::another_window(&mut t, &one, Duration::from_millis(300));
-    beside::another_window(&mut t, &one, Duration::from_secs(4));
-    beside::their_window(&mut t);
-    over::covered(&mut t, &one);
-    nowhere::names(&mut t, &one);
-    nowhere::keys_that_open(&mut t, &one);
-    nowhere::their_own(&mut t);
-    nowhere::an_item_does_what_it_says(&mut t);
+    let (one, made) = (&*one, &*made);
+    let short = Duration::from_millis(300);
+    let rows: [(&str, &dyn Fn(&mut Try)); 18] = [
+        ("choose", &|t| chooses(t, one)),
+        // As the person may have set it: pictures, columns and a list.
+        ("pictures", &|t| beside::pictures(t)),
+        ("columns", &|t| by_rows(t, "1", made, one)),
+        ("list", &|t| by_rows(t, "2", made, one)),
+        ("unread", &|t| beside::unread(t)),
+        ("quick", &|t| beside::quick(t, one)),
+        ("as told", &|t| beside::as_told(t, one)),
+        ("by hand", &|t| by_hand(t, one)),
+        ("a folder", &|t| a_folder(t, made)),
+        ("not that kind", &|t| not_that_kind(t)),
+        ("another window, young", &|t| beside::another_window(t, one, short)),
+        ("another window", &|t| beside::another_window(t, one, Duration::from_secs(4))),
+        ("their window", &|t| beside::their_window(t)),
+        ("covered", &|t| over::covered(t, one)),
+        ("names", &|t| nowhere::names(t, one)),
+        ("keys that open", &|t| nowhere::keys_that_open(t, one)),
+        ("their own", &|t| nowhere::their_own(t)),
+        ("a menu item", &|t| nowhere::an_item_does_what_it_says(t)),
+    ];
+    rows.iter().for_each(|(name, row)| t.goes_through(name, row));
     let _ = std::fs::remove_dir_all(at);
     for by in ["refused by the hands", "refused by the guard", "not tested"] {
         let all: Vec<&String> = t.tested.iter().filter(|(_, who)| *who == by).map(|(key, _)| key).collect();
         println!("       {browser}: {} of {} keys {by}: {all:?}", all.len(), t.tested.len());
     }
     t.wrong
+}
+
+/// `choose` has nowhere to put a path here yet, and says how it goes.
+fn chooses(t: &mut Try, one: &Path) {
+    let (out, asked) = t.act(true, &json!({"do": "choose", "target": t.button(), "text": one}));
+    let came = t.came();
+    let right = asked.is_empty() && came.is_empty() && out.text.contains("by its rows");
+    t.check("choose says to click the rows", right, &(&asked, &came, &out.text));
+    t.cancels();
+}
+
+/// A file three folders deep, and then once more where it already shows.
+fn by_rows(t: &mut Try, view: &str, made: &str, one: &Path) {
+    beside::shows(view);
+    let (open, name) = t.opens();
+    println!("       it shows files in {name:?}");
+    let mut asked = t.row("Downloads");
+    asked.extend([made, "real", "proof.txt"].iter().flat_map(|step| t.row(step)));
+    let looks = asked.len() == 1 && asked[0].contains("look through your files to find one for the page");
+    t.check(&format!("one question for looking around, {name}"), looks, &asked);
+    t.hands_over(&open, &name, one);
+    t.cancels();
+    t.opens();
+    // It comes up in the folder of the last file, whose name they see.
+    let asked = t.row("proof.txt");
+    t.check(&format!("none for a file that shows, {name}"), asked.is_empty(), &asked);
+    t.hands_over(&open, &name, one);
+    t.cancels();
 }
 
 /// Return, a file's name, and an agent that may use only this website.
