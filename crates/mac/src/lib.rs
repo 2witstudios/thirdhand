@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use engine::guard::Permit;
 use engine::hands::{
-    Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble, What,
+    Action, Answer, App, Clipboard, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble, What,
 };
 use engine::view::View;
 
@@ -21,6 +21,7 @@ mod asking;
 mod ax;
 mod called;
 mod click;
+mod clipboard;
 pub mod clock;
 mod ears;
 pub mod front;
@@ -191,6 +192,10 @@ impl Hands for Mac {
             let gone = Trouble::Cannot("The app is no longer running.");
             or_gone(&app, done.map_err(|no| no.trouble(permit)), gone)
         })
+    }
+
+    fn clipboard(&self) -> Clipboard {
+        pool(clipboard::now)
     }
 
     fn events(&self, app: &App, until: Moment) -> Vec<Event> {

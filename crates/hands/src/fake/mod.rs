@@ -23,8 +23,8 @@ pub use world::World;
 use world::Says;
 
 use crate::{
-    Action, Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Permit, Person, Scope, Trouble,
-    View, What,
+    Action, Answer, App, Clipboard, Event, Hands, Holds, LONGEST_CALL, Menu, MenuItem, Moment, Permit,
+    Person, Scope, Trouble, View, What,
 };
 
 /// The run of the person's own app, which has no windows an agent could use.
@@ -39,6 +39,7 @@ impl Fake {
     pub fn new(apps: Vec<FakeApp>) -> Fake {
         let mut world = World::default();
         world.apps = apps;
+        world.clipboard.holds = Holds::Plain;
         world.front = Some(ELSEWHERE);
         Fake(Mutex::new(world))
     }
@@ -118,6 +119,10 @@ impl Hands for Fake {
 
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
         self.world().act(permit, until)
+    }
+
+    fn clipboard(&self) -> Clipboard {
+        self.world().clipboard
     }
 
     fn events(&self, app: &App, until: Moment) -> Vec<Event> {

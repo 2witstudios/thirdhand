@@ -293,6 +293,7 @@ A step that needs the front is judged before the front is borrowed. In front the
 - **Not every sum is recognised**: one in words ("forty-five dollars"), one with only a sign that is also a plain word or number and nothing to tell them apart (`R2`, `Fr. 3`), points, credits and tokens, a price whose digits and currency are two texts, and one that is a picture.
 - **What the question doesn't tell, it doesn't say**: other buttons, and texts that are neither of the step nor a warning. It says so where files, names, sums or things filled in are left out.
 - **A field on a page that is called "Search" is taken for one.**
+- **A file that was copied or selected can reach a website by two ways that nobody is asked about**: an item of the menu Services whose name says nothing of sending, and "Open With" a website that was installed as an app. A paste into a page is refused ([the contract](contract.md) says how, and where it isn't noticed), and nothing here can drag.
 - **With any website closed, a browser's own buttons that thirdhand doesn't know aren't shown to the agent**, so it can't use them.
 - **The browser is believed about its page's address.** One that keeps a wrong one, as a browser with a hostile extension could, is taken at its word.
 - **An app can lie.** A harmful button called "Settings" runs, and so does a choice beside an "Apply" that does nothing.

@@ -428,6 +428,19 @@ happens; why it did isn't known.
 While a window for files, a sheet or a modal dialog is open, command keys are refused, except select all, copy, cut,
 paste and undo. Command-Shift-G in such a window opens a field that takes any path, past the rules about files.
 
+## What is on the clipboard
+
+Only the names of its kinds are asked for, and how often it changed: `NSPasteboard.types` and `changeCount`. A file is one of these, by a
+part of the name: `file-url`, `promise`, `filenames`, and Carbon's `furl` and `hfs `. Text with files in it (`flat-rtfd`) can't be
+told from text with pictures without reading it, so that isn't known, and isn't pasted into a page.
+
+## Letters while Command is held
+
+Many keyboards have other letters while Command is held, and an app goes by those. So the key for Command with a letter is looked up
+with Command held. Of the 264 layouts of macOS 27.2, 115 have a letter other than V whose key is Command-V to an app: K on "Dvorak -
+QWERTY ⌘", М on the Russian one. Looked up without Command, such a key would have pasted. The other way round, 122 layouts have no V
+of their own, and Command-V can be pressed there only like this. Asked with a program that reads the layouts and presses nothing.
+
 ## Options in a page's own list
 
 Some pages build a list from plain text, with nothing to press. Such a text counts as an option, and can be clicked,

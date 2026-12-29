@@ -311,6 +311,7 @@ impl<'a> Run<'a> {
             match done {
                 Ok(acted) => return Ok(self.refs.borrow_mut().uses(acted)),
                 Err(Undone::Over(receipt)) => return Err(receipt),
+                Err(Undone::Never(no)) => return Err(self.refused(no)),
                 // It isn't what was judged: judge what it is now.
                 Err(_) if tries < 3 => self.look(Scope::Visible)?,
                 Err(_) => return Err(failed("It keeps changing, so it wasn't used.")),
@@ -331,6 +332,7 @@ impl<'a> Run<'a> {
             self.noted.push((self.at, format!("what may have gone along: {goes}")));
         }
         let receipt = self.see(&acted);
+        let receipt = self.watch.pasted(&acted, receipt);
         self.remember(&acted, &receipt);
         Ok(receipt)
     }
@@ -378,17 +380,15 @@ impl<'a> Run<'a> {
         let (calm, busy) = (began + self.watch.limits.settle, began + self.watch.limits.busy);
         loop {
             let last = self.seen.clone();
-            let quiet = self.watch.now() + self.watch.limits.quiet;
-            let something = self.watch.pause(quiet)?;
+            let something = self.watch.pause(self.watch.now() + self.watch.limits.quiet)?;
             self.look(Scope::Visible)?;
             // "Loading…": the app says it isn't done, or its browser does. It can say so of two things in the same words.
             let times = |view: &View, text: &str| view.texts().filter(|t| *t == text).count();
             let more = |t: &str| t.ends_with('…') && times(&self.told, t) > times(was, t);
             let loading = self.told.loading && !was.loading || self.told.texts().any(more);
             let now = self.watch.now();
-            let before = self.before_last.as_ref();
             let due = self.due.is_some_and(|due| now < due)
-                && before.is_some_and(|before| !receipt::can_answer(before, &self.told));
+                && self.before_last.as_ref().is_some_and(|before| !receipt::can_answer(before, &self.told));
             if !loading && !due && (now >= calm || !something && self.seen.same(&last)) || now >= busy {
                 return Ok(());
             }

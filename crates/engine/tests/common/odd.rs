@@ -49,6 +49,9 @@ impl Hands for Odd {
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
         (self.act)(&self.fake, permit, until)
     }
+    fn clipboard(&self) -> Clipboard {
+        self.fake.clipboard()
+    }
     fn events(&self, app: &App, until: Moment) -> Vec<Event> {
         self.fake.events(app, until)
     }

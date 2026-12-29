@@ -458,7 +458,26 @@ A rule or a layer that can't be read refuses the whole call. It could have been 
 
 - **No off-limits apps**: password managers, PurePoint, thirdhand itself, system settings, anything with a shell in it, and what won't say what it is.
 - **No typing or pasting into password fields**, by any way. That is a field the system calls one, or one whose name says so though it shows its text. Nothing is typed where it can't be told what the cursor is in: another computer's screen, a frame that can't be read, an app that doesn't say. The same goes for what a key takes out.
+- **No file from the clipboard into a page**, unless the agent may give files to websites without asking, as at Full where no rule says never. See below.
 - **Without their yes it isn't done**, and an answer has a minute in thirdhand's own window (longer while the person's focus is in it, five at most), ten in a chat. The agent is told whether the person said no, or why there was no answer. [Questions to the person](questions.md) has the rest.
+
+### A file on the clipboard
+
+An agent can copy a file where files are kept and paste it into a page, and [the page gets the file itself](https://web.dev/articles/clipboard/paste-files). Giving a website a file always asks at Ask, with the file's whole path. A paste has no such question yet, so it is refused, and the log names `always/files`:
+
+    REFUSED: press "cmd+v". The clipboard holds a file, and pasted here the page would get it without the person having been asked. To give it a file, use the page's own button for choosing one. To put in text, type it into the field.
+
+- **What counts as pasting:** Cmd or Ctrl with V, whatever else is held, or with a letter of another alphabet, since that can be the same key; and a menu item, a button or an option that is called Paste, also by Return, Space or a double click. A menu item in a language the guard doesn't know counts if it stands in the same menu as the one for Cmd+V and that has no name the guard knows either.
+- **What counts as a page:** any window of a browser, and any window that shows a page, wherever the cursor is in it: that can change until the last moment. In a window without one nobody looks at the clipboard.
+- **The platform says what sort of thing is there** (`Hands::clipboard`) right before it is pasted: a file, something without a file, or that it can't be told. The promise of a file counts as one. A picture that was copied as a picture doesn't. It goes by the names of the kinds and never reads what is there. What can't be told is refused like a file. A platform that says nothing pastes into no page.
+- **The clipboard can change as it is pasted.** So the platform's count is taken right before, and compared once the step has been looked at. If it is another one, the step is `sent` and the list ends: `The clipboard changed just then, so it isn't known what was pasted. It may have been a file.` It was given then, if it was one.
+
+Known limits:
+
+- A page that the platform doesn't tell as one, such as an app that draws its pages itself and says nothing of them, isn't known for one. Nor is a mail or chat program's own window: a file pasted there stays in the draft, and sending is asked.
+- A menu item in an unknown language that pastes and stands in another menu, or in an app without an item for Cmd+V, and the item of a context menu in such a language. So does an item for a shortcut of the app's own.
+- If the clipboard changes after the step was looked at, nobody notices. An app that took so long to paste has confirmed nothing by then.
+- A website that was installed as an app and [opens files](https://developer.chrome.com/docs/capabilities/web-apis/file-handling) gets one that is opened with it. The browser asks about that the first time.
 
 ### A website without a yes
 

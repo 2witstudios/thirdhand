@@ -38,9 +38,9 @@ break_it() {
     # Tracked, in a folder that git would ignore otherwise.
     hidden) hide lib.rs '// Safari does this differently.'; part=rules says='the engine names "Safari"' ;;
     hidden-secret) hide notes.txt "$(printf 'token = "%s_%s"' ghp x7Kq2mVb9TzR4wLp8YnD3cHs6JfG1aUe5XoB)"; part=secrets says='leaks found' ;;
-    test) printf '\n#[test]\nfn a() {\n    assert_eq!(1, 2);\n}\n' >> $engine; part=tests says='FAILED' ;;
+    test) printf '\n#[test]\nfn a() {\n    assert_eq!(1, 2);\n}\n' >> $engine; part=tests_lib says='FAILED' ;;
     # Ends by itself at 6 GB, or a limit that ends nothing would take the whole machine along.
-    runaway) printf '\n#[test]\nfn a() {\n    let mut all = Vec::new();\n    for _ in 0..1_500 {\n        all.push(vec![1_u8; 1 << 22]);\n        std::thread::sleep(std::time::Duration::from_millis(5));\n    }\n}\n' >> $engine; part=tests_engine says='without an end: a' ;;
+    runaway) printf '\n#[test]\nfn a() {\n    let mut all = Vec::new();\n    for _ in 0..1_500 {\n        all.push(vec![1_u8; 1 << 22]);\n        std::thread::sleep(std::time::Duration::from_millis(5));\n    }\n}\n' >> $engine; part=tests_lib says='without an end: a' ;;
     # Beside tests that are listed by hand, and not listed itself.
     untested) printf '#[test]\nfn a() {\n    assert_eq!(1, 2);\n}\n' > crates/windows/tests/left_out.rs; part=rules says='left_out.rs: no test target' ;;
     *) echo "no break called $1; there are: $all" >&2; exit 2 ;;

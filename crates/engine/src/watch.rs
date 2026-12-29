@@ -9,7 +9,7 @@ use crate::clicks::Clicks;
 use crate::done_on::UNTOLD;
 use crate::engine::{Engine, Limits};
 use crate::front::{Back, Borrowed};
-use crate::guard::Permit;
+use crate::guard::{No, Permit};
 use crate::hands::{
     Action, Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Person, Scope, Ticket, Trouble,
     What,
@@ -49,6 +49,8 @@ pub struct Acted {
     pub(crate) doubted: bool,
     /// What went along with it, if somebody should know.
     pub(crate) goes: String,
+    /// The clipboard's count right before it was pasted into a page.
+    pub(crate) pasted: Option<u64>,
 }
 
 /// The actions the app has said it handled.
@@ -63,7 +65,7 @@ impl Heard {
 
 /// One app, watched for the length of one call.
 pub(crate) struct Watch<'a> {
-    hands: &'a dyn Hands,
+    pub(crate) hands: &'a dyn Hands,
     pub(crate) app: App,
     pub(crate) limits: &'a Limits,
     /// Why to stop now, if there is a reason.
@@ -202,14 +204,14 @@ impl<'a> Watch<'a> {
         let may = if matches!(permit.action(), Action::Fold(_)) { self.check() } else { self.go_on() };
         may.map_err(Undone::Over)?;
         let (ticket, action, goes) = (permit.ticket(), permit.action().clone(), permit.goes().to_owned());
-        let app = permit.app().run;
-        debug_assert_eq!(app, self.app.run, "a permit for another app");
+        debug_assert_eq!(permit.app().run, self.app.run, "a permit for another app");
         seen.as_read(&mut permit);
         let needs = |mut permit: Permit, front| {
             seen.as_judged(&mut permit);
             // A pause isn't waited for twice.
             Undone::Needs { front: front || permit.paused().is_some(), permit }
         };
+        let pasted = self.may_paste(&permit, until)?;
         let done = self.hands.act(permit, until);
         self.unfolding.note(&action, ticket, &done, &self.heard);
         match done {
@@ -220,7 +222,8 @@ impl<'a> Watch<'a> {
                 if let (Some(c), Answer::Shown | Answer::Silent) = (control, answer) {
                     doubts.insert(c);
                 }
-                Ok(Acted { action, answer, ticket, done: self.now(), before: seen.clone(), doubted, goes })
+                let (done, before) = (self.now(), seen.clone());
+                Ok(Acted { action, answer, ticket, done, before, doubted, goes, pasted })
             }
             Err(Trouble::NeedsFront(permit)) => Err(needs(permit, true)),
             Err(Trouble::NeedsPause(permit)) => Err(needs(permit, false)),
@@ -291,6 +294,8 @@ pub(crate) enum Undone {
     Needs { permit: Permit, front: bool },
     /// It won't work.
     Over(Receipt),
+    /// A rule says no.
+    Never(No),
 }
 
 /// The front, borrowed from the person for one action. Dropping it gives the front back.

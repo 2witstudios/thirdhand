@@ -233,10 +233,11 @@ fn locked_by(said: &CFDictionary<CFString, CFType>) -> bool {
     })
 }
 
-/// Where each character is on the keyboard in use: the key, and whether shift is held for it. Only the main
-/// thread may ask. No framework we use has these calls, so they are named here; all are documented by Apple
+/// Where each character is on the keyboard in use: the key, and whether shift is held for it. With cmd many keyboards have other
+/// letters, and an app goes by those: of the 264 of macOS 27.2 there is one on 115 that isn't V and would paste. Only the main thread
+/// may ask. No framework we use has these calls, so they are named here; all are documented by Apple
 /// or in its headers.
-pub(crate) fn layout() -> HashMap<char, (u16, bool)> {
+pub(crate) fn layout(cmd: bool) -> HashMap<char, (u16, bool)> {
     #[link(name = "Carbon", kind = "framework")]
     unsafe extern "C" {
         static kTISPropertyUnicodeKeyLayoutData: *const CFString;
@@ -259,6 +260,7 @@ pub(crate) fn layout() -> HashMap<char, (u16, bool)> {
     }
     const DISPLAY: u16 = 3;
     const NO_DEAD_KEYS: u32 = 1;
+    const CMD: u32 = 1;
     const SHIFT: u32 = 2;
 
     let mut keys = HashMap::new();
@@ -271,27 +273,33 @@ pub(crate) fn layout() -> HashMap<char, (u16, bool)> {
         unsafe { TISGetInputSourceProperty(&raw const *source, kTISPropertyUnicodeKeyLayoutData).as_ref() };
     // Some have none, such as those for Chinese; their letters are written and not pressed.
     let Some(layout) = layout else { return keys };
-    for held in [0, SHIFT] {
+    let letter = |key: u16, held: u32| {
+        let (mut dead, mut written, mut text) = (0, 0, [0_u16; 4]);
+        // SAFETY: a layout that macOS gave, and places of ours with room for four.
+        let error = unsafe {
+            UCKeyTranslate(
+                layout.byte_ptr(),
+                key,
+                DISPLAY,
+                held,
+                LMGetKbdType().into(),
+                NO_DEAD_KEYS,
+                &raw mut dead,
+                text.len(),
+                &raw mut written,
+                text.as_mut_ptr(),
+            )
+        };
+        if (error, written) == (0, 1) { char::decode_utf16(text).next()?.ok() } else { None }
+    };
+    let all: &[u32] = if cmd { &[CMD, CMD | SHIFT, 0, SHIFT] } else { &[0, SHIFT] };
+    for held in all {
         // Above these are the keypad and the keys with names.
         for key in 0..=50_u16 {
-            let (mut dead, mut written, mut text) = (0, 0, [0_u16; 4]);
-            // SAFETY: a layout that macOS gave, and places of ours with room for four.
-            let error = unsafe {
-                UCKeyTranslate(
-                    layout.byte_ptr(),
-                    key,
-                    DISPLAY,
-                    held,
-                    LMGetKbdType().into(),
-                    NO_DEAD_KEYS,
-                    &raw mut dead,
-                    text.len(),
-                    &raw mut written,
-                    text.as_mut_ptr(),
-                )
-            };
-            if let (0, 1, Some(Ok(letter))) = (error, written, char::decode_utf16(text).next()) {
-                keys.entry(letter).or_insert((key, held != 0));
+            // What it is without cmd counts for a sign only, as + is.
+            let another = cmd && held & CMD == 0 && letter(key, CMD).is_some_and(char::is_alphabetic);
+            if let Some(letter) = letter(key, *held).filter(|_| !another) {
+                keys.entry(letter).or_insert((key, held & SHIFT != 0));
             }
         }
     }

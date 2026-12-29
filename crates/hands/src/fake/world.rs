@@ -7,7 +7,7 @@ use super::app::{Does, FakeApp, Known};
 use super::journal::{Entry, Snapshot};
 use super::keys::Held;
 use super::mischief::Twist;
-use crate::{Action, Chord, Event, FrontRecord, Id, Moment, Role, Ticket, View, What};
+use crate::{Action, Chord, Clipboard, Event, FrontRecord, Id, Moment, Role, Ticket, View, What};
 
 /// What an app says aloud when it does something.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -40,6 +40,7 @@ pub struct World {
     /// How many seconds somebody set the clock on the wall forward.
     pub date: i64,
     pub apps: Vec<FakeApp>,
+    pub clipboard: Clipboard,
     /// The app that really is in front, whatever is known of it. None for a locked screen.
     pub front: Option<u64>,
     /// Whether no app is in front because the system asks the person something.
@@ -367,6 +368,9 @@ impl World {
                 Does::ComeForward if self.front == Some(run) => {}
                 Does::ComeForward => (self.front, self.came) = (Some(run), self.now),
                 Does::Heard(what) => self.tell(run, what),
+                Does::Copy(holds) => {
+                    self.clipboard = Clipboard { holds, count: self.clipboard.count + 1 };
+                }
                 other => self.does(run, &other),
             }
         }

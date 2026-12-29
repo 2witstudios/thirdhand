@@ -72,11 +72,11 @@ fn may_go(chord: &Chord, at: Option<&Control>) -> Result<(), No> {
 /// A key of the person's keyboard, and whether shift has to be held.
 type Key = (u16, bool);
 
-/// Where each character is on the keyboard in use. macOS tells it only to the main thread. Empty if that is
-/// busy or it can't be told.
-fn layout() -> HashMap<char, Key> {
+/// Where each character is on the keyboard in use, or is while cmd is held. macOS tells it only to the main thread. Empty if
+/// that is busy or it can't be told.
+fn layout(cmd: bool) -> HashMap<char, Key> {
     let (tell, told) = mpsc::channel();
-    let ask = RcBlock::new(move || drop(tell.send(quirks::layout())));
+    let ask = RcBlock::new(move || drop(tell.send(quirks::layout(cmd))));
     // SAFETY: the block holds nothing but the sending end of a channel, which may go to another thread.
     unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&ask) };
     told.recv_timeout(quirks::MAIN_THREAD).unwrap_or_default()
@@ -95,7 +95,7 @@ pub(crate) fn press(
         Some(code) => (code, false, None),
         None => {
             let letter = chord.key.chars().next().ok_or(No::Cannot("there is no such key"))?;
-            match (layout().get(&letter), chord.commands()) {
+            match (layout(chord.cmd).get(&letter), chord.commands()) {
                 (Some(&(code, shift)), _) => (code, shift, Some(letter)),
                 // It isn't on this keyboard, so it is only written.
                 (None, false) => (0, false, Some(letter)),
