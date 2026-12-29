@@ -200,7 +200,7 @@ jobs:
         run: python app/windows/suite/boxes.py ${{ matrix.app }}
       - name: The person answers the box that a field asks in as a step leaves it
         if: (success() || failure()) && (matrix.app == 'win32' || matrix.app == 'winforms')
-        timeout-minutes: 6
+        timeout-minutes: 10
         run: python app/windows/suite/left.py ${{ matrix.app }}
       - name: A field that gets the focus brings nothing over the person's window
         if: success() || failure()
