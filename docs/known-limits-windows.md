@@ -9,16 +9,21 @@ _A draft for the first Windows release. What isn't decided or measured yet stand
 - **Pasting a file into a page** works only while that browser is the app you are in. _Instead:_ have the agent use the page's own button for choosing a file, or bring the browser forward yourself.
 - **Parts of the windows for opening and saving a file:** the type of the file ("Save as type"), the bar with the folder's address, "New folder", and the field in a window that only chooses a folder. _Instead:_ have the agent write the file's whole path in "File name", or do that part yourself.
 - **Digits typed into Calculator.** thirdhand can't tell there where a key would go. _Instead:_ the agent can click Calculator's buttons.
+- **Firefox, and browsers built on it:** pages can't be read or used. Firefox doesn't tell whether it is drawing a page, and one that lies behind other windows can be old. Its tabs can still be changed. _Instead:_ use Chrome or Edge.
 - **While the PC is locked** nothing is done. _Instead:_ leave it unlocked while agents work, if where it stands allows that.
 
 **What thirdhand doesn't notice**
 
 - **If you end thirdhand with the Task Manager**, a browser it was working in can go on drawing its pages though they are covered, which should cost some power. It ends once thirdhand runs again. If you quit thirdhand itself, that doesn't happen. _Instead:_ quit it with `thirdhand quit`.
+- **A busy page** can be old for as long as it is busy, also when it is in sight. The agent can then press a button that has just become another one, and **you aren't asked about the one that is really pressed.** _Instead:_ wait until the page reacts again before an agent goes on. For something that matters, press it yourself.
+- **A click on a row in a list, table or tree**, on a web page or in an app, is mostly taken for choosing that row and nothing more. If its name is longer than four words, you aren't asked, whatever it says, even "Delete". If the page or app does something at that click, it happens unasked. In a window for opening or saving a file you are asked about each such click. We know this from how thirdhand is built and haven't measured which pages do it. _Instead:_ for a website or an app where that matters, set a rule that says Never for all of it.
+- **Arrow keys in a list, table or tree.** In many of them, moving to a row also chooses it. You aren't asked about an arrow key there, nor about Home, End, Page Up or Page Down. We know this too only from how thirdhand is built. _Instead:_ the same, a Never for all of that website or app.
+- **Browsers it doesn't know.** It knows Chrome, Edge, Chromium, Brave, Arc, Opera, Vivaldi, Firefox, LibreWolf, Waterfox and Zen. It treats any other as an ordinary app. So you may not be asked before an agent goes to an address there or gives a website a file, and your rules for websites may not hold for either. _Instead:_ don't let agents use such a browser.
 
 **Before this can be published**
 
 - The Task Manager entry is measured (run 52489293615), but true only once the "previews end" change is in.
 - A page that the browser made ready before it was shown: the last trial decides whether thirdhand waits 3 seconds after a link (then that is a limit) or not. A tab that the browser had thrown away to save memory isn't measured.
-- Keys and a cursor that moves (`pu/cursor-last`): whether a busy page needs an entry.
-- Firefox: an entry if its change isn't in.
-- What holds on both systems and stands in `known-limits.md` for the Mac: a click on a row, arrow keys in a list, browsers it doesn't know, a page that is busy.
+- Keys and a cursor that moves (`pu/cursor-last`): what is left on a busy page, with its number. If a key still lands in a password field, the lead first.
+- The Firefox entry is true only once its refusal is in (`pu/firefox-refused`, trial running), together with the page mend.
+- The four entries that hold on both systems (a busy page, rows, arrow keys, unknown browsers) are taken over from the Mac's page as far as it goes by the shared engine. The one on clicks in a window for files is 0.3.1's.
