@@ -98,5 +98,5 @@ try:
         print(f"SUM {NAME} {row}: {dict(all_[row])}", flush=True)
         if row == "list": any(got) and bad.append(f"list: {sum(got)} of {ROUNDS} don't work")
         else: any(w for w, _ in got) and bad.append(f"{row}: {sum(w for w, _ in got)} keys went to the other one")
-finally: free.set(); mcp.stop(); helper.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", app], capture_output=True); here.TRACE.unlink(missing_ok=True)
+finally: free.set(); mcp.stop(); helper.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", app], capture_output=True)
 print("bad:", bad, flush=True); sys.exit(bool(bad))
