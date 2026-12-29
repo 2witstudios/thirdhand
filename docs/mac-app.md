@@ -110,6 +110,21 @@ Another program can take Control-Option-Escape for itself alone at any time, and
 - **A program that removes the socket and the lock beside it.** Then a thirdhand that runs counts as gone: `thirdhand quit` says that it wasn't running. `thirdhand stop` still reaches it, by the note.
 - **A program that ends thirdhand.** Every program of the same person can. A stop is noted for the next start, and any program can take the note away while thirdhand isn't running.
 
+## A signed build counts for good
+
+Whatever was signed as a release once passes as its version for ever, also a candidate that was only for a trial: somebody may have a copy. So:
+
+1. **A version is only ever one commit.** Its candidates and the release are signed each for itself, but from the same commit; `version.sh` refuses a tag on another one. If a candidate had a fault, the mended one gets a higher number, and the faulty number is never released. `thirdhand update` takes only a higher number, so whoever has a candidate gets the release of the same number by removing the app and installing it.
+2. **A run that only proves the signing uses 0.0.1.** Nothing takes that for an update.
+3. **`SINCE` is set last**, to the version of exactly the PurePoint that passed `introduction.yml`. A signed thirdhand never names one that hasn't passed, since that copy would vouch for it for good. Trials before that use a build that nobody signed, on hosted machines.
+4. **A release for Windows is never marked "latest" on GitHub.** The command people install with, `install.sh` itself and `thirdhand update` all fetch from the latest release, and would find nothing for the Mac there. Before the first release for Windows, `install.sh` and `thirdhand update` have to look for the newest release that has the Mac's zip. The rule still holds after that, since every copy that is out by then goes on asking for the latest.
+
+What goes by the version of thirdhand:
+
+- **`thirdhand update <file>`** takes every app with our signature, checked by Apple, and a higher version, and asks nobody. So a faulty candidate is an update for whoever has an older version, until they have a newer one.
+- **`install.sh`** looks at the signature and not at the version. It only fetches the newest release.
+- **PurePoint** wants 0.3.0 at least, by what thirdhand says of itself over the socket. That tells whether the two fit together. It proves nothing: any program that has the socket's name can say it (see above).
+
 ## Still to try, with the real signature
 
 - Updating from an ordinary Terminal and from an agent's app. macOS protects a team's apps from other programs, and the certificate on the hosted machines has no team, so `try.sh` can't show whether that stands in the way.

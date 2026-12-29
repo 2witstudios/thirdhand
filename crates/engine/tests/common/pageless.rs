@@ -106,3 +106,15 @@ impl Asked for Desk {
         self.person.asked.lock().unwrap().iter().map(|q| q.what.clone()).collect()
     }
 }
+
+/// What the agent hears of its one step.
+pub fn receipt(out: &engine::Outcome) -> &str {
+    out.text.lines().find(|line| line.starts_with("1. ")).unwrap()
+}
+
+pub fn back_again(desk: &Desk) {
+    let mut world = desk.fake.world();
+    let app = &mut world.apps[0];
+    app.widgets.iter_mut().filter(|w| w.control.in_page()).for_each(|w| w.hidden = false);
+    app.pageless.clear();
+}

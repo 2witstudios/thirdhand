@@ -112,19 +112,25 @@ impl Told {
         Told { view, withheld, by: distinct(by), whole }
     }
 
+    /// Whether the person can be asked about this page. Not if it isn't there because it could be old. Another window's is.
+    pub(crate) fn can_ask(&self, page: &Place) -> bool {
+        self.undrawn().is_none() || self.controls.iter().any(|c| c.place == *page)
+    }
+
     /// The page to ask the person for: the one whose website is named, or the window's own if none is.
     pub(crate) fn asks_for(&self, named: Option<&str>) -> Option<Place> {
         let named = named.map(str::trim).filter(|n| !n.is_empty());
         let is = |w: &&Withheld, name: &str| w.place.sites().first().is_some_and(|s| s.to_string() == name);
         let this = named.and_then(|name| self.withheld.iter().find(|w| is(w, name)));
         let own = || self.withheld.iter().find(|w| w.place.pages().len() == 1);
-        this.or_else(|| own().filter(|w| w.ruling.answer == Answer::Ask)).map(|w| w.place.clone())
+        let page = this.or_else(|| own().filter(|w| w.ruling.answer == Answer::Ask));
+        page.map(|w| w.place.clone()).filter(|page| self.can_ask(page))
     }
 
     /// What the agent is told of the pages that it can't see.
     pub(crate) fn notice(&self) -> Option<String> {
         let mut names: [Vec<String>; 2] = Default::default();
-        for w in &self.withheld {
+        for w in self.withheld.iter().filter(|w| self.can_ask(&w.place)) {
             let sites = w.place.sites();
             let name = sites.first().map(ToString::to_string).unwrap_or_default();
             names[usize::from(w.ruling.answer == Answer::Never)].push(name);

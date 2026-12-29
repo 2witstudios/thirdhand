@@ -47,9 +47,14 @@ fn yes(text: &str) -> bool {
 /// more.
 pub(crate) fn sets(c: &Control) -> bool {
     let holds = c.role.writes() || c.role.counts() || c.role == Role::Popup;
-    let shows = matches!(c.role, Role::Tab | Role::Option | Role::Disclosure);
+    let shows = matches!(c.role, Role::Tab | Role::Disclosure);
     let chosen = !shows && (c.selected || c.tick.is_some());
     c.of.is_none() && (chosen || c.secure || holds && !c.value.trim().is_empty())
+}
+
+/// Whether it is one of a list that stands there, and not of one that opens. A list that a page draws has options for rows.
+pub(crate) fn in_list(c: &Control) -> bool {
+    matches!(c.role, Role::Row | Role::Option) && c.of.is_none()
 }
 
 /// Whether it is only text that is written there. One with a list may have been chosen there, unless it is called by a text:

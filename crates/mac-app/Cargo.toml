@@ -31,6 +31,11 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 name = "loose"
 harness = false
 
+# So has this: launchd starts it, and it stays until it is ended.
+[[test]]
+name = "hears"
+harness = false
+
 # The workspace's lints, except that this crate may use `unsafe`, with a reason beside each block.
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
