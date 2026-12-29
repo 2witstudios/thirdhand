@@ -263,8 +263,11 @@ pub(crate) fn sure(page: isize, so: impl FnOnce() -> bool) -> bool {
 /// what Windows says of any window: [`GetPatternProvider`](https://chromium.googlesource.com/chromium/src/+/main/ui/accessibility/platform/ax_fragment_root_win.cc).
 fn says_nothing(page: isize) -> bool {
     let Some(window) = drawn::inside(page) else { return false };
+    // SAFETY: reads what was brought already. Where there are none it gives none, and says that it went well. To ask again would be too late:
+    // by the first question the browser begins to tell of its page.
+    let none = window.ask(|e| unsafe { e.GetCachedChildren() }).is_err_and(|e| e.code().is_ok());
     let kids = window.kids();
-    let nothing = if kids.is_empty() { drawn::empty(&window) } else { kids.iter().all(drawn::empty) };
+    let nothing = none || !kids.is_empty() && kids.iter().all(drawn::empty);
     nothing && window.can::<IUIAutomationItemContainerPattern>(UIA_ItemContainerPatternId).is_some()
 }
 

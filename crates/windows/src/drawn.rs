@@ -217,6 +217,7 @@ impl Walk {
             // Rows and lists that are kept for the next look would be from there as well.
             (self.tables, self.named) = Default::default();
         }
+        self.busy |= self.lacks_page(top);
         // At first it may not tell that there is a page yet. Its menus have another class, and mostly no page.
         let refused = self.drawing.refused.contains(&top) || desk::class(top) == "MozillaWindowClass";
         if !refused && !self.drawing.hidden.iter().any(|h| h.0 == top) {
@@ -226,6 +227,16 @@ impl Walk {
             self.stands_for(root, top);
         }
         self.lacks(refused);
+    }
+
+    /// Whether this is a browser's window with a place for a page, and none was found: it is still coming. Another window's page says nothing of that.
+    fn lacks_page(&self, top: isize) -> bool {
+        let d = &self.drawing;
+        let found = d.read.iter().map(|r| r.0).chain(d.hidden.iter().map(|h| h.0)).any(|w| w == top);
+        !found
+            && desk::class(top).starts_with("Chrome_WidgetWin")
+            && !desk::owned(top)
+            && desk::inside(top).into_iter().any(|w| desk::class(w) == PAGE)
     }
 
     /// What stands for a window of which there is nothing else.

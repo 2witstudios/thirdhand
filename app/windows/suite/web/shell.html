@@ -5,7 +5,8 @@
 // ?inner=1: this is the frame.
 const inner = new URLSearchParams(location.search).has("inner"); let label = 1, slow = 0;
 const say = what => fetch("/", { method: "POST", body: JSON.stringify({ what, n: label, seen: document.visibilityState }) });
-const shows = () => { document.body.replaceChildren(Object.assign(document.createElement("button"), { textContent: (inner ? "Framed " : "Number ") + label, onclick: () => say("pressed") }), ...document.querySelectorAll("iframe")); };
+// The frame isn't touched: put in anew it would load again.
+const shows = () => { const b = document.querySelector("button") || document.body.appendChild(Object.assign(document.createElement("button"), { onclick: () => say("pressed") })); b.textContent = (inner ? "Framed " : "Number ") + label; };
 document.onvisibilitychange = () => { if (slow && document.visibilityState == "visible") for (const end = performance.now() + slow; performance.now() < end;); };
 if (inner) { onload = () => { shows(); say("framed"); }; onmessage = e => { [label, slow] = e.data; shows(); say("changed"); }; }
 else (async () => {
