@@ -81,5 +81,5 @@ jobs:
             native) for k in win32 winforms wpf winui; do python app/windows/suite/dark.py $k || echo "FAILED $k"; done;;
             chromiums) python app/windows/suite/dark.py electron proof/apps/electron/node_modules/electron/dist/electron.exe; python app/windows/suite/dark.py webview;;
             firefox) python app/windows/suite/dark.py firefox tabs; python app/windows/suite/dark.py firefox;;
-            *) python app/windows/suite/web/undrawn.py ${{ matrix.what }} TRIAL_SHOWN TRIAL_BLIND TRIAL_ANEW;;
+            *) python app/windows/suite/web/undrawn.py ${{ matrix.what }} TRIAL_SHOWN TRIAL_BLIND;;
           esac

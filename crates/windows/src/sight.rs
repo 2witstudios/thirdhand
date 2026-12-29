@@ -1,0 +1,162 @@
+//! Since when each page of a browser has been drawn without a break. One that has just come back is told as it was before for as long as its
+//! script, or the computer, is busy, and a button in it can be another by now. So it counts only after [`LONG`], as on a Mac.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use engine::hands::Moment;
+
+use crate::read::Key;
+use crate::{clock, desk, ears, lock, quirks};
+
+/// How long a page has to have been drawn to be told. A script that is busy for longer is a known limit.
+pub(crate) const LONG: Duration = Duration::from_secs(3);
+/// When a link leads to another page of the same tab, the window of the one goes as that of the other comes.
+const TURN: Duration = Duration::from_millis(100);
+/// What went is kept this long.
+const KEPT: Duration = Duration::from_secs(60);
+/// The window that Chromium draws a page in.
+pub(crate) const PAGE: &str = "Chrome_RenderWidgetHostHWND";
+
+#[derive(Clone, Copy, Debug)]
+struct Shown {
+    since: Moment,
+    gone: Option<Moment>,
+}
+
+/// What is heard of the windows that pages are drawn in.
+#[derive(Default)]
+struct Heard {
+    /// The processes that are listened to.
+    of: Vec<u32>,
+    pages: HashMap<isize, Shown>,
+    /// Which tab each window showed, and the page in it.
+    tabs: HashMap<isize, (Key, isize)>,
+    /// Those that our preview was shown anew for, and when.
+    missed: HashMap<isize, Moment>,
+    /// When everything was last hidden, or may have been, before a word of it comes.
+    anew: Moment,
+}
+
+static HEARD: Mutex<Option<Heard>> = Mutex::new(None);
+
+fn heard<T>(with: impl FnOnce(&mut Heard) -> T) -> T {
+    with(lock(&HEARD).get_or_insert_default())
+}
+
+impl Heard {
+    /// Since when it is drawn, if it is now. One that is seen for the first time counts from then.
+    fn since(&mut self, page: isize, drawn: bool, now: Moment) -> Option<Moment> {
+        self.pages.retain(|_, s| s.gone.is_none_or(|at| now.since(at) < KEPT));
+        if !drawn {
+            if let Some(s) = self.pages.get_mut(&page) {
+                s.gone.get_or_insert(now);
+            }
+            return None;
+        }
+        let s = self.pages.entry(page).or_insert(Shown { since: now, gone: None });
+        if s.gone.take().is_some() {
+            s.since = now;
+        }
+        Some(s.since.max(self.anew))
+    }
+
+    /// A window shows this page in this tab. If a link led there from one that was drawn, it was in sight all along.
+    fn shows(&mut self, window: isize, page: isize, tab: Option<Key>) -> bool {
+        let Some(tab) = tab else {
+            self.tabs.remove(&window);
+            return false;
+        };
+        let was = self.tabs.insert(window, (tab.clone(), page));
+        let Some((_, last)) = was.filter(|(t, last)| *t == tab && *last != page) else { return false };
+        let last = self.pages.get(&last).copied();
+        let (Some(Shown { since, gone: Some(gone) }), Some(now)) = (last, self.pages.get_mut(&page)) else {
+            return false;
+        };
+        let apart = if gone > now.since { gone.since(now.since) } else { now.since.since(gone) };
+        let led = apart <= TURN && since < now.since;
+        if led {
+            now.since = since;
+        }
+        led
+    }
+}
+
+/// What was known of this process's windows ends here: from now on it is listened to, or no longer.
+pub(crate) fn listens(pid: u32, on: bool) {
+    heard(|h| {
+        h.of.retain(|of| *of != pid);
+        h.of.extend(on.then_some(pid));
+        h.pages.retain(|w, _| desk::process_of(*w) != pid);
+    });
+}
+
+/// The system says that a window was shown.
+pub(crate) fn came(window: isize, when: Moment) {
+    if desk::class(window) == PAGE {
+        heard(|h| h.pages.insert(window, Shown { since: when, gone: None }));
+    }
+}
+
+/// Or that it was hidden, or is no more.
+pub(crate) fn went(window: isize, when: Moment) {
+    heard(|h| h.pages.get_mut(&window).map(|s| *s.gone.get_or_insert(when)));
+}
+
+/// Every page may just have been hidden: browsers are to draw anew, the display was off, or another desktop was shown.
+pub(crate) fn anew() {
+    heard(|h| h.anew = clock::now());
+}
+
+/// Whether it is worth it to have this page drawn anew. Once in a while, as every other page has to wait again after it.
+pub(crate) fn misses(page: isize) -> bool {
+    let now = clock::now();
+    heard(|h| {
+        let done = h.missed.get(&page).is_some_and(|at| now.since(*at) < KEPT);
+        if !done {
+            h.missed.insert(page, now);
+        }
+        !done
+    })
+}
+
+/// Whether what a page told at this moment was how it is. A process that nobody listened to is listened to from now on: an app with a
+/// browser in it has its pages drawn by another.
+pub(crate) fn told(page: isize, then: Moment) -> bool {
+    let fault = |name: &str| std::env::var_os(name).is_some();
+    let long = if fault("TRIAL_SHOWN") { Duration::ZERO } else { LONG };
+    if fault("TRIAL_BLIND") {
+        return true;
+    }
+    let (pid, drawn, now) = (desk::process_of(page), desk::shown(page), clock::now());
+    if drawn && !heard(|h| h.of.contains(&pid)) {
+        ears::also(pid);
+        return false;
+    }
+    heard(|h| h.since(page, drawn, now)).is_some_and(|since| since + long <= then)
+}
+
+/// Whether it is drawn, and only not for long enough yet.
+pub(crate) fn young(page: isize) -> bool {
+    desk::shown(page) && !told(page, clock::now())
+}
+
+/// A window shows this page in this tab. True if it doesn't have to wait after all.
+pub(crate) fn shows(window: isize, page: isize, tab: Option<Key>) -> bool {
+    heard(|h| h.shows(window, page, tab))
+}
+
+/// Waits until none of these is too young any more. False if there is no time for that.
+pub(crate) fn ripe(pid: u32, pages: &[isize], until: Moment) -> bool {
+    pages.is_empty() || ears::until(pid, clock::left(until), || !pages.iter().any(|p| young(*p)))
+}
+
+/// Whether there is time to be asked again. While the front is lent there isn't, and then such a page isn't told.
+pub(crate) fn patient(until: Moment) -> bool {
+    clock::left(until) >= quirks::PATIENT
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/sight.rs"]
+mod tests;

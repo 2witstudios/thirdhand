@@ -2,11 +2,9 @@
 //! a button in it can have become another meanwhile. So nothing in such a page is read or used.
 //!
 //! Chromium puts each page it draws in a window of its own, and hides that while it doesn't: with the display off,
-//! covered, or minimised. The page itself is drawn, and told anew, only after that window is shown: a moment, or for as long as its script is busy.
+//! covered, or minimised. The page itself is told anew only a while after that window is shown: see `sight`.
 
-use std::collections::HashMap;
 use std::ffi::c_void;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, Ordering::SeqCst};
 
 use engine::hands::{Action, Moment};
@@ -22,10 +20,10 @@ use windows::Win32::UI::WindowsAndMessaging::{DEVICE_NOTIFY_CALLBACK, IsIconic};
 use crate::desk::{self, Win, at};
 use crate::read::{self, Key, Node, Walk};
 use crate::session::Session;
+use crate::sight::{self, PAGE};
 use crate::uia::Element;
-use crate::{No, clock, ears, lock, pages, preview, quirks};
+use crate::{No, clock, ears, pages, preview, quirks};
 
-const PAGE: &str = "Chrome_RenderWidgetHostHWND";
 const OFF: &str = "the display is off, so the browser isn't drawing it";
 const NOT: &str = "the browser isn't drawing it";
 /// It names no window that it is drawn in, as one that has only just come.
@@ -34,75 +32,6 @@ const UNKNOWN: &str = "it can't be told whether the browser is drawing it";
 const WENT: No = No::Cannot(
     "just before this step the browser stopped drawing the page, so what is known of it may be old. Nothing was done. Look again",
 );
-
-/// What is heard of the windows that pages are drawn in.
-#[derive(Default)]
-struct Heard {
-    /// The processes that are listened to.
-    of: Vec<u32>,
-    /// Since when each page's window is shown. One seen for the first time counts from then.
-    shown: HashMap<isize, Moment>,
-    /// When we last had browsers draw anew. That can hide a window and show it, before a word of it comes.
-    anew: Moment,
-}
-
-static HEARD: Mutex<Option<Heard>> = Mutex::new(None);
-
-fn heard<T>(with: impl FnOnce(&mut Heard) -> T) -> T {
-    with(lock(&HEARD).get_or_insert_default())
-}
-
-/// What was known of this process's windows ends here: from now on it is listened to, or no longer.
-pub(crate) fn listens(pid: u32, on: bool) {
-    heard(|h| {
-        h.of.retain(|of| *of != pid);
-        h.of.extend(on.then_some(pid));
-        h.shown.retain(|w, _| desk::process_of(*w) != pid);
-    });
-}
-
-/// The system says that a window was shown.
-pub(crate) fn came(window: isize, when: Moment) {
-    if desk::class(window) == PAGE {
-        heard(|h| h.shown.insert(window, when));
-    }
-}
-
-/// We are about to have browsers draw anew.
-pub(crate) fn anew() {
-    heard(|h| h.anew = clock::now());
-}
-
-/// Since when this page's window is shown, if it is and we would have heard otherwise.
-fn since(page: isize) -> Option<Moment> {
-    heard(|h| {
-        h.shown.retain(|w, _| desk::shown(*w));
-        let hears = h.of.contains(&desk::process_of(page));
-        let anew = h.anew;
-        (hears && desk::shown(page))
-            .then(|| *h.shown.entry(page).or_insert_with(clock::now))
-            .map(|at| at.max(anew))
-    })
-}
-
-/// Whether what a page told at this moment was how it is.
-pub(crate) fn fault(name: &str) -> bool {
-    std::env::var_os(name).is_some()
-}
-
-pub(crate) fn told(page: isize, then: Moment) -> bool {
-    let draws = if fault("TRIAL_SHOWN") { std::time::Duration::ZERO } else { quirks::DRAWS };
-    fault("TRIAL_BLIND") || since(page).is_some_and(|shown| shown + draws <= then)
-}
-
-/// Whether a page can be read from now on. One in a process that nobody listens to, as in an app with a browser in it, can
-/// have been hidden at any time. So it is watched for as long as drawing takes, each time.
-fn draws(page: isize, then: Moment) -> bool {
-    if heard(|h| h.of.contains(&desk::process_of(page))) {
-        return told(page, then);
-    }
-    !ears::until(0, quirks::DRAWS, || !desk::shown(page))
-}
 
 /// The window that a page is drawn in, going up from one inside it.
 fn up(from: isize) -> Option<isize> {
@@ -139,16 +68,25 @@ impl Drawing {
         (self.top, self.began, self.first) = (top, clock::now(), first);
     }
 
+    /// The windows that a hidden page may be drawn in. For one that names none, as one that has only just come, it can be any there.
+    fn may_be(&self) -> impl Iterator<Item = Vec<isize>> {
+        self.hidden.iter().map(|(top, page)| {
+            let any = || desk::inside(*top).into_iter().filter(|w| desk::class(*w) == PAGE).collect();
+            if *page == 0 { any() } else { vec![*page] }
+        })
+    }
+
     /// Whether it is worth it to read once more. Which window is a page's is found by reading alone.
     pub(crate) fn back(&self) -> bool {
-        let shown = |page: &isize| since(*page).map_or(desk::shown(*page), |_| told(*page, clock::now()));
-        self.hidden.iter().all(|(top, page)| {
-            if *page != 0 {
-                shown(page)
-            } else {
-                desk::inside(*top).iter().any(|w| desk::class(*w) == PAGE && shown(w))
-            }
-        })
+        let now = clock::now();
+        self.may_be().all(|pages| pages.iter().any(|p| sight::told(*p, now)))
+    }
+
+    /// Those that are drawn, and only not for long enough yet.
+    pub(crate) fn young(&self) -> Vec<isize> {
+        let waits =
+            |pages: &Vec<isize>| !pages.is_empty() && !pages.iter().any(|p| sight::told(*p, clock::now()));
+        self.may_be().filter(waits).flatten().filter(|p| sight::young(*p)).collect()
     }
 }
 
@@ -159,19 +97,9 @@ impl Walk {
         let (top, began) = (self.drawing.top, self.drawing.began);
         if let Some(page) = of(e, node.window, around, top) {
             if page == 0 {
-                eprintln!(
-                    "NAMES NO WINDOW own {} around {} top {} shown inside {:?}",
-                    desk::class(node.window),
-                    desk::class(around),
-                    desk::class(top),
-                    desk::inside(top)
-                        .iter()
-                        .filter(|w| desk::class(**w) == PAGE)
-                        .map(|w| desk::shown(*w))
-                        .collect::<Vec<_>>()
-                );
+                clock::trace("a page names no window that it is drawn in");
             }
-            if page == 0 || !draws(page, began) {
+            if page == 0 || !sight::told(page, began) {
                 self.drawing.hidden.push((top, page));
                 return false;
             }
@@ -185,9 +113,7 @@ impl Walk {
     /// A window was read. If a page in it isn't drawn, or no longer, nothing of its pages is told but that, also if the window has no name.
     pub(crate) fn names_undrawn(&mut self, root: &Element) {
         let (top, first) = (self.drawing.top, self.drawing.first);
-        let still = |(_, page, began): &(isize, isize, Moment)| {
-            since(*page).map_or(desk::shown(*page), |_| told(*page, *began))
-        };
+        let still = |(_, page, began): &(isize, isize, Moment)| sight::told(*page, *began);
         let went: Vec<_> =
             self.drawing.read.iter().filter(|r| r.0 == top && !still(r)).map(|r| (top, r.1)).collect();
         if !went.is_empty() {
@@ -201,7 +127,7 @@ impl Walk {
         if !self.drawing.hidden.iter().any(|h| h.0 == top) {
             return;
         }
-        let named = self.drawing.hidden.iter().any(|h| h.0 == top && h.1 != 0);
+        let named = self.drawing.hidden.iter().any(|h| h.0 == top && h.1 != 0 && !desk::shown(h.1));
         if self.nodes.len() == first {
             let window = Control { role: Role::Window, ..Control::default() };
             let key = (root.number_in_system(), read::sort(root).0);
@@ -211,20 +137,39 @@ impl Walk {
     }
 }
 
-/// Has the pages drawn that a look found hidden, and says whether it is worth it to look again. Only for the look that a call
-/// begins with: a page that comes back tells for a moment what it was, and a step then would go by that.
+/// Has the pages drawn that a look found hidden, and says whether they are now. Only for the look that a call begins with, and not for a
+/// minimised window: that one stays as the person left it, and would have all others wait anew with each look.
 pub(crate) fn brings_back(pid: u32, windows: &[Win], drawing: &Drawing, until: Moment) -> bool {
-    let soon = || ears::until(pid, quirks::REDRAWN.min(clock::left(until)), || drawing.back());
-    pages::wake(pid, windows);
-    soon() || {
-        preview::anew();
-        soon()
+    let left: Vec<_> = drawing.hidden.iter().filter(|h| !folded(h.0)).copied().collect();
+    let drawing = Drawing { hidden: left, ..Drawing::default() };
+    let shown = || drawing.may_be().all(|pages| pages.iter().any(|p| desk::shown(*p)));
+    if display_off() || shown() {
+        return false;
     }
+    let soon = || ears::until(pid, quirks::REDRAWN.min(clock::left(until)), shown);
+    pages::wake(pid, windows);
+    soon()
+        || drawing.hidden.iter().any(|(top, page)| sight::misses(if *page == 0 { *top } else { *page })) && {
+            preview::anew();
+            soon()
+        }
+}
+
+/// Tells which tab each window shows, and whether a page needn't wait after all, as a link in that tab led to it.
+pub(crate) fn led(walk: &Walk) -> bool {
+    let tab = |top: isize| {
+        let up = |n: &&Node| n.control.role == Role::Tab && n.control.selected && !n.control.in_page();
+        let mut up = walk.nodes.iter().filter(up).filter(|n| desk::root(n.host) == top);
+        up.next().filter(|_| up.next().is_none()).map(|n| n.key.clone())
+    };
+    let read = walk.drawing.read.iter().map(|r| (r.0, r.1));
+    let all: Vec<_> = read.chain(walk.drawing.hidden.iter().copied()).filter(|p| desk::shown(p.1)).collect();
+    all.into_iter().fold(false, |led, (top, page)| sight::shows(top, page, tab(top)) || led)
 }
 
 /// Whether every page that was read is drawn since. If not, nothing that is kept of them counts.
 pub(crate) fn as_read(read: &[(isize, isize, Moment)]) -> bool {
-    read.iter().all(|(_, page, began)| told(*page, *began))
+    read.iter().all(|(_, page, began)| sight::told(*page, *began))
 }
 
 /// Right before a step: the pages it was judged by have been drawn all the while. For a control in a page that is its own, and
@@ -235,11 +180,6 @@ pub(crate) fn before(s: &Session, action: &Action, windows: &[Win]) -> Result<()
     }
     if let Some(ms) = std::env::var("TRIAL_PAUSE").ok().and_then(|ms| ms.parse().ok()) {
         std::thread::sleep(std::time::Duration::from_millis(ms));
-    }
-    if fault("TRIAL_ANEW") {
-        preview::anew();
-        std::thread::sleep(quirks::DRAWS);
-        return Ok(());
     }
     let node = action.control().map(|c| c.id).or(s.cursor).and_then(|id| s.nodes.get(&id));
     let of = |node: &Node| node.of.as_ref().and_then(|k| s.nodes.values().find(|n| n.key == *k));
@@ -252,14 +192,17 @@ pub(crate) fn before(s: &Session, action: &Action, windows: &[Win]) -> Result<()
         // It went to another page meanwhile.
         return Err(No::Changed);
     }
-    if pages.all(|(_, page, began)| draws(*page, *began)) { Ok(()) } else { Err(WENT) }
+    if pages.all(|(_, page, began)| sight::told(*page, *began)) { Ok(()) } else { Err(WENT) }
 }
 
-/// Why the page in this window isn't told. `named`: whether it says which window it is drawn in.
+/// Why the page in this window isn't told. `named`: whether it says which window it is drawn in, and that is hidden. One that is shown just isn't known for long enough.
 fn why(top: isize, named: bool) -> &'static str {
+    says(folded(top), display_off(), named)
+}
+
+fn folded(top: isize) -> bool {
     // SAFETY: takes a handle; for none it says no.
-    let folded = unsafe { IsIconic(at(top)) }.as_bool();
-    says(folded, display_off(), named)
+    unsafe { IsIconic(at(top)) }.as_bool()
 }
 
 fn says(folded: bool, off: bool, named: bool) -> &'static str {
@@ -291,8 +234,10 @@ pub(crate) fn start() {
 
 unsafe extern "system" fn display(_: *const c_void, _: u32, setting: *const c_void) -> u32 {
     // SAFETY: for this setting it is this structure, with a number whose first byte says it.
-    if let Some(now) = unsafe { setting.cast::<POWERBROADCAST_SETTING>().as_ref() } {
-        DISPLAY.store(now.Data[0], SeqCst);
+    if let Some(now) = unsafe { setting.cast::<POWERBROADCAST_SETTING>().as_ref() }
+        && DISPLAY.swap(now.Data[0], SeqCst) == 0
+    {
+        sight::anew();
     }
     0
 }

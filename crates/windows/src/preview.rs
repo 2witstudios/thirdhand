@@ -18,7 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::desk::at;
-use crate::{clock, drawn, lock, quirks};
+use crate::{clock, lock, quirks, sight};
 
 #[derive(Default)]
 struct Use {
@@ -47,7 +47,7 @@ pub(crate) fn show(pid: u32) -> bool {
 pub(crate) fn anew() {
     static WINDOW: OnceLock<isize> = OnceLock::new();
     let window = *WINDOW.get_or_init(make);
-    drawn::anew();
+    sight::anew();
     // SAFETY: a window of ours, shown and hidden by its own thread.
     unsafe {
         let _ = ShowWindowAsync(at(window), SW_HIDE);
