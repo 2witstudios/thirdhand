@@ -38,6 +38,19 @@ def fresh(w):
         if until(lambda: w.state.get("ready"), 2): break
     else: raise SystemExit("the page didn't come back")
     w.again.clear(); time.sleep(.6)
+def small(browser, exe, c):
+    """On a page so small that the questions fit in a chat: what they say. A question about an option names it, and where an option of the dialog goes unasked, the question about Save does."""
+    w = Web("lists#few", browser=exe); a = str(w.pid); LONG, SHORT = "Batch Delete the order and all in it", "Batch Delete the order"
+    try:
+        until(lambda: "Batch Cedar" in c.look(a)[1] or "Batch Birch" in c.look(a)[1], 20)
+        for allowed, steps, asks in (((), (SHORT,), True), ((), (LONG,), True), ((), ("Topping Cedar",), True), (("unclear",), (SHORT,), True), (("unclear",), (LONG,), True), (("unclear",), ("Topping Cedar",), False),
+                                     ((), ("Theme Cedar", "Save"), None), (("unclear",), ("Theme Cedar", "Save"), None)):
+            fresh(w); c.caller = may(*allowed); c.asked.clear(); out = c.act(a, *(("click", s) for s in steps))[1]; time.sleep(.7); asked, did = [q[0] for q in c.asked], [d[2] for d in w.did]
+            print(f"QUESTION | {browser} | allowed: {allowed or 'nothing more'} | {' then '.join(steps)} | the page: {did} | {asked or 'NOT ASKED'}", flush=True); at_computer = not asked and "The person was asked" in out
+            # What went through unasked has to be in the question about what comes after it.
+            wrong = "asked at the computer, so nobody sees here what it says" if at_computer else asks and (not asked or did) and "not asked, or done" or asks is False and (asked or not did) and "asked, or not done" or asked and steps[0] not in asked[0] and f"the question doesn't name {steps[0]}" or asks is None and not allowed and not asked and "neither is asked about"
+            if wrong: bad.append(f"{browser}, small page, {allowed}, {steps}: {wrong}: {asked}: {out[:200]}")
+    finally: w.close()
 def one(browser, c, w, a, does, way, option, steps, right):
     """A choice, what the page did, and whether the person was asked. A question too long for a chat is asked at the computer, and refused there."""
     fresh(w); c.asked.clear(); ok, out, ms = c.act(a, *steps); time.sleep(.7)
@@ -47,21 +60,23 @@ def one(browser, c, w, a, does, way, option, steps, right):
     if not right(asked, did, w.did): bad.append(f"{browser}, {way}, {does}, {option}: {result}: {said}")
 for browser, exe in (("Chrome", "Google/Chrome/Application/chrome.exe"), ("Edge", "Microsoft/Edge/Application/msedge.exe")):
     if ONLY and browser not in ONLY: continue
-    c = start(chat=True); c.caller = may(); c.says = "no"; w = Web("lists", browser=exe); a = str(w.pid)
+    c = start(chat=True); c.caller = may(); c.says = "no"; small(browser, exe, c); w = Web("lists", browser=exe); a = str(w.pid)
     try:
         until(lambda: "Size real" in c.look(a)[1], 20); told = c.look(a)[1]; print(*re.findall(r".*\"(?:Size|Theme|Topping|Filling) .*", told), sep="\n", flush=True)
         # What each is told as. Windows calls all of these but the grid's and the tree's list items.
         for label, role in (("Size Cedar", "option"), ("Size for every order of today", "option"), ("Topping Cedar", "option"), ("Size set Cedar", "option"), ("Filling Cedar", "option"), ("Size item Cedar", "row"), ("Size line Cedar", "row"), ("Size branch Cedar", "row")):
             is_ = re.search(rf'(\w+) "{label}"', told); is_ = is_ and is_[1]; print(f"ROLE | {browser} | {label} | {is_}", flush=True)
             if is_ != role: bad.append(f"{browser}: “{label}” is told as {is_}, not {role}")
+        # What the options beside it are called says nothing of this one.
+        for label in ("Topping Cedar", "Size Cedar", "Style item Cedar"):
+            fresh(w); c.caller = may("unclear"); c.asked.clear(); ok, out, _ = c.act(a, ("click", label)); print(f"UNCLEAR ALLOWED | {browser} | {label} | done: {ok}", flush=True)
+            if not ok: bad.append(f"{browser}, {label}, with what isn't known allowed: {out[:200]}")
         for n in range(ROUNDS):
             for name, does in LISTS.items():
                 for way, option, steps in ways(name, "Delete the order" if name == "Batch" else ("Cedar", "Amber")[n % 2]):
                     c.caller = may(); one(browser, c, w, a, does, way, option, steps, lambda asked, did, _: limit(way, does) or does == "nothing" or asked and not did)
                     if does.startswith("deletes"): c.caller = may("unclear", "delete"); one(browser, c, w, a, "deletes, and that is allowed", way, option, steps, lambda asked, did, _: bool(did) and not asked)
             c.caller = may()
-            # A page's own dialog isn't told as one here, so the choice doesn't wait to be asked about with Save.
-            one(browser, c, w, a, "counts once it is saved", "in a dialog", "Cedar", (("click", "Theme Cedar"), ("click", "Save")), lambda asked, _, all: asked and ["Theme dialog", "saved", "Save"] not in all)
             # Where moving chooses too, an arrow is asked about like a click.
             fresh(w); c.caller = may("unclear", "delete"); first = c.act(a, ("click", "Colour Birch")); time.sleep(.7); w.did.clear(); c.caller = may(); c.asked.clear(); ok, out, ms = c.act(a, ("press", "down")); time.sleep(.7)
             result = f"{'asked' if c.asked or 'The person was asked' in out else 'NOT ASKED'}, {'done' if w.did else 'not done'}"; seen[browser, "sends", "an arrow in the list", result] += 1; print(f"{browser} | sends | an arrow in the list | {result} | {w.did} | the click before: {first[0]} | {ms} ms | {re.findall(r'(?m)^[0-9]. .*', out)}", flush=True)
