@@ -145,6 +145,7 @@ fn tries(browser: &'static str, folder: &Path, port: u16, planted: bool) {
     if !planted {
         t.unread(port);
         t.links(port);
+        t.across(port);
         if browser != "Safari" && t.times > 1 {
             t.ahead(port);
         }
