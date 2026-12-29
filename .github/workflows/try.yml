@@ -1,0 +1,24 @@
+name: Trial
+# Only a throwaway branch: whether it compiles for the Mac and Windows, and what the new tests and faults say.
+on: { push: { branches: [try/instead] } }
+permissions: { contents: read }
+concurrency: { group: try-instead, cancel-in-progress: true }
+jobs:
+  part:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - cargo test -p engine --locked --test undrawn
+          - ./check.sh tests_engine
+          - ./check.sh fmt lint rules faults
+          - rustup target add aarch64-apple-darwin && cargo clippy -p mac-hands --all-targets --locked --quiet --target aarch64-apple-darwin -- -D warnings
+          - rustup target add x86_64-pc-windows-msvc && ./check.sh windows
+          - ./faults.sh undrawn-new-tab-where-none-helps undrawn-look-names-no-other
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - run: ${{ matrix.run }}
