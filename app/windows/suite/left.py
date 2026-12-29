@@ -58,9 +58,11 @@ def answered(c, app, name, date, email, other, main):
         else: switch_to(main); time.sleep(.2); click(*middle(date)); time.sleep(.2); text(date, "ask"); click(*middle(email))
         box = box_up(); what = f"{name}, {'the box of a step' if ours else 'their own box'}, {how}, then into {where}, round {rounds[kind]}"
         if not box: print(f"{what}: NOT COUNTED, no box. {out[:300]!r}", flush=True); return
-        spot = middle(u.GetDlgItem(t.HWND(box), 2) or u.GetDlgItem(t.HWND(box), 1)); lies = under(*spot)[0]
-        if how == "Return" or lies != "Date": switch_to(box); time.sleep(.2)
-        front, had, began = title(), len(back()), now()
+        spot = middle(u.GetDlgItem(t.HWND(box), 2) or u.GetDlgItem(t.HWND(box), 1))
+        if how == "Return" or under(*spot)[0] != "Date": switch_to(box); time.sleep(.2)
+        front, had, lies, began = title(), len(back()), under(*spot)[0], now()
+        if (front if how == "Return" else lies) != "Date":
+            u.PostMessageW(t.HWND(box), 0x10, None, None); time.sleep(.5); print(f"{what}: NOT COUNTED, it didn't come about: in front was {front!r}, under the pointer {lies!r}", flush=True); return
         if how == "Return": key(13)
         else: click(*spot)
         while u.IsWindow(t.HWND(box)) and now() - began < 5: time.sleep(.0005)
