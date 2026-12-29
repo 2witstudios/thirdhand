@@ -143,10 +143,9 @@ pub(crate) fn read(pid: u32) {
 /// The app that came with a click we may still hear of, and until when that is waited for.
 static AWAITED: Mutex<Option<(u32, Moment)>> = Mutex::new(None);
 
-/// Whether an app that would be sent back may have been clicked just now. The front changes at once, and we hear of the click
-/// a little later. So if the pointer is over any window of that app, and something was done just now that we haven't heard
-/// of, that is waited for, and then the app is noted. It needn't be the window that came: a question that is up already comes
-/// in front for a moment when they click in another window of its app.
+/// Whether an app that would be sent back may have been clicked just now. The front changes at once, and we hear of it later. So
+/// if something was done that we haven't heard of, with the pointer over any window of that app, that is waited for before the
+/// app is noted. A question that is up comes first for a moment, also if they click in another window of its app.
 pub(crate) fn click_awaited(pid: u32, when: Moment) -> bool {
     let (now, since, last) = (clock::now(), ears::tick(), ears::last_input());
     let mut awaited = lock(&AWAITED);
