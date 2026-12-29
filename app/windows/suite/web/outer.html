@@ -9,8 +9,8 @@ if (how == "nested") frame("presentation", `http://127.0.0.1:${location.port}/ou
 if (how == "nested-ordinary") frame("", `http://127.0.0.1:${location.port}/outer?none`);
 if (how == "later") setTimeout(() => frame("presentation"), 2000);
 if (how == "turned") { frame(""); setTimeout(() => document.querySelector("iframe").setAttribute("role", "presentation"), 2000); }
-// The frame shows an allowed page until it goes on to the other website.
-if (how == "goes") { frame("presentation", `http://127.0.0.1:${location.port}/inner`); setTimeout(() => { document.querySelector("iframe").src = other; }, 12000); }
+// The frame shows an allowed page until it goes on to the same page of the other website. Both have a process of their own, which counts from its start.
+if (how == "goes") { frame("presentation", `http://a.localhost:${location.port}/inner`); setTimeout(() => { document.querySelector("iframe").src = other; }, 12000); }
 // The forbidden website writes a link that looks like the beginning of an allowed page, with as little around it as it can have.
 if (how == "forged-nested") frame("presentation", `http://127.0.0.1:${location.port}/outer?forged`);
 else if (how.startsWith("forged") || how == "srcdoc-nested") frame("none", `${other}?${how}`);
