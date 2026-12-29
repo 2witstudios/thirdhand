@@ -7,6 +7,7 @@ mod beside;
 #[allow(dead_code)]
 mod form;
 mod nowhere;
+mod over;
 #[allow(dead_code)]
 mod panel;
 mod photos;
@@ -46,6 +47,7 @@ pub(crate) fn main() {
         let apps = std::env::temp_dir().join(format!("thirdhand-files-{}", std::process::id()));
         std::fs::create_dir_all(&apps).unwrap();
         form::build(&apps);
+        over::build(&apps);
         let failed = ["Safari", "Google Chrome"].into_iter().enumerate().filter(|(n, browser)| {
             let wrong = catch_unwind(AssertUnwindSafe(|| gives(browser, &apps, *n)))
                 .unwrap_or_else(|_| vec!["it panicked".into()]);
@@ -290,6 +292,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     beside::another_window(&mut t, &one, Duration::from_millis(300));
     beside::another_window(&mut t, &one, Duration::from_secs(4));
     beside::their_window(&mut t);
+    over::covered(&mut t, &one);
     nowhere::names(&mut t, &one);
     nowhere::keys_that_open(&mut t, &one);
     nowhere::their_own(&mut t);
