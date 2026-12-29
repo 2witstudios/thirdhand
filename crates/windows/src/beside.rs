@@ -56,7 +56,8 @@ fn back(app: u32, window: isize, theirs: isize, since: u64) {
         // What brought them to their own window is heard a little later.
         let after = since + quirks::HEARD.as_millis() as u64;
         // A click in a window that is switched off brings up what is open over it.
-        let there = |last| claim::number(last) == claim::number(window);
+        let there =
+            |last| last == window || !desk::usable(last) && claim::number(last) == claim::number(window);
         choice::clicked_window().map_or_else(|| ears::switched_since(after), there)
     };
     let last = ears::last_input();

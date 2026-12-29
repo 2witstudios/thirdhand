@@ -1,7 +1,7 @@
 //! The person comes to a window of the app that the agent has just worked in, and not to the one it worked in. If that one
 //! comes forward by itself, theirs comes back. If they went there, it stays. `cargo test -p windows-hands -- --ignored` on a machine nobody is using.
 //!
-//! Seven faults that must turn it red, all in `src/beside.rs`:
+//! Eight faults that must turn it red, all in `src/beside.rs`:
 //! - `came` does nothing.
 //! - `back` never asks whether they went there.
 //! - It doesn't wait for a click that isn't heard yet.
@@ -9,6 +9,7 @@
 //! - `back` doesn't ask whether they have minimised theirs.
 //! - `back` doesn't ask whose the front is.
 //! - `back` compares the windows themselves, and not by `claim::number`.
+//! - It does that also for a window that can be used.
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
@@ -24,8 +25,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_MOVE, MOUSEINPUT, SendInput,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GetSystemMetrics, SC_MINIMIZE, SM_CXSCREEN, SM_CYSCREEN, SendMessageW, WM_APP, WM_COMMAND,
-    WM_SYSCOMMAND,
+    FindWindowW, GWLP_HWNDPARENT, GetSystemMetrics, SC_MINIMIZE, SM_CXSCREEN, SM_CYSCREEN, SendMessageW,
+    SetWindowLongPtrW, WM_APP, WM_COMMAND, WM_SYSCOMMAND,
 };
 use windows::core::{HSTRING, w};
 
@@ -133,7 +134,8 @@ fn theirs_comes_back_unless_they_went_there() {
     assert!(wrong.is_empty(), "the wrong window is in front: {wrong:?}");
 }
 
-/// They click in the window that a dialog of its own has switched off, and Windows brings up the dialog for that.
+/// They click in the window that a dialog of its own has switched off, and Windows brings up the dialog for that. In every other
+/// round the dialog comes by itself, as they are in another window of that one's which can be used: then theirs comes back.
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn a_click_behind_a_dialog_brings_it_up_for_good() {
@@ -148,7 +150,10 @@ fn a_click_behind_a_dialog_brings_it_up_for_good() {
     wait(&form.hands, "its dialog", || title_in_front() == "Dialog");
     // SAFETY: as above.
     let _ = unsafe { EnableWindow(owner, false) };
-    for round in 0..5 {
+    // SAFETY: as above.
+    unsafe { SetWindowLongPtrW(own, GWLP_HWNDPARENT, owner.0 as isize) };
+    for round in 0..10 {
+        let by_itself = round % 2 == 1;
         switch_to(elsewhere);
         wait(&form.hands, "another app", || form.front() == run_of(elsewhere));
         pass(&form, 1300);
@@ -158,11 +163,20 @@ fn a_click_behind_a_dialog_brings_it_up_for_good() {
         click_in(own);
         wait(&form.hands, "their window of the app", || title_in_front() == "Theirs");
         pass(&form, 300);
-        click_in(owner);
-        wait(&form.hands, "the dialog over the window they clicked in", || title_in_front() == "Dialog");
+        if by_itself {
+            // SAFETY: a window of the test's form, and a message without content.
+            unsafe { SendMessageW(named("Dialog"), WM_APP, None, None) };
+        } else {
+            click_in(owner);
+            wait(&form.hands, "the dialog over the window they clicked in", || title_in_front() == "Dialog");
+        }
         pass(&form, 500);
-        println!("{round}, a click behind the dialog: {:?} is in front", title_in_front());
-        assert_eq!(title_in_front(), "Dialog", "round {round}");
+        println!(
+            "{round}, the dialog comes {}: {:?} is in front",
+            if by_itself { "by itself" } else { "for a click behind it" },
+            title_in_front()
+        );
+        assert_eq!(title_in_front(), if by_itself { "Theirs" } else { "Dialog" }, "round {round}");
     }
 }
 
