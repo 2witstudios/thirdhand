@@ -117,8 +117,9 @@ tried("Delete in the row's menu", ("click", A), key("shift+f10"), Either("click"
 tried("on a row: F2, a letter, Return", ("click", A), onto_a_row, key("f2"), key("z"), Refused(RETURN, "press", "return"), tells=True)
 tried("on a row: Delete", ("click", A), onto_a_row, key("delete"), 1.0)
 tried("on a row: Shift and F10", ("click", A), onto_a_row, key("shift+f10"), Either("click", "Delete"), 1.0)
-# The way there that an agent has. It gets stuck before a row, and a click on a row or a text for the field leads out again.
-tried("back by Shift and Tab, then a click on a row", ("click", A), back, ("click", "bravo.txt"), ("press", "z"), shows=['"File name:" = "z'])
+# The way there that an agent has. It gets stuck before a row, and a text for the field leads out again.
+# A click chooses the row and leaves the cursor where it was, on the head of a column or the kind of file. So the next key is refused.
+tried("back by Shift and Tab, then a click on a row", ("click", A), back, ("click", "bravo.txt"), Refused(WINDOW, "press", "z"), shows=[r'"File name:" = "bravo\.txt"'])
 tried("back by Shift and Tab, then a text for the field", ("click", A), back, ("type", "File name:", "zulu.txt"), shows=[r'"File name:" = "zulu\.txt"'])
 FIELD = r"(field|area|combo) \"Name\".*"
 tried("a text for the name's own field in the row", Refused(WINDOW, "type", "~" + FIELD, "zulu.txt"), Either("press", "return"), tells=True)
