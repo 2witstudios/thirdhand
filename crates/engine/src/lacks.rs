@@ -23,12 +23,14 @@ pub(crate) fn minimised(why: Option<&str>) -> bool {
 }
 
 /// What an agent hears of a step in a page that isn't told because it could be old. A new tab isn't promised: it may not be drawn either.
-pub(crate) fn not_done(why: &str) -> String {
+pub(crate) fn not_done(why: &str, instead: Option<&str>) -> String {
     let way = match why {
         MINIMISED => "Begin with a `front` step to have it there",
         COVERED => "A piece of its window has to be in sight, and the person can move what lies over it",
         _ => "A new tab may work; if its page isn't drawn either, it has to wait until its page is drawn",
     };
+    let other = instead.map(|other| format!("It is always so in this browser. Use {other} instead"));
+    let way = other.as_deref().unwrap_or(way);
     format!("What is known of this page may be old: {why}. Nothing was done. {way}.")
 }
 

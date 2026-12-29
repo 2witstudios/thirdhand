@@ -34,6 +34,8 @@ pub struct View {
     pub loading: bool,
     /// The windows that should hold a page and have none to read, and aren't waited for. With a reason, in our own words, it may be old.
     pub pageless: Vec<(Id, Option<&'static str>)>,
+    /// What to use instead of this browser, if its pages are never told here: a new tab in it doesn't help either.
+    pub instead: Option<&'static str>,
 }
 
 /// A control for as long as it lives, whatever it shows. The platform's own number.
