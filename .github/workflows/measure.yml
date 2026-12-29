@@ -1,12 +1,12 @@
 name: Measure
-on: { push: { branches: [pu/measure-young] } }
+on: { push: { branches: [pu/measure-rest] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
   build:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -34,12 +34,12 @@ jobs:
   apps:
     needs: build
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 50
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-11-arm]
-        what: ["chrome tiny 20 young", "edge tiny 20 young"]
+        os: [windows-2025]
+        what: ["chrome tiny 40"]
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -51,7 +51,7 @@ jobs:
         if: matrix.what == 'chromiums'
         working-directory: proof/apps/electron
       - run: ./.github/clear-desktop.ps1
-      - timeout-minutes: 45
+      - timeout-minutes: 60
         shell: bash
         run: |
           python app/windows/suite/web/undrawn.py ${{ matrix.what }}
