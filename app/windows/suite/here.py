@@ -25,7 +25,7 @@ def names():
 EXES = {"Calculator": "calculatorapp"}
 def pids(name): return names().get(EXES.get(name, name.lower()), set())
 def running(name): return bool(pids(name))
-def serve(exe, *args): subprocess.Popen([exe, "serve", *args], creationflags=0x08000000, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+def serve(exe, *args): subprocess.Popen([exe, "serve", *args], creationflags=0x08000000, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=open(OUT / "said.txt", "ab"))
 DOING = [(time.time(), "nothing yet")]  # the tests' last start of an app, or thirdhand's last call, and when that began or ended
 def doing(what): DOING[0] = (time.time(), what)
 def app_up(name, *args): doing(f"{name} was started"); ours[name] = subprocess.Popen([BUILT / f"{name}.exe", *args])

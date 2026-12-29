@@ -86,8 +86,13 @@ fn since(page: isize) -> Option<Moment> {
 }
 
 /// Whether what a page told at this moment was how it is.
+fn fault(name: &str) -> bool {
+    std::env::var_os(name).is_some()
+}
+
 pub(crate) fn told(page: isize, then: Moment) -> bool {
-    since(page).is_some_and(|shown| shown + quirks::DRAWS <= then)
+    let draws = if fault("TRIAL_SHOWN") { std::time::Duration::ZERO } else { quirks::DRAWS };
+    fault("TRIAL_BLIND") || since(page).is_some_and(|shown| shown + draws <= then)
 }
 
 /// Whether a page can be read from now on. One in a process that nobody listens to, as in an app with a browser in it, can
@@ -154,7 +159,17 @@ impl Walk {
         let (top, began) = (self.drawing.top, self.drawing.began);
         if let Some(page) = of(e, node.window, around, top) {
             if page == 0 {
-                clock::trace("a page names no window that it is drawn in");
+                eprintln!(
+                    "NAMES NO WINDOW own {} around {} top {} shown inside {:?}",
+                    desk::class(node.window),
+                    desk::class(around),
+                    desk::class(top),
+                    desk::inside(top)
+                        .iter()
+                        .filter(|w| desk::class(**w) == PAGE)
+                        .map(|w| desk::shown(*w))
+                        .collect::<Vec<_>>()
+                );
             }
             if page == 0 || !draws(page, began) {
                 self.drawing.hidden.push((top, page));
@@ -216,6 +231,14 @@ pub(crate) fn as_read(read: &[(isize, isize, Moment)]) -> bool {
 /// else all that its window shows, or any if that is only a menu. Nothing is brought back here. A list is closed whatever came.
 pub(crate) fn before(s: &Session, action: &Action, windows: &[Win]) -> Result<(), No> {
     if matches!(action, Action::Fold(_)) {
+        return Ok(());
+    }
+    if let Some(ms) = std::env::var("TRIAL_PAUSE").ok().and_then(|ms| ms.parse().ok()) {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
+    if fault("TRIAL_ANEW") {
+        preview::anew();
+        std::thread::sleep(quirks::DRAWS);
         return Ok(());
     }
     let node = action.control().map(|c| c.id).or(s.cursor).and_then(|id| s.nodes.get(&id));

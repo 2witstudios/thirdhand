@@ -131,4 +131,5 @@ if __name__ == "__main__":
             os.environ[fault] = "1"; test.c = mcp.start(full=True); test.price(fault); wrong, all_ = test.rounds(fault, max(5, many // 4)); print(f"SUM {fault}: {wrong} wrong of {all_}", flush=True); del os.environ[fault]
     finally:
         [p.kill() for p in busy if p.is_alive()]; display(True); mcp.stop(); test.w.close()
+    print("NO WINDOW NAMED", collections.Counter(l for l in (here.OUT / "said.txt").read_text("utf8", "replace").splitlines() if "NAMES NO" in l), flush=True)
     print("bad:", BAD, flush=True); sys.exit(bool(BAD))
