@@ -66,13 +66,16 @@ impl Trial {
 
     fn all(mut self) -> Vec<String> {
         self.show("plain");
-        for (name, _, want) in CASES {
+        // Those named here, or all of them.
+        let only = std::env::var("THIRDHAND_ROWS").unwrap_or_default();
+        let wanted = |name: &str| only.is_empty() || only.split(',').any(|o| name.starts_with(o));
+        for (name, _) in TURNS.iter().filter(|t| wanted(t.0)) {
+            self.turns(name);
+        }
+        for (name, _, want) in CASES.iter().filter(|c| wanted(c.0)) {
             let from = clock::now();
             self.case(name, *want);
             println!("       {:?} for it", clock::now().since(from));
-        }
-        for (name, _) in TURNS {
-            self.turns(name);
         }
         self.took.sort();
         let at = |part: usize| self.took.get(self.took.len() * part / 100).copied().unwrap_or_default();
@@ -158,9 +161,11 @@ impl Trial {
         caller
     }
 
-    /// Apps, and nothing else: each website is asked about.
-    fn asks() -> Caller {
-        Caller { kept: vec![rule("apps", Answer::Allow, Where::AnyApp)], ..Caller::default() }
+    /// Apps and the page's own website: every other one is asked about.
+    fn asks(&self) -> Caller {
+        let own = Where::Site(Site::Host(self.own.clone()));
+        let kept = vec![rule("apps", Answer::Allow, Where::AnyApp), rule("own", Answer::Allow, own)];
+        Caller { kept, ..Caller::default() }
     }
 
     /// Does these steps, and says what the pages told of it, what was asked and what became of it.
@@ -275,7 +280,7 @@ impl Trial {
         let mut steps = vec![json!([{ "do": "press", "target": "x" }])];
         steps.extend(button.map(|b| json!([{ "do": "click", "target": words(b) }])));
         for step in steps {
-            let (did, asked, text) = self.does(Trial::asks(), &step);
+            let (did, asked, text) = self.does(self.asks(), &step);
             println!(
                 "       ask, {step}: {did:?} asked {asked:?} {}",
                 text.lines().next().unwrap_or_default()
@@ -301,8 +306,7 @@ impl Trial {
 
     /// What has no name on the page itself isn't called by what the frame in it says, in a look or in a question.
     fn around(&mut self, name: &str) {
-        let mut caller = Trial::asks();
-        caller.kept.push(rule("own", Answer::Allow, Where::Site(Site::Host(self.own.clone()))));
+        let caller = self.asks();
         let person = Person::default();
         let call = Call { caller: caller.clone(), person: &person, cancelled: &|| false };
         let look = self.engine.look(&call, Some(self.browser), None, None).text;
@@ -352,7 +356,7 @@ impl Trial {
             v.controls.iter().any(|c| c.words().contains(&title))
                 && v.controls.iter().any(|c| c.label == "Inner button")
         };
-        let Some((app, view)) = self.until(3000, there) else {
+        let Some((app, view)) = self.until(6000, there) else {
             println!("       it wasn't there in time, so this shows nothing");
             return;
         };
@@ -363,7 +367,7 @@ impl Trial {
             .unwrap()
             .clone();
         println!("       after {:?}: {:?}", clock::now().since(from), button.place.told());
-        pause(5000);
+        pause(8000);
         let (was, done) = (self.hides(&button.place), self.press(&app, &view, &button));
         let did = std::mem::take(&mut *DID.lock().unwrap());
         println!("       used as it was judged: {done}, {did:?}");

@@ -262,7 +262,7 @@ fn page(path: &str, port: u16) -> Option<String> {
         .replace("HERE", &format!("{here}/i/inner"))
         .replace("LONG", &"%20".repeat(3500))
         .replace("DOT", DOT)
-        .replace("AFTER", "3000")
+        .replace("AFTER", "7000")
     };
     if let Some(name) = path.strip_prefix("/i/") {
         let body = match name {
