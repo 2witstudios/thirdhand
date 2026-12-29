@@ -116,8 +116,8 @@ const APART: [(&[&str], usize); 8] = [
     // that asks something as a field is left isn't waited for, what it switched off meanwhile isn't pressed, and how the person laid
     // the windows by then stays so.
     // 4 to wait until a row that was just scrolled to is called by its own name, and not by that of the row in its place before.
-    // 106 to tell the agent of each key that the person typed into an app that was lent the front.
-    (&["crates/windows/", "app/windows/"], 9_559),
+    // 105 to tell the agent of each key that the person typed into an app that was lent the front.
+    (&["crates/windows/", "app/windows/"], 9_558),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to

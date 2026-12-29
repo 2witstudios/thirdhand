@@ -2,11 +2,12 @@
 //! What the two apps wrote down says where it went. It isn't always the agent's app: if the front goes back before that has fetched
 //! the key, Windows drops it, and nobody gets it. `cargo test -p windows-hands -- --ignored` on a machine nobody is using.
 //!
-//! Six faults that must turn it red:
+//! Seven faults that must turn it red:
 //! - `typed::pressed` does nothing.
 //! - `typed::over` does nothing.
 //! - A key counts for the moment it is heard, and not for its own time.
 //! - Nothing begins for an app that comes by itself.
+//! - An app whose click may still be heard of counts only from the moment that is waited for.
 //! - What was heard of an app is dropped once that has ended.
 //! - Our own keys count.
 #![cfg(windows)]
@@ -28,7 +29,7 @@ use stage::{Form, at_full, folder, open, pass, unheard, wait};
 const KEY_WENT: &str = "A key of the person's came";
 
 /// The rounds in which they type while the agent's app has their keyboard.
-const LENT: [&str; 3] = ["during", "heard late", "it comes by itself"];
+const LENT: [&str; 4] = ["during", "heard late", "it comes by itself", "it comes under the pointer"];
 
 /// How often each app got the letter: the agent's, theirs. And how often the agent's got the agent's own key, Ctrl+E.
 fn got(form: &Form) -> [usize; 3] {
@@ -51,7 +52,7 @@ fn a_key_that_went_to_the_agents_app_is_told() {
     let (theirs, lent) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
     let (engine, call) = at_full();
     let front = json!([{ "do": "front" }]);
-    let (mut wrong, mut lost, mut there) = (Vec::new(), [0; 3], 0);
+    let (mut wrong, mut lost, mut there) = (Vec::new(), [0; 4], 0);
     for round in 0..80 {
         let how = [
             "before",
@@ -60,14 +61,18 @@ fn a_key_that_went_to_the_agents_app_is_told() {
             "at the end",
             "heard late",
             "it comes by itself",
+            "it comes under the pointer",
             "in a list",
+            "it comes under the pointer",
             "never",
-        ][round % 8];
+        ][round % 10];
         wait(&form.hands, "their app", || {
             switch_to(shown(theirs));
             pass(&form, 20);
             form.front() == Some(theirs)
         });
+        // With the pointer over the app they may have clicked in it. If a key of theirs isn't heard yet as it comes, that is waited for.
+        person::point_at(shown(if how == "it comes under the pointer" { lent } else { theirs }));
         pass(&form, 1300);
         let was = got(&form);
         let typed = AtomicUsize::new(0);
@@ -79,9 +84,11 @@ fn a_key_that_went_to_the_agents_app_is_told() {
             types();
         }
         let steps = match how {
-            "it comes by itself" => json!([{ "do": "click", "target": "Rise" }]),
+            "it comes by itself" | "it comes under the pointer" => {
+                json!([{ "do": "click", "target": "Rise" }])
+            }
             "in a list" => {
-                json!([{ "do": "choose", "target": "Plan", "text": if round % 16 < 8 { "Team" } else { "Free" } }])
+                json!([{ "do": "choose", "target": "Plan", "text": if round % 20 < 10 { "Team" } else { "Free" } }])
             }
             "never" => json!([{ "do": "press", "target": "ctrl+e" }]),
             _ => front.clone(),

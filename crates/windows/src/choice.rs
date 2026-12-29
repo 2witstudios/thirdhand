@@ -148,8 +148,8 @@ pub(crate) fn read(pid: u32) {
     }));
 }
 
-/// The app that came with a click we may still hear of, and until when that is waited for.
-static AWAITED: Mutex<Option<(u32, Moment)>> = Mutex::new(None);
+/// The app that came with a click we may still hear of, since when it is there, and until when that is waited for.
+static AWAITED: Mutex<Option<(u32, u64, Moment)>> = Mutex::new(None);
 
 /// Whether a click made by then may still be heard of. All is heard in the order it was done. Windows' clock goes in steps of 16 ms.
 /// So a click can be that much later than its time, or follow a move in the same step, and then it is heard soon after.
@@ -160,27 +160,28 @@ pub(crate) fn can_come(by: u64, heard: u64, now: u64) -> bool {
 
 /// Whether an app that would be sent back may have been clicked just now. The front changes at once, and we hear of it later. So
 /// if something was done that we haven't heard of, with the pointer over any window of that app, that is waited for before the
-/// app is noted. A question that is up comes first for a moment, also if they click in another window of its app.
-pub(crate) fn click_awaited(pid: u32, when: Moment) -> bool {
+/// app is noted, and nothing is returned. A question that is up comes first for a moment, also if they click in another window of its
+/// app. Else it says since when the app is there: that isn't later for the wait, or a key of theirs right then would seem older.
+pub(crate) fn click_awaited(pid: u32, when: Moment, at: u64) -> Option<u64> {
     let (now, since, last) = (clock::now(), ears::tick(), ears::last_input());
     let mut awaited = lock(&AWAITED);
-    if let Some((_, until)) = awaited.filter(|a| a.0 == pid) {
-        return now < until;
+    if let Some((_, first, until)) = awaited.filter(|a| a.0 == pid) {
+        return (now >= until).then_some(first.min(at));
     }
     let goes = |s: &State| s.record.clone().came(pid.into(), when, ears::since_called()).is_some();
     let new = state(|s| s.kept(pid) && s.now != pid && goes(s));
     if !new || !ears::unheard(last) || desk::app_of(clicks::under_the_pointer().1) != pid {
-        return false;
+        return Some(at);
     }
-    *awaited = Some((pid, now + quirks::HEARD));
+    *awaited = Some((pid, at, now + quirks::HEARD));
     drop(std::thread::spawn(move || {
         ears::until(pid, quirks::HEARD, || ears::switched_since(since) || !ears::unheard(last));
-        *lock(&AWAITED) = Some((pid, clock::now()));
+        *lock(&AWAITED) = Some((pid, at, clock::now()));
         // One that came in time is our doing, however late that is noted.
         afresh_since(when);
         *lock(&AWAITED) = None;
     }));
-    true
+    None
 }
 
 /// Nothing is in front, and they have just done something that can bring the start menu up.

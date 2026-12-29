@@ -248,9 +248,7 @@ fn came(window: isize, when: Moment, at: u64) -> bool {
         typed::over();
         return true;
     }
-    if choice::click_awaited(pid, when) {
-        return true;
-    }
+    let Some(at) = choice::click_awaited(pid, when, at) else { return true };
     if state(|s| s.lent.came(pid)) {
         // Their keys are for it if they chose it, and that isn't known yet.
         typed::begins(pid, at);
@@ -337,7 +335,7 @@ fn see_it_back(pid: u32, to: isize, turn: u64) {
         }
         if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
             // They may be clicking in it.
-            if choice::click_awaited(pid, clock::now()) {
+            if choice::click_awaited(pid, clock::now(), ears::tick()).is_none() {
                 continue;
             }
             if desk::choosing() {
