@@ -56,8 +56,9 @@ pub const LONGEST_FILE: usize = 400;
 /// draws of options: a yes for one mail deleted another, and "OK" did what was selected unasked. And 45 for what a platform doesn't have used in the system's window for files: there a key,
 /// a text or a menu renamed the person's file or put it into the Trash, on Windows. On a Mac none was seen to, and it withholds nothing yet. And 38 so that a question about the
 /// system's window for files says what is done there, not the person's files and the page behind. And 3 so
-/// that the browser's own tab isn't told as something selected. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 15_199;
+/// that the browser's own tab isn't told as something selected. And 15 so that
+/// a question names the window that the step is in, and not the first one of a browser. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 15_214;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
