@@ -10,10 +10,14 @@ use objc2_application_services::AXError;
 
 use crate::ax::{El, Lost, Names, Value, Whole};
 use crate::clock;
+use crate::drawn::WEBKIT;
 use crate::walk::{Facts, Rows, Tree, Unread};
 
+mod sorts;
+pub(crate) use sorts::Sorts;
+
 /// Asked of everything in a window, in the order of [`facts`].
-pub(crate) const FACTS: [&str; 12] = [
+pub(crate) const FACTS: [&str; 13] = [
     "AXRole",
     "AXSubrole",
     "AXTitle",
@@ -29,7 +33,12 @@ pub(crate) const FACTS: [&str; 12] = [
     "AXLoaded",
     // The text that it says is its name: all that SwiftUI names a form's lists by (run 52197548466).
     "AXTitleUIElement",
+    MARK,
 ];
+/// Where the text of the page begins that something is in.
+const MARK: &str = "AXStartTextMarker";
+/// Chrome's elements name this, and its pages don't, whatever a page says of itself.
+const ELEMENTS: &str = "AXFocusableAncestor";
 /// Asked after those where something left out without a word that it is of no special sort, as pages do.
 const NAME_OF_SORT: &str = "AXRoleDescription";
 /// What an empty field says in place of a name. Left out of a question about a whole window: the few fields without a name
@@ -112,7 +121,7 @@ pub(crate) const SECRET: &str = "AXSecureTextField";
 
 /// Makes sense of the answers to [`FACTS`].
 pub(crate) fn facts(all: &[Value]) -> Option<Facts<El>> {
-    let [role, subrole, names @ .., value, enabled, selected, children, address, loaded, _] =
+    let [role, subrole, names @ .., value, enabled, selected, children, address, loaded, _, mark] =
         all.get(..FACTS.len())?
     else {
         return None;
@@ -123,6 +132,7 @@ pub(crate) fn facts(all: &[Value]) -> Option<Facts<El>> {
         label: names.iter().map(Value::text).find(|n| !n.is_empty()).unwrap_or_default(),
         value: value.text(),
         address: address.text(),
+        begins: mark.mark(),
         disabled: enabled.flag() == Some(false),
         selected: selected.flag() == Some(true),
         loading: loaded.unclear() || loaded.flag() == Some(false),
@@ -162,46 +172,6 @@ fn silent(all: &[Value], about: &Facts<El>) -> bool {
         || about.role == "AXImage" && about.unread.name && missing(0..FACTS.len())
         || matches!(about.role.as_str(), "AXWebArea" | "AXLink") && missing(ADDRESS..ADDRESS + 1)
         || about.role == "AXWebArea" && missing(LOADED..LOADED + 1)
-}
-
-/// What an app calls its fields, in the language it speaks, and whether every one of that name was plain.
-#[derive(Default)]
-pub(crate) struct Sorts {
-    plain: HashMap<String, bool>,
-    /// Whether anything here left its sort out, so that the names are worth asking for.
-    pub(crate) left_out: bool,
-}
-
-impl Sorts {
-    /// Learns from a field that was asked by itself. Only what it said clearly makes its name one for plain
-    /// fields, and one for a password with the same name undoes that for good.
-    fn learn(&mut self, all: &[Value]) {
-        let ([role, subrole, ..], Some(name)) = (all, all.get(FACTS.len())) else { return };
-        let name = name.text();
-        if name.is_empty() || !FIELDS.contains(&role.text().as_str()) {
-            return;
-        }
-        let plain = !role.unclear() && !subrole.unclear() && subrole.text() != SECRET;
-        *self.plain.entry(name).or_insert(plain) &= plain;
-    }
-
-    fn plain(&self, name: &str) -> bool {
-        self.plain.get(name) == Some(&true)
-    }
-
-    /// Makes sense of an answer about many things. That leaves out, without a word, that a field is of no special
-    /// sort (Chrome does so for every one), and it could as well be leaving out that it is for a password. So such a
-    /// field counts only if the app calls it what it calls its plain ones.
-    fn sure(&self, all: &[Value]) -> Option<Facts<El>> {
-        let named = || all.get(FACTS.len()).is_some_and(|name| self.plain(&name.text()));
-        facts(all).filter(|f| !f.role.is_empty() && !silent(all, f) && (!Sorts::left_out(all) || named()))
-    }
-
-    /// Whether this is a field that says nothing of its sort, not even that it has none.
-    fn left_out(all: &[Value]) -> bool {
-        let field = all.first().is_some_and(|role| FIELDS.contains(&role.text().as_str()));
-        field && all.get(1).is_none_or(Value::missing)
-    }
 }
 
 impl Asking<'_> {
@@ -291,6 +261,14 @@ pub(crate) fn window(el: &El, until: Moment) -> Result<El, Lost> {
     el.get("AXWindow", until)?.element().ok_or(Lost::Unclear)
 }
 
+/// An answer, or none if it has none to give. Only without the time or the right to ask there is no going on.
+fn answered<A>(said: Result<A, Lost>) -> Result<Option<A>, Lost> {
+    match said {
+        Err(lost @ (Lost::Late | Lost::Refused)) => Err(lost),
+        said => Ok(said.ok()),
+    }
+}
+
 /// What names something, by the role of what it says is its name, whether that is in the same window, and its value. None
 /// if that couldn't be told, and no words if it is no text or in another window. What a password field holds isn't even
 /// asked for.
@@ -370,6 +348,23 @@ impl Tree for Asking<'_> {
 
     fn file(&self, row: &El) -> Option<String> {
         crate::files::file(row, self.until)
+    }
+
+    fn begins(&self, el: &El) -> Result<Vec<u8>, Lost> {
+        answered(el.get(MARK, self.until)).map(|mark| mark.map(|m| m.mark()).unwrap_or_default())
+    }
+
+    fn is_webkit(&self, page: &El) -> Result<bool, Lost> {
+        match page.get(WEBKIT, self.until) {
+            Err(Lost::Nothing) => Ok(false),
+            // One that couldn't say is taken for the sort that hides more.
+            said => answered(said).map(|_| true),
+        }
+    }
+
+    fn is_page(&self, group: &El) -> Result<Option<bool>, Lost> {
+        let names = answered(group.names(self.until))?.filter(|names| !names.is_empty());
+        Ok(names.map(|names| !names.iter().any(|name| name == ELEMENTS)))
     }
 
     fn parent(&self, el: &El) -> Result<El, Lost> {

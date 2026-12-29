@@ -25,7 +25,7 @@ const WENT: No = No::Cannot(
 );
 
 /// What only WebKit answers of a page, by its source and by those of Chromium and Firefox. That it is answered counts, and not what.
-const WEBKIT: &str = "AXPreventKeyboardDOMEventDispatch";
+pub(crate) const WEBKIT: &str = "AXPreventKeyboardDOMEventDispatch";
 /// What Chromium answers of everything, in Electron's apps too. One that answers both isn't known, and one that answers neither isn't either.
 const CHROMIUM: &str = "ChromeAXNodeId";
 

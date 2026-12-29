@@ -32,6 +32,21 @@ impl Form {
         std::fs::read_to_string(&self.books[which]).unwrap_or_default().lines().map(str::to_owned).collect()
     }
 
+    /// Once in some thousand times macOS 15 leaves the window of the app that comes under the form's for good, also with no hands
+    /// in the process (run 52530889507). Then that app is asked to raise it, once, and before a test begins: from there on the
+    /// order is for the hands to keep.
+    fn raised_if_left_under(&self) {
+        let (from, both) = (clock::now(), [self.run, self.theirs]);
+        while lying().into_iter().find(|w| both.contains(&w.1)).is_none_or(|w| w.1 != self.theirs) {
+            if clock::now().since(from) > Duration::from_secs(1) {
+                println!("       macOS left their window under the form's, so they were asked to raise it");
+                run(Command::new("kill").args(["-HUP", &self.theirs.to_string()]));
+                return;
+            }
+            std::thread::park_timeout(Duration::from_millis(5));
+        }
+    }
+
     /// Waits until the window of the app in front lies over the form's, and says how long that took.
     pub(crate) fn theirs_over_it(&self, since: &str) {
         let (from, both) = (clock::now(), [self.run, self.theirs]);
@@ -142,6 +157,7 @@ pub(crate) fn open(folder: &Path, n: usize) -> Form {
     let form = Form { run, theirs, books: [book, their_book] };
     wait("the other app in front", || (front() == Some(theirs)).then_some(()));
     // An app can be in front before its window is there, so a click for it would land in the form.
+    form.raised_if_left_under();
     form.theirs_over_it("it was in front");
     form
 }
