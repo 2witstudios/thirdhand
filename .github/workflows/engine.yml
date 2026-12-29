@@ -29,7 +29,7 @@ jobs:
         run: ./check.sh tests_rest
       - name: Format, lints and our own rules
         if: always()
-        run: ./check.sh fmt lint rules
+        run: ./check.sh fmt lint rules faults
       - name: The rule for a clean run, and every number about the runs
         if: always()
         run: python3 proof/rivals/clean.py check && python3 proof/rivals/table.py check proof/rivals/README.md FINDINGS.md
