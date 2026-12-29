@@ -424,7 +424,8 @@ undrawn-minimised-counts-everywhere@minimised ~ lacks.rs ~ let apart = minimised
 undrawn-step-without-a-window@minimised ~ done_on.rs ~ !minimised(view.why(window)) ~ true || !minimised(view.why(window))
 undrawn-closes-it@undrawn ~ done_on.rs ~ Action::Keys(chord, _) if chord.commands() && chord.key == "w" => !stays, ~ Action::Keys(chord, _) if chord.commands() && chord.key == "w" => true,
 undrawn-minimised-and-off-everywhere@minimised ~ lacks.rs ~ [Some(MINIMISED), Some(MINIMISED_AND_OFF)] ~ [Some(MINIMISED)]
-undrawn-front-with-the-display-off@minimised ~ lacks.rs ~ if [MINIMISED, COVERED].contains ~ if [MINIMISED, MINIMISED_AND_OFF, COVERED].contains
+undrawn-front-with-the-display-off@minimised ~ lacks.rs ~ MINIMISED => "Begin ~ MINIMISED | MINIMISED_AND_OFF => "Begin
+undrawn-front-for-a-covered-page@undrawn_apps ~ lacks.rs ~ COVERED => "A piece of its window has to be in sight, and the person can move what lies over it", ~ COVERED => "Begin with a `front` step to have it there",
 undrawn-windows-know-one-reason@minimised ~ done_on.rs ~ !minimised(view.why(window)) ~ view.why(window) != Some(crate::MINIMISED)
 undrawn-others-know-one-reason@minimised ~ done_on.rs ~ !minimised(Some(*why)) ~ *why != crate::MINIMISED
 undrawn-unread-dialog-is-closed@undrawn_later ~ held.rs ~ filter(|d| !unread(d) && now.get(d.id).is_none()) ~ filter(|d| now.get(d.id).is_none())
