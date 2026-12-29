@@ -9,10 +9,11 @@ use engine::hands::Moment;
 
 use crate::ax::{El, Lost, Names, Value, Whole};
 use crate::clock;
+use crate::drawn::WEBKIT;
 use crate::walk::{Facts, Rows, Tree, Unread};
 
 /// Asked of everything in a window, in the order of [`facts`].
-pub(crate) const FACTS: [&str; 12] = [
+pub(crate) const FACTS: [&str; 13] = [
     "AXRole",
     "AXSubrole",
     "AXTitle",
@@ -28,7 +29,12 @@ pub(crate) const FACTS: [&str; 12] = [
     "AXLoaded",
     // The text that it says is its name: all that SwiftUI names a form's lists by (run 52197548466).
     "AXTitleUIElement",
+    MARK,
 ];
+/// Where the text of the page begins that something is in.
+const MARK: &str = "AXStartTextMarker";
+/// Chrome's elements name this, and its pages don't, whatever a page says of itself.
+const ELEMENTS: &str = "AXFocusableAncestor";
 /// Asked after those where something left out without a word that it is of no special sort, as pages do.
 const NAME_OF_SORT: &str = "AXRoleDescription";
 /// What an empty field says in place of a name. Left out of a question about a whole window: the few fields without a name
@@ -110,7 +116,7 @@ pub(crate) const SECRET: &str = "AXSecureTextField";
 
 /// Makes sense of the answers to [`FACTS`].
 pub(crate) fn facts(all: &[Value]) -> Option<Facts<El>> {
-    let [role, subrole, names @ .., value, enabled, selected, children, address, loaded, _] =
+    let [role, subrole, names @ .., value, enabled, selected, children, address, loaded, _, mark] =
         all.get(..FACTS.len())?
     else {
         return None;
@@ -121,6 +127,7 @@ pub(crate) fn facts(all: &[Value]) -> Option<Facts<El>> {
         label: names.iter().map(Value::text).find(|n| !n.is_empty()).unwrap_or_default(),
         value: value.text(),
         address: address.text(),
+        begins: mark.mark(),
         disabled: enabled.flag() == Some(false),
         selected: selected.flag() == Some(true),
         loading: loaded.unclear() || loaded.flag() == Some(false),
@@ -280,6 +287,14 @@ pub(crate) fn window(el: &El, until: Moment) -> Result<El, Lost> {
     el.get("AXWindow", until)?.element().ok_or(Lost::Unclear)
 }
 
+/// An answer, or none if it has none to give. Only without the time or the right to ask there is no going on.
+fn answered<A>(said: Result<A, Lost>) -> Result<Option<A>, Lost> {
+    match said {
+        Err(lost @ (Lost::Late | Lost::Refused)) => Err(lost),
+        said => Ok(said.ok()),
+    }
+}
+
 /// What names something, by the role of what it says is its name, whether that is in the same window, and its value. None
 /// if that couldn't be told, and no words if it is no text or in another window. What a password field holds isn't even
 /// asked for.
@@ -355,6 +370,23 @@ impl Tree for Asking<'_> {
 
     fn place(&self, row: &El) -> Option<usize> {
         row.get("AXIndex", self.until).ok()?.text().parse().ok()
+    }
+
+    fn begins(&self, el: &El) -> Result<Vec<u8>, Lost> {
+        answered(el.get(MARK, self.until)).map(|mark| mark.map(|m| m.mark()).unwrap_or_default())
+    }
+
+    fn is_webkit(&self, page: &El) -> Result<bool, Lost> {
+        match page.get(WEBKIT, self.until) {
+            Err(Lost::Nothing) => Ok(false),
+            // One that couldn't say is taken for the sort that hides more.
+            said => answered(said).map(|_| true),
+        }
+    }
+
+    fn is_page(&self, group: &El) -> Result<Option<bool>, Lost> {
+        let names = answered(group.names(self.until))?.filter(|names| !names.is_empty());
+        Ok(names.map(|names| !names.iter().any(|name| name == ELEMENTS)))
     }
 
     fn parent(&self, el: &El) -> Result<El, Lost> {

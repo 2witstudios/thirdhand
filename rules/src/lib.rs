@@ -64,8 +64,9 @@ pub const LONGEST_FILE: usize = 400;
 /// they wait for the button too. And 2 so that what an option of a list is called is said of no other control, unless it is ticked. And 73 for
 /// questions that say what is done, and where: of the system's window for files not the person's files and the page behind, for every click on a row there, with the
 /// window of a browser that the step is in and not the first one, and nothing of the browser's own tab that the window's name says already. And 4 so that a question names no other window where nothing tells which one a menu is for. And 5 so that an agent whose question gets an earlier
-/// answer hears that nobody was asked this time. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 16_096;
+/// answer hears that nobody was asked this time. And 17 so that a row is never called by
+/// what another website's frame in it says, one way for all systems. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 16_113;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -140,7 +141,9 @@ const APART: [(&[&str], usize); 8] = [
     // 29 look at what has the cursor before another field takes it: the name could be taken half written.
     // 55: a click doesn't take a name that is being written either ("Cancel" did in Safari on 26), and a part of such a window that can't
     // say what it is costs nobody the whole read.
-    (&["crates/mac/"], 8_963),
+    // 191 are for a frame that its page says is there for looks only: browsers then leave out whose it is, and what another website said was
+    // told and used as the page's own.
+    (&["crates/mac/"], 9_154),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
