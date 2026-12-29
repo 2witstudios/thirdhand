@@ -18,6 +18,7 @@ NAME, ROUNDS = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 10
 # Why no key goes: by the rule in which window of an app one may. The sentences stand there.
 OF_KEYS = re.findall(r'pub const (?:THEIRS|ELSEWHERE): &str =\s*"([^"]+)"', (PROOF / "crates/engine/src/claims.rs").read_text("utf8")); assert len(OF_KEYS) == 2
 WHY, CAME = "the person is in another window of this app", ("the person came to another window of this app", "A key of the person's came while the app had the keyboard")
+NOT_PRESSED, CLASSIC = "Nothing was pressed. Text you typed", NAME in ("win32", "winforms")
 c = mcp.start(full=True); app = check.App(NAME); ours, theirs, wrong, table = f"Proof {NAME}", "Theirs", [], collections.defaultdict(collections.Counter)
 into_theirs = lambda: into(field)
 
@@ -33,14 +34,18 @@ def lend():
 
 ON = False
 def steps(n):
-    """Name, steps, what the app has to have heard exactly once, and whether the step can do without the focus and so has to be done."""
-    if NAME in ("win32", "winforms"): yield "three states", [("click", "Updates")], ("changed", "Updates", (n + 1) % 3), True
+    """Name, steps, what the app has to have heard exactly once, and whether the step can do without the focus and so has to be done.
+    NOT_PRESSED: it mustn't be done, as the app may not have taken the text before it yet."""
+    if CLASSIC: yield "three states", [("click", "Updates")], ("changed", "Updates", (n + 1) % 3), True
     global ON
     ON, plan = not ON, ("Team", "Enterprise", "Free")[n % 3]
     yield "type, after a loan", [("type", "Full name", f"Eda {n}")], ("changed", "Full name", f"Eda {n}"), True
     yield "cursor, after a loan", [("click", "Email")], None, False
     yield "type", [("type", "Full name", f"Ada {n}")], ("changed", "Full name", f"Ada {n}"), True
     yield "choose", [("choose", "Plan", plan)], ("changed", "Plan", plan), NAME not in ("wpf", "winui")  # a list they draw brings its window in front
+    if CLASSIC:
+        yield "tick, after a text", [("click", "Newsletter")], ("changed", "Newsletter", ON), NOT_PRESSED
+        yield "press, after a text", [("click", "Save")], ("saved", "Save", ...), NOT_PRESSED
     # WPF ticks it without a click of its own, so an app that waits for one hears nothing. That is so in front too, and has a mend of its own.
     yield "tick", [("click", "Newsletter")], None if NAME == "wpf" else ("changed", "Newsletter", ON), True
     yield "press", [("click", "Save")], ("saved", "Save", ...), True
@@ -63,14 +68,16 @@ try:
                 order.leave(); there, shows = title(), c.act(app.id, ("click", "Actions"))[1]
                 if "Refresh" not in shows: shows = c.act(app.id, ("click", "Actions"))[1]  # it was still open from the last round, and that shut it
                 if there != "Else" or "Refresh" not in shows: wrong.append(f"{name}, round {n}: it wasn't open, or they weren't in their other window, so this shows nothing: {there} in front; {shows[:600]}")
+            if CLASSIC and name in ("three states", "tick", "press"): order.leave(); c.act(app.id, ("click", "Save"))  # from another app Save takes what was typed, so here no text is before it
             into_theirs(); unlent = lend() if "loan" in name else ""; unlaid = order.lay(u.FindWindowW(None, theirs)); past = app.rows(); before = len(past); person = Person(); time.sleep(.3); ok, out, ms = c.act(app.id, *do); time.sleep(.3); person.stop(); rows = app.rows()[before:]; moved = order.changed()
             heard = want and sum((r["what"], r["control"]) == want[:2] and want[2] in (..., r["value"]) for r in rows); whole = arrived(past, past + rows, person.typed); away = {w: k for w, k in person.front.items() if w != theirs}
             had, zs = zs, max([str(r["value"]).count("z") for r in rows if r["control"] == "Theirs"], default=zs); strays = max(0, zs - had)
-            presses = name in ("key", "type, key"); how = "refused" if WHY in out or presses and any(why in out for why in OF_KEYS) else "failed" if "FAILED" in out else "confirmed" if "confirmed:" in out and "NOT CONFIRMED" not in out else "sent"
+            presses = name in ("key", "type, key"); how = "not pressed" if NOT_PRESSED in out else "refused" if WHY in out or presses and any(why in out for why in OF_KEYS) else "failed" if "FAILED" in out else "confirmed" if "confirmed:" in out and "NOT CONFIRMED" not in out else "sent"
             table[name][how, {None: "–", 0: "NO", 1: "yes"}.get(heard, f"{heard} times"), "yes" if whole else "NO", "yes" if away else "no"] += 1
             if strays: table[name + ", and the agent's key went into THEIR window"]["", "", "", ""] += strays
             bad = [w for w, so in {f"{strays} of the agent's keys went into the person's window": strays, f"keys astray: typed {person.typed}, there is {[r for r in rows if r['what'] in ('changed', 'key')][-3:]}": not whole, f"another window in front: {away}": away, unlaid: unlaid, unlent: unlent, moved: moved, "not refused with the reason, and it can't have been done": how == "failed", "a key that isn't refused for the window they are in": presses and how != "refused",
-                "refused, and it can do without the focus": must and how == "refused", f"the app heard it {heard} times": want and heard != (how != "refused")}.items() if so]
+                "refused, and it can do without the focus": must is True and how == "refused", "not pressed, and no text was before it" if how == "not pressed" else "pressed, and the app may not have the text": (how == "not pressed") != (must == NOT_PRESSED),
+                f"the app heard it {heard} times": want and heard != (how not in ("refused", "not pressed"))}.items() if so]
             if name.startswith("type") and "key" not in name and how != "refused" and "field was left" not in out: bad.append("the answer doesn't say that the app may still go by the old text")
             wrong += [f"{name}, round {n}: {w}: {out[:400]}" for w in bad]; took[name] = round(time.time() - took[name], 1)
         print(f"round {n}, seconds: {took}; {len(wrong)} wrong", flush=True)

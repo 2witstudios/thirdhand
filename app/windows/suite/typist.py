@@ -32,8 +32,10 @@ class Person(threading.Thread):
     def stop(self): self.on = False; self.join(); time.sleep(.2); return self
 
 def find_field(app):
-    """Where the field is that they type in, wherever this toolkit draws it: the letters show whether it was met."""
-    began, box = time.time(), t.RECT(); there = u.GetWindowRect(t.HWND(u.FindWindowW(None, "Theirs")), ctypes.byref(box)); met = collections.Counter()
+    """Where the field is that they type in, wherever this toolkit draws it: the letters show whether it was met. Something of the machine's own can
+    lie over their window as the app opens, once GitHub's console on Server 2025. So it is laid on top first, without the front."""
+    theirs = t.HWND(u.FindWindowW(None, "Theirs")); u.SetWindowPos(theirs, None, 0, 0, 0, 0, 0x13)
+    began, box = time.time(), t.RECT(); there = u.GetWindowRect(theirs, ctypes.byref(box)); met = collections.Counter()
     for y in range(box.top + 34, box.bottom - 8, 6):
         before = len(app.rows()); click(box.left + 60, y); time.sleep(.1); met[under(box.left + 60, y), title()] += 1; u.keybd_event(65, 0, 0, 0); u.keybd_event(65, 0, 2, 0); time.sleep(.15)
         if any(r["control"] == "Theirs" for r in app.rows()[before:]): return box.left + 60, y
