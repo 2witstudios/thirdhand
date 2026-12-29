@@ -43,6 +43,12 @@ static class Shared
     public static readonly bool Beside = Environment.GetEnvironmentVariable("PROOF_BESIDE") == "1";
     /// The end of what stands there: it grows with every key.
     public static void Typed(string text) => Log.Write("changed", "Theirs", text[Math.Max(0, text.Length - 200)..]);
+    /// From its own thread: whenever a test sets the event "ProofBusy", the app is busy for 0.6 s and looks at nothing.
+    public static void BusyWhenAsked()
+    {
+        var own = SynchronizationContext.Current!; var asked = new EventWaitHandle(false, EventResetMode.AutoReset, "ProofBusy");
+        new Thread(() => { while (asked.WaitOne()) own.Post(_ => { Log.Write("busy"); Thread.Sleep(600); Log.Write("busy no more"); }, null); }) { IsBackground = true }.Start();
+    }
     /// Opened with PROOF_ASKS=1, an app has a box that asks something in a message box of the system's while it is ticked.
     public static readonly bool Asks = Environment.GetEnvironmentVariable("PROOF_ASKS") == "1";
     public static void Ask(nint owner)
@@ -50,6 +56,14 @@ static class Shared
         Log.Write("asked", "Ask"); Log.Write("said", "Ask", MessageBoxW(owner, "Delete these files?", "Check", 0x4004) == 6 ? "Yes" : "No"); // Yes, No and Help; 6 is Yes
     }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int MessageBoxW(nint owner, string text, string title, uint kind);
+    /// Opened with PROOF_MOVES=1, an app has a field that says after how many milliseconds it is busy, and for how many. Then its cursor goes
+    /// from the name to a password, where no key of an agent's may ever arrive.
+    public static readonly bool Moves = Environment.GetEnvironmentVariable("PROOF_MOVES") == "1";
+    public static async void Move(string when, Action name, Action secret)
+    {
+        if (when.Split(' ') is not [var after, var busy, ..]) return;
+        name(); Log.Write("armed", "", when); await Task.Delay(int.Parse(after)); Thread.Sleep(int.Parse(busy)); secret(); Log.Write("moved", "", when);
+    }
     /// How long after its button is pressed a note is cleared. A next step that doesn't wait for it is wiped out.
     public static readonly int[] Clears = [50, 200, 700];
 }

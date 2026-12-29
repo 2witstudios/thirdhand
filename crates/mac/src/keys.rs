@@ -1,7 +1,7 @@
 //! Keys for one app. They are handed to its process and never go through the keyboard, so none can land in
 //! another app or in the system.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::mpsc;
 
 use block2::RcBlock;
@@ -13,6 +13,7 @@ use objc2_foundation::NSOperationQueue;
 
 use crate::act::No;
 use crate::ax::El;
+use crate::quirks::{CMD, CTRL};
 use crate::session::Session;
 use crate::{front, quirks};
 
@@ -72,9 +73,34 @@ fn may_go(chord: &Chord, at: Option<&Control>) -> Result<(), No> {
 /// A key of the person's keyboard, and whether shift has to be held.
 type Key = (u16, bool);
 
-/// Where each character is on the keyboard in use. macOS tells it only to the main thread. Empty if that is
-/// busy or it can't be told.
-fn layout() -> HashMap<char, Key> {
+/// What each key writes, with cmd, ctrl or neither, with shift or not, and by its number.
+type Layout = BTreeMap<(u32, bool, u16), char>;
+
+/// The key for a character. Many keyboards have other letters while cmd is held, and an app goes by those: on "Dvorak -
+/// QWERTY ⌘" the key that writes K is cmd+V, and so is М on a Russian one. What was judged has to be what the app hears, or
+/// cmd+K pastes. With ctrl an app can go by the same letters or by the Control character, and those can be on other keys:
+/// ctrl+Y is Control-Z on a Polish one. So a key that writes another one's isn't pressed.
+fn key_for(layout: &Layout, letter: char, held: u32) -> Option<Key> {
+    let find =
+        |held| layout.iter().filter(move |(at, l)| at.0 == held && **l == letter).map(|(at, _)| (at.2, at.1));
+    // Some have their place only without cmd, as + has. That counts for a key that cmd makes no other.
+    let same = |key: &Key| {
+        let alone = |held| layout.get(&(held, false, key.0));
+        alone(CMD).is_none_or(|l| Some(l) == alone(0))
+    };
+    let own = |key: &Key| match layout.get(&(CTRL, key.1, key.0)).map(|l| u32::from(*l)) {
+        _ if held != CTRL => true,
+        Some(control @ 1..=31) if letter.is_ascii_lowercase() => control == u32::from(letter) & 31,
+        // These are the letters'. The others belong to signs, on each keyboard to other ones.
+        Some(1..=26) => false,
+        // Some keyboards have none at all.
+        _ => true,
+    };
+    find(held.min(CMD)).chain(find(0).filter(same)).find(own)
+}
+
+/// What the keyboard in use writes. macOS tells it only to the main thread. Empty if that is busy or it can't be told.
+fn layout() -> Layout {
     let (tell, told) = mpsc::channel();
     let ask = RcBlock::new(move || drop(tell.send(quirks::layout())));
     // SAFETY: the block holds nothing but the sending end of a channel, which may go to another thread.
@@ -95,8 +121,13 @@ pub(crate) fn press(
         Some(code) => (code, false, None),
         None => {
             let letter = chord.key.chars().next().ok_or(No::Cannot("there is no such key"))?;
-            match (layout().get(&letter), chord.commands()) {
-                (Some(&(code, shift)), _) => (code, shift, Some(letter)),
+            let held = match (chord.ctrl, chord.cmd) {
+                (true, _) => CTRL,
+                (_, true) => CMD,
+                _ => 0,
+            };
+            match (key_for(&layout(), letter, held), chord.commands()) {
+                (Some((code, shift)), _) => (code, shift, Some(letter)),
                 // It isn't on this keyboard, so it is only written.
                 (None, false) => (0, false, Some(letter)),
                 (None, true) => return Err(No::Cannot("this keyboard has no such key")),

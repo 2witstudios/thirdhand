@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::hash::{BuildHasher, Hash, Hasher, RandomState};
 use std::sync::LazyLock;
 
+use crate::clipboard::Pastes;
 use crate::done_on::places;
 use crate::draft::{Draft, NEAR, along, along_to};
 use crate::found::Found;
@@ -20,6 +21,7 @@ use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{Risk, SHORTENED, blank, quoted, title};
 use crate::rules::Where;
 use crate::says::{asks, behind_too, names_it, questions, scope, sentence};
+use crate::set::in_list;
 use crate::text::{clip, plainly};
 use crate::view::{Control, Id, Role, View};
 
@@ -94,7 +96,11 @@ const NEVER_ASKED: &str = "something chosen there goes along";
 /// sums are always in there. A long text is shortened, and said to be. The other buttons of the window aren't told.
 pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     let Case { app, action, view, .. } = case;
-    let on = handing::on(Some(found), places(app, action, view));
+    let files_from = handing::window(app, action, view, found);
+    let on = match files_from.and_then(|w| w.page.clone()) {
+        Some(page) => vec![page],
+        None => handing::on(Some(found), places(app, action, view)),
+    };
     let here: Vec<String> = on.iter().filter_map(Place::told).collect();
     let part = |(intro, some): (&str, Vec<String>)| {
         if some.is_empty() { String::new() } else { format!(". {intro} {}", some.join(", ")) }
@@ -152,7 +158,7 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     let dialog = window.first().is_some_and(|w| w.role == Role::Dialog);
     let tells = |c: &Control| !c.role.acts() && sentence(c.words());
     let of_what = if dialog && (deed || window.iter().any(tells)) || window.iter().any(questions) {
-        !whom.is_empty() || beside(&|c| c.selected && c.role == Role::Row) || window.iter().any(names_it)
+        !whom.is_empty() || beside(&|c| c.selected && in_list(c)) || window.iter().any(names_it)
     } else {
         let told = !(whom.is_empty() && names.is_empty()) || under.is_some() || beside(&|_| true);
         !deed || told
@@ -176,7 +182,8 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     // What was filled in and chosen comes before what the window says, which can be anyone's.
     let (files, names, set, chosen) =
         (fit(files), fit(names), fit(along(false, most)), fit(along(true, most)));
-    let says = found.says.iter().filter(|t| amounts(t)[..] != [t.trim()]);
+    // What such a window says are the person's files.
+    let says = found.says.iter().filter(|t| files_from.is_none() && amounts(t)[..] != [t.trim()]);
     let says = fit(says.map(|t| quoted(t)).collect());
     let who = if here.is_empty() { "The app says" } else { "The page says" };
     // Where nobody knows what it does, nor does anybody know whether these have to do with it.
@@ -196,6 +203,10 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     for (is, why) in [
         (unread, ". Beside it is something that couldn't be read"),
         (view.loading, ". Its page is still loading, so not all of it is there yet"),
+        (
+            view.lacks(around) && !view.partial(),
+            ". A window of the app has no page that can be read, so there may be more in it",
+        ),
         (view.cut, ". The window has more in it than could be read"),
     ] {
         goes += if is { why } else { "" };
@@ -207,7 +218,7 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     }
     let first = done + &to;
     let text = format!("{first}{open}{says}{goes}{look}");
-    whole &= untold == 0 && !view.partial() && on != Cursor::Unseen && !text.contains(SHORTENED);
+    whole &= untold == 0 && !view.lacks(around) && on != Cursor::Unseen && !text.contains(SHORTENED);
     // In a receipt nothing stands before it.
     let goes = to + &open + &goes;
     let goes = goes.trim_start_matches([',', '.', ' ']);
@@ -226,7 +237,7 @@ fn long(all: &[String]) -> usize {
 }
 
 /// What is done, with a verb: "click “Send”".
-fn done(action: &Action, title: &str) -> String {
+pub(crate) fn done(action: &Action, title: &str) -> String {
     if !title.starts_with('“') && !title.starts_with("a ") {
         // Which keys, where that is all there is to tell.
         return match action {
@@ -267,11 +278,12 @@ pub(crate) struct Exactly {
 }
 
 impl Exactly {
-    pub(crate) fn of(case: &Case<'_>, found: &Found) -> Exactly {
+    pub(crate) fn of(case: &Case<'_>, found: &Found, clipboard: Option<Pastes>) -> Exactly {
         let Case { app, action, view, now: at, .. } = case;
         let mut all = KEYS.build_hasher();
         let mut clocks = Vec::new();
-        (app.run, &app.key, &found.risks, &found.title, view.partial(), &found.open).hash(&mut all);
+        (app.run, &app.key, &found.risks, &found.title, view.lacks(draws_on(case, found)), &found.open)
+            .hash(&mut all);
         unseen(case).for_each(|h| h.said.hash(&mut all));
         found.says.iter().for_each(|text| text.hash(&mut all));
         action.control().map(|c| c.id).hash(&mut all);
@@ -283,10 +295,12 @@ impl Exactly {
             Action::Keys(chord, _) => (chord.to_string(), view.focus, view.default).hash(&mut all),
             _ => {}
         }
+        // For what is on the clipboard now, and for where the cursor is.
+        clipboard.map(|what| (what, view.focus)).hash(&mut all);
         let around = draws_on(case, found);
         places(app, action, view).hash(&mut all);
         let says: HashSet<&str> = found.says.iter().map(String::as_str).collect();
-        for c in view.controls.iter().filter(|c| c.selected && c.role == Role::Row) {
+        for c in view.controls.iter().filter(|c| c.selected && in_list(c)) {
             (c.id, &c.label).hash(&mut all);
         }
         for c in around {

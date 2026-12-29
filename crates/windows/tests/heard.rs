@@ -15,17 +15,15 @@ use std::time::Duration;
 
 use hands::Hands;
 use hands::contract::Stage;
-use windows::Win32::Foundation::{CloseHandle, HWND, WPARAM};
-use windows::Win32::System::Threading::{OpenThread, ResumeThread, SuspendThread, THREAD_SUSPEND_RESUME};
+use windows::Win32::Foundation::{HWND, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_X;
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, SendMessageW, WM_APP};
 use windows::core::{HSTRING, w};
-use windows_hands::Windows;
 
 mod person;
 mod stage;
 use person::{click_in, in_front, shown, switch_to};
-use stage::{Form, at_full, folder, open, wait};
+use stage::{Form, at_full, folder, open, pass, unheard, wait};
 
 /// A wait for a click takes 70 ms if nothing is heard, and 35 if it can have come in the same step of the clock as the last that
 /// was heard.
@@ -35,13 +33,6 @@ const ONE_WAIT: Duration = Duration::from_millis(130);
 fn named(title: &str) -> HWND {
     // SAFETY: the names outlive the call.
     unsafe { FindWindowW(w!("ContractForm"), &HSTRING::from(title)) }.unwrap()
-}
-
-fn pass(form: &Form, ms: u64) {
-    let end = form.hands.now() + Duration::from_millis(ms);
-    while form.hands.now() < end {
-        std::thread::yield_now();
-    }
 }
 
 /// How long it takes until then.
@@ -61,28 +52,6 @@ fn median(mut all: Vec<Duration>) -> Duration {
 fn slow_once(form: HWND) {
     // SAFETY: a message without content.
     unsafe { SendMessageW(form, WM_APP, None, None) };
-}
-
-/// Nothing is heard of the person until this is done. What they do meanwhile is heard after it.
-fn unheard(hands: &Windows, does: impl FnOnce()) {
-    // SAFETY: a thread of this program, and it goes on whatever happens in between.
-    unsafe {
-        let ears = OpenThread(THREAD_SUSPEND_RESUME, false, person::ears()).unwrap();
-        // It can be holding what others need just then. So they are asked first, and it goes on once more if they get no answer.
-        while !std::thread::scope(|s| {
-            assert!(SuspendThread(ears) != u32::MAX, "it can't be held");
-            let asks = s.spawn(|| hands.person());
-            let end = hands.now() + Duration::from_millis(200);
-            while !asks.is_finished() && hands.now() < end {
-                std::thread::yield_now();
-            }
-            asks.is_finished() || ResumeThread(ears) == u32::MAX
-        }) {}
-        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(does));
-        assert!(ResumeThread(ears) != u32::MAX, "it can't go on");
-        CloseHandle(ears).unwrap();
-        done.unwrap();
-    }
 }
 
 /// They click in the app that a step works in from behind. It is in front, and looked at, before we hear of the click. The click
@@ -145,9 +114,12 @@ fn a_click_into_another_window_of_that_app_counts_too() {
     let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
     let (agents, own) = (named("Contract"), named("Theirs"));
     let (engine, call) = at_full();
-    let mut wrong = Vec::new();
-    for round in 0..12 {
-        let how = ["heard late", "heard at once", "in another app"][round % 3];
+    let (mut seen, mut nothing, mut wrong) = (0, 0, Vec::new());
+    for round in 0..24 {
+        if seen == 12 {
+            break;
+        }
+        let how = ["heard late", "heard at once", "in another app"][seen % 3];
         switch_to(shown(theirs));
         wait(&form.hands, "their app", || form.hands.person().front.theirs == Some(theirs));
         pass(&form, 1300);
@@ -180,13 +152,20 @@ fn a_click_into_another_window_of_that_app_counts_too() {
         pass(&form, 500);
         let (is, title) = (in_front(), person::title_in_front());
         println!("{round}, {how}: first {first}, then {title:?} of {is:?}, {:?}", form.hands.person().front);
-        assert_eq!(first, "Contract", "the agent's window didn't come first, so this shows nothing");
         let right = if how == "in another app" { is == Some(theirs) } else { title == "Theirs" };
         if !right {
             wrong.push((round, how));
         }
+        // It is there for 30 ms, and a busy machine may not look in time. Then a round that ends right shows nothing.
+        if first == "Contract" {
+            seen += 1;
+        } else {
+            nothing += 1;
+        }
     }
+    println!("{nothing} rounds showed nothing: the agent's window wasn't seen first");
     assert!(wrong.is_empty(), "the front went to the wrong one: {wrong:?}");
+    assert_eq!(seen, 12, "the agent's window hardly ever came first");
 }
 
 /// For 5 s after a step an app's coming is our doing (`quirks::LATE`). It comes by itself just before they are over, with their

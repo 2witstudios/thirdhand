@@ -5,13 +5,13 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 
-use crate::done_on::sites;
-use crate::engine::{CHANGED, Going};
+use crate::clipboard::{look, pasted};
+use crate::done_on::{sites, went};
+use crate::engine::CHANGED;
 use crate::filled::{Filled, gone};
 use crate::find::Refs;
 use crate::front::OneFront;
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
-use crate::handing;
 use crate::hands::{Action, Moment, Scope};
 use crate::place::Site;
 use crate::receipt::{self, Evidence, Reason, Receipt, failed};
@@ -20,6 +20,7 @@ use crate::table::Table;
 use crate::told::Told;
 use crate::view::{Control, Id, View};
 use crate::watch::{Acted, Seen, Undone, Watch};
+use crate::{halt::Going, handing};
 
 /// Before a question whose first yes no longer counts.
 const AGAIN: &str = "Something changed since your yes, so once more: ";
@@ -178,7 +179,7 @@ impl<'a> Run<'a> {
                 // It may be on the page of a website that nobody has been asked about.
                 Err(_) if self.enter(end)? => (began, calm) = (self.watch.now(), self.watch.now()),
                 Err(m) if m.may_come && self.watch.now() < end => drop(self.watch.pause(end)?),
-                found => return found.map_err(Receipt::from),
+                found => return found.map_err(|m| Receipt::from(m).because(self.seen.undrawn())),
             }
         }
     }
@@ -189,7 +190,7 @@ impl<'a> Run<'a> {
         let (yes, again) = said;
         loop {
             let mut action = self.ready(make)?;
-            if yes.is_none() && self.page_missing(&action) {
+            if yes.is_none() && self.page_missing(&action)? {
                 self.page_shown(&action)?;
                 action = self.ready(make)?;
             }
@@ -226,7 +227,7 @@ impl<'a> Run<'a> {
         self.seen.recall(self.cursor.get());
         self.seen.aim(&mut action);
         // Which website it is will be told by the page that comes, and the step is judged by it then.
-        if self.on.is_none() && self.page_missing(&action) {
+        if self.page_missing(&action)? && self.on.is_none() {
             return Ok(action);
         }
         let now = sites(&self.watch.app, &action, &self.seen);
@@ -255,8 +256,8 @@ impl<'a> Run<'a> {
     /// Asks for the website of the page in the window, if that is one to ask for. Whether it can be read now. Until `soon`
     /// nobody is asked about one that can't be told: its page may only be on its way.
     pub(crate) fn enter(&mut self, soon: Moment) -> Result<bool, Receipt> {
-        let page = self.told.withheld.iter().find(|w| w.place.pages().len() == 1);
-        let Some(page) = page.map(|w| w.place.clone()) else { return Ok(false) };
+        let one = self.told.withheld.iter().map(|w| &w.place).find(|page| page.pages().len() == 1);
+        let Some(page) = one.filter(|page| self.told.can_ask(page)).cloned() else { return Ok(false) };
         if page.sites() == [&Site::Untold] && self.watch.now() < soon {
             return Ok(false);
         }
@@ -274,6 +275,7 @@ impl<'a> Run<'a> {
         let gone = gone(&self.set, &self.refs.borrow().held.all, &self.seen);
         self.table.strange.set(self.refs.borrow().strange(&self.seen));
         self.table.kept.set(self.refs.borrow().held.keeps(&action));
+        self.table.pastes.set(look(self.watch.hands, self.table, &self.watch.app, &action, &self.seen));
         let case = Case {
             app: self.watch.app.clone(),
             view: &self.seen,
@@ -330,7 +332,7 @@ impl<'a> Run<'a> {
             let goes = if whole { acted.goes.as_str() } else { "more than you may see" };
             self.noted.push((self.at, format!("what may have gone along: {goes}")));
         }
-        let receipt = self.see(&acted);
+        let receipt = pasted(self.watch.hands, &acted, self.see(&acted));
         self.remember(&acted, &receipt);
         Ok(receipt)
     }
@@ -349,14 +351,14 @@ impl<'a> Run<'a> {
                 return unseen(why);
             }
             let changed = !self.told.same(&before);
-            if let Some(evidence) = Evidence::find(acted, &self.seen, &self.watch.heard, changed) {
+            let (lost, heard) = (went(&acted.action, &self.seen), &self.watch.heard);
+            if let Some(evidence) = Evidence::find(acted, &self.seen, heard, changed && lost.is_none()) {
                 return Receipt::Confirmed(evidence);
             }
-            let hope = receipt::may_come(acted, &self.seen, &self.watch.heard);
             // With no hope of proof, still see what comes of it. What has a state to show is as asked then.
-            let answered = !hope && (changed || !receipt::by_word(acted));
-            if answered || self.watch.now() >= end {
-                return receipt::unconfirmed(acted, &self.seen, &self.watch.heard, changed);
+            let hopes = receipt::may_come(acted, &self.seen, heard);
+            if self.watch.now() >= end || !hopes && (changed || !receipt::by_word(acted)) {
+                return receipt::unconfirmed(acted, &self.seen, heard, changed).because(lost);
             }
             if let Err(Receipt::Failed(why)) = self.watch.pause(end) {
                 return unseen(why);
@@ -378,17 +380,15 @@ impl<'a> Run<'a> {
         let (calm, busy) = (began + self.watch.limits.settle, began + self.watch.limits.busy);
         loop {
             let last = self.seen.clone();
-            let quiet = self.watch.now() + self.watch.limits.quiet;
-            let something = self.watch.pause(quiet)?;
+            let something = self.watch.pause(self.watch.now() + self.watch.limits.quiet)?;
             self.look(Scope::Visible)?;
             // "Loading…": the app says it isn't done, or its browser does. It can say so of two things in the same words.
             let times = |view: &View, text: &str| view.texts().filter(|t| *t == text).count();
             let more = |t: &str| t.ends_with('…') && times(&self.told, t) > times(was, t);
             let loading = self.told.loading && !was.loading || self.told.texts().any(more);
             let now = self.watch.now();
-            let before = self.before_last.as_ref();
             let due = self.due.is_some_and(|due| now < due)
-                && before.is_some_and(|before| !receipt::can_answer(before, &self.told));
+                && self.before_last.as_ref().is_some_and(|before| !receipt::can_answer(before, &self.told));
             if !loading && !due && (now >= calm || !something && self.seen.same(&last)) || now >= busy {
                 return Ok(());
             }

@@ -5,8 +5,8 @@
 # It never asks for a password, and changes nothing if a check fails. An app that is there is left to `thirdhand update`.
 set -eu
 
-# Who signs the releases. Empty until there is one.
-TEAM=
+# Who signs the releases.
+TEAM=M96WTV3CKX
 FROM=https://github.com/2witstudios/thirdhand/releases/latest/download/thirdhand-mac.zip
 APP=/Applications/thirdhand.app
 
@@ -24,7 +24,6 @@ install() {
   [ "$(/usr/bin/uname)" = Darwin ] || fail "this is for the Mac"
   system=$(/usr/bin/sw_vers -productVersion)
   [ "${system%%.*}" -ge 15 ] || fail "it needs macOS 15 or later, and this is $system"
-  [ -n "$TEAM" ] || fail "there is no release yet"
   # It would be root's, and not of the one who sits here.
   [ "$(/usr/bin/id -u)" != 0 ] || fail "run this again without sudo"
   if [ -e "$APP" ] || [ -L "$APP" ]; then

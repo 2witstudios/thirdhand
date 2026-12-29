@@ -11,7 +11,7 @@ use objc2_application_services::{
 };
 use objc2_core_foundation::{
     CFArray, CFAttributedString, CFBoolean, CFDictionary, CFEqual, CFHash, CFNumber, CFRetained, CFString,
-    CFType, CFURL, CGPoint, CGSize,
+    CFType, CFURL, CGPoint, CGSize, Type,
 };
 
 use crate::{clock, quirks};
@@ -198,6 +198,11 @@ impl El {
     pub(crate) fn app(pid: i32) -> El {
         // SAFETY: takes any number; one that is no app gives an element that answers nothing.
         El(unsafe { AXUIElement::new_application(pid) })
+    }
+
+    /// What macOS lends for the length of a call.
+    pub(crate) fn lent(el: &AXUIElement) -> El {
+        El(el.retain())
     }
 
     /// All that is on the screen, whosever it is.

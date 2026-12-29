@@ -10,18 +10,25 @@ mod answer;
 mod chat;
 mod flat;
 mod lines;
+mod phones;
 mod plan;
 mod question;
 mod rpc;
+mod rule;
 mod serve;
+mod signed;
+mod tells;
 
 pub use answer::{Answer, Why, Word};
 pub use chat::Chat;
 pub use flat::flat;
 pub use lines::{line, say};
+pub use phones::{Phones, Stops};
 pub use plan::{plan_fits, texts_that_fit};
-pub use question::{Button, IN_CHAT, LONGEST_QUESTION, Place, Question, Rule};
+pub use question::{IN_CHAT, LONGEST_QUESTION, Question};
+pub use rule::{Button, Place, Rule};
 pub use serve::serve;
+pub use signed::{Crypto, Key, OPEN, Signed, Told};
 
 use std::collections::BTreeMap;
 
@@ -67,10 +74,18 @@ pub trait Program: Sync {
         "it can't tell that this client speaks for you".to_owned()
     }
 
+    /// What answers this method, which isn't one of the protocol's, on a thread of its own. Nothing if there is none.
+    fn own(&self, _method: &str) -> Option<Own<'_>> {
+        None
+    }
+
     /// Carries out a tool, on a thread of its own. It has to end soon after [`Chat::ended`]. If it
     /// panics, the agent hears that it failed.
     fn run(&self, what: &Self::Use, caller: Self::Caller, chat: &Chat<'_, Self::Caller>) -> Done;
 }
+
+/// Answers one of the program's own methods, given its `params` and a way to know that the client is gone.
+pub type Own<'a> = Box<dyn FnOnce(&Value, &dyn Fn() -> bool) -> Value + Send + 'a>;
 
 /// The answer to a tool.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]

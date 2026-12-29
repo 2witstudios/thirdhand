@@ -65,7 +65,7 @@ Doing something without an error is not evidence. Neither is a change that merel
 | set a number | the control says that number, likewise | the same |
 | choose | the pop-up shows the option's full name and its list is closed, likewise | shows another: `failed` |
 | click a checkbox or switch | it shows the other state, likewise | shows the old one: `failed` |
-| click a radio button, tab or row | it shows as selected, likewise | `sent` |
+| click a radio button, a tab, a row, or an option of a list that a page draws | it shows as selected, likewise | `sent` |
 | click a text field | it has the cursor | `sent` |
 | click a pop-up | its options are showing | `sent` |
 | click a button or link, open, menu, keys | **the app itself said it handled this action**, and the window or a file then changed | `sent`, with what changed since |
@@ -83,6 +83,7 @@ Two of these need explaining.
 | `Told` | it went a way the app hears, and nothing more will be said |
 | `Shown` | the control was given it; the app may not know |
 | `Silent` | no answer in time; it may or may not have happened |
+| `PutBack` | only of `Front`: all windows of the app were minimised, and one was put back; the receipt says so |
 
 `Shown` is what a platform answers unless a test proves better, control by control.
 
@@ -332,10 +333,13 @@ Text inside `<window>` comes from the app and whoever wrote its content, never f
 Below the window stands what isn't in it, also when a `filter` was given or nothing matches it:
 
 - **The page is still loading.** The platform says so in `View.loading`: the browser says that the page isn't done, or shows no page where there will be one. After a step the engine waits for it, up to 3 s, as it does for a text such as "Loading…"; a `wait` doesn't give up while it lasts, and **a step whose control isn't there yet looks for it until the page is done, for up to 10 s**. A control that is the only one of its name is taken at once, though the page is still loading. If a second one of that name is there when the step looks again before it is done, the step fails and lists both; one that comes later is not waited for. Some browsers bring their first page only seconds after they are asked for it. Until then nobody is asked about a website that can't be told only because its page isn't there yet.
+- **A window has no page that can be read** (`View.pageless`), though it should hold one, and it isn't waited for, or no longer: the page crashed, or the app doesn't tell of it. This is said for as long as it is so. What is done in that window is judged as if it hadn't been read whole. Steps in the app's other windows are judged as ever, except where every window is read for a step: in a browser, on a page, for a command of the menu, and for a small window or a dialog, which may be about what is behind it.
+
+  **With a reason, the page is there and could be told as it was before**, as when the display is off and the browser draws nothing. Then the platform leaves the page out, and the look says why: "A window of this app has no page that can be read: the display is off, so the browser isn't drawing it." No step is done that is about such a page, and nobody is asked about it. It isn't loaded again, left for another address or closed either: what was typed there would be lost, and nobody could be told what. A new tab or window and going to another tab work as ever. A step, or a `wait`, that finds nothing gives that reason too. The platform looks at it before each look, once more after it, and right before each step. Only the look that a call begins with may bring such a page back: right before a step, one that was hidden since the look ends that step, though it is shown again. A window that the person minimised (`engine::MINIMISED`) costs their app's other windows nothing: no question and no refusal. A window that lies all under others (`engine::COVERED`) costs a step nothing either where it is known what the step is about; a key or a menu item whose cursor can't be told may go there, and isn't done. A minimised one has `front` as the way on. A covered one doesn't: the front is only lent, and what lay over the window does so again a moment later, so a piece of it has to be in sight. In an app that is no browser, a key or a menu item isn't done either while the cursor may be in such a page. What ends every window, such as Quit or Close all, still counts it. Nothing that was chosen in a window counts as over because its page is missing, and no step is confirmed by a page that is gone. A look may put back one minimised window, the one it needs, since an agent could do nothing in a minimised browser otherwise. It goes behind all others, never in front, never with the focus, and never a second one.
 - **The window has more in it than was read** (`View.cut`). A `filter` only looks through what was read.
 - **Websites that are there by name only**, up to 1,000 characters of names, and how many more.
 
-For the guard both are a window that wasn't read whole. A platform puts no words of its own into a view.
+For the guard both are a window that wasn't read whole. A platform puts no words of its own into a view, but for the reason why a page isn't told, which stands outside `<window>`.
 
 ### A long text, whole
 
@@ -376,6 +380,7 @@ These end a call before any step. The answer is one line, marked as an error.
 | `Agents may not use apps on this computer.` | the level is Off |
 | `Another agent is using X. Try again when it is done.` | one agent at a time in an app; the next waits up to a minute |
 | `Another agent is using X, and waits for the person to answer a question, which can take minutes. Try again later.` | the same, while a question is open |
+| `The Mac is locked. Nothing can be read or done until it is unlocked.` | a locked Mac, as an error. Checked in the same places as the stop key: before the first question of a call too, so nobody is asked anything, and an open question ends |
 | `Stopped by the person. Don't retry until they resume.` | the stop key. Checked before every action and at least every 50 ms of a wait |
 | `Cancelled.` | the agent cancelled, or went away |
 | `X doesn't answer.` | its window couldn't be read. If the platform knows why, it says that instead. An app that is slow to answer is asked again for 5 seconds, for its window and its menus; one that was just opened for 10. Doing something is never tried twice |
@@ -458,7 +463,32 @@ A rule or a layer that can't be read refuses the whole call. It could have been 
 
 - **No off-limits apps**: password managers, PurePoint, thirdhand itself, system settings, anything with a shell in it, and what won't say what it is.
 - **No typing or pasting into password fields**, by any way. That is a field the system calls one, or one whose name says so though it shows its text. Nothing is typed where it can't be told what the cursor is in: another computer's screen, a frame that can't be read, an app that doesn't say. The same goes for what a key takes out.
+- **A file from the clipboard goes into a page only by a yes for that very paste**, except at Full where no rule says never. See below.
 - **Without their yes it isn't done**, and an answer has a minute in thirdhand's own window (longer while the person's focus is in it, five at most), ten in a chat. The agent is told whether the person said no, or why there was no answer. [Questions to the person](questions.md) has the rest.
+
+### A file on the clipboard
+
+An agent can copy a file where files are kept and paste it into a page, and [the page gets the file itself](https://web.dev/articles/clipboard/paste-files). So the person is asked, as they are when a page is given a file that can't be named:
+
+    paste a file (it can't be told which) into this page, which gives it to the website on example.com, with the cursor on “Message”.
+
+It is the kind `upload`. No rule that allows takes this question away, neither one for `upload` nor one for `unclear` or for the button, and it offers no "always" and nothing for a job: which file it is nobody can say. A rule that says never to `upload` refuses it. At Full nobody is asked.
+
+- **The yes is for this clipboard and this place.** If something else is copied before it is used, or the cursor goes elsewhere or the page to another website, it is asked once more, and given up the second time. The next paste is another question, also of the same file, but a no at a phone, or no answer there, holds for the same words for 10 minutes, whatever file it is then (`docs/questions.md`).
+- **Every paste into a page, asked about or not, is judged with what is on the clipboard, and the platform's count is compared right before it is done.** If it is another one, nothing is done and the step is judged anew: text can have become a file. Where the count can't be told, nothing is pasted into a page.
+- **What counts as pasting:** Cmd or Ctrl with V, whatever else is held, or with a letter of another alphabet, since that can be the same key; and a menu item, a button or an option that is called Paste, also by Return, Space or a double click. A menu item in a language the guard doesn't know counts if it stands in the same menu as the one for Cmd+V and that has no name the guard knows either.
+- **What counts as a page:** any window of a browser, and any window that shows a page or should have one that can't be read, wherever the cursor is in it: that can change until the last moment. In a window without one nobody looks at the clipboard.
+- **The platform says what sort of thing is there** (`Hands::clipboard`): a file, something without a file, or that it can't be told. The promise of a file counts as one. A picture that was copied as a picture doesn't. It goes by the names of the kinds and never reads what is there. What can't be told is asked about like a file, in these words: `paste what is on the clipboard (it can't be told whether that is a file) into this page`.
+- **A platform that doesn't look at the clipboard**, which is what Windows does so far, has each paste into a page asked about, text too. The yes is to whatever is there, since nothing tells whether that changed.
+- **The clipboard can change as it is pasted.** So the count is compared again once the step has been looked at. If it is another one, the step is `sent` and the list ends: `The clipboard changed just then, so it isn't known what was pasted. It may have been a file.` It was given then, if it was one.
+
+Known limits:
+
+- A page that the platform doesn't tell as one, such as an app that draws its pages itself and says nothing of them, isn't known for one. Nor is a mail or chat program's own window: a file pasted there stays in the draft, and sending is asked.
+- A menu item in an unknown language that pastes and stands in another menu, or in an app without an item for Cmd+V, and the item of a context menu in such a language. So does an item for a shortcut of the app's own.
+- If the clipboard changes as a menu item is used that only may paste, nobody is told: such an item can itself be the one that copies. Nor is it told of a step that failed after the app may have got it.
+- If the clipboard changes after the step was looked at, nobody notices. An app that took so long to paste has confirmed nothing by then.
+- A website that was installed as an app and [opens files](https://developer.chrome.com/docs/capabilities/web-apis/file-handling) gets one that is opened with it. The browser asks about that the first time.
 
 ### A website without a yes
 
@@ -532,6 +562,8 @@ A yes can hold for longer. Each is a rule in the same table, and the question ca
 **An agent that may use only some websites** sees of that window the field for the name and the buttons that open and refuse, if the page that asked is one that it may use. Not the files and folders in it, not the line with the folder, not what is suggested below the field, and of the field's text only what it typed there itself, to the letter: the rest is the person's or another agent's. Where the page is another or can't be told, it sees nothing of the window. What it does in there is on that website only for this field and these buttons. A key that reaches the list, where Delete would delete a file, is on a website that can't be told.
 
 The platform tells which window that is by the system's own marks, never by what it is called, and which files its button would open (`View::file_windows`). So far Windows does. On a Mac each one still counts as a file that can't be told.
+
+**What is in such a window isn't the agent's to change.** A field there can be a file's own name, which writing renames, and a menu there renames files or puts them into the Trash. The platform tells what isn't used from here, and why (`View::withheld`): it lists what is known to be safe and withholds all else, so a control that nobody knows is withheld too. So far only Windows does. A Mac withholds nothing yet, and there every step is judged as if there were no such list. No rule allows it, `full` neither, and nobody is asked. Escape goes there all the same: it closes the window. An agent that may be on some websites only hears just that it can't be used now. A key goes to whatever has the cursor by then, so the hands on Windows look at that once more, right before each key and each menu item.
 
 Neither is offered where one rule couldn't say it: where two things have to be allowed at once, what the agent itself called risky, a website that can't be told. For a button also where something else in the window has the same name, or the window couldn't be read whole.
 

@@ -239,6 +239,9 @@ pub(crate) fn notice(out: &mut String, told: &Told) {
     if told.loading {
         push(out, "(The page is still loading, so not all of it is there. Look again in a moment.)");
     }
+    if let Some(missing) = told.pageless_says() {
+        push(out, &format!("({missing})"));
+    }
     if told.cut {
         push(out, "(The window has more in it than was read. A `filter` only looks through what was read.)");
     }

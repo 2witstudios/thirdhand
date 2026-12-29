@@ -22,6 +22,34 @@ pub(super) fn quits(form: &Form) {
     });
 }
 
+/// Their own app ends while an agent wants the front, and they go on typing, as into Spotlight. macOS 15 puts nobody there, so Finder is asked for,
+/// and only once their hands are still. Then the front can be lent.
+pub(super) fn their_own(form: &Form) {
+    let mac = Mac::default();
+    signal("-KILL", form.theirs);
+    form::wait("their app to be gone", || (!shows(form.theirs)).then_some(()));
+    std::thread::park_timeout(Duration::from_millis(300));
+    if let Some(app) = front::now().app {
+        return println!("       macOS put {app} there itself, so there is nobody to ask for");
+    }
+    let mut last = clock::now();
+    for _ in 0..8 {
+        last = typed::letter(0);
+        while clock::now().since(last) < Duration::from_millis(400) {
+            let front = mac.person().front;
+            assert_eq!(front.app, None, "it came while they typed");
+            std::thread::park_timeout(Duration::from_millis(20));
+        }
+    }
+    let finder = form::wait("Finder in front", || mac.person().front.app);
+    let after = clock::now().since(last);
+    println!("       process {finder} came {after:.0?} after their last key: {}", form::in_front());
+    assert!(form::in_front().contains("Finder"), "another app came");
+    assert!(after >= Duration::from_millis(1400), "it was asked for too soon");
+    assert!(lend(form), "the front isn't lent");
+    give_back(u32::try_from(finder).unwrap());
+}
+
 /// What they click as the app that has the front is killed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum On {

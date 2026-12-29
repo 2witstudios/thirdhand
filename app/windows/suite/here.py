@@ -25,7 +25,8 @@ def names():
 EXES = {"Calculator": "calculatorapp"}
 def pids(name): return names().get(EXES.get(name, name.lower()), set())
 def running(name): return bool(pids(name))
-def serve(exe, *args): subprocess.Popen([exe, "serve", *args], creationflags=0x08000000, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+TRACE = OUT / "trace.txt"  # what thirdhand's hands say they do, if it was started with THIRDHAND_TRACE
+def serve(exe, *args): subprocess.Popen([exe, "serve", *args], creationflags=0x08000000, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=open(TRACE, "ab") if "THIRDHAND_TRACE" in os.environ else subprocess.DEVNULL)
 DOING = [(time.time(), "nothing yet")]  # the tests' last start of an app, or thirdhand's last call, and when that began or ended
 def doing(what): DOING[0] = (time.time(), what)
 def app_up(name, *args): doing(f"{name} was started"); ours[name] = subprocess.Popen([BUILT / f"{name}.exe", *args])

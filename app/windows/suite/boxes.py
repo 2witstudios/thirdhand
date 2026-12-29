@@ -6,7 +6,7 @@ app's own record decides. `PROOF` is a checkout with proof/apps built.  usage: b
 import ctypes, json, os, pathlib, random, re, subprocess, sys, threading, time
 import here, mcp
 from order import switch_to, t, u
-from typist import Person, arrived, find_field, into
+from typist import Person, arrived, find_field, into, shown
 if "CI" not in os.environ: sys.exit("this takes the front and the keyboard. Run it in CI")
 sys.path.append(str(pathlib.Path(os.environ["PROOF"]).resolve() / "proof/apps")); os.environ["PROOF_ASKS"] = "1"
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
@@ -21,9 +21,22 @@ def answers_no():
     """The person: comes to the box and clicks on No."""
     box = u.FindWindowW("#32770", "Check"); switch_to(box); time.sleep(.1); r = t.RECT(); u.GetWindowRect(t.HWND(u.GetDlgItem(t.HWND(box), 7)), ctypes.byref(r))
     u.SetCursorPos((r.left + r.right) // 2, (r.top + r.bottom) // 2); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0)
-def looks():
+def looks(kind="#32770", title="Check"):
     """The person comes to the box, answers nothing and goes to the desktop. Then no window of the app is its active one."""
-    switch_to(u.FindWindowW("#32770", "Check")); time.sleep(.3); switch_to(u.GetShellWindow()); time.sleep(.3)
+    switch_to(u.FindWindowW(kind, title)); time.sleep(.3); switch_to(u.GetShellWindow()); time.sleep(.3)
+def field_was(past, rows, front):
+    """Of a round with keys astray: their field before and after, all the app wrote down meanwhile, and who was in front while they typed."""
+    return f"their field before ...{shown(past)[-30:]!r}, after ...{shown(rows)[-30:]!r}, in front {dict(front)}, the app's record {[(x.get('control'), x.get('what'), str(x.get('value'))[-12:]) for x in rows[len(past):]][-14:]}"
+def left_a_field(c, app):
+    """The app looks at "Date" as it is left, and then Save may not go through: behind the box it asks in, behind a dialog of its own, or once it has switched Save off. A box holds
+    whoever takes the focus until it is closed."""
+    saved = lambda since: [r for r in app.rows()[since:] if r["what"] == "saved"]
+    for date, sees, closes in (("ask", "That is no date.", "OK"), ("own", 'dialog "Rename"', "Cancel"), ("off", "disabled", None)):
+        c.act(app.id, ("type", "Date", date)); before = len(app.rows()); ok, out, ms = c.act(app.id, ("click", "Save")); time.sleep(.5); now = c.look(app.id)[1]; print(f"left with {date!r}: {ms} ms, done {ok}, saved {len(saved(before))} times, told: {out[:240]!r}", flush=True)
+        says(f"win32, a field left with {date!r}", {"it was saved all the same": saved(before), f"it took {ms} ms": ms > SOON, f"the agent isn't told of {sees!r}": sees not in out + now}, out[:500])
+        if closes: c.act(app.id, ("click", closes)); time.sleep(.3)
+        c.act(app.id, ("type", "Date", "today")); before = len(app.rows()); c.act(app.id, ("click", "Newsletter"), ("click", "Save")); time.sleep(.5); says(f"win32, after {date!r}", {f"saved {len(saved(before))} times": len(saved(before)) != 1}, c.look(app.id)[1][:500])
+    before = len(app.rows()); c.act(app.id, ("click", "More")); time.sleep(.5); got = [r["what"] for r in app.rows()[before:] if r["control"] == "More"]; says("win32, a button that goes by the mouse", {f"it heard {got}": got != ["pressed"]}, "")
 said = lambda app: [r["value"] for r in app.rows() if r["what"] == "said"]
 
 c = mcp.start(full=True); print("| App | Tick, ms | Its answer shows the question | A look, ms | The answer pressed, ms | The app got | The next step, ms |\n|---|---|---|---|---|---|---|", flush=True)
@@ -67,17 +80,27 @@ try:
                 if n: c.act(app.id, ("click", "Ask"))
                 seen = c.act(app.id, ("click", "Ask"))[1]; into(field); past = app.rows(); person = Person(); time.sleep(.3); ok, out, _ = c.act(app.id, ("click", "Yes")); time.sleep(.5); person.stop(); rows = app.rows()[len(past):]; got = [r["value"] for r in rows if r["what"] == "said"]; whole = arrived(past, past + rows, person.typed); away = set(person.front) - {"Theirs"}
                 print(f"beside, {n}: {got}, {len(person.typed)} keys, whole {whole}, in front {dict(person.front)}", flush=True)
-                says(f"{name}, beside, round {n}", {"no question, so this shows nothing": not SHOWN.search(seen), f"the box got {got}": got != ["Yes"], f"keys astray: {person.typed}": not whole, f"in front: {away}": away}, f"{out[:300]} {rows[-3:]}")
+                says(f"{name}, beside, round {n}", {"no question, so this shows nothing": not SHOWN.search(seen), f"the box got {got}": got != ["Yes"], f"keys astray: {person.typed}; {field_was(past, past + rows, person.front)}": not whole, f"in front: {away}": away}, f"{out[:300]} {rows[-3:]}")
             # They come a tenth of a second after the question is up. The tick was heard by then, so none of their keys went to the agent's window, and nobody is told so.
             for n in range(ROUNDS):
                 switch_to(u.GetShellWindow()); time.sleep(.3); c.act(app.id, ("click", "Ask")); past = app.rows(); typed = []
                 def comes():
                     end = time.time() + 5
                     while not u.FindWindowW("#32770", "Check") and time.time() < end: time.sleep(.001)
-                    time.sleep(.1); into(field); person = Person(); time.sleep(.4); typed.append(person.stop().typed)
-                them = threading.Thread(target=comes); them.start(); out = c.act(app.id, ("click", "Ask"))[1]; them.join(); out += c.look(app.id)[1]; whole = arrived(past, app.rows(), typed[0]); c.act(app.id, ("click", "Yes"))
-                print(f"just after it came, {n}: {len(typed[0])} keys, whole {whole}, told of a key {KEY in out}", flush=True)
-                says(f"{name}, just after it came, round {n}", {"no question, so this shows nothing": not SHOWN.search(out), f"keys astray: {typed}": not whole, "it tells of a key that never went there": KEY in out}, out[:500])
+                    time.sleep(.1); into(field); person = Person(); time.sleep(.4); typed.append(person.stop())
+                them = threading.Thread(target=comes); them.start(); out = c.act(app.id, ("click", "Ask"))[1]; them.join(); out += c.look(app.id)[1]; now = app.rows(); whole = arrived(past, now, typed[0].typed); c.act(app.id, ("click", "Yes"))
+                print(f"just after it came, {n}: {len(typed[0].typed)} keys, whole {whole}, in front {dict(typed[0].front)}, told of a key {KEY in out}", flush=True)
+                says(f"{name}, just after it came, round {n}", {"no question, so this shows nothing": not SHOWN.search(out), f"keys astray: {typed[0].typed}; {field_was(past, now, typed[0].front)}": not whole, "it tells of a key that never went there": KEY in out}, out[:500])
+        finally: app.close()
+        # The same with a dialog of the app's own. And what a classic field tells only when it is left is told before Save hears of its press.
+        app = check.App(name)
+        try:
+            for n in range(ROUNDS if name != "winui" else 0):  # there it is no window of its own
+                before = len(app.rows()); c.act(app.id, ("click", "Rename…")); there = u.FindWindowW(None, "Rename"); looks(None, "Rename"); ok, out, _ = c.act(app.id, ("type", "New name", f"Ada {n}"), ("click", "Use this name")); time.sleep(.5); got = [r["value"] for r in app.rows()[before:] if r["what"] == "renamed"]
+                print(f"a dialog they left, {n}: {got}", flush=True); says(f"{name}, a dialog they left, {n}", {"no dialog, so this shows nothing": not there, f"it got {got}": got != [f"Ada {n}"]}, out[:300])
+            if name == "win32":
+                left_a_field(c, app)
+                before = len(app.rows()); c.act(app.id, ("type", "Email", "ada@example.com"), ("click", "Save")); time.sleep(.5); got = [r["what"] for r in app.rows()[before:] if r["what"] in ("left", "saved")]; says(f"{name}, a field that is left", {f"the app heard {got}": got != ["left", "saved"]}, "")
         finally: app.close()
     # Asked about, "Yes" is called what it does there, by the title and the text of its box. Nobody answers here, so it isn't pressed.
     for name in sys.argv[1:]:

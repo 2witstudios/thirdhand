@@ -9,10 +9,12 @@ use crate::found::Found;
 use crate::habit::habit;
 use crate::handing;
 use crate::hands::{Action, App, Kind};
+use crate::instructs::answering;
 use crate::known::{FORMATS, LOOKING, OPENS, SORTS};
+use crate::later::waits;
 use crate::letters::{disguised, readable, spaced};
 use crate::list::distinct;
-use crate::names::{self, answers};
+use crate::names;
 use crate::own::{asked, hands_over};
 use crate::place::Site;
 use crate::reach::{Cursor, Thing, reach};
@@ -105,6 +107,10 @@ pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Optio
         let opens = |c: &Control| view.file_windows.iter().any(|w| w.open == c.id);
         let by_mark = || match thing {
             Thing::Used(c) if opens(c) => Some(Found::new(Risk::Upload, format!("click {}", title(c)))),
+            // A system can open a file by the press that selects it elsewhere.
+            Thing::Chosen(c) if c.role == Role::Row && view.file_windows.iter().any(|w| w.holds(c, view)) => {
+                Some(Found::new(Risk::Upload, title(c)))
+            }
             _ => None,
         };
         let mut one = judged(app, thing, view).or_else(by_mark)?;
@@ -131,8 +137,10 @@ pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Optio
 fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
     match thing {
         Thing::Used(c) if chooses(c) => choice(app, c, None, view),
+        // Some systems tell the rows of an open list as options. Anywhere else one can do something at once.
+        Thing::Used(c) if c.role == Role::Option && waits(app, c, view) => row(app, c, view),
         Thing::Used(c) => used(app, c, view),
-        Thing::Chosen(c) if names::agrees(&c.label) || answers(&c.label).is_some() => used(app, c, view),
+        Thing::Chosen(c) if answering(c, view) => used(app, c, view),
         // In a file manager a click only selects.
         Thing::Chosen(c) if c.role == Role::Row && app.kind == Kind::Files && !c.in_page() => None,
         Thing::Chosen(c) if c.role == Role::Row => row(app, c, view),
@@ -286,7 +294,7 @@ fn sent(app: &App, field: Option<&Control>, buttons: &[Control], view: &View) ->
             let mut found = Found::new(risk, format!("press Return in {}, which can send it off", title(c)));
             // It does what one of the page's buttons does, and nothing says which.
             found.takes(any_of(app, buttons, view));
-            if !told(&c.label) || c.in_page() && view.partial() {
+            if !told(&c.label) || c.in_page() && view.lacks(&view.controls) {
                 found.risks.push(Risk::Unread);
             }
             found

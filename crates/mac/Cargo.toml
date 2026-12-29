@@ -18,8 +18,8 @@ engine.workspace = true
 block2 = "0.6.2"
 # Talking to Apple's frameworks.
 objc2 = "0.6.3"
-# Which app is in front, bringing one forward, and the window that asks the person.
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "libc", "NSAccessibility", "NSAccessibilityConstants", "NSAccessibilityProtocols", "NSApplication", "NSAttributedString", "NSBezierPath", "NSColor", "NSEvent", "NSFont", "NSGraphics", "NSPanel", "NSResponder", "NSRunningApplication", "NSScreen", "NSStringDrawing", "NSView", "NSWindow", "NSWorkspace", "objc2-core-foundation", "objc2-core-graphics"] }
+# Which app is in front, bringing one forward, the window that asks the person, and what kinds of things are copied.
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "libc", "NSAccessibility", "NSAccessibilityConstants", "NSAccessibilityProtocols", "NSApplication", "NSAttributedString", "NSBezierPath", "NSColor", "NSEvent", "NSFont", "NSGraphics", "NSPanel", "NSPasteboard", "NSResponder", "NSRunningApplication", "NSScreen", "NSStringDrawing", "NSView", "NSWindow", "NSWorkspace", "objc2-core-foundation", "objc2-core-graphics"] }
 # Asking apps what they show, through Accessibility.
 objc2-application-services = { version = "0.3.2", default-features = false, features = ["std", "AXError", "AXUIElement", "AXValue", "HIServices", "libc"] }
 # What its answers are made of.
@@ -56,6 +56,15 @@ harness = false
 
 [[test]]
 name = "web"
+harness = false
+
+[[test]]
+name = "undrawn"
+harness = false
+
+# It locks the screen for good, so it is the last one.
+[[test]]
+name = "locked"
 harness = false
 
 # What counts as a loss in the memory test. It opens nothing.

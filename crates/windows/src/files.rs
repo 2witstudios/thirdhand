@@ -16,8 +16,8 @@ use crate::read::Node;
 use crate::{classic, clock, ears, used};
 
 /// The field for the name in a window that opens files. One that saves them has another.
-const NAME: usize = 1148;
-const DIALOG: &str = "#32770";
+pub(crate) const NAME: usize = 1148;
+pub(crate) const DIALOG: &str = "#32770";
 /// Links to links beyond this are none that anybody made to be followed.
 const LINKS: u8 = 8;
 

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use engine::guard::Permit;
 use engine::hands::{
-    Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble, What,
+    Action, Answer, App, Clipboard, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble, What,
 };
 use engine::view::View;
 
@@ -21,13 +21,16 @@ mod asking;
 mod ax;
 mod called;
 mod click;
+mod clipboard;
 pub mod clock;
+mod drawn;
 mod ears;
 pub mod front;
 pub mod helper;
 mod hotkeys;
 mod keys;
 mod kinds;
+mod locked;
 mod menus;
 mod opening;
 pub mod person;
@@ -35,7 +38,9 @@ mod popups;
 pub mod question;
 pub mod quirks;
 mod session;
+mod sight;
 mod start;
+mod theirs;
 mod touch;
 mod typed;
 mod wake;
@@ -99,9 +104,14 @@ impl Mac {
         // Where the pointer is now is what it is compared with.
         let _ = touch::still();
         let began = clock::now();
+        sight::steps(None);
         let app = permit.app();
         if !may_use(&app.key) {
             return Err(No::NotAllowed);
+        }
+        // What `shut` says can be a moment old.
+        if quirks::locked() {
+            return Err(No::Cannot(session::SHUT));
         }
         // Before the app is asked anything, since it can come forward by that at once.
         if !matches!(permit.action(), Action::Front | Action::Start(_)) {
@@ -113,7 +123,9 @@ impl Mac {
         let session = self.session(app).map_err(|_| No::Gone)?;
         if *permit.action() == Action::Front {
             // Nor is it waited for until another agent has read the app.
-            return act::lend(i32::try_from(app.run).map_err(|_| No::Gone)?, permit, began, until);
+            let pid = i32::try_from(app.run).map_err(|_| No::Gone)?;
+            let lent = act::lend(pid, permit, began, until)?;
+            return Ok(if windows::out_of_the_dock(pid, until) { Answer::PutBack } else { lent });
         }
         let mut session = lock(&session);
         act::act(&mut session, permit, until)
@@ -147,6 +159,10 @@ impl Hands for Mac {
 
     fn uptime(&self) -> Option<Duration> {
         clock::uptime()
+    }
+
+    fn shut(&self) -> Option<&'static str> {
+        locked::lately().then_some(session::SHUT)
     }
 
     fn apps(&self) -> Vec<App> {
@@ -193,6 +209,10 @@ impl Hands for Mac {
         })
     }
 
+    fn clipboard(&self) -> Option<Clipboard> {
+        Some(pool(clipboard::now))
+    }
+
     fn events(&self, app: &App, until: Moment) -> Vec<Event> {
         pool(|| {
             let Ok(session) = self.session(app) else {
@@ -218,7 +238,10 @@ impl Hands for Mac {
     }
 
     fn person(&self) -> Person {
-        pool(|| Person { front: front::now(), idle: touch::still() })
+        pool(|| {
+            front::back::somebody();
+            Person { front: front::now(), idle: touch::still() }
+        })
     }
 
     fn give_back(&self) {

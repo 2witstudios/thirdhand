@@ -10,7 +10,7 @@ use windows::Win32::UI::WindowsAndMessaging::{BS_DEFPUSHBUTTON, ES_MULTILINE};
 
 use crate::rows::{Lists, Tables, is_row};
 use crate::uia::Element;
-use crate::{desk, pages};
+use crate::{desk, drawn, pages};
 
 /// More than any agent can use at once.
 const MOST: usize = 4000;
@@ -76,6 +76,8 @@ pub(crate) struct Walk {
     pub(crate) full: Vec<isize>,
     /// The windows that said nothing beside a message box.
     pub(crate) silent: Vec<isize>,
+    /// Which of its pages aren't told.
+    pub(crate) drawing: drawn::Drawing,
     visited: usize,
     pub(crate) seen: HashSet<Vec<i32>>,
 }
@@ -106,6 +108,7 @@ pub(crate) fn again(node: &Node) -> Option<Node> {
     };
     let around = Around { host: node.host, row: node.in_row, place, popup, ..Around::default() };
     let mut walk = Walk::default();
+    walk.drawing.begins(node.host, 0);
     walk.go(&now, &around);
     walk.nodes.into_iter().next().filter(|n| n.key == node.key).map(pages::option)
 }
@@ -148,9 +151,8 @@ impl Walk {
             }
             node.control.place = Place::page(&address, Some(&around.place));
         }
-        if role == Role::Page && !framed {
-            self.busy |= pages::busy(e);
-            self.page.get_or_insert_with(|| node.key.clone());
+        if role == Role::Page && !framed && !self.draws(e, &node.key) {
+            return;
         }
         let shuts = node.control.secure || role.writes() || role == Role::Popup && !open;
         let shown = role.acts()

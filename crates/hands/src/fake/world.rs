@@ -7,7 +7,7 @@ use super::app::{Does, FakeApp, Known};
 use super::journal::{Entry, Snapshot};
 use super::keys::Held;
 use super::mischief::Twist;
-use crate::{Action, Chord, Event, FrontRecord, Id, Moment, Role, Ticket, View, What};
+use crate::{Action, Chord, Clipboard, Event, FrontRecord, Id, Moment, Role, Ticket, View, What};
 
 /// What an app says aloud when it does something.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -40,6 +40,7 @@ pub struct World {
     /// How many seconds somebody set the clock on the wall forward.
     pub date: i64,
     pub apps: Vec<FakeApp>,
+    pub clipboard: Option<Clipboard>,
     /// The app that really is in front, whatever is known of it. None for a locked screen.
     pub front: Option<u64>,
     /// Whether no app is in front because the system asks the person something.
@@ -76,6 +77,8 @@ pub struct World {
     pub twists: HashMap<usize, Twist>,
     /// Which reads get no answer, counted from 1.
     pub hung_reads: HashSet<usize>,
+    /// Why nothing can be asked or done, as on a locked computer.
+    pub shut: Option<&'static str>,
     /// Why no window can be read, if none can.
     pub blind: Option<&'static str>,
     /// What an app does as it comes forward.
@@ -143,7 +146,8 @@ impl World {
         let default = app.default.filter(shows);
         let knows = app.widgets.iter().map(|w| (w.control.id, w.knows.clone())).collect();
         let (files, cut, loading) = (app.files.clone(), app.cut, now < app.loads);
-        let file_windows = app.file_windows();
+        let (file_windows, pageless) = (app.file_windows(), app.pageless.clone());
+        let withheld = app.withheld.iter().map(|(n, why)| (app.id(*n), *why)).collect();
         self.history.push(Snapshot {
             at: now,
             run,
@@ -158,7 +162,18 @@ impl World {
         // Even the platform never sees what a password field holds.
         shown.iter_mut().filter(|c| c.secure).for_each(|c| c.value.clear());
         let focus = focus.filter(|_| !mum);
-        Some(View { at: now, controls: shown, focus, default, files, file_windows, cut, loading })
+        Some(View {
+            at: now,
+            controls: shown,
+            focus,
+            default,
+            files,
+            file_windows,
+            withheld,
+            cut,
+            loading,
+            pageless,
+        })
     }
 
     pub(super) fn put(&mut self, after: Duration, run: u64, work: Work) {
@@ -367,6 +382,10 @@ impl World {
                 Does::ComeForward if self.front == Some(run) => {}
                 Does::ComeForward => (self.front, self.came) = (Some(run), self.now),
                 Does::Heard(what) => self.tell(run, what),
+                Does::Copy(holds) => {
+                    let count = self.clipboard.map_or(0, |was| was.count + 1);
+                    self.clipboard = Some(Clipboard { holds, count });
+                }
                 other => self.does(run, &other),
             }
         }

@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use crate::clipboard::look;
 use crate::done_on::{on_cursor, puts, sites};
 use crate::engine::CHANGED;
 use crate::filled::{gone, still_filled};
@@ -26,6 +27,8 @@ pub struct Borrowed {
     pub took: Duration,
     /// What the system said of it in the end.
     pub back: Back,
+    /// Whether a window that was minimised was put back for it. It stays there.
+    pub put_back: bool,
 }
 
 /// Whether the front is the person's again.
@@ -53,6 +56,7 @@ impl Back {
     }
 }
 
+const PUT_BACK: &str = " All windows of the app were minimised, so one of them was put back.";
 const FRONT: &str = "It works only in front";
 pub(crate) const BUSY: &str = "the person is busy at the computer. Try again in a few seconds.";
 const UNKNOWN: &str = "the system doesn't say which app is, so it couldn't be given back.";
@@ -97,6 +101,7 @@ impl<'a> Run<'a> {
         let puts = self.table.puts() || puts(permit.action());
         let judged = Judged { seen: self.seen.clone(), takes: self.watch.now().since(began), puts };
         let (app, marked, filled) = (self.watch.app.clone(), self.marked, &self.set);
+        let hands = self.watch.hands;
         let came = self.table.noted();
         let judge = |permit: Permit, view: &Seen, now| {
             let (mut action, yes) = permit.unspent();
@@ -114,6 +119,7 @@ impl<'a> Run<'a> {
             let stood = self.refs.borrow().stood(action.control());
             let gone = gone(filled, &self.refs.borrow().held.all, view);
             self.table.strange.set(self.refs.borrow().strange(view));
+            self.table.pastes.set(look(hands, self.table, &app, &action, view));
             let case = Case { app: app.clone(), action, view, gone: &gone, marked, stood, now };
             let Verdict::Go(permit) = self.guard.judge(self.table, case, yes.as_ref()) else { return None };
             self.refs.borrow_mut().held.acts(&app, &permit, view, self.at);
@@ -146,6 +152,7 @@ impl<'a> Run<'a> {
         let since = self.watch.borrowed.borrow()[times..].to_vec();
         let worst = [Back::Kept, Back::NeverCame].into_iter().find(|b| since.iter().any(|s| s.back == *b));
         self.more.extend(worst.and_then(Back::words).map(|said| (self.at, said)));
+        self.more.extend(since.iter().find(|s| s.put_back).map(|_| (self.at, PUT_BACK)));
         self.watch.linger();
     }
 

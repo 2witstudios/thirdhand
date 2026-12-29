@@ -95,7 +95,7 @@ pub(crate) fn reach(app: &App, action: &Action, view: &View) -> Vec<Thing> {
                 Thing::Chosen(c) | Thing::Opened(c) if c.role == Role::Row && !c.in_page() => {
                     let dialog = view.dialog(c.id).is_some();
                     // A file, for the page that asked for one.
-                    if dialog && file(&c.label) {
+                    if dialog && file(&c.label) || view.file_windows.iter().any(|w| w.holds(c, view)) {
                         continue;
                     }
                     c.clone()
@@ -312,7 +312,7 @@ fn escape(app: &App, on: Option<&Control>, view: &View) -> Vec<Thing> {
     let asks = |c: &Control| {
         c.role == Role::Dialog || !c.role.writes() && (question(&c.label) || question(&c.value))
     };
-    if view.partial() || found.len() > MANY || found.is_empty() && around.iter().any(asks) {
+    if view.lacks(around) || found.len() > MANY || found.is_empty() && around.iter().any(asks) {
         return vec![Thing::Hidden("press Escape, and nothing shows what that answers")];
     }
     found.into_iter().flat_map(|c| press(c, view)).collect()

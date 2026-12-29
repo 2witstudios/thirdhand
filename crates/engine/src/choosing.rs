@@ -49,7 +49,7 @@ pub(crate) fn choice(app: &App, c: &Control, to: Option<f64>, view: &View) -> Op
     let known = matches!(c.role, Role::Checkbox | Role::Radio) && STYLES.names(&c.label);
     if found.is_empty()
         && !c.role.unfolds()
-        && (at_once(&texts) || view.partial() || !known && !waits(c, view))
+        && (at_once(&texts) || view.lacks(around) || !known && !waits(c, view))
     {
         found.push(Risk::Unclear);
     }
@@ -70,7 +70,7 @@ pub(crate) fn choice(app: &App, c: &Control, to: Option<f64>, view: &View) -> Op
 pub(crate) fn row(app: &App, c: &Control, view: &View) -> Option<Found> {
     let few = |l: &str| spaced(&readable(l)).split_whitespace().count() <= 4;
     // What is in a long one was written by anyone: no name of something to do, and its price only a price.
-    if !blank(&c.label) && !few(&c.label) {
+    if c.role == Role::Row && !blank(&c.label) && !few(&c.label) {
         return None;
     }
     let mut found = names::worded(&c.label);
@@ -113,7 +113,7 @@ pub(crate) fn pick(app: &App, of: &Control, option: &Control, view: &View) -> Op
     let mut found = names::risks(&option.label);
     found.extend(names::risks(listed(&of.label, &option.label)));
     let known = called(of, view).is_some_and(names::views);
-    if found.is_empty() && (at_once(&texts) || view.partial() || !known && !waits(of, view)) {
+    if found.is_empty() && (at_once(&texts) || view.lacks(around) || !known && !waits(of, view)) {
         found.push(Risk::Unclear);
     }
     let read = !close::unread(view, around, of) && told(&option.label) && called(of, view).is_some_and(told);
