@@ -1,0 +1,53 @@
+name: Measure
+run-name: "Windows Forms again, at 299555e9"
+on: { push: { branches: [pu/choice-rowforms] } }
+permissions: { contents: read, actions: read }
+jobs:
+  same-app:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy: { fail-fast: false, max-parallel: 3, matrix: { os: [windows-2025, windows-11-arm], app: [winforms] } }
+    env: { PYTHONUTF8: 1, PROOF: . }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}", run-id: 52556168030, github-token: "${{ github.token }}" }
+      - run: git checkout -- app/windows/suite
+      - run: proof/apps/windows/build.ps1 ${{ matrix.app }}
+      - name: Clear the desktop
+        run: ./.github/clear-desktop.ps1
+      - name: Test
+        timeout-minutes: 18
+        run: python app/windows/suite/same_app.py ${{ matrix.app }}
+      - name: Rows far down in a long list
+        if: success() || failure()
+        timeout-minutes: 6
+        run: python app/windows/suite/rows.py ${{ matrix.app }}
+      - name: A message box that comes while the app is told something
+        if: success() || failure()
+        timeout-minutes: 6
+        run: python app/windows/suite/boxes.py ${{ matrix.app }}
+      - name: The person answers the box that a field asks in as a step leaves it
+        if: (success() || failure()) && (matrix.app == 'win32' || matrix.app == 'winforms')
+        timeout-minutes: 10
+        run: python app/windows/suite/left.py ${{ matrix.app }}
+      - name: A field that gets the focus brings nothing over the person's window
+        if: success() || failure()
+        timeout-minutes: 5
+        run: python app/windows/suite/raised.py ${{ matrix.app }}
+      - name: An app that draws its fields moves its cursor just before a key
+        if: (success() || failure()) && (matrix.app == 'wpf' || matrix.app == 'winui')
+        timeout-minutes: 5
+        run: python app/windows/suite/moves.py ${{ matrix.app }} 40
+      - name: They come to another window of the app while it is busy with a step
+        if: success() || failure()
+        timeout-minutes: 8
+        run: python app/windows/suite/late.py ${{ matrix.app }}
+      # The last ones here, since nothing unlocks the machine again: one round in each job.
+      - name: The computer is locked while a step waits for the app
+        if: (success() || failure()) && (matrix.app == 'win32' || matrix.app == 'winforms')
+        timeout-minutes: 5
+        run: |
+          proof/apps/windows/build.ps1 win32
+          python app/windows/suite/locked_late.py ${{ matrix.app == 'win32' && 'press' || 'text' }}
+
