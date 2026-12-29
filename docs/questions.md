@@ -9,7 +9,7 @@ Before a risky step the person is asked. This page says where, what counts as th
 | A client that is vouched for ([`Who`](../crates/server/src/host.rs) says `speaks_for_person`), and names the extension `dev.purepoint/person-only` | in the chat of the agent that called, by way of PurePoint | 10 minutes, and half a minute for its word to arrive. Planned: then it rests, for 8 hours in all (part 4) |
 | Everyone else | in thirdhand's own window | 1 minute, and longer while the person is at it |
 
-In the window the minute doesn't run out while the person's focus is in it, since whoever answers with keys or has it read out needs longer. A minute after the focus has gone, or five minutes after the question came, it ends without an answer. A window that can't say where the focus is ends after the minute. Windows come up one at a time, and the time of one that waits for another runs all the same: it can be over before anyone has seen it, or soon after. Then nothing is done, and the agent hears that nobody answered.
+In the window the minute doesn't run out while the person's focus is in it, since whoever answers with keys or has it read out needs longer. A minute after the focus has gone, or five minutes after the question came, it ends without an answer. A window that can't say where the focus is ends after the minute. Windows come up one at a time, and the time of one that waits for another runs all the same: it can be over before anyone has seen it, or soon after. Then nothing is done, and the agent hears that nobody answered. On Windows a window behind a question that is open on a phone wouldn't be seen for up to 10 minutes. So that one is refused at once: part 7, "Another question is open".
 
 Any program can name the extension. That alone changes nothing but what the next paragraph says.
 
@@ -84,7 +84,7 @@ A plan. None of it is built. Today a question ends after its 10 minutes.
 
 The person may be asleep. So a question in the chat, or on the phone as in part 7, can be answered for **8 hours** from when it was first asked, by the clock that nobody can set. But it is **open for 10 minutes at a time at most**, and rests in between. A yes would otherwise be for what the window said last night, whoever carries it could hold it back until it suits them, and the app would be shut for every other agent all night. In thirdhand's own window alone, where nothing goes to a chat or a phone, all stays as it is: a minute, and then it is over.
 
-**Only for a client that can do it**: one that names `dev.purepoint/resting-question`, or on Windows `dev.purepoint/signed-question`. For every other a question ends after its 10 minutes, as today. PurePoint's rules for a question that is asked again, for more questions after no answer and for the 16 in one call don't count one that comes after `again`: it is always shown. Its `timeout` means that the question rests. In the chat the half minute for its word to arrive still counts. On Windows the 600 seconds are strict.
+**Only for a client that can do it**: one that names `dev.purepoint/resting-question`, on Windows too. `dev.purepoint/signed-question` alone doesn't say it. The first version of part 7 has no resting at all. For every other a question ends after its 10 minutes, as today. PurePoint's rules for a question that is asked again, for more questions after no answer and for the 16 in one call don't count one that comes after `again`: it is always shown. Its `timeout` means that the question rests. In the chat the half minute for its word to arrive still counts. On Windows the 600 seconds are strict.
 
 **While it rests** there is nothing to say yes to. thirdhand keeps the call at the step it had come to. The agent's place in the app is free, and so is thirdhand's window. An update doesn't count such a call as one that runs. What was done before the question isn't done again.
 
@@ -439,7 +439,9 @@ The 8 hours go on through all of it. No word goes out when the computer is unloc
 
 **What each release needs.** thirdhand 0.3.0 is for the Mac alone, and has to have "On a locked Mac" and the two rules in "Old pages on a Mac", with their rows. It doesn't wait for the sign. Nothing measured on Windows holds it up.
 
-**The first Windows release has to have one of two things**, and which is still to be decided: all of the above, or the reading form: **while the computer is locked it does nothing but read**, and says at once "The computer is locked. Nothing is done until it is unlocked." A question that was asked before the lock then rests with `locked`, or is over if the client can't do that, and a yes to it does nothing. Without either, "Never ask me" and Full would work behind the lock without anybody having said so.
+**The first Windows release has the reading form: while the computer is locked it does nothing but read**, and says at once "The computer is locked. Nothing is done until it is unlocked." A question that was asked before the lock is over, and a yes to it does nothing. Nobody is asked anything while it is locked, so what can't be read without a question isn't read. The setting "Agents may go on working while this PC is locked" isn't there. All else above that lets a step be done or asked about on a locked PC comes later. Without one of the two, "Never ask me" and Full would work behind the lock without anybody having said so.
+
+**The settings and the release say plainly:** "You can answer from anywhere while your PC is unlocked and awake. For web pages its display has to be on as well." Beside it stands how to set that in Windows: no sleep, no screen saver, no display that goes off, and no lock after a pause. With it stands the price: "Whoever is at your PC can use it then." The names of these settings are taken from a real PC before the release. A lock by hand, by the lid, or by a rule of an employer's still ends it.
 
 **These belong to both forms on Windows**, since they are about reading and about the time after the lock:
 
@@ -451,7 +453,7 @@ So the reading form can't be built before the end of that time is measured eithe
 
 **What else the first Windows release waits for.** Only what does the wrong thing silently in ordinary use holds it up, as with the Mac's 0.3.0. Each has one line with where it is done. "No PR yet" means that nothing is built.
 
-- **The person's phone signs the answer**, so that they can answer from anywhere: part 7
+- **The person's phone signs the answer**, so that they can answer while they are away, as long as the PC is unlocked: the first version in part 7, and no more of that part
 - **A page that isn't drawn, or of which that isn't known, is refused**, also in an Electron app and in a WebView2 in another window: `pu/page-must-be-drawn`, which stands on #197
 - **A page counts once it has been drawn for 3 s**: the same branch. If it was hidden, by whatever way, every old look and every wrong press counts, as long as its script is busy for less than 3 s. If they aren't enough, a page that came back from minimised is refused until the sign is there. What that costs is measured
 - **A busy computer and an idle page: no old look and no wrong press**, in Chrome and Edge on both systems. The same branch
@@ -468,7 +470,7 @@ So the reading form can't be built before the end of that time is measured eithe
 - **Someone who presses Alt+Tab quickly while an agent works gets the window they chose.** On one ARM machine they didn't in 21 of 100 tries, with the build of `pu/choice-tab`. The same build had 0 of 100 on another ARM machine and 0 of 100 on Server 2025, and main 0 of 200 on two ARM machines and 0 of 100 on Server 2025 (run 52409680819, stopped before all its jobs were through). Main never ran on the machine where it went wrong, so whose doing it was isn't known. Closed by both side by side on the same ARM machines, or by a found cause. Leaf HAND-3.2
 - **Keys that the person types while an agent's app is lent the front are told** to the agent, which is asked to tell the person, as on the Mac. thirdhand shows the person nothing itself. Telling is enough; it doesn't keep them out. 248 of 250 such keys went into the agent's app (run 52206143804), where a Return can press a button that nobody meant, and nobody was told. No PR yet
 - **A page's own list of options is measured** in Chrome and Edge. It holds up the release only if a choice there does something unasked. Not measured yet
-- **Quitting thirdhand first ends what is under way:** it finishes the step it is at, lets go of every key and mouse button, and gives the front back, within 3 s. Today it ends at once. By reading the code, an app that was lent the front then stays there, and what the person types next goes into it. One hosted row quits it in the middle of a held Shift, of a drag and of a lent front. No PR yet
+- **Quitting thirdhand first ends what is under way:** it finishes the step it is at, lets go of every key and mouse button, and gives the front back, within 3 s. Today it ends at once. By reading the code, an app that was lent the front then stays there, and what the person types next goes into it. One hosted row quits it at many moments around a press with Shift, while the person drags and their mouse is held back for a menu, and while the front is lent. It is red if a key or a button stays held, if the front isn't back with the person's window, or if it takes longer than 3 s. No PR yet for the change; the row is `pu/measure-quit`, not run yet
 - **Keys, counted once on the head that is released:** at least 99 of 100 arrive in a page for each browser and system, with x, Return, Ctrl+V, Escape and the arrows, and none of the person's are lost or astray meanwhile. At most 3 of 1,200 aimed tries put a key into the person's window (`docs/guard.md`). No PR yet for the first
 
 **What comes after it.** Each is a known limit of the first Windows release, and goes into `docs/known-limits.md` in these words with that release:
@@ -490,6 +492,11 @@ So the reading form can't be built before the end of that time is measured eithe
 - **An app that doesn't hold on to the mouse** can miss that you pressed or let go of a button while an agent opens a menu under the pointer: 4 of 360 on Server 2025 with a test window made that way. With one that holds on to it, as real controls do, it was 0 of 360 on each system
 - **Ending thirdhand by force**, as in the Task Manager, stops it in the middle of what an agent is doing. An app that was in front for the agent can stay there, and what you type next goes into it. The agent may not hear whether its step was done
 - **A question ends after 60 s, also while you are in it with the keyboard or a screen reader.** Nothing is done then. On a Mac its time starts anew. **This is the first thing to be mended after the release:** somebody who uses a screen reader may not be able to answer in that time
+- **You can answer from anywhere while your PC is unlocked and awake.** For web pages its display has to be on as well. While it is locked, agents only read
+- **After thirdhand restarts, no phone can answer** until you connect it again at the PC. That is so after an update and a restart of Windows too. "Never ask me" is off then
+- **A phone answers for one step at a time.** Each step that asks needs its own yes. In thirdhand's window on the PC you can allow more at once
+- **While a question to you is open, nobody else can ask one**, for up to 10 minutes. Other agents are told to try again. A program that keeps asking can keep the others from it. The stop ends that
+- **"Never ask me" set in PurePoint doesn't count for thirdhand on Windows.** It has its own, on the PC, and that counts for every program there
 - **Touch and pen** aren't measured. While an agent works, use the mouse and the keyboard
 
 **To be measured before the part on a locked PC is built**, on Windows 11. What the Mac has to measure stands in its own part:
@@ -513,7 +520,7 @@ So the reading form can't be built before the end of that time is measured eithe
 | what says that it is locked: by hand, after a pause, the lid, a cut remote session, another account in front | what counts as locked |
 | whether a step that opens a dialog comes back, and whether that can be read and closed | whether such a step is refused beforehand |
 
-**Tests.** Each has a planted fault that it has to notice.
+**Tests.** Each has a planted fault that it has to notice. For Windows these are the later form's. The first Windows release has the rows about reading, about old pages, and about the time after unlocking, without resting. In place of the others it has these: each step while locked, by whatever leave, isn't done and nobody is asked; a question that is open as the PC locks is over; and a yes that comes then does nothing.
 
 | What comes, with the computer locked | What has to happen |
 |---|---|
@@ -654,7 +661,18 @@ So the question holds back an agent that uses thirdhand's tools, and stray click
 
 ## 7. Windows: the person's phone signs the answer
 
-A plan. None of it is built, and nothing here has been tried but the example at the end.
+A plan. None of it is on `main`, and nothing here has been tried but the example at the end.
+
+**It comes in steps.** What is marked **[later]** below isn't in the first version. Nobody builds it or tests against it before its turn, and until then what stands under "First" holds instead.
+
+| | First | Later, in this order |
+|---|---|---|
+| A yes for more than one step | `offers` is always `["once"]`, and Q has no line about 12 hours, also where the window on the PC offers them. The phone knows `job` from the start, so it needs no new app for it | 1. `job` from a phone |
+| "Never ask me" | by hand in thirdhand's settings on the PC, until thirdhand ends | 2. signed by a phone, 12 hours at most |
+| After thirdhand has ended | the phones are forgotten and are connected again at the PC. `connect` always says `"kept": false`, and there is no tick | 3. the list in the registry |
+| A question that nobody answers | is over after its 600 seconds, and `ended` says `time` | 4. it rests, as in part 4 |
+| Another question is open | the new one is refused at once | 4. it rests from the beginning |
+| A locked PC | thirdhand only reads (part 4, "What each release needs") | 5. full work on a locked PC |
 
 On Windows nobody is vouched for. PurePoint takes a program there that it can't trace to an agent for the person, and an agent can start one with a scheduled task. So its word that the person answered isn't enough, whoever signed the program. Instead thirdhand writes the question, the phone signs the answer, and thirdhand checks that. PurePoint only carries both. It can hold them back, and it can't make a yes.
 
@@ -671,15 +689,16 @@ thirdhand writes it once, as JSON in UTF-8 of at most 16,384 bytes. These bytes 
 | `v` | `1` |
 | `id` | 32 bytes from the system's random numbers, in base64url. New for each question |
 | `computer` | the PC's name, at most 60 characters |
-| `heading`, `words` | what thirdhand's own window says, `words` line by line |
-| `offers` | `["once"]` or `["once","job"]` |
+| `heading`, `words` | what thirdhand's own window says, `words` line by line, but for a line about an answer that Q doesn't offer |
+| `offers` | `["once"]`. **[later]** `["once","job"]` too |
 | `seconds` | how long it is open, 600 at most |
 | `ends` | when that is, in seconds since 1970. Only for showing |
 
 These lines of `words` are always so:
 
 - Who asks is known to nobody here: "The program that asks says it is for: Release notes".
-- **`job` is offered only if a line says what it allows, for whom and how long**. thirdhand knows that from having written the line, and doesn't look for its words, which an app's text can hold too: "“Allow for up to 12 hours” is for this button, also with other things filled in, and for everything that asks through the same connection. It ends sooner when that closes." For an app or a website it begins with "is for using this app" or "this website". In the window on Windows the button has the same name.
+- **In the window on Windows the button for a whole job is "Allow for up to 12 hours"**, from the first version on, with the line about it that the next point has. Q has neither then.
+- **[later]** **`job` is offered only if a line says what it allows, for whom and how long**. thirdhand knows that from having written the line, and doesn't look for its words, which an app's text can hold too: "“Allow for up to 12 hours” is for this button, also with other things filled in, and for everything that asks through the same connection. It ends sooner when that closes." For an app or a website it begins with "is for using this app" or "this website".
 - The last is how many phones can answer: "2 phones can answer on this PC." Nobody can take that out on the way, so the person hears of a phone too many wherever they are.
 
 **On the way out** Q is in an `elicitation/create` as in part 1, with `"_meta": {"dev.thirdhand/question": "<Q>", "dev.thirdhand/keys": ["<key ID>", …]}`. The keys are those of the connected phones. Its `message` is always "An agent needs your leave. Answer on your phone, or in thirdhand's window on the PC." thirdhand sends it only while a phone is connected, and only to a client that names the extension `dev.purepoint/signed-question`. Everyone else gets the window alone, for its minute.
@@ -688,7 +707,7 @@ These lines of `words` are always so:
 
 - It shows `computer`, `heading` and all of `words`, as plain characters: no links and no formatting, and marks for what nobody sees, as in PurePoint's `exactly`. It cuts nothing. If a field isn't as above, it shows no question.
 - What PurePoint says itself, such as the agent's or the machine's name, stands apart from that, under "PurePoint says".
-- A yes can be pressed only once the end has been in view. The buttons are "Allow once", "Allow for up to 12 hours" and "Don't allow".
+- A yes can be pressed only once the end has been in view. The buttons are "Allow once" and "Don't allow", and "Allow for up to 12 hours" only if `offers` has `job`.
 - The notification and the prompt of Face ID have fixed words, with nothing in them from the PC. The notification only opens the app, which then fetches Q. If it is over by then, the app says "This question has ended."
 
 **In the PC's chat** the card has no answer to give. It says where to answer, and can ask thirdhand to raise its window.
@@ -715,35 +734,47 @@ The key is made for this alone, not the one the phone has for PurePoint's mesh. 
 
 What part 3 says holds: one question, once, and the step is judged again. Besides:
 
-- **`job` is this connection**, 12 hours at most, as in part 2. thirdhand notes which key gave it. **Taking that phone off ends every yes it gave, at once**, also in a call that is running.
+- **[later]** **`job` is this connection**, 12 hours at most, as in part 2. thirdhand notes which key gave it. **Taking that phone off ends every yes it gave, at once**, also in a call that is running.
 - There is no `always`, and no rule comes from an answer.
 - **What the client says of its agent only makes things stricter.** `dev.purepoint/caller` is read, and if it can't be, nothing is done. Its "never" and "ask" count, and so does a level below this PC's own. Its "allow" and a higher level don't. A client that leaves it out is asked about as any program.
-- **It can't** connect a phone, end the person's stop, change the version, or turn on "Never ask me". That takes thirdhand's window.
+- **It can't** connect a phone, end the person's stop, change the version, or turn on "Never ask me". That takes thirdhand's window. **[later]** "Never ask me" can be turned on with a signature of its own, [below](#later-a-phone-turns-on-never-ask-me), and never by an answer to a question.
 
 ### The end of a question
 
 The window shows the same question and stays as long as the phone's. **The first answer that counts ends it in both places**, and so do the 600 seconds by the clock that nobody can set, a stop, a cancelled call, a client that is gone, and thirdhand's own end. Taking a phone off ends its part. After that nothing counts: thirdhand forgets `id` before it does the step.
 
-- **thirdhand says the end** with the notification `notifications/dev.thirdhand/ended`, `{"id": "<id>", "how": "<word>"}`: `phone`, `window`, `time`, `stopped`, or `rests` after the 600 seconds. After `rests` the card stays, and the phone forgets Q. After the others PurePoint takes the card away, and phones say "Answered on the PC", or that the time was up or it was stopped.
+- **thirdhand says the end** with the notification `notifications/dev.thirdhand/ended`, `{"id": "<id>", "how": "<word>"}`: `phone`, `window`, `time`, `stopped` or `locked`. After the 600 seconds it is `time`. `locked` is for a question that was open as the PC was locked. What Windows tells of each lock is still to be measured (part 4). So thirdhand also looks by itself, once a second while a question is open, and always right before the step. A lock that is shorter than that and that Windows didn't tell of can go unnoticed. **[later]** To a client that also names `dev.purepoint/resting-question` it is `rests` then. After that the card stays, and the phone forgets Q. After the others PurePoint takes the card away, and phones say "Answered on the PC", that the time was up, that it was stopped, or "Your PC was locked, so this can't be done now."
 - **After `window`** PurePoint sends the call again at once, with `{"action": "cancel", "_meta": {"dev.thirdhand/ended": "<id>"}}`, if it has no request out for this question. It has one out if the phone's answer was just on its way, or if a wrong one came before.
-- **After `time` or `stopped`** it sends the same, if it has no request out, and gets the call's result as in part 4. No step is done by that, so the 10 seconds below don't hold for it.
+- **After `time`, `stopped` or `locked`** it sends the same, if it has no request out, and gets the call's result.
+  - **It comes with the newest `requestState` that PurePoint has for this question.** One with an older is refused and changes nothing.
+  - **That result is only words**, with the receipts of the steps before the question. No step is ever done by it, so the 10 seconds below don't hold for it. thirdhand keeps it until the connection ends or its place is needed for another call. If a request is out as the question ends, that one gets the result, and there is no second.
+  - **Refused means a JSON-RPC error** with `"dev.thirdhand/refused": true` in its `data`, here and wherever this part says it of a message, and never a result. As long as the question is open, PurePoint gives it to nobody as the end of the call.
+  - **After one of these three words the call is over for PurePoint, whatever comes back.** If no result comes, because of an error, a refusal or a connection that is gone, the agent hears from PurePoint: for `time` "The person was asked and didn't answer in time.", for `stopped` "Stopped by the person.", for `locked` "The computer was locked before the person answered." After each comes: "Nothing was done at that step. The steps before it may have been done, so look first."
+  - **If the connection is gone and none of the three words came:** with no request out since the question, nothing was done at that step, and the agent hears "thirdhand ended while its question waited." and the same two sentences. With one out, it isn't known whether the step was done, and the agent hears that.
 - **If a request for this question is waiting, or one comes with its `requestState` within 10 seconds, it gets what came of the window's answer**, and a yes there is done then. Not so with a plain `cancel`, one with another `id`, or a no: then nothing is done. Nor if none comes in the 10 seconds.
-- **At any other time a plain `cancel` ends the question**, and nothing is done. One with `dev.thirdhand/again` or `dev.thirdhand/ended` that doesn't fit changes nothing.
-- **Whoever stops the agent while its question is open** has PurePoint send `notifications/cancelled` with the ID of the request that brought the question, though that has had its answer. Without it the window would stand there for nothing. Once it rests, part 4 says which request is named.
-- **A yes in the window before the 600 seconds end keeps its 10 seconds**, also beyond them. If nothing comes in these, nothing is done, and the question is over.
+- **At any other time a plain `cancel` ends the question**, and nothing is done. One with `dev.thirdhand/ended` that doesn't fit changes nothing, and neither does one with `dev.thirdhand/again`, which the first version doesn't know.
+- **Whoever stops the agent while its question is open** has PurePoint send `notifications/cancelled` with the ID of the request that brought the question, though that has had its answer. Without it the window would stand there for nothing. **[later]** Once it rests, part 4 says which request is named.
+- **A yes in the window before the 600 seconds end keeps its 10 seconds**, also beyond them. If nothing comes in these, nothing is done, and the question is over. If the PC is locked in them, that yes doesn't count any more, also if it is unlocked again before the request comes. The result says that the computer was locked.
 - An answer that is wrong is none. The question goes on in the window, the phone isn't asked again, and the request that brought it waits.
-- One question is open at a time, on the PC and on its phones. After a no, the same question from the same connection gets the same answer for 10 minutes, and the agent hears until when. After no answer it rests, as in part 4. One that comes while another is open rests from the beginning.
+- **After a no, and after no answer in the 600 seconds, the same question from the same connection gets the same answer for 10 minutes**, and the agent hears until when. Otherwise an agent could ask somebody who sleeps every 10 minutes. A question that ended in another way, as by the lock, a stop or a cancelled call, doesn't count for this. Nor does one that went to the window alone and had no answer there: nothing changes for those. **[later]** After no answer it rests, as in part 4.
+- **Another question is open.** One question is open at a time, on the PC and on its phones. One that comes meanwhile is refused at once, and nobody is asked. The agent hears: "Another question to the person is open, so this step couldn't be asked about. It wasn't done. Try again once that one is over. It can take 10 minutes or more."
+  - **The place is held until the step is done or refused**: through the 10 seconds after a yes in the window, and while the person is asked once more because something changed (part 3). So nobody else's question comes in between. Later steps of the call don't hold it.
+  - It is neither a no nor "no answer": the 10 minutes above don't begin with it, and PurePoint doesn't count it among the 16 of a call.
+  - Steps before it in the same call stay done, and the agent gets their receipts.
+  - It says nothing of the other question: no app, no agent, no words.
+  - It holds both ways, if one of the two goes to a phone: also for a question to the window alone, and for one to a phone while the window has a question of its own. Two for the window alone take turns, as part 1 says, and one that waits its turn there counts as open too. So one for a phone is refused until all of them are over.
+  - **[later]** To a client that can rest, it rests from the beginning.
 - **The limit:** a program that asks and asks can keep the PC's one question busy.
 
 ### thirdhand's settings on the PC
 
-Today thirdhand has no window on Windows but the question. This needs one more: **thirdhand's settings**, from its entry in the Start menu and its icon beside the clock. It lists the phones that can answer, each with its name, code and day, and with **Take off**. It has **Connect a phone**, "Never ask me", and the stop. Any program can open it. What gives a right in it is pressed only by part 6's rules. Taking a phone off, turning "Never ask me" off and stopping only take away, and may be pressed with keys too.
+Today thirdhand has no window on Windows but the question. This needs one more: **thirdhand's settings**, from its entry in the Start menu and its icon beside the clock. It lists the phones that can answer, each with its name, code and day, and with **Take off**. It has **Connect a phone**, "Never ask me", and the stop, and says what a locked PC means (part 4). It also says that phones and "Never ask me" last until thirdhand ends. Any program can open it. What gives a right in it is pressed only by part 6's rules. Taking a phone off, turning "Never ask me" off and stopping only take away, and may be pressed with keys too.
 
 ### Connecting a phone
 
 It begins at the PC, so nobody can bring this window up unasked:
 
-1. The person presses **Connect a phone** in the settings. For 5 minutes thirdhand takes one key. Without that it takes none. **At most 16 phones are connected to one PC.** With 16 the button takes no key and says: "16 phones are connected. Take one off first." A kept list with more doesn't count, as a damaged one doesn't.
+1. The person presses **Connect a phone** in the settings. For 5 minutes thirdhand takes one key. Without that it takes none. **At most 16 phones are connected to one PC.** With 16 the button takes no key and says: "16 phones are connected. Take one off first." **[later]** A kept list with more doesn't count, as a damaged one doesn't.
 2. On the phone they choose the PC. The phone makes a **new key for each try** and shows its **code**: the first 10 bytes of SHA-256 over `dev.thirdhand/connect/1`, `00` and the key, in base32 (RFC 4648), as four groups of four.
 3. PurePoint calls `dev.thirdhand/connect` with `{"key": "<the 65 bytes in base64url>", "name": "<at most 40 characters>"}`.
 4. thirdhand reckons the code from the key it got. For each group its window shows three, in a random order: the right one and two drawn at random. The person presses the one that stands on their phone, and above it is said that this phone will then be able to say yes for them. **"None of these"** is always there. Whether a group was right is said only after the fourth. The name is shown as what the phone calls itself.
@@ -752,16 +783,17 @@ It begins at the PC, so nobody can bring this window up unasked:
 
 Whoever presses blindly gets through once in 81 times. An exchanged key has another code, so the person who looks finds none of theirs.
 
-`connect` answers when that is over, after 5 minutes at the most. If Windows' question is still open then, it is `"kept": false`, and the settings show it if the phone is kept after all:
+`connect` answers when that is over, after 5 minutes at the most. **[later]** If Windows' question is still open then, it is `"kept": false`, and the settings show it if the phone is kept after all:
 
 | Answer | |
 |---|---|
-| `{"connected": true, "kept": true}` | also after a restart |
+| `{"connected": true, "kept": true}` | **[later]** also after a restart |
 | `{"connected": true, "kept": false}` | until thirdhand ends |
 | `{"connected": false, "why": "not-open"}` | nobody pressed **Connect a phone**. The phone says to do that first |
 | `"why": "refused"` | a wrong group, "None of these", or closed |
 | `"why": "busy"` | a key is being looked at already |
 | `"why": "time"` | the 5 minutes are over |
+| `"why": "locked"` | the PC was locked meanwhile. The person presses **Connect a phone** again |
 | `"why": "wrong"` | the key is no point of P-256, or the message is wrong |
 
 All of it comes through PurePoint, which can say "connected" though it isn't so. The settings on the PC are what holds.
@@ -771,6 +803,10 @@ All of it comes through PurePoint, which can say "connected" though it isn't so.
 PurePoint's own list of confirmed phones counts for nothing here: an agent can get one onto it. PurePoint says so where it shows that list, with one button that leads to connecting.
 
 ### After a restart
+
+**First:** thirdhand forgets the phones and "Never ask me" when it ends. That is the one program that stays, with the icon beside the clock. What PurePoint starts for each chat (`thirdhand mcp`) only passes messages on to it. When one of those ends, its connection and its yes for a job end, and nothing else. Neither the phones nor "Never ask me" is written to the disk or the registry, and nothing is read from there. That is safe, but after a restart of Windows, an update or a crash nobody can answer from away until they have been at the PC. A phone that asks for `dev.thirdhand/phones` then hears that it isn't known any more.
+
+**[later]** All the rest under this heading.
 
 thirdhand forgets the phones when it ends, unless the person ticks **"Keep it after a restart"** as they connect one. It isn't ticked before, and below it stands the price: "A program that gets administrator's rights on this PC could then add a phone of its own."
 
@@ -791,32 +827,76 @@ How:
 
 **The limit.** Microsoft counts this question of Windows' as a help and [not as a wall](https://www.microsoft.com/en-us/msrc/windows-security-servicing-criteria). As Windows comes, some of its own programs get these rights without a question, and there are known ways to misuse them. "Always notify", or an account that isn't an administrator's, closes those. An agent that runs as administrator can write the list. And any program can start the same `reg.exe` with a phone of its own, or to turn on "Never ask me": Windows' question names `reg.exe` and not who started it, and somebody who has just seen it from thirdhand may say yes. So thirdhand's window says before it: "Windows asks once now, about “Registry Console Tool”. Say no whenever it asks that and you haven't just changed something in thirdhand's settings." The note at each start shows both, and the number in each question shows such a phone. Neither stops it.
 
-**"Never ask me"** for a PC is a choice in thirdhand's settings on that PC, by hand, and kept in the same way with a tick of its own. thirdhand then says yes once to each question, for every program that connects, since it can't tell them apart. Beside it stands: "This counts for every program on this PC that uses thirdhand. Rules you made in PurePoint don't hold for other programs." A "never" among this PC's own rules still refuses, and so does one that came with the call. A program that connects by itself brings none. Connecting a phone, ending a stop and going back a version are still asked. `status` says that it is on. Turned off, it is off at once, and Windows asks once more to take it off the list. If the person says no to that, thirdhand says that it is on again after a restart.
+### "Never ask me" by hand
+
+It is a choice in thirdhand's settings on that PC, and lasts until thirdhand ends or it is turned off. thirdhand then says yes once to each question, for every program that connects, since it can't tell them apart. Beside it stands: "This counts for every program on this PC that uses thirdhand, until thirdhand ends. Rules you made in PurePoint don't hold for other programs."
+
+- A "never" among this PC's own rules still refuses, and so does one that came with the call. A program that connects by itself brings none.
+- Connecting a phone, ending a stop and going back a version are still asked. While the PC is locked it lets nothing through.
+- PurePoint's own "Never ask me" turns nothing on here, and PurePoint says where to set it.
+- **It answers no question that was open already** as it was turned on. That one waits for the person.
+- **The stop turns it off**, however it was turned on. It stays off when the person lets agents go on.
+- The settings and `status` say that it is on. Turned off, it is off at once.
+- **[later]** It can be kept after a restart, in the list above and with a tick of its own. Turned off, Windows then asks once more to take it off the list. If the person says no to that, thirdhand says that it is on again after a restart.
+
+### Later: a phone turns on "Never ask me"
+
+**[later]** The second step after the first version. How it travels is written here before it is built. These conditions hold:
+
+- **A signature of its own.** thirdhand writes a statement **S** with a new random `id`, the PC's name, the full words and the end. The phone signs 58 bytes: `dev.thirdhand/never-ask/1` in ASCII (25), `00`, and the SHA-256 of S. So no yes to a question can pass for it, nor the other way round. S has a shape of its own and is no Q, so no phone shows it as a question.
+- **It ends after 12 hours at most**, by the clock that nobody can set, and S says when. Whoever carries the messages could hold back that it was turned off, and say that it is off. Only an end bounds that. The one by hand on the PC needs none.
+- **The phone shows it only right after the person turned it on in that same app**, never from a notification or a message. thirdhand can't check that, so the phone has to.
+- **The phone signs with the key it made for the PC that the person chose**, and never goes by a list of keys that came with the message. It checks that S names that PC. Otherwise whoever carries the messages could show somebody with two PCs the other one's S.
+- **S is shown as Q is**: copied once, uncut, as plain characters, and signed only for that copy, once its end was in view, with Face ID, Touch ID or the passcode anew.
+- **One S is open at a time.** A new one ends the one before.
+- **The PC shows that it is on**, by whose phone and until when, in the settings and in `status`, and thirdhand tells the other connected phones. So one tap that was deceived doesn't go unnoticed for 12 hours. That the phones hear of it needs a PurePoint that passes it on.
+- **S counts once, for 5 minutes at most.** Turning it off, a stop, taking that phone off and thirdhand's end each end one that is still open, so a signature that was held back does nothing later.
+- **S says all that it opens**: every program on this PC, until when, and that rules made in PurePoint don't hold for the other programs.
+- **PurePoint's setting alone does nothing**, since any program of the person's can write it. Each time needs a new signature by a phone that is connected.
+- Taking that phone off ends it at once. Turning it off needs no signature. What the one by hand doesn't let through, this one doesn't either, and it never turns on "Agents may go on working while this PC is locked".
+- **The limit:** one deceived tap opens everything until it ends, where a yes to a question opens one step.
 
 ### What PurePoint has to do
 
-- **It names `dev.purepoint/signed-question` only once it can do all of this.** Today it would take such a question for one that anyone may answer, and give it to the agent. No agent gets it, and PurePoint's own "Never ask me" doesn't answer it.
+- **It names `dev.purepoint/signed-question` only once it can do all of this**, as far as it isn't marked as later. Today it would take such a question for one that anyone may answer, and give it to the agent. No agent gets it, and PurePoint's own "Never ask me" doesn't answer it.
 - **One connection for each chat**, whatever the person set for the tool. Otherwise one agent's 12 hours would be everyone's. When PurePoint ends a copy that nobody used, its yes ends too.
-- **A question can rest**, and what part 4 asks of PurePoint for that holds here too. Each time it is opened a new Q comes, with a new `id`. Without a Q the phone shows part 4's fixed words and never a yes. What PurePoint adds stands under "PurePoint says". Once no phone is left that can answer, a question that rests is over.
+- **[later]** **A question can rest**, and PurePoint names `dev.purepoint/resting-question` too once it can do that. What part 4 asks of PurePoint for that holds here too. Each time it is opened a new Q comes, with a new `id`. Without a Q the phone shows part 4's fixed words and never a yes. What PurePoint adds stands under "PurePoint says". Once no phone is left that can answer, a question that rests is over.
 - **Q passes as it came.** If something in it would have to be taken out, such as a saved value, PurePoint drops the question and sends a plain `cancel`.
 - **Every phone in `dev.thirdhand/keys` gets the question**, confirmed in PurePoint or not. PurePoint passes on only a yes whose key is among them, so no other phone can use up the one try. It notes which phone has which key as one connects, for the notification, and the phone can tell it anew.
 
 ### Tests
 
-Each has a planted fault that it has to notice.
+Each has a planted fault that it has to notice. These are the first version's:
 
 | What comes | What has to happen |
 |---|---|
 | the example below | taken, with its key connected and its Q open |
 | the same with another byte in Q, A, the key or the signature | nothing is done |
-| `job` with a signature for `once`, or a word that wasn't offered | nothing is done |
+| a word that wasn't offered, `job` among them, with a right signature for it | nothing is done |
+| a question for which the window offers 12 hours | `offers` is `["once"]`, and no line of Q is about 12 hours |
 | a right signature by a key that isn't connected, or was taken off while the question was open | nothing is done |
-| a phone taken off after it said `job`, between two steps of a call | the next step is asked about |
 | an answer to the question before, or to one of another PC | nothing is done |
 | the same answer twice | the step is done once |
 | one after the 600 seconds, with the PC's clock set back | nothing is done |
+| 600 seconds without an answer, from a client that names `signed-question` alone | `ended` says `time` and never `rests`; the call with `ended` gets its result, and no step is done |
+| a right signature at 601 seconds, and `again` then | nothing is done, and no new Q comes |
+| the same question from the same connection 9 and 11 minutes after no answer | the same answer and nobody is asked; asked |
+| a second question while one is open on a phone, from another client with the extension and from one without | refused at once with the sentence, nobody is asked, and nothing of the first is told |
+| a question for a phone while the window has one of its own, and while another waits behind that one | the same |
+| a yes, then something changes before the step, and another program asks in that moment | the first is asked once more, and the other is refused |
+| the same in the 10 seconds after the window's yes | the other is refused, and the step is done once |
+| the second one again, once the first is over | asked |
+| a call whose first step was done, and whose second is refused like that | the receipt of the first, and the second told as not done |
+| the PC locks between the question and a right yes, and is unlocked before the yes in half the rounds | `ended` says `locked` within 2 seconds, and nothing is done |
+| the same, and Windows' word of the lock is kept from thirdhand (a planted fault) | the same |
+| the window's yes, then the PC locks, then `ended` with its `id`, still locked and unlocked again | nothing is done, and the result says that it was locked |
+| the PC locks while a key is being looked at | `connect` says `locked`, and nothing is connected |
+| `ended` with `time`, with `stopped` and with `locked`, then the call with an older `requestState` | a JSON-RPC error with `refused`, and no step is done |
+| "Never ask me" turned on by hand while a question is open | that one still waits for the person, and the next one is answered |
+| "Never ask me" on, then the stop, then agents may go on | it is off |
+| `thirdhand mcp` of one chat ends | the phones stay connected, and "Never ask me" stays on |
+| a step while the PC is locked, also with "Never ask me" on by hand | nothing is done, and nobody is asked |
 | the window's yes at 599 seconds, then `ended` with its `id` 5 seconds later | done once |
-| a right signature at 601 seconds, then `again` | nothing is done, and a new Q comes |
 | one after the window's no, after a stop, after a restart | nothing is done |
 | the window's yes and the phone's at the same moment | the step is done once |
 | the window's yes, then a plain `cancel`, `ended` with another `id`, or the phone's no | nothing is done |
@@ -828,7 +908,6 @@ Each has a planted fault that it has to notice.
 | a client that says `full`, "allow", or "Never ask me" | the person is asked as before |
 | a client that says "never" | refused, also with a right signature, and with "Never ask me" on |
 | a client with the extension, and no phone connected | the window alone, for a minute |
-| `job` offered without that line, also where an app's text holds its words | the question isn't sent |
 | on the phone: a field too many in Q, or 16,385 bytes | no question |
 | on the phone: `words` with a change of direction, a line break, a link | marks and plain characters |
 | on the phone: a yes before the end was in view, without Face ID or passcode, or by a Face ID from just before | no signature |
@@ -837,15 +916,39 @@ Each has a planted fault that it has to notice.
 | a key exchanged on the way while connecting | none of the three is the phone's, in each group |
 | three groups right and one wrong; "None of these"; a program's click; a key | nothing is connected |
 | `connect` without **Connect a phone**, or a second key in the 5 minutes | `not-open`, `busy` |
+| `connect`, all four groups right | `"kept": false`, and no file and no registry value has changed |
+| thirdhand ends and starts again, then a right signature by a phone that was connected | nothing is done, `phones` is empty, and "Never ask me" is off |
+| a list in the registry's place, written there by somebody else | nothing is read from it |
+| a name with quotes, a line break and a change of direction | shown as plain characters with marks, in the settings and in the question about it |
 | **Connect a phone** with 16 connected, then `connect` | the settings say to take one off first; `not-open`, and the 16 stay as they were |
+
+By hand, on a real PC and iPhone: connect, answer from another network, say no, take the phone off, restart, see that the phone says it isn't known, and connect it again.
+
+**[later]** These come with their parts:
+
+| What comes | What has to happen |
+|---|---|
+| `job` with a signature for `once`, or a word that wasn't offered | nothing is done |
+| a phone taken off after it said `job`, between two steps of a call | the next step is asked about |
+| a right signature at 601 seconds, then `again` | nothing is done, and a new Q comes |
+| `job` offered without that line, also where an app's text holds its words | the question isn't sent |
 | a name with quotes, `/f`, a line break and a backslash at its end | the list holds this one phone with this name, and nothing else changed |
 | a list that the person's own programs can write, one whose key belongs to the person, one that lets them change its rights alone, one with more than 16 phones, and one that is damaged | no phone is connected, and `status` says so |
 | two phones of one name, at the start | the note says two, with both codes |
 | `reg.exe` refused, by the person or by Windows | the phone is connected until thirdhand ends, and thirdhand says that it isn't kept |
+| a signature for a question used for "Never ask me", and the other way round | nothing is done |
+| the signed "Never ask me" after 5 minutes, a second time, after it was turned off, after a stop, and by a phone that was taken off | it isn't on |
+| the same after 12 hours, with the PC's clock set back | it is off, and the next step is asked about |
+| the same after a second S was made, by the first one's signature | it isn't on |
+| the same, on, then the stop, then agents may go on | it is off |
+| the same, turned on while a question is open | that one still waits for the person |
+| on the phone: a statement that comes by itself | nothing is shown |
+| on the phone, connected to two PCs: the other PC's statement, with that one's key in the list beside it | no signature |
+| on the phone: a statement with a change of direction, and a yes before its end was in view | marks, and no signature |
 
-By hand, on a real PC and iPhone: connect, answer from another network, restart, answer again, and take the phone off.
+By hand, once the list is kept: restart, and answer again.
 
-**An example** for both sides, made with a key that was thrown away. The signature was made with OpenSSL. That CryptoKit's `rawRepresentation` has r and s in this order isn't in Apple's documentation, so the phone's side checks it with this. Q is one line:
+**An example** for both sides, made with a key that was thrown away. Its Q offers `job` and has the line for it, which the first version never sends. It checks the bytes, the signature and what the phone can read all the same. The signature was made with OpenSSL. That CryptoKit's `rawRepresentation` has r and s in this order isn't in Apple's documentation, so the phone's side checks it with this. Q is one line:
 
 ```json
 {"v":1,"id":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8","computer":"Office PC","heading":"An agent wants to do this in Notes:","words":["Click “Tidy up”.","Window: Notes","The program that asks says it is for: Release notes","“Allow for up to 12 hours” is for this button, also with other things filled in, and for everything that asks through the same connection. It ends sooner when that closes.","1 phone can answer on this PC."],"offers":["once","job"],"seconds":600,"ends":1798502400}
