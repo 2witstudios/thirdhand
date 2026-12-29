@@ -54,7 +54,7 @@ def row(name, how, place, on, key, spot):
     TOTAL[name, how, place, f"{key} on the {on}", TOTAL_] += 1
     if came: ARRIVED.append((name, how, place, on, key))
     says = " ".join(out.split("Window now:")[0].split())
-    print(f"SUM {name} | {how} | {place} | {key} on the {on}: {result}{', and did it' if does else ''}{'' if shown else ' (NOT SHOWN: refused as the person was there last)' if mine else ' (NOT SHOWN)'} | "a key goes" in the trace {went} | the frame had the cursor {has} {why}| in front before {front} | the person's own arrived {theirs[0]}, did it {theirs[1]} | heard {got}, ms after ours {ours}, after the person's {mine_}{" TWICE: ours came late" if twice else ""}{pasted(key, ours, mine_)} | {says[:330]!r}", flush=True)
+    print(f"SUM {name} | {how} | {place} | {key} on the {on}: {result}{', and did it' if does else ''}{'' if shown else ' (NOT SHOWN: refused as the person was there last)' if mine else ' (NOT SHOWN)'} | a key goes, by the trace {went} | the frame had the cursor {has} {why}| in front before {front} | the person's own arrived {theirs[0]}, did it {theirs[1]} | heard {got}, ms after ours {ours}, after the person's {mine_}{' TWICE: ours came late' if twice else ''}{pasted(key, ours, mine_)} | {says[:330]!r}", flush=True)
 def program(name, never=True):
     mcp.stop(); mcp.FULL = BUILT / ("at-full.exe" if name == "ours" else f"at-full-{name}.exe")
     if never: os.environ["TRIAL_NEVER"] = "localhost"
