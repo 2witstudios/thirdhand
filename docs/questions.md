@@ -468,6 +468,7 @@ So the reading form can't be built before the end of that time is measured eithe
 - **Someone who presses Alt+Tab quickly while an agent works gets the window they chose.** On one ARM machine they didn't in 21 of 100 tries, with the build of `pu/choice-tab`. The same build had 0 of 100 on another ARM machine and 0 of 100 on Server 2025, and main 0 of 200 on two ARM machines and 0 of 100 on Server 2025 (run 52409680819, stopped before all its jobs were through). Main never ran on the machine where it went wrong, so whose doing it was isn't known. Closed by both side by side on the same ARM machines, or by a found cause. Leaf HAND-3.2
 - **Keys that the person types while an agent's app is lent the front are told** to the agent, which is asked to tell the person, as on the Mac. thirdhand shows the person nothing itself. Telling is enough; it doesn't keep them out. 248 of 250 such keys went into the agent's app (run 52206143804), where a Return can press a button that nobody meant, and nobody was told. No PR yet
 - **A page's own list of options is measured** in Chrome and Edge. It holds up the release only if a choice there does something unasked. Not measured yet
+- **Quitting thirdhand leaves nothing held:** one hosted row that quits it in the middle of a held Shift, of a drag and of a lent front. It holds up the release only if a key or a mouse button stays held. Whether the front is given back is looked at in the same row, and is named with the known limit on quitting if it isn't. Not measured yet
 - **Keys, counted once on the head that is released:** at least 99 of 100 arrive in a page for each browser and system, with x, Return, Ctrl+V, Escape and the arrows, and none of the person's are lost or astray meanwhile. At most 3 of 1,200 aimed tries put a key into the person's window (`docs/guard.md`). No PR yet for the first
 
 **What comes after it.** Each is a known limit of the first Windows release, and goes into `docs/known-limits.md` in these words with that release:
@@ -486,8 +487,8 @@ So the reading form can't be built before the end of that time is measured eithe
 - **The window for choosing a folder, and older windows for files,** aren't measured. _Open: whether an agent is kept from everything there that isn't known, as in the ones that are. If not, it belongs above, with the windows for files_
 - **An agent can't use the box for the file type** in a window for files, nor get to it with Tab. Choose the type yourself
 - **An app that doesn't hold on to the mouse** can miss that you pressed or let go of a button while an agent opens a menu under the pointer: 4 of 360 on Server 2025 with a test window made that way. With one that holds on to it, as real controls do, it was 0 of 360 on each system
-- **Quitting thirdhand ends it at once**, in the middle of what an agent is doing. The agent may not hear whether that was done. _Open, the lead's: whether this holds up the release_
-- **A question ends after 60 s, also while you are in it with the keyboard or a screen reader.** Nothing is done then. On a Mac its time starts anew. _Open, the lead's: whether this holds up the release_
+- **Quitting thirdhand ends it at once**, in the middle of what an agent is doing. The agent may not hear whether that was done
+- **A question ends after 60 s, also while you are in it with the keyboard or a screen reader.** Nothing is done then. On a Mac its time starts anew. **This is the first thing to be mended after the release:** somebody who uses a screen reader may not be able to answer in that time
 - **Touch and pen** aren't measured. While an agent works, use the mouse and the keyboard
 
 **To be measured before the part on a locked PC is built**, on Windows 11. What the Mac has to measure stands in its own part:
