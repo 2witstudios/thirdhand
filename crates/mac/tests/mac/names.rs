@@ -6,6 +6,7 @@
 mod held;
 mod opens;
 mod panel;
+mod save_as;
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
@@ -24,6 +25,7 @@ use objc2_core_graphics::CGEventFlags;
 
 const PAGE: &str =
     "<!doctype html><title>Shop</title><p>Photos for the shop</p><input type=file aria-label=Photo>";
+const OTHER: &str = "<!doctype html><title>Second</title><p>Another page of the shop</p>";
 const FILE: &str = "made-up-proof.txt";
 const NO_LEAVE: &str = "no leave"; // the guard's, so nothing came to the hands
 const PAUSE: Duration = Duration::from_secs(1);
@@ -69,9 +71,11 @@ fn serve() -> u16 {
     std::thread::spawn(move || {
         for mut to in at.incoming().flatten() {
             std::thread::spawn(move || {
-                let _ = BufReader::new(&to).read_line(&mut String::new());
+                let mut asked = String::new();
+                let _ = BufReader::new(&to).read_line(&mut asked);
+                let page = if asked.contains("/second") { OTHER } else { PAGE };
                 let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close";
-                let _ = write!(to, "{head}\r\nContent-Length: {}\r\n\r\n{PAGE}", PAGE.len());
+                let _ = write!(to, "{head}\r\nContent-Length: {}\r\n\r\n{page}", page.len());
             });
         }
     });
@@ -126,6 +130,8 @@ fn tries(browser: &'static str, port: u16) -> Vec<String> {
     }
     opens::by_no_key(&mut t);
     t.without_the_look();
+    t.names_a_file();
+    t.names_no_other(&address);
     let _ = std::fs::remove_file(t.at.join(FILE));
     let _ = Command::new("kill").args(["-KILL", &run.to_string()]).status();
     t.wrong
@@ -310,13 +316,9 @@ impl Try {
             let now = self.read().unwrap();
             let holds = now.get(id).map(|c| c.value.clone());
             let holds_it = done.is_ok() && holds.as_deref() == Some("made-up-pro");
-            // In Safari the hands say of the new file's name that it is another field by then. That is told here, and nothing was written.
-            let other =
-                named && matches!(done, Err(Trouble::Changed)) && holds.as_deref() != Some("made-up-pro");
-            let right = (holds_it || other) && self.same();
+            let right = holds_it && self.same();
             self.check(&format!("text in field {n} {when}"), right, &(&done, &holds));
             if named {
-                println!("       NAMED a file that is saved by its field: {holds_it}");
                 panel::titles(self.run);
                 continue;
             }
