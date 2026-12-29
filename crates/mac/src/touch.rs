@@ -77,12 +77,6 @@ pub(crate) fn idle() -> Duration {
     since_any(&TOUCHES)
 }
 
-/// The same, and scrolled or swiped nothing: two fingers go Back in a browser, and to macOS that is scrolling. The other two are its numbers
-/// for gestures, which three fingers make; whether it counts those isn't known.
-pub(crate) fn unmoved() -> Duration {
-    since_any(&[CGEventType::ScrollWheel, CGEventType(29), CGEventType(31)]).min(idle())
-}
-
 /// Where the pointer was when it was last looked at, and since when it is known to be there.
 static POINTER: Mutex<Option<(CGPoint, Moment)>> = Mutex::new(None);
 
