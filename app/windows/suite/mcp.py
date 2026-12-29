@@ -16,7 +16,10 @@ def stop():
     """It answers `quit` before it has ended: one that is still ending would be taken for the next one."""
     for exe in (BIN, FULL):
         end = time.time() + 20
-        while "wasn't running" not in subprocess.run([exe, "quit"], capture_output=True, text=True, encoding="utf8", errors="replace").stdout and time.time() < end: time.sleep(.05)
+        while "wasn't running" not in subprocess.run([exe, "quit"], capture_output=True, text=True, encoding="utf8", errors="replace").stdout:
+            # Or what comes next meets this one.
+            if time.time() > end: raise RuntimeError(f"{exe} didn't end in 20 s after it was asked to")
+            time.sleep(.05)
 def start(full=False, asks=False, chat=False):
     """Restarts the background app, and gives a client of it."""
     global program; stop(); time.sleep(.3); ANSWER.unlink(missing_ok=True); program = FULL if full or asks or chat else BIN; serve(program, *(["--asks", "--held", HELD] if asks else ["--chat", "--answers", ANSWER] if chat else ["--held", HELD] if full else ["--refuse-all"]), *more); time.sleep(.5); return Client()
