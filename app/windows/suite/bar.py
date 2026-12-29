@@ -157,10 +157,12 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
     ready(); pick = re.search(r'\[(e\d+)\] button "Pick', c.look(a)[1]); one = c.act(a, ("click", pick[1] if pick else "Pick")); came_by = time.time() + 15
     # It takes the front once it is there. The first one on a machine can take longer than 2.5 s, and if nobody ends it, it stands in the way of all that follows.
     while u.GetForegroundWindow() == window and time.time() < came_by: time.sleep(.05)
-    time.sleep(1); print(f"       the file window took {time.time() - came_by + 14:.1f} s and has the front: {u.GetForegroundWindow() != window}", flush=True); came, there = facts(p.value), c.look(a)[1]; tabs = len(re.findall(r'(?m)^\s*(?:\[e\d+\] )?tab "', there)); two = c.act(a, ("press", "escape")); time.sleep(.7)
+    time.sleep(1); in_the_way = u.GetForegroundWindow() != window and not u.IsWindowEnabled(t.HWND(window)); print(f"       the file window took {time.time() - came_by + 14:.1f} s and has the front: {u.GetForegroundWindow() != window}", flush=True); came, there = facts(p.value), c.look(a)[1]; tabs = len(re.findall(r'(?m)^\s*(?:\[e\d+\] )?tab "', there)); two = c.act(a, ("press", "escape")); time.sleep(.7)
     print(f"       a file window: {came}, tabs told {tabs}, {lines(one[1])}, {lines(two[1])}\n{there[:1500]}", flush=True)
     if not two[0]: c.act(a, ("click", "Cancel")); time.sleep(.5)
-    check(f"{name}: the file window is closed again, so the browser can be used", u.IsWindowEnabled(t.HWND(window)), facts(p.value))
+    closed_by = time.time() + 5
+    while not u.IsWindowEnabled(t.HWND(window)) and time.time() < closed_by: time.sleep(.05)
+    check(f"{name}: the file window came, and is closed again, so the browser can be used", in_the_way and u.IsWindowEnabled(t.HWND(window)), (in_the_way, facts(p.value)))
     # The person left the cursor on a button of the page and the agent clicks its field from behind. Back by Alt+Tab, their letter comes after what
     # is there, and replaces nothing.
     for n in range(3):
