@@ -5,6 +5,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 
+use crate::clipboard::{look, pasted};
 use crate::done_on::{sites, went};
 use crate::engine::CHANGED;
 use crate::filled::{Filled, gone};
@@ -274,6 +275,7 @@ impl<'a> Run<'a> {
         let gone = gone(&self.set, &self.refs.borrow().held.all, &self.seen);
         self.table.strange.set(self.refs.borrow().strange(&self.seen));
         self.table.kept.set(self.refs.borrow().held.keeps(&action));
+        self.table.pastes.set(look(self.watch.hands, self.table, &self.watch.app, &action, &self.seen));
         let case = Case {
             app: self.watch.app.clone(),
             view: &self.seen,
@@ -330,7 +332,7 @@ impl<'a> Run<'a> {
             let goes = if whole { acted.goes.as_str() } else { "more than you may see" };
             self.noted.push((self.at, format!("what may have gone along: {goes}")));
         }
-        let receipt = self.see(&acted);
+        let receipt = pasted(self.watch.hands, &acted, self.see(&acted));
         self.remember(&acted, &receipt);
         Ok(receipt)
     }
@@ -378,17 +380,15 @@ impl<'a> Run<'a> {
         let (calm, busy) = (began + self.watch.limits.settle, began + self.watch.limits.busy);
         loop {
             let last = self.seen.clone();
-            let quiet = self.watch.now() + self.watch.limits.quiet;
-            let something = self.watch.pause(quiet)?;
+            let something = self.watch.pause(self.watch.now() + self.watch.limits.quiet)?;
             self.look(Scope::Visible)?;
             // "Loading…": the app says it isn't done, or its browser does. It can say so of two things in the same words.
             let times = |view: &View, text: &str| view.texts().filter(|t| *t == text).count();
             let more = |t: &str| t.ends_with('…') && times(&self.told, t) > times(was, t);
             let loading = self.told.loading && !was.loading || self.told.texts().any(more);
             let now = self.watch.now();
-            let before = self.before_last.as_ref();
             let due = self.due.is_some_and(|due| now < due)
-                && before.is_some_and(|before| !receipt::can_answer(before, &self.told));
+                && self.before_last.as_ref().is_some_and(|before| !receipt::can_answer(before, &self.told));
             if !loading && !due && (now >= calm || !something && self.seen.same(&last)) || now >= busy {
                 return Ok(());
             }

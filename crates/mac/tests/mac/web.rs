@@ -4,6 +4,8 @@
 
 mod clicks;
 mod heap;
+mod opened;
+mod pasted;
 mod slow;
 mod whose;
 
@@ -74,6 +76,8 @@ fn answer(mut to: TcpStream, port: u16) {
     let text = match () {
         () if asked.contains("/frame") => FRAME,
         () if asked.contains("/clicks") => clicks::PAGE,
+        () if asked.contains("/pasted") => pasted::PAGE,
+        () if asked.contains("/opened") => opened::PAGE,
         () => PAGE,
     }
     .replace("PORT", &port.to_string());
@@ -194,6 +198,18 @@ fn sites(browser: &str, port: u16) {
     slow::loads(&mac, &app, |address| show(browser, port, address));
     show(browser, port, &format!("http://127.0.0.1:{port}/clicks"));
     clicks::tries(browser, &mac, &app);
+    // Each tells for itself what is wrong: hosted Macs are few.
+    let page = |path: &str| show(browser, port, &format!("http://127.0.0.1:{port}/{path}"));
+    let wrong = |what: &str, tries: &dyn Fn()| {
+        let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(tries)).is_ok();
+        println!("{} {what} in {browser}", if ok { "ok    " } else { "FAILED" });
+        !ok
+    };
+    let pasted = wrong("what is pasted", &|| {
+        page("pasted");
+        pasted::tries(&mac, &app);
+    });
+    let opened = wrong("an opened list", &|| opened::asks(browser, &mac, &app, page));
     // Back to the first page.
     show(browser, port, &address);
     // WebKit makes some of a page's things anew just after it is loaded (run 52108948710), so two reads have to agree.
@@ -203,6 +219,7 @@ fn sites(browser: &str, port: u16) {
     chooses(&mac, &app, &again);
     until(&mac, &app, "without a file window", |v| named(v, "Cancel").is_none());
     reads("reads of the page", 1200);
+    assert!(!pasted && !opened, "told above");
 }
 
 /// Does it, with leave to do anything.
