@@ -62,7 +62,7 @@ def bad(what): BAD.append(what); print("FAILED", what, flush=True)
 class Page:
     def __init__(self, browser, page):
         exe = {} if browser == "chrome" else {"browser": "Microsoft/Edge/Application/msedge.exe"}
-        self.page = "undrawn" + ("?lines=1200" if page == "heavy" else "?deep=30"); self.w = Web(self.page, **exe); self.n, self.slow, self.app, self.windows, self.busy = 0, 0, str(self.w.pid), 1, "busy" in sys.argv
+        self.page = {"heavy": "undrawn?lines=1200", "tiny": "undrawn?deep=30"}.get(page, page); self.w = Web(self.page, **exe); self.n, self.slow, self.app, self.windows, self.busy = 0, 0, str(self.w.pid), 1, "busy" in sys.argv
         self.h = next(h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))); u.SetWindowPos(H(self.h), None, 60, 60, 900, 560, 0x14)
     def since(self, what, at): return [s for _, s in self.w.posts[at:] if s["what"] == what]
     def changes(self):
@@ -72,7 +72,11 @@ class Page:
     def tells_all(self, text):
         """Whether the page is told as it is now, and with it that of the browser's other window, if it has one with the same page."""
         all_ = [int(n) for n in re.findall(r"Number (\d+)", text)]; return len(all_) == 2 and self.n in all_ and f"Option {self.n}" in text if self.windows == 2 else all_[:1] == [self.n]
-    def known(self): return until(lambda: self.tells_all(self.c.look(self.app)[1]), 15, .1)
+    def reads(self):
+        """What is told, and how long that took. An answer ends after 16,000 characters: of two windows with a long page the second isn't in it, so there it is asked for by name."""
+        if self.windows == 1: _, seen, ms = self.c.look(self.app); return seen, ms
+        _, seen, ms = self.c.look(self.app, filter="Number"); return seen + self.c.look(self.app, filter="Option")[1], ms
+    def known(self): return until(lambda: self.tells_all(self.reads()[0]), 15, .1)
     def clock(self, me):
         """What the page's clock is in ours. Both count the same ticks of the computer, from another moment: it lies between these two."""
         for _ in range(12):
@@ -102,3 +106,10 @@ class Page:
         """The person's window over the page, which our preview goes on having drawn."""
         person = subprocess.Popen([sys.executable, pathlib.Path(here.__file__).parent / "person.py"], stdout=subprocess.PIPE, text=True); over = json.loads(person.stdout.readline())["value"]; threading.Thread(target=person.stdout.read, daemon=True).start()
         u.SetWindowPos(H(over), H(-1), 40, 40, 940, 600, 0x10); time.sleep(.3); return person
+    def mine(self): return [h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))]
+    def opens_another(self):
+        """A second window of the browser with the same page. That one is never told what to do next."""
+        before, self.w.parks = self.mine(), 1; subprocess.run([here.ours[self.w.profile].args[0], f"--user-data-dir={self.w.profile}", "--new-window", self.w.url + self.page], timeout=20)
+        if not until(lambda: set(self.mine()) - set(before), 10, .1) or not until(lambda: not self.w.parks, 10, .1): self.w.parks = 0; return bad(f"two windows: the second didn't open: {len(set(self.mine()) - set(before))} new")
+        other = next(iter(set(self.mine()) - set(before))); u.SetWindowPos(H(other), None, 300, 160, 700, 500, 0x14); self.windows = 2; return other
+    def closes(self, other): self.windows = 1; u.PostMessageW(H(other), 0x10, None, None); until(lambda: other not in self.mine(), 5, .1)

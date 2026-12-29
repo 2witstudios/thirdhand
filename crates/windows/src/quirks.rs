@@ -14,18 +14,34 @@ pub(crate) const UNANNOUNCED: Duration = Duration::from_millis(15);
 pub(crate) const THERE: Duration = Duration::from_secs(30);
 
 /// Chrome 159. Its covered pages are drawn, and so can be read, only while Windows shows previews of
-/// windows; see `preview`. This long after the last use of a page ours goes away again.
+/// windows; see `preview`. This long after the last use of a page ours goes away again, and the next look waits `sight::LONG`.
 /// Test: the web suite. Goes when Chrome tells its pages without drawing them.
-pub(crate) const PREVIEW: Duration = Duration::from_secs(45);
+pub(crate) const PREVIEW: Duration = Duration::from_secs(300);
 
 /// Chrome 159. This long the window of our previews stays after it was hidden, when thirdhand ends: a browser goes by the class it has when it
 /// hears of that. With 0 ms it went on drawing in 79 of 80 rounds, with 5 ms and more in none of 320, on idle machines. The rest is for a busy
 /// one. Test: `previews.py`. Goes with [`PREVIEW`].
 pub(crate) const PREVIEW_ENDS: Duration = Duration::from_millis(100);
 
+/// This long our preview stays as thirdhand begins, if nobody looks at a page: see `preview::begins`. Longer than `sight::LONG`, so that a
+/// covered page has done its work for being seen before it is hidden and seen again. Test: `undrawn.py`. Goes with [`PREVIEW`].
+pub(crate) const PREVIEW_BEGINS: Duration = Duration::from_secs(5);
+
 /// Chrome 159. Now and then it misses that the preview came. A page with nothing in it after this long
 /// has it shown once more. Not a wait by itself: it ends when the page is there.
 pub(crate) const MISSED: Duration = Duration::from_millis(700);
+
+/// What Windows tells of windows comes some 30 ms late at times, and later with every processor busy. If our own event isn't heard
+/// within this, a page isn't told, nor used. Not a wait by itself: it ends when the event is heard.
+pub(crate) const NEWS: Duration = Duration::from_secs(1);
+
+/// A read that has less time than this can't be asked again: the front is lent for it. Not a wait: a page that came in sight less
+/// than `sight::LONG` ago isn't told then.
+pub(crate) const PATIENT: Duration = Duration::from_secs(1);
+
+/// Chrome and Edge 159. A page's window is shown within some 10 ms once Windows shows previews, or not at all, as with the
+/// display off. Not a wait by itself: it ends when the page is there. Test: `undrawn.py`. Goes with [`PREVIEW`].
+pub(crate) const REDRAWN: Duration = Duration::from_millis(200);
 
 /// Windows, all versions. The front changes hands within a few milliseconds, or not at all.
 /// Not a wait by itself: it ends with the event.

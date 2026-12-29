@@ -107,6 +107,7 @@ fn outermost(window: isize, owner: impl Fn(isize) -> Option<isize>) -> isize {
     std::iter::successors(Some(window), |w| owner(*w)).take(20).last().unwrap_or(window)
 }
 
+/// The window that has this one, as a browser's has an open list.
 pub(crate) fn owner(window: isize) -> Option<isize> {
     // SAFETY: takes a handle; one that is gone has no owner.
     unsafe { GetWindow(desk::at(window), GW_OWNER) }.ok().map(|o| o.0 as isize)
