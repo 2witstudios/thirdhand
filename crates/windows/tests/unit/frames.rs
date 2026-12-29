@@ -31,6 +31,18 @@ fn another_page_begins_where_the_number_changes_whatever_the_website_says() {
     assert_eq!(begins(PAGE, Own::In((6, 20)), false, || true), Begins::Nothing);
 }
 
+/// `role="document"` on a part of a page, as dialogs have it, and what Chromium puts around a frame look alike but for what is in them.
+#[test]
+fn a_part_that_the_page_calls_a_document_is_no_page_of_its_own() {
+    let (here, other) = (Own::In((6, 20)), Own::In((7, 21)));
+    assert!(part(PAGE, here, || vec![here, other]));
+    assert!(!part(PAGE, here, || vec![other]), "around another frame");
+    assert!(!part(PAGE, here, Vec::new), "that frame's page is still to come");
+    assert!(!part(PAGE, other, || vec![other, here]), "another frame's own page");
+    assert!(!part(PAGE, Own::Bare, || vec![here]) && !part(PAGE, Own::Odd, || vec![here]));
+    assert!(!part(None, here, || vec![here]) && !part(None, Own::Odd, || vec![Own::Odd]), "not Chromium's");
+}
+
 #[test]
 fn a_number_that_says_nothing_is_not_taken_for_the_same_page() {
     assert_eq!(begins(PAGE, Own::Odd, false, || true), Begins::Untold);
