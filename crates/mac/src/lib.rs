@@ -23,20 +23,25 @@ mod called;
 mod click;
 mod clipboard;
 pub mod clock;
+mod drawn;
 mod ears;
 pub mod front;
 pub mod helper;
 mod hotkeys;
 mod keys;
 mod kinds;
+mod locked;
 mod menus;
 mod opening;
+mod panels;
 pub mod person;
 mod popups;
 pub mod question;
 pub mod quirks;
 mod session;
+mod sight;
 mod start;
+mod theirs;
 mod touch;
 mod typed;
 mod wake;
@@ -104,6 +109,10 @@ impl Mac {
         if !may_use(&app.key) {
             return Err(No::NotAllowed);
         }
+        // What `shut` says can be a moment old.
+        if quirks::locked() {
+            return Err(No::Cannot(session::SHUT));
+        }
         // Before the app is asked anything, since it can come forward by that at once.
         if !matches!(permit.action(), Action::Front | Action::Start(_)) {
             front::behind(app.run, permit.ticket());
@@ -114,7 +123,10 @@ impl Mac {
         let session = self.session(app).map_err(|_| No::Gone)?;
         if *permit.action() == Action::Front {
             // Nor is it waited for until another agent has read the app.
-            return act::lend(i32::try_from(app.run).map_err(|_| No::Gone)?, permit, began, until);
+            let pid = i32::try_from(app.run).map_err(|_| No::Gone)?;
+            let lent = act::lend(pid, permit, began, until)?;
+            windows::out_of_the_dock(pid, until);
+            return Ok(lent);
         }
         let mut session = lock(&session);
         act::act(&mut session, permit, until)
@@ -148,6 +160,10 @@ impl Hands for Mac {
 
     fn uptime(&self) -> Option<Duration> {
         clock::uptime()
+    }
+
+    fn shut(&self) -> Option<&'static str> {
+        locked::lately().then_some(session::SHUT)
     }
 
     fn apps(&self) -> Vec<App> {

@@ -34,7 +34,7 @@ open-is-milder ~ reach.rs ~ if content || runs { vec![Thing::Opened(c.clone())] 
 space-is-milder ~ reach.rs ~ Cursor::In(c) => by_key(c, view),\n        _ ~ Cursor::In(_) => Vec::new(),\n        _
 default-unjudged ~ reach.rs ~ => all.extend(press(d, view)), ~ => all.extend(press(d, view).into_iter().take(0)),
 choices-uncommitted ~ choosing.rs ~ || !known && !waits(c, view) ~ || !known && !waits(c, view) && false
-no-end ~ run.rs ~ if answered || self.watch.now() >= end ~ if answered
+no-end ~ run.rs ~ if self.watch.now() >= end || !hopes && ( ~ if !hopes && (
 marks-pass ~ text.rs ~ c == '<' && opens_mark(&s[at + 1..]) ~ c == '<' && at == 0 && opens_mark(&s[at + 1..])
 list-left-open ~ steps.rs ~ if let Some(of) = self.unfolded.clone() { ~ if let Some(of) = self.unfolded.clone().filter(|_| self.at > 90) {
 any-change-confirms ~ receipt.rs ~ shows_elsewhere(acted) && took && changed ~ shows_elsewhere(acted) && changed
@@ -383,12 +383,17 @@ file-open-on-a-page-untold@file_window_held ~ held.rs ~ maybe || here ~ here
 file-open-is-read-with-it@file_window_held ~ asking.rs ~ {first}{}{}", part((OPEN, open)), ~ {first}{}{}", "",
 file-always-with-what-is-open@file_window_held ~ asking.rs ~ found.open.first().map(|_| NEVER_ASKED) ~ None
 file-sum-of-its-path@file_window_held ~ held.rs ~ sale: found.gives_files(), ~ sale: false,
+file-called-like-a-refusal@file_window ~ own.rs ~ c.id == w.open || c.role != Role::Button || ~ c.id == w.open ||
+withheld-is-used@file_window_withheld ~ guard.rs ~ no.or_else(|| withheld(app, action, view, table)) ~ no.or_else(|| withheld(app, action, view, table).filter(|_| false))
+withheld-window-told-to-all@file_window_withheld ~ handing.rs ~ if names_pages(app, table) { why } else { NOT_NOW } ~ if names_pages(app, table) || true { why } else { NOT_NOW }
+withheld-window-stays-open@file_window_withheld ~ handing.rs ~ chord.key == "escape" && !chord.commands()) ~ chord.key == "none" && !chord.commands())
+unknown-key-opens-nothing@file_window_withheld ~ chord.rs ~ _ if self.shift => None, ~ _ if self.shift => Some(Stays::Moves),
 held-in-its-frame-alone@held_seen ~ held.rs ~ place.pages().into_iter().next() ~ place.pages().into_iter().last()
 held-not-from-a-button-with-a-list@held_seen ~ held.rs ~ | Thing::Command { .. } => true, ~ => true,
 held-though-done-at-once@held_seen ~ held.rs ~ c.role != Role::MenuButton || ~ true ||
 held-though-it-shows@held_seen ~ held.rs ~ own.clone().filter(|_| !shows) ~ own.clone()
 held-as-it-was-called@held_seen ~ held.rs ~ Some(c) => [self.risks.clone(), kinds(c, view)].concat(), ~ Some(_) => self.risks.clone(),
-held-after-leaving@held_seen ~ held.rs ~ let away = |c: &Control| if left { ~ let away = |c: &Control| if false && left {
+held-after-leaving@held_seen ~ held.rs ~ !unread(c) && if left { ~ !unread(c) && if false && left {
 held-after-leaving-if-away@held_leaks ~ held.rs ~ if left { other } ~ if left { gone(c) }
 held-ended-by-an-address@held_leaks ~ held.rs ~ if left { other } ~ if left { there(c).is_empty() }
 held-ended-by-a-blank-page@held_leaks ~ held.rs ~ now.controls.iter().any(Control::in_page) && ~ 
@@ -415,12 +420,40 @@ paste-for-all-in-its-step@pasted ~ clipboard.rs ~ .filter(|_| matches!(action, A
 paste-in-an-unknown-language@pasted ~ clipboard.rs ~ && table.beside_paste; ~ && false;
 paste-only-into-browsers@pasted ~ clipboard.rs ~ app.kind == Kind::Browser || view ~ app.kind == Kind::Browser && view
 paste-where-no-page-is@pasted ~ clipboard.rs ~ (may && page(app, view)).then ~ may.then
-paste-in-what-was-not-read@pasted ~ clipboard.rs ~ .any(Control::in_page) || unread() ~ .any(Control::in_page) || unread() && false
+paste-in-what-was-not-read@pasted ~ clipboard.rs ~ .is_empty() || unread() ~ .is_empty() || unread() && false
 clipboard-not-compared@pasted ~ clipboard.rs ~ if self.hands.clipboard() != clipboard => Err ~ if self.hands.clipboard() != clipboard && false => Err
 clipboard-changed-unsaid@pasted ~ clipboard.rs ~ sure: true }) if hands.clipboard() != clipboard ~ sure: true }) if hands.clipboard() != clipboard && false
 copied-by-itself-called-pasted@pasted ~ clipboard.rs ~ sure: true }) if ~ .. }) if
+paste-into-a-missing-page@pasted_unseen ~ clipboard.rs ~ shows || !view.pageless.is_empty() || ~ shows ||
+paste-into-a-page-that-comes-in-front@pasted_unseen ~ front.rs ~ self.table.pastes.set(look(hands, self.table, &app, &action, view)); ~ let _ = hands;
 a-yes-for-any-clipboard@pasted ~ asking.rs ~ clipboard.map(|what| (what, view.focus)) ~ clipboard.map(|_| view.focus)
+undrawn-in-browsers-alone@undrawn_apps ~ done_on.rs ~ own_or_untold) || into()) ~ own_or_untold) || into() && false)
+covered-costs-the-others@undrawn_apps ~ lacks.rs ~ || why == Some(COVERED) && !around.is_empty(); ~ || why == Some(COVERED) && false;
 held-not-for-return@held ~ held.rs ~ Thing::Sent(..) | Thing::Hidden(_) => true, ~ Thing::Sent(..) => false,
+undrawn-people-are-asked@undrawn ~ told.rs ~ self.undrawn().is_none() || self ~ true || self
+undrawn-reloads@undrawn ~ done_on.rs ~ (undrawn(action, view).is_some() || !things.iter().all(reloads)) ~ !things.iter().all(reloads)
+undrawn-step-on-it@undrawn ~ done_on.rs ~ undrawn(action, view).filter(|_| missing) ~ undrawn(action, view).filter(|_| false)
+undrawn-not-found-says-why@undrawn ~ run.rs ~ Receipt::from(m).because(self.seen.undrawn()) ~ Receipt::from(m)
+undrawn-wait-says-why@undrawn ~ steps.rs ~ .because(self.seen.undrawn()) ~
+undrawn-another-windows-page@undrawn ~ told.rs ~ self.undrawn().is_none() || self.controls.iter().any(|c| c.place == *page) ~ self.undrawn().is_none()
+undrawn-receipt-after-it-went@undrawn ~ run.rs ~ .because(lost) ~
+undrawn-going-proves-a-press@undrawn ~ run.rs ~ changed && lost.is_none() ~ changed
+undrawn-any-window-ends-a-choice@undrawn ~ held.rs ~ now.lacks(window) ~ now.undrawn().is_some()
+undrawn-quitting-counts-one@minimised ~ done_on.rs ~ view.undrawn().is_some() && everywhere(action, view) ~ false && everywhere(action, view)
+undrawn-dialog-about-quitting@minimised ~ lacks.rs ~ && !alone && !every ~ && !alone
+undrawn-minimised-counts-everywhere@minimised ~ lacks.rs ~ let apart = minimised(why) || ~ let apart =
+undrawn-step-without-a-window@minimised ~ done_on.rs ~ !minimised(view.why(window)) ~ true || !minimised(view.why(window))
+undrawn-closes-it@undrawn ~ done_on.rs ~ Action::Keys(chord, _) if chord.commands() && chord.key == "w" => !stays, ~ Action::Keys(chord, _) if chord.commands() && chord.key == "w" => true,
+undrawn-minimised-and-off-everywhere@minimised ~ lacks.rs ~ [Some(MINIMISED), Some(MINIMISED_AND_OFF)] ~ [Some(MINIMISED)]
+undrawn-front-with-the-display-off@minimised ~ lacks.rs ~ if [MINIMISED, COVERED].contains ~ if [MINIMISED, MINIMISED_AND_OFF, COVERED].contains
+undrawn-windows-know-one-reason@minimised ~ done_on.rs ~ !minimised(view.why(window)) ~ view.why(window) != Some(crate::MINIMISED)
+undrawn-others-know-one-reason@minimised ~ done_on.rs ~ !minimised(Some(*why)) ~ *why != crate::MINIMISED
+undrawn-unread-dialog-is-closed@undrawn_later ~ held.rs ~ filter(|d| !unread(d) && now.get(d.id).is_none()) ~ filter(|d| now.get(d.id).is_none())
+undrawn-unread-button-is-gone@undrawn_later ~ held.rs ~ && !(unread(c) || commits(c, before) ~ && !(now.partial() || commits(c, before)
+undrawn-unread-choice-is-gone@undrawn ~ held.rs ~ !unread(c) && if left ~ if left
+undrawn-choice-ends-with-its-window@undrawn ~ held.rs ~ !read || now.lost(c, before); ~ now.lost(c, before);
+undrawn-minimised-ends-a-choice@minimised ~ held.rs ~ !read || now.lost(c, before); ~ !read;
+undrawn-choice-on-another-website@undrawn_later ~ held.rs ~ maybe || here.contains(&page) ~ maybe || true
 LIST
 }
 

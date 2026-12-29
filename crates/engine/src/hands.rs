@@ -34,6 +34,13 @@ pub trait Hands: Sync {
         None
     }
 
+    /// Why nothing can be asked or done on this computer now, or nothing if it can: a locked screen. Said to the agent as it
+    /// is. It is asked every few milliseconds, so it only says what is known already and never waits long: the
+    /// person's stop would wait too. As that can be a moment old, `act` looks for itself before it sends anything.
+    fn shut(&self) -> Option<&'static str> {
+        None
+    }
+
     /// The running apps that have windows.
     fn apps(&self) -> Vec<App>;
 

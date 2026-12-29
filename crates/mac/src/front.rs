@@ -19,8 +19,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSNotification, NSNotificationName, NSOperationQueue};
 
 use crate::ax::El;
-use crate::opening::Openings;
-use crate::{apps, called, clock, ears, lock, quirks, touch, typed, windows};
+use crate::{apps, called, clock, ears, lock, opening::Openings, quirks, theirs, touch, typed, windows};
 
 pub mod back;
 
@@ -79,6 +78,7 @@ fn note(app: Option<&NSRunningApplication>) {
         Some(run) if asked.is_none() => called::since(run),
         _ => touch::since_click(),
     };
+    theirs::in_front(run, called, asked.is_some());
     let ended;
     let back = {
         let mut record = record();

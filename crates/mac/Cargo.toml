@@ -58,6 +58,19 @@ harness = false
 name = "web"
 harness = false
 
+[[test]]
+name = "names"
+harness = false
+
+[[test]]
+name = "undrawn"
+harness = false
+
+# It locks the screen for good, so it is the last one.
+[[test]]
+name = "locked"
+harness = false
+
 # What counts as a loss in the memory test. It opens nothing.
 [[test]]
 name = "steps"

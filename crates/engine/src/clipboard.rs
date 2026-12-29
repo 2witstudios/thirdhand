@@ -74,9 +74,10 @@ pub(crate) fn look(
 }
 
 fn page(app: &App, view: &View) -> bool {
-    // What has the cursor can be on one that wasn't read.
+    let shows = app.kind == Kind::Browser || view.controls.iter().any(Control::in_page);
+    // What has the cursor can be on one that wasn't read. One that is missing is there all the same.
     let unread = || view.partial() && !matches!(cursor(view), Cursor::In(_));
-    app.kind == Kind::Browser || view.controls.iter().any(Control::in_page) || unread()
+    shows || !view.pageless.is_empty() || unread()
 }
 
 impl Run<'_> {

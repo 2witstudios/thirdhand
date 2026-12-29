@@ -52,6 +52,19 @@ pub(crate) const MENU_KNOWN: Duration = Duration::from_secs(25);
 /// they chose in it within some 60 ms, and it was seen only after that (macOS 26, run 52279385504).
 pub(crate) const MENU_NAMED: Duration = Duration::from_millis(100);
 
+/// Whether this display is off. A plain function of the system's that the bindings leave out.
+pub(crate) fn is_asleep(display: u32) -> bool {
+    unsafe extern "C" {
+        fn CGDisplayIsAsleep(display: u32) -> u32;
+    }
+    // SAFETY: a number goes in and one comes out.
+    unsafe { CGDisplayIsAsleep(display) != 0 }
+}
+
+/// How much of a window has to be seen, each way, for its page to count as drawn [guess]: macOS doesn't say when it calls one covered, and
+/// the rounded corners of a window over it leave a little.
+pub(crate) const A_PIECE: f64 = 20.0;
+
 /// How long an open menu gets to shut after it was told to, before Escape is tried [guess]. Chrome's take no word but the
 /// key (measured by the proof lane, runs 52070513944 and 52072326259).
 pub(crate) const MENU_CLOSES: Duration = Duration::from_millis(400);
