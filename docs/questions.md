@@ -461,13 +461,14 @@ So the reading form can't be built before the end of that time is measured eithe
 - **Pages covered by another window are measured**, at least 40 counted rounds for each browser and system, or they are refused: the same branch
 - **Firefox's pages are refused**, unless their own PR is ready by then. With it, a covered or minimised page is refused all the same, or kept up to date, its page is also right 20 s and 60 s after a change with the display off, nothing of another tab is told or pressed, and its first look tells no password field and no disabled button as an ordinary one. No PR yet
 - **In a window for files no agent renames, makes or throws away anything**: by the text of a row's name, by F2, by a new folder or by `open` on the name's field: `pu/file-names-windows`, with #196
-- **`open` on a row in a page's window for files is judged as its Open button is**, since it hands that file over just the same: no PR yet
+- **`open` on a row in a page's window for files is asked about before it is done**, since it hands a file over as the Open button does. The question says that it can't be told which file, and offers no "always". The engine does this already (`BLIND` in `crates/engine/tests/file_window.rs`). What is missing is the proof in a real window: `pu/file-names-windows`, not run yet
 - **A file that is called like a refusing button is asked about like any other**: #200
 - **A file on the clipboard goes into a page only by a yes for that paste**: #203, and `pu/pasted-files-windows` for the Windows hands
 - **A field that gets the focus brings no window over the person's**: #202
 - **Someone who presses Alt+Tab quickly while an agent works gets the window they chose.** On one ARM machine they didn't in 21 of 100 tries, with the build of `pu/choice-tab`. The same build had 0 of 100 on another ARM machine and 0 of 100 on Server 2025, and main 0 of 200 on two ARM machines and 0 of 100 on Server 2025 (run 52409680819, stopped before all its jobs were through). Main never ran on the machine where it went wrong, so whose doing it was isn't known. Closed by both side by side on the same ARM machines, or by a found cause. Leaf HAND-3.2
 - **Keys that the person types while an agent's app is lent the front are told** to the agent, which is asked to tell the person, as on the Mac. thirdhand shows the person nothing itself. Telling is enough; it doesn't keep them out. 248 of 250 such keys went into the agent's app (run 52206143804), where a Return can press a button that nobody meant, and nobody was told. No PR yet
 - **A page's own list of options is measured** in Chrome and Edge. It holds up the release only if a choice there does something unasked. Not measured yet
+- **Quitting thirdhand first ends what is under way:** it finishes the step it is at, lets go of every key and mouse button, and gives the front back, within 3 s. Today it ends at once. By reading the code, an app that was lent the front then stays there, and what the person types next goes into it. One hosted row quits it in the middle of a held Shift, of a drag and of a lent front. No PR yet
 - **Keys, counted once on the head that is released:** at least 99 of 100 arrive in a page for each browser and system, with x, Return, Ctrl+V, Escape and the arrows, and none of the person's are lost or astray meanwhile. At most 3 of 1,200 aimed tries put a key into the person's window (`docs/guard.md`). No PR yet for the first
 
 **What comes after it.** Each is a known limit of the first Windows release, and goes into `docs/known-limits.md` in these words with that release:
@@ -483,6 +484,12 @@ So the reading form can't be built before the end of that time is measured eithe
 - **Where a link leads isn't told.** So a rule for a website doesn't stop a link that leads there, and the question can't name the address
 - **The question about a dialog may not name its website**
 - **A Store app in full screen** may not count as yours while an agent's app is in front. It isn't measured
+- **The window for choosing a folder, and the older windows that show files as the Explorer does,** aren't measured. By the code an agent is kept from everything there that isn't known, as in today's. So it may be refused more than it has to be
+- **Two sorts of windows for files aren't recognised**, and an agent can use them as any other window: very old ones that show plain lists of names, and those that a program makes itself. In the second sort an agent can rename a file if the program lets you do that there. Neither is measured
+- **An agent can't use the box for the file type** in a window for files, nor get to it with Tab. Choose the type yourself
+- **An app that doesn't hold on to the mouse** can miss that you pressed or let go of a button while an agent opens a menu under the pointer: 4 of 360 on Server 2025 with a test window made that way. With one that holds on to it, as real controls do, it was 0 of 360 on each system
+- **Ending thirdhand by force**, as in the Task Manager, stops it in the middle of what an agent is doing. An app that was in front for the agent can stay there, and what you type next goes into it. The agent may not hear whether its step was done
+- **A question ends after 60 s, also while you are in it with the keyboard or a screen reader.** Nothing is done then. On a Mac its time starts anew. **This is the first thing to be mended after the release:** somebody who uses a screen reader may not be able to answer in that time
 - **Touch and pen** aren't measured. While an agent works, use the mouse and the keyboard
 
 **To be measured before the part on a locked PC is built**, on Windows 11. What the Mac has to measure stands in its own part:
