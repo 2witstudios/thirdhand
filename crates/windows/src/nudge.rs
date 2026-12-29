@@ -153,6 +153,12 @@ impl Small {
     }
 }
 
+/// What of this lies in that.
+fn cut((x, y, w, t): Place, (a, b, c, d): Place) -> Place {
+    let (left, top) = (x.max(a), y.max(b));
+    (left, top, (x + w).min(a + c) - left, (y + t).min(b + d) - top)
+}
+
 /// A few of those, and the pages in frames of it.
 fn small(page: &IAccessible, whole: Place) -> (Vec<Small>, Vec<IAccessible>) {
     let (mut found, mut frames, mut asked) = (Vec::new(), Vec::new(), 0);
@@ -202,6 +208,12 @@ fn set(name: &str) -> bool {
     std::env::var_os(name).is_some()
 }
 
+/// How long to wait for an answer, the n-th time in a row that none came. A page that is busy answers all that was asked meanwhile once it can, and with a
+/// question every few ms it never gets to the end of them: then the last thing hit is always the small one.
+fn patience(n: u32) -> u64 {
+    if set("TRIAL_FAST") { 4 } else { 4 << n.min(4) }
+}
+
 /// Only for a trial: the first question of a look goes out at a time that the test has written down.
 fn waits() {
     let Some(file) = std::env::var_os("TRIAL_AT") else { return };
@@ -220,8 +232,10 @@ fn waits() {
 fn framed(
     page: &IAccessible,
     frame: &IAccessible,
+    whole: Place,
     area: Place,
     needs: u32,
+    gives_up: u128,
     drawn: &dyn Fn() -> bool,
 ) -> (bool, String) {
     let began = std::time::Instant::now();
@@ -245,7 +259,8 @@ fn framed(
     let (mut away, mut ever, mut said) = (false, false, String::new());
     // How often the frame's page was said and dropped, and how often the point was on a bare part of the frame: the thing isn't there and the frame is.
     let (mut dropped, mut bared) = (0, 0);
-    while ms() < 6000 {
+    let mut idle = 0;
+    while ms() < gives_up {
         if !drawn() {
             return (false, format!("STOPPED it isn't drawn any more, {} ms", ms()));
         }
@@ -262,7 +277,7 @@ fn framed(
         }
         match now {
             'F' if away => {
-                (seen, away) = (seen + 1, false);
+                (seen, away, idle) = (seen + 1, false, 0);
                 if seen == needs {
                     let (took, at) = (ms(), epoch());
                     return (
@@ -277,7 +292,7 @@ fn framed(
             // Only another real thing is away from the frame's page, no call that failed.
             'o' | 'S' => {
                 (away, ever, turns) = (true, true, turns + 1);
-                let (x, y, w, t) = place(frame).unwrap_or(area);
+                let (x, y, w, t) = place(frame).map_or(area, |a| cut(a, whole));
                 let bare = [
                     (x + w - 6, kid.p.1),
                     (x + 2, kid.p.1),
@@ -286,12 +301,13 @@ fn framed(
                     (x + 2, y + 2),
                 ];
                 let _ = hit(page, bare[turns % bare.len()]);
-                pause(4);
+                pause(patience(idle));
+                idle += 1;
             }
             // It has moved: another begins anew.
             'm' | 'M' => {
                 (things, moved, away) = (things + 1, moved + 1, false);
-                let now = place(frame).map_or_else(Vec::new, |area| small(frame, area).0);
+                let now = place(frame).map_or_else(Vec::new, |a| small(frame, cut(a, whole)).0);
                 kids = if now.is_empty() { kids } else { now };
             }
             _ => {
@@ -317,13 +333,13 @@ fn sure(
     page: &IAccessible,
     whole: Place,
     needs: u32,
+    gives_up: u128,
     drawn: &dyn Fn() -> bool,
     again: &dyn Fn() -> Vec<Small>,
 ) -> (bool, String) {
     let began = std::time::Instant::now();
     let ms = || began.elapsed().as_millis();
     let pause = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
-    let gives_up = std::env::var("TRIAL_GIVES_UP").ok().and_then(|t| t.parse().ok()).unwrap_or(6000);
     let mut kids = again();
     let Some(first) = kids.first().map(|k| k.p) else { return (false, "NOTHING SMALL".into()) };
     let (x, y, w, t) = whole;
@@ -333,7 +349,7 @@ fn sure(
     let (mut blanks, mut asked, mut seen, mut things, mut odd) = (0, 0, 0, 0, String::new());
     let mut said = String::new();
     let mut fails = if set("TRIAL_FAILS") { 5 } else { 0 };
-    let mut ever = false;
+    let (mut ever, mut idle) = (false, 0);
     waits();
     let asks = epoch();
     while ms() < gives_up {
@@ -346,7 +362,8 @@ fn sure(
         for _ in 0..6 {
             blanks += 1;
             let blank = at(page, bare[blanks % bare.len()], None);
-            pause(4);
+            pause(patience(idle));
+            idle += 1;
             asked += 1;
             let small = kid.says(|| at(page, kid.p, Some(&kid.thing)));
             if said.len() < 24 {
@@ -358,7 +375,7 @@ fn sure(
             }
         }
         ever |= armed;
-        let mut proven = false;
+        let (mut proven, mut still) = (false, 0);
         while armed && ms() < gives_up && drawn() {
             asked += 1;
             let mut answer = kid.says(|| at(page, kid.p, Some(&kid.thing)));
@@ -366,7 +383,8 @@ fn sure(
                 (fails, answer) = (fails - 1, 'x');
             }
             if answer == 'S' {
-                pause(2);
+                pause(patience(still) / 2);
+                still += 1;
                 continue;
             }
             if odd.len() < 40 {
@@ -381,7 +399,7 @@ fn sure(
             kids = if now.is_empty() { kids } else { now };
             continue;
         }
-        seen += 1;
+        (seen, idle) = (seen + 1, 0);
         if seen == needs {
             let (took, at) = (ms(), epoch());
             return (
@@ -426,30 +444,41 @@ fn proof(page: &IAccessible, h: isize, bad: &mut Unproven) -> String {
         || unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(HWND(h as *mut _)) }.as_bool();
     // Some trials ask a page that isn't drawn on purpose.
     let drawn = || !set("TRIAL_STOPS") || visible();
-    let (fine, mut said) = sure(page, whole, needs, &drawn, &|| small(page, whole).0);
+    // One limit for the page with all its frames.
+    let began = std::time::Instant::now();
+    let limit = std::env::var("TRIAL_GIVES_UP").ok().and_then(|t| t.parse().ok()).unwrap_or(6000);
+    let rest = || limit - began.elapsed().as_millis().min(limit);
+    let (fine, mut said) = sure(page, whole, needs, limit, &drawn, &|| small(page, whole).0);
     bad.page |= !fine;
-    // Frames in frames each need their own, too.
-    let mut frames = std::collections::VecDeque::from(frames);
-    let mut many = 0;
-    while let Some(frame) = frames.pop_front() {
-        many += 1;
-        if many > 12 {
-            bad.frame = true;
-            said += " / FRAME too many of them, not asked: NO PLACE";
-            break;
+    // Frames in frames each need their own, too. One that is out of sight isn't asked.
+    let (mut open, mut next) = (Vec::new(), std::collections::VecDeque::from(frames));
+    while let Some(frame) = next.pop_front() {
+        let area = place(&frame).map(|a| cut(a, whole)).filter(|a| a.2 > 8 && a.3 > 8);
+        if let (Some(area), true) = (area, open.len() < 60) {
+            next.extend(small(&frame, area).1);
         }
-        frames.extend(place(&frame).map_or_else(Vec::new, |area| small(&frame, area).1));
-        let area = place(&frame);
-        let (fine, line) = area.map_or((false, "NO PLACE".into()), |area| {
-            if set("TRIAL_FRAME_OLD") {
-                sure(page, whole, needs, &drawn, &|| small(&frame, area).0)
-            } else {
-                framed(page, &frame, area, needs, &drawn)
-            }
-        });
-        bad.frame |= !fine;
-        said += &format!(" / FRAME {area:?} its own address {} {line}", addressed(&frame));
+        open.push((frame, area, String::from("OUT OF SIGHT"), area.is_some()));
     }
+    // Each has its turn, a longer one each time, so that one that doesn't answer doesn't take the time of the others.
+    let mut turn = 300;
+    while rest() > 0 && open.iter().any(|o| o.3) {
+        for (frame, area, line, asks) in open.iter_mut().filter(|o| o.3) {
+            let (Some(area), true) = (*area, rest() > 0) else { continue };
+            let (fine, now) = if set("TRIAL_FRAME_OLD") {
+                sure(page, whole, needs, rest(), &drawn, &|| small(frame, area).0)
+            } else {
+                framed(page, frame, whole, area, needs, rest().min(turn), &drawn)
+            };
+            *asks = !fine && !now.starts_with("NOTHING") && !now.starts_with("STOPPED");
+            *line = now;
+        }
+        turn *= 2;
+    }
+    bad.frame |= open.iter().any(|o| !o.2.starts_with("PROVEN"));
+    for (_, area, line, _) in &open {
+        said += &format!(" / FRAME {area:?} {line}");
+    }
+    said += &format!(" ALL {} ms", began.elapsed().as_millis());
     format!("{whole:?} {said}")
 }
 

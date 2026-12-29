@@ -40,7 +40,7 @@ jobs:
       matrix:
         os: [windows-2025, windows-11-arm]
         browser: [chrome, edge]
-        kinds: ["leftover:60 leftover-one:60", "idle:100 slow:16 slower:12 moves:16 mouse:16 fails:6 sites", "frame:16 frame-other:20 frame-other-old:12 frame-scroll:16 frame-scroll-loose:12 covered:10 overlay:8 churn:16 forever:6 unlit:10 missed:10"]
+        kinds: ["leftover:60 leftover-one:60", "idle:100 slow:16 slower:20 slower-fast:12 moves:16 mouse:16 fails:6 sites", "frame:16 frame-other:20 frame-other-old:12 frame-scroll:16 frame-scroll-loose:12 covered:10 overlay:8 churn:16 forever:6 unlit:10 missed:10"]
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
