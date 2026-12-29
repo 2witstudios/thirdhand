@@ -60,6 +60,9 @@ name = "signed"
 name = "theirs"
 
 [[test]]
+name = "rate"
+
+[[test]]
 name = "typed"
 
 [[test]]
