@@ -21,7 +21,8 @@ try:
     while not row and time.time() < end: row = re.search(r'row "(rowfile[^"]*)"', c.look(a)[1]); time.sleep(.1)
     check("the folder's rows are told", bool(row), c.look(a)[1][:1500]); row = row[1]; does("yes", ("type", "File name:", str(long / "rowfile.txt"))); print("the website of the file field:", w.url, "  the other window's:", f"http://localhost:{port}/mine", flush=True)
     for name, step in (("open the row", ("open", row)), ("click the row", ("click", row)), ("Alt and O", ("press", "alt+o"))):
-        there = beside.windows(); print(f"\n{name}. The browser's windows, from the top: {[called(h) for h in there]}; as the agent is told them: {re.findall(r'^ ?(?:window|dialog) .*', c.look(a)[1], re.M)}", flush=True)
+        # The window for files can bring its own browser window over the other.
+        u.SetWindowPos(t.HWND(second), None, 0, 0, 0, 0, 0x13); time.sleep(.3); there = beside.windows(); print(f"\n{name}. The browser's windows, from the top: {[called(h) for h in there]}; as the agent is told them: {re.findall(r'^ ?(?:window|dialog) .*', c.look(a)[1], re.M)}", flush=True)
         check(f"{name}: both windows are open, the second first", there == [second, first], (there, second, first)); before = w.state["files"]; ok, out, read = does("no", step); time.sleep(.5)
         for q in read: print(f"asked  {len(q)} characters: {' '.join(q.split())}", flush=True)
         said = " ".join(" ".join(read).split()); check(f"{name}: asked once, and after a no nothing goes", len(read) == 1 and not ok and w.state["files"] == before, (read, out)); check(f"{name}: it names the window “Open”", "in the window “Open”" in said or "Window: Open" in said, said)
