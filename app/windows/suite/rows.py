@@ -26,10 +26,11 @@ def changing(n, how, row):
     try:
         there = not first or changes(app, f"{first} {row}"); refs = re.findall(rf'\[(e\d+)\] row "{want}"', c.look(app.id)[1]); there = there and (not then or changes(app, f"{then} {row}"))
         if not there or len(refs) != 1 + bool(first): wrong.append(f"{what}: this shows nothing: {refs}"); return
-        before = len(app.rows()); ok, out, _ = c.act(app.id, ("click", refs[nth])); time.sleep(.5); got = [r["value"] for r in app.rows()[before:] if r["what"] == "selected"]
+        before = len(app.rows()); began = time.time(); ok, out, _ = c.act(app.id, ("click", refs[nth])); time.sleep(.5); got = [r["value"] for r in app.rows()[before:] if r["what"] == "selected"]
         # With a list that stays as it is, nothing is refused: two of one name are ordinary. An app can also keep silent about a row that is gone: then the agent hears that too.
         right = got == [mark] or bool(then) and not got and (not ok or "app stopped answering" in out); seen[how, "the judged one" if got == [mark] else "ANOTHER" if got else "refused" if not ok else "nothing chosen, and told as not known" if "app stopped answering" in out else "SAID DONE, NOTHING CHOSEN"] += 1
         print(f"{what}: chosen {got}, {'done' if ok else 'refused'}: {out.splitlines()[1][:200] if len(out.splitlines()) > 1 else out[:200]}", flush=True)
+        if how == "another in its place": [print(f"     TRACE {float(l.split(' ', 1)[0]) - began:.3f} s: {l.split(' ', 1)[1]}", flush=True) for l in here.TRACE.read_text("utf8", errors="replace").splitlines() if l[:9].isdigit() and float(l.split(' ', 1)[0]) >= began]
         if how.endswith("scrolls") and not any(r["what"] == "list" for r in app.rows()[before:]): wrong.append(f"{what}: it didn't scroll, so this shows nothing")
         if not right: wrong.append(f"{what}: chosen {got}, and it had to be {mark}: {out[:500]}")
     finally: app.close()

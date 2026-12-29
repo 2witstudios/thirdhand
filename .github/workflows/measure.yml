@@ -1,0 +1,19 @@
+name: Measure
+run-name: "What the error is when another row took the place"
+on: { push: { branches: [pu/choice-rowtrace] } }
+permissions: { contents: read, actions: read }
+jobs:
+  rows:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], app: [winui, wpf] } }
+    env: { PYTHONUTF8: 1, PROOF: ".", THIRDHAND_TRACE: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      # The program of 4fd415e7, as the short suites built it.
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}", run-id: 52556168030, github-token: '${{ github.token }}' }
+      - run: git checkout -- app/windows/suite
+      - run: proof/apps/windows/build.ps1 ${{ matrix.app }}
+      - run: ./.github/clear-desktop.ps1
+      - run: python app/windows/suite/rows.py ${{ matrix.app }} 5
