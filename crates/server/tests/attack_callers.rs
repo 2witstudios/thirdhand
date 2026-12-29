@@ -62,7 +62,9 @@ fn nobody_vouches_for_themselves() {
             let out = c.answer(id);
             assert!(!read(&out).0 && desk.record().is_empty(), "{name} {old}: {out}");
             assert_eq!(asked(&desk), 1, "{name} {old}: the window asks, and nothing else counts");
-            assert_eq!(out["result"]["_meta"].get(USED), None);
+            // It hears of what it sent, and of nothing that is this computer's.
+            let used = out["result"]["_meta"][USED].as_object().unwrap();
+            assert!(used.keys().all(|id| ["me", "in"].contains(&id.as_str())), "{used:?}");
         }
     }
 }
@@ -78,7 +80,8 @@ fn a_yes_until_it_closes_is_one_connections_alone() {
     assert!(read(&first.ask("tools/call", import(1))).0);
     assert_eq!(asked(&desk), 1);
     let mut second = desk.client();
-    second.caller = Some(json!({"job": "connection 1", "agent": "ag-1", "machine": "studio", "layers": []}));
+    second.caller = Some(agent("full", &json!([]), &json!([])));
+    second.caller.as_mut().unwrap()["job"] = json!("connection 1");
     assert!(read(&second.ask("tools/call", import(1))).0);
     assert_eq!(asked(&desk), 2);
     first.die();

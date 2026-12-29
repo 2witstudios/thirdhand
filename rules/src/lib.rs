@@ -39,13 +39,19 @@ pub const LONGEST_FILE: usize = 400;
 /// and "always" is for one folder. In these are 85 for a wide rule that says it covers no file, and for what an agent
 /// with only some websites is told of that window. And 5 for an app that we asked to come forward and that comes late: it
 /// goes back though something was done in it since. And 102 for "Save" on a page, which is a kind of its own: whoever lets go
-/// what isn't known is still asked about it, and what was said against that before holds for it too. And 400 for choosing that file.
+/// what isn't known is still asked about it, and what was said against that before holds for it too. And 250 for the rule
+/// in which window of an app a key may go, and when into the address bar, which was in both platforms before. 13 for telling
+/// a platform which keys and items act beside the cursor, and 6 for knowing Insert in every language of Edit. And 32 for a
+/// question in our own window: its client hears at once that it is there, and why it isn't in the chat, and what a client
+/// that isn't trusted says of the rules can make them stricter; one that doesn't read holds up nothing. And 1 for a new stop
+/// that Windows didn't show to another copy.
+/// And 474 for choosing that file.
 /// Most of it protects: which page asked for the window is known on both systems, no key goes into one that nobody has read,
 /// its button is pressed only if the person wasn't there since, and an agent hears nothing of one that isn't its website's.
 /// The rest is convenience: `choose` gives a file in one step instead of three and is the only one that can say that no
-/// window came, and one question is enough to look through a person's folders. A change that needs more finds something to
-/// take out first.
-pub const MOST_SHIPPED: usize = 14_515;
+/// window came, and one question is enough to look through a person's folders.
+/// A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 14_817;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -58,17 +64,21 @@ pub const MOST_SHIPPED: usize = 14_515;
 /// window could be read, each look took 5 s, and nobody could press an answer. And 8 for a step refused for a key that never went astray.
 /// And 207 for what the person chooses while an app
 /// is lent the front: 13 of 408 clicks on the taskbar were undone, and their Windows key could do nothing, twice.
+/// And 17 so that we don't ask for the front a second time over what they have just chosen.
+/// And 708 more keep an
+/// agent's keys and menu commands out of a window that may be the person's: they deleted from the text they were writing.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
-    // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
+    // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. The last 10 have the
+    // agent use something before its first key, as the rule for keys wants.
     // 52 are for that window with rows, with what it withholds and with a button that has to be in front once: they protect,
     // since only here every order of what the person does meanwhile can be tried. The convenience is that it needs no computer
     // with a browser.
-    (&["crates/hands/"], 2_591),
+    (&["crates/hands/"], 2_601),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 7_389),
+    (&["crates/windows/", "app/windows/"], 8_114),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
@@ -83,8 +93,9 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/mac/"], 8_458),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
-    // Being an app on the Mac: launchd, who is calling, updating and going back.
-    (&["crates/mac-app/", "app/mac/"], 2_186),
+    // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
+    // trusted: an old app is told from a stranger, and a stranger hears nothing of it.
+    (&["crates/mac-app/", "app/mac/"], 2_250),
 ];
 /// Nothing of ours may be under these. The first asks nobody and knows no brief: whoever builds with it says what. The
 /// second is what an app needs of macOS, and has lines of its own; if it knew the hands or the engine, those lines could

@@ -161,14 +161,14 @@ fn more_lines_in_one_part_than_allowed() {
         fill("crates/app-store/src", 20);
         tree.write("crates/app-store/src/rest.rs", &"// a\n".repeat(12));
         fill("crates/hands/src", 6);
-        tree.write("crates/hands/src/rest.rs", &"// a\n".repeat(191));
+        tree.write("crates/hands/src/rest.rs", &"// a\n".repeat(201));
         fill("crates/xcode-build/src", 3);
         tree.write("crates/xcode-build/src/rest.rs", &"// a\n".repeat(300));
         fill("crates/asking/src", 3);
         tree.write("crates/asking/src/rest.rs", &"// a\n".repeat(100));
         // A platform's crate and its app are counted together.
-        fill("crates/windows/src", 13);
-        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(189));
+        fill("crates/windows/src", 15);
+        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(114));
         fill("app/windows/src", 5);
         // Its tests aren't counted.
         tree.write("app/windows/suite/test.py", &"# a\n".repeat(400));
@@ -177,7 +177,7 @@ fn more_lines_in_one_part_than_allowed() {
         // On the Mac being an app is a part of its own.
         fill("crates/mac-app/src", 4);
         tree.write("app/mac/rest.rs", &full);
-        tree.write("app/mac/more.rs", &"// a\n".repeat(186));
+        tree.write("app/mac/more.rs", &"// a\n".repeat(250));
         // Counted by itself, and not once more with the app.
         tree.write("app/mac/install.sh", &"# a\n".repeat(65));
         // Tests aren't counted.
@@ -186,20 +186,20 @@ fn more_lines_in_one_part_than_allowed() {
     };
     let one_more = |name: &str, path: &str, what: &str| says(&all_full(name).breaks(path, "// a\n"), what);
     one_more("store", "crates/app-store/src/last.rs", "8013 shipped lines in crates/app-store/,");
-    one_more("hands", "crates/hands/src/last.rs", "2592 shipped lines in crates/hands/,");
+    one_more("hands", "crates/hands/src/last.rs", "2602 shipped lines in crates/hands/,");
     one_more("xcode", "crates/xcode-build/src/last.rs", "1501 shipped lines in crates/xcode-build/,");
     one_more("asking", "crates/asking/src/last.rs", "1301 shipped lines in crates/asking/,");
     one_more(
         "windows",
         "crates/windows/src/last.rs",
-        "7390 shipped lines in crates/windows/ and app/windows/,",
+        "8115 shipped lines in crates/windows/ and app/windows/,",
     );
-    one_more("suite", "app/windows/suite/last.rs", "7390 shipped lines in crates/windows/ and app/windows/,");
+    one_more("suite", "app/windows/suite/last.rs", "8115 shipped lines in crates/windows/ and app/windows/,");
     one_more("mac", "crates/mac/src/last.rs", "8459 shipped lines in crates/mac/,");
     let longer = "# a\n".repeat(66);
     let found = all_full("install").breaks("app/mac/install.sh", &longer);
     says(&found, "66 shipped lines in app/mac/install.sh,");
-    one_more("mac-app", "app/mac/last.swift", "2187 shipped lines in crates/mac-app/ and app/mac/,");
+    one_more("mac-app", "app/mac/last.swift", "2251 shipped lines in crates/mac-app/ and app/mac/,");
 }
 
 #[test]

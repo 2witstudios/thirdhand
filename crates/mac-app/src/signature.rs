@@ -28,6 +28,7 @@ const OPEN: [&str; 3] = [
 ];
 
 /// Which program is wanted.
+#[derive(Clone)]
 pub struct Wanted(CFRetained<SecRequirement>);
 
 // SAFETY: a requirement never changes once it is made, and Apple's functions only read it.

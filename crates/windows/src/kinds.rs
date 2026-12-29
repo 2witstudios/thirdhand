@@ -153,7 +153,7 @@ const MESSENGERS: &[&str] = &[
     "mattermost",
     "zulip",
 ];
-const BROWSERS: &[&str] = &[
+pub(crate) const BROWSERS: &[&str] = &[
     "chrome",
     "msedge",
     "firefox",

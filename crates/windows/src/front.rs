@@ -65,6 +65,7 @@ pub(crate) fn theirs() -> Option<isize> {
 /// whoever joins it, so that is left to another thread.
 pub(crate) fn ask_for(window: isize) {
     held::let_go();
+    let before = desk::front();
     // SAFETY: calls that take handles and numbers.
     unsafe {
         if IsIconic(at(window)).as_bool() {
@@ -72,7 +73,11 @@ pub(crate) fn ask_for(window: isize) {
         }
         let _ = SetForegroundWindow(at(window));
     }
-    let Some(front) = desk::front().filter(|f| *f != window) else { return };
+    // Another app than before is what the person has just called, or the way there. The taskbar is the same app as a folder.
+    let same = |f: isize| {
+        before.is_none_or(|b| b == f || desk::app_of(b) == desk::app_of(f) && !desk::is_launcher(f))
+    };
+    let Some(front) = desk::front().filter(|f| *f != window && same(*f)) else { return };
     if desk::answers(front, clock::now() + quirks::HANGS) {
         join_for(window, front);
     } else {
@@ -162,6 +167,7 @@ pub(crate) fn missed() {
 /// Lends an app the front.
 pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     afresh();
+    order::lent(pid, window);
     state(|s| {
         s.turns += 1;
         s.lent = Lent::to(pid);
@@ -192,6 +198,7 @@ pub(crate) fn give_back() {
     if let Some(window) = back.and_then(|run| if lent { Some(back_to(run)) } else { window_of(run) }) {
         clock::trace("the front: given back");
         put_back(window, false);
+        order::given_back();
     }
     // It may come once more, and its window was just the active one.
     look::out(engine::record::SETTLES);
@@ -238,11 +245,12 @@ fn came(window: isize, when: Moment) -> bool {
         choice::read(pid);
         return true;
     }
-    let called = match state(|s| s.lent.chosen(pid)) {
-        Some(true) => Duration::ZERO,
+    let (when, called) = match state(|s| s.lent.chosen(pid)) {
+        // It goes by what was seen: a report's time can lie 16 ms back, and then their own app would seem to have come later.
+        Some(true) => (clock::now(), Duration::ZERO),
         // What they left without this app doesn't call it.
-        Some(false) => Duration::MAX,
-        None => ears::since_called(),
+        Some(false) => (when, Duration::MAX),
+        None => (when, ears::since_called()),
     };
     let noted = state(|s| {
         // Asked while nobody else can note anything. That the person's own app was back counts even if it is over.

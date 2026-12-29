@@ -22,6 +22,8 @@ pub use asking::IN_CHAT;
 pub const PATIENCE: Duration = Duration::from_secs(60);
 /// and this many times that is the most in all.
 pub const LONGEST: u32 = 5;
+/// Why a client that speaks for the person isn't asked in its chat.
+pub(crate) const TOO_LONG: &str = "the question is too long for a chat";
 /// The most of one step that our own window shows.
 const SHOWN: usize = 1000;
 
@@ -125,11 +127,16 @@ fn rule(question: &Question) -> Option<Rule> {
     })
 }
 
-/// The platform's window, which no longer counts once the time is up.
-pub(crate) struct OwnWindow<'a>(pub(crate) &'a dyn Window, pub(crate) Duration);
+/// The platform's window, which no longer counts once the time is up, and what tells the client that it asks for so long.
+pub(crate) struct OwnWindow<'a>(
+    pub(crate) &'a dyn Window,
+    pub(crate) Duration,
+    pub(crate) &'a (dyn Fn(Duration) + Sync),
+);
 
 impl Ask for OwnWindow<'_> {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
+        (self.2)(self.1);
         // That nobody saw it is true also once the time is up.
         let late =
             |said| if matches!(said, Said::Nobody | Said::Unanswered(_)) { said } else { Said::Nothing };

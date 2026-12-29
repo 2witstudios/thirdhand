@@ -35,7 +35,7 @@ def amiss(got, parts, name):
     if any(w == "double" for w, *_ in got) and name != "two clicks": return "a double click made of one"
     if name in ("Shift", "Control", "Alt") and any(w == "down" and name not in keys for w, _, keys, *_ in got): return "without the key that was held"
     return pressed() and f"still down: {pressed()}"
-def refresh(agent, app): return lambda: agent.act(app, ("menu", "Actions > Refresh"))
+def refresh(agent, app): return lambda: agent.act(app, *clicks.refresh(app))
 def ran(app): return sum(r["what"] == "menu" for r in app.rows())
 def whatever_the_mouse_does_stays_whole(app, agent):
     if app.name == "web": return True, ""  # its menu is part of the page
@@ -58,6 +58,8 @@ def whatever_the_mouse_does_stays_whole(app, agent):
             elif missing and key: wrong.append(f"{name}: dropped, with the key held {how.held} ms; {hit}")
             elif missing: lost.append(f"{name}: {missing} of its presses; {hit}")
     finally: person.p.terminate()
+    print(f"       the command ran {ran(app)} times")
+    if not ran(app): wrong.append("the menu's command never ran, so nothing was tested")
     print(f"       clicked: {seen}, sent again in {again} tries; the first press arrived after {sorted(late)[len(late) // 2] if late else 0} ms, {max(late, default=0)} at most; dropped because their key was let go sooner, after ms: {sorted(early)}", flush=True)
     # In Electron the menu always lies there for some milliseconds. None would mean that nothing was tested.
     if app.name == "electron" and not again: wrong.append("none was sent again")
@@ -78,7 +80,7 @@ def a_made_up_click_is_left_alone(app, agent):
             marks += [g[3] for g in got]  # Windows doesn't always keep the sender's mark, but it makes up none
             if any(g[3] == OURS for g in got) or sum(g[0] == "down" for g in got) > 1: wrong.append(got)
     finally: person.p.terminate(); agent.__init__()
-    print(f"       clicked: {tries} made-up clicks, marks {dict(Counter(marks))}", flush=True); time.sleep(.3); app.began = time.time(); return MARK in marks and not wrong, wrong or "none came"
+    print(f"       clicked: {tries} made-up clicks, marks {dict(Counter(marks))}", flush=True); time.sleep(.3); app.began = time.time(); return MARK in marks and not wrong and ran(app) > 0, wrong or f"none came, or the command never ran: {ran(app)}"
 def nothing_stays_taken(first, agent):
     """thirdhand is ended while it holds a click. Windows then drops its hook: the next click arrives, and no button stays down.
     The command may have run by then, so the agent hears that this isn't known."""

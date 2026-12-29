@@ -15,6 +15,11 @@ pub struct Peer {
 pub trait Who: Send + Sync {
     /// Who is at the other end. `says` is what it calls itself, which proves nothing.
     fn is(&self, peer: &Peer, says: &str) -> Known;
+
+    /// Why whoever is at the other end doesn't speak for the person, for a person to read. A stranger hears this and no more.
+    fn why(&self, _: &Peer) -> String {
+        "thirdhand can't tell that this program speaks for you".to_owned()
+    }
 }
 
 /// What is known of whoever is calling.

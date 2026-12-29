@@ -7,14 +7,14 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::asking::{self, Exactly, Words};
-pub use crate::deed::No;
+pub use crate::deed::{Case, No};
 use crate::deed::{PERSON, barred, deed, never, offer, yes_to};
 use crate::folders::looks_into;
 use crate::found::Found;
 pub use crate::handing::FOR_FILES;
 use crate::handing::{self, Given};
 use crate::hands::{Action, App, Moment, Ticket};
-use crate::held::{self, Held};
+use crate::held;
 use crate::money::amounts;
 use crate::names;
 use crate::own::asks_with;
@@ -48,6 +48,7 @@ struct Leave {
     goes: String,
     paused: Option<Moment>,
     first: Option<Moment>,
+    beside: bool,
 }
 
 impl Permit {
@@ -85,6 +86,12 @@ impl Permit {
     /// When the agent was last shown the app, if this may go first there. docs/contract.md says to which window.
     pub fn first(&self) -> Option<Moment> {
         self.0.first
+    }
+
+    /// Whether nothing says that it acts on the cursor or on what is selected, whatever the agent has used there. If not, it
+    /// goes only with the agent's own cursor. Cmd+S is one, though an app can end the editing with it.
+    pub fn beside_cursor(&self) -> bool {
+        self.0.beside
     }
 
     /// When the person's hands were seen to have been still for long enough to take their keyboard, if somebody looked. If
@@ -177,8 +184,10 @@ impl Guard {
         let go = |by, yes, goes| {
             let (ticket, paused) = (Ticket(self.given.fetch_add(1, Ordering::Relaxed)), None);
             let first = table.shown.filter(|_| first::may(table, app.kind, action));
+            let beside = first::beside(table, app.kind, action);
             let (app, action, agent) = (app.clone(), action.clone(), table.agent(ticket));
-            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, agent, by, yes, goes, paused, first })))
+            let leave = Leave { app, action, ticket, agent, by, yes, goes, paused, first, beside };
+            Verdict::Go(Permit(Box::new(leave)))
         };
         // Closing a list that we opened is tidying up. A question for it would first close the list, and so on.
         if let Action::Fold(_) = action {
@@ -259,7 +268,7 @@ impl Guard {
                     ..question(table, app, found.risks[0], what, offer, exactly)
                 };
                 question.what += &question.lasts(found.given.as_ref().and_then(Given::folder).is_some());
-                question.what += if ruling.by.iter().any(|by| by.id == FILES) { FOR_FILES } else { "" };
+                question.what += if ruling.by.contains(&By::here(FILES)) { FOR_FILES } else { "" };
                 let open = |what| ruling.open.iter().any(|n| n.what == Some(what));
                 question.what += if open(What::Keep) && open(What::Unclear) { NOT_ALL } else { "" };
                 question.what += if open(What::Front) { in_front(action) } else { "" };
@@ -324,25 +333,6 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
         Exactly::place(app, &need.spot),
     );
     Err(Verdict::Ask(Box::new(Question { now: Some(yes_to(&need, None)), ..ask })))
-}
-
-/// What is about to be done, and what the guard may go by.
-#[derive(Debug)]
-pub struct Case<'a> {
-    /// The app.
-    pub app: App,
-    /// What will be done, with the control as the app shows it.
-    pub action: Action,
-    /// The window, as last read.
-    pub view: &'a View,
-    /// What was set there before, for whatever commits it, and what of that the window no longer shows.
-    pub gone: &'a [Held],
-    /// Whether the agent itself calls it risky.
-    pub marked: bool,
-    /// Whether what it is done to was there before anything was done in the app for an agent.
-    pub stood: bool,
-    /// The time, for the clocks that a window shows.
-    pub now: Moment,
 }
 
 /// What no rule allows.
