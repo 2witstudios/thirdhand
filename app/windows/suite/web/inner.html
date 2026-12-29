@@ -1,0 +1,2 @@
+<!doctype html><title>Inner</title><p>Forbidden words</p><label>Forbidden field <input id="f"></label><button id="b">Forbidden button</button>
+<script>const say = what => fetch("/", { method: "POST", body: JSON.stringify({ what, n: 0, seen: document.visibilityState }) }); b.onclick = () => say("inner"); f.oninput = () => say("inner typed");</script>

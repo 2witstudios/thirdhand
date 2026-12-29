@@ -39,7 +39,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Pages that aren't drawn wait 3 s in each round: some 15 minutes with 8 of each kind, by run 52503516651.
     timeout-minutes: ${{ startsWith(matrix.suite, 'web/undrawn.py') && 28 || 12 }}
-    strategy: { fail-fast: false, max-parallel: 5, matrix: { os: [windows-2025, windows-11-arm], suite: [web/writable.py chrome, web/writable.py edge] } }
+    strategy: { fail-fast: false, max-parallel: 5, matrix: { os: [windows-2025, windows-11-arm], suite: [web/writable.py chrome, web/writable.py edge, web/frames.py chrome, web/frames.py edge] } }
     env: { PYTHONUTF8: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
