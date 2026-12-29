@@ -22,6 +22,14 @@ pub(crate) const PREVIEW: Duration = Duration::from_secs(45);
 /// has it shown once more. Not a wait by itself: it ends when the page is there.
 pub(crate) const MISSED: Duration = Duration::from_millis(700);
 
+/// Chrome and Edge 159. A page is told as it is now only once it has been drawn, up to 20 ms after its window is shown (340
+/// rounds, run 52408892626), and nothing says when. This is the wait for that. Test: `undrawn.py`. Goes if a page tells it.
+pub(crate) const DRAWS: Duration = Duration::from_millis(50);
+
+/// Chrome and Edge 159. A page's window is shown within some 10 ms once Windows shows previews, or not at all, as with the
+/// display off. Not a wait by itself: it ends when the page is there. Test: `undrawn.py`. Goes with [`PREVIEW`].
+pub(crate) const REDRAWN: Duration = Duration::from_millis(200);
+
 /// Windows, all versions. The front changes hands within a few milliseconds, or not at all.
 /// Not a wait by itself: it ends with the event.
 pub(crate) const FRONT: Duration = Duration::from_millis(300);

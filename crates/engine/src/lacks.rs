@@ -4,9 +4,28 @@
 use std::ops::Range;
 
 use crate::says::behind_too;
-use crate::view::{Control, View};
+use crate::view::{Control, Id, View};
 
 impl View {
+    /// The windows whose page is missing, without the reason.
+    pub(crate) fn without_page(&self) -> Vec<Id> {
+        self.pageless.iter().map(|(id, _)| *id).collect()
+    }
+
+    /// What is said of a page that is missing, with the reason if there is one.
+    pub(crate) fn pageless_says(&self) -> Option<String> {
+        let why = self.pageless.iter().map(|(_, why)| *why).max()?;
+        let (why, so) = why.map_or((String::new(), ", so there"), |why| (format!(": {why}"), ". There"));
+        Some(format!(
+            "A window of this app has no page that can be read{why}{so} may be more in it than is told here."
+        ))
+    }
+
+    /// The same, if the page is there and isn't told because it could be old.
+    pub(crate) fn undrawn(&self) -> Option<String> {
+        self.pageless_says().filter(|_| self.pageless.iter().any(|(_, why)| why.is_some()))
+    }
+
     /// Whether some of what stands around a step is missing. Nothing around it: nobody knows, so any missing page counts.
     pub(crate) fn lacks(&self, around: &[Control]) -> bool {
         let around = behind_too(self, around);
@@ -24,7 +43,8 @@ impl View {
 
     /// The windows whose page is missing.
     fn missing(&self) -> impl Iterator<Item = Range<usize>> {
-        let first = (0..self.controls.len()).filter(|at| self.pageless.contains(&self.controls[*at].id));
+        let pageless = self.without_page();
+        let first = (0..self.controls.len()).filter(move |at| pageless.contains(&self.controls[*at].id));
         first.map(|at| at..at + 1 + self.controls[at + 1..].iter().take_while(|c| c.depth > 0).count())
     }
 }

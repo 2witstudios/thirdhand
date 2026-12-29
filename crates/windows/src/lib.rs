@@ -22,6 +22,7 @@ mod clicks;
 mod clock;
 mod cursor;
 mod desk;
+mod drawn;
 mod ears;
 mod files;
 mod focus;
@@ -112,6 +113,7 @@ impl Windows {
     pub fn new() -> Windows {
         uia::start();
         ears::start();
+        drawn::start();
         Windows::default()
     }
 

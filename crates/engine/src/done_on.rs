@@ -10,7 +10,7 @@ use crate::own::asked;
 use crate::phrases::RELOADS;
 use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
-use crate::receipt::Receipt;
+use crate::receipt::{Receipt, failed};
 use crate::run::Run;
 use crate::view::{Control, FileWindow, Role, View};
 
@@ -38,8 +38,8 @@ fn missing(app: &App, action: &Action, things: &[Thing], on: &[Place], view: &Vi
     };
     app.kind == Kind::Browser
         && on.iter().any(own_or_untold)
-        // Nor is anything that reaches nothing.
-        && !things.iter().all(reloads)
+        // Nor is anything that reaches nothing. An empty browser is loaded again as it is, and not one whose page is only not told.
+        && (view.undrawn().is_some() || !things.iter().all(reloads))
         && !lets_be(app, action, things, view)
         && windows(action, view).iter().any(|window| shown(window, action, view).is_empty())
 }
@@ -167,6 +167,9 @@ impl Run<'_> {
         let (began, limits) = (self.watch.now(), &self.watch.limits);
         let (soon, busy) = (began + limits.prove, began + limits.busy);
         while self.page_missing(action) {
+            if let Some(why) = self.seen.undrawn() {
+                return Err(failed(why));
+            }
             let end = if self.seen.loading { busy } else { soon };
             if self.watch.now() >= end {
                 break;

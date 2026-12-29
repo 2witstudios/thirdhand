@@ -33,7 +33,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::process::Process;
-use crate::{choice, claim, clicks, clock, desk, front, held, order, used};
+use crate::{choice, claim, clicks, clock, desk, drawn, front, held, order, used};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -302,10 +302,15 @@ unsafe extern "system" fn heard(
     if event == EVENT_SYSTEM_DESKTOPSWITCH {
         return front::missed();
     }
-    if event == EVENT_SYSTEM_FOREGROUND {
-        let window = window.0 as isize;
+    let when = || {
         let ago = Duration::from_millis((tick() as u32).wrapping_sub(at).into());
-        return front::reported(window, Moment(clock::now().0.saturating_sub(ago)));
+        Moment(clock::now().0.saturating_sub(ago))
+    };
+    if event == EVENT_SYSTEM_FOREGROUND {
+        return front::reported(window.0 as isize, when());
+    }
+    if object == OBJID_WINDOW.0 && event == EVENT_OBJECT_SHOW {
+        drawn::came(window.0 as isize, when());
     }
     if object == OBJID_WINDOW.0 && [EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW].contains(&event) {
         order::lay_on_its_app(window.0 as isize);
