@@ -78,7 +78,13 @@ impl Signs for Screen {
         }
     }
 
-    fn pick(&self, name: &str, n: usize, three: &[String; 3], over: &dyn Fn() -> bool) -> Option<usize> {
+    fn pick(
+        &self,
+        name: &str,
+        n: usize,
+        three: &[String; 3],
+        over: &dyn Fn() -> bool,
+    ) -> Option<Option<usize>> {
         let words = format!(
             "Press what stands on your phone as group {n} of 4. It calls itself “{name}”.\nOnce it is connected, \
              it can say yes for you: agents then do what it allows on this PC."
@@ -87,7 +93,8 @@ impl Signs for Screen {
         let all = [(a, 0), (b, 1), (c, 2)].map(|(group, at)| (group, Pressed::Choice(at)));
         let buttons = [&all[..], &[("None of these", Pressed::Dont)]].concat();
         match put("Is this your phone’s code?", &words, &buttons, over) {
-            Pressed::Choice(at) => Some(at),
+            Pressed::Choice(at) => Some(Some(at)),
+            Pressed::Dont => Some(None),
             _ => None,
         }
     }

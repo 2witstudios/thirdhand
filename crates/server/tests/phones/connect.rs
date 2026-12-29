@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering::SeqCst;
 use crate::cipher::{encoded, key, point};
 use crate::common::mute::{pause, until};
 use crate::common::{Client, Desk, has};
-use crate::pc::{bare, brings, comes, connects, pc};
+use crate::pc::{Here, bare, brings, comes, connects, pc};
 use serde_json::{Value, json};
 
 fn no(why: &str) -> Value {
@@ -88,6 +88,13 @@ fn a_key_that_was_exchanged_is_none_of_theirs() {
     here.phone.store(1, SeqCst);
     assert_eq!(brings(&mut desk.client(), 9), no("refused"));
     assert_eq!(here.picked.lock().unwrap().len(), 1, "that ends it at once");
+    has(&here.told.lock().unwrap().join(" "), "Something on the way may have exchanged it.");
+    none(&desk);
+    // They hear nothing of a window that they never saw.
+    let (desk, here) = bare(60_000);
+    here.unseen.store(true, SeqCst);
+    assert_eq!(connects(&desk, &here, 1), no("refused"));
+    assert!(here.told.lock().unwrap().is_empty());
     none(&desk);
 }
 
@@ -208,6 +215,42 @@ fn an_older_one_of_the_same_name_is_taken_off_if_they_say_so() {
         assert_eq!(c.ask("dev.thirdhand/connect", again)["result"]["connected"], true);
         assert_eq!(listed(&mut c), if yes { ids(&[2, 3]) } else { ids(&[1, 2, 3]) });
     }
+}
+
+/// Brings phone 3 under the name of the first, up to the question whether that one is to go.
+fn again(desk: &Desk, here: &Here) -> (Client, u64) {
+    desk.person.away.store(true, SeqCst);
+    desk.host.connects().unwrap();
+    here.phone.store(3, SeqCst);
+    let mut again = comes(3);
+    again["name"] = json!("Phone 1");
+    let mut c = desk.client();
+    let sent = c.post("dev.thirdhand/connect", again);
+    until("they are asked", || !desk.person.confirms.lock().unwrap().is_empty());
+    (c, sent)
+}
+
+#[test]
+fn a_lock_during_the_question_about_the_older_phone_connects_nothing() {
+    let (desk, here) = pc(60_000);
+    let (mut c, sent) = again(&desk, &here);
+    here.locked.store(true, SeqCst);
+    // It is noticed, and over again before they answer.
+    pause(1_300);
+    here.locked.store(false, SeqCst);
+    desk.person.away.store(false, SeqCst);
+    assert_eq!(c.answer(sent)["result"]["why"], "locked");
+    assert_eq!(listed(&mut c), ids(&[1, 2]));
+}
+
+#[test]
+fn the_question_about_the_older_phone_ends_with_whoever_brought_the_new_one() {
+    let (desk, here) = pc(60_000);
+    let (mut c, _) = again(&desk, &here);
+    c.die();
+    // The next question gets its turn only once that one is gone.
+    until("it is over", || desk.host.connects().is_ok() && brings(&mut desk.client(), 3) != no("busy"));
+    assert_eq!(listed(&mut desk.client()), ids(&[1, 2, 3]));
 }
 
 /// Where no phone can answer, as on the Mac, there are no such methods.

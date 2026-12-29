@@ -95,8 +95,11 @@ impl Host {
         for (n, group) in key.code().iter().enumerate() {
             let (three, at) = among(group, signs).ok_or("refused")?;
             let said = signs.pick(&name, n + 1, &three, &over).ok_or_else(why)?;
-            // Said only after the last.
-            right &= said == at;
+            // Said only after the last, unless they find theirs nowhere.
+            right &= said == Some(at);
+            if said.is_none() {
+                break;
+            }
         }
         // Also for a lock that came between two looks.
         if over() || signs.locked() {
@@ -109,8 +112,8 @@ impl Host {
         let mut old = self.connected.phones();
         old.retain(|phone| phone.name == name && phone.key != key);
         let words = "A phone that is connected once more counts twice. Allow takes the older one off.";
-        if !old.is_empty() && !self.confirmed(&format!("Take off the older phone named “{name}”?"), words)
-        {
+        let heading = format!("Take off the older phone named “{name}”?");
+        if !old.is_empty() && !self.confirmed(&heading, words, &over) {
             old.clear();
         }
         // The last look at all of it, right before it counts.

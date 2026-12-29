@@ -33,6 +33,8 @@ pub(crate) struct Here {
     /// They press nothing, or say that it is none of the three.
     pub(crate) idle: AtomicBool,
     pub(crate) none: AtomicBool,
+    /// The window can't be shown.
+    pub(crate) unseen: AtomicBool,
     /// It locks as they press the fourth group.
     pub(crate) locks: AtomicBool,
     /// It was locked while the second stood there, and isn't any more as they press it.
@@ -86,15 +88,24 @@ impl Signs for Pc {
         self.here.open.fetch_sub(1, SeqCst);
         said
     }
-    fn pick(&self, name: &str, n: usize, three: &[String; 3], over: &dyn Fn() -> bool) -> Option<usize> {
+    fn pick(
+        &self,
+        name: &str,
+        n: usize,
+        three: &[String; 3],
+        over: &dyn Fn() -> bool,
+    ) -> Option<Option<usize>> {
         assert!((1..=4).contains(&n) && name.starts_with("Phone"), "{n} {name}");
         self.here.picked.lock().unwrap().push(three.clone());
         let _open = Opened::new(&self.here.open);
         while self.here.idle.load(SeqCst) && !over() {
             pause(5);
         }
-        if over() || self.here.none.load(SeqCst) {
+        if over() || self.here.unseen.load(SeqCst) {
             return None;
+        }
+        if self.here.none.load(SeqCst) {
+            return Some(None);
         }
         if n == 4 && self.here.locks.load(SeqCst) {
             self.here.locked.store(true, SeqCst);
@@ -109,8 +120,10 @@ impl Signs for Pc {
             pause(1_100);
         }
         let theirs = key(self.here.phone.load(SeqCst).max(1) as u8);
-        let at = three.iter().position(|group| *group == theirs.code()[n - 1])?;
-        Some(if self.here.wrong.load(SeqCst) == n { (at + 1) % 3 } else { at })
+        let Some(at) = three.iter().position(|group| *group == theirs.code()[n - 1]) else {
+            return Some(None);
+        };
+        Some(Some(if self.here.wrong.load(SeqCst) == n { (at + 1) % 3 } else { at }))
     }
     fn tell(&self, words: &str) {
         self.here.told.lock().unwrap().push(words.to_owned());

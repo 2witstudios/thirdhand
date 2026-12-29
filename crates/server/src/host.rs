@@ -164,11 +164,11 @@ impl Host {
             .join("\n")
     }
 
-    /// Asks the person, who may be surprised by it: any program can want this.
-    pub(crate) fn confirmed(&self, heading: &str, words: &str) -> bool {
+    /// Asks the person, who may be surprised by it: any program can want this. No once `over` is true.
+    pub(crate) fn confirmed(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool {
         let _held = self.connected.place.own();
         let words = format!("{words} Allow only if it was you who asked for this just now.");
-        in_time(&*self.window, self.patience, &|| false, |over| self.window.confirm(heading, &words, over))
+        in_time(&*self.window, self.patience, over, |over| self.window.confirm(heading, &words, over))
             == Ok(true)
     }
 
@@ -179,7 +179,7 @@ impl Host {
             let _asks = self.work.begin().ok_or(UPDATING)?;
             let before = self.window.before().ok_or("no version from before is kept")?;
             let words = format!("This one is {VERSION}. The newer of the two may protect you from more.");
-            if !self.confirmed(&format!("Change thirdhand to version {before}?"), &words) {
+            if !self.confirmed(&format!("Change thirdhand to version {before}?"), &words, &|| false) {
                 return Err("the person didn't agree to go back");
             }
             said = before;
@@ -196,7 +196,7 @@ impl Host {
         }
         let _asks = self.work.begin().ok_or(UPDATING)?;
         let times = self.stop.times();
-        let yes = self.confirmed(GO_ON, "You stopped it.");
+        let yes = self.confirmed(GO_ON, "You stopped it.", &|| false);
         // Another copy may have stopped this one meanwhile.
         self.look_at_note();
         let still = self.is_stopped().then_some("nobody allowed it, so it stays stopped");

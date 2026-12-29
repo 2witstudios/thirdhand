@@ -36,9 +36,15 @@ pub trait Signs: Crypto + Sync {
     fn ask(&self, question: &Question, words: &str, over: &dyn Fn() -> bool) -> Said;
 
     /// Shows three groups of letters, and gives which of them the person pressed: the one that their phone shows as its
-    /// `n`th of four. A phone of this `name`, as it calls itself, could then answer for them. Nothing if it is none of these,
-    /// or once `over` is true.
-    fn pick(&self, name: &str, n: usize, three: &[String; 3], over: &dyn Fn() -> bool) -> Option<usize>;
+    /// `n`th of four. A phone of this `name`, as it calls itself, could then answer for them. `Some(None)` if they said that
+    /// it is none of these, and nothing once `over` is true or if they couldn't be asked.
+    fn pick(
+        &self,
+        name: &str,
+        n: usize,
+        three: &[String; 3],
+        over: &dyn Fn() -> bool,
+    ) -> Option<Option<usize>>;
 
     /// Says this to the person, and doesn't wait for them.
     fn tell(&self, words: &str);
