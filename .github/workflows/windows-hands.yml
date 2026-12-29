@@ -162,6 +162,11 @@ jobs:
       - name: Test
         timeout-minutes: 9
         run: python app/windows/suite/${{ matrix.suite }}
+      # The last one here, since nothing unlocks the machine again.
+      - name: Nothing is done behind the lock, and no key goes to a screen saver
+        if: (success() || failure()) && matrix.suite == 'quick.py'
+        timeout-minutes: 3
+        run: python app/windows/suite/locked.py
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: "seen-${{ matrix.os }}-${{ strategy.job-index }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }

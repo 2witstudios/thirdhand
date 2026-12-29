@@ -79,6 +79,8 @@ pub const MOST_SHIPPED: usize = 15_528;
 /// And 708 more keep an
 /// agent's keys and menu commands out of a window that may be the person's: they deleted from the text they were writing.
 /// And 35 for windows that a field brought up over the person's, where they stayed; 15 of them tell what rose from what the person moved.
+/// And 144 to look whether the PC is locked, or shows a screen saver with a password or a screen of Windows' own, right before every step.
+/// No answer in time counts as locked.
 /// And 42 for Windows' own cryptography, which checks what a phone signed, and 68 to ask at phones beside the window: whether
 /// the session is locked, and this computer's name.
 const APART: [(&[&str], usize); 8] = [
@@ -95,7 +97,7 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/asking/"], 1_812),
     // The last 202 are for the windows for files: which of their parts are used, and which keys go there. A step could rename a file.
     // And 17 so that keys go into the field for the name of a file to save: it was never recognised, and Return after a name was refused.
-    (&["crates/windows/", "app/windows/"], 8_552),
+    (&["crates/windows/", "app/windows/"], 8_696),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to

@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_KEYDOWN, W
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, bar, classic, desk, ears, panels, uia};
+use crate::{No, bar, classic, desk, ears, panels, person, uia};
 
 struct Keys {
     ctrl: bool,
@@ -117,11 +117,12 @@ pub(crate) fn press(
         }
         let front = desk::front().ok_or(No::Changed)?;
         s.sure(front)?;
-        // To ask took a moment. A window that the app is only just bringing forward isn't in front yet and would get the key,
-        // so first it has to be done with that. It may have moved its cursor by then too.
+        // To ask took a moment. A window only just coming forward isn't in front yet and would get the key, so that has to be over
+        // first. The PC may be locked by then. The cursor comes last, but what an app draws itself goes by the last look here.
         if !desk::answers(front, until) {
             return Err(No::Hung);
         }
+        person::can_work(true)?;
         let cursor = bar::may(s, front, until)?;
         if s.focus(windows) != judged {
             return Err(No::Changed);

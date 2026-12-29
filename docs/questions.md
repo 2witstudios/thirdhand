@@ -383,7 +383,23 @@ The rows are gone through from the top, and the first that fits holds.
 
 **Windows' own screen on an unlocked PC**, such as its question for an administrator or what Ctrl+Alt+Del brings, isn't a lock, and "locked" would be untrue. The session says that it isn't locked, and the desktop that takes keys is another than the ordinary one. thirdhand does nothing but read then, also with the setting below, and asks nobody. The agent hears: "Windows is showing a screen of its own. This step can't be done until it is gone." If it comes between the question and the yes, the yes doesn't count and the question rests with `screen`, or is over if the client can't do that.
 
-**A screen saver on an unlocked PC** is dealt with in the same way. The session says that it isn't locked, and the desktop that takes keys is "Screen-saver". The agent hears: "A screen saver is running. This step can't be done until it has ended." The question rests with `saver`. A web page gives no content, as behind the lock, and the look says "A screen saver is running" where it would say that the PC is locked. If the session is locked too, what is said of the lock holds. _Being measured, and may be loosened later._
+**A screen saver that asks for the password** is dealt with in the same way. The session says that it isn't locked, and the desktop that takes keys is "Screen-saver". The agent hears that it is running, that nothing is done until somebody has ended it, and that with one that asks for no password this would go on. The question rests with `saver`. A web page gives no content, as behind the lock, and the look says "A screen saver is running" where it would say that the PC is locked. If the session is locked too, what is said of the lock holds.
+
+**Behind a screen saver without a password steps go on**, and with only the display off as well: anybody could use that PC, and people leave agents working while they are away. Such a screen saver runs on the desktop "Screen-saver" too, so the two are told apart by Windows' setting for the password (`SPI_GETSCREENSAVESECURE`), and by an employer's rule for it. Windows goes by such a rule and leaves it out of that setting: with the rule on and the person's own setting off it asked for the password and said that it wouldn't, on both systems (run 52485523561). Either one that is on counts, and so does one that can't be read. With the rule off and the person's own setting on, Windows asked for no password, and thirdhand does nothing there all the same: that is the safe side. A web page still gives no content there, since it may be old. **What needs a real key or the front is refused there**, since a key would go to the screen saver: the agent hears so, and that the person can turn the screen saver off.
+
+**Measured on hosted machines, Windows Server 2025 and Windows 11 on ARM** (run 52483382099), at the session's flag, the desktop that takes keys and what thirdhand says, every 50 ms:
+
+| | what thirdhand said | steps from behind, through thirdhand |
+|---|---|---|
+| locked | locked, at most 118 ms after it was. 2025: one lock, since nothing there unlocks it again. ARM: 20 | none done, each told as failed, with why |
+| the session cut off, 20 times on each | locked, at most 272 ms after it was | the same |
+| a screen saver with a password | closed, at most 44 ms after it began, and then at all 2,938 looks behind it. 2025: one round. ARM: 20 | the same |
+| a screen saver without one, 20 times on each | open, at every one of 5,553 looks behind it | all 20 done on each, and told rightly |
+| the display off, 20 times on each | open, at every look | all 20 done on each, and told rightly |
+
+One look takes 1 ms in the middle. Around a lock and as the display goes off or on, single ones took up to 0.6 s. About once in each round, right before it was over, thirdhand said "open" while the other witness still said "locked", since that one looks only every 50 ms.
+
+**Not measured:** signing in with a PIN or a face, another person signed in at the same time, Windows 11 on an Intel PC, and a rule of an employer's that locks a PC after a pause.
 
 **What thirdhand says of a step there has to be true.** Behind the lock an app can do a step and report that it failed. So a step that was sent and isn't seen to have worked is told as "It isn't known whether this was done. Look first.", and never as failed. In a web page, and in a kind that wasn't measured, looking doesn't help while it is locked. There it says: "It isn't known whether this was done. Look once the PC is unlocked." The same holds if the computer was locked or unlocked while the step was being done: between the look and the press there is a moment that nothing can close.
 
@@ -595,7 +611,7 @@ So the reading form can't be built before the end of that time is measured eithe
 | with the second change: a covered page that changes a button, then a look and a step at once, with its script idle, and busy for 0.5 s and 2 s as it is shown again | the same. The fault: a fixed wait in place of the browser's sign |
 | with the second change: the page's script doesn't let go in time | the error that the page is busy; nothing read or done, and nobody was asked. After a yes, and after `again`, the question rests with `old` |
 | with the second change: a page that changes its title and content all the time, and is busy as it is shown again | it counts as not fresh. The fault: a change in the page is taken as the sign |
-| a screen saver on an unlocked PC, before a question and between it and the yes, also with the setting on | nothing is done, the question rests with `saver`, and the agent and the person read of the screen saver and not of a lock |
+| a screen saver that asks for the password on an unlocked PC, before a question and between it and the yes, also with the setting on | nothing is done, the question rests with `saver`, and the agent and the person read of the screen saver and not of a lock |
 | Windows' question for an administrator on an unlocked PC, before a question and between it and the yes | nothing is done, and neither the agent nor the person reads "locked" |
 
 ## 5. Knowing that the client is PurePoint

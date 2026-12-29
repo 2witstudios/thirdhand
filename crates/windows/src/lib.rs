@@ -128,6 +128,7 @@ impl Windows {
     }
 
     fn carry_out(&self, permit: &Permit, until: Moment) -> Result<Answer, No> {
+        person::can_work(false)?;
         if let Action::Start(file) = permit.action() {
             let app = permit.app();
             let before = desk::open();
@@ -194,6 +195,10 @@ impl Hands for Windows {
             menus::list(&windows, which, until)
         } else {
             let mut judged = None;
+            if matches!(which, Menu::Under(_)) {
+                // It is opened to be read.
+                person::can_work(false).map_err(No::reading)?;
+            }
             if let Menu::Under(path @ [_, ..]) = which
                 && session.in_front()
             {
