@@ -1,7 +1,8 @@
 <!doctype html><title>Undrawn</title><h1>Undrawn</h1><p id="n">Number 0</p><button id="b">Option 0</button><button id="g">Go on</button>
 <script>
 // Changes by itself when the test says so, and writes down what it is and what was pressed. "5 500": it is number 5, and its thread is busy for 500 ms
-// once it is seen again, as a big site's is. ?lines=1200: that many lines below. ?deep=30: a frame so many boxes down.
+// once it is seen again, as a big site's is. ?lines=1200: that many lines below. ?deep=30: a frame so many boxes down. ?moves=1: something in it always moves.
+// "go ADDRESS": it follows a link there.
 const asks = new URLSearchParams(location.search), lines = +asks.get("lines"); let label = 0, slow = 0;
 for (let i = 0; i < lines; i++) document.body.append(Object.assign(document.createElement("p"), { textContent: "Line " + i }));
 const deep = +asks.get("deep"); let box = document.body;
@@ -10,5 +11,6 @@ if (deep) box.append(Object.assign(document.createElement("iframe"), { title: "D
 const say = window.say = what => fetch("/", { method: "POST", body: JSON.stringify({ what, n: label, seen: document.visibilityState }) });
 b.onclick = () => say("pressed"); g.onclick = () => say("went");
 document.onvisibilitychange = () => { if (slow && document.visibilityState == "visible") for (const end = performance.now() + slow; performance.now() < end;); say("seen"); };
-(async () => { say("open"); for (;;) { [label, slow = 0] = (await (await fetch("/goes")).text()).split(" ").map(Number); n.textContent = "Number " + label; b.textContent = "Option " + label; say("changed"); } })();
+if (asks.get("moves")) { const m = document.body.appendChild(document.createElement("p")); (function step(t) { m.style.marginLeft = t / 9 % 300 + "px"; requestAnimationFrame(step); })(0); }
+(async () => { say("open"); for (;;) { const said = await (await fetch("/goes")).text(); if (said.startsWith("go ")) { location.href = said.slice(3); return; } [label, slow = 0] = said.split(" ").map(Number); n.textContent = "Number " + label; b.textContent = "Option " + label; say("changed"); } })();
 </script>

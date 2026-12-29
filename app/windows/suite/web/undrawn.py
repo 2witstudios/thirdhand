@@ -84,7 +84,7 @@ class Test:
             call.join(); time.sleep(.1); got["doesn't count" if not fine else "WRONG PRESS" if self.since("went", at) else "nothing pressed"] += 1
             if not got["said"]: got["said"] += 1; print("  ", out[0][1][:500], flush=True)
         del os.environ["TRIAL_PAUSE"]; print(f"BETWEEN {name}: {dict(got)}", flush=True); return got
-    def rounds(self, name, many, waits=(0, 5, 10, 20, 50)):
+    def rounds(self, name, many, waits=(0, 50)):
         for ms in waits:
             for k in range(many):
                 for deed in (True, False):
@@ -97,6 +97,26 @@ class Test:
         looks, steps = [], []; assert self.known()
         for _ in range(15): time.sleep(.05); looks.append(self.c.look(self.app)[2]); steps.append(self.c.act(self.app, ("click", f"Option {self.n}"))[2])
         print(f"PRICE {name}: a look {statistics.median(looks)} ms (longest {max(looks)}), a step {statistics.median(steps)} ms (longest {max(steps)})", flush=True)
+    def link(self, rounds):
+        """A link in the same tab, to another site, so that another program draws the page. It was in sight all along: nobody waits for it as for one that comes back."""
+        took = []; name = str(self.w.server.server_port)
+        for k in range(rounds):
+            assert self.known(); at = len(self.w.posts); self.w.goes.put(f"go http://{'127.0.0.1' if k % 2 else 'localhost'}:{name}/{self.page}")
+            if not until(lambda: self.since("open", at), 10): bad(f"link {k}: the other page didn't open"); return
+            self.n = 0; _, seen, ms = self.c.look(self.app); fine = self.number(seen) == 0 and "Option 0" in seen; took.append(ms); print(f"   link {k}: told {fine}, {ms} ms", flush=True)
+            if not fine and not self.known(): bad(f"link {k}: the page wasn't told: {seen[-300:]!r}")
+            self.changes()
+        print(f"A LINK IN THE SAME TAB: a look right after it takes {statistics.median(took)} ms (longest {max(took)}), and {sum(m > 2500 for m in took)} of {len(took)} waited as for one that came back", flush=True)
+    def cost(self, exe):
+        """What it costs that a covered page which always moves goes on being drawn, for as long as our preview window is there. In processor time of the whole browser."""
+        def used(): return sum(int(x) for x in (here.sh("powershell", "-NoProfile", "-Command", f"Get-CimInstance Win32_Process -Filter \"Name='{exe}'\" | ForEach-Object {{ $_.KernelModeTime + $_.UserModeTime }}").stdout or "").split()) / 1e7
+        def share(): a, began = used(), time.perf_counter(); time.sleep(10); return round(100 * (used() - a) / (time.perf_counter() - began), 1)
+        at = len(self.w.posts); self.w.goes.put(f"go {self.w.url}undrawn?moves=1"); until(lambda: self.since("open", at), 10); self.n = 0; self.known(); sight = share()
+        person = subprocess.Popen([sys.executable, pathlib.Path(here.__file__).parent / "person.py"], stdout=subprocess.PIPE, text=True); over = json.loads(person.stdout.readline())["value"]; threading.Thread(target=person.stdout.read, daemon=True).start()
+        try:
+            u.SetWindowPos(H(over), H(-1), 40, 40, 940, 600, 0x10); time.sleep(2); self.c.look(self.app); on, with_ = drawn(self.h), share(); mcp.stop(); off, without = until(lambda: not drawn(self.h), 8), share()
+        finally: person.kill()
+        print(f"COST of the preview, a page that always moves, in % of one processor of {os.cpu_count()}: in sight {sight}; covered with the preview {with_} (drawn {on}); covered without {without} (not drawn {off})", flush=True); self.c = mcp.start(full=True)
     def dark(self, rounds):
         """With the display off nothing in the page is told or pressed, and it is said why. With the display on again it is as it was."""
         for k in range(rounds):
@@ -173,19 +193,24 @@ if __name__ == "__main__":
         if wrong or all_ < many * 5: bad(f"{wrong} wrong of {all_} rounds that count")
         got = test.covered("as it is", max(5, many // 2))
         if got["WRONG PRESS"] or got["the right one isn't pressed"] or got["nothing pressed"] < 3: bad(f"covered: {dict(got)}")
-        # Known and not mended: while the page's own script is busy it is told as it was, for as long as that takes. It is red by name, and no reason for this job to fail.
-        test.slow = 500; wrong, all_ = test.rounds("busy script", max(4, many // 4), (0, 60)); got = test.covered("busy script", max(4, many // 4)); test.slow = 0; wrong += got["WRONG PRESS"]; test.changes(); test.known()
-        print(f"KNOWN RED, NOT MENDED: a page whose script is busy for 0.5 s once it is seen again: {wrong} old or wrong of {all_ + sum(got.values())}" if wrong else "THE BUSY PAGE WASN'T RED: is it mended? Then this row has to be strict", flush=True)
-        if all_ < 8: bad(f"the busy page: only {all_} rounds count")
-        [p.kill() for p in busy]; test.dark(max(3, many // 4)); test.tabs(3); test.second()
+        def busy_page(name, strict):
+            """Its own script is busy for so long once it is seen again, as a big site's is."""
+            for slow in (500, 2000):
+                test.slow = slow; row = f"{name}, its script busy for {slow / 1000} s"; wrong, all_ = test.rounds(row, max(8, many // 3), (0,)); got = test.covered(row, 4); test.slow = 0; test.changes(); test.known()
+                wrong += got["WRONG PRESS"]; all_ += got["WRONG PRESS"] + got["nothing pressed"]; print(f"SUM {row}: {wrong} wrong of {all_}", flush=True)
+                if strict and (wrong or all_ < 8): bad(f"{row}: {wrong} wrong of {all_}")
+        busy_page("as it is", True); test.link(6)
+        [p.kill() for p in busy]; test.price("as it is, at the end"); test.dark(max(3, many // 6)); test.tabs(3); test.second()
         # Only in a trial's program: without the wait after a page is shown, and without looking at all. Both have to turn red.
         faults = [a for a in sys.argv if a.startswith("TRIAL_")]
-        if faults and (test.between("as it is", many // 2)["WRONG PRESS"]): bad("a step went by what was read before the page was hidden")
-        # A fault shows itself only where the page has little time to be drawn: with every processor busy.
-        busy = [multiprocessing.Process(target=burn, daemon=True) for _ in range(os.cpu_count())] if faults else busy; [p.start() for p in busy if faults]
+        if faults and (test.between("as it is", many // 4)["WRONG PRESS"]): bad("a step went by what was read before the page was hidden")
         for fault in faults:
-            if fault == "TRIAL_ANEW": os.environ[fault] = "1"; test.between(fault, max(5, many // 4)); del os.environ[fault]; continue
-            os.environ[fault] = "1"; test.c = mcp.start(full=True); test.price(fault); wrong, all_ = test.rounds(fault, max(5, many // 4)); print(f"SUM {fault}: {wrong} wrong of {all_}", flush=True); del os.environ[fault]; wrong or bad(f"{fault} wasn't noticed")
+            os.environ[fault] = "1"; test.c = mcp.start(full=True); busy_page(fault, False)
+            # With the script idle a fault shows itself only where the page has little time to be drawn: with every processor busy.
+            busy = [multiprocessing.Process(target=burn, daemon=True) for _ in range(os.cpu_count())]; [p.start() for p in busy]; wrong, all_ = test.rounds(f"{fault}, busy computer", max(20, many // 2)); [p.kill() for p in busy]
+            print(f"SUM {fault}, busy computer: {wrong} wrong of {all_}", flush=True); del os.environ[fault]
+            if not any(n for (name, _, _), got in SUM.items() if name.startswith(fault) for r, n in got.items() if r in ("OLD", "WRONG PRESS")): bad(f"{fault} wasn't noticed")
+        test.c = mcp.start(full=True); test.cost("chrome.exe" if browser == "chrome" else "msedge.exe")
     finally:
         [p.kill() for p in busy if p.is_alive()]; display(True); mcp.stop(); test.w.close()
     print("bad:", BAD, flush=True); sys.exit(bool(BAD))

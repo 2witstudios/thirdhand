@@ -23,8 +23,10 @@ use windows::core::{BOOL, BSTR};
 use crate::act::after;
 use crate::desk::{self, Win, at};
 use crate::read::{self, Node, Walk};
+use crate::rows::Lists;
+use crate::session::{Session, walk};
 use crate::uia::{self, Element};
-use crate::{No, clock, drawn, ears, front, lock, preview};
+use crate::{No, clock, drawn, ears, front, lock, preview, quirks, sight};
 
 /// The browser window that takes the keys.
 pub(crate) fn browser(windows: &[Win]) -> Option<isize> {
@@ -113,6 +115,33 @@ pub(crate) fn busy(page: &Element) -> bool {
 /// Whether a browser's page isn't all there. On the way from one page to the next there is none.
 pub(crate) fn loading(walk: &Walk, windows: &[Win]) -> bool {
     walk.busy || walk.page.is_none() && browser(windows).is_some()
+}
+
+impl Session {
+    /// Reads on until the page says it has loaded, and has stopped growing.
+    pub(crate) fn await_page(&mut self, windows: &[Win], all: &mut Walk, until: Moment) {
+        let mut much = size(all);
+        let again = clock::now() + quirks::MISSED;
+        ears::until(self.pid, clock::left(until), || {
+            let (these, none) = (windows.to_vec(), Vec::new());
+            let Ok(now) = walk(these, None, None, Lists::new(), none, until) else { return true };
+            *all = now;
+            let was = std::mem::replace(&mut much, size(all));
+            // One that has loaded and still has nothing in it after that is empty.
+            let mut empty = false;
+            if much == 0 && clock::left(again).is_zero() {
+                empty = !all.drawing.read.iter().any(|r| sight::misses(r.1));
+                if !empty {
+                    preview::anew();
+                }
+            }
+            let hidden = !all.drawing.lacking.is_empty() && !all.drawing.back();
+            !loading(all, windows) && (empty || hidden || much > 0 && much == was)
+        });
+        if loading(all, windows) {
+            self.waited = Some(all.page.clone());
+        }
+    }
 }
 
 /// How much of a page there is.

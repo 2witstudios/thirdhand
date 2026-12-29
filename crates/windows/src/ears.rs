@@ -33,7 +33,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::process::Process;
-use crate::{choice, claim, clicks, clock, desk, drawn, front, held, order, used};
+use crate::{choice, claim, clicks, clock, desk, front, held, lock, order, sight, used};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -124,6 +124,21 @@ pub(crate) fn listen(pid: u32) -> bool {
     lines.insert(pid, Line { process, events: Vec::new(), count: 0 });
     request(pid, true);
     true
+}
+
+/// Hears the windows of a process that draws for an app too. It is held on to, so that no other gets its number meanwhile.
+pub(crate) fn also(pid: u32) {
+    static OTHERS: Mutex<Vec<(u32, Process)>> = Mutex::new(Vec::new());
+    let mut others = lock(&OTHERS);
+    for (pid, _) in others.extract_if(.., |(_, p)| p.over()) {
+        request(pid, false);
+    }
+    if !others.iter().any(|o| o.0 == pid)
+        && let Some(process) = Process::open(pid)
+    {
+        others.push((pid, process));
+        request(pid, true);
+    }
 }
 
 fn request(pid: u32, on: bool) {
@@ -267,7 +282,7 @@ fn run(ready: &Sender<()>) {
         if m.message == LISTEN && m.hwnd.is_invalid() {
             let pid = m.wParam.0 as u32;
             let new = (m.lParam.0 == 0).then(|| hook(FIRST, LAST, pid));
-            drawn::listens(pid, new.is_some_and(|h| !h.is_invalid()));
+            sight::listens(pid, new.is_some_and(|h| !h.is_invalid()));
             let old = if let Some(new) = new { hooks.insert(pid, new) } else { hooks.remove(&pid) };
             if let Some(old) = old {
                 // SAFETY: a hook this thread set.
@@ -301,6 +316,7 @@ unsafe extern "system" fn heard(
     at: u32,
 ) {
     if event == EVENT_SYSTEM_DESKTOPSWITCH {
+        sight::anew();
         return front::missed();
     }
     let when = || {
@@ -311,7 +327,10 @@ unsafe extern "system" fn heard(
         return front::reported(window.0 as isize, when());
     }
     if object == OBJID_WINDOW.0 && event == EVENT_OBJECT_SHOW {
-        drawn::came(window.0 as isize, when());
+        sight::came(window.0 as isize, when());
+    }
+    if object == OBJID_WINDOW.0 && [EVENT_OBJECT_HIDE, EVENT_OBJECT_DESTROY].contains(&event) {
+        sight::went(window.0 as isize, when());
     }
     if object == OBJID_WINDOW.0 && [EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW].contains(&event) {
         order::lay_on_its_app(window.0 as isize);
