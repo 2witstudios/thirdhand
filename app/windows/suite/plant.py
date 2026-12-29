@@ -1,0 +1,62 @@
+"""Takes out one of the hands' own checks at a time, and puts the source back.
+
+  plant.py --tests     each fault that a unit test has to notice: exits 1 if one stays green
+  plant.py NAME...     builds a program with that fault for the suites in `web`: build/at-full-NAME.exe"""
+import pathlib, shutil, subprocess, sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+SRC = ROOT / "crates/windows/src"
+# name: file, what is there, what stands there instead
+PROGRAMS = {
+    "loading": ("drawn.rs", "self.busy |= self.lacks_page(top);", "self.busy |= top == -1 && self.lacks_page(top);"),
+    "led": ("pages.rs", "if drawn::led(all) {\n                return false;", "if drawn::led(all) {"),
+    "bare": ("sight.rs", "if sure(page, || says_nothing(page)) {", "if drawn::inside(page).is_some_and(|w| w.kids().iter().all(drawn::empty)) {"),
+    "early": ("sight.rs", "(s.bare, s.filled) = (Some(now), false);", "(s.bare, s.filled) = (Some(now), true);"),
+    "framed": ("sight.rs", "    heard(|h| h.framed(page));", "    if page == -1 {\n        heard(|h| h.framed(page));\n    }"),
+}
+# The same, and before it the test that has to turn red.
+TESTS = {
+    "another-website": ("frames::tests::a_yes_for_one", "frames.rs", "    moved || now.role", "    moved && now.disabled && !now.disabled || now.role"),
+    "nobody-asks": ("frames::tests::a_step_asks", "session.rs", "if frames::another(control, is) {", "if is.label != control.label {"),
+    "by-its-kind-alone": ("frames::tests::another_page_begins", "frames.rs", "if around != own =>", "if around != own && document =>"),
+    "any-number": ("frames::tests::a_number_that_says", "frames.rs", "(Some(_), Own::Odd) => Begins::Untold,", "(Some(_), Own::Odd) => Begins::Nothing,"),
+}
+
+
+def cargo(*args):
+    return subprocess.run(["cargo", *args, "--locked"], cwd=ROOT, capture_output=True, text=True, encoding="utf8", errors="replace")
+
+
+def planted(file, was, now, then):
+    path = SRC / file
+    whole = path.read_bytes()
+    source = whole.decode("utf8").replace("\r\n", "\n")
+    assert source.count(was) == 1, f"{file} has this {source.count(was)} times: {was}"
+    try:
+        path.write_bytes(source.replace(was, now).encode("utf8"))
+        return then()
+    finally:
+        path.write_bytes(whole)
+
+
+def notices(name, test, *fault):
+    out = planted(*fault, lambda: cargo("test", "-p", "windows-hands", "--lib", test))
+    red = "test result: FAILED" in out.stdout and test in out.stdout
+    print(f"{name}: {'noticed' if red else 'NOT NOTICED'}", flush=True)
+    if not red:
+        print((out.stdout + out.stderr)[-1500:])
+    return red
+
+
+def builds(name):
+    done = planted(*PROGRAMS[name], lambda: cargo("build", "--release", "-p", "thirdhand-windows", "--example", "at-full"))
+    if done.returncode:
+        sys.exit(done.stderr[-1500:])
+    shutil.copy(ROOT / "target/release/examples/at-full.exe", pathlib.Path(__file__).parent / f"build/at-full-{name}.exe")
+    print("built with a fault:", name, flush=True)
+
+
+if sys.argv[1:] == ["--tests"]:
+    sys.exit(not all([notices(name, *fault) for name, fault in TESTS.items()]))
+for wanted in sys.argv[1:]:
+    builds(wanted)

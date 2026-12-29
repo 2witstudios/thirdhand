@@ -68,6 +68,8 @@ jobs:
         run: |
           cargo clippy -p windows-hands -p thirdhand-windows --all-targets --locked --quiet -- -D warnings; if ($LASTEXITCODE) { exit 1 }
           cargo test -p windows-hands -p thirdhand-windows --locked
+      - name: Their tests notice the faults planted for them
+        run: python app/windows/suite/plant.py --tests
       - name: The server's tests, here too
         if: success() || failure()
         timeout-minutes: 6

@@ -1,4 +1,11 @@
+use engine::view::Id;
+use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::w;
+
 use super::*;
+use crate::session::Session;
+use crate::{No, classic};
 
 const PAGE: Option<Frame> = Some((6, 20));
 
@@ -51,4 +58,46 @@ fn a_yes_for_one_website_is_none_for_another_that_was_read_since() {
     assert!(!another(&on(&[allowed]), &on(&[allowed, "", outer])));
     assert!(!another(&judged, &on(&["devtools://devtools/bundled/inspector.html"])));
     assert!(another(&judged, &Control { label: "Delete".into(), ..judged.clone() }));
+}
+
+/// The same through a whole step's own check. A control that needs no browser: the option of a pop-up that is never shown.
+#[test]
+fn a_step_asks_whose_page_it_is_now() {
+    let style = WINDOW_STYLE((CBS_DROPDOWNLIST | CBS_HASSTRINGS) as u32);
+    // SAFETY: a window of our own, which is never shown and gone at the end, and a text that lives for the call.
+    let (popup, desktop) = unsafe {
+        let popup = CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            w!("COMBOBOX"),
+            None,
+            style,
+            0,
+            0,
+            50,
+            50,
+            Some(HWND_MESSAGE),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        SendMessageW(popup, CB_ADDSTRING, Some(WPARAM(0)), Some(LPARAM(w!("Pay").as_ptr() as isize)));
+        (popup, uia::uia().unwrap().api.GetRootElement().unwrap())
+    };
+    let on = |page: &str| {
+        let control = Control { place: Place::page(page, None), ..Control::default() };
+        let of = Node { window: popup.0 as isize, ..read::bare(&desktop.clone().into(), control, 0) };
+        let mut option = classic::options(&of).remove(0);
+        option.control.id = Id(1);
+        option
+    };
+    let (allowed, forbidden) = (on("https://a.example/"), on("https://b.example/"));
+    let mut session = Session::new(std::process::id());
+    session.nodes.insert(Id(1), allowed.clone());
+    assert!(session.same(&allowed.control).is_ok());
+    // Another look has read it since.
+    session.nodes.insert(Id(1), forbidden);
+    assert!(matches!(session.same(&allowed.control), Err(No::Changed)));
+    // SAFETY: made above, by this thread.
+    unsafe { DestroyWindow(popup) }.unwrap();
 }
