@@ -172,7 +172,9 @@ impl Trial {
             }
         }
         let whole = |v: &View| here(v) && v.controls.iter().any(|c| words(c).contains("Inner"));
-        if let Some(seen) = self.until(3000, whole) {
+        // Safari takes up to 12 s until it tells a paper by itself, and one in a page wasn't there after 3 (run 52578100395).
+        let most = if name.starts_with("pdf") { 15_000 } else { 3000 };
+        if let Some(seen) = self.until(most, whole) {
             // Browsers tell a page in parts.
             pause(300);
             return self.until(1500, here).or(Some(seen));
