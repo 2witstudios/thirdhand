@@ -151,12 +151,8 @@ pub(crate) fn afresh() {
 
 /// The same for what may have been so since then.
 pub(crate) fn afresh_since(when: Moment) {
-    read(when, ears::ticked(when));
-}
-
-fn read(when: Moment, at: u64) {
     while let Some(window) = desk::front() {
-        if came(window, when, at) {
+        if came(window, when, ears::ticked(when)) {
             return;
         }
     }
@@ -234,15 +230,8 @@ pub(crate) fn reported(window: isize, at: u64) {
     }
     let there = move || desk::front().filter(|w| pid != 0 && desk::app_of(*w) == pid);
     std::thread::spawn(move || {
-        // When it was seen last not to be there yet: after a try that was refused it can come much later.
-        let mut from = at;
-        let mut came = || {
-            let came = there().is_some();
-            from = if came { from } else { ears::tick() };
-            came
-        };
-        if ears::until(pid, quirks::FRONT, &mut came) {
-            read(clock::now(), from);
+        if ears::until(pid, quirks::FRONT, || there().is_some()) {
+            afresh();
         }
     });
 }
