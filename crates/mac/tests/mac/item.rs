@@ -11,7 +11,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use engine::rules::{Caller, What, Where, Whose};
 use engine::{Call, Engine, Limits};
@@ -81,7 +81,7 @@ fn tries(browser: &'static str, apps: &Path, n: usize) {
         // A page that has only just come in sight counts after 3 s.
         std::thread::park_timeout(Duration::from_secs(4));
         let (mut done, mut had) = (0, 0);
-        for _ in 0..5 {
+        for n in 1..=5 {
             got.lock().unwrap().clear();
             timed::told();
             let call = Call { caller: caller.clone(), person: &person, cancelled: &|| false };
@@ -89,7 +89,7 @@ fn tries(browser: &'static str, apps: &Path, n: usize) {
             let out = engine.act(&call, browser, &step);
             let lent: Vec<_> = out.borrowed.iter().map(|b| b.took).collect();
             println!(
-                "       TRY {browser}, {windows}: failed {}, lent for {lent:.0?}, in front: {:?}",
+                "       TRY {browser}, {windows}, try {n}: failed {}, lent for {lent:.0?}, in front: {:?}",
                 out.failed,
                 timed::told()
             );
@@ -99,12 +99,28 @@ fn tries(browser: &'static str, apps: &Path, n: usize) {
                 println!("FAILED: a key is held");
                 std::process::exit(1);
             }
-            std::thread::park_timeout(Duration::from_secs(1));
-            let has = !got.lock().unwrap().is_empty();
-            println!("       PAGE {browser}, {windows}: had it {has}");
+            // The page can be late to say so, as it is held up again and again and the machine is slow. What came is waited for up to
+            // 5 s, and for a second or two in any case: else it would be counted for the next try.
+            let from = Instant::now();
+            let least = Duration::from_secs(if out.failed { 2 } else { 1 });
+            let mut came = None;
+            while from.elapsed() < least
+                || !out.failed && came.is_none() && from.elapsed() < Duration::from_secs(5)
+            {
+                std::thread::park_timeout(Duration::from_millis(10));
+                if came.is_none() && !got.lock().unwrap().is_empty() {
+                    came = Some(from.elapsed());
+                }
+            }
+            let all = got.lock().unwrap().clone();
+            let has = !all.is_empty();
+            println!(
+                "       PAGE {browser}, {windows}, try {n}: had it {} times, first after {came:.0?}: {all:?}",
+                all.len()
+            );
             if has == out.failed {
                 println!(
-                    "       NEVER ALLOWED {browser}, {windows}: failed {}, and the page had it {has}",
+                    "       NEVER ALLOWED {browser}, {windows}, try {n}: failed {}, and the page had it {has}",
                     out.failed
                 );
             }
