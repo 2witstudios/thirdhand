@@ -99,6 +99,7 @@ pub(super) fn plan(heading: &str, words: &str, buttons: &[(&str, Pressed)]) -> A
         }
         height += high + gap;
     }
+    debug_assert!(placed.iter().all(|(r, ..)| r.left >= margin), "a row is wider than the window");
     height += margin - gap;
     let mut screen = RECT::default();
     // SAFETY: writes to a structure of ours.

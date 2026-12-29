@@ -3,12 +3,15 @@
 use std::ffi::c_void;
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicPtr, Ordering};
+use std::sync::mpsc::channel;
 
 use windows::Win32::Foundation::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
+
+use crate::desk;
 
 const CLASS: PCWSTR = w!("thirdhand icon");
 /// What the icon tells its window, and what that then says to its thread's loop. Any program can post either: it opens a
@@ -17,33 +20,55 @@ const TOLD: u32 = WM_APP;
 const MEANT: u32 = WM_APP + 1;
 static OURS: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
 
-/// Puts it there. It belongs to this thread, whose loop asks [`meant`] of each message.
-pub fn show() {
-    // SAFETY: the names outlive the process, and the window is this thread's for as long as that lives.
+/// Puts it there, and calls `settings` each time the person presses it or `thirdhand settings` is run. On a thread of its
+/// own, since Explorer can take its time, and the stop key can't wait for that. Once this returns, its window is there.
+pub fn show(settings: impl Fn() + Send + 'static) {
+    let (tell, told) = channel();
+    std::thread::spawn(move || {
+        let made = window();
+        let _ = tell.send(());
+        let Ok(window) = made else { return };
+        put(window);
+        let mut m = MSG::default();
+        // SAFETY: the window is this thread's, and the message lives here.
+        unsafe {
+            while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+                if m.message == MEANT {
+                    settings();
+                }
+                DispatchMessageW(&m);
+            }
+        }
+    });
+    let _ = told.recv();
+}
+
+/// The window that hears of it. Never shown. One for messages alone wouldn't hear that the taskbar began anew.
+fn window() -> windows::core::Result<HWND> {
+    // SAFETY: the names outlive the process.
     unsafe {
         let of = GetModuleHandleW(None).unwrap_or_default().into();
         let class =
             WNDCLASSW { lpfnWndProc: Some(proc), hInstance: of, lpszClassName: CLASS, ..Default::default() };
         RegisterClassW(&class);
-        // Never shown. One for messages alone wouldn't hear that the taskbar began anew.
         let (none, own) = (WINDOW_EX_STYLE(0), WS_POPUP);
-        if let Ok(window) = CreateWindowExW(none, CLASS, None, own, 0, 0, 0, 0, None, None, Some(of), None) {
-            put(window);
+        CreateWindowExW(none, CLASS, None, own, 0, 0, 0, 0, None, None, Some(of), None)
+    }
+}
+
+/// Says to this process that the person wants its settings. False if it has no icon yet.
+pub fn press(process: u32) -> bool {
+    let mut last = None;
+    // SAFETY: the name outlives the calls, and the message holds numbers.
+    unsafe {
+        while let Ok(window) = FindWindowExW(None, last, CLASS, None) {
+            if desk::app_of(window.0 as isize) == process {
+                return PostMessageW(Some(window), MEANT, WPARAM(0), LPARAM(0)).is_ok();
+            }
+            last = Some(window);
         }
     }
-}
-
-/// Whether the person pressed it, or `thirdhand settings` was run.
-pub(crate) fn meant(m: &MSG) -> bool {
-    m.message == MEANT
-}
-
-/// Says to the process that stays that the person wants its settings. False if it has no icon yet.
-pub fn press() -> bool {
-    // SAFETY: the name outlives the call, and the message holds numbers.
-    unsafe {
-        FindWindowW(CLASS, None).is_ok_and(|w| PostMessageW(Some(w), MEANT, WPARAM(0), LPARAM(0)).is_ok())
-    }
+    false
 }
 
 /// Takes it away, or it would stay there until the mouse comes by.

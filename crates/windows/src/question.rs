@@ -207,6 +207,8 @@ pub fn ask(heading: &str, words: &str, buttons: &[(&str, Pressed)], over: &dyn F
     let Some(_turn) = Turn::take(over) else { return Pressed::Nothing };
     let asking = plan(heading, words, buttons);
     let (r, fonts) = (asking.place, asking.fonts);
+    // The sound of a warning is for a question that can be allowed.
+    let yes = buttons.iter().any(|(_, is)| *is == Pressed::Allow);
     // The whole question is the window's name, which is what a screen reader reads out.
     let name = HSTRING::from(format!("{heading}\n{words}"));
     // SAFETY: the window is this thread's, and gone when this ends. So are its fonts.
@@ -240,7 +242,9 @@ pub fn ask(heading: &str, words: &str, buttons: &[(&str, Pressed)], over: &dyn F
         let answer = made.map_or(Pressed::Unseen, |window| {
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
             ASKING.set(Some(asking));
-            let _ = MessageBeep(MB_ICONWARNING);
+            if yes {
+                let _ = MessageBeep(MB_ICONWARNING);
+            }
             let answer = wait(window, over);
             ASKING.set(None);
             let _ = DestroyWindow(window);

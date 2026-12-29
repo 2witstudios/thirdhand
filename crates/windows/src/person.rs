@@ -24,9 +24,9 @@ const KEYS: [(HOT_KEY_MODIFIERS, VIRTUAL_KEY); 3] = [
     (HOT_KEY_MODIFIERS(MOD_CONTROL.0 | MOD_ALT.0), VK_PAUSE),
 ];
 
-/// Calls `stop` each time the person presses the stop key, and `settings` when they press the icon beside the clock, on
-/// this thread, for as long as the process lives.
-pub fn listen(stop: impl Fn(), settings: impl Fn()) {
+/// Calls `stop` each time the person presses the stop key, on this thread, for as long as the process
+/// lives.
+pub fn stop_key(stop: impl Fn()) {
     // SAFETY: the keys and the messages belong to this thread, and the message lives here.
     unsafe {
         for (held, key) in KEYS {
@@ -39,8 +39,6 @@ pub fn listen(stop: impl Fn(), settings: impl Fn()) {
             if m.message == WM_HOTKEY {
                 stop();
                 let _ = MessageBeep(MB_ICONHAND);
-            } else if crate::icon::meant(&m) {
-                settings();
             }
             DispatchMessageW(&m);
         }
