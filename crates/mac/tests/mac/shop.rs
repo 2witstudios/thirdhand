@@ -54,6 +54,12 @@ const n = +location.search.slice(1);
 h.textContent = 'Page ' + n;
 a.href = '/plain?' + (n + 1);
 </script>";
+/// The same, and each is on another website than the last: to a browser these two names are two.
+const ACROSS: &str = "<!doctype html><title>Across</title><h1 id=h></h1><a id=a>Next</a><script>
+const n = +location.search.slice(1), other = location.hostname == 'localhost' ? '127.0.0.1' : 'localhost';
+h.textContent = 'Site ' + n + ' on ' + location.hostname;
+a.href = 'http://' + other + ':' + location.port + '/across?' + (n + 1);
+</script>";
 /// Has the browser make the next page ready before anybody goes there.
 const BEFORE: &str = "<!doctype html><title>Before</title><button id=g>Go on</button><script>
 const next = '/ahead?' + location.search.slice(1) + '&' + Math.random(), rules = document.createElement('script');
@@ -101,6 +107,7 @@ pub(crate) fn serve() -> u16 {
                     () if asked.contains(" /kept") => KEPT,
                     () if asked.contains(" /away") => AWAY,
                     () if asked.contains(" /plain") => PLAIN,
+                    () if asked.contains(" /across") => ACROSS,
                     () if asked.contains(" /before") => BEFORE,
                     () if asked.contains(" /ahead") => AHEAD,
                     () => PAGE,

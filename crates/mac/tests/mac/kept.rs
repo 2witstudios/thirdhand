@@ -240,6 +240,25 @@ impl Trial {
         assert!(self.counts.get() || waited == 0, "a link was waited for");
     }
 
+    /// A link that leads to another website is told within 5 s of the click, however it is waited for.
+    pub(super) fn across(&self, port: u16) {
+        self.opens(&format!("http://127.0.0.1:{port}/across?0"));
+        self.until("Site 0 on 127.0.0.1");
+        pause(3500);
+        let mut took = Vec::new();
+        for n in 1..=10 {
+            let site = if n % 2 == 0 { "127.0.0.1" } else { "localhost" };
+            let began = clock::now();
+            self.does(&json!([{"do": "click", "target": "Next"}]));
+            self.until(&format!("Site {n} on {site}"));
+            took.push(clock::now().since(began));
+            println!("       a link to another website, {n}: told after {:?}", took[n - 1]);
+        }
+        let over = |ms| took.iter().filter(|t| **t > Duration::from_millis(ms)).count();
+        println!("RESULT {}: {} of 10 links to another website were waited for", self.browser, over(2900));
+        assert!(self.counts.get() || over(5000) == 0, "a page of another website wasn't told in time");
+    }
+
     /// Chrome alone does this. A known limit where the agent's own click leads there, so it is only counted, in a trial.
     pub(super) fn ahead(&self, port: u16) {
         let counts = self.counts.replace(true);
