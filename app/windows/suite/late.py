@@ -38,8 +38,8 @@ def list_opens(before):
 try:
     find_field(app); print(f"## {NAME}", flush=True)
     for name, do in STEPS.items():
-        found = tries = 0
-        while found < 6 and tries < 24:
+        found = tries = 0; listed = name == "choose" and NAME == "winui"  # in 1 of 4 to 1 of 10 rounds it goes wrong without the mend, so it takes them all
+        while (found < 6 or listed) and tries < 24:
             tries += 1; order.leave(); time.sleep(.4); do_now = tuple(w.format({"row": 1001 + tries % 4, "choose": ("Team", "Enterprise", "Free")[tries % 3]}.get(name, tries)) for w in do)
             past = app.rows(); got = {}; agent = threading.Thread(target=lambda: got.update(out=c.act(app.id, do_now)[1])); at = [0]
             own = lambda: app.rows()[len(past):]
@@ -47,7 +47,7 @@ try:
                 u.PostMessageW(t.HWND(u.FindWindowW(None, f"Proof {NAME}")), 0x8000, 0, 0); agent.start(); end = time.time() + 2
                 while not any(r["what"] == "a press waits" for r in own()) and time.time() < end: time.sleep(.003)
             else:
-                before = others(); agent.start(); list_opens(before) if name == "choose" and NAME == "winui" and tries % 2 else time.sleep(when.uniform(0, .5)); k.SetEvent(ctypes.c_void_p(ask)); end = time.time() + 1
+                before = others(); agent.start(); list_opens(before) if listed else time.sleep(when.uniform(0, .5)); k.SetEvent(ctypes.c_void_p(ask)); end = time.time() + 1
                 while not any(r["what"] == "busy" for r in own()) and time.time() < end: time.sleep(.003)
             fronts = Fronts(); switch_to(u.FindWindowW(None, "Theirs")); came = time.time() * 1e6; person = Person(); agent.join(); time.sleep(.6); person.stop(); fronts.on = False; got["out"] += c.look(app.id)[1]
             rows = own(); heard = [r for r in rows if r["what"] in ("saved", "selected", "changed") and r["control"] != "Theirs"]; late = bool(heard) and heard[0]["at"] > came
