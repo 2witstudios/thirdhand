@@ -121,6 +121,13 @@ fn a_shorter_text_can_be_the_doing_of_any_late_key() {
         ("return", "a", 2, true),
         ("return", "delete", 0, true),
         ("tab", "delete", 0, true),
+        ("ctrl+v", "delete", 0, true),
+        ("ctrl+shift+v", "delete", 0, true),
+        // A letter, one more character of some keyboards, and a cut, which always leaves what a deletion leaves.
+        ("v", "delete", 0, false),
+        ("shift+v", "delete", 0, false),
+        ("ctrl+alt+v", "delete", 0, false),
+        ("ctrl+x", "delete", 0, false),
         ("a", "delete", 0, false),
         ("a", "backspace", 3, false),
         // One for one, or one more, only that key gives.
