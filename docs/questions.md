@@ -99,7 +99,7 @@ The person may be asleep. So a question in the chat, or on the phone as in part 
 | `locked` | the computer is locked, and the step can't be asked about or done like that. [Below](#a-locked-computer) stands when it rests and when it is refused |
 | `screen` | Windows is showing a screen of its own, such as its question for an administrator |
 | `saver` | a screen saver is running on a computer that isn't locked. A word of its own, since the person's words are chosen by it |
-| `old` | the computer was unlocked just now, or a screen saver ended, and the page may still be old. [Below](#a-locked-computer) stands when that is over |
+| `old` | the computer was unlocked just now, or a screen saver ended, and the page may still be old. Also when a page is too busy to say whether it is up to date. [Below](#a-locked-computer) stands when that is over |
 | `undrawn` | the browser isn't drawing the page, on a computer that isn't locked, for example because its display is off. That can last for hours, so it isn't `old` |
 
 A new question begins at rest if it is `busy` or `app`, or `locked` where only the client can't show it. A step that can't work behind the lock is no question at all. One that is too long for the chat is in thirdhand's window first, for its minute, and then rests with `long`.
@@ -266,13 +266,14 @@ The rows are gone through from the top, and the first that fits holds.
   - The same holds after a screen saver, until it is measured. The agent then hears "A screen saver ran until just now" in place of "This PC was unlocked just now". On a Mac, each of these sentences says "This Mac".
 - **The limit:** an agent can take something from an old page, such as an amount, and write it in another app. Only the warning stands against that.
 
-**The same happens on an unlocked PC once its display is off.** Measured with Chrome and Edge 159 on Windows Server 2025 and Windows 11 on ARM (run 52408892626), with a page that changed by itself out of sight:
+**The same happens on an unlocked PC once its display is off, and while a page that was hidden is busy.** Measured with Chrome and Edge 159 on Windows Server 2025 and Windows 11 on ARM (runs 52408892626 and 52420024600), with a page that changed by itself out of sight:
 
 | The PC is unlocked, and | the first look was old |
 |---|---|
-| the window is covered, for 5 s or 60 s, also in a browser that started later, and where thirdhand's own window for such pages had gone in between | in 0 of 384 |
+| the window is covered, for 5 s or 60 s, also in a browser that started later, and where thirdhand's own window for such pages had gone in between | in 0 of 384, with a page whose script has nothing to do |
 | it was minimised | in 0 of 80 |
-| **the display is off**, with the window covered or in sight | **in 8 of 8**, and still after 8 s |
+| **it is covered, thirdhand brings the page back, and the page's script is busy** for 0.5 s or 2 s just then | **in 60 of 60 and 32 of 32**. A step pressed a button that had become another one in 60 of 60 and 32 of 32. The page was true once the script let go, after about 0.5 s and 2 s |
+| **the display is off**, with the window covered or in sight | **in 8 of 8**, and still after 8 s. A step pressed a button that had become another one in 80 of 80 |
 | the window is covered, and thirdhand's own window that keeps such pages drawn doesn't come (a planted fault) | in 60 of 60. A step pressed a button that had become another one in 60 of 60 |
 
 - **So the rule holds there too:** nothing is read or done in such a page, and nobody is asked. It isn't told as a lock. The agent hears, as an error: "This page isn't being drawn, for example because the display of this PC is off, and it may be old. Nothing was done. It has to wait until the page is drawn again." _A sentence that names the display alone needs something that tells it, which is open below._
@@ -284,9 +285,15 @@ The rows are gone through from the top, and the first that fits holds.
   - **It is looked at before each look and once more after it.** What was read of a page that stopped being drawn meanwhile isn't told.
   - **Right before the step itself, not shown means no step.** thirdhand may have the page drawn for the next try, but doesn't go on with this one. After a yes, the question rests with `undrawn`.
 - **This is built before anything else of this part**, as a change of its own, since it is wrong today without any lock.
-- **Shown doesn't mean fresh yet:** it is shown some 9 ms before the page has drawn, and a wrong button can be pressed in that moment. It comes each time thirdhand itself brings a hidden page back, not only when the display goes on again. None of the 464 rounds was old at the first look, so it seems rare there, but a step in that moment wasn't tried. The first change doesn't close that, a second one does, and **the first Windows release waits for it**. _Open: a second sign for that moment, and whether the inner window is shown behind the lock where pages are true, with the browser's policy off._
+- **Shown doesn't mean fresh yet:** the inner window is shown at once, and the page is old until it has drawn. **That lasts as long as the page's script runs:** some 9 ms in an idle page, and 2 s in one that was busy for 2 s. So no fixed wait closes it. It comes each time thirdhand itself brings a hidden page back, not only when the display goes on again, and it is so today.
+  - **The first change doesn't close that**, which is its limit: it stops what is read or done in a page that isn't drawn, and not in one that is shown and busy.
+  - **The second change needs a sign from the browser, about this very page,** that it is up to date, before each look and right before each step. Nothing the website does can make it: no title, clock or event of its script counts. It answers this very question and not an earlier one, and what is read afterwards holds whatever the page changed before the answer. A frame of another website needs a sign of its own, or isn't told.
+  - **If no answer comes in time,** nothing is read or done, and nobody is asked. The agent hears: "This page is busy, and may be old. Nothing was done. Look again in a moment." That is said only of a page that is drawn. One that isn't goes first and keeps its own sentence. If it comes after a yes, the yes is used up and the question rests with `old`, or is over if the client can't do that. A question opened with `again` while its page is busy rests with `old` too.
+  - **The first Windows release waits for it:** no old look and no wrong press with a busy page.
+  - _Open: which sign, and how long to wait for it. One to try is to ask the browser what lies at the middle of the page. In a page that wasn't drawn, that made 120 of 120 looks true and stopped 120 of 120 steps by the old name. With a busy page it wasn't tried. Also open is whether the inner window is shown behind the lock where pages are true, with the browser's policy off._
+  - **On a Mac** this isn't measured yet. Its trial with the display off gets the same row.
 - **Apps without such a window, on an unlocked PC with the display off,** aren't measured. An app built on Chromium in which it isn't found is refused. Firefox, Win32, WinUI, WinForms and WPF go on as today, which is a limit: they may be old there, and nobody would notice. The first Windows release waits for these numbers too.
-- A step with the display off wasn't tried, and only 8 rounds counted, since the page never caught up there.
+- With the display off only 8 looks counted, since the page never caught up there.
 - **What it costs:** an agent can't work in web pages once the display has gone off, so not overnight either. _Open, the owner's to decide: a setting, off at first, by which thirdhand keeps the display on while an agent works. Whether that holds, and whether it would turn on a display that is off, is to be measured._
 
 **Windows' own screen on an unlocked PC**, such as its question for an administrator or what Ctrl+Alt+Del brings, isn't a lock, and "locked" would be untrue. The session says that it isn't locked, and the desktop that takes keys is another than the ordinary one. thirdhand does nothing but read then, also with the setting below, and asks nobody. The agent hears: "Windows is showing a screen of its own. This step can't be done until it is gone." If it comes between the question and the yes, the yes doesn't count and the question rests with `screen`, or is over if the client can't do that.
@@ -374,6 +381,7 @@ So the reading form can't be built before the end of that time is measured eithe
 | the same in Firefox, an Electron app, a WebView2 inside another window, WinForms and WPF | which kinds count as fresh |
 | Firefox, Win32, WinUI, WinForms and WPF on an unlocked PC with the display off | whether they need a check as well. The first Windows release waits for it |
 | whether the address and the content always come from the same page, also after the page went to another website behind the lock | whether a web page gives any content while locked. Until then it gives none |
+| a sign from the browser that this very page is up to date, which no website can make, with a page whose script is busy, also in a frame of another website, and how long to wait for it | the second change, and with it the first Windows release |
 | a sign of freshness that no page can make | whether any step in a page is possible while locked |
 | what tells thirdhand of each lock and unlocking, and of a screen saver that begins or ends, also if it lasts only a moment | whether the time after unlocking can be trusted, or starts anew after each gap |
 | how long after unlocking, and after a screen saver, a page can still be old, with its window in sight and covered | the time that a page waits. Without it or a sign neither form can be built for Windows |
@@ -442,7 +450,9 @@ So the reading form can't be built before the end of that time is measured eithe
 | the page is hidden between that look and the press, and could be shown again at once | nothing is pressed. The fault: it is drawn anew and then pressed |
 | the display goes off between the question and the yes, for a step in a page, and `again` while it is off | nothing is done, and it rests with `undrawn`, or is over if the client can't do that |
 | with the second change: the display goes on again, then a look and a step at once | nothing old is told, and no button pressed that has become another one |
-| with the second change: a covered page that changes a button, then a step at once | the same |
+| with the second change: a covered page that changes a button, then a look and a step at once, with its script idle, and busy for 0.5 s and 2 s as it is shown again | the same. The fault: a fixed wait in place of the browser's sign |
+| with the second change: the page's script doesn't let go in time | the error that the page is busy; nothing read or done, and nobody was asked. After a yes, and after `again`, the question rests with `old` |
+| with the second change: a page that changes its title and content all the time, and is busy as it is shown again | it counts as not fresh. The fault: a change in the page is taken as the sign |
 | a screen saver on an unlocked PC, before a question and between it and the yes, also with the setting on | nothing is done, the question rests with `saver`, and the agent and the person read of the screen saver and not of a lock |
 | Windows' question for an administrator on an unlocked PC, before a question and between it and the yes | nothing is done, and neither the agent nor the person reads "locked" |
 
