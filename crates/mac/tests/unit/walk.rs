@@ -111,7 +111,7 @@ fn a_form_reads_from_top_to_bottom() {
     w.has(4, "AXCheckBox/AXSwitch", "Loud", "0", &[]);
     w.has(5, "AXGroup", "", "", &[9]);
     w.has(6, "AXButton", "Go", "", &[]).disabled = true;
-    w.has(7, "AXRadioButton/AXTabButton", "All", "1", &[]);
+    w.has(7, "AXRadioButton/AXTabButton", "All - Memory usage - 17.7 MB", "1", &[]);
     w.has(8, "AXButton/AXCloseButton", "", "", &[]);
     w.has(9, "AXStaticText", "", "Ready", &[]);
     let want = [

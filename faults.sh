@@ -520,6 +520,23 @@ another-question-spared-in-the-window@lib ~ handing.rs ~ .all(|need| need.what =
 next-is-a-row-without-a-name@file_window_rows ~ giving.rs ~ .filter(|name| !name.is_empty()) ~ .filter(|_| true)
 known-files-asked-twice@file_window_once ~ asking.rs ~ let known = found.given.as_ref().is_some_and(|g| g.files.is_some()); ~ let known = false;
 named-by-a-frame@by_words ~ by_words.rs ~ c.place == of.place && ~ 
+page-renamed-asks-again@page_renamed ~ asking.rs ~ in_page && like_the_page(c) ~ false && in_page && like_the_page(c)
+page-renamed-with-a-sum@page_renamed ~ asking.rs ~ && amounts(&c.label).is_empty() && !carries(&c.label); ~ && !carries(&c.label);
+page-renamed-with-a-file@page_renamed ~ asking.rs ~ && amounts(&c.label).is_empty() && !carries(&c.label); ~ && amounts(&c.label).is_empty();
+page-renamed-with-an-address@page_renamed ~ asking.rs ~ && amounts(&c.label).is_empty() && !carries(&c.label); ~ && amounts(&c.label).is_empty() && !file(&c.label);
+tab-closed-by-another-name@page_renamed ~ asking.rs ~ in_page && used(app, action, view).is_some_and(|c| c.in_page()); ~ in_page && used(app, action, view).is_none_or(|_| true);
+app-renamed-like-a-page@page_renamed ~ asking.rs ~ app.kind == Kind::Browser && !lacks ~ app.kind != Kind::Files && !lacks
+anything-renamed-like-a-page@page_renamed ~ own.rs ~ c.role == Role::Page || matches!(c.role, Role::Window | Role::Tab) && !c.in_page() ~ c.role == Role::Page || !c.role.writes()
+another-tab-is-the-same@page_renamed ~ asking.rs ~ c.tick.map(|t| t as u8), c.selected, ~ c.tick.map(|t| t as u8), c.selected && !renames(c),
+window-around-uncounted@page_renamed ~ asking.rs ~ says::title(app, action, view).hash(&mut all); ~ (says::title(app, action, view).len() > 999).hash(&mut all);
+memory-of-a-pages-own-tab@page_renamed ~ own.rs ~ self.role == Role::Tab && !self.in_page() ~ self.role == Role::Tab
+page-renamed-while-cut@page_renamed ~ asking.rs ~ Kind::Browser && !lacks && ~ Kind::Browser && 
+shortcut-as-if-in-the-page@page_renamed ~ asking.rs ~ Action::Keys(..) | Action::Menu(_) => puts(action), ~ Action::Keys(..) | Action::Menu(_) => puts(action) || true,
+paste-as-if-the-browsers@page_renamed ~ asking.rs ~ Action::Keys(..) | Action::Menu(_) => puts(action), ~ Action::Keys(..) | Action::Menu(_) => puts(action) && false,
+return-as-if-the-browsers@page_renamed ~ asking.rs ~ chord.key == "return" || !chord.commands() => true ~ !chord.commands() => true
+page-named-by-whom-it-is-for@page_renamed ~ asking.rs ~ (draft.whom, draft.sums) ~ (draft.whom.len(), draft.sums)
+page-named-by-what-a-sum-is-for@page_renamed ~ asking.rs ~ (draft.whom, draft.sums) ~ (draft.whom, draft.sums.len())
+memory-of-anything@page_renamed ~ own.rs ~ self.role == Role::Tab && !self.in_page() ~ !self.in_page()
 LIST
 }
 

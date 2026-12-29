@@ -71,8 +71,11 @@ pub const LONGEST_FILE: usize = 400;
 /// The rest is convenience: `choose` gives a file in one step instead of three and is the only one that can say that no
 /// window came, and one question is enough to look through a person's folders.
 /// And 17 so that a row is never called by what another website's frame in it says, one way for all systems.
+/// And 36 so that a page may call itself something else while the person reads the question, and a tab is told without its memory on every
+/// system: 13 of them keep out the browser's own shortcuts and menu items, a page that wasn't read whole, and a name that says whom something
+/// is for or what a sum is for.
 /// A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 16_535;
+pub const MOST_SHIPPED: usize = 16_571;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -126,7 +129,7 @@ const APART: [(&[&str], usize); 8] = [
     // the windows by then stays so.
     // 4 to wait until a row that was just scrolled to is called by its own name, and not by that of the row in its place before.
     // And 11 tell which page asked for such a window, by the rule that both systems share now.
-    (&["crates/windows/", "app/windows/"], 9_464),
+    (&["crates/windows/", "app/windows/"], 9_458),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
@@ -157,7 +160,8 @@ const APART: [(&[&str], usize); 8] = [
     // 191 are for a frame that its page says is there for looks only: browsers then leave out whose it is, and what another website said was
     // told and used as the page's own.
     // 22 because two files are in two parts: they were longer than 400 lines.
-    (&["crates/mac/"], 9_794),
+    // And 1 for a tab that is told without its memory.
+    (&["crates/mac/"], 9_795),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
