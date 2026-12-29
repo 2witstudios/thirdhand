@@ -154,6 +154,7 @@ impl<'a> Run<'a> {
     /// What the agent may hear of the window, by what is allowed now.
     fn tell(&mut self) {
         self.unshown = self.unshown.filter(|of| self.seen.options(*of).next().is_none());
+        self.watch.unfolding.seen(&self.seen);
         self.told = Told::of(&self.seen, &self.watch.app, self.table);
         self.table.read(&self.told);
         self.refs.borrow_mut().learn(&self.told, &self.seen);
@@ -219,8 +220,7 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// The action, as long as it is where the step was to be done. What was meant for one website is never done
-    /// on another, whoever would allow it there.
+    /// The action, if it is where the step was to be done: never on another website, whoever would allow it there.
     pub(crate) fn make(&mut self, make: &Make<'_, 'a>) -> Result<Action, Receipt> {
         let mut action = make(self)?;
         self.seen.recall(self.cursor.get());
@@ -307,7 +307,7 @@ impl<'a> Run<'a> {
             while let Err(Undone::Needs { permit, front }) = done {
                 done = self.later(permit, make, front);
             }
-            self.opened.extend(self.watch.opened.take().map(|of| (of.id, (self.at, of))));
+            self.opened.extend(self.watch.unfolding.last.take().map(|of| (of.id, (self.at, of))));
             match done {
                 Ok(acted) => return Ok(self.refs.borrow_mut().uses(acted)),
                 Err(Undone::Over(receipt)) => return Err(receipt),

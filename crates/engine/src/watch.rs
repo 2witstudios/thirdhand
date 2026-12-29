@@ -17,7 +17,8 @@ use crate::hands::{
 use crate::reach::{blind, cursor};
 use crate::receipt::{Evidence, Reason, Receipt, failed};
 use crate::record::{Front, Who, Window};
-use crate::view::{Control, Id, View};
+use crate::unfolding::Unfolding;
+use crate::view::{Id, View};
 
 /// How long a cancelled call can go unnoticed.
 pub(crate) const NOTICE: Duration = Duration::from_millis(20);
@@ -72,8 +73,7 @@ pub(crate) struct Watch<'a> {
     pub(crate) borrowed: RefCell<Vec<Borrowed>>,
     /// When the first key of the person's came that may have gone to the app, of those heard of in this call.
     pub(crate) key: Option<Moment>,
-    /// The list that the app was asked to open last, until the step that did it has noted that.
-    pub(crate) opened: Option<Control>,
+    pub(crate) unfolding: Unfolding,
     /// Controls that were given something their app may not have heard of. Kept between calls.
     doubts: &'a Doubts,
 }
@@ -99,8 +99,8 @@ impl<'a> Watch<'a> {
         doubts: &'a Doubts,
     ) -> Watch<'a> {
         let Engine { hands, limits, clicks, .. } = engine;
-        let (heard, borrowed) = (Heard::default(), RefCell::default());
-        Watch { hands: &**hands, app, limits, halt, heard, clicks, borrowed, key: None, opened: None, doubts }
+        let (heard, borrowed, unfolding) = (Heard::default(), RefCell::default(), Unfolding::default());
+        Watch { hands: &**hands, app, limits, halt, heard, clicks, borrowed, key: None, unfolding, doubts }
     }
 
     pub(crate) fn now(&self) -> Moment {
@@ -211,10 +211,7 @@ impl<'a> Watch<'a> {
             Undone::Needs { front: front || permit.paused().is_some(), permit }
         };
         let done = self.hands.act(permit, until);
-        // One that gave no answer may still open it.
-        if let (Action::Unfold(of), Ok(_) | Err(Trouble::Hung)) = (&action, &done) {
-            self.opened = Some(of.clone());
-        }
+        self.unfolding.note(&action, ticket, &done, &self.heard);
         match done {
             Ok(answer) => {
                 let mut doubts = self.doubts.0.borrow_mut();
