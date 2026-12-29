@@ -18,7 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::desk::at;
-use crate::{clock, lock, quirks, sight};
+use crate::{clock, lock, quirks};
 
 #[derive(Default)]
 struct Use {
@@ -43,11 +43,12 @@ pub(crate) fn show(pid: u32) -> bool {
     true
 }
 
-/// Hides and shows it: a browser started since hasn't seen it come.
+/// Hides and shows it: a browser started since hasn't seen it come. A page that this hides for a moment has its own window hidden, which
+/// is heard, so no other page has to wait for it.
 pub(crate) fn anew() {
     static WINDOW: OnceLock<isize> = OnceLock::new();
     let window = *WINDOW.get_or_init(make);
-    sight::anew();
+    *lock(&crate::sight::PREVIEWED) = clock::now();
     // SAFETY: a window of ours, shown and hidden by its own thread.
     unsafe {
         let _ = ShowWindowAsync(at(window), SW_HIDE);

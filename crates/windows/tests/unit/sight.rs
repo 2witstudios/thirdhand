@@ -81,3 +81,16 @@ fn a_page_counts_only_after_its_time() {
 fn others_wait_only_once_for_a_page_that_stays_away() {
     assert!(misses(-77) && !misses(-77) && misses(-78));
 }
+
+/// Our own word is heard after all that came before it, from several threads at once, and another program's word is none of ours.
+#[test]
+fn our_own_word_is_heard() {
+    ears::start();
+    let all: Vec<_> = (0..4).map(|_| std::thread::spawn(|| (0..20).all(|_| caught_up()))).collect();
+    assert!(all.into_iter().all(|t| t.join().unwrap()));
+    lock(&AWAITED).push(-5);
+    word(std::process::id() as i32 + 1, -5);
+    assert!(lock(&AWAITED).contains(&-5));
+    word(std::process::id() as i32, -5);
+    assert!(!lock(&AWAITED).contains(&-5));
+}

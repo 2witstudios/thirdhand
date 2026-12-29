@@ -22,6 +22,10 @@ pub(crate) const PREVIEW: Duration = Duration::from_secs(300);
 /// has it shown once more. Not a wait by itself: it ends when the page is there.
 pub(crate) const MISSED: Duration = Duration::from_millis(700);
 
+/// What Windows tells of windows comes some 30 ms late at times, and later with every processor busy. If our own event isn't heard
+/// within this, a page isn't told, nor used. Not a wait by itself: it ends when the event is heard.
+pub(crate) const NEWS: Duration = Duration::from_secs(1);
+
 /// A read that has less time than this can't be asked again: the front is lent for it. Not a wait: a page that came in sight less
 /// than `sight::LONG` ago isn't told then.
 pub(crate) const PATIENT: Duration = Duration::from_secs(1);

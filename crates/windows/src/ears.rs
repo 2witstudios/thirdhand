@@ -274,6 +274,7 @@ fn run(ready: &Sender<()>) {
     ears().thread.store(unsafe { GetCurrentThreadId() }, SeqCst);
     let all = hook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0);
     let switch = hook(EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_DESKTOPSWITCH, 0);
+    let _ = hook(sight::WORD, sight::WORD, 0);
     let mut hooks: HashMap<u32, HWINEVENTHOOK> = HashMap::new();
     let mut m = MSG::default();
     let _ = ready.send(());
@@ -311,10 +312,13 @@ unsafe extern "system" fn heard(
     event: u32,
     window: HWND,
     object: i32,
-    _: i32,
+    child: i32,
     _: u32,
     at: u32,
 ) {
+    if event == sight::WORD {
+        return sight::word(object, child);
+    }
     if event == EVENT_SYSTEM_DESKTOPSWITCH {
         sight::anew();
         return front::missed();
@@ -326,11 +330,8 @@ unsafe extern "system" fn heard(
     if event == EVENT_SYSTEM_FOREGROUND {
         return front::reported(window.0 as isize, when());
     }
-    if object == OBJID_WINDOW.0 && event == EVENT_OBJECT_SHOW {
-        sight::came(window.0 as isize, when());
-    }
-    if object == OBJID_WINDOW.0 && [EVENT_OBJECT_HIDE, EVENT_OBJECT_DESTROY].contains(&event) {
-        sight::went(window.0 as isize, when());
+    if object == OBJID_WINDOW.0 {
+        sight::hears(event, window.0 as isize, when());
     }
     if object == OBJID_WINDOW.0 && [EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW].contains(&event) {
         order::lay_on_its_app(window.0 as isize);
