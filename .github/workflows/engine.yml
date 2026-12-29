@@ -81,14 +81,15 @@ jobs:
   lists:
     if: "!inputs.faults_only"
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     # 100,000 in three parts beside each other, since one machine takes too long for them.
     strategy: { fail-fast: false, matrix: { first: [0, 34000, 68000] } }
     steps:
       - *checkout
       - run: rustup toolchain install
+      # The build is in it, and takes most of two minutes when nothing of it is kept.
       - name: 34,000 lists
-        timeout-minutes: 2
+        timeout-minutes: 5
         env: { LISTS: "34000", FIRST: "${{ matrix.first }}" }
         run: cargo test --profile proof --locked -p engine --test generated -- --nocapture
 
