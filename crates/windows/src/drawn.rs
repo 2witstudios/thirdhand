@@ -28,6 +28,8 @@ use crate::{No, clock, ears, lock, pages, preview, quirks};
 const PAGE: &str = "Chrome_RenderWidgetHostHWND";
 const OFF: &str = "the display is off, so the browser isn't drawing it";
 const NOT: &str = "the browser isn't drawing it";
+/// It names no window that it is drawn in, as one that has only just come.
+const UNKNOWN: &str = "it can't be told whether the browser is drawing it";
 /// Said right before a step. It isn't tried again by itself: what it was judged by may be old.
 const WENT: No = No::Cannot(
     "just before this step the browser stopped drawing the page, so what is known of it may be old. Nothing was done. Look again",
@@ -184,12 +186,13 @@ impl Walk {
         if !self.drawing.hidden.iter().any(|h| h.0 == top) {
             return;
         }
+        let named = self.drawing.hidden.iter().any(|h| h.0 == top && h.1 != 0);
         if self.nodes.len() == first {
             let window = Control { role: Role::Window, ..Control::default() };
             let key = (root.number_in_system(), read::sort(root).0);
             self.nodes.push(Node { key, ..read::bare(root, window, top) });
         }
-        self.drawing.lacking.push((self.nodes[first].key.clone(), why(top)));
+        self.drawing.lacking.push((self.nodes[first].key.clone(), why(top, named)));
     }
 }
 
@@ -229,16 +232,18 @@ pub(crate) fn before(s: &Session, action: &Action, windows: &[Win]) -> Result<()
     if pages.all(|(_, page, began)| draws(*page, *began)) { Ok(()) } else { Err(WENT) }
 }
 
-/// Why the page in this window isn't drawn.
-fn why(top: isize) -> &'static str {
+/// Why the page in this window isn't told. `named`: whether it says which window it is drawn in.
+fn why(top: isize, named: bool) -> &'static str {
     // SAFETY: takes a handle; for none it says no.
     let folded = unsafe { IsIconic(at(top)) }.as_bool();
     if folded {
         MINIMISED
     } else if display_off() {
         OFF
-    } else {
+    } else if named {
         NOT
+    } else {
+        UNKNOWN
     }
 }
 

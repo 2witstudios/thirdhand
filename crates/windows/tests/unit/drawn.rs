@@ -10,6 +10,9 @@ fn a_page_without_a_window_is_not_drawn() {
     assert_eq!(up(0), None);
     let now = clock::now();
     assert!(!told(0, now) && !told(-1, now) && !draws(0, now));
+    if !display_off() {
+        assert!(why(desktop, false) == UNKNOWN && why(desktop, true) == NOT, "which of the two it is");
+    }
 }
 
 /// One that was just shown isn't told yet as it is now, nor one that may just have been drawn anew. And nothing is known of one
