@@ -66,8 +66,9 @@ pub const LONGEST_FILE: usize = 400;
 /// window of a browser that the step is in and not the first one, and nothing of the browser's own tab that the window's name says already. And 4 so that a question names no other window where nothing tells which one a menu is for. And 5 so that an agent whose question gets an earlier
 /// answer hears that nobody was asked this time. And 36 so that a page may call itself something else while the person reads the question, and
 /// a tab is told without its memory on every system: 13 of them keep out the browser's own shortcuts and menu items, a page that wasn't
-/// read whole, and a name that says whom something is for or what a sum is for. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 16_132;
+/// read whole, and a name that says whom something is for or what a sum is for. And 9 so that an agent hears which browser to use
+/// instead of one whose pages are never told, and isn't sent to a new tab there. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 16_141;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -106,8 +107,8 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
     // agent use something before its first key, as the rule for keys wants. 10 tell whose a key was before its app ended. 9 are a window without its page and a locked computer. The last 9 have it withhold what is in a window for files.
-    // 14 are a clipboard, on which something else can be copied at any moment.
-    (&["crates/hands/"], 2_591),
+    // 14 are a clipboard, on which something else can be copied at any moment. 1 is a browser whose pages are never told.
+    (&["crates/hands/"], 2_592),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.
@@ -129,7 +130,8 @@ const APART: [(&[&str], usize); 8] = [
     // 4 to wait until a row that was just scrolled to is called by its own name, and not by that of the row in its place before.
     // 679 so that a page of Chrome or Edge is told and used only while its browser draws it. 13 of those say that a page is still loading
     // also where another window of the browser has one, and 18 that a question which the browser doesn't answer is never taken for an answer.
-    (&["crates/windows/", "app/windows/"], 10_136),
+    // 1 says that no other browser is named yet.
+    (&["crates/windows/", "app/windows/"], 10_137),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
