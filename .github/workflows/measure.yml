@@ -23,7 +23,7 @@ jobs:
       - shell: bash
         if: success() || failure()
         run: |
-          n=0; r() { echo "=== $*"; timeout 900 "$@"; e=$?; echo "=== exit $e: $*"; }
+          set +e; n=0; r() { echo "=== $*"; timeout 900 "$@"; e=$?; echo "=== exit $e: $*"; }
           s="python app/windows/suite/web/elsewhere.py ${{ matrix.browser }}"
           r $s 18 held there back; [ $e = 0 ] || n=1
           r $s 20 list; [ $e = 0 ] || n=1
