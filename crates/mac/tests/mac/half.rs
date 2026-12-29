@@ -132,8 +132,8 @@ impl Try {
         });
     }
 
-    /// The names on the disk in the end, once the person is back and the window is gone. Nothing if the round doesn't count.
-    fn goes_behind(&mut self, columns: bool, clicks: bool) -> Option<Vec<String>> {
+    /// The names on the disk after the click, once the person is back, and in the end with the window gone. Nothing if the round doesn't count.
+    fn goes_behind(&mut self, columns: bool, clicks: bool) -> Option<[Vec<String>; 3]> {
         let round = format!("half a name from behind, in columns {columns}, the agent clicks {clicks}");
         self.opens(false);
         if !self.renames(false) {
@@ -155,37 +155,38 @@ impl Try {
         if stands.is_none() && window {
             println!("       THE FIELD ISN'T TOLD FROM BEHIND, but a window of the kind that had it is");
         }
-        // With the field gone and no window of its kind, macOS has ended the writing.
-        let ended = stands.as_deref() != Some(STANDS) && !window || before != self.names;
+        // The field says something else, or it is gone with its window: macOS has ended the writing.
+        let ended = stands.as_ref().map_or(!window, |stands| stands != STANDS) || before != self.names;
         let done = clicks.then(|| self.read().and_then(|view| self.presses(&view, By::AgentOnCancel)));
         std::thread::park_timeout(PAUSE * 2);
         let ((still, _), after) = (panel::renaming(self.run), within(&self.at));
-        let open = self.read().is_ok_and(|v| !v.withheld.is_empty());
+        let open = self.read().map(|v| !v.withheld.is_empty());
         // A name can be taken only as the app comes back.
         let _ = Command::new("open").args(["-a", self.browser]).status();
         std::thread::park_timeout(PAUSE * 2);
-        let back = within(&self.at);
+        let (back, came) = (within(&self.at), panel::in_front());
         self.cancels();
         std::thread::park_timeout(PAUSE);
         let last = within(&self.at);
         println!(
             "       HALF A NAME FROM BEHIND, in columns {is}, by `open`: in front {front}; the field said {stands:?}, its window there \
-             {window}, the disk {before:?}; the click: {done:?}; then the field {still:?}, the window for files open {open}, the disk \
-             {after:?}; back in front {back:?}; in the end {last:?}"
+             {window}, the disk {before:?}; the click: {done:?}; then the field {still:?}, the window for files open {open:?}, the disk \
+             {after:?}; back in {came} {back:?}; in the end {last:?}"
         );
         self.same();
-        let shown = half && is == columns && front.contains("Finder");
+        let shown = half && is == columns && front.contains("Finder") && came.contains(self.browser);
         if shown && ended {
             println!("       NOT TRIED, {round}: macOS ended it, and the disk had {before:?}");
             return None;
         }
         let right = match &done {
-            None | Some(Ok(_)) => true,
+            None => true,
+            Some(Ok(_)) => matches!(open, Ok(false)),
             // Refused, so the name has to be there still.
             Some(done) => held::by_the_look(done) && still == stands && after == before,
         };
         self.check(&round, shown && right, &(shown, &done));
-        (shown && right).then_some(last)
+        (shown && right).then_some([after, back, last])
     }
 
     /// The same buttons while a file is selected and no name is being written: both go. A browser that can't say where its cursor is would
