@@ -88,7 +88,7 @@ fn used(action: &Action, view: &View) -> Option<Control> {
 }
 
 /// The windows that a browser's own buttons, menus and keys can be about: the one they or the cursor are in, or else any.
-fn windows<'v>(action: &Action, view: &'v View) -> Vec<&'v [Control]> {
+pub(crate) fn windows<'v>(action: &Action, view: &'v View) -> Vec<&'v [Control]> {
     let id = used(action, view).map(|c| c.id);
     let all = || view.controls.chunk_by(|_, next| next.depth > 0);
     let its = all().find(|window| window.iter().any(|c| Some(c.id) == id));

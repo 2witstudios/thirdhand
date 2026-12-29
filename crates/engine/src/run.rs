@@ -355,7 +355,8 @@ impl<'a> Run<'a> {
             // With no hope of proof, still see what comes of it. What has a state to show is as asked then.
             let answered = !hope && (changed || !receipt::by_word(acted));
             if answered || self.watch.now() >= end {
-                return receipt::unconfirmed(acted, &self.seen, &self.watch.heard, changed);
+                let receipt = receipt::unconfirmed(acted, &self.seen, &self.watch.heard, changed);
+                return receipt.because(self.seen.undrawn());
             }
             if let Err(Receipt::Failed(why)) = self.watch.pause(end) {
                 return unseen(why);

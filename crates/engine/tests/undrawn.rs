@@ -146,3 +146,87 @@ fn a_page_that_goes_proves_nothing() {
     assert!(out.text.contains("SENT, NOT CONFIRMED") && out.text.contains(SAYS), "{}", out.text);
     assert!(!out.text.contains("didn't change"), "{}", out.text);
 }
+
+fn back_again(desk: &Desk) {
+    let mut world = desk.fake.world();
+    let app = &mut world.apps[0];
+    app.widgets.iter_mut().filter(|w| w.control.in_page()).for_each(|w| w.hidden = false);
+    app.pageless.clear();
+}
+
+/// Two windows, one drawn and one not. The page in the other is asked about, or isn't allowed.
+#[test]
+fn a_page_in_another_window_is_asked_about_as_ever() {
+    for host in ["https://news.example/", "https://bank.example/", ""] {
+        let theirs = vec![w(Role::Page, "").at(host), w(Role::Text, "Balance 12").at(host)];
+        let desk = desk(Level::Ask, [bar("shop.example"), bar(host), theirs].concat());
+        let window = desk.fake.world().apps[0].widgets[0].control.id;
+        desk.fake.world().apps[0].pageless = vec![(window, Some(OFF))];
+        // While one website isn't allowed, one that can't be told could be that.
+        let desk = if host.is_empty() { desk.without_never() } else { desk };
+        desk.person.yes.store(true, Ordering::SeqCst);
+        let never = host.contains("bank");
+        let text = desk.look("App");
+        assert!(text.contains(SAYS) && text.contains("Balance") != never, "{host}: {text}");
+        assert_eq!(text.contains("not allowed: bank.example"), never, "{text}");
+        let name = if host.is_empty() { UNTOLD } else { "news.example" };
+        let asked = desk.asked();
+        assert!(
+            if never { asked.is_empty() } else { asked.len() == 1 && asked[0].contains(name) },
+            "{asked:?}"
+        );
+    }
+}
+
+/// Another address is typed there. What came of it isn't to be seen, and the receipt says why.
+#[test]
+fn an_address_is_typed_and_not_seen_to_work() {
+    let desk = at_field(undrawn(Level::Full));
+    let out = desk.does(&[("type", "Address and search bar", "https://shop.example/cart"), RETURN]);
+    assert_eq!(desk.fake.world().journal.len(), 2, "{}", out.text);
+    assert!(desk.asked().is_empty(), "{:?}", desk.asked());
+    let sent = out.text.lines().find(|line| line.starts_with("2. ")).unwrap();
+    assert!(sent.contains("SENT, NOT CONFIRMED") && sent.contains(OFF), "{}", out.text);
+}
+
+/// The page is there again. The yes was for then.
+#[test]
+fn a_yes_is_used_up_by_a_page_that_went() {
+    let desk = with(does(w(Role::Button, "Pay now").at(SHOP), 1));
+    let person = Leaves(&desk, Mutex::default());
+    let call = Call { person: &person, ..desk.call() };
+    for asked in [1, 2] {
+        back_again(&desk);
+        let out = desk.engine.act(&call, "App", &json!([{"do": "click", "target": "Pay now"}]));
+        assert_eq!(person.1.lock().unwrap().len(), asked, "{}", out.text);
+        assert!(out.failed && desk.record().is_empty(), "{}", out.text);
+    }
+}
+
+/// A button that isn't there ends what was chosen in its form. With the page missing nobody knows whether it is there.
+#[test]
+fn a_page_that_goes_ends_nothing_that_was_chosen() {
+    for its_own in [true, false] {
+        let goes = (8..=11).map(|id| Does::Show(id, false)).collect();
+        let cancel = w(Role::Button, "Cancel").at(SHOP).does(goes);
+        let form = vec![page(), w(Role::Checkbox, "Public").at(SHOP), cancel];
+        // A small window can ask about what is behind it. This is none.
+        let rest = vec![w(Role::Text, "Shipping").at(SHOP); 40];
+        let save =
+            [vec![does(w(Role::Button, "Save").at(SHOP), 1)], rest, vec![w(Role::Window, "Other")]].concat();
+        let desk = desk(Level::Ask, [bar("shop.example"), form, save].concat()).without_never();
+        desk.person.yes.store(true, Ordering::SeqCst);
+        assert!(!desk.does(&[("click", "Public", "")]).failed);
+        let window = desk.fake.world().apps[0].widgets[if its_own { 0 } else { 51 }].control.id;
+        desk.fake.world().apps[0].pageless = vec![(window, Some(OFF))];
+        let out = desk.does(&[("click", "Cancel", "")]);
+        assert_eq!(desk.fake.world().journal.len(), 2, "{}", out.text);
+        desk.person.asked.lock().unwrap().clear();
+        back_again(&desk);
+        // The form is at its next page, where that isn't in sight.
+        desk.fake.world().apps[0].widgets[8].hidden = true;
+        desk.does(&[("click", "Save", "")]);
+        let named = desk.asked().iter().any(|what| what.contains("“Public”"));
+        assert_eq!(named, its_own, "{:?}", desk.asked());
+    }
+}

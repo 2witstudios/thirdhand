@@ -3,7 +3,7 @@
 //! after it, however that was done: by a click, a key, or by the page itself because of the step.
 
 use crate::deeds::turns;
-use crate::done_on::places;
+use crate::done_on::{places, windows};
 use crate::draft::along as shown;
 use crate::found::Found;
 use crate::guard::Case;
@@ -132,7 +132,9 @@ impl Choices {
         // An address can lead nowhere, to a question first, or to another place on the same page.
         let stays = |b: &Control| b.in_page() && now.get(b.id).is_some();
         let other = now.controls.iter().any(Control::in_page) && !before.controls.iter().any(stays);
-        let away = |c: &Control| if left { other } else { ends && gone(c) };
+        // What wasn't read may be there all the same.
+        let read = !windows(action, before).iter().any(|window| now.lacks(window));
+        let away = |c: &Control| read && if left { other } else { ends && gone(c) };
         self.all.iter_mut().filter(|h| away(&h.c)).for_each(|h| h.over = true);
         let few = self.all.len() < 200;
         self.all.retain(|h| few || !h.over);

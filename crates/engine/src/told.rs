@@ -112,9 +112,9 @@ impl Told {
         Told { view, withheld, by: distinct(by), whole }
     }
 
-    /// Whether there is somebody to ask about this page. One that isn't told only because it could be old isn't asked about.
+    /// Whether the person can be asked about this page. Not if it isn't there because it could be old. Another window's is.
     pub(crate) fn can_ask(&self, page: &Place) -> bool {
-        page.sites() != [&Site::Untold] || self.undrawn().is_none()
+        self.undrawn().is_none() || self.controls.iter().any(|c| c.place == *page)
     }
 
     /// The page to ask the person for: the one whose website is named, or the window's own if none is.
