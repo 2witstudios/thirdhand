@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cases::{CASES, TURNS, Want};
-use engine::rules::{Answer, Caller, Level, Rule, What, Where};
+use engine::rules::{Answer, Caller, Level, Where};
 use engine::{Call, Engine, Limits};
 use hands::{Action, App, Control, Hands, LONGEST_CALL, Place, Role, Scope, Site, View};
 use mac_hands::{Mac, clock, front};
@@ -69,6 +69,8 @@ impl Trial {
 
     fn all(mut self) -> Vec<String> {
         self.show("plain");
+        // A browser takes up to 10 s after its start until its first page is told.
+        self.until(20_000, |v| !v.loading && v.controls.iter().any(|c| c.words().contains("Case plain.")));
         // Those named here, or all of them.
         let only = std::env::var("THIRDHAND_ROWS").unwrap_or_default();
         let wanted = |name: &str| only.is_empty() || only.split(',').any(|o| name.starts_with(o));
@@ -325,23 +327,32 @@ impl Trial {
         }
     }
 
-    /// Whose website the person is told it is: to look at it, to press a key in it, and to click on it once it may be looked at.
+    /// Whose website the person is told it is: to look at it, to press a key in it, and to click on it once the website is allowed.
     fn asked(&mut self, name: &str, view: &View, button: Option<&Control>) {
         let mut all = Vec::new();
         let in_it = |c: &&Control| c.in_page() && words(c).contains("Inner");
-        if let Some(site) = view.controls.iter().find(in_it).and_then(|c| c.place.sites().first().copied()) {
+        // The outermost that isn't allowed is what the person is asked for.
+        let own = Site::Host(self.own.clone());
+        let theirs = |c: &Control| c.place.sites().into_iter().rfind(|s| **s != own).cloned();
+        if let Some(site) = view.controls.iter().find(in_it).and_then(theirs) {
             let person = Person::default();
             let call = Call { caller: self.asks(), person: &person, cancelled: &|| false };
-            self.engine.look(&call, Some(self.browser), None, Some(&site.to_string()));
+            let look = self.engine.look(&call, Some(self.browser), None, Some(&site.to_string())).text;
+            println!(
+                "       asked to look: {}",
+                look.chars().take(300).collect::<String>().replace('\n', " | ")
+            );
             all.push(("a look", person.0.into_inner().unwrap(), true));
         }
         let cursor = view.focus.and_then(|f| view.controls.iter().find(|c| c.id == f));
         let (did, asked, text) = self.does(self.asks(), &json!([{ "do": "press", "target": "x" }]));
         self.no_yes(name, &did, &text);
         all.push(("a key", asked, cursor.as_ref().is_some_and(in_it)));
-        if let Some(b) = button {
+        // One that can't be told stays shut to the agent, so there it finds no button.
+        if let Some(b) = button.filter(|b| !b.place.sites().contains(&&Site::Untold)) {
             let mut caller = self.asks();
-            caller.kept.push(Rule { what: Some(What::See), ..rule("see", Answer::Allow, Where::AnySite) });
+            let other = Where::Site(Site::Host(self.other.clone()));
+            caller.kept.push(rule("other", Answer::Allow, other));
             let (did, asked, text) = self.does(caller, &json!([{ "do": "click", "target": words(b) }]));
             self.no_yes(name, &did, &text);
             all.push(("a click", asked, true));
