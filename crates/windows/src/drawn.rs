@@ -108,7 +108,7 @@ fn up(from: isize) -> Option<isize> {
 /// The window of the page that this is in. Nothing if the page isn't Chromium's. One that can't be told is 0, which is never
 /// shown: another in the same browser says nothing of this one.
 fn of(e: &Element, own: isize, around: isize, top: isize) -> Option<isize> {
-    let page = up(own).or_else(|| up(around));
+    let page = up(own).or_else(|| up(around)).or_else(|| up(e.window_around()));
     // SAFETY: an ordinary call.
     let made_by = || e.ask(|e| unsafe { e.CurrentFrameworkId() }).unwrap_or_default().to_string();
     let chromium = || desk::class(top).starts_with("Chrome_WidgetWin") || made_by() == "Chrome";

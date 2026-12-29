@@ -197,6 +197,19 @@ impl Element {
         self.ask(|e| unsafe { e.CachedNativeWindowHandle() }).map_or(0, |h| h.0 as isize)
     }
 
+    /// The nearest window that it lies in, as it says itself now, or 0. A browser leaves the one that a page is drawn in out of
+    /// what a look reads, so it is asked for by going up in all there is.
+    pub(crate) fn window_around(&self) -> isize {
+        // SAFETY: ordinary calls. The desktop has nothing around it.
+        let found = self.ask(|e| unsafe {
+            let up = uia()?.api.RawViewWalker()?;
+            let around = std::iter::successors(Some(e.clone()), |e| up.GetParentElement(e).ok());
+            let window = |e: IUIAutomationElement| e.CurrentNativeWindowHandle().ok().map(|h| h.0 as isize);
+            Ok(around.take(16).map_while(window).find(|w| *w != 0))
+        });
+        found.ok().flatten().unwrap_or(0)
+    }
+
     pub(crate) fn kids(&self) -> Vec<Element> {
         // SAFETY: reads what was brought already.
         unsafe {
