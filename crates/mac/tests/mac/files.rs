@@ -281,8 +281,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         // As the person may have set it: pictures, columns and a list.
         ("pictures", &|t| beside::pictures(t)),
         ("columns", &|t| by_rows(t, "1", made, one)),
-        ("measured", &|t| measured::each_view(t)),
-        ("printing", &|t| measured::printing(t)),
+        ("measured", &|t| measured::columns(t)),
         ("list", &|t| by_rows(t, "2", made, one)),
         ("unread", &|t| beside::unread(t)),
         ("quick", &|t| beside::quick(t, one)),
@@ -301,8 +300,8 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     ];
     let first = std::env::var("THIRDHAND_PART").is_ok_and(|part| part == "1");
     let mine = |name: &str| match (first, browser) {
-        (true, "Safari") => ["columns", "measured", "printing"].contains(&name),
-        (true, _) => name == "printing",
+        (true, "Safari") => ["columns", "measured"].contains(&name),
+        (true, _) => false,
         _ => true,
     };
     rows.iter().filter(|(name, _)| mine(name)).for_each(|(name, row)| t.goes_through(name, row));

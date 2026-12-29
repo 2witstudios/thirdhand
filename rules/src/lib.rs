@@ -125,8 +125,8 @@ const APART: [(&[&str], usize); 8] = [
     // 618 are for choosing a file there. Nearly all protect: which file its button would open, that no key goes to a window that came
     // meanwhile, and which windows of an app the person used last. About 60 are convenience: a file is chosen in its rows from behind, so
     // the person isn't interrupted.
-    // 17 tell the website's page from a page in a sheet: with a file selected in columns Safari couldn't be read (run 52504901932), and
-    // the preview there is thought to be why.
+    // 32: a click doesn't take a name that is being written either ("Cancel" did in Safari on 26), and a part of such a window that can't
+    // say what it is costs nobody the whole read.
     (&["crates/mac/"], 9_600),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),

@@ -147,7 +147,7 @@ impl Session {
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
-        let more = panels::withheld(&mut controls, |c| panels::about(self.kept.el(c.id), until));
+        let more = panels::withheld(&mut controls, |c| panels::part(self.kept.el(c.id), until));
         let more = more.map_err(trouble)?;
         let mut view = View { at, controls, focus, default, files, cut, loading, ..View::default() };
         view.file_windows = self.files.windows(&mut view, |id| self.kept.el(id), until);

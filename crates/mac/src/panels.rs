@@ -11,12 +11,15 @@ use engine::view::{Control, Id, Role};
 
 use crate::act::No;
 use crate::ax::{El, Lost, Names, Value};
+use crate::clock;
 use crate::session::Session;
 
 const WHY: &str = "A window of the system's for files is open. Only its rows, its search field and the buttons that open, save \
     and cancel are used there, and the name of a file that is being saved: anything else could rename a file or throw it away. \
     So nothing was done.";
 const NAME: &str = "it is the name of a file, which could be renamed";
+const HALF: &str = "the name of a file is being written there, and this could take it as far as it stands. \
+    It has to be finished first";
 /// Whoever hears it may not know of such a window.
 pub(crate) const NOT_NOW: &str =
     "it can't be used now, so nothing was sent. Look again, and use what shows there";
@@ -134,7 +137,7 @@ pub(crate) fn may_leave(s: &Session, until: Moment) -> Result<(), No> {
     let is_page = |el: El| el.get("AXRole", until).is_ok_and(|role| role.text() == "AXWebArea");
     let page = std::iter::successors(cursor.clone(), up).take(DEEP).any(is_page);
     let (all, free) = surrounds(s, cursor.as_ref(), page, until)?;
-    let name = || if all.is_empty() { Some(NOT_NOW) } else { is_a_name(&all).then_some(NAME) };
+    let name = || if all.is_empty() { Some(NOT_NOW) } else { is_a_name(&all).then_some(HALF) };
     let why = if free { None } else { name() };
     why.map_or(Ok(()), |why| Err(No::Cannot(why)))
 }
@@ -241,6 +244,20 @@ fn below<W: Clone>(open: &[W], on: impl Fn(&W) -> Option<(W, bool)>) -> Option<V
     Some(found)
 }
 
+/// Rather late than taken for another window than it is.
+fn rather_late(lost: Lost) -> Lost {
+    if lost == Lost::Unclear { Lost::Late } else { lost }
+}
+
+/// One part of such a window that can't say what it is costs nobody the rest: it is none that is known.
+fn unknown(lost: Lost) -> Result<[String; 3], Lost> {
+    // Trial only: as before the mend.
+    if clock::old() {
+        return Err(Lost::Late);
+    }
+    if lost == Lost::Unclear { Ok(Default::default()) } else { Err(lost) }
+}
+
 /// What isn't used of all these, as a read tells them. `about` is its role, its kind and the name it has from macOS.
 pub(crate) fn withheld(
     controls: &mut [Control],
@@ -254,7 +271,7 @@ pub(crate) fn withheld(
         if c.in_page() || !matches!(c.role, Role::Window | Role::Dialog) {
             continue;
         }
-        let [_, _, id] = about(c)?;
+        let [_, _, id] = about(c).map_err(rather_late)?;
         if !is_one(&id) {
             continue;
         }
@@ -274,7 +291,7 @@ pub(crate) fn withheld(
                 Role::Button if over.is_some() => saves,
                 Role::MenuItem | Role::Image => false,
                 _ => {
-                    let [role, subrole, id] = about(c)?;
+                    let [role, subrole, id] = about(c).or_else(unknown)?;
                     let named = BUTTONS.contains(&&*id) || saves && id == SAVED_AS;
                     named || subrole == SEARCHES || LISTS.contains(&&*role)
                 }
@@ -284,7 +301,17 @@ pub(crate) fn withheld(
     }
     // A menu that isn't a control's own, and the field that it brings up.
     for c in controls.iter().filter(|c| open && !c.in_page()) {
-        if c.role == Role::MenuItem || c.role == Role::Field && about(c)?[2] == RENAMES {
+        let renames = || match about(c) {
+            Err(Lost::Unclear) => {
+                if clock::old() {
+                    Err(Lost::Late)
+                } else {
+                    Ok(true)
+                }
+            }
+            about => about.map(|[.., id]| id == RENAMES),
+        };
+        if c.role == Role::MenuItem || c.role == Role::Field && renames()? {
             found.push(c.id);
         }
     }
@@ -298,17 +325,41 @@ pub(crate) fn but_rows(all: Vec<(Id, &'static str)>, controls: &[Control]) -> Ve
     all.into_iter().filter(|(id, _)| !rows.contains(id)).collect()
 }
 
-/// What that asks of a control. One that is gone by now is none that is known.
-pub(crate) fn about(el: Option<El>, until: Moment) -> Result<[String; 3], Lost> {
+/// What is asked of a window.
+fn about(el: Option<El>, until: Moment) -> Result<[String; 3], Lost> {
+    part(el, until).map_err(rather_late)
+}
+
+/// What is asked of a control. One that is gone by now is none that is known, and one that can't say though there is time is unclear.
+pub(crate) fn part(el: Option<El>, until: Moment) -> Result<[String; 3], Lost> {
     static ASKED: LazyLock<Names> = LazyLock::new(|| Names::new(&["AXRole", "AXSubrole", "AXIdentifier"]));
-    let told = match el.map(|el| el.ask(&ASKED, until)) {
+    // Trial only: which part can't say what it is.
+    let (who, from) = (el.clone(), clock::now());
+    let asked = el.map(|el| el.ask(&ASKED, until));
+    if match &asked {
+        Some(Ok(told)) => told.iter().any(Value::unclear),
+        Some(Err(lost)) => *lost != Lost::Gone,
+        None => false,
+    } && let Some(el) = who
+    {
+        let one = |name| el.get(name, until).map_or_else(|e| format!("{e:?}"), |v| v.text());
+        let each = ["AXRole", "AXSubrole", "AXIdentifier", "AXRoleDescription", "AXDescription"].map(one);
+        let up = el.get("AXParent", until).ok().and_then(|v| v.element());
+        let up = up.map(|up| up.get("AXRole", until).map_or_else(|e| format!("{e:?}"), |v| v.text()));
+        clock::trace(&format!(
+            "UNCLEAR part after {:?}, at once: {:?}, asked one by one: {each:?}, in {up:?}",
+            clock::now().since(from),
+            asked.as_ref().and_then(|all| all.as_ref().err())
+        ));
+    }
+    let told = match asked {
+        Some(Err(Lost::Late)) if !clock::left(until).is_zero() => return Err(Lost::Unclear),
         Some(Err(lost @ (Lost::Late | Lost::Refused))) => return Err(lost),
         Some(Ok(told)) => told,
         _ => return Ok(Default::default()),
     };
-    // Rather late than taken for another window than it is.
-    let [role, subrole, id] = &told[..] else { return Err(Lost::Late) };
-    if id.unclear() { Err(Lost::Late) } else { Ok([role, subrole, id].map(Value::text)) }
+    let [role, subrole, id] = &told[..] else { return Err(Lost::Unclear) };
+    if id.unclear() { Err(Lost::Unclear) } else { Ok([role, subrole, id].map(Value::text)) }
 }
 
 #[cfg(test)]

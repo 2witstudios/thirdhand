@@ -5,11 +5,12 @@ use objc2_core_graphics::CGEventFlags;
 
 use super::{FILE, PAUSE, Try, no_leave, panel, within};
 
-/// The hands refused, and by their look at what has the cursor: any other reason would hold without that look too. These are the three
+/// The hands refused, and by their look at what has the cursor: any other reason would hold without that look too. These are the four
 /// that `panels.rs` gives.
 pub(super) fn by_the_look(done: &Result<Answer, Trouble>) -> bool {
-    const REASONS: [&str; 3] = [
+    const REASONS: [&str; 4] = [
         "it is the name of a file, which could be renamed",
+        "the name of a file is being written there, and this could take it as far as it stands. It has to be finished first",
         "it can't be used now, so nothing was sent. Look again, and use what shows there",
         "in a window for files this could do what nobody was asked about. Click its rows and buttons instead",
     ];

@@ -24,7 +24,7 @@ use mac_hands::{Mac, clock, front};
 use objc2::MainThreadMarker;
 use objc2_core_graphics::CGEventFlags;
 
-const PAGE: &str = "<!doctype html><title>Shop</title><p>Photos for the shop</p><input type=file aria-label=Photo><input aria-label=Note>\
+const PAGE: &str = "<!doctype html><title>Shop</title><p>Photos for the shop</p><input type=file aria-label=Photo autocomplete=off><input aria-label=Note autocomplete=off>\
     <p onclick=\"window.open('/second', '', 'width=900,height=600')\">Another window of the shop</p>";
 const OTHER: &str = "<!doctype html><title>Second</title><p>Another page of the shop</p>";
 const FILE: &str = "made-up-proof.txt";
@@ -121,9 +121,10 @@ fn tries(browser: &'static str, port: u16) -> Vec<String> {
     let mut t = Try { browser, mac, run, names: within(&at), at, wrong: Vec::new() };
     t.until("the page's button", |v| v.controls.iter().any(photo).then_some(()));
     if std::env::var("THIRDHAND_TWO").is_ok() {
-        t.half_a_name();
         let second = std::env::var("THIRDHAND_PART").is_ok_and(|part| part == "2");
-        if browser != "Safari" && second && std::env::var("THIRDHAND_PLANTED").is_err() {
+        if !second || std::env::var("THIRDHAND_PLANTED").is_ok() {
+            t.half_a_name();
+        } else if browser != "Safari" {
             t.names_a_file();
             t.names_no_other(&address);
         }

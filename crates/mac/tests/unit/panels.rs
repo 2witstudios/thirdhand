@@ -228,6 +228,19 @@ fn what_is_not_known_in_a_window_for_files_is_withheld() {
     assert_eq!(of("open-panel"), [4, 8, 9, 10, 11, 12, 15, 17, 18, 19, 20]);
     assert_eq!(of("save-panel"), [4, 9, 12, 15, 18, 19, 20]);
     assert_eq!([all[0].role, all[2].role], [Role::Window, Role::Dialog], "what kind it is said to be");
+    // Safari's column view has parts that don't say what they are, and was not read at all for one of them.
+    let one = |late: u64| {
+        move |c: &Control| match WINDOW[c.id.0 as usize] {
+            _ if c.id.0 == late => Err(Lost::Unclear),
+            (.., id) => Ok([String::new(), String::new(), if id == "panel" { OPENS } else { id }.into()]),
+        }
+    };
+    // The button that opens, and the field that a menu brings up.
+    for part in [13, 20] {
+        let found = withheld(&mut all, one(part)).expect("a part that can't say costs nobody the rest");
+        assert!(found.iter().any(|(id, _)| id.0 == part), "and isn't used: {part}");
+    }
+    assert_eq!(withheld(&mut all, one(2)), Err(Lost::Late), "a window that can't say may be such a window");
     assert_eq!(
         withheld(&mut all, |_| Err(Lost::Late)),
         Err(Lost::Late),
