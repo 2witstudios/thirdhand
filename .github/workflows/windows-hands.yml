@@ -87,3 +87,27 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: "seen-ordinary-${{ matrix.os }}-${{ strategy.job-index }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }
+  raised:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PYTHONUTF8: 1, PROOF: . }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}" }
+      - run: proof/apps/windows/build.ps1 win32
+      - run: ./.github/clear-desktop.ps1
+      - name: As it was, nothing added
+        shell: bash
+        run: python app/windows/suite/raised_old.py win32 || true
+      - name: As it was, with a cloaked window, which has to be red
+        shell: bash
+        run: python app/windows/suite/cloak.py app/windows/suite/raised_old.py win32 || true
+      - name: Now, with a cloaked window
+        shell: bash
+        run: python app/windows/suite/cloak.py app/windows/suite/raised.py win32
+      - name: Now, nothing added
+        shell: bash
+        run: python app/windows/suite/raised.py win32
