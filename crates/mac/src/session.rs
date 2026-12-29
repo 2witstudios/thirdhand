@@ -15,11 +15,10 @@ use crate::asking::{Asking, Early, FACTS, FIELDS, Questions, SECRET, Sorts, fact
 use crate::ax::{El, Lost, Names, Value};
 use crate::drawn::Drawn;
 use crate::ears::Ears;
-use crate::files::Files;
 use crate::menus::Known;
 use crate::wake::Wake;
 use crate::walk::{self, Kept, Wrote};
-use crate::{apps, clock, keys, panels, quirks, theirs};
+use crate::{apps, clock, panels, quirks, theirs};
 
 /// Asked of a window as well, in the same question.
 const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
@@ -33,12 +32,11 @@ pub(crate) struct Session {
     /// The system's name for it.
     key: String,
     pub(crate) menus: Known,
-    pub(crate) files: Files,
     /// What waits for the front to be clicked, and since when.
     pub(crate) aimed: Option<(Id, Moment)>,
     wake: Wake,
     pub(crate) drawn: Drawn,
-    pub(crate) kept: Kept<El>,
+    kept: Kept<El>,
     /// When a step last wrote something.
     wrote: Moment,
     /// When its process began.
@@ -57,14 +55,12 @@ const LOCKED: &str = "the Mac is locked, and nothing can be read or done until i
 
 impl Session {
     pub(crate) fn new(pid: i32, key: &str) -> Session {
-        let ears = Ears::new(pid);
         Session {
             pid,
             app: El::app(pid),
+            ears: Ears::new(pid),
             key: key.to_owned(),
             menus: Known::default(),
-            files: Files::new(pid, ears.key()),
-            ears,
             aimed: None,
             wake: Wake::default(),
             drawn: Drawn::default(),
@@ -147,12 +143,10 @@ impl Session {
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
-        let more = panels::withheld(&mut controls, |c| panels::about(self.kept.el(c.id), until));
-        let more = more.map_err(trouble)?;
-        let mut view = View { at, controls, focus, default, files, cut, loading, ..View::default() };
-        view.file_windows = self.files.windows(&mut view, |id| self.kept.el(id), until);
-        // Its reason is the first that is found, and says more.
-        view.withheld.extend(more);
+        let withheld = panels::withheld(&mut controls, |c| panels::about(self.kept.el(c.id), until));
+        let withheld = withheld.map_err(trouble)?;
+        let mut view =
+            View { at, controls, focus, default, files, withheld, cut, loading, ..View::default() };
         let waits = self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
         view.loading |= waits;
         view.pageless = if waits { Vec::new() } else { self.wake.misses(&view) };
@@ -203,10 +197,7 @@ impl Session {
             clock::trace("a control isn't used: its row is another by now");
             return Err(No::Changed);
         }
-        let mut now = now.ok_or(No::Gone)?;
-        if c.role == Role::Row {
-            crate::files::as_row(&mut now, &el, until);
-        }
+        let now = now.ok_or(No::Gone)?;
         if now.disabled {
             return Err(No::Disabled);
         }
@@ -255,7 +246,10 @@ impl Session {
 
     /// What has the cursor in this app, if anything. One that can't say isn't one where nothing has it.
     pub(crate) fn cursor(&self, until: Moment) -> Result<Option<El>, No> {
-        keys::known(self.app.get("AXFocusedUIElement", until).map(|v| v.element()))
+        match self.app.get("AXFocusedUIElement", until) {
+            Err(Lost::Nothing) => Ok(None),
+            focus => Ok(focus?.element()),
+        }
     }
 
     /// Whether the cursor is in a password field, or in something that can't say.

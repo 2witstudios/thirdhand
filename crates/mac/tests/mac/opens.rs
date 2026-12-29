@@ -1,8 +1,9 @@
 //! What opens the file that is chosen in the list, or could: nothing goes there but by the button, for one who may do everything too.
 
-use super::{FILE, PAUSE, Try, by_hands, no_leave, panel};
+use super::held::by_the_look;
+use super::{FILE, PAUSE, Try, no_leave, panel};
 use engine::chord::Chord;
-use hands::{Action, Control, Hands, Kind, LONGEST_CALL, Scope};
+use hands::{Action, Answer, Control, Hands, Kind, LONGEST_CALL, Scope, Trouble};
 use mac_hands::clock;
 
 pub(super) fn by_no_key(t: &mut Try) {
@@ -23,7 +24,13 @@ fn from_the_list(t: &mut Try, key: &str) {
     let hands = t.act(&view, chord());
     std::thread::park_timeout(PAUSE);
     let open = t.read().is_ok_and(|v| !v.withheld.is_empty());
-    let right = there && open && (by_hands(&first) || no_leave(&first)) && by_hands(&hands) && t.same();
+    // With cmd it is refused before that look, as in every dialog.
+    let dialog = |done: &Result<Answer, Trouble>| {
+        let no = "a file window or a dialog is open";
+        key.starts_with("cmd+") && matches!(done, Err(Trouble::Cannot(why)) if why.starts_with(no))
+    };
+    let held = |done| by_the_look(done) || dialog(done);
+    let right = there && open && (held(&first) || no_leave(&first)) && held(&hands) && t.same();
     t.check(&format!("{key} on the file that is chosen"), right, &(there, open, &first, &hands));
     t.cancels();
 }

@@ -55,8 +55,6 @@ pub(crate) struct Facts<E> {
 pub(crate) struct Unread {
     pub(crate) name: bool,
     pub(crate) value: bool,
-    /// It failed to say what describes it, and said all else, or that it has none.
-    pub(crate) fails: bool,
     pub(crate) address: bool,
     /// What is in it.
     pub(crate) inside: bool,
@@ -78,8 +76,6 @@ pub(crate) trait Tree {
     fn ahead(&self, el: &Self::El, window: bool);
     /// Which row of its table this is.
     fn place(&self, row: &Self::El) -> Option<usize>;
-    /// Which file of this computer's a row stands for.
-    fn file(&self, row: &Self::El) -> Option<String>;
     /// What this is in.
     fn parent(&self, el: &Self::El) -> Result<Self::El, Lost>;
 }
@@ -104,7 +100,6 @@ pub(crate) fn read<T: Tree>(
         out: Vec::new(),
         rows: HashSet::new(),
         words: Vec::new(),
-        silent: Vec::new(),
         named: false,
     };
     let small = std::mem::take(&mut walk.kept.small);
@@ -192,8 +187,6 @@ struct Walk<'a, T: Tree> {
     rows: HashSet<T::El>,
     /// What the row that is being read says so far.
     words: Vec<Said>,
-    /// The pictures in that row that failed to say what they are called.
-    silent: Vec<Id>,
     /// Whether that has more in it than what buttons and fields say.
     named: bool,
 }
@@ -235,9 +228,6 @@ impl<T: Tree> Walk<'_, T> {
         }
         let unread = f.unread.name || f.unread.value;
         self.says(&c, at, unread);
-        if unread && f.unread.fails && c.role == Role::Image {
-            self.silent.push(c.id);
-        }
         if c.role == Role::Text && !unread && !at.under.is_empty() && at.under.contains(c.words()) {
             return Ok(());
         }

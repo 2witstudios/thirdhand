@@ -173,29 +173,3 @@ fn a_label_left_out_without_a_word_is_asked_for_again_where_something_else_would
     let bare = whole(&said("AXPopUpButton", "AXTitleUIElement", left_out)).unwrap();
     assert!(bare.label.is_empty() && !bare.unread.name);
 }
-
-/// Apple's picture beside a file's name says so of its description, every time (run 52330135417).
-#[test]
-fn a_picture_is_silent_only_if_nothing_but_its_description_failed() {
-    let picture = |failed: &str, how: Option<AXError>| {
-        let mut all = said("AXImage", "AXDescription", || Value::why(AXError::Failure));
-        let at = FACTS.iter().position(|name| *name == failed).unwrap();
-        all[at] = how.map_or(Value::of(None), Value::why);
-        facts(&all).unwrap().unread
-    };
-    let (failure, late) = (Some(AXError::Failure), Some(AXError::CannotComplete));
-    let silent = picture("AXDescription", failure);
-    assert!(silent.name && silent.fails);
-    assert!(!picture("AXDescription", late).fails && !picture("AXDescription", None).fails);
-    for other in FACTS.iter().filter(|name| **name != "AXDescription") {
-        assert!(picture(other, Some(AXError::AttributeUnsupported)).fails, "{other}: it has none");
-        for how in [failure, late, Some(AXError::InvalidUIElement), None] {
-            assert!(!picture(other, how).fails, "{other} {how:?}");
-        }
-    }
-    // One that left something out is asked by itself.
-    let mut all = said("AXImage", "AXDescription", || Value::why(AXError::Failure));
-    assert!(Sorts::default().sure(&all).is_some());
-    all[2] = Value::of(None);
-    assert!(Sorts::default().sure(&all).is_none());
-}

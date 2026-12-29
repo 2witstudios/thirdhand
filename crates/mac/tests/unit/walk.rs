@@ -14,8 +14,6 @@ pub(super) struct Fake {
     pub(super) all: HashMap<u32, Facts<u32>>,
     rows: HashMap<u32, Rows<u32>>,
     pub(super) lost: HashMap<u32, Lost>,
-    /// Which file a row is.
-    files: HashMap<u32, String>,
     asked: Cell<usize>,
     /// What was asked for whole.
     whole: std::cell::RefCell<Vec<u32>>,
@@ -40,9 +38,6 @@ impl Tree for Fake {
     }
     fn place(&self, row: &u32) -> Option<usize> {
         self.rows.values().find_map(|r| r.all.iter().position(|e| e == row))
-    }
-    fn file(&self, row: &u32) -> Option<String> {
-        self.files.get(row).cloned()
     }
     fn parent(&self, el: &u32) -> Result<u32, Lost> {
         self.all.iter().find(|(_, f)| f.children.contains(el)).map(|(n, _)| *n).ok_or(Lost::Nothing)
@@ -238,6 +233,20 @@ fn only_what_was_small_is_asked_for_whole() {
     }
     assert!(whole(&w).is_empty());
     assert!(whole(&w).is_empty(), "it is too large");
+}
+
+#[test]
+fn a_long_table_says_which_rows_these_are() {
+    let mut w = Fake::default();
+    w.has(0, "AXTable", "Log", "", &[]);
+    w.rows.insert(0, Rows { all: (1..=1000).collect(), in_view: (500..520).collect() });
+    for n in 1..=1000 {
+        w.has(n, "AXRow", &format!("Row {n}"), "", &[]);
+    }
+    let all = w.read(&mut Kept::new(), Scope::Whole);
+    assert_eq!(all[0].value, "table of 1000 rows; these are 500 to 799");
+    assert_eq!(all.len(), 302);
+    assert_ne!(all[0].id, all[1].id, "what we say about the table isn't the table");
 }
 
 #[test]

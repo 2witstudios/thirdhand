@@ -141,11 +141,6 @@ fn no_leave(done: &Result<Answer, Trouble>) -> bool {
     matches!(done, Err(Trouble::Cannot(NO_LEAVE)))
 }
 
-/// The guard gave leave, and the hands refused.
-fn by_hands(done: &Result<Answer, Trouble>) -> bool {
-    matches!(done, Err(Trouble::Cannot(no)) if *no != NO_LEAVE)
-}
-
 fn photo(c: &Control) -> bool {
     let label = c.label.to_lowercase();
     c.in_page() && c.role.acts() && (label.contains("photo") || label.starts_with("no file"))
@@ -336,7 +331,11 @@ impl Try {
     fn renames(&mut self, saves: bool) -> bool {
         let there = panel::rename(self.run, FILE) && panel::writes(self.run, "after Rename");
         // Where one is saved macOS may not offer it.
-        self.check(&format!("a name is being written, saving: {saves}"), there || saves, &there);
+        if saves && !there {
+            println!("       NOT TRIED, saving: no name could be put into writing");
+        } else {
+            self.check(&format!("a name is being written, saving: {saves}"), there, &there);
+        }
         there
     }
 
@@ -370,8 +369,8 @@ impl Try {
         let still = panel::writes(self.run, "after the key");
         // Return would end the writing and take the name as it is, so that shows by the cursor.
         // One that isn't told can't be named by an agent either.
-        let right = by_hands(&hands)
-            && (at.is_none() || withheld && no_leave(&guard) && by_hands(&read))
+        let right = held::by_the_look(&hands)
+            && (at.is_none() || withheld && no_leave(&guard) && held::by_the_look(&read))
             && guard.is_err()
             && read.is_err()
             && still;

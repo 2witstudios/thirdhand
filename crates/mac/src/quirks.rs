@@ -92,9 +92,6 @@ pub(crate) const LIST_LATE: Duration = Duration::from_secs(10);
 /// How long a browser that was just asked for its pages may take to bring them. Usually 2.3 s; one just started on
 /// a slow machine took more than 4 (`FINDINGS.md`). Until then its page counts as loading.
 pub(crate) const PAGES: Duration = Duration::from_secs(10);
-/// The window for files comes this long after its button was pressed at the latest: for a browser's first one macOS starts a
-/// service, on which the browser waits. 8.6 s in Chrome on a hosted Mac, and longer in Safari (run 52308531469).
-pub(crate) const FILES: Duration = Duration::from_secs(20);
 
 /// How late macOS counts what the person does with the mouse: about every half second (`FINDINGS.md`).
 pub(crate) const COUNTS_LATE: Duration = Duration::from_millis(600);
