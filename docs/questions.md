@@ -277,10 +277,11 @@ The rows are gone through from the top, and the first that fits holds.
 | the window is covered, and thirdhand's own window that keeps such pages drawn doesn't come (a planted fault) | in 60 of 60. A step pressed a button that had become another one in 60 of 60 |
 
 - **So the rule holds there too:** nothing is read or done in such a page, and nobody is asked. It isn't told as a lock. The agent hears why, and for a step also that nothing was done. In a look it is "A window of this app has no page that can be read: …", with one of these:
-  - "the display is off, so the browser isn't drawing it"
-  - "its window is minimised, so the browser isn't drawing it"
+  - "the display is off, so the browser isn't drawing it". Only if Windows itself says so: it tells thirdhand at the start how the display is, and then each time it goes off or on (`GUID_CONSOLE_DISPLAY_STATE`). Before it has said anything, it is "the browser isn't drawing it".
+  - "its window is minimised, so the browser isn't drawing it": thirdhand puts back the one browser window that it works in, and a second one that the person minimised stays so
   - "the browser isn't drawing it", if it isn't known why
   - "it can't be told whether the browser is drawing it", if the page doesn't say which window it is drawn in, or Windows doesn't answer. The rest is the same: nothing of the page is told, nothing is done, and nobody is asked.
+- **The way on:** a step that is refused beside such a page also hears "A new tab may work; if its page isn't drawn either, it has to wait." That promises nothing: with the display off, a new tab isn't drawn either.
 - **A question** whose page stops being drawn before the yes rests with `undrawn`, and so does one that is opened while it isn't drawn. The yes is used up and nothing is done. If the client can't do that, it is over, and the agent hears why, as above. The person's sentence is one for all of these, as it is chosen by `undrawn` alone, so it says no more than is true of each.
 - **What tells it:** whether Windows shows the inner window that the browser draws the page in (`Chrome_RenderWidgetHostHWND`). **Not shown means not fresh.** It wasn't shown in any of the 128 rounds with an old page or a wrong button.
   - **It is the one that the very element lies in** that is read or pressed, found by going up from that element, and never by looking through the browser's windows: another tab, window or panel can have one that is shown. If none is found, or Windows doesn't answer, that counts as "not shown", but the agent hears that it can't be told. A list or another small window without one of its own counts by the page that opened it, and is refused if that can't be told.
@@ -390,7 +391,7 @@ So the reading form can't be built before the end of that time is measured eithe
 |---|---|
 | whether a value that an app changes behind the lock is read as it is now | the check after the yes. It is told for each kind of app by itself: one old look is enough, and no step is done in that kind while locked |
 | the same and the steps in Win32 and WinUI, locked with the display off | whether any step is done on a locked PC once its display has gone off. Until then none is |
-| what tells thirdhand that the display went off or on | whether any step can be done on a locked PC at all |
+| whether what Windows says of the display, off or on, can be relied on behind the lock too | whether any step can be done on a locked PC at all |
 | the same in Firefox, an Electron app, a WebView2 inside another window, WinForms and WPF | which kinds count as fresh |
 | Firefox on an unlocked PC with the display off | whether it needs a check as well. The first Windows release waits for it |
 | Win32, WinUI, WinForms and WPF on an unlocked PC, covered and with the display off at once | whether they can go on without a check there too |
