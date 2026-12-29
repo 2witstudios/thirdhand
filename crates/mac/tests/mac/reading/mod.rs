@@ -163,10 +163,10 @@ pub(crate) fn hangs_in_front(form: &Form) {
         let ours = front::now();
         assert_eq!((ours.app, ours.theirs), (Some(app.run), Some(form.run.into())));
         let (mac, after) = (Mac::default(), whole * n / 10);
+        let from = clock::now();
+        let (stop, until) = (from + after, from + limit);
         let read = std::thread::scope(|s| {
-            let until = clock::now() + limit;
             let read = s.spawn(|| mac.read(&app, Scope::Whole, until));
-            let stop = clock::now() + after;
             form::wait("the time to stop it", || (clock::now() >= stop).then_some(()));
             signal("-STOP", form.theirs);
             read.join().unwrap()
