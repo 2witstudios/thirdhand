@@ -49,6 +49,11 @@ fn as_the_person() {
     let hands = Windows::new();
     match words[0] {
         "clicks" => click_in(shown(run(1))),
+        "drags" => {
+            person::hold_over(shown(run(1)), shown(run(2)));
+            pass(&hands, 1300);
+        }
+        "drops" => person::drop_it(),
         "may" => {
             click_in(shown(run(1)));
             wait(&hands, "the app they clicked in", || in_front() == Some(run(1)));
@@ -165,8 +170,7 @@ fn works_until_it_is_ended() {
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn after_it_the_person_goes_where_they_want() {
-    let folder = folder("after");
-    let form = open(&folder, 0, "form");
+    let form = open(&folder("after"), 0, "form");
     let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
     let (engine, call) = at_full();
     let act =
@@ -201,6 +205,7 @@ fn after_it_the_person_goes_where_they_want() {
                     form.front() == Some(other)
                 }
                 "Alt+Tab" | "a quick Alt+Tab" | "Win+Tab" | "the taskbar" => {
+                    person::point_at(shown(other));
                     person(match what {
                         "Alt+Tab" => "switches",
                         "a quick Alt+Tab" => "taps",
@@ -342,9 +347,15 @@ fn an_app_comes_to_stay_only_if_they_called_it() {
     let act =
         || engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }])).text;
     let mut wrong = Vec::new();
-    for (what, stays) in
-        [("nothing", false), ("a click a while ago", false), ("a letter", false), ("a click in it", true)]
-    {
+    for (what, stays) in [
+        ("nothing", false),
+        ("a click a while ago", false),
+        ("a letter", false),
+        ("a click in it", true),
+        // Up to 70 ms are waited for a click that we may not have heard of yet. Then it goes back all the same.
+        ("they drag something of their own over it", false),
+        ("a step's click in it, under their pointer", false),
+    ] {
         person(&format!("scene {other} {theirs}"));
         wait(&form.hands, "the record", || form.hands.person().front.theirs == Some(theirs));
         // What they did for the scene is over.
@@ -357,6 +368,11 @@ fn an_app_comes_to_stay_only_if_they_called_it() {
             }
             "a letter" => person("presses 65"),
             "a click in it" => person(&format!("clicks {other}")),
+            "they drag something of their own over it" => person(&format!("drags {theirs} {other}")),
+            "a step's click in it, under their pointer" => {
+                person::point_at(shown(other));
+                act();
+            }
             _ => {}
         }
         let since = form.hands.person().front.since;
@@ -370,6 +386,9 @@ fn an_app_comes_to_stay_only_if_they_called_it() {
             taken |= front.theirs == Some(other);
         }
         let is = form.front();
+        if what.contains("drag") {
+            person("drops");
+        }
         println!(
             "{what}: it came {came}, was taken for theirs {taken}, {other} is the agent's, in front {is:?}"
         );
