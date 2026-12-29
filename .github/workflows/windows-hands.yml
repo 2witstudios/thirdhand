@@ -19,7 +19,7 @@ jobs:
   server:
     if: inputs.only == 'server'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    timeout-minutes: 15
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -27,9 +27,11 @@ jobs:
         run: rustup toolchain install
       - name: The server's tests, as in `contract`
         run: cargo test -p server -p asking --locked
-      - name: The others that need no desktop, as in `contract`
+      - name: Build, lints and what needs no desktop, as in `contract`
         if: success() || failure()
-        run: cargo test -p windows-hands -p thirdhand-windows --locked
+        run: |
+          cargo clippy -p windows-hands -p thirdhand-windows --all-targets --locked --quiet -- -D warnings; if ($LASTEXITCODE) { exit 1 }
+          cargo test -p windows-hands -p thirdhand-windows --locked
   what:
     if: inputs.only != 'server'
     runs-on: ubuntu-latest
