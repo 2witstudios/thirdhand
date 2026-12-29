@@ -145,6 +145,7 @@ pub(crate) fn stays(node: &Node) -> bool {
     if node.control.role == Role::Page {
         return true;
     }
+    let began = std::time::Instant::now();
     let begins = |e: &Element| {
         // SAFETY: an ordinary call.
         let sort = e.ask(|e| unsafe { e.CurrentControlType() }).ok()?;
@@ -157,6 +158,7 @@ pub(crate) fn stays(node: &Node) -> bool {
     };
     let within = page.within.clone().map(Place::Page);
     let now = nearest(node.element.clone(), up, begins).and_then(address);
+    crate::clock::trace(&format!("STAYS {} us", began.elapsed().as_micros()));
     now.is_some_and(|now| Place::page(&now, within.as_ref()) == node.control.place)
 }
 

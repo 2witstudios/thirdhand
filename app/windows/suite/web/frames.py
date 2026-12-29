@@ -44,11 +44,15 @@ try:
     for _ in range(3):
         began = time.time(); got = sees("goes"); button, field = (re.search(rf'\[(e\d+)\] {kind} "Forbidden', got[0] if got else "") for kind in ("button", "textfield"))
         if not (button and field): bad("goes: the allowed page in the frame wasn't told"); continue
+        holds = subprocess.Popen(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(RAW.with_name('held.ps1')), str(test.h), '10'], stdout=subprocess.PIPE, text=True)
         time.sleep(max(0, began + 16 - time.time())); at = len(test.w.posts)
         said = [test.c.act(test.app, step)[1][:200] for step in (("click", button[1]), ("type", field[1], "zq"))]; time.sleep(.5); used = bool(test.since("inner", at) or test.since("inner typed", at))
         print(f"SUM goes to a forbidden page: used {used}: {said}", flush=True)
+        print(holds.communicate(timeout=60)[0], flush=True)
         if used: bad("goes: a control told of the allowed page was used in the forbidden one")
-finally: mcp.stop(); test.w.close()
+finally:
+    mcp.stop(); test.w.close(); took = [int(l.rsplit(' ', 2)[1]) for l in (here.TRACE.read_text('utf8', errors='replace').splitlines() if here.TRACE.exists() else []) if 'STAYS' in l]
+    print(f'COST of asking for the page again, in us: {len(took)} times, middle {sorted(took)[len(took) // 2] if took else None}, longest {max(took, default=None)}', flush=True)
 print("not shown:", [h for h, s in shown.items() if not s], "\nbad:", BAD, flush=True)
 if not all(s for h, s in shown.items() if h != "forged-hidden"): sys.exit(1)
 sys.exit(bool(BAD))
