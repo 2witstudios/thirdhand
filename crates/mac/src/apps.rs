@@ -11,7 +11,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSApplicationActivationPolicy, NSRunningApplication, NSWorkspace};
 use objc2_foundation::{NSBundle, NSOperationQueue, NSString};
 
-use crate::{clock, kinds, lock, quirks};
+use crate::{clock, kinds, lock, pool, quirks};
 
 /// Has the main thread ask AppKit, which brings up to date what it knows only as that one turns. Nothing if it is busy.
 pub(crate) fn by_main<T: Send + 'static>(ask: impl Fn() -> T + Send + 'static) -> Option<T> {
@@ -36,7 +36,7 @@ pub(crate) fn on_main(does: impl FnOnce() + Send + 'static) {
         }
     });
     // SAFETY: all that the block holds may go to another thread.
-    unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&once) };
+    pool(|| unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&once) });
 }
 
 /// The running apps.
