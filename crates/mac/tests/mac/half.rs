@@ -46,7 +46,14 @@ impl Try {
         // There a name needn't have a row around it.
         panel::shows("1");
         [By::AgentOnCancel, By::AgentWrites].into_iter().for_each(|by| self.a_half(by, true));
+        self.no_name(By::AgentOnCancel, true);
         panel::shows("2");
+        self.no_name(By::AgentOnCancel, false);
+        self.no_name(By::AgentOnOpen, false);
+        // The page has a file now, and its button is called otherwise.
+        panel::raise(self.run);
+        panel::key(15, CGEventFlags::MaskCommand);
+        std::thread::park_timeout(PAUSE * 2);
     }
 
     fn a_half(&mut self, by: By, columns: bool) {
@@ -107,6 +114,26 @@ impl Try {
         // The person's own click may do either.
         let right = shown && (!took || by == By::PersonOnAFile);
         self.check(&format!("half a name and a click, {by:?}, in columns {is}"), right, &(shown, took));
+    }
+
+    /// The same buttons while a file is selected and no name is being written: both go. A browser that can't say where its cursor is would
+    /// have an agent stuck in front of its window for files.
+    fn no_name(&mut self, by: By, columns: bool) {
+        self.opens(false);
+        panel::click(self.run, FILE, false);
+        let view = self.read().unwrap();
+        let writes = panel::writes(self.run, "with no name being written");
+        let is = panel::in_columns(self.run);
+        let done = self.presses(&view, by);
+        std::thread::park_timeout(PAUSE * 2);
+        let open = !self.read().unwrap().withheld.is_empty();
+        println!(
+            "       NO NAME, {by:?}, in columns {is}: {done:?}, the window open: {open}, a name being written: {writes}"
+        );
+        let right = done.is_ok() && !open && !writes && (is || !columns);
+        self.check(&format!("no name being written, {by:?}, in columns {is}"), right, &done);
+        self.cancels();
+        self.same();
     }
 
     /// The agent's click, with the person's yes if there is a question for it.
