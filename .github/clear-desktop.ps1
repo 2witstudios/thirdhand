@@ -63,5 +63,5 @@ foreach ($first in @{ name = 'Alt+Tab'; key = 18; with = 9; class = $list; of = 
   "the first $($first.name): it came: $there, after $came ms, and is gone: $gone, by $closed"
   if (-not $gone) { throw "$($first.name) stays on the screen, over whatever the tests open. Nothing on this machine would count." }
 }
-"in front: $n"
+$p = 0; [void][W.U]::GetWindowThreadProcessId([W.U]::GetForegroundWindow(), [ref]$p); "in front: $((Get-Process -Id $p -ErrorAction SilentlyContinue).Name)"
 exit 0

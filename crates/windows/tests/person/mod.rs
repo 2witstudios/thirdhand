@@ -113,9 +113,9 @@ pub(crate) fn put_away() {
     while let Ok(next) = unsafe { FindWindowExW(None, last, None, None) } {
         // SAFETY: takes a handle and a number.
         unsafe {
-            let named = GetWindowTextLengthW(next) > 0;
-            let open = named && IsWindowVisible(next).as_bool() && !IsIconic(next).as_bool();
-            if open && !stays.contains(&kind_of(next).as_str()) {
+            let open = IsWindowVisible(next).as_bool() && !IsIconic(next).as_bool();
+            // Only one that is shown is asked for its name: in the same process that waits for its thread, and a test hangs the icon's.
+            if open && GetWindowTextLengthW(next) > 0 && !stays.contains(&kind_of(next).as_str()) {
                 let _ = ShowWindowAsync(next, SW_MINIMIZE);
             }
         }

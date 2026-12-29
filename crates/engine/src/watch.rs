@@ -84,7 +84,7 @@ pub(crate) struct Watch<'a> {
 fn unread(why: Trouble) -> Receipt {
     match why {
         Trouble::Gone => failed(GONE),
-        Trouble::Cannot(why) => failed(format!("It can't be read: {why}.")),
+        Trouble::Cannot(why) => failed(format!("It can't be read: {}.", why.trim_end_matches('.'))),
         _ => failed(HANGS),
     }
 }

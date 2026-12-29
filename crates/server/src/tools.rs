@@ -50,3 +50,40 @@ pub(crate) fn list() -> Value {
         },
     ])
 }
+
+/// A tool with what it was given.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) enum Tool {
+    Look { app: Option<String>, file: Option<String>, filter: Option<String> },
+    Act { app: String, steps: Value },
+}
+
+impl Tool {
+    /// Nothing if there is no such tool. An error is one for the agent to put right.
+    pub(crate) fn read(name: &str, given: &Value) -> Option<Result<Tool, String>> {
+        let known: &[&str] = match name {
+            "look" => &["app", "file", "filter"],
+            "act" => &["app", "steps"],
+            _ => return None,
+        };
+        let text = |key: &str| match given.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(s)) => Ok(Some(s.clone())),
+            Some(_) => Err(format!("`{key}` has to be text. Nothing was done.")),
+        };
+        let read = || {
+            let mut keys = given.as_object().into_iter().flat_map(|given| given.keys());
+            if let Some(odd) = keys.find(|k| !known.contains(&k.as_str())) {
+                let odd: String = odd.chars().filter(|c| !c.is_control()).take(40).collect();
+                return Err(format!("`{name}` has no `{odd}`. Nothing was done."));
+            }
+            if name == "look" {
+                return Ok(Tool::Look { app: text("app")?, file: text("file")?, filter: text("filter")? });
+            }
+            let app = text("app")?.filter(|a| !a.trim().is_empty());
+            let app = app.ok_or("`act` needs `app`. Nothing was done.")?;
+            Ok(Tool::Act { app, steps: given["steps"].clone() })
+        };
+        Some(read())
+    }
+}

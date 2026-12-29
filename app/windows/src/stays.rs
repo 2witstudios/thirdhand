@@ -5,16 +5,21 @@ use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use engine::guard::{self, Question};
 use engine::{Engine, Limits};
 use server::link::{self, Want};
-use server::{Host, Peer, Served, Who, Window};
-use windows_hands::question::{Pressed, confirm};
-use windows_hands::{Windows, person, pipe};
+use server::{Crypto, Host, Peer, Served, Signs, Who, Window};
+use windows_hands::question::{Pressed, ask as put, confirm};
+use windows_hands::{Windows, icon, person, pipe, signed};
+
+use crate::settings;
 
 type Said = Result<String, String>;
+
+/// How long something is told, unless the person has read it before. Questions wait behind it.
+const TOLD: Duration = Duration::from_secs(30);
 
 /// The question window. With `refuse_all` nobody is asked, and the answer is no.
 struct Screen {
@@ -23,19 +28,85 @@ struct Screen {
 
 impl Window for Screen {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> guard::Said {
-        if self.refuse_all {
-            return guard::Said::No;
-        }
-        match confirm(&server::heading(question), &server::words(question), over) {
-            Pressed::Allow => guard::Said::Once,
-            Pressed::Dont => guard::Said::No,
-            Pressed::Nothing => guard::Said::Nothing,
-            Pressed::Unseen => guard::Said::Nobody,
-        }
+        Signs::ask(self, question, &server::words(question), over)
     }
 
     fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool {
         !self.refuse_all && confirm(heading, words, over) == Pressed::Allow
+    }
+
+    fn signs(&self) -> Option<&dyn Signs> {
+        // Who refuses everything asks no phone either.
+        (!self.refuse_all).then_some(self)
+    }
+}
+
+impl Crypto for Screen {
+    fn random(&self) -> Option<[u8; 32]> {
+        signed::random()
+    }
+
+    fn hash(&self, of: &[u8]) -> Option<[u8; 32]> {
+        signed::hash(of)
+    }
+
+    fn is_point(&self, key: &[u8; 65]) -> bool {
+        signed::is_point(key)
+    }
+
+    fn signed(&self, key: &[u8; 65], hash: &[u8; 32], signature: &[u8; 64]) -> bool {
+        signed::signed(key, hash, signature)
+    }
+}
+
+impl Signs for Screen {
+    fn computer(&self) -> String {
+        person::computer()
+    }
+
+    fn locked(&self) -> bool {
+        person::is_locked()
+    }
+
+    fn ask(&self, question: &Question, words: &str, over: &dyn Fn() -> bool) -> guard::Said {
+        if self.refuse_all {
+            return guard::Said::No;
+        }
+        match confirm(&server::heading(question), words, over) {
+            Pressed::Allow => guard::Said::Once,
+            Pressed::Dont => guard::Said::No,
+            Pressed::Unseen => guard::Said::Nobody,
+            Pressed::Nothing | Pressed::Choice(_) => guard::Said::Nothing,
+        }
+    }
+
+    fn pick(
+        &self,
+        name: &str,
+        n: usize,
+        three: &[String; 3],
+        over: &dyn Fn() -> bool,
+    ) -> Option<Option<usize>> {
+        let words = format!(
+            "Press what stands on your phone as group {n} of 4. It calls itself “{name}”.\nOnce it is connected, \
+             it can say yes for you: agents then do what it allows on this PC."
+        );
+        let [a, b, c] = three.each_ref().map(String::as_str);
+        let all = [(a, 0), (b, 1), (c, 2)].map(|(group, at)| (group, Pressed::Choice(at)));
+        let buttons = [&all[..], &[("None of these", Pressed::Dont)]].concat();
+        match put("Is this your phone’s code?", &words, &buttons, true, over) {
+            Pressed::Choice(at) => Some(Some(at)),
+            Pressed::Dont => Some(None),
+            _ => None,
+        }
+    }
+
+    fn tell(&self, words: &str) {
+        let (words, end) = (words.to_owned(), Instant::now() + TOLD);
+        std::thread::spawn(move || {
+            let over = || Instant::now() >= end;
+            put("The phone wasn’t connected", &words, &[("OK", Pressed::Dont)], false, &over)
+        });
     }
 }
 
@@ -52,9 +123,16 @@ pub(crate) fn serve(refuse_all: bool, who: Box<dyn Who>) -> Said {
     let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
     let host = Host::new(engine, Box::new(Screen { refuse_all }), who, note()?);
     let host = Arc::new(host);
+    let shows = Arc::clone(&host);
+    // Before anybody can join. The icon has to go on hearing while they stand there.
+    icon::show(move || {
+        let host = Arc::clone(&shows);
+        std::thread::spawn(move || settings::show(&host));
+    });
     let serves = Arc::clone(&host);
     std::thread::spawn(move || {
         let taken = pipe::listen(|pipe| {
+            person::begins();
             let host = Arc::clone(&serves);
             std::thread::spawn(move || {
                 let peer = Peer { process: pipe.client(), token: None };
@@ -111,6 +189,12 @@ fn join() -> Result<pipe::Pipe, String> {
 
 /// Does what was asked for on the command line. Nothing if there is no such thing.
 pub(crate) fn ask(want: &str) -> Option<Said> {
+    if want == "settings" {
+        let pressed = |pipe: pipe::Pipe| {
+            pipe.server().is_some_and(icon::press).then(String::new).ok_or("it has no icon".to_owned())
+        };
+        return Some(join().and_then(pressed));
+    }
     let want = Want::named(want)?;
     if want == Want::Quit {
         let Some(pipe) = pipe::connect() else { return Some(Ok("it wasn't running".to_owned())) };

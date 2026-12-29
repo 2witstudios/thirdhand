@@ -362,7 +362,7 @@ impl<C> Talk<C> {
             drop(self.bell.wait_timeout(state, NOTICE).unwrap_or_else(PoisonError::into_inner));
         };
         if let Some(id) = id {
-            send(Tells::Ended(id, how));
+            send(Tells::Ended(id, how, None));
         }
         Answer::Unanswered(why)
     }
