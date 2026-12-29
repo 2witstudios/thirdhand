@@ -1,0 +1,20 @@
+name: Measure
+run-name: "What an app saves if the field was never left"
+on: { push: { branches: [pu/choice-saveleft] } }
+permissions: { contents: read, actions: read }
+jobs:
+  left:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-2025] } }
+    env: { PYTHONUTF8: 1, PROOF: "." }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}", run-id: 52604673362, github-token: "${{ github.token }}" }
+      - run: git checkout -- app/windows/suite
+      - run: proof/apps/windows/build.ps1 win32 winforms
+      - run: ./.github/clear-desktop.ps1
+      - run: python app/windows/suite/left.py win32 10
+      - if: success() || failure()
+        run: python app/windows/suite/left.py winforms 10

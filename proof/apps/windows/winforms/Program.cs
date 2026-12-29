@@ -29,6 +29,7 @@ sealed class MainForm : Form
     readonly ComboBox plan = new() { AccessibleName = "Plan", DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
     readonly CheckBox news = new() { Text = "Newsletter", AutoSize = true };
     readonly ListBox orders = new() { AccessibleName = "Parcels", Width = 260, Height = 120 };
+    string kept = "";
     readonly Label status = Said("Ready");
 
     protected override bool ShowWithoutActivation => true;
@@ -40,6 +41,7 @@ sealed class MainForm : Form
         plan.Items.AddRange(Shared.Plans); plan.SelectedIndex = 0; orders.Items.AddRange(Shared.Orders);
         name.TextChanged += (_, _) => Log.Write("changed", "Full name", name.Text);
         email.TextChanged += (_, _) => Log.Write("changed", "Email", email.Text);
+        email.Leave += (_, _) => { kept = email.Text; Log.Write("left", "Email"); };
         note.TextChanged += (_, _) => Log.Write("changed", "Note", note.Text);
         plan.SelectedIndexChanged += (_, _) => Log.Write("changed", "Plan", plan.Text);
         news.CheckedChanged += (_, _) => Log.Write("changed", "Newsletter", news.Checked);
@@ -72,7 +74,7 @@ sealed class MainForm : Form
     static Label Said(string text) => new() { Text = text, AutoSize = true };
     static Button Press(string text, Action then) { var b = new Button { Text = text, AutoSize = true }; b.Click += (_, _) => then(); return b; }
 
-    void Save() { Log.Write("saved", "Save", new { name = name.Text, email = email.Text, plan = plan.Text, newsletter = news.Checked }); status.Text = "Saved"; }
+    void Save() { Log.Write("saved", "Save", new { name = name.Text, email = email.Text, kept, plan = plan.Text, newsletter = news.Checked }); status.Text = "Saved"; }
     async void Clear(int ms) { await Task.Delay(ms); Log.Write("cleared", "Note", note.Text); note.Text = ""; status.Text = "Cleared"; }
     async void Check() { Log.Write("pressed", "Check"); status.Text = "Checking…"; await Task.Delay(Shared.Late); status.Text = "All is well"; Log.Write("answered", "Check"); }
     void Rename()

@@ -59,6 +59,7 @@ struct App {
     dialog: HWND,
     name: String,
     email: String,
+    kept: String,
     plan: usize,
     news: bool,
     new_name: String,
@@ -147,7 +148,11 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
             });
             log("changed", label, json!(now));
         }
-        (EMAIL, EN_KILLFOCUS) => log("left", "Email", Value::Null),
+        (EMAIL, EN_KILLFOCUS) => {
+            let now = text(control);
+            APP.with_borrow_mut(|a| a.kept = now);
+            log("left", "Email", Value::Null);
+        }
         // What stands there says what the app does: it asks in a box of the system's, opens a dialog of its own, switches Save off, or is busy for a while.
         (DATE, EN_KILLFOCUS) => {
             let now = text(control);
@@ -188,7 +193,7 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
             log("changed", "Newsletter", json!(on));
         }
         (SAVE, BN_CLICKED) => {
-            let form = APP.with_borrow(|a| json!({ "name": a.name, "email": a.email, "plan": PLANS.get(a.plan), "newsletter": a.news }));
+            let form = APP.with_borrow(|a| json!({ "name": a.name, "email": a.email, "kept": a.kept, "plan": PLANS.get(a.plan), "newsletter": a.news }));
             log("saved", "Save", form);
             say("Saved");
         }
