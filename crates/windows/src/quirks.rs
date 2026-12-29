@@ -19,8 +19,9 @@ pub(crate) const THERE: Duration = Duration::from_secs(30);
 pub(crate) const PREVIEW: Duration = Duration::from_secs(300);
 
 /// Chrome 159. This long the window of our previews stays after it was hidden, when thirdhand ends: a browser goes by the class it has when it
-/// hears of that. Not measured yet. Test: `previews.py`. Goes with [`PREVIEW`].
-pub(crate) const PREVIEW_ENDS: Duration = Duration::from_millis(200);
+/// hears of that. With 0 ms it went on drawing in 79 of 80 rounds, with 5 ms and more in none of 320, on idle machines. The rest is for a busy
+/// one. Test: `previews.py`. Goes with [`PREVIEW`].
+pub(crate) const PREVIEW_ENDS: Duration = Duration::from_millis(100);
 
 /// Chrome 159. Now and then it misses that the preview came. A page with nothing in it after this long
 /// has it shown once more. Not a wait by itself: it ends when the page is there.
