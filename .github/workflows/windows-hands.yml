@@ -211,6 +211,10 @@ jobs:
         if: (success() || failure()) && (matrix.app == 'wpf' || matrix.app == 'winui')
         timeout-minutes: 5
         run: python app/windows/suite/moves.py ${{ matrix.app }} 40
+      - name: Two fields say that they have the cursor
+        if: (success() || failure()) && matrix.app == 'wpf'
+        timeout-minutes: 3
+        run: python app/windows/suite/claims.py wpf
       - name: They come to another window of the app while it is busy with a step
         if: success() || failure()
         timeout-minutes: 8
