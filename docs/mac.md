@@ -491,6 +491,20 @@ happens; why it did isn't known.
 While a window for files, a sheet or a modal dialog is open, command keys are refused, except select all, copy, cut,
 paste and undo. Command-Shift-G in such a window opens a field that takes any path, past the rules about files.
 
+## What is on the clipboard
+
+Only the names of its kinds are asked for, of all that is there and not only of the first thing, and how often it changed:
+`NSPasteboard.types` and `changeCount`.
+
+- **A file** is one of these, by a part of the name: `file-url`, `promise`, `filenames`, and Carbon's `furl` and `hfs `.
+- **Not known** is text with files in it (`flat-rtfd`), since only reading it tells whether they are more than pictures; a clipboard of
+  which macOS names no kind; and one that changed while it was looked at. The person is asked about them as about a file.
+- **Any other kind holds no file for a page**, also one we don't know. A browser takes a file only from kinds it has by name:
+  [Chromium](https://github.com/chromium/chromium/blob/main/ui/base/clipboard/clipboard_util_mac.mm) from `NSPasteboardTypeFileURL`
+  of each item, [WebKit](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/platform/mac/PasteboardMac.mm) from the old lists of
+  names and of promises. A picture that was copied as one goes in as before, though a page is given it as a file too: it is what was
+  copied and shown, and says no name.
+
 ## Options in a page's own list
 
 Some pages build a list from plain text, with nothing to press. Such a text counts as an option, and can be clicked,

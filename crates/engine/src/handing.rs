@@ -10,6 +10,7 @@ use serde_json::json;
 use crate::deed::No;
 use crate::found::Found;
 use crate::hands::{Action, App, Kind, Moment};
+use crate::list::distinct;
 use crate::names::{Answers, answers};
 use crate::own::hands_over;
 use crate::place::Place;
@@ -169,7 +170,7 @@ pub(crate) fn on(found: Option<&Found>, places: Vec<Place>) -> Vec<Place> {
     let Some(given) = found.and_then(|f| f.given.as_ref()) else { return places };
     match (&given.page, &given.files) {
         (Some(page), Some(_)) => vec![page.clone()],
-        (page, _) => page.iter().cloned().chain(places).collect(),
+        (page, _) => distinct(page.iter().cloned().chain(places)),
     }
 }
 

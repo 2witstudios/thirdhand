@@ -249,6 +249,7 @@ impl<'a> Run<'a> {
 
     fn menu_item(&mut self, path: &[String]) -> Result<MenuItem, Receipt> {
         let mut at: Vec<String> = Vec::new();
+        self.table.beside_paste = false;
         let told = names_pages(&self.watch.app, self.table);
         // What is refused by what was asked for is refused whether it is there or not.
         let asked = Action::Menu(MenuItem { path: path.to_vec(), leads: false });
@@ -274,7 +275,11 @@ impl<'a> Run<'a> {
                 return Err(wrong(words, names));
             };
             match (i + 1 == path.len(), item.leads) {
-                (true, false) => return Ok(item.clone()),
+                (true, false) => {
+                    let item = item.clone();
+                    self.table.beside_paste = self.beside_paste(&item)?;
+                    return Ok(item);
+                }
                 (true, true) => return Err(wrong("That is a menu, not an item in one.".into(), Vec::new())),
                 (false, false) => {
                     return Err(wrong("Part of that path is an item, not a menu.".into(), Vec::new()));

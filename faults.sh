@@ -412,6 +412,24 @@ held-not-for-a-key@held_seen ~ held.rs ~ || c.role.unfolds() ~
 held-not-for-rows@held_seen ~ held.rs ~ c.in_page() && c.role == Role::Row ~ false
 held-not-for-options@held_seen ~ held.rs ~ chooses(c) || matches!(c.role, Role::Option | Role::Row) ~ chooses(c)
 held-not-for-the-menu@held_seen ~ held.rs ~ Thing::Item(path) => harms || saves(path) ~ Thing::Item(_) => harms
+files-pasted@pasted ~ clipboard.rs ~ if holds == Holds::Plain { ~ if holds != Holds::Unknown {
+untold-pasted@pasted ~ clipboard.rs ~ if holds == Holds::Plain { ~ if holds != Holds::Files {
+pasted-where-nobody-looks@pasted ~ clipboard.rs ~ clipboard.unwrap_or_default().holds ~ clipboard.map_or(Holds::Plain, |c| c.holds)
+paste-by-a-kept-yes@pasted ~ clipboard.rs ~ habit: None, given, ..found ~ habit: None, given: given.filter(|_| false), ..found
+paste-by-another-letter@pasted ~ clipboard.rs ~ (c.is("v") || !c.key.is_ascii()) ~ c.is("v")
+paste-by-its-key-alone@pasted ~ clipboard.rs ~ let sure = by_key || reach(app, action, view).iter().any(by_name); ~ let sure = by_key; let _ = by_name;
+paste-by-its-name-alone@pasted ~ clipboard.rs ~ let sure = by_key || ~ let sure = by_key && false ||
+paste-for-all-in-its-step@pasted ~ clipboard.rs ~ .filter(|_| matches!(action, Action::Keys(..) | Action::Menu(_))) ~ .filter(|_| true)
+paste-in-an-unknown-language@pasted ~ clipboard.rs ~ && table.beside_paste; ~ && false;
+paste-only-into-browsers@pasted ~ clipboard.rs ~ app.kind == Kind::Browser || view ~ app.kind == Kind::Browser && view
+paste-where-no-page-is@pasted ~ clipboard.rs ~ (may && page(app, view)).then ~ may.then
+paste-in-what-was-not-read@pasted ~ clipboard.rs ~ .is_empty() || unread() ~ .is_empty() || unread() && false
+clipboard-not-compared@pasted ~ clipboard.rs ~ if self.hands.clipboard() != clipboard => Err ~ if self.hands.clipboard() != clipboard && false => Err
+clipboard-changed-unsaid@pasted ~ clipboard.rs ~ sure: true }) if hands.clipboard() != clipboard ~ sure: true }) if hands.clipboard() != clipboard && false
+copied-by-itself-called-pasted@pasted ~ clipboard.rs ~ sure: true }) if ~ .. }) if
+paste-into-a-missing-page@pasted_unseen ~ clipboard.rs ~ shows || !view.pageless.is_empty() || ~ shows ||
+paste-into-a-page-that-comes-in-front@pasted_unseen ~ front.rs ~ self.table.pastes.set(look(hands, self.table, &app, &action, view)); ~ let _ = hands;
+a-yes-for-any-clipboard@pasted ~ asking.rs ~ clipboard.map(|what| (what, view.focus)) ~ clipboard.map(|_| view.focus)
 undrawn-in-browsers-alone@undrawn_apps ~ done_on.rs ~ own_or_untold) || into()) ~ own_or_untold) || into() && false)
 covered-costs-the-others@undrawn_apps ~ lacks.rs ~ || why == Some(COVERED) && !around.is_empty(); ~ || why == Some(COVERED) && false;
 held-not-for-return@held ~ held.rs ~ Thing::Sent(..) | Thing::Hidden(_) => true, ~ Thing::Sent(..) => false,
