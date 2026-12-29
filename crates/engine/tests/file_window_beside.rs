@@ -17,6 +17,8 @@ use std::sync::{Arc, Mutex};
 const LOOKS: &str = "look through your files to find one for the page on example.com";
 const BANK: Id = Id(2_000);
 
+type Change = fn(&mut FakeApp);
+
 /// Another window, wholly covered.
 fn another(app: &mut FakeApp) {
     let mut bank = w(Role::Window, "Bank");
@@ -37,7 +39,7 @@ fn covers_it(app: &mut FakeApp) {
     app.pageless = vec![(app.widgets[0].control.id, Some(COVERED))];
 }
 
-fn desk(more: &[fn(&mut FakeApp)]) -> Desk {
+fn desk(more: &[Change]) -> Desk {
     let desk = rows();
     more.iter().for_each(|change| change(&mut desk.fake.world().apps[0]));
     desk
@@ -68,7 +70,7 @@ fn a_file_is_chosen_beside_a_covered_window_for_the_page_that_asked() {
 #[test]
 fn no_file_is_chosen_for_a_page_that_is_covered_or_not_known() {
     let unknown = |app: &mut FakeApp| app.opens.as_mut().unwrap().page = None;
-    let cases: [(&str, &[fn(&mut FakeApp)]); 2] =
+    let cases: [(&str, &[Change]); 2] =
         [("it is the covered one", &[another, covers_it]), ("it isn't known", &[another, unknown])];
     for (name, more) in cases {
         for row in ["taxes 2026.pdf", "Downloads"] {
