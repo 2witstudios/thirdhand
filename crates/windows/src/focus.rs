@@ -98,11 +98,13 @@ fn give<T>(
 }
 
 /// To a control that is a window of its own. A box gives it to its field. Its app stays behind. [`No::Hung`] if the app didn't let
-/// go of it in time: one can ask something in a box as a field is left, and the focus goes on only once that is closed.
+/// go of it in time: one can ask something in a box as a field is left, and the focus goes on only once that is closed. And
+/// [`No::Front`] if it wasn't asked for, as while nothing is in front: see [`Joined`].
 pub(crate) fn window(node: &Node, until: Moment) -> Result<bool, No> {
     let window = classic::field(node).map_or(node.window, |(field, _)| field);
-    let held = Cell::new(false);
-    let has = || held.get() || desk::focus_of(window) == Some(window);
+    // Whether it was asked for. Nothing if the app holds that up.
+    let asked = Cell::new(Some(true));
+    let has = || asked.get() != Some(true) || desk::focus_of(window) == Some(window);
     let take = || {
         if has() {
             return;
@@ -110,6 +112,7 @@ pub(crate) fn window(node: &Node, until: Moment) -> Result<bool, No> {
         let app = desk::app_of(window);
         // The threads are parted before anything is laid back: while they are joined, that would wait for the app.
         let moves = move || {
+            let mut goes = false;
             order::kept(app, || {
                 // SAFETY: takes nothing.
                 let me = unsafe { GetCurrentThreadId() };
@@ -117,13 +120,20 @@ pub(crate) fn window(node: &Node, until: Moment) -> Result<bool, No> {
                     // SAFETY: takes a handle.
                     let _ = unsafe { SetFocus(Some(at(window))) };
                     clock::trace("the focus: asked for, and back");
+                    goes = true;
                 }
             });
+            goes
         };
-        held.set(boxes::waited(app, until, moves).is_none());
+        asked.set(boxes::waited(app, until, moves));
     };
-    let (_, there) = give(node, quirks::FRONT, take, has)?;
-    if held.get() { Err(No::Hung) } else { Ok(there) }
+    let gave = give(node, quirks::FRONT, take, has);
+    match asked.get() {
+        // Whoever has come by now, nothing of it was ours.
+        Some(false) => Err(No::Front),
+        Some(true) => gave.map(|(_, there)| there),
+        None => gave.and(Err(No::Hung)),
+    }
 }
 
 /// To a control of the app in front.
@@ -160,7 +170,7 @@ fn posted(node: &Node, post: impl FnOnce() -> bool) -> Result<bool, No> {
             late || heard
         });
         if late {
-            ears::tell(app, What::KeyWent);
+            ears::tell(app, What::KeyWent, clock::now());
         }
     }));
     Ok(went)

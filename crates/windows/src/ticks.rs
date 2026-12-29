@@ -3,13 +3,21 @@
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering::SeqCst;
 
+use engine::hands::Moment;
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+
+use crate::clock;
 
 /// The system's milliseconds.
 pub(crate) fn tick() -> u64 {
     // SAFETY: takes nothing.
     unsafe { GetTickCount64() }
+}
+
+/// What it said then.
+pub(crate) fn ticked(then: Moment) -> u64 {
+    tick().saturating_sub(clock::now().since(then).as_millis() as u64)
 }
 
 /// The system's own note of the last thing done, heard or not. It counts the pointer's moves too.

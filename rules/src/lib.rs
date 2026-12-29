@@ -130,9 +130,11 @@ const APART: [(&[&str], usize); 8] = [
     // the windows by then stays so.
     // 10 for an option of a list that a page draws and keeps open: told as a row, it sent, left or deleted at Ask, and nobody was asked.
     // 4 to wait until a row that was just scrolled to is called by its own name, and not by that of the row in its place before.
+    // 121 to tell the agent of each key that the person typed into an app that was lent the front.
+    // 12 so that a click of the person's that is just bringing an app forward isn't lost with the letters after it.
     // 679 so that a page of Chrome or Edge is told and used only while its browser draws it. 13 of those say that a page is still loading
     // also where another window of the browser has one, and 18 that a question which the browser doesn't answer is never taken for an answer.
-    (&["crates/windows/", "app/windows/"], 10_140),
+    (&["crates/windows/", "app/windows/"], 10_273),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
