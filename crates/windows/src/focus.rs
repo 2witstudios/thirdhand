@@ -10,17 +10,12 @@ use engine::hands::What;
 use engine::view::Role;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
-use windows::Win32::UI::WindowsAndMessaging::{BM_CLICK, GA_ROOT, GW_OWNER, GetAncestor, GetWindow};
+use windows::Win32::UI::WindowsAndMessaging::{BM_CLICK, GW_OWNER, GetWindow};
 use windows::core;
 
-use crate::desk::{self, Joined, at};
+use crate::desk::{self, Joined, at, root};
 use crate::read::Node;
 use crate::{No, classic, clock, ears, front, order, quirks};
-
-pub(crate) fn root(window: isize) -> isize {
-    // SAFETY: takes a handle; for none it gives none.
-    unsafe { GetAncestor(at(window), GA_ROOT) }.0 as isize
-}
 
 /// Whether a window is this one or came up over it, as a dialog does. To have the same owner says nothing: it can be hidden,
 /// and all windows of the app have it.
@@ -30,7 +25,7 @@ pub(crate) fn is_over(window: isize, below: isize) -> bool {
 
 /// This window, the one it belongs to, and so on.
 fn owners(window: isize) -> impl Iterator<Item = isize> {
-    // SAFETY: as above.
+    // SAFETY: takes a handle; for one without an owner it gives none.
     let owner = |w: &isize| unsafe { GetWindow(at(*w), GW_OWNER) }.ok().map(|o| o.0 as isize);
     std::iter::successors(Some(window), owner)
 }
