@@ -8,9 +8,7 @@ use std::sync::{Condvar, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use engine::hands::Moment;
-use windows::Win32::UI::Accessibility::{
-    IUIAutomationItemContainerPattern, NotifyWinEvent, UIA_ItemContainerPatternId,
-};
+use windows::Win32::UI::Accessibility::NotifyWinEvent;
 use windows::Win32::UI::WindowsAndMessaging::{
     EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_SHOW,
 };
@@ -259,8 +257,8 @@ pub(crate) fn sure(page: isize, so: impl FnOnce() -> bool) -> bool {
     answers() && so() && answers()
 }
 
-/// Whether Chromium says that there is no page in this window yet, or one with nothing in it. By this pattern its own answer is told from
-/// what Windows says of any window: [`GetPatternProvider`](https://chromium.googlesource.com/chromium/src/+/main/ui/accessibility/platform/ax_fragment_root_win.cc).
+/// Whether Chromium says that there is no page in this window yet, or one with nothing in it. Its own answer is told from what Windows says of
+/// any window by this: [it calls this window no control](https://chromium.googlesource.com/chromium/src/+/main/content/browser/renderer_host/legacy_render_widget_host_win.cc).
 fn says_nothing(page: isize) -> bool {
     let Some(window) = drawn::inside(page) else { return false };
     // SAFETY: reads what was brought already. Where there are none it gives none, and says that it went well. To ask again would be too late:
@@ -268,7 +266,8 @@ fn says_nothing(page: isize) -> bool {
     let none = window.ask(|e| unsafe { e.GetCachedChildren() }).is_err_and(|e| e.code().is_ok());
     let kids = window.kids();
     let nothing = none || !kids.is_empty() && kids.iter().all(drawn::empty);
-    nothing && window.can::<IUIAutomationItemContainerPattern>(UIA_ItemContainerPatternId).is_some()
+    // SAFETY: an ordinary call.
+    nothing && window.ask(|e| unsafe { e.CurrentIsControlElement() }).is_ok_and(|is| !is.as_bool())
 }
 
 /// Asks each window here that has only just come whether the browser has anything to tell of the page in it. One that nobody has asked yet
