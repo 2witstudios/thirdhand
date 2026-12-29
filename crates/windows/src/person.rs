@@ -86,7 +86,7 @@ fn shut() -> Option<Shut> {
     shut
 }
 
-/// Whether the person can't be here: it is locked, a screen saver runs, or that can't be told, or not in time.
+/// Whether the person can't be here: locked, a screen saver, or the session can't tell in time. An unreadable desktop isn't that.
 pub fn is_locked() -> bool {
     matches!(shut(), Some(Shut::Locked | Shut::Saver))
 }
