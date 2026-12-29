@@ -201,11 +201,38 @@ impl Trial {
 
     /// Nothing is asked of the page, which may not notice.
     fn covered(&self) {
+        let mut told = 0;
+        for n in 0..ROUNDS {
+            let from = mark();
+            println!("COVER {n} begins, the windows: {:?}", form::lying());
+            self.covers();
+            pause(1500);
+            println!("COVER {n}, the windows before the look: {:?}", form::lying());
+            let seen = self.look().text;
+            println!("COVER {n}, the windows after the look: {:?}", form::lying());
+            let (is, says) = (seen.contains("\"Buy "), seen.contains(COVERED));
+            let runs = Command::new("pgrep").args(["-lx", "Cover"]).output().unwrap().stdout;
+            println!(
+                "RESULT COVER {n}, {} {}: told {is}, says that it is covered {says}, the page heard {:?}, Cover runs {:?}",
+                self.browser,
+                self.pid,
+                said(from, "changed ", 0),
+                String::from_utf8_lossy(&runs)
+            );
+            if is {
+                println!("{seen}");
+            }
+            told += usize::from(is || !says);
+            self.uncovers();
+            self.until(&format!("\"Buy {}\"", self.now()));
+        }
+        println!("RESULT COVER {}: told under a cover in {told} of {ROUNDS}", self.browser);
         self.covers();
         pause(1500);
         self.hidden(COVERED);
         self.uncovers();
         self.until(&format!("\"Buy {}\"", self.now()));
+        assert_eq!(told, 0);
     }
 
     /// How a row came out: none wrong, and some if nobody waited.

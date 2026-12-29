@@ -234,6 +234,22 @@ fn hidden(windows: &[El], until: Moment) -> Vec<Option<&'static str>> {
         }
         let Some(number) = window.window() else { return Some(UNKNOWN) };
         let why = screen.why(number);
+        // Trial: what this goes by, at this very moment.
+        let over = screen.all.as_ref().map(|all| {
+            let at = all.iter().position(|w| w.0 == number);
+            (
+                at,
+                all.iter()
+                    .take(at.map_or(8, |at| at + 1))
+                    .map(|(n, r)| (*n, r.origin.x, r.origin.y, r.size.width, r.size.height))
+                    .collect::<Vec<_>>(),
+            )
+        });
+        clock::trace(&format!(
+            "DECIDED window {number}: {why:?}, in sight since {:?}, displays {:?}, over it and itself {over:?}",
+            sight::kept(number),
+            screen.displays.iter().map(|d| (d.size.width, d.size.height)).collect::<Vec<_>>()
+        ));
         why.inspect(|_| sight::broke(number))
     };
     windows.iter().map(one).collect()

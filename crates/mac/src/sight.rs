@@ -146,6 +146,11 @@ pub(crate) fn since(window: i64) -> Moment {
     sight.since(window, now, awake)
 }
 
+/// Trial: since when it counts as in sight, without asking for it.
+pub(crate) fn kept(window: i64) -> Option<Moment> {
+    lock(&SIGHT).windows.iter().find(|(w, _)| *w == window).map(|(_, since)| *since)
+}
+
 /// It was seen not to be, between two looks.
 pub(crate) fn broke(window: i64) {
     lock(&SIGHT).broke(window);
