@@ -301,7 +301,7 @@ later-where-it-is-kept@later ~ guard.rs ~ table.kept.get() || ~
 later-over-a-rule@later ~ guard.rs ~ || table.asks_for(&deed) ~
 later-by-any-rule@later ~ table.rs ~ r.answer == Answer::Ask && named(r) ~ r.answer == Answer::Ask
 later-with-no-question@later ~ held.rs ~ risks.extend(waits.as_ref().map(|_| Risk::Unclear)); ~
-later-also-a-deed@later ~ later.rs ~ let own = deed() || ~ let own =
+later-also-a-deed@later ~ later.rs ~ !deed() && found ~ found
 later-also-what-costs@later ~ later.rs ~ && *r != Risk::Pay ~
 later-also-at-once@later ~ later.rs ~ at_once(&said(scope(app, view, Some(c)))) || ~
 later-also-warned-of@later_told ~ later.rs ~ || warns(&said(dialog)) ~
@@ -324,7 +324,7 @@ later-instructs-any-first@later_told_what ~ instructs.rs ~ if CHOOSE.contains(fi
 later-instructs-short@later_told_what ~ instructs.rs ~ || chooses(t) && words(t).contains(" access ") ~
 later-instructs-with-others@later_told_what ~ instructs.rs ~ !told && parts ~ (!told || true) && parts
 later-unread@later_told_what ~ later.rs ~ || close::unread(view, dialog, c) ~
-later-language-is-a-yes@later_told_what ~ later.rs ~ && !language(c, view); ~ ;
+later-language-is-a-yes@later_told_what ~ instructs.rs ~ && !language(c, view) ~
 later-instructs-beside-more@later_told_what ~ instructs.rs ~ .all(|one| excused(one) || ~ .any(|one| excused(one) ||
 later-soon@later_told_what ~ instructs.rs ~ SOON.has(&words(t)) || ~
 later-details-no-question@later_told_what ~ instructs.rs ~ one.trim_end().ends_with('?') && ~
@@ -332,10 +332,14 @@ later-details-seen@later_told_what ~ instructs.rs ~ && !SEEN.has(&rest) ~
 later-details-another-deed@later_told_what ~ instructs.rs ~ !risks(&rest).is_empty() || ~
 later-details-binds@later_told_what ~ instructs.rs ~ || names::binds(&rest); ~ ;
 later-no-rows@later_told_what ~ later.rs ~ matches!(c.role, Role::Row | Role::Option) && c.of.is_none() => ~ matches!(c.role, Role::Row | Role::Option) && false =>
-later-row-says-yes@later_told_what ~ later.rs ~ || row && yes(name) ~
+later-row-says-yes@later_told_what ~ later.rs ~ !(row && answering(c, view) || warned) ~ !warned
 later-row-with-a-price@later_told_what ~ later.rs ~ || !amounts(name).is_empty(); ~ ;
 later-row-both-chosen@later_told_what ~ held.rs ~ (h.c, h.said, h.risks) = ~ let _ =
 later-row-gone-is-over@later_told_what ~ held.rs ~ |c| !picks(c) && over(&c.label) && gone(c) ~ |c| over(&c.label) && gone(c)
+option-asked-as-a-button@later_told_what ~ risk.rs ~ if c.role == Role::Option && waits ~ if false && waits
+option-by-itself-anywhere@later_told_what ~ risk.rs ~ if c.role == Role::Option && waits(app, c, view) => ~ if c.role == Role::Option =>
+option-long-is-content@later_told_what ~ choosing.rs ~ if c.role == Role::Row && !blank ~ if !blank
+menu-item-is-an-option@later_told_what ~ later.rs ~ matches!(c.role, Role::Row | Role::Option) && c.of ~ matches!(c.role, Role::Row | Role::Option | Role::MenuItem) && c.of
 later-language-beside-a-no@later_told_what ~ instructs.rs ~ list().all(|o| code(&o.label)) && ~
 later-language-alone@later_told_what ~ instructs.rs ~ && list().any(|o| o.id != c.id && o.label.contains('-')) ~
 later-only-the-button-known@later ~ held.rs ~ || !(came || turns(&c.label) || harmless(&c.label)) ~
