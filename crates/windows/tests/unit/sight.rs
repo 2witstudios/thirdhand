@@ -36,6 +36,7 @@ fn a_page_that_fills_in_sight_needs_no_wait() {
             match *what {
                 "empty" => h.looked(PAGE_A, true, at(*when)),
                 "full" => h.looked(PAGE_A, false, at(*when)),
+                "frame" => h.framed(PAGE_A),
                 "goes" => h.goes(PAGE_A, at(*when)),
                 "comes" => h.comes(PAGE_A, at(*when)),
                 "all goes" => h.anew = at(*when),
@@ -47,6 +48,9 @@ fn a_page_that_fills_in_sight_needs_no_wait() {
     assert!(new(&[("comes", 0), ("empty", 1), ("full", 9)]));
     assert!(new(&[("seen", 0), ("empty", 1), ("empty", 5), ("full", 9), ("full", 10)]));
     assert!(!new(&[("comes", 0), ("full", 9)]), "it was never empty");
+    assert!(!new(&[("comes", 0), ("empty", 1), ("full", 9), ("frame", 9)]), "a frame has news of its own");
+    assert!(!new(&[("comes", 0), ("frame", 0), ("empty", 1), ("full", 9)]), "also if it was there before");
+    assert!(new(&[("comes", 0), ("frame", 1), ("comes", 2), ("empty", 3), ("full", 9)]), "it came anew");
     assert!(!new(&[("comes", 0), ("empty", 1)]), "it still is");
     assert!(!new(&[("empty", 1), ("comes", 2), ("full", 9)]), "empty before it came");
     assert!(!new(&[("comes", 0), ("empty", 1), ("goes", 3), ("comes", 4), ("full", 9)]), "hidden meanwhile");

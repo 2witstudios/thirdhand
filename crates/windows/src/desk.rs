@@ -17,9 +17,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{
-    ES_PASSWORD, EnumChildWindows, EnumWindows, FindWindowW, GA_ROOT, GA_ROOTOWNER, GUITHREADINFO,
+    ES_PASSWORD, EnumChildWindows, EnumWindows, FindWindowW, GA_ROOT, GA_ROOTOWNER, GUITHREADINFO, GW_OWNER,
     GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW, GetClientRect, GetDesktopWindow, GetDlgCtrlID,
-    GetForegroundWindow, GetGUIThreadInfo, GetParent, GetWindowLongW, GetWindowTextW,
+    GetForegroundWindow, GetGUIThreadInfo, GetParent, GetWindow, GetWindowLongW, GetWindowTextW,
     GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NULL, WS_CAPTION, WS_EX_TOPMOST,
 };
@@ -259,6 +259,12 @@ pub(crate) fn owner(handle: isize) -> u32 {
 pub(crate) fn root(handle: isize) -> isize {
     // SAFETY: takes a handle; for none it gives none.
     unsafe { GetAncestor(at(handle), GA_ROOT) }.0 as isize
+}
+
+/// Whether another window has this one, as a browser's has an open list.
+pub(crate) fn owned(window: isize) -> bool {
+    // SAFETY: takes a handle; for none there it gives an error.
+    unsafe { GetWindow(at(window), GW_OWNER) }.is_ok_and(|w| !w.is_invalid())
 }
 
 /// The process of the app that a window is there for. Another process may show it: Chrome's file dialogs

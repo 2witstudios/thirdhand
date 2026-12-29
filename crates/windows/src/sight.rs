@@ -40,11 +40,13 @@ struct Shown {
     /// When it was last seen in sight with nothing in it, and whether it has filled since. What it says then is new.
     bare: Option<Moment>,
     filled: bool,
+    /// Whether there is a frame in it. That is told by itself, and can be old in a page that is new.
+    framed: bool,
 }
 
 impl Shown {
     fn at(since: Moment, gone: Option<Moment>, made: Option<Moment>, spent: bool) -> Shown {
-        Shown { since, gone, made, spent, bare: None, filled: false }
+        Shown { since, gone, made, spent, bare: None, filled: false, framed: false }
     }
 }
 
@@ -87,7 +89,7 @@ impl Heard {
     /// nothing to tell hasn't read it yet, or not this page, so what comes while it is in sight is how the page is now.
     fn looked(&mut self, page: isize, bare: bool, now: Moment) {
         let anew = self.anew;
-        let Some(s) = self.pages.get_mut(&page).filter(|s| s.gone.is_none()) else { return };
+        let Some(s) = self.pages.get_mut(&page).filter(|s| s.gone.is_none() && !s.framed) else { return };
         if bare {
             (s.bare, s.filled) = (Some(now), false);
         } else {
@@ -100,6 +102,11 @@ impl Heard {
         self.pages
             .get(&page)
             .is_some_and(|s| s.filled && s.bare.is_some_and(|at| self.anew < at && at <= then))
+    }
+
+    /// A frame was found in it, so it waits.
+    fn framed(&mut self, page: isize) {
+        self.pages.entry(page).and_modify(|s| (s.bare, s.filled, s.framed) = (None, false, true));
     }
 
     /// Not drawn yet.
@@ -230,6 +237,11 @@ pub(crate) fn looked(page: isize, bare: bool) {
     if desk::shown(page) && heard(|h| h.of.contains(&desk::process_of(page))) {
         heard(|h| h.looked(page, bare, clock::now()));
     }
+}
+
+/// There is a frame in this page.
+pub(crate) fn framed(page: isize) {
+    heard(|h| h.framed(page));
 }
 
 /// Whether it is in sight, not for long enough yet, and nothing is known of what was in it.

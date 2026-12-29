@@ -62,7 +62,7 @@ def bad(what): BAD.append(what); print("FAILED", what, flush=True)
 class Page:
     def __init__(self, browser, page):
         exe = {} if browser == "chrome" else {"browser": "Microsoft/Edge/Application/msedge.exe"}
-        self.page = "undrawn" + ("?lines=1200" if page == "heavy" else "?deep=30"); self.w = Web(self.page, **exe); self.n, self.slow, self.app, self.windows, self.busy = 0, 0, str(self.w.pid), 1, "busy" in sys.argv
+        self.page = {"heavy": "undrawn?lines=1200", "tiny": "undrawn?deep=30"}.get(page, page); self.w = Web(self.page, **exe); self.n, self.slow, self.app, self.windows, self.busy = 0, 0, str(self.w.pid), 1, "busy" in sys.argv
         self.h = next(h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))); u.SetWindowPos(H(self.h), None, 60, 60, 900, 560, 0x14)
     def since(self, what, at): return [s for _, s in self.w.posts[at:] if s["what"] == what]
     def changes(self):

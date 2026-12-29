@@ -31,3 +31,17 @@ fn one_window_holds_a_page_or_none_is_taken() {
         assert_eq!(only(all.iter().copied()), one, "{all:?}");
     }
 }
+
+/// A page that the walk through a list leaves to another window is found there. If no walk finds it, it is remembered, once.
+#[test]
+fn a_page_that_no_window_took_is_remembered() {
+    let (main, page, other) = (5, [42, 1], [42, 2]);
+    let mut d = Drawing::default();
+    d.leaves(main, &page);
+    d.finds(&page);
+    assert!(d.left.is_empty(), "found in the second one");
+    d.leaves(main, &page);
+    d.leaves(main, &page);
+    d.finds(&other);
+    assert_eq!(d.left, [(main, page.to_vec())], "found in neither");
+}

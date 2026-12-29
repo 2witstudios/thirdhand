@@ -15,7 +15,9 @@ use windows::Win32::System::Power::{
     DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS, POWERBROADCAST_SETTING, PowerSettingRegisterNotification,
 };
 use windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE;
-use windows::Win32::UI::Accessibility::TreeScope_Children;
+use windows::Win32::UI::Accessibility::{
+    IUIAutomationItemContainerPattern, TreeScope_Children, UIA_ItemContainerPatternId,
+};
 use windows::Win32::UI::WindowsAndMessaging::{DEVICE_NOTIFY_CALLBACK, IsIconic};
 
 use crate::desk::{self, Win, at};
@@ -82,12 +84,29 @@ fn inside(page: isize) -> Option<Element> {
     unsafe { uia.api.ElementFromHandleBuildCache(at(page), &uia.first) }.ok().map(Element::from)
 }
 
+/// Whether this is so by the browser's own word. While it is busy, UI Automation can give its window without what it says of it, and
+/// that looks as if there were nothing. So the window has to answer right before and right after, and all of it be quick.
+fn sure(page: isize, so: impl FnOnce() -> bool) -> bool {
+    let end = clock::now() + quirks::TELLS;
+    let answers = || desk::answers(page, end) && !clock::left(end).is_zero();
+    answers() && so() && answers()
+}
+
+/// Whether Chromium says that there is no page in this window yet, or one with nothing in it. By this pattern its own answer is told from
+/// what Windows says of any window: [`GetPatternProvider`](https://chromium.googlesource.com/chromium/src/+/main/ui/accessibility/platform/ax_fragment_root_win.cc).
+fn says_nothing(page: isize) -> bool {
+    let Some(window) = inside(page) else { return false };
+    let kids = window.kids();
+    let nothing = if kids.is_empty() { empty(&window) } else { kids.iter().all(empty) };
+    nothing && window.can::<IUIAutomationItemContainerPattern>(UIA_ItemContainerPatternId).is_some()
+}
+
 /// Asks each window here that has only just come whether the browser has anything to tell of the page in it. One that nobody has asked yet
 /// has nothing. That is asked before the window around it is read: by that the browser begins to read its pages.
 fn asks_new(top: isize) {
     let new = |w: &isize| desk::class(*w) == PAGE && sight::is_new(*w);
     for page in desk::inside(top).into_iter().filter(new) {
-        if inside(page).is_some_and(|w| w.kids().iter().all(empty)) {
+        if sure(page, || says_nothing(page)) {
             sight::looked(page, true);
         }
     }
@@ -118,6 +137,8 @@ pub(crate) struct Drawing {
     /// The pages that were read: the window each is in, its own, and when reading it began.
     pub(crate) read: Vec<(isize, isize, Moment)>,
     hidden: Vec<(isize, isize)>,
+    /// Pages that were left to another window's walk: the window each should be in, and its number. What no walk finds is said at the end.
+    left: Vec<(isize, Vec<i32>)>,
     /// The windows of Firefox in which a page was found.
     refused: Vec<isize>,
     /// The windows with a page that isn't drawn: what stands for each, and why.
@@ -125,6 +146,15 @@ pub(crate) struct Drawing {
 }
 
 impl Drawing {
+    fn leaves(&mut self, window: isize, page: &[i32]) {
+        self.finds(page);
+        self.left.push((window, page.to_vec()));
+    }
+
+    fn finds(&mut self, page: &[i32]) {
+        self.left.retain(|l| l.1 != page);
+    }
+
     pub(crate) fn begins(&mut self, top: isize, first: usize) {
         asks_new(top);
         (self.top, self.began, self.first) = (top, clock::now(), first);
@@ -176,14 +206,19 @@ impl Walk {
             let its = if apart(page, top) { shows(e, desk::root(top)) } else { Some(page) };
             let Some(page) = its else {
                 self.seen.remove(&node.key.0);
+                self.drawing.leaves(if desk::owned(top) { desk::root(page) } else { top }, &node.key.0);
                 return false;
             };
+            self.drawing.finds(&node.key.0);
             if page == 0 {
                 clock::trace("a page names no window that it is drawn in");
             }
             let mut told = page != 0 && sight::told(page, began);
             if page != 0 && !told {
-                sight::looked(page, empty(e));
+                let bare = empty(e);
+                if !bare || sure(page, || empty(e)) {
+                    sight::looked(page, bare);
+                }
                 told = sight::told(page, began);
             }
             if !told {
@@ -217,6 +252,26 @@ impl Walk {
         if !refused && !self.drawing.hidden.iter().any(|h| h.0 == top) {
             return;
         }
+        self.lacks(root, refused);
+    }
+
+    /// All windows were read. A page that none of them took is said to be missing, in the window it should be in: else that would seem to have none.
+    pub(crate) fn ends(mut self) -> Walk {
+        for (top, _) in std::mem::take(&mut self.drawing.left) {
+            let said = self.drawing.hidden.iter().any(|h| h.0 == top);
+            let Some(root) = uia::window(top, true).ok().filter(|_| !said) else { continue };
+            let its = |n: &Node| desk::root(n.host) == top;
+            (self.drawing.top, self.drawing.first) =
+                (top, self.nodes.iter().position(its).unwrap_or(self.nodes.len()));
+            self.drawing.hidden.push((top, 0));
+            self.lacks(&root, false);
+        }
+        self
+    }
+
+    /// Says of the window that was read last why its page isn't told.
+    fn lacks(&mut self, root: &Element, refused: bool) {
+        let (top, first) = (self.drawing.top, self.drawing.first);
         let named = self.drawing.hidden.iter().any(|h| h.0 == top && h.1 != 0 && !desk::shown(h.1));
         if self.nodes.len() == first {
             let window = Control { role: Role::Window, ..Control::default() };

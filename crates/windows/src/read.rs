@@ -10,7 +10,7 @@ use windows::Win32::UI::WindowsAndMessaging::{BS_DEFPUSHBUTTON, ES_MULTILINE};
 
 use crate::rows::{Lists, Tables, is_row};
 use crate::uia::Element;
-use crate::{desk, drawn, pages};
+use crate::{desk, drawn, pages, sight};
 
 /// More than any agent can use at once.
 const MOST: usize = 4000;
@@ -143,6 +143,7 @@ impl Walk {
         let (role, open) = (node.control.role, node.open);
         let framed = around.place.is_page();
         if role == Role::Page {
+            framed.then(|| sight::framed(around.host));
             // The site is told. The rest of the address can hold a password.
             let address = std::mem::take(&mut node.control.value);
             if framed && pages::wraps(e, &address) {

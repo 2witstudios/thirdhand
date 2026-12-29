@@ -16,7 +16,7 @@ if __name__ == "__main__":
     browser, many, got, took = sys.argv[1], int(sys.argv[2]), collections.defaultdict(collections.Counter), collections.defaultdict(list)
     for k in range(many):
         covered, slow, looks = k % 3 != 0, 2000 if k % 3 == 2 else 0, k // 3 % 2; row = f"{'covered' if covered else 'in sight'}, its script busy for {slow} ms, {'a look' if looks else 'a step'}"
-        mcp.stop(); previews_end(); test = Fresh(browser, "tiny"); person = None
+        mcp.stop(); previews_end(); test = Fresh(browser, "undrawn"); person = None
         try:
             if not until(lambda: test.since("open", 0), 15): got[row]["doesn't count"] += 1; print("   the page didn't open", flush=True); continue
             if covered:
