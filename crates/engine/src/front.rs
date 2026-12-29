@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use crate::clipboard::look;
 use crate::done_on::{on_cursor, puts, sites};
 use crate::engine::CHANGED;
 use crate::filled::{gone, still_filled};
@@ -100,6 +101,7 @@ impl<'a> Run<'a> {
         let puts = self.table.puts() || puts(permit.action());
         let judged = Judged { seen: self.seen.clone(), takes: self.watch.now().since(began), puts };
         let (app, marked, filled) = (self.watch.app.clone(), self.marked, &self.set);
+        let hands = self.watch.hands;
         let came = self.table.noted();
         let judge = |permit: Permit, view: &Seen, now| {
             let (mut action, yes) = permit.unspent();
@@ -117,6 +119,7 @@ impl<'a> Run<'a> {
             let stood = self.refs.borrow().stood(action.control());
             let gone = gone(filled, &self.refs.borrow().held.all, view);
             self.table.strange.set(self.refs.borrow().strange(view));
+            self.table.pastes.set(look(hands, self.table, &app, &action, view));
             let case = Case { app: app.clone(), action, view, gone: &gone, marked, stood, now };
             let Verdict::Go(permit) = self.guard.judge(self.table, case, yes.as_ref()) else { return None };
             self.refs.borrow_mut().held.acts(&app, &permit, view, self.at);

@@ -381,10 +381,8 @@ impl Program for Client<'_> {
             }
             Tool::Act { app, steps } => engine.act(&call, app, steps),
         };
-        if let Some(minutes) = phones.as_ref().and_then(AtPhones::minutes) {
-            out.text += &format!(
-                "\n\nThis question gets the same answer for {minutes} more minutes: the person isn't asked it again."
-            );
+        if let Some(holds) = phones.as_ref().and_then(AtPhones::holds) {
+            out.text += &holds;
         }
         if let Some(lost) = lost.filter(|_| !told) {
             out.text = format!("Tell the person: {lost}\n\n{}", out.text);

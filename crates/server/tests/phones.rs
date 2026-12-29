@@ -152,7 +152,7 @@ fn without_a_phone_or_a_client_that_reaches_them_it_is_the_windows_alone() {
     let (ok, text) = desk.client().act("Form", risky());
     assert!(!ok && here.shown.lock().unwrap().is_empty());
     has(&text, NOTHING);
-    assert!(!text.contains("same answer"), "{text}");
+    assert!(!text.contains("holds for"), "{text}");
     assert_eq!(desk.person.asked.lock().unwrap().len(), 1);
     // The same with a client that does, and no phone.
     let (mut desk, here) = pc(200);
@@ -173,7 +173,7 @@ fn while_a_phone_has_one_every_other_is_refused_at_once() {
         let (ok, text) = c.act("Other", risky());
         assert!(!ok, "{text}");
         has(&text, BUSY);
-        assert!(!text.contains("same answer"), "{text}");
+        assert!(!text.contains("holds for"), "{text}");
     }
     assert_eq!(here.shown.lock().unwrap().len(), 1);
     let sent = asked.back(&mut c, risky(), json!({"action": "decline"}));
@@ -220,10 +220,12 @@ fn the_same_question_gets_the_same_answer_for_a_while() {
     let mut c = reaches_phones(&desk);
     let asked = asks(&mut c);
     let sent = asked.back(&mut c, risky(), json!({"action": "decline"}));
-    let left = "This question gets the same answer for 1 more minutes: the person isn't asked it again.";
-    for text in [read(&c.answer(sent)).1, c.act("Form", risky()).1] {
+    let first = "The person isn't asked the same question again: this answer holds for 1 more minutes.";
+    let again =
+        "The person wasn't asked this time: what came of the same question before holds for 1 more minutes.";
+    for (text, left) in [(read(&c.answer(sent)).1, first), (c.act("Form", risky()).1, again)] {
         has(&text, "The person couldn't be asked, or said no");
-        has(&text, left);
+        assert!(text.ends_with(left), "nothing of another way to ask: {text}");
     }
     assert_eq!(here.shown.lock().unwrap().len(), 1);
     // Another program's is its own, and so is the same one after that time.
@@ -235,6 +237,28 @@ fn the_same_question_gets_the_same_answer_for_a_while() {
     other.die();
     pause(1_600);
     asks(&mut c);
+}
+
+#[test]
+fn a_yes_is_for_one_step() {
+    for window in [true, false] {
+        let (desk, here) = pc(60_000);
+        let mut c = reaches_phones(&desk);
+        let asked = asks(&mut c);
+        let answer = if window {
+            says(&desk.person, true);
+            asked.is_told(&mut c, "window");
+            desk.person.away.store(true, SeqCst);
+            heard(asked.question["id"].as_str().unwrap())
+        } else {
+            asked.yes()
+        };
+        let sent = asked.back(&mut c, risky(), answer);
+        assert!(read(&c.answer(sent)).0 && desk.record() == ["import"]);
+        until("the window has closed", || here.open.load(SeqCst) == 0);
+        asks(&mut c);
+        assert!(here.shown.lock().unwrap().len() == 2 && desk.record() == ["import"], "window: {window}");
+    }
 }
 
 #[test]
@@ -264,7 +288,7 @@ fn a_locked_computer_ends_it() {
     asked.is_told(&mut c, "locked");
     // Nobody is asked behind it, and it wasn't an answer.
     let (ok, text) = c.act("Form", risky());
-    assert!(!ok && !text.contains("same answer") && here.shown.lock().unwrap().len() == 1);
+    assert!(!ok && !text.contains("holds for") && here.shown.lock().unwrap().len() == 1);
     has(&text, LOCKED);
     here.locked.store(false, SeqCst);
     // A yes that is quicker than the next look: answered at the phone, and not done.
@@ -285,6 +309,9 @@ fn a_stop_ends_it() {
     asked.is_told(&mut c, "stopped");
     until("the window has closed", || here.open.load(SeqCst) == 0);
     assert!(desk.record().is_empty());
+    // It was no answer, so the same is asked again once the agents may go on.
+    desk.host.go_on().unwrap();
+    asks(&mut c);
 }
 
 #[test]

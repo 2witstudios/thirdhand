@@ -63,6 +63,7 @@ pub(super) fn control<E>(f: &Facts<E>, as_role: &str, place: &Place, at: &Spot) 
         of: at.of.filter(|_| matches!(role, Role::Option | Role::MenuItem)),
         depth: at.told,
     }
+    .without_memory()
 }
 
 fn role(role: &str, subrole: &str, at: &Spot) -> Role {

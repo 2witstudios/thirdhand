@@ -246,10 +246,14 @@ fn locked_by(said: &CFDictionary<CFString, CFType>) -> bool {
     })
 }
 
-/// What each key of the keyboard in use writes: with cmd held or not, with shift or not, and by the key's number. Only the main
+/// Held with a key, by Carbon's bits.
+pub(crate) const CMD: u32 = 1;
+pub(crate) const CTRL: u32 = 16;
+
+/// What each key of the keyboard in use writes: with cmd, ctrl or 0 held, with shift or not, and by the key's number. Only the main
 /// thread may ask. No framework we use has these calls, so they are named here; all are documented by Apple
 /// or in its headers.
-pub(crate) fn layout() -> BTreeMap<(bool, bool, u16), char> {
+pub(crate) fn layout() -> BTreeMap<(u32, bool, u16), char> {
     #[link(name = "Carbon", kind = "framework")]
     unsafe extern "C" {
         static kTISPropertyUnicodeKeyLayoutData: *const CFString;
@@ -272,7 +276,6 @@ pub(crate) fn layout() -> BTreeMap<(bool, bool, u16), char> {
     }
     const DISPLAY: u16 = 3;
     const NO_DEAD_KEYS: u32 = 1;
-    const CMD: u32 = 1;
     const SHIFT: u32 = 2;
 
     let mut keys = BTreeMap::new();
@@ -285,7 +288,7 @@ pub(crate) fn layout() -> BTreeMap<(bool, bool, u16), char> {
         unsafe { TISGetInputSourceProperty(&raw const *source, kTISPropertyUnicodeKeyLayoutData).as_ref() };
     // Some have none, such as those for Chinese; their letters are written and not pressed.
     let Some(layout) = layout else { return keys };
-    for held in [0, SHIFT, CMD, CMD | SHIFT] {
+    for held in [0, CMD, CTRL].into_iter().flat_map(|held| [held, held | SHIFT]) {
         // Above these are the keypad and the keys with names.
         for key in 0..=50_u16 {
             let (mut dead, mut written, mut text) = (0, 0, [0_u16; 4]);
@@ -305,7 +308,7 @@ pub(crate) fn layout() -> BTreeMap<(bool, bool, u16), char> {
                 )
             };
             if let (0, 1, Some(Ok(letter))) = (error, written, char::decode_utf16(text).next()) {
-                keys.insert((held & CMD != 0, held & SHIFT != 0, key), letter);
+                keys.insert((held & !SHIFT, held & SHIFT != 0, key), letter);
             }
         }
     }
