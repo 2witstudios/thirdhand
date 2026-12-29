@@ -48,6 +48,11 @@ fn within(one: &IAccessible, thing: &IAccessible) -> bool {
     std::iter::successors(Some(one.clone()), up).take(10).any(|a| same(&a))
 }
 
+/// Whether it is something in it and not that itself.
+fn below(one: &IAccessible, of: &IAccessible) -> bool {
+    one.cast::<windows::core::IUnknown>().ok() != of.cast::<windows::core::IUnknown>().ok()
+}
+
 /// 'S' the page itself, 'c' that thing, 'o' another one, '0' nothing, 'x' a call that failed.
 fn at(page: &IAccessible, p: (i32, i32), thing: Option<&IAccessible>) -> char {
     match hit(page, p) {
@@ -127,15 +132,101 @@ fn small(page: &IAccessible, whole: Place) -> (Vec<Small>, Vec<IAccessible>) {
     (found, frames)
 }
 
-/// The pages and frames that were asked something of which it isn't known that it was answered.
-static OPEN: std::sync::Mutex<Vec<(isize, usize)>> = std::sync::Mutex::new(Vec::new());
+/// The pages that were ever asked something. The browser asks the page anew with each call, also with the one that brings the answer, so one is always open.
+/// A page and its frames share what was hit last, so it holds for them together.
+static OPEN: std::sync::Mutex<Vec<isize>> = std::sync::Mutex::new(Vec::new());
 
-fn open<T>(f: impl FnOnce(&mut Vec<(isize, usize)>) -> T) -> T {
+fn open<T>(f: impl FnOnce(&mut Vec<isize>) -> T) -> T {
     f(&mut OPEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
 }
 
 fn set(name: &str) -> bool {
     std::env::var_os(name).is_some()
+}
+
+/// Only for a trial: the first question of a look goes out at a time that the test has written down.
+fn waits() {
+    let Some(file) = std::env::var_os("TRIAL_AT") else { return };
+    let when = std::fs::read_to_string(&file).ok().and_then(|t| t.trim().parse::<f64>().ok());
+    if let Some(when) = when.filter(|w| *w > epoch() && *w < epoch() + 5.0) {
+        let _ = std::fs::remove_file(file);
+        while epoch() < when {
+            std::hint::spin_loop();
+        }
+    }
+}
+
+/// Proof that a frame's page has answered since this began. What was hit last is one for the page with all its frames, and where that doesn't lie at a
+/// place the browser guesses from what it knew, which is the tightest thing there. So the other way round than for the page: first the frame's own page is
+/// NOT what is said at a small thing's place, then a bare place in the frame is asked until it is. No guess says so.
+fn framed(
+    page: &IAccessible,
+    frame: &IAccessible,
+    area: Place,
+    needs: u32,
+    drawn: &dyn Fn() -> bool,
+) -> (bool, String) {
+    let began = std::time::Instant::now();
+    let ms = || began.elapsed().as_millis();
+    let pause = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
+    let Some(((px, py), _)) = small(frame, area).0.into_iter().next() else {
+        return (false, "NOTHING SMALL".into());
+    };
+    let (x, y, w, t) = area;
+    let bare = [(x + w - 6, py), (x + 2, py), (x + w / 2, y + t - 3), (x + w - 6, y + t - 3), (x + 2, y + 2)];
+    // 'F' for the frame's own page.
+    let says = |p| match hit(page, p) {
+        Hit::One(one) if within(&one, frame) && !below(&one, frame) => 'F',
+        Hit::One(_) => 'o',
+        Hit::Itself => 'S',
+        Hit::Nothing => '0',
+        Hit::Failed => 'x',
+    };
+    let (mut seen, mut turns, mut said, mut ever) = (0, 0_usize, String::new(), false);
+    while ms() < 6000 {
+        if !drawn() {
+            return (false, format!("STOPPED it isn't drawn any more, {} ms", ms()));
+        }
+        // To ask at the small thing also brings the browser away from the frame's page again.
+        let first = says((px, py));
+        if said.len() < 24 {
+            said.push(first);
+        }
+        if !matches!(first, 'o' | 'S') {
+            pause(2);
+            continue;
+        }
+        ever = true;
+        turns += 1;
+        let _ = hit(page, bare[turns % bare.len()]);
+        pause(4);
+        let then = says((px, py));
+        if said.len() < 24 {
+            said.push(then);
+        }
+        if then == 'F' {
+            seen += 1;
+            if seen == needs {
+                return (
+                    true,
+                    format!(
+                        "PROVEN took {} ms, turns {turns}, asked {}, switches {seen} of {needs}, last {then}, at={:.4} {said}",
+                        ms(),
+                        3 * turns,
+                        epoch()
+                    ),
+                );
+            }
+        }
+    }
+    (
+        false,
+        format!(
+            "{} turns {turns}, switches {seen} of {needs}, {} ms, {said}",
+            if ever { "NEVER ANSWERED" } else { "NEVER AWAY" },
+            ms()
+        ),
+    )
 }
 
 /// Proof that a page, or one in a frame of it, has answered since this began. First a place where nothing is, until the browser holds the whole page for
@@ -144,18 +235,16 @@ fn set(name: &str) -> bool {
 fn sure(
     page: &IAccessible,
     whole: Place,
-    key: (isize, usize),
+    needs: u32,
+    drawn: &dyn Fn() -> bool,
     again: &dyn Fn() -> Vec<Small>,
 ) -> (bool, String) {
     let began = std::time::Instant::now();
     let ms = || began.elapsed().as_millis();
     let pause = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
     let gives_up = std::env::var("TRIAL_GIVES_UP").ok().and_then(|t| t.parse().ok()).unwrap_or(6000);
-    let left = open(|o| o.contains(&key));
-    let needs = if left && !set("TRIAL_NEEDS_ONE") { 2 } else { 1 };
     let mut kids = again();
     let Some(first) = kids.first().map(|k| k.0) else { return (false, "NOTHING SMALL".into()) };
-    open(|o| o.push(key));
     let (x, y, w, t) = whole;
     let bare =
         [(x + 2, first.1), (x + w - 24, first.1), (x + w / 2, y + t - 3), (x + 2, y + t - 3), (x + 2, y + 2)];
@@ -164,7 +253,12 @@ fn sure(
     let mut said = String::new();
     let mut fails = if set("TRIAL_FAILS") { 5 } else { 0 };
     let mut ever = false;
+    waits();
+    let asks = epoch();
     while ms() < gives_up {
+        if !drawn() {
+            return (false, format!("STOPPED it isn't drawn any more, {} ms", ms()));
+        }
         let (p, thing) = &kids[things % kids.len()];
         // The first half, at this one's place.
         let mut armed = false;
@@ -178,13 +272,13 @@ fn sure(
                 said.extend([blank, small]);
             }
             armed = small == 'S';
-            if armed || ms() >= gives_up {
+            if armed || ms() >= gives_up || !drawn() {
                 break;
             }
         }
         ever |= armed;
         let (since, mut proven) = (ms(), false);
-        while armed && ms() < gives_up {
+        while armed && ms() < gives_up && drawn() {
             asked += 1;
             let mut answer = at(page, *p, Some(thing));
             if fails > 0 {
@@ -215,15 +309,11 @@ fn sure(
         }
         seen += 1;
         if seen == needs {
-            // All that was asked was seen to be answered only if each question was seen by itself.
-            let all = !left && blanks == seen && (key.1 == 0 || asked == 2 * seen);
-            open(|o| o.retain(|k| *k != key || !all));
-            open(|o| (o.sort_unstable(), o.dedup()));
             let (took, at) = (ms(), epoch());
             return (
                 true,
                 format!(
-                    "PROVEN took {took} ms, turns {blanks}, asked {asked}, switches {seen} of {needs}, things {things}, last {odd}, at={at:.4} {said}"
+                    "PROVEN took {took} ms, turns {blanks}, asked {asked}, switches {seen} of {needs}, things {things}, last {odd}, asks={asks:.4}, at={at:.4} {said}"
                 ),
             );
         }
@@ -251,12 +341,27 @@ fn proof(page: &IAccessible, h: isize, bad: &mut Unproven) -> String {
         return "NO PLACE".into();
     };
     let frames = small(page, whole).1;
-    let (fine, mut said) = sure(page, whole, (h, 0), &|| small(page, whole).0);
+    let left = open(|o| {
+        let left = o.contains(&h);
+        (!left).then(|| o.push(h));
+        left
+    });
+    let needs = if left && !set("TRIAL_NEEDS_ONE") { 2 } else { 1 };
+    // SAFETY: only asks whether a window is shown.
+    let visible =
+        || unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(HWND(h as *mut _)) }.as_bool();
+    // Some trials ask a page that isn't drawn on purpose.
+    let drawn = || !set("TRIAL_STOPS") || visible();
+    let (fine, mut said) = sure(page, whole, needs, &drawn, &|| small(page, whole).0);
     bad.page |= !fine;
-    for (n, frame) in frames.into_iter().enumerate() {
+    for frame in frames {
         let area = place(&frame);
         let (fine, line) = area.map_or((false, "NO PLACE".into()), |area| {
-            sure(page, whole, (h, n + 1), &|| small(&frame, area).0)
+            if set("TRIAL_FRAME_OLD") {
+                sure(page, whole, needs, &drawn, &|| small(&frame, area).0)
+            } else {
+                framed(page, &frame, area, needs, &drawn)
+            }
         });
         bad.frame |= !fine;
         said += &format!(" / FRAME {area:?} {line}");

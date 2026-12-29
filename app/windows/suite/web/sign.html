@@ -5,7 +5,7 @@
 // in a frame, with ?inner and ?islow for how long that one is busy.
 const asks = new URLSearchParams(location.search), inner = asks.has("inner"), slow = +asks.get("slow"), I = inner ? "Inner " : ""; let label = 0, late = false, one, two;
 // ?twice: busy until a time that the test says, then free until another, at which it changes again and is busy for 0.5 s.
-const busy = till => { while (Date.now() < till); }, twice = () => { busy(one); setTimeout(() => { busy(two); label++; show(); say("again"); busy(Date.now() + 500); say("free"); }, Math.max(0, two - Date.now() - 4)); };
+const busy = till => { while (Date.now() < till); }, twice = () => { busy(one); setTimeout(() => { label++; show(); say("again"); busy(Date.now() + 500); say("free"); }, Math.max(0, two - Date.now())); };
 const felt = {}; for (const k of "mousemove mouseover mouseenter pointermove pointerover touchstart focus focusin scroll wheel keydown selectionchange".split(" ")) for (const on of [window, document]) on.addEventListener(k, () => felt[k] = (felt[k] || 0) + 1, true);
 const say = what => fetch("/", { method: "POST", body: JSON.stringify({ two: inner, what, felt, n: label, seen: document.visibilityState, at: Date.now() / 1000 }) });
 const show = () => { n.textContent = (inner ? "Inner number " : "Number ") + label; b.textContent = (inner ? "Inner option " : "Option ") + label; many.forEach((p, i) => p.textContent = `Line ${i} is ${label}`); }; const many = []; show();
