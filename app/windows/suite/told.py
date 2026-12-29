@@ -13,6 +13,19 @@ def traced(): return here.TRACE.read_text("utf8", errors="replace").splitlines()
 def verdicts(lines):
     """(when, what it says, after how many ms) for each key that went."""
     return [(float(l.split(" ", 1)[0]) * 1000, m[1], int(m[2]) / 1000) for l in lines if (m := re.search(r"LANDED (?!before)(.*) \| after (\d+) us", l))]
+FIELDS = {"round": "Round", "name": "Full name", "nick": "Nickname", "secret": "Password", "added": "New secret"}
+KEYS = {"space": " ", "backspace": "Backspace", "delete": "Delete", "tab": "Tab", "right": "ArrowRight", "end": "End", "escape": "Escape"}; others = collections.Counter()
+def pressed(rows, key, lines):
+    """The rows of the keys that were pressed. `type` can send keys of its own to a page, and those came before; the two clocks may differ by some 30 ms."""
+    went = [float(l.split(" ", 1)[0]) * 1000 for l in lines if l.endswith("a key goes")]; mine = [r for r in rows if r["what"] == "key there" and went and r["value"] == KEYS.get(key, key) and r["at"] / 1000 > went[0] - 40]
+    return mine
+def meant(lines): return [l.split(" MEANT ", 1)[1].strip() for l in lines if " MEANT " in l]
+def where(control, was_for):
+    """Where a key landed, by the page's own word, against the field it was judged for."""
+    if control is None: return "never arrived"
+    if control.startswith("no field"): return "page without a field"
+    if was_for.startswith(FIELDS[control]): return "meant field"
+    return "password field" if control in ("secret", "added") else "another field"
 before = lambda lines: [(int(m[1]) / 1000, int(m[2]) / 1000, m[3]) for l in lines if (m := re.search(r"LANDED before: (\d+) us for the field, (\d+) us in all, passwords and told (.*)", l))]
 def middle(all): all = sorted(all); return f"middle {all[len(all) // 2]:.1f} ms, longest {all[-1]:.1f} ms, of {len(all)}" if all else "none"
 def in_front(pid):
@@ -21,7 +34,7 @@ def in_front(pid):
 
 def page():
     here.chrome_up = functools.partial(here.chrome_up, browser=EXE); app = check.App("web", page="landed.html"); seed = random.randrange(10**6); random.seed(seed)
-    table, waits, costs, bad, early, refused, passwords = collections.Counter(), collections.defaultdict(list), [], [], 0, collections.Counter(), collections.Counter(); ends = time.time() + 540
+    table, waits, costs, bad, early, refused, passwords = collections.Counter(), collections.defaultdict(list), [], [], 0, collections.Counter(), collections.Counter(); ends = time.time() + 420
     fills = [("-", 0, 0), ("Ann", 3, 3), ("Ann", 1, 2), ("Annz", 4, 4), ("Ann", 0, 0)]; n = 0
     try:
         while time.time() < ends:
@@ -30,17 +43,17 @@ def page():
             words = f"{mode} {random.randrange(0, 500)} {busy} {random.choice(('secret', 'secret', 'nick'))} {kind} {fill} {a} {b} {random.choice((0, 3))} end"
             in_front(int(app.id)); rows, was = len(app.rows()), len(traced())
             ok, out, ms = c.act(app.id, ("type", "Round", words), *[("press", key)] * (2 if twice else 1)); new = traced()[was:]; says = verdicts(new); end = time.time() + 3
-            there = lambda: [r for r in app.rows()[rows:] if r["what"] == "key there"]
+            there = lambda: pressed(app.rows()[rows:], key, new)
             while len(there()) < len(says) and time.time() < end: time.sleep(.02)
             app.told("moved", words, seconds=.1 if mode == "hop" else 4); keys = there(); costs += [x[1] for x in before(new)]; passwords.update(x[2] for x in before(new))
             if len(says) < (2 if twice else 1): refused[(out.strip().splitlines() or ["nothing"])[-1][:170]] += 1
             for i, (at, what, took) in enumerate(says):
-                truth = keys[i]["control"] if i < len(keys) else "nowhere"; doubt = i > 0 and not says[i - 1][1] == "here"; now = "unknown" if what.startswith("unknown") else what
+                control = keys[i]["control"] if i < len(keys) else None; aim = meant(new); aim = aim[i] if i < len(aim) else "not known"; truth = where(control, aim); doubt = i > 0 and not says[i - 1][1] == "here"; now = "unknown" if what.startswith("unknown") else what
                 table[mode, f"busy {busy}", "after one not known" if doubt else "first or after a known one", now, truth] += 1; waits[now].append(took)
                 if what.startswith("unknown"): waits[what].append(took)
                 if i < len(keys) and now != "unknown" and at < keys[i]["at"] / 1000: early += 1
-                if now == "here" and truth != "name" or now == "password" and truth != "secret":
-                    bad.append((doubt, now, truth)); print(f"WRONG  key {i + 1} of `{key}`: told {what} after {took:.0f} ms, landed in {truth}; doubt before it: {doubt}; {words}; keys {[k['control'] for k in keys]}, told {[s[1] for s in says]}", flush=True)
+                if now == "here" and truth != "meant field" or now == "password" and truth != "password field":
+                    bad.append((doubt, now, truth)); print(f"WRONG  key {i + 1} of `{key}`: told {what} after {took:.0f} ms, meant for {aim}, landed in {truth} ({control}); doubt before it: {doubt}; {words}; keys {[k['control'] for k in keys]}, told {[s[1] for s in says]}", flush=True)
     finally: app.close()
     print(f"{NAME}, seed {seed}: {n} rounds")
     for k, v in sorted(table.items()): print(f"       {v:4}x {' | '.join(k)}")
@@ -53,27 +66,29 @@ def gap():
     """adds: the page puts in a password field and the cursor into it, and is busy. Does the agent see that field after its key? copy, later: the page itself
     puts the name into the password too, at once or 30 ms later."""
     here.chrome_up = functools.partial(here.chrome_up, browser=EXE); app = check.App("web", page="landed.html"); seed = random.randrange(10**6); random.seed(seed)
-    seen, copies, why, waits = collections.Counter(), collections.Counter(), collections.Counter(), []; ends = time.time() + 420; n = 0
+    seen, copies, why, waits = collections.Counter(), collections.Counter(), collections.Counter(), []; ends = time.time() + 360; n = 0
     try:
         while time.time() < ends:
             n += 1; adds = n % 4 != 0; busy = random.choice((500, 2000)) if adds else 0; key = random.choice(("tab", "right", "end", "escape", "z", "backspace") if adds else ("z", "space", "backspace")); kind = "plain" if adds else random.choice(("copy", "later"))
             words = f"{'adds' if adds else 'stay'} {random.randrange(0, 500)} {busy} name {kind} Ann {random.choice(('3 3', '1 2'))} {random.choice((0, 3))} end"
             in_front(int(app.id)); rows, was = len(app.rows()), len(traced()); ok, out, ms = c.act(app.id, ("type", "Round", words), ("press", key)); after = c.look(app.id)[1]; new = traced()[was:]; says = verdicts(new)
-            went = [float(l.split(" ", 1)[0]) * 1000 for l in new if l.endswith("a key goes")]; app.told("moved", words, seconds=4); time.sleep(.3); got = app.rows()[rows:]; there = [r["control"] for r in got if r["what"] == "key there"]
+            went = [float(l.split(" ", 1)[0]) * 1000 for l in new if l.endswith("a key goes")]; app.told("moved", words, seconds=4); until = time.time() + 3
+            while went and not pressed(app.rows()[rows:], key, new) and time.time() < until: time.sleep(.05)
+            time.sleep(.3); got = app.rows()[rows:]; there = [r["control"] for r in pressed(got, key, new)]; others.update((r["control"], r["value"]) for r in got if r["what"] == "key there" and r["control"] not in there); aim = (meant(new) or ["not known"])[-1]; place = where(there[0] if there else None, aim)
             if not went: why[(out.strip().splitlines() or ["nothing"])[-1][:170]] += 1; continue
             if adds:
                 fresh = f"New secret {words.split()[1]}"
                 if n < 8: print(f"       {words}, `{key}`: {out[:700]!r}", flush=True)
                 put = next((r["at"] / 1000 for r in got if r["what"] == "added"), None); when = "after it was put in" if put and went[-1] > put else "before that"; sort = "moves" if key in ("tab", "right", "end", "escape") else "types"
-                seen[f"busy {busy}", f"key that {sort}", f"went {when}", f"landed in {there[0] if there else 'nothing'}", "the step shows the field" if fresh in out else "THE STEP DOESN'T SHOW IT", "the next look does" if fresh in after else "THE NEXT LOOK DOESN'T", f"told {says[0][1] if says else 'nothing'}"] += 1
+                seen[f"busy {busy}", f"key that {sort}", f"went {when}", f"meant for {aim}", place, "the step shows the field" if fresh in out else "THE STEP DOESN'T SHOW IT", "the next look does" if fresh in after else "THE NEXT LOOK DOESN'T", f"told {says[0][1] if says else 'nothing'}"] += 1
                 if there == ["added"]: waits.append(went[-1] - put)
             else:
-                size = next((r["value"] for r in got if r["what"] == "copied"), None); held = int(words.split()[8]); copies[kind, "nothing copied" if size is None else "the password as long as before" if size == held else "the password longer or shorter", f"told {says[0][1] if says else 'nothing'}"] += 1
+                size = next((r["value"] for r in got if r["what"] == "copied"), None); held = int(words.split()[8]); copies[kind, place, "nothing copied" if size is None else "the password as long as before" if size == held else "the password longer or shorter", f"told {says[0][1] if says else 'nothing'}"] += 1
     finally: app.close()
     print(f"{NAME}, seed {seed}: {n} rounds")
     for k, v in sorted(seen.items()): print(f"GAP    {v:4}x {' | '.join(k)}")
     for k, v in sorted(copies.items()): print(f"COPY   {v:4}x {' | '.join(k)}")
-    print("       from the field to the key, where it got it:", middle(waits))
+    print("       other keys the page had:", dict(others)); print("       from the field to the key, where it got it:", middle(waits))
     for w, k in why.most_common(8): print(f"       not pressed {k}x: {w}")
 
 SITES = """https://en.wikipedia.org/wiki/Main_Page https://duckduckgo.com/ https://www.bing.com/ https://github.com/login https://pypi.org/ https://developer.mozilla.org/en-US/ https://docs.python.org/3/

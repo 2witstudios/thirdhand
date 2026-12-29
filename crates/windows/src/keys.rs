@@ -126,11 +126,14 @@ pub(crate) fn press(
         let cursor = bar::may(s, front, until)?;
         panels::may_press(s, front, None, chord, until)?;
         let told = at.filter(|c| c.in_page() && c.role.writes() && chord.puts());
-        let told = told.and_then(|c| s.nodes.get(&c.id)).cloned().map(|n| crate::landed::before(n, front, chord));
+        let told =
+            told.and_then(|c| s.nodes.get(&c.id)).cloned().map(|n| crate::landed::before(n, front, chord));
         if s.focus(windows) != judged || !s.still(judged, chord.puts(), until) {
             clock::trace("the cursor has moved since the look");
             return Err(No::Changed);
         }
+        // Trial: the test's own page, so the name may be said.
+        clock::trace(&format!("MEANT {}", at.map_or("nothing told", |c| c.label.as_str())));
         s.sent(front, closes, cursor, brings);
         clock::trace("a key goes");
         let sent = send(s.pid, &keys, front);

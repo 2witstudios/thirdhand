@@ -19,4 +19,4 @@ jobs:
       - timeout-minutes: 38
         shell: bash
         run: |
-          for b in chrome edge; do for part in gap; do echo "=== $part, $b"; python app/windows/suite/told.py $part $b || echo "BROKE OFF: $part $b"; done; done
+          for b in chrome edge; do for part in page gap; do echo "=== $part, $b"; python app/windows/suite/told.py $part $b || echo "BROKE OFF: $part $b"; done; done

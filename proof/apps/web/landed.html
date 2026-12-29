@@ -5,7 +5,8 @@
 const log = (what, control = '', value = null) => fetch('/log', { method: 'POST', body: JSON.stringify({ at: Math.round((performance.timeOrigin + performance.now()) * 1000), what, control, value }), keepalive: true })
 const $ = id => document.getElementById(id), wait = ms => { for (const end = performance.now() + ms; performance.now() < end;); }
 let hop = null, kind = ''
-for (const id of ['name', 'nick', 'secret']) $(id).onkeydown = e => log('key there', id, e.key)
+// Every key that reaches the page, whatever has the cursor.
+document.addEventListener('keydown', e => log('key there', e.target.id || 'no field: ' + e.target.nodeName, e.key), true)
 $('name').oninput = () => { if (kind == 'upper') $('name').value = $('name').value.toUpperCase(); const go = hop; hop = null; if (go) go()
   const copy = () => { $('secret').value = $('name').value; log('copied', '', $('name').value.length) }
   if (kind == 'copy') copy(); if (kind == 'later') setTimeout(copy, 30) }
@@ -14,7 +15,7 @@ $('round').oninput = e => {
   const [mode, after, busy, target, k, fill, from, to, secret] = words, go = () => {
     if (mode == 'adds') {
       const label = document.createElement('label'), field = document.createElement('input'); label.id = 'extra'; field.id = 'added'; field.type = 'password'; label.append(`New secret ${after}`, field); document.body.append(label)
-      field.onkeydown = e => log('key there', 'added', e.key); field.focus(); log('added'); wait(+busy); return log('moved', 'added', e.target.value)
+      field.focus(); log('added'); wait(+busy); return log('moved', 'added', e.target.value)
     }
     wait(+busy); if (mode != 'stay') $(target).focus(); log('moved', target, e.target.value) }
   $('extra')?.remove(); kind = k; hop = mode == 'hop' ? go : null; $('name').removeAttribute('maxlength'); if (kind == 'full') $('name').maxLength = 3

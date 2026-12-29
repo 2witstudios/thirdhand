@@ -32,7 +32,8 @@ pub(crate) fn gives(was: &Was, key: &Chord) -> Option<String> {
         (_, Some(c)) if !key.shift => put = Some(c),
         _ => return None,
     }
-    let new: String = all.get(..from)?.iter().copied().chain(put).chain(all.get(to..)?.iter().copied()).collect();
+    let new: String =
+        all.get(..from)?.iter().copied().chain(put).chain(all.get(to..)?.iter().copied()).collect();
     (new != was.text).then_some(new)
 }
 
@@ -51,8 +52,16 @@ fn was(node: &Node) -> Result<Was, &'static str> {
             let all = api.DocumentRange()?;
             let picked = api.GetSelection()?.GetElement(0)?;
             let before = all.Clone()?;
-            before.MoveEndpointByRange(TextPatternRangeEndpoint_End, &picked, TextPatternRangeEndpoint_Start)?;
-            Ok((all.GetText(-1)?.to_string(), before.GetText(-1)?.to_string(), picked.GetText(-1)?.to_string()))
+            before.MoveEndpointByRange(
+                TextPatternRangeEndpoint_End,
+                &picked,
+                TextPatternRangeEndpoint_Start,
+            )?;
+            Ok((
+                all.GetText(-1)?.to_string(),
+                before.GetText(-1)?.to_string(),
+                picked.GetText(-1)?.to_string(),
+            ))
         };
         read().map_err(|_| "no selection")?
     };
@@ -89,12 +98,23 @@ pub(crate) struct Before {
 
 pub(crate) fn before(node: Node, window: isize, key: &Chord) -> Before {
     let began = Instant::now();
-    let should = was(&node).and_then(|w| gives(&w, key).ok_or("this key changes nothing that can be foretold"));
+    let should =
+        was(&node).and_then(|w| gives(&w, key).ok_or("this key changes nothing that can be foretold"));
     let read = began.elapsed();
-    let secrets: Option<Vec<_>> =
-        secrets(window).map(|all| all.into_iter().map(|s| { let n = length(&s); (s, n) }).collect());
+    let secrets: Option<Vec<_>> = secrets(window).map(|all| {
+        all.into_iter()
+            .map(|s| {
+                let n = length(&s);
+                (s, n)
+            })
+            .collect()
+    });
     let count = secrets.as_ref().map(|s| (s.len(), s.iter().filter(|s| s.1.is_some()).count()));
-    clock::trace(&format!("LANDED before: {} us for the field, {} us in all, passwords and told {count:?}", read.as_micros(), began.elapsed().as_micros()));
+    clock::trace(&format!(
+        "LANDED before: {} us for the field, {} us in all, passwords and told {count:?}",
+        read.as_micros(),
+        began.elapsed().as_micros()
+    ));
     Before { node, should, secrets, window }
 }
 
@@ -116,7 +136,13 @@ pub(crate) fn after(b: &Before) {
             // One that came since could have it.
             let same = secrets(b.window).is_some_and(|now| now.len() == secrets_were.len());
             let told = secrets_were.iter().all(|s| s.1.is_some());
-            return say(if !same { "unknown: other password fields" } else if told { "here" } else { "unknown: a password field tells no length" });
+            return say(if !same {
+                "unknown: other password fields"
+            } else if told {
+                "here"
+            } else {
+                "unknown: a password field tells no length"
+            });
         }
         std::thread::sleep(Duration::from_millis(4));
     }
