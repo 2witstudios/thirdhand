@@ -340,12 +340,12 @@ impl View {
         self.same(other) && but_when(self) == but_when(other) && self.pageless == other.pageless
     }
 
-    /// The rows of the list this one is in, with what is in them: what follows one another without anything else
-    /// in between.
+    /// The rows or options of the list this one is in, with what is in them: what follows one another without anything
+    /// else in between.
     pub fn list(&self, id: Id) -> &[Control] {
         let Some(at) = self.controls.iter().position(|c| c.id == id) else { return &[] };
-        let depth = self.controls[at].depth;
-        let part = |c: &&Control| c.depth > depth || c.depth == depth && c.role == Role::Row;
+        let (depth, role) = (self.controls[at].depth, self.controls[at].role);
+        let part = |c: &&Control| c.depth > depth || c.depth == depth && c.role == role;
         let before = self.controls[..at].iter().rev().take_while(part).count();
         let after = self.controls[at..].iter().take_while(part).count();
         &self.controls[at - before..at + after]

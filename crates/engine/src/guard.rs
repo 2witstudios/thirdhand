@@ -2,25 +2,25 @@
 //! outside this file can make one.
 //!
 //! A verdict comes from what will really happen (the step, as the app names it) and from the one [`Table`] of rules.
-//! What no rule can change is here as well: what is off limits, and that no password is typed.
+//! What no rule can change is in `forbidden` and `deed`: that no password is typed, and what is off limits.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::asking::{self, Exactly, Words};
 pub use crate::deed::{Case, No};
 use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
+use crate::first;
 use crate::folders::looks_into;
+use crate::forbidden::forbidden;
 use crate::found::Found;
 pub use crate::handing::FOR_FILES;
 use crate::handing::Given;
 use crate::hands::{Action, App, Moment, Ticket};
 use crate::held;
+use crate::later::{LATER, later};
 use crate::money::amounts;
-use crate::names;
-use crate::own::asks_with;
 use crate::place::{Place, Site};
 pub use crate::question::{Ask, Question, Said};
-use crate::reach::{Cursor, Thing, blind, cursor, reach};
 use crate::reason::{NOT_ALL, hint};
 use crate::risk::{self, Risk};
 use crate::rules::{Answer, By, Caller, What, Where};
@@ -28,8 +28,7 @@ use crate::says::{in_front, title};
 use crate::table::{Button, Deed, FILES, Need, Ruling, Table};
 use crate::text::{clip, plainly};
 use crate::told::reading;
-use crate::view::{Control, View};
-use crate::{done_on, first};
+use crate::view::{Control, Id};
 
 /// Leave to do one thing, once. Only [`Guard`] makes them, and doing the thing uses them up.
 #[derive(Debug)]
@@ -102,6 +101,11 @@ impl Permit {
 
     pub(crate) fn pause(&mut self, at: Moment) {
         self.0.paused = Some(at);
+    }
+
+    /// The choices that the person was asked about with it, for the first time.
+    pub(crate) fn asked(&self) -> &[Id] {
+        self.0.yes.as_ref().map_or(&[], |question| &question.open)
     }
 
     /// What goes along with it, as the question for it says or would say. Empty for what is harmless or only opens
@@ -225,6 +229,11 @@ impl Guard {
             }
             what = Some(words);
         }
+        // A rule that asks about this very button isn't for the one that commits it.
+        let waits = |found: &Option<Found>| {
+            let one = found.as_ref().filter(|_| !(table.kept.get() || table.asks_for(&deed)));
+            one.is_some_and(|f| later(app, action, view, f))
+        };
         match ruling.answer {
             Answer::Allow => {
                 // What only might do something is told if the person was asked.
@@ -233,6 +242,9 @@ impl Guard {
                 go(ruling.by, None, goes.unwrap_or_default())
             }
             Answer::Never => Verdict::Never(never(app, &ruling)),
+            Answer::Ask if waits(&found) => {
+                go([ruling.lets, vec![By::here(LATER)]].concat(), None, String::new())
+            }
             Answer::Ask => {
                 // Harmless by itself, and a rule wants it asked.
                 let found = found.unwrap_or_else(|| Found::new(Risk::Ruled, risk::called(action)));
@@ -254,6 +266,7 @@ impl Guard {
                     },
                     hint: hint(&deed.button.names),
                     first,
+                    open: found.open.iter().map(|(id, _)| *id).collect(),
                     now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
                     ..question(table, app, found.risks[0], what, offer, exactly)
                 };
@@ -341,50 +354,10 @@ fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, ex
         never: offer.never,
         each_time: offer.each_time,
         now: None,
+        open: Vec::new(),
         exactly,
     }
 }
 
-/// What no rule allows.
-fn forbidden(app: &App, action: &Action, view: &View, puts: bool) -> Option<No> {
-    // What a page asks for in the browser's own field stands beside it, and the field can be without a name.
-    let asks = |c: &Control| {
-        let around = asks_with(app, c, view).unwrap_or_default();
-        around.iter().any(|o| [&o.label, &o.value].iter().any(|t| names::password(t)))
-    };
-    let secret = |c: &Control| c.secure || c.role.writes() && (names::password(&c.label) || asks(c));
-    if matches!(action, Action::Start(_)) && !(app.running || app.installed) {
-        let why = "It isn't where apps are installed, so it won't be opened.";
-        return Some(No::new(why, "always/installed"));
-    }
-    // A menu can type as well as any keys do, whatever its item is called.
-    if let (Action::Menu(_), Cursor::In(c)) = (action, cursor(view))
-        && secret(&c)
-    {
-        let why =
-            "The cursor is in a password field, where thirdhand does nothing. Click somewhere else first.";
-        return Some(No::new(why, PASSWORDS));
-    }
-    // A key that a menu item stands for goes as that item, whose name says nothing of it.
-    if puts && blind(&cursor(view)) {
-        return Some(No::new(done_on::UNTOLD, PASSWORDS));
-    }
-    let returns = matches!(action, Action::Keys(chord, _) if !chord.puts());
-    let why = reach(app, action, view).iter().find_map(|thing| match thing {
-        Thing::Written(Cursor::In(c)) | Thing::Set(c, _) | Thing::Picked { of: c, .. } if secret(c) => {
-            Some("thirdhand doesn't type passwords. Ask the person to.")
-        }
-        Thing::Removed(all) if all.iter().any(secret) => {
-            Some("thirdhand takes nothing out of a password field. Ask the person to.")
-        }
-        // By Return or a double click, on a button that pastes.
-        Thing::Written(at) if blind(at) || returns && *at == Cursor::Nowhere => Some(done_on::UNTOLD),
-        _ => None,
-    });
-    why.map(|why| No::new(why, PASSWORDS))
-}
-
 /// No list of options that we opened stays open.
 const TIDIES: &str = "always/tidies";
-/// Nothing is typed into a password field, nor where it can't be told whether it is one.
-const PASSWORDS: &str = "always/passwords";

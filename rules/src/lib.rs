@@ -41,12 +41,17 @@ pub const LONGEST_FILE: usize = 400;
 /// goes back though something was done in it since. And 102 for "Save" on a page, which is a kind of its own: whoever lets go
 /// what isn't known is still asked about it, and what was said against that before holds for it too. And 250 for the rule
 /// in which window of an app a key may go, and when into the address bar, which was in both platforms before. 13 for telling
-/// a platform which keys and items act beside the cursor, and 6 for knowing Insert in every language of Edit. And 32 for a
+/// a platform which keys and items act beside the cursor, and 6 for knowing Insert in every language of Edit. And 440 for the
+/// choices in a page's dialog, which are asked about once, with the button that commits them: that they are named there with
+/// their kinds, also for a file, that a page which keeps them by itself or a dialog that warns is asked about at once, and that a receipt says what
+/// nobody was asked about. In these are 73 for one that would be lost on the way: by a double click that ends its dialog, by a stop, by a dialog that comes back, by a page that turns it, or
+/// by a button that needs the front. And 4 for the reason why a cursor can't be told. And 32 for a
 /// question in our own window: its client hears at once that it is there, and why it isn't in the chat, and what a client
 /// that isn't trusted says of the rules can make them stricter; one that doesn't read holds up nothing. And 1 for a new stop
-/// that Windows didn't show to another copy. And 47 for a window whose page is missing, which was told as if that were all
-/// there is, and 141 for one that could be old: nothing is done in it, it isn't left or closed, nobody is asked, the agent hears why, a minimised window costs the others nothing and is sent to the front only if the display is on, and what ends every window still counts it. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 14_534;
+/// that Windows didn't show to another copy. And 60 for a list that opens only after it was closed: it is closed again or told,
+/// or would take the person's next key. And 47 for a window whose page is missing, which was told as if that were all
+/// there is, and 147 for one that could be old: nothing is done in it, it isn't left or closed, nobody is asked, the agent hears why, a minimised window costs the others nothing and is sent to the front only if the display is on, and what ends every window still counts it. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 15_040;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -66,12 +71,13 @@ pub const MOST_SHIPPED: usize = 14_534;
 /// an agent pressed what had become another button. It is looked at before each look, after it and right before each step.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
-    // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. The last 10 have the
-    // agent use something before its first key, as the rule for keys wants.
-    (&["crates/hands/"], 2_552),
+    // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
+    // agent use something before its first key, as the rule for keys wants. 10 tell whose a key was before its app ended. The last 3 are a window without its page.
+    (&["crates/hands/"], 2_562),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
-    (&["crates/asking/"], 1_300),
+    // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.
+    (&["crates/asking/"], 1_342),
     (&["crates/windows/", "app/windows/"], 8_460),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
