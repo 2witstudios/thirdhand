@@ -14,7 +14,8 @@ jobs:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    # PurePoint's app needs 26.1. xcode-27 is the one hosted Mac with macOS 27.
+    strategy: { fail-fast: false, matrix: { os: [macos-26, xcode-27] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
