@@ -62,6 +62,10 @@ jobs:
         if: success() || failure()
         timeout-minutes: 5
         run: cargo test -p windows-hands --locked --test theirs --test unreported -- --ignored --nocapture --test-threads 1
+      - name: A key goes into the agent's window or nowhere
+        if: success() || failure()
+        timeout-minutes: 8
+        run: cargo test -p windows-hands --locked --test ours -- --ignored --nocapture --test-threads 1
       - name: What they choose with Alt+Tab goes first
         if: success() || failure()
         timeout-minutes: 5
@@ -107,7 +111,7 @@ jobs:
     if: needs.what.outputs.runs == 'all'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, web/away.py, quick.py, beside.py] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, web/away.py, quick.py, beside.py, keys.py, bar.py Chrome fields, bar.py Chrome asks, bar.py Edge fields, bar.py Edge asks] } }
     env: { PYTHONUTF8: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -190,7 +194,7 @@ jobs:
     needs: [what, build]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], apps: "${{ fromJSON(needs.what.outputs.runs == 'all' && '[\"win32 winforms\", \"wpf\", \"winui\", \"electron\", \"web\"]' || '[\"wpf\"]') }}" } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], apps: "${{ fromJSON(needs.what.outputs.runs == 'all' && '[\"win32\", \"winforms\", \"wpf\", \"winui\", \"electron\", \"web\"]' || '[\"wpf\"]') }}" } }
     env: { PYTHONUTF8: 1, PROOF: proof-apps }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -213,6 +217,12 @@ jobs:
       - name: Test
         timeout-minutes: 8
         run: python app/windows/suite/toolkits.py ${{ matrix.apps }}
+      - name: Keys into a page from behind, in Electron and in WebView2
+        if: (success() || failure()) && contains(matrix.apps, 'electron')
+        timeout-minutes: 5
+        run: |
+          python app/windows/suite/chromium.py electron proof-apps/proof/apps/electron/node_modules/electron/dist/electron.exe; $bad = $LASTEXITCODE
+          python app/windows/suite/chromium.py webview; exit ($bad -bor $LASTEXITCODE)
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: "seen-toolkits-${{ matrix.os }}-${{ strategy.job-index }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }
