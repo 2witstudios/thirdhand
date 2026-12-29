@@ -141,6 +141,15 @@ fn nearest<T>(from: T, up: impl Fn(&T) -> Option<T>, begins: impl Fn(&T) -> Opti
 /// Whether a control is still in the page it was found in: the browser is asked for that page's address again. Its number alone doesn't say so, as
 /// Chromium counts what is in a page anew for each website. If it can't be asked, it isn't known to be there.
 pub(crate) fn stays(node: &Node) -> bool {
+    let began = std::time::Instant::now();
+    let stays = stays_(node);
+    if node.control.in_page() && node.control.role != Role::Page {
+        crate::clock::trace(&format!("ASKED AGAIN {stays} {} us", began.elapsed().as_micros()));
+    }
+    stays
+}
+
+fn stays_(node: &Node) -> bool {
     let Place::Page(page) = &node.control.place else { return true };
     if node.control.role == Role::Page {
         return true;

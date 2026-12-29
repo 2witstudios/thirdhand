@@ -55,6 +55,10 @@ jobs:
       - name: Test
         timeout-minutes: ${{ startsWith(matrix.suite, 'web/undrawn.py') && 24 || 9 }}
         run: python app/windows/suite/${{ matrix.suite }}
+      - name: What asking for the page's address again costs
+        if: success() || failure()
+        run: |
+          python -c "import re,statistics as s,pathlib; g=re.findall(r'ASKED AGAIN (\w+) (\d+) us',pathlib.Path('app/windows/suite/out/trace.txt').read_text('utf8','replace')); n=sorted(int(x)/1000 for _,x in g); print('ASKED AGAIN',len(n),'times, middle',s.median(n),'ms, 95 in 100 below',n[len(n)*95//100],'ms, longest',n[-1],'ms; no longer there',sum(w=='false' for w,_ in g))"
       - name: Behind the lock
         if: (success() || failure()) && matrix.suite == 'quick.py'
         timeout-minutes: 3
