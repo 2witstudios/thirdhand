@@ -67,6 +67,12 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         let window = s.drawn.still(permit.action().control(), until)?;
         sight::steps(window.filter(|_| leads_on(permit.action())));
     }
+    // "Cancel" takes a file's name as far as the person has written it (Safari on 26, run 52535580441).
+    if let Action::Press(c) | Action::Open(c) | Action::Set(c, _) | Action::Unfold(c) | Action::Pick { of: c, .. } = permit.action()
+        && !c.in_page()
+    {
+        panels::may_press(s, until)?;
+    }
     match permit.action() {
         Action::Press(c) => press(s, c, until),
         Action::Open(c) => {
