@@ -109,6 +109,8 @@ fn a_choice_goes_before_giving_back() {
             form.front() == Some(theirs)
         });
         pass(1000);
+        // A key from the round before is told first. Until it is, no step is done.
+        engine.look(&call, Some("Contract"), None, None);
         let before = keys();
         // In the last rounds they come a little later, as the front is just given back.
         let late = [0, 0, 10, 20][n / 2 % 4] * u64::from(n > 20);
