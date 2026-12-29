@@ -275,7 +275,7 @@ The rows are gone through from the top, and the first that fits holds.
 | **it is covered, thirdhand brings the page back, and the page's script is busy** for 0.5 s or 2 s just then | **in 60 of 60 and 32 of 32**. A step pressed a button that had become another one in 60 of 60 and 32 of 32. The page was true once the script let go, after about 0.5 s and 2 s |
 | **the display is off**, with the window covered or in sight | **in 8 of 8**, and still after 8 s. A step pressed a button that had become another one in 80 of 80 |
 | the window is covered, and thirdhand's own window that keeps such pages drawn doesn't come (a planted fault) | in 60 of 60. A step pressed a button that had become another one in 60 of 60 |
-| two windows of one browser, one covered and one in sight, with the same planted fault | the covered one in 56 of 56, the one in sight in 0 of 56. The browser's inner window was shown for the one in sight alone |
+| two windows of one browser, one covered and one in sight, with the same planted fault | the covered one in 56 of 56, the one in sight in 0 of 56. In the window in sight the browser's inner window was found and shown; in the covered one none was found |
 
 - **So the rule holds there too:** nothing is read or done in such a page, and nobody is asked. It isn't told as a lock. The agent hears why, and for a step also that nothing was done. In a look it is "A window of this app has no page that can be read: …", with one of these:
   - "the display is off, so the browser isn't drawing it". Only if Windows itself says so: it tells thirdhand at the start how the display is, and then each time it goes off or on (`GUID_CONSOLE_DISPLAY_STATE`). Before it has said anything, it is "the browser isn't drawing it".
