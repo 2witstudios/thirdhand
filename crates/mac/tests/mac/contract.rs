@@ -44,9 +44,19 @@ pub(crate) fn main() {
         println!("not run: it opens windows and takes the front. `-- --ignored` runs it on a hosted Mac");
         return;
     }
+    let how = std::env::var("LOOP").unwrap_or_default();
+    if how == "alone" {
+        // No hands in this process, and nothing that listens.
+        opens_only();
+        return;
+    }
     let main = MainThreadMarker::new().unwrap();
     front::watch(main);
-    std::thread::spawn(|| {
+    std::thread::spawn(move || {
+        if how == "listening" {
+            opens_only();
+            std::process::exit(0);
+        }
         let done = catch_unwind(all).unwrap_or(false);
         std::process::exit(i32::from(!done));
     });
@@ -263,6 +273,26 @@ fn used_again(s: &dyn Stage) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Only the two apps are opened, again and again.
+fn opens_only() {
+    let folder = std::env::temp_dir().join(format!("thirdhand-opens-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    form::build(&folder);
+    let minutes: u64 = std::env::var("MINUTES").unwrap().parse().unwrap();
+    let (began, mut rounds, mut wrong) = (clock::now(), 0_usize, 0);
+    while clock::now().since(began) < Duration::from_secs(60 * minutes) && wrong < 3 {
+        let running =
+            || std::process::Command::new("pgrep").args(["-x", "Contract|Someone"]).output().unwrap();
+        form::wait("the last ones to end", || running().stdout.is_empty().then_some(()));
+        rounds += 1;
+        if catch_unwind(AssertUnwindSafe(|| drop(form::open(&folder, rounds)))).is_err() {
+            wrong += 1;
+            println!("ROUND {rounds} went wrong");
+        }
+    }
+    println!("ok     RESULT: {wrong} of {rounds} rounds went wrong");
 }
 
 /// Runs every test on a form of its own, and says whether all passed.

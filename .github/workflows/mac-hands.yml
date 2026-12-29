@@ -1,9 +1,6 @@
 name: Mac hands
 # Hosted Macs are few and shared, so only a change to something tested here takes one.
-on:
-  push:
-    paths: ["crates/mac/**", "crates/mac-app/**", "app/mac/src/**", "crates/hands/**", "crates/engine/src/**", "Cargo.lock", "rust-toolchain.toml", ".github/workflows/mac-hands.yml"]
-  workflow_dispatch:
+on: { push: { branches: [pu/mac-form-over-trial] } }
 permissions: { contents: read }
 concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 
@@ -16,19 +13,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(contains(github.event.head_commit.message, '[macOS 27]') && '["macos-15", "macos-26", "xcode-27"]' || contains(github.event.head_commit.message, '[macOS 26 only]') && '["macos-26"]' || '["macos-15", "macos-26"]') }}
+        os: [macos-15]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: The Rust version this repository names
         run: rustup toolchain install
       - name: Build and lints
         run: cargo clippy -p mac-hands -p mac-app -p thirdhand-mac --all-targets --locked --quiet -- -D warnings
-      # They open no window. Among them: who may be vouched for, by its signature. Elsewhere they are empty.
-      - name: The app's own tests
-        run: cargo test -p mac-app -p thirdhand-mac --locked
-      # Nor do these, and nowhere else in CI are they more than empty.
-      - name: The hands' own tests
-        run: cargo test -p mac-hands --lib --locked
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
       # A red test above keeps nothing from running below: a hosted Mac is waited for too long to be asked only half. The job stays red.
       - name: Allow Accessibility
@@ -41,60 +32,21 @@ jobs:
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
-      - name: The stage
+      - name: The two apps alone, without any hands
         if: "!cancelled()"
-        timeout-minutes: 12
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh stage
-      - name: What every platform has to do
-        if: "!cancelled()"
-        timeout-minutes: 3
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh contract
-      - name: The engine on these hands
-        if: "!cancelled()"
-        timeout-minutes: 7
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh engine
-      - name: Websites in real browsers
-        if: "!cancelled()"
-        timeout-minutes: 9
-        env: { THIRDHAND_TRACE: 1, MallocStackLogging: lite }
-        run: crates/mac/tests/hosted.sh web
-      - name: No program answers the question
-        if: "!cancelled()"
-        timeout-minutes: 3
-        env: { THIRDHAND_PICTURES: "${{ runner.temp }}" }
-        run: crates/mac/tests/hosted.sh question
-      - name: A page that nobody can see isn't told or used
-        if: "!cancelled()"
-        timeout-minutes: 38
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh undrawn
-      # Else nobody could say that it is the wait that helps.
-      - name: Without the 3 seconds the same goes wrong
+        timeout-minutes: 33
+        env: { LOOP: alone, MINUTES: 28 }
+        run: crates/mac/tests/hosted.sh contract | grep -v "their window over the form"
+      - name: The same while the hands listen
         if: "!cancelled()"
         timeout-minutes: 15
-        env: { THIRDHAND_TRACE: 1, THIRDHAND_PLANTED: 1 }
+        env: { LOOP: listening, MINUTES: 10, THIRDHAND_TRACE: 1 }
+        run: crates/mac/tests/hosted.sh contract
+      - name: The whole step, 10 times
+        if: "!cancelled()"
+        timeout-minutes: 25
+        env: { THIRDHAND_TRACE: 1 }
         run: |
-          trap 'git checkout -- crates/mac/src/sight.rs' EXIT
-          sed -i '' 's/^pub(crate) const LONG: Duration = .*/pub(crate) const LONG: Duration = Duration::ZERO;/' crates/mac/src/sight.rs
-          if git diff --quiet -- crates/mac/src/sight.rs; then echo 'nothing was taken out' >&2; exit 1; fi
-          crates/mac/tests/hosted.sh undrawn
-      # Nothing unlocks it again, so no test that opens a window can come after it.
-      - name: A locked Mac is named as such
-        if: "!cancelled()"
-        timeout-minutes: 3
-        run: crates/mac/tests/hosted.sh locked
-      - name: Each of them ran
-        if: "!cancelled()"
-        run: crates/mac/tests/hosted.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: "!cancelled()"
-        with:
-          name: "question-${{ matrix.os }}"
-          retention-days: 30
-          # The second is there only if an app that a test started got stuck.
-          path: |
-            ${{ runner.temp }}/*.png
-            ${{ runner.temp }}/stuck.txt
+          red=0
+          for n in $(seq 10); do echo "== $n"; crates/mac/tests/hosted.sh contract || red=$((red + 1)); done
+          echo "RESULT: $red of 10 red"; [ $red = 0 ]

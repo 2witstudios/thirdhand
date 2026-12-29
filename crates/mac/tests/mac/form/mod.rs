@@ -35,16 +35,25 @@ impl Form {
     /// Waits until the window of the app in front lies over the form's, and says how long that took.
     pub(crate) fn theirs_over_it(&self, since: &str) {
         let (from, both) = (clock::now(), [self.run, self.theirs]);
-        let mut last = Vec::new();
-        let top = || {
+        let (mut last, mut seen) = (Vec::new(), Vec::new());
+        let mut top = || {
             let now: Vec<_> = lying().into_iter().filter(|w| both.contains(&w.1)).collect();
-            if clock::now().since(from) > Duration::from_secs(9) && now != last {
-                println!("       still not over it: windows {now:?} of {both:?}, the form's first");
+            if now != last {
+                seen.push(format!("{:.0?}: {now:?}", clock::now().since(from)));
                 last.clone_from(&now);
             }
-            now.first().is_some_and(|w| w.1 == self.theirs).then_some(())
+            now.first().is_some_and(|w| w.1 == self.theirs)
         };
-        wait("their window over the form", top);
+        while !top() {
+            if clock::now().since(from) > Duration::from_secs(10) {
+                println!(
+                    "       NOT OVER IT: of {both:?}, the form's first: {seen:?}; in front: {:?}",
+                    front()
+                );
+                panic!("not within 10 s: their window over the form");
+            }
+            std::thread::park_timeout(Duration::from_millis(5));
+        }
         println!("       their window over the form {:.0?} after {since}", clock::now().since(from));
     }
 }
