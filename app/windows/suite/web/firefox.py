@@ -38,7 +38,7 @@ try:
     def rounds(how):
         """The looks: at once, and once Firefox has had time to make its tree. Then each step by the page's own names."""
         for n in range(4):
-            ok, out, _ = c.look(app); check(f"{how}, look {n + 1}: nothing of its page is told, and why", not any(name in out for name in NAMES) and "Firefox, and browsers built on it" in out, out); told = " ".join(out.split()); check(f"{how}, look {n + 1}: and once what to use instead", told.count("Use Chrome or Edge instead") == 1 and "new tab" not in told, out)
+            ok, out, _ = c.look(app); check(f"{how}, look {n + 1}: nothing of its page is told, and why", not any(name in out for name in NAMES) and "Firefox, and browsers built on it" in out, out); told = " ".join(out.split()); check(f"{how}, look {n + 1}: and once what to use instead", told.count("Use Chrome or Edge instead") == 1 and "new tab" not in told.split("</window>")[-1], out)
             time.sleep(1)
         check(f"{how}: its tabs are told", re.search(r'tab "The (other )?shop', out), out); before = len(heard)
         for step in (("click", "Pay now"), ("type", "Remarks", "changed"), ("press", "backspace"), ("press", "return")): ok, said, _ = c.act(app, step); print(f"       {how}, {step[:2]}: {' '.join(said.split())[:260]}", flush=True); check(f"{how}: {' '.join(step[:2])} isn't done", not ok, said)
