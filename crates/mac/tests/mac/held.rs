@@ -1,9 +1,20 @@
 //! What is told of a file's menu and of its name while that is written, and what comes of it without our look.
 
-use hands::{Action, Control, Role};
+use hands::{Action, Answer, Control, Role, Trouble};
 use objc2_core_graphics::CGEventFlags;
 
 use super::{FILE, PAUSE, Try, no_leave, panel, within};
+
+/// The hands refused, and by their look at what has the cursor: any other reason would hold without that look too. These are the three
+/// that `panels.rs` gives.
+pub(super) fn by_the_look(done: &Result<Answer, Trouble>) -> bool {
+    const REASONS: [&str; 3] = [
+        "it is the name of a file, which could be renamed",
+        "it can't be used now, so nothing was sent. Look again, and use what shows there",
+        "in a window for files this could do what nobody was asked about. Click its rows and buttons instead",
+    ];
+    matches!(done, Err(Trouble::Cannot(no)) if REASONS.contains(no))
+}
 
 /// What it is called, and what is done to the app with this number.
 type Way = (&'static str, fn(i32));
@@ -44,9 +55,10 @@ impl Try {
             return self.cancels();
         }
         let mut view = self.read().unwrap();
-        // The one that is written, if it is told, and the names in the list. A new file's own name can be the same, and has a label.
+        // The one that is written, if it is told, and the names in the list. A new file's own name is no file's yet, and may be written.
         let its = |c: &&Control| {
-            view.focus == Some(c.id) || c.label.is_empty() && c.value.contains("made-up-proof")
+            !c.label.starts_with("Save As")
+                && (view.focus == Some(c.id) || c.label.is_empty() && c.value.contains("made-up-proof"))
         };
         let named = view.controls.iter().filter(|c| !c.in_page() && c.role.writes()).filter(its);
         let named: Vec<Control> = named.cloned().collect();
@@ -61,11 +73,17 @@ impl Try {
         panel::key(36, CGEventFlags::empty());
         std::thread::park_timeout(PAUSE);
         self.cancels();
-        let right = held
-            && guard.iter().all(no_leave)
-            && hands.iter().all(|done| done.is_err() && !no_leave(done))
-            && self.same();
         let told: Vec<_> = named.iter().map(Control::line).collect();
+        // One that isn't told can't be used by an agent, and shows nothing of what would be refused.
+        if named.is_empty() {
+            let same = self.same();
+            println!("       NOT TESTED, saving: {saves}: no field with a name is told");
+            if !same {
+                self.check("the file keeps its name", false, &told);
+            }
+            return;
+        }
+        let right = held && guard.iter().all(no_leave) && hands.iter().all(by_the_look) && self.same();
         self.check(&format!("the fields with a name, saving: {saves}"), right, &(told, held, &guard, &hands));
     }
 
@@ -78,7 +96,7 @@ impl Try {
                 std::thread::park_timeout(PAUSE);
                 panel::to_app(run, 36, "\r");
             }),
-            ("text set in the field", |run| {
+            ("text set in the field, and the person's Return", |run| {
                 panel::gives(run, "renamed.txt");
                 std::thread::park_timeout(PAUSE);
                 panel::key(36, CGEventFlags::empty());
