@@ -56,6 +56,10 @@ pub enum Why {
     Limit,
     /// They couldn't be asked, or nothing shows that the answer is theirs.
     Nobody,
+    /// A no came through a client that nothing vouches for.
+    Refused,
+    /// The computer was locked meanwhile.
+    Locked,
 }
 
 impl Why {
@@ -81,6 +85,8 @@ impl Why {
             Why::Invalid => "The person wasn't asked, because this tool made a mistake in the question",
             Why::Limit => "The person wasn't asked, because this call had asked too many questions already",
             Why::Nobody => "The person couldn't be asked",
+            Why::Refused => "The person couldn't be asked, or said no",
+            Why::Locked => "The computer was locked before this could be done",
         }
     }
 }

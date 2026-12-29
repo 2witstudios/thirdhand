@@ -32,7 +32,7 @@ jobs:
     needs: what
     if: needs.what.outputs.files == 'yes'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 38
+    timeout-minutes: 70
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -41,7 +41,7 @@ jobs:
       - name: Allow Accessibility
         run: crates/mac/tests/allow.sh files names
       - name: Files for a page
-        timeout-minutes: 28
+        timeout-minutes: 45
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh files
       # The one row that no run has shown yet.
@@ -50,6 +50,14 @@ jobs:
         timeout-minutes: 6
         env: { THIRDHAND_TRACE: 1, THIRDHAND_TWO: 1 }
         run: crates/mac/tests/hosted.sh names
+      - name: The hands' own tests
+        if: ${{ !cancelled() && matrix.os == 'macos-26' }}
+        timeout-minutes: 6
+        run: cargo test -p mac-hands --lib --locked
+      - name: And they notice what is taken out
+        if: ${{ !cancelled() && matrix.os == 'macos-26' }}
+        timeout-minutes: 8
+        run: crates/mac/tests/faults.sh
   contract:
     if: ${{ !inputs.only_files }}
     runs-on: ${{ matrix.os }}

@@ -28,7 +28,7 @@ b.onclick = () => say('pressed ' + n + ' ' + b.textContent.split(' ')[1]);
 /// Left and come back to, it is as the browser kept it, and becomes another at once. Busy for as long as its address says, or for 500 ms and
 /// 2 s in turns.
 const KEPT: &str =
-    "<!doctype html><title>Kept</title><button id=b>Buy 500</button><button id=l>Leave it</button><script>
+    "<!doctype html><title>Kept</title><button id=b>Buy 500</button><button id=l>Leave it</button><button onclick='history.back()'>Return</button><script>
 let n = 500;
 const say = what => fetch('/said ' + what);
 addEventListener('pageshow', e => {
@@ -43,7 +43,8 @@ l.onclick = () => { location.href = '/away'; };
 </script>";
 const AWAY: &str = "<!doctype html><title>Away</title><button onclick='history.back()'>Return</button>
 <button id=n>Nothing</button><button id=o>On</button><button id=u>Unread</button><script>
-addEventListener('pageshow', () => fetch('/said away'));
+// Another address each time: a page that Chrome loads again for a Back or Forward gets its answers from the cache, so nobody hears it [guess].
+addEventListener('pageshow', () => fetch('/said away ' + Math.random()));
 n.onclick = () => fetch('/said nothing');
 o.onclick = () => { location.href = '/kept'; };
 u.onclick = () => { location.href = '/kept?2500'; };
