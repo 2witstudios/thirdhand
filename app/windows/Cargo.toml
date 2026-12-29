@@ -17,6 +17,14 @@ path = "src/main.rs"
 name = "at-full"
 path = "tests/at-full.rs"
 
+[[test]]
+name = "mute"
+path = "tests/mute.rs"
+
+[[test]]
+name = "way"
+path = "tests/way.rs"
+
 [dependencies]
 engine.workspace = true
 
@@ -25,6 +33,12 @@ engine.workspace = true
 server.workspace = true
 # our own: the hands
 windows-hands.workspace = true
+
+[dev-dependencies]
+# the desktop that isn't real
+hands.workspace = true
+# what a client writes
+serde_json = "1"
 
 [lints]
 workspace = true

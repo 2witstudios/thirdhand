@@ -41,7 +41,7 @@ fn looking_at_the_same_note_does_not_undo_a_yes() {
 fn a_stop_from_another_copy_while_the_person_is_asked_holds() {
     let said = resumes_after(true, |desk| {
         std::thread::sleep(Duration::from_millis(20));
-        std::fs::write(&desk.note, "").unwrap();
+        assert!(Desk::host(&desk.fake, &desk.person, &desk.note).stop());
     });
     assert_eq!(said, Err("it was stopped again meanwhile".into()));
 }

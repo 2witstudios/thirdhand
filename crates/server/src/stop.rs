@@ -98,5 +98,6 @@ fn written(note: &Path) -> Option<SystemTime> {
 
 fn write(note: &Path) -> std::io::Result<()> {
     let _ = note.parent().map(std::fs::create_dir_all);
-    std::fs::write(note, "")
+    // On Windows, emptying a note that is empty leaves its time as it was, and by that a copy knows a new stop.
+    std::fs::File::create(note)?.set_modified(SystemTime::now())
 }
