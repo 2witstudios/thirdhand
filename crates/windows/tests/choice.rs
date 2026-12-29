@@ -99,6 +99,10 @@ fn a_choice_goes_before_giving_back() {
     ];
     let (mut wrong, mut asked) = (Vec::new(), 0);
     for (n, round) in rounds.into_iter().enumerate() {
+        // On Server 2025 the taskbar keeps the front, and then only a click takes it for sure.
+        if person::kind_in_front() == "Shell_TrayWnd" {
+            person::click_in(shown(theirs));
+        }
         wait(&form.hands, "their app", || {
             switch_to(shown(theirs));
             pass(20);

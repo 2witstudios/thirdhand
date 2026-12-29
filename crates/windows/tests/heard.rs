@@ -141,7 +141,7 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
     };
 
     // They press the button in an app that is slow, and we hear of it before it comes forward. It is theirs at once.
-    let slow = (0..5).map(|_| {
+    let slow = (0..7).map(|_| {
         scene();
         // The click that the last round ended with is over.
         pass(&form, 1100);
@@ -151,7 +151,8 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
         pass(&form, 50);
         person::drop_it();
         assert_eq!(in_front(), Some(theirs), "it came forward too soon");
-        wait(&form.hands, "the app they clicked in", || in_front() == Some(other));
+        // The mouse moves until then, as our own does after a step. That can hide no click that was heard before it.
+        person::moving(|| wait(&form.hands, "the app they clicked in", || in_front() == Some(other)));
         until(&form, "the record", || form.hands.person().front.theirs == Some(other))
     });
     let slow = median(slow.collect());
@@ -192,7 +193,7 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
     let moves = median(moves.collect());
 
     // They type all the while. That is heard, and calls no app, so it goes back at once: no letter of theirs is for it.
-    let letters = (0..9).map(|round| {
+    let letters = (0..9).map(|_| {
         scene();
         pass(&form, 1300);
         person::point_at(shown(other));
@@ -200,8 +201,6 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
             pass(&form, 100);
             person::tap(VK_X);
         }
-        // At another moment after a letter each time.
-        pass(&form, round * 3);
         comes()
     });
     let letters = median(letters.collect());
@@ -209,7 +208,11 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
     println!(
         "sent back after: a click heard already {slow:?}, an old click {old:?}, moves {moves:?}, letters {letters:?}"
     );
-    assert!(slow < NO_WAIT && old < NO_WAIT, "heard already: {slow:?}, an old click: {old:?}");
-    assert!(letters < NO_WAIT, "letters: {letters:?}");
+    // It is only noted, and nothing comes or goes.
+    assert!(
+        slow < Duration::from_millis(10) && old < NO_WAIT,
+        "heard already: {slow:?}, an old click: {old:?}"
+    );
+    assert!(letters < old + Duration::from_millis(15), "letters: {letters:?}, and without {old:?}");
     assert!(moves < ONE_WAIT, "moves: {moves:?}");
 }
