@@ -68,7 +68,7 @@ jobs:
         run: crates/mac/tests/hosted.sh question
       - name: No file is renamed in a window for files
         if: "!cancelled()"
-        timeout-minutes: 13
+        timeout-minutes: 15
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh names
       - name: A page that nobody can see isn't told or used

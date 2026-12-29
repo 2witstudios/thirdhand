@@ -225,6 +225,22 @@ pub(crate) fn titles(run: i32) {
     );
 }
 
+/// What stands in each field for a new file's name, in all windows of this app.
+pub(crate) fn fields(run: i32) -> Vec<String> {
+    let text = |el: &AXUIElement, what| Some(get(el, what)?.downcast::<CFString>().ok()?.to_string());
+    // SAFETY: any number will do.
+    let mut left = vec![(unsafe { AXUIElement::new_application(run) }, 0)];
+    let mut found = Vec::new();
+    while let Some((el, depth)) = left.pop() {
+        if text(&el, "AXIdentifier").as_deref() == Some("saveAsNameTextField") {
+            found.extend(text(&el, "AXValue"));
+        } else if depth < 20 && text(&el, "AXRole").as_deref() != Some("AXWebArea") {
+            left.extend(inside(&el).into_iter().map(|el| (el, depth + 1)));
+        }
+    }
+    found
+}
+
 fn get(el: &AXUIElement, what: &str) -> Option<CFRetained<CFType>> {
     let mut out: *const CFType = std::ptr::null();
     // SAFETY: the name outlives the call, and the place is ours.
