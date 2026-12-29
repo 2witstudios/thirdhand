@@ -1,4 +1,5 @@
-"""thirdhand is quit in the middle of a call, or ended by force. Red if a key or a mouse button stays held; whether the front came back is printed.
+"""thirdhand is quit in the middle of a call, or ended by force. Red if a key or a mouse button stays held, if it takes longer
+than 3 s, or if the front isn't back with the person's window, which they never leave here. Ended by force it can give nothing back, so then that is only printed.
 Keys: an agent presses Shift with a key, for which the app is lent the front, and thirdhand is quit at another moment each time.
 Mouse: the person drags just as an agent opens a menu over their window, when thirdhand holds their mouse back for a moment.
 usage: ends.py winforms [force]   (PROOF is a checkout with the test apps built)"""
@@ -23,7 +24,7 @@ def round_(ms, do, how=None):
     def quits():
         while not began[0] and going: time.sleep(.0005)
         while time.perf_counter() < began[0] + ms / 1000 and going: pass
-        if going: k = ctypes.windll.kernel32; h = k.OpenProcess(0x100001, 0, hub[0]); was = front(); k.TerminateProcess(t.HANDLE(h), 1) if FORCE else subprocess.Popen([mcp.FULL, "quit"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); k.WaitForSingleObject(t.HANDLE(h), 5000); saw.append((was, front(), bool(done), k.WaitForSingleObject(t.HANDLE(h), 0) == 0)); k.CloseHandle(t.HANDLE(h))
+        if going: k = ctypes.windll.kernel32; h = k.OpenProcess(0x100001, 0, hub[0]); was = front(); at = time.perf_counter(); k.TerminateProcess(t.HANDLE(h), 1) if FORCE else subprocess.Popen([mcp.FULL, "quit"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); k.WaitForSingleObject(t.HANDLE(h), 5000); saw.append((was, front(), bool(done), round(time.perf_counter() - at, 2) if k.WaitForSingleObject(t.HANDLE(h), 0) == 0 else None)); k.CloseHandle(t.HANDLE(h))
     ends = threading.Thread(target=quits); ends.start(); hit = None; since = time.time()
     if how:
         def hand(x, y): began[0] = time.perf_counter(); return how(x, y)
@@ -33,6 +34,8 @@ def round_(ms, do, how=None):
     ends.join(); time.sleep(1); c.p.kill()
     if not saw or how and not hit: return None
     return saw[0], front(), gestures.pressed(), gestures.mouse(person, since)
+def late(took): return "IT DID NOT END in 5 s" if took is None else f"IT TOOK {took} s" if took > 3 else ""
+def away(later): return "" if FORCE or later == "theirs" else f"in front a second later: {later}"
 def let_go():
     for k in (0x10, 0x11, 0x12): u.keybd_event(k, 0, 2, 0)
     u.mouse_event(4, 0, 0, 0, clicks.MARK)
@@ -44,19 +47,19 @@ try:
     for n in range(70):
         ms = 8 * n; r = round_(ms, [("click", "Email"), ("press", "shift+end")])
         if not r: got["doesn't count"] += 0; print(f"   keys, {ms} ms: doesn't count", flush=True); continue
-        (was, at_end, over, ended), later, held, _ = r; inside = not over; lent += inside and at_end == "the app"
-        got[f"{'in' if inside else 'after'} the call; in front as it ended: {at_end}, a second later: {later}; {'STILL HELD' if held else 'nothing held'}{'' if ended else '; IT DID NOT END'}"] += 1
-        if held or not ended: bad.append(f"keys, {ms} ms: held {held}, ended {ended}"); let_go()
+        (was, at_end, over, took), later, held, _ = r; inside = not over; lent += inside and at_end == "the app"
+        got[f"{'in' if inside else 'after'} the call; in front as it ended: {at_end}, a second later: {later}; {'STILL HELD' if held else 'nothing held'}{'; ' + late(took) if late(took) else ''}"] += 1
+        if held or late(took) or away(later): bad.append(f"keys, {ms} ms: held {held}, {late(took)}, {away(later)}"); let_go()
     says("a key with Shift", got, 40); print(f"   it ended {lent} times while the app was lent the front", flush=True)
     if lent < 5: bad.append(f"the front was lent in only {lent} rounds, so this row shows little")
     got = collections.Counter(); drag, _ = gestures.HANDS["drag"]; refresh = [("click", "Newsletter"), ("menu", "Actions > Refresh")]
     for n in range(40):
         ms = 4 * n; r = round_(ms, refresh, gestures.does(drag, None, .03))
         if not r: print(f"   drag, {ms} ms: doesn't count", flush=True); continue
-        (was, at_end, over, ended), later, held, mouse = r; amiss = gestures.amiss(mouse, drag, "drag")
+        (was, at_end, over, took), later, held, mouse = r; amiss = gestures.amiss(mouse, drag, "drag")
         got[f"{'after' if over else 'in'} the call; {'STILL HELD' if held else 'nothing held'}; their window: {amiss or ('all of it' if len(mouse) == 2 else 'none of it' if not mouse else mouse)}; in front a second later: {later}"] += 1
         # A press without its release: for that window the button is still held.
-        if held or amiss or not ended: bad.append(f"drag, {ms} ms: held {held}, {amiss}, ended {ended}"); let_go()
+        if held or amiss or late(took) or away(later): bad.append(f"drag, {ms} ms: held {held}, {amiss}, {late(took)}, {away(later)}"); let_go()
     says("a drag of the person's", got, 15)
 finally: let_go(); person.p.terminate(); mcp.stop(); app.close()
 print("bad:", *bad, sep="\n   "); sys.exit(bool(bad))
