@@ -1,0 +1,22 @@
+name: Measure
+# A throwaway branch. Never merged.
+on: { push: { branches: ["pu/choice-time"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  faults:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-2025], part: ["old none never window noted", "none step goes always key stamp none"] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - run: ./.github/clear-desktop.ps1
+      - run: |
+          foreach ($fault in "${{ matrix.part }}".Split(" ")) {
+            echo "FAULT $fault"
+            if ($fault -eq "old") { git apply before.patch; if ($LASTEXITCODE) { exit 1 } } elseif ($fault -ne "none") { python plant.py $fault; if ($LASTEXITCODE) { exit 1 } }
+            if ($fault -ne "old") { cargo test -p windows-hands --locked --lib -- ears:: choice::; echo "FAULT $fault, small tests end with $LASTEXITCODE" }
+            cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1
+            echo "FAULT $fault ends with $LASTEXITCODE"; git checkout crates }
+          exit 0
