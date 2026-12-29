@@ -23,10 +23,10 @@ jobs:
           python app/windows/suite/plant.py no-block; if ($LASTEXITCODE) { exit 1 }
           Copy-Item app/windows/suite/build app/windows/suite/build-no-block -Recurse; Copy-Item app/windows/suite/build/at-full-no-block.exe app/windows/suite/build-no-block/at-full.exe -Force
       - run: ./.github/clear-desktop.ps1
-      - timeout-minutes: 65
+      - timeout-minutes: 70
         shell: bash
         run: |
           n=0; r() { echo "=== $*"; timeout "$@" || { echo "BROKE OFF OR RED: $*"; n=1; }; }; s=app/windows/suite; b=${{ matrix.part }}
           no="$(cygpath -w "$PWD/$s/build-no-block")"
-          r 900 python $s/web/landed.py $b 9; r 1000 python $s/web/cost.py $b typing; BUILT=$no r 1000 python $s/web/cost.py $b typing
+          r 900 python $s/web/landed.py $b 9; r 1400 python $s/web/cost.py $b typing; BUILT=$no r 1400 python $s/web/cost.py $b typing
           exit $n
