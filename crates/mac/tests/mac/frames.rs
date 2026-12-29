@@ -272,17 +272,17 @@ impl Trial {
         }
         lines.dedup();
         lines.iter().take(16).for_each(|l| println!("       {l}"));
-        if name.starts_with("pdf") {
-            self.papers = (self.papers.0 + 1, self.papers.1 + u32::from(inner > 0));
-        }
-        let paper = inner == 0 && name.starts_with("pdf") && self.browser == "Safari";
-        if paper {
+        let paper = name.starts_with("pdf");
+        self.papers = (self.papers.0 + u32::from(paper), self.papers.1 + u32::from(paper && inner > 0));
+        if paper && self.browser == "Safari" {
             // Safari can leave one out by itself (`docs/mac.md`). If it doesn't, one that isn't told is the hands' fault.
             let (says, gone) = plain::says(app.run as i32, "Inner paper");
+            let told = if inner > 0 { "told" } else { "NOT SHOWN" };
             println!(
-                "       NOT SHOWN: the PDF. Safari tells it by itself: {says}, and lists {gone} things that are gone"
+                "       the PDF: {told}. Safari itself tells it: {says}, and lists {gone} things that are gone"
             );
-            if says && self.until(1500, |v| v.controls.iter().any(|c| words(c).contains("Inner"))).is_none() {
+            let there = |v: &View| v.controls.iter().any(|c| words(c).contains("Inner"));
+            if inner == 0 && says && self.until(1500, there).is_none() {
                 self.bad(name, "the PDF isn't told at all, though Safari tells it".into());
             }
         } else if inner == 0 && want != Want::Maybe {
