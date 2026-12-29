@@ -92,7 +92,8 @@ pub(crate) fn hangs_in_list(form: &Form) {
     let app = listed(form);
     let limit = Duration::from_millis(600);
     let mut cut = 0;
-    for after in [60, 100, 150, 200, 250] {
+    // The later ones are for a slow machine: there it wasn't at the rows yet after 250 ms (run 52461081027).
+    for after in [60, 100, 150, 200, 250, 320, 400, 480] {
         // Nothing is known of it yet, so every row has to be read.
         let (mac, stop) = (Mac::default(), clock::now() + Duration::from_millis(after));
         let read = std::thread::scope(|s| {

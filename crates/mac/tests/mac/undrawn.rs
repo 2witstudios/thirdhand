@@ -185,6 +185,8 @@ impl Trial {
     fn hidden(&self, why: &str) {
         let (step, seen) = (self.act(&json!([{"do": "click", "target": "Buy"}])), self.look());
         println!("       {}\n       {}", step.text, seen.text);
+        // From the front to the back, each with whose it is.
+        println!("       the browser is {}, the windows: {:?}", self.pid, form::lying());
         assert!(!seen.text.contains("\"Buy "), "a page that isn't drawn was told");
         assert!(seen.text.contains(why), "the look doesn't say why");
         assert!(step.failed && step.text.contains(why), "the step doesn't say why");

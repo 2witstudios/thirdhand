@@ -20,6 +20,13 @@ job = {"Label": label, "ProgramArguments": [program, "--ignored"], "ProcessType"
 sys.stdout.buffer.write(plistlib.dumps(job))
 P
   : > "$said/$1"
+  # What an earlier test left open would be taken for this one's own: an app is found by its name.
+  for app in Cover "Google Chrome" Safari; do
+    for how in TERM KILL; do
+      pkill "-$how" -x "$app" || break
+      for _ in $(seq 20); do pgrep -qx "$app" || break; sleep 0.2; done
+    done
+  done
   tail -f "$said/$1" & shows=$!
   # Also when the step runs out of time: launchd would let it go on into the next one.
   trap 'launchctl bootout "$job" 2>/dev/null || true; kill $shows' EXIT
