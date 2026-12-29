@@ -115,7 +115,8 @@ const APART: [(&[&str], usize); 8] = [
     // 29 look at what has the cursor before another field takes it: the name could be taken half written.
     // 55: a click doesn't take a name that is being written either ("Cancel" did in Safari on 26), and a part of such a window that can't
     // say what it is costs nobody the whole read.
-    (&["crates/mac/"], 8_905),
+    // 10 because the reader is in two files, as it gets longer than 400 lines with what comes next.
+    (&["crates/mac/"], 8_915),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
