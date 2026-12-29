@@ -3,15 +3,16 @@
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
-use std::process::{Child, Command};
+use std::process::Command;
 use std::time::Duration;
 
 use hands::Hands;
 use serde_json::json;
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::{CloseHandle, HWND, RECT};
+use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::w;
+use windows::core::{PWSTR, w};
 
 mod person;
 mod stage;
@@ -19,11 +20,31 @@ use person::{click, tap};
 use stage::{at_full, folder, open, pass, wait};
 
 /// Ends it, also when the test fails.
-struct Console(Child);
+struct Console(PROCESS_INFORMATION);
+
+impl Console {
+    /// By its name, as Windows may show others in its newer terminal. Without the test's own pipes: with them it is a terminal for
+    /// a pipe, and its window goes again at once. The standard library always hands them on.
+    fn open() -> Console {
+        let mut line: Vec<u16> = "conhost.exe cmd.exe /k\0".encode_utf16().collect();
+        let start = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+        let (mut made, line) = (PROCESS_INFORMATION::default(), Some(PWSTR(line.as_mut_ptr())));
+        let none = PROCESS_CREATION_FLAGS(0);
+        // SAFETY: the line and both records live here, and the line ends with a zero.
+        unsafe { CreateProcessW(None, line, None, None, false, none, None, None, &start, &mut made) }
+            .unwrap();
+        Console(made)
+    }
+}
 
 impl Drop for Console {
     fn drop(&mut self) {
-        let _ = self.0.kill().and_then(|()| self.0.wait());
+        // SAFETY: both handles are ours, and nobody uses them after this.
+        unsafe {
+            let _ = TerminateProcess(self.0.hProcess, 1);
+            let _ = CloseHandle(self.0.hThread);
+            let _ = CloseHandle(self.0.hProcess);
+        }
     }
 }
 
@@ -70,8 +91,7 @@ fn an_app_comes_in_front_of_an_older_console() {
     let (engine, call) = at_full();
     let form = open(&folder, 0, "form");
     assert_eq!(console(), None, "another console is there");
-    // Started by its name, as Windows may show others in its newer terminal.
-    let _theirs = Console(Command::new("conhost.exe").args(["cmd.exe", "/k"]).spawn().unwrap());
+    let _theirs = Console::open();
     wait(&form.hands, "the console", || console().is_some());
     let theirs = console().unwrap();
     // SAFETY: takes a handle and numbers.
