@@ -167,14 +167,22 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
         });
         form.hands.now().since(began)
     };
-    let old = (0..9).map(|_| {
+    // In turns, they type before it. A letter is heard, and calls no app, so it holds up nothing.
+    let (mut old, mut letters) = (Vec::new(), Vec::new());
+    for round in 0..18 {
         scene();
         click_in(shown(theirs));
         pass(&form, 1300);
         person::point_at(shown(other));
-        comes()
-    });
-    let old = median(old.collect());
+        if round % 2 == 0 {
+            pass(&form, 100);
+            old.push(comes());
+        } else {
+            person::tap(VK_X);
+            letters.push(comes());
+        }
+    }
+    let (old, letters) = (median(old), median(letters));
 
     // They only move the mouse over it, all the while. A step goes on as ever, and an app that comes by itself goes back after
     // one wait.
@@ -191,19 +199,6 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
         })
     });
     let moves = median(moves.collect());
-
-    // They type all the while. That is heard, and calls no app, so it goes back at once: no letter of theirs is for it.
-    let letters = (0..9).map(|_| {
-        scene();
-        pass(&form, 1300);
-        person::point_at(shown(other));
-        for _ in 0..5 {
-            pass(&form, 100);
-            person::tap(VK_X);
-        }
-        comes()
-    });
-    let letters = median(letters.collect());
 
     println!(
         "sent back after: a click heard already {slow:?}, an old click {old:?}, moves {moves:?}, letters {letters:?}"
