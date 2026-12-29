@@ -26,7 +26,7 @@ def looks():
     switch_to(u.FindWindowW("#32770", "Check")); time.sleep(.3); switch_to(u.GetShellWindow()); time.sleep(.3)
 def field_was(past, rows, front):
     """Of a round with keys astray: their field before and after, all the app wrote down meanwhile, and who was in front while they typed."""
-    return f"their field before ...{shown(past)[-30:]!r}, after ...{shown(rows)[-30:]!r}, in front {dict(front)}, the app's record {[(x['control'], x['what'], str(x['value'])[-12:]) for x in rows[len(past):]][-14:]}"
+    return f"their field before ...{shown(past)[-30:]!r}, after ...{shown(rows)[-30:]!r}, in front {dict(front)}, the app's record {[(x.get('control'), x.get('what'), str(x.get('value'))[-12:]) for x in rows[len(past):]][-14:]}"
 said = lambda app: [r["value"] for r in app.rows() if r["what"] == "said"]
 
 c = mcp.start(full=True); print("| App | Tick, ms | Its answer shows the question | A look, ms | The answer pressed, ms | The app got | The next step, ms |\n|---|---|---|---|---|---|---|", flush=True)
