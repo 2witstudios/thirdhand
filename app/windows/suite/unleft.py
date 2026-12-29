@@ -96,12 +96,12 @@ try:
         shown = c.look(app.id)[1]; asked = rows.count("asked"); table["the app refuses the text"]["asked " + str(asked), "SAVED" if "saved" in rows else "nothing"] += 1
         if asked != 1 or "saved" in rows or "confirmed: click" in out or "That is no address" not in out + shown: wrong.append(f"the app refuses the text, round {n}: {rows}: {out[:500]}")
         act(("click", "OK")); time.sleep(.3); write("Email", f"good{n}@example.com"); act(SAVE)
-    # A field that switches Save off as it is left, and an app that lets nothing else have the focus: Save isn't pressed, or the agent is told to look at what was saved.
+    # A field that switches Save off as it is left, and an app that lets nothing else have the focus: the agent hears that Save is off, or that it should look at what was saved.
     for n in range(ROUNDS if FORMS else 0):
         for name, text in {"leaving the field switches Save off": f"off{n}", "Save doesn't get the focus": f"back{n}"}.items():
             order.leave(); write("Email", text); past = len(app.rows()); out = act(SAVE); time.sleep(.4); saved = any(r["what"] == "saved" for r in app.rows()[past:]); told = LOOK in out
             table[name]["pressed" if " 1 failed" not in out else "not pressed", "something" if saved else "nothing"] += 1
-            if (saved if text[0] == "o" else not told) or "confirmed: click" in out: wrong.append(f"{name}, round {n}: saved {saved}, told {told}: {out[:500]}")
+            if (saved or "It is disabled." not in out if text[0] == "o" else not told) or "confirmed: click" in out: wrong.append(f"{name}, round {n}: saved {saved}, told {told}: {out[:500]}")
             write("Email", f"good{n}@example.com"); act(SAVE)
     # They come back between the field that is left and Save. The old text is never saved untold.
     ended = []
