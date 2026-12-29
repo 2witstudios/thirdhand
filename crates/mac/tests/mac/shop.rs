@@ -28,7 +28,7 @@ b.onclick = () => say('pressed ' + n + ' ' + b.textContent.split(' ')[1]);
 /// Left and come back to, it is as the browser kept it, and becomes another at once. Busy for as long as its address says, or for 500 ms and
 /// 2 s in turns.
 const KEPT: &str =
-    "<!doctype html><title>Kept</title><button id=b>Buy 500</button><button id=l>Leave it</button><script>
+    "<!doctype html><title>Kept</title><button id=b>Buy 500</button><button id=l>Leave it</button><button onclick='history.back()'>Return</button><script>
 let n = 500;
 const say = what => fetch('/said ' + what);
 addEventListener('pageshow', e => {
