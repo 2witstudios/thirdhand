@@ -210,7 +210,7 @@ save-of-theirs-by-its-name@first ~ first.rs ~ is_some_and(|c| c.is("s") && comma
 save-of-theirs-as-a-draft@first ~ first.rs ~ is_some_and(|l| drafts(l)) ~ is_some_and(|_| false)
 save-of-theirs-in-front@first ~ front.rs ~ self.table.strange.set(self.refs.borrow().strange(view)); ~ 
 save-of-theirs-in-any-window@first ~ find.rs ~ { view.around(c.id) } else ~ { let _ = c; &view.controls[..1] } else
-save-of-theirs-called-by-the-first@first ~ says.rs ~ view.around(c.id),\n        _ => scope(app, view, action.control()) ~ { let _ = c; &view.controls },\n        _ => scope(app, view, action.control())
+save-of-theirs-called-by-the-first@first ~ says.rs ~ Cursor::In(c) => Some(c),\n        _ => None,\n    });\n    let mut windows ~ Cursor::In(_) => None,\n        _ => None,\n    });\n    let mut windows
 first-where-it-was-used@first ~ first.rs ~ table.strange.get() && beside( ~ beside(
 beside-only-where-unused@first ~ guard.rs ~ let beside = first::beside( ~ let beside = first::may(
 ref-for-any-new-one@generated ~ find.rs ~ gone.get(l).filter(|_| new) ~ gone.values().next().filter(|_| new)
@@ -385,11 +385,18 @@ file-open-is-read-with-it@file_window_held ~ asking.rs ~ {first}{}{}", part((OPE
 file-always-with-what-is-open@file_window_held ~ asking.rs ~ found.open.first().map(|_| NEVER_ASKED) ~ None
 file-sum-of-its-path@file_window_held ~ held.rs ~ sale: found.gives_files(), ~ sale: false,
 file-called-like-a-refusal@file_window ~ own.rs ~ c.id == w.open || c.role != Role::Button || ~ c.id == w.open ||
-browser-tab-told@drafts ~ draft.rs ~ c.role == Role::Tab && !c.in_page() ~ false
+window-named-is-the-first@which_window ~ says.rs ~ windows.find(|all| all.iter().any(|o| o.id == c.id)) ~ windows.next()
+window-named-though-it-may-be-another@which_window ~ says.rs ~ windows.all(|all| named(all) == first) ~ true
+browser-tab-told@drafts ~ draft.rs ~ (window.contains(&plainly(&c.label)) || !with(c)) ~ !with(c)
+browser-tab-untold-though-it-says-more@which_window ~ draft.rs ~ (window.contains(&plainly(&c.label)) || !with(c)) ~ true
+browser-tab-of-another-window@which_window ~ draft.rs ~  || !with(c)) ~ )
 file-row-is-an-address@file_window_asks ~ reach.rs ~  || view.file_windows.iter().any(|w| w.holds(c, view)) ~ 
 file-window-told-whole@file_window_asks ~ draft.rs ~ files.is_none_or(|w| w.chosen(c, view)) ~ true
 file-window-without-what-is-chosen@file_window_asks ~ handing.rs ~ c.selected && in_list(c) && self.holds(c, view) ~ false
 file-window-though-the-cursor-is-elsewhere@file_window_asks ~ handing.rs ~ known && on.iter().all(|c| w.holds(c, view)) ~ known
+file-window-though-the-cursor-is-unknown@file_window_asks ~ handing.rs ~ (Action::Keys(..), _) => return None, ~ 
+file-window-tells-the-sums-of-the-page@file_window_asks ~ draft.rs ~ !found.sale && files.is_none() ~ !found.sale
+file-row-clicked-unasked@file_window_asks ~ risk.rs ~ c.role == Role::Row && view.file_windows ~ false && view.file_windows
 file-window-tells-the-files@file_window_asks ~ asking.rs ~ files_from.is_none() && amounts(t) ~ amounts(t)
 withheld-is-used@file_window_withheld ~ guard.rs ~ no.or_else(|| withheld(app, action, view, table)) ~ no.or_else(|| withheld(app, action, view, table).filter(|_| false))
 withheld-window-told-to-all@file_window_withheld ~ handing.rs ~ if names_pages(app, table) { why } else { NOT_NOW } ~ if names_pages(app, table) || true { why } else { NOT_NOW }

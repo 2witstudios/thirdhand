@@ -297,7 +297,7 @@ fn the_tab_of_the_browser_itself_is_not_told() {
     };
     let inside = |w: Widget| w.at("https://shop.example.com/");
     let page = [w(Role::Page, "Shop"), selected("Express"), w(Role::Button, "Send")].map(inside);
-    let own = [w(Role::Window, "Shop"), selected("Shop, all of it")];
+    let own = [w(Role::Window, "Shop, all of it - Browser"), selected("Shop, all of it")];
     let shop = desk(own.into_iter().chain(page).collect());
     for (kind, told) in
         [(Kind::Browser, "Selected: “Express”"), (Kind::Ordinary, "Selected: “Shop, all of it”, “Express”")]

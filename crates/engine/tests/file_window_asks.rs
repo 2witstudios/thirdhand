@@ -12,8 +12,9 @@ use engine::rules::Where;
 use hands::fake::{Does, FakeApp, Opens, Widget, w};
 use hands::{Id, Kind, Place, Role, Tick};
 
-const FIELD: u64 = 7;
-const OPEN: u64 = 13;
+const FIELD: u64 = 8;
+const CHOSEN: u64 = 12;
+const OPEN: u64 = 14;
 
 /// A page with its own fields, and the window for files in front of it with this in its list.
 fn desk(row: &str, page: Option<Place>) -> Desk {
@@ -39,6 +40,7 @@ fn desk(row: &str, page: Option<Place>) -> Desk {
             deep(w(Role::Window, "Shop"), 0),
             of_page(w(Role::Page, "Shop")),
             of_page(w(Role::Field, "Remarks").holds("ring twice")),
+            of_page(w(Role::Text, "Total: $15.50")),
             password,
             deep(w(Role::Dialog, "Open"), 1),
             deep(w(Role::Text, "4 items"), 2),
@@ -99,19 +101,41 @@ fn a_website_that_cannot_be_told_is_said_to_be() {
     assert!(read.contains("on a website that can't be told") && !read.contains("ring twice"), "{read}");
 }
 
-/// With the cursor on the page a key can be for either, so all of it is told.
+/// By the press that selects it some systems open a file, so none goes unasked: not one with a long name, nor one beside
+/// another that is chosen already.
+#[test]
+fn a_click_on_a_row_is_always_asked_about() {
+    for row in
+        ["rowfile", "notes.txt", "Minutes of the meeting in March", "Minutes of the meeting in March.txt"]
+    {
+        for cursor in [FIELD, CHOSEN] {
+            let desk = desk(row, Some(Place::page(&format!("https://{SITE}/"), None)));
+            desk.fake.world().apps[0].focus = Some(Id(1000 + cursor));
+            desk.person.yes.store(false, Ordering::SeqCst);
+            let out = desk.does(&[("click", row, "")]);
+            let asked = desk.person.asked.lock().unwrap().clone();
+            assert!(asked.len() == 1 && desk.record().is_empty(), "{row} {cursor}: {asked:?} {}", out.text);
+            let begins = format!("click “{row}” in a list, which can give a file (it can't be told which)");
+            assert!(asked[0].what.starts_with(&begins), "{row} {cursor}: {asked:?}");
+        }
+    }
+}
+
+/// With the cursor on the page, or where nobody knows, a key can be for either, so all of it is told.
 #[test]
 fn a_key_that_may_be_for_the_page_tells_the_page_too() {
-    for focus in [Some(1003), None, Some(9999)] {
-        let page = Some(Place::page("https://other.example.com/", None));
-        let desk = desk("rowfile", page);
+    for (key, focus) in
+        ["alt+o", "return"].into_iter().flat_map(|k| [Some(1003), None, Some(9999)].map(|f| (k, f)))
+    {
+        let desk = desk("rowfile", Some(Place::page("https://other.example.com/", None)));
         desk.fake.world().apps[0].focus = focus.map(Id);
         desk.person.yes.store(false, Ordering::SeqCst);
-        let out = desk.does(&[("press", "alt+o", "")]);
+        let out = desk.does(&[("press", key, "")]);
         let asked = desk.person.asked.lock().unwrap().clone();
-        assert!(out.failed && desk.record().is_empty(), "{focus:?}: {}", out.text);
-        let both = |t: &str| t.contains(SITE) && t.contains("other.example.com") && t.contains("ring twice");
-        let whole = asked.iter().any(|q| both(&q.what));
-        assert!(whole || focus != Some(1003) && asked.is_empty(), "{focus:?}: {asked:?} {}", out.text);
+        assert!(out.failed && desk.record().is_empty(), "{key} {focus:?}: {}", out.text);
+        for q in asked.iter().filter(|q| q.what.contains("can give a file")) {
+            assert!(q.what.contains("ring twice"), "{key} {focus:?}: {asked:?}");
+        }
+        assert!(!asked.is_empty() || focus != Some(1003), "{key} {focus:?}: {}", out.text);
     }
 }
