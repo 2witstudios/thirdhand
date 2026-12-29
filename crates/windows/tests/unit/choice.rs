@@ -60,7 +60,7 @@ fn what_they_opened_counts_only_from_the_lending_on() {
 /// we as we give the front back, it comes to the same.
 #[test]
 fn an_app_that_is_back_goes_by_what_they_did_just_now() {
-    let last = Last { clicked: 0, taskbar: None, escaped: false, windows: false };
+    let last = Last { clicked: 0, window: 0, taskbar: None, escaped: false, windows: false };
     let button = Last { taskbar: Some((5, 5)), ..last };
     let number = Last { escaped: true, windows: true, ..last };
     for (what, last, now, seen, chosen) in [
