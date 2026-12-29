@@ -38,6 +38,8 @@ fn copies_a_file(engine: &Engine) {
     std::fs::write(&file, "nothing of anybody's").unwrap();
     // It is selected in its folder then.
     assert!(Command::new("open").arg("-R").arg(&file).status().unwrap().success());
+    // The promise of one is told as a file too: with that still there nothing would be copied.
+    NSPasteboard::generalPasteboard().clearContents();
     let end = clock::now() + Duration::from_secs(10);
     while clipboard().holds != Holds::Files {
         assert!(clock::now() < end, "Finder copied no file");
