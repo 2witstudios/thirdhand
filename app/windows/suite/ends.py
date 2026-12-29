@@ -9,6 +9,7 @@ import clicks, gestures, here, mcp
 if not here.CI: raise SystemExit("this takes the keyboard and the mouse. Run it in CI")
 PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF / "proof/apps")); here.WINDOWS, here.close_thirdhand = True, mcp.stop
 import check
+check.App.how_it_opened = lambda app, shown: ""  # that story needs their own watcher, and isn't read here
 u = clicks.u; FORCE = "force" in sys.argv[2:]; bad = []; app = check.App(sys.argv[1]); person = clicks.Person(); time.sleep(1)
 def pid_of(h): p = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(h or 0), ctypes.byref(p)); return p.value
 def front(): return {person.p.pid: "theirs", int(app.id): "the app"}.get(pid_of(u.GetForegroundWindow()), "another")
