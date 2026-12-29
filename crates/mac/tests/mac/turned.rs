@@ -224,6 +224,7 @@ impl Trial {
         let (never, _) = look(self.never(), None);
         let (no, asked) = look(self.asks(), Some(&Site::Untold.to_string()));
         // In Chrome it is in a page of the browser's, so only a look with its name asks. Safari has it outside of any page.
+        let mut untold = Vec::new();
         for named in [None, Some(Site::Untold.to_string())] {
             let willing = Willing::default();
             let call = Call { caller: self.asks(), person: &willing, cancelled: &|| false };
@@ -232,10 +233,13 @@ impl Trial {
             println!("       a yes, looked for as {named:?}: {agreed:?} {}", yes.replace('\n', " | "));
             let has_to = self.browser == "Safari" || named.is_some();
             if has_to && (agreed.len() != 1 || !yes.contains("Inner paper")) {
-                self.bad("paper", format!("it isn't told after one yes, {named:?}: {agreed:?} {yes}"));
+                untold.push(format!("it isn't told after one yes, {named:?}: {agreed:?} {yes}"));
             }
         }
         let (after, _) = look(self.asks(), None);
+        for what in untold {
+            self.bad("paper", what);
+        }
         println!("       never: {}", never.replace('\n', " | "));
         println!("       ask, a look: {asked:?} {}", no.replace('\n', " | "));
         if !full.contains("Inner paper") {
