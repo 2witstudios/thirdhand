@@ -15,6 +15,17 @@ fn a_page_without_a_window_is_not_drawn() {
     }
 }
 
+/// A minimised window stays one, whatever else is so. With the display off that is said too, as the front wouldn't help then.
+#[test]
+fn a_minimised_window_with_the_display_off_is_both() {
+    for named in [true, false] {
+        assert_eq!(says(true, true, named), MINIMISED_AND_OFF);
+        assert_eq!(says(true, false, named), MINIMISED);
+        assert_eq!(says(false, true, named), OFF);
+    }
+    assert!(says(false, false, true) == NOT && says(false, false, false) == UNKNOWN);
+}
+
 /// One that was just shown isn't told yet as it is now, nor one that may just have been drawn anew. And nothing is known of one
 /// that nobody listens to, so nothing carries over from an earlier look.
 #[test]

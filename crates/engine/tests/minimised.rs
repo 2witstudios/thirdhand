@@ -8,8 +8,8 @@ mod pageless;
 use std::sync::atomic::Ordering;
 
 use common::Desk;
-use engine::MINIMISED;
 use engine::rules::Level;
+use engine::{MINIMISED, MINIMISED_AND_OFF};
 use hands::Role;
 use hands::fake::{Does, w};
 use pageless::*;
@@ -48,7 +48,9 @@ fn a_minimised_window_costs_the_others_nothing() {
     let page = || {
         vec![page(), does(w(Role::Button, "Pay now").at(SHOP), 1), does(w(Role::Button, "Next").at(SHOP), 1)]
     };
-    for level in [Level::Ask, Level::Full] {
+    for (level, why) in
+        [Level::Ask, Level::Full].iter().flat_map(|l| [(*l, MINIMISED), (*l, MINIMISED_AND_OFF)])
+    {
         for step in [
             ("click", "Pay now", ""),
             ("click", "Next", ""),
@@ -68,7 +70,7 @@ fn a_minimised_window_costs_the_others_nothing() {
                 if beside {
                     let mut world = desk.fake.world();
                     let window = world.apps[0].widgets.last().unwrap().control.id;
-                    world.apps[0].pageless = vec![(window, Some(MINIMISED))];
+                    world.apps[0].pageless = vec![(window, Some(why))];
                 }
                 let out = desk.does(&[step]);
                 (desk.asked(), desk.fake.world().journal.len(), receipt(&out).to_owned())
@@ -174,5 +176,39 @@ fn an_unknown_word_for_quitting_is_asked_about() {
             assert_eq!(desk.asked().len(), usize::from(step.0 == "menu"), "{step:?}: {}", out.text);
             assert!(out.failed && desk.record().is_empty(), "{step:?}: {}", out.text);
         }
+    }
+}
+
+/// To have it in front helps only if the display is on. Else it has to wait.
+#[test]
+fn with_the_display_off_nobody_is_sent_to_the_front() {
+    for (why, front) in [(MINIMISED, true), (MINIMISED_AND_OFF, false)] {
+        let own = undrawn(Level::Full);
+        own.fake.world().apps[0].pageless[0].1 = Some(why);
+        let line = receipt(&own.does(&[("click", "Back", "")])).to_owned();
+        assert!(line.contains(why) && line.contains("Nothing was done"), "{line}");
+        assert_eq!(
+            (line.contains("`front`"), line.contains("it has to wait until its page is drawn")),
+            (front, !front),
+            "{line}"
+        );
+    }
+}
+
+/// A menu's window has no page, so any page that is missing counts for it. A minimised window's doesn't.
+#[test]
+fn a_menu_beside_a_minimised_window_works_as_ever() {
+    for (why, works) in [(MINIMISED, true), (MINIMISED_AND_OFF, true), (OFF, false)] {
+        let menu = vec![w(Role::Window, ""), does(w(Role::Button, "Reload"), 1)];
+        let all = [bar("shop.example"), vec![page()], menu, vec![w(Role::Window, "")]].concat();
+        let desk = beside(desk(Level::Full, all));
+        desk.fake.world().apps[0].pageless[0].1 = Some(why);
+        let out = desk.does(&[("click", "Reload", "")]);
+        assert_eq!(
+            (out.failed, desk.fake.world().journal.is_empty()),
+            (!works, !works),
+            "{why}: {}",
+            out.text
+        );
     }
 }

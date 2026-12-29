@@ -45,8 +45,8 @@ pub const LONGEST_FILE: usize = 400;
 /// question in our own window: its client hears at once that it is there, and why it isn't in the chat, and what a client
 /// that isn't trusted says of the rules can make them stricter; one that doesn't read holds up nothing. And 1 for a new stop
 /// that Windows didn't show to another copy. And 47 for a window whose page is missing, which was told as if that were all
-/// there is, and 133 for one that could be old: nothing is done in it, it isn't left or closed, nobody is asked, the agent hears why, a minimised window costs the others nothing, and what ends every window still counts it. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 14_526;
+/// there is, and 141 for one that could be old: nothing is done in it, it isn't left or closed, nobody is asked, the agent hears why, a minimised window costs the others nothing and is sent to the front only if the display is on, and what ends every window still counts it. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 14_534;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -62,7 +62,7 @@ pub const MOST_SHIPPED: usize = 14_526;
 /// And 17 so that we don't ask for the front a second time over what they have just chosen.
 /// And 708 more keep an
 /// agent's keys and menu commands out of a window that may be the person's: they deleted from the text they were writing.
-/// And 320 for a page that its browser isn't drawing, as with the display off. It was told as it had been, 60 of 60 times, and
+/// And 334 for a page that its browser isn't drawing, as with the display off. It was told as it had been, 60 of 60 times, and
 /// an agent pressed what had become another button. It is looked at before each look, after it and right before each step.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
@@ -72,7 +72,7 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 8_423),
+    (&["crates/windows/", "app/windows/"], 8_437),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to

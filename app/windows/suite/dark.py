@@ -63,7 +63,18 @@ else:
         ok, said, _ = c.act(app, ("click", f"Option {n - 1}")); wrong = until(lambda: any(s["what"] == "pressed" for s in posts[past:]), .3)
         if k == 0: print("LOOK", out[-500:].replace("\n", " / "), "| STEP", said[:300].replace("\n", " / "), "| INSIDE", inside, flush=True)
         return f"changed {came}, the look {'true' if m and int(m[1]) == n else 'OLD' if m else 'without the page, says why' if 'drawing it' in out else 'without the page'}, by the old name {'WRONG PRESS' if wrong else 'nothing pressed'}"
+    def covered_for(seconds):
+        """A page changes that was covered for so long: how long until a look has it. Its source: a covered Firefox ticks after 1 s, 2, 4 and so on, and not at all after some ten minutes."""
+        global n
+        u.ShowWindow(H(THEIRS), 7); time.sleep(2); u.ShowWindow(H(THEIRS), 3); time.sleep(seconds); past, n = len(posts), n + 1; goes.put(str(n)); came = until(lambda: any(s["what"] == "changed" for s in posts[past:]), 10); t0, looks, m = time.perf_counter(), 0, None
+        while time.perf_counter() - t0 < 90:
+            began = time.perf_counter(); m = re.search(r"Number (\d+)", c.look(app)[1]); looks += 1
+            if m and int(m[1]) == n: break
+            time.sleep(.2)
+        true = bool(m and int(m[1]) == n); print(f"COVERED FOR {seconds} s: changed {came}, {'true in the look begun' if true else 'still not true'} {began - t0:.1f} s after it, looks {looks}", flush=True)
     try:
-        c = mcp.start(full=True); rounds("the mend", one); os.environ["TRIAL_BLIND"] = "1"; c = mcp.start(full=True); rounds("without looking", one)
+        c = mcp.start(full=True)
+        if KIND == "firefox": [covered_for(s) for s in (1, 5, 20, 60, 1, 20, 60)]; u.ShowWindow(H(THEIRS), 7); time.sleep(1)
+        rounds("the mend", one); os.environ["TRIAL_BLIND"] = "1"; c = mcp.start(full=True); rounds("without looking", one)
     finally: session.screen_on(); subprocess.run(["taskkill", "/F", "/T", "/PID", app], capture_output=True)
 print("\n".join(f"| {KIND} | {label} | {name} | {dict(got)} |" for (label, name), got in SUM.items()), flush=True); mcp.stop(); person.kill(); os._exit(0)

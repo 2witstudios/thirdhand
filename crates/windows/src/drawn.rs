@@ -9,9 +9,9 @@ use std::ffi::c_void;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, Ordering::SeqCst};
 
-use engine::MINIMISED;
 use engine::hands::{Action, Moment};
 use engine::view::{Control, Role};
+use engine::{MINIMISED, MINIMISED_AND_OFF};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Power::{
     DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS, POWERBROADCAST_SETTING, PowerSettingRegisterNotification,
@@ -113,7 +113,7 @@ fn up(from: isize) -> Option<isize> {
 /// The window of the page that this is in. Nothing if the page isn't Chromium's. One that can't be told is 0, which is never
 /// shown: another in the same browser says nothing of this one.
 fn of(e: &Element, own: isize, around: isize, top: isize) -> Option<isize> {
-    let page = up(own).or_else(|| up(around));
+    let page = up(own).or_else(|| up(around)).or_else(|| up(e.window_around()));
     // SAFETY: an ordinary call.
     let made_by = || e.ask(|e| unsafe { e.CurrentFrameworkId() }).unwrap_or_default().to_string();
     let chromium = || desk::class(top).starts_with("Chrome_WidgetWin") || made_by() == "Chrome";
@@ -259,14 +259,15 @@ pub(crate) fn before(s: &Session, action: &Action, windows: &[Win]) -> Result<()
 fn why(top: isize, named: bool) -> &'static str {
     // SAFETY: takes a handle; for none it says no.
     let folded = unsafe { IsIconic(at(top)) }.as_bool();
-    if folded {
-        MINIMISED
-    } else if display_off() {
-        OFF
-    } else if named {
-        NOT
-    } else {
-        UNKNOWN
+    says(folded, display_off(), named)
+}
+
+fn says(folded: bool, off: bool, named: bool) -> &'static str {
+    match (folded, off) {
+        (true, true) => MINIMISED_AND_OFF,
+        (true, false) => MINIMISED,
+        (false, true) => OFF,
+        _ => [UNKNOWN, NOT][usize::from(named)],
     }
 }
 

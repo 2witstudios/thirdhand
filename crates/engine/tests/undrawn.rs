@@ -275,3 +275,30 @@ fn no_step_is_confirmed_or_failed_by_a_page_that_goes() {
         }
     }
 }
+
+/// The button goes with its window's page. Whether it ended anything nobody knows, also for what stood in another window and went, too.
+#[test]
+fn a_button_that_goes_with_its_page_ends_nothing_elsewhere() {
+    for page_goes in [true, false] {
+        let form =
+            vec![page(), w(Role::Checkbox, "Public").at(SHOP), does(w(Role::Button, "Save").at(SHOP), 1)];
+        let mut goes = vec![Does::Show(9, false), Does::Show(19, false)];
+        goes.extend(page_goes.then_some(Does::Show(18, false)));
+        let other = vec![page(), w(Role::Button, "Cancel").at(SHOP).does(goes)];
+        let desk = desk(Level::Ask, [bar("shop.example"), form, bar("shop.example"), other].concat());
+        let desk = desk.without_never();
+        desk.person.yes.store(true, Ordering::SeqCst);
+        assert!(!desk.does(&[("click", "Public", "")]).failed);
+        let window = desk.fake.world().apps[0].widgets[10].control.clone();
+        assert_eq!(window.role, Role::Window);
+        if page_goes {
+            desk.fake.world().apps[0].pageless = vec![(window.id, Some(OFF))];
+        }
+        desk.does(&[("click", "Cancel", "")]);
+        desk.person.asked.lock().unwrap().clear();
+        desk.fake.world().apps[0].pageless.clear();
+        desk.does(&[("click", "Save", "")]);
+        let named = desk.asked().iter().any(|what| what.contains("“Public”"));
+        assert_eq!(named, page_goes, "{:?}", desk.asked());
+    }
+}
