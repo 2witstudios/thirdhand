@@ -10,9 +10,9 @@ use std::time::Duration;
 use engine::guard::{self, Question};
 use engine::{Engine, Limits};
 use server::link::{self, Want};
-use server::{Host, Peer, Served, Who, Window};
+use server::{Crypto, Host, Peer, Served, Signs, Who, Window};
 use windows_hands::question::{Pressed, confirm};
-use windows_hands::{Windows, person, pipe};
+use windows_hands::{Windows, person, pipe, signed};
 
 type Said = Result<String, String>;
 
@@ -23,19 +23,52 @@ struct Screen {
 
 impl Window for Screen {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> guard::Said {
+        Signs::ask(self, question, &server::words(question), over)
+    }
+
+    fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool {
+        !self.refuse_all && confirm(heading, words, over) == Pressed::Allow
+    }
+
+    fn signs(&self) -> Option<&dyn Signs> {
+        // Who refuses everything asks no phone either.
+        (!self.refuse_all).then_some(self)
+    }
+}
+
+impl Crypto for Screen {
+    fn random(&self) -> Option<[u8; 32]> {
+        signed::random()
+    }
+
+    fn hash(&self, of: &[u8]) -> Option<[u8; 32]> {
+        signed::hash(of)
+    }
+
+    fn signed(&self, key: &[u8; 65], hash: &[u8; 32], signature: &[u8; 64]) -> bool {
+        signed::signed(key, hash, signature)
+    }
+}
+
+impl Signs for Screen {
+    fn computer(&self) -> String {
+        person::computer()
+    }
+
+    fn locked(&self) -> bool {
+        person::is_locked()
+    }
+
+    fn ask(&self, question: &Question, words: &str, over: &dyn Fn() -> bool) -> guard::Said {
         if self.refuse_all {
             return guard::Said::No;
         }
-        match confirm(&server::heading(question), &server::words(question), over) {
+        match confirm(&server::heading(question), words, over) {
             Pressed::Allow => guard::Said::Once,
             Pressed::Dont => guard::Said::No,
             Pressed::Nothing => guard::Said::Nothing,
             Pressed::Unseen => guard::Said::Nobody,
         }
-    }
-
-    fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool {
-        !self.refuse_all && confirm(heading, words, over) == Pressed::Allow
     }
 }
 

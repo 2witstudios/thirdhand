@@ -674,7 +674,7 @@ So the question holds back an agent that uses thirdhand's tools, and stray click
 
 ## 7. Windows: the person's phone signs the answer
 
-A plan. None of it is on `main`, and nothing here has been tried but the example at the end.
+Being built. The signature, and a question that stands at the phones and in the window at once, are in the code and tested with a phone that isn't real. What is missing is a way to connect a phone, so nobody is asked like this yet.
 
 **It comes in steps.** What is marked **[later]** below isn't in the first version. Nobody builds it or tests against it before its turn, and until then what stands under "First" holds instead.
 
@@ -756,7 +756,7 @@ What part 3 says holds: one question, once, and the step is judged again. Beside
 
 The window shows the same question and stays as long as the phone's. **The first answer that counts ends it in both places**, and so do the 600 seconds by the clock that nobody can set, a stop, a cancelled call, a client that is gone, and thirdhand's own end. Taking a phone off ends its part. After that nothing counts: thirdhand forgets `id` before it does the step.
 
-- **thirdhand says the end** with the notification `notifications/dev.thirdhand/ended`, `{"id": "<id>", "how": "<word>"}`: `phone`, `window`, `time`, `stopped` or `locked`. After the 600 seconds it is `time`. `locked` is for a question that was open as the PC was locked. What Windows tells of each lock is still to be measured (part 4). So thirdhand also looks by itself, once a second while a question is open, and always right before the step. A lock that is shorter than that and that Windows didn't tell of can go unnoticed. **[later]** To a client that also names `dev.purepoint/resting-question` it is `rests` then. After that the card stays, and the phone forgets Q. After the others PurePoint takes the card away, and phones say "Answered on the PC", that the time was up, that it was stopped, or "Your PC was locked, so this can't be done now."
+- **thirdhand says the end** with the notification `notifications/dev.thirdhand/ended`, `{"id": "<id>", "how": "<word>"}`: `phone`, `window`, `time`, `stopped` or `locked`. After the 600 seconds it is `time`. `locked` is for a question that was open as the PC was locked. `phone` comes as the phone's right yes or its no is taken, before the step, and not after a wrong answer or a plain `cancel`. **It means answered at the phone, and no more: neither allowed nor done.** The step can still be refused, as after a lock or because something changed, and the person may be asked once more, with a new `id`. So PurePoint may count the step's time from it, and tells nobody that the step was done. A no in the window still counts if it comes as `phone` is being told. An `ended` that comes after the call's result, as it can to a client that reads slowly, changes nothing, and PurePoint ignores it. What Windows tells of each lock is still to be measured (part 4). So thirdhand also looks by itself, once a second while a question is open, and always right before the step. A lock that is shorter than that and that Windows didn't tell of can go unnoticed. **[later]** To a client that also names `dev.purepoint/resting-question` it is `rests` then. After that the card stays, and the phone forgets Q. After the others PurePoint takes the card away, and phones say "Answered on the PC", that the time was up, that it was stopped, or "Your PC was locked, so this can't be done now."
 - **After `window`** PurePoint sends the call again at once, with `{"action": "cancel", "_meta": {"dev.thirdhand/ended": "<id>"}}`, if it has no request out for this question. It has one out if the phone's answer was just on its way, or if a wrong one came before.
 - **After `time`, `stopped` or `locked`** it sends the same, if it has no request out, and gets the call's result.
   - **It comes with the newest `requestState` that PurePoint has for this question.** One with an older is refused and changes nothing.
@@ -777,7 +777,7 @@ The window shows the same question and stays as long as the phone's. **The first
   - It says nothing of the other question: no app, no agent, no words.
   - It holds both ways, if one of the two goes to a phone: also for a question to the window alone, and for one to a phone while the window has a question of its own. Two for the window alone take turns, as part 1 says, and one that waits its turn there counts as open too. So one for a phone is refused until all of them are over.
   - **[later]** To a client that can rest, it rests from the beginning.
-- **The limit:** a program that asks and asks can keep the PC's one question busy.
+- **The limit:** a program that asks and asks can keep the PC's one question busy. And a question is the same only if all it says is the same: a window's title that counts, such as "Inbox (3)", makes a new one, so somebody who sleeps can be asked again within the 10 minutes.
 
 ### thirdhand's settings on the PC
 

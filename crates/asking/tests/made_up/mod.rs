@@ -1,59 +1,15 @@
-//! A program that asks at phones, its client, and a cipher that proves nothing. Base64url is written in another way here
-//! than the one that is tested.
+//! A program that asks at phones, and its client.
+
+mod cipher;
 
 use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write, pipe};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use asking::{About, Answer, Chat, Crypto, Done, Key, Phones, Program, Signed, Stops, Told, Word};
+use asking::{About, Answer, Chat, Done, Key, Phones, Program, Signed, Stops, Told, Word};
 use serde_json::{Value, json};
 
-pub(crate) struct Fake;
-
-impl Crypto for Fake {
-    fn random(&self) -> Option<[u8; 32]> {
-        static COUNT: Mutex<u8> = Mutex::new(0);
-        let mut count = COUNT.lock().unwrap();
-        *count += 1;
-        Some([*count; 32])
-    }
-    fn hash(&self, of: &[u8]) -> Option<[u8; 32]> {
-        let mut all = [7_u8; 32];
-        for (i, byte) in of.iter().enumerate() {
-            all[i % 32] = all[i % 32].wrapping_mul(31).wrapping_add(*byte).wrapping_add(i as u8);
-        }
-        Some(all)
-    }
-    fn signed(&self, key: &[u8; 65], hash: &[u8; 32], signature: &[u8; 64]) -> bool {
-        signature[..32] == *hash && signature[32..] == key[1..33]
-    }
-}
-
-const LETTERS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
-pub(crate) fn encoded(bytes: &[u8]) -> String {
-    let mut bits: String = bytes.iter().map(|b| format!("{b:08b}")).collect();
-    bits.push_str(&"0".repeat((6 - bits.len() % 6) % 6));
-    let letter = |i| char::from(LETTERS[usize::from_str_radix(&bits[i..i + 6], 2).unwrap()]);
-    (0..bits.len()).step_by(6).map(letter).collect()
-}
-
-pub(crate) fn decoded(text: &str) -> Vec<u8> {
-    let place = |c| LETTERS.iter().position(|l| *l == c).unwrap();
-    let bits: String = text.bytes().map(|c| format!("{:06b}", place(c))).collect();
-    let bytes = (0..bits.len() / 8).map(|i| u8::from_str_radix(&bits[i * 8..i * 8 + 8], 2).unwrap());
-    bytes.collect()
-}
-
-pub(crate) fn point(of: u8) -> [u8; 65] {
-    let mut point = [of; 65];
-    point[0] = 4;
-    point
-}
-
-pub(crate) fn key(of: u8) -> Key {
-    Key::read(&encoded(&point(of)), &Fake).unwrap()
-}
+pub(crate) use cipher::{Fake, decoded, heard, key, signs};
 
 pub(crate) const ENDED: &str = "notifications/dev.thirdhand/ended";
 /// How long nothing has to come for there to be nothing.
@@ -64,6 +20,8 @@ pub(crate) struct Here {
     pub(crate) window: Option<Answer>,
     pub(crate) stops: Option<Stops>,
     pub(crate) keys: Vec<Key>,
+    /// They say no in the window just as a phone's answer is read.
+    pub(crate) minds: bool,
     /// How often the step was done.
     pub(crate) done: u32,
 }
@@ -100,7 +58,13 @@ impl Program for Shop {
         let answer = chat.ask_phones(
             &Phones {
                 question: &question,
-                keys: &|| self.here.lock().unwrap().keys.clone(),
+                keys: &|| {
+                    let mut here = self.here.lock().unwrap();
+                    if here.minds {
+                        here.window = Some(Answer::No);
+                    }
+                    here.keys.clone()
+                },
                 window: &|| self.here.lock().unwrap().window,
                 stops: &|| self.here.lock().unwrap().stops,
                 most: self.most,
@@ -138,8 +102,13 @@ pub(crate) struct Asked {
 impl Client {
     pub(crate) fn new(most: Duration) -> Client {
         let ((theirs, to), (from, out)) = (pipe().unwrap(), pipe().unwrap());
-        let here =
-            Arc::new(Mutex::new(Here { window: None, stops: None, keys: vec![key(1), key(2)], done: 0 }));
+        let here = Arc::new(Mutex::new(Here {
+            window: None,
+            stops: None,
+            keys: vec![key(1), key(2)],
+            minds: false,
+            done: 0,
+        }));
         let shop = Shop { here: Arc::clone(&here), most };
         std::thread::spawn(move || asking::serve(&shop, BufReader::new(theirs), out));
         let (tell, lines) = std::sync::mpsc::channel();
@@ -214,15 +183,7 @@ impl Client {
     }
 }
 
-/// What the phone with this key signs for that question.
+/// What the phone with this key says to that question.
 pub(crate) fn yes(asked: &Asked, of: u8) -> Value {
-    let hash = Fake.hash(&decoded(&asked.text)).unwrap();
-    let said = Fake.hash(&[b"dev.thirdhand/answer/1\0", &hash[..], &[1]].concat()).unwrap();
-    let signature = encoded(&[&said[..], &point(of)[1..33]].concat());
-    let signed = json!({"key": key(of).id(), "signature": signature});
-    json!({"action": "accept", "content": {"allow": "once"}, "_meta": {"dev.thirdhand/signed": signed}})
-}
-
-pub(crate) fn heard(id: &str) -> Value {
-    json!({"action": "cancel", "_meta": {"dev.thirdhand/ended": id}})
+    signs(&asked.text, of)
 }
