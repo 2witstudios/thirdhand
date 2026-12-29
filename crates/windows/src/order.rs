@@ -113,9 +113,12 @@ pub(crate) fn kept(pid: u32, does: impl FnOnce()) {
     if ears::switched_since(since) || desk::front().is_some_and(|w| desk::app_of(w) == pid) {
         return;
     }
-    for (window, above) in risen(pid, &before, &ordinary().map(|w| w.handle).collect::<Vec<_>>()) {
-        lay_now(window, above); // the next focus would take the order before this for theirs
+    let rose = || risen(pid, &before, &ordinary().map(|w| w.handle).collect::<Vec<_>>());
+    for (window, above) in rose() {
+        lay(window, above);
     }
+    // The next focus would take the order before that for theirs.
+    ears::until(pid, quirks::FRONT, || rose().is_empty());
 }
 
 /// The app's windows that rose, and what each belongs under: the nearest that was over it and is still there. It rose if it
