@@ -68,7 +68,8 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/hands/"], 2_549),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
-    (&["crates/asking/"], 1_300),
+    // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.
+    (&["crates/asking/"], 1_342),
     (&["crates/windows/", "app/windows/"], 8_103),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
