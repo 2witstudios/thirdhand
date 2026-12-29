@@ -95,7 +95,7 @@ pub(crate) fn reach(app: &App, action: &Action, view: &View) -> Vec<Thing> {
                 Thing::Chosen(c) | Thing::Opened(c) if c.role == Role::Row && !c.in_page() => {
                     let dialog = view.dialog(c.id).is_some();
                     // A file, for the page that asked for one.
-                    if dialog && file(&c.label) {
+                    if dialog && file(&c.label) || view.file_windows.iter().any(|w| w.holds(c, view)) {
                         continue;
                     }
                     c.clone()

@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 use crate::deeds::acts;
 use crate::found::Found;
+use crate::handing;
 use crate::hands::{Action, App, Kind};
 use crate::letters::{readable, spaced};
 use crate::list::{List, distinct};
@@ -14,8 +15,9 @@ use crate::place::Site;
 use crate::price::owing;
 use crate::reach::{Thing, reach};
 use crate::risk::{Risk, blank, quoted, quoted_to, title};
-use crate::says::scope;
+use crate::says::{self, scope};
 use crate::set::in_list;
+use crate::text::plainly;
 use crate::view::{Control, Id, Role, Tick, View};
 
 /// How many controls a window has at most when it is about one thing.
@@ -65,7 +67,9 @@ pub(crate) struct Draft {
 
 impl Draft {
     pub(crate) fn of(app: &App, action: &Action, view: &View, around: &[Control], found: &Found) -> Draft {
-        let secrets = around.iter().filter(|c| c.secure).map(|c| quoted(&c.label));
+        // In the system's window for files little says what a step does, and nothing on the page behind it.
+        let files = handing::window(app, action, view, found);
+        let secrets = around.iter().filter(|c| c.secure && files.is_none()).map(|c| quoted(&c.label));
         let mut draft = Draft { secrets: secrets.collect(), ..Draft::default() };
         let mut sums = Sums::default();
         // What it is done to and what goes along has its sums told, also where the rest of it is shortened.
@@ -87,12 +91,23 @@ impl Draft {
         let shown: Vec<&Site> = around.iter().flat_map(|c| c.place.sites()).collect();
         let here =
             |c: &Control| !c.in_page() && Site::typed(c.value.trim()).is_some_and(|s| shown.contains(&&s));
+        // The browser's own tab is called like the window it is in, and one in another window has nothing to do with it.
+        let window = says::title(app, action, view);
+        let with = |c: &Control| {
+            let has = |all: &[Control], id| all.iter().any(|o| o.id == id);
+            let all = view.controls.chunk_by(|_, next| next.depth > 0).find(|all| has(all, c.id));
+            on.is_empty() || all.is_some_and(|all| on.iter().any(|on| has(all, on.id)))
+        };
+        let said = |c: &Control| {
+            c.role == Role::Tab && !c.in_page() && (window.contains(&plainly(&c.label)) || !with(c))
+        };
         let along_it: Vec<&Control> = around
             .iter()
             .chain(behind)
             .filter(|c| Some(c.id) != subject && along(c).is_some())
+            .filter(|c| files.is_none_or(|w| w.chosen(c, view)))
             // Where it is, is told by the website already.
-            .filter(|c| !(app.kind == Kind::Browser && c.role.writes() && here(c)))
+            .filter(|c| !(app.kind == Kind::Browser && (c.role.writes() && here(c) || said(c))))
             .collect();
         let itself = on.iter().copied().filter(|c| !keys || !c.role.writes());
         for c in itself.chain(along_it.iter().copied()).filter(|c| !c.secure && !found.sale) {
@@ -101,7 +116,7 @@ impl Draft {
         let at = action.control().and_then(|on| around.iter().position(|c| c.id == on.id));
         let at = at.unwrap_or(around.len());
         let reaches = found.reaches();
-        if !found.sale {
+        if !found.sale && files.is_none() {
             let sends = found.risks.iter().any(|r| matches!(r, Risk::Send | Risk::Share));
             owing(around, at, sends).into_iter().for_each(|i| sums.at(around, i));
         }
@@ -135,7 +150,8 @@ impl Draft {
             .filter(|t| amounts(t).is_empty() && !found.says.iter().any(|s| s == t) && once.insert(*t))
             .map(quoted);
         let texts = |c: &&Control| !c.role.writes() && Some(c.id) != subject && !c.secure;
-        for (i, c) in around.iter().enumerate().filter(|(_, c)| texts(c) && c.of.is_none()) {
+        let texts = around.iter().enumerate().filter(|(_, c)| files.is_none() && texts(c) && c.of.is_none());
+        for (i, c) in texts {
             // "To", and then whom, as two texts or as one.
             let before = i.checked_sub(1).and_then(|b| around.get(b)).filter(|b| !b.role.acts());
             if reaches && !c.role.acts() {

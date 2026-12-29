@@ -287,6 +287,27 @@ fn each_thing_is_told_with_what_it_belongs_to() {
     has(asked.last().unwrap(), &["under “Your cart”, for $15.50 (“Total”), $3.00 (“Delivery”)"]);
 }
 
+/// The browser's own tab is called like the window. One that the page draws can say what goes along, and an app's can too.
+#[test]
+fn the_tab_of_the_browser_itself_is_not_told() {
+    let selected = |name| {
+        let mut tab = w(Role::Tab, name);
+        tab.control.selected = true;
+        tab
+    };
+    let inside = |w: Widget| w.at("https://shop.example.com/");
+    let page = [w(Role::Page, "Shop"), selected("Express"), w(Role::Button, "Send")].map(inside);
+    let own = [w(Role::Window, "Shop, all of it - Browser"), selected("Shop, all of it")];
+    let shop = desk(own.into_iter().chain(page).collect());
+    for (kind, told) in
+        [(Kind::Browser, "Selected: “Express”"), (Kind::Ordinary, "Selected: “Shop, all of it”, “Express”")]
+    {
+        shop.fake.world().apps[0].app.kind = kind;
+        let (_, asked) = act(&shop, vec![], &send());
+        assert!(asked.last().unwrap().ends_with(told), "{kind:?}: {asked:?}");
+    }
+}
+
 /// A dialog without a heading isn't under the one of the page behind it. And what was filled in behind it goes out of
 /// sight while the person thinks: nothing in the dialog changes, and it is another draft.
 #[test]
