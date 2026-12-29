@@ -179,8 +179,9 @@ pub(crate) fn a_menu_is_open(run: i32) -> bool {
     find(run, "AXRole", "AXMenu", &["AXWebArea", "AXMenuBar"]).is_some()
 }
 
-/// Prints the programs that answer for the window for files and for what is in it, and those that have a window on the screen.
-pub(crate) fn programs(run: i32) {
+/// The programs that answer for the window for files and for what is in it, with where each is. Prints those that have a window on the
+/// screen too.
+pub(crate) fn programs(run: i32) -> Vec<(i32, String)> {
     let called = |pid: i32| {
         let said = Command::new("ps").args(["-o", "comm=", "-p", &pid.to_string()]).output();
         said.map_or_else(|_| "?".into(), |said| String::from_utf8_lossy(&said.stdout).trim().to_owned())
@@ -191,6 +192,7 @@ pub(crate) fn programs(run: i32) {
         let said = unsafe { el.pid(NonNull::from(&mut pid)) };
         (said == AXError::Success).then_some(pid)
     };
+    let mut answer = Vec::new();
     for name in ["open-panel", "save-panel"] {
         let Some(panel) = find(run, "AXIdentifier", name, &["AXWebArea"]) else { continue };
         let (mut left, mut pids) = (vec![panel], BTreeSet::new());
@@ -198,7 +200,9 @@ pub(crate) fn programs(run: i32) {
             pids.extend(of(&el));
             left.extend(inside(&el));
         }
-        println!("       {name} is answered for by {:?}", pids.into_iter().map(called).collect::<Vec<_>>());
+        let its: Vec<_> = pids.into_iter().map(|pid| (pid, called(pid))).collect();
+        println!("       {name} is answered for by {its:?}");
+        answer.extend(its);
     }
     let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0).unwrap();
     // SAFETY: it is a list of such dictionaries, as its documentation says.
@@ -208,6 +212,7 @@ pub(crate) fn programs(run: i32) {
     let owners = all.iter().filter_map(|w| w.get(owner)?.downcast_ref::<CFNumber>()?.as_i32());
     let owners: BTreeSet<i32> = owners.collect();
     println!("       windows on the screen are of {:?}", owners.into_iter().map(called).collect::<Vec<_>>());
+    answer
 }
 
 /// Prints what macOS says of the name of the field for a new file's name, and which windows both are in.
