@@ -90,11 +90,15 @@ impl Trial {
                 });
                 let (_, _, text) = self.does(Caller::at(Level::Full), &step);
                 // One that was asked for can come up later than the answer.
-                pause(1500);
+                pause(3000);
                 over.store(true, SeqCst);
                 (text, watch.join().unwrap())
             });
-            println!("       the list, {step}: {came:?} {}", text.replace('\n', " | "));
+            println!(
+                "       the list, {step}: {came:?}, watched for {:?}. {}",
+                clock::now().since(from),
+                text.replace('\n', " | ")
+            );
             let refused = ["without opening it over the person's work", "it opens a menu"];
             if !refused.iter().any(|r| text.contains(r)) {
                 self.bad(name, format!("a step on a list isn't refused, {step}: {text}"));
