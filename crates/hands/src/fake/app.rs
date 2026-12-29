@@ -130,6 +130,8 @@ pub struct FakeApp {
     pub cut: bool,
     /// Until when its page says that it is still loading.
     pub loads: Moment,
+    /// Its windows that should hold a page and have none.
+    pub pageless: Vec<(Id, Option<&'static str>)>,
     pub manner: Manner,
     /// Milliseconds it takes to do anything.
     pub lag: u64,
@@ -243,6 +245,7 @@ impl FakeApp {
             opens: None,
             cut: false,
             loads: Moment::default(),
+            pageless: Vec::new(),
             manner: Manner::Promised,
             lag: 20,
             hangs: Moment::default(),
@@ -380,7 +383,7 @@ impl FakeApp {
                 w.knows.tick = Some(w.flipped());
                 w.follow();
             }
-            Role::Radio | Role::Tab | Role::Row => {
+            Role::Radio | Role::Tab | Role::Row | Role::Option => {
                 for w in self.widgets.iter_mut().filter(|w| w.control.role == role) {
                     let this = w.control.id == id;
                     w.knows.selected = this && role != Role::Radio;

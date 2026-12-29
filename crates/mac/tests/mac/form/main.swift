@@ -123,7 +123,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { told("click"); return $0 }
         // The letter A, and not the Escape that shuts a list.
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) {
-            if $0.keyCode == 0 { told("a letter") }
+            if $0.keyCode == 0 { told("a letter"); told("it came at \(Date().timeIntervalSince1970)") }
             if $0.keyCode == 53 {
                 // A key that macOS has from the hardware, or one that the hands made.
                 let theirs = $0.cgEvent?.getIntegerValueField(.eventSourceStateID) == Int64(CGEventSourceStateID.hidSystemState.rawValue)

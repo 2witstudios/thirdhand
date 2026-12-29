@@ -3,7 +3,7 @@
 //! after it, however that was done: by a click, a key, or by the page itself because of the step.
 
 use crate::deeds::turns;
-use crate::done_on::places;
+use crate::done_on::{places, windows};
 use crate::draft::along as shown;
 use crate::found::Found;
 use crate::guard::{Case, Permit};
@@ -236,11 +236,14 @@ impl Choices {
         self.kept.extend(now.controls.iter().filter(|c| c.in_page() && keeps(c)).map(|c| page(&c.place)));
         self.kept = distinct(std::mem::take(&mut self.kept));
         let Some((action, before, own)) = &self.step else { return };
+        // Whether it can be there all the same: some of its window, or of what the step was about, wasn't read.
+        let read = !windows(action, before).iter().any(|window| now.lacks(window));
+        let unread = |c: &Control| !read || now.lost(c, before);
         // A choice did more than that if it took away its dialog, or what commits it there.
         let commits = |c: &Control, view| form(c, view).map_or(Vec::new(), |(_, names)| names);
         if let Some(Held { c, waits: Some(_), .. }) = own
             && let left = there(c).first().map_or(Vec::new(), |c| commits(c, now))
-            && !(now.partial() || commits(c, before).iter().all(|name| left.contains(name)))
+            && !(unread(c) || commits(c, before).iter().all(|name| left.contains(name)))
         {
             self.kept.push(page(&c.place));
         }
@@ -279,15 +282,18 @@ impl Choices {
         // An address can lead nowhere, to a question first, or to another place on the same page.
         let stays = |b: &Control| b.in_page() && now.get(b.id).is_some();
         let other = now.controls.iter().any(Control::in_page) && !before.controls.iter().any(stays);
-        let away = |c: &Control| if left { other } else { ends && gone(c) };
+        // What wasn't read may be there all the same, and so may its dialog.
+        let away = |c: &Control| !unread(c) && if left { other } else { ends && gone(c) };
         // With its dialog all is over that was chosen there, on whichever page of it. "Invite" may only bring another.
         let had = |d: &Control| before.get(d.id).is_some();
         let came = now.controls.iter().any(|d| d.role == Role::Dialog && d.in_page() && !had(d));
         let by = action
             .control()
             .filter(|c| !picks(c) && (over(&c.label) || !(came || turns(&c.label) || harmless(&c.label))));
-        let closed =
-            by.and_then(|c| before.dialog(c.id)?.first()).map(|d| d.id).filter(|d| now.get(*d).is_none());
+        let closed = by
+            .and_then(|c| before.dialog(c.id)?.first())
+            .filter(|d| !unread(d) && now.get(d.id).is_none())
+            .map(|d| d.id);
         let with =
             |h: &Held| closed.is_some() && h.waits.is_some() && h.dialog.as_ref().map(|d| d.id) == closed;
         // What nobody was asked about ends only with a button that refuses, or when the page is left.

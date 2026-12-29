@@ -7,6 +7,21 @@ cd "$(dirname "$0")/.."
 said=$RUNNER_TEMP/said
 mkdir -p "$said"
 
+# Each test has browsers of its own and leaves none open: an app is found by its name, so one of an earlier test would be taken for this
+# one's. Safari opens the tabs of one that was killed again.
+fresh() {
+  for app in Cover "Google Chrome" Safari; do
+    for how in TERM KILL; do
+      pkill "-$how" -x "$app" || break
+      for _ in $(seq 25); do pgrep -qx "$app" || break; sleep 0.2; done
+    done
+    if pgrep -lx "$app"; then echo "FAILED: $app doesn't end" >&2; exit 1; fi
+  done
+  for kept in "$HOME"/Library/{,Containers/com.apple.Safari/Data/Library/}{Safari/LastSession.plist,"Saved Application State/com.apple.Safari.savedState"}; do
+    [ ! -e "$kept" ] || rm -rf "$kept" || echo "stays: ${kept##*/}"
+  done
+}
+
 if [ $# = 1 ]; then
   program=$(cargo test -p mac-hands --locked --test "$1" --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
   # As launchd starts the app (app/mac/bundle/agent.plist). What the runner starts has its waits end up to 85 ms late, and what
@@ -20,9 +35,10 @@ job = {"Label": label, "ProgramArguments": [program, "--ignored"], "ProcessType"
 sys.stdout.buffer.write(plistlib.dumps(job))
 P
   : > "$said/$1"
+  fresh
   tail -f "$said/$1" & shows=$!
   # Also when the step runs out of time: launchd would let it go on into the next one.
-  trap 'launchctl bootout "$job" 2>/dev/null || true; kill $shows' EXIT
+  trap 'launchctl bootout "$job" 2>/dev/null || true; kill $shows; fresh' EXIT
   launchctl bootstrap "gui/$UID" "$plist"
   ended='s/^[[:space:]]*(last exit code = [0-9]+|last terminating signal = ).*/&/p'
   until how=$(launchctl print "$job" | sed -nE "$ended") && [ -n "$how" ]; do sleep 1; done

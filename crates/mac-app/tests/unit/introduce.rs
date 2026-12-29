@@ -7,6 +7,47 @@ fn a_token_names_its_process() {
     assert_eq!(number(&token), Some(std::process::id()));
 }
 
+const LONG: Duration = Duration::from_secs(20);
+
+#[test]
+fn a_daemon_whose_call_is_here_before_its_introduction_is_waited_for() {
+    let (introduced, daemon, from) = (Introduced::default(), [7; 32], Instant::now());
+    std::thread::scope(|s| {
+        // Two of its agents ask at once.
+        let calls = [0; 2].map(|_| s.spawn(|| introduced.comes(&daemon, || true, &|| false, LONG)));
+        s.spawn(|| {
+            std::thread::park_timeout(Duration::from_millis(200));
+            introduced.keep(&Ok(daemon));
+        });
+        assert!(calls.map(|c| c.join().ok()) == [Some(true); 2]);
+    });
+    assert!(
+        introduced.is(&daemon) && from.elapsed() < LONG / 2,
+        "it waited to the end: {:?}",
+        from.elapsed()
+    );
+}
+
+#[test]
+fn nobody_else_is_waited_for_and_nobody_twice() {
+    let (introduced, from, short) = (Introduced::default(), Instant::now(), Duration::from_millis(60));
+    assert!(!introduced.comes(&[1; 32], || false, &|| false, LONG));
+    assert!(!introduced.comes(&[7; 32], || true, &|| false, short));
+    assert!(!introduced.comes(&[7; 32], || true, &|| false, LONG), "waited for already");
+    // Another one that is introduced meanwhile doesn't make it the one.
+    introduced.keep(&Ok([2; 32]));
+    assert!(!introduced.comes(&[3; 32], || true, &|| false, short));
+    assert!(from.elapsed() >= short * 2 && from.elapsed() < LONG / 2);
+}
+
+#[test]
+fn a_stop_ends_the_wait() {
+    let (introduced, from) = (Introduced::default(), Instant::now());
+    let over = || from.elapsed() > Duration::from_millis(100);
+    assert!(!introduced.comes(&[7; 32], || true, &over, LONG));
+    assert!(from.elapsed() < LONG / 2);
+}
+
 fn no(why: &str, from_app: bool) -> Result<Token, No> {
     Err(No { why: why.to_owned(), from_app })
 }

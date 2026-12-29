@@ -76,6 +76,8 @@ pub struct World {
     pub twists: HashMap<usize, Twist>,
     /// Which reads get no answer, counted from 1.
     pub hung_reads: HashSet<usize>,
+    /// Why nothing can be asked or done, as on a locked computer.
+    pub shut: Option<&'static str>,
     /// Why no window can be read, if none can.
     pub blind: Option<&'static str>,
     /// What an app does as it comes forward.
@@ -143,7 +145,7 @@ impl World {
         let default = app.default.filter(shows);
         let knows = app.widgets.iter().map(|w| (w.control.id, w.knows.clone())).collect();
         let (files, cut, loading) = (app.files.clone(), app.cut, now < app.loads);
-        let file_windows = app.file_windows();
+        let (file_windows, pageless) = (app.file_windows(), app.pageless.clone());
         self.history.push(Snapshot {
             at: now,
             run,
@@ -158,7 +160,7 @@ impl World {
         // Even the platform never sees what a password field holds.
         shown.iter_mut().filter(|c| c.secure).for_each(|c| c.value.clear());
         let focus = focus.filter(|_| !mum);
-        Some(View { at: now, controls: shown, focus, default, files, file_windows, cut, loading })
+        Some(View { at: now, controls: shown, focus, default, files, file_windows, cut, loading, pageless })
     }
 
     pub(super) fn put(&mut self, after: Duration, run: u64, work: Work) {
