@@ -19,6 +19,12 @@ pub(super) struct Fake {
     whole: std::cell::RefCell<Vec<u32>>,
     /// How many answers there is time for, if that is few.
     time: Cell<Option<usize>>,
+    /// Whether its pages are WebKit's.
+    pub(super) webkit: bool,
+    /// Which groups say what they are: true for a page.
+    pub(super) groups: HashMap<u32, bool>,
+    /// Where the text of a page began by the time it was asked again.
+    pub(super) moved: std::cell::RefCell<Vec<Vec<u8>>>,
 }
 
 impl Tree for Fake {
@@ -38,6 +44,18 @@ impl Tree for Fake {
     }
     fn place(&self, row: &u32) -> Option<usize> {
         self.rows.values().find_map(|r| r.all.iter().position(|e| e == row))
+    }
+    fn begins(&self, el: &u32) -> Result<Vec<u8>, Lost> {
+        let moved = self.moved.borrow_mut().pop();
+        self.lost
+            .get(el)
+            .map_or_else(|| Ok(moved.unwrap_or_else(|| self.all[el].begins.clone())), |l| Err(*l))
+    }
+    fn is_webkit(&self, _: &u32) -> Result<bool, Lost> {
+        Ok(self.webkit)
+    }
+    fn is_page(&self, group: &u32) -> Result<Option<bool>, Lost> {
+        Ok(self.groups.get(group).copied())
     }
     fn parent(&self, el: &u32) -> Result<u32, Lost> {
         self.all.iter().find(|(_, f)| f.children.contains(el)).map(|(n, _)| *n).ok_or(Lost::Nothing)
