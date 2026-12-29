@@ -1,13 +1,15 @@
 //! What macOS says of a window for files, asked past our hands, and what a person does there.
 
+use std::collections::BTreeSet;
+use std::process::Command;
 use std::ptr::NonNull;
 use std::time::Duration;
 
 use objc2_application_services::{AXError, AXUIElement, AXValue, AXValueType};
-use objc2_core_foundation::{CFArray, CFRetained, CFString, CFType, CGPoint};
+use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint};
 use objc2_core_graphics::{
     CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType,
-    CGMouseButton,
+    CGMouseButton, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowOwnerPID,
 };
 
 pub(crate) fn hosted() -> bool {
@@ -169,6 +171,37 @@ pub(crate) fn gives(run: i32, text: &str) {
 
 pub(crate) fn a_menu_is_open(run: i32) -> bool {
     find(run, "AXRole", "AXMenu", &["AXWebArea", "AXMenuBar"]).is_some()
+}
+
+/// Prints the programs that answer for the window for files and for what is in it, and those that have a window on the screen.
+pub(crate) fn programs(run: i32) {
+    let called = |pid: i32| {
+        let said = Command::new("ps").args(["-o", "comm=", "-p", &pid.to_string()]).output();
+        said.map_or_else(|_| "?".into(), |said| String::from_utf8_lossy(&said.stdout).trim().to_owned())
+    };
+    let of = |el: &AXUIElement| {
+        let mut pid = 0;
+        // SAFETY: `pid` is ours to write to.
+        let said = unsafe { el.pid(NonNull::from(&mut pid)) };
+        (said == AXError::Success).then_some(pid)
+    };
+    for name in ["open-panel", "save-panel"] {
+        let Some(panel) = find(run, "AXIdentifier", name, &["AXWebArea"]) else { continue };
+        let (mut left, mut pids) = (vec![panel], BTreeSet::new());
+        while let Some(el) = left.pop() {
+            pids.extend(of(&el));
+            left.extend(inside(&el));
+        }
+        println!("       {name} is answered for by {:?}", pids.into_iter().map(called).collect::<Vec<_>>());
+    }
+    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0).unwrap();
+    // SAFETY: it is a list of such dictionaries, as its documentation says.
+    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
+    // SAFETY: a name that the system defines and never changes.
+    let owner = unsafe { kCGWindowOwnerPID };
+    let owners = all.iter().filter_map(|w| w.get(owner)?.downcast_ref::<CFNumber>()?.as_i32());
+    let owners: BTreeSet<i32> = owners.collect();
+    println!("       windows on the screen are of {:?}", owners.into_iter().map(called).collect::<Vec<_>>());
 }
 
 /// Prints what macOS says of the name of the field for a new file's name, and which windows both are in.
