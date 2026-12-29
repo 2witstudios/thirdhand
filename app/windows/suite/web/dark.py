@@ -1,10 +1,12 @@
 """With the display off a click in the browser's own address field needs the front. Whether the browser comes in time, with ours and with main's program in turns. A trial, not for main.
 
-  dark.py chrome|edge ROUNDS [like]    `like`: as the row in undrawn.py does it, without a window over the browser, with one server for all rounds and a step that fails before"""
+  dark.py chrome|edge ROUNDS [like]    `like`: as the row in undrawn.py does it, without a window over the browser, with one server for all rounds and a step that fails before
+  dark.py chrome|edge ROUNDS away      the display stays on and nobody touches anything: ours and main's program at the same pace, for 60 s each, behind a console and behind a window of the
+                                       person's. Then the person presses a key, and it goes on for a little"""
 from drawing import *
 u.GetForegroundWindow.restype = H
 browser, many, got, late = sys.argv[1], int(sys.argv[2]), collections.defaultdict(collections.Counter), collections.defaultdict(list)
-test = Page(browser, "tiny"); ours, main = mcp.FULL, mcp.FULL.with_name("at-full-before.exe"); assert main.exists(); FRONTS, ends = [], []
+os.environ["THIRDHAND_TRACE"] = "1"; test = Page(browser, "tiny"); ours, main = mcp.FULL, mcp.FULL.with_name("at-full-before.exe"); assert main.exists(); FRONTS, ends = [], []
 def watch():
     was = None
     while not ends:
@@ -18,6 +20,23 @@ def click(whose, state):
     seen = [f"{(when - at) * 1000:.0f}:{'browser' if w and pid_of(w) == test.w.pid else cls(w) if w else 'nobody'}" for when, w in FRONTS if when > at]
     row = f"{whose}, display {state}"; got[row]["was in front already" if before and pid_of(before) == test.w.pid else "worked" if fine else "didn't"] += 1; late[row].append(ms)
     print(f"{row}: {fine}, {ms} ms; before it {cls(before) if before else 'nobody'}; {' '.join(seen)}; {said[:170]!r}", flush=True)
+def away():
+    before = u.GetForegroundWindow()
+    for front in ("what was there", "the person's window"):
+        for whose, exe in (("ours", ours), ("main", main)):
+            person = test.covers() if front != "what was there" else None
+            if person: clicks_on(person)
+            mcp.stop(); mcp.FULL = exe; test.c = mcp.start(full=True); until(lambda: "Number" in test.c.look(test.app)[1], 10, .1); began = time.perf_counter(); touched = False
+            while (passed := time.perf_counter() - began) < 78:
+                if passed > 60 and not touched: touched = True; print("   the person presses Shift", flush=True); u.keybd_event(0x10, 0, 0, 0); u.keybd_event(0x10, 0, 2, 0)
+                lines = here.TRACE.read_text("utf8", errors="replace").splitlines() if here.TRACE.exists() else []; state = "after a key" if touched else "under 30 s" if passed < 29 else "over 31 s" if passed > 31 else "about 30 s"
+                print(f"{passed:5.1f} s ", end=""); click(f"{whose}, behind {front}", state)
+                if passed > 25: print("\n".join("       " + l[:180] for l in (here.TRACE.read_text("utf8", errors="replace").splitlines()[len(lines):] if here.TRACE.exists() else []) if "front" in l or "held" in l), flush=True)
+                time.sleep(3)
+            if person: person.kill(); person.wait()
+def clicks_on(person):
+    """In front as the person does it: a click on it."""
+    u.SetCursorPos(300, 300); u.mouse_event(2, 0, 0, 0, 0); time.sleep(.05); u.mouse_event(4, 0, 0, 0, 0); time.sleep(.5); print("in front:", cls(u.GetForegroundWindow() or 0), flush=True)
 def like():
     for whose, exe in (("ours", ours), ("main", main), ("ours", ours), ("main", main)):
         mcp.stop(); mcp.FULL = exe; test.c = mcp.start(full=True); until(lambda: "Number" in test.c.look(test.app)[1], 10, .1)
@@ -27,7 +46,7 @@ def like():
             until(lambda: not drawn(test.h), 5); test.changes(); test.c.look(test.app); print("   a step before it:", test.c.act(test.app, ("click", "Option 9999"))[1][:160].__repr__(), flush=True)
             click(whose, "off, like the row"); print("   still off:", DISPLAY[0] == 0, flush=True); display(True); time.sleep(1)
 try:
-    if sys.argv[3:]: like()
+    if sys.argv[3:]: away() if sys.argv[3] == 'away' else like()
     for k in range(0 if sys.argv[3:] else many):
         for whose, exe in (("ours", ours), ("main", main))[::1 if k % 2 else -1]:
             mcp.stop(); mcp.FULL = exe; test.c = mcp.start(full=True); until(lambda: "Number" in test.c.look(test.app)[1], 10, .1); person = test.covers()
