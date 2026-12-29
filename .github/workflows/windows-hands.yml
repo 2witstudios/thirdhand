@@ -69,6 +69,10 @@ jobs:
         if: success() || failure()
         timeout-minutes: 3
         run: cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1
+      - name: A field of a dialog brings nothing over the person's window
+        if: success() || failure()
+        timeout-minutes: 3
+        run: cargo test -p windows-hands --locked --test over -- --ignored --nocapture
       - name: A key goes into the agent's window or nowhere
         if: success() || failure()
         timeout-minutes: 8

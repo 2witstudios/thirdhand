@@ -94,16 +94,18 @@ pub(crate) fn window(node: &Node) -> Result<bool, No> {
     let window = classic::field(node).map_or(node.window, |(field, _)| field);
     let has = || desk::focus_of(window) == Some(window);
     let take = || {
-        // SAFETY: takes nothing.
-        let me = unsafe { GetCurrentThreadId() };
-        if !has()
-            && let Some(_joined) = Joined::new(me, desk::thread_of(window))
-        {
-            order::kept(desk::app_of(window), || {
+        if has() {
+            return;
+        }
+        // The threads are parted before anything is laid back: while they are joined, that would wait for the app.
+        order::kept(desk::app_of(window), || {
+            // SAFETY: takes nothing.
+            let me = unsafe { GetCurrentThreadId() };
+            if let Some(_joined) = Joined::new(me, desk::thread_of(window)) {
                 // SAFETY: takes a handle.
                 let _ = unsafe { SetFocus(Some(at(window))) };
-            });
-        }
+            }
+        });
     };
     give(node, quirks::FRONT, take, has).map(|(_, there)| there)
 }
