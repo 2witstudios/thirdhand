@@ -77,9 +77,11 @@ def round_(row, n):
     goes = [i for i, (_, l) in enumerate(now) if l == "a key goes"]; first, last = judged, judgements(now[:goes[-1]] if goes else now)[-1:] or [judged]; judged = last[0]; held = any(MOVED in l for _, l in now) or len(goes) > 1
     page, bar = "z" in "".join(d[6:] for d in did[had:] if d.startswith("field=")), value(); there = "the page" if page else "the browser's own" if bar.startswith("z") else "nowhere"
     late = round((went[-1] - moved) * 1000) if went and moved else None
-    end = f"judged {judged}, " + ("held back, " if held else "") + ("not sent" if held and not went else "refused by the rule for the browser's own field, so it says nothing of the last look" if not went and "field of the browser's own" in out else "refused for something else" if not went else f"arrived in {there}"); wrong = bool(went) and (page and judged == "for the app's own" or there == "the browser's own" and judged == "for the page" or page and bar.startswith("z") or "zz" in bar or any("zz" in d for d in did[had:]))
-    # Two clocks in two programs: a key within 2 ms of the move can have been before it.
-    if wrong and late is not None and late <= 2: wrong, end = False, end + ", too close to say"
+    end = f"judged {judged}, " + ("held back, " if held else "") + ("not sent" if held and not went else "refused by the rule for the browser's own field, so it says nothing of the last look" if not went and "field of the browser's own" in out else "refused for something else" if not went else f"arrived in {there}"); wrong = bool(went) and (page and judged == "for the app's own" or there == "the browser's own" and judged == "for the page")
+    # One key that shows twice is wrong whenever it was sent.
+    twice = page and bar.startswith("z") or "zz" in bar or any("zz" in d for d in did[had:]); wrong = wrong or twice; end += ", TWICE" if twice else ""
+    # Two clocks in two programs: a key within 2 ms of the move can have been before it. That explains the other field, never two letters.
+    if wrong and not twice and late is not None and late <= 2: wrong, end = False, end + ", too close to say"
     all_[row][end + (" WRONG" if wrong else "")] += 1
     print(f"   {row} {n}: {end}{' WRONG' if wrong else ''}; sent {late} ms after the cursor was let go; {ms} ms; before it Windows named {had_!r}, after it {puts('who')!r}; the address field {bar!r}; {lines(one[1])} {lines(out)} {saw}" + (f"; first judged {first}, and its trace: {[(round((at - moved) * 1000), l) for at, l in now]}" if len(goes) > 1 or wrong else ""), flush=True)
     # Tried: the cursor moved, and the key went or was held back for just that. In time: it moved before the key.
