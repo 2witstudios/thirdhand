@@ -1,0 +1,37 @@
+name: Measure
+on: { push: { branches: [pu/measure-late-keys] } }
+permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  late:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+        part: [Chrome, Edge, planted, sites]
+    env: { PYTHONUTF8: 1, PROOF: . }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
+          Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
+      - run: python app/windows/suite/plant.py ${{ matrix.part == 'planted' && 'page-believed not-asked no-block field-block believed' || 'no-block' }}
+      - if: matrix.part == 'planted'
+        run: proof/apps/windows/build.ps1 wpf
+      - shell: bash
+        run: cd app/windows/suite; cp -r build build-no-block; cp build/at-full-no-block.exe build-no-block/at-full.exe
+      - run: ./.github/clear-desktop.ps1
+      - timeout-minutes: 45
+        shell: bash
+        run: |
+          n=0; r() { echo "=== $*"; timeout "$@" || { echo "BROKE OFF OR RED: $*"; n=1; }; }; s=app/windows/suite; b=${{ matrix.part }}
+          no="$(cygpath -w "$PWD/$s/build-no-block")"
+          case $b in
+            planted) r 1500 python $s/plant.py --suites ;;
+            sites) c=${{ matrix.os == 'windows-2025' && 'Chrome' || 'Edge' }}; r 1250 python $s/web/cost.py $c sites; BUILT=$no r 1250 python $s/web/cost.py $c sites ;;
+            *) r 900 python $s/web/landed.py $b 9; r 420 python $s/web/cost.py $b nav; r 600 python $s/web/cost.py $b typing; BUILT=$no r 600 python $s/web/cost.py $b typing ;;
+          esac; exit $n
