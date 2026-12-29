@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use server::{Host, Phone};
-use windows_hands::question::{self, Pressed, ask};
+use windows_hands::question::{self, Button, Pressed, ask};
 
 const CONNECT: Pressed = Pressed::Choice(0);
 const TAKE_OFF: Pressed = Pressed::Choice(1);
@@ -20,8 +20,6 @@ const EVERY: &str = "This counts for every program on this PC that uses thirdhan
 /// How many phones stand in one window, so that all of it fits on a small screen.
 const PAGE: usize = 4;
 const MORE: Pressed = Pressed::Choice(usize::MAX);
-
-type Button<'a> = (&'a str, Pressed);
 
 /// Something to put to the person: the heading, the words, the buttons, and whether these words are out of date. Then it
 /// closes, and gives nothing.
@@ -45,7 +43,7 @@ pub(crate) fn show(host: &Host) {
     let _shown = Shown;
     let put = |heading: &str, words: &str, buttons: &[Button<'_>], old: &dyn Fn() -> bool| loop {
         question::wait_for_others();
-        let said = ask(heading, words, buttons, &|| question::others_wait() || old());
+        let said = ask(heading, words, buttons, false, &|| question::others_wait() || old());
         if said != Pressed::Nothing || old() {
             return said;
         }

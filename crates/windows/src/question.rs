@@ -39,6 +39,9 @@ pub enum Pressed {
     Unseen,
 }
 
+/// A button, and what pressing it gives.
+pub type Button<'a> = (&'a str, Pressed);
+
 /// How often it looks whether it is over.
 const LOOK: u32 = 30;
 const STYLE: WINDOW_STYLE = WINDOW_STYLE(WS_POPUP.0 | WS_BORDER.0);
@@ -199,16 +202,14 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
 
 /// Asks the person for a yes, and waits until they have answered or `over` is true.
 pub fn confirm(heading: &str, words: &str, over: &dyn Fn() -> bool) -> Pressed {
-    ask(heading, words, &[("Don’t Allow", Pressed::Dont), ("Allow", Pressed::Allow)], over)
+    ask(heading, words, &[("Don’t Allow", Pressed::Dont), ("Allow", Pressed::Allow)], true, over)
 }
 
-/// The same with these buttons, from left to right. One question at a time.
-pub fn ask(heading: &str, words: &str, buttons: &[(&str, Pressed)], over: &dyn Fn() -> bool) -> Pressed {
+/// The same with these buttons, from left to right, and `loud` if they don't expect it. One question at a time.
+pub fn ask(heading: &str, words: &str, by: &[Button<'_>], loud: bool, over: &dyn Fn() -> bool) -> Pressed {
     let Some(_turn) = Turn::take(over) else { return Pressed::Nothing };
-    let asking = plan(heading, words, buttons);
+    let asking = plan(heading, words, by);
     let (r, fonts) = (asking.place, asking.fonts);
-    // The sound of a warning is for a question that can be allowed.
-    let yes = buttons.iter().any(|(_, is)| *is == Pressed::Allow);
     // The whole question is the window's name, which is what a screen reader reads out.
     let name = HSTRING::from(format!("{heading}\n{words}"));
     // SAFETY: the window is this thread's, and gone when this ends. So are its fonts.
@@ -242,7 +243,7 @@ pub fn ask(heading: &str, words: &str, buttons: &[(&str, Pressed)], over: &dyn F
         let answer = made.map_or(Pressed::Unseen, |window| {
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
             ASKING.set(Some(asking));
-            if yes {
+            if loud {
                 let _ = MessageBeep(MB_ICONWARNING);
             }
             let answer = wait(window, over);
@@ -257,7 +258,7 @@ pub fn ask(heading: &str, words: &str, buttons: &[(&str, Pressed)], over: &dyn F
 
 /// For the tests: how high its window would be, in parts of which 96 are an inch.
 #[doc(hidden)]
-pub fn height(heading: &str, words: &str, buttons: &[(&str, Pressed)]) -> i32 {
+pub fn height(heading: &str, words: &str, buttons: &[Button<'_>]) -> i32 {
     let Asking { place, fonts, .. } = plan(heading, words, buttons);
     // SAFETY: the fonts are this one's, and takes nothing else.
     let dpi = unsafe {

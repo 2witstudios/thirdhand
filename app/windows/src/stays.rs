@@ -94,7 +94,7 @@ impl Signs for Screen {
         let [a, b, c] = three.each_ref().map(String::as_str);
         let all = [(a, 0), (b, 1), (c, 2)].map(|(group, at)| (group, Pressed::Choice(at)));
         let buttons = [&all[..], &[("None of these", Pressed::Dont)]].concat();
-        match put("Is this your phone’s code?", &words, &buttons, over) {
+        match put("Is this your phone’s code?", &words, &buttons, true, over) {
             Pressed::Choice(at) => Some(Some(at)),
             Pressed::Dont => Some(None),
             _ => None,
@@ -104,7 +104,8 @@ impl Signs for Screen {
     fn tell(&self, words: &str) {
         let (words, end) = (words.to_owned(), Instant::now() + TOLD);
         std::thread::spawn(move || {
-            put("The phone wasn’t connected", &words, &[("OK", Pressed::Dont)], &|| Instant::now() >= end)
+            let over = || Instant::now() >= end;
+            put("The phone wasn’t connected", &words, &[("OK", Pressed::Dont)], false, &over)
         });
     }
 }
