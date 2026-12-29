@@ -48,6 +48,8 @@ pub struct Acted {
     pub(crate) doubted: bool,
     /// What went along with it, if somebody should know.
     pub(crate) goes: String,
+    /// What it was to paste into a page, if it may.
+    pub(crate) pastes: Option<crate::clipboard::Pastes>,
 }
 
 /// What was said since the call began.
@@ -55,10 +57,6 @@ pub struct Acted {
 pub struct Heard(BTreeSet<What>);
 
 impl Heard {
-    pub(crate) fn handled(&self, ticket: Ticket) -> bool {
-        self.said(What::Handled(ticket))
-    }
-
     pub(crate) fn said(&self, what: What) -> bool {
         self.0.contains(&what)
     }
@@ -66,7 +64,7 @@ impl Heard {
 
 /// One app, watched for the length of one call.
 pub(crate) struct Watch<'a> {
-    hands: &'a dyn Hands,
+    pub(crate) hands: &'a dyn Hands,
     pub(crate) app: App,
     pub(crate) limits: &'a Limits,
     /// Why to stop now, if there is a reason.
@@ -204,14 +202,14 @@ impl<'a> Watch<'a> {
         let may = if matches!(permit.action(), Action::Fold(_)) { self.check() } else { self.go_on() };
         may.map_err(Undone::Over)?;
         let (ticket, action, goes) = (permit.ticket(), permit.action().clone(), permit.goes().to_owned());
-        let app = permit.app().run;
-        debug_assert_eq!(app, self.app.run, "a permit for another app");
+        debug_assert_eq!(permit.app().run, self.app.run, "a permit for another app");
         seen.as_read(&mut permit);
         let needs = |mut permit: Permit, front| {
             seen.as_judged(&mut permit);
             // A pause isn't waited for twice.
             Undone::Needs { front: front || permit.paused().is_some(), permit }
         };
+        let pastes = self.as_copied(&permit)?;
         let done = self.hands.act(permit, until);
         self.unfolding.note(&action, ticket, &done, &self.heard);
         match done {
@@ -222,7 +220,8 @@ impl<'a> Watch<'a> {
                 if let (Some(c), Answer::Shown | Answer::Silent) = (control, answer) {
                     doubts.insert(c);
                 }
-                Ok(Acted { action, answer, ticket, done: self.now(), before: seen.clone(), doubted, goes })
+                let (done, before) = (self.now(), seen.clone());
+                Ok(Acted { action, answer, ticket, done, before, doubted, goes, pastes })
             }
             Err(Trouble::NeedsFront(permit)) => Err(needs(permit, true)),
             Err(Trouble::NeedsPause(permit)) => Err(needs(permit, false)),

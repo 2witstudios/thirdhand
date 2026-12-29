@@ -7,6 +7,21 @@ use crate::names::{self, Answers, answers, known, one};
 use crate::phrases::*;
 use crate::view::{Control, Id, Role, View};
 
+impl Control {
+    /// A browser can put how much memory a tab uses behind its name. It says nothing of the page and changes all the time. A
+    /// page's own tab is called what the page says.
+    pub fn without_memory(mut self) -> Control {
+        let at = self.label.rfind(" - Memory usage - ").filter(|_| self.role == Role::Tab && !self.in_page());
+        self.label.truncate(at.unwrap_or(self.label.len()));
+        self
+    }
+}
+
+/// Whether it is called what the page calls itself: the page, its tab, and the browser's window.
+pub(crate) fn like_the_page(c: &Control) -> bool {
+    c.role == Role::Page || matches!(c.role, Role::Window | Role::Tab) && !c.in_page()
+}
+
 /// Whether every browser and every dialog has a button of this name, so that it says nothing of a page.
 pub(crate) fn everyday(label: &str) -> bool {
     let words = spaced(&readable(label));

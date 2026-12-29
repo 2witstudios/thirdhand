@@ -7,14 +7,17 @@ use std::time::Duration;
 
 use serde_json::json;
 
+use crate::asking::done;
 use crate::deed::No;
 use crate::found::Found;
 use crate::hands::{Action, App, Kind, Moment};
+use crate::list::distinct;
 use crate::names::{Answers, answers};
 use crate::own::hands_over;
 use crate::place::Place;
-use crate::reach::{Cursor, Thing};
+use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{Risk, quoted_to, told};
+use crate::set::in_list;
 use crate::table::Table;
 use crate::text::plainly;
 use crate::told::names_pages;
@@ -36,6 +39,16 @@ pub struct FileWindow {
 }
 
 impl FileWindow {
+    /// Whether this is in it. The platform knows such a window, whatever its files and folders are called.
+    pub(crate) fn holds(&self, c: &Control, view: &View) -> bool {
+        !c.in_page() && view.dialog(self.open).is_some_and(|all| all.iter().any(|o| o.id == c.id))
+    }
+
+    /// Whether this says what a step there is about: the name of the file, or one that is chosen.
+    pub(crate) fn chosen(&self, c: &Control, view: &View) -> bool {
+        Some(c.id) == self.field || c.selected && in_list(c) && self.holds(c, view)
+    }
+
     /// Whether this is what the page asks with: the field, and the buttons that open and refuse. All else in there is the
     /// person's, their files and folders, and none of the page's.
     pub(crate) fn asks_with(&self, c: &Control, view: &View) -> bool {
@@ -169,8 +182,27 @@ pub(crate) fn on(found: Option<&Found>, places: Vec<Place>) -> Vec<Place> {
     let Some(given) = found.and_then(|f| f.given.as_ref()) else { return places };
     match (&given.page, &given.files) {
         (Some(page), Some(_)) => vec![page.clone()],
-        (page, _) => page.iter().cloned().chain(places).collect(),
+        (page, _) => distinct(page.iter().cloned().chain(places)),
     }
+}
+
+/// The system's window that a step is done in, if that can give a website files and it is known to be done there.
+pub(crate) fn window<'v>(
+    app: &App,
+    action: &Action,
+    view: &'v View,
+    found: &Found,
+) -> Option<&'v FileWindow> {
+    // A key can go wherever the cursor is, so that has to be known, and in there.
+    let at = match (action, cursor(view)) {
+        (Action::Keys(..), Cursor::In(c)) => Some(c),
+        (Action::Keys(..), _) => return None,
+        _ => None,
+    };
+    let things = reach(app, action, view);
+    let on: Vec<_> = things.iter().flat_map(Thing::controls).chain(action.control()).chain(&at).collect();
+    let known = found.given.is_some() && !on.is_empty();
+    view.file_windows.iter().find(|w| known && on.iter().all(|c| w.holds(c, view)))
 }
 
 /// Says of a step that it gives a website files, if it can.
@@ -189,8 +221,10 @@ pub(crate) fn note(app: &App, action: &Action, view: &View, things: &[Thing], fo
             found.sale = true;
         }
         None => {
-            found.title =
-                format!("{}, which can give the website a file, and it can't be told which", found.title);
+            // Which keys is said at the end.
+            let keys = matches!(action, Action::Keys(..));
+            let title = if keys { found.title.clone() } else { done(action, &found.title) };
+            found.title = format!("{title}, which can give a file (it can't be told which) to the website");
             found.risks.retain(|risk| *risk != Risk::Upload);
             found.risks.insert(0, Risk::Upload);
             if !found.risks.contains(&Risk::Unclear) {

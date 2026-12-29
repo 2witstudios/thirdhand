@@ -1,0 +1,58 @@
+<!doctype html><meta charset=utf-8><title>Lists</title>
+<style>label,.row{display:block;margin:10px}[role=option],[role=combobox]{border:1px solid #999;padding:4px 8px;display:inline-block;cursor:pointer}</style>
+<main id=all></main><iframe name=sink hidden></iframe><p id=row>Order 1041</p>
+<script>
+// A choice in a list does nothing more, or it sends a form, goes to another page or deletes something. The names of the lists don't say so, and only in
+// the last does the name of an option. What a choice did is told to the server at once. As /few it is small, with little in it that a question tells beside, so that one fits in a chat.
+const few = location.pathname === "/few"; if (few) document.title = "L";
+const S = { ready: false }, all = document.getElementById("all"), LISTS = [["Size", "nothing"], ["Colour", "sends"], ["Shape", "leaves"], ["Style", "deletes"], ["Batch", "deletes", "Delete the order", "Delete the order and all in it"]];
+const did = (list, what, option) => {
+  navigator.sendBeacon("/did", JSON.stringify([list, what, option]));
+  if (what === "sends") { const f = document.createElement("form"); f.action = "/sent"; f.target = "sink"; f.method = "get"; document.body.append(f); f.submit(); f.remove(); }
+  if (what === "leaves") location = "/left";
+  if (what === "deletes") document.getElementById("row").textContent = "";
+};
+const make = (tag, props = {}, ...inside) => { const e = Object.assign(document.createElement(tag), props); for (const k in props) if (/^aria-|^role$|^tabindex$/.test(k)) e.setAttribute(k, props[k]); e.append(...inside); return e; };
+// One of these is chosen by a click, and shows that. `role` is what it says it is.
+const among = (role, box, name, what, kind, options, text = o => `${name} ${o}`, after = () => {}) => options.map((o, n) => {
+  const e = make("div", { role, "aria-selected": String(!few && !n) }, role === "row" ? make("span", { role: "gridcell" }, `${name} cell ${o}`) : text(o));
+  if (role === "row") e.setAttribute("aria-label", text(o));  // its cell is told by itself, with a name of its own
+  e.onclick = () => { for (const x of box.children) x.setAttribute("aria-selected", String(x === e)); after(o); did(`${name} ${kind}`, what, o); }; return e;
+});
+const put = (...inside) => all.append(make("div", { className: "row" }, ...inside)), box = (role, label, props = {}) => make("div", { role, "aria-label": label, ...props });
+for (const [name, what, third = "Amber", long = "for every order of today"] of few ? LISTS.slice(-1) : LISTS) {
+  const options = ["Birch", "Cedar", third];
+  // Those the page draws: open all the time, or further down opened by a button.
+  const open = box("listbox", name + " open"); open.append(...among("option", open, name, what, "open", [...options, long])); put(open);
+  // As in most: a click puts the cursor in the list, and an arrow chooses the next one at once.
+  open.tabIndex = 0; open.addEventListener("click", () => open.focus());
+  open.onkeydown = e => { if (e.key === "ArrowDown") { e.preventDefault(); open.querySelector("[aria-selected=true]").nextSibling?.click(); } };
+  if (few) continue;
+  // Real ones: one that opens, and one that is open all the time.
+  const real = make("select", {}, ...options.map(o => make("option", {}, o))); real.onchange = () => did(name + " real", what, real.value);
+  const set = make("select", { size: 4 }, ...options.map(o => make("option", { value: o }, `${name} set ${o}`))); set.selectedIndex = 0; set.onchange = () => did(name + " set", what, set.value);
+  put(make("label", {}, name + " real ", real), make("label", {}, name + " set ", set));
+  const list = box("listbox", name + " drawn list", { hidden: true }), button = make("div", { role: "combobox", "aria-label": name + " drawn", "aria-expanded": "false", tabindex: "0" }, "Birch");
+  const show = on => { list.hidden = !on; button.setAttribute("aria-expanded", String(on)); }; button.onclick = () => show(list.hidden); addEventListener("keydown", e => e.key === "Escape" && show(false));
+  list.append(...among("option", list, name, what, "drawn", options, o => o, o => { button.textContent = o; show(false); })); put(button, list);
+  // A table and a tree that show what is chosen.
+  const grid = box("grid", name + " grid"), tree = box("tree", name + " tree");
+  grid.append(...among("row", grid, name, what, "grid", options, o => `${name} line ${o}`)); tree.append(...among("treeitem", tree, name, what, "tree", options, o => `${name} branch ${o}`)); put(grid, tree);
+  // A plain list of things to click, which Windows tells like the options.
+  put(make("ul", { "aria-label": name + " items" }, ...options.map(o => { const e = make("li", {}, `${name} item ${o}`); e.onclick = () => did(name + " items", what, o); return e; })));
+}
+// Several can be chosen here: drawn, where a click adds one or takes it away, and real.
+const many = box("listbox", "Topping", { "aria-multiselectable": "true" }), several = make("select", { size: 4, multiple: true });
+for (const o of ["Birch", "Cedar", "Amber"]) {
+  const e = make("div", { role: "option", "aria-selected": "false" }, "Topping " + o); many.append(e);
+  e.onclick = () => { e.setAttribute("aria-selected", String(e.getAttribute("aria-selected") !== "true")); did("Topping", "chosen", [...many.children].filter(x => x.getAttribute("aria-selected") === "true").map(x => x.textContent.split(" ")[1]).join("+")); };
+  several.append(make("option", { value: o }, "Filling " + o));
+}
+several.onchange = () => did("Filling", "chosen", [...several.selectedOptions].map(x => x.value).join("+")); put(many, make("label", {}, "Filling ", several));
+// What is chosen here counts only once it is saved.
+const theme = box("listbox", "Theme"), dialog = box("dialog", "Settings", { "aria-modal": "false" }); theme.append(...among("option", theme, "Theme", "chosen", "dialog", ["Birch", "Cedar", "Amber"]));
+const save = make("button", {}, "Save"); save.onclick = () => did("Theme dialog", "saved", "Save"); dialog.append(theme, save, make("button", {}, "Cancel")); if (few) all.append(dialog);
+// The test asks for the page anew.
+fetch("/again").then(() => location.reload());
+onload = () => { S.ready = true; fetch("/state", { method: "POST", body: JSON.stringify(S) }); };
+</script>

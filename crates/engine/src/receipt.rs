@@ -210,7 +210,7 @@ impl Evidence {
         if seen.at < acted.done {
             return None;
         }
-        let took = acted.answer == Answer::Handled || heard.handled(acted.ticket);
+        let took = acted.answer == Answer::Handled || heard.said(What::Handled(acted.ticket));
         let aim = aim(&acted.action);
         // It may show this only because something earlier was put there behind its app's back.
         let old_news = acted.doubted && matches!(look(&aim, &acted.before), Look::AsAsked(_));
@@ -289,7 +289,7 @@ pub(crate) fn may_come(acted: &Acted, seen: &Seen, heard: &Heard) -> bool {
     let by_word = by_word(acted);
     match acted.answer {
         Answer::Handled | Answer::Promised | Answer::Silent | Answer::PutBack => true,
-        Answer::Told => !by_word || heard.handled(acted.ticket),
+        Answer::Told => !by_word || heard.said(What::Handled(acted.ticket)),
         // Only that it isn't even shown can still change.
         Answer::Shown => !by_word && !matches!(look(&aim(&acted.action), seen), Look::AsAsked(_)),
     }
@@ -306,7 +306,7 @@ pub(crate) fn told(acted: &Acted, seen: &Seen, heard: &Heard, changed: bool) -> 
 
 /// The receipt when no evidence came.
 pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard, changed: bool) -> Receipt {
-    let took = heard.handled(acted.ticket) || acted.answer == Answer::Handled;
+    let took = heard.said(What::Handled(acted.ticket)) || acted.answer == Answer::Handled;
     let said = match (look(&aim(&acted.action), seen), acted.answer) {
         (_, Answer::Silent) => {
             return Receipt::Sent(

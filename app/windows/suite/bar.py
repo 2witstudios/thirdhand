@@ -2,8 +2,8 @@
 agent itself put the cursor there. What the page and the field hold afterwards decides. Takes the mouse and the keyboard.
 The browser stays in front for that, and so each key has to arrive. From behind these browsers lose nearly every one, so there none is sent, and
 nothing is lent for it."""
-import ctypes, http.server, pathlib, re, subprocess, sys, tempfile, threading, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
-import clicks
+import ctypes, http.server, os, pathlib, re, subprocess, sys, tempfile, threading, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
+import clicks, here
 from ctypes import wintypes as t
 from mcp import start
 u, bad, opened, asks, fields = clicks.u, [], [], "asks" in sys.argv, "fields" in sys.argv
@@ -157,9 +157,9 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
     ready(); pick = re.search(r'\[(e\d+)\] button "Pick', c.look(a)[1]); one = c.act(a, ("click", pick[1] if pick else "Pick")); came_by = time.time() + 15
     # It takes the front once it is there. The first one on a machine can take longer than 2.5 s, and if nobody ends it, it stands in the way of all that follows.
     while u.GetForegroundWindow() == window and time.time() < came_by: time.sleep(.05)
-    time.sleep(1); print(f"       the file window took {time.time() - came_by + 14:.1f} s and has the front: {u.GetForegroundWindow() != window}", flush=True); came, there = facts(p.value), c.look(a)[1]; tabs = len(re.findall(r'(?m)^\s*(?:\[e\d+\] )?tab "', there)); two = c.act(a, ("press", "escape")); time.sleep(.7)
+    time.sleep(1); print(f"       the file window took {time.time() - came_by + 14:.1f} s and has the front: {u.GetForegroundWindow() != window}, it is {here.front_app()}", flush=True); came, there = facts(p.value), c.look(a)[1]; tabs = len(re.findall(r'(?m)^\s*(?:\[e\d+\] )?tab "', there)); two = c.act(a, ("press", "escape")); time.sleep(.7)
     print(f"       a file window: {came}, tabs told {tabs}, {lines(one[1])}, {lines(two[1])}\n{there[:1500]}", flush=True)
-    if not two[0]: c.act(a, ("click", "Cancel")); time.sleep(.5)
+    if not two[0]: print(f"       Escape didn't go, so Cancel: {lines(c.act(a, ('click', 'Cancel'))[1])}, in front {here.front_app()}", flush=True); time.sleep(.5)
     check(f"{name}: the file window is closed again, so the browser can be used", u.IsWindowEnabled(t.HWND(window)), facts(p.value))
     # The person left the cursor on a button of the page and the agent clicks its field from behind. Back by Alt+Tab, their letter comes after what
     # is there, and replaces nothing.
@@ -177,4 +177,4 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
         check(f"{name}, from behind: no {press}, and the front stays theirs ({ms} ms)", not ok and "lose nearly every one" in out and now == was and not away, (was, now, away[:5], lines(out)))
     on[0] = False; eyes.join(); ok, out, _ = c.act(a, ("type", "Field", "again"), ("click", "Go")); check(f"{name}, from behind: a text and a click do go", holds("Field") == "again" and u.GetForegroundWindow() == person.window, out)
     person.p.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", a], capture_output=True)
-print(f"{len(bad)} failed"); sys.exit(bool(bad))
+print(f"{len(bad)} failed", flush=True); os._exit(bool(bad))  # its threads still print, which an ordinary end can trip over

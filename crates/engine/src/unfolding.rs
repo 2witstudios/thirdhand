@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::hands::{Action, Answer, Ticket, Trouble};
+use crate::hands::{Action, Answer, Ticket, Trouble, What};
 use crate::view::{Control, Id, View};
 use crate::watch::Heard;
 
@@ -32,7 +32,9 @@ impl Unfolding {
                 self.unseen.insert(of.id, (ticket, matches!(done, Ok(Answer::Handled)), done.is_err()));
             }
             (Action::Fold(of), Ok(answer)) if *answer != Answer::Silent => {
-                self.unseen.retain(|id, (asked, said, _)| *id != of.id || !(*said || heard.handled(*asked)));
+                self.unseen.retain(|id, (asked, said, _)| {
+                    *id != of.id || !(*said || heard.said(What::Handled(*asked)))
+                });
             }
             _ => {}
         }
