@@ -63,12 +63,13 @@ const OPENS_A_MENU: &str = "it opens a menu, which would take the person's keybo
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     s.listen(until);
     s.wrote(None);
+    // First, as it can wait for a window, and one can be covered meanwhile.
+    let on = permit.action().control().filter(|c| c.in_page()).and_then(|c| s.kept.el(c.id));
+    s.files.still(permit.action(), on, until)?;
     if !matches!(permit.action(), Action::Fold(_)) {
         let window = s.drawn.still(permit.action().control(), until)?;
         sight::steps(window.filter(|_| leads_on(permit.action())));
     }
-    let on = permit.action().control().filter(|c| c.in_page()).and_then(|c| s.kept.el(c.id));
-    s.files.still(permit.action(), on, until)?;
     let done = match permit.action() {
         Action::Press(c) => press(s, c, until),
         Action::Open(c) => {
