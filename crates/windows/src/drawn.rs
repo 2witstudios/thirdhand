@@ -2,7 +2,7 @@
 //! a button in it can have become another meanwhile. So nothing in such a page is read or used.
 //!
 //! Chromium puts each page it draws in a window of its own, and hides that while it doesn't: with the display off,
-//! covered, or minimised. The page itself is drawn, and told anew, a moment after that window is shown.
+//! covered, or minimised. The page itself is drawn, and told anew, only after that window is shown: a moment, or for as long as its script is busy.
 
 use std::collections::HashMap;
 use std::ffi::c_void;
