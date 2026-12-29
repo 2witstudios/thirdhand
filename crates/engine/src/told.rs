@@ -129,9 +129,9 @@ impl Told {
 
     /// Leaves only what is at the place that the person was asked about, or lies in it. For a window's own page that is all.
     pub(crate) fn only(&mut self, page: &Place) -> Result<(), Receipt> {
-        let all = page.pages().len() == 1;
-        self.view.controls.retain(|c| all || c.place.pages().contains(page));
-        (!self.controls.is_empty()).then_some(()).ok_or_else(|| failed("That page isn't told now. Look again."))
+        self.view.controls.retain(|c| page.pages().len() == 1 || c.place.pages().contains(page));
+        let any = (!self.controls.is_empty()).then_some(());
+        any.ok_or_else(|| failed("That page isn't told now. Look again."))
     }
 
     /// What the agent is told of the pages that it can't see.
