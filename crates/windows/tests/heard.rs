@@ -15,17 +15,15 @@ use std::time::Duration;
 
 use hands::Hands;
 use hands::contract::Stage;
-use windows::Win32::Foundation::{CloseHandle, HWND, WPARAM};
-use windows::Win32::System::Threading::{OpenThread, ResumeThread, SuspendThread, THREAD_SUSPEND_RESUME};
+use windows::Win32::Foundation::{HWND, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_X;
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, SendMessageW, WM_APP};
 use windows::core::{HSTRING, w};
-use windows_hands::Windows;
 
 mod person;
 mod stage;
 use person::{click_in, in_front, shown, switch_to};
-use stage::{Form, at_full, folder, open, wait};
+use stage::{Form, at_full, folder, open, pass, unheard, wait};
 
 /// A wait for a click takes 70 ms if nothing is heard, and 35 if it can have come in the same step of the clock as the last that
 /// was heard.
@@ -35,13 +33,6 @@ const ONE_WAIT: Duration = Duration::from_millis(130);
 fn named(title: &str) -> HWND {
     // SAFETY: the names outlive the call.
     unsafe { FindWindowW(w!("ContractForm"), &HSTRING::from(title)) }.unwrap()
-}
-
-fn pass(form: &Form, ms: u64) {
-    let end = form.hands.now() + Duration::from_millis(ms);
-    while form.hands.now() < end {
-        std::thread::yield_now();
-    }
 }
 
 /// How long it takes until then.
@@ -61,28 +52,6 @@ fn median(mut all: Vec<Duration>) -> Duration {
 fn slow_once(form: HWND) {
     // SAFETY: a message without content.
     unsafe { SendMessageW(form, WM_APP, None, None) };
-}
-
-/// Nothing is heard of the person until this is done. What they do meanwhile is heard after it.
-fn unheard(hands: &Windows, does: impl FnOnce()) {
-    // SAFETY: a thread of this program, and it goes on whatever happens in between.
-    unsafe {
-        let ears = OpenThread(THREAD_SUSPEND_RESUME, false, person::ears()).unwrap();
-        // It can be holding what others need just then. So they are asked first, and it goes on once more if they get no answer.
-        while !std::thread::scope(|s| {
-            assert!(SuspendThread(ears) != u32::MAX, "it can't be held");
-            let asks = s.spawn(|| hands.person());
-            let end = hands.now() + Duration::from_millis(200);
-            while !asks.is_finished() && hands.now() < end {
-                std::thread::yield_now();
-            }
-            asks.is_finished() || ResumeThread(ears) == u32::MAX
-        }) {}
-        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(does));
-        assert!(ResumeThread(ears) != u32::MAX, "it can't go on");
-        CloseHandle(ears).unwrap();
-        done.unwrap();
-    }
 }
 
 /// They click in the app that a step works in from behind. It is in front, and looked at, before we hear of the click. The click
