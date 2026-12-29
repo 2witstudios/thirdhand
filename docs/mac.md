@@ -442,12 +442,23 @@ Only the names of its kinds are asked for, of all that is there and not only of 
   names and of promises. A picture that was copied as one goes in as before, though a page is given it as a file too: it is what was
   copied and shown, and says no name.
 
-## Letters while Command is held
+## Letters while Command or Control is held
 
-Many keyboards have other letters while Command is held, and an app goes by those. So the key for Command with a letter is looked up
-with Command held. Of the 264 layouts of macOS 27.2, 115 have a letter other than V whose key is Command-V to an app: K on "Dvorak -
-QWERTY ⌘", М on the Russian one. Looked up without Command, such a key would have pasted. The other way round, 122 layouts have no V
-of their own, and Command-V can be pressed there only like this. Asked with a program that reads the layouts and presses nothing.
+Many keyboards have other letters while Command is held, and an app goes by those. So the key for a letter with Command is looked up
+with Command held. Until then `press cmd+k` was judged as Command-K and could be Command-V to the app.
+
+- Of the 264 layouts of macOS 27.2, 113 write something other than V with the key that is Command-V: K on "Dvorak - QWERTY ⌘", М on
+  the Russian one. On 160 some key was heard as another one than was judged. Looked up this way, there is none.
+- The other way round, 122 have no V of their own, so Command-V couldn't be pressed there at all. Now it can.
+- Control uses the same table, and that is right only for an app that goes by the letter. One can also go by the Control character,
+  and 12 of the 250 layouts that have all 26 of those have some on other keys: Y and Z are swapped on Czech - QWERTY, Polish,
+  Slovak - QWERTY, Albanian, Croatian - PC and Slovenian. It is A and S on Hebrew - PC, M, W and Z on Italian - Pro, M on
+  Kabyle - AZERTY, A, M and Q on Tifinagh - AZERTY, I on Turkish - QWERTY PC, and Q, W and X on Turkish - Standard. There
+  `press ctrl+y` can be Control-Z to such an app. Which apps go by which isn't known.
+- What isn't there while Command is held, such as М, isn't pressed: "this keyboard has no such key". On 4 of them that is so for
+  Command-Plus.
+
+Read from the layouts by a program that presses nothing. That an app goes by them wasn't tried on such a layout.
 
 ## Options in a page's own list
 

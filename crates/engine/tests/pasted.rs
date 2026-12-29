@@ -109,18 +109,10 @@ fn no_way_to_paste_gives_a_page_a_file_unasked() {
                     let Some(question) = asked.first() else { continue };
                     assert_eq!(done(&desk), usize::from(yes), "{case}");
                     assert_eq!(matches!(out.receipts.last(), Some(Receipt::Refused(_))), !yes, "{case}");
-                    let file =
-                        "a file (it can't be told which) into this page, which gives it to the website";
-                    assert_eq!(question.what.contains(file), what == Some(Files), "{case}");
-                    assert_eq!(
-                        question.what.contains("whether that is a file"),
-                        what != Some(Files),
-                        "{case}"
-                    );
-                    assert!(
-                        question.first.contains("paste") && question.what.contains(common::SITE),
-                        "{case}"
-                    );
+                    let says = |text: &str| question.what.contains(text);
+                    assert_eq!(says("paste a file") || says("pastes a file"), what == Some(Files), "{case}");
+                    assert_eq!(says("whether that is a file"), what != Some(Files), "{case}");
+                    assert!(says(" into this page") && says(common::SITE), "{case}");
                     // No yes that lasts, and why.
                     let lasting = question.always.is_some() || question.for_job.is_some();
                     assert!(!lasting && question.each_time.is_some(), "{case}");

@@ -1,7 +1,7 @@
 //! Keys for one app. They are handed to its process and never go through the keyboard, so none can land in
 //! another app or in the system.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::mpsc;
 
 use block2::RcBlock;
@@ -72,11 +72,27 @@ fn may_go(chord: &Chord, at: Option<&Control>) -> Result<(), No> {
 /// A key of the person's keyboard, and whether shift has to be held.
 type Key = (u16, bool);
 
-/// Where each character is on the keyboard in use, or is while cmd is held. macOS tells it only to the main thread. Empty if
-/// that is busy or it can't be told.
-fn layout(cmd: bool) -> HashMap<char, Key> {
+/// What each key writes, with cmd or not, with shift or not, and by its number.
+type Layout = BTreeMap<(bool, bool, u16), char>;
+
+/// The key for a character. Many keyboards have other letters while cmd is held, and an app goes by those, with ctrl too: on
+/// "Dvorak - QWERTY ⌘" the key that writes K is cmd+V, and so is М on a Russian one. What was judged has to be what the app
+/// hears, or cmd+K pastes.
+fn key_for(layout: &Layout, letter: char, command: bool) -> Option<Key> {
+    let find =
+        |cmd| layout.iter().filter(move |(at, l)| at.0 == cmd && **l == letter).map(|(at, _)| (at.2, at.1));
+    // Some have their place only without cmd, as + has. That counts for a key that cmd makes no other.
+    let same = |key: &Key| {
+        let alone = |cmd| layout.get(&(cmd, false, key.0));
+        alone(true).is_none_or(|l| Some(l) == alone(false))
+    };
+    find(command).next().or_else(|| find(false).find(same))
+}
+
+/// What the keyboard in use writes. macOS tells it only to the main thread. Empty if that is busy or it can't be told.
+fn layout() -> Layout {
     let (tell, told) = mpsc::channel();
-    let ask = RcBlock::new(move || drop(tell.send(quirks::layout(cmd))));
+    let ask = RcBlock::new(move || drop(tell.send(quirks::layout())));
     // SAFETY: the block holds nothing but the sending end of a channel, which may go to another thread.
     unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&ask) };
     told.recv_timeout(quirks::MAIN_THREAD).unwrap_or_default()
@@ -95,8 +111,8 @@ pub(crate) fn press(
         Some(code) => (code, false, None),
         None => {
             let letter = chord.key.chars().next().ok_or(No::Cannot("there is no such key"))?;
-            match (layout(chord.cmd).get(&letter), chord.commands()) {
-                (Some(&(code, shift)), _) => (code, shift, Some(letter)),
+            match (key_for(&layout(), letter, chord.cmd || chord.ctrl), chord.commands()) {
+                (Some((code, shift)), _) => (code, shift, Some(letter)),
                 // It isn't on this keyboard, so it is only written.
                 (None, false) => (0, false, Some(letter)),
                 (None, true) => return Err(No::Cannot("this keyboard has no such key")),
