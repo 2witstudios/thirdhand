@@ -37,6 +37,15 @@ struct Shown {
     made: Option<Moment>,
     /// Whether it was ever hidden again, or is no more. Its number may be another's then.
     spent: bool,
+    /// When it was last seen in sight with nothing in it, and whether it has filled since. What it says then is new.
+    bare: Option<Moment>,
+    filled: bool,
+}
+
+impl Shown {
+    fn at(since: Moment, gone: Option<Moment>, made: Option<Moment>, spent: bool) -> Shown {
+        Shown { since, gone, made, spent, bare: None, filled: false }
+    }
 }
 
 /// What is heard of the windows that pages are drawn in.
@@ -67,22 +76,41 @@ impl Heard {
             self.goes(page, now);
             return None;
         }
-        let s = self.pages.entry(page).or_insert(Shown { since: now, gone: None, made: None, spent: false });
-        if s.gone.take().is_some() {
-            s.since = now;
+        let s = self.pages.entry(page).or_insert(Shown::at(now, None, None, false));
+        if s.gone.is_some() {
+            *s = Shown::at(now, None, s.made, s.spent);
         }
         Some(s.since.max(self.anew))
     }
 
+    /// This page is in sight, and has nothing in it or not. A browser that has read a page once goes on telling it as it was then. One that has
+    /// nothing to tell hasn't read it yet, or not this page, so what comes while it is in sight is how the page is now.
+    fn looked(&mut self, page: isize, bare: bool, now: Moment) {
+        let anew = self.anew;
+        let Some(s) = self.pages.get_mut(&page).filter(|s| s.gone.is_none()) else { return };
+        if bare {
+            (s.bare, s.filled) = (Some(now), false);
+        } else {
+            s.filled = s.bare.is_some_and(|at| at > anew);
+        }
+    }
+
+    /// Whether it was empty in sight, and has filled since, before this moment.
+    fn filled(&self, page: isize, then: Moment) -> bool {
+        self.pages
+            .get(&page)
+            .is_some_and(|s| s.filled && s.bare.is_some_and(|at| self.anew < at && at <= then))
+    }
+
     /// Not drawn yet.
     fn made(&mut self, page: isize, when: Moment) {
-        self.pages.insert(page, Shown { since: when, gone: Some(when), made: Some(when), spent: false });
+        self.pages.insert(page, Shown::at(when, Some(when), Some(when), false));
     }
 
     fn comes(&mut self, page: isize, when: Moment) {
         let s = self.pages.get(&page).copied();
         let (made, spent) = s.map_or((None, false), |s| (s.made, s.spent));
-        self.pages.insert(page, Shown { since: when, gone: None, made, spent });
+        self.pages.insert(page, Shown::at(when, None, made, spent));
     }
 
     fn goes(&mut self, page: isize, when: Moment) {
@@ -194,7 +222,19 @@ pub(crate) fn told(page: isize, then: Moment) -> bool {
         ears::also(pid);
         return false;
     }
-    heard(|h| h.since(page, drawn, now)).is_some_and(|since| since + LONG <= then)
+    heard(|h| h.since(page, drawn, now).is_some_and(|since| since + LONG <= then || h.filled(page, then)))
+}
+
+/// A page that isn't told yet was looked at. One whose process nobody listens to can have been hidden meanwhile.
+pub(crate) fn looked(page: isize, bare: bool) {
+    if desk::shown(page) && heard(|h| h.of.contains(&desk::process_of(page))) {
+        heard(|h| h.looked(page, bare, clock::now()));
+    }
+}
+
+/// Whether it is in sight and was empty when last looked at: it may fill, and then needn't wait.
+pub(crate) fn may_fill(page: isize) -> bool {
+    young(page) && heard(|h| h.pages.get(&page).is_some_and(|s| s.bare.is_some() && !s.filled))
 }
 
 /// Whether it is drawn, and only not for long enough yet.

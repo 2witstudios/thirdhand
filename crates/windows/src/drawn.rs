@@ -15,6 +15,7 @@ use windows::Win32::System::Power::{
     DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS, POWERBROADCAST_SETTING, PowerSettingRegisterNotification,
 };
 use windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE;
+use windows::Win32::UI::Accessibility::TreeScope_Children;
 use windows::Win32::UI::WindowsAndMessaging::{DEVICE_NOTIFY_CALLBACK, IsIconic};
 
 use crate::desk::{self, Win, at};
@@ -71,6 +72,14 @@ fn apart(page: isize, top: isize) -> bool {
     page != 0 && desk::shown(page) && desk::root(page) != desk::root(top)
 }
 
+/// Whether there is nothing in this page now, in or out of view. If that can't be told it isn't empty.
+fn empty(page: &Element) -> bool {
+    // SAFETY: ordinary calls.
+    let all = page
+        .ask(|e| unsafe { e.FindAll(TreeScope_Children, &uia::uia()?.api.CreateTrueCondition()?)?.Length() });
+    all == Ok(0)
+}
+
 fn only(mut all: impl Iterator<Item = isize>) -> Option<isize> {
     all.next().filter(|_| all.next().is_none())
 }
@@ -125,6 +134,11 @@ impl Drawing {
         self.may_be().all(|pages| pages.iter().any(|p| sight::told(*p, now)))
     }
 
+    /// Whether one of them is in sight with nothing in it yet.
+    pub(crate) fn may_fill(&self) -> bool {
+        self.hidden.iter().any(|h| sight::may_fill(h.1))
+    }
+
     /// Those that are drawn, and only not for long enough yet.
     pub(crate) fn young(&self) -> Vec<isize> {
         let waits =
@@ -153,7 +167,12 @@ impl Walk {
             if page == 0 {
                 clock::trace("a page names no window that it is drawn in");
             }
-            if page == 0 || !sight::told(page, began) {
+            let mut told = page != 0 && sight::told(page, began);
+            if page != 0 && !told {
+                sight::looked(page, empty(e));
+                told = sight::told(page, began);
+            }
+            if !told {
                 self.drawing.hidden.push((top, page));
                 return false;
             }

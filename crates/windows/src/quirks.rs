@@ -23,6 +23,10 @@ pub(crate) const PREVIEW: Duration = Duration::from_secs(300);
 /// one. Test: `previews.py`. Goes with [`PREVIEW`].
 pub(crate) const PREVIEW_ENDS: Duration = Duration::from_millis(100);
 
+/// This long our preview stays as thirdhand begins, if nobody looks at a page: see `preview::begins`. Longer than `sight::LONG`, so that a
+/// covered page has done its work for being seen before it is hidden and seen again. Test: `undrawn.py`. Goes with [`PREVIEW`].
+pub(crate) const PREVIEW_BEGINS: Duration = Duration::from_secs(5);
+
 /// Chrome 159. Now and then it misses that the preview came. A page with nothing in it after this long
 /// has it shown once more. Not a wait by itself: it ends when the page is there.
 pub(crate) const MISSED: Duration = Duration::from_millis(700);
