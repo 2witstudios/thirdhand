@@ -35,12 +35,21 @@ pub(crate) fn press(el: &AXUIElement) {
     std::thread::park_timeout(Duration::from_millis(1200));
 }
 
-/// A key.
-pub(crate) fn key(code: u16, held: CGEventFlags) {
+/// A key, with Command or without. Command goes down before it and up after it, as by a hand: macOS takes it as held until something says
+/// that it is up, and a click is then one with Command.
+pub(crate) fn key(code: u16, command: bool) {
+    const COMMAND: u16 = 55;
     let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
-    for down in [true, false] {
+    let held = if command { CGEventFlags::MaskCommand } else { CGEventFlags::empty() };
+    let all = [
+        (COMMAND, true, held),
+        (code, true, held),
+        (code, false, held),
+        (COMMAND, false, CGEventFlags::empty()),
+    ];
+    for (code, down, flags) in all.into_iter().filter(|(code, ..)| command || *code != COMMAND) {
         let key = CGEvent::new_keyboard_event(source.as_deref(), code, down);
-        CGEvent::set_flags(key.as_deref(), held);
+        CGEvent::set_flags(key.as_deref(), flags);
         CGEvent::post(CGEventTapLocation::HIDEventTap, key.as_deref());
     }
 }

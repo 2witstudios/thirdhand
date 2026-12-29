@@ -6,7 +6,6 @@ use std::sync::atomic::Ordering::SeqCst;
 use std::time::Duration;
 
 use mac_hands::clock;
-use objc2_core_graphics::CGEventFlags;
 use serde_json::{Value, json};
 
 use super::shop::{SLOW, mark, number, pause, said};
@@ -25,7 +24,7 @@ fn bar(browser: &str, forward: bool) -> &'static str {
 /// The person has this browser in front, and presses a key as from the hardware, or its button.
 fn person(browser: &str, run: i32, forward: bool, by_key: bool) {
     if by_key {
-        hardware::key(if forward { 30 } else { 33 }, CGEventFlags::MaskCommand);
+        hardware::key(if forward { 30 } else { 33 }, true);
     } else {
         hardware::press(&raw::find(run, "AXButton", bar(browser, forward)).expect("no such button"));
     }
@@ -146,12 +145,13 @@ impl Trial {
                 let (from, away) = (mark(), area());
                 let told = comes();
                 said(from, "changed ", 10_000).expect("it didn't come back as it was kept");
+                self.goes_by(what, n, was, from, &told, what.contains("person"));
+                // Safari names its page only once the script is done.
                 println!(
                     "       ELEMENTS: the page after the link is the one before it {}, and the one after Back is {}",
                     away == before,
                     area() == before
                 );
-                self.goes_by(what, n, was, from, &told, what.contains("person"));
                 was += 1;
                 pause(300);
             }
