@@ -33,7 +33,7 @@ sealed partial class MainWindow : Window
     readonly TextBox name = Field("Full name"), email = Field("Email"), note = Field("Note", 100);
     readonly ComboBox plan = new() { ItemsSource = Shared.Plans, SelectedIndex = 0, Width = 200 };
     readonly CheckBox news = new() { Content = "Newsletter" };
-    readonly ListView orders = new() { ItemsSource = Shared.Orders, Height = 120, Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly ListView orders = new() { ItemsSource = Shared.Rows, Height = 120, Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
     readonly TextBlock status = Said("Ready");
     readonly StackPanel all;
     static Window? theirs;
@@ -47,7 +47,7 @@ sealed partial class MainWindow : Window
         note.TextChanged += (_, _) => Log.Write("changed", "Note", note.Text);
         plan.SelectionChanged += (_, _) => Log.Write("changed", "Plan", plan.SelectedItem);
         news.Click += (_, _) => Log.Write("changed", "Newsletter", news.IsChecked);
-        orders.SelectionChanged += (_, _) => Log.Write("selected", "Parcels", orders.SelectedItem);
+        orders.SelectionChanged += (_, _) => Log.Write("selected", "Parcels", Shared.Mark(orders.SelectedItem)); orders.ContainerContentChanging += (_, _) => Shared.Scrolled(); Shared.Call = (row, name) => AutomationProperties.SetName(orders.ContainerFromItem(row), name);
         var refresh = new MenuFlyoutItem { Text = "Refresh" }; refresh.Click += (_, _) => Log.Write("menu", "Actions > Refresh");
         var actions = new MenuBarItem { Title = "Actions" }; actions.Items.Add(refresh);
         var menu = new MenuBar(); menu.Items.Add(actions);
@@ -57,7 +57,7 @@ sealed partial class MainWindow : Window
         all.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, k) => Log.Write("key", "", k.Key.ToString())), true);
         all.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => Log.Write("mouse", "", new { kind = "down" })), true);
         all.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => Log.Write("mouse", "", new { kind = "up" })), true);
-        all.Loaded += (_, _) => { if (Shared.Beside) Theirs(); Log.Write("ready"); };
+        all.Loaded += (_, _) => { if (Shared.Beside) Theirs(); Shared.Change(); Log.Write("ready"); };
         if (Shared.Asks) { var ask = new CheckBox { Content = "Ask" }; ask.Checked += (_, _) => Shared.Ask(WinRT.Interop.WindowNative.GetWindowHandle(this)); all.Children.Insert(1, ask); }
         if (Shared.Moves)
         {
