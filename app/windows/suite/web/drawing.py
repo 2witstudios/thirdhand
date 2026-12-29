@@ -72,7 +72,11 @@ class Page:
     def tells_all(self, text):
         """Whether the page is told as it is now, and with it that of the browser's other window, if it has one with the same page."""
         all_ = [int(n) for n in re.findall(r"Number (\d+)", text)]; return len(all_) == 2 and self.n in all_ and f"Option {self.n}" in text if self.windows == 2 else all_[:1] == [self.n]
-    def known(self): return until(lambda: self.tells_all(self.c.look(self.app)[1]), 15, .1)
+    def reads(self):
+        """What is told, and how long that took. An answer ends after 16,000 characters: of two windows with a long page the second isn't in it, so there it is asked for by name."""
+        if self.windows == 1: _, seen, ms = self.c.look(self.app); return seen, ms
+        _, seen, ms = self.c.look(self.app, filter="Number"); return seen + self.c.look(self.app, filter="Option")[1], ms
+    def known(self): return until(lambda: self.tells_all(self.reads()[0]), 15, .1)
     def clock(self, me):
         """What the page's clock is in ours. Both count the same ticks of the computer, from another moment: it lies between these two."""
         for _ in range(12):

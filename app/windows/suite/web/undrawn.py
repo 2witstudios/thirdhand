@@ -179,7 +179,7 @@ class Test(Page):
                 if not self.known(): bad(f"{row}: nor by a thirdhand started anew"); break
             at = len(self.w.posts); WINDOWS.clear(); self.w.goes.put(f"go http://{sites[k % 2]}:{self.w.server.server_port}/{self.page}")
             if not until(lambda: self.since("open", at), 10): bad(f"{row}, link {k}: the other page didn't open"); break
-            opened = time.perf_counter(); self.n = 0; _, seen, ms = self.c.look(self.app); fine = self.tells_all(seen) and "Option 0" in seen; turned += any(e == "made" for e, *_ in WINDOWS)
+            opened = time.perf_counter(); self.n = 0; seen, ms = self.reads(); fine = self.tells_all(seen) and "Option 0" in seen; turned += any(e == "made" for e, *_ in WINDOWS)
             if not fine: fine = self.known(); ms = round((time.perf_counter() - opened) * 1000)
             took.append(ms); print(f"   {row}, link {k}: told {fine}, {ms} ms; its windows, in ms from when it was open: {' '.join(f'{e}:{w:x}@{(when - opened) * 1000:.0f}' for e, w, when in WINDOWS)}", flush=True)
             if not fine or ms > most: bad(f"{row}, link {k}: told {fine}, after {ms} ms, and {most} is the most: {'' if fine else seen[-300:]!r}"); fine or self.tells()
