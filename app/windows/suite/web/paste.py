@@ -29,7 +29,10 @@ def file(name, size): (at / name).write_bytes(b"x" * size); return str(at / name
 def pasted(c, says, asked=None):
     """What came of Ctrl+V in the page's field: whether it was done, what the person was asked, what the agent heard and what the page got.
     In front, as no key goes to a browser behind: without that a page got nothing after a yes either, and its rows after a no said nothing."""
-    c.says, c.asked = says, [] if asked is None else asked; since = len(w.posts); ok, out, _ = c.act(a, {"do": "front"}, ("click", "Notes"), ("press", "ctrl+v")); end = time.time() + 2
+    c.says, c.asked = says, [] if asked is None else asked; since = len(w.posts); began = time.time()
+    with here.Watch() as front: ok, out, _ = c.act(a, {"do": "front"}, ("click", "Notes"), ("press", "ctrl+v"))
+    # A no should show the browser in front for the step `front` alone, a yes once more after it.
+    print("       in front (s, who):", [(round(t - began, 2), who) for t, who in front.moves], "; asked", len(c.asked), "times", *(f"\n       {q}" for q, _, _ in (c.asked if len(c.asked) > 1 else ())), flush=True); end = time.time() + 2
     while time.time() < end and not any(s["what"] == "pasted" for _, s in w.posts[since:]): time.sleep(.05)
     return ok, [q for q, _, _ in c.asked], out.split("Window now")[0], [s for _, s in w.posts[since:] if s["what"] == "pasted"]
 try:
