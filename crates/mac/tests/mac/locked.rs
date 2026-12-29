@@ -37,8 +37,9 @@ fn worked() -> Duration {
     Duration::from_micros(unsafe { clock() } as u64)
 }
 
-/// The same hands, but what they say of the lock is old: it wasn't locked.
-struct Old(Mac);
+/// The same hands, but what they say of the lock is old: it wasn't locked, and an app was in front whose person had their hands off.
+/// macOS says at some time during the lock that its own window is in front, and a step would end by that before it is sent.
+struct Old(Mac, Person);
 
 impl Hands for Old {
     fn now(&self) -> Moment {
@@ -63,7 +64,7 @@ impl Hands for Old {
         self.0.events(app, until)
     }
     fn person(&self) -> Person {
-        self.0.person()
+        self.1.clone()
     }
     fn give_back(&self) {
         self.0.give_back();
@@ -168,6 +169,10 @@ fn all() {
     println!("       5 s without a call: {idle:.1?} of the processor");
     assert!(idle < Duration::from_millis(50), "it works on without a call: {idle:?}");
 
+    let mut person_then = mac.person();
+    person_then.front.app = Some(mac.find("Contract").unwrap().run);
+    person_then.idle = Duration::from_secs(60);
+
     // The lock comes while the first question is open. The yes to that comes behind it.
     let told = form.told();
     let late = Late(AtomicUsize::new(0));
@@ -183,7 +188,7 @@ fn all() {
     println!("       an app that doesn't run, locked: {}", opens.text);
     assert!(opens.failed && opens.text.contains(LOCKED), "an app that doesn't run, locked: {}", opens.text);
     // Each step looks for itself too, right before anything is sent.
-    let old = Engine::new(Arc::new(Old(Mac::default())), Limits::default());
+    let old = Engine::new(Arc::new(Old(Mac::default(), person_then)), Limits::default());
     let opens = old.look(&call(Level::Full), Some("Calculator"), None, None);
     println!("       the same, with an old answer: {}", opens.text);
     assert!(opens.failed && opens.text.contains(LOCKED), "with an old answer: {}", opens.text);
