@@ -19,13 +19,16 @@ use crate::rpc::{
     self, Client, INVALID_PARAMS, INVALID_REQUEST, Kind, Message, NO_SUCH_METHOD, Request, Wrong,
 };
 use crate::tells::{Reply, Tells};
-use crate::{About, Done, Program, lines};
+use crate::{About, Done, NOT_KNOWN, Program, lines};
 
 /// More at once than any agent has use for.
 const MOST: usize = 32;
 
 /// How long a question elsewhere waits for the client to be told of it.
 const NEWS: Duration = Duration::from_millis(100);
+
+/// How long the program may look for why it asks elsewhere.
+const WHY: Duration = Duration::from_secs(1);
 
 /// Uses of tools with what each was given, by a number of their own.
 type Open<U, C> = HashMap<u64, (Arc<Talk<C>>, Arc<U>)>;
@@ -165,7 +168,7 @@ impl<'p, P: Program> Connection<'p, P> {
         waiting.1.push_back((Arc::clone(talk), tells));
         let idle = !std::mem::replace(&mut waiting.0, true);
         drop(waiting);
-        let all = || while self.tell_next() {};
+        let all = || while self.tell_next(scope) {};
         // If the system gives no thread, it has to be this one.
         if idle && std::thread::Builder::new().spawn_scoped(scope, all).is_err() {
             all();
@@ -173,7 +176,7 @@ impl<'p, P: Program> Connection<'p, P> {
     }
 
     /// Whether there was anything to tell. It may have to wait until the client reads again, and be out of date then.
-    fn tell_next(&self) -> bool {
+    fn tell_next<'s, 'e>(&'s self, scope: &'s Scope<'s, 'e>) -> bool {
         let mut waiting = lock(&self.news);
         let next = waiting.1.pop_front();
         waiting.0 = next.is_some();
@@ -181,10 +184,9 @@ impl<'p, P: Program> Connection<'p, P> {
         let Some((talk, tells)) = next else { return false };
         let news = match &tells {
             Tells::Asks(_) => None,
-            Tells::Ended(id, how) => Some(rpc::ended(id, how)),
+            Tells::Ended(id, how) => Some(rpc::ended(id, how.word())),
             Tells::Elsewhere { count, why, most, .. } => {
-                let find = || why.map_or_else(|| self.program.why_elsewhere(), str::to_owned);
-                let Ok(why) = catch_unwind(AssertUnwindSafe(find)) else { return true };
+                let why = why.map_or_else(|| self.why_elsewhere(scope), str::to_owned);
                 Some(rpc::elsewhere(&count.0, count.1, self.about.name, &why, most.as_secs()))
             }
         };
@@ -202,6 +204,14 @@ impl<'p, P: Program> Connection<'p, P> {
         };
         let _ = line.map(|line| lines::say(&mut *out, &line));
         true
+    }
+
+    /// Why it is asked elsewhere. All other news waits for this, so not for long.
+    fn why_elsewhere<'s, 'e>(&'s self, scope: &'s Scope<'s, 'e>) -> String {
+        let (tell, found) = channel();
+        let find = move || drop(tell.send(self.program.why_elsewhere()));
+        let _ = std::thread::Builder::new().spawn_scoped(scope, find);
+        found.recv_timeout(WHY).unwrap_or_else(|_| NOT_KNOWN.to_owned())
     }
 
     fn take<'s, 'e>(&'s self, scope: &'s Scope<'s, 'e>, message: &Value) {

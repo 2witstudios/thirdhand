@@ -158,8 +158,6 @@ The last is PurePoint's to say, since no request is out that thirdhand could ans
 
 The card stays and says what became of it, also for the two ends that are the likeliest by morning: "Nobody answered within 8 hours. Nothing was done at that step.", and "thirdhand was restarted while this waited. Nothing was done at that step."
 
-**If it ends while no request waits**, by the 8 hours or the person's stop, thirdhand sends `ended` with `time` or `stopped`. PurePoint then sends the call once more with its `requestState` and `{"action": "cancel", "_meta": {"dev.thirdhand/ended": "<id>"}}`, and gets the call's result, with what the agent hears. Whoever stops the agent cancels the last request that was sent for the question, as in part 7, and nothing comes back.
-
 **What PurePoint has to do.** It keeps the agent's call for the 8 hours, and a question that rests counts as use: neither the end of a copy that nobody used nor a limit of its own for answers ends it sooner. The time limit that it gives the agent's program for a tool is longer than the 8 hours. If a program can't be given one, its question ends when it gives up, and the card says so. Whether each program keeps so long a limit has to be tried.
 
 **The limits:**
@@ -595,7 +593,7 @@ What part 3 says holds: one question, once, and the step is judged again. Beside
 
 The window shows the same question and stays as long as the phone's. **The first answer that counts ends it in both places**, and so do the 600 seconds by the clock that nobody can set, a stop, a cancelled call, a client that is gone, and thirdhand's own end. Taking a phone off ends its part. After that nothing counts: thirdhand forgets `id` before it does the step.
 
-- **thirdhand says the end** with the notification `notifications/dev.thirdhand/ended`, `{"id": "<id>", "how": "<word>"}`: `phone`, `window`, `time`, `stopped`, or `rests` after the 600 seconds. After `rests` the card stays, and the phone forgets Q. After the others PurePoint takes the card away, and phones say "Answered on the PC", or that the time was up or it was stopped.
+- **thirdhand says the end** with the notification `notifications/dev.thirdhand/ended`, `{"id": "<id>", "how": "<word>"}`: `phone`, `window`, `time`, `stopped`, or `rests` after the 600 seconds. After `rests` the card stays, and the phone forgets Q. After the others PurePoint takes the card away, and phones say "Answered on the PC", or that the time was up or it was stopped. An `ended` for an `id` that isn't known does nothing. It can come if the call was over before its question could be sent.
 - **After `window`** PurePoint sends the call again at once, with `{"action": "cancel", "_meta": {"dev.thirdhand/ended": "<id>"}}`, if it has no request out for this question. It has one out if the phone's answer was just on its way, or if a wrong one came before.
 - **After `time` or `stopped`** it sends the same, if it has no request out, and gets the call's result as in part 4. No step is done by that, so the 10 seconds below don't hold for it.
 - **If a request for this question is waiting, or one comes with its `requestState` within 10 seconds, it gets what came of the window's answer**, and a yes there is done then. Not so with a plain `cancel`, one with another `id`, or a no: then nothing is done. Nor if none comes in the 10 seconds.

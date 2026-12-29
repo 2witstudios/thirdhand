@@ -47,6 +47,9 @@ pub struct About {
     pub extensions: Value,
 }
 
+/// Why a client isn't asked in its chat, where nothing more is known.
+const NOT_KNOWN: &str = "it can't tell that this client speaks for you";
+
 /// A program with tools.
 pub trait Program: Sync {
     /// A tool with what it was given. Only the same use can be gone on with after a question.
@@ -65,9 +68,9 @@ pub trait Program: Sync {
     /// brings an answer. An error is why nothing is done for it, and what the agent hears.
     fn caller(&self, says: &str, given: Option<&Value>) -> Result<Self::Caller, String>;
 
-    /// Why this client can't be asked in its chat, for a person to read. It may take a while to find out.
+    /// Why this client can't be asked in its chat, for a person to read. What takes longer than a second is told without this.
     fn why_elsewhere(&self) -> String {
-        "it can't tell that this client speaks for you".to_owned()
+        NOT_KNOWN.to_owned()
     }
 
     /// Whether a question that this caller doesn't answer in its time can rest, by [`Chat::rest`]. Looked at again when

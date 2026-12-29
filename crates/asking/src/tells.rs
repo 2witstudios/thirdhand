@@ -24,5 +24,26 @@ pub(crate) enum Tells {
     /// That one is asked elsewhere, why, and for how long. Whoever waits for this hears when it was told.
     Elsewhere { count: News, why: Option<&'static str>, most: Duration, told: Sender<()> },
     /// That the question with this `id` ended or rests, and how, if no request waits for that.
-    Ended(String, &'static str),
+    Ended(String, How),
+}
+
+/// How a question went on that no request waits for.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum How {
+    /// The person didn't answer it in all its time.
+    Time,
+    /// They stopped everything, or its call ended.
+    Stopped,
+    /// It waits until they open it.
+    Rests,
+}
+
+impl How {
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            How::Time => "time",
+            How::Stopped => "stopped",
+            How::Rests => "rests",
+        }
+    }
 }

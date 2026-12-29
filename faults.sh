@@ -416,7 +416,7 @@ rests-does-what-is-allowed-by-now@rests ~ guard.rs ~ let anyway = table.opened &
 rests-enters-what-is-allowed-by-now@rests ~ engine.rs ~ opened = table.opened; ~
 rests-offers-more-than-once@rests ~ guard.rs ~ let offer = if anyway { ONCE } else { ~ let offer = if false { ONCE } else {
 rests-a-place-offers-more@rests ~ guard.rs ~         if anyway { ONCE } else { offer(&one ~         if false { ONCE } else { offer(&one
-rests-never-changed@rests ~ guard.rs ~ question.changed = was.is_some_and( ~ let _ = was.is_some_and(
+rests-never-changed@rests ~ question.rs ~ question.changed = was.is_some_and( ~ let _ = was.is_some_and(
 rests-a-place-is-a-change@rests ~ question.rs ~ (self.risk == Risk::New) == (other.risk == Risk::New) ~ true
 rests-changed-and-goes-on@rests ~ run.rs ~ self.ends |= yes.as_ref().is_some_and(Yes::has_changed); ~
 rests-ends-and-says-nothing@rests ~ run.rs ~ (!over && i + 1 < steps.len()).then_some((i + 1, ENDS)) ~ None::<(usize, &'static str)>

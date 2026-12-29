@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::answer::{Answer, Why, said};
 use crate::question::{KEY, Talk, Waiting};
 use crate::rpc::PERSON_ONLY;
-use crate::tells::{Reply, Tells};
+use crate::tells::{How, Reply, Tells};
 
 /// The question that is open or rests, so that both sides mean the same one.
 pub(crate) const ID: &str = "dev.thirdhand/id";
@@ -151,10 +151,10 @@ impl<C> Talk<C> {
         let (end, how) = loop {
             // These look at the state themselves, so not while it is held.
             if over() || self.ended() {
-                break (Why::Withdrawn, "stopped");
+                break (Why::Withdrawn, How::Stopped);
             }
             if late() {
-                break (Why::Timeout, "time");
+                break (Why::Timeout, How::Time);
             }
             let mut state = self.state();
             if std::mem::take(&mut state.opened) {
@@ -175,7 +175,7 @@ impl<C> Talk<C> {
                 drop(self.bell.wait_timeout(state, NOTICE).unwrap_or_else(PoisonError::into_inner));
                 continue;
             } else {
-                Tells::Ended(state.id.clone(), "rests")
+                Tells::Ended(state.id.clone(), How::Rests)
             };
             drop(state);
             told = true;

@@ -353,6 +353,10 @@ impl<C> Talk<C> {
         send: &dyn Fn(Tells),
     ) -> Answer {
         let end = Instant::now() + most;
+        // One that is stopped by now is never shown.
+        if over() || self.ended() {
+            return Answer::Unanswered(Why::Withdrawn);
+        }
         let reply = {
             let mut state = self.state();
             let Some(waiting) = state.waiting.take() else { return Answer::Unanswered(Why::Nobody) };
