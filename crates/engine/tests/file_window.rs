@@ -375,8 +375,9 @@ fn a_file_that_is_called_like_a_refusing_button_is_asked_about_too() {
         }
         let out = desk.does(&[("open", name, "")]);
         let asked = asked(&desk);
+        let untold = asked.iter().any(|q| q.what.contains("it can't be told which"));
         assert!(
-            !asked.is_empty() && desk.record().is_empty(),
+            untold && desk.record().is_empty(),
             "{name}: {asked:?} {:?} {}",
             desk.record(),
             out.text
