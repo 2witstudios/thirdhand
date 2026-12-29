@@ -228,7 +228,7 @@ What Windows Server 2025 and Windows 11 on ARM say, proven locked before and aft
 - **So nothing is done in Chrome and Edge while it is locked, a press and a row included.** Those two were done in 4 of 4, but the check after a yes would read old text.
 - With Chrome's policy `WindowOcclusionEnabled` off everything from behind worked, in few rounds. What needs the front doesn't work anywhere.
 - **Not measured, so refused**: WinForms, WPF, Electron and a WebView2 inside another app's window, with a text that changes behind the lock. An earlier run found that steps in WinForms and most of WPF work, but not whether they are read as they are. The same goes for any kind with the display off, Win32 and WinUI too: a locked PC turns it off by itself after a while. A look at those two then says at the top that it may be out of date.
-- **The system has to tell thirdhand that the display went off or on**, as with the lock, and it is looked at right before each step. If it can't be told, it counts as off. _Open: what tells it on Windows. To be tried. Without it this can't be built, and on a locked PC no step at all is done._
+- **The system has to tell thirdhand that the display went off or on**, as with the lock, and it is looked at right before each step. If it can't be told, it counts as off. _Windows tells it on an unlocked PC. Open: whether that can be relied on behind the lock too. To be tried. Without it this can't be built, and on a locked PC no step at all is done._
 
 **Locking never allows more, and only a yes that knew of the lock counts.** The lock keeps out whoever stands at the computer. The person with their phone is somewhere else.
 
