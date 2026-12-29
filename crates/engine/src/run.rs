@@ -88,7 +88,7 @@ impl<'a> Run<'a> {
         table.read(&told);
         table.shown = Refs::of(refs, table).began(&told, &seen);
         // What has changed since the last call, the person did.
-        refs.borrow_mut().held.step = None;
+        refs.borrow_mut().held.begins();
         Ok(Run {
             watch,
             refs,
@@ -220,8 +220,7 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// The action, as long as it is where the step was to be done. What was meant for one website is never done
-    /// on another, whoever would allow it there.
+    /// The action, if it is where the step was to be done: never on another website, whoever would allow it there.
     pub(crate) fn make(&mut self, make: &Make<'_, 'a>) -> Result<Action, Receipt> {
         let mut action = make(self)?;
         self.seen.recall(self.cursor.get());
@@ -274,6 +273,7 @@ impl<'a> Run<'a> {
     pub(crate) fn judge(&self, action: Action, yes: Option<&Yes>) -> Verdict {
         let gone = gone(&self.set, &self.refs.borrow().held.all, &self.seen);
         self.table.strange.set(self.refs.borrow().strange(&self.seen));
+        self.table.kept.set(self.refs.borrow().held.keeps(&action));
         let case = Case {
             app: self.watch.app.clone(),
             view: &self.seen,
@@ -294,7 +294,7 @@ impl<'a> Run<'a> {
             tries += 1;
             let permit = self.permit(make, &mut said)?;
             self.refs.borrow_mut().acts();
-            self.refs.borrow_mut().held.acts(&self.watch.app, permit.action(), &self.seen);
+            self.refs.borrow_mut().held.acts(&self.watch.app, &permit, &self.seen, self.at);
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
             let done = if self.only_in_front(permit.action()) {

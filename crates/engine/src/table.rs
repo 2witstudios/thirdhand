@@ -17,11 +17,10 @@ use crate::deed::No;
 use crate::hands::{App, Kind, Moment, Ticket};
 use crate::in_layer::in_layer;
 use crate::jobs::Jobs;
-use crate::letters::readable;
 use crate::list::distinct;
 use crate::place::{Place, Site};
 use crate::rules::{Answer, By, Caller, From, Layer, Level, Rule, WHATS, What, Where, Whose, today};
-use crate::text::plain;
+use crate::text::named;
 use crate::told::Told;
 
 /// Says that a rule allows `upload` and that this is a file, which takes one for its folder and website.
@@ -105,6 +104,8 @@ pub struct Table {
     pub(crate) shown: Option<Moment>,
     /// Whether this agent has used nothing yet in the window that a key goes to.
     pub(crate) strange: Cell<bool>,
+    /// Whether the page that a step is on keeps by itself what is chosen there.
+    pub(crate) kept: Cell<bool>,
 }
 
 /// The websites that need an answer of their own. In an app that is no browser, a page that is no website's is the
@@ -117,8 +118,8 @@ pub(crate) fn sites(app: &App, place: &Place) -> Vec<Site> {
 impl Table {
     /// The rules for this caller, with what the person said yes to.
     pub fn new(caller: Caller, said: Vec<Rule>) -> Table {
-        let (chord, shown, strange) = (None, None, Cell::default());
-        Table { caller, said, jobs: None, log: RefCell::default(), step: 0, chord, shown, strange }
+        let (chord, shown, strange, kept) = (None, None, Cell::default(), Cell::default());
+        Table { caller, said, jobs: None, log: RefCell::default(), step: 0, chord, shown, strange, kept }
     }
 
     /// The rules for a call that began after this many stops.
@@ -211,6 +212,12 @@ impl Table {
         Ruling { by: distinct(all.by), lets: distinct(all.lets), ..all }
     }
 
+    /// Whether a rule wants to be asked about this button by its name.
+    pub(crate) fn asks_for(&self, deed: &Deed) -> bool {
+        let named = |r: &Rule| r.control.as_ref().is_some_and(|c| deed.button.names.contains(&named(c)));
+        self.layers().any(|(_, l)| l.rules.iter().any(|r| r.answer == Answer::Ask && named(r)))
+    }
+
     /// Whether every website may be read, so that the name of any page may be told.
     pub(crate) fn opens_all(&self, unknown: &Deed) -> bool {
         let closes = |r: &Rule| {
@@ -279,7 +286,7 @@ impl Table {
         let deeds = WHATS.iter().filter(|(w, _)| !matches!(w, What::See | What::Front | What::Unclear));
         let mut all: Vec<(What, Button)> = deeds.map(|(what, _)| (*what, Button::default())).collect();
         for rule in self.layers().flat_map(|(_, l)| &l.rules).filter(|r| r.answer == Answer::Never) {
-            let names: Vec<String> = rule.control.iter().map(|name| crate::table::named(name)).collect();
+            let names: Vec<String> = rule.control.iter().map(|name| crate::text::named(name)).collect();
             if !names.is_empty() {
                 all.push((rule.what.unwrap_or(What::Unclear), Button { names, ..Button::default() }));
             }
@@ -354,9 +361,4 @@ impl Table {
         }
         (used.into_iter().map(|(id, steps)| (id, steps.len().max(1) as u64)).collect(), log)
     }
-}
-
-/// A button's name as rules compare it: as a person reads it, whatever is hidden in it and however wide its spaces are.
-pub(crate) fn named(label: &str) -> String {
-    plain(&readable(label).split_whitespace().collect::<Vec<_>>().join(" "))
 }
