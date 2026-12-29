@@ -3,7 +3,9 @@
 
 use engine::place::Place;
 use engine::view::Role;
-use windows::Win32::UI::Accessibility::{UIA_DocumentControlTypeId, UIA_ValueValuePropertyId};
+use windows::Win32::UI::Accessibility::{
+    UIA_DocumentControlTypeId, UIA_IsTextPatternAvailablePropertyId, UIA_ValueValuePropertyId,
+};
 
 use crate::read::{self, Around, Node};
 use crate::uia::{self, Element};
@@ -56,8 +58,8 @@ fn begins(around: Option<Frame>, own: Own, document: bool, root: impl FnOnce() -
     }
 }
 
-/// Whether this is the browser's own beginning of a frame's page. A website can give its elements the same name and an address too, but what is
-/// around those is in the same frame.
+/// Whether this is the browser's own beginning of a frame's page. A website can give its elements the same name and an address too. But what is
+/// around those is in the same frame, and a link or a group has no text pattern.
 fn root(e: &Element) -> bool {
     // SAFETY: ordinary calls.
     let (id, around) = unsafe {
@@ -65,7 +67,8 @@ fn root(e: &Element) -> bool {
         (e.ask(|e| e.CurrentAutomationId()), e.ask(|e| up()?.GetParentElement(e)))
     };
     let apart = |p| own(&Element::from(p).number_in_system()) != own(&e.number_in_system());
-    id.is_ok_and(|id| id == "RootWebArea") && around.is_ok_and(apart)
+    let whole = e.yes(UIA_IsTextPatternAvailablePropertyId);
+    whole && id.is_ok_and(|id| id == "RootWebArea") && around.is_ok_and(apart)
 }
 
 /// Puts an element with which another page begins into that one, and gives the frame that what is inside it is in.
@@ -90,20 +93,18 @@ pub(crate) fn enters(e: &Element, node: &mut Node, around: &Around) -> Option<Fr
         sight::framed(around.host);
         return inside.filter(|_| around.frame.is_some());
     }
-    let role = node.control.role;
-    if !document || role != Role::Page && role != Role::Area {
+    // The topmost page. A role on it changes nothing: the browser calls it a document whatever the website says. Should something of a page
+    // ever stand in the browser's window without one, it is of a website that can't be told, and not the browser's own.
+    let (role, numbered) = (node.control.role, matches!(own, Own::In(_)));
+    if !(numbered || document && matches!(role, Role::Page | Role::Area)) || !drawn::chromium(e) {
+        if document && role == Role::Area && drawn::fox(around.host) {
+            page(node);
+        }
         return None;
     }
-    let chromium = drawn::chromium(e);
     // One that can be written in as a whole is a page all the same.
-    if role == Role::Area && (chromium || drawn::fox(around.host)) {
-        page(node);
-    }
-    if !chromium || node.control.role != Role::Page {
-        return None;
-    }
-    if !matches!(own, Own::In(_)) {
-        // What is in it couldn't be told from a frame in it either.
+    page(node);
+    if !(document && numbered) {
         node.control.value.clear();
     }
     Some(inside.unwrap_or_default())
