@@ -318,7 +318,19 @@ pub(crate) fn all(t: &mut Trial, form: Form, heard: &Heard, folder: &Path, port:
         behind::place(*run, x);
     }
     many(&mut rounds, "in sight", &runs, &|| ());
+    if std::env::var("ONLY_DARK").is_ok() {
+        // macOS changes whether it locks only for whoever knows the account's password.
+        sh("sysadminctl -screenLock off -password \"$WORD\"");
+        super::dark::all(&mut rounds, &runs, folder);
+        println!("\n==== counted");
+        for (what, n) in &rounds.counts {
+            println!("RESULT count {n}x {what}");
+        }
+        return;
+    }
+    // Its first kind needs the lock as the machine has it, and it switches that off itself behind it.
     super::after::all(&mut rounds, &runs, folder);
+    super::dark::all(&mut rounds, &runs, folder);
     many(&mut rounds, "covered", &runs, &|| cover(folder));
     uncover();
     many(&mut rounds, "minimised", &runs, &|| {

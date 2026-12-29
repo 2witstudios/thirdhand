@@ -1,12 +1,12 @@
 name: Mac hands
 on:
-  push: { branches: [pu/mac-old-pages] }
+  push: { branches: [pu/mac-dark-trial] }
 permissions: { contents: read }
 concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   away:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 110
+    timeout-minutes: 50
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -20,14 +20,11 @@ jobs:
           done
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
-      - run: |
-          cd "$RUNNER_TEMP" && npm install --no-audit --no-fund electron@39 2>&1 | tail -3
-          echo "ELECTRON=$RUNNER_TEMP/node_modules/electron/dist/Electron.app" >> "$GITHUB_ENV"; ls "$RUNNER_TEMP/node_modules/electron/dist"
       # Whether the screen locks can be set only with the account's password, so this machine's own account gets a new one that nobody sees.
       - run: |
           word=$(openssl rand -hex 12); echo "::add-mask::$word"; echo "WORD=$word" >> "$GITHUB_ENV"
           sudo dscl . -passwd "/Users/$USER" "$word"
       - name: Away
-        timeout-minutes: 100
-        env: { THIRDHAND_TRIAL: old }
+        timeout-minutes: 40
+        env: { THIRDHAND_TRIAL: old, ONLY_DARK: 1 }
         run: crates/mac/tests/hosted.sh away
