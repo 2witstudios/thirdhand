@@ -30,10 +30,19 @@ const NOT: &str = "the browser isn't drawing it";
 const UNKNOWN: &str = "it can't be told whether the browser is drawing it";
 /// Its pages go on being told as they last were too, and nothing it says of them that we know of tells when. Goes once something does.
 const FIREFOX: &str = "Firefox, and browsers built on it, don't say whether they are drawing it, so waiting or a new tab doesn't help. Chrome and Edge can be used";
+/// Said to whoever kept a control from elsewhere: a look tells none of these.
+const FOX: No = No::Cannot(
+    "pages in Firefox, and in browsers built on it, aren't used. Nothing was done. Chrome and Edge can be used",
+);
 /// Said right before a step. It isn't tried again by itself: what it was judged by may be old.
 const WENT: No = No::Cannot(
     "just before this step the browser stopped drawing the page, so what is known of it may be old. Nothing was done. Look again",
 );
+
+/// Whether this window is Firefox's, or one of a browser built on it.
+fn fox(top: isize) -> bool {
+    desk::class(top).starts_with("Mozilla")
+}
 
 /// The window that a page is drawn in, going up from one inside it.
 fn up(from: isize) -> Option<isize> {
@@ -82,7 +91,7 @@ pub(crate) struct Drawing {
     /// The pages that were read: the window each is in, its own, and when reading it began.
     pub(crate) read: Vec<(isize, isize, Moment)>,
     hidden: Vec<(isize, isize)>,
-    /// The windows of Firefox with a page in them.
+    /// The windows of Firefox in which a page was found.
     refused: Vec<isize>,
     /// The windows with a page that isn't drawn: what stands for each, and why.
     pub(crate) lacking: Vec<(Key, &'static str)>,
@@ -124,7 +133,7 @@ impl Walk {
     pub(crate) fn draws(&mut self, e: &Element, node: &mut Node, around: isize) -> bool {
         self.page.get_or_insert_with(|| node.key.clone());
         let (top, began) = (self.drawing.top, self.drawing.began);
-        if desk::class(top).starts_with("Mozilla") {
+        if fox(top) {
             self.drawing.refused.push(top);
             return false;
         }
@@ -158,7 +167,8 @@ impl Walk {
             // Rows and lists that are kept for the next look would be from there as well.
             (self.tables, self.named) = Default::default();
         }
-        let refused = self.drawing.refused.contains(&top);
+        // At first it may not tell that there is a page yet. Its menus have another class, and mostly no page.
+        let refused = self.drawing.refused.contains(&top) || desk::class(top) == "MozillaWindowClass";
         if !refused && !self.drawing.hidden.iter().any(|h| h.0 == top) {
             return;
         }
@@ -216,6 +226,9 @@ pub(crate) fn before(s: &Session, action: &Action, windows: &[Win]) -> Result<()
         return Ok(());
     }
     let node = action.control().map(|c| c.id).or(s.cursor).and_then(|id| s.nodes.get(&id));
+    if node.is_some_and(|n| n.control.in_page() && fox(desk::root(n.host))) {
+        return Err(FOX);
+    }
     let of = |node: &Node| node.of.as_ref().and_then(|k| s.nodes.values().find(|n| n.key == *k));
     let own = node.filter(|n| n.control.in_page()).and_then(|n| up(n.host).or_else(|| up(of(n)?.host)));
     let top = node.map_or_else(|| windows.first().map_or(0, |w| w.handle), |n| desk::root(n.host));
