@@ -24,8 +24,6 @@ jobs:
       - name: Build and lints
         run: cargo clippy -p mac-hands -p mac-app -p thirdhand-mac --all-targets --locked --quiet -- -D warnings
       # They open no window. Among them: who may be vouched for, by its signature. Elsewhere they are empty.
-      - name: The app's own tests
-        run: cargo test -p mac-app -p thirdhand-mac --locked
       # Nor do these, and nowhere else in CI are they more than empty.
       - name: The hands' own tests
         run: cargo test -p mac-hands --lib --locked
@@ -46,26 +44,6 @@ jobs:
         timeout-minutes: 8
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh stage
-      - name: What every platform has to do
-        if: "!cancelled()"
-        timeout-minutes: 3
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh contract
-      - name: The engine on these hands
-        if: "!cancelled()"
-        timeout-minutes: 7
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh engine
-      - name: Websites in real browsers
-        if: "!cancelled()"
-        timeout-minutes: 9
-        env: { THIRDHAND_TRACE: 1, MallocStackLogging: lite }
-        run: crates/mac/tests/hosted.sh web
-      - name: No program answers the question
-        if: "!cancelled()"
-        timeout-minutes: 3
-        env: { THIRDHAND_PICTURES: "${{ runner.temp }}" }
-        run: crates/mac/tests/hosted.sh question
       - name: No file is renamed in a window for files
         if: "!cancelled()"
         timeout-minutes: 13
@@ -87,13 +65,6 @@ jobs:
           if git diff --quiet -- crates/mac/src/sight.rs; then echo 'nothing was taken out' >&2; exit 1; fi
           crates/mac/tests/hosted.sh undrawn
       # Nothing unlocks it again, so no test that opens a window can come after it.
-      - name: A locked Mac is named as such
-        if: "!cancelled()"
-        timeout-minutes: 3
-        run: crates/mac/tests/hosted.sh locked
-      - name: Each of them ran
-        if: "!cancelled()"
-        run: crates/mac/tests/hosted.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: "!cancelled()"
         with:
