@@ -305,3 +305,108 @@ fn their_click_goes_before_the_focus() {
     }
     assert!(wrong.is_empty(), "the letter went elsewhere, or the step did nothing: {wrong:?}");
 }
+
+/// Without thirdhand: they click, and so long after it a thread of ours is joined to the app's and asks for the focus in its other window.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn when_the_front_is_lost() {
+    use windows::Win32::System::Threading::{
+        AttachThreadInput, GetCurrentThreadId, OpenThread, ResumeThread, SuspendThread, THREAD_SUSPEND_RESUME,
+    };
+    use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let folder = folder("when");
+    let form = open(&folder, 0, "two");
+    let elsewhere = shown(form.front().unwrap());
+    let own = named("Theirs");
+    // SAFETY: a window's thread.
+    let thread = |w: HWND| unsafe { GetWindowThreadProcessId(w, None) };
+    let threads = [own, elsewhere]
+        .map(|w| unsafe { OpenThread(THREAD_SUSPEND_RESUME, false, thread(w)) }.unwrap().0 as isize);
+    let handle = |n: usize| windows::Win32::Foundation::HANDLE(threads[n] as _);
+    let front = || unsafe { GetForegroundWindow() }.0 as isize;
+    for hold in ["nobody", "the app", "their other app", "both"] {
+        for wait_us in [0u64, 50, 100, 200, 300, 500, 700, 1000, 1500, 2000, 3000, 5000, 8000, 99999] {
+            let (mut lost, mut gone, mut took, mut at_join) = (0, Vec::new(), Vec::new(), Vec::new());
+            for _ in 0..8 {
+                switch_to(elsewhere);
+                wait(&form.hands, "another app", || form.front() == run_of(elsewhere));
+                // The agent's window is the active one of the app, as after a step.
+                pass(&form, 60);
+                let held: &[usize] = match hold {
+                    "the app" => &[0],
+                    "their other app" => &[1],
+                    "both" => &[0, 1],
+                    _ => &[],
+                };
+                for n in held {
+                    unsafe { SuspendThread(handle(*n)) };
+                }
+                let since = form.hands.now();
+                click_in(own);
+                let clicked = form.hands.now();
+                std::thread::scope(|s| {
+                    let eyes = s.spawn(|| {
+                        let (mut none, mut there) = (None, None);
+                        while form.hands.now().since(since) < Duration::from_millis(60) {
+                            let f = front();
+                            if f == 0 && none.is_none() {
+                                none = Some(form.hands.now().since(clicked));
+                            }
+                            if f == own.0 as isize && there.is_none() {
+                                there = Some(form.hands.now().since(clicked));
+                            }
+                        }
+                        (none, there)
+                    });
+                    let does = (wait_us < 99999).then(|| {
+                        s.spawn(|| {
+                            while form.hands.now().since(clicked) < Duration::from_micros(wait_us) {
+                                std::hint::spin_loop();
+                            }
+                            let at = front();
+                            // SAFETY: numbers and a handle.
+                            unsafe {
+                                let me = GetCurrentThreadId();
+                                let _ = AttachThreadInput(me, thread(own), true);
+                                let _ = SetFocus(Some(HWND(agents_of() as _)));
+                                let _ = AttachThreadInput(me, thread(own), false);
+                            }
+                            (at, form.hands.now().since(clicked))
+                        })
+                    });
+                    if !held.is_empty() {
+                        pass(&form, 15);
+                        for n in held {
+                            unsafe { ResumeThread(handle(*n)) };
+                        }
+                    }
+                    if let Some(does) = does {
+                        let (at, end) = does.join().unwrap();
+                        at_join.push(if at == 0 {
+                            "nothing"
+                        } else if at == elsewhere.0 as isize {
+                            "elsewhere"
+                        } else if at == own.0 as isize {
+                            "theirs"
+                        } else {
+                            "other"
+                        });
+                        took.push(end.as_micros() as u64);
+                    }
+                    let (none, there) = eyes.join().unwrap();
+                    gone.push((none.map(|d| d.as_micros() as u64), there.map(|d| d.as_micros() as u64)));
+                });
+                pass(&form, 100);
+                lost += usize::from(front() == 0);
+            }
+            println!(
+                "WHEN held {hold}, joined {wait_us} us after the click: nothing in front at the end {lost} of 8; in front at the join {at_join:?}; done after {took:?}; nothing/theirs came {gone:?}"
+            );
+        }
+    }
+}
+
+fn agents_of() -> isize {
+    scene::field("Contract").0 as isize
+}

@@ -20,5 +20,5 @@ jobs:
       - run: cargo test -p windows-hands --locked --test beside --no-run
       - run: ./.github/clear-desktop.ps1
       - run: |
-          cargo test -p windows-hands --locked --test beside -- --ignored --nocapture their_click 2>&1 | Out-File -Encoding utf8 all.txt
-          Get-Content all.txt | Select-String "the letter went|panicked|error|test result" | ForEach-Object Line; exit 0
+          cargo test -p windows-hands --locked --test beside -- --ignored --nocapture when_the 2>&1 | Out-File -Encoding utf8 all.txt
+          Get-Content all.txt | Select-String "^WHEN|panicked|error|test result" | ForEach-Object Line; exit 0
