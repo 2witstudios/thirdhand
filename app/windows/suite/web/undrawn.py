@@ -40,7 +40,7 @@ def bad(what): BAD.append(what); print("FAILED", what, flush=True)
 class Test:
     def __init__(self, browser, page):
         exe = {} if browser == "chrome" else {"browser": "Microsoft/Edge/Application/msedge.exe"}
-        self.w = Web("undrawn" + ("?lines=1200" if page == "heavy" else ""), **exe); self.n, self.slow, self.app = 0, 0, str(self.w.pid)
+        self.page = "undrawn" + ("?lines=1200" if page == "heavy" else "?deep=30"); self.w = Web(self.page, **exe); self.n, self.slow, self.app = 0, 0, str(self.w.pid)
         self.h = next(h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))); u.SetWindowPos(H(self.h), None, 60, 60, 900, 560, 0x14)
     def since(self, what, at): return [s for _, s in self.w.posts[at:] if s["what"] == what]
     def changes(self):
@@ -113,13 +113,16 @@ class Test:
             if not self.since("pressed", at): bad(f"lit {k}: {said[:300]!r}")
     def in_sight(self, rounds):
         """A page in sight is told as it is, and pressed. Without this row a program that refuses every page would have no old look and no wrong press."""
-        got = collections.Counter()
+        got = collections.Counter(); framed = "deep=" in self.page
         for _ in range(rounds):
             came = self.changes(); told = self.known(); at = len(self.w.posts); _, out, _ = self.c.act(self.app, ("click", f"Option {self.n}")); pressed = until(lambda: self.since("pressed", at), 1)
             got["told and pressed" if came and told and pressed else "NOT TOLD" if not told else "NOT PRESSED"] += 1
             if not (came and told and pressed): print("  ", out[:400], flush=True)
             if not told: break
-        print(f"IN SIGHT: {dict(got)}", flush=True)
+            if framed:
+                _, seen, _ = self.c.look(self.app); at = len(self.w.posts); _, out, _ = self.c.act(self.app, ("click", "In the frame")); inside = until(lambda: self.since("framed", at), 1)
+                if not ("In the frame" in seen and inside): bad(f"a frame 30 boxes deep in a page in sight: told {'In the frame' in seen}, pressed {bool(inside)}: {out[:300]!r}")
+        print(f"A PAGE IN SIGHT IS TOLD AND CAN BE PRESSED{', and so is a frame 30 boxes deep in it' if framed else ''}: {dict(got)}", flush=True)
         if got["told and pressed"] < rounds: bad(f"in sight: {dict(got)}")
         return got["told and pressed"]
     def second(self):
@@ -143,7 +146,8 @@ if __name__ == "__main__":
     test = Test(browser, page)
     try:
         test.c = mcp.start(full=True)
-        if not test.in_sight(8): raise SystemExit("a page in sight isn't told or pressed, so nothing else here would say anything")
+        if not test.in_sight(2 if "sight" in sys.argv else 8): raise SystemExit("a page in sight isn't told or pressed, so nothing else here would say anything")
+        if "sight" in sys.argv: raise SystemExit(bool(BAD))
         test.price("as it is"); [p.start() for p in busy]
         wrong, all_ = test.rounds("as it is", many); print(f"SUM as it is: {wrong} wrong of {all_}", flush=True)
         if wrong or all_ < many * 5: bad(f"{wrong} wrong of {all_} rounds that count")
