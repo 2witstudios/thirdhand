@@ -193,7 +193,7 @@ The card stays and says what became of it, also for the two ends that are the li
 
 ### A locked computer
 
-A plan in two parts. None of it is built. "On a locked Mac" is for thirdhand 0.3.0. It is built and released by itself, with "Old pages on a Mac", and waits for the Mac's numbers alone. "On a locked PC" is for the first Windows release, and isn't built before those of Windows 11 are in.
+A plan in two parts. None of it is built. "On a locked Mac" is for thirdhand 0.3.0. It is built and released by itself, with "Old pages on a Mac", and waits for the rows named there alone. "On a locked PC" is for the first Windows release, and isn't built before those of Windows 11 are in.
 
 #### On a locked Mac
 
@@ -202,7 +202,7 @@ What hosted Macs say, with macOS saying itself that the screen is locked (macOS 
 - **Nothing could be read**: 0 of 10 looks each at the test form, Chrome and Safari. That a text had changed, and that a sheet or an alert was open, didn't show either. TextEdit and Finder, looked at once each, gave nothing.
 - **What was found before the lock is of no use behind it.** A press on such a button and a look at such a text fail with the error -25202, and the form heard nothing. No old text came back.
 - **A yes that came after the lock, or after the display went off, did nothing**, also not later when the display woke. The answer named the lock.
-- **The form is read again within 0.8 s** of the display waking. Whether what is read then is true, in a web page above all, is the number below.
+- **The form is read again within 0.8 s** of the display waking. Whether what is read then is true, in a web page above all, isn't measured.
 
 What this doesn't say: Electron was readable awake in only 1 and 2 of 10 tries, Chrome on macOS 15 in 2 of 10, and a SwiftUI window in none, so their rows prove little or nothing. The display going off counted as locked at once on these Macs, and ended without a password when it woke. How a person's own Mac does that isn't measured, and neither is unlocking with a password.
 
@@ -213,10 +213,10 @@ What this doesn't say: Electron was readable awake in only 1 and 2 of 10 tries, 
 - **A check after a yes has to find the thing itself.** An answer that isn't marked as failed doesn't say that anything was read.
 - What the part on a locked PC says of a question in a chat, of `dev.purepoint/locked-question` and of a setting in PurePoint isn't built for it.
 
-**For the lock itself 0.3.0 waits for one number: whether a page can be old right after unlocking.** The same run measures it after a screen saver. Every browser has the 3 seconds of "Old pages on a Mac" then. The number shows whether they are enough for Safari, where nothing measured them.
+**After unlocking, a screen saver and the display coming back, 0.3.0 has the 3 seconds of "Old pages on a Mac", and waits for no number.** Whether they are always enough isn't measured, and `docs/known-limits.md` says so. The rows for it, and whether Safari needs longer, come with 0.3.1.
 
 - **No page is read or used** while the Mac is locked, a screen saver runs or the display is off. Each of these is a break in being in sight, so the 3 seconds begin anew after it, in Safari too.
-- **If a page of Safari's can still be old after those 3 seconds**, 0.3.0 has a longer time after unlocking or a screen saver and `old` for such pages, as "Old pages" below says, with "This Mac was unlocked just now". The system then has to tell thirdhand of each lock and screen saver. Nothing is read or done in such a page until that time is over.
+- **If a page of Safari's can still be old after those 3 seconds**, 0.3.1 has a longer time after unlocking or a screen saver and `old` for such pages, as "Old pages" below says, with "This Mac was unlocked just now". The system then has to tell thirdhand of each lock and screen saver. Nothing is read or done in such a page until that time is over.
 - If it can't be old after them, the lock needs nothing more. What "Old pages on a Mac" asks for stays.
 - **A page can also be old with nothing locked.** That is measured, and holds 0.3.0: see "Old pages on a Mac".
 
@@ -243,7 +243,7 @@ What this doesn't say: Electron was readable awake in only 1 and 2 of 10 tries, 
 - **Just back in sight: 3 seconds.** A page counts as in sight only once its window has been in sight for 3 seconds without a break. It is one rule for every browser whose pages are used, Safari too. The number comes from the rows of Chrome's kind and isn't measured for Safari. thirdhand waits that out itself and then looks anew, also before a step and after `front`. What it had read before isn't used, and a step is judged by the new look. If the window goes out of sight meanwhile, the time begins anew. If thirdhand can't tell how long it has been in sight, the time begins then.
   - **A change of tab begins them anew.** When another tab's page comes into view in a window, by the agent or by the person, that page was out of sight until then, though the window wasn't. If it can't be told since when it has been in view, they begin then.
   - **A link or a reload in the same tab doesn't.** That page was in sight all along, and each click would cost 3 seconds.
-- **What stays open in 0.3.0: a script that is busy for longer than 3 seconds** after the page is back. The page can then still be old, thirdhand doesn't notice, and nobody is asked. `docs/known-limits.md` says so, with what a person can do.
+- **What stays open in 0.3.0: a script that is busy for longer than 3 seconds** after the page is back. So does a page that is busy while it is in sight, as below. The page can then still be old, thirdhand doesn't notice, and nobody is asked. `docs/known-limits.md` says so, with what a person can do.
 - **A frame of another website that is scrolled out of sight** is open in 0.3.0 too. By Chromium's source it sends no changes for as long as that lasts, so no time closes it, though the page around it is in sight. It isn't measured. `docs/known-limits.md` says so, and its row and what mends it come with 0.3.1.
 - **The sign, from 0.3.1 on:** a page of Chrome's kind is then told or acted on only when it is shown to be up to date, right before the look and right before the step, and a busy page is refused however long it is busy. What shows it comes from the browser, about this very page, and answers this very question, not an earlier one. Nothing the website does can make it. A frame of another website needs its own, or isn't told and nothing is done in it.
 - **A refusal comes before anybody is asked**, if the page is out of sight by then or can't be told to be in sight. Nothing lifts it, as with "Old pages" below.
@@ -260,7 +260,12 @@ What this doesn't say: Electron was readable awake in only 1 and 2 of 10 tries, 
   - **What acts in the web view is a step in it**, and is refused like one, also if it begins elsewhere: a key while the cursor is there, and a menu item that works on what has the cursor, such as Paste or Delete. In Mail the text that is being written may be a web view itself.
   - **A button outside that acts on what the web view shows**, such as Send, goes on. Its question doesn't quote the page as known. It says that what is in the message couldn't be told.
 - **In a browser, beside a page that isn't known to be up to date**, Back, Reload, the address and closing are refused too, and nobody is asked, as on Windows.
-- **0.3.0 doesn't go out without the rows for Chrome and Safari steadily in sight**, idle and busy.
+- **Steadily in sight, idle and busy, 0.3.0 doesn't go out without the rows for Chrome and Safari:**
+  - **Idle: no old look and no wrong press from 0.3 s after the change on.** Anything else holds up the release. By Chromium's source an idle page too can hold a change back for up to about 150 ms, and a person couldn't react faster either. Old looks and wrong presses before the 0.3 s are told apart, with their number, in the known limits. The 0.3 s were fixed before the numbers came, and stay whatever they say.
+  - **Busy: a known limit of 0.3.0, with its numbers, if the page is old only as long as its script is busy.** By Chromium's source it sends its changes only once the script lets go. A wrong press is possible then, and nobody is asked. If it is still old 0.3 s after the script has let go, that holds up the release.
+  - **Whether the change was painted already is counted apart.** One that wasn't is as old on the screen, for a person too. One that was painted and is still told as it was is worse than what a person sees, and the text has to say so.
+  - Each number stands with the rounds that were done, since a row stops at its first wrong press.
+  - **This is for the Mac's 0.3.0 alone.** The first Windows release keeps the stricter rule. On a Mac the sign closes it, with 0.3.1.
 - **Whether a harmless question brings a covered page up to date** is tried in the same run, with idle pages that are only looked at beside it.
 
 #### On a locked PC
@@ -337,6 +342,7 @@ The rows are gone through from the top, and the first that fits holds.
   - **Right before the step itself, not shown means no step.** thirdhand may have the page drawn for the next try, but doesn't go on with this one. After a yes, the question rests with `undrawn`.
 - **This is built before anything else of this part**, as a change of its own, since it is wrong today without any lock.
 - **Shown doesn't mean fresh yet:** the inner window is shown at once, and the page is old until it has drawn. **That lasts as long as the page's script runs:** some 9 ms in an idle page, and 2 s in one that was busy for 2 s. So no fixed wait closes it. It comes each time thirdhand itself brings a hidden page back, not only when the display goes on again, and it is so today.
+  - **Even an idle page needs longer on a busy computer.** With 50 ms of waiting after the inner window is shown, and every processor busy, 21 looks were old and 4 presses wrong in 374 rounds, though the page's own script was idle (run 52442196311, Chrome and Edge on both hosted systems). With the processors free it was 0 of 2,400. That 0 doesn't show that the 50 ms are what helps: with the wait taken out it was 0 of 600 there too.
   - **The first change doesn't close that**, which is its limit: it stops what is read or done in a page that isn't drawn, and not in one that is shown and busy.
   - **The second change needs a sign from the browser, about this very page,** that it is up to date, before each look and right before each step. Nothing the website does can make it: no title, clock or event of its script counts. It answers this very question and not an earlier one, and what is read afterwards holds whatever the page changed before the answer. A frame of another website needs a sign of its own, or isn't told.
   - **If no answer comes in time,** nothing is read or done, and nobody is asked. The agent hears: "This page is busy, and may be old. Nothing was done. Look again in a moment." That is said only of a page that is drawn. One that isn't goes first and keeps its own sentence. If it comes after a yes, the yes is used up and the question rests with `old`, or is over if the client can't do that. A question opened with `again` while its page is busy rests with `old` too.
@@ -427,7 +433,7 @@ The 8 hours go on through all of it. No word goes out when the computer is unloc
   - A call brings its rules once, at its start. So **when it is turned off, PurePoint cancels the calls that run with it**, as it does when the person lowers the level.
   - **The limit.** PurePoint keeps it where it keeps "Never ask me" and the level: in a file of the person's own that nobody else can read, but that any program of theirs can write. The daemon reads it as it starts. So an agent that isn't held to a role's commands can write the setting there and start the daemon anew, and no proof is asked for. That is so for "Never ask me" and the level today. Settings shows that it is on.
 
-**What each release needs.** thirdhand 0.3.0 is for the Mac alone, and has to have "On a locked Mac" with the number it waits for, and the two rules in "Old pages on a Mac", with their rows. It doesn't wait for the sign. Nothing measured on Windows holds it up.
+**What each release needs.** thirdhand 0.3.0 is for the Mac alone, and has to have "On a locked Mac" and the two rules in "Old pages on a Mac", with their rows. It doesn't wait for the sign. Nothing measured on Windows holds it up.
 
 **The first Windows release has to have one of two things**, and which is still to be decided: all of the above, or the reading form: **while the computer is locked it does nothing but read**, and says at once "The computer is locked. Nothing is done until it is unlocked." A question that was asked before the lock then rests with `locked`, or is over if the client can't do that, and a yes to it does nothing. Without either, "Never ask me" and Full would work behind the lock without anybody having said so.
 
