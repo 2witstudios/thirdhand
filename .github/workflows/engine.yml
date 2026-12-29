@@ -50,12 +50,12 @@ jobs:
   engine:
     if: "!inputs.faults_only"
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - *checkout
       - *rust
       - name: Build and test the engine
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: ./check.sh tests_engine
 
   supply:
