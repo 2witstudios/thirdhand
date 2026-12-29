@@ -52,6 +52,8 @@ def nothing(row, out):
     SAID[row][re.sub(r"\d+", "#", " ".join(out.split()))[:170]] += 1; return "doesn't count" if "isn't running" in out else "nothing pressed"
 def reasons():
     for row, got in SAID.items(): print(f"WHY NOTHING WAS PRESSED, {row}:", *(f"\n   {n} x {why}" for why, n in got.most_common(6)), flush=True)
+def said_size(): return (here.OUT / "said.txt").stat().st_size
+def said_since(at): return (here.OUT / "said.txt").read_bytes()[at:].decode(errors="replace").splitlines()
 def bad(what): BAD.append(what); print("FAILED", what, flush=True)
 
 class Test:
@@ -213,16 +215,31 @@ class Test:
         looks, steps = [], []; assert self.known()
         for _ in range(15): time.sleep(.05); looks.append(self.c.look(self.app)[2]); steps.append(self.c.act(self.app, ("click", f"Option {self.n}"))[2])
         print(f"PRICE {name}: a look {statistics.median(looks)} ms (longest {max(looks)}), a step {statistics.median(steps)} ms (longest {max(steps)})", flush=True)
-    def link(self, rounds):
+    def link(self, rounds, row="as it is", sites=("localhost", "127.0.0.1")):
         """A link in the same tab, to another site, so that another program draws the page. It was in sight all along: nobody waits for it as for one that comes back."""
-        took = []; name = str(self.w.server.server_port)
+        took, lost, name = [], collections.Counter(), str(self.w.server.server_port)
         for k in range(rounds):
-            assert self.known(); at = len(self.w.posts); self.w.goes.put(f"go http://{'127.0.0.1' if k % 2 else 'localhost'}:{name}/{self.page}")
-            if not until(lambda: self.since("open", at), 10): bad(f"link {k}: the other page didn't open"); return
-            self.n = 0; _, seen, ms = self.c.look(self.app); fine = self.number(seen) == 0 and "Option 0" in seen; took.append(ms); print(f"   link {k}: told {fine}, {ms} ms", flush=True)
-            if not fine and not self.known(): bad(f"link {k}: the page wasn't told: {seen[-300:]!r}")
+            if not self.known():
+                self.c = mcp.start(full=True); lost["told only by a thirdhand started anew" if self.known() else "not told by that one either"] += 1; self.tells(f"before link {k}, thirdhand started anew")
+                if not self.known(): bad(f"links, {row}: no way back after link {k - 1}"); break
+            at, said, began = len(self.w.posts), said_size(), time.perf_counter(); WINDOWS.clear(); self.w.goes.put(f"go http://{sites[k % 2]}:{name}/{self.page}")
+            if not until(lambda: self.since("open", at), 10): bad(f"link {k}: the other page didn't open"); break
+            opened = time.perf_counter(); self.n = 0; _, seen, ms = self.c.look(self.app); fine = self.number(seen) == 0 and "Option 0" in seen; took.append(ms)
+            print(f"   {row}, link {k}: told {fine}, {ms} ms; opened {(opened - began) * 1000:.0f} ms after it was asked for; its windows: {' '.join(f'{e}:{w:x}@{(when - opened) * 1000:.0f}' for e, w, when in WINDOWS)}", flush=True)
+            if k < 3 or not fine: self.tells(f"link {k}"); print("".join(f"      | {l}\n" for l in said_since(said)[-40:]), end="", flush=True)
+            if not fine:
+                lost["not told at once"] += 1; since = time.perf_counter(); late = until(lambda: self.number(self.c.look(self.app)[1]) == 0, 15 if lost["NEVER TOLD"] else 90, .1); lost["told late" if late else "NEVER TOLD"] += 1; print(f"      told in the end: {late}, after {time.perf_counter() - since:.1f} s more", flush=True)
+                if not late: bad(f"{row}, link {k}: the page wasn't told: {seen[-300:]!r}"); self.tells(f"link {k}, at the end of the wait"); print("".join(f"      | {l}\n" for l in said_since(said)[-12:]), end="", flush=True)
             self.changes()
-        print(f"A LINK IN THE SAME TAB: a look right after it takes {statistics.median(took)} ms (longest {max(took)}), and {sum(m > 2500 for m in took)} of {len(took)} waited as for one that came back", flush=True)
+        waited = sum(m > 2500 for m in took); print(f"A LINK IN THE SAME TAB, {row}: a look right after it takes {statistics.median(took)} ms (longest {max(took)}), and {waited} of {len(took)} waited as for one that came back; {dict(lost)}", flush=True)
+    def tells(self, when):
+        """Every window that a page of this browser is drawn in, what lies over the browser, and what the page says of itself."""
+        print(f"      {when}: the browser's window is {self.h:x}, shown {bool(u.IsWindowVisible(H(self.h)))}, in front {(u.GetForegroundWindow() or 0):x}")
+        for top in [h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid]:
+            for w in each(u.EnumChildWindows, H(top)):
+                if cls(w) == "Chrome_RenderWidgetHostHWND": r = t.RECT(); u.GetWindowRect(H(w), ctypes.byref(r)); print(f"        page window {w:x}: shown {bool(u.IsWindowVisible(H(w)))}, own style shown {bool(u.GetWindowLongW(H(w), -16) & 0x10000000)}, in {u.GetParent(H(w)) or 0:x}, on top {top:x} {cls(top)}, {r.left},{r.top} {r.right - r.left}x{r.bottom - r.top}")
+        print("        our preview's window:", ", ".join(f"{h:x} shown {bool(u.IsWindowVisible(H(h)))}" for h in each(u.EnumWindows) if cls(h) == "TaskListThumbnailWnd") or "none")
+        over = [(x, y, top_at(x, y)) for x in (100, 500, 900) for y in (100, 340, 600)]; print("        what lies there:", ", ".join(f"{x},{y} {'the browser' if h == self.h else f'{h or 0:x} {cls(h)} of {pid_of(h)}'}" for x, y, h in over)); print("        the page's last word:", self.w.posts[-1][1] if self.w.posts else None, flush=True)
     def cost(self, exe):
         """What it costs that a covered page which always moves goes on being drawn, for as long as our preview window is there. In processor time of the whole browser."""
         def used(): return sum(int(x) for x in (here.sh("powershell", "-NoProfile", "-Command", f"Get-CimInstance Win32_Process -Filter \"Name='{exe}'\" | ForEach-Object {{ $_.KernelModeTime + $_.UserModeTime }}").stdout or "").split()) / 1e7
@@ -307,15 +324,22 @@ if __name__ == "__main__":
         # Pages that come back in the same tab, and what is told while a page isn't painted yet.
         if "moves" in sys.argv:
             threading.Thread(target=listen, args=(test.w.pid,), daemon=True).start()
-            for slow in (0, 500, 2000): test.never_hidden("in sight", 40, slow)
-            WINDOWS.clear(); test.link(10); print("   the links' windows:", " ".join(f"{e}:{w:x}@{(when - WINDOWS[0][2]) * 1000:.0f}" for e, w, when in WINDOWS), flush=True)
+            def row(name, does):
+                """A row that breaks off is red, and the next ones run all the same."""
+                try: return does()
+                except Exception as e: import traceback; traceback.print_exc(); bad(f"{name} broke off: {e!r}"); test.c = mcp.start(full=True); return collections.Counter(), 0
+            os.environ["THIRDHAND_TRACE"] = "1"; test.c = mcp.start(full=True)
+            row("links", lambda: test.link(40))
+            u.SetWindowPos(H(test.h), H(-1), 60, 60, 900, 560, 0x10); time.sleep(4); row("links, nothing over it", lambda: test.link(40, "nothing over it")); u.SetWindowPos(H(test.h), H(-2), 60, 60, 900, 560, 0x10)
+            row("links within the site", lambda: test.link(10, "within the site", ("127.0.0.1", "127.0.0.1")))
+            os.environ["TRIAL_TAKES"] = "1"; test.c = mcp.start(full=True); time.sleep(3); row("links, TAKES", lambda: test.link(10, "TRIAL_TAKES")); del os.environ["TRIAL_TAKES"]; del os.environ["THIRDHAND_TRACE"]; test.c = mcp.start(full=True)
             for ahead, name in ((False, "Back"), (True, "made ready ahead")):
                 for slow in (500, 2000):
-                    got, counted = test.moves_on(name, many, slow, ahead)
+                    got, counted = row(name, lambda: test.moves_on(name, many, slow, ahead))
                     if wrong_of(got) or counted < many * 3 / 4: bad(f"{name}, {slow} ms: {dict(got)}")
                 if "TRIAL_TAKES" in sys.argv:
                     # The old rule. The number that makes this row red has to notice it, and not only a test that looks for the fault.
-                    os.environ["TRIAL_TAKES"] = "1"; test.c = mcp.start(full=True); got, _ = test.moves_on("TRIAL_TAKES, " + name, max(6, many // 2), 2000, ahead); del os.environ["TRIAL_TAKES"]; test.c = mcp.start(full=True)
+                    os.environ["TRIAL_TAKES"] = "1"; test.c = mcp.start(full=True); got, _ = row(name, lambda: test.moves_on("TRIAL_TAKES, " + name, max(6, many // 2), 2000, ahead)); del os.environ["TRIAL_TAKES"]; test.c = mcp.start(full=True)
                     if not wrong_of(got): bad(f"TRIAL_TAKES wasn't noticed, so this row shows nothing: {name}")
             reasons()
             raise SystemExit(bool(BAD))

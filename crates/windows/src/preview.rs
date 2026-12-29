@@ -48,6 +48,7 @@ pub(crate) fn show(pid: u32) -> bool {
 pub(crate) fn anew() {
     static WINDOW: OnceLock<isize> = OnceLock::new();
     let window = *WINDOW.get_or_init(make);
+    clock::trace(&format!("the preview is shown anew, it was shown {}", crate::desk::shown(window)));
     *lock(&crate::sight::PREVIEWED) = clock::now();
     // SAFETY: a window of ours, shown and hidden by its own thread.
     unsafe {

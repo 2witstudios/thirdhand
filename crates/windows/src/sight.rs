@@ -204,6 +204,22 @@ pub(crate) fn fault(name: &str) -> bool {
 }
 pub(crate) static PREVIEWED: Mutex<Moment> = Mutex::new(Moment(Duration::ZERO));
 
+/// For the trial.
+pub(crate) fn says(page: isize, then: Moment) -> String {
+    let now = clock::now();
+    heard(|h| {
+        let ago = |at: Moment| now.since(at).as_millis();
+        let s = h.pages.get(&page).map(|s| (ago(s.since), s.gone.map(ago), s.new.map(ago)));
+        let missed = h.missed.get(&page).map(|m| ago(*m));
+        format!(
+            "shown {}, (since, gone, new) ms ago {s:?}, anew {}, missed {missed:?}, asked {}",
+            desk::shown(page),
+            ago(h.anew),
+            ago(then)
+        )
+    })
+}
+
 /// Whether it is drawn, and only not for long enough yet.
 pub(crate) fn young(page: isize) -> bool {
     desk::shown(page) && !told(page, clock::now())

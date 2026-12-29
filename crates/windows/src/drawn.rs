@@ -96,9 +96,12 @@ impl Walk {
         self.page.get_or_insert_with(|| node.key.clone());
         let (top, began) = (self.drawing.top, self.drawing.began);
         if let Some(page) = of(e, node.window, around, top) {
-            if page == 0 {
-                clock::trace("a page names no window that it is drawn in");
-            }
+            clock::trace(&format!(
+                "a page: window {page:x}, its own {:x}, around it {around:x}, by itself {:x}; {}",
+                node.window,
+                e.window_around(),
+                sight::says(page, began)
+            ));
             if page == 0 || !sight::told(page, began) {
                 self.drawing.hidden.push((top, page));
                 return false;
@@ -149,6 +152,7 @@ pub(crate) fn brings_back(pid: u32, windows: &[Win], drawing: &Drawing, until: M
     }
     let soon = || ears::until(pid, quirks::REDRAWN.min(clock::left(until)), shown);
     pages::wake(pid, windows);
+    clock::trace(&format!("hidden: {:x?}; waits for them", drawing.hidden));
     soon()
         || drawing.hidden.iter().any(|(_, page)| *page != 0 && sight::misses(*page)) && {
             preview::anew();

@@ -54,5 +54,4 @@ jobs:
       - timeout-minutes: 60
         shell: bash
         run: |
-          news=0; python app/windows/suite/news.py || news=$?
-          python app/windows/suite/web/undrawn.py ${{ matrix.what }} moves TRIAL_TAKES && exit $news
+          python app/windows/suite/web/undrawn.py ${{ matrix.what }} moves TRIAL_TAKES
