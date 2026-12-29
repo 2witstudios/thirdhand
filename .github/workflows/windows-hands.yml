@@ -167,6 +167,10 @@ jobs:
       - name: Test
         timeout-minutes: 9
         run: python app/windows/suite/${{ matrix.suite }}
+      - name: A question about the window for files, with two windows of the browser
+        if: (success() || failure()) && matrix.suite == 'names.py open'
+        timeout-minutes: 4
+        run: python app/windows/suite/web/two.py; $bad = $LASTEXITCODE; python app/windows/suite/web/two.py edge; exit ($bad -bor $LASTEXITCODE)
       # The last one here, since nothing unlocks the machine again.
       - name: Nothing is done behind the lock, and no key goes to a screen saver
         if: (success() || failure()) && matrix.suite == 'quick.py'
