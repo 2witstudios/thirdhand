@@ -32,3 +32,23 @@ fn a_number_that_says_nothing_is_not_taken_for_the_same_page() {
     assert_eq!(begins(None, Own::Odd, false, || true), Begins::Nothing);
     assert_eq!(begins(None, Own::Odd, true, || false), Begins::Page);
 }
+
+#[test]
+fn a_yes_for_one_website_is_none_for_another_that_was_read_since() {
+    let on = |pages: &[&str]| {
+        let place = pages.iter().rev().fold(Place::App, |around, page| Place::page(page, Some(&around)));
+        Control { role: Role::Button, label: "Pay".into(), place, ..Control::default() }
+    };
+    let (allowed, forbidden, outer) = ("https://a.example/", "https://b.example/", "https://c.example/");
+    let judged = on(&[allowed, outer]);
+    assert!(!another(&judged, &on(&[allowed, outer])));
+    // The frame went on, and another look has read it: the last read and the control agree, and the yes was for neither.
+    assert!(another(&judged, &on(&[forbidden, outer])));
+    assert!(another(&judged, &on(&["", outer])), "whose it is can't be told now");
+    assert!(another(&judged, &on(&[])), "it is in no page any more");
+    assert!(another(&on(&[]), &judged));
+    // The engine leaves out empty pages around, and puts the page that is shown in place of the tools for developers.
+    assert!(!another(&on(&[allowed]), &on(&[allowed, "", outer])));
+    assert!(!another(&judged, &on(&["devtools://devtools/bundled/inspector.html"])));
+    assert!(another(&judged, &Control { label: "Delete".into(), ..judged.clone() }));
+}

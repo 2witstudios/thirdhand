@@ -1,8 +1,8 @@
 //! Where in a browser's page another one begins. A website can have the browser keep quiet about it, by a role on the frame: the page in it
 //! is then a group, and the kind alone would put a forbidden website into the allowed page around it.
 
-use engine::place::Place;
-use engine::view::Role;
+use engine::place::{Place, Site};
+use engine::view::{Control, Role};
 use windows::Win32::UI::Accessibility::{
     IUIAutomationTextPattern, IUIAutomationValuePattern, UIA_DocumentControlTypeId, UIA_TextPatternId,
     UIA_ValuePatternId, UIA_ValueValuePropertyId,
@@ -129,6 +129,14 @@ pub(crate) fn stays(node: &Node) -> bool {
     let now = around.map(|e| e.can(UIA_ValuePatternId).map_or_else(String::new, address));
     let within = page.within.clone().map(Place::Page);
     now.is_some_and(|now| Place::page(&now, within.as_ref()) == node.control.place)
+}
+
+/// Whether this isn't the control any more that was judged. Its page can have gone to another website and been read again since, by another
+/// agent's look, and then it only agrees with that look. The engine changes nothing of the page itself, but shows a page in its developer tools.
+pub(crate) fn another(judged: &Control, now: &Control) -> bool {
+    let (was, is) = (judged.place.sites(), now.place.sites());
+    let moved = is.first() != was.first() && is.first() != Some(&&Site::Tools);
+    moved || now.role != judged.role || now.label != judged.label || now.secure != judged.secure
 }
 
 /// The page and the frame around a control that was read.
