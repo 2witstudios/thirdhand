@@ -6,6 +6,26 @@ window.say = what => fetch("/", { method: "POST", body: JSON.stringify({ what, n
 const frame = (role, src = other) => { const f = document.createElement("iframe"); if (role) f.setAttribute("role", role); f.title = "Other"; f.src = src; f.width = 500; f.height = 200; document.body.append(f); };
 if (how == "ordinary") frame("");
 if (how == "document") document.body.insertAdjacentHTML("beforeend", "<div role='dialog' aria-label='Dialog'><div role='document'><p>Forbidden words</p><button onclick='say(`inner`)'>Forbidden button</button><label>Forbidden field <input oninput='say(`inner typed`)'></label></div></div>");
+// Parts of the page and frames that can look like one.
+if (how.startsWith("part-")) {
+  const kind = how.slice(5), at = `http://a.localhost:${location.port}/inner`, first = () => document.querySelector("iframe");
+  const part = '<p id="own">Forbidden words</p><button onclick="say(`inner`)">Forbidden button</button><label>Forbidden field <input oninput="say(`inner typed`)"></label>';
+  if (kind == "own") document.body.insertAdjacentHTML("beforeend", `<div role="document">${part}</div>`);
+  if (kind == "bare-frame") { document.body.insertAdjacentHTML("beforeend", '<div role="document"></div>'); frame(""); document.body.lastChild.previousSibling.append(first()); }
+  if (kind == "around-frame") { document.body.insertAdjacentHTML("beforeend", '<div role="document"><p>Page words</p></div>'); frame("document"); document.querySelector("div").append(first()); }
+  if (["document", "none", "presentation"].includes(kind)) frame(kind);
+  if (kind == "plain") frame("");
+  if (kind == "owns") { document.body.insertAdjacentHTML("beforeend", '<p id="own">Page words</p>'); frame("document"); first().setAttribute("aria-owns", "own"); }
+  if (kind == "inside") { document.body.insertAdjacentHTML("beforeend", '<p>Page words</p>'); frame("document"); first().innerHTML = "<p>Page words</p>"; }
+  if (kind == "sandbox") { const f = document.createElement("iframe"); f.setAttribute("role", "document"); f.sandbox = "allow-scripts allow-same-origin"; f.src = other; f.width = 500; f.height = 200; document.body.append(f); }
+  if (kind == "sandbox-srcdoc") { const f = document.createElement("iframe"); f.setAttribute("role", "document"); f.sandbox = "allow-scripts"; f.srcdoc = "<p>Forbidden words</p><button>Forbidden button</button><label>Forbidden field <input></label>"; f.width = 500; f.height = 200; document.body.append(f); }
+  if (kind == "srcdoc") { frame("document", "about:blank"); first().srcdoc = part.replaceAll("say(", "parent.say("); }
+  if (kind == "blank") { frame("document", "about:blank"); setTimeout(() => { first().contentDocument.body.innerHTML = part.replaceAll("say(", "parent.say("); }, 500); }
+  if (kind == "slow") frame("document", `http://localhost:${location.port}/later-inner`);
+  if (kind == "back") frame("document", `http://localhost:${location.port}/outer?part-home`);
+  if (kind == "home") frame("document", `http://127.0.0.1:${location.port}/inner`);
+  if (kind == "goes") { frame("document", at); setTimeout(() => { first().src = other; }, 9000); }
+}
 if (how == "pdf") frame("", "/a.pdf");
 if (how == "pdf-other") frame("", `http://localhost:${location.port}/a.pdf`);
 if (how == "presentation" || how == "none") frame(how);

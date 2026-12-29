@@ -87,6 +87,13 @@ fn leads(id: &str, text: Option<bool>, around: Own, inside: Own) -> bool {
     id == "RootWebArea" && text == Some(true) && another
 }
 
+/// Whether a document is a part of the page around it, by a role that the page gave it. It has things in it that are in the same frame. What
+/// Chromium puts around another frame has none, and also one that holds such a frame says nothing of it: that begins by its own number.
+fn part(around: Option<Frame>, its: Own, kids: impl FnOnce() -> Vec<Own>) -> bool {
+    let same = |o: &Own| matches!(o, Own::In(own) if Some(*own) == around);
+    same(&its) && kids().iter().any(same)
+}
+
 /// Puts an element with which another page begins into that one, and gives the frame that what is inside it is in.
 pub(crate) fn enters(e: &Element, node: &mut Node, around: &Around) -> Option<Frame> {
     let (document, own) = (read::sort(e) == UIA_DocumentControlTypeId, own(&node.key.0));
@@ -96,6 +103,11 @@ pub(crate) fn enters(e: &Element, node: &mut Node, around: &Around) -> Option<Fr
         (node.control.role, node.control.value) = (Role::Page, e.text(UIA_ValueValuePropertyId));
     };
     if around.place.is_page() {
+        let kids = || e.kids().iter().map(|k| self::own(&k.number_in_system())).collect();
+        let document = document && !part(around.frame, own, kids);
+        if !document && node.control.role == Role::Page {
+            node.control.role = Role::Group;
+        }
         match begins(around.frame, own, document, || root(e)) {
             Begins::Nothing => return inside.filter(|_| around.frame.is_some()),
             Begins::Page => page(node),

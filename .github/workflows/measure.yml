@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-frames-ask] } }
+on: { push: { branches: [pu/measure-parts] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -38,7 +38,7 @@ jobs:
     needs: build
     runs-on: ${{ matrix.os }}
     timeout-minutes: 62
-    strategy: { fail-fast: false, max-parallel: 8, matrix: { os: [windows-2025, windows-11-arm], suite: [web/frames_ask.py chrome, web/frames_ask.py edge] } }
+    strategy: { fail-fast: false, max-parallel: 8, matrix: { os: [windows-2025, windows-11-arm], suite: [web/parts.py chrome, web/parts.py edge, web/frames.py chrome, web/frames.py edge] } }
     env: { PYTHONUTF8: 1, THIRDHAND_TRACE: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

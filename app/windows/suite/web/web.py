@@ -17,6 +17,7 @@ class Web:
             def do_GET(self):
                 web.asked.append((round(time.time(), 1), self.path))
                 if self.path in ("/slow", "/picture"): return self.slow()
+                if self.path == "/later-inner": time.sleep(9); self.path = "/inner"
                 if self.path == "/goes" and web.parks: web.parks -= 1; return threading.Event().wait()
                 if self.path == "/goes": where = web.goes.get(); web.sent.append(time.perf_counter()); self.send_response(200); self.end_headers(); return self.wfile.write(where.encode())
                 if self.path.startswith("/till"): self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); return self.wfile.write(b"<!doctype html><title>Till</title><button>Pay now</button>")
