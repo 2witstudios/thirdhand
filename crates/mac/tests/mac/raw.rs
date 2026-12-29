@@ -55,6 +55,24 @@ fn get(el: &AXUIElement, name: &'static str) -> Option<CFRetained<CFType>> {
     }
 }
 
+/// What has the cursor in this app, and the window or sheet that it is in: the role and the name of each, and what macOS calls that one.
+pub(crate) fn cursor(pid: i32) -> Option<[String; 4]> {
+    let up = |el: &AXUIElement, name| get(el, name)?.downcast::<AXUIElement>().ok();
+    // SAFETY: takes any number.
+    let first = up(&unsafe { AXUIElement::new_application(pid) }, "AXFocusedUIElement")?;
+    let says = |el: &AXUIElement, name| text(el, name).unwrap_or_default();
+    let role = says(&first, "AXRole");
+    let mut at = first;
+    for _ in 0..80 {
+        let now = says(&at, "AXRole");
+        if ["AXWindow", "AXSheet"].contains(&&*now) {
+            return Some([role, now, title(&at), says(&at, "AXIdentifier")]);
+        }
+        at = up(&at, "AXParent")?;
+    }
+    None
+}
+
 pub(crate) fn title(el: &AXUIElement) -> String {
     text(el, "AXTitle").or_else(|| text(el, "AXDescription")).unwrap_or_default()
 }

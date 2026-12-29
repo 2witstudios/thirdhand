@@ -1,10 +1,12 @@
 //! Two windows of one browser, and the system's window for files is opened from the older one, which is listed second. A question about
 //! that window may name the one it was opened from or none, and never the other one or its website. What could open a file there without
-//! its button is refused, and nobody is asked.
+//! its button is refused, and nobody is asked. Return goes to what has the cursor, wherever that is.
 //! Not shown red on a Mac: without the mend it was red on Windows only (run 52534571964), and the rule is in the shared code.
 
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use engine::guard::{Ask, Question, Said};
 use engine::rules::{Answer, Caller, Rule, Where};
@@ -21,15 +23,15 @@ pub(super) const PAGE: &str =
 pub(super) const NEWER: &str =
     "<!doctype html><title>Newer</title><p>The newer page</p><button>Other</button>";
 
-/// Says no, and keeps each question whole.
+/// Says no, or yes if it is told to, and keeps each question whole.
 #[derive(Default)]
-struct Person(Mutex<Vec<(String, String)>>);
+struct Person(Mutex<Vec<(String, String)>>, AtomicBool);
 
 impl Ask for Person {
     fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
         println!("       asked: {question:#?}");
         self.0.lock().unwrap().push((question.window.clone(), format!("{question:?}")));
-        Said::No
+        if self.1.load(Relaxed) { Said::Once } else { Said::No }
     }
 }
 
@@ -63,18 +65,61 @@ fn row(view: &View, name: &str) -> Option<Control> {
     inside(view).find(|c| c.role == Role::Row && c.words().starts_with(name)).cloned()
 }
 
-/// Has the newer window listed first, as the window for files can bring its own one over it: then the first one would be right.
-fn newer_first(mac: &Mac, app: &App, run: i32) {
-    let first = |v: &View| windows(v).first().is_some_and(|name| name.starts_with("Newer"));
+/// Has this window listed first, as the window for files can bring its own one over the newer one: then the first one would be right.
+fn puts_first(mac: &Mac, app: &App, run: i32, one: &str) {
+    let first = |v: &View| windows(v).first().is_some_and(|name| name.starts_with(one));
     let view = until(mac, app, "windows", |v| !windows(v).is_empty());
     if !first(&view) {
         println!("       raised, as they were listed as {:?}", windows(&view));
-        let newer = raw::find(run, "AXWindow", "Newer").expect("the newer window");
+        let window = raw::find(run, "AXWindow", one).expect("the window");
         // SAFETY: an action that every window has.
-        let _ = unsafe { newer.perform_action(&CFString::from_static_str("AXRaise")) };
+        let _ = unsafe { window.perform_action(&CFString::from_static_str("AXRaise")) };
     }
-    let view = until(mac, app, "the newer window first", first);
+    let view = until(mac, app, "that window first", first);
     println!("       the windows, as they are listed: {:?}", windows(&view));
+}
+
+/// Return with the cursor in the list of the window for files, which would open the file there. It isn't done, also after a yes, and if
+/// anybody is asked the other window isn't named.
+fn return_in_the_list(
+    browser: &str,
+    mac: &Mac,
+    app: &App,
+    engine: &Engine,
+    person: &Person,
+    other: &str,
+) -> Option<String> {
+    let run = i32::try_from(app.run).unwrap();
+    puts_first(mac, app, run, "Older");
+    let listed = |[role, _, _, id]: &[String; 4]| {
+        id == "open-panel" && ["AXOutline", "AXTable", "AXList", "AXBrowser"].contains(&&**role)
+    };
+    let end = clock::now() + Duration::from_secs(5);
+    let cursor = loop {
+        let cursor = raw::cursor(run);
+        if cursor.as_ref().is_some_and(listed) || clock::now() > end {
+            break cursor;
+        }
+        std::thread::park_timeout(Duration::from_millis(100));
+    };
+    println!("       the cursor before Return in the list: {cursor:?}");
+    if !cursor.as_ref().is_some_and(listed) {
+        return Some(format!("NOT SHOWN, Return in the list: the cursor is in {cursor:?}"));
+    }
+    person.1.store(true, Relaxed);
+    let call = Call { caller: caller(), person, cancelled: &|| false };
+    let out = engine.act(&call, browser, &json!([{ "do": "press", "target": "return" }]));
+    person.1.store(false, Relaxed);
+    let asked = std::mem::take(&mut *person.0.lock().unwrap());
+    println!("       Return in the list, after a yes: asked {} times, {:?}", asked.len(), out.receipts);
+    // One that went would close the window, and the page would have the file.
+    std::thread::park_timeout(Duration::from_secs(2));
+    let open =
+        mac.read(app, Scope::Whole, clock::now() + LONGEST_CALL).map(|v| named(&v, "Cancel").is_some());
+    let names = asked.iter().any(|(window, all)| window.contains("Newer") || all.contains(other));
+    let right = out.failed && !names && matches!(open, Ok(true));
+    println!("       the window for files is open after it: {open:?}");
+    (!right).then(|| format!("Return in the list: names the newer one {names}, open {open:?}: {}", out.text))
 }
 
 pub(super) fn names(browser: &str, mac: &Mac, app: &App, port: u16) {
@@ -128,7 +173,12 @@ pub(super) fn names(browser: &str, mac: &Mac, app: &App, port: u16) {
     let person = Person::default();
     let mut wrong = Vec::new();
     let mut asks = |does: &str, target: &str, refused: bool| {
-        newer_first(mac, app, run);
+        puts_first(mac, app, run, "Newer");
+        // Return goes to what has the cursor, so where that is known to be in the newer window a question may name it.
+        let cursor = raw::cursor(run);
+        println!("       the cursor before it: {cursor:?}");
+        let its = |[_, role, name, _]: &[String; 4]| role == "AXWindow" && name.starts_with("Newer");
+        let goes_there = does == "press" && cursor.as_ref().is_some_and(its);
         let call = Call { caller: caller(), person: &person, cancelled: &|| false };
         let out = engine.act(&call, browser, &json!([{ "do": does, "target": target }]));
         let asked = std::mem::take(&mut *person.0.lock().unwrap());
@@ -150,7 +200,7 @@ pub(super) fn names(browser: &str, mac: &Mac, app: &App, port: u16) {
             wrong.push(format!("{does} {target:?}: nothing was asked: {}", out.text));
         }
         for (window, all) in asked {
-            if window.contains("Newer") || all.contains(&other) {
+            if !goes_there && (window.contains("Newer") || all.contains(&other)) {
                 wrong.push(format!("{does} {target:?} names the other window: {all}"));
             }
         }
@@ -170,6 +220,7 @@ pub(super) fn names(browser: &str, mac: &Mac, app: &App, port: u16) {
     // The key that does the same.
     until(mac, app, "the button still there", |v| opens(v).is_some());
     asks("press", "return", true);
+    wrong.extend(return_in_the_list(browser, mac, app, &engine, &person, &other));
 
     let view = until(mac, app, "the way out", |v| named(v, "Cancel").is_some());
     act(mac, app, &view, Action::Press(named(&view, "Cancel").unwrap())).unwrap();
