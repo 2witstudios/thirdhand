@@ -118,15 +118,15 @@ impl Sight {
         self.tabs.push((window, shown, now));
     }
 
-    /// What the browser said since: whether this is still shown, or nothing if it didn't answer.
-    fn heard(&mut self, window: i64, shown: &Shown, is: Option<bool>, now: Moment) {
+    /// What the browser said since: whether this tab and this page are still shown, each nothing if it didn't answer.
+    fn heard(&mut self, window: i64, shown: &Shown, is: [Option<bool>; 2], now: Moment) {
         let Some(at) = self.tabs.iter().position(|(w, s, _)| *w == window && s == shown) else { return };
-        if is == Some(true) {
+        if is == [Some(true); 2] {
             self.tabs[at].2 = now;
-        } else if is == Some(false) || now.since(self.tabs[at].2) > GAP {
+        } else if is.contains(&Some(false)) || now.since(self.tabs[at].2) > GAP {
             self.tabs.swap_remove(at);
-            // What has come instead is for a read to say. The claim is for that one.
-            let claim = self.claim.take().filter(|_| is.is_some());
+            // Another page is there, and a read has to say which. The claim is for that one, unless the tab was away.
+            let claim = self.claim.take().filter(|_| is == [Some(true), Some(false)]);
             self.broke(window);
             self.claim = claim;
         }
@@ -202,8 +202,8 @@ pub(crate) fn steps(window: Option<i64>) {
     lock(&SIGHT).steps(window, clock::now());
 }
 
-/// The tab by the same two answers as a read goes by, and then the page by each step of the way to it. Nothing if the browser doesn't say.
-fn is_shown(shown: &Shown) -> Option<bool> {
+/// The tab by the same two answers as a read goes by, and the page by each step of the way to it. Nothing if the browser doesn't say.
+fn is_shown(shown: &Shown) -> [Option<bool>; 2] {
     let until = clock::now() + ANSWER;
     let says = |el: &El, name, right: &dyn Fn(Value) -> bool| match el.get(name, until) {
         Ok(value) => Some(right(value)),
@@ -211,17 +211,11 @@ fn is_shown(shown: &Shown) -> Option<bool> {
         Err(_) => Some(false),
     };
     let on = |value: Value| value.flag() == Some(true) || value.text() == "1";
-    if let Some(tab) = &shown.tab
-        && !(says(tab, "AXValue", &on)? || says(tab, "AXSelected", &on)?)
-    {
-        return Some(false);
-    }
-    for step in shown.way.windows(2) {
-        if !says(&step[0], "AXChildren", &|value| value.elements().contains(&step[1]))? {
-            return Some(false);
-        }
-    }
-    Some(true)
+    let tab = |tab: &El| Some(says(tab, "AXValue", &on)? || says(tab, "AXSelected", &on)?);
+    let mut way = shown.way.windows(2);
+    let on_its_way = |step: &[El]| says(&step[0], "AXChildren", &|all| all.elements().contains(&step[1]));
+    let page = way.find_map(|step| Some(on_its_way(step)).filter(|is| *is != Some(true)));
+    [shown.tab.as_ref().map_or(Some(true), tab), page.unwrap_or(Some(true))]
 }
 
 #[cfg(test)]

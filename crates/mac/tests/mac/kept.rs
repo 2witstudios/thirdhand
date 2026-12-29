@@ -66,7 +66,7 @@ impl Trial {
         let all = old.map(usize::from).iter().sum::<usize>() + usize::from(wrong);
         self.wrong.set(self.wrong.get() + all);
         let good = all == 0 && (theirs || heard == right);
-        assert!(self.planted || self.counts || good, "{heard:?}: {look}\n{}", out.text);
+        assert!(self.planted || self.counts.get() || good, "{heard:?}: {look}\n{}", out.text);
         assert!(said(from, "free", 5000).is_some(), "it wasn't busy");
     }
 
@@ -199,6 +199,10 @@ impl Trial {
                     "Back to an unread page, {after:?} ms after the agent's click, by a key {by_key}"
                 );
                 self.goes_by(&what, n, 500, from, &told, true);
+                let from = mark();
+                self.presses("Leave it");
+                said(from, "away", 10_000).expect("it wasn't left");
+                pause(500);
             }
         }
         self.row("Back to an unread page");
@@ -226,11 +230,12 @@ impl Trial {
             "RESULT {}: {waited} of 10 plain links were waited for, the longest {longest:?}",
             self.browser
         );
-        assert!(self.counts || waited == 0, "a link was waited for");
+        assert!(self.counts.get() || waited == 0, "a link was waited for");
     }
 
     /// Chrome alone does this. A known limit where the agent's own click leads there, so it is only counted, in a trial.
     pub(super) fn ahead(&self, port: u16) {
+        let counts = self.counts.replace(true);
         for n in 0..self.rounds / 2 {
             let from = mark();
             let slow = if n % 4 < 2 { 500 } else { 2000 };
@@ -241,7 +246,8 @@ impl Trial {
             let told = self.does(&json!([{"do": "click", "target": "Go on"}]));
             self.goes_by("made ready ahead", n, 700, from, &told, false);
         }
-        println!("       made ready ahead: {} wrong", self.wrong.take());
+        println!("RESULT made ready ahead: {} wrong", self.wrong.take());
+        self.counts.set(counts);
     }
 
     /// The look alone, right after the person has brought the window back.

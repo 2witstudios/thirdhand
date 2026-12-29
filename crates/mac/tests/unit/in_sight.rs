@@ -69,7 +69,7 @@ fn one_window_does_not_set_another_back() {
     sight.shows(8, other.clone(), at(100), LONG);
     sight.since(8, at(100), up(100));
     assert!(sight.looks(at(250), up(250), |window| window != 8));
-    sight.heard(8, &other, None, at(1200));
+    sight.heard(8, &other, [None; 2], at(1200));
     sight.broke(8);
     assert_eq!(sight.looked, Some(at(250)));
     assert!(sight.looks(at(500), up(500), |_| true));
@@ -118,9 +118,9 @@ fn a_tab_that_they_left_and_came_back_to_begins_anew() {
     let ((shop, _), mut sight) = (tabs(), began());
     sight.shows(7, shop.clone(), at(10), LONG);
     assert_eq!(sight.since(7, at(10), up(10)), at(10));
-    sight.heard(7, &shop, Some(true), at(250));
+    sight.heard(7, &shop, [Some(true); 2], at(250));
     assert_eq!(sight.since(7, at(300), up(300)), at(10));
-    sight.heard(7, &shop, Some(false), at(500));
+    sight.heard(7, &shop, [Some(true), Some(false)], at(500));
     sight.shows(7, shop, at(900), LONG);
     assert_eq!(sight.since(7, at(900), up(900)), at(900));
 }
@@ -130,10 +130,10 @@ fn a_browser_that_does_not_say_which_tab_it_shows_is_not_known_for_long() {
     let ((shop, _), mut sight) = (tabs(), began());
     sight.shows(7, shop.clone(), at(10), LONG);
     sight.since(7, at(10), up(10));
-    sight.heard(7, &shop, None, at(700));
+    sight.heard(7, &shop, [None; 2], at(700));
     (sight.looked, sight.awake) = (Some(at(700)), up(700));
     assert_eq!(sight.since(7, at(700), up(700)), at(10));
-    sight.heard(7, &shop, None, at(1200));
+    sight.heard(7, &shop, [None; 2], at(1200));
     (sight.looked, sight.awake) = (Some(at(1200)), up(1200));
     assert_eq!(sight.since(7, at(1200), up(1200)), at(1200));
 }
@@ -174,9 +174,9 @@ fn a_page_that_they_left_and_came_back_to_begins_anew() {
     sight.shows(7, tab(1, 11), at(500), LONG);
     assert_eq!(sight.since(7, at(500), up(500)), at(500));
     // What is said of the one that was left says nothing of this one.
-    sight.heard(7, &tab(1, 12), Some(false), at(600));
+    sight.heard(7, &tab(1, 12), [Some(true), Some(false)], at(600));
     assert_eq!(sight.since(7, at(600), up(600)), at(500));
-    sight.heard(7, &tab(1, 11), Some(false), at(650));
+    sight.heard(7, &tab(1, 11), [Some(true), Some(false)], at(650));
     sight.shows(7, tab(1, 11), at(700), LONG);
     assert_eq!(sight.since(7, at(700), up(700)), at(700));
 }
@@ -209,7 +209,7 @@ fn a_page_that_comes_by_the_agents_step_is_not_waited_for() {
     assert_eq!(since(&mut sight, 5800), at(5800));
     // The thread that looks may see first that the page is gone. Until a read has seen what has come, nothing is known.
     let mut sight = clicked();
-    sight.heard(7, &tab(1, 11), Some(false), at(5200));
+    sight.heard(7, &tab(1, 11), [Some(true), Some(false)], at(5200));
     assert!(sight.windows.is_empty());
     assert_eq!(since(&mut sight, 5300), at(5300));
     sight.shows(7, tab(1, 12), at(5400), STILL);
@@ -225,7 +225,7 @@ fn a_page_that_was_shown_before_is_waited_for_whoever_brought_it_back() {
     assert_eq!(since(&mut sight, 6100), at(6100));
     // Nobody has read what was there in between.
     let mut sight = clicked();
-    sight.heard(7, &tab(1, 11), Some(false), at(5200));
+    sight.heard(7, &tab(1, 11), [Some(true), Some(false)], at(5200));
     sight.shows(7, tab(1, 11), at(5400), STILL);
     assert_eq!(since(&mut sight, 5400), at(5400));
 }
@@ -246,10 +246,13 @@ fn what_may_not_be_the_agents_is_waited_for() {
     waited(&nothing, tab(1, 12), 5400, Duration::from_millis(100));
     waited(&nothing, tab(1, 12), 5400, Duration::from_millis(2399));
     // The browser didn't say what it shows, the window was covered meanwhile, or nobody looked for a while.
-    waited(&|s| s.heard(7, &tab(1, 11), None, at(5200)), tab(1, 12), 5400, STILL);
+    waited(&|s| s.heard(7, &tab(1, 11), [None; 2], at(5200)), tab(1, 12), 5400, STILL);
     waited(&|s| s.broke(7), tab(1, 12), 5400, STILL);
     waited(&|s| assert!(s.looks(at(5200), up(5200), |_| false)), tab(1, 12), 5400, STILL);
     waited(&|s| assert!(s.looks(at(6000), up(6000), |_| true)), tab(1, 12), 6100, STILL);
+    // Another tab was there for a moment, as one that opens, signs them in and shuts itself.
+    waited(&|s| s.heard(7, &tab(1, 11), [Some(false), Some(true)], at(5200)), tab(1, 12), 5400, STILL);
+    waited(&|s| s.heard(7, &tab(1, 11), [Some(false); 2], at(5200)), tab(1, 12), 5400, STILL);
     // The step was in another window, or another step has come that leads nowhere.
     waited(&|s| s.steps(None, at(5100)), tab(1, 12), 5400, STILL);
     waited(&|s| s.steps(Some(8), at(5100)), tab(1, 12), 5400, STILL);

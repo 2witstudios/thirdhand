@@ -8,7 +8,6 @@
 #[allow(dead_code)]
 mod form;
 mod kept;
-// Only a key and a click of the person's are used here.
 #[allow(dead_code)]
 mod panel;
 mod raw;
@@ -87,7 +86,7 @@ struct Trial {
     wrong: Cell<usize>,
     rounds: usize,
     /// Rounds that go wrong are only counted, for hands without the mend, and how much more often some rows are gone through.
-    counts: bool,
+    counts: Cell<bool>,
     times: usize,
     /// What was said before is another browser's.
     began: usize,
@@ -125,7 +124,7 @@ fn tries(browser: &'static str, folder: &Path, port: u16, planted: bool) {
         planted,
         wrong: Cell::new(0),
         rounds: if planted { ROUNDS / 2 } else { ROUNDS },
-        counts: std::env::var("THIRDHAND_COUNTS").is_ok(),
+        counts: Cell::new(std::env::var("THIRDHAND_COUNTS").is_ok()),
         times: std::env::var("THIRDHAND_TIMES").map_or(1, |n| n.parse().unwrap()),
         began,
     };
@@ -230,7 +229,8 @@ impl Trial {
     fn row(&self, what: &str) {
         let wrong = self.wrong.take();
         println!("       {}, {what}: {wrong} wrong, with the wait taken out: {}", self.browser, self.planted);
-        assert!(self.counts || if self.planted { wrong >= 2 } else { wrong == 0 }, "{what}: {wrong} wrong");
+        let right = if self.planted { wrong >= 2 } else { wrong == 0 };
+        assert!(self.counts.get() || right, "{what}: {wrong} wrong");
     }
 
     fn refused(&self) {
