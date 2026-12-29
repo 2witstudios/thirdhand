@@ -1,0 +1,25 @@
+name: Measure
+run-name: "Their click between the last field and Save, with that moment made 8 ms long"
+on: { push: { branches: [pu/choice-savegap] } }
+permissions: { contents: read, actions: read }
+jobs:
+  left:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-2025], what: [with, without] } }
+    env: { PYTHONUTF8: 1, PROOF: "." }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}", run-id: 52604673362, github-token: "${{ github.token }}" }
+      - run: git checkout -- app/windows/suite
+      - run: |
+          rustup toolchain install
+          python .github/gap.py ${{ matrix.what }}; if ($LASTEXITCODE) { exit 1 }
+          cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+          Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
+      - run: proof/apps/windows/build.ps1 win32,winforms
+      - run: ./.github/clear-desktop.ps1
+      - run: |
+          foreach ($app in "winforms", "win32") { "PART ${{ matrix.what }}, $app"; python app/windows/suite/unleft.py $app 0; "PART ${{ matrix.what }}, ${app}: exit $LASTEXITCODE" }
+          exit 0
