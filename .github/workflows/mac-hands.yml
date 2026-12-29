@@ -11,7 +11,7 @@ jobs:
     # There is one hosted Mac with macOS 27, so only a commit that says [macOS 27] takes it: one for each larger change.
     # [macOS 26 only] is for a test that was mended for that one.
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         os: [macos-15]
         part: [1, 2]
@@ -37,4 +37,7 @@ jobs:
         if: "!cancelled()"
         timeout-minutes: 65
         env: { LOOP: alone, MINUTES: 58 }
-        run: crates/mac/tests/hosted.sh contract | grep -v "their window over the form"
+        # The first one settles it, so this job goes red with it, and the other one is stopped.
+        run: |
+          crates/mac/tests/hosted.sh contract | grep -v "their window over the form" | tee told
+          grep -q "RESULT: 0 of" told
