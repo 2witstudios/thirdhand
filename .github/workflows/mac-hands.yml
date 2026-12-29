@@ -44,10 +44,10 @@ jobs:
         timeout-minutes: 45
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh files
-      # The one row that no run has shown yet.
-      - name: Two windows for saving in Chrome
-        if: ${{ !cancelled() && matrix.os == 'macos-15' }}
-        timeout-minutes: 6
+      # The rows that no run has shown yet.
+      - name: Two windows for saving in Chrome, and a click while half a name is written
+        if: ${{ !cancelled() }}
+        timeout-minutes: 9
         env: { THIRDHAND_TRACE: 1, THIRDHAND_TWO: 1 }
         run: crates/mac/tests/hosted.sh names
       - name: The hands' own tests
