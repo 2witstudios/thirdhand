@@ -26,6 +26,7 @@ use hands::{Action, App, Hands, Scope};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_MOVE, MOUSEINPUT, SendInput,
+    VK_Q,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowW, GWLP_HWNDPARENT, GetSystemMetrics, PostMessageW, SC_MINIMIZE, SM_CXSCREEN, SM_CYSCREEN,
@@ -34,11 +35,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{HSTRING, w};
 
 mod person;
+#[allow(dead_code)]
+mod scene;
 mod stage;
 use person::{
     click, click_beside_the_apps, click_in, kind_in_front, minimised, on_the_taskbar, run_of, shown,
     switch_to, title_in_front,
 };
+use scene::text;
 use stage::{at_full, folder, open, pass, unheard, wait};
 
 fn named(title: &str) -> HWND {
@@ -234,7 +238,7 @@ fn a_lent_app_orders_its_own_windows() {
 }
 
 /// Their click is just bringing the app forward as a field in its other window is about to get the focus. Asked for in the middle of
-/// that, Windows leaves nothing in front, and what they type goes nowhere until they click again.
+/// that, Windows leaves nothing in front, and what they type goes nowhere until they click again. In every fourth round no step is done.
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn their_click_goes_before_the_focus() {
@@ -242,8 +246,8 @@ fn their_click_goes_before_the_focus() {
     let form = open(&folder, 0, "two");
     let (elsewhere, app) = (shown(form.front().unwrap()), form.hands.find("Contract").unwrap());
     let own = named("Theirs");
-    let mut lost = Vec::new();
-    for round in 0..80 {
+    let mut wrong = Vec::new();
+    for round in 0..120 {
         switch_to(elsewhere);
         wait(&form.hands, "another app", || form.front() == run_of(elsewhere));
         pass(&form, 300);
@@ -251,25 +255,40 @@ fn their_click_goes_before_the_focus() {
             let name = view.controls.iter().find(|c| c.label == "Name").unwrap();
             Action::Write(name.clone(), format!("a{round}"))
         });
+        let before = ["Theirs", "Contract"].map(text);
         // It takes the hands some milliseconds until they ask for the focus, and the click comes at each of them in turn. The app is
         // busy just then, as else it comes forward at once, and Windows seldom has the time to go wrong.
-        let later = Duration::from_micros(100) * round;
+        let (later, alone) = (Duration::from_micros(200) * (round / 4 + round % 4 * 10), round % 4 == 3);
         let since = form.hands.now();
         let did = std::thread::scope(|s| {
-            let does = s.spawn(|| form.hands.act(permit, since + Duration::from_secs(1)));
+            let does = (!alone).then(|| s.spawn(|| form.hands.act(permit, since + Duration::from_secs(1))));
             while form.hands.now().since(since) < later {
                 std::hint::spin_loop();
             }
             // SAFETY: a window of the test's form, and a message without content.
             unsafe { PostMessageW(Some(own), WM_APP + 3, WPARAM(0), LPARAM(0)) }.unwrap();
             click_in(own);
-            does.join().unwrap()
+            does.map(|does| does.join().unwrap())
         });
         pass(&form, 300);
-        println!("{round}, {later:?} after the step began: {:?} is in front, {did:?}", title_in_front());
-        if title_in_front() != "Theirs" {
-            lost.push((round, title_in_front()));
+        person::tap(VK_Q);
+        pass(&form, 100);
+        let (now, front) = (["Theirs", "Contract"].map(text), title_in_front());
+        let letter = |n: usize| now[n].matches('q').count() > before[n].matches('q').count();
+        let went = if letter(0) {
+            "their field"
+        } else if letter(1) {
+            "the agent's field"
+        } else {
+            "nowhere"
+        };
+        let wrote = now[1].replace('q', "") == format!("a{round}");
+        println!(
+            "{round}, {later:?} after the step began: the letter went to {went}, {front:?} is in front, {did:?}, written {wrote}"
+        );
+        if went != "their field" || !alone && !wrote {
+            wrong.push((round, went, wrote));
         }
     }
-    assert!(lost.is_empty(), "what they type goes elsewhere: {lost:?}");
+    assert!(wrong.is_empty(), "the letter went elsewhere, or the step did nothing: {wrong:?}");
 }
