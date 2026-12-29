@@ -139,7 +139,8 @@ pub(crate) fn to_app(run: i32, code: u16, writes: &str) {
 
 fn cursor(run: i32) -> Option<CFRetained<AXUIElement>> {
     // SAFETY: any number will do.
-    get(&unsafe { AXUIElement::new_application(run) }, "AXFocusedUIElement")?.downcast().ok()
+    let app = unsafe { AXUIElement::new_application(run) };
+    get(&app, "AXFocusedUIElement")?.downcast().ok()
 }
 
 /// Sets the text of what has the cursor, as our hands do, but without looking what it is.
