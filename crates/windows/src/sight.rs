@@ -232,6 +232,11 @@ pub(crate) fn looked(page: isize, bare: bool) {
     }
 }
 
+/// Whether it is in sight, not for long enough yet, and nothing is known of what was in it.
+pub(crate) fn is_new(page: isize) -> bool {
+    young(page) && heard(|h| h.pages.get(&page).is_some_and(|s| s.bare.is_none()))
+}
+
 /// Whether it is in sight and was empty when last looked at: it may fill, and then needn't wait.
 pub(crate) fn may_fill(page: isize) -> bool {
     young(page) && heard(|h| h.pages.get(&page).is_some_and(|s| s.bare.is_some() && !s.filled))

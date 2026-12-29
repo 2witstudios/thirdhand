@@ -57,11 +57,6 @@ fn up(from: isize) -> Option<isize> {
 /// If two that are shown say so, one is just going, and none is taken.
 fn shows(e: &Element, top: isize) -> Option<isize> {
     let page = Some(e.number_in_system()).filter(|n| !n.is_empty())?;
-    let inside = |w: isize| {
-        let uia = uia::uia().ok()?;
-        // SAFETY: an ordinary call; a window that is gone gives an error.
-        unsafe { uia.api.ElementFromHandleBuildCache(at(w), &uia.first) }.ok().map(Element::from)
-    };
     let holds = |w: &isize| inside(*w).is_some_and(|w| w.kids().iter().any(|k| k.number_in_system() == page));
     let shown = desk::inside(top).into_iter().filter(|w| desk::class(*w) == PAGE && desk::shown(*w));
     only(shown.filter(holds))
@@ -78,6 +73,24 @@ fn empty(page: &Element) -> bool {
     let all = page
         .ask(|e| unsafe { e.FindAll(TreeScope_Children, &uia::uia()?.api.CreateTrueCondition()?)?.Length() });
     all == Ok(0)
+}
+
+/// What Chromium says of the window that a page is drawn in, with what is right inside it.
+fn inside(page: isize) -> Option<Element> {
+    let uia = uia::uia().ok()?;
+    // SAFETY: an ordinary call; a window that is gone gives an error.
+    unsafe { uia.api.ElementFromHandleBuildCache(at(page), &uia.first) }.ok().map(Element::from)
+}
+
+/// Asks each window here that has only just come whether the browser has anything to tell of the page in it. One that nobody has asked yet
+/// has nothing. That is asked before the window around it is read: by that the browser begins to read its pages.
+fn asks_new(top: isize) {
+    let new = |w: &isize| desk::class(*w) == PAGE && sight::is_new(*w);
+    for page in desk::inside(top).into_iter().filter(new) {
+        if inside(page).is_some_and(|w| w.kids().iter().all(empty)) {
+            sight::looked(page, true);
+        }
+    }
 }
 
 fn only(mut all: impl Iterator<Item = isize>) -> Option<isize> {
@@ -113,6 +126,7 @@ pub(crate) struct Drawing {
 
 impl Drawing {
     pub(crate) fn begins(&mut self, top: isize, first: usize) {
+        asks_new(top);
         (self.top, self.began, self.first) = (top, clock::now(), first);
     }
 
