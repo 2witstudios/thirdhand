@@ -4,7 +4,7 @@
 use crate::asking::about;
 use crate::hands::{Action, App, Kind, Scope};
 use crate::known::{LEAVES, ON_PAGE};
-use crate::lacks::{MINIMISED, ends_all, not_done};
+use crate::lacks::{ends_all, minimised, not_done};
 use crate::list::distinct;
 use crate::names::pastes;
 use crate::own::asked;
@@ -113,7 +113,7 @@ pub(crate) fn windows<'v>(action: &Action, view: &'v View) -> Vec<&'v [Control]>
     let all = || view.controls.chunk_by(|_, next| next.depth > 0);
     let its = all().find(|window| window.iter().any(|c| Some(c.id) == id));
     // Without either it isn't one that is minimised, beside another.
-    let open = || all().filter(|window| view.why(window) != Some(MINIMISED)).collect::<Vec<_>>();
+    let open = || all().filter(|window| !minimised(view.why(window))).collect::<Vec<_>>();
     let any = || Some(open()).filter(|open| !open.is_empty()).unwrap_or_else(|| all().collect());
     its.map_or_else(any, |window| vec![window])
 }
@@ -123,7 +123,7 @@ pub(crate) fn undrawn(action: &Action, view: &View) -> Option<&'static str> {
     let its = windows(action, view);
     let why = its.iter().find_map(|window| view.why(window));
     let paged = |window: &&[Control]| window.iter().any(Control::in_page);
-    let others = || view.pageless.iter().filter_map(|(_, why)| *why).find(|why| *why != MINIMISED);
+    let others = || view.pageless.iter().filter_map(|(_, why)| *why).find(|why| !minimised(Some(*why)));
     why.or_else(|| if its.iter().any(paged) { None } else { others() })
 }
 

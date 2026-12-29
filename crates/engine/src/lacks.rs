@@ -10,13 +10,21 @@ use crate::view::{Control, Id, View};
 
 /// Why the page of a minimised window isn't told. Nothing else in the app has to do with that one.
 pub const MINIMISED: &str = "its window is minimised, so the browser isn't drawing it";
+/// The same while the display is off: to have it in front wouldn't help.
+pub const MINIMISED_AND_OFF: &str =
+    "its window is minimised and the display is off, so the browser isn't drawing it";
+
+/// Whether it is a minimised window that this is said of.
+pub(crate) fn minimised(why: Option<&str>) -> bool {
+    [Some(MINIMISED), Some(MINIMISED_AND_OFF)].contains(&why)
+}
 
 /// What an agent hears of a step in a page that isn't told because it could be old. A new tab isn't promised: it may not be drawn either.
 pub(crate) fn not_done(why: &str) -> String {
     let way = if why == MINIMISED {
         "Begin with a `front` step to have it there"
     } else {
-        "A new tab may work; if its page isn't drawn either, it has to wait until the display is on"
+        "A new tab may work; if its page isn't drawn either, it has to wait until its page is drawn"
     };
     format!("What is known of this page may be old: {why}. Nothing was done. {way}.")
 }
@@ -73,7 +81,7 @@ impl View {
         // Beside other windows a minimised one counts only for itself.
         let beside = |w: &[Control]| {
             let alone = around.first().is_some_and(|c| has(w, c)) && around[1..].iter().all(|c| c.depth > 0);
-            self.why(w) == Some(MINIMISED) && w.len() < self.controls.len() && !alone && !every
+            minimised(self.why(w)) && w.len() < self.controls.len() && !alone && !every
         };
         let mut missing = self.missing().map(|w| &self.controls[w]).filter(|w| !beside(w));
         self.partial()

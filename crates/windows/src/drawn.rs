@@ -9,9 +9,9 @@ use std::ffi::c_void;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, Ordering::SeqCst};
 
-use engine::MINIMISED;
 use engine::hands::{Action, Moment};
 use engine::view::{Control, Role};
+use engine::{MINIMISED, MINIMISED_AND_OFF};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Power::{
     DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS, POWERBROADCAST_SETTING, PowerSettingRegisterNotification,
@@ -237,7 +237,7 @@ fn why(top: isize, named: bool) -> &'static str {
     // SAFETY: takes a handle; for none it says no.
     let folded = unsafe { IsIconic(at(top)) }.as_bool();
     if folded {
-        MINIMISED
+        if display_off() { MINIMISED_AND_OFF } else { MINIMISED }
     } else if display_off() {
         OFF
     } else if named {

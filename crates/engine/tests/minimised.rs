@@ -8,8 +8,8 @@ mod pageless;
 use std::sync::atomic::Ordering;
 
 use common::Desk;
-use engine::MINIMISED;
 use engine::rules::Level;
+use engine::{MINIMISED, MINIMISED_AND_OFF};
 use hands::Role;
 use hands::fake::{Does, w};
 use pageless::*;
@@ -174,5 +174,29 @@ fn an_unknown_word_for_quitting_is_asked_about() {
             assert_eq!(desk.asked().len(), usize::from(step.0 == "menu"), "{step:?}: {}", out.text);
             assert!(out.failed && desk.record().is_empty(), "{step:?}: {}", out.text);
         }
+    }
+}
+
+/// To have it in front helps only if the display is on. Else it has to wait. For the other windows both are the same.
+#[test]
+fn with_the_display_off_nobody_is_sent_to_the_front() {
+    for (why, front) in [(MINIMISED, true), (MINIMISED_AND_OFF, false)] {
+        let own = undrawn(Level::Full);
+        own.fake.world().apps[0].pageless[0].1 = Some(why);
+        let line = receipt(&own.does(&[("click", "Back", "")])).to_owned();
+        assert!(line.contains(why) && line.contains("Nothing was done"), "{line}");
+        assert_eq!(
+            (line.contains("`front`"), line.contains("it has to wait until its page is drawn")),
+            (front, !front),
+            "{line}"
+        );
+        let other = vec![page(), does(w(Role::Button, "Next").at(SHOP), 1), w(Role::Window, "")];
+        let desk = beside(desk(Level::Ask, [bar("shop.example"), other].concat()));
+        desk.fake.world().apps[0].pageless[0].1 = Some(why);
+        assert!(
+            !desk.does(&[("click", "Downloads", "")]).failed && desk.asked().len() < 2,
+            "{:?}",
+            desk.asked()
+        );
     }
 }
