@@ -150,7 +150,8 @@ fn more_lines_in_one_part_than_allowed() {
         tree.write("crates/asking/src/rest.rs", &"// a\n".repeat(100));
         // A platform's crate and its app are counted together.
         fill("crates/windows/src", 15);
-        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(418));
+        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(400));
+        tree.write("crates/windows/src/more.rs", &"// a\n".repeat(18));
         fill("app/windows/src", 5);
         // Its tests aren't counted.
         tree.write("app/windows/suite/test.py", &"# a\n".repeat(400));
