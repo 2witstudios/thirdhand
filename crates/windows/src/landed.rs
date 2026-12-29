@@ -109,6 +109,10 @@ pub(crate) fn after(b: &Before) {
         if let Ok(should) = &b.should
             && value(&b.node.element).as_ref() == Some(should)
         {
+            // What the page did to both came at once, perhaps between the two questions.
+            if secrets_were.iter().any(|(s, was)| was.is_some() && length(s) != *was) {
+                return say("password");
+            }
             // One that came since could have it.
             let same = secrets(b.window).is_some_and(|now| now.len() == secrets_were.len());
             let told = secrets_were.iter().all(|s| s.1.is_some());

@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-told] } }
+on: { push: { branches: [pu/measure-gap] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -19,4 +19,4 @@ jobs:
       - timeout-minutes: 38
         shell: bash
         run: |
-          for b in chrome edge; do for part in page sites; do echo "=== $part, $b"; python app/windows/suite/told.py $part $b || echo "BROKE OFF: $part $b"; done; done
+          for b in chrome edge; do for part in gap; do echo "=== $part, $b"; python app/windows/suite/told.py $part $b || echo "BROKE OFF: $part $b"; done; done

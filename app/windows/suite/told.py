@@ -49,6 +49,33 @@ def page():
     for w, k in refused.most_common(8): print(f"       not pressed {k}x: {w}")
     for doubt in (False, True): print(f"TOTAL {NAME}: wrong, {'after one that was not known' if doubt else 'as the first or after a known one'}: {dict(collections.Counter(b[1:] for b in bad if b[0] == doubt))}")
 
+def gap():
+    """adds: the page puts in a password field and the cursor into it, and is busy. Does the agent see that field after its key? copy, later: the page itself
+    puts the name into the password too, at once or 30 ms later."""
+    here.chrome_up = functools.partial(here.chrome_up, browser=EXE); app = check.App("web", page="landed.html"); seed = random.randrange(10**6); random.seed(seed)
+    seen, copies, why, waits = collections.Counter(), collections.Counter(), collections.Counter(), []; ends = time.time() + 420; n = 0
+    try:
+        while time.time() < ends:
+            n += 1; adds = n % 4 != 0; busy = random.choice((500, 2000)) if adds else 0; key = random.choice(("tab", "right", "end", "escape", "z", "backspace") if adds else ("z", "space", "backspace")); kind = "plain" if adds else random.choice(("copy", "later"))
+            words = f"{'adds' if adds else 'stay'} {random.randrange(0, 500)} {busy} name {kind} Ann {random.choice(('3 3', '1 2'))} {random.choice((0, 3))} end"
+            in_front(int(app.id)); rows, was = len(app.rows()), len(traced()); ok, out, ms = c.act(app.id, ("type", "Round", words), ("press", key)); after = c.look(app.id)[1]; new = traced()[was:]; says = verdicts(new)
+            went = [float(l.split(" ", 1)[0]) * 1000 for l in new if l.endswith("a key goes")]; app.told("moved", words, seconds=4); time.sleep(.3); got = app.rows()[rows:]; there = [r["control"] for r in got if r["what"] == "key there"]
+            if not went: why[(out.strip().splitlines() or ["nothing"])[-1][:170]] += 1; continue
+            if adds:
+                fresh = f"New secret {words.split()[1]}"
+                if n < 8: print(f"       {words}, `{key}`: {out[:700]!r}", flush=True)
+                put = next((r["at"] / 1000 for r in got if r["what"] == "added"), None); when = "after it was put in" if put and went[-1] > put else "before that"; sort = "moves" if key in ("tab", "right", "end", "escape") else "types"
+                seen[f"busy {busy}", f"key that {sort}", f"went {when}", f"landed in {there[0] if there else 'nothing'}", "the step shows the field" if fresh in out else "THE STEP DOESN'T SHOW IT", "the next look does" if fresh in after else "THE NEXT LOOK DOESN'T", f"told {says[0][1] if says else 'nothing'}"] += 1
+                if there == ["added"]: waits.append(went[-1] - put)
+            else:
+                size = next((r["value"] for r in got if r["what"] == "copied"), None); held = int(words.split()[8]); copies[kind, "nothing copied" if size is None else "the password as long as before" if size == held else "the password longer or shorter", f"told {says[0][1] if says else 'nothing'}"] += 1
+    finally: app.close()
+    print(f"{NAME}, seed {seed}: {n} rounds")
+    for k, v in sorted(seen.items()): print(f"GAP    {v:4}x {' | '.join(k)}")
+    for k, v in sorted(copies.items()): print(f"COPY   {v:4}x {' | '.join(k)}")
+    print("       from the field to the key, where it got it:", middle(waits))
+    for w, k in why.most_common(8): print(f"       not pressed {k}x: {w}")
+
 SITES = """https://en.wikipedia.org/wiki/Main_Page https://duckduckgo.com/ https://www.bing.com/ https://github.com/login https://pypi.org/ https://developer.mozilla.org/en-US/ https://docs.python.org/3/
 https://archive.org/ https://www.openstreetmap.org/ https://news.ycombinator.com/login https://en.wikipedia.org/w/index.php?title=Special:UserLogin https://crates.io/ https://www.gutenberg.org/ https://html.duckduckgo.com/html/""".split()
 def sites():
@@ -65,5 +92,5 @@ def sites():
         finally: p.terminate(); p.wait()
     print(f"TOTAL {NAME} on ordinary pages, keys that type: {dict(all)}"); print(f"TOTAL {NAME} on ordinary pages, password fields: {dict(secrets)}")
 
-try: {"page": page, "sites": sites}[PART]()
+try: {"page": page, "gap": gap, "sites": sites}[PART]()
 finally: mcp.stop()

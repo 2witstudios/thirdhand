@@ -6,11 +6,18 @@ const log = (what, control = '', value = null) => fetch('/log', { method: 'POST'
 const $ = id => document.getElementById(id), wait = ms => { for (const end = performance.now() + ms; performance.now() < end;); }
 let hop = null, kind = ''
 for (const id of ['name', 'nick', 'secret']) $(id).onkeydown = e => log('key there', id, e.key)
-$('name').oninput = () => { if (kind == 'upper') $('name').value = $('name').value.toUpperCase(); const go = hop; hop = null; if (go) go() }
+$('name').oninput = () => { if (kind == 'upper') $('name').value = $('name').value.toUpperCase(); const go = hop; hop = null; if (go) go()
+  const copy = () => { $('secret').value = $('name').value; log('copied', '', $('name').value.length) }
+  if (kind == 'copy') copy(); if (kind == 'later') setTimeout(copy, 30) }
 $('round').oninput = e => {
   const words = e.target.value.split(' '); if (words.length < 10 || words[9] != 'end') return
-  const [mode, after, busy, target, k, fill, from, to, secret] = words, go = () => { wait(+busy); if (mode != 'stay') $(target).focus(); log('moved', target, e.target.value) }
-  kind = k; hop = mode == 'hop' ? go : null; $('name').removeAttribute('maxlength'); if (kind == 'full') $('name').maxLength = 3
+  const [mode, after, busy, target, k, fill, from, to, secret] = words, go = () => {
+    if (mode == 'adds') {
+      const label = document.createElement('label'), field = document.createElement('input'); label.id = 'extra'; field.id = 'added'; field.type = 'password'; label.append(`New secret ${after}`, field); document.body.append(label)
+      field.onkeydown = e => log('key there', 'added', e.key); field.focus(); log('added'); wait(+busy); return log('moved', 'added', e.target.value)
+    }
+    wait(+busy); if (mode != 'stay') $(target).focus(); log('moved', target, e.target.value) }
+  $('extra')?.remove(); kind = k; hop = mode == 'hop' ? go : null; $('name').removeAttribute('maxlength'); if (kind == 'full') $('name').maxLength = 3
   $('name').value = fill == '-' ? '' : fill; $('nick').value = ''; $('secret').value = 'x'.repeat(+secret)
   $('name').focus(); $('name').setSelectionRange(+from, +to); log('armed', '', e.target.value)
   if (mode != 'hop') setTimeout(go, +after)
