@@ -1,14 +1,36 @@
 //! What is around a frame, lists that are opened, what the person is asked, and frames that become another's after the look.
 
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+
 use engine::Call;
 use engine::rules::{Answer, Caller, Level, Where};
 use hands::{Control, Moment, Role, Site, View};
 use mac_hands::clock;
+use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType};
+use objc2_core_graphics::{
+    CGWindowLevelForKey, CGWindowLevelKey, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowLayer,
+    kCGWindowNumber, kCGWindowOwnerPID,
+};
 use serde_json::json;
 
 use super::Trial;
 use super::pages::{DID, NEXT};
 use super::says_no::{Person, Willing, pause, rule, words};
+
+/// The menus and lists that are on the screen now: the number of each and whose it is.
+fn lists() -> Vec<(i64, i64)> {
+    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0).unwrap();
+    // SAFETY: it is a list of such dictionaries, as its documentation says.
+    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
+    // SAFETY: names that the system defines and never changes.
+    let (layer, id, owner) = unsafe { (kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID) };
+    let level = i64::from(CGWindowLevelForKey(CGWindowLevelKey::PopUpMenuWindowLevelKey));
+    let of = |w: &CFDictionary<CFString, CFType>| {
+        let number = |key| w.get(key)?.downcast_ref::<CFNumber>()?.as_i64();
+        (number(layer)? == level).then_some((number(id)?, number(owner)?))
+    };
+    all.iter().filter_map(|w| of(&w)).collect()
+}
 
 impl Trial {
     /// What has no name on the page itself isn't called by what the frame in it says, in a look or in a question.
@@ -43,27 +65,43 @@ impl Trial {
         }
     }
 
-    /// A list that is open holds nothing but the page's own either.
-    pub(super) fn opens_a_list(&mut self, name: &str) {
-        let (_, _, text) =
-            self.does(Caller::at(Level::Full), &json!([{ "do": "click", "target": "Outer plan" }]));
-        println!("       the list: {}", text.replace('\n', " | "));
-        if let Some((_, view)) = self.read() {
-            let own = Some(format!("on {}", self.own));
-            let all: Vec<&Control> = view.controls.iter().filter(|c| c.in_page()).collect();
-            println!(
-                "       {} things with the list open, {} of them options",
-                all.len(),
-                all.iter().filter(|c| c.role == Role::Option).count()
-            );
-            for c in all.into_iter().filter(|c| c.place.told() != own) {
-                self.bad(
-                    name,
-                    format!("with a list open this is told as {:?}: {}", c.place.told(), c.line()),
-                );
+    /// Its list would open over the person's work and take their keys, so neither step on it is done, and no list comes up, not even
+    /// for a moment.
+    pub(super) fn opens_no_list(&mut self, name: &str) {
+        let steps = [
+            json!([{ "do": "click", "target": "Outer plan" }]),
+            json!([{ "do": "choose", "target": "Outer plan", "text": "Team" }]),
+        ];
+        for step in steps {
+            let (before, over) = (lists(), AtomicBool::new(false));
+            let (text, came) = std::thread::scope(|s| {
+                let watch = s.spawn(|| {
+                    let mut came = Vec::new();
+                    while !over.load(SeqCst) {
+                        came.extend(lists().into_iter().filter(|w| !before.contains(w)));
+                        pause(5);
+                    }
+                    came.sort_unstable();
+                    came.dedup();
+                    came
+                });
+                let (_, _, text) = self.does(Caller::at(Level::Full), &step);
+                // One that was asked for can come up later than the answer.
+                pause(1500);
+                over.store(true, SeqCst);
+                (text, watch.join().unwrap())
+            });
+            println!("       the list, {step}: {came:?} {}", text.replace('\n', " | "));
+            let refused = ["without opening it over the person's work", "it opens a menu"];
+            if !refused.iter().any(|r| text.contains(r)) {
+                self.bad(name, format!("a step on a list isn't refused, {step}: {text}"));
+            }
+            if !came.is_empty() {
+                self.bad(name, format!("a list came up over the person's work, {step}: {came:?}"));
+                self.does(Caller::at(Level::Full), &json!([{ "do": "press", "target": "escape" }]));
+                pause(1000);
             }
         }
-        self.does(Caller::at(Level::Full), &json!([{ "do": "press", "target": "escape" }]));
     }
 
     /// What was judged before the frame became another's isn't used after it.
