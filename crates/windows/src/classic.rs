@@ -1,8 +1,6 @@
 //! Controls of Windows' own toolkit. They are set by message, and then their app is told the way the
 //! control itself would tell it: a value set from outside is shown and never told.
 
-use std::sync::Mutex;
-
 use engine::hands::{Answer, Moment};
 use engine::view::{Control, Role};
 use windows::Win32::UI::Controls::{EM_REPLACESEL, EM_SETSEL};
@@ -12,7 +10,7 @@ use crate::act::{Way, by};
 use crate::desk::{ask, class, id_in_parent, parent, post, style};
 use crate::files::text;
 use crate::read::Node;
-use crate::{No, clock, desk, ears, focus, lock, person};
+use crate::{No, clock, desk, focus, lock, person};
 
 const TRACKBAR_LOWEST: u32 = WM_USER + 1;
 const TRACKBAR_HIGHEST: u32 = WM_USER + 2;
@@ -70,7 +68,7 @@ pub(crate) fn press(node: &Node, own: bool, until: Moment) -> Result<Answer, No>
     if kind != BS_AUTORADIOBUTTON && node.control.role != Role::Radio {
         // A click that is posted would take the focus once the app hears of it. If it was busy and the person has come to another
         // window of it meanwhile, this one would come over theirs. And in a dialog that isn't active a click does nothing.
-        match leave(node.window, until).and_then(|()| focus::window(node, until)) {
+        match leave_for(node, until) {
             Err(no @ (No::CAME | No::UNLEFT)) => return Err(no),
             Err(No::Hung) => return Ok(Answer::Silent),
             _ if own && !clicked => return press_unfocused(node, until),
@@ -86,32 +84,26 @@ pub(crate) fn press(node: &Node, own: bool, until: Moment) -> Result<Answer, No>
     }
 }
 
-/// The fields that a text went into, with it, and since when they have the focus. Until one is left, its app may not take the text.
-static UNLEFT: Mutex<Vec<(Node, isize, Option<String>, u64)>> = Mutex::new(Vec::new());
+/// The fields that a text went into, with it, and that weren't left by us since. Their app may not have taken it yet.
+static UNLEFT: std::sync::Mutex<Vec<(Node, isize, Option<String>)>> = std::sync::Mutex::new(Vec::new());
 
-pub(crate) fn unleft(node: &Node, field: isize, without: bool, until: Moment) {
-    let kept = (node.clone(), field, text(field, until), if without { u64::MAX } else { ears::tick() });
-    let mut all = lock(&UNLEFT);
+pub(crate) fn unleft(node: &Node, field: isize, until: Moment) {
+    let (kept, mut all) = ((node.clone(), field, text(field, until)), lock(&UNLEFT));
     all.retain(|u| u.1 != field && desk::process_of(u.1) != 0);
     all.push(kept);
 }
 
-/// Something got the focus then. What had it before in that window was left.
-pub(crate) fn focused(window: isize, at: u64) {
-    lock(&UNLEFT).retain_mut(|(_, field, _, since)| {
-        *since = if *field == window { at } else { *since };
-        at <= *since || desk::root(*field) != desk::root(window)
-    });
-}
-
-/// Enters each such field of a window, in the order they were written, unless it was changed since. What gets the focus next leaves the last.
-fn leave(window: isize, until: Moment) -> Result<(), No> {
-    let mut all = lock(&UNLEFT).clone();
-    all.retain(|u| desk::root(u.1) == desk::root(window) && text(u.1, until).is_none_or(|t| Some(t) == u.2));
-    let enter = |u: &(Node, _, _, _)| focus::window(&u.0, until).map(drop);
-    all.iter()
-        .try_for_each(enter)
-        .map_err(|no| if [No::Hung, No::CAME].contains(&no) { no } else { No::UNLEFT })
+/// Enters each such field of a window, in the order they were written, unless it was changed since, and then this control of it.
+fn leave_for(node: &Node, until: Moment) -> Result<bool, No> {
+    let (mut all, here) = (lock(&UNLEFT).clone(), |u: isize| desk::root(u) == desk::root(node.window));
+    all.retain(|u| here(u.1) && text(u.1, until).is_none_or(|t| Some(t) == u.2));
+    for (field, ..) in &all {
+        let entered = focus::window(field, until);
+        entered.map_err(|no| if matches!(no, No::Hung | No::CAME) { no } else { No::UNLEFT })?;
+    }
+    let there = focus::window(node, until)?;
+    lock(&UNLEFT).retain(|u| !(there && here(u.1)));
+    Ok(there)
 }
 
 /// What a button does when it is pressed, but for taking the focus: it changes its check mark, and its window hears of it.

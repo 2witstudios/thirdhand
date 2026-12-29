@@ -251,7 +251,7 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
         person::can_work(false)?;
         let answer = classic::write(field, node.control.role == Role::Area, text, own, until)?;
         if without || !own {
-            classic::unleft(&node, field, without, until);
+            classic::unleft(&node, field, until);
         }
         if without {
             ears::tell(s.pid, What::LeaveUnheard, clock::now());
