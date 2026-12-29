@@ -107,8 +107,13 @@ fn press(el: &AXUIElement, right: bool) {
 
 /// Brings the window with the page over the others of its app, and clicks into the page. Whether that has the cursor then.
 pub(crate) fn raise(run: i32) -> bool {
+    raise_with(run, "Photos for the shop").expect("the page isn't there")
+}
+
+/// The same for the window whose page has these words, if one has.
+pub(crate) fn raise_with(run: i32, words: &str) -> Option<bool> {
     let up = |el: &AXUIElement, what| get(el, what).and_then(|v| v.downcast::<AXUIElement>().ok());
-    let words = find(run, "AXValue", "Photos for the shop", &[]).unwrap();
+    let words = find(run, "AXValue", words, &[])?;
     let window = up(&words, "AXWindow").unwrap();
     // SAFETY: it takes a name and gives a number.
     let done = unsafe { window.perform_action(&CFString::from_str("AXRaise")) };
@@ -118,7 +123,7 @@ pub(crate) fn raise(run: i32) -> bool {
     let app = unsafe { AXUIElement::new_application(run) };
     let has = up(&app, "AXFocusedWindow") == Some(window);
     println!("       the window with the page is raised: {done:?}, and has the keyboard: {has}");
-    has
+    Some(has)
 }
 
 /// A key of the person's, as from the hardware.
@@ -177,8 +182,9 @@ pub(crate) fn a_menu_is_open(run: i32) -> bool {
     find(run, "AXRole", "AXMenu", &["AXWebArea", "AXMenuBar"]).is_some()
 }
 
-/// Prints the programs that answer for the window for files and for what is in it, and those that have a window on the screen.
-pub(crate) fn programs(run: i32) {
+/// The programs that answer for the window for files and for what is in it, with where each is. Prints those that have a window on the
+/// screen too.
+pub(crate) fn programs(run: i32) -> Vec<(i32, String)> {
     let called = |pid: i32| {
         let said = Command::new("ps").args(["-o", "comm=", "-p", &pid.to_string()]).output();
         said.map_or_else(|_| "?".into(), |said| String::from_utf8_lossy(&said.stdout).trim().to_owned())
@@ -189,6 +195,7 @@ pub(crate) fn programs(run: i32) {
         let said = unsafe { el.pid(NonNull::from(&mut pid)) };
         (said == AXError::Success).then_some(pid)
     };
+    let mut answer = Vec::new();
     for name in ["open-panel", "save-panel"] {
         let Some(panel) = find(run, "AXIdentifier", name, &["AXWebArea"]) else { continue };
         let (mut left, mut pids) = (vec![panel], BTreeSet::new());
@@ -196,7 +203,9 @@ pub(crate) fn programs(run: i32) {
             pids.extend(of(&el));
             left.extend(inside(&el));
         }
-        println!("       {name} is answered for by {:?}", pids.into_iter().map(called).collect::<Vec<_>>());
+        let its: Vec<_> = pids.into_iter().map(|pid| (pid, called(pid))).collect();
+        println!("       {name} is answered for by {its:?}");
+        answer.extend(its);
     }
     let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0).unwrap();
     // SAFETY: it is a list of such dictionaries, as its documentation says.
@@ -206,6 +215,7 @@ pub(crate) fn programs(run: i32) {
     let owners = all.iter().filter_map(|w| w.get(owner)?.downcast_ref::<CFNumber>()?.as_i32());
     let owners: BTreeSet<i32> = owners.collect();
     println!("       windows on the screen are of {:?}", owners.into_iter().map(called).collect::<Vec<_>>());
+    answer
 }
 
 /// Prints what macOS says of the name of the field for a new file's name, and which windows both are in.
