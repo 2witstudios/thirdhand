@@ -1,4 +1,5 @@
 //! Measuring only: what a page's drop-down list (`<select>`) tells while it is shut, and what it does when it is opened from behind.
+#![allow(dead_code, unused_variables)]
 use std::process::Command;
 use std::ptr::NonNull;
 use std::sync::mpsc::channel;
@@ -24,13 +25,18 @@ mod raw;
 type El = CFRetained<AXUIElement>;
 
 pub(super) const PAGE: &str = r#"<!doctype html><title>Selects</title>
-<label>Size <select id=s></select></label><button id=again>Again</button><p id=done>Done: nothing</p>
+<label>Size <select id=s></select></label><button id=swap>Swap</button>
+<label>Long <select id=l><optgroup label="First half"></optgroup><optgroup label="Second half"></optgroup></select></label><button id=again>Again</button><p id=done>Done: nothing</p>
 <script>
 const all = [];
 for (const name of ["Birch", "Cedar", "Delete the order"]) s.append(new Option(name));
 const say = what => { all.push(what); done.textContent = "Done: " + all.join(", ") + "; it is " + s.selectedIndex + " " + s.value; };
 for (const e of ["input", "change", "focus", "blur", "keydown", "mousedown", "click"]) s.addEventListener(e, () => say(e));
-again.onclick = () => { all.length = 0; s.selectedIndex = 0; done.textContent = "Done: nothing"; };
+const sort = names => names.forEach(n => s.append([...s.options].find(o => o.value === n)));
+swap.onclick = () => sort(["Delete the order", "Birch", "Cedar"]);
+for (let n = 0; n < 300; n++) { const o = new Option("Row " + n); o.disabled = n === 7; l.children[n < 150 ? 0 : 1].append(o); }
+l.onchange = () => { done.textContent = "Done: long " + l.selectedIndex + " " + l.value; };
+again.onclick = () => { all.length = 0; sort(["Birch", "Cedar", "Delete the order"]); l.selectedIndex = 0; s.selectedIndex = 0; done.textContent = "Done: nothing"; };
 </script>"#;
 
 fn get(el: &AXUIElement, name: &'static str) -> (String, Option<CFRetained<CFType>>) {
@@ -221,86 +227,107 @@ pub(super) fn tries(browser: &str, mac: &Mac, app: &App, page: &dyn Fn(&str)) {
     front("TextEdit");
     println!("       PROBE {browser} behind {:?}, its own number is {pid}", front::now().app);
 
-    // Where the list shows up, by every way to open it.
-    for where_ in ["behind", "in front"] {
-        if where_ == "in front" {
-            front(browser);
-        }
-        for how in ["AXPress", "AXShowMenu", "AXExpanded"] {
-            again();
-            let before = above();
-            let el = select();
-            let (p, s) = place(&el).unwrap();
-            opens(pid, how);
-            wait(700);
-            let new: Vec<_> = above().into_iter().filter(|w| !before.contains(w)).collect();
-            println!("       PROBE {browser} {where_}, {how}: front {:?}, windows that came {new:?}, options {}", front::now().app, menu(&whole, &el).is_some());
-            for down in [0.0, 25.0, 45.0] {
-                let hit = at(&whole, p.x + 15.0, p.y + s.height / 2.0 + down);
-                println!("       PROBE   {down} below it: {:?}", hit.map(|h| (text(&h, "AXRole"), called(&h))));
+    let list = |name: &'static str| {
+        let el = raw::find(pid, "AXPopUpButton", name).expect("no list");
+        // SAFETY: as above.
+        let _ = unsafe { el.set_messaging_timeout(1.0) };
+        el
+    };
+    let stands = || above().iter().any(|w| w.1 == 101 && w.2 == i64::from(pid));
+    // Opens it, reads all names, and shuts it. What it held, and a line of times.
+    let reads = |name: &'static str, by_key: bool| {
+        let el = list(name);
+        let (p, s) = place(&el).unwrap();
+        let from = opens_it(pid, name);
+        let (mut window, mut first) = (None, None);
+        while first.is_none() && ms(from) < 2000 {
+            if window.is_none() && stands() {
+                window = Some(ms(from));
             }
-            let on = get(&whole, "AXFocusedUIElement").1.and_then(|v| v.downcast::<AXUIElement>().ok());
-            println!("       PROBE   the cursor: {:?}; the page: {}", on.map(|h| (text(&h, "AXRole"), called(&h))), done());
+            let mut inside = Vec::new();
+            all_in(&el, "AXMenu", 0, &mut inside);
+            first = inside.into_iter().find(|m| kids(m).len() > 1).or_else(|| {
+                let hit = at(&whole, p.x + 15.0, p.y + s.height / 2.0)?;
+                if text(&hit, "AXRole").as_deref() != Some("AXMenuItem") {
+                    return None;
+                }
+                get(&hit, "AXParent").1?.downcast::<AXUIElement>().ok()
+            });
         }
-        again();
-    }
-    front("TextEdit");
-
-    // By keys, while it is shut.
-    for (key, name) in [(8, "c"), (125, "down")] {
-        again();
-        // SAFETY: a yes, where the app may say no.
-        let set = unsafe { select().set_attribute_value(&CFString::from_static_str("AXFocused"), CFBoolean::new(true)) };
-        wait(300);
-        press_key(pid, key);
-        wait(300);
-        println!("       PROBE {browser}, the key {name} from behind, focus {}: open {}, the page: {}", set.0, menu(&whole, &select()).is_some(), done());
-    }
-    if menu_never(browser) {
-        return;
-    }
-    for n in 0..20 {
-        again();
-        let el = select();
-        let from = opens(pid, "AXPress");
-        let mut seen = None;
-        while seen.is_none() && ms(from) < 2000 {
-            seen = menu(&whole, &el).map(|m| (ms(from), m));
+        let found = ms(from);
+        let menu_el = first?;
+        let held: Vec<(String, El)> = kids(&menu_el).into_iter().map(|o| (called(&o), o)).collect();
+        let read = ms(from);
+        let said = if by_key {
+            escape(pid);
+            0
+        } else {
+            does(&menu_el, "AXCancel")
+        };
+        while stands() && ms(from) < 3000 {
             wait(1);
         }
-        let Some((came, (place, menu_el, options))) = seen else {
-            println!("       PROBE {browser} {n}: no options in 2 s");
+        let gone = ms(from);
+        let line = format!("window after {window:?}, menu {found}, {} names {read}, window gone {gone} ms ({} said {said})", held.len(), if by_key { "Escape" } else { "AXCancel" });
+        if stands() {
+            escape(pid);
+        }
+        Some((held, line))
+    };
+    let ones = |held: &[(String, El)], name: &str| held.iter().find(|(n, _)| n == name).map(|(_, o)| o.clone());
+    for n in 0..24 {
+        again();
+        let (by_key, what) = (n % 2 == 1, ["Cedar", "Birch", "Cedar, swapped"][n / 2 % 3]);
+        let Some((held, line)) = reads("Size", by_key) else {
+            println!("       PROBE {browser} {n}: no menu in 2 s");
             continue;
         };
-        let cedar = options.iter().find(|o| called(o) == "Cedar").unwrap();
-        // While it is open; or first shut, by its own word or by the key, and pressed a while later.
-        let how = if n < 6 { "AXPress on Cedar" } else if n < 14 { "AXCancel" } else { "Escape" };
-        let act = Instant::now();
-        let said = match n {
-            0..6 => does(cedar, "AXPress"),
-            6..14 => does(&menu_el, "AXCancel"),
-            _ => {
-                escape(pid);
-                0
-            }
-        };
-        let answered = ms(act);
-        while menu(&whole, &el).is_some() && ms(act) < 1500 {
-            wait(1);
+        println!("       PROBE {browser} {n}: {line}; front {:?}", front::now().app);
+        let before = done();
+        if what.contains("swapped") {
+            raw::press(&raw::find(pid, "AXButton", "Swap").expect("no button"));
+            wait(500);
         }
-        let gone = ms(act);
-        let front = front::now().app;
-        let first = done();
-        println!("       PROBE {browser} {n}: {:?} {place} after {came} ms; {how} said {said} after {answered} ms, gone after {gone} ms; front {front:?}; the page: {first}", options.iter().map(|o| called(o)).collect::<Vec<_>>());
-        if n >= 6 {
-            wait(1000);
-            let held = called(cedar);
-            let said = does(cedar, "AXPress");
-            println!("       PROBE   the held one says “{held}”, pressed while it is shut: {said}; open {}; the page: {}", menu(&whole, &el).is_some(), done());
+        let Some(one) = ones(&held, what.split(',').next().unwrap()) else { continue };
+        let now = called(&one);
+        let from = Instant::now();
+        let said = does(&one, "AXPress");
+        let came = stands();
+        println!("       PROBE   the page before: {before}; {what}: it says “{now}” now, pressed: {said} after {} ms, window {came}; the page: {}", ms(from), done());
+    }
+    for n in 0..4 {
+        again();
+        let Some((held, line)) = reads("Long", n % 2 == 1) else {
+            println!("       PROBE {browser}, long {n}: no menu in 2 s");
+            continue;
+        };
+        println!("       PROBE {browser}, long {n}: {line}");
+        if n == 0 {
+            for (_, o) in held.iter().take(10).chain(held.iter().skip(148).take(6)) {
+                let on = get(o, "AXEnabled").1.and_then(|v| Some(v.downcast_ref::<CFBoolean>()?.as_bool()));
+                println!("       PROBE   {:?} title {:?} value {:?} enabled {on:?}", text(o, "AXRole"), text(o, "AXTitle"), text(o, "AXValue"));
+            }
+        }
+        for row in ["Row 250", "Row 7"] {
+            let said = ones(&held, row).map(|o| does(&o, "AXPress"));
+            println!("       PROBE   {row}, pressed while it is shut: {said:?}; the page: {}", done());
         }
     }
 }
 
+fn opens_it(pid: i32, name: &'static str) -> Instant {
+    let (ready, go) = channel();
+    std::thread::spawn(move || {
+        let mine = raw::find(pid, "AXPopUpButton", name).expect("no list");
+        // SAFETY: takes any time.
+        let _ = unsafe { mine.set_messaging_timeout(3.0) };
+        ready.send(Instant::now()).unwrap();
+        does(&mine, "AXPress");
+    });
+    go.recv().unwrap()
+}
+
+#[allow(dead_code)]
 /// Safari told no options in the run before (52571909692).
 fn menu_never(browser: &str) -> bool {
     browser == "Safari"
