@@ -31,6 +31,7 @@ mod keys;
 mod kinds;
 mod look;
 mod menus;
+mod nudge;
 mod order;
 mod pages;
 pub mod person;

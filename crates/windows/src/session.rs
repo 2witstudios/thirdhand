@@ -221,6 +221,7 @@ impl Session {
         let windows = self.windows();
         order::lay_behind(self.pid, &windows);
         let waking = pages::wake(self.pid, &windows);
+        crate::nudge::all(self.pid);
         let held = (scope == Scope::Visible).then(|| self.tables.take()).flatten();
         let whole = held.is_none();
         // Looking again at what is in view, the rows nobody has made yet are the ones known. A look at

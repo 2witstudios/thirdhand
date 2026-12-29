@@ -14,6 +14,7 @@ The page's own record says what it was. Whether its window was really covered, m
      big        as again, with a page of 3,000 lines while every core of the machine is busy
      dark       the agent knows the page, then the display goes off, the page changes, and the agent presses the button by the name it had
      two        two windows of one browser, the preview window never comes: one in sight, the other covered. Which inner window is whose, and does it tell the old page?
+     hit1, hit2, hit-dark   as missed, missed and unlit, but before each look every page is asked once or twice what lies at its middle. Does that bring it up to date?
      away       covered, the preview window never comes, and the page goes to another website by itself: are the browser's address, the page's own and what is in it equally old?
      away-dark  the same with the display off
      locked, locked-seen   covered or in sight; the page changes while the computer is locked, and the look comes as soon as Windows says it isn't. Nothing here
@@ -223,6 +224,11 @@ def kind_of(name, rounds):
     if name.startswith("away"): return gone_elsewhere(name, rounds)
     if name.startswith(("locked", "saver")): return kind_away(name, rounds)
     if name == "two": return two_windows(rounds)
+    if name.startswith("hit"):
+        base = "unlit" if name == "hit-dark" else "missed"; log = here.OUT / f"{name}.log"; os.environ.update(TRIAL_HIT=name[3] if name[3].isdigit() else "2", TRIAL_HIT_LOG=str(log))
+        try: return kind_in(base, rounds)
+        finally:
+            SUM[name] = SUM.pop(base, None) or ({}, {}, "it broke off"); [os.environ.pop(k) for k in ("TRIAL_HIT", "TRIAL_HIT_LOG")]; print("SUM", BROWSER, name, SUM[name], "\n  asked:", log.read_text("utf-8").splitlines()[:3] if log.exists() else "never", flush=True)
     burn = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(os.cpu_count())] if name == "big" else []
     try: return kind_in(name, rounds)
     finally: [b.kill() for b in burn]
