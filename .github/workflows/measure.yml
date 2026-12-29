@@ -5,7 +5,7 @@ concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
   told:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 65
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], browser: [chrome, edge] } }
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
@@ -16,10 +16,10 @@ jobs:
           New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
           Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
       - run: ./.github/clear-desktop.ps1
-      - timeout-minutes: 38
+      - timeout-minutes: 58
         shell: bash
         run: |
-          b=${{ matrix.browser }}; for part in ends sites; do echo "=== $part, $b"; python app/windows/suite/told.py $part $b || echo "BROKE OFF: $part $b"; done
+          b=${{ matrix.browser }}; for part in ends sites clicked; do echo "=== $part, $b"; python app/windows/suite/told.py $part $b || echo "BROKE OFF: $part $b"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "seen-${{ matrix.os }}-${{ matrix.browser }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }

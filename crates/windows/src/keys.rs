@@ -133,7 +133,11 @@ pub(crate) fn press(
             return Err(No::Changed);
         }
         // Trial: the test's own page, so the name may be said.
-        clock::trace(&format!("MEANT {}", at.map_or("nothing told", |c| c.label.as_str())));
+        clock::trace(&format!(
+            "MEANT {}",
+            at.map_or("nothing told", |c| c.label.as_str()).to_owned()
+                + &at.map_or(String::new(), |c| format!(" ({:?}, in the page {})", c.role, c.in_page()))
+        ));
         s.sent(front, closes, cursor, brings);
         clock::trace("a key goes");
         let sent = send(s.pid, &keys, front);

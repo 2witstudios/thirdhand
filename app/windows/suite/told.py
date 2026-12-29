@@ -185,6 +185,29 @@ def the_page(seen):
     if at is None: return "", ""
     deep = lambda l: len(l) - len(l.lstrip(" ")); end = next((i for i in range(at + 1, len(lines)) if lines[i].strip() and deep(lines[i]) <= deep(lines[at])), len(lines))
     return "\n".join(lines[at:end]), re.search(r'page "([^"]*)', lines[at])[1]
+# What has the cursor by Windows' own word, each time that changes, and when. No text of a field.
+POLL = r"""Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $was = ''; $end = [DateTimeOffset]::UtcNow.AddSeconds(6); [Console]::WriteLine('ready')
+while ([DateTimeOffset]::UtcNow -lt $end) { try { $c = [Windows.Automation.AutomationElement]::FocusedElement.Current; $now = "$($c.ControlType.ProgrammaticName -replace 'ControlType.')|$($c.Name)|$($c.AutomationId)|$($c.IsPassword)" } catch { $now = 'untold|||' }
+ if ($now -ne $was) { [Console]::WriteLine("$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())|$now"); $was = $now }; Start-Sleep -Milliseconds 10 }"""
+def clicked():
+    """A click alone on the first field of each page, just opened: what has the cursor then, and from when."""
+    exe = next(p for v in ("ProgramFiles", "ProgramFiles(x86)") if (p := pathlib.Path(os.environ[v], EXE)).exists()); all = collections.Counter()
+    for url in SITES:
+        p = subprocess.Popen([exe, f"--user-data-dir={tempfile.mkdtemp(prefix='proof-')}", "--no-first-run", "--no-default-browser-check", "--disable-sync", url])
+        try:
+            time.sleep(7); clicks.bring(p.pid); time.sleep(3); inside, title = the_page(c.look(str(p.pid))[1])
+            if not inside or ERRORS.search(title) or len(inside.splitlines()) < 40 and ERRORS.search(inside): all["not the page"] += 1; continue
+            field = re.search(r'\[(e\d+)\] (?:textfield|searchfield|combobox|textarea|textbox)[^\n]*', inside)
+            if not field: all["no field"] += 1; continue
+            w = subprocess.Popen(["pwsh", "-NoProfile", "-Command", POLL], stdout=subprocess.PIPE, text=True); w.stdout.readline(); time.sleep(.5); at = time.time() * 1000
+            ok, out, ms = c.act(str(p.pid), ("click", field[1])); done = time.time() * 1000; rows = [l.rstrip("\n").split("|") for l in w.stdout]; w.wait()
+            kinds = [(round(float(r[0]) - at), r[1], r[2][:40], r[3][:30], r[4]) for r in rows if len(r) > 4]; writes = lambda k: k[1] in ("Edit", "ComboBox", "Document") and k[1] != "Document"
+            there = [k for k in kinds if writes(k) and k[0] > 0]; begins = writes(kinds[0]) if kinds else False; end = kinds[-1] if kinds else None
+            how = "was in a field before" if begins and not there else "in a field" if end and writes(end) else "in something that takes no text"
+            if there and there[0][0] > done - at: how += ", only after the step had answered"
+            all[how] += 1; print(f"CLICK {url}: {field[0][:70]}: {how}; answered after {ms} ms; the cursor by time: {kinds[:8]}; {out[:170]!r}", flush=True)
+        finally: p.terminate(); p.wait()
+    print(f"TOTAL {NAME}, a click alone on the first field of a page: {dict(all)}", flush=True)
 def sites():
     """One letter, another and one taken away again, in the first field of ordinary pages. Nothing is ever sent off."""
     exe = next(p for v in ("ProgramFiles", "ProgramFiles(x86)") if (p := pathlib.Path(os.environ[v], EXE)).exists()); all, secrets = collections.Counter(), collections.Counter()
@@ -201,5 +224,5 @@ def sites():
         finally: p.terminate(); p.wait()
     print(f"TOTAL {NAME} on ordinary pages, keys that type: {dict(all)}"); print(f"TOTAL {NAME} on ordinary pages, password fields: {dict(secrets)}")
 
-try: {"page": page, "gap": gap, "short": short, "signs": signs, "ends": ends, "sites": sites}[PART]()
+try: {"page": page, "gap": gap, "short": short, "signs": signs, "ends": ends, "sites": sites, "clicked": clicked}[PART]()
 finally: mcp.stop()
