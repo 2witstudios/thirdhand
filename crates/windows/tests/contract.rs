@@ -394,3 +394,47 @@ fn how_late_the_front_is_reported() {
     let took = (0..10).map(tab).collect();
     told("Alt+Tab, from letting go until it is in front", took);
 }
+
+/// Measuring: the very first reads of an app that has just come, again and again, and what there is when one says that it hangs.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn first_reads() {
+    let folder = folder("first");
+    let mut took = [Vec::new(), Vec::new()];
+    let mut hung = 0;
+    for n in 0..200 {
+        let shows = ["form", "lists"][n % 2];
+        let form = open(&folder, n, shows);
+        let app = form.hands.find("Contract").unwrap();
+        let own = app.run == u64::from(form.apps[0].id());
+        let _ = form.hands.events(&app, form.hands.now() + Duration::from_millis(40));
+        for nth in 0..3 {
+            let from = form.hands.now();
+            let said = form.hands.read(&app, Scope::Whole, from + LONGEST_CALL);
+            let ms = form.hands.now().since(from).as_millis();
+            if nth == 0 {
+                took[n % 2].push(ms);
+            }
+            if let Err(why) = said {
+                hung += 1;
+                let from = form.hands.now();
+                let answers = person::answers(shown(app.run));
+                let after = form.hands.now().since(from).as_millis();
+                println!(
+                    "ROUND {n} {shows}, read {nth}: {why:?} after {ms} ms; its own process: {own}; a message is answered: {answers} in {after} ms"
+                );
+            }
+        }
+    }
+    for (mut all, shows) in took.into_iter().zip(["form", "lists"]) {
+        all.sort_unstable();
+        println!(
+            "FIRST READS, {shows}: {} rounds, median {} ms, 95 of 100 in {}, longest {:?}",
+            all.len(),
+            all[all.len() / 2],
+            all[all.len() * 95 / 100],
+            &all[all.len() - 5..]
+        );
+    }
+    println!("READS THAT SAID IT HANGS: {hung}");
+}

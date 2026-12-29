@@ -1,0 +1,23 @@
+name: Measure
+on: { push: { branches: [pu/choice-first] } }
+permissions: { contents: read }
+jobs:
+  reads:
+    name: "${{ matrix.of }} ${{ matrix.n }}"
+    runs-on: windows-11-arm
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { of: [tree, main], n: [1, 2, 3] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
+      - name: Main's program and form, with the same test
+        if: matrix.of == 'main'
+        shell: bash
+        run: |
+          git rm -rq crates app/windows; git checkout 4b106030 -- crates app/windows Cargo.toml Cargo.lock
+          cat first.rs.txt >> crates/windows/tests/contract.rs
+      - run: rustup toolchain install
+      - run: cargo test -p windows-hands --locked --no-run
+      - run: ./.github/clear-desktop.ps1
+      - run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture first_reads
+        timeout-minutes: 14
