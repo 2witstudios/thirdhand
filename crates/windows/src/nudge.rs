@@ -104,6 +104,11 @@ fn document(one: &IAccessible) -> bool {
     }
 }
 
+fn addressed(one: &IAccessible) -> bool {
+    // SAFETY: an ordinary call.
+    unsafe { one.get_accValue(&VARIANT::from(0i32)) }.is_ok_and(|v| !v.is_empty())
+}
+
 /// A small thing of a page: a point in it, itself, where it lies, and what it lies in up to the page.
 #[derive(Clone)]
 struct Small {
@@ -159,7 +164,10 @@ fn small(page: &IAccessible, whole: Place) -> (Vec<Small>, Vec<IAccessible>) {
             break;
         }
         if document(&one) {
-            frames.push(one);
+            // The frame itself is called a document as well, and the page in it is the only thing it has. Only a page has an address.
+            let mut own = inside(&one);
+            let holder = !addressed(&one) && own.len() == 1 && document(&own[0]);
+            frames.push(if holder { own.remove(0) } else { one });
             continue;
         }
         if let Some((x, y, w, t)) = place(&one) {
@@ -420,7 +428,17 @@ fn proof(page: &IAccessible, h: isize, bad: &mut Unproven) -> String {
     let drawn = || !set("TRIAL_STOPS") || visible();
     let (fine, mut said) = sure(page, whole, needs, &drawn, &|| small(page, whole).0);
     bad.page |= !fine;
-    for frame in frames {
+    // Frames in frames each need their own, too.
+    let mut frames = std::collections::VecDeque::from(frames);
+    let mut many = 0;
+    while let Some(frame) = frames.pop_front() {
+        many += 1;
+        if many > 12 {
+            bad.frame = true;
+            said += " / FRAME too many of them, not asked: NO PLACE";
+            break;
+        }
+        frames.extend(place(&frame).map_or_else(Vec::new, |area| small(&frame, area).1));
         let area = place(&frame);
         let (fine, line) = area.map_or((false, "NO PLACE".into()), |area| {
             if set("TRIAL_FRAME_OLD") {
@@ -430,7 +448,7 @@ fn proof(page: &IAccessible, h: isize, bad: &mut Unproven) -> String {
             }
         });
         bad.frame |= !fine;
-        said += &format!(" / FRAME {area:?} {line}");
+        said += &format!(" / FRAME {area:?} its own address {} {line}", addressed(&frame));
     }
     format!("{whole:?} {said}")
 }

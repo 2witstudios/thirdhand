@@ -59,7 +59,7 @@ def start(switch, asks, **more):
     if switch: os.environ["TRIAL_" + switch] = "1"
     if asks: os.environ.update(TRIAL_HIT="1", TRIAL_SURE="1", TRIAL_HIT_LOG=str(LOG), **more)
     return mcp.start(full=True)
-FELT, DROPS = collections.Counter(), {}
+FELT, DROPS, PORTS = collections.Counter(), {}, [18470]  # a row's port stays taken after it
 def idle(rounds):
     """What it takes while nothing is hidden, and with and without it."""
     cover(False); w = Web("sign", **EXE); app = str(w.pid); all_ = {}
@@ -78,7 +78,7 @@ def kind(name, rounds):
     class Site(Web):  # its own port has to be in the address
         def __init__(self): super().__init__("sign?" + page, **EXE)
     if "PORT" in page:
-        import http.server; port = 18471; real = http.server.ThreadingHTTPServer.__init__; http.server.ThreadingHTTPServer.__init__ = lambda s, at, h: real(s, (at[0], port), h); page = page.replace("PORT", str(port))
+        import http.server; PORTS[0] += 1; port = PORTS[0]; real = http.server.ThreadingHTTPServer.__init__; http.server.ThreadingHTTPServer.__init__ = lambda s, at, h: real(s, (at[0], port), h); page = page.replace("PORT", str(port))
         try: w = Site()
         finally: http.server.ThreadingHTTPServer.__init__ = real
     else: w = Site()
@@ -90,6 +90,7 @@ def kind(name, rounds):
     try:
         c = start(switch, not plain, **({"TRIAL_GIVES_UP": "1000"} if base == "gaveup" else {"TRIAL_NOARM": "1"} if base == "noarm" else {"TRIAL_FAILS": "1"} if base == "fails" else {"TRIAL_FRAME_OLD": "1"} if base == "frame-other-old" else {"TRIAL_LOOSE": "1"} if base == "frame-scroll-loose" else {}))
         for k in range(rounds):
+            if sum(g["never known"] for g in got.values()) == k == 3: print(f"FAILED {name}: the page is never known, so the row is left out", flush=True); break
             deed = "step" if k % 2 else "look"; want = (n, n) if I else (n,)
             if how == "dark" and session.SCREEN["now"] == "off": session.screen_on()
             cover(False)
@@ -174,17 +175,25 @@ def leftover(name, rounds):
         [b.kill() for b in burn]; cover(False); mcp.stop(); w.close()
         SUM[name] = f"{dict(got)} | | {sum(v for k, v in got.items() if k.startswith('BAD'))} | " + (f"looks began {min(begins)} to {max(begins)} ms after the second change, {sum(0 <= b <= 5 for b in begins)} of them within 0 to 5" if begins else "none"); print("SUM", BROWSER, name, SUM[name], flush=True)
 def sites():
-    cover(False); w = Web("sign", **EXE); h = next(h for h in every(u.EnumWindows) if pid_of(h) == w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))); got = collections.Counter(); moves = 0; c = start("", True); os.environ["TRIAL_IN_SIGHT"] = "1"; c = mcp.start(full=True)
+    """A browser of its own with an empty profile, and no proxy as our own pages have, or no site would be reached."""
+    import shutil, tempfile
+    cover(False); at = tempfile.mkdtemp(prefix="thirdhand-sites-"); got = collections.Counter(); moves = 0; os.environ["TRIAL_IN_SIGHT"] = "1"
+    def opens(url, **more): return subprocess.Popen([PROGRAM, f"--user-data-dir={at}", "--no-first-run", "--no-default-browser-check", "--disable-sync", url], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4), **more)
+    ours = opens("about:blank"); mine = lambda: [h for h in every(u.EnumWindows) if pid_of(h) == ours.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))]
     try:
+        if not until(mine, 20, .1): raise SystemExit("the browser for the sites didn't open")
+        h, app = mine()[0], str(ours.pid); u.SetWindowPos(H(h), None, 60, 60, 1200, 800, 0x14); c = start("", True, TRIAL_IN_SIGHT="1")
         for s in SITES:
-            subprocess.Popen([PROGRAM, f"--user-data-dir={w.profile}", "https://" + s], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4)); time.sleep(7); c.look(str(w.pid)); t0 = time.time(); c.look(str(w.pid)); b = ctypes.create_unicode_buffer(100); u.GetWindowTextW(H(h), b, 100)
-            lines = proofs(t0); main = [l.split(" / FRAME")[0] for l in lines]; moves += any(re.search(r"last \w*[mM]|moved [1-9]", l) is not None for l in lines); r = "nothing asked" if not main else "PROVEN" if "PROVEN" in main[-1] else re.search(r"NEVER \w+|NOTHING SMALL|NO PLACE|no page", main[-1] + "no page")[0]; got[r] += 1
-            frames = lines[-1].split(" / FRAME")[1:] if lines else []; print(f"SITE {s} | {b.value[:50]!r} | {r} | frames {len(frames)}, proven {sum('PROVEN' in f for f in frames)}, reasons {[re.search(r'PROVEN took .d+|STOPPED|NEVER .w+|NOTHING SMALL|NO PLACE'.replace('.d', chr(92) + 'd').replace('.w', chr(92) + 'w'), f + 'NO PLACE')[0] for f in frames]}, dropped {[int(m[1]) for f in frames if (m := re.search('dropped ([0-9]+)', f))]} | {[l[22:260] for l in lines[-1:]]}", flush=True)
-    finally: mcp.stop(); w.close(); SUM["sites"] = f"{dict(got)}, something moved while it was asked on {moves} | | | "; print("SUM", BROWSER, "sites", SUM["sites"], flush=True)
+            opens("https://" + s); time.sleep(7); c.look(app); t0 = time.time(); out = c.look(app)[1]; b = ctypes.create_unicode_buffer(100); u.GetWindowTextW(H(h), b, 100)
+            lines = proofs(t0); parts = lines[-1].split(" / FRAME") if lines else []; why = lambda part: (re.search(r"PROVEN took \d+|STOPPED|NEVER \w+|NOTHING SMALL|NO PLACE|no page", part) or ["not said"])[0]
+            lost = bool(re.search(r"ERR_[A-Z_]+|can.t be reached", out)); moved = [bool(re.search(r"last \w*[mM]|moved [1-9]", part)) for part in parts]; moves += any(moved)
+            r = "didn't load" if lost else "nothing asked" if not parts else "PROVEN" if "PROVEN" in parts[0] else why(parts[0]); got[r] += 1
+            print(f"SITE {s} | {b.value[:50]!r} | {r} | {[why(x) for x in parts[:1]]} | frames {len(parts) - 1 if parts else 0}: {[why(x) for x in parts[1:]]} | dropped {[int(m[1]) for x in parts if (m := re.search(r'dropped (\d+)', x))]} | moved {moved} | {[x[:200] for x in parts[:1]]}", flush=True)
+    finally: mcp.stop(); subprocess.run(["taskkill", "/F", "/T", "/PID", str(ours.pid)], capture_output=True); time.sleep(1); shutil.rmtree(at, ignore_errors=True); SUM["sites"] = f"{dict(got)}, something moved while it was asked on {moves} | | | "; print("SUM", BROWSER, "sites", SUM["sites"], flush=True)
 print("SCREEN", session.state(), flush=True); session.touched(); bad = 0
 for a in sys.argv[2:]:
     name, _, many = a.partition(":"); print(f"\n== {name}", flush=True)
     try: sites() if name == "sites" else idle(int(many)) if name == "idle" else covered(int(many)) if name == "covered" else leftover(name, int(many)) if name.startswith("leftover") else kind(name, int(many))
-    except Exception: import traceback; traceback.print_exc(); bad = 1
+    except (Exception, SystemExit): import traceback; traceback.print_exc(); bad = 1
 print("\n| | looks | steps | an answer before the script let go | true after, ms |\n|---|---|---|---|---|"); [print(f"| {BROWSER}, {n} | {s} |") for n, s in SUM.items()]
 print("ALL THAT PAGES FELT in rounds with a look and no mouse:", dict(FELT)); person.terminate(); sys.exit(bad)
