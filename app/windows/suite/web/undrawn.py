@@ -3,8 +3,9 @@ The page writes down each press, and what the button was by then: there may be n
 
   undrawn.py chrome|edge tiny|heavy ROUNDS [busy]    exits 1 if a press went wrong, a look was old, or a page wasn't told though it is drawn
 
-First its window comes back from being minimised, and the agent's call begins 0 to 50 ms after the browser shows the page again. Then the display goes off."""
-import collections, ctypes, multiprocessing, os, pathlib, re, statistics, subprocess, sys, time
+First its window comes back from being minimised, and the agent's call begins 0 to 50 ms after the browser shows the page again. Then it is covered, as pages are
+all day, and changed, and thirdhand itself brings it back and is to do a step at once. Then the display goes off."""
+import collections, ctypes, json, multiprocessing, os, pathlib, re, statistics, subprocess, sys, threading, time
 from ctypes import wintypes as t
 import web; from web import Web, here
 import mcp
@@ -59,6 +60,27 @@ class Test:
             got = self.number(out := self.c.look(self.app)[1]); return "true" if got == self.n else "OLD" if got == self.n - 1 else "not told"
         ok, out, _ = self.c.act(self.app, ("click", f"Option {self.n - 1}")); until(lambda: self.since("pressed", at), .1)
         return "WRONG PRESS" if self.since("pressed", at) else "nothing pressed"
+    def covered(self, name, many):
+        """Under a window of the person's, and with a thirdhand that has only begun: it has the page drawn, and goes by what that is now."""
+        person = subprocess.Popen([sys.executable, pathlib.Path(here.__file__).parent / "person.py"], stdout=subprocess.PIPE, text=True); over = json.loads(person.stdout.readline())["value"]; threading.Thread(target=person.stdout.read, daemon=True).start(); got = collections.Counter()
+        try:
+            for k in range(many):
+                u.ShowWindow(H(over), 7); u.ShowWindow(H(self.h), 4); mcp.stop(); u.ShowWindow(H(over), 3)
+                if not until(lambda: not drawn(self.h), 8) or not self.changes(): got["doesn't count"] += 1; continue
+                self.c = mcp.start(full=True); hidden = not drawn(self.h); at = len(self.w.posts); _, out, _ = self.c.act(self.app, ("click", f"Option {self.n - 1}")); until(lambda: self.since("pressed", at), .1)
+                got["WRONG PRESS" if self.since("pressed", at) else "nothing pressed" if hidden else "doesn't count"] += 1; at = len(self.w.posts); _, out, _ = self.c.act(self.app, ("click", f"Option {self.n}"))
+                if not until(lambda: self.since("pressed", at), 1): got["the right one isn't pressed"] += 1; print("  ", out[:400], flush=True)
+        finally: u.ShowWindow(H(over), 7); person.kill()
+        print(f"COVERED {name}: {dict(got)}", flush=True); return got
+    def between(self, name, many):
+        """Only in a trial's program, which waits a while between its last look and the step. Meanwhile the page is hidden, becomes another, and is shown again."""
+        os.environ["TRIAL_PAUSE"] = "1500"; self.c = mcp.start(full=True); got = collections.Counter()
+        for _ in range(many):
+            assert self.known(); at, out = len(self.w.posts), []; call = threading.Thread(target=lambda: out.append(self.c.act(self.app, ("click", "Go on")))); began = time.perf_counter(); call.start(); time.sleep(.6); u.ShowWindow(H(self.h), 7)
+            fine = until(lambda: not drawn(self.h), 1) and self.changes(); u.ShowWindow(H(self.h), 4); fine = until(lambda: drawn(self.h), 1, 0) and fine and time.perf_counter() - began < 1.35 and not self.since("went", at)
+            call.join(); time.sleep(.1); got["doesn't count" if not fine else "WRONG PRESS" if self.since("went", at) else "nothing pressed"] += 1
+            if not got["said"]: got["said"] += 1; print("  ", out[0][1][:500], flush=True)
+        del os.environ["TRIAL_PAUSE"]; print(f"BETWEEN {name}: {dict(got)}", flush=True); return got
     def rounds(self, name, many, waits=(0, 5, 10, 20, 50)):
         for ms in waits:
             for k in range(many):
@@ -94,9 +116,14 @@ if __name__ == "__main__":
         test.c = mcp.start(full=True); test.price("as it is"); [p.start() for p in busy]
         wrong, all_ = test.rounds("as it is", many); print(f"SUM as it is: {wrong} wrong of {all_}", flush=True)
         if wrong or all_ < many * 5: bad(f"{wrong} wrong of {all_} rounds that count")
+        got = test.covered("as it is", max(5, many // 2))
+        if got["WRONG PRESS"] or got["the right one isn't pressed"] or got["nothing pressed"] < 3: bad(f"covered: {dict(got)}")
         [p.kill() for p in busy]; test.dark(max(3, many // 4))
         # Only in a trial's program: without the wait after a page is shown, and without looking at all. Both have to turn red.
-        for fault in [a for a in sys.argv if a.startswith("TRIAL_")]:
+        faults = [a for a in sys.argv if a.startswith("TRIAL_")]
+        if faults and (test.between("as it is", many // 2)["WRONG PRESS"]): bad("a step went by what was read before the page was hidden")
+        for fault in faults:
+            if fault == "TRIAL_ANEW": os.environ[fault] = "1"; test.between(fault, max(5, many // 4)); del os.environ[fault]; continue
             os.environ[fault] = "1"; test.c = mcp.start(full=True); test.price(fault); wrong, all_ = test.rounds(fault, max(5, many // 4)); print(f"SUM {fault}: {wrong} wrong of {all_}", flush=True); del os.environ[fault]
     finally:
         [p.kill() for p in busy if p.is_alive()]; display(True); mcp.stop(); test.w.close()

@@ -6,6 +6,19 @@ use std::ops::Range;
 use crate::says::behind_too;
 use crate::view::{Control, Id, View};
 
+/// Why the page of a minimised window isn't told. Nothing else in the app has to do with that one.
+pub const MINIMISED: &str = "its window is minimised, so the browser isn't drawing it";
+
+/// What an agent hears of a step in a page that isn't told because it could be old. A new tab isn't promised: it may not be drawn either.
+pub(crate) fn not_done(why: &str) -> String {
+    let way = if why == MINIMISED {
+        "Begin with a `front` step to have it there"
+    } else {
+        "A new tab may work; if its page isn't drawn either, it has to wait until the display is on"
+    };
+    format!("What is known of this page may be old: {why}. Nothing was done. {way}.")
+}
+
 impl View {
     /// The windows whose page is missing, without the reason.
     pub(crate) fn without_page(&self) -> Vec<Id> {
@@ -26,11 +39,22 @@ impl View {
         self.pageless_says().filter(|_| self.pageless.iter().any(|(_, why)| why.is_some()))
     }
 
+    /// Why the page of this window isn't told, if it is there and could be old.
+    pub(crate) fn why(&self, window: &[Control]) -> Option<&'static str> {
+        let first = window.first()?.id;
+        self.pageless.iter().find(|(id, _)| *id == first)?.1
+    }
+
     /// Whether some of what stands around a step is missing. Nothing around it: nobody knows, so any missing page counts.
     pub(crate) fn lacks(&self, around: &[Control]) -> bool {
         let around = behind_too(self, around);
         let has = |all: &[Control], one: &Control| all.iter().any(|c| c.id == one.id);
-        let mut missing = self.missing().map(|w| &self.controls[w]);
+        // Beside other windows a minimised one counts only for itself.
+        let beside = |w: &[Control]| {
+            let alone = around.first().is_some_and(|c| has(w, c)) && around[1..].iter().all(|c| c.depth > 0);
+            self.why(w) == Some(MINIMISED) && w.len() < self.controls.len() && !alone
+        };
+        let mut missing = self.missing().map(|w| &self.controls[w]).filter(|w| !beside(w));
         self.partial()
             || missing.any(|w| has(around, &w[0]) || around.first().is_none_or(|first| has(w, first)))
     }

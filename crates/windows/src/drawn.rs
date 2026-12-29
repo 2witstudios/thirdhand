@@ -9,6 +9,7 @@ use std::ffi::c_void;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, Ordering::SeqCst};
 
+use engine::MINIMISED;
 use engine::hands::{Action, Moment};
 use engine::view::{Control, Role};
 use windows::Win32::Foundation::HANDLE;
@@ -26,25 +27,60 @@ use crate::{No, clock, ears, lock, pages, preview, quirks};
 
 const PAGE: &str = "Chrome_RenderWidgetHostHWND";
 const OFF: &str = "the display is off, so the browser isn't drawing it";
-const FOLDED: &str = "its window is minimised, so the browser isn't drawing it";
 const NOT: &str = "the browser isn't drawing it";
+/// Said right before a step. It isn't tried again by itself: what it was judged by may be old.
+const WENT: No = No::Cannot(
+    "just before this step the browser stopped drawing the page, so what is known of it may be old. Nothing was done. Look again",
+);
 
-/// Since when each page's window is shown, as far as we know. One seen for the first time counts from then.
-static SHOWN: Mutex<Option<HashMap<isize, Moment>>> = Mutex::new(None);
+/// What is heard of the windows that pages are drawn in.
+#[derive(Default)]
+struct Heard {
+    /// The processes that are listened to.
+    of: Vec<u32>,
+    /// Since when each page's window is shown. One seen for the first time counts from then.
+    shown: HashMap<isize, Moment>,
+    /// When we last had browsers draw anew. That can hide a window and show it, before a word of it comes.
+    anew: Moment,
+}
+
+static HEARD: Mutex<Option<Heard>> = Mutex::new(None);
+
+fn heard<T>(with: impl FnOnce(&mut Heard) -> T) -> T {
+    with(lock(&HEARD).get_or_insert_default())
+}
+
+/// What was known of this process's windows ends here: from now on it is listened to, or no longer.
+pub(crate) fn listens(pid: u32, on: bool) {
+    heard(|h| {
+        h.of.retain(|of| *of != pid);
+        h.of.extend(on.then_some(pid));
+        h.shown.retain(|w, _| desk::process_of(*w) != pid);
+    });
+}
 
 /// The system says that a window was shown.
 pub(crate) fn came(window: isize, when: Moment) {
     if desk::class(window) == PAGE {
-        lock(&SHOWN).get_or_insert_default().insert(window, when);
+        heard(|h| h.shown.insert(window, when));
     }
 }
 
-/// Since when this page's window is shown. Nothing if it isn't.
+/// We are about to have browsers draw anew.
+pub(crate) fn anew() {
+    heard(|h| h.anew = clock::now());
+}
+
+/// Since when this page's window is shown, if it is and we would have heard otherwise.
 fn since(page: isize) -> Option<Moment> {
-    let mut held = lock(&SHOWN);
-    let all = held.get_or_insert_default();
-    all.retain(|w, _| desk::shown(*w));
-    desk::shown(page).then(|| *all.entry(page).or_insert_with(clock::now))
+    heard(|h| {
+        h.shown.retain(|w, _| desk::shown(*w));
+        let hears = h.of.contains(&desk::process_of(page));
+        let anew = h.anew;
+        (hears && desk::shown(page))
+            .then(|| *h.shown.entry(page).or_insert_with(clock::now))
+            .map(|at| at.max(anew))
+    })
 }
 
 /// Whether what a page told at this moment was how it is.
@@ -52,21 +88,29 @@ pub(crate) fn told(page: isize, then: Moment) -> bool {
     since(page).is_some_and(|shown| shown + quirks::DRAWS <= then)
 }
 
-/// The window of a page: its own, the one it is in, or the only one shown in the browser's. Nothing if the page isn't
-/// Chromium's. One that can't be told is 0, which is never shown.
-pub(crate) fn of(own: isize, around: isize, top: isize) -> Option<isize> {
-    if let Some(page) = [own, around].into_iter().find(|w| desk::class(*w) == PAGE) {
-        return Some(page);
+/// Whether a page can be read from now on. One in a process that nobody listens to, as in an app with a browser in it, can
+/// have been hidden at any time. So it is watched for as long as drawing takes, each time.
+fn draws(page: isize, then: Moment) -> bool {
+    if heard(|h| h.of.contains(&desk::process_of(page))) {
+        return told(page, then);
     }
-    let only = || if let [page] = shown_in(top)[..] { page } else { 0 };
-    desk::class(top).starts_with("Chrome_WidgetWin").then(only)
+    !ears::until(0, quirks::DRAWS, || !desk::shown(page))
 }
 
-/// The pages that a browser's window shows, or 0 if it shows none. Those of its other tabs are hidden.
-fn shown_in(top: isize) -> Vec<isize> {
-    let mut pages = desk::inside(top);
-    pages.retain(|w| desk::class(*w) == PAGE && desk::shown(*w));
-    if pages.is_empty() { vec![0] } else { pages }
+/// The window that a page is drawn in, going up from one inside it.
+fn up(from: isize) -> Option<isize> {
+    let around = |w: &isize| desk::parent(*w).filter(|p| p != w);
+    std::iter::successors(Some(from).filter(|w| *w != 0), around).take(64).find(|w| desk::class(*w) == PAGE)
+}
+
+/// The window of the page that this is in. Nothing if the page isn't Chromium's. One that can't be told is 0, which is never
+/// shown: another in the same browser says nothing of this one.
+fn of(e: &Element, own: isize, around: isize, top: isize) -> Option<isize> {
+    let page = up(own).or_else(|| up(around));
+    // SAFETY: an ordinary call.
+    let made_by = || e.ask(|e| unsafe { e.CurrentFrameworkId() }).unwrap_or_default().to_string();
+    let chromium = || desk::class(top).starts_with("Chrome_WidgetWin") || made_by() == "Chrome";
+    page.or_else(|| chromium().then_some(0))
 }
 
 /// What a look finds of the pages in the windows it reads.
@@ -76,9 +120,11 @@ pub(crate) struct Drawing {
     top: isize,
     began: Moment,
     first: usize,
-    hidden: Vec<isize>,
-    /// The windows with a page that isn't drawn: what stands for each, the window, and why.
-    pub(crate) lacking: Vec<(Key, isize, &'static str)>,
+    /// The pages that were read: the window each is in, its own, and when reading it began.
+    pub(crate) read: Vec<(isize, isize, Moment)>,
+    hidden: Vec<(isize, isize)>,
+    /// The windows with a page that isn't drawn: what stands for each, and why.
+    pub(crate) lacking: Vec<(Key, &'static str)>,
 }
 
 impl Drawing {
@@ -86,9 +132,16 @@ impl Drawing {
         (self.top, self.began, self.first) = (top, clock::now(), first);
     }
 
-    /// Whether the pages are drawn that weren't.
+    /// Whether it is worth it to read once more. Which window is a page's is found by reading alone.
     pub(crate) fn back(&self) -> bool {
-        self.lacking.iter().all(|(_, top, _)| shown_in(*top).iter().all(|page| told(*page, clock::now())))
+        let shown = |page: &isize| since(*page).map_or(desk::shown(*page), |_| told(*page, clock::now()));
+        self.hidden.iter().all(|(top, page)| {
+            if *page != 0 {
+                shown(page)
+            } else {
+                desk::inside(*top).iter().any(|w| desk::class(*w) == PAGE && shown(w))
+            }
+        })
     }
 }
 
@@ -96,21 +149,39 @@ impl Walk {
     /// Whether this page is drawn, and so can be read.
     pub(crate) fn draws(&mut self, e: &Element, node: &mut Node, around: isize) -> bool {
         self.page.get_or_insert_with(|| node.key.clone());
-        if let Some(page) = of(node.window, around, self.drawing.top) {
-            if !told(page, self.drawing.began) {
-                self.drawing.hidden.push(self.drawing.top);
+        let (top, began) = (self.drawing.top, self.drawing.began);
+        if let Some(page) = of(e, node.window, around, top) {
+            if page == 0 {
+                clock::trace("a page names no window that it is drawn in");
+            }
+            if page == 0 || !draws(page, began) {
+                self.drawing.hidden.push((top, page));
                 return false;
             }
+            self.drawing.read.push((top, page, began));
             node.host = page;
         }
         self.busy |= pages::busy(e);
         true
     }
 
-    /// The window of a page that isn't drawn is told by itself, also if it has no name.
+    /// A window was read. If a page in it isn't drawn, or no longer, nothing of its pages is told but that, also if the window has no name.
     pub(crate) fn names_undrawn(&mut self, root: &Element) {
         let (top, first) = (self.drawing.top, self.drawing.first);
-        if !self.drawing.hidden.contains(&top) {
+        let still = |(_, page, began): &(isize, isize, Moment)| {
+            since(*page).map_or(desk::shown(*page), |_| told(*page, *began))
+        };
+        let went: Vec<_> =
+            self.drawing.read.iter().filter(|r| r.0 == top && !still(r)).map(|r| (top, r.1)).collect();
+        if !went.is_empty() {
+            self.drawing.hidden.extend(went);
+            self.drawing.read.retain(|r| r.0 != top);
+            let mut at = 0;
+            self.nodes.retain(|n| (at += 1, at <= first || !n.control.in_page()).1);
+            // Rows and lists that are kept for the next look would be from there as well.
+            (self.tables, self.named) = Default::default();
+        }
+        if !self.drawing.hidden.iter().any(|h| h.0 == top) {
             return;
         }
         if self.nodes.len() == first {
@@ -118,53 +189,54 @@ impl Walk {
             let key = (root.number_in_system(), read::sort(root).0);
             self.nodes.push(Node { key, ..read::bare(root, window, top) });
         }
-        self.drawing.lacking.push((self.nodes[first].key.clone(), top, why(top)));
+        self.drawing.lacking.push((self.nodes[first].key.clone(), why(top)));
     }
 }
 
-/// Sees to it that pages are drawn, until `ready` finds that they are. If they don't come, why.
-pub(crate) fn ready(pid: u32, windows: &[Win], until: Moment, ready: impl Fn() -> bool) -> Result<(), No> {
-    if ready() {
-        return Ok(());
-    }
+/// Has the pages drawn that a look found hidden, and says whether it is worth it to look again. Only for the look that a call
+/// begins with: a page that comes back tells for a moment what it was, and a step then would go by that.
+pub(crate) fn brings_back(pid: u32, windows: &[Win], drawing: &Drawing, until: Moment) -> bool {
+    let soon = || ears::until(pid, quirks::REDRAWN.min(clock::left(until)), || drawing.back());
     pages::wake(pid, windows);
-    let soon = || ears::until(pid, quirks::REDRAWN.min(clock::left(until)), &ready);
-    if soon() {
-        return Ok(());
+    soon() || {
+        preview::anew();
+        soon()
     }
-    preview::anew();
-    if soon() { Ok(()) } else { Err(No::Cannot(why(0))) }
 }
 
-/// Right before a step: the page it is done in is drawn, and what is known of it now is how it is. A list is closed
-/// whatever came. Keys and commands without a control go to the first window.
-pub(crate) fn before(s: &Session, action: &Action, windows: &[Win], until: Moment) -> Result<(), No> {
+/// Whether every page that was read is drawn since. If not, nothing that is kept of them counts.
+pub(crate) fn as_read(read: &[(isize, isize, Moment)]) -> bool {
+    read.iter().all(|(_, page, began)| told(*page, *began))
+}
+
+/// Right before a step: the pages it was judged by have been drawn all the while. For a control in a page that is its own, and
+/// else all that its window shows, or any if that is only a menu. Nothing is brought back here. A list is closed whatever came.
+pub(crate) fn before(s: &Session, action: &Action, windows: &[Win]) -> Result<(), No> {
     if matches!(action, Action::Fold(_)) {
         return Ok(());
     }
-    let on = action.control().map(|c| c.id).or(s.cursor);
-    let pages: Vec<isize> = match on.and_then(|id| s.nodes.get(&id)) {
-        Some(node) if node.control.in_page() => vec![node.host],
-        Some(_) => return Ok(()),
-        None => {
-            let first = windows.first().filter(|w| w.class.starts_with("Chrome_WidgetWin"));
-            first.map(|w| shown_in(w.handle)).unwrap_or_default()
-        }
-    };
-    // One that closed meanwhile is found to be gone by the step itself.
-    let judged = |page: &isize| *page == 0 || desk::class(*page) == PAGE;
-    let pages: Vec<isize> = pages.into_iter().filter(judged).collect();
-    ready(s.pid, windows, until, || pages.iter().all(|page| told(*page, clock::now())))
+    let node = action.control().map(|c| c.id).or(s.cursor).and_then(|id| s.nodes.get(&id));
+    let of = |node: &Node| node.of.as_ref().and_then(|k| s.nodes.values().find(|n| n.key == *k));
+    let own = node.filter(|n| n.control.in_page()).and_then(|n| up(n.host).or_else(|| up(of(n)?.host)));
+    let top = node.map_or_else(|| windows.first().map_or(0, |w| w.handle), |n| desk::root(n.host));
+    let its = s.pages.iter().any(|p| p.0 == top);
+    let lost = own.is_some_and(|own| s.pages.iter().all(|p| p.1 != own));
+    let mut pages = s.pages.iter().filter(|p| own.map_or(!its || p.0 == top, |own| p.1 == own));
+    if lost || pages.clone().any(|p| desk::class(p.1) != PAGE) {
+        // It went to another page meanwhile.
+        return Err(No::Changed);
+    }
+    if pages.all(|(_, page, began)| draws(*page, *began)) { Ok(()) } else { Err(WENT) }
 }
 
 /// Why the page in this window isn't drawn.
-pub(crate) fn why(top: isize) -> &'static str {
+fn why(top: isize) -> &'static str {
     // SAFETY: takes a handle; for none it says no.
     let folded = unsafe { IsIconic(at(top)) }.as_bool();
-    if display_off() {
+    if folded {
+        MINIMISED
+    } else if display_off() {
         OFF
-    } else if folded {
-        FOLDED
     } else {
         NOT
     }

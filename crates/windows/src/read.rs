@@ -108,6 +108,7 @@ pub(crate) fn again(node: &Node) -> Option<Node> {
     };
     let around = Around { host: node.host, row: node.in_row, place, popup, ..Around::default() };
     let mut walk = Walk::default();
+    walk.drawing.begins(node.host, 0);
     walk.go(&now, &around);
     walk.nodes.into_iter().next().filter(|n| n.key == node.key)
 }

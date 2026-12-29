@@ -11,9 +11,9 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use common::Desk;
-use engine::Call;
 use engine::guard::{Ask, Question, Said};
 use engine::rules::Level;
+use engine::{Call, MINIMISED};
 use hands::fake::{Does, Widget, w};
 use hands::{Role, Tick};
 use pageless::*;
@@ -78,23 +78,81 @@ fn what_is_about_the_page_is_not_done_and_nobody_is_asked() {
     }
 }
 
-/// What leaves the page or closes it would lose what is in it. Whoever is asked reads that it couldn't be read.
+/// What was typed there would be lost, and nobody could be told what. So it isn't left, and nobody is asked.
 #[test]
-fn leaving_such_a_page_is_as_with_one_that_is_missing() {
-    for step in [("click", "Back", ""), ("press", "cmd+w", "")] {
-        let does = |why: Option<&'static str>| {
-            let desk = undrawn(Level::Ask);
-            desk.fake.world().apps[0].pageless[0].1 = why;
+fn such_a_page_is_not_left_nor_closed() {
+    for level in [Level::Ask, Level::Full] {
+        for step in [
+            ("click", "Back", ""),
+            ("press", "cmd+w", ""),
+            ("type", "Address and search bar", "https://shop.example/cart"),
+            RETURN,
+        ] {
+            let desk = at_field(undrawn(level));
             let out = desk.does(&[step]);
-            (desk.asked(), desk.fake.world().journal.len(), out.failed)
-        };
-        assert_eq!(does(Some(OFF)), does(None), "{step:?}");
+            let line = receipt(&out);
+            assert!(
+                out.failed && line.contains(OFF) && line.contains("A new tab may work"),
+                "{step:?}: {line}"
+            );
+            assert!(
+                desk.fake.world().journal.is_empty() && desk.asked().is_empty(),
+                "{step:?}: {:?}",
+                desk.asked()
+            );
+        }
     }
+}
+
+/// Another window beside it is minimised, and stays so. That changes nothing for the page that is drawn.
+#[test]
+fn a_minimised_window_costs_the_others_nothing() {
+    let page = || {
+        vec![page(), does(w(Role::Button, "Pay now").at(SHOP), 1), does(w(Role::Button, "Next").at(SHOP), 1)]
+    };
+    for level in [Level::Ask, Level::Full] {
+        for step in [
+            ("click", "Pay now", ""),
+            ("click", "Next", ""),
+            ("click", "Back", ""),
+            ("click", "Downloads", ""),
+            ("click", "New Tab", ""),
+            ("press", "cmd+r", ""),
+            ("press", "cmd+t", ""),
+            ("press", "cmd+w", ""),
+            ("press", "x", ""),
+            ("type", "Address and search bar", "https://shop.example/cart"),
+        ] {
+            let does = |beside: bool| {
+                let other = if beside { vec![w(Role::Window, "")] } else { Vec::new() };
+                let desk = desk(level, [bar("shop.example"), page(), other].concat()).without_never();
+                desk.person.yes.store(true, Ordering::SeqCst);
+                if beside {
+                    let mut world = desk.fake.world();
+                    let window = world.apps[0].widgets.last().unwrap().control.id;
+                    world.apps[0].pageless = vec![(window, Some(MINIMISED))];
+                }
+                let out = desk.does(&[step]);
+                (desk.asked(), desk.fake.world().journal.len(), receipt(&out).to_owned())
+            };
+            assert_eq!(does(true), does(false), "{step:?}");
+        }
+    }
+    // By itself it is as any other, and the way to it is another.
+    let desk = undrawn(Level::Full);
+    desk.fake.world().apps[0].pageless[0].1 = Some(MINIMISED);
+    let out = desk.does(&[("click", "Back", "")]);
+    assert!(out.failed && receipt(&out).contains("`front`") && desk.asked().is_empty(), "{}", out.text);
 }
 
 #[test]
 fn the_rest_of_the_window_works() {
-    for step in [("click", "New Tab", ""), ("press", "cmd+t", ""), ("press", "cmd+l", "")] {
+    for step in [
+        ("click", "New Tab", ""),
+        ("click", "Address and search bar", ""),
+        ("press", "cmd+t", ""),
+        ("press", "cmd+l", ""),
+    ] {
         let desk = undrawn(Level::Full);
         let out = desk.does(&[step]);
         assert!(!desk.fake.world().journal.is_empty(), "{step:?}: {}", out.text);
@@ -176,17 +234,6 @@ fn a_page_in_another_window_is_asked_about_as_ever() {
             "{asked:?}"
         );
     }
-}
-
-/// Another address is typed there. What came of it isn't to be seen, and the receipt says why.
-#[test]
-fn an_address_is_typed_and_not_seen_to_work() {
-    let desk = at_field(undrawn(Level::Full));
-    let out = desk.does(&[("type", "Address and search bar", "https://shop.example/cart"), RETURN]);
-    assert_eq!(desk.fake.world().journal.len(), 2, "{}", out.text);
-    assert!(desk.asked().is_empty(), "{:?}", desk.asked());
-    let sent = out.text.lines().find(|line| line.starts_with("2. ")).unwrap();
-    assert!(sent.contains("SENT, NOT CONFIRMED") && sent.contains(OFF), "{}", out.text);
 }
 
 /// The page is there again. The yes was for then.

@@ -148,6 +148,11 @@ pub(crate) static RELOADS: List = List::new(
     reload, reload this page, reload page, refresh, neu laden, seite neu laden, recharger, recharger la page, actualiser, \
     recargar, recarregar, ricarica, vernieuwen",
 );
+/// What opens a page of its own, and leaves the one there as it is.
+pub(crate) static OPENS_ANEW: List = List::new(
+    "\
+    new tab, new window, neuer tab, neues fenster, nouvel onglet, nueva pestaña, nuova scheda, nova guia, nieuw tabblad",
+);
 /// Words in the name of a browser's field for addresses.
 pub(crate) static ADDRESSES: List = List::new(
     "\

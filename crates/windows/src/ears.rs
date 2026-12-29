@@ -266,8 +266,9 @@ fn run(ready: &Sender<()>) {
     while unsafe { GetMessageW(&mut m, None, 0, 0) }.0 > 0 {
         if m.message == LISTEN && m.hwnd.is_invalid() {
             let pid = m.wParam.0 as u32;
-            let old =
-                if m.lParam.0 == 0 { hooks.insert(pid, hook(FIRST, LAST, pid)) } else { hooks.remove(&pid) };
+            let new = (m.lParam.0 == 0).then(|| hook(FIRST, LAST, pid));
+            drawn::listens(pid, new.is_some_and(|h| !h.is_invalid()));
+            let old = if let Some(new) = new { hooks.insert(pid, new) } else { hooks.remove(&pid) };
             if let Some(old) = old {
                 // SAFETY: a hook this thread set.
                 let _ = unsafe { UnhookWinEvent(old) };

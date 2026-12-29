@@ -51,7 +51,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
 }
 
 fn go_on(s: &mut Session, action: &Action, windows: &[Win], until: Moment) -> Result<Answer, No> {
-    drawn::before(s, action, windows, until)?;
+    drawn::before(s, action, windows)?;
     s.still_opens(action)?;
     // What opens may come in front of them, and take what they type.
     if opens(action) && focus::is_elsewhere(s.worked) {

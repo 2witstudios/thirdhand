@@ -5,7 +5,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 
-use crate::done_on::sites;
+use crate::done_on::{sites, undrawn};
 use crate::engine::{CHANGED, Going};
 use crate::filled::{Filled, gone};
 use crate::find::Refs;
@@ -356,7 +356,7 @@ impl<'a> Run<'a> {
             let answered = !hope && (changed || !receipt::by_word(acted));
             if answered || self.watch.now() >= end {
                 let receipt = receipt::unconfirmed(acted, &self.seen, &self.watch.heard, changed);
-                return receipt.because(self.seen.undrawn());
+                return receipt.because(undrawn(&acted.action, &self.seen).and_then(|_| self.seen.undrawn()));
             }
             if let Err(Receipt::Failed(why)) = self.watch.pause(end) {
                 return unseen(why);

@@ -52,6 +52,8 @@ pub(crate) struct Session {
     last: Option<Last>,
     /// What the last look told has the cursor, if that is no control.
     pub(crate) told: Option<Id>,
+    /// The pages it was read from.
+    pub(crate) pages: Vec<(isize, isize, Moment)>,
     /// What it told has the cursor.
     pub(crate) cursor: Option<Id>,
     /// The button Return presses, found out just before it would have.
@@ -155,6 +157,7 @@ impl Session {
             lists: Lists::new(),
             last: None,
             told: None,
+            pages: Vec::new(),
             cursor: None,
             default: None,
             used: None,
@@ -229,17 +232,21 @@ impl Session {
         order::lay_behind(self.pid, &windows);
         let waking = pages::wake(self.pid, &windows);
         let held = (scope == Scope::Visible).then(|| self.tables.take()).flatten();
+        let kept = drawn::as_read(&self.pages);
+        let held = held.filter(|_| kept);
         let whole = held.is_none();
         // Looking again at what is in view, the rows nobody has made yet are the ones known. A look at
         // everything asks for them anew, but where the last one ran out of time it reads on.
         let mut lists = std::mem::take(&mut self.lists);
-        lists.retain(|_, (_, all)| scope == Scope::Visible || !*all);
+        lists.retain(|_, (_, all)| kept && (scope == Scope::Visible || !*all));
         let mut all = walk(windows.clone(), held, self.used.clone(), lists, self.full.clone(), until)?;
         if self.waited == Some(None) && all.page.is_some() {
             self.waited = None;
         }
-        let missing = !all.drawing.lacking.is_empty();
-        let back = missing && drawn::ready(self.pid, &windows, until, || all.drawing.back()).is_ok();
+        let begins = scope == Scope::Whole || waking;
+        let back = begins
+            && !all.drawing.lacking.is_empty()
+            && drawn::brings_back(self.pid, &windows, &all.drawing, until);
         let new = scope == Scope::Whole && self.waited.as_ref() != Some(&all.page);
         if waking || back || new && pages::loading(&all, &windows) {
             self.await_page(&windows, &mut all, until);
@@ -287,11 +294,12 @@ impl Session {
         let default = default.map(|c| c.id).or(self.default).filter(|id| self.nodes.contains_key(id));
         let (focus, files) = (self.focus(&windows), self.open_files(&windows));
         self.cursor = focus;
+        self.pages = drawing.read;
         self.told = focus.filter(|id| !self.nodes.contains_key(id));
         let file_windows = files::windows(self.pid, &self.nodes, &mut self.asked);
         self.file_windows.clone_from(&file_windows);
         let pageless =
-            drawing.lacking.iter().filter_map(|l| Some((*self.ids.get(&l.0)?, Some(l.2)))).collect();
+            drawing.lacking.iter().filter_map(|l| Some((*self.ids.get(&l.0)?, Some(l.1)))).collect();
         let view = View { at, focus, default, files, file_windows, cut, loading, pageless, controls };
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });
         Ok(view)

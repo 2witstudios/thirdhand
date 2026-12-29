@@ -4,10 +4,11 @@
 use crate::asking::about;
 use crate::hands::{Action, App, Kind, Scope};
 use crate::known::{LEAVES, ON_PAGE};
+use crate::lacks::{MINIMISED, not_done};
 use crate::list::distinct;
 use crate::names::pastes;
 use crate::own::asked;
-use crate::phrases::RELOADS;
+use crate::phrases::{OPENS_ANEW, RELOADS};
 use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::receipt::{Receipt, failed};
@@ -39,7 +40,7 @@ fn missing(app: &App, action: &Action, things: &[Thing], on: &[Place], view: &Vi
     app.kind == Kind::Browser
         && on.iter().any(own_or_untold)
         // Nor is anything that reaches nothing. An empty browser is loaded again as it is, and not one whose page is only not told.
-        && (view.undrawn().is_some() || !things.iter().all(reloads))
+        && (undrawn(action, view).is_some() || !things.iter().all(reloads))
         && !lets_be(app, action, things, view)
         && windows(action, view).iter().any(|window| shown(window, action, view).is_empty())
 }
@@ -92,7 +93,19 @@ pub(crate) fn windows<'v>(action: &Action, view: &'v View) -> Vec<&'v [Control]>
     let id = used(action, view).map(|c| c.id);
     let all = || view.controls.chunk_by(|_, next| next.depth > 0);
     let its = all().find(|window| window.iter().any(|c| Some(c.id) == id));
-    its.map_or_else(|| all().collect(), |window| vec![window])
+    // Without either it isn't one that is minimised, beside another.
+    let open = || all().filter(|window| view.why(window) != Some(MINIMISED)).collect::<Vec<_>>();
+    let any = || Some(open()).filter(|open| !open.is_empty()).unwrap_or_else(|| all().collect());
+    its.map_or_else(any, |window| vec![window])
+}
+
+/// Why the page that it is about isn't told, if that is there and could be old. A menu's window has none, and is another's.
+pub(crate) fn undrawn(action: &Action, view: &View) -> Option<&'static str> {
+    let its = windows(action, view);
+    let why = its.iter().find_map(|window| view.why(window));
+    let paged = |window: &&[Control]| window.iter().any(Control::in_page);
+    let others = || view.pageless.iter().filter_map(|(_, why)| *why).find(|why| *why != MINIMISED);
+    why.or_else(|| if its.iter().any(paged) { None } else { others() })
 }
 
 /// The pages that a window shows. In a window for files it is the page that asked, for what that asks with alone: a key in
@@ -114,19 +127,23 @@ fn shown(window: &[Control], action: &Action, view: &View) -> Vec<Place> {
     distinct(pages.cloned())
 }
 
-/// Whether a browser's page has nothing to do with it: it goes somewhere else, or only moves the cursor.
+/// Whether a browser's page has nothing to do with it: it goes somewhere else, or only moves the cursor. One that can't be
+/// told now isn't left or closed either: what was typed there would be lost, and nobody could be told what.
 fn lets_be(app: &App, action: &Action, things: &[Thing], view: &View) -> bool {
+    let stays = undrawn(action, view).is_some();
     match action {
         Action::Start(_) | Action::Front | Action::Focus(_) | Action::Fold(_) => true,
         Action::Write(c, _) => {
-            !ON_PAGE.names(&c.label) && !asked(app, c, view) && view.dialog(c.id).is_none()
+            !stays && !ON_PAGE.names(&c.label) && !asked(app, c, view) && view.dialog(c.id).is_none()
         }
-        Action::Keys(chord, _) if chord.commands() && matches!(&*chord.key, "t" | "n" | "w" | "l") => true,
+        Action::Keys(chord, _) if chord.commands() && matches!(&*chord.key, "t" | "n" | "l") => true,
+        Action::Keys(chord, _) if chord.commands() && chord.key == "w" => !stays,
         _ => {
+            let leaves = |l: &String| if stays { OPENS_ANEW.names(l) } else { LEAVES.names(l) };
             let one = |thing: &Thing| match thing {
-                Thing::Address(c) => view.dialog(c.id).is_none(),
-                Thing::Used(c) | Thing::Chosen(c) => c.role == Role::Tab || LEAVES.names(&c.label),
-                Thing::Item(path) => path.last().is_some_and(|l| LEAVES.names(l)),
+                Thing::Address(c) => !stays && view.dialog(c.id).is_none(),
+                Thing::Used(c) | Thing::Chosen(c) => c.role == Role::Tab || leaves(&c.label),
+                Thing::Item(path) => path.last().is_some_and(leaves),
                 _ => false,
             };
             !things.is_empty() && things.iter().all(one)
@@ -160,7 +177,8 @@ impl Run<'_> {
         let (app, view) = (&self.watch.app, &self.seen);
         let things = reach(app, action, view);
         let missing = missing(app, action, &things, &seen(app, action, &things, view), view);
-        view.undrawn().filter(|_| missing).map_or(Ok(missing), |why| Err(failed(why)))
+        let why = undrawn(action, view).filter(|_| missing);
+        why.map_or(Ok(missing), |why| Err(failed(not_done(why))))
     }
 
     /// Waits for the page that a browser's own button or key is about. Not for ever: some windows never show one, and then
