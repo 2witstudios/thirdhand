@@ -409,7 +409,7 @@ held-not-for-rows@held_seen ~ held.rs ~ c.in_page() && c.role == Role::Row ~ fal
 held-not-for-options@held_seen ~ held.rs ~ chooses(c) || matches!(c.role, Role::Option | Role::Row) ~ chooses(c)
 held-not-for-the-menu@held_seen ~ held.rs ~ Thing::Item(path) => harms || saves(path) ~ Thing::Item(_) => harms
 held-not-for-return@held ~ held.rs ~ Thing::Sent(..) | Thing::Hidden(_) => true, ~ Thing::Sent(..) => false,
-file-counts-as-saving@file_window_held ~ held.rs ~ given.files.is_some() ~ given.files.is_none()
+file-counts-as-saving@file_window_held ~ found.rs ~ given.files.is_some() ~ given.files.is_none()
 withheld-for-disabled@file_window_told ~ steps.rs ~ let disabled = !why && ~ let disabled =
 open-window-told-to-all@file_window_told ~ giving.rs ~ any(|w| !self.hears(w, of)) ~ any(|w| false && !self.hears(w, of))
 window-that-came-told-to-all@file_window_told ~ giving.rs ~ Some(_) => CAME, ~ _ => UNTOLD,
