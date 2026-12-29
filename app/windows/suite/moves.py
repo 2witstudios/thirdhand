@@ -11,7 +11,7 @@ here.WINDOWS, here.close_thirdhand = True, mcp.stop
 import check
 check.App.how_it_opened = lambda app, shown: ""  # that story needs their own watcher, and isn't read here
 NAME, ROUNDS, MOVED = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 60, "the cursor has moved since the look"
-os.environ["THIRDHAND_TRACE"] = "1"; c = mcp.start(full=True); app = check.App(NAME, page="moves.html"); person = clicks.Person(); ends, caught, late, why = collections.Counter(), 0, 0, collections.Counter(); seed = random.randrange(10**6); random.seed(seed)
+os.environ["THIRDHAND_TRACE"] = "1"; c = mcp.start(full=True); app = check.App(NAME, page="moves.html"); person = clicks.Person() if NAME != 'web' else None; ends, caught, late, why = collections.Counter(), 0, 0, collections.Counter(); seed = random.randrange(10**6); random.seed(seed)
 def sent(moved, busy):
     """When the key went, against the move of the cursor as the app wrote it down. One that went before, or while the app was busy, waited there and nobody could have
     known. One that went after the move is this program's fault."""
@@ -36,7 +36,7 @@ try:
         if not moved: ends["the cursor never moved"] += 1
         if not there: why[out.strip().splitlines()[0][:160] if ok else next((l for l in out.splitlines() if "2." in l), out)[:200]] += 1
         if "Password" in there: print(f"       {after} ms, busy {busy} ms, answered in {ms} ms; the key went {(when_ := sent(moved, busy))}: {out.splitlines()[:3]}", flush=True); late += not when_.startswith(("before", "while"))
-finally: app.close(); person.p.kill(); mcp.stop()
+finally: app.close(); person and person.p.kill(); mcp.stop()
 print(f"{NAME}: {ends['in the password']} keys in the password, {late} of them sent after the cursor had moved")
 print(f"{NAME}, seed {seed}: {dict(ends)}"); [print(f"       {n}x {w}") for w, n in why.most_common(6)]
 here.TRACE.unlink()
