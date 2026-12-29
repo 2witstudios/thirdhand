@@ -189,7 +189,7 @@ impl Trial {
             let asked = if agrees { yes.0 } else { no.0 }.into_inner().unwrap();
             println!("       once, {agrees}: {asked:?} {}", text.replace('\n', " | "));
             let right = if agrees {
-                text.contains("Inner text") && !text.contains("Outer text")
+                text.contains("Inner text") && !text.contains("Outer")
             } else {
                 !text.contains("Inner") && text.contains(&site.to_string())
             };
