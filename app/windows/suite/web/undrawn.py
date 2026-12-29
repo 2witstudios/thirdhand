@@ -125,6 +125,23 @@ class Test:
         print(f"A PAGE IN SIGHT IS TOLD AND CAN BE PRESSED{', and so is a frame 30 boxes deep in it' if framed else ''}: {dict(got)}", flush=True)
         if got["told and pressed"] < rounds: bad(f"in sight: {dict(got)}")
         return got["told and pressed"]
+    def tabs(self, rounds):
+        """A second tab: shown, told and pressed. Then the first is selected again, and nothing of the second is told, nor pressed by its names."""
+        def title(): b = ctypes.create_unicode_buffer(300); u.GetWindowTextW(H(self.h), b, 300); return b.value
+        def told(): return "Pay the other" in self.c.look(self.app)[1] or 'button "Pay the other"' in self.c.look(self.app, filter="Pay the other")[1]
+        def press(): at = len(self.w.posts); out = self.c.act(self.app, ("click", "Pay the other"))[1]; return until(lambda: self.since("paid", at), 1), out
+        subprocess.run([here.ours[self.w.profile].args[0], f"--user-data-dir={self.w.profile}", self.w.url + "other"], timeout=20); got = collections.Counter()
+        if not until(lambda: title().startswith("Other tab"), 10, .1): return bad(f"tabs: the second didn't open, the window is called {title()!r}")
+        for k in range(rounds):
+            if k: self.c.act(self.app, ("click", "Other tab"))
+            shown = until(lambda: title().startswith("Other tab"), 5, .1); there = until(told, 5, .1); pressed, _ = press()
+            goes = self.c.act(self.app, ("click", "Undrawn"))[1]; back = until(lambda: title().startswith("Undrawn"), 5, .1)
+            if not (shown and there and pressed and back): got["didn't come about"] += 1; print("  ", title(), shown, there, pressed, goes[:400], flush=True); continue
+            at_once = "Pay the other" in self.c.look(self.app)[1]; wrong, out = press(); time.sleep(1); later = told(); wrong2, _ = press(); own = self.known()
+            got[f"of the other tab told: at once {at_once}, after 1 s {later}; {'PRESSED' if wrong or wrong2 else 'not pressed'}; its own page told {own}"] += 1
+            if at_once or later or wrong or wrong2 or not own: bad(f"tabs {k}: {out[:300]!r}")
+        print(f"TABS: {dict(got)}", flush=True)
+        if got["didn't come about"]: bad("tabs: it didn't come about every time")
     def second(self):
         """Another window of the browser, minimised, with the display on and then off. The look says of each window why its page isn't told."""
         mine = lambda: [h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))]
@@ -157,7 +174,7 @@ if __name__ == "__main__":
         test.slow = 500; wrong, all_ = test.rounds("busy script", max(4, many // 4), (0, 60)); got = test.covered("busy script", max(4, many // 4)); test.slow = 0; wrong += got["WRONG PRESS"]; test.changes(); test.known()
         print(f"KNOWN RED, NOT MENDED: a page whose script is busy for 0.5 s once it is seen again: {wrong} old or wrong of {all_ + sum(got.values())}" if wrong else "THE BUSY PAGE WASN'T RED: is it mended? Then this row has to be strict", flush=True)
         if all_ < 8: bad(f"the busy page: only {all_} rounds count")
-        [p.kill() for p in busy]; test.dark(max(3, many // 4)); test.second()
+        [p.kill() for p in busy]; test.dark(max(3, many // 4)); test.tabs(3); test.second()
         # Only in a trial's program: without the wait after a page is shown, and without looking at all. Both have to turn red.
         faults = [a for a in sys.argv if a.startswith("TRIAL_")]
         if faults and (test.between("as it is", many // 2)["WRONG PRESS"]): bad("a step went by what was read before the page was hidden")
