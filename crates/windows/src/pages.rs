@@ -120,9 +120,16 @@ pub(crate) fn takes_lines(e: &Element) -> bool {
 
 /// Whether an option is in a list the page draws. Chrome calls those of a real drop-down list items.
 pub(crate) fn draws(option: &Node) -> bool {
-    // SAFETY: an ordinary call.
-    option.control.in_page()
-        && option.element.ask(|e| unsafe { e.CurrentAriaRole() }).is_ok_and(|r| r == "option")
+    option.control.in_page() && option.element.text(UIA_AriaRolePropertyId) == "option"
+}
+
+/// Windows tells rows and options alike. One of a list that the page draws and keeps open can do anything when it is chosen,
+/// and no row says that. Those of a list that something opened are known before this. Test: `app/windows/suite/web/lists.py`.
+pub(crate) fn option(mut node: Node) -> Node {
+    if node.control.role == Role::Row && draws(&node) {
+        node.control.role = Role::Option;
+    }
+    node
 }
 
 fn has_focus(node: &Node) -> bool {

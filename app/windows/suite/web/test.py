@@ -43,7 +43,7 @@ try:
     c.act(a, ("click", "One")); ok, out, _ = c.act(a, ("choose", "Two", "One A")); check("of two lists that load neither is offered for the other, and it says why", not ok and not told(one="One A") and w.state["one"] == w.state["two"] == "" and "nobody can tell which options are its" in out, (out, w.state["one"], w.state["two"]))
     step("and the next try has its own, which take over a second", {"two": "Two B", "one": ""}, ("choose", "Two", "Two B"))
     c.act(a, ("click", "Three")); step("two lists that load, and the page says whose they are", {"four": "Four A", "three": ""}, ("choose", "Four", "Four A"))
-    c.act(a, ("click", "Owner"), ("type", "Find people", "An")); out = until(lambda out: '"Anton"' in out); check("what a search in a pop-up finds is rows, not its options", 'row "Anton"' in out, out)
+    c.act(a, ("click", "Owner"), ("type", "Find people", "An")); out = until(lambda out: '"Anton"' in out); check("what a search in a pop-up finds is told as options", 'option "Anton"' in out, out)
     step("and can be clicked", {"owner": "Anton"}, ("click", "Anton"))
     # Whatever becomes of a step, no list that it opened is left on the person's screen.
     def shows(name): return f"{name.lower()}s" in w.state["showing"]  # this one's own list, whatever became of another
