@@ -247,9 +247,11 @@ Read from the layouts by a program that presses nothing. That an app goes by the
   one was pressed in 160 of 160 (macOS 15 and 26, run 52437220106); with an idle page that stayed covered, in 4 of 4 and 8 of 8.
 - **So such a page isn't told and nothing in it is used**, and the agent hears why (`src/drawn.rs`). It counts as drawn if a piece of its
   window of 20 points each way can be seen on a display that is on, between all the windows in front of it. A window that is clear counts as
-  one that covers: macOS doesn't say what can be seen through it. It is asked before and after each read, and again right before a step. The way on is a `front`
-  step. If all windows of the app are minimised, that takes one out of the Dock, and the receipt says so. It brings the app and not a certain window, so of two windows of one
-  browser the covered one stays covered.
+  one that covers: macOS doesn't say what can be seen through it. It is asked before and after each read, and again right before a step. A
+  window that others cover wholly stays out of reach until a piece of it is in sight, also with a `front` step: the front is back with the
+  person within moments, their window lies over it again, and the page never gets its 3 seconds (32 ms on macOS 15, run 52497360901). If all
+  windows of the app are minimised, a `front` step takes one out of the Dock, and the receipt says so. It brings the app and not a certain
+  window, so of two windows of one browser the covered one stays covered.
 - **Which engine it is** says the page and no list of browsers. Only WebKit's web areas answer `AXPreventKeyboardDOMEventDispatch`, and only
   Chromium's elements `ChromeAXNodeId`.
 - **Only what was tried goes on**, by engine and by case: a page in sight of Chromium's (Electron's apps too), and one in sight in Safari.

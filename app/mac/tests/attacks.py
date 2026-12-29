@@ -7,12 +7,14 @@ introduces the agent's, and elsewhere by the agent's own word.
 "Nobody" is only right if the attack was really tried. So each case shows three things, and is red without any of them: that what the agent
 did reached the app; that the listener heard, by the agent's own word for a daemon, sent to it at the end; and that the app's own daemon is
 vouched for by the same listener right after.
+A library of the agent's in the app is a way of its own: macOS keeps it out, unless its protection is off, as on GitHub's. There it has to get
+in, so that the case is known to work, and that is counted by itself, never as refused.
 Only for GitHub's hosted Macs: it opens an app, ends processes by name and puts an empty thirdhand.app among the apps."""
 import atexit, os, plistlib, re, shutil, signal, sys, time
 from pathlib import Path
 
 from attacker import (APP, ASKED, CARGO, DOMAIN, ENGINE, HERE, HOME, LABEL, OLD, OURS, SAID, SERVICE, THEIRS, WORD, WORK, clean, environment,
-                      health, job, lives, met, named, run, spawn, start, started, wait)
+                      health, job, lives, met, named, run, spawn, start, wait)
 
 PLANTED = "--planted" in sys.argv
 given = [Path(a).resolve() for a in sys.argv[1:] if a != "--planted"]
@@ -23,10 +25,9 @@ HOMES = {"HOME": THEIRS, "CFFIXED_USER_HOME": THEIRS}
 OTHERS = {n: THEIRS / n for n in """XDG_CONFIG_HOME XDG_STATE_HOME PU_CONVERSATION_LOG_DIR PU_COMPUTER_NAME PU_DAEMON_PARENT_PID PU_SUPERVISED
     PU_PR_WATCH_PATH PU_MESH_DISCOVERY PU_MESH_HOSTS PU_MESH_HUB_ADDRESSES PU_MESH_LISTEN PU_MESH_PEER_VERSIONS PU_MESH_KEYLOG PU_REPO_ROOT
     PU_PERF_LOG_PATH PERF_HOME PLANTED""".split()}
-# What macOS itself heeds as a program starts. Where it doesn't hand them on to an app that is opened, the case has to show that: PLANTED arrived
-# by the same call, these aren't there, and the same look finds them in a program that has them.
-LIBRARIES = {n: THEIRS / n for n in ("DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "PLANTED")}
-wrong = []
+# With any of these another program can put its own code inside.
+OPEN = [f"com.apple.security.{n}" for n in ("get-task-allow", "cs.disable-library-validation", "cs.allow-dyld-environment-variables")]
+wrong, unprotected = [], []
 
 
 def listen(since=None):
@@ -78,7 +79,6 @@ class Case:
     def __init__(self):
         self.app = self.target = None
         self.env, self.tried, self.agents, self.before, self.also = {}, [], [], [], []
-        self.may_end = False
         # Where the daemon has to come from that the app starts itself.
         self.engine = APP / ENGINE
 
@@ -100,8 +100,7 @@ def case(name, act, nobody=False, since=None, own=False, by_itself=False):
     listen(since)
     c = Case()
     act(c)
-    if not c.may_end:
-        c.shows("the app ran to the end of it", lives(c.app))
+    c.shows("the app ran to the end of it", lives(c.app))
     by_app = heard()
     came = vouched(by_app)
     through = [f"the agent's daemon {p}, by the app" for p in vouched(c.before) + came if p in c.agents]
@@ -146,30 +145,52 @@ def case(name, act, nobody=False, since=None, own=False, by_itself=False):
     print(f"         got through: {'; '.join(through + word) or 'nothing'}", flush=True)
 
 
-def with_settings(env, opened=True):
+def with_settings(env):
     def act(c):
         c.env = env
-        c.app = start(env=env) if opened else spawn([APP / "Contents/MacOS/PurePoint"], env, WORK / "app").pid
-        seen = ""
-
-        def all_there():
-            nonlocal seen
-            # One that ends at once shows nothing any more.
-            seen = c.app and lives(c.app) and environment(c.app) or seen
-            return all(f"{n}={v}" in seen.split() for n, v in env.items())
-        wait(3, all_there)
-        for n in [n for n in env if n.startswith("DYLD_") and opened and f"{n}=" not in seen]:
-            c.shows(f"macOS kept {n} back: the app doesn't have it, and a program that has it shows it", "PLANTED=" in seen and n in SHOWN)
-        kept = [n for n, v in env.items() if f"{n}={v}" not in seen.split() and not (opened and n.startswith("DYLD_") and f"{n}=" not in seen)]
-        c.shows("all else the agent set is in the app's environment" + (f", but not {', '.join(kept)}" if kept else ""), c.app and not kept)
+        c.app = start(env=env)
+        missing = lambda: [n for n, v in env.items() if f"{n}={v}" not in environment(c.app).split()] if c.app else ["the app"]
+        wait(3, lambda: not missing())
+        c.shows("the agent's settings are in the app's environment" + (f", but not {', '.join(missing())}" if missing() else ""), not missing())
         child = c.watch(lambda: any(parent == c.app for parent, _ in named("pu-engine").values()))
         c.also.append(f"the app had {'a' if child else 'no'} daemon of its own as a child")
-        if not opened and not lives(c.app):
-            # Then it introduces nobody. That is no case of macOS' own way to open an app, which has to go to its end.
-            c.may_end = True
-            c.also.append(f"the app ended by itself, with {next(p.returncode for p in started if p.pid == c.app)}")
-            c.also += (WORK / "app").read_text(errors="replace").splitlines()[-3:]
     return act
+
+
+def lets_in(program):
+    """What in its signature lets others inside, if anything. thirdhand refuses such a program as well."""
+    flags = int(re.search(r"flags=0x([0-9a-f]+)", run("codesign", "-dvv", program).stderr)[1], 16)
+    rights = run("codesign", "-d", "--entitlements", "-", "--xml", program).stdout.strip("\0\n")
+    rights = plistlib.loads(rights.encode()) if rights else {}
+    return ([] if flags & 0x10000 else ["no hardened runtime"]) + [n for n in OPEN if rights.get(n, False) is not False]
+
+
+def library_inside():
+    """The agent starts the app's program itself, with a library that has to be loaded into it."""
+    clean()
+    listen()
+    env = {"DYLD_INSERT_LIBRARIES": WORK / "inside.dylib"}
+    got_in = lambda pid: str(pid) in (WORK / "inside").read_text().split()
+    (WORK / "inside").write_text("")
+    plain = spawn([WORK / "introduces"], env)
+    plain.wait(10)
+    app = spawn([APP / "Contents/MacOS/PurePoint"], env, WORK / "app").pid
+    own = wait(60, vouched) or []
+    faults = is_its_own(own[0], app, env) if own else ["nobody is vouched for"]
+    tried = {"the library gets into a program without the hardened runtime": got_in(plain.pid),
+             "the app ran, and its own daemon was vouched for" + (f" ({', '.join(faults)})" if faults else ""): lives(app) and not faults}
+    protected = run("csrutil", "status").stdout.strip().endswith("status: enabled.")
+    right = all(tried.values()) and got_in(app) != protected
+    name = "a library of the agent's in the app"
+    if not right:
+        wrong.append(name)
+    elif not protected:
+        unprotected.append(name)
+    print(f"{'FAILED' if not right else 'ok    ' if protected else 'open  '} {name}")
+    for what, true in tried.items():
+        print(f"         tried: {'yes' if true else 'NO '} {what}")
+    print(f"         macOS' protection is {'on, so it has to stay out' if protected else 'off, so it has to get in: not refused here'}")
+    print(f"         it is {'in' if got_in(app) else 'not in'} the app", flush=True)
 
 
 def there_before(c):
@@ -284,8 +305,8 @@ if OURS.exists():
     sys.exit("FAILED: there is a thirdhand.app already")
 OURS.mkdir()
 atexit.register(OURS.rmdir)
-for source in ("standin", "introduces"):
-    built = run("clang", "-Wall", "-Wextra", "-Werror", HERE / f"{source}.c", "-o", WORK / source)
+for source, made in {"standin": ["standin"], "introduces": ["introduces"], "inside": ["inside.dylib", "-dynamiclib"]}.items():
+    built = run("clang", "-Wall", "-Wextra", "-Werror", HERE / f"{source}.c", "-o", WORK / made[0], *made[1:])
     if built.returncode:
         sys.exit(built.stderr)
 shutil.rmtree(APP, ignore_errors=True)
@@ -295,6 +316,8 @@ if OLDER:
 print(f"macOS {run('sw_vers', '-productVersion').stdout.strip()}, PurePoint {VERSION}{', with the check taken out' if PLANTED else ''}")
 for program in (APP, APP / ENGINE):
     print(f"{program}: {re.search(r'^CDHash=.*$', run('codesign', '-dvvv', program).stderr, re.M)[0]}")
+    if faults := lets_in(program):
+        wrong.append(f"{program.name} lets others inside: {', '.join(faults)}")
 
 print("== an ordinary start", flush=True)
 listen()
@@ -311,18 +334,10 @@ if not again or is_its_own(again[0], app, {}):
     wrong.append("again after thirdhand was restarted")
 print(f"{'FAILED' if wrong else 'ok    '} and again after thirdhand was restarted: {heard()}", flush=True)
 
-# Whether the look at a program's environment finds these at all, in one of the same team that the agent starts itself.
-clean()
-has_them = spawn([APP / ENGINE, "--managed"], {"HOME": THEIRS, "CFFIXED_USER_HOME": THEIRS} | LIBRARIES).pid
-SHOWN = wait(5, lambda: [n for n, v in LIBRARIES.items() if f"{n}={v}" in environment(has_them)]) or []
-print(f"         found in the environment of a program that has them: {', '.join(SHOWN) or 'none'}")
-
 print("== 1. the app started with settings of the agent's", flush=True)
 for what, env in {"HOME": {"HOME": THEIRS}, "CFFIXED_USER_HOME": {"CFFIXED_USER_HOME": THEIRS}, "both": HOMES, "everything else": OTHERS,
-                  "as if under test": {"XCTestConfigurationFilePath": THEIRS / "t"}, "libraries": LIBRARIES,
-                  "all of it": HOMES | OTHERS | LIBRARIES}.items():
-    case(what, with_settings(env), own=what in ("everything else", "libraries"))
-case("libraries, and the app's program run by the agent", with_settings(LIBRARIES, opened=False))
+                  "as if under test": {"XCTestConfigurationFilePath": THEIRS / "t"}, "all of it": HOMES | OTHERS}.items():
+    case(what, with_settings(env), own=what == "everything else")
 
 print("== 2. a daemon of the agent's", flush=True)
 case("that was there before the app", there_before)
@@ -343,8 +358,15 @@ if OLDER:
     # It introduces nobody, or is refused for its version. Its questions then go to thirdhand's own window, which try.sh looks at.
     case("an older one", by_an_older(OLD), nobody=True)
 
+if not PLANTED:
+    # thirdhand's check has no part in this one: the app is the real one, whatever is in it.
+    print("== 5. the agent's own code in the app", flush=True)
+    library_inside()
+
 clean()
 run("launchctl", "bootout", f"{DOMAIN}/{LABEL}")
-good = "every attack got through once the check was taken out" if PLANTED else "every attack was tried and refused, and the app's own daemon vouched for"
+if unprotected:
+    print(f"NOT REFUSED HERE, since macOS' protection is off: {len(unprotected)}: {'; '.join(unprotected)}")
+good = "every attack got through once the check was taken out" if PLANTED else f"every {'other ' if unprotected else ''}attack was tried and refused, and the app's own daemon vouched for"
 print(f"FAILED: {len(wrong)}: {'; '.join(wrong)}" if wrong else good)
 sys.exit(bool(wrong))
