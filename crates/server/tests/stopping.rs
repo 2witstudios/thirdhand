@@ -7,7 +7,8 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use common::{Desk, has, read};
+use common::asking::{arguments, back, says};
+use common::{Client, Desk, LONG, has, read};
 use hands::fake::apps;
 use serde_json::{Value, json};
 use server::Served;
@@ -56,6 +57,62 @@ fn a_cancelled_call_lets_go_of_the_app_at_once() {
     assert!(from.elapsed() < Duration::from_millis(300), "{:?}", from.elapsed());
     // And it isn't answered any more.
     assert_eq!(c.any(Duration::from_millis(300)), None);
+}
+
+fn cancel(c: &mut Client, id: &Value) {
+    let params = json!({"requestId": id});
+    c.raw(&json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": params}).to_string());
+}
+
+/// The request was answered with the question, and it is still the one the client cancels.
+#[test]
+fn a_question_whose_request_is_cancelled_is_over_and_no_late_yes_counts() {
+    let desk = form();
+    let mut c = desk.friend();
+    let asked = c.ask("tools/call", json!({"name": "act", "arguments": arguments()}));
+    let state = &asked["result"]["requestState"];
+    assert!(state.is_string(), "{asked}");
+    // Another request's end is nothing to it: the app stays with this agent.
+    cancel(&mut c, &json!("another"));
+    let mut other = desk.client();
+    let (id, line) = other.message("tools/call", json!({"name": "look", "arguments": {"app": "Form"}}));
+    other.raw(&line);
+    assert_eq!(other.any(Duration::from_millis(300)), None);
+    cancel(&mut c, &asked["id"]);
+    let free = other.any(Duration::from_millis(500)).expect("the app is free again");
+    assert!(free["id"] == id && read(&free).0, "{free}");
+    let late = back(&mut c, state, says("once"));
+    assert_eq!(late["error"]["code"], -32602, "{late}");
+    assert_eq!((desk.record().len(), sent(&desk)), (0, 0));
+}
+
+/// The call that went on after a yes in the chat, and is now asked about in the window.
+#[test]
+fn a_window_whose_request_is_cancelled_closes_and_its_yes_counts_for_nothing() {
+    let desk = form();
+    let label = "Continue ".repeat(40).trim_end().to_owned();
+    let at = desk.fake.world().apps[0].widgets.iter().position(|w| w.control.label == "Continue").unwrap();
+    desk.fake.world().apps[0].widgets[at].control.label.clone_from(&label);
+    desk.person.away.store(true, Ordering::SeqCst);
+    // They say yes just as it closes.
+    desk.person.yes.store(true, Ordering::SeqCst);
+    let steps = json!([{"do": "click", "target": "Import", "risky": true}, {"do": "click", "target": label, "risky": true}]);
+    let mut act = json!({"name": "act", "arguments": {"app": "Form", "steps": steps}});
+    let mut c = desk.friend();
+    act["requestState"] = c.ask("tools/call", act.clone())["result"]["requestState"].clone();
+    act["inputResponses"] = says("once");
+    let (id, line) = c.message("tools/call", act);
+    c.raw(&line);
+    let end = Instant::now() + LONG;
+    while desk.person.asked.lock().unwrap().is_empty() {
+        assert!(Instant::now() < end, "the window never came");
+        pause(1);
+    }
+    cancel(&mut c, &json!(id));
+    let from = Instant::now();
+    assert!(desk.client().look("Form").0, "the app is free again");
+    assert!(from.elapsed() < Duration::from_millis(300), "{:?}", from.elapsed());
+    assert_eq!((desk.record().len(), sent(&desk)), (1, 1), "only what they had agreed to");
 }
 
 #[test]
