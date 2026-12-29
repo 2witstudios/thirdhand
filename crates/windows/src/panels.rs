@@ -3,7 +3,6 @@
 //! names that Windows gives its parts and never by what they are called.
 
 use std::collections::HashMap;
-use std::sync::mpsc::channel;
 
 use engine::chord::{Chord, Stays};
 use engine::hands::{Action, Moment};
@@ -138,23 +137,19 @@ fn drawn(until: Moment) -> Place {
     }
 }
 
-/// The name and the class that UI Automation has for something. Asked on another thread: an app can stop answering halfway.
+/// The name and the class that UI Automation has for something.
 fn told(
     until: Moment,
     what: impl FnOnce() -> Option<uia::Element> + Send + 'static,
 ) -> Option<(String, String)> {
-    let (tell, told) = channel();
-    std::thread::spawn(move || {
-        let names = |e: uia::Element| {
-            // SAFETY: an ordinary call.
-            let id = e.ask(|e| unsafe { e.CurrentAutomationId() }).ok()?;
-            // SAFETY: the same.
-            let class = e.ask(|e| unsafe { e.CurrentClassName() }).ok()?;
-            Some((id.to_string(), class.to_string()))
-        };
-        tell.send(what().and_then(names))
-    });
-    told.recv_timeout(clock::left(until)).ok().flatten()
+    clock::in_time(until, move || {
+        let e = what()?;
+        // SAFETY: an ordinary call.
+        let id = e.ask(|e| unsafe { e.CurrentAutomationId() }).ok()?;
+        // SAFETY: the same.
+        let class = e.ask(|e| unsafe { e.CurrentClassName() }).ok()?;
+        Some((id.to_string(), class.to_string()))
+    })
 }
 
 /// Whether this key goes there. Most others work on the chosen file, or on the window: Ctrl+Shift+N makes a folder from any of these.

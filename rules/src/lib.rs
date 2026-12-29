@@ -77,7 +77,7 @@ pub const MOST_SHIPPED: usize = 15_158;
 /// agent's keys and menu commands out of a window that may be the person's: they deleted from the text they were writing.
 /// And 35 for windows that a field brought up over the person's, where they stayed; 15 of them tell what rose from what the person moved.
 /// And 42 for Windows' own cryptography, which checks what a phone signed.
-/// And 585 for a page that its browser isn't drawing, as with the display off. It was told as it had been, 60 of 60 times, and
+/// And 618 for a page that its browser isn't drawing, as with the display off. It was told as it had been, 60 of 60 times, and
 /// an agent pressed what had become another button. It is looked at before each look, after it and right before each step, and counts
 /// only once it has been drawn for 3 s, as on a Mac: 50 ms was too short for a busy one, 25 of 374 were old or wrong. Some of them wait until all
 /// that happened to its window has been heard, which can take long on a busy computer.
@@ -98,7 +98,11 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/asking/"], 1_796),
     // The last 202 are for the windows for files: which of their parts are used, and which keys go there. A step could rename a file.
     // And 17 so that keys go into the field for the name of a file to save: it was never recognised, and Return after a name was refused.
-    (&["crates/windows/", "app/windows/"], 8_484),
+    // 24 are for Firefox's pages, which aren't used: it doesn't say whether it is drawing them.
+    // 35 so that the browsers stop drawing covered pages once thirdhand has ended, also after one that was ended by force.
+    // 33 so that a key goes only if what it was judged for still has the cursor, also where an app draws its own fields. No answer in
+    // time is a no. And 6 because what is general in three long files has one of its own.
+    (&["crates/windows/", "app/windows/"], 9_225),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to

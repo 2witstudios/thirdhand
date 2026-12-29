@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_KEYDOWN, W
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, bar, classic, desk, ears, panels, uia};
+use crate::{No, bar, classic, clock, desk, ears, panels, uia};
 
 struct Keys {
     ctrl: bool,
@@ -117,17 +117,19 @@ pub(crate) fn press(
         }
         let front = desk::front().ok_or(No::Changed)?;
         s.sure(front)?;
-        // To ask took a moment. A window that the app is only just bringing forward isn't in front yet and would get the key,
-        // so first it has to be done with that. It may have moved its cursor by then too.
+        // To ask took a moment. A window only just coming forward isn't in front yet and would get the key, so that has to be over
+        // first. In a window for files that look can wait too. So the cursor comes last.
         if !desk::answers(front, until) {
             return Err(No::Hung);
         }
         let cursor = bar::may(s, front, until)?;
-        if s.focus(windows) != judged {
+        panels::may_press(s, front, None, chord, until)?;
+        if s.focus(windows) != judged || !s.still(judged, chord.puts(), until) {
+            clock::trace("the cursor has moved since the look");
             return Err(No::Changed);
         }
-        panels::may_press(s, front, None, chord, until)?;
         s.sent(front, closes, cursor, brings);
+        clock::trace("a key goes");
         return send(s.pid, &keys, front);
     }
     // A message can't say that Control or Shift is held.

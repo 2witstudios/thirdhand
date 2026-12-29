@@ -49,6 +49,7 @@ mod sight;
 pub mod signed;
 mod start_menu;
 mod taken;
+mod ticks;
 mod turn;
 mod uia;
 mod used;
