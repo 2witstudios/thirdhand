@@ -47,8 +47,9 @@ impl Session {
 
     /// Whether the cursor is still where it was as this was judged, asked right before a key. What an app draws has no window of its own,
     /// so what [`focus`] says of it is as old as the last look: here the app is asked again. No answer in time is a no. Something that
-    /// wasn't told may have it only for a key that `types` nothing. What a control says of itself counts only with the system's own word,
-    /// as two can say it at once, and the key goes to one of them. Test: `app/windows/suite/claims.py`.
+    /// wasn't told may have it only for a key that `types` nothing, and only if the judged one didn't say itself that it has the cursor.
+    /// What a control says of itself counts only with the system's own word, for any key, as two can say it at once, and the key goes to
+    /// one of them. Test: `app/windows/suite/claims.py`.
     ///
     /// [`focus`]: Session::focus
     pub(crate) fn still(&self, judged: Option<Id>, types: bool, until: Moment) -> bool {
