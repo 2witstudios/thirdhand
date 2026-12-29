@@ -11,7 +11,7 @@ use engine::view::Control;
 use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID};
 use objc2_foundation::NSOperationQueue;
 
-use crate::act::No;
+use crate::act::{No, OPENS_A_MENU};
 use crate::ax::El;
 use crate::session::Session;
 use crate::{front, quirks};
@@ -51,6 +51,10 @@ pub(crate) fn is_for_a_dialog(s: &Session, chord: &Chord, until: Moment) -> Resu
 /// In every text field of a Mac these with ctrl put in text or take some out, by the system's own list (AppKit's StandardKeyBinding.dict,
 /// macOS 27.2). The engine knows only y for such.
 const EDITS: [&str; 9] = ["h", "d", "k", "o", "t", "y", "'", "\"", "/"];
+
+/// With the cursor on it, a browser's own list opens by these, whatever is held; by f4 only in Chrome (run 52607122966). Letters
+/// choose in it while it is shut.
+const OPENS: [&str; 4] = ["up", "down", "space", "f4"];
 
 /// Whether this may go at all to what has the cursor, if that is known. One that puts in text or takes some out and has no field is judged
 /// again in front, once it is seen what has the cursor there. The others that do so the engine would offer again and again.
@@ -149,6 +153,11 @@ pub(crate) fn press(
             }
         }
         (None, None) => {}
+    }
+    if let Some(el) = focus.filter(|_| OPENS.contains(&&*chord.key) && at.is_none_or(|c| c.place.is_page()))
+        && s.is_browsers_list(&el, until)?
+    {
+        return Err(No::Cannot(OPENS_A_MENU));
     }
     // Behind another app only a page hears them, and a page has no menu that a command could be meant for.
     let page = at.is_some_and(|c| c.place.is_page());
