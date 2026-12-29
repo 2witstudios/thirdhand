@@ -27,10 +27,19 @@ pub(crate) fn minimises(pid: i32, to: bool) {
 
 /// The first of this role with this word in its name.
 pub(crate) fn find(pid: i32, role: &str, word: &str) -> Option<CFRetained<AXUIElement>> {
+    first(pid, role, |title| title.contains(word))
+}
+
+/// The first of this role with this very name: Safari's menus have "Move Tab to New Window" too (run 52584617311).
+pub(crate) fn called(pid: i32, role: &str, name: &str) -> Option<CFRetained<AXUIElement>> {
+    first(pid, role, |title| title == name)
+}
+
+fn first(pid: i32, role: &str, is: impl Fn(&str) -> bool) -> Option<CFRetained<AXUIElement>> {
     // SAFETY: takes any number.
     let mut open = vec![unsafe { AXUIElement::new_application(pid) }];
     while let Some(el) = open.pop() {
-        if text(&el, "AXRole").as_deref() == Some(role) && title(&el).contains(word) {
+        if text(&el, "AXRole").as_deref() == Some(role) && is(&title(&el)) {
             return Some(el);
         }
         let Some(all) = get(&el, "AXChildren").and_then(|v| v.downcast::<CFArray>().ok()) else {

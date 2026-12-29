@@ -147,7 +147,7 @@ pub(super) fn names(browser: &str, mac: &Mac, app: &App, port: u16) {
     let address = format!("http://{other}/newer");
     if browser == "Safari" {
         let count = windows(&view).len();
-        raw::press(&raw::find(run, "AXMenuItem", "New Window").expect("the menu has a new window"));
+        raw::press(&raw::called(run, "AXMenuItem", "New Window").expect("the menu has a new window"));
         println!("       the windows before a new one: {:?}", windows(&view));
         let new = until(mac, app, "a second window", |v| windows(v).len() > count);
         println!("       and with it: {:?}", windows(&new));
