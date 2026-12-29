@@ -112,6 +112,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     var names = ["Anna", "Bob"] + (3...60).map { "Guest \($0)" }
     var files = false
     let ready = NSTextField(labelWithString: "Ready")
+    let raise = DispatchSource.makeSignalSource(signal: SIGHUP, queue: .main)
 
     func applicationWillFinishLaunching(_: Notification) {
         guard slow else { return }
@@ -139,6 +140,10 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
             DispatchQueue.main.asyncAfter(deadline: .now() + wait) { event("activates"); NSApp.activate(ignoringOtherApps: true) }
         }
         if someone { offersSecond() }
+        // For the trial: asked while its window stays under the form's, it puts it in front as the mend would.
+        signal(SIGHUP, SIG_IGN)
+        raise.setEventHandler { [self] in event("raises its window"); window.orderFrontRegardless() }
+        raise.resume()
         offersWhole()
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { told("click"); return $0 }
         // The letter A, and not the Escape that shuts a list.

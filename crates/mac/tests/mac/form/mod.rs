@@ -45,7 +45,17 @@ impl Form {
             now.first().is_some_and(|w| w.1 == self.theirs)
         };
         while !top() {
-            if clock::now().since(from) > Duration::from_secs(10) {
+            if clock::now().since(from) > Duration::from_secs(3) {
+                let asked = clock::now();
+                run(Command::new("kill").args(["-HUP", &self.theirs.to_string()]));
+                while !top() && clock::now().since(asked) < Duration::from_secs(3) {
+                    std::thread::park_timeout(Duration::from_millis(5));
+                }
+                println!(
+                    "       AFTER THE RAISE it is over it: {}, {:.0?}",
+                    top(),
+                    clock::now().since(asked)
+                );
                 println!(
                     "       NOT OVER IT: of {both:?}, the form's first: {seen:?}; in front: {:?}",
                     front()

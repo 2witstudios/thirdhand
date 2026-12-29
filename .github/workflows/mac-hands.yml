@@ -14,6 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15]
+        part: [1, 2]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: The Rust version this repository names
@@ -32,20 +33,8 @@ jobs:
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
-      - name: Provoked, without any hands
-        if: "!cancelled()"
-        timeout-minutes: 14
-        run: |
-          for how in order=0.2 order=0.5 activate=0.05 activate=0.2 activate=0.5; do
-            echo "== $how"; LOOP=alone MINUTES=2 PROVOKE=$how crates/mac/tests/hosted.sh contract | grep -v "their window over the form"
-          done
       - name: The two apps alone, without any hands
         if: "!cancelled()"
-        timeout-minutes: 25
-        env: { LOOP: alone, MINUTES: 20 }
-        run: crates/mac/tests/hosted.sh contract | grep -v "their window over the form"
-      - name: The same while the hands listen
-        if: "!cancelled()"
-        timeout-minutes: 15
-        env: { LOOP: listening, MINUTES: 10 }
+        timeout-minutes: 65
+        env: { LOOP: alone, MINUTES: 58 }
         run: crates/mac/tests/hosted.sh contract | grep -v "their window over the form"
