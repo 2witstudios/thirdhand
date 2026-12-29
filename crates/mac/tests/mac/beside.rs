@@ -141,6 +141,19 @@ pub(super) fn press(key: u16, held: CGEventFlags) {
     }
 }
 
+/// After a row that is red: closes the window for files as an agent does, or else as the person can. Whether it is known to be gone.
+pub(super) fn closes(t: &Try) -> bool {
+    let cancels = || catch_unwind(AssertUnwindSafe(|| t.cancels())).is_ok();
+    cancels() || {
+        let _ = Command::new("open").args(["-a", t.browser]).status();
+        std::thread::park_timeout(Duration::from_secs(1));
+        // Escape.
+        press(53, CGEventFlags::empty());
+        std::thread::park_timeout(Duration::from_secs(4));
+        cancels()
+    }
+}
+
 /// They press a letter in one window of the browser, and an upload in the other goes on. In the window that has the page it
 /// doesn't, as they may have asked for a file there themselves.
 pub(super) fn their_window(t: &mut Try) {

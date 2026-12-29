@@ -6,6 +6,7 @@ mod beside;
 // The form has more than this test needs.
 #[allow(dead_code)]
 mod form;
+mod measured;
 mod nowhere;
 mod over;
 #[allow(dead_code)]
@@ -102,8 +103,7 @@ impl Try {
         let before = self.wrong.len();
         if catch_unwind(AssertUnwindSafe(|| row(self))).is_err() {
             self.wrong.push(format!("{name}: it panicked"));
-            let cancels = catch_unwind(AssertUnwindSafe(|| self.cancels()));
-            println!("       the window for files is gone: {}", cancels.is_ok());
+            println!("       the window for files is gone: {}", beside::closes(self));
             *self.wants.lock().unwrap() = "";
             let _ = Command::new("open").arg(&self.theirs_at).status();
             std::thread::park_timeout(Duration::from_secs(2));
@@ -185,10 +185,7 @@ impl Try {
     }
 
     fn cancels(&self) {
-        if self.mac.find(self.browser).is_some_and(|app| {
-            let view = self.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL);
-            view.is_ok_and(|v| !v.file_windows.is_empty())
-        }) {
+        if self.until("whether a window for files is there", |v| Some(!v.file_windows.is_empty())) {
             self.act(true, &json!({"do": "click", "target": "Cancel"}));
             self.until("the window for files gone", |v| v.file_windows.is_empty().then_some(()));
         }
@@ -279,12 +276,13 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     t.cancels();
     let (one, made) = (&*one, &*made);
     let short = Duration::from_millis(300);
-    let rows: [(&str, Row<'_>); 18] = [
+    let rows: [(&str, Row<'_>); 19] = [
         ("choose", &|t| chooses(t, one)),
         // As the person may have set it: pictures, columns and a list.
         ("pictures", &|t| beside::pictures(t)),
         ("columns", &|t| by_rows(t, "1", made, one)),
         ("list", &|t| by_rows(t, "2", made, one)),
+        ("measured", &|t| measured::each_view(t)),
         ("unread", &|t| beside::unread(t)),
         ("quick", &|t| beside::quick(t, one)),
         ("as told", &|t| beside::as_told(t, one)),

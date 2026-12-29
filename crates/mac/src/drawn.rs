@@ -98,8 +98,12 @@ impl Drawn {
         }
         let (now, mut lacking) = (hidden(roots, until), Vec::new());
         for window in view.controls.chunk_by(|_, next| next.depth > 0) {
-            let Some(page) = window.iter().find(|c| c.in_page()) else { continue };
+            let Some(page) = page(window) else { continue };
             let root = el(window[0].id).and_then(|w| roots.iter().position(|r| *r == w));
+            if let Some(at) = root {
+                let first = window.iter().find(|c| c.in_page());
+                tells([first, Some(page)].map(|c| c.and_then(|c| el(c.id))), &roots[at], until);
+            }
             let why = root.map_or(Some(UNKNOWN), |at| {
                 before.get(at).copied().unwrap_or(Some(UNKNOWN)).or(now.get(at).copied().flatten())
             });
@@ -110,7 +114,7 @@ impl Drawn {
             match (way, root) {
                 (Some(way), Some(at)) => {
                     let root = &roots[at];
-                    let tab = window.iter().find(|c| !c.in_page() && c.role == Role::Tab && c.selected);
+                    let tab = in_no_sheet(window).find(|c| !c.in_page() && c.role == Role::Tab && c.selected);
                     if let Some(number) = root.window() {
                         sight::shows(number, Shown { tab: tab.and_then(|tab| el(tab.id)), way });
                     }
@@ -154,6 +158,51 @@ impl Drawn {
         // One that was covered since the look isn't as it was told either, though it is in sight again.
         let same = seen && all().all(|(w, was, _)| since(w) == *was);
         if same { Ok(its.and_then(|its| its.0.window())) } else { Err(WENT) }
+    }
+}
+
+/// What is in this window and in no sheet or dialog over it. The window for files shows a preview of the file, which may be a page too [guess].
+fn in_no_sheet(window: &[Control]) -> impl Iterator<Item = &Control> {
+    let mut sheet: Option<u8> = None;
+    window.iter().filter(move |c| {
+        sheet = sheet.filter(|depth| c.depth > *depth);
+        if sheet.is_none() && c.depth > 0 && c.role == Role::Dialog && !c.in_page() && !clock::old() {
+            sheet = Some(c.depth);
+        }
+        sheet.is_none()
+    })
+}
+
+/// Something in the page that this window shows, and in one that a sheet shows only if it has no other.
+fn page(window: &[Control]) -> Option<&Control> {
+    in_no_sheet(window).chain(window).find(|c| c.in_page())
+}
+
+/// Trial only: what the first page and the one that is gone by are, and each step down to them. Said when it changes.
+fn tells(pages: [Option<El>; 2], window: &El, until: Moment) {
+    static SAID: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+    let text = |el: &El, name| el.get(name, until).map_or_else(|e| format!("{e:?}"), |v| v.text());
+    let up = |el: &El| if el == window { None } else { el.get("AXParent", until).ok()?.element() };
+    let one = |inside: Option<El>| {
+        let mut way: Vec<El> = std::iter::successors(inside, up).take(quirks::DEEP).collect();
+        way.reverse();
+        let steps: Vec<String> = way
+            .windows(2)
+            .map(|two| {
+                let has = two[0].get("AXChildren", until).map(|all| all.elements().contains(&two[1]));
+                format!("{} {:?} {has:?}", text(&two[1], "AXRole"), text(&two[1], "AXIdentifier"))
+            })
+            .collect();
+        let page = way.iter().find(|el| text(el, "AXRole") == "AXWebArea");
+        let page = page.map(|el| (text(el, "AXURL"), text(el, "AXDescription"), text(el, "AXTitle")));
+        format!("page {page:?}, reaches the window {}, steps {steps:?}", way.first() == Some(window))
+    };
+    let [first, taken] = pages.map(one);
+    let now = format!("  first: {first}\n  taken: {taken}");
+    let mut said = SAID.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if *said != now {
+        clock::trace(&format!("PAGES, as before the mend {}:\n{now}", clock::old()));
+        *said = now;
     }
 }
 
