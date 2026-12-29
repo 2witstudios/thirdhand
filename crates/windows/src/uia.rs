@@ -53,6 +53,7 @@ const ASKED: &[UIA_PROPERTY_ID] = &[
     UIA_IsOffscreenPropertyId,
     UIA_ClassNamePropertyId,
     UIA_AcceleratorKeyPropertyId,
+    UIA_AriaRolePropertyId,
     UIA_ValueValuePropertyId,
     UIA_ValueIsReadOnlyPropertyId,
     UIA_ToggleToggleStatePropertyId,

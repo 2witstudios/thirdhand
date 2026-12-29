@@ -13,6 +13,7 @@ use std::hash::{BuildHasher, RandomState};
 use std::sync::{Arc, LazyLock};
 
 use crate::chord::Chord;
+use crate::clipboard::Pastes;
 use crate::deed::No;
 use crate::hands::{App, Kind, Moment, Ticket};
 use crate::in_layer::in_layer;
@@ -106,6 +107,10 @@ pub struct Table {
     pub(crate) strange: Cell<bool>,
     /// Whether the page that a step is on keeps by itself what is chosen there.
     pub(crate) kept: Cell<bool>,
+    /// What is on the clipboard, if the step may paste into a page.
+    pub(crate) pastes: Cell<Option<Pastes>>,
+    /// Whether its menu item is one that may paste, though its name isn't known.
+    pub(crate) beside_paste: bool,
 }
 
 /// The websites that need an answer of their own. In an app that is no browser, a page that is no website's is the
@@ -118,8 +123,9 @@ pub(crate) fn sites(app: &App, place: &Place) -> Vec<Site> {
 impl Table {
     /// The rules for this caller, with what the person said yes to.
     pub fn new(caller: Caller, said: Vec<Rule>) -> Table {
-        let (chord, shown, strange, kept) = (None, None, Cell::default(), Cell::default());
-        Table { caller, said, jobs: None, log: RefCell::default(), step: 0, chord, shown, strange, kept }
+        let (strange, kept, pastes) = (Cell::default(), Cell::default(), Cell::default());
+        let (jobs, log, chord, shown) = (None, RefCell::default(), None, None);
+        Table { caller, said, jobs, log, step: 0, chord, shown, strange, kept, pastes, beside_paste: false }
     }
 
     /// The rules for a call that began after this many stops.

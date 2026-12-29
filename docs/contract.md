@@ -463,7 +463,32 @@ A rule or a layer that can't be read refuses the whole call. It could have been 
 
 - **No off-limits apps**: password managers, PurePoint, thirdhand itself, system settings, anything with a shell in it, and what won't say what it is.
 - **No typing or pasting into password fields**, by any way. That is a field the system calls one, or one whose name says so though it shows its text. Nothing is typed where it can't be told what the cursor is in: another computer's screen, a frame that can't be read, an app that doesn't say. The same goes for what a key takes out.
+- **A file from the clipboard goes into a page only by a yes for that very paste**, except at Full where no rule says never. See below.
 - **Without their yes it isn't done**, and an answer has a minute in thirdhand's own window (longer while the person's focus is in it, five at most), ten in a chat. The agent is told whether the person said no, or why there was no answer. [Questions to the person](questions.md) has the rest.
+
+### A file on the clipboard
+
+An agent can copy a file where files are kept and paste it into a page, and [the page gets the file itself](https://web.dev/articles/clipboard/paste-files). So the person is asked, as they are when a page is given a file that can't be named:
+
+    paste a file (it can't be told which) into this page, which gives it to the website on example.com, with the cursor on “Message”.
+
+It is the kind `upload`. No rule that allows takes this question away, neither one for `upload` nor one for `unclear` or for the button, and it offers no "always" and nothing for a job: which file it is nobody can say. A rule that says never to `upload` refuses it. At Full nobody is asked.
+
+- **The yes is for this clipboard and this place.** If something else is copied before it is used, or the cursor goes elsewhere or the page to another website, it is asked once more, and given up the second time. The next paste is another question, also of the same file, but a no at a phone, or no answer there, holds for the same words for 10 minutes, whatever file it is then (`docs/questions.md`).
+- **Every paste into a page, asked about or not, is judged with what is on the clipboard, and the platform's count is compared right before it is done.** If it is another one, nothing is done and the step is judged anew: text can have become a file. Where the count can't be told, nothing is pasted into a page.
+- **What counts as pasting:** Cmd or Ctrl with V, whatever else is held, or with a letter of another alphabet, since that can be the same key; and a menu item, a button or an option that is called Paste, also by Return, Space or a double click. A menu item in a language the guard doesn't know counts if it stands in the same menu as the one for Cmd+V and that has no name the guard knows either.
+- **What counts as a page:** any window of a browser, and any window that shows a page or should have one that can't be read, wherever the cursor is in it: that can change until the last moment. In a window without one nobody looks at the clipboard.
+- **The platform says what sort of thing is there** (`Hands::clipboard`): a file, something without a file, or that it can't be told. The promise of a file counts as one. A picture that was copied as a picture doesn't. It goes by the names of the kinds and never reads what is there. What can't be told is asked about like a file, in these words: `paste what is on the clipboard (it can't be told whether that is a file) into this page`.
+- **A platform that doesn't look at the clipboard**, which is what Windows does so far, has each paste into a page asked about, text too. The yes is to whatever is there, since nothing tells whether that changed.
+- **The clipboard can change as it is pasted.** So the count is compared again once the step has been looked at. If it is another one, the step is `sent` and the list ends: `The clipboard changed just then, so it isn't known what was pasted. It may have been a file.` It was given then, if it was one.
+
+Known limits:
+
+- A page that the platform doesn't tell as one, such as an app that draws its pages itself and says nothing of them, isn't known for one. Nor is a mail or chat program's own window: a file pasted there stays in the draft, and sending is asked.
+- A menu item in an unknown language that pastes and stands in another menu, or in an app without an item for Cmd+V, and the item of a context menu in such a language. So does an item for a shortcut of the app's own.
+- If the clipboard changes as a menu item is used that only may paste, nobody is told: such an item can itself be the one that copies. Nor is it told of a step that failed after the app may have got it.
+- If the clipboard changes after the step was looked at, nobody notices. An app that took so long to paste has confirmed nothing by then.
+- A website that was installed as an app and [opens files](https://developer.chrome.com/docs/capabilities/web-apis/file-handling) gets one that is opened with it. The browser asks about that the first time.
 
 ### A website without a yes
 
@@ -498,7 +523,7 @@ Whatever is unnamed, unread, mixed or unknown asks. **Knowing less never makes t
 
 ### What a yes is for
 
-For one step, and for all that was judged: the control, the words of its window, the website, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count, and the person is asked once more about what is there now. If it changes again, nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
+For one step, and for all that was judged: the control, the words of its window, the website, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count, and the person is asked once more about what is there now. If it changes again, nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked. And for a step in a web page, what that page calls itself may change ("(2) Inbox"), also on the browser's tab and window, unless a sum, a file or an address is in the name, or it says whom something is for or what a sum is for. If some of the page is missing, its name counts. Its website, what the address field shows, which tab is selected and all that stands in it still count. For a key or a menu item this holds if the cursor is in the page and the key puts something in, takes something out, is Return or is held with neither cmd, ctrl nor alt, and if the item pastes. "Close Tab" is the browser's own.
 
 The question says in this order what is done, where, for how much and to whom:
 

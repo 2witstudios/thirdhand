@@ -1,4 +1,4 @@
-//! What the engine needs from a platform: twelve operations. Everything else is decided in this crate.
+//! What the engine needs from a platform: thirteen operations. Everything else is decided in this crate.
 //!
 //! The interface stands here and not with the platforms because `act` takes a [`Permit`], which only
 //! the guard can make. The `hands` crate passes it on to them, with the tests that say what each
@@ -8,6 +8,7 @@ use std::fmt;
 use std::time::Duration;
 
 use crate::chord::Chord;
+pub use crate::clipboard::{Clipboard, Holds};
 use crate::guard::Permit;
 use crate::record::Front;
 use crate::rules::today;
@@ -66,6 +67,13 @@ pub trait Hands: Sync {
     /// The app in front may not have the keyboard: a panel can. Before keys are sent through the keyboard, ask
     /// the system who has it. If that is another app, or the system can't say, it is `Changed`.
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble>;
+
+    /// What sort of thing is on the clipboard now, by the kinds it names. Never reads what is there: the system can tell
+    /// the person that somebody did. Nothing where nobody looks: then the person is asked at each paste into a page, and
+    /// their yes is to whatever is there.
+    fn clipboard(&self) -> Option<Clipboard> {
+        None
+    }
 
     /// What happened in the app since the last call. Waits for something until then; returns at once
     /// when there is something.
