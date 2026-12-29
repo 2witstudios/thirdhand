@@ -3,6 +3,7 @@
 //! front, so it runs on machines nobody is using: `cargo test -p mac-hands --test names -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod opens;
 mod panel;
 
 use std::io::{BufRead, BufReader, Write};
@@ -31,8 +32,7 @@ pub(crate) fn main() {
         println!("not run: it opens browsers. `-- --ignored` runs it on a hosted Mac");
         return;
     }
-    let hosted = std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted");
-    assert!(hosted, "this opens browsers: only on a hosted machine");
+    assert!(panel::hosted(), "this opens browsers: only on a hosted machine");
     let main = MainThreadMarker::new().unwrap();
     front::watch(main);
     // A list, and all of the window where a file is saved.
@@ -123,6 +123,7 @@ fn tries(browser: &'static str, port: u16) -> Vec<String> {
         }
         t.the_field(saves);
     }
+    ["return", "cmd+o", "cmd+down"].iter().for_each(|key| opens::from_the_list(&mut t, key));
     t.without_the_look();
     let _ = std::fs::remove_file(t.at.join(FILE));
     let _ = Command::new("kill").args(["-KILL", &run.to_string()]).status();
@@ -268,7 +269,6 @@ impl Try {
             if saves && n == 0 {
                 continue;
             }
-            // Return in the search field: refused, and the window is as it was.
             let at = now.get(id).cloned();
             let done = self.act(&now, Action::Keys(Chord::parse("return").unwrap(), at));
             std::thread::park_timeout(PAUSE);

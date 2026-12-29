@@ -69,6 +69,32 @@ fn a_key_goes_only_to_what_is_known_to_be_no_name_of_a_file() {
     assert_eq!(refused(&beside, true, Sent::Other), Some(NOT_NOW), "one hangs on that window");
 }
 
+/// By the button alone: that is asked about with the file's name. A double click is judged by the engine, which asks.
+fn opens_from_the_list(key: &str) {
+    let sent = Sent::by(&Chord::parse(key).unwrap());
+    for panel in ["open", "save"] {
+        for list in ["Outline", "Table", "List", "Browser", "TextField:search"] {
+            let all = around(&format!("{list} ScrollArea Sheet:{panel} Window:ordinary Application"));
+            assert_eq!(refused(&all, false, sent), Some(KEYS), "{key}, {list} in a window to {panel}");
+        }
+    }
+}
+
+#[test]
+fn return_opens_no_file_from_the_list() {
+    opens_from_the_list("return");
+}
+
+#[test]
+fn cmd_o_opens_no_file_from_the_list() {
+    opens_from_the_list("cmd+o");
+}
+
+#[test]
+fn cmd_down_opens_no_file_from_the_list() {
+    opens_from_the_list("cmd+down");
+}
+
 #[test]
 fn a_window_that_answers_late_may_be_one_for_files() {
     // Two windows, the second with a sheet and a button in it.

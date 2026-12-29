@@ -10,6 +10,20 @@ use objc2_core_graphics::{
     CGMouseButton,
 };
 
+pub(crate) fn hosted() -> bool {
+    std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted")
+}
+
+/// Whether a list of files has the cursor.
+pub(crate) fn on_a_list(run: i32) -> bool {
+    // SAFETY: any number will do.
+    let app = unsafe { AXUIElement::new_application(run) };
+    let at = get(&app, "AXFocusedUIElement").and_then(|v| v.downcast::<AXUIElement>().ok());
+    let role = at.and_then(|el| get(&el, "AXRole")?.downcast::<CFString>().ok()).map(|v| v.to_string());
+    println!("       the cursor is on {role:?}");
+    role.is_some_and(|role| ["AXOutline", "AXTable", "AXList", "AXBrowser"].contains(&&*role))
+}
+
 /// Prints what has the cursor in this app and what that is in, and tells whether that is a file's name: a field or an editor
 /// that says so or is in a row.
 pub(crate) fn writes(run: i32, when: &str) -> bool {
