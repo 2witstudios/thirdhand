@@ -21,9 +21,9 @@ def answers_no():
     """The person: comes to the box and clicks on No."""
     box = u.FindWindowW("#32770", "Check"); switch_to(box); time.sleep(.1); r = t.RECT(); u.GetWindowRect(t.HWND(u.GetDlgItem(t.HWND(box), 7)), ctypes.byref(r))
     u.SetCursorPos((r.left + r.right) // 2, (r.top + r.bottom) // 2); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0)
-def looks():
+def looks(kind="#32770", title="Check"):
     """The person comes to the box, answers nothing and goes to the desktop. Then no window of the app is its active one."""
-    switch_to(u.FindWindowW("#32770", "Check")); time.sleep(.3); switch_to(u.GetShellWindow()); time.sleep(.3)
+    switch_to(u.FindWindowW(kind, title)); time.sleep(.3); switch_to(u.GetShellWindow()); time.sleep(.3)
 def field_was(past, rows, front):
     """Of a round with keys astray: their field before and after, all the app wrote down meanwhile, and who was in front while they typed."""
     return f"their field before ...{shown(past)[-30:]!r}, after ...{shown(rows)[-30:]!r}, in front {dict(front)}, the app's record {[(x.get('control'), x.get('what'), str(x.get('value'))[-12:]) for x in rows[len(past):]][-14:]}"
@@ -81,6 +81,15 @@ try:
                 them = threading.Thread(target=comes); them.start(); out = c.act(app.id, ("click", "Ask"))[1]; them.join(); out += c.look(app.id)[1]; now = app.rows(); whole = arrived(past, now, typed[0].typed); c.act(app.id, ("click", "Yes"))
                 print(f"just after it came, {n}: {len(typed[0].typed)} keys, whole {whole}, in front {dict(typed[0].front)}, told of a key {KEY in out}", flush=True)
                 says(f"{name}, just after it came, round {n}", {"no question, so this shows nothing": not SHOWN.search(out), f"keys astray: {typed[0].typed}; {field_was(past, now, typed[0].front)}": not whole, "it tells of a key that never went there": KEY in out}, out[:500])
+        finally: app.close()
+        # The same with a dialog of the app's own. And what a classic field tells only when it is left is told before Save hears of its press.
+        app = check.App(name)
+        try:
+            for n in range(ROUNDS if name != "winui" else 0):  # there it is no window of its own
+                before = len(app.rows()); c.act(app.id, ("click", "Rename…")); there = u.FindWindowW(None, "Rename"); looks(None, "Rename"); ok, out, _ = c.act(app.id, ("type", "New name", f"Ada {n}"), ("click", "Use this name")); time.sleep(.5); got = [r["value"] for r in app.rows()[before:] if r["what"] == "renamed"]
+                print(f"a dialog they left, {n}: {got}", flush=True); says(f"{name}, a dialog they left, {n}", {"no dialog, so this shows nothing": not there, f"it got {got}": got != [f"Ada {n}"]}, out[:300])
+            if name == "win32":
+                before = len(app.rows()); c.act(app.id, ("type", "Email", "ada@example.com"), ("click", "Save")); time.sleep(.5); got = [r["what"] for r in app.rows()[before:] if r["what"] in ("left", "saved")]; says(f"{name}, a field that is left", {f"the app heard {got}": got != ["left", "saved"]}, "")
         finally: app.close()
     # Asked about, "Yes" is called what it does there, by the title and the text of its box. Nobody answers here, so it isn't pressed.
     for name in sys.argv[1:]:

@@ -16,6 +16,8 @@ use crate::{clicks, clock, desk, ears, lock, quirks, uia};
 struct Last {
     /// The app they clicked in, unless they have pressed a key since.
     clicked: u32,
+    /// The window of it, or none.
+    window: isize,
     /// Where they clicked, if that was on the taskbar.
     taskbar: Option<(i32, i32)>,
     /// Whether it was Escape or the Windows key. Both leave what is open without a choice.
@@ -24,7 +26,8 @@ struct Last {
     windows: bool,
 }
 
-static LAST: Mutex<Last> = Mutex::new(Last { clicked: 0, taskbar: None, escaped: false, windows: false });
+static LAST: Mutex<Last> =
+    Mutex::new(Last { clicked: 0, window: 0, taskbar: None, escaped: false, windows: false });
 
 /// The preview above it and the windows of folders are Explorer's too.
 fn is_taskbar(window: isize) -> bool {
@@ -38,7 +41,7 @@ pub(crate) fn clicked(window: isize, spot: (i32, i32)) {
         // It can be in front and gone again before anybody sees it there.
         state(|s| s.lent.opened(window, clock::now()));
     }
-    *lock(&LAST) = Last { clicked: desk::app_of(window), taskbar, escaped: false, windows: false };
+    *lock(&LAST) = Last { clicked: desk::app_of(window), window, taskbar, escaped: false, windows: false };
 }
 
 /// They pressed a key, or let go of it.
@@ -46,16 +49,21 @@ pub(crate) fn pressed(key: VIRTUAL_KEY, up: bool) {
     let mut last = lock(&LAST);
     if up {
         // Whatever goes up last, it is what went down that did something.
-        (last.clicked, last.taskbar) = (0, None);
+        (last.clicked, last.window, last.taskbar) = (0, 0, None);
         return;
     }
     let windows = [VK_LWIN, VK_RWIN].contains(&key);
-    *last = Last { clicked: 0, taskbar: None, escaped: windows || key == VK_ESCAPE, windows };
+    *last = Last { clicked: 0, window: 0, taskbar: None, escaped: windows || key == VK_ESCAPE, windows };
 }
 
 /// Whether an app got the last of what they did.
 pub(crate) fn clicked_last(pid: u32) -> bool {
     lock(&LAST).clicked == pid
+}
+
+/// The window they clicked in, if that was the last of what they did.
+pub(crate) fn clicked_window() -> Option<isize> {
+    Some(lock(&LAST).window).filter(|w| *w != 0)
 }
 
 /// The app that was lent the front last, and what the person did since.

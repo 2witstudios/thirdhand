@@ -92,6 +92,10 @@ jobs:
         if: success() || failure()
         timeout-minutes: 3
         run: cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1
+      - name: The window worked in, and theirs in the same app
+        if: success() || failure()
+        timeout-minutes: 3
+        run: cargo test -p windows-hands --locked --test beside -- --ignored --nocapture
       - name: A field of a dialog brings nothing over the person's window
         if: success() || failure()
         timeout-minutes: 3
@@ -203,6 +207,10 @@ jobs:
         if: (success() || failure()) && (matrix.app == 'wpf' || matrix.app == 'winui')
         timeout-minutes: 5
         run: python app/windows/suite/moves.py ${{ matrix.app }} 40
+      - name: They come to another window of the app while it is busy with a step
+        if: success() || failure()
+        timeout-minutes: 8
+        run: python app/windows/suite/late.py ${{ matrix.app }}
 
   # The hosted account is an administrator. Here thirdhand and the apps run without those rights.
   ordinary:

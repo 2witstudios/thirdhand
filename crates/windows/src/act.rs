@@ -15,8 +15,8 @@ use crate::read::{self, Node};
 use crate::session::Session;
 use crate::uia::Element;
 use crate::{
-    No, bars, boxes, claim, clicks, clock, desk, drawn, ears, focus, front, held, keys, menus, pages, panels,
-    quirks,
+    No, bars, beside, boxes, claim, clicks, clock, desk, drawn, ears, focus, front, keys, menus, pages,
+    panels, quirks,
 };
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
@@ -42,7 +42,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         return Err(No::Hung);
     }
     if !s.in_front() {
-        held::no_more(s.pid);
+        beside::watch(s.worked, top);
         front::watch(s.pid, permit.ticket());
         if opens(action) {
             // Where the system refuses, the step goes on all the same.
