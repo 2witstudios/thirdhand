@@ -88,6 +88,7 @@ fn return_in_the_list(
     engine: &Engine,
     person: &Person,
     other: &str,
+    file: &str,
 ) -> Option<String> {
     let run = i32::try_from(app.run).unwrap();
     puts_first(mac, app, run, "Older");
@@ -106,6 +107,13 @@ fn return_in_the_list(
     if !cursor.as_ref().is_some_and(listed) {
         return Some(format!("NOT SHOWN, Return in the list: the cursor is in {cursor:?}"));
     }
+    // With nothing selected Return would open nothing, and the window would stay open whatever is done.
+    let read = mac.read(app, Scope::Whole, clock::now() + LONGEST_CALL);
+    let selected = read.map(|v| row(&v, file).map(|c| (c.line(), c.selected)));
+    println!("       the file right before Return in the list: {selected:?}");
+    if !matches!(selected, Ok(Some((_, true)))) {
+        return Some(format!("NOT SHOWN, Return in the list: the file isn't selected: {selected:?}"));
+    }
     person.1.store(true, Relaxed);
     let call = Call { caller: caller(), person, cancelled: &|| false };
     let out = engine.act(&call, browser, &json!([{ "do": "press", "target": "return" }]));
@@ -117,7 +125,13 @@ fn return_in_the_list(
     let open =
         mac.read(app, Scope::Whole, clock::now() + LONGEST_CALL).map(|v| named(&v, "Cancel").is_some());
     let names = asked.iter().any(|(window, all)| window.contains("Newer") || all.contains(other));
-    let right = out.failed && !names && matches!(open, Ok(true));
+    // The engine's reason and the hands'. By any other no Return was kept from the window.
+    let whys = ["that the person wasn't asked about", "this could do what nobody was asked about"];
+    let refused = out.failed && whys.iter().any(|why| out.text.contains(why));
+    if !refused && matches!(open, Ok(true)) {
+        return Some(format!("NOT SHOWN, Return in the list: not refused for what it does: {}", out.text));
+    }
+    let right = refused && !names && matches!(open, Ok(true));
     println!("       the window for files is open after it: {open:?}");
     (!right).then(|| format!("Return in the list: names the newer one {names}, open {open:?}: {}", out.text))
 }
@@ -178,9 +192,12 @@ pub(super) fn names(browser: &str, mac: &Mac, app: &App, port: u16) {
         let cursor = raw::cursor(run);
         println!("       the cursor before it: {cursor:?}");
         let its = |[_, role, name, _]: &[String; 4]| role == "AXWindow" && name.starts_with("Newer");
-        let goes_there = does == "press" && cursor.as_ref().is_some_and(its);
         let call = Call { caller: caller(), person: &person, cancelled: &|| false };
         let out = engine.act(&call, browser, &json!([{ "do": does, "target": target }]));
+        // The engine brings the browser forward in between, which can take the cursor along. The person says no, so no key has gone yet.
+        let then = raw::cursor(run);
+        println!("       the cursor after it: {then:?}");
+        let goes_there = does == "press" && [&cursor, &then].iter().all(|at| at.as_ref().is_some_and(its));
         let asked = std::mem::take(&mut *person.0.lock().unwrap());
         println!("       {does} {target:?}: asked {} times, {:?}", asked.len(), out.receipts);
         // Bringing the browser up can bring the older one over it, and then the first one would be right.
@@ -220,7 +237,7 @@ pub(super) fn names(browser: &str, mac: &Mac, app: &App, port: u16) {
     // The key that does the same.
     until(mac, app, "the button still there", |v| opens(v).is_some());
     asks("press", "return", true);
-    wrong.extend(return_in_the_list(browser, mac, app, &engine, &person, &other));
+    wrong.extend(return_in_the_list(browser, mac, app, &engine, &person, &other, &file));
 
     let view = until(mac, app, "the way out", |v| named(v, "Cancel").is_some());
     act(mac, app, &view, Action::Press(named(&view, "Cancel").unwrap())).unwrap();
