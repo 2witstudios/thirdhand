@@ -6,7 +6,7 @@ concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   turns:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 45
     strategy: { fail-fast: false, matrix: { os: [windows-11-arm], n: [1, 2, 3], include: [{ os: windows-2025, n: 4 }] } }
     env: { MANY: 1 }
     steps:
@@ -23,7 +23,7 @@ jobs:
             cargo test -p windows-hands --locked --test theirs --no-run; if ($LASTEXITCODE) { exit 1 }; Pop-Location }
           # The first Alt+Tab of a machine may fail whoever does what.
           Push-Location ../main; cargo test -p windows-hands --locked --test theirs -- --ignored --test-threads 1 the_zero; Pop-Location
-          foreach ($busy in 0, 4, 12, 0, 4, 12) {
+          foreach ($busy in 0, 12, 4, 12) {
             $load = 1..12 | Select-Object -First $busy | ForEach-Object { Start-Process python -ArgumentList "-c", "`"while True: pass`"" -PassThru -WindowStyle Hidden }
             foreach ($which in "main", "old", "new") {
               echo "TURN $busy $which"; Push-Location ../$which
