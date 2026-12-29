@@ -5,7 +5,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 
-use crate::done_on::sites;
+use crate::done_on::{sites, went};
 use crate::engine::CHANGED;
 use crate::filled::{Filled, gone};
 use crate::find::Refs;
@@ -178,7 +178,7 @@ impl<'a> Run<'a> {
                 // It may be on the page of a website that nobody has been asked about.
                 Err(_) if self.enter(end)? => (began, calm) = (self.watch.now(), self.watch.now()),
                 Err(m) if m.may_come && self.watch.now() < end => drop(self.watch.pause(end)?),
-                found => return found.map_err(Receipt::from),
+                found => return found.map_err(|m| Receipt::from(m).because(self.seen.undrawn())),
             }
         }
     }
@@ -189,7 +189,7 @@ impl<'a> Run<'a> {
         let (yes, again) = said;
         loop {
             let mut action = self.ready(make)?;
-            if yes.is_none() && self.page_missing(&action) {
+            if yes.is_none() && self.page_missing(&action)? {
                 self.page_shown(&action)?;
                 action = self.ready(make)?;
             }
@@ -226,7 +226,7 @@ impl<'a> Run<'a> {
         self.seen.recall(self.cursor.get());
         self.seen.aim(&mut action);
         // Which website it is will be told by the page that comes, and the step is judged by it then.
-        if self.on.is_none() && self.page_missing(&action) {
+        if self.page_missing(&action)? && self.on.is_none() {
             return Ok(action);
         }
         let now = sites(&self.watch.app, &action, &self.seen);
@@ -255,8 +255,8 @@ impl<'a> Run<'a> {
     /// Asks for the website of the page in the window, if that is one to ask for. Whether it can be read now. Until `soon`
     /// nobody is asked about one that can't be told: its page may only be on its way.
     pub(crate) fn enter(&mut self, soon: Moment) -> Result<bool, Receipt> {
-        let page = self.told.withheld.iter().find(|w| w.place.pages().len() == 1);
-        let Some(page) = page.map(|w| w.place.clone()) else { return Ok(false) };
+        let one = self.told.withheld.iter().map(|w| &w.place).find(|page| page.pages().len() == 1);
+        let Some(page) = one.filter(|page| self.told.can_ask(page)).cloned() else { return Ok(false) };
         if page.sites() == [&Site::Untold] && self.watch.now() < soon {
             return Ok(false);
         }
@@ -349,14 +349,14 @@ impl<'a> Run<'a> {
                 return unseen(why);
             }
             let changed = !self.told.same(&before);
-            if let Some(evidence) = Evidence::find(acted, &self.seen, &self.watch.heard, changed) {
+            let (lost, heard) = (went(&acted.action, &self.seen), &self.watch.heard);
+            if let Some(evidence) = Evidence::find(acted, &self.seen, heard, changed && lost.is_none()) {
                 return Receipt::Confirmed(evidence);
             }
-            let hope = receipt::may_come(acted, &self.seen, &self.watch.heard);
             // With no hope of proof, still see what comes of it. What has a state to show is as asked then.
-            let answered = !hope && (changed || !receipt::by_word(acted));
-            if answered || self.watch.now() >= end {
-                return receipt::unconfirmed(acted, &self.seen, &self.watch.heard, changed);
+            let hopes = receipt::may_come(acted, &self.seen, heard);
+            if self.watch.now() >= end || !hopes && (changed || !receipt::by_word(acted)) {
+                return receipt::unconfirmed(acted, &self.seen, heard, changed).because(lost);
             }
             if let Err(Receipt::Failed(why)) = self.watch.pause(end) {
                 return unseen(why);
