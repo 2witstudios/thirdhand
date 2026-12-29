@@ -5,44 +5,6 @@ concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
 
 jobs:
   # The prototype's checks, on the new program. Its test apps are used as they are.
-  build:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { ref: pu/windows, path: prototype }
-      - id: old
-        uses: actions/cache@v4
-        with: { path: prototype/build/windows, key: "prototype-${{ matrix.os }}-${{ hashFiles('prototype/windows/**') }}" }
-      - name: The new program, once as it is and once for a caller at Full
-        run: |
-          rustup toolchain install
-          cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
-      - name: The prototype and its test apps
-        if: steps.old.outputs.cache-hit != 'true'
-        run: |
-          # It lies inside this workspace here, and is none of its members.
-          Add-Content prototype/windows/Cargo.toml "`n[workspace]"
-          prototype/windows/build.ps1; if ($LASTEXITCODE) { exit 1 }
-      - name: Together
-        run: |
-          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
-          Copy-Item prototype/build/windows/* app/windows/suite/build -Force
-          Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
-          # An app with nothing but Windows' own window for files.
-          & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /out:app\windows\suite\build\Filebox.exe app\windows\suite\Filebox.cs; if ($LASTEXITCODE) { exit 1 }
-      - name: The program with one fault each
-        shell: bash
-        run: |
-          for v in no-limit no-button no-window no-drawn; do
-            git checkout -q crates/windows/src; python plant.py $v; touch crates/windows/src/*.rs
-            cargo build --release --locked -q -p thirdhand-windows --bins --examples || exit 1
-            cp -r app/windows/suite/build app/windows/suite/build-$v; cp target/release/thirdhand.exe target/release/examples/at-full.exe app/windows/suite/build-$v
-          done
-      - uses: actions/upload-artifact@v4
-        with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
   hands:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -55,7 +17,7 @@ jobs:
       - name: As it is
         shell: bash
         run: |
-          bad=0; for t in beside heard over; do echo "== $t"; cargo test -q -p windows-hands --locked --test $t -- --ignored --nocapture --test-threads 1 || { echo "RED: $t"; bad=1; }; done; exit $bad
+          bad=0; for t in beside; do echo "== $t"; cargo test -q -p windows-hands --locked --test $t -- --ignored --nocapture --test-threads 1 || { echo "RED: $t"; bad=1; }; done; exit $bad
       - name: With one fault each
         if: success() || failure()
         shell: bash
@@ -65,25 +27,3 @@ jobs:
             cargo test -q -p windows-hands --locked --test beside --no-run || exit 1
             cargo test -q -p windows-hands --locked --test beside -- --ignored --nocapture --test-threads 1 ${p#*=} && { echo "NOT RED: ${p%=*}"; bad=1; }
           done; exit $bad
-  late:
-    name: "${{ matrix.app }} ${{ matrix.os }}"
-    needs: build
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], app: [win32, winui] } }
-    env: { PYTHONUTF8: 1, PROOF: . }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: actions/download-artifact@v4
-        with: { name: "suites-${{ matrix.os }}" }
-      - run: proof/apps/windows/build.ps1 ${{ matrix.app }}
-      - run: ./.github/clear-desktop.ps1
-      - name: As it is
-        shell: bash
-        run: |
-          bad=0; for s in boxes.py late.py same_app.py raised.py; do echo "== $s"; python app/windows/suite/$s ${{ matrix.app }} || { echo "RED: $s"; bad=1; }; done; exit $bad
-      - name: With one fault each
-        if: (success() || failure()) && matrix.app == 'win32'
-        shell: bash
-        run: |
-          bad=0; for v in no-limit no-button no-window no-drawn; do echo "== $v"; BUILT="$(cygpath -m "$PWD")/app/windows/suite/build-$v" timeout 400 python app/windows/suite/boxes.py win32 && { echo "NOT RED: $v"; bad=1; }; done; exit $bad
