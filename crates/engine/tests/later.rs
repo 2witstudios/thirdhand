@@ -257,6 +257,20 @@ fn a_choice_that_closes_its_dialog_still_counts() {
     once(&asked(&desk, &[("click", "Finish it", "")]), "Finish it", "until now: turn on “Phone”");
 }
 
+/// So does what was chosen before in that dialog and asked about since: another choice refuses nothing, and commits nothing.
+#[test]
+fn a_choice_that_closes_its_dialog_ends_no_other() {
+    let mut all = dialog();
+    all[1] = inside_it(off(w(Role::Checkbox, "Phone"))).does(closes());
+    all[6] = inside_it(w(Role::Button, "Create"));
+    all.push(w(Role::Button, "Finish it"));
+    let desk = page(all);
+    asked(&desk, &[("click", "Store release", ""), CREATE]);
+    asked(&desk, &[PHONE]);
+    let all = asked(&desk, &[("click", "Finish it", "")]);
+    once(&all, "Finish it", "Store release");
+}
+
 /// What the agent itself calls risky it is asked about.
 #[test]
 fn a_mark_counts() {

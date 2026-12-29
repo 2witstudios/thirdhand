@@ -39,18 +39,20 @@ pub const LONGEST_FILE: usize = 400;
 /// and "always" is for one folder. In these are 85 for a wide rule that says it covers no file, and for what an agent
 /// with only some websites is told of that window. And 5 for an app that we asked to come forward and that comes late: it
 /// goes back though something was done in it since. And 102 for "Save" on a page, which is a kind of its own: whoever lets go
-/// what isn't known is still asked about it, and what was said against that before holds for it too. And 428 for the
+/// what isn't known is still asked about it, and what was said against that before holds for it too. And 250 for the rule
+/// in which window of an app a key may go, and when into the address bar, which was in both platforms before. 13 for telling
+/// a platform which keys and items act beside the cursor, and 6 for knowing Insert in every language of Edit. And 440 for the
 /// choices in a page's dialog, which are asked about once, with the button that commits them: that they are named there with
 /// their kinds, also for a file, that a page which keeps them by itself or a dialog that warns is asked about at once, and that a receipt says what
-/// nobody was asked about. In these are 63 for one that would be lost on the way: by a stop, by a dialog that comes back, by a page that turns it, or
-/// by a button that needs the front. And 4 for the reason why a cursor can't be told. And 32 for a question in our own window: its
-/// client hears at once that it is there, and why it isn't in the chat, and what a client that isn't trusted says of the
-/// rules can make them stricter; one that doesn't read holds up nothing. And 9 for the rows of a list that a system
-/// tells as options: they wait for the button as well. And 223 for a question that rests until the person opens it: the
+/// nobody was asked about. In these are 73 for one that would be lost on the way: by a double click that ends its dialog, by a stop, by a dialog that comes back, by a page that turns it, or
+/// by a button that needs the front. And 4 for the reason why a cursor can't be told. And 32 for a
+/// question in our own window: its client hears at once that it is there, and why it isn't in the chat, and what a client
+/// that isn't trusted says of the rules can make them stricter; one that doesn't read holds up nothing. And 1 for a new stop
+/// that Windows didn't show to another copy. And 12 for the rows of a list that a system tells as options: in such a dialog
+/// they wait for the button too. And 223 for a question that rests until the person opens it: the
 /// app is free meanwhile, and what they see and agree to is what is there then. And 167 for the server's part in that: whose question
-/// it is, that there are 32 on a computer and one of an agent, the 8 hours, and that an update doesn't wait. A change that
-/// needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 14_904;
+/// it is, that there are 32 on a computer and one of an agent, the 8 hours, and that an update doesn't wait. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 14_799;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -64,15 +66,18 @@ pub const MOST_SHIPPED: usize = 14_904;
 /// And 207 for what the person chooses while an app
 /// is lent the front: 13 of 408 clicks on the taskbar were undone, and their Windows key could do nothing, twice.
 /// And 17 so that we don't ask for the front a second time over what they have just chosen.
+/// And 708 more keep an
+/// agent's keys and menu commands out of a window that may be the person's: they deleted from the text they were writing.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
-    // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
-    (&["crates/hands/"], 2_539),
+    // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. The last 10 have the
+    // agent use something before its first key, as the rule for keys wants.
+    (&["crates/hands/"], 2_549),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.
     (&["crates/asking/"], 1_634),
-    (&["crates/windows/", "app/windows/"], 7_395),
+    (&["crates/windows/", "app/windows/"], 8_103),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to

@@ -140,10 +140,12 @@ pub(crate) static UNDOES: List = List::new(
 /// The menu for how text looks.
 pub(crate) static FORMATS: List =
     List::new("format, formato, formatar, formatieren, opmaak, biçim, формат, 格式, 서식, フォーマット");
-/// Menus whose items are done to the cursor or to what is selected.
+/// Menus whose items are done to the cursor or to what is selected. Insert is here in each language that Edit is in.
 pub(crate) static TOUCHES: List = List::new(
     "\
-    insert, table, cells, data, arrange, layer, object, image, style, text, selection, sort, services, replace all",
+    insert, einfügen, insertion, insertar, inserir, inserisci, invoegen, infoga, indsæt, sett inn, set inn, wstaw, \
+    ekle, вставка, 插入, 挿入, 삽입, table, cells, data, arrange, layer, object, image, style, text, selection, \
+    sort, services, replace all",
 );
 /// Items that make something new and leave the rest as it is.
 pub(crate) static MAKES: List = List::new("new, new message, new mail, new folder, new window, new tab");
@@ -390,3 +392,7 @@ pub(crate) static UPLOADS: List = List::new(
     bifoga, last opp, legg ved, prześlij, załącz, загрузить, прикрепить, yükle, unggah, lampirkan, tải lên, \
     アップロード, 添付, 上传, 上傳, 附加, 업로드, 첨부, อัปโหลด, แนบ",
 );
+
+#[cfg(test)]
+#[path = "../tests/unit/known.rs"]
+mod tests;

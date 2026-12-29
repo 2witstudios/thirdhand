@@ -16,6 +16,11 @@ use crate::table::Table;
 
 /// Whether it may.
 pub(crate) fn may(table: &Table, kind: Kind, action: &Action) -> bool {
+    table.strange.get() && beside(table, kind, action)
+}
+
+/// Whether it is one of these, whatever the agent has used there. An item is unless its name says otherwise or can't be read.
+pub(crate) fn beside(table: &Table, kind: Kind, action: &Action) -> bool {
     // There nearly everything is done to what is selected: F can forward a mail, and O opens it.
     let picky = matches!(kind, Kind::Messenger | Kind::Files);
     let one = |c: &Chord| match &*c.key {
@@ -28,7 +33,7 @@ pub(crate) fn may(table: &Table, kind: Kind, action: &Action) -> bool {
     let closes = |p: &String| CLOSES.has(&spaced(&readable(p)));
     let refused =
         |p: &String| [&EDITS, &FORMATS, &TOUCHES].iter().any(|l| l.names(p)) || closes(p) || undo(p);
-    let goes = match (pressed(table, action), action) {
+    match (pressed(table, action), action) {
         (Some(c), _) => one(c) && command(c),
         (None, Action::Menu(item)) => {
             let [first, .., last] = &item.path[..] else { return false };
@@ -36,8 +41,7 @@ pub(crate) fn may(table: &Table, kind: Kind, action: &Action) -> bool {
                 && (!picky || LOOKING.names(first) || MAKES.names(last))
         }
         _ => false,
-    };
-    goes && table.strange.get()
+    }
 }
 
 /// The keys, whatever menu's item stands for them now.

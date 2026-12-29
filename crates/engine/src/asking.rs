@@ -234,7 +234,7 @@ fn done(action: &Action, title: &str) -> String {
         };
     }
     match action {
-        Action::Press(c) if c.is_row() => format!("click {title} in a list"),
+        Action::Press(c) if c.role == Role::Row => format!("click {title} in a list"),
         Action::Press(_) => format!("click {title}"),
         Action::Open(_) => format!("open {title}"),
         Action::Pick { .. } | Action::Menu(_) => format!("choose {title}"),
