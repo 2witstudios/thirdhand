@@ -48,8 +48,9 @@ sealed class MainForm : Form
         orders.SelectedIndexChanged += (_, _) => Log.Write("selected", "Parcels", orders.Text);
         var updates = new CheckBox { Text = "Updates", AutoSize = true, ThreeState = true, Visible = Shared.Beside };
         updates.CheckStateChanged += (_, _) => Log.Write("changed", "Updates", (int)updates.CheckState); // 0 is no mark, 1 a check mark, 2 the one in between
+        var save = Press("Save", Save); AcceptButton = save;
         var buttons = new FlowLayoutPanel { AutoSize = true };
-        buttons.Controls.AddRange([Press("Save", Save), Press("Check", Check), Press("Rename…", Rename), Press("Attach…", Attach)]);
+        buttons.Controls.AddRange([save, Press("Check", Check), Press("Rename…", Rename), Press("Attach…", Attach)]);
         var clears = new FlowLayoutPanel { AutoSize = true };
         clears.Controls.AddRange([note, .. Shared.Clears.Select(ms => Press($"Clear after {ms} ms", () => Clear(ms)))]);
         var all = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(12) };
@@ -57,7 +58,7 @@ sealed class MainForm : Form
         if (Shared.Asks) { var ask = new CheckBox { Text = "Ask", AutoSize = true }; ask.CheckedChanged += (_, _) => { if (ask.Checked) Shared.Ask(Handle); }; all.Controls.Add(ask); all.Controls.SetChildIndex(ask, 0);
             var date = Field("Date"); all.Controls.Add(date); all.Controls.SetChildIndex(date, 1); // it looks at what is in it as it is left
             date.Leave += (_, _) => { if (date.Text == "ask") { Log.Write("asked", "Date"); MessageBox.Show(this, "That is no date.", "Date"); } }; }
-        var actions = new ToolStripMenuItem("Actions"); actions.DropDownItems.Add("Refresh", null, (_, _) => Log.Write("menu", "Actions > Refresh"));
+        var actions = new ToolStripMenuItem("Actions"); actions.DropDownItems.Add("Refresh", null, (_, _) => { Log.Write("menu", "Actions > Refresh"); Save(); }); ((ToolStripMenuItem)actions.DropDownItems[0]).ShortcutKeys = Keys.Control | Keys.S;
         var menu = new MenuStrip(); menu.Items.Add(actions); MainMenuStrip = menu;
         Controls.Add(all); Controls.Add(menu);
         Activated += (_, _) => Log.Activated(true); Deactivate += (_, _) => Log.Activated(false);
