@@ -36,6 +36,7 @@ fn is_taskbar(window: isize) -> bool {
 
 /// They clicked there.
 pub(crate) fn clicked(window: isize, spot: (i32, i32)) {
+    clock::trace(&format!("their click is heard, in window {window}, tick {}", ears::tick()));
     let taskbar = is_taskbar(window).then_some(spot);
     if taskbar.is_some() {
         // It can be in front and gone again before anybody sees it there.
@@ -174,6 +175,7 @@ pub(crate) fn click_awaited(pid: u32, when: Moment, at: u64) -> Option<u64> {
         return Some(at);
     }
     *awaited = Some((pid, at, now + quirks::HEARD));
+    clock::trace(&format!("a click is waited for, app {pid} at {at}"));
     drop(std::thread::spawn(move || {
         ears::until(pid, quirks::HEARD, || ears::switched_since(since) || !ears::unheard(last));
         *lock(&AWAITED) = Some((pid, at, clock::now()));

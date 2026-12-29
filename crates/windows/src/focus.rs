@@ -114,6 +114,7 @@ pub(crate) fn window(node: &Node, until: Moment) -> Result<bool, No> {
                 // SAFETY: takes nothing.
                 let me = unsafe { GetCurrentThreadId() };
                 if let Some(_joined) = Joined::new(me, desk::thread_of(window)) {
+                    clock::trace(&format!("the focus: joined, asks for {window}"));
                     // SAFETY: takes a handle.
                     let _ = unsafe { SetFocus(Some(at(window))) };
                     clock::trace("the focus: asked for, and back");

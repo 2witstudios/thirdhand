@@ -72,6 +72,7 @@ fn back(app: u32, window: isize, theirs: isize, since: u64) {
         }
         return;
     }
+    clock::trace(&format!("beside: window {window} came over theirs {theirs} by itself"));
     // One that they minimised stays so. And while the front is lent, the app's windows are the agent's to order.
     let still = || front::known().theirs == Some(app.into()) && !drawn::folded(theirs);
     if desk::front() == Some(window) && desk::shown(theirs) && still() {
