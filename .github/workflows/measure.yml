@@ -19,8 +19,6 @@ jobs:
       - run: rustup toolchain install
       - run: cargo test -p windows-hands --locked --no-run
       - run: ./.github/clear-desktop.ps1
-      - run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture first_reads
-        timeout-minutes: 14
-      - run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture clicks_answered
-        if: always()
-        timeout-minutes: 14
+      # In one program and after the same tests as in the step that was red.
+      - run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture --test-threads 1 behind menu how_late how_long_many tabs_many
+        timeout-minutes: 22

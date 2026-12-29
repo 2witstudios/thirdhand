@@ -27,51 +27,51 @@ fn summed(what: &str, mut all: Vec<(u128, u64)>) {
     );
 }
 
-/// Measuring: the first reads of an app that has just come, and what there is when one says that it hangs.
+/// Measuring: reads as `how_long_reading_takes` does them, each after something new could have come, and what there is when one says that it hangs.
 #[test]
 #[ignore = "opens windows and takes the front"]
-fn first_reads() {
-    let folder = folder("first");
-    let (mut first, mut later) = ([Vec::new(), Vec::new()], Vec::new());
-    let mut hung = [0, 0];
+fn how_long_many_reads() {
+    let folder = folder("many");
+    let mut took = [Vec::new(), Vec::new()];
+    let mut none = 0;
     let began = std::time::Instant::now();
-    for n in 0..200 {
-        if began.elapsed() > Duration::from_secs(420) {
+    for n in 0..1000 {
+        if began.elapsed() > Duration::from_secs(480) {
             break;
         }
         let shows = ["form", "lists"][n % 2];
-        let before = worked();
         let form = open(&folder, n, shows);
         let app = form.hands.find("Contract").unwrap();
-        let own = app.run == u64::from(form.apps[0].id());
-        let opening = busy(before, worked());
-        let _ = form.hands.events(&app, form.hands.now() + Duration::from_millis(40));
-        for nth in 0..3 {
+        for nth in 0..30 {
+            let _ = form.hands.events(&app, form.hands.now() + Duration::from_millis(40));
             let (at, from) = (worked(), form.hands.now());
             let said = form.hands.read(&app, Scope::Whole, from + LONGEST_CALL);
             let ms = form.hands.now().since(from).as_millis();
             let load = busy(at, worked());
-            if nth == 0 { first[n % 2].push((ms, load)) } else { later.push((ms, load)) }
-            if let Err(why) = said {
-                hung[usize::from(nth > 0)] += 1;
-                let from = form.hands.now();
-                let answers = person::answers(shown(app.run));
-                let after = form.hands.now().since(from).as_millis();
-                println!("NO ANSWER, round {n} {shows}, read {nth}: {why:?} after {ms} ms, machine {load} % busy, {opening} % while it opened; its own process: {own}; right after, a message is answered: {answers}, in {after} ms");
+            took[n % 2].push((ms, load));
+            let Err(why) = said else { continue };
+            none += 1;
+            let from = form.hands.now();
+            let answers = person::answers(shown(app.run));
+            let after = form.hands.now().since(from).as_millis();
+            let mut again = 0;
+            while form.hands.read(&app, Scope::Whole, form.hands.now() + LONGEST_CALL).is_err() && again < 10 {
+                again += 1;
             }
+            let well = form.hands.now().since(from).as_millis();
+            println!("NO ANSWER, round {n} {shows}, read {nth}: {why:?} after {ms} ms, machine {load} % busy; right after, a message is answered: {answers}, in {after} ms; read again after {again} more in vain, {well} ms later");
         }
     }
-    let [form, lists] = first;
-    summed("first reads, form", form);
-    summed("first reads, lists", lists);
-    summed("later reads", later);
-    println!("ALL reads without an answer: {} first, {} later", hung[0], hung[1]);
+    let [form, lists] = took;
+    summed("reads of the form", form);
+    summed("reads of the lists", lists);
+    println!("ALL reads without an answer: {none}");
 }
 
 /// Measuring: clicks that are said to be without an answer, in an app that did hear them.
 #[test]
 #[ignore = "opens windows and takes the front"]
-fn clicks_answered() {
+fn tabs_many_clicks() {
     let folder = folder("clicks");
     let mut all = Vec::new();
     let mut late = 0;
