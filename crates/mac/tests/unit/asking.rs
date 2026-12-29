@@ -122,6 +122,23 @@ fn a_label_that_does_not_answer_is_not_told_and_what_is_no_text_here_is_none() {
 }
 
 #[test]
+fn two_things_that_tell_no_window_are_together_by_what_they_are_in() {
+    let never = |_| panic!("both told their window");
+    assert_eq!(together([Ok(Some(1)), Ok(Some(1))], never), Ok(true));
+    assert_eq!(together([Ok(Some(1)), Ok(Some(2))], never), Ok(false));
+    assert_eq!(together([Ok(None), Ok(None)], |_| Ok(7)), Ok(true));
+    assert_eq!(together([Ok(None), Ok(None)], Ok), Ok(false));
+    // What isn't known of one is never taken for an answer.
+    assert_eq!(
+        together([Ok(None), Ok(None)], |n| if n == 0 { Ok(7) } else { Err(Lost::Gone) }),
+        Err(Lost::Gone)
+    );
+    for odd in [[Ok(Some(1)), Ok(None)], [Ok(None), Ok(Some(1))], [Err(Lost::Unclear), Ok(None)]] {
+        assert_eq!(together(odd, |_| Ok(1)), Err(Lost::Unclear));
+    }
+}
+
+#[test]
 fn a_text_that_left_out_its_words_is_not_kept_as_an_empty_one() {
     assert_eq!(text(&said(TEXT, "AXValue", || Value::of(Some("Plan")))), Some("Plan".to_owned()));
     assert_eq!(text(&said(TEXT, "AXValue", || Value::of(None))), None);
