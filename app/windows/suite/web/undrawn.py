@@ -130,7 +130,7 @@ class Test(Page):
             for k in range(rounds):
                 for one in (self, other):
                     came = one.changes(); _, seen, ms = one.c.look(one.app); at = len(one.w.posts); _, out, step = one.c.act(one.app, ("click", f"Option {one.n}")); pressed = until(lambda: one.since("pressed", at), 1); fine = came and one.number(seen) == one.n and pressed
-                    if not fine and k: wrong += 1; print("  ", k, one.app, seen[-300:], out[:300], flush=True)
+                    if not fine and k: wrong += 1; later = until(lambda: one.since("pressed", at), 10); print("  ", k, one.app, f"the page changed: {came}; told as it is: {one.number(seen) == one.n}; pressed within 1 s: {bool(pressed)}, within 11 s: {bool(later)}", seen[-300:], out[:300], flush=True)
                     if k: took += [ms, step]
             still = bool(u.IsIconic(H(folded))); late = sum(m > 2500 for m in took); print(f"TWO BROWSERS IN TURNS, both covered, and a window that stays minimised ({still}): {wrong} of {2 * (rounds - 1)} went wrong; a look or step takes {statistics.median(took)} ms (longest {max(took)}), {late} waited anew", flush=True)
             if wrong or late or not still: bad(f"two browsers in turns: {wrong} wrong, {late} waited anew, still minimised {still}")
@@ -212,6 +212,10 @@ class Test(Page):
         print(f"COST of the preview, a page that always moves, in % of one processor of {os.cpu_count()}: in sight {sight}; covered with the preview {with_} (drawn {on}); covered without {without} (not drawn {off})", flush=True); self.c = mcp.start(full=True)
     def dark(self, rounds):
         """With the display off nothing in the page is told or pressed, and it is said why. With the display on again it is as it was."""
+        # An ordinary window of the person's is in front, and not over the page. Behind an older console window no app can be brought forward: a known limit.
+        person = clicks.Person()
+        if not person.front(): bad("dark: the person's window isn't in front")
+        u.SetWindowPos(H(person.window), None, 960, 660, 60, 60, 0x14)
         for k in range(rounds):
             if not self.known(): bad(f"dark {k}: the page wasn't told though it is drawn")
             if not display(False): print(f"DARK {k}: the display didn't go off", flush=True); continue
@@ -227,6 +231,7 @@ class Test(Page):
             display(True); began = time.perf_counter(); back = self.known(); print(f"LIT {k}: the page is told as it is now: {back}, {round((time.perf_counter() - began) * 1000)} ms after the display came on", flush=True)
             ok, said, _ = self.c.act(self.app, ("click", f"Option {self.n}")); until(lambda: self.since("pressed", at), 1)
             if not self.since("pressed", at): bad(f"lit {k}: {said[:300]!r}")
+        person.p.kill()
     def saver(self, rounds):
         """Behind a screen saver without a password steps go on. The page is told as it is now, or not at all."""
         runs = lambda: (b := ctypes.c_int(), u.SystemParametersInfoW(0x72, 0, ctypes.byref(b), 0))[0].value != 0

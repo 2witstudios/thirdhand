@@ -2,7 +2,7 @@
 agent itself put the cursor there. What the page and the field hold afterwards decides. Takes the mouse and the keyboard.
 The browser stays in front for that, and so each key has to arrive. From behind these browsers lose nearly every one, so there none is sent, and
 nothing is lent for it."""
-import ctypes, http.server, pathlib, re, subprocess, sys, tempfile, threading, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
+import ctypes, http.server, os, pathlib, re, subprocess, sys, tempfile, threading, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
 import clicks
 from ctypes import wintypes as t
 from mcp import start
@@ -177,4 +177,4 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
         check(f"{name}, from behind: no {press}, and the front stays theirs ({ms} ms)", not ok and "lose nearly every one" in out and now == was and not away, (was, now, away[:5], lines(out)))
     on[0] = False; eyes.join(); ok, out, _ = c.act(a, ("type", "Field", "again"), ("click", "Go")); check(f"{name}, from behind: a text and a click do go", holds("Field") == "again" and u.GetForegroundWindow() == person.window, out)
     person.p.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", a], capture_output=True)
-print(f"{len(bad)} failed"); sys.exit(bool(bad))
+print(f"{len(bad)} failed", flush=True); os._exit(bool(bad))  # its threads still print, which an ordinary end can trip over
