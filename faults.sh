@@ -1,6 +1,6 @@
 #!/bin/sh
 # Plants one fault after another in the engine's receipts, guard and borrowing, and sees the generated
-# lists notice each, or the test that is named after an @. Works on copies.
+# lists notice each, or the test that is named after an @, which for `lib` is those inside the engine. Works on copies.
 #   ./faults.sh                every fault
 #   ./faults.sh old-doubts     that one
 #   PART=0/8 ./faults.sh       the first of every eight, and so on up to 7/8
@@ -182,6 +182,7 @@ first-by-the-menu-of-its-key@first ~ first.rs ~ pressed(table, action), action) 
 first-in-edit@first ~ first.rs ~ [&EDITS, &FORMATS ~ [&FORMATS, &FORMATS
 first-in-format@first ~ first.rs ~ &EDITS, &FORMATS, ~ &EDITS,
 first-on-the-selection@first ~ first.rs ~ &FORMATS, &TOUCHES] ~ &FORMATS]
+insert-not-in-every-language@lib ~ known.rs ~ inserisci, ~ 
 first-closes@first ~ first.rs ~ || closes(p) ~ 
 first-undoes@first ~ first.rs ~ || undo(p) ~ 
 first-unread@first ~ first.rs ~ told(p) && !refused(p) ~ !refused(p)
@@ -202,7 +203,8 @@ save-of-theirs-as-a-draft@first ~ first.rs ~ is_some_and(|l| drafts(l)) ~ is_som
 save-of-theirs-in-front@first ~ front.rs ~ self.table.strange.set(self.refs.borrow().strange(view)); ~ 
 save-of-theirs-in-any-window@first ~ find.rs ~ { view.around(c.id) } else ~ { let _ = c; &view.controls[..1] } else
 save-of-theirs-called-by-the-first@first ~ says.rs ~ view.around(c.id),\n        _ => scope(app, view, action.control()) ~ { let _ = c; &view.controls },\n        _ => scope(app, view, action.control())
-first-where-it-was-used@first ~ first.rs ~ goes && table.strange.get() ~ goes
+first-where-it-was-used@first ~ first.rs ~ table.strange.get() && beside( ~ beside(
+beside-only-where-unused@first ~ guard.rs ~ let beside = first::beside( ~ let beside = first::may(
 ref-for-any-new-one@generated ~ find.rs ~ gone.get(l).filter(|_| new) ~ gone.values().next().filter(|_| new)
 ref-whatever-is-beside-it@renamed ~ find.rs ~ [beside(i.checked_sub(1)), beside(Some(i + 1))] ~ [String::new(), String::new()]
 two-are-waited-for@generated ~ find.rs ~ seeing(all), may_come: false ~ seeing(all), may_come: true
@@ -237,6 +239,7 @@ twin-of-what-a-ref-means@front ~ front.rs ~ named(&self.target, v).len() ~ actio
 only-one-list-told@shut ~ steps.rs ~ in open { ~ in open.into_iter().take(1) {
 list-loads-again@shut ~ steps.rs ~ for closed in [false, true] { ~ for closed in [true] {
 list-loaded-before@shut ~ engine.rs ~ .filter(|_| run.opened.is_empty()) ~ 
+bar-by-a-claim-that-knows-no-window@bars ~ claims/bar.rs ~ Bar { here: open.clone(), ..Bar::default() } ~ { let _ = open; Bar::default() }
 last-seen-told-as-now@endings ~ engine.rs ~ let unseen = run.finish(was.as_ref().unwrap_or(&first)).err(); ~ let unseen = run.finish(was.as_ref().unwrap_or(&first)).err().filter(|r| matches!(r, Receipt::Failed(why) if why.words.contains("running")));
 option-pastes-unseen@text_keys ~ reach.rs ~ Thing::Used(c) | Thing::Command { option: c, .. } => ~ Thing::Used(c) =>
 option-pastes-before-anyone-says@text_keys ~ done_on.rs ~ Action::Pick { of, option } => of.role == Role::MenuButton && pastes(&option.label), ~ 
@@ -245,7 +248,7 @@ held-only-in-one-call@held ~ run.rs ~ refs.borrow_mut().held.begins(); ~ refs.bo
 held-also-by-the-person@held_seen ~ run.rs ~ refs.borrow_mut().held.begins(); ~
 held-only-when-on@held_leaks ~ held.rs ~ { c.tick.map(|_| Tick::On) } ~ { c.tick }
 held-without-its-heading@held ~ held.rs ~ at.and_then(|at| about(&view.controls, at)) ~ at.and(None)
-held-though-taken-back@held_leaks ~ held.rs ~ self.all.retain(|h| h.c.id != c.id || !alike(&h.c, c)); ~
+held-though-taken-back@held_leaks ~ held.rs ~ let was = take(&mut self.all, |h| h.c.id == c.id && alike(&h.c, c)); ~ let was = None;
 held-though-off-again@held ~ held.rs ~ if c.role == Role::Radio { c.tick } else ~ if false { c.tick } else
 held-for-what-refuses@held ~ held.rs ~ answers(&c.label) != Some(Answers::Refuses) && ~ 
 held-by-the-name-alone@held ~ held.rs ~ != Some(Answers::Refuses) && (harms || settles(&c.label)), ~ != Some(Answers::Refuses) && harms,
@@ -256,7 +259,7 @@ held-ended-by-one-of-two@held_seen ~ held.rs ~ { ends && gone(c) } ~ { ends }
 held-not-when-drawn-anew@held_seen ~ held.rs ~ (h.c.id, h.over) = (c.id, false); ~ h.over = false;
 held-not-when-back@held_seen ~ held.rs ~ (h.c.id, h.over) = (c.id, false); ~ h.c.id = c.id;
 held-ended-by-next@held_seen ~ held.rs ~ && !turns(l); ~ ;
-held-by-its-number-alone@held_seen ~ held.rs ~ h.c.id != c.id || !alike(&h.c, c) ~ h.c.id != c.id
+held-by-its-number-alone@held_seen ~ held.rs ~ h.c.id == c.id && alike(&h.c, c) ~ h.c.id == c.id
 keep-as-unknown@keep ~ risk.rs ~ Risk::Keep => What::Keep, ~ Risk::Keep => What::Unclear,
 keep-every-name@keep ~ using.rs ~ && !known) ~ && !keeps(self.c))
 keep-an-item@keep ~ using.rs ~ && self.c.role == Role::Button && !self.more ~ && !self.more
@@ -289,7 +292,7 @@ later-where-it-is-kept@later ~ guard.rs ~ table.kept.get() || ~
 later-over-a-rule@later ~ guard.rs ~ || table.asks_for(&deed) ~
 later-by-any-rule@later ~ table.rs ~ r.answer == Answer::Ask && named(r) ~ r.answer == Answer::Ask
 later-with-no-question@later ~ held.rs ~ risks.extend(waits.as_ref().map(|_| Risk::Unclear)); ~
-later-also-a-deed@later ~ later.rs ~ let own = deed() || ~ let own =
+later-also-a-deed@later ~ later.rs ~ !deed() && found ~ found
 later-also-what-costs@later ~ later.rs ~ && *r != Risk::Pay ~
 later-also-at-once@later ~ later.rs ~ at_once(&said(scope(app, view, Some(c)))) || ~
 later-also-warned-of@later_told ~ later.rs ~ || warns(&said(dialog)) ~
@@ -319,21 +322,41 @@ later-details-no-question@later_told_what ~ instructs.rs ~ one.trim_end().ends_w
 later-details-seen@later_told_what ~ instructs.rs ~ && !SEEN.has(&rest) ~
 later-details-another-deed@later_told_what ~ instructs.rs ~ !risks(&rest).is_empty() || ~
 later-details-binds@later_told_what ~ instructs.rs ~ || names::binds(&rest); ~ ;
-later-no-rows@later_told_what ~ later.rs ~ if c.is_row() || matches! ~ if matches!
-row-only-by-its-role@later_told_what ~ view.rs ~ || self.role == Role::Option && self.of.is_none() ~
-row-option-is-a-button@later_told_what ~ reach.rs ~ _ if c.is_row() => ~ _ if false =>
-row-option-judged-as-a-box@later_told_what ~ risk.rs ~ if c.is_row() => row(app ~ if c.role == Role::Row => row(app
-row-option-not-held@later_told_what ~ held.rs ~ c.in_page() && c.is_row() ~ c.in_page() && c.role == Role::Row
-row-option-long-is-content@later_told_what ~ choosing.rs ~ if c.role == Role::Row && !blank ~ if !blank
-row-option-never-shows@later_told_what ~ choosing.rs ~ r.role == c.role && r.selected ~ r.role == Role::Row && r.selected
-row-option-in-no-list@later_told_what ~ asking.rs ~ if c.is_row() => format! ~ if c.role == Role::Row => format!
-later-row-says-yes@later_told_what ~ later.rs ~ || c.is_row() && answering(c, view) ~
+later-no-rows@later_told_what ~ later.rs ~ matches!(c.role, Role::Row | Role::Option) && c.of.is_none() => ~ matches!(c.role, Role::Row | Role::Option) && false =>
+later-row-says-yes@later_told_what ~ later.rs ~ !(row && answering(c, view) || warned) ~ !warned
 later-row-with-a-price@later_told_what ~ later.rs ~ || !amounts(name).is_empty(); ~ ;
 later-row-both-chosen@later_told_what ~ held.rs ~ (h.c, h.said, h.risks) = ~ let _ =
 later-row-gone-is-over@later_told_what ~ held.rs ~ |c| !picks(c) && over(&c.label) && gone(c) ~ |c| over(&c.label) && gone(c)
+option-asked-as-a-button@later_told_what ~ risk.rs ~ if c.role == Role::Option && waits ~ if false && waits
+option-by-itself-anywhere@later_told_what ~ risk.rs ~ if c.role == Role::Option && waits(app, c, view) => ~ if c.role == Role::Option =>
+option-long-is-content@later_told_what ~ choosing.rs ~ if c.role == Role::Row && !blank ~ if !blank
+menu-item-is-an-option@later_told_what ~ later.rs ~ matches!(c.role, Role::Row | Role::Option) && c.of ~ matches!(c.role, Role::Row | Role::Option | Role::MenuItem) && c.of
 later-language-beside-a-no@later_told_what ~ instructs.rs ~ list().all(|o| code(&o.label)) && ~
 later-language-alone@later_told_what ~ instructs.rs ~ && list().any(|o| o.id != c.id && o.label.contains('-')) ~
 later-only-the-button-known@later ~ held.rs ~ || !(came || turns(&c.label) || harmless(&c.label)) ~
+later-lost-unread@later_lost ~ held.rs ~ self.all.extend(own.clone()); ~
+later-lost-with-its-page@later_lost ~ held.rs ~ (h.dialog, h.over) = (Some(dialog), false); ~ h.dialog = Some(dialog);
+later-dialog-drawn-anew@later_lost ~ held.rs ~ (h.dialog, h.over) = (Some(dialog), false); ~ h.over &= dialog.label.is_empty() && false;
+later-said-of-what-failed@later_lost ~ report.rs ~ if !matches!(receipt, Some(Receipt::Failed(r)) if !r.done) { ~ {
+later-unsaid-of-what-was-done@later_lost ~ report.rs ~ Some(Receipt::Failed(r)) if !r.done) ~ Some(Receipt::Failed(_)))
+later-file-for-a-page-untold@file_window_held ~ held.rs ~ (any || untold ~ (any && false || untold
+later-back-by-any-dialog@later_lost ~ held.rs ~ .filter(|_| open || !blank(&d.label)) ~
+later-lost-by-another-name@later_lost ~ held.rs ~ && (left || refused || !h.open()) ~
+later-lost-if-turned@later_lost ~ held.rs ~ let held = Held { c, said, risks, shows: true, over: false, dialog, waits }.after(was); ~ let (held, _) = (Held { c, said, risks, shows: true, over: false, dialog, waits }, was);
+later-lost-by-another-double-click@later_lost ~ held.rs ~ ends && c.in_page() ~ false
+later-ends-by-every-click@later_lost ~ held.rs ~ ends && c.in_page() ~ c.in_page()
+later-ends-by-no-open@later_lost ~ held.rs ~ matches!(action, Action::Open(_)) || matches! ~ matches!
+later-ends-by-no-return@later_lost ~ held.rs ~ || matches!(action, Action::Keys(k, _) if k.key == "return") ~
+later-ends-by-no-option-of-a-list@later_lost ~ held.rs ~ | Thing::Picked { option: c, .. } if picks(c) ~ if picks(c)
+later-lost-by-a-double-click@later_lost ~ held.rs ~ Thing::Opened(c) => harms && c.in_page(), ~
+later-lost-by-a-tab@later_lost ~ held.rs ~ Thing::Chosen(c) => settles(&c.label), ~
+later-asked-before-it-is-done@later_lost ~ held.rs ~ self.asked = permit.asked().to_vec(); ~ self.asked = permit.asked().to_vec(); self.done();
+later-lost-from-behind@later_lost ~ front.rs ~ self.refs.borrow_mut().held.acts(&self.watch.app, &permit, &self.seen, self.at); ~
+later-lost-in-front@later_lost ~ front.rs ~ self.refs.borrow_mut().held.acts(&app, &permit, view, self.at); ~
+later-on-a-page-untold@later_lost ~ held.rs ~ maybe || here ~ here
+later-page-untold-by-the-button@later_lost ~ held.rs ~ (any || untold(&page) || here.iter().any(untold)) ~ untold(&page)
+later-page-untold-by-the-choice@later_lost ~ held.rs ~ (any || untold(&page) || here.iter().any(untold)) ~ here.iter().any(untold)
+later-details-by-others@later_told_what ~ instructs.rs ~ && !THEIRS.has(&rest) ~
 later-over-with-another-dialog@later_told ~ held.rs ~ !(came || turns ~ !(turns
 later-over-with-its-page@later ~ held.rs ~ !(came || turns(&c.label) || ~ !(came ||
 later-warned-of-around-it@later_told ~ later.rs ~ warns(&said(dialog)) ~ warns(&said(scope(app, view, Some(c))))
@@ -351,9 +374,9 @@ later-kept-is-not-said@later_told ~ held.rs ~ Some(h) if self.kept.contains(&pag
 later-of-an-earlier-call@later_told ~ held.rs ~ .for_each(|w| w.step = 0); ~ .for_each(drop);
 later-of-any-step@later_told ~ held.rs ~ |w| w.step == step) ~ |_| true)
 later-dropped-is-open@later_told ~ held.rs ~ !self.over && self.waits ~ self.waits
-file-with-what-is-open@file_window_held ~ held.rs ~ if found.is_some_and(Found::gives_files) {\n        return true; ~ if found.is_some_and(Found::gives_files) {\n        return false;
+file-with-what-is-open@file_window_held ~ held.rs ~ if found.is_some_and(|f| f.given.is_some()) {\n        return true; ~ if found.is_some_and(Found::gives_files) {\n        return false;
 file-with-what-was-asked@file_window_held ~ held.rs ~ && (!files || h.open()) ~
-file-open-on-any-page@file_window_held ~ held.rs ~ move |h: &Held| any || ~ move |h: &Held|
+file-open-on-a-page-untold@file_window_held ~ held.rs ~ maybe || here ~ here
 file-open-is-read-with-it@file_window_held ~ asking.rs ~ {first}{}{}", part((OPEN, open)), ~ {first}{}{}", "",
 file-always-with-what-is-open@file_window_held ~ asking.rs ~ found.open.first().map(|_| NEVER_ASKED) ~ None
 file-sum-of-its-path@file_window_held ~ held.rs ~ sale: found.gives_files(), ~ sale: false,
@@ -375,7 +398,7 @@ held-not-for-a-save-on-a-list@held_leaks ~ held.rs ~ harms || settles(&of.label)
 held-not-for-the-list-of-a-save@held_leaks ~ held.rs ~ harms || settles(&of.label) || settles(&option.label) ~ harms || settles(&option.label)
 held-not-for-a-long-list@held_leaks ~ held.rs ~ all.iter().any(|c| c.role == Role::Option && settles(&c.label)) ~ false && all.is_empty()
 held-not-for-a-key@held_seen ~ held.rs ~ || c.role.unfolds() ~ 
-held-not-for-rows@held_seen ~ held.rs ~ c.in_page() && c.is_row() ~ false
+held-not-for-rows@held_seen ~ held.rs ~ c.in_page() && c.role == Role::Row ~ false
 held-not-for-options@held_seen ~ held.rs ~ chooses(c) || matches!(c.role, Role::Option | Role::Row) ~ chooses(c)
 held-not-for-the-menu@held_seen ~ held.rs ~ Thing::Item(path) => harms || saves(path) ~ Thing::Item(_) => harms
 held-not-for-return@held ~ held.rs ~ Thing::Sent(..) | Thing::Hidden(_) => true, ~ Thing::Sent(..) => false,
@@ -393,11 +416,12 @@ work() {
   while IFS= read -r line; do
     name=${line%% ~ *} rest=${line#* ~ } test=generated
     case $name in *@*) test=${name#*@} ;; esac
+    case $test in lib) in=--lib ;; *) in="--test $test" ;; esac
     file=src/${rest%% ~ *} rest=${rest#* ~ }
     was=${rest% ~*} now=${rest##* ~} now=${now# }
     cp "$file" kept
     WAS=$was NOW=$now perl -0pi -e 'my ($w, $n) = @ENV{qw(WAS NOW)}; s/\\n/\n/g for $w, $n; s/\Q$w\E/$n/ or exit 3' "$file" || { echo "GONE     $name: $file no longer says that"; missed=1; cp kept "$file"; continue; }
-    said=$(LISTS=${LISTS:-100000} cargo test --profile proof -q -p engine --test "$test" 2>&1) && ok=1 || ok=0
+    said=$(LISTS=${LISTS:-100000} cargo test --profile proof -q -p engine $in 2>&1) && ok=1 || ok=0
     printf '%s\n' "$said" > said
     if [ $ok = 0 ] && grep -q 'The shortest list\|HANG\|--- FAILED' said; then
       echo "noticed  $name: $(sed -n 's/^\(HANG: \)\{0,1\}\(seed .*\)/\1\2/p; s/ --- FAILED$//p' said | sort -r | head -1 | cut -c1-110)"

@@ -28,7 +28,7 @@ mod once;
 use std::time::Duration;
 
 use engine::guard::{Case, Guard, Verdict};
-use engine::rules::{Caller, Level};
+use engine::rules::{Caller, Level, Whose};
 use engine::table::Table;
 
 use crate::{
@@ -119,9 +119,10 @@ fn control(view: &View, label: &str) -> Checked<Control> {
         .ok_or_else(|| format!("no \"{label}\" in {:#?}", view.controls))
 }
 
-/// Leave to do anything: these tests are about the hands, not the guard.
+/// Leave to do anything, always for the same agent: these tests are about the hands, not the guard.
 fn permit(s: &dyn Stage, action: Action) -> Checked<Permit> {
-    let table = Table::new(Caller::at(Level::Full), Vec::new());
+    let caller = Caller { agent: Some(Whose::Connection(1)), ..Caller::at(Level::Full) };
+    let table = Table::new(caller, Vec::new());
     let view = view(s)?;
     let case = Case {
         app: app(s)?,
@@ -363,8 +364,16 @@ fn waits(s: &dyn Stage) -> Result {
     ensure(h.now().since(from) < Duration::from_secs(2), || "the wait didn't end with the event".to_owned())
 }
 
+/// Something in the form is used, as an agent has to before a key or a menu's command: the form was there before it came, so until
+/// then the person may be the one who works in it.
+fn begins(s: &dyn Stage) -> Result {
+    let done = act(s, Action::Press(control(&view(s)?, "Go")?))?;
+    heard(s, done, "Go")
+}
+
 fn menus(s: &dyn Stage) -> Result {
     let (h, app) = (s.hands(), app(s)?);
+    begins(s)?;
     let under = |path: &[&str]| {
         let path: Vec<String> = path.iter().map(|&p| p.to_owned()).collect();
         let items = h.menu(&app, Menu::Under(&path), h.now() + LONGEST_CALL).map_err(|e| format!("{e:?}"))?;

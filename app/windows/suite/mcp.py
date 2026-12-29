@@ -1,7 +1,7 @@
 """A small MCP client for thirdhand. Two programs answer it: thirdhand itself, where whoever calls is a stranger and every
 question is answered no, and the same for a caller at Full, whom nothing is asked about."""
 import collections, itertools, json, re, subprocess, threading, time
-from here import BIN, FULL, OUT, Watch, picture, quiet, serve
+from here import BIN, FULL, OUT, Watch, doing, picture, quiet, serve
 program = BIN
 more = []  # what else to start it with
 # What the program that shows the questions says of itself, and gives back for the person.
@@ -48,11 +48,11 @@ class Client:
         return (False, r["error"]["message"]) if "error" in r else (not r["result"]["isError"], r["result"]["content"][0]["text"])
     def tool(self, name, **args):
         """(worked, text, milliseconds)"""
-        t = time.perf_counter(); call = {"name": name, "arguments": args}; r = self.ask("tools/call", call)["result"]
+        t = time.perf_counter(); call = {"name": name, "arguments": args}; doing(f"this call began: {name} {args}"); r = self.ask("tools/call", call)["result"]
         while r.get("resultType") == "input_required":
             of = r["inputRequests"]["allow"]["params"]; self.asked.append((of["message"], of["_meta"]["dev.purepoint/person-only"].get("rule"), of["requestedSchema"]["properties"]["allow"]["enum"]))
             r = self.ask("tools/call", {**call, "requestState": r["requestState"], "inputResponses": {"allow": PERSON[self.says]}})["result"]
-        return not r["isError"], r["content"][0]["text"], round((time.perf_counter() - t) * 1000)
+        doing(f"this call ended: {name} {args}"); return not r["isError"], r["content"][0]["text"], round((time.perf_counter() - t) * 1000)
     def look(self, app="", **k): return self.tool("look", app=app, **k)
     def act(self, app, *steps):
         r = self.tool("act", app=app, steps=[s if isinstance(s, dict) else dict(zip(("do", "target", "text"), s)) for s in steps])

@@ -23,7 +23,10 @@ static KEPT: List = List::new(
     changes are saved, änderungen gespeichert, automatisch gespeichert, zuletzt gespeichert, modifications enregistrées, \
     enregistré automatiquement, cambios guardados, guardado automáticamente, alterações salvas, salvo automaticamente, \
     modifiche salvate, salvato automaticamente, wijzigingen opgeslagen, изменения сохранены, 已保存, 已儲存, 保存しました, \
-    保存済み, 저장됨, 저장되었습니다",
+    保存済み, 저장됨, 저장되었습니다, ändringar sparade, ändringarna sparades, ändringarna har sparats, sparas automatiskt, \
+    ændringer gemt, ændringerne er gemt, gemmes automatisk, endringer lagret, endringene er lagret, lagres automatisk, \
+    zmiany zapisane, zapisano zmiany, zmiany zostały zapisane, zapisywane automatycznie, değişiklikler kaydedildi, \
+    otomatik kaydedildi, otomatik olarak kaydedilir, تم حفظ التغييرات, حفظت التغييرات, يتم الحفظ تلقائيا",
 );
 /// The same where it is all that a text says.
 static SAVED: List = List::new(
@@ -72,18 +75,24 @@ pub(crate) fn form<'v>(c: &Control, view: &'v View) -> Option<(&'v Control, Vec<
 /// costs something or couldn't be read, nor where its dialog warns of anything or the page says that it counts at once.
 pub(crate) fn later(app: &App, action: &Action, view: &View, found: &Found) -> bool {
     let (c, name) = match action {
-        Action::Press(c) if c.is_row() || matches!(c.role, Role::Checkbox | Role::Radio) => (c, &c.label),
+        Action::Press(c) if matches!(c.role, Role::Checkbox | Role::Radio) => (c, &c.label),
+        Action::Press(c) if matches!(c.role, Role::Row | Role::Option) && c.of.is_none() => (c, &c.label),
         Action::Pick { of, option } if of.role == Role::Popup => (of, &option.label),
         _ => return false,
     };
     let moves = |r: &Risk| *r == Risk::Unclear || *r < Risk::Upload && *r != Risk::Pay;
-    let said = |around| said_around(app, around, c, true);
-    let dialog = view.dialog(c.id).unwrap_or_default();
     // "Email Address" is somebody's own here, and no deed. A row's price is told of no other way.
     let deed = || begins(&spaced(&readable(name))) && !DETAILS.names(name) || !amounts(name).is_empty();
-    // A list can have the answers to a question.
-    let own = deed() || c.is_row() && answering(c, view) || !found.risks.iter().all(moves);
+    !deed() && found.risks.iter().all(moves) && waits(app, c, view)
+}
+
+/// Whether the dialog that this is in only takes what is chosen, until a button there commits it. A list can have the
+/// answers to a question, which does more.
+pub(crate) fn waits(app: &App, c: &Control, view: &View) -> bool {
+    let said = |around| said_around(app, around, c, true);
+    let dialog = view.dialog(c.id).unwrap_or_default();
     let warned =
         at_once(&said(scope(app, view, Some(c)))) || warns(&said(dialog)) || close::unread(view, dialog, c);
-    !own && !warned && form(c, view).is_some()
+    let row = matches!(c.role, Role::Row | Role::Option);
+    !(row && answering(c, view) || warned) && form(c, view).is_some()
 }

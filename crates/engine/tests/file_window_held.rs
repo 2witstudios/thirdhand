@@ -159,4 +159,35 @@ fn also_if_no_page_is_known_to_have_asked() {
     // First whether it may be on a page that nobody knows.
     let [_, both] = &all[..] else { panic!("{all:?}") };
     assert!(both.what.contains(TAXES) && both.what.contains("“Store release” on, which"), "{both:?}");
+    // Nor which file.
+    let desk = dialog();
+    let mut world = desk.fake.world();
+    world.apps[0].opens.as_mut().unwrap().page = None;
+    world.apps[0].nth(8).unwrap().control.value = "notes.txt".into();
+    drop(world);
+    let all = asked(&desk, &[("click", "Store release", ""), ("click", "Open", "")]);
+    let told =
+        |q: &Question| q.what.contains("can't be told") && q.what.contains("“Store release” on, which");
+    assert!(all.iter().any(told), "{all:?}");
+}
+
+/// The window can be for a page behind the one with the cursor, and a key that nobody can tell goes to it.
+#[test]
+fn also_by_a_key_while_the_cursor_is_on_another_page() {
+    let desk = dialog();
+    let mut world = desk.fake.world();
+    let app = &mut world.apps[0];
+    app.opens.as_mut().unwrap().page = None;
+    let mut field = w(Role::Field, "Search").at("https://other.example.com/");
+    field.control.id = Id(1014);
+    app.widgets.push(field);
+    drop(world);
+    asked(&desk, &[("click", "Store release", "")]);
+    desk.fake.world().apps[0].focus = Some(Id(1014));
+    let all = asked(&desk, &[("press", "alt+o", "")]);
+    let told = |q: &Question| {
+        q.what.contains("can give the website a file")
+            && q.what.contains("until now: “Store release” on, which")
+    };
+    assert!(all.iter().any(told), "{all:?}");
 }

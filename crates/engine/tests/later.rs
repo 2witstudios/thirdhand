@@ -161,6 +161,12 @@ fn a_page_that_warns_asks_at_once() {
         "Wird gespeichert…",
         "Draft saved at 10:31",
         "Automatisch gespeichert",
+        "Ändringarna har sparats",
+        "Ændringerne er gemt",
+        "Endringene er lagret",
+        "Zmiany zostały zapisane",
+        "Değişiklikler kaydedildi",
+        "تم حفظ التغييرات",
     ] {
         let desk = with(vec![w(Role::Text, "").holds(says)]);
         once(&asked(&desk, &[PHONE]), "Phone", "turn on");
@@ -249,6 +255,20 @@ fn a_choice_that_closes_its_dialog_still_counts() {
     let desk = page(all);
     asked(&desk, &[PHONE]);
     once(&asked(&desk, &[("click", "Finish it", "")]), "Finish it", "until now: turn on “Phone”");
+}
+
+/// So does what was chosen before in that dialog and asked about since: another choice refuses nothing, and commits nothing.
+#[test]
+fn a_choice_that_closes_its_dialog_ends_no_other() {
+    let mut all = dialog();
+    all[1] = inside_it(off(w(Role::Checkbox, "Phone"))).does(closes());
+    all[6] = inside_it(w(Role::Button, "Create"));
+    all.push(w(Role::Button, "Finish it"));
+    let desk = page(all);
+    asked(&desk, &[("click", "Store release", ""), CREATE]);
+    asked(&desk, &[PHONE]);
+    let all = asked(&desk, &[("click", "Finish it", "")]);
+    once(&all, "Finish it", "Store release");
 }
 
 /// What the agent itself calls risky it is asked about.

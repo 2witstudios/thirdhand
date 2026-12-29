@@ -74,7 +74,7 @@ pub(crate) fn row(app: &App, c: &Control, view: &View) -> Option<Found> {
         return None;
     }
     let mut found = names::worded(&c.label);
-    let list = view.list(c.id).iter().any(|r| r.role == c.role && r.selected);
+    let list = view.list(c.id).iter().any(|r| r.role == Role::Row && r.selected);
     let typing = view.focus.and_then(|f| view.get(f)).is_some_and(|f| f.role.writes());
     if found.is_empty() && (blank(&c.label) || !list || typing) {
         found.push(Risk::Unclear);

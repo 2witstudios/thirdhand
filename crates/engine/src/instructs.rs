@@ -20,6 +20,10 @@ static ADDRESSES: List = List::new("email address, e mail address");
 static SEEN: List = List::new(
     "everyone, everybody, anyone, anybody, others, public, people, members, visible, see, sees, seen, show, shows, shown",
 );
+/// Whoever else has to do with it.
+static THEIRS: List = List::new(
+    "by, with, partner, partners, third party, third parties, company, companies, advertiser, advertisers",
+);
 /// Said anywhere in a dialog, each of these means that a choice counts as soon as it is made.
 static SOON: List = List::new(
     "at once, as soon as, takes effect, take effect, when you choose, when you select, once you choose, once you select",
@@ -69,7 +73,7 @@ fn of_details(one: &str) -> bool {
     };
     let harmless = |rest: String| {
         let acts = !risks(&rest).is_empty() || names::binds(&rest);
-        rest.starts_with(' ') && !acts && !SEEN.has(&rest)
+        rest.starts_with(' ') && !acts && !SEEN.has(&rest) && !THEIRS.has(&rest)
     };
     one.trim_end().ends_with('?') && rest().is_some_and(harmless)
 }

@@ -35,7 +35,7 @@ const HOLLOW: usize = 18;
 
 static BOOK: OnceLock<String> = OnceLock::new();
 
-fn told(line: &str) {
+pub(crate) fn told(line: &str) {
     if let Some(book) = BOOK.get() {
         write_to(book, line);
     }
@@ -353,7 +353,10 @@ pub(crate) fn run(shows: &str) {
         } else {
             match shows {
                 "lists" => lists(window),
-                "hollow" => drop(add(window, own::CLASS, "Hollow", 0, HOLLOW, 10)),
+                "hollow" => {
+                    add(window, own::CLASS, "Hollow", 0, HOLLOW, 10);
+                    add(window, w!("Button"), "Go", WS_TABSTOP.0 as i32, GO, 60);
+                }
                 _ => fill(window),
             }
             // Only where it is asked for: whoever presses everything would press this too.
