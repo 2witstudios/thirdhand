@@ -11,6 +11,7 @@ mod over;
 #[allow(dead_code)]
 mod panel;
 mod photos;
+mod timed;
 mod window;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -102,6 +103,7 @@ impl Try {
         let before = self.wrong.len();
         if catch_unwind(AssertUnwindSafe(|| row(self))).is_err() {
             self.wrong.push(format!("{name}: it panicked"));
+            window::aside(i32::try_from(self.mac.find(self.browser).unwrap().run).unwrap());
             println!("       the window for files is gone: {}", beside::closes(self));
             *self.wants.lock().unwrap() = "";
             let _ = Command::new("open").arg(&self.theirs_at).status();
@@ -250,7 +252,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     let mut t = Try {
         browser,
         site: format!("127.0.0.1:{port}"),
-        engine: Engine::new(mac.clone(), Limits::default()),
+        engine: Engine::new(Arc::new(timed::Timed(mac.clone())), Limits::default()),
         mac,
         person: Person { yes: AtomicBool::new(false), asked: Mutex::default() },
         caller,

@@ -23,6 +23,9 @@ crates/mac/tests/mac/beside.rs
 crates/mac/tests/mac/files.rs
 crates/mac/tests/mac/files.txt
 crates/mac/tests/mac/form/
+crates/mac/tests/mac/nowhere.rs
+crates/mac/tests/mac/over.rs
 crates/mac/tests/mac/panel.rs
 crates/mac/tests/mac/photos.rs
+crates/mac/tests/mac/timed.rs
 crates/mac/tests/mac/window.rs

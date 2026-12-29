@@ -168,7 +168,10 @@ pub(super) fn an_item_does_what_it_says(t: &mut Try, modes: &[(&'static str, usi
         std::thread::park_timeout(Duration::from_secs(2));
         let mut done = Vec::new();
         for _ in 0..10 {
+            timed::told();
             let (out, _) = t.act(true, &json!({"do": "menu", "target": "Edit > Select All"}));
+            let lent: Vec<_> = out.borrowed.iter().map(|b| b.took).collect();
+            println!("       lent for {lent:.0?}, and in front meanwhile: {:?}", timed::told());
             // A busy page is late to tell.
             std::thread::park_timeout(Duration::from_secs(1));
             done.push((!out.failed, t.came().len()));
