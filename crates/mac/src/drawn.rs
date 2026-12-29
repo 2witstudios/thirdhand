@@ -98,7 +98,7 @@ impl Drawn {
         }
         let (now, mut lacking) = (hidden(roots, until), Vec::new());
         for window in view.controls.chunk_by(|_, next| next.depth > 0) {
-            let Some(page) = window.iter().find(|c| c.in_page()) else { continue };
+            let Some(page) = page(window) else { continue };
             let root = el(window[0].id).and_then(|w| roots.iter().position(|r| *r == w));
             let why = root.map_or(Some(UNKNOWN), |at| {
                 before.get(at).copied().unwrap_or(Some(UNKNOWN)).or(now.get(at).copied().flatten())
@@ -110,7 +110,7 @@ impl Drawn {
             match (way, root) {
                 (Some(way), Some(at)) => {
                     let root = &roots[at];
-                    let tab = window.iter().find(|c| !c.in_page() && c.role == Role::Tab && c.selected);
+                    let tab = in_no_sheet(window).find(|c| !c.in_page() && c.role == Role::Tab && c.selected);
                     if let Some(number) = root.window() {
                         sight::shows(number, Shown { tab: tab.and_then(|tab| el(tab.id)), way });
                     }
@@ -155,6 +155,23 @@ impl Drawn {
         let same = seen && all().all(|(w, was, _)| since(w) == *was);
         if same { Ok(its.and_then(|its| its.0.window())) } else { Err(WENT) }
     }
+}
+
+/// What is in this window and in no sheet or dialog over it. The window for files shows a preview of the file, which may be a page too [guess].
+fn in_no_sheet(window: &[Control]) -> impl Iterator<Item = &Control> {
+    let mut sheet: Option<u8> = None;
+    window.iter().filter(move |c| {
+        sheet = sheet.filter(|depth| c.depth > *depth);
+        if sheet.is_none() && c.depth > 0 && c.role == Role::Dialog && !c.in_page() {
+            sheet = Some(c.depth);
+        }
+        sheet.is_none()
+    })
+}
+
+/// Something in the page that this window shows, and in one that a sheet shows only if it has no other.
+fn page(window: &[Control]) -> Option<&Control> {
+    in_no_sheet(window).chain(window).find(|c| c.in_page())
 }
 
 /// From this window down to the outermost page that this is in, if pages of its engine were tried. Not if something on the way doesn't answer.

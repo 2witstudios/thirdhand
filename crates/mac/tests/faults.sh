@@ -26,5 +26,6 @@ done <<'LIST'
 a_window_over_a_sheet_hangs_on_the_window_below_too~panels.rs~if last {~if true {
 a_key_goes_only_to_what_is_known_to_be_no_name_of_a_file~panels.rs~if first.id == RENAMES {~if false && first.id == RENAMES {
 the_sheet_around_something_is_found_through_what_is_between~asking.rs~"" => break,~"" => at = up(&at)?,
+a_page_in_a_sheet_is_not_taken_for_the_one_of_the_window~drawn.rs~in_no_sheet(window).chain(window).find(~window.iter().find(
 LIST
 exit $failed
