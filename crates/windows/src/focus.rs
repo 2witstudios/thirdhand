@@ -25,9 +25,21 @@ pub(crate) fn root(window: isize) -> isize {
 /// Whether a window is this one or came up over it, as a dialog does. To have the same owner says nothing: it can be hidden,
 /// and all windows of the app have it.
 pub(crate) fn is_over(window: isize, below: isize) -> bool {
+    owners(window).any(|w| w == below)
+}
+
+/// This window, the one it belongs to, and so on.
+fn owners(window: isize) -> impl Iterator<Item = isize> {
     // SAFETY: as above.
     let owner = |w: &isize| unsafe { GetWindow(at(*w), GW_OWNER) }.ok().map(|o| o.0 as isize);
-    std::iter::successors(Some(window), owner).any(|w| w == below)
+    std::iter::successors(Some(window), owner)
+}
+
+/// The window that a control is in, for the person: WinUI's lists are windows of their own, and the one that comes in front
+/// is the one they belong to. An owner can be hidden, and is none then.
+pub(crate) fn window_of(control: isize) -> isize {
+    let mine = root(control);
+    owners(mine).find(|w| desk::titled(*w) && desk::shown(*w)).unwrap_or(mine)
 }
 
 /// The window that the person has in front in the app of this one. While we borrow the front they are elsewhere. Who brought

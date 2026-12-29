@@ -23,7 +23,7 @@ static BESIDE: Mutex<Option<Beside>> = Mutex::new(None);
 
 /// Something is about to be done from behind: in the window worked in last, or in the app's first if that is gone.
 pub(crate) fn watch(last: isize, first: isize) {
-    let worked_in = Some(focus::root(last)).filter(|w| desk::shown(*w)).unwrap_or(first);
+    let worked_in = Some(focus::window_of(last)).filter(|w| desk::shown(*w)).unwrap_or(first);
     let until = clock::now() + quirks::LATE;
     let app = desk::app_of(worked_in);
     held::no_more(app);
