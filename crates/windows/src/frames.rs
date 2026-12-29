@@ -73,20 +73,18 @@ fn has_text(e: &Element) -> Option<bool> {
     }
 }
 
-/// Whether this is the browser's own beginning of a frame's page. Nothing if it can't be asked. A website can give its elements the same name
-/// and an address too. But what is around those is in the same frame, and a link or a group has no text pattern.
-fn root(e: &Element) -> Option<bool> {
+fn root(e: &Element) -> bool {
     // SAFETY: an ordinary call.
-    if e.ask(|e| unsafe { e.CurrentAutomationId() }).ok()? != "RootWebArea" || !has_text(e)? {
-        return Some(false);
-    }
-    leads(own(&up(e)?.number_in_system()), own(&e.number_in_system()))
+    let id = e.ask(|e| unsafe { e.CurrentAutomationId() }).unwrap_or_default();
+    let around = up(e).map_or(Own::Odd, |up| own(&up.number_in_system()));
+    leads(&id.to_string(), has_text(e), around, own(&e.number_in_system()))
 }
 
-/// Whether the one is in another frame than the other, which is in it. Nothing if a number doesn't say.
-fn leads(around: Own, inside: Own) -> Option<bool> {
-    let known = around != Own::Odd && inside != Own::Odd;
-    known.then_some(around != inside && inside != Own::Bare)
+/// Whether this is the browser's own beginning of a frame's page, and never if something couldn't be asked. A website can give its elements
+/// the same name, an address and a text pattern too. But what is around those is in the same frame.
+fn leads(id: &str, text: Option<bool>, around: Own, inside: Own) -> bool {
+    let another = around != inside && around != Own::Odd && matches!(inside, Own::In(_));
+    id == "RootWebArea" && text == Some(true) && another
 }
 
 /// Puts an element with which another page begins into that one, and gives the frame that what is inside it is in.
@@ -98,7 +96,7 @@ pub(crate) fn enters(e: &Element, node: &mut Node, around: &Around) -> Option<Fr
         (node.control.role, node.control.value) = (Role::Page, e.text(UIA_ValueValuePropertyId));
     };
     if around.place.is_page() {
-        match begins(around.frame, own, document, || root(e) == Some(true)) {
+        match begins(around.frame, own, document, || root(e)) {
             Begins::Nothing => return inside.filter(|_| around.frame.is_some()),
             Begins::Page => page(node),
             Begins::Untold => {

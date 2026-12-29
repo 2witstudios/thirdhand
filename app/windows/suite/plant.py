@@ -15,7 +15,7 @@ PROGRAMS = {
     "believed": ("cursor.rs", ".filter(|k| system() == Some(k.clone()))", ".filter(|_| system().is_some() || true)"),
     "not-asked": ("cursor.rs", "            Some(n) => {\n", "            Some(n) if !n.control.in_page() => Some(n.key),\n            Some(n) => {\n"),
     # Only what the browser says of an element, and not that the frame begins with it: a website can write all of that itself.
-    "leads": ("frames.rs", "    leads(own(&up(e)?.number_in_system()), own(&e.number_in_system()))", "    up(e).map(|_| true)"),
+    "leads": ("frames.rs", "around != inside && around != Own::Odd", "around != Own::Odd"),
     "led": ("pages.rs", "if drawn::led(all) {\n                return false;", "if drawn::led(all) {"),
 }
 # With this fault the suite has to turn red, and to say this.
@@ -29,6 +29,7 @@ TESTS = {
     "another-website": ("frames::tests::a_yes_for_one", "frames.rs", "    is.first() != was.first()\n", "    now.disabled && !now.disabled\n"),
     "nobody-asks": ("frames::tests::a_step_asks", "session.rs", "if frames::another(control, is) {", "if is.label != control.label {"),
     "by-its-kind-alone": ("frames::tests::another_page_begins", "frames.rs", "if around != own =>", "if around != own && document =>"),
+    "leads": ("frames::tests::only_the_browser", *PROGRAMS["leads"]),
     "any-number": ("frames::tests::a_number_that_says", "frames.rs", "(Some(_), Own::Odd) => Begins::Untold,", "(Some(_), Own::Odd) => Begins::Nothing,"),
 }
 
