@@ -47,6 +47,7 @@ helper = subprocess.Popen(["pwsh", "-NoProfile", "-Command", PUTS.replace("TOP",
 def puts(what): helper.stdin.write(what + "\n"); helper.stdin.flush(); return helper.stdout.readline().strip()
 os.environ["THIRDHAND_TRACE"] = "1"; c = mcp.start(full=True); c.look(app)
 def traced(at): return [(float(l.split(" ", 1)[0]), l.split(" ", 1)[1]) for l in here.TRACE.read_bytes()[at:].decode("utf8", "replace").splitlines() if re.match(r"\d+\.\d+ .", l)]
+def judgements(lines): return [l[17:] for _, l in lines if l.startswith("a key was judged for ")]
 def value(): found = re.search(rf'"{ADDRESS}[^"\n]*" = "([^"\n]*)"', c.look(app)[1]); return found[1] if found else ""
 def rest():
     """The person was in the browser, with nothing left in its own field, and then left it alone for a while."""
@@ -66,14 +67,19 @@ def round_(row, n):
     key = threading.Thread(target=lambda: answer.append(c.act(app, ("press", "z")))); key.start(); end = time.time() + 6; judged = None
     # As soon as it says whom the key was judged for, the cursor goes to the other one.
     while key.is_alive() and time.time() < end and not judged:
-        judged = next((l[17:] for _, l in traced(before) if l in ("a key was judged for the page", "a key was judged for the app's own", "a key was judged for nothing told")), None) if here.TRACE.stat().st_size > before else None; time.sleep(.0005)
+        judged = next(iter(judgements(traced(before))), None) if here.TRACE.stat().st_size > before else None; time.sleep(.0005)
     time.sleep(wait)
     if row == "held": free.set(); moved = time.time()
     else: said = puts("go"); moved = int(said[5:]) / 1000 if said.startswith("gone") else 0; moved or saw.append(said)
     key.join(); ok, out, ms = answer[0]; time.sleep(.5); now = traced(before); went = [at for at, l in now if l == "a key goes"]; free.set()
+    # Held back, it can be looked at and judged once more, now for the other one, and go there rightly. The last judgement before it went counts.
+    held, judged = any(MOVED in l for _, l in now), judgements(now[:next((i for i, (_, l) in enumerate(now) if l == "a key goes"), None)])[-1:] or [judged]; judged = judged[0]
     page, bar = "z" in "".join(d[6:] for d in did[had:] if d.startswith("field=")), value(); there = "the page" if page else "the browser's own" if bar.startswith("z") else "nowhere"
-    end = f"judged {judged}, " + ("held back" if any(MOVED in l for _, l in now) else "refused by the rule for the browser's own field, so it says nothing of the last look" if not went and "field of the browser's own" in out else "refused for something else" if not went else f"arrived in {there}"); wrong = bool(went) and (page and judged == "for the app's own" or there == "the browser's own" and judged == "for the page")
-    late = round((went[-1] - moved) * 1000) if went and moved else None; all_[row][end + (" WRONG" if wrong else "")] += 1
+    late = round((went[-1] - moved) * 1000) if went and moved else None
+    end = f"judged {judged}, " + ("held back, " if held else "") + ("not sent" if held and not went else "refused by the rule for the browser's own field, so it says nothing of the last look" if not went and "field of the browser's own" in out else "refused for something else" if not went else f"arrived in {there}"); wrong = bool(went) and (page and judged == "for the app's own" or there == "the browser's own" and judged == "for the page")
+    # Two clocks in two programs: a key within 2 ms of the move can have been before it.
+    if wrong and late is not None and late <= 2: wrong, end = False, end + ", too close to say"
+    all_[row][end + (" WRONG" if wrong else "")] += 1
     print(f"   {row} {n}: {end}{' WRONG' if wrong else ''}; sent {late} ms after the cursor was let go; {ms} ms; before it Windows named {had_!r}, after it {puts('who')!r}; the address field {bar!r}; {lines(one[1])} {lines(out)} {saw}", flush=True)
     return wrong, late
 def list_(n):
