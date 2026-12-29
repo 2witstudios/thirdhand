@@ -1,8 +1,8 @@
 name: Trial
-# Not to merge: two steps of the whole Mac run, on the release's code. Red once each in 52628031050: the stage on 15, the engine on 26.
-on: { push: { branches: [pu/mac-two-steps] } }
+# Not to merge: one step of the whole Mac run twice, on the release's code. It was red on 15 in 52628031050. The second one also says each step of a read.
+on: { push: { branches: [pu/mac-undrawn-alone] } }
 permissions: { contents: read }
-concurrency: { group: mac-two-steps, cancel-in-progress: true }
+concurrency: { group: mac-undrawn-alone, cancel-in-progress: true }
 env: { BASE: b078a830e8505167b4510ca81712aba323445344 }
 jobs:
   same:
@@ -15,35 +15,27 @@ jobs:
         run: |
           git diff --stat "$BASE" HEAD -- . ':!.github'
           git diff --quiet "$BASE" HEAD -- . ':!.github'
-  steps:
+  undrawn:
     needs: same
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    runs-on: macos-15
+    timeout-minutes: 55
+    strategy: { fail-fast: false, matrix: { trace: ["1", reads] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: rustup toolchain install
       - name: Allow Accessibility
         run: |
-          for test in stage engine; do
+          for test in undrawn; do
             program=$(cargo test -p mac-hands --locked --test $test --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
             sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
           done
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
-      - name: The stage
+      - name: A page that nobody can see isn't told or used
         if: "!cancelled()"
-        timeout-minutes: 12
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh stage
+        timeout-minutes: 38
+        env: { THIRDHAND_TRACE: "${{ matrix.trace }}" }
+        run: crates/mac/tests/hosted.sh undrawn
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: "!cancelled()"
-        with: { name: "stage-${{ matrix.os }}", path: "${{ runner.temp }}/said/stage", retention-days: 30 }
-      - name: The engine on these hands
-        if: "!cancelled()"
-        timeout-minutes: 7
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh engine
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: "!cancelled()"
-        with: { name: "engine-${{ matrix.os }}", path: "${{ runner.temp }}/said/engine", retention-days: 30 }
+        with: { name: "undrawn-${{ matrix.trace }}", path: "${{ runner.temp }}/said/undrawn", retention-days: 30 }
