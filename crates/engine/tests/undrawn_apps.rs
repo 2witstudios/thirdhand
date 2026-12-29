@@ -1,4 +1,4 @@
-//! A page that may be old in an app that is no browser, as one built on Electron, and a browser's window that lies all under others.
+//! A page that may be old in an app that is no browser, and a browser's window that lies all under others.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 mod common;

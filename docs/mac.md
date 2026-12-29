@@ -222,10 +222,14 @@ page; it fails if there are two, or if the looks alone or the loss on purpose is
   one was pressed in 160 of 160 (macOS 15 and 26, run 52437220106); with an idle page that stayed covered, in 4 of 4 and 8 of 8.
 - **So such a page isn't told and nothing in it is used**, and the agent hears why (`src/drawn.rs`). It counts as drawn if a piece of its
   window of 20 points each way can be seen on a display that is on, between all the windows in front of it. A window that is clear counts as
-  one that covers: macOS doesn't say what can be seen through it. It is asked before and after each read, and again right before a step.
-- **Which engine it is** says the page and no list. Only WebKit's web areas answer `AXPreventKeyboardDOMEventDispatch`, and only Chromium's
-  elements `ChromeAXNodeId`. A page that is WebKit's is told though it is hidden: Safari's was never old in the 56 rounds that count, all of
-  them minimised or with the display off. Covered, it hasn't been measured, and neither have other apps with such pages.
+  one that covers: macOS doesn't say what can be seen through it. It is asked before and after each read, and again right before a step. The way on is a `front`
+  step. If all windows of the app are minimised, that takes one out of the Dock. It brings the app and not a certain window, so of two windows of one
+  browser the covered one stays covered.
+- **Which engine it is** says the page and no list of browsers. Only WebKit's web areas answer `AXPreventKeyboardDOMEventDispatch`, and only
+  Chromium's elements `ChromeAXNodeId`.
+- **Only what was tried goes on**, by engine and by case: a page in sight of Chromium's (Electron's apps too), and one in sight in Safari.
+  Any other page isn't told: Firefox's, one of WebKit's in another app, and Safari's while it is hidden. The app's own controls beside such a
+  page, and a browser's own bar, are told and used as ever.
 - **Not mended by this:** a page that has just come back in sight, with a busy script, can still be old for as long as that runs.
 
 ## Dialogs

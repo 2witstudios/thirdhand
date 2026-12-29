@@ -87,7 +87,9 @@ const APART: [(&[&str], usize); 8] = [
     // 4 are for a sheet, told once.
     // 252 more: 100 say that the Mac is locked, and nobody is asked about what nobody could do then. The others tell which window is used,
     // and a page that is missing for good.
-    (&["crates/mac/"], 7_840),
+    // Those for a page that the browser may not be drawing: whether its window can be seen, which engine it is, both again before a step, and a
+    // window taken out of the Dock for it.
+    (&["crates/mac/"], 8_079),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't

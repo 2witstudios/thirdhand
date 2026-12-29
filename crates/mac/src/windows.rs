@@ -9,7 +9,9 @@ use std::time::Duration;
 use engine::hands::Moment;
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSRunningApplication, NSScreen};
-use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect};
+use objc2_core_foundation::{
+    CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect,
+};
 use objc2_core_graphics::*;
 use objc2_foundation::NSString;
 
@@ -127,6 +129,15 @@ pub(crate) fn lying() -> Option<Lying> {
         }
     }
     Some(lying)
+}
+
+/// Has an app that came forward show a window, if all of its are minimised: macOS leaves them in the Dock then.
+pub(crate) fn out_of_the_dock(pid: i32, until: Moment) {
+    let all = El::app(pid).get("AXWindows", until).map(|v| v.elements()).unwrap_or_default();
+    let minimised = |w: &El| w.get("AXMinimized", until).is_ok_and(|is| is.flag() == Some(true));
+    if let Some(first) = all.first().filter(|_| all.iter().all(minimised)) {
+        let _ = first.set("AXMinimized", CFBoolean::new(false), until);
+    }
 }
 
 /// Every window on the screen that shows anything, the front one first: its number, and where. What the Dock has over all of the screen is clear,

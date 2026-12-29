@@ -38,3 +38,12 @@ fn what_is_off_the_display_shows_nothing() {
     assert!(!shows(window, DISPLAY, &[r(890.0, 90.0, 110.0, 450.0)]));
     assert!(!shows(r(1000.0, 0.0, 500.0, 400.0), DISPLAY, &[]));
 }
+
+#[test]
+fn only_what_was_tried_goes_on() {
+    let (chrome, safari, other_with_webkit) =
+        (tried(true, false, false), tried(false, true, true), tried(false, true, false));
+    assert!(chrome && safari && !other_with_webkit);
+    // Firefox answers neither mark, and one that answers both isn't known.
+    assert!(!tried(false, false, false) && !tried(true, true, false) && !tried(true, true, true));
+}
