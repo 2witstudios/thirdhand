@@ -43,6 +43,8 @@ const writes = () => {
 };
 // What the page goes by, and what stands on its button, may be two things.
 b.onclick = () => heard("Pressed state=" + state + " button=" + b.textContent.split(" ")[1] + " " + Date.now());
+let slow = 0;
+document.addEventListener("visibilitychange", () => { if (slow && !document.hidden) works(slow); });
 const loop = new MessageChannel();
 let last = 0;
 loop.port1.onmessage = () => {
@@ -60,6 +62,7 @@ new EventSource("/events?" + who).onmessage = e => {
   if (what == "changes") { changes = +to; loop.port2.postMessage(0); heard("Changes " + to); }
   if (what == "lots") { lots.innerHTML = "<button>Item 0</button>".repeat(+to); heard("Lots " + to); }
   if (what == "jump") { scrollTo(0, +to); heard("Jumped " + scrollY); }
+  if (what == "slow") { slow = +to; heard("Slow " + to); }
   if (what == "busy") heard("Busy " + Date.now()).then(() => works(+to));
   if (what == "tell") {
     const all = Object.entries(events).map(([k, n]) => k + "=" + n).sort().join(",") || "none";
@@ -260,6 +263,8 @@ enum State {
     Covered,
     Minimised,
     Dark,
+    /// It has changed while it was covered, and is asked as soon as it is in sight again.
+    Back,
 }
 
 /// One way to have the page brought up to date, and nothing else done.
@@ -400,6 +405,7 @@ impl<'a> Page<'a> {
 struct Wakes<'a> {
     t: &'a mut Trial,
     heard: &'a Heard,
+    folder: &'a Path,
     n: usize,
     counts: BTreeMap<String, usize>,
     took: BTreeMap<String, Vec<u128>>,
@@ -550,6 +556,17 @@ impl Wakes<'_> {
         };
         let asks = asks.unwrap_or(reads);
         self.jumps(who, 0);
+        if state == State::Back {
+            let from = self.mark();
+            say(who, &format!("slow {slow}"));
+            waits(self.heard, from, &format!("{who} Slow "), 3000);
+            cover(self.folder);
+            let end = clock::now() + Duration::from_secs(8);
+            while out_of_sight(page.run).is_err() && clock::now() < end {
+                pause(20);
+            }
+            pause(1500);
+        }
         let hit = Hit::new(page.run, asks);
         if how == Sign::AfterAbort {
             self.sets(who);
@@ -571,7 +588,19 @@ impl Wakes<'_> {
             say(who, "changes 100");
             pause(300);
         }
-        let from = self.busy(who, slow);
+        let from = if state == State::Back {
+            // Its script is busy just as it is seen again.
+            pause(400);
+            let from = self.mark();
+            let _ = Command::new("pkill").args(["-x", "Cover"]).status();
+            let end = clock::now() + Duration::from_secs(8);
+            while out_of_sight(page.run).is_ok() && clock::now() < end {
+                pause(1);
+            }
+            from
+        } else {
+            self.busy(who, slow)
+        };
         let old = !is(reads, "Press", n);
         let (began, asked) = (clock::now(), epoch());
         let end = began + Duration::from_millis(slow + 1500);
@@ -652,8 +681,8 @@ pub(crate) fn all(t: &mut Trial, heard: &Heard, folder: &Path, browsers: &[&'sta
     let how = ["-swift-version", "5", source, "-o"];
     assert!(Command::new("swiftc").args(how).arg(&program).status().unwrap().success());
     form::bundle(folder, &program, "Cover");
-    let mut w = Wakes { t, heard, n: 0, counts: BTreeMap::new(), took: BTreeMap::new() };
-    for state in [State::Covered, State::Minimised, State::Dark] {
+    let mut w = Wakes { t, heard, folder, n: 0, counts: BTreeMap::new(), took: BTreeMap::new() };
+    for state in [State::Covered, State::Back, State::Minimised, State::Dark] {
         for &browser in browsers {
             let run = super::pid(browser);
             println!("\n==== {state:?}, {browser}: {}", self::state());
@@ -665,6 +694,8 @@ pub(crate) fn all(t: &mut Trial, heard: &Heard, folder: &Path, browsers: &[&'sta
                 w.count(format!("{state:?}, {browser}: VOID, its page wasn't found"));
                 continue;
             };
+            // Whether its engine can be told by what it answers, and not by its name.
+            println!("RESULT mark {browser}: {:?}", text(&page.area, "ChromeAXNodeId"));
             println!("       {}: frame {}, far {}", page.version, page.framed.is_some(), page.far.is_some());
             let lots = if state == State::Covered && browser != "Safari" {
                 let from = w.mark();
@@ -694,7 +725,11 @@ pub(crate) fn all(t: &mut Trial, heard: &Heard, folder: &Path, browsers: &[&'sta
                     hides(state, &page, folder);
                     since = clock::now();
                 }
-                let hidden = if state == State::Dark { asleep() } else { out_of_sight(run).is_ok() };
+                let hidden = match state {
+                    State::Back => out_of_sight(run).is_err(),
+                    State::Dark => asleep(),
+                    _ => out_of_sight(run).is_ok(),
+                };
                 if !hidden || locked() {
                     w.count(format!("VOID, {state:?}, {browser}: it wasn't hidden, or locked: {}", locked()));
                     hides(state, &page, folder);
@@ -705,6 +740,7 @@ pub(crate) fn all(t: &mut Trial, heard: &Heard, folder: &Path, browsers: &[&'sta
                     Job::Sign(slow, how, round) => w.signs(&page, state, slow, how, round, None),
                 }
             }
+            say(page.who, "slow 0");
             shows(state, &page);
         }
     }
@@ -727,6 +763,14 @@ enum Job {
 fn jobs(state: State, browser: &str) -> Vec<Job> {
     let mut all = Vec::new();
     let slows: &[u64] = if state == State::Minimised { &[0] } else { &[0, 500, 2000] };
+    if state == State::Back {
+        let signs =
+            [(Sign::Two, [0, 500, 2000]), (Sign::Drawn, [0, 500, 2000]), (Sign::Fault, [0, 500, 2000])];
+        for (how, slows) in signs {
+            all.extend(slows.iter().flat_map(|s| (0..ROUNDS).map(move |n| Job::Sign(*s, how, n))));
+        }
+        return if browser == "Safari" { Vec::new() } else { all };
+    }
     let idle = |how, times| (0..times).map(move |n| Job::Nudge(0, how, n));
     all.extend(idle(Nudge::Nothing, ROUNDS));
     if browser == "Safari" {
@@ -766,6 +810,7 @@ fn jobs(state: State, browser: &str) -> Vec<Job> {
 fn hides(state: State, page: &Page<'_>, folder: &Path) {
     match state {
         State::Covered => cover(folder),
+        State::Back => return,
         State::Minimised => behind::minimise(page.run, CFBoolean::new(true)),
         State::Dark => sh("pmset displaysleepnow"),
     }
@@ -774,7 +819,7 @@ fn hides(state: State, page: &Page<'_>, folder: &Path) {
 
 fn shows(state: State, page: &Page<'_>) {
     match state {
-        State::Covered => uncover(),
+        State::Covered | State::Back => uncover(),
         State::Minimised => behind::minimise(page.run, CFBoolean::new(false)),
         State::Dark => wakes_display(),
     }
