@@ -6,6 +6,7 @@
 
 use crate::hands::{Action, Answer, App, Moment, Person, Ticket};
 use crate::record::Window;
+use crate::set::in_list;
 use crate::text::same_text;
 use crate::told::Told;
 use crate::view::{Control, Role, Tick, View};
@@ -140,7 +141,8 @@ fn aim(action: &Action) -> Aim<'_> {
         Action::Pick { of, option } if of.role != Role::MenuButton => Aim::Option(of, option),
         Action::Press(c) => match (c.role, c.tick) {
             (Role::Checkbox | Role::Switch | Role::Radio, Some(was)) => Aim::Tick(c, was),
-            (Role::Radio | Role::Tab | Role::Row, _) => Aim::Selected(c),
+            (Role::Radio | Role::Tab, _) => Aim::Selected(c),
+            _ if in_list(c) => Aim::Selected(c),
             _ => Aim::Word,
         },
         _ => Aim::Word,

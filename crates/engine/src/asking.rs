@@ -20,6 +20,7 @@ use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{Risk, SHORTENED, blank, quoted, title};
 use crate::rules::Where;
 use crate::says::{asks, behind_too, names_it, questions, scope, sentence};
+use crate::set::in_list;
 use crate::text::{clip, plainly};
 use crate::view::{Control, Id, Role, View};
 
@@ -152,7 +153,7 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     let dialog = window.first().is_some_and(|w| w.role == Role::Dialog);
     let tells = |c: &Control| !c.role.acts() && sentence(c.words());
     let of_what = if dialog && (deed || window.iter().any(tells)) || window.iter().any(questions) {
-        !whom.is_empty() || beside(&|c| c.selected && c.role == Role::Row) || window.iter().any(names_it)
+        !whom.is_empty() || beside(&|c| c.selected && in_list(c)) || window.iter().any(names_it)
     } else {
         let told = !(whom.is_empty() && names.is_empty()) || under.is_some() || beside(&|_| true);
         !deed || told
@@ -286,7 +287,7 @@ impl Exactly {
         let around = draws_on(case, found);
         places(app, action, view).hash(&mut all);
         let says: HashSet<&str> = found.says.iter().map(String::as_str).collect();
-        for c in view.controls.iter().filter(|c| c.selected && c.role == Role::Row) {
+        for c in view.controls.iter().filter(|c| c.selected && in_list(c)) {
             (c.id, &c.label).hash(&mut all);
         }
         for c in around {
