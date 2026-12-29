@@ -44,8 +44,10 @@ impl Try {
             return self.cancels();
         }
         let mut view = self.read().unwrap();
-        // The one that is written, if it is told, and the names in the list.
-        let its = |c: &&Control| view.focus == Some(c.id) || c.value.contains("made-up-proof");
+        // The one that is written, if it is told, and the names in the list. A new file's own name can be the same, and has a label.
+        let its = |c: &&Control| {
+            view.focus == Some(c.id) || c.label.is_empty() && c.value.contains("made-up-proof")
+        };
         let named = view.controls.iter().filter(|c| !c.in_page() && c.role.writes()).filter(its);
         let named: Vec<Control> = named.cloned().collect();
         let held = named.iter().all(|c| view.withheld.iter().any(|(id, _)| *id == c.id));

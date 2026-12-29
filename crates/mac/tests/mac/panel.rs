@@ -125,6 +125,22 @@ pub(crate) fn key(code: u16, held: CGEventFlags) {
     }
 }
 
+/// A text that the person writes.
+pub(crate) fn types(text: &str) {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    for letter in text.chars() {
+        let units: Vec<u16> = letter.to_string().encode_utf16().collect();
+        for down in [true, false] {
+            let key = CGEvent::new_keyboard_event(source.as_deref(), 0, down);
+            CGEvent::set_flags(key.as_deref(), CGEventFlags::empty());
+            // SAFETY: as many as there are, and they are copied.
+            unsafe { CGEvent::keyboard_set_unicode_string(key.as_deref(), units.len() as _, units.as_ptr()) };
+            CGEvent::post(CGEventTapLocation::HIDEventTap, key.as_deref());
+        }
+        std::thread::park_timeout(Duration::from_millis(15));
+    }
+}
+
 /// A key as our hands send one, with what it writes, but without looking where it goes.
 pub(crate) fn to_app(run: i32, code: u16, writes: &str) {
     let source = CGEventSource::new(CGEventSourceStateID::Private);
