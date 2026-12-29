@@ -46,6 +46,11 @@ pub(crate) const RESTORED: Duration = Duration::from_millis(150);
 /// again. Ends when the window answers or is gone. Test: the suites' drop-downs. Goes if they can be told apart.
 pub(crate) const CLOSING: Duration = Duration::from_millis(500);
 
+/// WinUI, Windows App SDK. A row that is scrolled to takes the place of another, and is called what that one was until it is
+/// drawn. Nothing announces it. Not a wait by itself: it ends when the row has its own name.
+/// Test: `rows.py winui`. Goes if WinUI tells the name of what the row stands for.
+pub(crate) const DRAWN: Duration = Duration::from_millis(300);
+
 /// Chrome 159. A page tells some ms after a click that its list has closed, or never, if its control only knows how to
 /// open it. Not a wait by itself: it ends when the list is closed. Test: `web/test.py`, "Sticky". Goes if a page
 /// tells which it is.
