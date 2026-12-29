@@ -9,7 +9,7 @@ use common::{Desk, SITE};
 use engine::guard::{Ask, Question, Said};
 use engine::{COVERED, Call};
 use hands::fake::{Fake, FakeApp, w};
-use hands::{Id, Role};
+use hands::{Id, Place, Role};
 use serde_json::json;
 use shop::{FIELD, ROW, TAXES, THEIRS, asked, rows};
 use std::sync::{Arc, Mutex};
@@ -64,6 +64,24 @@ fn a_file_is_chosen_beside_a_covered_window_for_the_page_that_asked() {
     let all = asked(&desk);
     assert!(all.len() == 2 && all[1].contains(&format!("the file “{TAXES}” on {SITE}")), "{all:?}");
     assert_eq!(desk.record().last().unwrap(), &format!("opened {TAXES}"));
+}
+
+/// Which of two windows with the same website asked can't be told, and the known limits say so: with one in sight a file is chosen though
+/// the covered one asked. Giving it is asked about as ever, with the whole path and the website.
+#[test]
+fn a_file_is_chosen_for_the_covered_one_of_two_pages_of_a_website() {
+    let same = |app: &mut FakeApp| {
+        app.widgets.last_mut().unwrap().control.place = Place::page(&format!("https://{SITE}/other"), None);
+    };
+    let desk = desk(&[another, covers_it, same]);
+    let out = desk.does(&[("click", "taxes 2026.pdf", "")]);
+    assert!(!out.failed && asked(&desk).is_empty(), "{:?} {}", asked(&desk), out.text);
+    assert_eq!(chosen(&desk), TAXES);
+    let out = desk.does(&[("click", "Open", "")]);
+    let all = asked(&desk);
+    assert!(!out.failed && all.len() == 1, "{all:?} {}", out.text);
+    assert!(all[0].contains(&format!("the file “{TAXES}” on {SITE}")), "{all:?}");
+    assert_eq!(desk.record(), [format!("opened {TAXES}")]);
 }
 
 /// Nothing is chosen for a page that may be old, nor for one that nobody can tell.

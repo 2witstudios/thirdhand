@@ -31,6 +31,11 @@ pub(crate) fn minimises(pid: i32, to: bool) {
 /// corner of each shows. Safari puts a new one right over the last, and a page that nothing can be seen of isn't told (run 52584617311).
 /// Only moved to the right, one stuck out past the edge of the screen alone (run 52630946614).
 pub(crate) fn apart(pid: i32, name: &str) {
+    laid(pid, name, [80.0, 60.0]);
+}
+
+/// The same, with each this far to the right of the one before and below it. With nothing between them only the top one shows.
+pub(crate) fn laid(pid: i32, name: &str, [right, down]: [f64; 2]) {
     let mut all = windows(pid);
     all.sort_by_key(|w| !title(w).starts_with(name));
     let mut from = CGPoint::new(0.0, 0.0);
@@ -42,7 +47,7 @@ pub(crate) fn apart(pid: i32, name: &str) {
         return println!("       no window is called {name:?}, or it doesn't say where it is");
     }
     for (n, window) in (0u8..).zip(&all) {
-        let mut at = CGPoint::new(from.x + 80.0 * f64::from(n), from.y + 60.0 * f64::from(n));
+        let mut at = CGPoint::new(from.x + right * f64::from(n), from.y + down * f64::from(n));
         let mut size = CGSize::new(700.0, 500.0);
         // SAFETY: a point is given as a point, and a size as a size.
         let done = unsafe {
@@ -55,8 +60,8 @@ pub(crate) fn apart(pid: i32, name: &str) {
     }
 }
 
-/// Closes every other window of this app, as rows before leave some: Safari's with its start page took so long to read that none of
-/// the time in front was left for the click (run 52630946614).
+/// Closes every other window of this app, as rows before leave some: one of Safari's with its start page was there when the
+/// time in front didn't do for the click (run 52630946614). That it was the cause isn't shown.
 pub(crate) fn alone(pid: i32, name: &str) {
     let all = windows(pid);
     if !all.iter().any(|w| title(w).starts_with(name)) {

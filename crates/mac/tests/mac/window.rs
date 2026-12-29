@@ -20,7 +20,6 @@ mod raw;
 #[allow(dead_code)]
 #[path = "seen.rs"]
 mod seen;
-pub(crate) use seen::lies;
 
 /// When the browser was in front, when its button that opens was awake, and when the front was back.
 pub(crate) struct Times {
@@ -115,6 +114,19 @@ pub(crate) fn has_the_keyboard(run: i32) -> Option<String> {
 
 fn title(el: &AXUIElement) -> Option<String> {
     get(el, "AXTitle")?.downcast::<CFString>().ok().map(|v| v.to_string())
+}
+
+/// Prints where all windows lie if this says that a page is covered.
+pub(crate) fn if_covered(said: &str, app: Option<hands::App>) {
+    if let Some(app) = app.filter(|_| said.contains(engine::COVERED)) {
+        seen::lies(i32::try_from(app.run).unwrap());
+    }
+}
+
+/// Puts the window with the page exactly over every other one of this app.
+pub(crate) fn over_the_others(run: i32) {
+    raw::laid(run, "Shop", [0.0, 0.0]);
+    super::panel::raise(run);
 }
 
 /// Has a piece of the window with the page show, and one of each other window of this app.

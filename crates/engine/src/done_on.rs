@@ -130,7 +130,9 @@ pub(crate) fn undrawn(action: &Action, view: &View) -> Option<&'static str> {
     let paged = |window: &&[Control]| window.iter().any(Control::in_page);
     let others = || view.pageless.iter().filter_map(|(_, why)| *why).find(|why| !minimised(Some(*why)));
     // A press that looks around in a window for files is for the page that asked. If that one is told, no other counts.
-    let told = |page: &Place| view.controls.iter().any(|c| c.place == *page);
+    // Two pages whose website nobody can tell are never the same one.
+    let known = |page: &Place| page.sites().iter().all(|site| matches!(site, Site::Host(_)));
+    let told = |page: &Place| known(page) && view.controls.iter().any(|c| c.place == *page);
     let asked = || around(action, view).is_some_and(|(window, _)| window.page.iter().any(told));
     why.or_else(|| if its.iter().any(paged) || asked() { None } else { others() })
 }

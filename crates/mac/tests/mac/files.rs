@@ -123,9 +123,7 @@ impl Try {
         let call = Call { caller: self.caller.clone(), person: &self.person, cancelled: &|| false };
         let out = self.engine.act(&call, self.browser, &json!([step]));
         println!("       {step}: {:?}, {:?}", clock::now().since(from), out.receipts);
-        if out.text.contains(engine::COVERED) {
-            window::lies(i32::try_from(self.mac.find(self.browser).unwrap().run).unwrap());
-        }
+        window::if_covered(&out.text, self.mac.find(self.browser));
         (out, self.person.asked.lock().unwrap().clone())
     }
 
@@ -282,7 +280,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     t.cancels();
     let (one, made) = (&*one, &*made);
     let short = Duration::from_millis(300);
-    let rows: [(&str, Row<'_>); 19] = [
+    let rows: [(&str, Row<'_>); 20] = [
         ("choose", &|t| chooses(t, one)),
         // As the person may have set it: pictures, columns and a list.
         ("pictures", &|t| beside::pictures(t)),
@@ -298,6 +296,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         ("a menu item, one window", &|t| nowhere::an_item_does_what_it_says(t, &["menu"])),
         ("another window, young", &|t| beside::another_window(t, one, short)),
         ("another window", &|t| beside::another_window(t, one, Duration::from_secs(4))),
+        ("a window under it", &|t| beside::over_another(t, made, one)),
         ("their window", &|t| beside::their_window(t)),
         ("covered", &|t| over::covered(t, one)),
         ("names", &|t| nowhere::names(t, one)),

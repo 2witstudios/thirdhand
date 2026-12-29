@@ -89,24 +89,56 @@ pub(super) fn quick(t: &mut Try, file: &Path) {
     }
 }
 
+/// Opens the window for files, and once more if it can't be told which page asked. How its button is called and how it shows files.
+fn opens_known(t: &Try) -> (String, String) {
+    let known =
+        |t: &Try| t.until("the window for files", |v| v.file_windows.first().map(|w| w.page.is_some()));
+    let first = t.opens();
+    if known(t) {
+        return first;
+    }
+    // As the button was pressed Safari didn't say in time that it draws the page, and then the file goes to nobody (macOS 26, run
+    // 52630946614).
+    println!("       NOT KNOWN which page asks, so it is opened once more");
+    t.cancels();
+    std::thread::park_timeout(Duration::from_secs(12));
+    let again = t.opens();
+    println!("       it is known then: {}", known(t));
+    again
+}
+
+/// The page that asks is in sight, and right under its window lie the others of the same browser. A file is chosen by its rows all the same.
+pub(super) fn over_another(t: &mut Try, made: &str, file: &Path) {
+    *t.wants.lock().unwrap() = "";
+    let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
+    window::over_the_others(run);
+    let _ = Command::new("open").arg(&t.theirs_at).status();
+    std::thread::park_timeout(Duration::from_secs(4));
+    let under = |t: &Try| {
+        let is = |v: &View| v.pageless.iter().any(|(_, why)| *why == Some(engine::COVERED));
+        t.until("the windows of it", |v| Some(is(v)))
+    };
+    let (open, view) = opens_known(t);
+    let before = under(t);
+    for step in ["Downloads", made, "real", "proof.txt"] {
+        println!("       {step}: asked {:?}", t.row(step));
+    }
+    // Safari's window with its start page may not count as one that should have a page.
+    if !(before && under(t)) {
+        println!("       NOT SHOWN: no other window was told as covered all the while");
+    }
+    t.hands_over(&open, &format!("a window under it, {view}"), file);
+    t.cancels();
+    window::aside(run);
+}
+
 /// Safari's button can stay disabled until it is in front, and no front can be lent where the person is already. Then
 /// it is theirs to press, and nobody is asked for nothing. Their new window may be `loads` old and change while the question stands
 /// there: the question is about the file, and comes once. If it works from behind all the same, that is fine too.
 pub(super) fn another_window(t: &mut Try, file: &Path, loads: Duration) {
     *t.wants.lock().unwrap() = "";
     std::thread::park_timeout(Duration::from_secs(3));
-    let known =
-        |t: &Try| t.until("the window for files", |v| v.file_windows.first().map(|w| w.page.is_some()));
-    let (mut open, mut view) = t.opens();
-    if !known(t) {
-        // As the button was pressed Safari didn't say in time that it draws the page, and then the file goes to nobody (macOS 26, run
-        // 52630946614).
-        println!("       NOT KNOWN which page asks, so it is opened once more");
-        t.cancels();
-        std::thread::park_timeout(Duration::from_secs(12));
-        (open, view) = t.opens();
-        println!("       it is known then: {}", known(t));
-    }
+    let (open, view) = opens_known(t);
     let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
     window::hangs(run, "one window");
     t.row("proof.txt");

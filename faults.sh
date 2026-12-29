@@ -467,6 +467,7 @@ undrawn-step-on-it@undrawn ~ done_on.rs ~ undrawn(action, view).filter(|_| missi
 undrawn-not-found-says-why@undrawn ~ run.rs ~ Receipt::from(m).because(self.seen.undrawn()) ~ Receipt::from(m)
 undrawn-wait-says-why@undrawn ~ steps.rs ~ .because(self.seen.undrawn()) ~
 undrawn-beside-a-file-window@file_window_beside ~ done_on.rs ~ any(paged) || asked() { ~ any(paged) || false && asked() {
+undrawn-untold-pages-are-one@lib ~ done_on.rs ~ known(page) && view ~ view
 undrawn-page-gets-a-file@file_window_beside ~ done_on.rs ~ window.page.iter().any(told)); ~ window.page.is_some());
 undrawn-other-file-windows-page@lib ~ handing.rs ~ w.page.is_some() && dialog.iter().any(|o| o.id == w.open); ~ w.page.is_some();
 undrawn-another-windows-page@undrawn ~ told.rs ~ self.undrawn().is_none() || self.controls.iter().any(|c| c.place == *page) ~ self.undrawn().is_none()

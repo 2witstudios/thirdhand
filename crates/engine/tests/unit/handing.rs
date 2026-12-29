@@ -63,3 +63,41 @@ fn each_window_for_files_goes_by_the_page_that_asked_for_it() {
     assert_eq!(why(Action::Press(theirs)), covered);
     assert_eq!(why(Action::Keys(crate::chord::Chord::parse("return").unwrap(), Some(row))), covered);
 }
+
+/// Pages whose website can't be told are never taken for the one that asked, though all of them are called the same.
+#[test]
+fn a_page_that_nobody_can_tell_is_never_the_one_that_asked() {
+    let site = Place::page("https://example.com/", None);
+    let cases = [
+        (site.clone(), true),
+        (Place::page("", None), false),
+        (Place::page("file:///made-up/one.html", None), false),
+        (Place::page("", Some(&site)), false),
+        (Place::page("https://example.com/", Some(&Place::page("", None))), false),
+    ];
+    for (page, goes) in cases {
+        let c =
+            |id: u64, role, depth, place| Control { id: Id(id), role, depth, place, ..Control::default() };
+        let row = c(4, Role::Row, 1, Place::App);
+        let window = FileWindow {
+            page: Some(page.clone()),
+            rows: vec![row.id],
+            ..FileWindow::found(None, Id(5), None)
+        };
+        let view = View {
+            controls: vec![
+                c(1, Role::Window, 0, Place::App),
+                c(2, Role::Page, 1, page.clone()),
+                c(3, Role::Dialog, 0, Place::App),
+                row.clone(),
+                c(5, Role::Button, 1, Place::App),
+                c(9, Role::Window, 0, Place::App),
+            ],
+            file_windows: vec![window],
+            pageless: vec![(Id(9), Some(crate::COVERED))],
+            ..View::default()
+        };
+        let why = crate::done_on::undrawn(&Action::Press(row), &view);
+        assert_eq!(why, (!goes).then_some(crate::COVERED), "{page:?}");
+    }
+}
