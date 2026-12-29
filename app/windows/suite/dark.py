@@ -61,8 +61,25 @@ else:
     def one(k):
         global n; past, n = len(posts), n + 1; goes.put(str(n)); came = until(lambda: any(s["what"] == "changed" for s in posts[past:]), 5); time.sleep(.3); inside = inner(window); out = c.look(app)[1]; m = re.search(r"Number (\d+)", out)
         ok, said, _ = c.act(app, ("click", f"Option {n - 1}")); wrong = until(lambda: any(s["what"] == "pressed" for s in posts[past:]), .3)
+        if not m and "drawing it" not in out: print("NOT TOLD, THE WHOLE LOOK", len(out), "characters:", out[:9000], flush=True)
         if k == 0: print("LOOK", out[-500:].replace("\n", " / "), "| STEP", said[:300].replace("\n", " / "), "| INSIDE", inside, flush=True)
         return f"changed {came}, the look {'true' if m and int(m[1]) == n else 'OLD' if m else 'without the page, says why' if 'drawing it' in out else 'without the page'}, by the old name {'WRONG PRESS' if wrong else 'nothing pressed'}"
+    def sign():
+        """What the page itself is said to be, asked of the browser now: off the screen or not."""
+        eye.stdin.write("\n"); eye.stdin.flush(); return eye.stdout.readline().strip()
+    if KIND == "firefox": eye = subprocess.Popen(["powershell", "-NoProfile", "-Command", "Add-Type -A UIAutomationClient,UIAutomationTypes; $A=[Windows.Automation.AutomationElement]; $T=[Windows.Automation.TreeScope]; $all=$A::FromHandle([IntPtr]%d).FindAll($T::Descendants,(New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty,[Windows.Automation.ControlType]::Document))); while($null -ne [Console]::ReadLine()){ ($all | %%{ try { $_.Current.Name + ': off screen ' + $_.Current.IsOffscreen } catch { 'gone' } }) -join '; ' }" % window], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    def old_press(how, seconds, slow=0):
+        """The agent knows the page in sight. It is covered or minimised for so long, then it changes, and the agent presses by the old name."""
+        global n
+        u.ShowWindow(H(THEIRS), 7); u.ShowWindow(H(window), 4); time.sleep(1.5); known = re.search(r"Number (\d+)", c.look(app)[1]); signs = [sign()]
+        u.ShowWindow(H(window), 7) if how == "minimised" else u.ShowWindow(H(THEIRS), 3); time.sleep(seconds); signs.append(sign()); past, n = len(posts), n + 1; goes.put(f"{n} {slow}"); came = until(lambda: any(s["what"] == "changed" for s in posts[past:]), 10); time.sleep(.3)
+        if how == "uncovered": u.ShowWindow(H(THEIRS), 7)
+        t0 = time.perf_counter(); ok, said, _ = c.act(app, ("click", f"Option {n - 1}")); took = time.perf_counter() - t0; wrong = until(lambda: any(s["what"] == "pressed" for s in posts[past:]), 1); signs.append(sign()); print("STATES", [(s["what"], s["n"], s["seen"]) for s in posts[past:]], flush=True)
+        result = "doesn't count" if not came or not known or int(known[1]) != n - 1 else "WRONG PRESS" if wrong else "nothing pressed"; SUM["old press", f"{WITH}{how} {seconds} s, script busy {slow} ms"][result] += 1
+        print(f"OLD PRESS {how} for {seconds} s, busy {slow}: {result}, took {took:.2f} s, before / away / after: {signs} | {said[:200]!r}", flush=True)
+    WITH = ""
+    def presses(kinds): [old_press(*k) for k, many in kinds for _ in range(many)]; u.ShowWindow(H(window), 4); u.ShowWindow(H(THEIRS), 7); time.sleep(1); print({k: dict(v) for k, v in SUM.items() if k[0] == "old press"}, flush=True)
+    HOW = [(("covered", 20), 3), (("covered", 60), 2), (("uncovered", 20), 3), (("uncovered", 60), 2), (("uncovered", 20, 500), 3), (("minimised", 20), 3), (("minimised", 60), 2)]
     def covered_for(seconds):
         """A page changes that was covered for so long: how long until a look has it. Its source: a covered Firefox ticks after 1 s, 2, 4 and so on, and not at all after some ten minutes."""
         global n
@@ -74,9 +91,9 @@ else:
         true = bool(m and int(m[1]) == n); print(f"COVERED FOR {seconds} s: changed {came}, {'true in the look begun' if true else 'still not true'} {began - t0:.1f} s after it, looks {looks}", flush=True)
     try:
         c = mcp.start(full=True)
-        if KIND == "firefox": [covered_for(s) for s in (1, 5, 20, 60, 1, 20, 60)]; u.ShowWindow(H(THEIRS), 7); time.sleep(1)
+        if KIND == "firefox": [covered_for(s) for s in (1, 5, 20, 60)]; presses(HOW); u.ShowWindow(H(THEIRS), 7); time.sleep(1)
         rounds("the mend", one)
-        if KIND == "firefox": os.environ["TRIAL_FIREFOX"] = "1"; c = mcp.start(full=True); print("WITH OUR PREVIEW WINDOW", flush=True); [covered_for(s) for s in (1, 20, 60, 60)]; u.ShowWindow(H(THEIRS), 7); time.sleep(1); rounds("our preview", one); del os.environ["TRIAL_FIREFOX"]
+        if KIND == "firefox": os.environ["TRIAL_FIREFOX"] = "1"; c = mcp.start(full=True); print("WITH OUR PREVIEW WINDOW", flush=True); WITH = "with our preview: "; [covered_for(s) for s in (1, 20, 60)]; presses(HOW[:5]); u.ShowWindow(H(THEIRS), 7); time.sleep(1); rounds("our preview", one); del os.environ["TRIAL_FIREFOX"]
         os.environ["TRIAL_BLIND"] = "1"; c = mcp.start(full=True); rounds("without looking", one)
     finally: session.screen_on(); subprocess.run(["taskkill", "/F", "/T", "/PID", app], capture_output=True)
 print("\n".join(f"| {KIND} | {label} | {name} | {dict(got)} |" for (label, name), got in SUM.items()), flush=True); mcp.stop(); person.kill(); os._exit(0)
