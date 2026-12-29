@@ -2,6 +2,13 @@
 import http.server, json, pathlib, queue, sys, tempfile, threading, time, shutil
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent)); import here; from here import CHROME_ID, chrome_down, chrome_up, front_app, quiet
 HERE = pathlib.Path(__file__).parent
+def pdf():
+    text = b"BT /F1 24 Tf 40 100 Td (Invoice words) Tj ET"
+    parts = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>", b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+             b"<</Length %d>>stream\n%s\nendstream" % (len(text), text), b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    out, at = b"%PDF-1.4\n", []
+    for i, p in enumerate(parts, 1): at.append(len(out)); out += b"%d 0 obj%s endobj\n" % (i, p)
+    x = len(out); return out + b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % a for a in at) + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % x
 class Web:
     def __init__(self, page="", **browser):
         self.state, self.asked, self.goes, self.posts, self.sent = {}, [], queue.Queue(), [], []; web = self; self.rest, self.picture = threading.Event(), threading.Event(); self.parks = 0  # so many pages that ask what to do next never hear
@@ -14,6 +21,7 @@ class Web:
                 if self.path == "/goes": where = web.goes.get(); web.sent.append(time.perf_counter()); self.send_response(200); self.end_headers(); return self.wfile.write(where.encode())
                 if self.path.startswith("/till"): self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); return self.wfile.write(b"<!doctype html><title>Till</title><button>Pay now</button>")
                 if self.path == "/other": self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); return self.wfile.write(b'''<!doctype html><title>Other tab</title><button onclick="fetch('/', {method: 'POST', body: JSON.stringify({what: 'paid', n: 0, seen: document.visibilityState})})">Pay the other</button>''')
+                if self.path == "/a.pdf": self.send_response(200); self.send_header("Content-Type", "application/pdf"); self.end_headers(); return self.wfile.write(pdf())
                 if self.path == "/mine": self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); return self.wfile.write(b'<!doctype html><title>Mine</title><textarea autofocus aria-label="Mine" style="position:fixed;inset:0" oninput="document.title=value">their words</textarea>')
                 # A server that takes a second: `held` before it says anything, and `half` with the first line there.
                 if "held=" in self.path: time.sleep(1)

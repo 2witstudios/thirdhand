@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-page-kinds] } }
+on: { push: { branches: [pu/measure-hidden-cursor] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -46,7 +46,7 @@ jobs:
     needs: build
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    strategy: { fail-fast: false, max-parallel: 8, matrix: { os: [windows-2025, windows-11-arm], suite: [web/page_kinds.py chrome, web/page_kinds.py edge, web/frames.py chrome, web/frames.py edge, chromium.py] } }
+    strategy: { fail-fast: false, max-parallel: 8, matrix: { os: [windows-2025, windows-11-arm], suite: [web/hidden_cursor.py chrome, web/hidden_cursor.py edge] } }
     env: { PYTHONUTF8: 1, THIRDHAND_TRACE: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -61,20 +61,3 @@ jobs:
         if: matrix.suite != 'chromium.py'
         timeout-minutes: 24
         run: python app/windows/suite/${{ matrix.suite }}
-      - name: The forged pages with the last sign planted out
-        if: (success() || failure()) && startsWith(matrix.suite, 'web/frames.py')
-        continue-on-error: true
-        timeout-minutes: 9
-        run: $env:BUILT = "$PWD/app/windows/suite/build-leads"; python app/windows/suite/${{ matrix.suite }}
-      - name: Electron and WebView2, ours and main's
-        if: matrix.suite == 'chromium.py'
-        timeout-minutes: 12
-        run: |
-          New-Item -ItemType Directory electron | Out-Null; Set-Location electron; npm init -y | Out-Null; npm install electron --no-audit --no-fund; npx install-electron; Set-Location ..
-          $exe = (Get-ChildItem electron/node_modules/electron/dist/electron.exe).FullName; $bad = 0
-          foreach ($n in '', '-main') {
-            $env:BUILT = "$PWD/app/windows/suite/build$n"; Write-Host "PROGRAM build$n"
-            python app/windows/suite/chromium.py electron $exe sight; $bad = $bad -bor $LASTEXITCODE
-            python app/windows/suite/chromium.py webview sight; $bad = $bad -bor $LASTEXITCODE
-          }
-          exit $bad
