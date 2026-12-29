@@ -335,10 +335,10 @@ if __name__ == "__main__":
         busy_page("as it is", True); test.link(6)
         # Another page is there now, with another clock.
         test.knows_its_clock()
-        for slow in (0, 500, 2000): test.never_hidden("in sight", 40 if many >= 40 else 8, slow)
+        for slow in (0, 500, 2000): test.never_hidden("in sight", 40 if many >= 40 or busy and many > 12 and not slow else 8, slow)
         test.known(); person = test.covers(); test.known()
         try:
-            for slow in (0, 500, 2000): test.never_hidden("covered, drawn for our preview", 40 if many >= 40 else 8, slow)
+            for slow in (0, 500, 2000): test.never_hidden("covered, drawn for our preview", 40 if many >= 40 or busy and many > 12 and not slow else 8, slow)
         finally: person.kill()
         [p.kill() for p in busy]; test.price("as it is, at the end"); test.dark(max(3, many // 6)); test.tabs(3); test.second(); other = Test(browser, "tiny")
         try: test.in_turns(other, 6)
