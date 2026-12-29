@@ -42,6 +42,17 @@ for ($i = 0; $i -lt 60 -and $good -lt 12; $i++) {
 function Up($class) { $c = [Text.StringBuilder]::new(80); [void][W.U]::GetClassName([W.U]::GetForegroundWindow(), $c, 80); "$c" -eq $class }
 function Key($key, $does) { [W.U]::keybd_event($key, 0, $does, [UIntPtr]::Zero) }
 $list = 'XamlExplorerHostIslandWindow'
+
+$ways = @{ escape = { Key 27 0; Key 27 2 }
+  again = { if ($first.key -eq 18) { Key 18 0; Key 9 0; Key 9 2; Key 18 2 } else { Key 91 0; Key $first.with 0; Key $first.with 2; Key 91 2 } }
+  process = { Stop-Process -Name $(if ($first.with -eq 65) { 'ShellHost' } else { 'explorer' }) -Force -ErrorAction SilentlyContinue }
+  alt = { Key 18 0; Key 18 2 } }
+function Who { $p = 0; [void][W.U]::GetWindowThreadProcessId([W.U]::GetForegroundWindow(), [ref]$p); $c = [Text.StringBuilder]::new(80); [void][W.U]::GetClassName([W.U]::GetForegroundWindow(), $c, 80); "$((Get-Process -Id $p -ErrorAction SilentlyContinue).Name)/$c" }
+# Not in front for a whole second.
+function Gone($class, $ms) { $good = 0; $s = Get-Date
+  while (((Get-Date) - $s).TotalMilliseconds -lt $ms) { if (Up $class) { $good = 0 } else { $good++ }; if ($good -ge 20) { return $true }; Start-Sleep -Milliseconds 50 }; $false }
+$until = (Get-Date).AddMinutes(18); $round = 0
+while ((Get-Date) -lt $until) {
 foreach ($first in @{ name = 'Alt+Tab'; key = 18; with = 9; class = $list }, @{ name = 'Win+Tab'; key = 91; with = 9; class = $list }, @{ name = 'Win+A'; key = 91; with = 65; class = 'ControlCenterWindow' }) {
   $since = Get-Date; Key $first.key 0; Key $first.with 0; Key $first.with 2
   if ($first.key -eq 91) { Key 91 2 }
@@ -49,8 +60,16 @@ foreach ($first in @{ name = 'Alt+Tab'; key = 18; with = 9; class = $list }, @{ 
   $there = Up $first.class; $came = [int]((Get-Date) - $since).TotalMilliseconds
   if ($first.key -eq 18) { Key 18 2 }
   Start-Sleep -Milliseconds 700
-  for ($i = 0; $i -lt 60 -and (Up $first.class); $i++) { Key 27 0; Key 27 2; Start-Sleep -Milliseconds 250 }
-  "the first $($first.name): it came: $there, after $came ms, and is gone: $(-not (Up $first.class))"
+  $line = "ROUND $round $($first.name): came $there after $came ms, still up after 700 ms: $(Up $first.class);"
+  $order = if ($round % 2) { 'escape', 'again', 'process', 'alt' } else { 'escape', 'alt', 'again', 'process' }
+  foreach ($way in $order) {
+    if (Gone $first.class 1200) { break }
+    $s = Get-Date; & $ways[$way]; $g = Gone $first.class 4000; $line += " $way $g $([int]((Get-Date) - $s).TotalMilliseconds) ms;" }
+  $w = Who; Start-Sleep -Seconds 3; "$line then $w, and 3 s later $(Who)"
 }
+# As new again.
+Stop-Process -Name ShellHost, explorer -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 6
+if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep -Seconds 4 }
+$round++ }
 "in front: $n"
 exit 0
