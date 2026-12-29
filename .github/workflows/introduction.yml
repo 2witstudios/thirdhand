@@ -1,7 +1,7 @@
 name: Introduction
 # Before `SINCE` in app/mac/src/callers.rs names a version of PurePoint, that version has to pass this: the three ways of
 # docs/questions.md, part 5, in which an agent could have its app introduce a daemon of the agent's choice.
-# Twice, since PurePoint builds a release anew: first its candidate, by `run`, and once it is published that, by `release`, before thirdhand is.
+# Its candidate, by `run`, only to find faults early. What counts is the published one, by `release`, since PurePoint builds that anew.
 on:
   workflow_dispatch:
     inputs:
