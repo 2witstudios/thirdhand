@@ -81,14 +81,15 @@ class Test(Page):
             if what != "in time" or k < 2: print("".join(f"      | {l}\n" for l in said_since(said)[-40:]), end="", flush=True)
         print(f"THROUGH {name}: {dict(got)} of {many}; told at the soonest {min(soon or [0])} ms after its window was shown", flush=True); return got
     def at_once(self, name, slow, waits, young=0, most=60):
-        """A page that is made ready ahead, and a link to it so many ms later. Its window can be as new as that of any link then, and yet the page was hidden. It becomes another as it is shown.
+        """A page that is made ready ahead, and a link to it so many ms after it is. Its window can be as new as that of any link then, and yet the page was hidden. It becomes another as it is shown.
         `young`: go on until so many windows were made less than 50 ms before the last one went, or it was tried `most` times."""
         got, home, k, ages = collections.defaultdict(collections.Counter), self.w.url + self.page, 0, []
         while k < len(waits) or sum(a < 50 for a in ages) < young and k < most:
             wait = waits[k % len(waits)]; at = len(self.w.posts); self.w.goes.put(f"go {home}")
             if not until(lambda: self.since("open", at), 10): raise RuntimeError(f"{name}: the page didn't open")
-            self.n = 0; assert self.known(); there = f"{home}{'&' if '?' in home else '?'}ahead={slow}&k={name[:3]}{slow}{k}{"&turns=1" if wait >= 5000 else ""}".replace(" ", ""); at = len(self.w.posts); said = said_size(); WINDOWS.clear(); self.w.goes.put(f"atonce {there} {wait}"); k += 1
-            until(lambda: self.since("ahead", at) or self.since("open", at), 10 + wait / 1000, 0)
+            self.n = 0; assert self.known(); there = f"{home}{'&' if '?' in home else '?'}ahead={slow}&k={name[:3]}{slow}{k}{'&turns=1' if wait >= 5000 else ''}".replace(" ", ""); at = len(self.w.posts); said = said_size(); WINDOWS.clear(); self.w.goes.put(f"ahead {there}"); k += 1
+            if until(lambda: self.since("readied", at), 6, 0): wait and time.sleep(wait / 1000); self.w.goes.put(f"go {there}"); until(lambda: self.since("ahead", at) or self.since("open", at), 10, 0)
+            else: self.w.goes.put(f"go {there}")
             if not self.since("ahead", at): got["any age"]["it wasn't ready when it was shown"] += 1; continue
             began = time.perf_counter()
             if k % 2: out, how = self.c.look(self.app)[1], "look"; number = self.number(out); what = "true" if number == 41 else "OLD" if number in range(30, 41) else "not told"
@@ -192,7 +193,7 @@ class Test(Page):
         """The same with a second window of the browser open on the same address: each page has a window of its own, and both are told."""
         mine = lambda: [h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))]
         before, self.w.parks = mine(), 1; subprocess.run([here.ours[self.w.profile].args[0], f"--user-data-dir={self.w.profile}", "--new-window", self.w.url + self.page], timeout=20)
-        if not until(lambda: set(mine()) - set(before), 10, .1) or not until(lambda: not self.w.parks, 10, .1): return bad("two windows: the second didn't open")
+        if not until(lambda: set(mine()) - set(before), 10, .1) or not until(lambda: not self.w.parks, 10, .1): self.w.parks = 0; return bad(f"two windows: the second didn't open: {len(set(mine()) - set(before))} new")
         other = next(iter(set(mine()) - set(before))); u.SetWindowPos(H(other), None, 300, 160, 700, 500, 0x14); self.windows = 2
         try: self.links(10, ", two windows on one address")
         finally: self.windows = 1; u.PostMessageW(H(other), 0x10, None, None); until(lambda: other not in mine(), 5, .1)
@@ -314,7 +315,7 @@ if __name__ == "__main__":
             except Exception as e: traceback.print_exc(); bad(f"{name} broke off: {e!r}"); test.c = mcp.start(full=True); return collections.Counter(), 0
         if "atonce" in sys.argv:
             threading.Thread(target=listen, args=(test.w.pid,), daemon=True).start(); name = "made ready and opened at once"; all_ = []
-            all_ += [row(name, lambda: test.at_once(name, 500, (10, 30, 10, 30, 50, 100, 500), 20, 70))] + [row(name, lambda: test.at_once(name, slow, (10, 30, 50, 100, 500) * 2)) for slow in (0, 2000)]
+            all_ += [row(name, lambda: test.at_once(name, 500, (0, 0, 10, 0, 30, 100, 500), 20, 70))] + [row(name, lambda: test.at_once(name, slow, (0, 10, 30, 100, 500) * 2)) for slow in (0, 2000)]
             # Waiting for long and changing meanwhile: if the window were made only as the page is brought in, its age would stay that of any link's.
             all_ += [row(name, lambda: test.at_once(name, slow, (5000,) * 6)) for slow in (0, 500)]; all_ = [a for a in all_ if isinstance(a, dict)]
             of = lambda row, what: sum(a[row][what] for a in all_ if row in a); under = sum(of("under 50 ms", w) for w in ("true", "OLD", "WRONG PRESS", "nothing pressed")); wrong = sum(wrong_of(c) for a in all_ for c in a.values())
@@ -323,8 +324,8 @@ if __name__ == "__main__":
             if n := of("older", "taken over") + of("age not known", "taken over"): bad(f"{name}: {n} looks without the wait at a page whose window was older than 50 ms, or of no known age")
             if under < 20: bad(f"{name}: only {under} under 50 ms, so it says nothing of those")
             if "TRIAL_MADE" in sys.argv:
-                # Any age is new enough. The row has to notice it.
-                os.environ["TRIAL_MADE"] = "1"; test.c = mcp.start(full=True); got = row("TRIAL_MADE", lambda: test.at_once("TRIAL_MADE", 2000, (100, 500) * 5)); del os.environ["TRIAL_MADE"]; test.c = mcp.start(full=True); seen = sum(wrong_of(c) for c in got.values()) if isinstance(got, dict) else 0
+                # Any age is new enough, and however many were made then. A page made ready ahead says nothing until its script lets go, so with a busy one it isn't old then either, and only the missing wait shows it.
+                os.environ["TRIAL_MADE"] = "1"; test.c = mcp.start(full=True); got = row("TRIAL_MADE", lambda: test.at_once("TRIAL_MADE", 0, (100, 500) * 5)); del os.environ["TRIAL_MADE"]; test.c = mcp.start(full=True); seen = got["older"]["taken over"] + sum(wrong_of(c) for c in got.values()) if isinstance(got, dict) else 0
                 print("TRIAL_MADE was noticed:", seen, flush=True); seen or bad("TRIAL_MADE wasn't noticed")
             reasons(); raise SystemExit(bool(BAD))
         # Pages that come back in the same tab, and what is told while a page isn't painted yet.
