@@ -1,0 +1,7 @@
+<!doctype html><title>Sign A</title><h1>Sign A</h1>
+<div role="group" aria-label="Around" style="padding:60px 200px;width:200px;background:#eee"><button id="b"></button></div>
+<script>
+let label = 0; const felt = {}; for (const k of "mousemove mouseover mouseenter pointermove pointerover touchstart focus focusin scroll wheel keydown".split(" ")) for (const on of [window, document]) on.addEventListener(k, () => felt[k] = (felt[k] || 0) + 1, true);
+const say = what => fetch("/", { method: "POST", body: JSON.stringify({ what, felt, n: label, seen: document.visibilityState }) });
+(async () => { b.textContent = "Option 0"; say("open"); for (;;) { label = +(await (await fetch("/goes")).text()); b.textContent = "Option " + label; say("changed"); } })();
+</script>

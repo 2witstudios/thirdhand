@@ -14,7 +14,7 @@ class Web:
                 if self.path.startswith("/till"): self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); return self.wfile.write(b"<!doctype html><title>Till</title><button>Pay now</button>")
                 if self.path == "/other": self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); return self.wfile.write(b'''<!doctype html><title>Other tab</title><button onclick="fetch('/', {method: 'POST', body: JSON.stringify({what: 'paid', n: 0, seen: document.visibilityState})})">Pay the other</button>''')
                 if self.path == "/mine": self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); return self.wfile.write(b'<!doctype html><title>Mine</title><textarea autofocus aria-label="Mine" style="position:fixed;inset:0" oninput="document.title=value">their words</textarea>')
-                ok = {"/": "page.html", "/leaves": "away.html", "/new": "away.html", "/undrawn": "undrawn.html"}.get(self.path.split("?")[0]); self.send_response(200 if ok else 404); self.send_header("Content-Type", "text/html"); self.end_headers()
+                ok = {"/": "page.html", "/leaves": "away.html", "/new": "away.html", "/undrawn": "undrawn.html", "/signa": "signa.html"}.get(self.path.split("?")[0]); self.send_response(200 if ok else 404); self.send_header("Content-Type", "text/html"); self.end_headers()
                 if ok: self.wfile.write((HERE / ok).read_bytes())
             def slow(self):
                 # Half a page, the rest when the test says so, and then its picture.
