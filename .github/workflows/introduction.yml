@@ -2,11 +2,7 @@ name: Introduction
 # Before `SINCE` in app/mac/src/callers.rs names a version of PurePoint, that version has to pass this: the three ways of
 # docs/questions.md, part 5, in which an agent could have its app introduce a daemon of the agent's choice.
 # Its candidate, by `run`, only to find faults early. What counts is the published one, by `release`, since PurePoint builds that anew.
-on:
-  workflow_dispatch:
-    inputs:
-      run: { description: "The run of PurePoint's that signed the candidate and kept its dmg: its number", default: "" }
-      release: { description: "Or the tag of a published PurePoint, such as v0.22.1", default: "" }
+on: { push: { branches: [pu/mac-library-trial] } }
 permissions: { contents: read }
 concurrency: { group: "introduction-${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -22,7 +18,7 @@ jobs:
       - run: rustup toolchain install
       # Nothing of PurePoint's runs here: it is only unpacked, and must be signed and checked by Apple as it is for a person.
       - name: Get PurePoint
-        env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}", RELEASE: "${{ inputs.release }}" }
+        env: { GH_TOKEN: "${{ github.token }}", RUN: "", RELEASE: v0.22.0 }
         run: |
           mkdir got older
           if [ -n "$RUN" ] && [ -n "$RELEASE" ] || [ -z "$RUN$RELEASE" ]; then echo "one of the two: a run or a release"; exit 1; fi
