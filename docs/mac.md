@@ -430,9 +430,17 @@ paste and undo. Command-Shift-G in such a window opens a field that takes any pa
 
 ## What is on the clipboard
 
-Only the names of its kinds are asked for, and how often it changed: `NSPasteboard.types` and `changeCount`. A file is one of these, by a
-part of the name: `file-url`, `promise`, `filenames`, and Carbon's `furl` and `hfs `. Text with files in it (`flat-rtfd`) can't be
-told from text with pictures without reading it, so that isn't known, and isn't pasted into a page.
+Only the names of its kinds are asked for, of all that is there and not only of the first thing, and how often it changed:
+`NSPasteboard.types` and `changeCount`.
+
+- **A file** is one of these, by a part of the name: `file-url`, `promise`, `filenames`, and Carbon's `furl` and `hfs `.
+- **Not known** is text with files in it (`flat-rtfd`), since only reading it tells whether they are more than pictures; a clipboard of
+  which macOS names no kind; and one that changed while it was looked at. None of them is pasted into a page.
+- **Any other kind holds no file for a page**, also one we don't know. A browser takes a file only from kinds it has by name:
+  [Chromium](https://github.com/chromium/chromium/blob/main/ui/base/clipboard/clipboard_util_mac.mm) from `NSPasteboardTypeFileURL`
+  of each item, [WebKit](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/platform/mac/PasteboardMac.mm) from the old lists of
+  names and of promises. A picture that was copied as one goes in as before, though a page is given it as a file too: it is what was
+  copied and shown, and says no name.
 
 ## Letters while Command is held
 

@@ -5,7 +5,7 @@ use crate::deed::{No, deed};
 use crate::guard::Permit;
 use crate::hands::{Action, App, Kind, Menu, Moment};
 use crate::names;
-use crate::reach::{Thing, reach};
+use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::receipt::{Reason, Receipt};
 use crate::rules::{Answer, What};
 use crate::table::{Button, Deed, FILES, Table};
@@ -29,7 +29,7 @@ pub enum Holds {
     Unknown,
     /// A file, or the promise of one, whatever else there is.
     Files,
-    /// Nothing, or something without a file: text, or a picture that was copied as one.
+    /// Something without a file: text, or a picture that was copied as one.
     Plain,
 }
 
@@ -60,7 +60,9 @@ pub(crate) fn pastes(table: &Table, app: &App, action: &Action, view: &View) -> 
     let by_key = chord.is_some_and(|c| (c.cmd || c.ctrl) && (c.is("v") || !c.key.is_ascii()));
     let sure = by_key || reach(app, action, view).iter().any(by_name);
     let may = sure || matches!(action, Action::Menu(_)) && chord.is_none();
-    let page = app.kind == Kind::Browser || view.controls.iter().any(Control::in_page);
+    // What has the cursor can be on one that wasn't read.
+    let unread = || view.partial() && !matches!(cursor(view), Cursor::In(_));
+    let page = app.kind == Kind::Browser || view.controls.iter().any(Control::in_page) || unread();
     (may && page).then(|| {
         let whats = vec![What::Upload];
         let gives = Deed { whats, gives: true, button: Button::default(), ..deed(app, action, view, None) };

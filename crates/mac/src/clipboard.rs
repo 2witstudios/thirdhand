@@ -10,14 +10,17 @@ const FILES: [&str; 5] = ["file-url", "promise", "filenames", "6675726c", "68667
 
 pub(crate) fn now() -> Clipboard {
     let board = NSPasteboard::generalPasteboard();
-    // First, so that a change in between shows as one.
-    let count = board.changeCount().unsigned_abs() as u64;
+    let count = || board.changeCount().unsigned_abs() as u64;
+    let before = count();
+    // Of everything that is there, and not only of the first thing.
     let kinds = board.types().map(|all| all.iter().map(|kind| kind.to_string()).collect::<Vec<_>>());
-    Clipboard { holds: holds(kinds.as_deref()), count }
+    Clipboard { holds: holds(kinds.as_deref().filter(|_| count() == before)), count: before }
 }
 
+/// Nothing if macOS doesn't say, or if it changed meanwhile.
 fn holds(kinds: Option<&[String]>) -> Holds {
-    let Some(kinds) = kinds else { return Holds::Unknown };
+    // Nor is it sure that nothing is there if none is named: macOS can keep it from us.
+    let Some(kinds) = kinds.filter(|all| !all.is_empty()) else { return Holds::Unknown };
     let any = |parts: &[&str]| kinds.iter().any(|k| parts.iter().any(|p| k.to_lowercase().contains(p)));
     match () {
         () if any(&FILES) => Holds::Files,

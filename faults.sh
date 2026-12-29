@@ -414,6 +414,8 @@ paste-by-its-name-alone@pasted ~ clipboard.rs ~ let sure = by_key || ~ let sure 
 paste-in-an-unknown-language@pasted ~ clipboard.rs ~ (sure || self.beside_paste(permit.action(), until)) ~ sure
 paste-only-into-browsers@pasted ~ clipboard.rs ~ app.kind == Kind::Browser || view ~ app.kind == Kind::Browser && view
 paste-where-no-page-is@pasted ~ clipboard.rs ~ (may && page).then ~ may.then
+clipboard-looked-at-early@pasted ~ clipboard.rs ~ let Clipboard { holds, count } = self.hands.clipboard(); ~ let Clipboard { holds, count } = self.hands.clipboard();\n        let _ = self.hands.events(&self.app, self.now() + std::time::Duration::from_millis(30));
+paste-in-what-was-not-read@pasted ~ clipboard.rs ~ .any(Control::in_page) || unread(); ~ .any(Control::in_page); let _ = unread;
 clipboard-changed-unsaid@pasted ~ clipboard.rs ~ self.hands.clipboard().count != count ~ self.hands.clipboard().count < count
 held-not-for-return@held ~ held.rs ~ Thing::Sent(..) | Thing::Hidden(_) => true, ~ Thing::Sent(..) => false,
 LIST

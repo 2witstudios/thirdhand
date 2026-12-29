@@ -159,6 +159,31 @@ fn a_browser_without_a_page_gets_no_file() {
     }
 }
 
+/// What has the cursor isn't told, and the window has more in it than was read.
+#[test]
+fn a_window_that_was_not_read_whole_may_have_a_page() {
+    for (cut, what, goes) in [(true, Files, false), (true, Plain, true), (false, Files, true)] {
+        let desk = app(Kind::Ordinary, |own| own, &[("Muokkaa > Liitä", "cmd+v", pasted())]);
+        (desk.fake.world().apps[0].cut, desk.fake.world().apps[0].focus) = (cut, None);
+        holds(&desk, what);
+        let out = desk.does(&[("menu", "Muokkaa > Liitä", "")]);
+        assert_eq!(done(&desk) == 1, goes, "{cut} {what:?}: {}", out.text);
+    }
+}
+
+/// Neither its name nor where it is, which the agent may not be allowed to see.
+#[test]
+fn the_refusal_tells_nothing_of_the_file() {
+    let desk = site(Kind::Browser);
+    holds(&desk, Files);
+    let out = desk.does(&[KEY]);
+    let Receipt::Refused(why) = &out.receipts[0] else { panic!("{}", out.text) };
+    assert!(why.seen.is_empty() && why.words == REFUSED, "{}", why.words);
+}
+
+const REFUSED: &str = "The clipboard holds a file, and pasted here the page would get it without the person having \
+    been asked. To give it a file, use the page's own button for choosing one. To put in text, type it into the field.";
+
 /// In a language that we don't know, whatever stands in the menu with the item for those keys may paste. Another menu's
 /// items don't, nor do keys that are for something else.
 #[test]

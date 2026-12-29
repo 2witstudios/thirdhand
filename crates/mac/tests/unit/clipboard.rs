@@ -19,8 +19,7 @@ fn files_and_promises_are_known_by_their_kinds() {
         assert_eq!(of(&["com.apple.flat-rtfd", file]), Holds::Files, "{file}");
     }
     for plain in [
-        &[][..],
-        &["public.utf8-plain-text", "NSStringPboardType"],
+        &["public.utf8-plain-text", "NSStringPboardType"][..],
         &["public.html", "public.rtf", "public.utf16-external-plain-text"],
         &["public.png", "public.tiff", "NeXT TIFF v4.0 pasteboard type"],
         &["public.url", "public.url-name"],
@@ -28,5 +27,5 @@ fn files_and_promises_are_known_by_their_kinds() {
         assert_eq!(of(plain), Holds::Plain, "{plain:?}");
     }
     assert_eq!(of(&["public.rtf", "com.apple.flat-rtfd"]), Holds::Unknown);
-    assert_eq!(holds(None), Holds::Unknown);
+    assert_eq!((holds(None), of(&[])), (Holds::Unknown, Holds::Unknown));
 }
