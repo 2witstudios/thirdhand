@@ -540,7 +540,7 @@ pub(super) fn tries(browser: &str, mac: &Mac, app: &App, page: &dyn Fn(&str)) {
             now.0 as isize - was.0 as isize,
             was.1,
             now.1,
-            if front.map(i64::from) == Some(i64::from(theirs.pid)) {
+            if front.is_some_and(|f| i32::try_from(f) == Ok(theirs.pid)) {
                 ""
             } else {
                 " | THE FRONT IS NOT THEIRS"
