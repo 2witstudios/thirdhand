@@ -4,7 +4,8 @@
 //! `cargo test -p mac-hands --test undrawn -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-// Only `bundle` of it is used here.
+mod covered;
+// Only a little of it is used here.
 #[allow(dead_code)]
 mod form;
 mod kept;
@@ -52,6 +53,13 @@ pub(crate) fn main() {
     }
     let hosted = std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted");
     assert!(hosted, "this opens browsers: only on a hosted machine");
+    if std::env::var("THIRDHAND_BARE").is_ok() {
+        let folder = std::env::temp_dir().join(format!("thirdhand-bare-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        builds(&folder);
+        covered::bare(&folder, serve());
+        return;
+    }
     let main = MainThreadMarker::new().unwrap();
     front::watch(main);
     std::thread::spawn(|| {
@@ -92,12 +100,16 @@ struct Trial {
     began: usize,
 }
 
-fn tries(browser: &'static str, folder: &Path, port: u16, planted: bool) {
+fn builds(folder: &Path) {
     let cover = folder.join("cover");
     let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mac/cover.swift");
     let built = Command::new("swiftc").args(["-swift-version", "5", source, "-o"]).arg(&cover).status();
     assert!(built.unwrap().success());
     form::bundle(folder, &cover, "Cover");
+}
+
+fn tries(browser: &'static str, folder: &Path, port: u16, planted: bool) {
+    builds(folder);
     let began = mark();
     let mut open = Command::new("open");
     open.args(["-a", browser]);
@@ -132,6 +144,9 @@ fn tries(browser: &'static str, folder: &Path, port: u16, planted: bool) {
     if !planted {
         t.steadily();
         t.covered();
+    }
+    if std::env::var("THIRDHAND_ROW").is_ok() {
+        return;
     }
     if browser != "Safari" {
         if !planted {
@@ -176,16 +191,6 @@ impl Trial {
         said(self.began, "changed ", 0).map_or(100, |l| number(&l))
     }
 
-    fn covers(&self) {
-        let mut open = Command::new("open");
-        open.arg(self.folder.join("Cover.app")).arg("--args").arg(self.folder.join("cover.pid"));
-        assert!(open.status().unwrap().success());
-    }
-
-    fn uncovers(&self) {
-        assert!(Command::new("pkill").args(["-x", "Cover"]).status().unwrap().success());
-    }
-
     /// One that stays in sight is waited for once, and never again.
     fn steadily(&self) {
         let mut longest = Duration::ZERO;
@@ -214,15 +219,6 @@ impl Trial {
         assert!(step.failed && step.text.contains(why), "the step doesn't say why");
         let blind = self.act(&json!([{"do": "press", "target": "cmd+r"}]));
         assert!(blind.failed && blind.text.contains("`front`"), "the way on isn't named: {}", blind.text);
-    }
-
-    /// Nothing is asked of the page, which may not notice.
-    fn covered(&self) {
-        self.covers();
-        pause(1500);
-        self.hidden(COVERED);
-        self.uncovers();
-        self.until(&format!("\"Buy {}\"", self.now()));
     }
 
     /// How a row came out: none wrong, and some if nobody waited.
