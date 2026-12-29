@@ -83,7 +83,8 @@ impl Trial {
             println!("       it didn't go there by itself");
             from = clock::now();
             self.show(name);
-            seen = self.until(8000, there);
+            // Less than the 7 s after which the frame is another's.
+            seen = self.until(6000, there);
         }
         let Some((app, view)) = seen else {
             self.bad(name, "not shown, as it wasn't there in time".into());
