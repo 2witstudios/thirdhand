@@ -240,6 +240,15 @@ fn done_or_not(scenario: &Scenario, world: &World, out: &Outcome) -> Checked {
         };
         let its = |e: &&Entry| within(e) && fits(step, &e.action);
         let was = world.journal.iter().filter(its).any(|e| !again(&e.action));
+        if matches!(receipt, Receipt::Sent(why) if why.words.contains("It already was selected.")) {
+            let pressed = world.journal.iter().rev().filter(its).find_map(|e| match &e.action {
+                Action::Press(c) => before(world, e.at)?.controls.iter().find(|b| b.id == c.id),
+                _ => None,
+            });
+            if !pressed.is_some_and(is_chosen) {
+                return Err(format!("step {} is said to have been selected already, and wasn't", i + 1));
+            }
+        }
         let called = match receipt {
             Receipt::Confirmed(_) => continue,
             Receipt::Sent(why) | Receipt::Refused(why) | Receipt::Failed(why) => why.done,
@@ -252,6 +261,15 @@ fn done_or_not(scenario: &Scenario, world: &World, out: &Outcome) -> Checked {
         }
     }
     Ok(())
+}
+
+/// Whether it shows as chosen, so that a click on it can leave it as it is. A click on a box never does.
+fn is_chosen(c: &Control) -> bool {
+    match (c.role, c.tick) {
+        (Role::Checkbox | Role::Switch, _) => false,
+        (Role::Radio, Some(tick)) => tick == Tick::On,
+        _ => c.selected,
+    }
 }
 
 /// Whether an action is the sort of thing a step asks for.
