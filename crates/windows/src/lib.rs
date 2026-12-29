@@ -7,7 +7,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use engine::guard::Permit;
-use engine::hands::{Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble};
+use engine::hands::{
+    Action, Answer, App, Clipboard, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble,
+};
 use engine::view::View;
 
 mod act;
@@ -19,6 +21,7 @@ mod choice;
 mod claim;
 mod classic;
 mod clicks;
+mod clipboard;
 mod clock;
 mod cursor;
 mod desk;
@@ -158,6 +161,10 @@ impl Windows {
 impl Hands for Windows {
     fn now(&self) -> Moment {
         clock::now()
+    }
+
+    fn clipboard(&self) -> Option<Clipboard> {
+        Some(clipboard::now())
     }
 
     fn uptime(&self) -> Option<std::time::Duration> {

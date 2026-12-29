@@ -69,6 +69,7 @@ pub const MOST_SHIPPED: usize = 15_306;
 /// And 207 for what the person chooses while an app
 /// is lent the front: 13 of 408 clicks on the taskbar were undone, and their Windows key could do nothing, twice.
 /// And 17 so that we don't ask for the front a second time over what they have just chosen.
+/// And 65 that tell by the names of its formats whether a file is on the clipboard: pasted into a page it goes to the website.
 /// And 708 more keep an
 /// agent's keys and menu commands out of a window that may be the person's: they deleted from the text they were writing.
 const APART: [(&[&str], usize); 8] = [
@@ -81,7 +82,7 @@ const APART: [(&[&str], usize); 8] = [
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.
     (&["crates/asking/"], 1_342),
-    (&["crates/windows/", "app/windows/"], 8_104),
+    (&["crates/windows/", "app/windows/"], 8_169),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to

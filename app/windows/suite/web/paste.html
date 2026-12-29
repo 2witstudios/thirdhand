@@ -1,0 +1,7 @@
+<!doctype html><title>Letters</title><h1>Letters</h1><textarea aria-label="Notes" rows="6" cols="60"></textarea>
+<script>
+// Says what a paste gave it: each file with its size, and the text.
+const say = what => fetch("/", { method: "POST", body: JSON.stringify(what) });
+document.querySelector("textarea").onpaste = e => say({ what: "pasted", files: [...e.clipboardData.files].map(f => f.name + " " + f.size), text: e.clipboardData.getData("text/plain") });
+say({ what: "open" });
+</script>
