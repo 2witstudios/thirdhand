@@ -9,7 +9,7 @@ concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 
 jobs:
   proof:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 12
     env: { THIRDHAND_TRACE: 1 }
     steps:
