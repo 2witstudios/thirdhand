@@ -130,6 +130,17 @@ fn place(cursor: isize, until: Moment) -> Place {
 
 /// The same of what has no window of its own.
 fn drawn(until: Moment) -> Place {
+    let place = seen(until);
+    if let Some(ms) = std::env::var("TRIAL_PAUSE").ok().and_then(|ms| ms.parse().ok())
+        && place == Place::Search
+    {
+        crate::clock::trace("a pause after the look at the window for files");
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
+    place
+}
+
+fn seen(until: Moment) -> Place {
     match told(until, uia::focused) {
         Some((id, _)) if id == SEARCHES => Place::Search,
         Some((_, class)) if ["UIItem", "UIItemsView"].contains(&&*class) => Place::List,

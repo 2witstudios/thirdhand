@@ -1,0 +1,33 @@
+name: Measure
+on: { push: { branches: [pu/measure-cursor] } }
+permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  moves:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PYTHONUTF8: 1, PROOF: . }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
+          Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
+          & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /out:app\windows\suite\build\Filebox.exe app\windows\suite\Filebox.cs; if ($LASTEXITCODE) { exit 1 }
+          foreach ($k in 'wpf', 'winui') { proof/apps/windows/build.ps1 $k; if ($LASTEXITCODE) { exit 1 } }
+      - run: ./.github/clear-desktop.ps1
+      - timeout-minutes: 28
+        shell: bash
+        run: |
+          bad=0
+          echo "=== a window for files, with the mend"; python app/windows/suite/renames.py || bad=1
+          echo "=== a window for files, as it was: this has to be red"; TRIAL_STALE=1 python app/windows/suite/renames.py && { echo "NOT NOTICED"; bad=1; }
+          for app in wpf winui; do
+            echo "=== $app, as it was: this has to be red"; TRIAL_STALE=1 python app/windows/suite/moves.py $app 60 && { echo "NOT NOTICED"; bad=1; }
+            echo "=== $app, with the mend"; python app/windows/suite/moves.py $app 60 || bad=1
+          done
+          echo "=== a page in Chrome, with the mend: only measured"; python app/windows/suite/moves.py web 60 || true
+          echo "=== a page in Chrome, as it was: only measured"; TRIAL_STALE=1 python app/windows/suite/moves.py web 60 || true
+          exit $bad
