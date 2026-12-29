@@ -18,7 +18,7 @@ use crate::ears::Ears;
 use crate::menus::Known;
 use crate::wake::Wake;
 use crate::walk::{self, Kept, Wrote};
-use crate::{apps, clock, panels, quirks, theirs};
+use crate::{apps, clock, quirks, theirs};
 
 /// Asked of a window as well, in the same question.
 const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
@@ -137,16 +137,12 @@ impl Session {
             early: RefCell::new(early),
             texts: RefCell::default(),
         };
-        let (mut controls, cut, loading) =
-            walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
+        let (controls, cut, loading) = walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
         let focus = self.focus(focus);
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
-        let withheld = panels::withheld(&mut controls, |c| panels::about(self.kept.el(c.id), until));
-        let withheld = withheld.map_err(trouble)?;
-        let mut view =
-            View { at, controls, focus, default, files, withheld, cut, loading, ..View::default() };
+        let mut view = View { at, controls, focus, default, files, cut, loading, ..View::default() };
         let waits = self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
         view.loading |= waits;
         view.pageless = if waits { Vec::new() } else { self.wake.misses(&view) };
@@ -238,18 +234,6 @@ impl Session {
     /// Whose options are told from now on, and what these were while it was open.
     pub(crate) fn unfolded(&mut self, of: Option<Id>, held: Vec<El>) {
         (self.kept.unfolded, self.kept.held) = (of, held);
-    }
-
-    pub(crate) fn is_finder(&self) -> bool {
-        self.key == "com.apple.finder"
-    }
-
-    /// What has the cursor in this app, if anything. One that can't say isn't one where nothing has it.
-    pub(crate) fn cursor(&self, until: Moment) -> Result<Option<El>, No> {
-        match self.app.get("AXFocusedUIElement", until) {
-            Err(Lost::Nothing) => Ok(None),
-            focus => Ok(focus?.element()),
-        }
     }
 
     /// Whether the cursor is in a password field, or in something that can't say.

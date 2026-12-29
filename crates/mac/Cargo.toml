@@ -59,10 +59,6 @@ name = "web"
 harness = false
 
 [[test]]
-name = "names"
-harness = false
-
-[[test]]
 name = "undrawn"
 harness = false
 

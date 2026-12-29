@@ -24,6 +24,7 @@ Any program can name the extension. That alone changes nothing but what the next
 
 - Only a client gets it that names the extension and gave the request a `progressToken`. `progress` counts the windows of one request.
 - **`why` is why it isn't in the chat.** For a client that is vouched for: the question is too long for a chat. For PurePoint's daemon, known by its signature whoever started it: no version of the app is trusted yet, the app hasn't introduced its daemon yet, it introduced another one, or the introduction was refused, because the app is too old or by which check. **Everyone else hears only** that thirdhand can't tell that this program speaks for you. A copy of thirdhand that no team signed says so of itself, to all.
+- If the app hasn't introduced its daemon yet, `why` goes on with what helps: opening PurePoint, or its Settings › Computer use if it is open already. The daemon can have run before the app, as after `pu daemon start`, and the app introduces only one that it started itself.
 - It says nothing of the question, the window or the page. Whoever isn't vouched for would learn there what they may not read.
 - Only an introduction that PurePoint's app sent itself changes the reason. Any program can send one, and would choose what the person reads.
 - **A client that doesn't read holds nothing up.** The question waits 0.1 s at most for the news to be written. News that comes later than the answer isn't sent any more. The same goes for a question to its own chat: the call goes on listening for the person's stop while that waits to be written. If the call is over by the time the client reads again, it gets the answer in place of the question. A cancel from such a client may not be read, since nothing more is read from it either; the stop, the 10 minutes and the client's end do end its calls.
@@ -80,7 +81,13 @@ PurePoint shows the same question only once after a no or after no answer: asked
 
 ### A question that nobody answers rests
 
-A plan. None of it is built. Today a question ends after its 10 minutes.
+A plan, and one part of it is built: **a client that names `dev.purepoint/resting-question` is told that its question is over**. Today a question ends after its 10 minutes and doesn't rest.
+
+- **No released client names it before it can do all of this part**, resting too. A later thirdhand takes the name for all of it, and sends `rests`, a question with nothing in it to answer. For a client that names `dev.purepoint/signed-question` alone nothing is sent yet: the change that brings part 7's phones has to send it `ended` too.
+- Each question to it has its `dev.thirdhand/id`. If it ends without an answer and no request of the client's is out for it, thirdhand sends `ended` with `time` or `stopped`, as below. A request with the question's `requestState` then gets the call's result, which is kept until the connection ends or its place is needed.
+- Nothing is sent after an answer or a `notifications/cancelled`. A request that crosses the end gets the result, and `ended` can come before it.
+- `stopped` stands for every end but the time, for now also for a computer that was locked: part 7's `locked` isn't sent yet. The result says which it was.
+- `rests`, `again` and `dev.thirdhand/over` aren't sent or understood yet. A client that doesn't name the extension gets what it always did.
 
 The person may be asleep. So a question in the chat, or on the phone as in part 7, can be answered for **8 hours** from when it was first asked, by the clock that nobody can set. But it is **open for 10 minutes at a time at most**, and rests in between. A yes would otherwise be for what the window said last night, whoever carries it could hold it back until it suits them, and the app would be shut for every other agent all night. In thirdhand's own window alone, where nothing goes to a chat or a phone, all stays as it is: a minute, and then it is over.
 
@@ -636,7 +643,13 @@ So no single check is enough. An introduction counts only if all of these hold:
 2. It started it with an environment it made itself, and with the home from the user's account, not from `HOME`. This closes the first.
 3. thirdhand checks the introduced process by its token, against PurePoint's team and the identifier `pu-engine`, and checks the app on disk too (`SecStaticCodeCheckValidity`). This closes the third.
 
-The first two are PurePoint's to build, and thirdhand can't check the second from outside. So it takes introductions only from a version of the app that has both. It hasn't been tried with the real app yet: before `SINCE` names a version, the three ways are tried again and each must be refused.
+The first two are PurePoint's to build, and thirdhand can't check the second from outside. So it takes introductions only from a version of the app that has both. It hasn't been tried with the real app yet: before `SINCE` names a version, the three ways are tried again and each must be refused. `.github/workflows/introduction.yml` does that with a signed PurePoint, taken from the run that signed it, on both macOS versions: `app/mac/tests/attacks.py` wants an ordinary start vouched for first, and again after each of the two was restarted, since a refusal says nothing otherwise.
+
+### After a restart
+
+thirdhand keeps who was introduced in its memory alone, so a restart of thirdhand forgets it, and a restart of PurePoint brings a new daemon. **PurePoint's app sees to both** (its `DaemonIntroduction.swift`): it introduces the daemon as soon as it has started it, keeps the XPC connection, and introduces it again when that ends: after 1 s, and then with longer pauses, 60 s at most, for as long as nothing answers. So a thirdhand that was away for long can be back for up to a minute without an introduction, and asks in its own window meanwhile. launchd starts thirdhand for the message if it doesn't run. An answer always comes, `vouched` or why not, also from a copy that vouches for nobody. `app/mac/tests/try.sh` tries that against the real launchd.
+
+Whether a caller is vouched for is asked for each call and not once for the connection, so an introduction that comes after the daemon has connected counts from the next call on. Its first call can still be here before the introduction. So a process that passes as `pu-engine`, and isn't introduced yet, is waited for once, for 5 s at most. Before that nothing is done, since its agent's rules only count once it is vouched for. A stop, or the end of the call, ends the wait. When the time is up the question goes to the window, and the client hears why (part 1). Nobody else is waited for.
 
 One thing no introduction closes. On a Mac the delivered daemon takes answers at the computer only from PurePoint's app, which proves itself. But a phone may answer too, and PurePoint's contract says that an agent with a full shell can confirm one of its own, through `launchctl` or `ssh localhost`. That phone then answers the real daemon.
 

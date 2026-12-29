@@ -65,7 +65,7 @@ Doing something without an error is not evidence. Neither is a change that merel
 | set a number | the control says that number, likewise | the same |
 | choose | the pop-up shows the option's full name and its list is closed, likewise | shows another: `failed` |
 | click a checkbox or switch | it shows the other state, likewise | shows the old one: `failed` |
-| click a radio button, tab or row | it shows as selected, likewise | `sent` |
+| click a radio button, a tab, a row, or an option of a list that a page draws | it shows as selected, likewise | `sent` |
 | click a text field | it has the cursor | `sent` |
 | click a pop-up | its options are showing | `sent` |
 | click a button or link, open, menu, keys | **the app itself said it handled this action**, and the window or a file then changed | `sent`, with what changed since |
@@ -537,8 +537,6 @@ A yes can hold for longer. Each is a rule in the same table, and the question ca
 **An agent that may use only some websites** sees of that window the field for the name and the buttons that open and refuse, if the page that asked is one that it may use. Not the files and folders in it, not the line with the folder, not what is suggested below the field, and of the field's text only what it typed there itself, to the letter: the rest is the person's or another agent's. Where the page is another or can't be told, it sees nothing of the window. What it does in there is on that website only for this field and these buttons. A key that reaches the list, where Delete would delete a file, is on a website that can't be told.
 
 The platform tells which window that is by the system's own marks, never by what it is called, and which files its button would open (`View::file_windows`). So far Windows does. On a Mac each one still counts as a file that can't be told.
-
-**What is in such a window isn't the agent's to change.** A field there can be a file's own name, which writing renames, and a menu there renames files or puts them into the Trash. The platform tells what isn't used from here, and why (`View::withheld`): it lists what is known to be safe and withholds all else, so a control that nobody knows is withheld too. No rule allows it, `full` neither, and nobody is asked. Escape goes there all the same: it closes the window. An agent that may be on some websites only hears just that it can't be used now. A key goes to whatever has the cursor by then, so the hands look at that once more, right before each key and each menu item.
 
 Neither is offered where one rule couldn't say it: where two things have to be allowed at once, what the agent itself called risky, a website that can't be told. For a button also where something else in the window has the same name, or the window couldn't be read whole.
 

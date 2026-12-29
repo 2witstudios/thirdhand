@@ -43,11 +43,6 @@ pub(crate) fn ends_all(words: &str) -> bool {
 }
 
 impl View {
-    /// Whether there is more than what was read, apart from a missing page. Nothing here says then that something isn't there.
-    pub fn partial(&self) -> bool {
-        self.cut || self.loading
-    }
-
     /// The windows whose page is missing, without the reason.
     pub(crate) fn without_page(&self) -> Vec<Id> {
         self.pageless.iter().map(|(id, _)| *id).collect()
