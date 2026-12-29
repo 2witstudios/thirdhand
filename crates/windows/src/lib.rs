@@ -27,6 +27,7 @@ mod files;
 mod focus;
 mod front;
 mod held;
+pub mod icon;
 mod keys;
 mod kinds;
 mod look;

@@ -18,6 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, w};
 
 use crate::turn::Turn;
+pub use crate::turn::{others_wait, wait_for_others};
 
 mod plan;
 use plan::{Asking, NOT_YET, draw, plan};

@@ -12,7 +12,9 @@ use engine::{Engine, Limits};
 use server::link::{self, Want};
 use server::{Crypto, Host, Peer, Served, Signs, Who, Window};
 use windows_hands::question::{Pressed, ask as put, confirm};
-use windows_hands::{Windows, person, pipe, signed};
+use windows_hands::{Windows, icon, person, pipe, signed};
+
+use crate::settings;
 
 type Said = Result<String, String>;
 
@@ -120,6 +122,8 @@ pub(crate) fn serve(refuse_all: bool, who: Box<dyn Who>) -> Said {
     let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
     let host = Host::new(engine, Box::new(Screen { refuse_all }), who, note()?);
     let host = Arc::new(host);
+    // Before anybody can join.
+    icon::show();
     let serves = Arc::clone(&host);
     std::thread::spawn(move || {
         let taken = pipe::listen(|pipe| {
@@ -135,9 +139,15 @@ pub(crate) fn serve(refuse_all: bool, who: Box<dyn Who>) -> Said {
         drop(taken);
         person::end();
     });
-    person::stop_key(|| {
+    let shows = Arc::clone(&host);
+    let stop = || {
         // It says whether every other copy could be told, and here it knows of none: docs/updating.md.
         let _ = host.stop();
+    };
+    // Another thread, since the stop key has to work meanwhile.
+    person::listen(stop, || {
+        let host = Arc::clone(&shows);
+        std::thread::spawn(move || settings::show(&host));
     });
     Err("Windows ended its messages".to_owned())
 }
@@ -179,6 +189,10 @@ fn join() -> Result<pipe::Pipe, String> {
 
 /// Does what was asked for on the command line. Nothing if there is no such thing.
 pub(crate) fn ask(want: &str) -> Option<Said> {
+    if want == "settings" {
+        let pressed = |_| icon::press().then(String::new).ok_or("it has no icon".to_owned());
+        return Some(join().and_then(pressed));
+    }
     let want = Want::named(want)?;
     if want == Want::Quit {
         let Some(pipe) = pipe::connect() else { return Some(Ok("it wasn't running".to_owned())) };
