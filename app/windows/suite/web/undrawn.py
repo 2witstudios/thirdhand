@@ -111,6 +111,20 @@ class Test:
             display(True); began = time.perf_counter(); back = self.known(); print(f"LIT {k}: the page is told as it is now: {back}, {round((time.perf_counter() - began) * 1000)} ms after the display came on", flush=True)
             ok, said, _ = self.c.act(self.app, ("click", f"Option {self.n}")); until(lambda: self.since("pressed", at), 1)
             if not self.since("pressed", at): bad(f"lit {k}: {said[:300]!r}")
+    def second(self):
+        """Another window of the browser, minimised, with the display on and then off. The look says of each window why its page isn't told."""
+        mine = lambda: [h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))]
+        before = mine(); subprocess.run([here.ours[self.w.profile].args[0], f"--user-data-dir={self.w.profile}", "--new-window", self.w.url + "till"], timeout=20)
+        if not until(lambda: set(mine()) - set(before), 10, .1): return bad("second window: it didn't open")
+        other = next(iter(set(mine()) - set(before)))
+        try:
+            until(lambda: drawn(other), 5); u.ShowWindow(H(other), 7); until(lambda: not drawn(other), 5)
+            for on, says in ((True, ["its window is minimised, so"]), (False, ["its window is minimised and the display is off, so", WHY["off"]])):
+                came = display(on); until(lambda: drawn(self.h) == on, 5); seen = self.c.look(self.app)[1]; held = DISPLAY[0] == on and bool(u.IsIconic(H(other))); right = all(s in seen for s in says)
+                print(f"SECOND WINDOW MINIMISED, display {'on' if on else 'off'}: came about {came and held}, says why {right}", flush=True)
+                if not (came and held): bad("second window: it didn't come about, so nothing was measured")
+                elif not right: bad(f"second window, display {'on' if on else 'off'}: {seen[-900:]!r}")
+        finally: display(True); u.PostMessageW(H(other), 0x10, None, None); until(lambda: other not in mine(), 5, .1)
 
 if __name__ == "__main__":
     if not here.CI: raise SystemExit("this puts the display out. Run it in CI")
@@ -126,7 +140,7 @@ if __name__ == "__main__":
         test.slow = 500; wrong, all_ = test.rounds("busy script", max(4, many // 4), (0, 60)); got = test.covered("busy script", max(4, many // 4)); test.slow = 0; wrong += got["WRONG PRESS"]; test.changes(); test.known()
         print(f"KNOWN RED, NOT MENDED: a page whose script is busy for 0.5 s once it is seen again: {wrong} old or wrong of {all_ + sum(got.values())}" if wrong else "THE BUSY PAGE WASN'T RED: is it mended? Then this row has to be strict", flush=True)
         if all_ < 8: bad(f"the busy page: only {all_} rounds count")
-        [p.kill() for p in busy]; test.dark(max(3, many // 4))
+        [p.kill() for p in busy]; test.dark(max(3, many // 4)); test.second()
         # Only in a trial's program: without the wait after a page is shown, and without looking at all. Both have to turn red.
         faults = [a for a in sys.argv if a.startswith("TRIAL_")]
         if faults and (test.between("as it is", many // 2)["WRONG PRESS"]): bad("a step went by what was read before the page was hidden")
