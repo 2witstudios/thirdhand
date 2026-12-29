@@ -4,8 +4,12 @@
 
 mod clicks;
 mod heap;
+mod older;
 mod opened;
 mod pasted;
+// Only a little of it is used here.
+#[allow(dead_code)]
+mod raw;
 mod slow;
 mod whose;
 
@@ -78,6 +82,8 @@ fn answer(mut to: TcpStream, port: u16) {
         () if asked.contains("/clicks") => clicks::PAGE,
         () if asked.contains("/pasted") => pasted::PAGE,
         () if asked.contains("/opened") => opened::PAGE,
+        () if asked.contains("/older") => older::PAGE,
+        () if asked.contains("/newer") => older::NEWER,
         () => PAGE,
     }
     .replace("PORT", &port.to_string());
@@ -210,6 +216,7 @@ fn sites(browser: &str, port: u16) {
     chooses(&mac, &app, &again);
     until(&mac, &app, "without a file window", |v| named(v, "Cancel").is_none());
     reads("reads of the page", 1200);
+    older::names(browser, &mac, &app, port);
 }
 
 /// Does it, with leave to do anything.

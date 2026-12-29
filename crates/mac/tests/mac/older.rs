@@ -1,0 +1,160 @@
+//! Two windows of one browser, and the system's window for files is opened from the older one, which is listed second. A question about
+//! that window may name the one it was opened from or none, and never the other one or its website.
+
+use std::process::Command;
+use std::sync::{Arc, Mutex};
+
+use engine::guard::{Ask, Question, Said};
+use engine::rules::{Answer, Caller, Rule, Where};
+use engine::{Call, Engine, Limits};
+use hands::{Action, App, Control, Role, View};
+use mac_hands::Mac;
+use objc2_core_foundation::CFString;
+use serde_json::json;
+
+use super::{act, lines, named, raw, show, until};
+
+pub(super) const PAGE: &str =
+    "<!doctype html><title>Older</title><p>The older page</p><input type=file aria-label=Photo>";
+pub(super) const NEWER: &str =
+    "<!doctype html><title>Newer</title><p>The newer page</p><button>Other</button>";
+
+/// Says no, and keeps each question whole.
+#[derive(Default)]
+struct Person(Mutex<Vec<(String, String)>>);
+
+impl Ask for Person {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
+        println!("       asked: {question:#?}");
+        self.0.lock().unwrap().push((question.window.clone(), format!("{question:?}")));
+        Said::No
+    }
+}
+
+/// Every app and website, and all else is asked about.
+fn caller() -> Caller {
+    let rule = |id: &str, place| Rule {
+        id: id.into(),
+        answer: Answer::Allow,
+        what: None,
+        place: Some(place),
+        control: None,
+        exactly: None,
+        until: None,
+        times: None,
+    };
+    Caller { kept: vec![rule("apps", Where::AnyApp), rule("sites", Where::AnySite)], ..Caller::default() }
+}
+
+/// What the browser's windows are called, in the order in which it lists them.
+fn windows(view: &View) -> Vec<&str> {
+    view.controls.iter().filter(|c| c.role == Role::Window && c.depth == 0).map(|c| c.words()).collect()
+}
+
+/// What no page has, so the system's window too.
+fn inside(view: &View) -> impl Iterator<Item = &Control> {
+    view.controls.iter().filter(|c| !c.in_page())
+}
+
+/// The row of this name in the system's window.
+fn row(view: &View, name: &str) -> Option<Control> {
+    inside(view).find(|c| c.role == Role::Row && c.words().starts_with(name)).cloned()
+}
+
+/// Has the newer window listed first, as the window for files can bring its own one over it: then the first one would be right.
+fn newer_first(mac: &Mac, app: &App, run: i32) {
+    let first = |v: &View| windows(v).first().is_some_and(|name| name.starts_with("Newer"));
+    let view = until(mac, app, "windows", |v| !windows(v).is_empty());
+    if !first(&view) {
+        println!("       raised, as they were listed as {:?}", windows(&view));
+        let newer = raw::find(run, "AXWindow", "Newer").expect("the newer window");
+        // SAFETY: an action that every window has.
+        let _ = unsafe { newer.perform_action(&CFString::from_static_str("AXRaise")) };
+    }
+    let view = until(mac, app, "the newer window first", first);
+    println!("       the windows, as they are listed: {:?}", windows(&view));
+}
+
+pub(super) fn names(browser: &str, mac: &Mac, app: &App, port: u16) {
+    let run = i32::try_from(app.run).unwrap();
+    show(browser, port, &format!("http://127.0.0.1:{port}/older"));
+    let view = until(mac, app, "the older page", |v| {
+        !v.loading && lines(v).iter().any(|l| l.contains("The older page"))
+    });
+    // The same server under another name is another website.
+    let other = format!("localhost:{port}");
+    let address = format!("http://{other}/newer");
+    if browser == "Safari" {
+        let count = windows(&view).len();
+        raw::press(&raw::find(run, "AXMenuItem", "New Window").expect("the menu has a new window"));
+        until(mac, app, "a second window", |v| windows(v).len() > count);
+        show(browser, port, &address);
+    } else {
+        let home = std::env::temp_dir().join(format!("thirdhand-web-{port}"));
+        let mut open = Command::new("open");
+        open.args(["-n", "-a", browser, "--args", "--new-window"]);
+        open.arg(format!("--user-data-dir={}", home.display())).arg(&address);
+        assert!(open.status().unwrap().success());
+    }
+    let both = |v: &View| {
+        let has = |text: &str| lines(v).iter().any(|l| l.contains(text));
+        !v.loading && has("The older page") && has("The newer page")
+    };
+    let view = until(mac, app, "both windows", both);
+    let listed = windows(&view);
+    println!("       the windows of {browser}, as it lists them: {listed:?}");
+    let at = |name: &str| listed.iter().position(|w| w.starts_with(name));
+    assert!(at("Newer") == Some(0) && at("Older").is_some(), "the newer one isn't the first: {listed:?}");
+
+    let file = format!("made-up-{}.txt", std::process::id());
+    let downloads = std::path::PathBuf::from(std::env::var("HOME").unwrap()).join("Downloads");
+    std::fs::write(downloads.join(&file), "x").unwrap();
+    // Safari tells what the button shows, and not its label.
+    let is = |c: &&Control| c.role.acts() && (c.label.contains("Photo") || c.label == "no file selected");
+    let photo = view.controls.iter().find(is).expect("the button for a file").clone();
+    act(mac, app, &view, Action::Press(photo)).unwrap();
+    let view = until(mac, app, "the window for files", |v| row(v, "Downloads").is_some());
+    println!("       with the window for files: {:?}", windows(&view));
+    println!("{}", lines(&view).join("\n"));
+    act(mac, app, &view, Action::Press(row(&view, "Downloads").unwrap())).unwrap();
+    until(mac, app, "the file in it", |v| row(v, &file).is_some());
+
+    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+    let person = Person::default();
+    let mut wrong = Vec::new();
+    let mut asks = |does: &str, target: &str| {
+        newer_first(mac, app, run);
+        let call = Call { caller: caller(), person: &person, cancelled: &|| false };
+        let out = engine.act(&call, browser, &json!([{ "do": does, "target": target }]));
+        let asked = std::mem::take(&mut *person.0.lock().unwrap());
+        println!("       {does} {target:?}: asked {} times, {:?}", asked.len(), out.receipts);
+        if asked.is_empty() {
+            wrong.push(format!("{does} {target:?}: nothing was asked: {}", out.text));
+        }
+        for (window, all) in asked {
+            if window.contains("Newer") || all.contains(&other) {
+                wrong.push(format!("{does} {target:?} names the other window: {all}"));
+            }
+        }
+    };
+    asks("open", &file);
+    until(mac, app, "the file after it", |v| row(v, &file).is_some());
+    asks("click", &file);
+    let view = until(mac, app, "the file still in it", |v| row(v, &file).is_some());
+    act(mac, app, &view, Action::Press(row(&view, &file).unwrap())).unwrap();
+    // Each browser calls the button that opens the file in its own way.
+    let opens = |v: &View| {
+        let all = inside(v).filter(|c| c.role == Role::Button);
+        all.map(|c| c.words().to_owned()).find(|name| ["Open", "Upload", "Choose"].contains(&name.as_str()))
+    };
+    let view = until(mac, app, "the button that opens it", |v| opens(v).is_some());
+    asks("click", &opens(&view).unwrap());
+    // The key that does the same.
+    until(mac, app, "the button still there", |v| opens(v).is_some());
+    asks("press", "return");
+
+    let view = until(mac, app, "the way out", |v| named(v, "Cancel").is_some());
+    act(mac, app, &view, Action::Press(named(&view, "Cancel").unwrap())).unwrap();
+    std::fs::remove_file(downloads.join(&file)).unwrap();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
