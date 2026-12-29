@@ -1,14 +1,14 @@
 //! Keys, to this app and never to the system.
 
 use engine::chord::Chord;
-use engine::hands::{Answer, Moment, What};
+use engine::hands::{Answer, Moment, Ticket, What};
 use engine::view::{Control, Role};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_KEYDOWN, WM_KEYUP};
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, bar, classic, clock, desk, ears, panels, person, uia};
+use crate::{No, bar, classic, clock, desk, ears, landed, panels, person, uia};
 
 struct Keys {
     ctrl: bool,
@@ -67,7 +67,7 @@ fn scan(key: VIRTUAL_KEY) -> u32 {
 pub(crate) fn press(
     s: &mut Session,
     windows: &[Win],
-    chord: &Chord,
+    (chord, ticket): (&Chord, Ticket),
     at: Option<&Control>,
     until: Moment,
 ) -> Result<Answer, No> {
@@ -127,13 +127,15 @@ pub(crate) fn press(
         person::can_work(true)?;
         let cursor = bar::may(s, front, until)?;
         panels::may_press(s, front, None, chord, until)?;
+        let lands = landed::before(s, at, front, chord);
         if s.focus(windows) != judged || !s.still(judged, chord.puts(), until) {
             clock::trace("the cursor has moved since the look");
             return Err(No::Changed);
         }
         s.sent(front, closes, cursor, brings);
         clock::trace("a key goes");
-        return send(s.pid, &keys, front);
+        let sent = send(s.pid, &keys, front)?;
+        return Ok(lands.map_or(sent, |lands| lands.went(s.pid, ticket)));
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
