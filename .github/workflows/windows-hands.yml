@@ -130,6 +130,7 @@ jobs:
               open(p, "w", encoding="utf8", newline="").write(s.replace(a, b))
           front, what = "crates/windows/src/front.rs", "${{ matrix.what }}"
           put(front, "            read(clock::now(), from);\n", '            clock::trace(&format!("EARLY report, {} ms", from - at));\n            ' + ("afresh();\n" if what == "early" else "read(clock::now(), from);\n"))
+          put(front, "    if choice::click_awaited(pid, when) {\n", '    if choice::click_awaited(pid, when) {\n        clock::trace("WAITED for a click");\n')
           if what == "waited": put(front, "        // It can be gone again before that is over.\n        typed::begins(pid, at);\n", "")
           if what == "seen": put("crates/windows/src/typed.rs", "            hold.from = hold.from.min(from);\n", "            let _ = (hold, from);\n")
       - run: cargo test -p windows-hands --locked --test typed --no-run
@@ -137,5 +138,5 @@ jobs:
       - env: { THIRDHAND_TRACE: 1 }
         run: |
           $bad = 0
-          foreach ($n in 1..3) { cargo test -p windows-hands --locked --test typed -- --ignored --nocapture 2>&1 | Out-File -Encoding utf8 all.txt; if ($LASTEXITCODE) { $bad++ }; Select-String "EARLY|typed 1|typed 0|^\[\(|panicked|test result" all.txt | ForEach-Object Line }
+          foreach ($n in 1..3) { cargo test -p windows-hands --locked --test typed -- --ignored --nocapture 2>&1 | Out-File -Encoding utf8 all.txt; if ($LASTEXITCODE) { $bad++ }; Select-String "EARLY|WAITED|typed 1|typed 0|^\[\(|panicked|test result" all.txt | ForEach-Object Line }
           "RESULT ${{ matrix.what }}: red $bad of 3"
