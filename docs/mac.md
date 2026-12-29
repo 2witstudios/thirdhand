@@ -223,11 +223,18 @@ with Command held. Until then `press cmd+k` was judged as Command-K and could be
 - Of the 264 layouts of macOS 27.2, 113 write something other than V with the key that is Command-V: K on "Dvorak - QWERTY ⌘", М on
   the Russian one. On 160 some key was heard as another one than was judged. Looked up this way, there is none.
 - The other way round, 122 have no V of their own, so Command-V couldn't be pressed there at all. Now it can.
-- Control uses the same table, and that is right only for an app that goes by the letter. One can also go by the Control character,
-  and 12 of the 250 layouts that have all 26 of those have some on other keys: Y and Z are swapped on Czech - QWERTY, Polish,
-  Slovak - QWERTY, Albanian, Croatian - PC and Slovenian. It is A and S on Hebrew - PC, M, W and Z on Italian - Pro, M on
-  Kabyle - AZERTY, A, M and Q on Tifinagh - AZERTY, I on Turkish - QWERTY PC, and Q, W and X on Turkish - Standard. There
-  `press ctrl+y` can be Control-Z to such an app. Which apps go by which isn't known.
+- **With Control** an app can go by the letter, which is looked up in the same way, or by the Control character that the key writes.
+  Which apps go by which isn't known. On 12 layouts a letter's key writes another one's Control character: Y and Z are swapped on
+  Polish - QWERTZ, Croatian - QWERTZ, Slovenian - QWERTZ, Slovak - QWERTY and Albanian, W and Z on Italian, A and S on Hebrew - PC, A and Q on
+  Tifinagh; J is Return on Estonian and Finnish, Z is Control-Y and Y is Control-\ on Czech - QWERTY, W is Control-] on Turkish F.
+  Such a key isn't pressed with Control: "this keyboard has no such key". Nor is a sign whose key writes a letter's, as on six layouts.
+- Where a key writes no Control character it is pressed: nine layouts have none at all, such as Lithuanian and Yiddish, and a few lack
+  one to seven of them.
+- Signs share the other five Control characters differently on each keyboard, Escape among them. That isn't looked at.
+- Shift that is held besides isn't looked at, and needn't be: on none of the 264 does it turn a key's Control character into another
+  letter's.
+- **On every keyboard** Control-M writes the character of Return, Control-C that of Enter, Control-I Tab and Control-[ Escape. An app
+  that goes by the character could take `press ctrl+c` for Enter. Not measured; the guard judges them as Control with that letter.
 - What isn't there while Command is held, such as М, isn't pressed: "this keyboard has no such key". On 4 of them that is so for
   Command-Plus.
 
