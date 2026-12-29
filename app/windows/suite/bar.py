@@ -14,7 +14,7 @@ PAGE = b"""<title>Keys1</title><body><input aria-label=Field value=words style="
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self): opened.append(self.path); self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(PAGE)
     def log_message(self, *_): pass
-server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=server.serve_forever, daemon=True).start()
+server = here.Pages(("127.0.0.1", 0), H); threading.Thread(target=server.serve_forever, daemon=True).start()
 def title(h): b = ctypes.create_unicode_buffer(400); u.GetWindowTextW(t.HWND(h), b, 400); return b.value
 def windows():
     found = []

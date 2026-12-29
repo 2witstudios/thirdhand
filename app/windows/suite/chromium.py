@@ -3,7 +3,7 @@
 The page tells the test's server every key it hears. usage: chromium.py electron <electron.exe> | webview. Takes the mouse."""
 import ctypes, http.server, io, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, urllib.request, zipfile
 from ctypes import wintypes as t
-import clicks, mcp
+import clicks, here, mcp
 u, name = clicks.u, sys.argv[1]; bad, page, asked = [], [], []
 PAGE = b"<title>Keys1</title><body><input aria-label=Field value=words style='position:absolute;left:60px;top:40px'><button style='position:absolute;left:60px;top:120px' onclick=\"navigator.sendBeacon('/key','pressed')\">Go on</button><script>addEventListener('keydown',e=>navigator.sendBeacon('/key',e.key))</script>"
 MAIN = "const {app,BrowserWindow}=require('electron');app.whenReady().then(()=>new BrowserWindow({x:20,y:20,width:640,height:440}).loadURL(process.argv[process.argv.length-1]))"
@@ -40,7 +40,7 @@ def tap(*keys): [u.keybd_event(k, 0, 0, 0) for k in keys]; [u.keybd_event(k, 0, 
 at = pathlib.Path(tempfile.mkdtemp()).resolve()  # by its long name
 if name == "electron": (at / "main.js").write_text(MAIN); (at / "package.json").write_text('{"name":"keys","main":"main.js"}'); run = [str(pathlib.Path(sys.argv[2]).resolve()), str(at)]
 else: run = [str(host(at))]
-server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=server.serve_forever, daemon=True).start()
+server = here.Pages(("127.0.0.1", 0), H); threading.Thread(target=server.serve_forever, daemon=True).start()
 subprocess.run(["clip"], input=b"z", check=True); subprocess.Popen([*run, f"http://127.0.0.1:{server.server_port}/"], stderr=subprocess.DEVNULL); end = time.time() + 40
 while not windows() and time.time() < end: time.sleep(.1)
 window = windows()[0]; kind = text(u.GetClassNameW, window); p = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(window), ctypes.byref(p)); app = str(p.value); end = time.time() + 40

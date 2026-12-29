@@ -16,7 +16,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_): pass
     def do_GET(self): self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write((PAGE % ("The other shop" if self.path == "/other" else "The shop")).encode())
     def do_POST(self): heard.append(self.rfile.read(int(self.headers["Content-Length"])).decode()); self.send_response(204); self.end_headers()
-server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=server.serve_forever, daemon=True).start(); url = f"http://127.0.0.1:{server.server_port}/"
+server = here.Pages(("127.0.0.1", 0), H); threading.Thread(target=server.serve_forever, daemon=True).start(); url = f"http://127.0.0.1:{server.server_port}/"
 at = pathlib.Path(tempfile.mkdtemp(prefix="thirdhand-firefox-"))
 # A new profile first shows its terms over the page.
 off = {"browser.aboutwelcome.enabled": False, "browser.preonboarding.enabled": False, "termsofuse.bypassNotification": True, "datareporting.policy.dataSubmissionEnabled": False, "datareporting.policy.dataSubmissionPolicyBypassNotification": True, "browser.startup.homepage_override.mstone": "ignore", "browser.shell.checkDefaultBrowser": False, "trailhead.firstrun.didSeeAboutWelcome": True, "browser.spotlight.enabled": False}
