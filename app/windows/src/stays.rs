@@ -45,6 +45,10 @@ impl Crypto for Screen {
         signed::hash(of)
     }
 
+    fn is_point(&self, key: &[u8; 65]) -> bool {
+        signed::is_point(key)
+    }
+
     fn signed(&self, key: &[u8; 65], hash: &[u8; 32], signature: &[u8; 64]) -> bool {
         signed::signed(key, hash, signature)
     }

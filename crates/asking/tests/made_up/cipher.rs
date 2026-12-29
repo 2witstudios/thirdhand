@@ -12,15 +12,18 @@ impl Crypto for Fake {
     fn random(&self) -> Option<[u8; 32]> {
         static COUNT: Mutex<u8> = Mutex::new(0);
         let mut count = COUNT.lock().unwrap();
-        *count += 1;
-        Some([*count; 32])
+        *count = count.wrapping_add(1);
+        Some(std::array::from_fn(|i| count.wrapping_mul(37).wrapping_add(i as u8)))
     }
     fn hash(&self, of: &[u8]) -> Option<[u8; 32]> {
         let mut all = [7_u8; 32];
         for (i, byte) in of.iter().enumerate() {
-            all[i % 32] = all[i % 32].wrapping_mul(31).wrapping_add(*byte).wrapping_add(i as u8);
+            all[i % 32] = all[i % 32].wrapping_mul(33).wrapping_add(*byte).wrapping_add(i as u8);
         }
         Some(all)
+    }
+    fn is_point(&self, key: &[u8; 65]) -> bool {
+        key[1..] != [0; 64]
     }
     fn signed(&self, key: &[u8; 65], hash: &[u8; 32], signature: &[u8; 64]) -> bool {
         signature[..32] == *hash && signature[32..] == key[1..33]

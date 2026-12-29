@@ -6,13 +6,14 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use asking::{About, Chat, Done, Key, OPEN, Program};
+use asking::{About, Chat, Done, Key, OPEN, Own, Program};
 use engine::guard::{Ask, Question, Said};
 use engine::hands::App;
 use engine::rules::{Caller, Level, Whose};
 use engine::{Call, Engine};
 use serde_json::{Value, json};
 
+use crate::connect::Connecting;
 use crate::link::{self, Want};
 use crate::phones::{AtPhones, Connected, Signs};
 use crate::question::{IN_CHAT, OwnWindow, PATIENCE, TOO_LONG, Through, in_time};
@@ -89,14 +90,15 @@ pub struct Host {
     who: Box<dyn Who>,
     stop: Stop,
     work: Work,
-    connected: Connected,
+    pub(crate) connected: Connected,
+    pub(crate) connecting: Connecting,
     /// What the next agent to use a tool is told besides.
     news: Mutex<Option<String>>,
     /// How many have connected.
     connections: AtomicU64,
     /// How long a question waits in our own window, and in a chat.
     patience: Duration,
-    in_chat: Duration,
+    pub(crate) in_chat: Duration,
 }
 
 impl Host {
@@ -106,7 +108,8 @@ impl Host {
         let connections = AtomicU64::new(1);
         let (work, connected, news) = (Work::default(), Connected::default(), Mutex::default());
         let (patience, in_chat) = (PATIENCE, IN_CHAT);
-        Host { engine, window, who, stop, work, connected, news, connections, patience, in_chat }
+        let connecting = Connecting::default();
+        Host { engine, window, who, stop, work, connected, connecting, news, connections, patience, in_chat }
     }
 
     /// Has the person's stop reach the other copies on this computer too, by their notes. Each copy has one of its
@@ -125,11 +128,6 @@ impl Host {
     /// Has the next answer to a tool begin with this, once: that it went back to the version before, for one.
     pub fn tell_once(self, news: String) -> Host {
         Host { news: Mutex::new(Some(news)), ..self }
-    }
-
-    /// Lets this phone answer until this process ends, once the person has compared its code. False if it is one too many.
-    pub fn connect(&self, phone: Key) -> bool {
-        self.connected.connect(phone)
     }
 
     /// The person's stop. It holds even where it can't be noted. False if another copy couldn't be told.
@@ -176,7 +174,7 @@ impl Host {
     }
 
     /// Asks the person, who may be surprised by it: any program can want this.
-    fn confirmed(&self, heading: &str, words: &str) -> bool {
+    pub(crate) fn confirmed(&self, heading: &str, words: &str) -> bool {
         let _held = self.connected.place.own();
         let words = format!("{words} Allow only if it was you who asked for this just now.");
         in_time(&*self.window, self.patience, &|| false, |over| self.window.confirm(heading, &words, over))
@@ -322,6 +320,19 @@ impl Program for Client<'_> {
 
     fn why_elsewhere(&self) -> String {
         self.host.who.why(&self.peer)
+    }
+
+    /// Where the person's phone can sign their answer: connecting one, and which are connected.
+    fn own(&self, method: &str) -> Option<Own<'_>> {
+        let (host, signs) = (self.host, self.host.window.signs()?);
+        Some(match method {
+            "dev.thirdhand/connect" => Box::new(move |given, gone| host.connect(signs, given, gone)),
+            "dev.thirdhand/phones" => Box::new(|_, _| {
+                let keys = host.connected.keys();
+                json!({"keys": keys.iter().map(Key::id).collect::<Vec<_>>()})
+            }),
+            _ => return None,
+        })
     }
 
     fn run(&self, what: &Tool, caller: Known, chat: &Chat<'_, Known>) -> Done {
