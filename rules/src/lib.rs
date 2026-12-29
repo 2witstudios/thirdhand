@@ -75,6 +75,7 @@ pub const MOST_SHIPPED: usize = 15_126;
 /// that happened to its window has been heard, which can take long on a busy computer.
 /// And 19 so that a page which comes back in the same tab, as with Back, isn't taken for one that a link led to.
 /// And 3 to say that a minimised app was put back on the person's screen, as the Mac does.
+/// And 3 so that no other program can say in our name that all news of windows was heard.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
@@ -84,7 +85,7 @@ const APART: [(&[&str], usize); 8] = [
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.
     (&["crates/asking/"], 1_342),
-    (&["crates/windows/", "app/windows/"], 8_711),
+    (&["crates/windows/", "app/windows/"], 8_714),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
