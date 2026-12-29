@@ -118,17 +118,17 @@ pub(crate) fn press(
         let front = desk::front().ok_or(No::Changed)?;
         s.sure(front)?;
         // To ask took a moment. A window only just coming forward isn't in front yet and would get the key, so that has to be over
-        // first. The PC may be locked by then. The cursor comes last. In a window for files it is asked once more what that is.
+        // first. The PC may be locked by then. In a window for files that look can wait too. So the cursor comes last.
         if !desk::answers(front, until) {
             return Err(No::Hung);
         }
         person::can_work(true)?;
         let cursor = bar::may(s, front, until)?;
+        panels::may_press(s, front, None, chord, until)?;
         if s.focus(windows) != judged || !s.still(judged) {
             clock::trace("the cursor has moved since the look");
             return Err(No::Changed);
         }
-        panels::may_press(s, front, None, chord, until)?;
         s.sent(front, closes, cursor, brings);
         return send(s.pid, &keys, front);
     }
