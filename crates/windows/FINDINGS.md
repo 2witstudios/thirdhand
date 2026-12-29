@@ -223,3 +223,9 @@ One click of the person's reached their window without the Alt they held (job 16
 ## GitHub's terminal on Server 2025
 
 The touch part of `no_program_answers_for_the_person` failed now and then, with "injected touch presses nothing here". A terminal lay over the test's form. It is that of GitHub's own agent, `hosted-compute-agent`, open from about a minute before the job, and in front as the tests begin in all 179 job logs looked at ([run](https://github.com/2witstudios/thirdhand/actions/runs/52200470588)). The test puts it away first now, and names what still lies over its form. It isn't closed, as that could end the agent and the job.
+
+## A call that gets no answer, on ARM
+
+Seen twice on hosted Windows 11 on ARM and not explained. One read of the tests' own form said that the app hangs ([run](https://github.com/2witstudios/thirdhand/actions/runs/52484800798)), after 30 reads of another form with a median of about 60 ms. And a click on a row that the app heard was told as "The app stopped answering" ([run](https://github.com/2witstudios/thirdhand/actions/runs/52474890921)); it came 2.9 s after the one before, where 1.1 to 1.2 s is usual.
+
+It didn't come again in two counts with three machines each for main and for the change that was tested then ([first](https://github.com/2witstudios/thirdhand/actions/runs/52489191461), [second](https://github.com/2witstudios/thirdhand/actions/runs/52491716589)): 0 of 18,750 reads, 0 of 1,200 first reads of an app that had just come, 0 of 2,880 clicks. The slowest read took 339 ms and the slowest click 1.7 s, also with the machine over 90 % busy. That looks like one call that hangs and not like a limit that is too short, but which call isn't known.
