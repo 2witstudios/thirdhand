@@ -339,4 +339,5 @@ Many apps take a text only as its field is left. An agent typed into one, presse
 - **Behind a screen saver without a password** nothing is in front, so no field is entered or left. After a text a button is refused until it is over. Without a text it is pressed as before.
 - **Not seen:** if the app itself changes the text later, such as a date that it puts in order, the field counts as changed by somebody else. It isn't entered again then.
 - **A field that never takes the focus again**, because the app switched it off right after the text, stays remembered. Each later press of a button in that window waits for it, and the agent is told to look at what was saved.
-- `unleft.py` holds all of it.
+- **Two focus changes in a row.** The app raises its windows with the first, and they are laid back a moment later. The second then took the raised order for the right one, so now it waits for that. Laying them back ourselves instead left a dialog's owner over the person's window, 9 of 9 times ([run](https://github.com/2witstudios/thirdhand/actions/runs/52629558892)).
+- `unleft.py` holds all of it, and `over.rs` the dialog.
