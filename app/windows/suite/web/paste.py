@@ -27,8 +27,9 @@ class During(list):
 w = Web("paste", **({} if sys.argv[1] == "chrome" else {"browser": "Microsoft/Edge/Application/msedge.exe"})); a, at = str(w.pid), folder().resolve()
 def file(name, size): (at / name).write_bytes(b"x" * size); return str(at / name), f"{name} {size}"
 def pasted(c, says, asked=None):
-    """What came of Ctrl+V in the page's field: whether it was done, what the person was asked, what the agent heard and what the page got."""
-    c.says, c.asked = says, [] if asked is None else asked; since = len(w.posts); ok, out, _ = c.act(a, ("click", "Notes"), ("press", "ctrl+v")); end = time.time() + 2
+    """What came of Ctrl+V in the page's field: whether it was done, what the person was asked, what the agent heard and what the page got.
+    In front, as no key goes to a browser behind: without that a page got nothing after a yes either, and its rows after a no said nothing."""
+    c.says, c.asked = says, [] if asked is None else asked; since = len(w.posts); ok, out, _ = c.act(a, {"do": "front"}, ("click", "Notes"), ("press", "ctrl+v")); end = time.time() + 2
     while time.time() < end and not any(s["what"] == "pasted" for _, s in w.posts[since:]): time.sleep(.05)
     return ok, [q for q, _, _ in c.asked], out.split("Window now")[0], [s for _, s in w.posts[since:] if s["what"] == "pasted"]
 try:
