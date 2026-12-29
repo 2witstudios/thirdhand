@@ -3,6 +3,11 @@ import collections, ctypes, sys, threading, time
 from order import t, u
 u.SetProcessDPIAware()
 def title(): text = ctypes.create_unicode_buffer(99); u.GetWindowTextW(t.HWND(u.GetForegroundWindow()), text, 99); return text.value
+def under(x, y):
+    """The title and the kind of the window that lies there."""
+    u.WindowFromPoint.argtypes, u.WindowFromPoint.restype, u.GetAncestor.restype = [t.POINT], ctypes.c_void_p, ctypes.c_void_p
+    top = t.HWND(u.GetAncestor(t.HWND(u.WindowFromPoint(t.POINT(x, y))), 2)); text, kind = ctypes.create_unicode_buffer(99), ctypes.create_unicode_buffer(99)
+    u.GetWindowTextW(top, text, 99); u.GetClassNameW(top, kind, 99); return text.value, kind.value
 def click(x, y): u.SetCursorPos(x, y); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0)
 
 class Person(threading.Thread):
@@ -17,10 +22,11 @@ class Person(threading.Thread):
 
 def find_field(app):
     """Where the field is that they type in, wherever this toolkit draws it: the letters show whether it was met."""
-    box = t.RECT(); u.GetWindowRect(t.HWND(u.FindWindowW(None, "Theirs")), ctypes.byref(box))
+    began, box = time.time(), t.RECT(); there = u.GetWindowRect(t.HWND(u.FindWindowW(None, "Theirs")), ctypes.byref(box)); met = collections.Counter()
     for y in range(box.top + 34, box.bottom - 8, 6):
-        before = len(app.rows()); click(box.left + 60, y); time.sleep(.1); u.keybd_event(65, 0, 0, 0); u.keybd_event(65, 0, 2, 0); time.sleep(.15)
+        before = len(app.rows()); click(box.left + 60, y); time.sleep(.1); met[under(box.left + 60, y), title()] += 1; u.keybd_event(65, 0, 0, 0); u.keybd_event(65, 0, 2, 0); time.sleep(.15)
         if any(r["control"] == "Theirs" for r in app.rows()[before:]): return box.left + 60, y
+    print(f"their window: {bool(there)}, {box.left, box.top, box.right, box.bottom}; searched for {time.time() - began:.1f} s; what lay under the clicks, and what was in front after them: {dict(met)}; what the app wrote: {app.rows()[-3:]}", flush=True)
     sys.exit("the person's own field wasn't found: this shows nothing")
 def into(field):
     """They click in it, and go to the end."""
