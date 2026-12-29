@@ -16,8 +16,9 @@ WRITE, SAVE = lambda n: ("type", "Email", f"ada{n}@example.com"), ("click", "Sav
 def one_call(n): into(field); return c.act(app.id, WRITE(n), SAVE)[1]
 def two_calls(n): into(field); a = c.act(app.id, WRITE(n))[1]; return a + "\n---\n" + c.act(app.id, SAVE)[1]
 def came_between(n): order.leave(); a = c.act(app.id, WRITE(n))[1]; into(field); return a + "\n---\n" + c.act(app.id, SAVE)[1]
+def left_between(n): into(field); a = c.act(app.id, WRITE(n))[1]; order.leave(); return a + "\n---\n" + c.act(app.id, SAVE)[1]
 def elsewhere(n): order.leave(); return c.act(app.id, WRITE(n), SAVE)[1]
-CASES = {"in the other window, both steps in one call": one_call, "in the other window, a call each": two_calls, "came there between the two": came_between, "in another app": elsewhere}
+CASES = {"in the other window, both steps in one call": one_call, "in the other window, a call each": two_calls, "came there between the two": came_between, "was there for the text, gone for Save": left_between, "in another app": elsewhere}
 try:
     field = find_field(app); n = 0
     for _ in range(ROUNDS):

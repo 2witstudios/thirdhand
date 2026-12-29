@@ -13,7 +13,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: "suites-${{ matrix.os }}", run-id: 52604673362, github-token: "${{ github.token }}" }
       - run: git checkout -- app/windows/suite
-      - run: proof/apps/windows/build.ps1 win32 winforms
+      - run: proof/apps/windows/build.ps1 win32,winforms
       - run: ./.github/clear-desktop.ps1
       - run: python app/windows/suite/left.py win32 10
       - if: success() || failure()
