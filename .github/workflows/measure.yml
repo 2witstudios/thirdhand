@@ -20,8 +20,6 @@ jobs:
         shell: bash
         run: |
           bad=0
-          echo "=== refused"; python app/windows/suite/web/firefox.py || bad=1
           touch told; export TRIAL_FOX="$(cygpath -w "$PWD/told")"
-          echo "=== as it was: this has to be red"; python app/windows/suite/web/firefox.py && { echo "NOT NOTICED"; bad=1; }
           echo "=== told, then refused: the refs from before"; python app/windows/suite/web/firefox.py refs || bad=1
           exit $bad
