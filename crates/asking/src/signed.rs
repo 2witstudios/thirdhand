@@ -20,6 +20,8 @@ pub trait Crypto {
     fn random(&self) -> Option<[u8; 32]>;
     /// SHA-256.
     fn hash(&self, of: &[u8]) -> Option<[u8; 32]>;
+    /// Whether this is a point of the curve P-256, uncompressed.
+    fn is_point(&self, key: &[u8; 65]) -> bool;
     /// Whether this key signed this hash: ECDSA over P-256, r and s one after the other.
     fn signed(&self, key: &[u8; 65], hash: &[u8; 32], signature: &[u8; 64]) -> bool;
 }
@@ -33,8 +35,8 @@ pub struct Key {
 }
 
 impl Key {
-    /// From its 65 bytes in base64url. Whether they are a point of the curve shows as something is checked with it.
-    pub fn read(text: &str, crypto: &impl Crypto) -> Option<Key> {
+    /// From its 65 bytes in base64url. Nothing if they are no point of the curve.
+    pub fn read(text: &str, crypto: &dyn Crypto) -> Option<Key> {
         let point: [u8; 65] = decoded(text)?.try_into().ok()?;
         let whole = |of: &[u8]| crypto.hash(of);
         let code = whole(&[b"dev.thirdhand/connect/1\0", &point[..]].concat())?;
@@ -43,7 +45,11 @@ impl Key {
         let letter =
             |n: usize| char::from(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"[(bits >> (75 - 5 * n) & 31) as usize]);
         let code = [0, 4, 8, 12].map(|group| (group..group + 4).map(letter).collect());
-        (point[0] == 4).then_some(Key { point, id: encoded(&whole(&point)?), code })
+        (point[0] == 4 && crypto.is_point(&point)).then_some(Key {
+            point,
+            id: encoded(&whole(&point)?),
+            code,
+        })
     }
 
     /// What it is called in messages.
@@ -83,7 +89,7 @@ pub struct Signed {
 
 impl Signed {
     /// Writes it, once. Nothing if it can't be told whole.
-    pub fn new(told: &Told<'_>, crypto: &impl Crypto) -> Option<Signed> {
+    pub fn new(told: &Told<'_>, crypto: &dyn Crypto) -> Option<Signed> {
         let Told { computer, heading, words, job, ends } = *told;
         let id = encoded(&crypto.random()?);
         let offers = if job { json!(["once", "job"]) } else { json!(["once"]) };
@@ -115,7 +121,7 @@ impl Signed {
 
     /// The yes in an answer, and the phone that gave it: one of `keys`, which are connected now. Whoever carried it can
     /// say what they like beside it.
-    pub fn yes<'k>(&self, answer: &Value, keys: &'k [Key], crypto: &impl Crypto) -> Option<(Word, &'k Key)> {
+    pub fn yes<'k>(&self, answer: &Value, keys: &'k [Key], crypto: &dyn Crypto) -> Option<(Word, &'k Key)> {
         let [allow] = only(&answer["content"], [KEY])?;
         let word = [Word::Once, Word::Job].into_iter().find(|w| w.text() == allow)?;
         let number = match word {

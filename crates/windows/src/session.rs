@@ -52,6 +52,8 @@ pub(crate) struct Session {
     last: Option<Last>,
     /// What the last look told has the cursor, if that is no control.
     pub(crate) told: Option<Id>,
+    /// What it told has the cursor.
+    pub(crate) cursor: Option<Id>,
     /// The button Return presses, found out just before it would have.
     default: Option<Id>,
     /// What was last acted on.
@@ -105,9 +107,11 @@ pub(crate) fn walk(
                 return Ok(());
             }
             // None of a window that closed since they were listed.
+            walk.drawing.begins(w.handle, walk.nodes.len());
             let Some(root) = root(w, near, full.contains(&w.handle), until)? else { return Ok(()) };
             walk.full.extend(says(&root).then_some(w.handle));
             read::everything(&mut walk, &root);
+            walk.names_undrawn(&root);
             Ok(())
         });
         let _ = tell.send(read.map(|()| walk));
@@ -151,6 +155,7 @@ impl Session {
             lists: Lists::new(),
             last: None,
             told: None,
+            cursor: None,
             default: None,
             used: None,
             facts: Facts::default(),
@@ -238,7 +243,7 @@ impl Session {
             self.await_page(&windows, &mut all, until);
         }
         let loading = pages::loading(&all, &windows);
-        let Walk { mut nodes, cut, tables, hidden, named, full, silent, .. } = all;
+        let Walk { mut nodes, cut, tables, hidden, named, full, silent, drawing, .. } = all;
         self.full.retain(|w| silent.contains(w));
         self.full.extend(full);
         let long = tables.values().any(|t| t.len() > LONG);
@@ -247,7 +252,8 @@ impl Session {
         self.popups.person(|since| crate::used::since(self.pid, since));
         self.popups.adopt(&mut nodes);
         // A window that says nothing now has the same controls once it speaks again.
-        let mut ids = if silent.is_empty() { HashMap::new() } else { self.ids.clone() };
+        let mut ids =
+            if silent.is_empty() && drawing.lacking.is_empty() { HashMap::new() } else { self.ids.clone() };
         let numbered: Vec<(Id, Node)> = nodes
             .into_iter()
             .map(|n| {
@@ -278,21 +284,23 @@ impl Session {
         let default = controls.iter().find(|c| c.role == Role::Button && self.presses_with_return(c.id));
         let default = default.map(|c| c.id).or(self.default).filter(|id| self.nodes.contains_key(id));
         let (focus, files) = (self.focus(&windows), self.open_files(&windows));
+        self.cursor = focus;
         self.told = focus.filter(|id| !self.nodes.contains_key(id));
         let file_windows = files::windows(self.pid, &self.nodes, &mut self.asked);
         self.file_windows.clone_from(&file_windows);
-        let withheld = panels::withheld(&self.nodes, &windows);
+        let pageless =
+            drawing.lacking.iter().filter_map(|l| Some((*self.ids.get(&l.0)?, Some(l.1)))).collect();
         let view = View {
             at,
             focus,
             default,
             files,
             file_windows,
-            withheld,
+            withheld: panels::withheld(&self.nodes, &windows),
             cut,
             loading,
+            pageless,
             controls,
-            ..View::default()
         };
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });
         Ok(view)

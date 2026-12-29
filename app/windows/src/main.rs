@@ -1,12 +1,15 @@
 //! thirdhand on Windows. `thirdhand mcp` is what an agent starts; it joins the one process that stays.
 
 #[cfg(windows)]
+mod settings;
+#[cfg(windows)]
 mod stays;
 
 const HELP: &str = "thirdhand: lets agents use this computer's apps in the background, over MCP.
 
   thirdhand mcp       the MCP server, for an agent's MCP settings
   thirdhand status    whether it is stopped
+  thirdhand settings  phones that can answer for you, and “Never ask me”
   thirdhand stop      refuse everything until resumed (also ctrl+alt+escape)
   thirdhand resume    asks you on screen first
   thirdhand quit

@@ -22,6 +22,7 @@ const LISTS: [&str; 2] = [" Its list of options stays open.", " Its list of opti
 impl<'a> Run<'a> {
     /// Carries out one step. An error is a receipt too: the step ended before it did anything.
     pub(crate) fn step(&mut self, step: &Step) -> Result<Receipt, Receipt> {
+        self.call.person.settled();
         self.watch.go_on()?;
         self.look(Scope::Visible)?;
         self.fold_unless(step)?;

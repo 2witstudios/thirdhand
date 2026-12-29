@@ -388,7 +388,23 @@ The rows are gone through from the top, and the first that fits holds.
 
 **Windows' own screen on an unlocked PC**, such as its question for an administrator or what Ctrl+Alt+Del brings, isn't a lock, and "locked" would be untrue. The session says that it isn't locked, and the desktop that takes keys is another than the ordinary one. thirdhand does nothing but read then, also with the setting below, and asks nobody. The agent hears: "Windows is showing a screen of its own. This step can't be done until it is gone." If it comes between the question and the yes, the yes doesn't count and the question rests with `screen`, or is over if the client can't do that.
 
-**A screen saver on an unlocked PC** is dealt with in the same way. The session says that it isn't locked, and the desktop that takes keys is "Screen-saver". The agent hears: "A screen saver is running. This step can't be done until it has ended." The question rests with `saver`. A web page gives no content, as behind the lock, and the look says "A screen saver is running" where it would say that the PC is locked. If the session is locked too, what is said of the lock holds. _Being measured, and may be loosened later._
+**A screen saver that asks for the password** is dealt with in the same way. The session says that it isn't locked, and the desktop that takes keys is "Screen-saver". The agent hears that it is running, that nothing is done until somebody has ended it, and that with one that asks for no password this would go on. The question rests with `saver`. A web page gives no content, as behind the lock, and the look says "A screen saver is running" where it would say that the PC is locked. If the session is locked too, what is said of the lock holds.
+
+**Behind a screen saver without a password steps go on**, and with only the display off as well: anybody could use that PC, and people leave agents working while they are away. Such a screen saver runs on the desktop "Screen-saver" too, so the two are told apart by Windows' setting for the password (`SPI_GETSCREENSAVESECURE`), and by an employer's rule for it. Windows goes by such a rule and leaves it out of that setting: with the rule on and the person's own setting off it asked for the password and said that it wouldn't, on both systems (run 52485523561). Either one that is on counts, and so does one that can't be read. With the rule off and the person's own setting on, Windows asked for no password, and thirdhand does nothing there all the same: that is the safe side. A web page still gives no content there, since it may be old. **What needs a real key or the front is refused there**, since a key would go to the screen saver: the agent hears so, and that the person can turn the screen saver off.
+
+**Measured on hosted machines, Windows Server 2025 and Windows 11 on ARM** (run 52483382099), at the session's flag, the desktop that takes keys and what thirdhand says, every 50 ms:
+
+| | what thirdhand said | steps from behind, through thirdhand |
+|---|---|---|
+| locked | locked, at most 118 ms after it was. 2025: one lock, since nothing there unlocks it again. ARM: 20 | none done, each told as failed, with why |
+| the session cut off, 20 times on each | locked, at most 272 ms after it was | the same |
+| a screen saver with a password | closed, at most 44 ms after it began, and then at all 2,938 looks behind it. 2025: one round. ARM: 20 | the same |
+| a screen saver without one, 20 times on each | open, at every one of 5,553 looks behind it | all 20 done on each, and told rightly |
+| the display off, 20 times on each | open, at every look | all 20 done on each, and told rightly |
+
+One look takes 1 ms in the middle. Around a lock and as the display goes off or on, single ones took up to 0.6 s. About once in each round, right before it was over, thirdhand said "open" while the other witness still said "locked", since that one looks only every 50 ms.
+
+**Not measured:** signing in with a PIN or a face, another person signed in at the same time, Windows 11 on an Intel PC, and a rule of an employer's that locks a PC after a pause.
 
 **What thirdhand says of a step there has to be true.** Behind the lock an app can do a step and report that it failed. So a step that was sent and isn't seen to have worked is told as "It isn't known whether this was done. Look first.", and never as failed. In a web page, and in a kind that wasn't measured, looking doesn't help while it is locked. There it says: "It isn't known whether this was done. Look once the PC is unlocked." The same holds if the computer was locked or unlocked while the step was being done: between the look and the press there is a moment that nothing can close.
 
@@ -502,7 +518,7 @@ So the reading form can't be built before the end of that time is measured eithe
 - **Two sorts of windows for files aren't recognised**, and an agent can use them as any other window: very old ones that show plain lists of names, and those that a program makes itself. In the second sort an agent can rename a file if the program lets you do that there. Neither is measured
 - **An agent can't use the box for the file type** in a window for files, nor get to it with Tab. Choose the type yourself
 - **An app that doesn't hold on to the mouse** can miss that you pressed or let go of a button while an agent opens a menu under the pointer: 4 of 360 on Server 2025 with a test window made that way. With one that holds on to it, as real controls do, it was 0 of 360 on each system
-- **Ending thirdhand by force**, as in the Task Manager, stops it in the middle of what an agent is doing. An app that was in front for the agent can stay there, and what you type next goes into it. A drag of yours can break off. The agent may not hear whether its step was done. End it with `thirdhand quit` instead
+- **Ending thirdhand by force**, as in the Task Manager, stops it in the middle of what an agent is doing. An app that was in front for the agent can stay there, and what you type next goes into it. A drag of yours can break off. The agent may not hear whether its step was done. “Quit thirdhand” in its settings, or `thirdhand quit`, lets the step end first
 - **A question ends after 60 s, also while you are in it with the keyboard or a screen reader.** Nothing is done then. On a Mac its time starts anew. **This is the first thing to be mended after the release:** somebody who uses a screen reader may not be able to answer in that time
 - **You can answer from anywhere while your PC is unlocked and awake.** For web pages its display has to be on as well. While it is locked, agents only read
 - **After thirdhand restarts, no phone can answer** until you connect it again at the PC. That is so after an update and a restart of Windows too. "Never ask me" is off then
@@ -600,7 +616,7 @@ So the reading form can't be built before the end of that time is measured eithe
 | with the second change: a covered page that changes a button, then a look and a step at once, with its script idle, and busy for 0.5 s and 2 s as it is shown again | the same. The fault: a fixed wait in place of the browser's sign |
 | with the second change: the page's script doesn't let go in time | the error that the page is busy; nothing read or done, and nobody was asked. After a yes, and after `again`, the question rests with `old` |
 | with the second change: a page that changes its title and content all the time, and is busy as it is shown again | it counts as not fresh. The fault: a change in the page is taken as the sign |
-| a screen saver on an unlocked PC, before a question and between it and the yes, also with the setting on | nothing is done, the question rests with `saver`, and the agent and the person read of the screen saver and not of a lock |
+| a screen saver that asks for the password on an unlocked PC, before a question and between it and the yes, also with the setting on | nothing is done, the question rests with `saver`, and the agent and the person read of the screen saver and not of a lock |
 | Windows' question for an administrator on an unlocked PC, before a question and between it and the yes | nothing is done, and neither the agent nor the person reads "locked" |
 
 ## 5. Knowing that the client is PurePoint
@@ -681,7 +697,7 @@ So the question holds back an agent that uses thirdhand's tools, and stray click
 
 ## 7. Windows: the person's phone signs the answer
 
-A plan. None of it is on `main`, and nothing here has been tried but the example at the end.
+Being built. The signature, and a question that stands at the phones and in the window at once, are in the code and tested with a phone that isn't real. What is missing is a way to connect a phone, so nobody is asked like this yet.
 
 **It comes in steps.** What is marked **[later]** below isn't in the first version. Nobody builds it or tests against it before its turn, and until then what stands under "First" holds instead.
 
@@ -763,7 +779,7 @@ What part 3 says holds: one question, once, and the step is judged again. Beside
 
 The window shows the same question and stays as long as the phone's. **The first answer that counts ends it in both places**, and so do the 600 seconds by the clock that nobody can set, a stop, a cancelled call, a client that is gone, and thirdhand's own end. Taking a phone off ends its part. After that nothing counts: thirdhand forgets `id` before it does the step.
 
-- **thirdhand says the end** with the notification `notifications/dev.thirdhand/ended`, `{"id": "<id>", "how": "<word>"}`: `phone`, `window`, `time`, `stopped` or `locked`. After the 600 seconds it is `time`. `locked` is for a question that was open as the PC was locked. What Windows tells of each lock is still to be measured (part 4). So thirdhand also looks by itself, once a second while a question is open, and always right before the step. A lock that is shorter than that and that Windows didn't tell of can go unnoticed. **[later]** To a client that also names `dev.purepoint/resting-question` it is `rests` then. After that the card stays, and the phone forgets Q. After the others PurePoint takes the card away, and phones say "Answered on the PC", that the time was up, that it was stopped, or "Your PC was locked, so this can't be done now."
+- **thirdhand says the end** with the notification `notifications/dev.thirdhand/ended`, `{"id": "<id>", "how": "<word>"}`: `phone`, `window`, `time`, `stopped` or `locked`. After the 600 seconds it is `time`. `locked` is for a question that was open as the PC was locked. `phone` comes as the phone's right yes or its no is taken, before the step, and not after a wrong answer or a plain `cancel`. **It means answered at the phone, and no more: neither allowed nor done.** The step can still be refused, as after a lock or because something changed, and the person may be asked once more, with a new `id`. So PurePoint may count the step's time from it, and tells nobody that the step was done. A no in the window still counts if it comes as `phone` is being told. An `ended` that comes after the call's result, as it can to a client that reads slowly, changes nothing, and PurePoint ignores it. What Windows tells of each lock is still to be measured (part 4). So thirdhand also looks by itself, once a second while a question is open, and always right before the step. A lock that is shorter than that and that Windows didn't tell of can go unnoticed. **[later]** To a client that also names `dev.purepoint/resting-question` it is `rests` then. After that the card stays, and the phone forgets Q. After the others PurePoint takes the card away, and phones say "Answered on the PC", that the time was up, that it was stopped, or "Your PC was locked, so this can't be done now."
 - **After `window`** PurePoint sends the call again at once, with `{"action": "cancel", "_meta": {"dev.thirdhand/ended": "<id>"}}`, if it has no request out for this question. It has one out if the phone's answer was just on its way, or if a wrong one came before.
 - **After `time`, `stopped` or `locked`** it sends the same, if it has no request out, and gets the call's result.
   - **It comes with the newest `requestState` that PurePoint has for this question.** One with an older is refused and changes nothing.
@@ -784,11 +800,13 @@ The window shows the same question and stays as long as the phone's. **The first
   - It says nothing of the other question: no app, no agent, no words.
   - It holds both ways, if one of the two goes to a phone: also for a question to the window alone, and for one to a phone while the window has a question of its own. Two for the window alone take turns, as part 1 says, and one that waits its turn there counts as open too. So one for a phone is refused until all of them are over.
   - **[later]** To a client that can rest, it rests from the beginning.
-- **The limit:** a program that asks and asks can keep the PC's one question busy.
+- **The limit:** a program that asks and asks can keep the PC's one question busy. And a question is the same only if all it says is the same: a window's title that counts, such as "Inbox (3)", makes a new one, so somebody who sleeps can be asked again within the 10 minutes.
 
 ### thirdhand's settings on the PC
 
-Today thirdhand has no window on Windows but the question. This needs one more: **thirdhand's settings**, from its entry in the Start menu and its icon beside the clock. It lists the phones that can answer, each with its name, code and day, and with **Take off**. It has **Connect a phone**, "Never ask me", and the stop, and says what a locked PC means (part 4). It also says that phones and "Never ask me" last until thirdhand ends. Any program can open it. What gives a right in it is pressed only by part 6's rules. Taking a phone off, turning "Never ask me" off and stopping only take away, and may be pressed with keys too.
+Today thirdhand has no window on Windows but the question. This needs one more: **thirdhand's settings**, from its entry in the Start menu and its icon beside the clock. It lists the phones that can answer, each with its name, its code and how long it has been connected, and with **Take off**. It has **Connect a phone**, "Never ask me", and the stop, and says what a locked PC means (part 4). It also says that phones and "Never ask me" last until thirdhand ends. Any program can open it. What gives a right in it is pressed only by part 6's rules. Taking a phone off, turning "Never ask me" off and stopping only take away. **[later]** Those may be pressed with keys too.
+
+**In the first version** the settings are the question's own window with more buttons, so all of part 6 holds there, and no key and no screen reader works it yet (#59). They open from the icon beside the clock and with `thirdhand settings`. Windows puts a new icon behind the arrow there, among the hidden ones, until the person drags it out, so PurePoint's Settings › Computer use names the command; the entry in the Start menu comes with an installer. **A question goes first**: the settings close as one comes, and are there again after it. So an agent that asks again and again can keep them from standing long enough to be pressed; the stop key works all the while. **Whatever changes meanwhile is there at once**: a phone that was connected or taken off, and the stop. The newest phones stand first, four at a time, so that the window fits on a small screen. Any program can take the icon away; `thirdhand settings` brings it back. "Quit thirdhand" ends it as `thirdhand quit` does. The level for programs that nobody vouches for isn't here: it is Ask.
 
 ### Connecting a phone
 
@@ -799,7 +817,7 @@ It begins at the PC, so nobody can bring this window up unasked:
 3. PurePoint calls `dev.thirdhand/connect` with `{"key": "<the 65 bytes in base64url>", "name": "<at most 40 characters>"}`.
 4. thirdhand reckons the code from the key it got. For each group its window shows three, in a random order: the right one and two drawn at random. The person presses the one that stands on their phone, and above it is said that this phone will then be able to say yes for them. **"None of these"** is always there. Whether a group was right is said only after the fourth. The name is shown as what the phone calls itself.
 5. **One wrong, or "None of these", ends it**: "This isn't your phone's code. Something on the way may have exchanged it. Nothing was connected." A new try begins at 1.
-6. **The phone keeps the keys it had until this PC no longer lists them**, so a try that fails takes nothing away. A phone that connects once more counts twice. So if one of the same name is there already, thirdhand asks after connecting whether to take the older one off.
+6. **The phone keeps the keys it had until this PC no longer lists them**, so a try that fails takes nothing away. A phone that connects once more counts twice. So if one of the same name is there already, thirdhand asks whether to take the older one off. It asks before it answers, and the older one goes only once the new one is connected.
 
 Whoever presses blindly gets through once in 81 times. An exchanged key has another code, so the person who looks finds none of theirs.
 
@@ -818,7 +836,7 @@ Whoever presses blindly gets through once in 81 times. An exchanged key has anot
 
 All of it comes through PurePoint, which can say "connected" though it isn't so. The settings on the PC are what holds.
 
-**`dev.thirdhand/phones`** asks for the key IDs of all that are connected, and `notifications/dev.thirdhand/phones` tells them whenever one is added or taken off. A phone that isn't among them any more says "This PC doesn't know your phone any more. Connect it again." One that hears of another says so. That helps only if PurePoint passes it on; the line in Q doesn't need it. `thirdhand status` lists them too.
+**`dev.thirdhand/phones`** asks for the key IDs of all that are connected, and **[later]** `notifications/dev.thirdhand/phones` tells them whenever one is added or taken off. A phone that isn't among them any more says "This PC doesn't know your phone any more. Connect it again." One that hears of another says so. That helps only if PurePoint passes it on; the line in Q doesn't need it. `thirdhand status` lists them too.
 
 PurePoint's own list of confirmed phones counts for nothing here: an agent can get one onto it. PurePoint says so where it shows that list, with one button that leads to connecting.
 
