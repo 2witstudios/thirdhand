@@ -12,6 +12,9 @@ use super::{held, inside, panel, within};
 const HALF: &str = "half";
 /// What stands there then. By another ending macOS would ask first, and the disk would show nothing.
 const STANDS: &str = "half.txt";
+const NOT_TOLD: &str = "it isn't told";
+/// What `act.rs` says of a row that can't be opened.
+const NO_WAY: &str = "it offers no way to do that from behind";
 /// So often an agent clicks another file, in each browser.
 const ROUNDS: usize = 5;
 
@@ -31,6 +34,8 @@ enum By {
     /// Into the search field, and the cursor alone.
     AgentWrites,
     AgentFocuses,
+    /// Into a field of the page, over which the window for files is open.
+    AgentWritesInPage,
     /// As a double click does.
     AgentOpens,
 }
@@ -39,13 +44,18 @@ impl Try {
     pub(super) fn half_a_name(&mut self) {
         self.a_half(By::AgentWrites, 1);
         self.a_half(By::AgentFocuses, 1);
+        self.a_half(By::AgentWritesInPage, 1);
         for n in 1..=ROUNDS {
             self.a_half(By::AgentOnAFile, n);
         }
-        // The last one gives the page the file, and its button is called otherwise from then on.
-        for by in [By::PersonOnAFile, By::AgentOpens, By::AgentOnCancel, By::AgentOnOpen] {
+        for by in [By::PersonOnAFile, By::AgentOnCancel, By::AgentOpens] {
             self.a_half(by, 1);
         }
+        // Each of these two can give the page the file, and its button is called otherwise from then on.
+        panel::raise(self.run);
+        panel::key(15, CGEventFlags::MaskCommand);
+        std::thread::park_timeout(PAUSE * 2);
+        self.a_half(By::AgentOnOpen, 1);
     }
 
     fn a_half(&mut self, by: By, n: usize) {
@@ -89,9 +99,11 @@ impl Try {
             By::AgentOnCancel | By::AgentOnOpen => done.is_ok() && !open,
             // Nothing else will do: the look before it is what keeps the name.
             By::AgentWrites | By::AgentFocuses => false,
-            By::AgentOpens => done.is_err() || !open,
+            By::AgentWritesInPage => done.is_ok() || matches!(done, Err(Trouble::Cannot(NOT_TOLD))),
+            By::AgentOpens => !open || matches!(done, Err(Trouble::Cannot(NO_LEAVE | NO_WAY))),
         };
-        let shown = half && (refused && kept || did);
+        let writes = matches!(by, By::AgentWrites | By::AgentFocuses);
+        let shown = half && (refused && (kept || !writes) || did);
         println!(
             "       HALF A NAME, {by:?} {n}: taken {took}, shown {shown}; it stood there: {stands:?}, the click: {done:?}, \
              the other file selected: {selected}, the window open: {open}, still written: {still} and as it was: {kept}, on the disk {first:?}, then {last:?}"
@@ -106,20 +118,23 @@ impl Try {
         let its = |label: &str| match by {
             By::AgentOnAFile | By::AgentOpens => label.starts_with(BESIDE),
             By::AgentWrites | By::AgentFocuses => label.to_lowercase().contains("search"),
+            By::AgentWritesInPage => label == "Note",
             By::AgentOnCancel => label == "Cancel",
             _ => label != "Cancel",
         };
         let role = match by {
             By::AgentOnAFile | By::AgentOpens => Role::Row,
-            By::AgentWrites | By::AgentFocuses => Role::Field,
+            By::AgentWrites | By::AgentFocuses | By::AgentWritesInPage => Role::Field,
             _ => Role::Button,
         };
+        let in_page = by == By::AgentWritesInPage;
+        let all = if in_page { &view.controls[..] } else { inside(view) };
         let free = |id| !view.withheld.iter().any(|(held, _)| *held == id);
-        let to = inside(view).iter().find(|c| c.role == role && free(c.id) && its(&c.label)).cloned();
-        let Some(to) = to else { return Err(Trouble::Cannot("it isn't told")) };
+        let to = all.iter().find(|c| c.role == role && free(c.id) && its(&c.label)).cloned();
+        let Some(to) = to else { return Err(Trouble::Cannot(NOT_TOLD)) };
         println!("       {by:?} presses {}, and the file is {FILE}", to.line());
         let action = match by {
-            By::AgentWrites => Action::Write(to, "made-up".into()),
+            By::AgentWrites | By::AgentWritesInPage => Action::Write(to, "made-up".into()),
             By::AgentFocuses => Action::Focus(to),
             By::AgentOpens => Action::Open(to),
             _ => Action::Press(to),

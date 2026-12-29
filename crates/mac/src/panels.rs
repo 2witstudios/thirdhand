@@ -128,10 +128,7 @@ pub(crate) fn may_go(s: &Session, el: Option<&El>, page: bool, sent: Sent, until
 
 /// Whether the cursor may be taken from what has it now. The name of a file that the person is writing could be taken as it stands then.
 pub(crate) fn may_leave(s: &Session, until: Moment) -> Result<(), No> {
-    let cursor = match s.cursor(until) {
-        Ok(None) => return Ok(()),
-        cursor => cursor.ok().flatten(),
-    };
+    let cursor = s.cursor(until).ok().flatten();
     let up = |el: &El| el.get("AXParent", until).ok()?.element();
     let is_page = |el: El| el.get("AXRole", until).is_ok_and(|role| role.text() == "AXWebArea");
     let page = std::iter::successors(cursor.clone(), up).take(DEEP).any(is_page);
