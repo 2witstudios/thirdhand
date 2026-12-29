@@ -14,7 +14,7 @@ pub const MINIMISED: &str = "its window is minimised, so the browser isn't drawi
 pub const MINIMISED_AND_OFF: &str =
     "its window is minimised and the display is off, so the browser isn't drawing it";
 
-/// Why the page of a window isn't told that lies all under others. The cursor can still be in there.
+/// Why the page of a window isn't told that lies all under others, as again after a loan of the front. It can still have the cursor.
 pub const COVERED: &str = "other windows cover its window, so the browser isn't drawing it";
 
 /// Whether it is a minimised window that this is said of.
@@ -24,10 +24,10 @@ pub(crate) fn minimised(why: Option<&str>) -> bool {
 
 /// What an agent hears of a step in a page that isn't told because it could be old. A new tab isn't promised: it may not be drawn either.
 pub(crate) fn not_done(why: &str) -> String {
-    let way = if [MINIMISED, COVERED].contains(&why) {
-        "Begin with a `front` step to have it there"
-    } else {
-        "A new tab may work; if its page isn't drawn either, it has to wait until its page is drawn"
+    let way = match why {
+        MINIMISED => "Begin with a `front` step to have it there",
+        COVERED => "A piece of its window has to be in sight, and the person can move what lies over it",
+        _ => "A new tab may work; if its page isn't drawn either, it has to wait until its page is drawn",
     };
     format!("What is known of this page may be old: {why}. Nothing was done. {way}.")
 }
