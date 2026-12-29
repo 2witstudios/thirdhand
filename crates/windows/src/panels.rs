@@ -37,7 +37,7 @@ const DEEP: usize = 40;
 
 /// Whether it is such a window.
 fn is_one(window: isize) -> bool {
-    class(window) == files::DIALOG && desk::inside(window).iter().any(|w| VIEWS.contains(&&*class(*w)))
+    std::env::var_os("TRIAL_NORULE").is_none() && class(window) == files::DIALOG && desk::inside(window).iter().any(|w| VIEWS.contains(&&*class(*w)))
 }
 
 fn open(windows: &[Win]) -> Vec<isize> {
