@@ -5,8 +5,8 @@ The page writes down each press, and what the button was by then: there may be n
 
 First its window comes back from being minimised, and the agent's call begins 0 to 50 ms after the browser shows the page again. Then it is covered, as pages are
 all day, and changed, and thirdhand itself brings it back and is to do a step at once. Then the display goes off."""
-import clicks
 from drawing import *
+import clicks
 
 class Test(Page):
     def back(self, ms, deed):
