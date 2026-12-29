@@ -17,5 +17,8 @@ jobs:
           Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
       - run: proof/apps/windows/build.ps1 winforms
       - run: ./.github/clear-desktop.ps1
-      - run: python app/windows/suite/ends.py winforms force
+      - run: python app/windows/suite/ends.py winforms
+        timeout-minutes: 15
+      - if: success() || failure()
+        run: python app/windows/suite/ends.py winforms force
         timeout-minutes: 15
