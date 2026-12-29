@@ -49,7 +49,7 @@ fn a_yes_to_a_file_holds_whatever_else_changes_meanwhile() {
     assert_eq!(gives(|app| app.widgets.push(w(Role::Button, "One more"))), once, "the page goes on loading");
     assert_eq!(gives(|app| app.widgets[0].control.label = "Shop, 3 new".into()), once, "and has a new title");
     assert_eq!(gives(|app| app.nth(WAY).unwrap().control.selected = true), once, "another row lights up");
-    // Where nobody can tell which page asked, the question names the window for files, and not the one behind it.
+    // Where nobody can tell which page asked, the question names the window for files, so another name there is another question.
     assert_eq!(of(false, |_| ()).0, once);
     assert_eq!(of(false, |app| app.widgets[0].control.label = "Shop, 3 new".into()).0, once, "no name of it");
     let ((times, same, ..), windows) =
@@ -98,6 +98,7 @@ fn a_file_goes_to_a_covered_page_only_if_that_is_known() {
             "{}",
             out.text
         );
-        assert!(known || out.text.contains(COVERED), "{}", out.text);
+        let says = [COVERED, "Nothing was done", "the person can move what lies over it"];
+        assert!(known || says.iter().all(|words| out.text.contains(words)), "{}", out.text);
     }
 }

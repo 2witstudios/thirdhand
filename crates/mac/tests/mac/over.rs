@@ -38,6 +38,8 @@ pub(super) fn covered(t: &mut Try, file: &Path) {
     std::thread::park_timeout(Duration::from_secs(21));
     let (open, _) = t.opens();
     t.row("proof.txt");
+    let page = t.until("the window for files", |v| v.file_windows.first().map(|w| w.page.clone()));
+    t.check("it is known which page asks, before the cover comes", page.is_some(), &page);
     let cover = Cover;
     let mut app = Command::new("open");
     app.arg(t.theirs_at.with_file_name("Cover.app"))

@@ -166,7 +166,10 @@ pub(super) fn their_window(t: &mut Try) {
         let _ = Command::new("open").args(["-a", t.browser]).status();
         std::thread::park_timeout(Duration::from_secs(1));
         // Raised alone, Chrome's gets no keyboard (run 52432080961).
-        let there = !own || panel::raise(run);
+        let raised = !own || panel::raise(run);
+        let window = window::has_the_keyboard(run);
+        println!("       the letter goes to {window:?}");
+        let there = raised && window.is_some_and(|window| window.starts_with("Shop") == own);
         let _ = panel::writes(run, "as they press a letter");
         press(0, CGEventFlags::empty());
         std::thread::park_timeout(Duration::from_millis(500));

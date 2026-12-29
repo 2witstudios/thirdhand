@@ -97,12 +97,22 @@ pub(crate) fn hangs(run: i32, when: &str) {
     }
 }
 
+/// What the window of this app is called that has the keyboard.
+pub(crate) fn has_the_keyboard(run: i32) -> Option<String> {
+    // SAFETY: any number will do.
+    let app = unsafe { AXUIElement::new_application(run) };
+    title(&get(&app, "AXFocusedWindow")?.downcast::<AXUIElement>().ok()?)
+}
+
+fn title(el: &AXUIElement) -> Option<String> {
+    get(el, "AXTitle")?.downcast::<CFString>().ok().map(|v| v.to_string())
+}
+
 /// Moves the other windows of this app to the right, so that a strip of the one with the page shows. Safari puts a new one right over
 /// it, and a page that nothing can be seen of isn't told (run 52584617311).
 pub(crate) fn aside(run: i32) {
     // SAFETY: any number will do.
     let app = unsafe { AXUIElement::new_application(run) };
-    let title = |el: &AXUIElement| get(el, "AXTitle")?.downcast::<CFString>().ok().map(|v| v.to_string());
     let of_the_page = |el: &AXUIElement| title(el).is_some_and(|title| title.starts_with("Shop"));
     let at = |el: &AXUIElement| {
         let (mut at, value) = (CGPoint::new(0.0, 0.0), get(el, "AXPosition")?.downcast::<AXValue>().ok()?);
