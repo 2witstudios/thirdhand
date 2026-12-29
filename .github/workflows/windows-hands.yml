@@ -181,7 +181,7 @@ jobs:
     needs: [what, build]
     if: needs.what.outputs.runs == 'all'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 36
+    timeout-minutes: 45
     strategy: { fail-fast: false, max-parallel: 3, matrix: { os: [windows-2025, windows-11-arm], app: [win32, winforms, wpf, winui] } }
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
@@ -214,6 +214,13 @@ jobs:
         if: success() || failure()
         timeout-minutes: 8
         run: python app/windows/suite/late.py ${{ matrix.app }}
+      # The last ones here, since nothing unlocks the machine again: one round in each job.
+      - name: The computer is locked while a step waits for the app
+        if: (success() || failure()) && (matrix.app == 'win32' || matrix.app == 'winforms')
+        timeout-minutes: 5
+        run: |
+          proof/apps/windows/build.ps1 win32
+          python app/windows/suite/locked_late.py ${{ matrix.app == 'win32' && 'press' || 'text' }}
 
   # The hosted account is an administrator. Here thirdhand and the apps run without those rights.
   ordinary:
