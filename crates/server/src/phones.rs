@@ -12,10 +12,10 @@ use engine::hands::App;
 use engine::rules::{Caller, Level};
 
 use crate::question::{OwnWindow, heading, lines};
-use crate::who::Known;
+use crate::who::Calls;
 
 /// The most phones that can answer.
-const MOST: usize = 16;
+pub(crate) const MOST: usize = 16;
 /// The longest name of this computer that a question says, in characters.
 const NAME: usize = 60;
 /// How often it is looked whether the computer is locked, while a question is open.
@@ -34,12 +34,55 @@ pub trait Signs: Crypto + Sync {
 
     /// The same as [`Window::ask`](crate::Window::ask), with these words below the heading.
     fn ask(&self, question: &Question, words: &str, over: &dyn Fn() -> bool) -> Said;
+
+    /// Shows three groups of letters, and gives which of them the person pressed: the one that their phone shows as its
+    /// `n`th of four. A phone of this `name`, as it calls itself, could then answer for them. `Some(None)` if they said that
+    /// it is none of these, and nothing once `over` is true or if they couldn't be asked.
+    fn pick(
+        &self,
+        name: &str,
+        n: usize,
+        three: &[String; 3],
+        over: &dyn Fn() -> bool,
+    ) -> Option<Option<usize>>;
+
+    /// Says this to the person, and doesn't wait for them.
+    fn tell(&self, words: &str);
+}
+
+/// A phone that can answer.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Phone {
+    /// Its public key.
+    pub key: Key,
+    /// What it calls itself.
+    pub name: String,
+    /// When it was connected.
+    pub since: SystemTime,
+}
+
+/// Whether the computer is locked, looked at every now and then: that can take a moment to find out, and it is asked every
+/// few milliseconds. Once it was, that stays: whatever stood on the screen meanwhile is over.
+pub(crate) struct Looks<'a>(&'a dyn Signs, Cell<Instant>, Cell<bool>);
+
+impl Looks<'_> {
+    pub(crate) fn new(signs: &dyn Signs) -> Looks<'_> {
+        Looks(signs, Cell::new(Instant::now()), Cell::new(false))
+    }
+
+    pub(crate) fn locked(&self) -> bool {
+        if !self.2.get() && self.1.get().elapsed() >= LOOK {
+            self.1.set(Instant::now());
+            self.2.set(self.0.locked());
+        }
+        self.2.get()
+    }
 }
 
 /// The phones that can answer, until this process ends, and what is open or was answered.
 #[derive(Default)]
 pub(crate) struct Connected {
-    keys: Mutex<Vec<Key>>,
+    phones: Mutex<Vec<Phone>>,
     pub(crate) place: Place,
     answered: Mutex<Vec<Answered>>,
 }
@@ -52,23 +95,30 @@ struct Answered {
     until: Instant,
 }
 
-fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
     of.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Connected {
-    pub(crate) fn connect(&self, key: Key) -> bool {
-        let mut keys = lock(&self.keys);
-        let known = keys.contains(&key);
-        if !known && keys.len() < MOST {
-            keys.push(key);
-            return true;
-        }
-        known
+    /// False if it is one too many.
+    pub(crate) fn connect(&self, key: Key, name: String) -> bool {
+        let mut phones = lock(&self.phones);
+        phones.retain(|phone| phone.key != key);
+        let room = phones.len() < MOST;
+        phones.extend(room.then(|| Phone { key, name, since: SystemTime::now() }));
+        room
     }
 
-    fn keys(&self) -> Vec<Key> {
-        lock(&self.keys).clone()
+    pub(crate) fn take_off(&self, id: &str) {
+        lock(&self.phones).retain(|phone| phone.key.id() != id);
+    }
+
+    pub(crate) fn phones(&self) -> Vec<Phone> {
+        lock(&self.phones).clone()
+    }
+
+    pub(crate) fn keys(&self) -> Vec<Key> {
+        self.phones().into_iter().map(|phone| phone.key).collect()
     }
 
     fn answered(&self, connection: u64, question: &(String, Vec<String>)) -> Option<(Said, Instant)> {
@@ -131,7 +181,7 @@ impl Drop for Held<'_> {
 
 /// Asks at the phones and in the window, or in the window alone while no phone is connected.
 pub(crate) struct AtPhones<'a> {
-    pub(crate) chat: &'a Chat<'a, Known>,
+    pub(crate) chat: &'a Chat<'a, Calls>,
     pub(crate) signs: &'a dyn Signs,
     pub(crate) connected: &'a Connected,
     /// Whose question it is.
@@ -169,14 +219,7 @@ impl AtPhones<'_> {
         };
         let signed = Signed::new(&told, self.signs)?;
         let (done, said) = (AtomicBool::new(false), Mutex::new(None));
-        let looked = Cell::new(Instant::now());
-        // Whether it is locked can take a moment to find out, and this is asked every few milliseconds.
-        let locked = || {
-            looked.get().elapsed() >= LOOK && {
-                looked.set(Instant::now());
-                self.signs.locked()
-            }
-        };
+        let looks = Looks::new(self.signs);
         let phones = Phones {
             question: &signed,
             keys: &|| self.connected.keys(),
@@ -186,7 +229,7 @@ impl AtPhones<'_> {
                 Some(Said::No) => Some(Answer::No),
                 _ => None,
             },
-            stops: &|| if locked() { Some(Stops::Locked) } else { over().then_some(Stops::Stopped) },
+            stops: &|| if looks.locked() { Some(Stops::Locked) } else { over().then_some(Stops::Stopped) },
             most: self.most,
         };
         Some(std::thread::scope(|scope| {
@@ -219,7 +262,7 @@ impl Ask for AtPhones<'_> {
         }
         let Some(answer) = self.both(question, over) else { return self.window.ask(question, over) };
         if let Some(calls) = self.chat.newest() {
-            *lock(&self.newest) = Some(calls.caller);
+            *lock(&self.newest) = Some(calls.known.caller);
         }
         let said = match answer {
             // Also for a lock that came between two looks.

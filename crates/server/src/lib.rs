@@ -8,8 +8,10 @@
 //! No rules are here. What an agent may do is the engine's to say, and its answers are passed on as
 //! they are.
 
+mod connect;
 mod host;
 pub mod link;
+mod never;
 mod phones;
 mod question;
 mod relay;
@@ -20,7 +22,7 @@ mod work;
 
 pub use asking::Crypto;
 pub use host::{Host, Served, Window};
-pub use phones::Signs;
+pub use phones::{Phone, Signs};
 pub use question::{IN_CHAT, LONGEST, PATIENCE, heading, longer, words};
 pub use relay::relay;
 pub use who::{Known, Peer, Strangers, Who};

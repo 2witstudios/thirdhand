@@ -6,25 +6,28 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use asking::{About, Chat, Done, Key, OPEN, Program};
+use asking::{About, Chat, Done, Key, OPEN, Own, Program};
 use engine::guard::{Ask, Question, Said};
 use engine::hands::App;
 use engine::rules::{Caller, Level, Whose};
 use engine::{Call, Engine};
 use serde_json::{Value, json};
 
+use crate::connect::Connecting;
 use crate::link::{self, Want};
+use crate::never::{Never, Unasked};
 use crate::phones::{AtPhones, Connected, Signs};
 use crate::question::{IN_CHAT, OwnWindow, PATIENCE, TOO_LONG, Through, in_time};
 use crate::stop::Stop;
 use crate::tools::{self, Tool};
-use crate::who::{Known, Peer, Who};
+use crate::who::{Calls, Known, Peer, Who};
 use crate::work::Work;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// What agents and people hear while it is being exchanged for another version.
-const UPDATING: &str = "thirdhand is being updated, so nothing was done. Try again in a few seconds.";
+/// What agents and people hear while it is being exchanged for another version, or ends.
+const UPDATING: &str =
+    "thirdhand is being updated or ended, so nothing was done. Try again in a few seconds.";
 const GO_ON: &str = "Let agents use this computer's apps again?";
 /// The most rules and layers that a stranger's agent can have. Each may be looked at for each of the others.
 const MOST_RULES: usize = 500;
@@ -84,19 +87,21 @@ pub enum Served {
 
 /// Everything the process that stays has.
 pub struct Host {
-    engine: Engine,
+    pub(crate) engine: Engine,
     window: Box<dyn Window>,
     who: Box<dyn Who>,
-    stop: Stop,
+    pub(crate) stop: Stop,
     work: Work,
-    connected: Connected,
+    pub(crate) connected: Connected,
+    pub(crate) connecting: Connecting,
+    pub(crate) never: Never,
     /// What the next agent to use a tool is told besides.
     news: Mutex<Option<String>>,
     /// How many have connected.
     connections: AtomicU64,
     /// How long a question waits in our own window, and in a chat.
     patience: Duration,
-    in_chat: Duration,
+    pub(crate) in_chat: Duration,
 }
 
 impl Host {
@@ -106,7 +111,21 @@ impl Host {
         let connections = AtomicU64::new(1);
         let (work, connected, news) = (Work::default(), Connected::default(), Mutex::default());
         let (patience, in_chat) = (PATIENCE, IN_CHAT);
-        Host { engine, window, who, stop, work, connected, news, connections, patience, in_chat }
+        let (connecting, never) = (Connecting::default(), Never::default());
+        Host {
+            engine,
+            window,
+            who,
+            stop,
+            work,
+            connected,
+            connecting,
+            never,
+            news,
+            connections,
+            patience,
+            in_chat,
+        }
     }
 
     /// Has the person's stop reach the other copies on this computer too, by their notes. Each copy has one of its
@@ -127,43 +146,9 @@ impl Host {
         Host { news: Mutex::new(Some(news)), ..self }
     }
 
-    /// Lets this phone answer until this process ends, once the person has compared its code. False if it is one too many.
-    pub fn connect(&self, phone: Key) -> bool {
-        self.connected.connect(phone)
-    }
-
-    /// The person's stop. It holds even where it can't be noted. False if another copy couldn't be told.
-    pub fn stop(&self) -> bool {
-        self.stop.everywhere(&self.engine)
-    }
-
-    /// Notes a stop again before this process ends, since any program can take the note away. The platform calls this too
-    /// when the system ends it. An error if the next process wouldn't know of the stop.
-    pub fn keep_stop(&self) -> Result<(), &'static str> {
-        self.stop.keep()
-    }
-
-    /// Looks for the note again, which another copy may have written: the platform calls this when something
-    /// changed beside it. That the note is gone means nothing here, since any program can take it away.
-    pub fn look_at_note(&self) {
-        self.stop.look(&self.engine);
-    }
-
-    /// Whether the person has stopped everything.
-    pub fn is_stopped(&self) -> bool {
-        self.stop.is_on()
-    }
-
     /// What the person has to know if their stop key doesn't work.
     pub fn stop_key(&self) -> Option<&'static str> {
         self.window.stop_key(self.work.running() > 0)
-    }
-
-    /// Goes on, once the person has said so: with their own hand, in a window that no program can press.
-    pub fn go_on(&self) -> Result<&'static str, &'static str> {
-        // Another copy may have stopped this one by writing the note again, which the platform needn't have heard of.
-        self.look_at_note();
-        self.stop.end(&self.engine, self.stop.times())
     }
 
     /// Whether agents are served, and below that what the system lets us use, if the platform says so.
@@ -172,15 +157,21 @@ impl Host {
         let served = self.work.closed_by().map_or("ready".to_owned(), updating);
         let served = if self.is_stopped() { "stopped".to_owned() } else { served };
         let lost = self.stop_key().map(str::to_owned);
-        [Some(served), lost, self.window.allowed()].into_iter().flatten().collect::<Vec<_>>().join("\n")
+        let never = self.never_asks().then(|| "never asks: the person turned that on".to_owned());
+        [Some(served), never, lost, self.window.allowed()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
-    /// Asks the person, who may be surprised by it: any program can want this.
-    fn confirmed(&self, heading: &str, words: &str) -> bool {
+    /// Asks the person, who may be surprised by it: any program can want this. No once `over` is true.
+    pub(crate) fn confirmed(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool {
         let _held = self.connected.place.own();
         let words = format!("{words} Allow only if it was you who asked for this just now.");
-        in_time(&*self.window, self.patience, &|| false, |over| self.window.confirm(heading, &words, over))
-            == Ok(true)
+        let over = || over() || self.work.ends();
+        let ask = |over: &dyn Fn() -> bool| self.window.confirm(heading, &words, over);
+        in_time(&*self.window, self.patience, &over, ask) == Ok(true) && !over()
     }
 
     /// Lets nothing new begin once nothing is being done, if the person agrees where they have to. Says to what.
@@ -190,7 +181,7 @@ impl Host {
             let _asks = self.work.begin().ok_or(UPDATING)?;
             let before = self.window.before().ok_or("no version from before is kept")?;
             let words = format!("This one is {VERSION}. The newer of the two may protect you from more.");
-            if !self.confirmed(&format!("Change thirdhand to version {before}?"), &words) {
+            if !self.confirmed(&format!("Change thirdhand to version {before}?"), &words, &|| false) {
                 return Err("the person didn't agree to go back");
             }
             said = before;
@@ -207,7 +198,7 @@ impl Host {
         }
         let _asks = self.work.begin().ok_or(UPDATING)?;
         let times = self.stop.times();
-        let yes = self.confirmed(GO_ON, "You stopped it.");
+        let yes = self.confirmed(GO_ON, "You stopped it.", &|| false);
         // Another copy may have stopped this one meanwhile.
         self.look_at_note();
         let still = self.is_stopped().then_some("nobody allowed it, so it stays stopped");
@@ -253,7 +244,7 @@ impl Host {
                 }
                 return Served::Done;
             }
-            Want::Quit => self.keep_stop().map(|()| "ended"),
+            Want::Quit => self.keep_stop().inspect(|()| self.work.end()).map(|()| "ended"),
         };
         let _ = link::answer(&mut to, result);
         if want == Want::Quit && result.is_ok() { Served::Quit } else { Served::Done }
@@ -272,7 +263,7 @@ struct Client<'h> {
 
 impl Program for Client<'_> {
     type Use = Tool;
-    type Caller = Known;
+    type Caller = Calls;
 
     /// The extension says that the tools use the person's apps, so that PurePoint holds them to the level the
     /// person chose, whatever the program that starts us is called.
@@ -293,7 +284,7 @@ impl Program for Client<'_> {
 
     /// Whoever speaks for the person says all the rules. Those of anyone else count beside this computer's own, so they
     /// can only make it stricter. Their connection is the job, since nobody says when it ends, or keeps an "always".
-    fn caller(&self, says: &str, given: Option<&Value>) -> Result<Known, String> {
+    fn caller(&self, says: &str, given: Option<&Value>) -> Result<Calls, String> {
         let Known { mut caller, speaks_for_person } = self.host.who.is(&self.peer, says);
         // A rule that was left out could have been a "never".
         let missing = || speaks_for_person.then(|| Err("`dev.purepoint/caller` is missing.".to_owned()));
@@ -317,17 +308,39 @@ impl Program for Client<'_> {
             caller.job = Some(format!("connection {}", self.number));
             caller.until_closed = true;
         }
-        Ok(Known { caller, speaks_for_person })
+        let known = Known { caller, speaks_for_person };
+        Ok(Calls { known, says: says.to_owned(), given: given.cloned() })
     }
 
     fn why_elsewhere(&self) -> String {
         self.host.who.why(&self.peer)
     }
 
-    fn run(&self, what: &Tool, caller: Known, chat: &Chat<'_, Known>) -> Done {
-        let Some(_running) = self.host.work.begin() else {
-            return Done { text: UPDATING.into(), failed: true, used: None };
-        };
+    /// Where the person's phone can sign their answer: connecting one, and which are connected.
+    fn own(&self, method: &str) -> Option<Own<'_>> {
+        let (host, signs) = (self.host, self.host.window.signs()?);
+        Some(match method {
+            "dev.thirdhand/connect" => Box::new(move |given, gone| host.connect(signs, given, gone)),
+            "dev.thirdhand/phones" => Box::new(|_, _| {
+                let keys = host.connected.keys();
+                json!({"keys": keys.iter().map(Key::id).collect::<Vec<_>>()})
+            }),
+            _ => return None,
+        })
+    }
+
+    fn run(&self, what: &Tool, calls: Calls, chat: &Chat<'_, Calls>) -> Done {
+        let failed = |text| Done { text, failed: true, used: None };
+        let Some(_running) = self.host.work.begin() else { return failed(UPDATING.into()) };
+        let Calls { known: mut caller, says, given } = calls;
+        // Before anything else: until it is known whose it is, its rules only make it stricter.
+        let over = || chat.ended() || self.host.is_stopped();
+        if !caller.speaks_for_person && self.host.who.waits(&self.peer, &over) {
+            match self.caller(&says, given.as_ref()) {
+                Ok(calls) => caller = calls.known,
+                Err(why) => return failed(why),
+            }
+        }
         // Before anything is done. This call is one of those that run.
         let lost = self.host.window.stop_key(self.host.work.running() > 1);
         let told = self.told.swap(lost.is_some(), Ordering::Relaxed);
@@ -340,8 +353,8 @@ impl Program for Client<'_> {
         let through = Through { chat, in_chat: *in_chat, window: own(), newest: Mutex::default() };
         let asks = chat.says_it_asks() && speaks;
         // Who speaks for the person is asked in the chat, or in the window.
-        let signs = window.signs().filter(|_| chat.says_it_reaches_phones() && !speaks);
-        let phones = signs.map(|signs| AtPhones {
+        let signs = window.signs().filter(|_| !speaks);
+        let phones = signs.filter(|_| chat.says_it_reaches_phones()).map(|signs| AtPhones {
             chat,
             signs,
             connected,
@@ -356,8 +369,11 @@ impl Program for Client<'_> {
             None if asks => &through,
             None => &through.window,
         };
+        let unasked = signs.map(|signs| Unasked { host: self.host, signs, person });
+        let person = unasked.as_ref().map_or(person, |unasked| unasked);
         let sent = !caller.caller.layers.is_empty();
-        let call = Call { caller: caller.caller, person, cancelled: &|| chat.ended() };
+        let call =
+            Call { caller: caller.caller, person, cancelled: &|| chat.ended() || self.host.work.ends() };
         let engine = &self.host.engine;
         let mut out = match what {
             Tool::Look { app, file, filter } => {

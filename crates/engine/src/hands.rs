@@ -1,4 +1,4 @@
-//! What the engine needs from a platform: eleven operations. Everything else is decided in this crate.
+//! What the engine needs from a platform: twelve operations. Everything else is decided in this crate.
 //!
 //! The interface stands here and not with the platforms because `act` takes a [`Permit`], which only
 //! the guard can make. The `hands` crate passes it on to them, with the tests that say what each
@@ -30,6 +30,13 @@ pub trait Hands: Sync {
     /// How long the computer has been on, by a clock that goes on while it sleeps and that nobody can set. Nothing if
     /// there is none: then nobody can say how long ago a yes was, and none is offered that ends after a time.
     fn uptime(&self) -> Option<Duration> {
+        None
+    }
+
+    /// Why nothing can be asked or done on this computer now, or nothing if it can: a locked screen. Said to the agent as it
+    /// is. It is asked every few milliseconds, so it only says what is known already and never waits long: the
+    /// person's stop would wait too. As that can be a moment old, `act` looks for itself before it sends anything.
+    fn shut(&self) -> Option<&'static str> {
         None
     }
 
@@ -255,6 +262,8 @@ pub enum Answer {
     Shown,
     /// No answer in time. It may or may not have happened.
     Silent,
+    /// Only of [`Action::Front`]: all windows of the app were minimised, and one was put back.
+    PutBack,
 }
 
 /// Why an operation didn't happen. Nothing was done, in every case.

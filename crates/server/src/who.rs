@@ -1,6 +1,7 @@
 //! Who is at the other end of a connection, as far as that can be known.
 
 use engine::rules::{Caller, Level};
+use serde_json::Value;
 
 /// The other end of a connection, as the system knows it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -15,6 +16,12 @@ pub struct Peer {
 pub trait Who: Send + Sync {
     /// Who is at the other end. `says` is what it calls itself, which proves nothing.
     fn is(&self, peer: &Peer, says: &str) -> Known;
+
+    /// For one that isn't known to speak for the person, and may only be early: waits until that is known, or `over`. Whether
+    /// it is known now.
+    fn waits(&self, _peer: &Peer, _over: &dyn Fn() -> bool) -> bool {
+        false
+    }
 
     /// Why whoever is at the other end doesn't speak for the person, for a person to read. A stranger hears this and no more.
     fn why(&self, _: &Peer) -> String {
@@ -43,4 +50,11 @@ impl Who for Strangers {
         let caller = Caller { name: says.to_owned(), ..Caller::at(Level::Ask) };
         Known { caller, speaks_for_person: false }
     }
+}
+
+/// Who uses a tool, and what it said of itself, for when more is known of it.
+pub(crate) struct Calls {
+    pub(crate) known: Known,
+    pub(crate) says: String,
+    pub(crate) given: Option<Value>,
 }

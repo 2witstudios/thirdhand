@@ -15,7 +15,7 @@ use engine::rules::{Caller, Level, Where};
 
 use crate::host::Window;
 use crate::phones::{Held, Place};
-use crate::who::Known;
+use crate::who::Calls;
 
 pub use asking::IN_CHAT;
 
@@ -210,7 +210,7 @@ pub(crate) fn in_time<T>(
 
 /// Asks where the agent's chat is, or in our own window what can't be asked there.
 pub(crate) struct Through<'a> {
-    pub(crate) chat: &'a Chat<'a, Known>,
+    pub(crate) chat: &'a Chat<'a, Calls>,
     pub(crate) in_chat: Duration,
     pub(crate) window: OwnWindow<'a>,
     /// What came with their last answer.
@@ -223,10 +223,10 @@ impl Ask for Through<'_> {
         let answer = self.chat.ask(&line, self.in_chat, over);
         if let Some(calls) = self.chat.newest() {
             // Who doesn't speak for the person any more brings neither their answer nor their rules.
-            if !calls.speaks_for_person {
+            if !calls.known.speaks_for_person {
                 return Said::Unanswered(Why::Nobody.words());
             }
-            *self.newest.lock().unwrap_or_else(PoisonError::into_inner) = Some(calls.caller);
+            *self.newest.lock().unwrap_or_else(PoisonError::into_inner) = Some(calls.known.caller);
         }
         match answer {
             Answer::Yes(Word::Once) => Said::Once,

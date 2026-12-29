@@ -91,6 +91,10 @@ jobs:
         if: success() || failure()
         timeout-minutes: 3
         run: cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1
+      - name: A field of a dialog brings nothing over the person's window
+        if: success() || failure()
+        timeout-minutes: 3
+        run: cargo test -p windows-hands --locked --test over -- --ignored --nocapture
       - name: A key goes into the agent's window or nowhere
         if: success() || failure()
         timeout-minutes: 8
@@ -133,6 +137,8 @@ jobs:
           New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
           Copy-Item prototype/build/windows/* app/windows/suite/build -Force
           Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
+          # An app with nothing but Windows' own window for files.
+          & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /out:app\windows\suite\build\Filebox.exe app\windows\suite\Filebox.cs; if ($LASTEXITCODE) { exit 1 }
       - uses: actions/upload-artifact@v4
         with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
   suite:
@@ -140,7 +146,7 @@ jobs:
     if: needs.what.outputs.runs == 'all'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, web/away.py, quick.py, beside.py, keys.py, bar.py Chrome fields, bar.py Chrome asks, bar.py Edge fields, bar.py Edge asks] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, web/away.py, quick.py, beside.py, keys.py, bar.py Chrome fields, bar.py Chrome asks, bar.py Edge fields, bar.py Edge asks, names.py open, names.py save] } }
     env: { PYTHONUTF8: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -187,6 +193,10 @@ jobs:
         if: success() || failure()
         timeout-minutes: 6
         run: python app/windows/suite/boxes.py ${{ matrix.app }}
+      - name: A field that gets the focus brings nothing over the person's window
+        if: success() || failure()
+        timeout-minutes: 5
+        run: python app/windows/suite/raised.py ${{ matrix.app }}
 
   # The hosted account is an administrator. Here thirdhand and the apps run without those rights.
   ordinary:

@@ -102,6 +102,8 @@ For the record of the desk (HAND-2.7). Measured on hosted macOS 15 and 26 (runs 
 - On macOS 26 the display's sleep also locked the screen: `loginwindow` came 0.8 s after the notice about the sleep.
 - So `loginwindow` in front doesn't mean that the screen is locked; only the session says that, and in the first 67 to 123 ms of a lock it doesn't yet. On macOS 26 `loginwindow` came 0.8 s later than the session said so. Without a lock the name isn't there at all. Mostly the answer takes under 5 ms, and at worst it took 44 ms, or 184 ms during a lock (asked every 2 ms).
 - For a moment AppKit can know nothing of an app that runs, asked by its process number from another thread than the main one: once in 140 times that an app was opened, 0.4 s after it began and for at least 4 ms, while the system still had the process (macOS 15, run 52177389012). An agent then heard that the app is no longer running. So the system's own list of processes tells whether it is there, except for the record of the front: an app that quits can be gone from AppKit while its process still runs, and whoever comes in front then comes because it ended. Why AppKit does that isn't known.
+- While the screen is locked no app has a window for Accessibility: a form of ours, Chrome and Safari gave nothing in 10 of 10 looks each on macOS 15 and 26 (run 52386193527), after 6 to 12 ms. So the agent hears that the Mac is locked, as an error, and not that the app has no window. While calls run a thread asks the session every 100 ms, and the engine only reads what it said: asked there, the session could hold up the person's stop by 184 ms. That answer can be a moment old, so each step asks the session itself, right before anything is sent. Only the 67 to 123 ms are left then in which the session doesn't say it yet. What was found before the lock can't be pressed or read behind it anyway (AXError -25202 on both, runs 52403041824 and 52403153101).
+- In that run macOS 15 counted as locked as soon as the display slept, and no longer once it woke, without a password. macOS 26 didn't lock there, unlike in the earlier run above. When a Mac asks for the password is a setting, and these machines' wasn't looked at.
 - The menu bar's app stays the old one during a question and a lock. It is no sign of either.
 - Not measured: the question whether to shut down and the Force Quit window, which may also belong to `loginwindow` [from memory]. Starting an app isn't refused while they are open, and if it comes forward, the person's app is put over them. Also not measured: a lock by keys on macOS 26 (the keys sent didn't lock it), another user's session, and how much of this a person at the computer changes.
 
@@ -205,7 +207,63 @@ page; it fails if there are two, or if the looks alone or the loss on purpose is
   tab may have crashed. Not yet tried on a hosted Mac.
 - **Safari** has no page either for a moment before a new one comes: 0.6 s after it was asked for one, on macOS 26 (run
   52125777032). Its window has the button `ReloadButton` then, and none on the start page. So a window without a page counts as
-  loading only if it has that button, whatever language Safari speaks. After 10 s without a page it is told as it is.
+  loading only if it has that button, whatever language Safari speaks.
+- **After 10 s without a page** it no longer counts as loading, and `View.pageless` says that a page is missing, for as long as
+  it is. After a click on a link Electron showed a window without its page in 8 of 10 tries on macOS 15 and 9 of 10 on 26,
+  Chrome in 8 of 10 on 15 and none on 26 (HAND-ISSUE.20), and nothing was said of it. Why the page goes isn't known yet. Every window of
+  Chrome's and Electron's counts by itself, dialogs aside, so one that never holds a page, such as Chrome's Task Manager,
+  is told with that sentence too. Steps in the app's other windows are judged as ever, except in a browser, where every
+  window is read for each step (`docs/contract.md`).
+
+## Letters while Command or Control is held
+
+Many keyboards have other letters while Command is held, and an app goes by those. So the key for a letter with Command is looked up
+with Command held. Until then `press cmd+k` was judged as Command-K and could be Command-V to the app.
+
+- Of the 264 layouts of macOS 27.2, 113 write something other than V with the key that is Command-V: K on "Dvorak - QWERTY ⌘", М on
+  the Russian one. On 160 some key was heard as another one than was judged. Looked up this way, there is none.
+- The other way round, 122 have no V of their own, so Command-V couldn't be pressed there at all. Now it can.
+- Control uses the same table, and that is right only for an app that goes by the letter. One can also go by the Control character,
+  and 12 of the 250 layouts that have all 26 of those have some on other keys: Y and Z are swapped on Czech - QWERTY, Polish,
+  Slovak - QWERTY, Albanian, Croatian - PC and Slovenian. It is A and S on Hebrew - PC, M, W and Z on Italian - Pro, M on
+  Kabyle - AZERTY, A, M and Q on Tifinagh - AZERTY, I on Turkish - QWERTY PC, and Q, W and X on Turkish - Standard. There
+  `press ctrl+y` can be Control-Z to such an app. Which apps go by which isn't known.
+- What isn't there while Command is held, such as М, isn't pressed: "this keyboard has no such key". On 4 of them that is so for
+  Command-Plus.
+
+Read from the layouts by a program that presses nothing. That an app goes by them wasn't tried on such a layout.
+
+## Pages that aren't drawn
+
+- **Chrome goes on telling a page as it last was** while its window is covered or minimised or the display is off, and says nothing of
+  that. With a page whose script was busy just as it was seen again, the first look was old in 80 of 80 and a button that had become another
+  one was pressed in 160 of 160 (macOS 15 and 26, run 52437220106); with an idle page that stayed covered, in 4 of 4 and 8 of 8.
+- **So such a page isn't told and nothing in it is used**, and the agent hears why (`src/drawn.rs`). It counts as drawn if a piece of its
+  window of 20 points each way can be seen on a display that is on, between all the windows in front of it. A window that is clear counts as
+  one that covers: macOS doesn't say what can be seen through it. It is asked before and after each read, and again right before a step. The way on is a `front`
+  step. If all windows of the app are minimised, that takes one out of the Dock, and the receipt says so. It brings the app and not a certain window, so of two windows of one
+  browser the covered one stays covered.
+- **Which engine it is** says the page and no list of browsers. Only WebKit's web areas answer `AXPreventKeyboardDOMEventDispatch`, and only
+  Chromium's elements `ChromeAXNodeId`.
+- **Only what was tried goes on**, by engine and by case: a page in sight of Chromium's (Electron's apps too), and one in sight in Safari.
+  Any other page isn't told: Firefox's, one of WebKit's in another app, and Safari's while it is hidden. The app's own controls beside such a
+  page, and a browser's own bar, are told and used as ever.
+- **Just back in sight:** a page counts as in sight only once it has been in sight for 3 seconds without a break: its window, and its tab in
+  that window (`src/sight.rs`). thirdhand waits that out itself and then looks anew, before a look and before a step, and after `front`. If
+  it can't tell since when, the 3 seconds begin then. So does another page in the same tab, as a browser can have kept it from before (Back,
+  Forward) and shows it as it was. It doesn't if it came within 2 s after the agent's own click, Return or address in that window and the
+  person has touched nothing from 2 s before it on, nor does a reload. The time was chosen by Chrome's busy scripts that were tried, of 2 s
+  at most, and isn't measured for Safari. Until it is over a read says that there is no answer yet, and the engine asks again, so the
+  person's stop works. While the front is lent for a moment there is no time to wait, and such a page isn't told.
+  - **What is a break** is looked at every 250 ms until nobody has asked for 60 s, so a page that stays in sight is waited for once: the
+    window covered or minimised, the display off, the Mac locked or asleep, another tab. Chrome goes on drawing until it has been covered for 1 s, by
+    its source. A screen saver counts as a window over all of the screen, and that isn't measured.
+  - **Another tab** is a break also if the person left the shown one and came back between two looks. The browser is asked whether the tab is
+    still selected. A window that shows no tabs can't be asked, as in full screen without its bar. There another page begins them anew, also after
+    a link, and one that was left and came back between two looks isn't noticed. That is read from the code and has no row on a Mac.
+- **Not mended by this:** a script that is busy for longer than 3 seconds after the page is back. The page can still be old then, and nothing
+  says so. Nor is a frame of another website that is scrolled out of view, which by Chromium's source sends no changes until it is near the
+  view again.
 
 ## Dialogs
 
@@ -525,8 +583,10 @@ alone and gives it back. Measured on macOS 26 with a second program (run 5220189
   press of 30 was lost, and without any 0 of 30.
 - Once the other program has ended, ours is heard again.
 
-A press can be lost, so the app looks only as a call begins while no other runs, for `status`, and when Third Hand is opened, at
-most every 10 s. **The limit:** a key that is lost in the middle of a long call shows only at the next one. If macOS ever doesn't give
+A press can be lost, so the app never looks while a call runs in the same copy: only as a call begins while no other runs, for
+`status`, and when Third Hand is opened, at most every 10 s. A second copy, such as the test version beside the stable one, doesn't
+know of the first one's calls, and its look can lose a press for both. Nobody is told of a lost press, since nobody hears of it: whoever
+sees an agent go on presses again. **The limit:** a key that is lost in the middle of a long call shows only at the next one. If macOS ever doesn't give
 ours back, that counts as lost at once, and it is tried again at every look, without the 10 s. If the
 main thread doesn't get to the look within 250 ms, the look isn't done at all: an agent could be at work by then. Two copies of
 thirdhand that look in the same moment can each take the other for another app. That is rare, and right again at the next look.
@@ -542,6 +602,18 @@ was said to work.
 Measured by the lane that builds the app, on macOS 26 with a program that launchd started through `SMAppService` (run
 52120092898): the front was borrowed and given back five times, 3 to 38 ms each way by macOS's reports. The second process
 that shuts an open list counts as thirdhand for macOS and has its permission.
+
+## Which window of an app the person used last
+
+Before something is put into a window, it has to be known whether the person is in it. For each app that is worked in, `theirs.rs` keeps in
+which windows they last pressed a key or a button, and when. It never has which key or where: macOS says when the last one was, and
+the app says when another of its windows gets the keyboard (`AXFocusedWindowChanged`). A key or a click counts for the window that had the
+keyboard then, with its app in front.
+
+- A click less than 300 ms before another window gets the keyboard was meant for that one [guess].
+- If the app hasn't said which window has it, what they did is kept with no window, and whoever asks has to count it for every one.
+- An app can tell late. So what they did since its last word counts for the window before and for the one now.
+- 32 windows are kept for each app, and an older one is then counted as not known. All of it is in memory only, and gone with the app.
 
 ## When the app in front ends
 

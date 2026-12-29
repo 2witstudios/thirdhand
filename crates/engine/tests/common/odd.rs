@@ -34,6 +34,9 @@ impl Hands for Odd {
     fn uptime(&self) -> Option<Duration> {
         self.fake.uptime().filter(|_| self.uptime)
     }
+    fn shut(&self) -> Option<&'static str> {
+        self.fake.shut()
+    }
     fn apps(&self) -> Vec<App> {
         self.fake.apps()
     }

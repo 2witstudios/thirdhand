@@ -6,7 +6,7 @@
 //! person may be typing. There are no controls inside, so there is nothing for a program to invoke.
 
 use std::cell::RefCell;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
@@ -19,6 +19,10 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, w};
 
 use crate::turn::Turn;
+pub use crate::turn::{others_wait, wait_for_others};
+
+mod plan;
+use plan::{Asking, NOT_YET, draw, plan};
 
 /// What became of a question.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -27,34 +31,21 @@ pub enum Pressed {
     Allow,
     /// Don't Allow.
     Dont,
-    /// Neither, until it was over.
+    /// The one with this number, where the person chooses.
+    Choice(usize),
+    /// None of them, until it was over.
     Nothing,
     /// The window couldn't be shown.
     Unseen,
 }
 
-/// How long it has to stand before it can be answered. A click may already be on its way as it appears.
-const NOT_YET: Duration = Duration::from_millis(700);
+/// A button, and what pressing it gives.
+pub type Button<'a> = (&'a str, Pressed);
+
 /// How often it looks whether it is over.
 const LOOK: u32 = 30;
 const STYLE: WINDOW_STYLE = WINDOW_STYLE(WS_POPUP.0 | WS_BORDER.0);
 const EXTRA: WINDOW_EX_STYLE = WINDOW_EX_STYLE(WS_EX_TOPMOST.0 | WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0);
-
-struct Asking {
-    heading: String,
-    words: String,
-    /// Where it stands on the screen, and where its two buttons are inside.
-    place: RECT,
-    allow: RECT,
-    dont: RECT,
-    fonts: (HFONT, HFONT),
-    margin: i32,
-    /// Since when it has stood as it should.
-    since: Instant,
-    ready: bool,
-    down: Option<Pressed>,
-    answer: Option<Pressed>,
-}
 
 thread_local! {
     /// Not kept with the window, where another program could change it.
@@ -145,17 +136,7 @@ fn button(window: HWND, down: bool, at: LPARAM) {
     let Some(place) = with(|a| a.place) else { return };
     let good = hand && stands(window, &place);
     let (x, y) = (i32::from(at.0 as i16), i32::from((at.0 >> 16) as i16));
-    with(|a| {
-        let inside = |r: &RECT| x >= r.left && x < r.right && y >= r.top && y < r.bottom;
-        let on =
-            if inside(&a.allow) { Some(Pressed::Allow) } else { inside(&a.dont).then_some(Pressed::Dont) };
-        let on = on.filter(|_| good && a.since.elapsed() > NOT_YET);
-        if down {
-            a.down = on;
-        } else if a.down.take() == on && on.is_some() {
-            a.answer = on;
-        }
-    });
+    with(|a| a.press(down, (x, y), good));
 }
 
 fn paint(window: HWND) {
@@ -166,7 +147,8 @@ fn paint(window: HWND) {
         let _ = SetBkMode(dc, TRANSPARENT);
         with(|a| {
             let width = a.place.right - a.place.left;
-            let mut r = RECT { left: a.margin, top: a.margin, right: width - a.margin, bottom: a.dont.top };
+            let mut r =
+                RECT { left: a.margin, top: a.margin, right: width - a.margin, bottom: a.place.bottom };
             let mut write = |font: HFONT, text: &str| {
                 SetTextColor(dc, COLORREF(GetSysColor(COLOR_WINDOWTEXT)));
                 let was = SelectObject(dc, font.into());
@@ -175,8 +157,8 @@ fn paint(window: HWND) {
             };
             write(a.fonts.0, &a.heading);
             write(a.fonts.1, &a.words);
-            for (r, name, on) in [(a.allow, "Allow", a.ready), (a.dont, "Don’t Allow", true)] {
-                let mut r = r;
+            for (r, name, is) in &a.buttons {
+                let (mut r, on) = (*r, a.ready || *is == Pressed::Dont);
                 FillRect(dc, &r, GetSysColorBrush(COLOR_BTNFACE));
                 FrameRect(dc, &r, GetSysColorBrush(COLOR_BTNSHADOW));
                 SetTextColor(dc, COLORREF(GetSysColor(if on { COLOR_BTNTEXT } else { COLOR_GRAYTEXT })));
@@ -187,12 +169,6 @@ fn paint(window: HWND) {
         });
         let _ = EndPaint(window, &p);
     }
-}
-
-fn draw(dc: HDC, text: &str, r: &mut RECT, how: DRAW_TEXT_FORMAT) -> i32 {
-    let mut text: Vec<u16> = text.encode_utf16().collect();
-    // SAFETY: the text is passed with its length. An & in it is an &.
-    unsafe { DrawTextW(dc, &mut text, r, how | DT_NOPREFIX) }
 }
 
 unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -224,70 +200,15 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
     LRESULT(0)
 }
 
-/// The system's font for messages, plain or as a heading.
-fn font(dpi: i32, heading: bool) -> HFONT {
-    let size = if heading { 15 } else { 11 };
-    let weight = if heading { FW_SEMIBOLD } else { FW_NORMAL }.0 as i32;
-    let (set, out, clip) = (DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS);
-    let height = -size * dpi / 72;
-    // SAFETY: takes numbers and a name.
-    unsafe {
-        CreateFontW(height, 0, 0, 0, weight, 0, 0, 0, set, out, clip, CLEARTYPE_QUALITY, 0, w!("Segoe UI"))
-    }
-}
-
-/// Everything about the window but the window.
-fn plan(heading: &str, words: &str) -> Asking {
-    // SAFETY: takes nothing.
-    let dpi = unsafe { GetDpiForSystem() }.max(96) as i32;
-    let px = |n: i32| n * dpi / 96;
-    let (margin, width) = (px(20), px(460));
-    let fonts = (font(dpi, true), font(dpi, false));
-    let mut height = margin;
-    // SAFETY: measures on the screen's own surface, which is given back.
-    unsafe {
-        let dc = GetDC(None);
-        for (font, text) in [(fonts.0, heading), (fonts.1, words)] {
-            let was = SelectObject(dc, font.into());
-            let mut r = RECT { left: margin, top: 0, right: width - margin, bottom: 0 };
-            height += draw(dc, text, &mut r, DT_WORDBREAK | DT_CALCRECT) + margin / 2;
-            SelectObject(dc, was);
-        }
-        ReleaseDC(None, dc);
-    }
-    let (wide, high) = (px(120), px(34));
-    let row = |right: i32| RECT { left: right - wide, top: height, right, bottom: height + high };
-    let (allow, dont) = (row(width - margin), row(width - margin - wide - margin / 2));
-    let mut screen = RECT::default();
-    // SAFETY: writes to a structure of ours.
-    let _ = unsafe {
-        let how = SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0);
-        SystemParametersInfoW(SPI_GETWORKAREA, 0, Some((&raw mut screen).cast()), how)
-    };
-    let left = (screen.left + screen.right - width) / 2;
-    let top = screen.top + (screen.bottom - screen.top - height).max(0) / 4;
-    let place = RECT { left, top, right: left + width, bottom: top + height + high + margin };
-    let (heading, words) = (heading.to_owned(), words.to_owned());
-    let since = Instant::now();
-    Asking {
-        heading,
-        words,
-        place,
-        allow,
-        dont,
-        fonts,
-        margin,
-        since,
-        ready: false,
-        down: None,
-        answer: None,
-    }
-}
-
-/// Asks the person, and waits until they have answered or `over` is true. One question at a time.
+/// Asks the person for a yes, and waits until they have answered or `over` is true.
 pub fn confirm(heading: &str, words: &str, over: &dyn Fn() -> bool) -> Pressed {
+    ask(heading, words, &[("Don’t Allow", Pressed::Dont), ("Allow", Pressed::Allow)], true, over)
+}
+
+/// The same with these buttons, from left to right, and `loud` if they don't expect it. One question at a time.
+pub fn ask(heading: &str, words: &str, by: &[Button<'_>], loud: bool, over: &dyn Fn() -> bool) -> Pressed {
     let Some(_turn) = Turn::take(over) else { return Pressed::Nothing };
-    let asking = plan(heading, words);
+    let asking = plan(heading, words, by);
     let (r, fonts) = (asking.place, asking.fonts);
     // The whole question is the window's name, which is what a screen reader reads out.
     let name = HSTRING::from(format!("{heading}\n{words}"));
@@ -322,7 +243,9 @@ pub fn confirm(heading: &str, words: &str, over: &dyn Fn() -> bool) -> Pressed {
         let answer = made.map_or(Pressed::Unseen, |window| {
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
             ASKING.set(Some(asking));
-            let _ = MessageBeep(MB_ICONWARNING);
+            if loud {
+                let _ = MessageBeep(MB_ICONWARNING);
+            }
             let answer = wait(window, over);
             ASKING.set(None);
             let _ = DestroyWindow(window);
@@ -331,6 +254,18 @@ pub fn confirm(heading: &str, words: &str, over: &dyn Fn() -> bool) -> Pressed {
         let _ = (DeleteObject(fonts.0.into()), DeleteObject(fonts.1.into()));
         answer
     }
+}
+
+/// For the tests: how high its window would be, in parts of which 96 are an inch.
+#[doc(hidden)]
+pub fn height(heading: &str, words: &str, buttons: &[Button<'_>]) -> i32 {
+    let Asking { place, fonts, .. } = plan(heading, words, buttons);
+    // SAFETY: the fonts are this one's, and takes nothing else.
+    let dpi = unsafe {
+        let _ = (DeleteObject(fonts.0.into()), DeleteObject(fonts.1.into()));
+        GetDpiForSystem()
+    };
+    (place.bottom - place.top) * 96 / dpi.max(96) as i32
 }
 
 fn wait(window: HWND, over: &dyn Fn() -> bool) -> Pressed {

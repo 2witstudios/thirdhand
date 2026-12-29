@@ -22,6 +22,9 @@ impl Crypto for Fixed {
     fn hash(&self, of: &[u8]) -> Option<[u8; 32]> {
         signed::hash(of)
     }
+    fn is_point(&self, key: &[u8; 65]) -> bool {
+        signed::is_point(key)
+    }
     fn signed(&self, key: &[u8; 65], hash: &[u8; 32], signature: &[u8; 64]) -> bool {
         signed::signed(key, hash, signature)
     }
@@ -184,6 +187,11 @@ fn what_is_no_key() {
     {
         assert_eq!(Key::read(wrong, &Fixed(0)), None, "{wrong}");
     }
+    // 65 bytes that begin as they should, and are no point of the curve.
+    assert!(Key::read(KEY, &Fixed(0)).is_some());
+    let other = if &KEY[50..51] == "A" { "B" } else { "A" };
+    let off = [&KEY[..50], other, &KEY[51..]].concat();
+    assert_eq!(Key::read(&off, &Fixed(0)), None);
 }
 
 #[test]

@@ -16,7 +16,9 @@ use crate::desk::Win;
 use crate::popups::Popups;
 use crate::read::{self, Key, Node, Walk};
 use crate::rows::{Lists, Tables};
-use crate::{No, apps, boxes, classic, clock, desk, ears, files, focus, order, pages, preview, quirks, uia};
+use crate::{
+    No, apps, boxes, classic, clock, desk, ears, files, focus, order, pages, panels, preview, quirks, uia,
+};
 
 /// Two reads in a row, with nothing done or heard between, are one read.
 const FRESH: Duration = Duration::from_millis(30);
@@ -279,7 +281,19 @@ impl Session {
         self.told = focus.filter(|id| !self.nodes.contains_key(id));
         let file_windows = files::windows(self.pid, &self.nodes, &mut self.asked);
         self.file_windows.clone_from(&file_windows);
-        let view = View { at, focus, default, files, file_windows, cut, loading, controls };
+        let withheld = panels::withheld(&self.nodes, &windows);
+        let view = View {
+            at,
+            focus,
+            default,
+            files,
+            file_windows,
+            withheld,
+            cut,
+            loading,
+            controls,
+            ..View::default()
+        };
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });
         Ok(view)
     }

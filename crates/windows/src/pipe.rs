@@ -56,6 +56,13 @@ impl Pipe {
         // SAFETY: writes to a number of ours.
         unsafe { GetNamedPipeClientProcessId(self.0.0, &mut pid) }.ok().map(|()| pid)
     }
+
+    /// The process that serves it.
+    pub fn server(&self) -> Option<u32> {
+        let mut pid = 0;
+        // SAFETY: the handle is open as long as this is, and the number lives here.
+        unsafe { GetNamedPipeServerProcessId(self.0.0, &mut pid) }.ok().map(|()| pid)
+    }
 }
 
 impl Read for Pipe {

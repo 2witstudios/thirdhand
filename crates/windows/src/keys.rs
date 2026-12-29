@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_KEYDOWN, W
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, bar, classic, clock, desk, ears, person, uia};
+use crate::{No, bar, classic, clock, desk, ears, panels, person, uia};
 
 struct Keys {
     ctrl: bool,
@@ -117,8 +117,8 @@ pub(crate) fn press(
         }
         let front = desk::front().ok_or(No::Changed)?;
         s.sure(front)?;
-        // To ask took a moment. A window only just coming forward isn't in front yet and would get the key, so first the app has
-        // to be done with that. The PC may be locked by then. The cursor is last: nothing after it asks, and the rest can take long.
+        // To ask took a moment. A window only just coming forward isn't in front yet and would get the key, so that has to be over
+        // first. The PC may be locked by then. The cursor comes last. In a window for files it is asked once more what that is.
         if !desk::answers(front, until) {
             return Err(No::Hung);
         }
@@ -128,6 +128,7 @@ pub(crate) fn press(
             clock::trace("the cursor has moved since the look");
             return Err(No::Changed);
         }
+        panels::may_press(s, front, None, chord, until)?;
         s.sent(front, closes, cursor, brings);
         return send(s.pid, &keys, front);
     }
@@ -140,8 +141,10 @@ pub(crate) fn press(
     let window = window.ok_or(No::Gone)?;
     s.sure(window)?;
     let Some(node) = node else { return Err(No::Front) };
+    let to = classic::field(&node).map_or(node.window, |f| f.0);
+    panels::may_press(s, window, Some(to), chord, until)?;
     s.sent(window, closes, None, brings);
-    if !post(&keys, classic::field(&node).map_or(node.window, |f| f.0)) {
+    if !post(&keys, to) {
         return Err(No::Front);
     }
     Ok(Answer::Shown)

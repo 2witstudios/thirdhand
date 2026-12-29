@@ -27,12 +27,14 @@ mod files;
 mod focus;
 mod front;
 mod held;
+pub mod icon;
 mod keys;
 mod kinds;
 mod look;
 mod menus;
 mod order;
 mod pages;
+mod panels;
 pub mod person;
 pub mod pipe;
 mod popups;
@@ -74,7 +76,8 @@ impl No {
     );
 
     fn trouble(self, permit: Permit) -> Trouble {
-        if self == No::Front { Trouble::NeedsFront(permit) } else { self.reading() }
+        let why = if self == No::Front { person::can_work(true).err() } else { Some(self) };
+        why.map_or(Trouble::NeedsFront(permit), No::reading)
     }
 
     /// Reading never needs the front.

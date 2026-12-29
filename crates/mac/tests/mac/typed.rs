@@ -39,6 +39,8 @@ pub(super) fn before_the_end(form: &Form) {
 
 /// One that comes while the app has the front is told with its own time, and at once. None that comes before or after is, also if it was made
 /// while the app had the front and macOS got it 120 ms late: then it goes to their app. So it is told if the form got it, and only then.
+/// Its time is macOS's own, which is after it was posted and before the form had it, however slow the machine is: on macOS 15 it was once
+/// 19 ms after the post.
 pub(super) fn told(form: &Form) {
     let mac = Mac::default();
     let app = mac.find(&form.run.to_string()).unwrap();
@@ -81,8 +83,19 @@ pub(super) fn told(form: &Form) {
             assert_eq!(told.len(), got[0], "a key {when}");
             assert_eq!(got[0], usize::from(when == "during"), "a key {when}");
             for at in told {
-                let off = at.since(pressed.unwrap()).max(pressed.unwrap().since(at));
-                assert!(off < Duration::from_millis(10), "{off:?} from its own time");
+                let came =
+                    form.told_by(0).iter().rev().find_map(|t| t.strip_prefix("it came at ")?.parse().ok());
+                let came = Moment(Duration::from_secs_f64(came.unwrap()));
+                let (posted, off) = (pressed.unwrap(), Duration::from_millis(5));
+                println!(
+                    "       told {:?} after the post, {:?} before the form had it",
+                    at.since(posted),
+                    came.since(at)
+                );
+                assert!(
+                    at + off >= posted && at <= came + off,
+                    "posted {posted:?}, told {at:?}, there {came:?}"
+                );
             }
         }
     }

@@ -14,7 +14,7 @@ use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
 
 mod person;
 mod stage;
-use person::{click_in, in_front, shown, tap, to_front};
+use person::{click_in, in_front, shown, tap, to_front, what_is_in_front};
 use stage::{Form, at_full, folder, open};
 
 const HOW: [&str; 2] = ["as ever", "without reports"];
@@ -102,10 +102,16 @@ fn an_app_goes_back_though_nothing_reports_it() {
             std::thread::yield_now();
         }
         comes.join().unwrap();
-        let before = typed();
+        let (before, front) = (typed(), what_is_in_front());
         person("types something");
         pass(&form, 200);
         let arrived = typed() > before;
+        if !arrived {
+            // As wrong as before. But one that comes late is something else than one that is lost.
+            println!("in front as they typed: {front}, and now: {}", what_is_in_front());
+            pass(&form, 2000);
+            println!("their key came within the next 2 s: {}", typed() > before);
+        }
         println!("{how}: it was there for {there:?}, their key arrived: {arrived}");
         if there > Duration::from_millis(150) || !arrived {
             wrong.push((round, there, arrived));

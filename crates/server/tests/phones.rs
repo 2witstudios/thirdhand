@@ -5,105 +5,32 @@
 #[path = "../../asking/tests/made_up/cipher.rs"]
 mod cipher;
 mod common;
+#[path = "phones/connect.rs"]
+mod connect;
+#[path = "phones/never.rs"]
+mod never;
+#[path = "phones/pc.rs"]
+mod pc;
 
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::io::BufReader;
+use std::sync::Arc;
+use std::sync::atomic::Ordering::SeqCst;
+use std::time::{Duration, Instant};
 
-use asking::Crypto;
-use cipher::{Fake, decoded, heard, key, signs};
+use cipher::{decoded, heard, signs};
 use common::asking::{NO, NOTHING, arguments, risky};
 use common::mute::{pause, until};
-use common::{Client, Desk, Friend, Paced, Person, TheirWindow, has, read};
-use engine::guard::{Question, Said};
+use common::{Client, Desk, Friend, Person, TheirWindow, has, read};
 use engine::{Engine, Limits};
-use hands::fake::apps;
+use pc::{Pc, pc, reaches_phones};
 use serde_json::{Value, json};
-use server::{Host, Signs, Window};
+use server::Host;
+use server::link::{self, Want};
 
 const ENDED: &str = "notifications/dev.thirdhand/ended";
 const BUSY: &str = "Another question to the person is open, so this step couldn't be asked about. It wasn't done. \
     Try again once that one is over. It can take 10 minutes or more.";
 const LOCKED: &str = "The computer was locked before this could be done";
-
-/// The computer with the window that phones answer beside.
-struct Pc {
-    window: TheirWindow,
-    here: Arc<Here>,
-}
-
-#[derive(Default)]
-struct Here {
-    locked: AtomicBool,
-    /// What stood in the window beside the phones, and how many stand there now.
-    shown: Mutex<Vec<String>>,
-    open: AtomicUsize,
-}
-
-impl Crypto for Pc {
-    fn random(&self) -> Option<[u8; 32]> {
-        Fake.random()
-    }
-    fn hash(&self, of: &[u8]) -> Option<[u8; 32]> {
-        Fake.hash(of)
-    }
-    fn signed(&self, key: &[u8; 65], hash: &[u8; 32], signature: &[u8; 64]) -> bool {
-        Fake.signed(key, hash, signature)
-    }
-}
-
-impl Signs for Pc {
-    fn computer(&self) -> String {
-        "p".repeat(63)
-    }
-    fn locked(&self) -> bool {
-        self.here.locked.load(SeqCst)
-    }
-    fn ask(&self, question: &Question, words: &str, over: &dyn Fn() -> bool) -> Said {
-        self.here.shown.lock().unwrap().push(words.to_owned());
-        self.here.open.fetch_add(1, SeqCst);
-        let said = self.window.ask(question, over);
-        self.here.open.fetch_sub(1, SeqCst);
-        said
-    }
-}
-
-impl Window for Pc {
-    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
-        self.window.ask(question, over)
-    }
-    fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool {
-        self.window.confirm(heading, words, over)
-    }
-    fn signs(&self) -> Option<&dyn Signs> {
-        Some(self)
-    }
-}
-
-/// Nobody is at the window, and the phones 1 and 2 are connected.
-fn pc(most: u64) -> (Desk, Arc<Here>) {
-    // Two agents in one app take turns there, before anyone is asked.
-    let mut other = apps::form(2);
-    (other.app.name, other.app.key) = ("Other".to_owned(), "other".to_owned());
-    let mut desk = Desk::new(vec![apps::form(1), other]);
-    let here = Arc::new(Here::default());
-    let Desk { fake, person, note, .. } = &desk;
-    let window = Pc { window: TheirWindow(Arc::clone(person)), here: Arc::clone(&here) };
-    let paced = Paced(Arc::clone(fake), Arc::clone(&person.pace));
-    let engine = Engine::new(Arc::new(paced), Limits::default());
-    let host = Host::new(engine, Box::new(window), Box::new(Friend), note.clone());
-    let most = Duration::from_millis(most);
-    desk.host = Arc::new(host.waiting_at_most(most, most));
-    desk.person.away.store(true, SeqCst);
-    assert!(desk.host.connect(key(1)) && desk.host.connect(key(2)));
-    (desk, here)
-}
-
-fn reaches_phones(desk: &Desk) -> Client {
-    let mut c = desk.client();
-    c.can = json!({"elicitation": {}, "extensions": {"dev.purepoint/signed-question": {}}});
-    c
-}
 
 struct Asked {
     state: Value,
@@ -361,9 +288,16 @@ fn a_stop_ends_it() {
 }
 
 #[test]
-fn sixteen_phones_are_the_most() {
-    let (desk, _) = pc(60_000);
-    assert!((3..=16).all(|n| desk.host.connect(key(n))));
-    assert!(!desk.host.connect(key(17)));
-    assert!(desk.host.connect(key(3)), "it is one of them");
+fn quitting_ends_it_and_a_later_yes_does_nothing() {
+    let (desk, here) = pc(60_000);
+    let mut c = reaches_phones(&desk);
+    let asked = asks(&mut c);
+    let (from, mut to, _end) = desk.connect(None);
+    let began = Instant::now();
+    assert_eq!(link::ask(Want::Quit, &mut BufReader::new(from), &mut to), Ok("ended".into()));
+    asked.is_told(&mut c, "stopped");
+    until("the window has closed", || here.open.load(SeqCst) == 0);
+    assert!(began.elapsed() < Duration::from_secs(3), "{:?}", began.elapsed());
+    let sent = asked.back(&mut c, risky(), asked.yes());
+    assert!(!read(&c.answer(sent)).0 && desk.record().is_empty());
 }
