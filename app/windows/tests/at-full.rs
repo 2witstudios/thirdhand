@@ -9,6 +9,9 @@
 use engine::rules::{Answer, Caller, Level, Rule, Where};
 
 #[cfg(windows)]
+#[path = "../src/settings.rs"]
+mod settings;
+#[cfg(windows)]
 #[path = "../src/stays.rs"]
 mod stays;
 

@@ -68,7 +68,7 @@ pub(super) fn plan(heading: &str, words: &str, buttons: &[(&str, Pressed)]) -> A
     let px = |n: i32| n * dpi / 96;
     let (margin, width) = (px(20), px(460));
     let fonts = (font(dpi, true), font(dpi, false));
-    let mut height = margin;
+    let (mut height, mut widths) = (margin, Vec::new());
     // SAFETY: measures on the screen's own surface, which is given back.
     unsafe {
         let dc = GetDC(None);
@@ -78,20 +78,28 @@ pub(super) fn plan(heading: &str, words: &str, buttons: &[(&str, Pressed)]) -> A
             height += draw(dc, text, &mut r, DT_WORDBREAK | DT_CALCRECT) + margin / 2;
             SelectObject(dc, was);
         }
+        let was = SelectObject(dc, fonts.1.into());
+        for (name, _) in buttons {
+            let mut r = RECT::default();
+            draw(dc, name, &mut r, DT_SINGLELINE | DT_CALCRECT);
+            widths.push((r.right + margin).max(px(120)));
+        }
+        SelectObject(dc, was);
         ReleaseDC(None, dc);
     }
-    let (wide, high, gap) = (px(120), px(34), margin / 2);
+    let (high, gap) = (px(34), margin / 2);
     let mut placed = Vec::new();
     // Three in a row, against the right edge.
-    for row in buttons.chunks(3) {
-        let mut left = width - margin + gap - row.len() as i32 * (wide + gap);
-        for (name, is) in row {
+    for (row, widths) in buttons.chunks(3).zip(widths.chunks(3)) {
+        let mut left = width - margin + gap - widths.iter().map(|wide| wide + gap).sum::<i32>();
+        for ((name, is), wide) in row.iter().zip(widths) {
             let r = RECT { left, top: height, right: left + wide, bottom: height + high };
             placed.push((r, (*name).to_owned(), *is));
             left += wide + gap;
         }
         height += high + gap;
     }
+    debug_assert!(placed.iter().all(|(r, ..)| r.left >= margin), "a row is wider than the window");
     height += margin - gap;
     let mut screen = RECT::default();
     // SAFETY: writes to a structure of ours.

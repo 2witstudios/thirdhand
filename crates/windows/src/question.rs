@@ -13,11 +13,13 @@ use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::Win32::UI::Input::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, w};
 
 use crate::turn::Turn;
+pub use crate::turn::{others_wait, wait_for_others};
 
 mod plan;
 use plan::{Asking, NOT_YET, draw, plan};
@@ -36,6 +38,9 @@ pub enum Pressed {
     /// The window couldn't be shown.
     Unseen,
 }
+
+/// A button, and what pressing it gives.
+pub type Button<'a> = (&'a str, Pressed);
 
 /// How often it looks whether it is over.
 const LOOK: u32 = 30;
@@ -197,13 +202,13 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
 
 /// Asks the person for a yes, and waits until they have answered or `over` is true.
 pub fn confirm(heading: &str, words: &str, over: &dyn Fn() -> bool) -> Pressed {
-    ask(heading, words, &[("Don’t Allow", Pressed::Dont), ("Allow", Pressed::Allow)], over)
+    ask(heading, words, &[("Don’t Allow", Pressed::Dont), ("Allow", Pressed::Allow)], true, over)
 }
 
-/// The same with these buttons, from left to right. One question at a time.
-pub fn ask(heading: &str, words: &str, buttons: &[(&str, Pressed)], over: &dyn Fn() -> bool) -> Pressed {
+/// The same with these buttons, from left to right, and `loud` if they don't expect it. One question at a time.
+pub fn ask(heading: &str, words: &str, by: &[Button<'_>], loud: bool, over: &dyn Fn() -> bool) -> Pressed {
     let Some(_turn) = Turn::take(over) else { return Pressed::Nothing };
-    let asking = plan(heading, words, buttons);
+    let asking = plan(heading, words, by);
     let (r, fonts) = (asking.place, asking.fonts);
     // The whole question is the window's name, which is what a screen reader reads out.
     let name = HSTRING::from(format!("{heading}\n{words}"));
@@ -238,7 +243,9 @@ pub fn ask(heading: &str, words: &str, buttons: &[(&str, Pressed)], over: &dyn F
         let answer = made.map_or(Pressed::Unseen, |window| {
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
             ASKING.set(Some(asking));
-            let _ = MessageBeep(MB_ICONWARNING);
+            if loud {
+                let _ = MessageBeep(MB_ICONWARNING);
+            }
             let answer = wait(window, over);
             ASKING.set(None);
             let _ = DestroyWindow(window);
@@ -247,6 +254,18 @@ pub fn ask(heading: &str, words: &str, buttons: &[(&str, Pressed)], over: &dyn F
         let _ = (DeleteObject(fonts.0.into()), DeleteObject(fonts.1.into()));
         answer
     }
+}
+
+/// For the tests: how high its window would be, in parts of which 96 are an inch.
+#[doc(hidden)]
+pub fn height(heading: &str, words: &str, buttons: &[Button<'_>]) -> i32 {
+    let Asking { place, fonts, .. } = plan(heading, words, buttons);
+    // SAFETY: the fonts are this one's, and takes nothing else.
+    let dpi = unsafe {
+        let _ = (DeleteObject(fonts.0.into()), DeleteObject(fonts.1.into()));
+        GetDpiForSystem()
+    };
+    (place.bottom - place.top) * 96 / dpi.max(96) as i32
 }
 
 fn wait(window: HWND, over: &dyn Fn() -> bool) -> Pressed {
