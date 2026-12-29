@@ -203,6 +203,7 @@ fn send(pid: u32, keys: &Keys, front: isize) -> Result<Answer, No> {
     // SAFETY: takes nothing.
     let there = || unsafe { GetForegroundWindow() }.0 as isize == front;
     if !there() {
+        clock::trace("something else is in front, so no key went");
         return Err(No::Changed);
     }
     // SAFETY: the list is passed with the size of what is in it.
