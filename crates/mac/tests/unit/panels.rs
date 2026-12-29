@@ -82,6 +82,8 @@ fn the_cursor_is_taken_from_no_name_of_a_file() {
         "TextField:renames Window Application",
         "TextField Row Outline Sheet:save Window:ordinary",
         "TextField:saved Cell Outline Sheet:open Window:ordinary",
+        // In columns.
+        "TextField List ScrollArea Browser Sheet:open Window:ordinary",
     ] {
         assert!(is_a_name(&around(told)), "{told}");
     }
@@ -98,6 +100,62 @@ fn the_cursor_is_taken_from_no_name_of_a_file() {
     ] {
         assert!(!is_a_name(&around(told)), "{told}");
     }
+}
+
+/// While such a window is open: what is around the cursor, whether that is all of it, and whether a click and a text go.
+#[test]
+fn a_click_takes_no_name_that_is_being_written_and_none_that_could_be_one() {
+    let near = |told: &str, whole| Near { all: around(told), free: false, whole };
+    let not = |why| Err(No::Cannot(why));
+    for (told, whole, click, text) in [
+        ("TextField Row Outline Sheet:open Window:ordinary", true, not(HALF), not(HALF)),
+        ("Outline Sheet:open Window:ordinary", true, Ok(()), Ok(())),
+        // It breaks off somewhere.
+        ("TextField Group", false, not(NOT_NOW), not(NOT_NOW)),
+        ("TextField:search Group", false, Ok(()), not(NOT_NOW)),
+        ("TextField:saved Group", false, Ok(()), not(NOT_NOW)),
+        ("TextField:saved Row", false, not(NOT_NOW), not(NOT_NOW)),
+        ("Browser Group", false, Ok(()), not(NOT_NOW)),
+        ("", false, not(NOT_NOW), not(NOT_NOW)),
+        ("", true, not(NOT_NOW), not(NOT_NOW)),
+    ] {
+        assert_eq!(leaves(&near(told, whole), Ok(true), false), click, "a click, {told}, {whole}");
+        assert_eq!(leaves(&near(told, whole), Ok(true), true), text, "a text, {told}, {whole}");
+    }
+    assert_eq!(leaves(&near("", true), Ok(false), false), Ok(()), "nothing has the cursor");
+    assert_eq!(leaves(&near("", true), Ok(false), true), not(NOT_NOW));
+    for text in [false, true] {
+        assert_eq!(leaves(&near("", true), Err(No::Hung), text), Err(No::Hung), "it didn't answer");
+        let free = Near { free: true, ..near("", false) };
+        assert_eq!(leaves(&free, Err(No::Hung), text), Ok(()), "no such window is open");
+    }
+}
+
+#[test]
+fn what_breaks_off_while_there_is_time_is_not_taken_for_an_ordinary_window() {
+    let window = |answer| a_window(said(answer)?);
+    for lost in [Lost::Unclear, Lost::Late] {
+        assert_eq!(window(Err(lost)), Err(Lost::Late), "{lost:?}");
+    }
+    assert_eq!(window(Err(Lost::Refused)), Err(Lost::Refused));
+    for lost in [Lost::Gone, Lost::Nothing] {
+        assert_eq!(window(Err(lost)), Ok(Default::default()), "none that is known: {lost:?}");
+    }
+    assert_eq!(window(Ok(vec![None])), Err(Lost::Late), "fewer answers than questions");
+}
+
+/// Else one part that can't say its name would stop every click in its app.
+#[test]
+fn only_what_can_be_a_window_has_to_say_its_name() {
+    let of = |role: Option<&str>, id: Option<&str>| {
+        a_window([role, Some(""), id].map(|told| told.map(str::to_owned))).map(|[role, _, id]| [role, id])
+    };
+    assert_eq!(of(Some("AXSheet"), Some(OPENS)), Ok(["AXSheet", OPENS].map(str::to_owned)));
+    assert_eq!(of(Some("AXGroup"), None), Ok(["AXGroup", ""].map(str::to_owned)));
+    for role in [Some("AXSheet"), Some("AXWindow"), Some(""), None] {
+        assert_eq!(of(role, None), Err(Lost::Late), "{role:?}");
+    }
+    assert_eq!(of(None, Some("")), Err(Lost::Late), "its role isn't known");
 }
 
 /// By the button alone: that is asked about with the file's name. A double click is judged by the engine, which asks.
@@ -218,7 +276,7 @@ fn what_is_not_known_in_a_window_for_files_is_withheld() {
         let about = |c: &Control| {
             let (_, _, id) = *WINDOW.get(c.id.0 as usize).expect("nothing is asked of a page");
             let subrole = if id == "search" { "AXSearchField" } else { "" };
-            Ok([String::new(), subrole.into(), if id == "panel" { panel } else { id }.into()])
+            Ok(["", subrole, if id == "panel" { panel } else { id }].map(|told| Some(told.to_owned())))
         };
         let found = withheld(&mut all, about).expect("nothing is late");
         assert!(found.iter().all(|(_, why)| *why == WHY));
@@ -228,6 +286,21 @@ fn what_is_not_known_in_a_window_for_files_is_withheld() {
     assert_eq!(of("open-panel"), [4, 8, 9, 10, 11, 12, 15, 17, 18, 19, 20]);
     assert_eq!(of("save-panel"), [4, 9, 12, 15, 18, 19, 20]);
     assert_eq!([all[0].role, all[2].role], [Role::Window, Role::Dialog], "what kind it is said to be");
+    // Safari's column view has parts that don't say what they are, and was not read at all for one of them.
+    let one = |late: u64| {
+        move |c: &Control| match WINDOW[c.id.0 as usize] {
+            _ if c.id.0 == late => Ok([const { None }; 3]),
+            (.., id) => {
+                Ok(["", "", if id == "panel" { OPENS } else { id }].map(|told| Some(told.to_owned())))
+            }
+        }
+    };
+    // The button that opens, and the field that a menu brings up.
+    for part in [13, 20] {
+        let found = withheld(&mut all, one(part)).expect("a part that can't say costs nobody the rest");
+        assert!(found.iter().any(|(id, _)| id.0 == part), "and isn't used: {part}");
+    }
+    assert_eq!(withheld(&mut all, one(2)), Err(Lost::Late), "a window that can't say may be such a window");
     assert_eq!(
         withheld(&mut all, |_| Err(Lost::Late)),
         Err(Lost::Late),

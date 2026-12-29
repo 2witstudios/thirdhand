@@ -258,7 +258,7 @@ pub(crate) fn fields(run: i32) -> Vec<String> {
     found
 }
 
-fn get(el: &AXUIElement, what: &str) -> Option<CFRetained<CFType>> {
+pub(crate) fn get(el: &AXUIElement, what: &str) -> Option<CFRetained<CFType>> {
     let mut out: *const CFType = std::ptr::null();
     // SAFETY: the name outlives the call, and the place is ours.
     let said = unsafe { el.copy_attribute_value(&CFString::from_str(what), NonNull::from(&mut out)) };
@@ -277,7 +277,7 @@ fn inside(el: &AXUIElement) -> Vec<CFRetained<AXUIElement>> {
 }
 
 /// The first one in this app whose `what` is that, not looked for in these roles.
-fn find(run: i32, what: &str, that: &str, skip: &[&str]) -> Option<CFRetained<AXUIElement>> {
+pub(crate) fn find(run: i32, what: &str, that: &str, skip: &[&str]) -> Option<CFRetained<AXUIElement>> {
     let text = |el: &AXUIElement, what| Some(get(el, what)?.downcast::<CFString>().ok()?.to_string());
     // SAFETY: any number will do.
     let mut left = vec![(unsafe { AXUIElement::new_application(run) }, 0)];
