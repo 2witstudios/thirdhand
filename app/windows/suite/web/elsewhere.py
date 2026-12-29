@@ -72,7 +72,7 @@ def round_(row, n):
     else: said = puts("go"); moved = int(said[5:]) / 1000 if said.startswith("gone") else 0; moved or saw.append(said)
     key.join(); ok, out, ms = answer[0]; time.sleep(.5); now = traced(before); went = [at for at, l in now if l == "a key goes"]; free.set()
     page, bar = "z" in "".join(d[6:] for d in did[had:] if d.startswith("field=")), value(); there = "the page" if page else "the browser's own" if bar.startswith("z") else "nowhere"
-    end = f"judged {judged}, " + ("held back" if any(MOVED in l for _, l in now) else "refused" if not went else f"arrived in {there}"); wrong = bool(went) and (page and judged == "for the app's own" or there == "the browser's own" and judged == "for the page")
+    end = f"judged {judged}, " + ("held back" if any(MOVED in l for _, l in now) else "refused by the rule for the browser's own field, so it says nothing of the last look" if not went and "field of the browser's own" in out else "refused for something else" if not went else f"arrived in {there}"); wrong = bool(went) and (page and judged == "for the app's own" or there == "the browser's own" and judged == "for the page")
     late = round((went[-1] - moved) * 1000) if went and moved else None; all_[row][end + (" WRONG" if wrong else "")] += 1
     print(f"   {row} {n}: {end}{' WRONG' if wrong else ''}; sent {late} ms after the cursor was let go; {ms} ms; before it Windows named {had_!r}, after it {puts('who')!r}; the address field {bar!r}; {lines(one[1])} {lines(out)} {saw}", flush=True)
     return wrong, late
