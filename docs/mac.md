@@ -293,6 +293,27 @@ them. A page can draw such a box without calling it one, and then nobody can tel
 - **Known limit:** something in a row, without a name of its own, can go by its help text or placeholder if its app couldn't
   tell which text is its label. Outside rows it has no name then.
 
+## Whose a frame is that its page hides
+
+A page can say that its frame is nothing (`<iframe role=none>`, `role=presentation`). Both browsers then give what is in it as a group
+without a name instead of as a page, so it looked like the page's own: a website with a Never was read and clicked in such a frame. Before
+the mend that was so in both browsers on macOS 15 and 26, and with it in none of about 70 ways to hide a frame (run 52543850011,
+`crates/mac/tests/mac/cases.rs`).
+
+- **Chrome says whose it is.** The group has the address of the frame's page (`AXURL`). A picture with links in it is a group with an
+  address too, one that the page chose. What tells them apart is that everything inside a page lists `AXFocusableAncestor` among its
+  attributes, and the page itself doesn't. That is from Chromium's source, and held on both systems. A Chrome that lists it no more would
+  make each of those pictures a website of its own, which the row `no-frames` shows. All with an address is asked, whatever it is called,
+  but for links and pictures.
+- **Safari doesn't say.** Each part of a page tells where its page's text begins (`AXStartTextMarker`). If that is another place than the
+  page itself tells, or none, the part is another page's, and its website can't be told, also if it is the same as the page's around it. A
+  page can change between the two answers, so both are asked anew, three times at most.
+- **What it costs** can't be seen among the rest: half of the reads of the rows took up to 17 ms with it, and up to 19 ms without.
+- **Not noticed:** Chrome answers for a whole window at once, and what it couldn't tell there is left out without a word. A frame whose
+  address was left out like that would be the page's own. By Chromium's source that answer is only ever left out where there is no address,
+  so this hasn't been seen.
+- **A row or cell without a name goes by the words in it**, but not by those of a frame: they are another website's.
+
 ## An error means that nothing was done
 
 Once something was asked of the app, only its answer that it has no such action or value is an error. Everything else is
