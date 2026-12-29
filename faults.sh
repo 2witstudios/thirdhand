@@ -211,7 +211,7 @@ save-of-theirs-by-its-name@first ~ first.rs ~ is_some_and(|c| c.is("s") && comma
 save-of-theirs-as-a-draft@first ~ first.rs ~ is_some_and(|l| drafts(l)) ~ is_some_and(|_| false)
 save-of-theirs-in-front@first ~ front.rs ~ self.table.strange.set(self.refs.borrow().strange(view)); ~ 
 save-of-theirs-in-any-window@first ~ find.rs ~ { view.around(c.id) } else ~ { let _ = c; &view.controls[..1] } else
-save-of-theirs-called-by-the-first@first ~ says.rs ~ view.around(c.id),\n        _ => scope(app, view, action.control()) ~ { let _ = c; &view.controls },\n        _ => scope(app, view, action.control())
+save-of-theirs-called-by-the-first@first ~ says.rs ~ Cursor::In(c) => Some(c.id), ~ Cursor::In(_) => None,
 first-where-it-was-used@first ~ first.rs ~ table.strange.get() && beside( ~ beside(
 beside-only-where-unused@first ~ guard.rs ~ let beside = first::beside( ~ let beside = first::may(
 ref-for-any-new-one@generated ~ find.rs ~ gone.get(l).filter(|_| new) ~ gone.values().next().filter(|_| new)
@@ -301,7 +301,7 @@ later-where-it-is-kept@later ~ guard.rs ~ table.kept.get() || ~
 later-over-a-rule@later ~ guard.rs ~ || table.asks_for(&deed) ~
 later-by-any-rule@later ~ table.rs ~ r.answer == Answer::Ask && named(r) ~ r.answer == Answer::Ask
 later-with-no-question@later ~ held.rs ~ risks.extend(waits.as_ref().map(|_| Risk::Unclear)); ~
-later-also-a-deed@later ~ later.rs ~ let own = deed() || ~ let own =
+later-also-a-deed@later ~ later.rs ~ !deed() && found ~ found
 later-also-what-costs@later ~ later.rs ~ && *r != Risk::Pay ~
 later-also-at-once@later ~ later.rs ~ at_once(&said(scope(app, view, Some(c)))) || ~
 later-also-warned-of@later_told ~ later.rs ~ || warns(&said(dialog)) ~
@@ -324,7 +324,7 @@ later-instructs-any-first@later_told_what ~ instructs.rs ~ if CHOOSE.contains(fi
 later-instructs-short@later_told_what ~ instructs.rs ~ || chooses(t) && words(t).contains(" access ") ~
 later-instructs-with-others@later_told_what ~ instructs.rs ~ !told && parts ~ (!told || true) && parts
 later-unread@later_told_what ~ later.rs ~ || close::unread(view, dialog, c) ~
-later-language-is-a-yes@later_told_what ~ later.rs ~ && !language(c, view); ~ ;
+later-language-is-a-yes@later_told_what ~ instructs.rs ~ && !language(c, view) ~
 later-instructs-beside-more@later_told_what ~ instructs.rs ~ .all(|one| excused(one) || ~ .any(|one| excused(one) ||
 later-soon@later_told_what ~ instructs.rs ~ SOON.has(&words(t)) || ~
 later-details-no-question@later_told_what ~ instructs.rs ~ one.trim_end().ends_with('?') && ~
@@ -332,10 +332,14 @@ later-details-seen@later_told_what ~ instructs.rs ~ && !SEEN.has(&rest) ~
 later-details-another-deed@later_told_what ~ instructs.rs ~ !risks(&rest).is_empty() || ~
 later-details-binds@later_told_what ~ instructs.rs ~ || names::binds(&rest); ~ ;
 later-no-rows@later_told_what ~ later.rs ~ matches!(c.role, Role::Row | Role::Option) && c.of.is_none() => ~ matches!(c.role, Role::Row | Role::Option) && false =>
-later-row-says-yes@later_told_what ~ later.rs ~ || row && yes(name) ~
+later-row-says-yes@later_told_what ~ later.rs ~ !(row && answering(c, view) || warned) ~ !warned
 later-row-with-a-price@later_told_what ~ later.rs ~ || !amounts(name).is_empty(); ~ ;
 later-row-both-chosen@later_told_what ~ held.rs ~ (h.c, h.said, h.risks) = ~ let _ =
 later-row-gone-is-over@later_told_what ~ held.rs ~ |c| !picks(c) && over(&c.label) && gone(c) ~ |c| over(&c.label) && gone(c)
+option-asked-as-a-button@later_told_what ~ risk.rs ~ if c.role == Role::Option && waits ~ if false && waits
+option-by-itself-anywhere@later_told_what ~ risk.rs ~ if c.role == Role::Option && waits(app, c, view) => ~ if c.role == Role::Option =>
+option-long-is-content@later_told_what ~ choosing.rs ~ if c.role == Role::Row && !blank ~ if !blank
+menu-item-is-an-option@later_told_what ~ later.rs ~ matches!(c.role, Role::Row | Role::Option) && c.of ~ matches!(c.role, Role::Row | Role::Option | Role::MenuItem) && c.of
 later-language-beside-a-no@later_told_what ~ instructs.rs ~ list().all(|o| code(&o.label)) && ~
 later-language-alone@later_told_what ~ instructs.rs ~ && list().any(|o| o.id != c.id && o.label.contains('-')) ~
 later-only-the-button-known@later ~ held.rs ~ || !(came || turns(&c.label) || harmless(&c.label)) ~
@@ -386,6 +390,24 @@ file-open-is-read-with-it@file_window_held ~ asking.rs ~ {first}{}{}", part((OPE
 file-always-with-what-is-open@file_window_held ~ asking.rs ~ found.open.first().map(|_| NEVER_ASKED) ~ None
 file-sum-of-its-path@file_window_held ~ held.rs ~ sale: found.gives_files(), ~ sale: false,
 file-called-like-a-refusal@file_window ~ own.rs ~ c.id == w.open || c.role != Role::Button || ~ c.id == w.open ||
+window-named-is-the-first@which_window ~ says.rs ~ all.iter().position(|c| c.id == id)); ~ all.iter().position(|c| c.id == id)).map(|_| 1);
+window-named-though-it-may-be-another@which_window ~ says.rs ~ names.all(|name| name == first) ~ true
+window-named-is-the-other@which_window ~ says.rs ~ return around.last().unwrap_or_default(); ~ if let Some(its) = around.last() { return its; } return all.iter().filter(own).map(name).last().unwrap_or_default();
+window-named-by-its-page@which_window ~ says.rs ~  && !drawn(c); ~ ;
+window-named-without-its-dialog@which_window ~ says.rs ~ matches!(c.role, Role::Window | Role::Dialog) && !drawn ~ matches!(c.role, Role::Window) && !drawn
+window-unnamed-beside-a-menu@which_window ~ says.rs ~ filter(|c| c.depth == 0).filter(own) ~ filter(|c| c.depth == 0)
+browser-tab-told@drafts ~ draft.rs ~ (window.contains(&plainly(&c.label)) || !with(c)) ~ !with(c)
+browser-tab-untold-though-it-says-more@which_window ~ draft.rs ~ (window.contains(&plainly(&c.label)) || !with(c)) ~ true
+browser-tab-of-another-window@which_window ~ draft.rs ~  || !with(c)) ~ )
+browser-tab-untold-beside-a-menu@which_window ~ draft.rs ~ is_none_or(|all| beside(all) || has(all, c.id)) ~ is_none_or(|all| has(all, c.id))
+file-row-is-an-address@file_window_asks ~ reach.rs ~  || view.file_windows.iter().any(|w| w.holds(c, view)) ~ 
+file-window-told-whole@file_window_asks ~ draft.rs ~ files.is_none_or(|w| w.chosen(c, view)) ~ true
+file-window-without-what-is-chosen@file_window_asks ~ handing.rs ~ c.selected && in_list(c) && self.holds(c, view) ~ false
+file-window-though-the-cursor-is-elsewhere@file_window_asks ~ handing.rs ~ known && on.iter().all(|c| w.holds(c, view)) ~ known
+file-window-though-the-cursor-is-unknown@file_window_asks ~ handing.rs ~ (Action::Keys(..), _) => return None, ~ 
+file-window-tells-the-sums-of-the-page@file_window_asks ~ draft.rs ~ !found.sale && files.is_none() ~ !found.sale
+file-row-clicked-unasked@file_window_asks ~ risk.rs ~ c.role == Role::Row && view.file_windows ~ false && view.file_windows
+file-window-tells-the-files@file_window_asks ~ asking.rs ~ files_from.is_none() && amounts(t) ~ amounts(t)
 withheld-is-used@file_window_withheld ~ guard.rs ~ no.or_else(|| withheld(app, action, view, table)) ~ no.or_else(|| withheld(app, action, view, table).filter(|_| false))
 withheld-window-told-to-all@file_window_withheld ~ handing.rs ~ if names_pages(app, table) { why } else { NOT_NOW } ~ if names_pages(app, table) || true { why } else { NOT_NOW }
 withheld-window-stays-open@file_window_withheld ~ handing.rs ~ chord.key == "escape" && !chord.commands()) ~ chord.key == "none" && !chord.commands())
@@ -412,6 +434,24 @@ held-not-for-a-key@held_seen ~ held.rs ~ || c.role.unfolds() ~
 held-not-for-rows@held_seen ~ held.rs ~ c.in_page() && c.role == Role::Row ~ false
 held-not-for-options@held_seen ~ held.rs ~ chooses(c) || matches!(c.role, Role::Option | Role::Row) ~ chooses(c)
 held-not-for-the-menu@held_seen ~ held.rs ~ Thing::Item(path) => harms || saves(path) ~ Thing::Item(_) => harms
+files-pasted@pasted ~ clipboard.rs ~ if holds == Holds::Plain { ~ if holds != Holds::Unknown {
+untold-pasted@pasted ~ clipboard.rs ~ if holds == Holds::Plain { ~ if holds != Holds::Files {
+pasted-where-nobody-looks@pasted ~ clipboard.rs ~ clipboard.unwrap_or_default().holds ~ clipboard.map_or(Holds::Plain, |c| c.holds)
+paste-by-a-kept-yes@pasted ~ clipboard.rs ~ habit: None, given, ..found ~ habit: None, given: given.filter(|_| false), ..found
+paste-by-another-letter@pasted ~ clipboard.rs ~ (c.is("v") || !c.key.is_ascii()) ~ c.is("v")
+paste-by-its-key-alone@pasted ~ clipboard.rs ~ let sure = by_key || reach(app, action, view).iter().any(by_name); ~ let sure = by_key; let _ = by_name;
+paste-by-its-name-alone@pasted ~ clipboard.rs ~ let sure = by_key || ~ let sure = by_key && false ||
+paste-for-all-in-its-step@pasted ~ clipboard.rs ~ .filter(|_| matches!(action, Action::Keys(..) | Action::Menu(_))) ~ .filter(|_| true)
+paste-in-an-unknown-language@pasted ~ clipboard.rs ~ && table.beside_paste; ~ && false;
+paste-only-into-browsers@pasted ~ clipboard.rs ~ app.kind == Kind::Browser || view ~ app.kind == Kind::Browser && view
+paste-where-no-page-is@pasted ~ clipboard.rs ~ (may && page(app, view)).then ~ may.then
+paste-in-what-was-not-read@pasted ~ clipboard.rs ~ .is_empty() || unread() ~ .is_empty() || unread() && false
+clipboard-not-compared@pasted ~ clipboard.rs ~ if self.hands.clipboard() != clipboard => Err ~ if self.hands.clipboard() != clipboard && false => Err
+clipboard-changed-unsaid@pasted ~ clipboard.rs ~ sure: true }) if hands.clipboard() != clipboard ~ sure: true }) if hands.clipboard() != clipboard && false
+copied-by-itself-called-pasted@pasted ~ clipboard.rs ~ sure: true }) if ~ .. }) if
+paste-into-a-missing-page@pasted_unseen ~ clipboard.rs ~ shows || !view.pageless.is_empty() || ~ shows ||
+paste-into-a-page-that-comes-in-front@pasted_unseen ~ front.rs ~ self.table.pastes.set(look(hands, self.table, &app, &action, view)); ~ let _ = hands;
+a-yes-for-any-clipboard@pasted ~ asking.rs ~ clipboard.map(|what| (what, view.focus)) ~ clipboard.map(|_| view.focus)
 undrawn-in-browsers-alone@undrawn_apps ~ done_on.rs ~ own_or_untold) || into()) ~ own_or_untold) || into() && false)
 covered-costs-the-others@undrawn_apps ~ lacks.rs ~ || why == Some(COVERED) && !around.is_empty(); ~ || why == Some(COVERED) && false;
 held-not-for-return@held ~ held.rs ~ Thing::Sent(..) | Thing::Hidden(_) => true, ~ Thing::Sent(..) => false,
@@ -452,6 +492,8 @@ yes-for-another-selected-option@selected_options ~ asking.rs ~ filter(|c| c.sele
 selected-option-not-seen@selected_options ~ receipt.rs ~ _ if in_list(c) => ~ _ if in_list(c) && c.role == Role::Row =>
 selected-option-not-committed@selected_options ~ set.rs ~ matches!(c.role, Role::Tab | Role::Disclosure) ~ matches!(c.role, Role::Tab | Role::Option | Role::Disclosure)
 selected-option-done-by-sending@selected_options ~ using.rs ~ (!in_list(o) || self.kind == Kind::Keeps) ~ (!in_list(o) || o.role == Role::Option || self.kind == Kind::Keeps)
+option-said-of-another@selected_options ~ says.rs ~ rows || !in_list(t) || ~ rows || t.role != Role::Row ||
+ticked-option-not-said@selected_options ~ says.rs ~  || t.role == Role::Option && ticked(t) ~ 
 marked-option-is-selected@selected_options ~ set.rs ~ (c.role, Role::Row | Role::Option) && c.of.is_none() ~ (c.role, Role::Row | Role::Option)
 LIST
 }

@@ -7,6 +7,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::asking::{self, Exactly, Words};
+use crate::clipboard::{self, Pastes};
 pub use crate::deed::{Case, No};
 use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
 use crate::first;
@@ -48,6 +49,7 @@ struct Leave {
     paused: Option<Moment>,
     first: Option<Moment>,
     beside: bool,
+    pastes: Option<Pastes>,
 }
 
 impl Permit {
@@ -97,6 +99,11 @@ impl Permit {
     /// they have done anything since, it is [`Trouble::Changed`](crate::hands::Trouble::Changed).
     pub fn paused(&self) -> Option<Moment> {
         self.0.paused
+    }
+
+    /// What it was judged to paste into a page, if it may.
+    pub(crate) fn pastes(&self) -> Option<Pastes> {
+        self.0.pastes
     }
 
     pub(crate) fn pause(&mut self, at: Moment) {
@@ -189,8 +196,9 @@ impl Guard {
             let (ticket, paused) = (Ticket(self.given.fetch_add(1, Ordering::Relaxed)), None);
             let first = table.shown.filter(|_| first::may(table, app.kind, action));
             let beside = first::beside(table, app.kind, action);
+            let pastes = table.pastes.get();
             let (app, action, agent) = (app.clone(), action.clone(), table.agent(ticket));
-            let leave = Leave { app, action, ticket, agent, by, yes, goes, paused, first, beside };
+            let leave = Leave { app, action, ticket, agent, by, yes, goes, paused, first, beside, pastes };
             Verdict::Go(Permit(Box::new(leave)))
         };
         // Closing a list that we opened is tidying up. A question for it would first close the list, and so on.
@@ -202,6 +210,7 @@ impl Guard {
         }
         let looks = !marked && looks_into(app, action, view, *stood);
         let found = risk::of(app, action, view, *marked).filter(|_| !looks);
+        let found = clipboard::note(table, &case, found);
         let found = held::along(&case, found);
         let found = first::theirs(table, &case, found);
         let deed = deed(app, action, view, found.as_ref());
@@ -257,7 +266,7 @@ impl Guard {
                 let Words { text: what, first, goes: along, lacks } = what.unwrap_or_else(|| words(&found));
                 let confirms = asking::confirming(&case, &deed.button.name);
                 let offer = offer(&ruling, &deed, *marked, confirms, lacks);
-                let exactly = Exactly::of(&case, &found);
+                let exactly = Exactly::of(&case, &found, table.pastes.get());
                 let mut question = Question {
                     // A file is for the website, whatever that calls its window.
                     window: if found.given.as_ref().is_some_and(Given::is_known) {
