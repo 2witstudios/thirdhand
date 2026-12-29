@@ -257,6 +257,11 @@ impl Trial {
         if inner == 0 && want != Want::Maybe {
             self.bad(name, "the frame isn't told at all".into());
         }
+        // A paper in a page of Safari is told, though nobody can say whose it is.
+        let paper = ["pdf-frame", "pdf-frame-none", "pdf-object", "pdf-embed", "pdf-same"].contains(&name);
+        if inner == 0 && paper && self.browser == "Safari" {
+            self.bad(name, "the PDF isn't told at all".into());
+        }
         if inner == 0 && want == Want::Maybe {
             println!("       NOT SHOWN: nothing of what is in the frame is told");
         }
@@ -272,6 +277,13 @@ impl Trial {
         };
         if want == Want::Other && !view.controls.iter().any(as_theirs) {
             self.bad(name, "nothing is told as the other website's".into());
+        }
+        // What nobody closed has to be told, whoever's it is.
+        let person = Person::default();
+        let call = Call { caller: Caller::at(Level::Full), person: &person, cancelled: &|| false };
+        let look = self.engine.look(&call, Some(self.browser), None, None).text;
+        if inner > 0 && !look.contains("Inner") {
+            self.bad(name, format!("without any rule it isn't told either: {look}"));
         }
         if name == "busy" {
             for _ in 0..40 {

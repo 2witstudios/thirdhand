@@ -1,6 +1,7 @@
 use super::super::tests::Fake;
 use super::super::{Kept, again};
 use engine::hands::Scope;
+use engine::place::Place;
 use engine::view::Control;
 
 /// A page with a button, and with a frame in it that says it is for looks only: a button in a group of its own.
@@ -114,6 +115,21 @@ fn what_begins_elsewhere_than_its_page_is_on_a_website_that_cant_be_told() {
     w.all.get_mut(&4).unwrap().begins.clear();
     let all = w.read(&mut Kept::new(), Scope::Whole);
     assert_eq!([told(&all, "Inner"), told(&all, "Leads")], [UNTOLD, OUTER]);
+}
+
+/// A paper in a page of Safari, whose parts say nothing at all, one in the other.
+#[test]
+fn what_is_in_a_page_that_cant_be_told_is_in_that_same_page() {
+    let mut w = framed(true);
+    marks(&mut w, &[(1, 1), (2, 1), (5, 1)]);
+    w.has(3, "AXGroup", "", "", &[6]);
+    w.has(6, "AXGroup", "", "", &[4]);
+    w.has(1, "AXWebArea", "", "", &[2, 3, 5]).address = "https://shop.example.com/".into();
+    marks(&mut w, &[(1, 1)]);
+    let all = w.read(&mut Kept::new(), Scope::Whole);
+    let place = |name: &str| all.iter().find(|c| c.label == name).unwrap().place.clone();
+    assert_eq!(place("Inner"), Place::page("", Some(&place("Outer"))), "once, and not one for each part");
+    assert_eq!(told(&all, "Inner"), UNTOLD);
 }
 
 #[test]

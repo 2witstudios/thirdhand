@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use engine::place::Place;
+use engine::place::{Place, Site};
 
 use super::{Facts, Spot, Tree, Walk};
 use crate::ax::Lost;
@@ -99,7 +99,10 @@ impl<T: Tree> Walk<'_, T> {
             None => self.tree.is_webkit(el)?,
         };
         self.pages.push(Page { el: el.clone(), begins: f.begins.clone(), others: Vec::new(), webkit });
-        let place = Place::page(address, Some(&at.place));
+        // Of what is in a page that can't be told nobody can say more. Each part as a page of its own would leave the ones around
+        // it empty, and those aren't told.
+        let same = !begins && address.is_empty() && at.place.sites().first() == Some(&&Site::Untold);
+        let place = if same { at.place.clone() } else { Place::page(address, Some(&at.place)) };
         Ok(Whose { place, page: Rc::from(address), within: Some(self.pages.len() - 1), begins })
     }
 }

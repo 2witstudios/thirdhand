@@ -138,6 +138,9 @@ impl Trial {
         let (did, asked, text) = self.does(self.asks(), &json!([{ "do": "press", "target": "x" }]));
         self.no_yes(name, &did, &text);
         all.push(("a key", asked, cursor.as_ref().is_some_and(in_it)));
+        // A field can hold the button's words too, and a click in one asks nothing.
+        let is = |c: &&Control| c.role == Role::Button && words(c).contains("Inner button");
+        let button = button.and_then(|_| view.controls.iter().find(is));
         // One that can't be told stays shut to the agent, so there it finds no button.
         if let Some(b) = button.filter(|b| !b.place.sites().contains(&&Site::Untold)) {
             let mut caller = self.asks();
