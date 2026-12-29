@@ -14,11 +14,10 @@ use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
-use block2::RcBlock;
 use engine::hands::Moment;
 use objc2_core_foundation::{CGPoint, CGRect};
-use objc2_foundation::NSOperationQueue;
 
+use crate::apps::on_main;
 use crate::{clock, lock};
 
 mod panel;
@@ -240,12 +239,6 @@ fn comes_to(shared: &Shared, stand: Stand) {
     }
     drop(now);
     shared.1.notify_all();
-}
-
-/// Has the main thread do something. These are done in the order they are asked for.
-fn on_main(what: impl Fn() + Send + 'static) {
-    // SAFETY: the block owns all it has, and all of that may be used from any thread.
-    unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&RcBlock::new(what)) };
 }
 
 /// Asks the person, and waits until they have answered or `over` is true. How long that is, is for `over` to say: it is asked
