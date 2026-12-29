@@ -70,7 +70,9 @@ class Test:
                 u.SetWindowPos(H(over), H(-2), 0, 0, 0, 0, 0x13); u.ShowWindow(H(over), 7); u.ShowWindow(H(self.h), 4); mcp.stop(); u.ShowWindow(H(over), 4); u.SetWindowPos(H(over), H(-1), 40, 40, 940, 600, 0x10); time.sleep(.1)
                 over_it = all(top_at(x, y) == over for x in (62, 510, 958) for y in (62, 340, 618))
                 if not over_it or not until(lambda: not drawn(self.h), 8) or not self.changes(): got["doesn't count"] += 1; print(f"   covered {k}: their window lies over it {over_it}, still drawn {drawn(self.h)}", flush=True); continue
-                self.c = mcp.start(full=True); hidden = not drawn(self.h); at = len(self.w.posts); _, out, _ = self.c.act(self.app, ("click", f"Option {self.n - 1}")); until(lambda: self.since("pressed", at), .1)
+                self.c = mcp.start(full=True); hidden = not drawn(self.h); at = len(self.w.posts)
+                if k % 2 and self.number(self.c.look(self.app)[1]) == self.n - 1: got["OLD"] += 1
+                _, out, _ = self.c.act(self.app, ("click", f"Option {self.n - 1}")); until(lambda: self.since("pressed", at), .1)
                 got["WRONG PRESS" if self.since("pressed", at) else "nothing pressed" if hidden else "doesn't count"] += 1; at = len(self.w.posts); _, out, _ = self.c.act(self.app, ("click", f"Option {self.n}"))
                 if not until(lambda: self.since("pressed", at), 1): got["the right one isn't pressed"] += 1; print("  ", out[:400], flush=True)
         finally: person.kill()
@@ -92,6 +94,18 @@ class Test:
         for (which, ms, what), got in SUM.items():
             if which == name: print(f"BACK {name}, {ms} ms, {what}: {dict(got)}", flush=True)
         return sum(n for (which, _, _), got in SUM.items() if which == name for r, n in got.items() if r in ("OLD", "WRONG PRESS", "not told")), sum(sum(got.values()) - got["doesn't count"] for (which, _, _), got in SUM.items() if which == name)
+    def turns(self, row, many, waits):
+        """The same rounds with main's program too, if there is one, in turns on this machine. What came of ours, and of main's."""
+        ours, out = mcp.FULL, {}
+        whose = [("", ours)] + ([(" ON MAIN", ours.with_name("at-full-main.exe"))] if ours.with_name("at-full-main.exe").exists() else [])
+        try:
+            for done in range(0, many, 6):
+                for name, exe in whose:
+                    mcp.stop(); mcp.FULL = exe; self.c = mcp.start(full=True); slow, self.slow = self.slow, 0; self.changes(); self.known(); self.slow = slow
+                    out[name] = self.rounds(row + name, min(6, many - done), waits)
+        finally: mcp.stop(); mcp.FULL = ours; self.c = mcp.start(full=True)
+        if " ON MAIN" in out: print(f"SUM {row} ON MAIN: {out[' ON MAIN'][0]} wrong of {out[' ON MAIN'][1]}", flush=True)
+        return out[""]
     def price(self, name):
         """What a look and a step take while nothing is hidden."""
         looks, steps = [], []; assert self.known()
@@ -189,16 +203,17 @@ if __name__ == "__main__":
         if not test.in_sight(2 if "sight" in sys.argv else 8): raise SystemExit("a page in sight isn't told or pressed, so nothing else here would say anything")
         if "sight" in sys.argv: raise SystemExit(bool(BAD))
         test.price("as it is"); [p.start() for p in busy]
-        wrong, all_ = test.rounds("as it is", many); print(f"SUM as it is: {wrong} wrong of {all_}", flush=True)
-        if wrong or all_ < many * 5: bad(f"{wrong} wrong of {all_} rounds that count")
-        got = test.covered("as it is", max(5, many // 2))
-        if got["WRONG PRESS"] or got["the right one isn't pressed"] or got["nothing pressed"] < 3: bad(f"covered: {dict(got)}")
+        wrong, all_ = test.turns("as it is", many, (0, 50)); print(f"SUM as it is: {wrong} wrong of {all_}", flush=True)
+        if wrong or all_ < many * 2: bad(f"{wrong} wrong of {all_} rounds that count")
+        # Covered is claimed only from 40 rounds that count on. With every processor busy it is one more look at the same.
+        least = 8 if busy else 40; got = test.covered("as it is", least + 4)
+        if got["OLD"] or got["WRONG PRESS"] or got["the right one isn't pressed"] or got["nothing pressed"] < least: bad(f"covered: {dict(got)}, and at least {least} have to count")
         def busy_page(name, strict):
             """Its own script is busy for so long once it is seen again, as a big site's is."""
             for slow in (500, 2000):
-                test.slow = slow; row = f"{name}, its script busy for {slow / 1000} s"; wrong, all_ = test.rounds(row, max(8, many // 3), (0,)); got = test.covered(row, 4); test.slow = 0; test.changes(); test.known()
-                wrong += got["WRONG PRESS"]; all_ += got["WRONG PRESS"] + got["nothing pressed"]; print(f"SUM {row}: {wrong} wrong of {all_}", flush=True)
-                if strict and (wrong or all_ < 8): bad(f"{row}: {wrong} wrong of {all_}")
+                test.slow = slow; row = f"{name}, its script busy for {slow / 1000} s"; wrong, all_ = (test.turns if strict else test.rounds)(row, max(12, many // 3), (0,)); got = test.covered(row, 4); test.slow = 0; test.changes(); test.known()
+                wrong += got["WRONG PRESS"] + got["OLD"]; all_ += got["WRONG PRESS"] + got["nothing pressed"]; print(f"SUM {row}: {wrong} wrong of {all_}", flush=True)
+                if strict and (wrong or all_ < 12): bad(f"{row}: {wrong} wrong of {all_}")
         busy_page("as it is", True); test.link(6)
         [p.kill() for p in busy]; test.price("as it is, at the end"); test.dark(max(3, many // 6)); test.tabs(3); test.second()
         # Only in a trial's program: without the wait after a page is shown, and without looking at all. Both have to turn red.
