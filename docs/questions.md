@@ -469,7 +469,7 @@ The 8 hours go on through all of it. No word goes out when the computer is unloc
 
 **The first Windows release has the reading form: while the computer is locked it does nothing but read**, and says at once "The computer is locked. Nothing is done until it is unlocked." A question that was asked before the lock is over, and a yes to it does nothing. Nobody is asked anything while it is locked, so what can't be read without a question isn't read. The setting "Agents may go on working while this PC is locked" isn't there. All else above that lets a step be done or asked about on a locked PC comes later. Without one of the two, "Never ask me" and Full would work behind the lock without anybody having said so.
 
-**The settings and the release say plainly:** "You can answer from anywhere while your PC is unlocked and awake. For web pages its display has to be on as well." Beside it stands how to set that in Windows: no sleep, no screen saver, no display that goes off, and no lock after a pause. With it stands the price: "Whoever is at your PC can use it then." The names of these settings are taken from a real PC before the release. A lock by hand, by the lid, or by a rule of an employer's still ends it.
+**The settings and the release say plainly:** "You can answer from anywhere while your PC is unlocked and awake. For web pages its display has to be on as well." Beside it stands how to set that in Windows: no sleep, no screen saver, no display that goes off, and no lock after a pause. With it stands the price: "Whoever is at your PC can use it then." The names of these settings are taken from a real PC before the release. A lock by hand, by the lid, or by a rule of an employer's still ends it. The release says it only after the trial with a real iPhone, as under "What else the first Windows release waits for".
 
 **These belong to both forms on Windows**, since they are about reading and about the time after the lock:
 
@@ -481,7 +481,7 @@ So the reading form can't be built before the end of that time is measured eithe
 
 **What else the first Windows release waits for.** Only what does the wrong thing silently in ordinary use holds it up, as with the Mac's 0.3.0. Each has one line with where it is done. "No PR yet" means that nothing is built.
 
-- **The person's phone signs the answer**, so that they can answer while they are away, as long as the PC is unlocked: the first version in part 7, and no more of that part
+- **The person's phone signs the answer**, so that they can answer while they are away, as long as the PC is unlocked: the first version in part 7, and no more of that part. **The release says that the phone answers only after a trial with a real iPhone and a real PC** has shown it. No test shows Face ID, the Secure Enclave or the connecting. The iPhone's half is 2witstudios/PurePoint#854, and no iPhone build with it is uploaded before that trial either
 - **A page that isn't drawn, or of which that isn't known, is refused**, also in an Electron app and in a WebView2 in another window: `pu/page-must-be-drawn`, which stands on #197
 - **A page counts once it has been drawn for 3 s**: the same branch. If it was hidden, by whatever way, every old look and every wrong press counts, as long as its script is busy for less than 3 s. If they aren't enough, a page that came back from minimised is refused until the sign is there. What that costs is measured
 - **A busy computer and an idle page: no old look and no wrong press**, in Chrome and Edge on both systems. The same branch
