@@ -13,6 +13,7 @@ use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::Win32::UI::Input::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, w};
@@ -253,7 +254,13 @@ pub fn ask(heading: &str, words: &str, buttons: &[(&str, Pressed)], over: &dyn F
 /// For the tests: how high its window would be, in parts of which 96 are an inch.
 #[doc(hidden)]
 pub fn height(heading: &str, words: &str, buttons: &[(&str, Pressed)]) -> i32 {
-    plan::height(heading, words, buttons)
+    let Asking { place, fonts, .. } = plan(heading, words, buttons);
+    // SAFETY: the fonts are this one's, and takes nothing else.
+    let dpi = unsafe {
+        let _ = (DeleteObject(fonts.0.into()), DeleteObject(fonts.1.into()));
+        GetDpiForSystem()
+    };
+    (place.bottom - place.top) * 96 / dpi.max(96) as i32
 }
 
 fn wait(window: HWND, over: &dyn Fn() -> bool) -> Pressed {
