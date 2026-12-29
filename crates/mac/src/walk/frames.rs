@@ -48,10 +48,10 @@ impl<T: Tree> Walk<'_, T> {
             // Safari doesn't say whose it is.
             return self.begins(el, f, at, "", false);
         }
-        if f.role != "AXGroup" || f.address.is_empty() && !f.unread.address {
+        if matches!(f.role.as_str(), "AXLink" | "AXImage") || f.address.is_empty() && !f.unread.address {
             return Ok(inside);
         }
-        // A picture with links in it is a group with an address too, one that the page chose.
+        // A page that is written in could be called a field, and a picture with links in it is a group with an address the page chose.
         match self.tree.is_page(el)? {
             Some(false) => Ok(inside),
             Some(true) => self.begins(el, f, at, whole(&f.address), true),
