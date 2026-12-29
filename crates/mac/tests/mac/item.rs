@@ -71,9 +71,14 @@ fn tries(browser: &'static str, apps: &Path, n: usize) {
     let engine = Engine::new(Arc::new(timed::Timed(Arc::new(Mac::default()))), Limits::default());
     let person = Person { yes: AtomicBool::new(true), asked: Mutex::default() };
     std::thread::park_timeout(Duration::from_secs(8));
-    let windows: &[&str] = if browser == "Safari" { &["one window"] } else { &["one window", "two windows"] };
-    for (at, windows) in windows.iter().enumerate() {
-        if at > 0 {
+    let all: &[(&str, &'static str)] = if browser == "Safari" {
+        &[("one window", "menu")]
+    } else {
+        &[("one window", "menu"), ("one window, busy", "busy"), ("two windows", "menu")]
+    };
+    for (windows, mode) in all {
+        *wants.lock().unwrap() = mode;
+        if *windows == "two windows" {
             let _ = Command::new("open").args(["-a", browser]).status();
             std::thread::park_timeout(Duration::from_secs(1));
             // Command-N, and the page's window over the new one again.
