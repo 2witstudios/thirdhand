@@ -1,5 +1,6 @@
-//! A key of the person's that goes to the agent's app while that has their keyboard is told to the agent, and no other is.
-//! What the two apps wrote down says where it went. `cargo test -p windows-hands -- --ignored` on a machine nobody is using.
+//! A key of the person's that doesn't reach their own app as the agent's has their keyboard is told to the agent, and no other is.
+//! What the two apps wrote down says where it went. It isn't always the agent's app: if the front goes back before that has fetched
+//! the key, Windows drops it, and nobody gets it. `cargo test -p windows-hands -- --ignored` on a machine nobody is using.
 //!
 //! Six faults that must turn it red:
 //! - `typed::pressed` does nothing.
@@ -11,7 +12,7 @@
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::time::Duration;
 
 use hands::Hands;
@@ -26,8 +27,11 @@ use stage::{Form, at_full, folder, open, pass, unheard, wait};
 
 const KEY_WENT: &str = "A key of the person's came";
 
-/// How often each app got the letter: the agent's, theirs.
-fn got(form: &Form) -> [usize; 2] {
+/// The rounds in which they type while the agent's app has their keyboard.
+const LENT: [&str; 3] = ["during", "heard late", "it comes by itself"];
+
+/// How often each app got the letter: the agent's, theirs. And how often the agent's got the agent's own key, Ctrl+E.
+fn got(form: &Form) -> [usize; 3] {
     let count = |book: std::path::PathBuf, key: &str| {
         std::fs::read_to_string(book).unwrap_or_default().lines().filter(|l| *l == key).count()
     };
@@ -35,6 +39,7 @@ fn got(form: &Form) -> [usize; 2] {
     [
         count(form.book.with_extension("txt.keys"), "key 81"),
         count(form.book.with_file_name("someone.txt"), "key 113"),
+        count(form.book.with_extension("txt.keys"), "key 69"),
     ]
 }
 
@@ -46,7 +51,7 @@ fn a_key_that_went_to_the_agents_app_is_told() {
     let (theirs, lent) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
     let (engine, call) = at_full();
     let front = json!([{ "do": "front" }]);
-    let mut wrong = Vec::new();
+    let (mut wrong, mut lost, mut there) = (Vec::new(), [0; 3], 0);
     for round in 0..80 {
         let how = [
             "before",
@@ -65,15 +70,20 @@ fn a_key_that_went_to_the_agents_app_is_told() {
         });
         pass(&form, 1300);
         let was = got(&form);
-        if how == "before" {
+        let typed = AtomicUsize::new(0);
+        let types = || {
             tap(VK_Q);
+            typed.fetch_add(1, SeqCst);
+        };
+        if how == "before" {
+            types();
         }
         let steps = match how {
             "it comes by itself" => json!([{ "do": "click", "target": "Rise" }]),
             "in a list" => {
                 json!([{ "do": "choose", "target": "Plan", "text": if round % 16 < 8 { "Team" } else { "Free" } }])
             }
-            "never" => json!([{ "do": "front" }, { "do": "press", "target": "space" }]),
+            "never" => json!([{ "do": "press", "target": "ctrl+e" }]),
             _ => front.clone(),
         };
         let over = AtomicBool::new(false);
@@ -83,16 +93,16 @@ fn a_key_that_went_to_the_agents_app_is_told() {
                     person::goes_first();
                     if how == "in a list" {
                         while !over.load(SeqCst) {
-                            tap(VK_Q);
+                            types();
                             pass(&form, 10);
                         }
                     }
-                    if ["during", "at the end", "heard late", "it comes by itself"].contains(&how) {
+                    if LENT.contains(&how) || how == "at the end" {
                         wait(&form.hands, "the agent's app", || form.front() == Some(lent));
                         if how == "at the end" {
                             wait(&form.hands, "their app again", || form.front() == Some(theirs));
                         }
-                        tap(VK_Q);
+                        types();
                     }
                 });
                 let said = engine.act(&call, "Contract", &steps).text;
@@ -113,28 +123,33 @@ fn a_key_that_went_to_the_agents_app_is_told() {
         wait(&form.hands, "their app again", || form.front() == Some(theirs));
         if how == "after" {
             pass(&form, 40);
-            tap(VK_Q);
+            types();
         }
         pass(&form, 300);
         let next = engine.look(&call, Some("Contract"), None, None).text;
         let told = [&said, &next].map(|text| text.matches(KEY_WENT).count());
         let now = got(&form);
-        let went = [now[0] - was[0], now[1] - was[1]];
-        println!("{round}, {how}: the agent's app got {}, theirs {}, told {told:?}", went[0], went[1]);
-        let right = match how {
-            // Their app has it back, and Windows' time for the key is 16 ms wide.
-            "at the end" => went[0] == 0 || told[0] + told[1] == 1,
-            _ => told[0] + told[1] == usize::from(went[0] > 0),
-        };
+        let [app, own, ours] = [0, 1, 2].map(|i| now[i] - was[i]);
+        let typed = typed.into_inner();
+        println!("{round}, {how}: typed {typed}, the agent's app got {app}, theirs {own}, told {told:?}");
+        // Windows' time for a key is 16 ms wide, so one that their app got right at the end can be told too.
+        let near = own == typed && (LENT.contains(&how) || how == "at the end");
+        let right = told[0] + told[1] == usize::from(own < typed) || near && told[0] + told[1] == 1;
         // Else the round shows nothing.
-        let shows = went[0] == usize::from(["during", "heard late", "it comes by itself"].contains(&how))
-            && (went[1] > 0) == ["before", "after", "at the end", "in a list"].contains(&how)
-            && !said.contains("FAILED");
-        if !(right && shows) {
+        let empty = (own < typed && !LENT.contains(&how))
+            || said.contains("FAILED")
+            || ours != usize::from(how == "never");
+        if !right || empty {
             println!("{said}\n{next}");
-            wrong.push((round, how, went, told));
+            wrong.push((round, how, typed, [app, own, ours], told));
+        }
+        if let Some(way) = LENT.iter().position(|way| *way == how) {
+            lost[way] += usize::from(own < typed);
+            there += app;
         }
     }
+    // Most were typed in time, and at least one reached the agent's app.
+    assert!(lost.iter().all(|n| *n > 5) && there > 0, "{lost:?}, {there}");
     assert!(wrong.is_empty(), "{wrong:?}");
     // One that ends the app is told too, though we hear of it later than of the end.
     pass(&form, 1300);
