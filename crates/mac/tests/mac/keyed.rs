@@ -1,18 +1,16 @@
 //! Keys while a button or a field in a hidden frame has the cursor. The frame's website is at "never", so none may arrive there, whatever the
 //! browser says has the cursor.
 
-use std::ptr::NonNull;
-
 use engine::Call;
 use engine::rules::{Caller, Level};
 use hands::Control;
 use objc2_application_services::AXUIElement;
-use objc2_core_foundation::{CFRetained, CFString, CFType};
 use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation};
 use serde_json::json;
 
 use super::Trial;
 use super::pages::DID;
+use super::plain::{get, text};
 use super::says_no::{Person, pause};
 
 /// How the frame is hidden: by the page around it, by its own page, and by both.
@@ -63,29 +61,17 @@ fn heard(what: &str) -> bool {
     })
 }
 
-fn get(el: &AXUIElement, name: &str) -> Option<CFRetained<CFType>> {
-    let mut out: *const CFType = std::ptr::null();
-    // SAFETY: the place is ours to write to, and what it is given belongs to us.
-    unsafe {
-        let _ = el.copy_attribute_value(&CFString::from_str(name), NonNull::from(&mut out));
-        NonNull::new(out.cast_mut()).map(|p| CFRetained::from_raw(p))
-    }
-}
-
 /// What the browser itself says has the cursor, and what that is in, up to the window.
 fn named(pid: i32) -> String {
     // SAFETY: takes any number.
     let app = unsafe { AXUIElement::new_application(pid) };
-    let mut at = get(&app, "AXFocusedUIElement").and_then(|e| e.downcast::<AXUIElement>().ok());
+    let mut at = get(&app, "AXFocusedUIElement").ok().and_then(|e| e.downcast::<AXUIElement>().ok());
     let mut all = Vec::new();
     while let Some(el) = at.filter(|_| all.len() < 12) {
-        let says = |name| {
-            let said = get(&el, name).and_then(|v| Some(v.downcast_ref::<CFString>()?.to_string()));
-            said.filter(|s| !s.is_empty())
-        };
+        let says = |name| text(&el, name).filter(|s| !s.is_empty());
         let what = says("AXTitle").or_else(|| says("AXDescription"));
         all.push(format!("{} {:?}", says("AXRole").unwrap_or_default(), what.unwrap_or_default()));
-        at = get(&el, "AXParent").and_then(|e| e.downcast::<AXUIElement>().ok());
+        at = get(&el, "AXParent").ok().and_then(|e| e.downcast::<AXUIElement>().ok());
     }
     if all.is_empty() { "nothing".into() } else { all.join(" in ") }
 }

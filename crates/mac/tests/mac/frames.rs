@@ -6,6 +6,7 @@
 mod cases;
 mod keyed;
 mod pages;
+mod plain;
 mod says_no;
 mod turned;
 
@@ -268,13 +269,18 @@ impl Trial {
         }
         lines.dedup();
         lines.iter().take(16).for_each(|l| println!("       {l}"));
-        if inner == 0 && want != Want::Maybe {
+        let paper = inner == 0 && name.starts_with("pdf") && self.browser == "Safari";
+        if paper {
+            // Safari can leave one out by itself (`docs/mac.md`). If it doesn't, one that isn't told is the hands' fault.
+            let (says, gone) = plain::says(app.run as i32, "Inner paper");
+            println!(
+                "       NOT SHOWN: the PDF. Safari tells it by itself: {says}, and lists {gone} things that are gone"
+            );
+            if says && self.until(1500, |v| v.controls.iter().any(|c| words(c).contains("Inner"))).is_none() {
+                self.bad(name, "the PDF isn't told at all, though Safari tells it".into());
+            }
+        } else if inner == 0 && want != Want::Maybe {
             self.bad(name, "the frame isn't told at all".into());
-        }
-        // A paper in a page of Safari is told, though nobody can say whose it is.
-        let paper = ["pdf-frame", "pdf-frame-none", "pdf-object", "pdf-embed", "pdf-same"].contains(&name);
-        if inner == 0 && paper && self.browser == "Safari" {
-            self.bad(name, "the PDF isn't told at all".into());
         }
         if inner == 0 && want == Want::Maybe {
             println!("       NOT SHOWN: nothing of what is in the frame is told");

@@ -49,7 +49,7 @@ pub(crate) fn tries(browser: &str, mac: &Mac, app: &App) {
         calm(v) && !v.loading && v.controls.iter().any(|c| c.label == "Page combo")
     });
     let of = |whose: &str| -> Vec<Control> {
-        let is = |c: &&Control| c.label.starts_with(whose) && c.role.acts();
+        let is = |c: &&Control| c.place.is_page() && c.label.starts_with(whose) && c.role.acts();
         view.controls.iter().filter(is).cloned().collect()
     };
     let (own, pages) = (of("Own "), of("Page "));
