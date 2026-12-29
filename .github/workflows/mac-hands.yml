@@ -25,4 +25,5 @@ jobs:
         if: "!cancelled()"
       - run: ./faults.sh named-by-a-frame
         if: "!cancelled()"
-
+      - run: cargo test -p rules --locked
+        if: "!cancelled()"

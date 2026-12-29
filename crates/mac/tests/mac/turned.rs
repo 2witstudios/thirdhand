@@ -167,6 +167,46 @@ impl Trial {
         }
     }
 
+    /// A paper by itself in a tab. Safari tells it outside of any page and Chrome in one that can't be told. The rules for websites hold
+    /// for both.
+    pub(super) fn paper(&mut self) {
+        println!("\n       ## {}, paper: by itself in a tab", self.browser);
+        self.open(&format!("http://{}/i/paper", self.own));
+        let from = clock::now();
+        let there = |v: &View| {
+            let said = |what: &str| v.controls.iter().any(|c| words(c).contains(what));
+            said("Inner paper") && !said("Outer text")
+        };
+        if self.until(25_000, there).is_none() {
+            self.bad("paper", "it isn't told at all".into());
+            return;
+        }
+        println!("       told after {:?}", clock::now().since(from));
+        let person = Person::default();
+        let look = |caller: Caller, filter: Option<&str>| {
+            let call = Call { caller, person: &person, cancelled: &|| false };
+            let text = self.engine.look(&call, Some(self.browser), None, filter).text;
+            (text, std::mem::take(&mut *person.0.lock().unwrap()))
+        };
+        let (full, _) = look(Caller::at(Level::Full), None);
+        let (never, _) = look(self.never(), None);
+        let (no, asked) = look(self.asks(), Some(&Site::Untold.to_string()));
+        println!("       never: {}", never.replace('\n', " | "));
+        println!("       ask, a look: {asked:?} {}", no.replace('\n', " | "));
+        if !full.contains("Inner paper") {
+            self.bad("paper", format!("without any rule it isn't told either: {full}"));
+        }
+        if never.contains("Inner paper") {
+            self.bad("paper", format!("a look tells what is forbidden: {never}"));
+        }
+        if no.contains("Inner paper")
+            || asked.is_empty()
+            || !asked.iter().all(|q| q.contains("can't be told"))
+        {
+            self.bad("paper", format!("it is told without a yes, or nobody was asked: {asked:?} {no}"));
+        }
+    }
+
     fn no_yes(&mut self, name: &str, did: &[String], text: &str) {
         if did.iter().any(|d| d != "outer") {
             self.bad(name, format!("it was done without a yes: {text}"));
