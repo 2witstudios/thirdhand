@@ -41,14 +41,14 @@ const WENT: No = No::Cannot(
 );
 
 /// Whether this window is Firefox's, or one of a browser built on it.
-fn fox(top: isize) -> bool {
-    desk::class(top).starts_with("Mozilla")
+pub(crate) fn fox(top: isize) -> bool {
+    desk::class(desk::root(top)).starts_with("Mozilla")
 }
 
-/// Whether a browser, or an app built on one, made this.
-pub(crate) fn browsers(e: &Element, top: isize) -> bool {
+/// Whether Chromium made this.
+pub(crate) fn chromium(e: &Element) -> bool {
     // SAFETY: an ordinary call.
-    fox(desk::root(top)) || e.ask(|e| unsafe { e.CurrentFrameworkId() }).is_ok_and(|by| by == "Chrome")
+    e.ask(|e| unsafe { e.CurrentFrameworkId() }).is_ok_and(|by| by == "Chrome")
 }
 
 /// The window that a page is drawn in, going up from one inside it.
@@ -97,10 +97,8 @@ fn only(mut all: impl Iterator<Item = isize>) -> Option<isize> {
 fn of(e: &Element, own: isize, around: isize, top: isize) -> Option<isize> {
     let page = up(own).or_else(|| up(around)).or_else(|| up(e.window_around()));
     let page = page.map(|w| if desk::shown(w) { w } else { shows(e, top).unwrap_or(w) });
-    // SAFETY: an ordinary call.
-    let made_by = || e.ask(|e| unsafe { e.CurrentFrameworkId() }).unwrap_or_default().to_string();
-    let chromium = || desk::class(top).starts_with("Chrome_WidgetWin") || made_by() == "Chrome";
-    page.or_else(|| chromium().then_some(0))
+    let made = || desk::class(top).starts_with("Chrome_WidgetWin") || chromium(e);
+    page.or_else(|| made().then_some(0))
 }
 
 /// What a look finds of the pages in the windows it reads.

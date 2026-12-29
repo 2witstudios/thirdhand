@@ -9,6 +9,8 @@ if (how == "nested") frame("presentation", `http://127.0.0.1:${location.port}/ou
 if (how == "nested-ordinary") frame("", `http://127.0.0.1:${location.port}/outer?none`);
 if (how == "later") setTimeout(() => frame("presentation"), 2000);
 if (how == "turned") { frame(""); setTimeout(() => document.querySelector("iframe").setAttribute("role", "presentation"), 2000); }
+// The frame shows an allowed page until it goes on to the other website.
+if (how == "goes") { frame("presentation", `http://127.0.0.1:${location.port}/inner`); setTimeout(() => { document.querySelector("iframe").src = other; }, 12000); }
 if (how == "same-site") frame("presentation", `http://127.0.0.1:${location.port}/inner`);
 if (top == window) { say("open"); fetch("/goes", { cache: "no-store" }).then(r => r.text()).then(t => { location.href = t.split(" ")[1]; }); }
 </script>

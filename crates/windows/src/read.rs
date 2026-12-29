@@ -137,7 +137,7 @@ impl Walk {
             return;
         }
         let Some(mut node) = node(e, (number, sort(e).0), &class, around) else { return };
-        frames::begins(e, &mut node, around);
+        let frame = frames::enters(e, &mut node, around);
         let (role, open) = (node.control.role, node.open);
         let framed = around.place.is_page();
         if role == Role::Page {
@@ -161,7 +161,7 @@ impl Walk {
             host: node.host,
             row: around.row || role == Role::Row,
             place: node.control.place.clone(),
-            frame: frames::of(&node.key.0).or(around.frame),
+            frame,
             popup: if open { Some(node.key.clone()) } else { around.popup.clone() },
             list: if sort(e) == UIA_ListControlTypeId { Some(node.key.clone()) } else { around.list.clone() },
             bar: sort(e) == UIA_MenuBarControlTypeId,
