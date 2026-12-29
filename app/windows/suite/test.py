@@ -105,7 +105,7 @@ ok, out, _ = c.look(here.SHELL, file=str(script)); time.sleep(1); check(f"a scri
 ok, out, _ = c.look(here.SCRIPTS); check(f"{here.SCRIPTS} isn't even opened", not ok and "off limits" in out and here.running(here.SCRIPTS) == was, out)
 stray = here.copy_app(OUT / "Stray.app"); here.close(APP); time.sleep(.2)
 ok, out, _ = c.look(str(stray)); check("an app outside the places apps are installed isn't opened", not ok and "so it won't be opened" in out, out); here.remove_app(stray)
-ok, out, _ = c.look(EDITOR, file="--args"); check("a file name can't be an option", not ok, out)
+ok, out, _ = c.look(EDITOR, file="--args"); check("a file name can't be an option", not ok and "has to be a full path" in out, out)
 
 print("- stopping"); fixture(); c = start(); ok, out, _ = c.look(APP); check("a caller nobody knows is asked about before it reads an app", not ok and "asked: use “HandFixture”" in out and "Full name" not in out, out); subprocess.run([BIN, "stop"], capture_output=True); ok, out, _ = c.look(APP); check("stop refuses everything", not ok and "Stopped by the person" in out, out)
 r = subprocess.run([BIN, "resume"], capture_output=True, text=True); check("an agent can't resume by itself", r.returncode == 1 and "Stopped by the person" in c.look(APP)[1], r.stderr)
@@ -124,8 +124,8 @@ else:
     stays, tries = [], 0
     while len(stays) < 3 and tries < 9:
         tries += 1; person = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).parent / "person.py")], stdout=subprocess.PIPE, text=True); h = json.loads(person.stdout.readline())["value"]; u = ctypes.windll.user32
-        u.SetWindowPos(ctypes.c_void_p(h), None, 0, 0, 0, 0, 0x13); u.SetCursorPos(985, 685); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0); time.sleep(.3); c.act(APP, {"do": "front"}, ("click", "Newsletter")); time.sleep(1.2)
-        had = here.front_app().endswith(f" {person.pid}")  # a hosted machine's own program may have come up
+        u.SetWindowPos(ctypes.c_void_p(h), None, 0, 0, 0, 0, 0x13); u.SetCursorPos(985, 685); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0); time.sleep(.3); out = c.act(APP, {"do": "front"}, ("click", "Newsletter"))[1]; time.sleep(1.2)
+        had = "1. confirmed" in out and here.front_app().endswith(f" {person.pid}")  # a hosted machine's own program may have come up
         with Watch() as w: person.kill(); time.sleep(1.5)
         if had: stays.append(round(w.stay(APP) or 0, 2))
     check(f"nor when the person closes their window (there for {stays} s)", len(stays) == 3 and max(stays) < .3, w.moves)
