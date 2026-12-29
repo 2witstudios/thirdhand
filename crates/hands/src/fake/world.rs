@@ -76,6 +76,8 @@ pub struct World {
     pub twists: HashMap<usize, Twist>,
     /// Which reads get no answer, counted from 1.
     pub hung_reads: HashSet<usize>,
+    /// Why nothing can be asked or done, as on a locked computer.
+    pub shut: Option<&'static str>,
     /// Why no window can be read, if none can.
     pub blind: Option<&'static str>,
     /// What an app does as it comes forward.

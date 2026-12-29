@@ -1,0 +1,78 @@
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+
+use super::*;
+
+fn waits(ms: u64) {
+    let end = clock::now() + Duration::from_millis(ms);
+    while clock::now() < end {
+        std::thread::park_timeout(clock::left(end));
+    }
+}
+
+#[test]
+fn a_lock_is_known_soon_and_nobody_waits_for_a_slow_answer() {
+    static IS: AtomicBool = AtomicBool::new(false);
+    static ASKED: AtomicUsize = AtomicUsize::new(0);
+    static SLOW: Keeps = Keeps::new(|| {
+        ASKED.fetch_add(1, SeqCst);
+        let is = IS.load(SeqCst);
+        waits(184);
+        is
+    });
+    // The first look has nothing to go by, and waits for a slow answer too, though not for ever.
+    let from = clock::now();
+    assert!(!SLOW.lately());
+    assert!(lock(&SLOW.known).said.is_some(), "the first look gave up");
+    assert!(clock::now().since(from) < Duration::from_millis(400), "{:?}", clock::now().since(from));
+    waits(250);
+    IS.store(true, SeqCst);
+    let (from, mut longest) = (clock::now(), Duration::ZERO);
+    loop {
+        let began = clock::now();
+        let is = SLOW.lately();
+        longest = longest.max(clock::now().since(began));
+        if is {
+            break;
+        }
+        assert!(clock::now().since(from) < Duration::from_secs(3), "the lock was never known");
+        waits(10);
+    }
+    // Two answers of 184 ms and the time between them, and room for a slow machine.
+    assert!(clock::now().since(from) < Duration::from_millis(900), "{:?}", clock::now().since(from));
+    assert!(longest < Duration::from_millis(100), "a look took {longest:?}");
+}
+
+#[test]
+fn nobody_is_asked_once_no_call_runs() {
+    static ASKED: AtomicUsize = AtomicUsize::new(0);
+    static QUICK: Keeps = Keeps::new(|| ASKED.fetch_add(1, SeqCst) == usize::MAX);
+    assert!(!QUICK.lately());
+    waits(2600);
+    let asked = ASKED.load(SeqCst);
+    assert!(asked > 1);
+    waits(400);
+    assert_eq!(ASKED.load(SeqCst), asked);
+    assert!(!lock(&QUICK.known).runs, "the thread outlives the last call");
+    // The next call gets a new answer, not the old one.
+    assert!(!QUICK.lately());
+    assert!(ASKED.load(SeqCst) > asked);
+}
+
+/// Locked when it was last asked, hours ago perhaps, and unlocked since.
+#[test]
+fn an_old_answer_counts_no_more_even_if_the_new_one_is_slow() {
+    static IS: AtomicBool = AtomicBool::new(true);
+    static SLOW: Keeps = Keeps::new(|| {
+        waits(184);
+        IS.load(SeqCst)
+    });
+    assert!(SLOW.lately());
+    IS.store(false, SeqCst);
+    let end = clock::now() + Duration::from_secs(6);
+    while lock(&SLOW.known).runs && clock::now() < end {
+        waits(50);
+    }
+    // As if nobody had wanted to know before the unlocking either.
+    *lock(&SLOW.known) = Known { said: Some((Moment::default(), true)), wanted: None, runs: false };
+    assert!(!SLOW.lately(), "the lock of before the unlocking counted");
+}

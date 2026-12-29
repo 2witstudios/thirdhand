@@ -6,11 +6,12 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 
 use crate::done_on::sites;
-use crate::engine::{CHANGED, Going};
+use crate::engine::CHANGED;
 use crate::filled::{Filled, gone};
 use crate::find::Refs;
 use crate::front::OneFront;
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
+use crate::halt::Going;
 use crate::handing;
 use crate::hands::{Action, Moment, Scope};
 use crate::place::Site;
