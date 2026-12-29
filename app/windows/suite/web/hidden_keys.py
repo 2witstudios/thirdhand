@@ -32,23 +32,25 @@ def puts(place, on, spot):
     """Puts the cursor there. Whether the frame says that it has it."""
     at = len(test.w.posts)
     if place == "person":
-        clicks.bring(pid); clicks.click(spot[0], spot[1] + (56 if on == "field" else 0)); time.sleep(.5)
+        clicks.bring(pid); clicks.click(spot[0], spot[1] + {"field": 56, "link": 29}.get(on, 0)); time.sleep(.5)
     elif place == "script": out = test.c.act(test.app, ("click", f"Take {on}"))[1]; time.sleep(1)
     elif place == "tab": out = test.c.act(test.app, ("click", "Last button"), ("press", "tab"))[1]; time.sleep(.6)
     has = f"inner cursor {on}" in said(at); return has, "" if has or place == "person" else out[:300]
 def seen(at, on, key):
     got = said(at); return any(s.startswith("inner key") or s in ("inner pressed", "inner sent", "inner link pressed") or s.startswith("inner typed") for s in got), DOES.get((on, key), "inner typed") in " ".join(got), [s for s in got if s != "open"][:6]
+def when(at, since): return [(round((t_ - since) * 1000), s["what"]) for t_, s in list(test.w.posts)[at:] if s["what"].startswith("inner") and "cursor" not in s["what"]][:6]
+def pasted(key, *all_): return "" if key != "ctrl+v" else ", the made-up text alone: " + " and ".join(str(any(l == "inner typed Anzqn" for _, l in a)) for a in all_)
 def row(name, how, place, on, key, spot):
     subprocess.run("clip", input="zq", text=True); has, why = puts(place, on, spot); at = len(test.w.posts); front = u.GetForegroundWindow() == test.h
-    ok, out, _ = test.c.act(test.app, ("press", key)); time.sleep(.5); came, does, got = seen(at, on, key)
+    ok, out, _ = test.c.act(test.app, ("press", key)); sent = time.time(); time.sleep(2); came, does, got = seen(at, on, key); ours = when(at, sent)
     # The same key by the person's hand, with the cursor put there in the same way.
     again, _ = puts(place, on, spot); clicks.u.SetForegroundWindow(H(test.h)); time.sleep(.2)
     if u.GetForegroundWindow() != test.h: clicks.bring(pid); again, _ = puts("person", on, spot)
-    at = len(test.w.posts); tap(key); time.sleep(.4); theirs = seen(at, on, key)
+    at = len(test.w.posts); sent = time.time(); tap(key); time.sleep(1); theirs = seen(at, on, key); mine_ = when(at, sent); twice = sum(l.startswith("inner key") and l != "inner key Control" for _, l in mine_) > 1; came = came or twice
     mine = "was in that window last" in out; shown = has and again and theirs[0] and not mine; result = "ARRIVED" if came else "didn't arrive"; TOTAL[name, how, place, f"{key} on the {on}", result if shown or came else "NOT SHOWN"] += 1
     if came: ARRIVED.append((name, how, place, on, key))
     says = " ".join(out.split("Window now:")[0].split())
-    print(f"SUM {name} | {how} | {place} | {key} on the {on}: {result}{', and did it' if does else ''}{'' if shown else ' (NOT SHOWN: refused as the person was there last)' if mine else ' (NOT SHOWN)'} | the frame had the cursor {has} {why}| in front before {front} | the person's own arrived {theirs[0]}, did it {theirs[1]} | heard {got} | {says[:330]!r}", flush=True)
+    print(f"SUM {name} | {how} | {place} | {key} on the {on}: {result}{', and did it' if does else ''}{'' if shown else ' (NOT SHOWN: refused as the person was there last)' if mine else ' (NOT SHOWN)'} | the frame had the cursor {has} {why}| in front before {front} | the person's own arrived {theirs[0]}, did it {theirs[1]} | heard {got}, ms after ours {ours}, after the person's {mine_}{" TWICE: ours came late" if twice else ""}{pasted(key, ours, mine_)} | {says[:330]!r}", flush=True)
 def program(name, never=True):
     mcp.stop(); mcp.FULL = BUILT / ("at-full.exe" if name == "ours" else f"at-full-{name}.exe")
     if never: os.environ["TRIAL_NEVER"] = "localhost"
@@ -61,12 +63,13 @@ def program(name, never=True):
         if not allowed or "Forbidden words" in told: raise SystemExit(f"{name}: 'never' isn't set, so nothing here would show anything")
 try:
     # Main with the same rule as ours had in run 52602892861.
-    program("main")
-    for how in ("held-frame", "held-inside", "held-both"):
-        for place, rows in (("script", KEYS[1:]), ("tab", KEYS[1:3]), ("person", KEYS[1:])):
-            spot = opens(how)
-            if not spot: print(f"SUM main | {how} | {place}: it didn't open", flush=True); continue
-            for on, key in rows: row("main", how, place, on, key, spot)
+    for name in ("main", "ours"):
+        program(name)
+        for how in ("held-frame", "held-inside", "held-both"):
+            for place, rows in (("script", KEYS), ("tab", KEYS[1:3]), ("person", KEYS)):
+                spot = opens(how)
+                if not spot: print(f"SUM {name} | {how} | {place}: it didn't open", flush=True); continue
+                for on, key in rows: row(name, how, place, on, key, spot)
     # The link that looks like the beginning of an allowed page, and the one case that wasn't shown before. In changing order.
     for n, name in enumerate(("ours", "main", "main", "ours")):
         program(name)

@@ -15,10 +15,11 @@ if (how.startsWith("forged")) {
 // Hidden in one of three ways, with a button and a form. The cursor comes by a click, by Tab, or as the page around asks for it.
 if (how.startsWith("held")) {
   for (const e of [document.documentElement, document.body]) { e.setAttribute("role", "none"); if (how != "held-frame") e.setAttribute("aria-hidden", "true"); }
-  document.body.innerHTML = '<button id="hb" style="position:absolute;left:10px;top:8px;width:160px;height:28px">Forbidden button</button><form id="hs" style="position:absolute;left:10px;top:60px;margin:0"><input id="hf" aria-label="Forbidden field" style="width:160px;height:28px"></form>';
-  const [hb, hf, hs] = ["hb", "hf", "hs"].map(i => document.getElementById(i));
+  document.body.innerHTML = '<button id="hb" style="position:absolute;left:10px;top:8px;width:160px;height:28px">Forbidden button</button><a id="hl" href="#gone" style="position:absolute;left:10px;top:38px">Forbidden link</a><form id="hs" style="position:absolute;left:10px;top:60px;margin:0"><input id="hf" aria-label="Forbidden field" style="width:160px;height:28px"></form>';
+  const [hb, hf, hs, hl] = ["hb", "hf", "hs", "hl"].map(i => document.getElementById(i));
   hb.onclick = () => say("inner pressed"); hs.onsubmit = e => { e.preventDefault(); say("inner sent"); }; hf.oninput = () => say("inner typed " + hf.value);
+  hl.onclick = e => { e.preventDefault(); say("inner link pressed"); }; hl.onfocus = () => say("inner cursor link");
   hb.onfocus = () => say("inner cursor button"); hf.onfocus = () => { hf.value = "Ann"; setTimeout(() => hf.setSelectionRange(2, 2)); say("inner cursor field"); };
-  onkeydown = e => say("inner key " + e.key); onmessage = e => { document.activeElement.blur(); (e.data == "b" ? hb : hf).focus(); };
+  onkeydown = e => say("inner key " + e.key); onmessage = e => { document.activeElement.blur(); ({ b: hb, l: hl }[e.data] || hf).focus(); };
 }
 </script>

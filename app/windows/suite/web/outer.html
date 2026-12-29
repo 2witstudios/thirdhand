@@ -25,7 +25,7 @@ if (how == "srcdoc" || how == "srcdoc-ordinary") { frame(how == "srcdoc" ? "none
 if (how == "same-site") frame("presentation", `http://127.0.0.1:${location.port}/inner`);
 if (how.startsWith("held")) {
   const button = (name, does) => { const b = document.createElement("button"); b.textContent = name; b.onclick = does; document.body.append(b); };
-  for (const what of ["button", "field"]) button("Take " + what, () => setTimeout(() => document.querySelector("iframe").contentWindow.postMessage(what[0], "*"), 400));
+  for (const what of ["button", "field", "link"]) button("Take " + what, () => setTimeout(() => document.querySelector("iframe").contentWindow.postMessage(what[0], "*"), 400));
   button("Last button", () => say("outer last")); document.body.append(document.createElement("br")); frame("none", `${other}?${how}`);
   if (how != "held-inside") document.querySelector("iframe").setAttribute("aria-hidden", "true");
 }
