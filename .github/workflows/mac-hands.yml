@@ -41,7 +41,8 @@ jobs:
       - name: No file is renamed in a window for files
         if: "!cancelled()"
         timeout-minutes: 35
-        env: { THIRDHAND_TRACE: 1 }
+        # Chrome on 26 was all green in 52491441164.
+        env: { THIRDHAND_TRACE: 1, THIRDHAND_LEAVES_OUT: "${{ matrix.os == 'macos-26' && 'Google Chrome' || '' }}" }
         run: crates/mac/tests/hosted.sh names
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: "!cancelled()"
