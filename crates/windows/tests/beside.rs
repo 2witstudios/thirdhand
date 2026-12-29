@@ -37,8 +37,8 @@ use windows::core::{HSTRING, w};
 mod person;
 mod stage;
 use person::{
-    click, click_beside_the_apps, click_in, kind_in_front, minimised, on_the_taskbar, run_of, shown,
-    switch_to, title_in_front,
+    click, click_beside_the_apps, click_in, kind_in_front, minimised, on_the_taskbar, point_at, run_of,
+    shown, switch_to, title_in_front,
 };
 use stage::{at_full, folder, open, pass, unheard, wait};
 
@@ -50,9 +50,9 @@ fn named(title: &str) -> HWND {
 /// The name, the kind and the middle of something on the screen.
 type Shown = (String, String, (i32, i32));
 
-/// A click on this window's picture over the taskbar, which comes up as they click on the button of an app with several.
+/// A click on this window's picture over the taskbar, which comes up as they click on the button of an app with several. If the
+/// pictures were there once, a click can bring up nothing. Then they leave the button, and click on it again.
 fn click_on_the_preview(form: &stage::Form, title: &str) {
-    click(on_the_taskbar("Contract"));
     // SAFETY: an ordinary call on this thread.
     let system: IUIAutomation = unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -87,16 +87,21 @@ fn click_on_the_preview(form: &stage::Form, title: &str) {
         }
         Ok(found)
     };
-    let (end, mut seen) = (form.hands.now() + Duration::from_secs(5), Vec::new());
-    let spot = loop {
-        seen = all().unwrap_or(seen);
-        if let Some(it) = seen.iter().find(|it| it.0.starts_with(title)) {
-            println!("a click on {it:?}, of {seen:?}");
-            break it.2;
+    let mut seen = Vec::new();
+    for tries in 1..=5 {
+        point_at(named("Theirs"));
+        pass(form, 300);
+        click(on_the_taskbar("Contract"));
+        let end = form.hands.now() + Duration::from_millis(1500);
+        while form.hands.now() < end {
+            seen = all().unwrap_or(seen);
+            if let Some(it) = seen.iter().find(|it| it.0.starts_with(title)) {
+                println!("their click {tries} on the button brought up {:?}", it.0);
+                return click(it.2);
+            }
         }
-        assert!(form.hands.now() < end, "no preview of {title}, only {seen:?}");
-    };
-    click(spot);
+    }
+    assert!(seen.is_empty(), "no preview of {title}, only {seen:?}");
 }
 
 #[test]
