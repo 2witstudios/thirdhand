@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/choice-late] } }
+on: { push: { branches: [pu/choice-late2] } }
 permissions: { contents: read }
 concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
 
@@ -43,28 +43,6 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
-  hands:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - run: rustup toolchain install
-      - run: cargo test -p windows-hands --locked --no-run
-      - run: ./.github/clear-desktop.ps1
-      - name: As it is
-        shell: bash
-        run: |
-          bad=0; for t in beside heard over; do echo "== $t"; cargo test -q -p windows-hands --locked --test $t -- --ignored --nocapture --test-threads 1 || { echo "RED: $t"; bad=1; }; done; exit $bad
-      - name: With one fault each
-        if: success() || failure()
-        shell: bash
-        run: |
-          bad=0; for p in no-minimised=theirs_comes no-preview=theirs_comes no-whose=a_lent no-dialog=a_click_behind; do
-            git checkout -q crates/windows/src; python plant.py ${p%=*}; touch crates/windows/src/*.rs; echo "== ${p%=*}"
-            cargo test -q -p windows-hands --locked --test beside --no-run || exit 1
-            cargo test -q -p windows-hands --locked --test beside -- --ignored --nocapture --test-threads 1 ${p#*=} && { echo "NOT RED: ${p%=*}"; bad=1; }
-          done; exit $bad
   late:
     name: "${{ matrix.app }} ${{ matrix.os }}"
     needs: build

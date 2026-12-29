@@ -3,7 +3,7 @@ import sys
 def r(p,a,b):
     p="crates/windows/src/"+p; t=open(p,encoding="utf8").read(); assert t.count(a)==1,(p,a,t.count(a)); open(p,"w",encoding="utf8",newline="\n").write(t.replace(a,b))
 ALL={"mend":lambda:None,
- "no-limit":lambda:r("focus.rs","held.set(boxes::waited(app, until, moves).is_none());","let _ = (boxes::waited::<()>, until);\n        moves();"),
+ "no-limit":lambda:r("focus.rs","held.set(boxes::waited(app, until, moves).is_none());","let _ = (boxes::how_many, until);\n        moves();"),
  "no-button":lambda:r("classic.rs","if !desk::usable(node.window) {","if false {"),
  "no-window":lambda:r("classic.rs","if !desk::usable(desk::root(node.window)) {","if false {"),
  "no-drawn":lambda:r("classic.rs","![BS_AUTORADIOBUTTON, BS_OWNERDRAW].contains(&kind)","kind != BS_AUTORADIOBUTTON"),
