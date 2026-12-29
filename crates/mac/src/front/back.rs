@@ -45,9 +45,9 @@ fn macos_asks(system: Option<&str>, locked: bool) -> bool {
     locked || system.is_some_and(|name| name != SYSTEM[0])
 }
 
-/// Whether the person's own app has ended and nobody came, and they have clicked nothing either that may still come.
-fn nobody(front: Front, now: Moment, system: Option<&str>, clicked: Duration) -> bool {
-    let long = now.since(front.since).min(clicked) >= quirks::NOBODY_COMES;
+/// Whether the person's own app has ended and nobody came, and their hands are still: Spotlight has their keys and isn't told as in front.
+fn nobody(front: Front, now: Moment, system: Option<&str>, still: Duration) -> bool {
+    let long = now.since(front.since).min(still) >= quirks::NOBODY_COMES;
     front.app.is_none() && front.theirs.is_none() && long && system == Some(SYSTEM[0])
 }
 
@@ -57,7 +57,7 @@ pub(crate) fn somebody() {
     let (at, system) = (clock::now(), *lock(&ASKING));
     // One more would come late, over the app that is lent the front next.
     let asked = lock(&EXPECTED).is_some_and(|(_, asked)| at.since(asked) < GAPS[2]);
-    if !asked && nobody(now(), at, system, touch::since_click()) && !quirks::locked() {
+    if !asked && nobody(now(), at, system, touch::still()) && nobody_can_come(at + quirks::ASKS).is_none() {
         let finder = NSString::from_str("com.apple.finder");
         let finder = NSRunningApplication::runningApplicationsWithBundleIdentifier(&finder).firstObject();
         finder.and_then(|app| u64::try_from(app.processIdentifier()).ok()).into_iter().for_each(ask);
