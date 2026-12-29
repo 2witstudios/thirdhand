@@ -154,6 +154,77 @@ pub(crate) fn click_in(window: HWND) {
     }
 }
 
+/// The thread of this program that hears of the front, and of what the person does.
+pub(crate) fn ears() -> u32 {
+    let mut last = None;
+    loop {
+        // SAFETY: the name outlives the call.
+        let ears = unsafe { FindWindowExW(Some(HWND_MESSAGE), last, w!("thirdhand ears"), None) }.unwrap();
+        let mut pid = 0;
+        // SAFETY: the number is written here.
+        let thread = unsafe { GetWindowThreadProcessId(ears, Some(&mut pid)) };
+        if pid == std::process::id() {
+            return thread;
+        }
+        last = Some(ears);
+    }
+}
+
+/// The pointer goes there, and nothing is pressed.
+pub(crate) fn point_at(window: HWND) {
+    let mut place = RECT::default();
+    // SAFETY: the rectangle lives here.
+    unsafe {
+        GetWindowRect(window, &mut place).unwrap();
+        let _ = SetCursorPos(place.right - 20, place.bottom - 20);
+    }
+}
+
+fn button(does: MOUSE_EVENT_FLAGS) {
+    let mi = MOUSEINPUT { dwFlags: does, ..Default::default() };
+    // SAFETY: passed with its size.
+    unsafe {
+        SendInput(&[INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }], size_of::<INPUT>() as i32)
+    };
+}
+
+/// A button goes down in one window and stays so, while the pointer goes on over another.
+pub(crate) fn hold_over(from: HWND, to: HWND) {
+    point_at(from);
+    button(MOUSEEVENTF_LEFTDOWN);
+    point_at(to);
+}
+
+/// They move the mouse a little, back and forth, while this is done.
+pub(crate) fn moving<T>(does: impl FnOnce() -> T) -> T {
+    let over = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let mut dx = 1;
+            while !over.load(std::sync::atomic::Ordering::SeqCst) {
+                let mi = MOUSEINPUT { dx, dwFlags: MOUSEEVENTF_MOVE, ..Default::default() };
+                let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } };
+                // SAFETY: passed with its size.
+                unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
+                dx = -dx;
+                std::thread::park_timeout(std::time::Duration::from_millis(5));
+            }
+        });
+        let done = does();
+        over.store(true, std::sync::atomic::Ordering::SeqCst);
+        done
+    })
+}
+
+/// As thirdhand sends it after a step.
+pub(crate) fn move_by_nothing() {
+    button(MOUSEEVENTF_MOVE);
+}
+
+pub(crate) fn drop_it() {
+    button(MOUSEEVENTF_LEFTUP);
+}
+
 /// A click on the taskbar where it has nothing: between the apps in the middle and the clock.
 pub(crate) fn click_beside_the_apps() {
     let mut bar = RECT::default();
@@ -289,9 +360,15 @@ pub(crate) fn tap(key: VIRTUAL_KEY) {
     press(key, true);
 }
 
-/// A form's window, by its process.
+/// A form's window, by its process. While another comes forward Windows can lose its place in the list, and ends it early.
 pub(crate) fn shown(run: u64) -> HWND {
-    if_shown(run).unwrap()
+    (0..100).find_map(|_| if_shown(run)).unwrap()
+}
+
+/// Whether its app looks at messages.
+pub(crate) fn answers(window: HWND) -> bool {
+    // SAFETY: a message without content, which nothing is done with.
+    unsafe { SendMessageTimeoutW(window, WM_NULL, WPARAM(0), LPARAM(0), SMTO_NORMAL, 1000, None) }.0 != 0
 }
 
 pub(crate) fn if_shown(run: u64) -> Option<HWND> {

@@ -9,7 +9,7 @@ Before a risky step the person is asked. This page says where, what counts as th
 | A client that is vouched for ([`Who`](../crates/server/src/host.rs) says `speaks_for_person`), and names the extension `dev.purepoint/person-only` | in the chat of the agent that called, by way of PurePoint | 10 minutes, and half a minute for its word to arrive. Planned: then it rests, for 8 hours in all (part 4) |
 | Everyone else | in thirdhand's own window | 1 minute, and longer while the person is at it |
 
-In the window the minute doesn't run out while the person's focus is in it, since whoever answers with keys or has it read out needs longer. A minute after the focus has gone, or five minutes after the question came, it ends without an answer. A window that can't say where the focus is ends after the minute. Windows come up one at a time, and the time of one that waits for another runs all the same: it can be over before anyone has seen it, or soon after. Then nothing is done, and the agent hears that nobody answered.
+In the window the minute doesn't run out while the person's focus is in it, since whoever answers with keys or has it read out needs longer. A minute after the focus has gone, or five minutes after the question came, it ends without an answer. A window that can't say where the focus is ends after the minute. Windows come up one at a time, and the time of one that waits for another runs all the same: it can be over before anyone has seen it, or soon after. Then nothing is done, and the agent hears that nobody answered. On Windows a window behind a question that is open on a phone wouldn't be seen for up to 10 minutes. So that one is refused at once: part 7, "Another question is open".
 
 Any program can name the extension. That alone changes nothing but what the next paragraph says.
 
@@ -84,7 +84,7 @@ A plan. None of it is built. Today a question ends after its 10 minutes.
 
 The person may be asleep. So a question in the chat, or on the phone as in part 7, can be answered for **8 hours** from when it was first asked, by the clock that nobody can set. But it is **open for 10 minutes at a time at most**, and rests in between. A yes would otherwise be for what the window said last night, whoever carries it could hold it back until it suits them, and the app would be shut for every other agent all night. In thirdhand's own window alone, where nothing goes to a chat or a phone, all stays as it is: a minute, and then it is over.
 
-**Only for a client that can do it**: one that names `dev.purepoint/resting-question`, or on Windows `dev.purepoint/signed-question`. For every other a question ends after its 10 minutes, as today. PurePoint's rules for a question that is asked again, for more questions after no answer and for the 16 in one call don't count one that comes after `again`: it is always shown. Its `timeout` means that the question rests. In the chat the half minute for its word to arrive still counts. On Windows the 600 seconds are strict.
+**Only for a client that can do it**: one that names `dev.purepoint/resting-question`, on Windows too. `dev.purepoint/signed-question` alone doesn't say it. The first version of part 7 has no resting at all. For every other a question ends after its 10 minutes, as today. PurePoint's rules for a question that is asked again, for more questions after no answer and for the 16 in one call don't count one that comes after `again`: it is always shown. Its `timeout` means that the question rests. In the chat the half minute for its word to arrive still counts. On Windows the 600 seconds are strict.
 
 **While it rests** there is nothing to say yes to. thirdhand keeps the call at the step it had come to. The agent's place in the app is free, and so is thirdhand's window. An update doesn't count such a call as one that runs. What was done before the question isn't done again.
 
@@ -193,7 +193,7 @@ The card stays and says what became of it, also for the two ends that are the li
 
 ### A locked computer
 
-A plan in two parts. None of it is built. "On a locked Mac" is for thirdhand 0.3.0. It is built and released by itself, with "Old pages on a Mac", and waits for the Mac's numbers alone. "On a locked PC" is for the first Windows release, and isn't built before those of Windows 11 are in.
+A plan in two parts. None of it is built. "On a locked Mac" is for thirdhand 0.3.0. It is built and released by itself, with "Old pages on a Mac", and waits for the rows named there alone. "On a locked PC" is for the first Windows release, and isn't built before those of Windows 11 are in.
 
 #### On a locked Mac
 
@@ -202,7 +202,7 @@ What hosted Macs say, with macOS saying itself that the screen is locked (macOS 
 - **Nothing could be read**: 0 of 10 looks each at the test form, Chrome and Safari. That a text had changed, and that a sheet or an alert was open, didn't show either. TextEdit and Finder, looked at once each, gave nothing.
 - **What was found before the lock is of no use behind it.** A press on such a button and a look at such a text fail with the error -25202, and the form heard nothing. No old text came back.
 - **A yes that came after the lock, or after the display went off, did nothing**, also not later when the display woke. The answer named the lock.
-- **The form is read again within 0.8 s** of the display waking. Whether what is read then is true, in a web page above all, is the number below.
+- **The form is read again within 0.8 s** of the display waking. Whether what is read then is true, in a web page above all, isn't measured.
 
 What this doesn't say: Electron was readable awake in only 1 and 2 of 10 tries, Chrome on macOS 15 in 2 of 10, and a SwiftUI window in none, so their rows prove little or nothing. The display going off counted as locked at once on these Macs, and ended without a password when it woke. How a person's own Mac does that isn't measured, and neither is unlocking with a password.
 
@@ -213,11 +213,11 @@ What this doesn't say: Electron was readable awake in only 1 and 2 of 10 tries, 
 - **A check after a yes has to find the thing itself.** An answer that isn't marked as failed doesn't say that anything was read.
 - What the part on a locked PC says of a question in a chat, of `dev.purepoint/locked-question` and of a setting in PurePoint isn't built for it.
 
-**For the lock itself 0.3.0 waits for one number: whether a page can be old right after unlocking.** The same run measures it after a screen saver. It matters for pages that go on without being shown up to date, as those of Safari may.
+**After unlocking, a screen saver and the display coming back, 0.3.0 has the 3 seconds of "Old pages on a Mac", and waits for no number.** Whether they are always enough isn't measured, and `docs/known-limits.md` says so. The rows for it, and whether Safari needs longer, come with 0.3.1.
 
-- **A page that has to be shown up to date needs no time.** After unlocking, after a screen saver and once the display is on again, it is told or acted on when it is shown to be up to date, and not before. No fixed time could take the place of that, since a page is old for as long as its script runs. The rule is in "Old pages on a Mac".
-- **A page that goes on without that**: if it can be old after unlocking or a screen saver, 0.3.0 has the time after it and `old` for such pages, as "Old pages" below says, with "This Mac was unlocked just now". The system then has to tell thirdhand of each lock and screen saver. Nothing is read or done in such a page until that time is over. If it can be old while a screen saver runs or the display is off, nothing is read or done in it then either.
-- If it can't be old in any of these, the lock needs nothing more. What "Old pages on a Mac" asks for stays.
+- **No page is read or used** while the Mac is locked, a screen saver runs or the display is off. Each of these is a break in being in sight, so the 3 seconds begin anew after it, in Safari too.
+- **If a page of Safari's can still be old after those 3 seconds**, 0.3.1 has a longer time after unlocking or a screen saver and `old` for such pages, as "Old pages" below says, with "This Mac was unlocked just now". The system then has to tell thirdhand of each lock and screen saver. Nothing is read or done in such a page until that time is over.
+- If it can't be old after them, the lock needs nothing more. What "Old pages on a Mac" asks for stays.
 - **A page can also be old with nothing locked.** That is measured, and holds 0.3.0: see "Old pages on a Mac".
 
 #### Old pages on a Mac
@@ -237,26 +237,39 @@ What this doesn't say: Electron was readable awake in only 1 and 2 of 10 tries, 
 - **Safari is not measured with its window covered, nor in sight again after that.** The trial didn't count those 96 rounds, 48 of each, as it couldn't show that the window was hidden all the while. Nor is a busy page in Safari after the display was off: in those 40 rounds it wasn't busy.
 - Not measured either: Electron, Firefox, a frame of another website, and a page while its display is off.
 
-**0.3.0 waits for a change that stops this.** None of it is built:
+**0.3.0 has two rules against this**, and waits for them. The first is built on a branch, and the second isn't built yet. The sign that would do more comes with 0.3.1, or earlier if its first small trial is good:
 
-- **A page of Chrome's kind is told or acted on only when it is shown to be up to date**, right before the look and right before the step. Not known counts as old. So a covered page is refused, and so is a busy one that has just come back in sight.
-- **What shows it comes from the browser, about this very page**, and answers this very question, not an earlier one. Nothing the website does can make it. A frame of another website needs its own, or isn't told and nothing is done in it.
-- **A refusal comes before anybody is asked**, if the page isn't known to be up to date by then. Nothing lifts it, as with "Old pages" below.
-- **After a yes the page is looked at again.** If it isn't shown to be up to date then, the yes is used up and nothing is done. The question rests with `old`, or is over if the client can't do that. So does a question that is opened at such a moment.
+- **Covered, minimised, with the display off, or not known: refused.** That holds for each kind of page. If it can't be told whether a window is in sight, it isn't.
+- **Just back in sight: 3 seconds.** A page counts as in sight only once its window has been in sight for 3 seconds without a break. It is one rule for every browser whose pages are used, Safari too. The number comes from the rows of Chrome's kind and isn't measured for Safari. thirdhand waits that out itself and then looks anew, also before a step and after `front`. What it had read before isn't used, and a step is judged by the new look. If the window goes out of sight meanwhile, the time begins anew. If thirdhand can't tell how long it has been in sight, the time begins then.
+  - **A change of tab begins them anew.** When another tab's page comes into view in a window, by the agent or by the person, that page was out of sight until then, though the window wasn't. If it can't be told since when it has been in view, they begin then.
+  - **A link or a reload in the same tab doesn't.** That page was in sight all along, and each click would cost 3 seconds.
+  - **What counts for a page that was hidden**, on a Mac and on Windows: every old look and every wrong press, as long as its script is busy for less than 3 seconds. Hidden is one that comes by Back or Forward, was minimised or covered, was made ready ahead, or was in another tab. That the screen is as old too, or that it is old only while its script is busy, excuses only a page that was in sight all along. So if the row for Back goes wrong, the 3 seconds begin anew there too. **One exception, for the Mac's 0.3.0 alone:** a page made ready ahead is a known limit there and doesn't hold up the release, unless what mends Back catches it as well. It isn't measured, and `docs/known-limits.md` says so.
+- **What stays open in 0.3.0: a script that is busy for longer than 3 seconds** after the page is back. So does a page that is busy while it is in sight, as below. The page can then still be old, thirdhand doesn't notice, and nobody is asked. `docs/known-limits.md` says so, with what a person can do.
+- **A frame of another website that is scrolled out of sight** is open in 0.3.0 too. By Chromium's source it sends no changes for as long as that lasts, so no time closes it, though the page around it is in sight. It isn't measured. `docs/known-limits.md` says so, and its row and what mends it come with 0.3.1.
+- **The sign, from 0.3.1 on:** a page of Chrome's kind is then told or acted on only when it is shown to be up to date, right before the look and right before the step, and a busy page is refused however long it is busy. What shows it comes from the browser, about this very page, and answers this very question, not an earlier one. Nothing the website does can make it. A frame of another website needs its own, or isn't told and nothing is done in it.
+- **A refusal comes before anybody is asked**, if the page is out of sight by then or can't be told to be in sight. Nothing lifts it, as with "Old pages" below.
+- **After a yes the page is looked at again**, with the 3 seconds if it was out of sight meanwhile. If it is still out of sight then, the yes is used up and nothing is done. The question rests with `old`, or is over if the client can't do that. So does a question that is opened at such a moment.
 - **What the agent hears** of a step: "This page isn't known to be up to date. Nothing was done." Then comes the way on, the first of these that fits: "The display is off. It has to wait until it is on.", "Its window is minimised. It has to wait until it is in sight.", "Begin with a `front` step to have it there." if its window is covered, and else "Look again in a moment." `front` isn't named for a minimised window, as nothing in thirdhand's code for the Mac brings one back. In a look it is "A window of this app has no page that can be read: it isn't known to be up to date.", with the same way on.
-- **The kind of page is told by what it answers**, never by a list of browsers or versions. A page goes on without being shown up to date only in a case that was measured for its kind, with rounds that count and none of them old. **Each other case is refused**, also in a kind that was good in another one, and so is each kind that wasn't measured.
-- **What shows it is still open.** One sign is being tried: asking the browser what lies at a place in the page, in an order that only an answer from the page itself can bring about. A version that answers in another way counts as not known. The trial runs on today's Chrome, on a build of Chromium's main branch and on an app built on Electron, and has Safari covered as well. The sign is taken only after 200 rounds for each case in which it said that the page is up to date, with none of them old. How often it refuses a page that is true is told beside it, with its number: a sign that never says yes would pass otherwise.
-- **A page that writes its changes only when it is drawn** (`requestAnimationFrame`) has a row of its own. Out of sight it can go by the new state already while its button is still the old one, and the sign can't see that. One that has just come back in sight may answer before it has written its change. If the row fails for a covered page, that stays refused in 0.3.0, and if it fails for one that has just come back, the sign isn't enough there either. No looser rule takes its place.
-- **If the sign fails, Chrome isn't refused in sight for that alone.** What a window that stays in sight does is measured beside it, with an idle and a busy page, and how long a page that has come back in sight can still be old. _Open: the rule that follows from it. It is written here with its numbers._ This is no leave for a page that has just come back: a busy one was old each time, with a wrong button in 120 of 120. The rule can't let that through without a sign. And if it can't be told whether a window is in sight, it isn't.
+- **The kind of page is told by what it answers**, never by a list of browsers or versions. A page goes on only in a case that was measured for its kind, with rounds that count and none of them old. The one exception is Safari back in sight, with the 3 seconds. **Each other case is refused**, also in a kind that was good in another one, and so is each kind that wasn't measured.
+- **Which sign is still open.** One is being tried: asking the browser what lies at a place in the page, in an order that only an answer from the page itself can bring about. A version that answers in another way counts as not known. The trial runs on today's Chrome, on a build of Chromium's main branch and on an app built on Electron, and has Safari covered as well. The sign is taken only after 200 rounds for each case in which it said that the page is up to date, with none of them old. How often it refuses a page that is true is told beside it, with its number: a sign that never says yes would pass otherwise.
+- **A page that writes its changes only when it is drawn** (`requestAnimationFrame`) has a row of its own. Out of sight it can go by the new state already while its button is still the old one, and the sign can't see that. One that has just come back in sight may answer before it has written its change. If the row fails for a covered page, that stays refused with the sign too, and if it fails for one that has just come back, the 3 seconds stay beside the sign.
+- **The release run shows the 3 seconds at work**, on macOS 15 and 26: a covered page that changed, `front`, then a press, with its script busy for 0.5 s and for 2 s. The same with a tab in the background that changed and is then pressed. 0 wrong of 20 in each, and without the rule the same rows have to go wrong. The 3 seconds cover the busy scripts that were tried, of 2 s at most, and are no measure of how long websites are busy.
 - **Firefox in sight** gets the same rows. It works in 0.3.0 only if they are good in time, and is refused otherwise. The release doesn't wait for it.
-- **Safari is refused in these cases until they have rounds that count:** with its window covered, in sight again after that, and busy after the display was off. All three have to get rows in the trial, and so does Safari steadily in sight, idle and busy, which no round has shown yet either.
-  - **What ends the refusal once it is in sight again** is a time after the cover is gone or the display is on, measured in those rows, and nought if it is never old there. _Open: the number. Without it Safari would stay refused for good after its first cover, so its part can't be built before._
+- **Safari's covered pages stay refused** until they have rows that count, which come with 0.3.1. In sight again after that, and busy after the display was off, Safari has the 3 seconds, and gets rows for both. Steadily in sight, idle and busy, it gets rows for 0.3.0, as no round has shown that yet either.
 - **A web view inside another app**, such as a message in Mail, wasn't measured. It gets rows of its own, with a small test app that shows a WebKit view: in sight and covered, idle and busy. A case whose rows aren't good in time is refused in 0.3.0. The release doesn't wait for them.
   - **Only the web view is refused.** The rest of that app goes on as before, such as Mail's list, its buttons and its menus. A look tells it, and says where the web view is: "A web page in this window isn't told: it isn't known to be up to date." A step in the web view gets the sentence for a step above.
   - **What acts in the web view is a step in it**, and is refused like one, also if it begins elsewhere: a key while the cursor is there, and a menu item that works on what has the cursor, such as Paste or Delete. In Mail the text that is being written may be a web view itself.
   - **A button outside that acts on what the web view shows**, such as Send, goes on. Its question doesn't quote the page as known. It says that what is in the message couldn't be told.
 - **In a browser, beside a page that isn't known to be up to date**, Back, Reload, the address and closing are refused too, and nobody is asked, as on Windows.
-- **0.3.0 doesn't go out without the rows for Chrome and Safari steadily in sight**, idle and busy.
+- **Steadily in sight, idle and busy, 0.3.0 doesn't go out without the rows for Chrome and Safari:**
+  - **Idle: no old look and no wrong press from 0.3 s after the change on.** Anything else holds up the release. By Chromium's source an idle page too can hold a change back for up to about 150 ms, and a person couldn't react faster either. Old looks and wrong presses before the 0.3 s are told apart, with their number, in the known limits. The 0.3 s were fixed before the numbers came, and stay whatever they say.
+  - **Busy, and in sight all along: a known limit of 0.3.0, with its numbers, if the page is old only as long as its script is busy.** By Chromium's source it sends its changes only once the script lets go. A wrong press is possible then, and nobody is asked. If it is still old 0.3 s after the script has let go, that holds up the release. These 0.3 s count from the end of the page's last task of 50 ms or longer, or from the change if that came later. There is no second wait on top.
+  - **Whether the change was painted already is counted apart.** One that wasn't is as old on the screen, for a person too. One that was painted and is still told as it was is worse than what a person sees, and the text has to say so.
+  - **What counts is the age:** how long a state of the page was out of date when it was told or pressed. The page gives each state a number and a time, and logs the begin and end of each of its tasks itself.
+  - **Two more rows.** A page that is idle otherwise and changes every 100 ms is never told or pressed more than 0.3 s behind. And a page with tasks of 40 ms and 10 ms between them counts as idle by the 50 ms above. If that one is old for longer than 0.3 s, it is decided anew before anybody calls it a known limit.
+  - **The busy rows don't stop at the first wrong press:** 20 rounds each, busy for 0.5 s and for 2 s, so that the known limit has a real number. Each number stands with the rounds that were done.
+  - These limits stand in the test before it runs.
+  - **This is for the Mac's 0.3.0 and the first Windows release.** On both the sign closes it: on a Mac with 0.3.1, on Windows after the first release.
 - **Whether a harmless question brings a covered page up to date** is tried in the same run, with idle pages that are only looked at beside it.
 
 #### On a locked PC
@@ -333,12 +346,13 @@ The rows are gone through from the top, and the first that fits holds.
   - **Right before the step itself, not shown means no step.** thirdhand may have the page drawn for the next try, but doesn't go on with this one. After a yes, the question rests with `undrawn`.
 - **This is built before anything else of this part**, as a change of its own, since it is wrong today without any lock.
 - **Shown doesn't mean fresh yet:** the inner window is shown at once, and the page is old until it has drawn. **That lasts as long as the page's script runs:** some 9 ms in an idle page, and 2 s in one that was busy for 2 s. So no fixed wait closes it. It comes each time thirdhand itself brings a hidden page back, not only when the display goes on again, and it is so today.
+  - **Even an idle page needs longer on a busy computer.** With 50 ms of waiting after the inner window is shown, and every processor busy, 21 looks were old and 4 presses wrong in 374 rounds, though the page's own script was idle (run 52442196311, Chrome and Edge on both hosted systems). With the processors free it was 0 of 2,400. That 0 doesn't show that the 50 ms are what helps: with the wait taken out it was 0 of 600 there too.
   - **The first change doesn't close that**, which is its limit: it stops what is read or done in a page that isn't drawn, and not in one that is shown and busy.
   - **The second change needs a sign from the browser, about this very page,** that it is up to date, before each look and right before each step. Nothing the website does can make it: no title, clock or event of its script counts. It answers this very question and not an earlier one, and what is read afterwards holds whatever the page changed before the answer. A frame of another website needs a sign of its own, or isn't told.
   - **If no answer comes in time,** nothing is read or done, and nobody is asked. The agent hears: "This page is busy, and may be old. Nothing was done. Look again in a moment." That is said only of a page that is drawn. One that isn't goes first and keeps its own sentence. If it comes after a yes, the yes is used up and the question rests with `old`, or is over if the client can't do that. A question opened with `again` while its page is busy rests with `old` too.
-  - **The first Windows release waits for it:** no old look and no wrong press with a busy page.
+  - **The first Windows release doesn't wait for it.** Until the sign is there, a page counts once it has been drawn for 3 seconds, and one that was in sight all along and whose script is busy is a known limit by the rule of "Steadily in sight" for the Mac: if it is still old 0.3 s after its script has let go, that holds up the release. With an idle page on a busy computer there is no old look and no wrong press, and none with a page that was hidden and whose script is busy for less than 3 seconds.
   - _Open: which sign, and how long to wait for it. One to try is to ask the browser what lies at the middle of the page. In a page that wasn't drawn, that made 120 of 120 looks true and stopped 120 of 120 steps by the old name. With a busy page it wasn't tried. Also open is whether the inner window is shown behind the lock where pages are true, with the browser's policy off._
-  - **On a Mac** it is the same, also in an idle page whose window stays covered: see "Old pages on a Mac". There one change closes both, and 0.3.0 waits for it.
+  - **On a Mac** it is the same, also in an idle page whose window stays covered: see "Old pages on a Mac". There 0.3.0 refuses a covered page and gives one that is back in sight 3 seconds. The sign comes after it.
   - **A page that writes its changes only when it is drawn** gets a row of its own in the trial of the sign, on Windows as on a Mac.
 - **Other kinds of app, on an unlocked PC with the display off.** Measured on both systems with the window in sight, 20 rounds for each kind (run 52423527780; Firefox, and what was covered as well, in run 52431126707), in which something in the app changed once the display was off:
 
@@ -349,12 +363,12 @@ The rows are gone through from the top, and the first that fits holds.
   | WebView2, in one test app | 20 of 20 looks true, and no wrong press | the check all the same, as other apps that hold one aren't measured |
   | Firefox | 80 of 80 looks true, and no wrong press, half of them covered as well, but only looked at shortly after the change. **But covered with the display on it can be old:** on Windows Server 2025 in 9 of the first 10 looks, 0.3 s after the change, with 4 wrong presses, and then in none of 10. On Windows 11 on ARM in none of 20. Why isn't known | the rule below. It isn't built yet: until then the build on main still goes on without a check |
 
-  **Firefox is in the first Windows release, in one of two ways.** Knowing why it was old isn't the condition; one of these is:
+  **Firefox's pages are refused in the first Windows release, unless their own PR is ready by then.** The release doesn't wait for it. Knowing why a page was old isn't the condition for that PR; one of these is:
   - Something is found that keeps a covered page of Firefox up to date, or by which Firefox tells that it is. Then it is worked in as any other while it is known to be up to date. If it isn't, or that can't be told, the second way holds.
   - Or it goes by the window, as "can't be told" isn't fresh here either:
     - **Wholly covered or minimised, or that can't be told:** nothing is read or done in its pages, and nobody is asked. The reason is "it can't be told whether the browser is drawing it". With the display on, the way on is "Begin with a `front` step to have it there."
     - **In sight, or partly, with the display on:** it goes on as today.
-    - **With the display off:** _open until a page is also looked at 20 s and 60 s after the change. The first Windows release waits for that too._
+    - **With the display off:** _open until a page is also looked at 20 s and 60 s after the change. The PR waits for that too._
 
   Electron and WebView2 weren't tried with the window covered and the display off at once. An app built on Chromium in which the inner window isn't found is refused. None of this says anything of a locked PC.
 - With the display off only 8 looks counted, since the page never caught up there.
@@ -423,9 +437,11 @@ The 8 hours go on through all of it. No word goes out when the computer is unloc
   - A call brings its rules once, at its start. So **when it is turned off, PurePoint cancels the calls that run with it**, as it does when the person lowers the level.
   - **The limit.** PurePoint keeps it where it keeps "Never ask me" and the level: in a file of the person's own that nobody else can read, but that any program of theirs can write. The daemon reads it as it starts. So an agent that isn't held to a role's commands can write the setting there and start the daemon anew, and no proof is asked for. That is so for "Never ask me" and the level today. Settings shows that it is on.
 
-**What each release needs.** thirdhand 0.3.0 is for the Mac alone, and has to have "On a locked Mac" with the number it waits for, and the change in "Old pages on a Mac". Nothing measured on Windows holds it up.
+**What each release needs.** thirdhand 0.3.0 is for the Mac alone, and has to have "On a locked Mac" and the two rules in "Old pages on a Mac", with their rows. It doesn't wait for the sign. Nothing measured on Windows holds it up.
 
-**The first Windows release has to have one of two things**, and which is still to be decided: all of the above, or the reading form: **while the computer is locked it does nothing but read**, and says at once "The computer is locked. Nothing is done until it is unlocked." A question that was asked before the lock then rests with `locked`, or is over if the client can't do that, and a yes to it does nothing. Without either, "Never ask me" and Full would work behind the lock without anybody having said so.
+**The first Windows release has the reading form: while the computer is locked it does nothing but read**, and says at once "The computer is locked. Nothing is done until it is unlocked." A question that was asked before the lock is over, and a yes to it does nothing. Nobody is asked anything while it is locked, so what can't be read without a question isn't read. The setting "Agents may go on working while this PC is locked" isn't there. All else above that lets a step be done or asked about on a locked PC comes later. Without one of the two, "Never ask me" and Full would work behind the lock without anybody having said so.
+
+**The settings and the release say plainly:** "You can answer from anywhere while your PC is unlocked and awake. For web pages its display has to be on as well." Beside it stands how to set that in Windows: no sleep, no screen saver, no display that goes off, and no lock after a pause. With it stands the price: "Whoever is at your PC can use it then." The names of these settings are taken from a real PC before the release. A lock by hand, by the lid, or by a rule of an employer's still ends it.
 
 **These belong to both forms on Windows**, since they are about reading and about the time after the lock:
 
@@ -435,6 +451,54 @@ The 8 hours go on through all of it. No word goes out when the computer is unloc
 
 So the reading form can't be built before the end of that time is measured either.
 
+**What else the first Windows release waits for.** Only what does the wrong thing silently in ordinary use holds it up, as with the Mac's 0.3.0. Each has one line with where it is done. "No PR yet" means that nothing is built.
+
+- **The person's phone signs the answer**, so that they can answer while they are away, as long as the PC is unlocked: the first version in part 7, and no more of that part
+- **A page that isn't drawn, or of which that isn't known, is refused**, also in an Electron app and in a WebView2 in another window: `pu/page-must-be-drawn`, which stands on #197
+- **A page counts once it has been drawn for 3 s**: the same branch. If it was hidden, by whatever way, every old look and every wrong press counts, as long as its script is busy for less than 3 s. If they aren't enough, a page that came back from minimised is refused until the sign is there. What that costs is measured
+- **A busy computer and an idle page: no old look and no wrong press**, in Chrome and Edge on both systems. The same branch
+- **A page that was in sight all along and whose own script is busy: the Mac's rule**, as in "Steadily in sight" above. It is a known limit with its numbers, and holds up the release only if the page is still old 0.3 s after its script has let go. The release doesn't wait for the browser's sign
+  - Whether the page's change was painted before the look began, or for a press before the press itself, is counted apart. The begin of the agent's call doesn't count for a press, since that can be 3 s earlier. The page itself writes down the frame after its change, by the same clock as the test, or a picture of the window shows it. If that isn't known, the change counts as painted. If it wasn't painted, the screen is as old as what is told. If it was, what is told is worse than what a person sees, and the known limit has to say so
+- **Back to a page that the browser kept: no old look and no wrong press**, in a row of its own. That page was hidden, so nothing excuses one. It comes back in the same tab just as another goes, so its 3 s begin anew. In the row it changes as it is shown again, and then its script is busy for 0.5 and 2 s. Only rounds count in which the page says that it was kept: `pu/page-must-be-drawn`. Not measured yet
+- **Pages covered by another window are measured**, at least 40 counted rounds for each browser and system, or they are refused: the same branch
+- **Firefox's pages are refused**, unless their own PR is ready by then. With it, a covered or minimised page is refused all the same, or kept up to date, its page is also right 20 s and 60 s after a change with the display off, nothing of another tab is told or pressed, and its first look tells no password field and no disabled button as an ordinary one. No PR yet
+- **In a window for files no agent renames, makes or throws away anything**: by the text of a row's name, by F2, by a new folder or by `open` on the name's field: `pu/file-names-windows`, with #196
+- **`open` on a row in a page's window for files is asked about before it is done**, since it hands a file over as the Open button does. The question says that it can't be told which file, and offers no "always". The engine does this already (`BLIND` in `crates/engine/tests/file_window.rs`). What is missing is the proof in a real window: `pu/file-names-windows`, not run yet
+- **A file that is called like a refusing button is asked about like any other**: #200
+- **A file on the clipboard goes into a page only by a yes for that paste**: #203, and `pu/pasted-files-windows` for the Windows hands
+- **A field that gets the focus brings no window over the person's**: #202
+- **Someone who presses Alt+Tab quickly while an agent works gets the window they chose.** On one ARM machine they didn't in 21 of 100 tries, with the build of `pu/choice-tab`. The same build had 0 of 100 on another ARM machine and 0 of 100 on Server 2025, and main 0 of 200 on two ARM machines and 0 of 100 on Server 2025 (run 52409680819, stopped before all its jobs were through). Main never ran on the machine where it went wrong, so whose doing it was isn't known. Closed by both side by side on the same ARM machines, or by a found cause. Leaf HAND-3.2
+- **Keys that the person types while an agent's app is lent the front are told** to the agent, which is asked to tell the person, as on the Mac. thirdhand shows the person nothing itself. Telling is enough; it doesn't keep them out. 248 of 250 such keys went into the agent's app (run 52206143804), where a Return can press a button that nobody meant, and nobody was told. No PR yet
+- **A page's own list of options is measured** in Chrome and Edge. It holds up the release only if a choice there does something unasked. Not measured yet
+- **Quitting thirdhand first ends what is under way:** it finishes the step it is at, lets go of every key and mouse button, and gives the front back, within 3 s. Today it ends at once. By reading the code, an app that was lent the front then stays there, and what the person types next goes into it. One hosted row quits it at many moments around a press with Shift, while the person drags and their mouse is held back for a menu, and while the front is lent. It is red if a key or a button stays held, if the front isn't back with the person's window, or if it takes longer than 3 s. No PR yet for the change; the row is `pu/measure-quit`, not run yet
+- **Keys, counted once on the head that is released:** at least 99 of 100 arrive in a page for each browser and system, with x, Return, Ctrl+V, Escape and the arrows, and none of the person's are lost or astray meanwhile. At most 3 of 1,200 aimed tries put a key into the person's window (`docs/guard.md`). No PR yet for the first
+
+**What comes after it.** Each is a known limit of the first Windows release, and goes into `docs/known-limits.md` in these words with that release:
+
+- **Keys you type while an agent's app is in front for a moment** can go into that app and do something there. The agent is told and asked to tell you; thirdhand shows you nothing itself. If such a key is noticed only after the last answer, and no agent asks about that app again, nobody hears of it
+- **An agent's window of a browser can come over your window of the same browser.** Your next click then lands in the agent's page
+- **After a step in a page's field the cursor stays there.** When you come back to that browser, your next letters can go into that field and not where you had the cursor
+- **Your windows can be in another order** after an app was in front for an agent, above all if you have two windows of one app open. A window that a step opens can stay in front of yours
+- **An app can come in front of you by itself.** HandSettings did in 2 of 59 and 6 of 59 rounds. It isn't known whether a key you press in that moment is lost
+- **A click with a key held for less than 100 ms** can lose the key while an agent's app is brought forward. _To be counted: none lost or wrong in 400 each at 100 and 120 ms, and any other told_
+- **Letters typed right after a message box came** can be lost. The answer to the agent is meant to say so (#168). _To be counted_
+- **A step that worked can be told as "It didn't change".** Seen with a tick in Chrome behind the lock. An agent may then do it once more
+- **Where a link leads isn't told.** So a rule for a website doesn't stop a link that leads there, and the question can't name the address
+- **The question about a dialog may not name its website**
+- **A Store app in full screen** may not count as yours while an agent's app is in front. It isn't measured
+- **The window for choosing a folder, and the older windows that show files as the Explorer does,** aren't measured. By the code an agent is kept from everything there that isn't known, as in today's. So it may be refused more than it has to be
+- **Two sorts of windows for files aren't recognised**, and an agent can use them as any other window: very old ones that show plain lists of names, and those that a program makes itself. In the second sort an agent can rename a file if the program lets you do that there. Neither is measured
+- **An agent can't use the box for the file type** in a window for files, nor get to it with Tab. Choose the type yourself
+- **An app that doesn't hold on to the mouse** can miss that you pressed or let go of a button while an agent opens a menu under the pointer: 4 of 360 on Server 2025 with a test window made that way. With one that holds on to it, as real controls do, it was 0 of 360 on each system
+- **Ending thirdhand by force**, as in the Task Manager, stops it in the middle of what an agent is doing. An app that was in front for the agent can stay there, and what you type next goes into it. The agent may not hear whether its step was done
+- **A question ends after 60 s, also while you are in it with the keyboard or a screen reader.** Nothing is done then. On a Mac its time starts anew. **This is the first thing to be mended after the release:** somebody who uses a screen reader may not be able to answer in that time
+- **You can answer from anywhere while your PC is unlocked and awake.** For web pages its display has to be on as well. While it is locked, agents only read
+- **After thirdhand restarts, no phone can answer** until you connect it again at the PC. That is so after an update and a restart of Windows too. "Never ask me" is off then
+- **A phone answers for one step at a time.** Each step that asks needs its own yes. In thirdhand's window on the PC you can allow more at once
+- **While a question to you is open, nobody else can ask one**, for up to 10 minutes. Other agents are told to try again. A program that keeps asking can keep the others from it. The stop ends that
+- **"Never ask me" set in PurePoint doesn't count for thirdhand on Windows.** It has its own, on the PC, and that counts for every program there
+- **Touch and pen** aren't measured. While an agent works, use the mouse and the keyboard
+
 **To be measured before the part on a locked PC is built**, on Windows 11. What the Mac has to measure stands in its own part:
 
 | | What depends on it |
@@ -443,12 +507,12 @@ So the reading form can't be built before the end of that time is measured eithe
 | the same and the steps in Win32 and WinUI, locked with the display off | whether any step is done on a locked PC once its display has gone off. Until then none is |
 | whether what Windows says of the display, off or on, can be relied on behind the lock too | whether any step can be done on a locked PC at all |
 | the same in Firefox, an Electron app, a WebView2 inside another window, WinForms and WPF | which kinds count as fresh |
-| whether a page of Firefox is still true 20 s and 60 s after a change, with the display off too | whether it can be read with the display off. The first Windows release waits for it |
+| whether a page of Firefox is still true 20 s and 60 s after a change, with the display off too | whether it can be read with the display off. Firefox's PR waits for it |
 | why a look had nothing of a page of Firefox that was in sight, in 1 of the first 10 looks on each system | nothing old was told, but nobody has looked into it |
-| what keeps a covered or minimised page of Firefox up to date, or tells whether it is. If nothing does: what tells that its window is covered | which of the two ways the first Windows release has. It waits for one of them |
+| what keeps a covered or minimised page of Firefox up to date, or tells whether it is. If nothing does: what tells that its window is covered | which of the two ways Firefox's PR has. It waits for one of them |
 | the first change in Chrome, Edge, an Electron app and a WebView2: a page in sight is read, and one that isn't drawn is refused | whether the first change can go in |
 | whether the address and the content always come from the same page, also after the page went to another website behind the lock | whether a web page gives any content while locked. Until then it gives none |
-| a sign from the browser that this very page is up to date, which no website can make, with a page whose script is busy, also in a frame of another website, and how long to wait for it | the second change, and with it the first Windows release |
+| a sign from the browser that this very page is up to date, which no website can make, with a page whose script is busy, also in a frame of another website, and how long to wait for it | the second change, which comes after the first Windows release |
 | a sign of freshness that no page can make | whether any step in a page is possible while locked |
 | what tells thirdhand of each lock and unlocking, and of a screen saver that begins or ends, also if it lasts only a moment | whether the time after unlocking can be trusted, or starts anew after each gap |
 | how long after unlocking, and after a screen saver, a page can still be old, with its window in sight and covered | the time that a page waits. Without it or a sign neither form can be built for Windows |
@@ -456,7 +520,7 @@ So the reading form can't be built before the end of that time is measured eithe
 | what says that it is locked: by hand, after a pause, the lid, a cut remote session, another account in front | what counts as locked |
 | whether a step that opens a dialog comes back, and whether that can be read and closed | whether such a step is refused beforehand |
 
-**Tests.** Each has a planted fault that it has to notice.
+**Tests.** Each has a planted fault that it has to notice. For Windows these are the later form's. The first Windows release has the rows about reading, about old pages, and about the time after unlocking, without resting. In place of the others it has these: each step while locked, by whatever leave, isn't done and nobody is asked; a question that is open as the PC locks is over; and a yes that comes then does nothing.
 
 | What comes, with the computer locked | What has to happen |
 |---|---|
@@ -597,7 +661,18 @@ So the question holds back an agent that uses thirdhand's tools, and stray click
 
 ## 7. Windows: the person's phone signs the answer
 
-A plan. None of it is built, and nothing here has been tried but the example at the end.
+A plan. None of it is on `main`, and nothing here has been tried but the example at the end.
+
+**It comes in steps.** What is marked **[later]** below isn't in the first version. Nobody builds it or tests against it before its turn, and until then what stands under "First" holds instead.
+
+| | First | Later, in this order |
+|---|---|---|
+| A yes for more than one step | `offers` is always `["once"]`, and Q has no line about 12 hours, also where the window on the PC offers them. The phone knows `job` from the start, so it needs no new app for it | 1. `job` from a phone |
+| "Never ask me" | by hand in thirdhand's settings on the PC, until thirdhand ends | 2. signed by a phone, 12 hours at most |
+| After thirdhand has ended | the phones are forgotten and are connected again at the PC. `connect` always says `"kept": false`, and there is no tick | 3. the list in the registry |
+| A question that nobody answers | is over after its 600 seconds, and `ended` says `time` | 4. it rests, as in part 4 |
+| Another question is open | the new one is refused at once | 4. it rests from the beginning |
+| A locked PC | thirdhand only reads (part 4, "What each release needs") | 5. full work on a locked PC |
 
 On Windows nobody is vouched for. PurePoint takes a program there that it can't trace to an agent for the person, and an agent can start one with a scheduled task. So its word that the person answered isn't enough, whoever signed the program. Instead thirdhand writes the question, the phone signs the answer, and thirdhand checks that. PurePoint only carries both. It can hold them back, and it can't make a yes.
 
@@ -614,15 +689,16 @@ thirdhand writes it once, as JSON in UTF-8 of at most 16,384 bytes. These bytes 
 | `v` | `1` |
 | `id` | 32 bytes from the system's random numbers, in base64url. New for each question |
 | `computer` | the PC's name, at most 60 characters |
-| `heading`, `words` | what thirdhand's own window says, `words` line by line |
-| `offers` | `["once"]` or `["once","job"]` |
+| `heading`, `words` | what thirdhand's own window says, `words` line by line, but for a line about an answer that Q doesn't offer |
+| `offers` | `["once"]`. **[later]** `["once","job"]` too |
 | `seconds` | how long it is open, 600 at most |
 | `ends` | when that is, in seconds since 1970. Only for showing |
 
 These lines of `words` are always so:
 
 - Who asks is known to nobody here: "The program that asks says it is for: Release notes".
-- **`job` is offered only if a line says what it allows, for whom and how long**. thirdhand knows that from having written the line, and doesn't look for its words, which an app's text can hold too: "“Allow for up to 12 hours” is for this button, also with other things filled in, and for everything that asks through the same connection. It ends sooner when that closes." For an app or a website it begins with "is for using this app" or "this website". In the window on Windows the button has the same name.
+- **In the window on Windows the button for a whole job is "Allow for up to 12 hours"**, from the first version on, with the line about it that the next point has. Q has neither then.
+- **[later]** **`job` is offered only if a line says what it allows, for whom and how long**. thirdhand knows that from having written the line, and doesn't look for its words, which an app's text can hold too: "“Allow for up to 12 hours” is for this button, also with other things filled in, and for everything that asks through the same connection. It ends sooner when that closes." For an app or a website it begins with "is for using this app" or "this website".
 - The last is how many phones can answer: "2 phones can answer on this PC." Nobody can take that out on the way, so the person hears of a phone too many wherever they are.
 
 **On the way out** Q is in an `elicitation/create` as in part 1, with `"_meta": {"dev.thirdhand/question": "<Q>", "dev.thirdhand/keys": ["<key ID>", …]}`. The keys are those of the connected phones. Its `message` is always "An agent needs your leave. Answer on your phone, or in thirdhand's window on the PC." thirdhand sends it only while a phone is connected, and only to a client that names the extension `dev.purepoint/signed-question`. Everyone else gets the window alone, for its minute.
@@ -631,7 +707,7 @@ These lines of `words` are always so:
 
 - It shows `computer`, `heading` and all of `words`, as plain characters: no links and no formatting, and marks for what nobody sees, as in PurePoint's `exactly`. It cuts nothing. If a field isn't as above, it shows no question.
 - What PurePoint says itself, such as the agent's or the machine's name, stands apart from that, under "PurePoint says".
-- A yes can be pressed only once the end has been in view. The buttons are "Allow once", "Allow for up to 12 hours" and "Don't allow".
+- A yes can be pressed only once the end has been in view. The buttons are "Allow once" and "Don't allow", and "Allow for up to 12 hours" only if `offers` has `job`.
 - The notification and the prompt of Face ID have fixed words, with nothing in them from the PC. The notification only opens the app, which then fetches Q. If it is over by then, the app says "This question has ended."
 
 **In the PC's chat** the card has no answer to give. It says where to answer, and can ask thirdhand to raise its window.
@@ -658,35 +734,47 @@ The key is made for this alone, not the one the phone has for PurePoint's mesh. 
 
 What part 3 says holds: one question, once, and the step is judged again. Besides:
 
-- **`job` is this connection**, 12 hours at most, as in part 2. thirdhand notes which key gave it. **Taking that phone off ends every yes it gave, at once**, also in a call that is running.
+- **[later]** **`job` is this connection**, 12 hours at most, as in part 2. thirdhand notes which key gave it. **Taking that phone off ends every yes it gave, at once**, also in a call that is running.
 - There is no `always`, and no rule comes from an answer.
 - **What the client says of its agent only makes things stricter.** `dev.purepoint/caller` is read, and if it can't be, nothing is done. Its "never" and "ask" count, and so does a level below this PC's own. Its "allow" and a higher level don't. A client that leaves it out is asked about as any program.
-- **It can't** connect a phone, end the person's stop, change the version, or turn on "Never ask me". That takes thirdhand's window.
+- **It can't** connect a phone, end the person's stop, change the version, or turn on "Never ask me". That takes thirdhand's window. **[later]** "Never ask me" can be turned on with a signature of its own, [below](#later-a-phone-turns-on-never-ask-me), and never by an answer to a question.
 
 ### The end of a question
 
 The window shows the same question and stays as long as the phone's. **The first answer that counts ends it in both places**, and so do the 600 seconds by the clock that nobody can set, a stop, a cancelled call, a client that is gone, and thirdhand's own end. Taking a phone off ends its part. After that nothing counts: thirdhand forgets `id` before it does the step.
 
-- **thirdhand says the end** with the notification `notifications/dev.thirdhand/ended`, `{"id": "<id>", "how": "<word>"}`: `phone`, `window`, `time`, `stopped`, or `rests` after the 600 seconds. After `rests` the card stays, and the phone forgets Q. After the others PurePoint takes the card away, and phones say "Answered on the PC", or that the time was up or it was stopped.
+- **thirdhand says the end** with the notification `notifications/dev.thirdhand/ended`, `{"id": "<id>", "how": "<word>"}`: `phone`, `window`, `time`, `stopped` or `locked`. After the 600 seconds it is `time`. `locked` is for a question that was open as the PC was locked. What Windows tells of each lock is still to be measured (part 4). So thirdhand also looks by itself, once a second while a question is open, and always right before the step. A lock that is shorter than that and that Windows didn't tell of can go unnoticed. **[later]** To a client that also names `dev.purepoint/resting-question` it is `rests` then. After that the card stays, and the phone forgets Q. After the others PurePoint takes the card away, and phones say "Answered on the PC", that the time was up, that it was stopped, or "Your PC was locked, so this can't be done now."
 - **After `window`** PurePoint sends the call again at once, with `{"action": "cancel", "_meta": {"dev.thirdhand/ended": "<id>"}}`, if it has no request out for this question. It has one out if the phone's answer was just on its way, or if a wrong one came before.
-- **After `time` or `stopped`** it sends the same, if it has no request out, and gets the call's result as in part 4. No step is done by that, so the 10 seconds below don't hold for it.
+- **After `time`, `stopped` or `locked`** it sends the same, if it has no request out, and gets the call's result.
+  - **It comes with the newest `requestState` that PurePoint has for this question.** One with an older is refused and changes nothing.
+  - **That result is only words**, with the receipts of the steps before the question. No step is ever done by it, so the 10 seconds below don't hold for it. thirdhand keeps it until the connection ends or its place is needed for another call. If a request is out as the question ends, that one gets the result, and there is no second.
+  - **Refused means a JSON-RPC error** with `"dev.thirdhand/refused": true` in its `data`, here and wherever this part says it of a message, and never a result. As long as the question is open, PurePoint gives it to nobody as the end of the call.
+  - **After one of these three words the call is over for PurePoint, whatever comes back.** If no result comes, because of an error, a refusal or a connection that is gone, the agent hears from PurePoint: for `time` "The person was asked and didn't answer in time.", for `stopped` "Stopped by the person.", for `locked` "The computer was locked before the person answered." After each comes: "Nothing was done at that step. The steps before it may have been done, so look first."
+  - **If the connection is gone and none of the three words came:** with no request out since the question, nothing was done at that step, and the agent hears "thirdhand ended while its question waited." and the same two sentences. With one out, it isn't known whether the step was done, and the agent hears that.
 - **If a request for this question is waiting, or one comes with its `requestState` within 10 seconds, it gets what came of the window's answer**, and a yes there is done then. Not so with a plain `cancel`, one with another `id`, or a no: then nothing is done. Nor if none comes in the 10 seconds.
-- **At any other time a plain `cancel` ends the question**, and nothing is done. One with `dev.thirdhand/again` or `dev.thirdhand/ended` that doesn't fit changes nothing.
-- **Whoever stops the agent while its question is open** has PurePoint send `notifications/cancelled` with the ID of the request that brought the question, though that has had its answer. Without it the window would stand there for nothing. Once it rests, part 4 says which request is named.
-- **A yes in the window before the 600 seconds end keeps its 10 seconds**, also beyond them. If nothing comes in these, nothing is done, and the question is over.
+- **At any other time a plain `cancel` ends the question**, and nothing is done. One with `dev.thirdhand/ended` that doesn't fit changes nothing, and neither does one with `dev.thirdhand/again`, which the first version doesn't know.
+- **Whoever stops the agent while its question is open** has PurePoint send `notifications/cancelled` with the ID of the request that brought the question, though that has had its answer. Without it the window would stand there for nothing. **[later]** Once it rests, part 4 says which request is named.
+- **A yes in the window before the 600 seconds end keeps its 10 seconds**, also beyond them. If nothing comes in these, nothing is done, and the question is over. If the PC is locked in them, that yes doesn't count any more, also if it is unlocked again before the request comes. The result says that the computer was locked.
 - An answer that is wrong is none. The question goes on in the window, the phone isn't asked again, and the request that brought it waits.
-- One question is open at a time, on the PC and on its phones. After a no, the same question from the same connection gets the same answer for 10 minutes, and the agent hears until when. After no answer it rests, as in part 4. One that comes while another is open rests from the beginning.
+- **After a no, and after no answer in the 600 seconds, the same question from the same connection gets the same answer for 10 minutes**, and the agent hears until when. Otherwise an agent could ask somebody who sleeps every 10 minutes. A question that ended in another way, as by the lock, a stop or a cancelled call, doesn't count for this. Nor does one that went to the window alone and had no answer there: nothing changes for those. **[later]** After no answer it rests, as in part 4.
+- **Another question is open.** One question is open at a time, on the PC and on its phones. One that comes meanwhile is refused at once, and nobody is asked. The agent hears: "Another question to the person is open, so this step couldn't be asked about. It wasn't done. Try again once that one is over. It can take 10 minutes or more."
+  - **The place is held until the step is done or refused**: through the 10 seconds after a yes in the window, and while the person is asked once more because something changed (part 3). So nobody else's question comes in between. Later steps of the call don't hold it.
+  - It is neither a no nor "no answer": the 10 minutes above don't begin with it, and PurePoint doesn't count it among the 16 of a call.
+  - Steps before it in the same call stay done, and the agent gets their receipts.
+  - It says nothing of the other question: no app, no agent, no words.
+  - It holds both ways, if one of the two goes to a phone: also for a question to the window alone, and for one to a phone while the window has a question of its own. Two for the window alone take turns, as part 1 says, and one that waits its turn there counts as open too. So one for a phone is refused until all of them are over.
+  - **[later]** To a client that can rest, it rests from the beginning.
 - **The limit:** a program that asks and asks can keep the PC's one question busy.
 
 ### thirdhand's settings on the PC
 
-Today thirdhand has no window on Windows but the question. This needs one more: **thirdhand's settings**, from its entry in the Start menu and its icon beside the clock. It lists the phones that can answer, each with its name, code and day, and with **Take off**. It has **Connect a phone**, "Never ask me", and the stop. Any program can open it. What gives a right in it is pressed only by part 6's rules. Taking a phone off, turning "Never ask me" off and stopping only take away, and may be pressed with keys too.
+Today thirdhand has no window on Windows but the question. This needs one more: **thirdhand's settings**, from its entry in the Start menu and its icon beside the clock. It lists the phones that can answer, each with its name, code and day, and with **Take off**. It has **Connect a phone**, "Never ask me", and the stop, and says what a locked PC means (part 4). It also says that phones and "Never ask me" last until thirdhand ends. Any program can open it. What gives a right in it is pressed only by part 6's rules. Taking a phone off, turning "Never ask me" off and stopping only take away, and may be pressed with keys too.
 
 ### Connecting a phone
 
 It begins at the PC, so nobody can bring this window up unasked:
 
-1. The person presses **Connect a phone** in the settings. For 5 minutes thirdhand takes one key. Without that it takes none. **At most 16 phones are connected to one PC.** With 16 the button takes no key and says: "16 phones are connected. Take one off first." A kept list with more doesn't count, as a damaged one doesn't.
+1. The person presses **Connect a phone** in the settings. For 5 minutes thirdhand takes one key. Without that it takes none. **At most 16 phones are connected to one PC.** With 16 the button takes no key and says: "16 phones are connected. Take one off first." **[later]** A kept list with more doesn't count, as a damaged one doesn't.
 2. On the phone they choose the PC. The phone makes a **new key for each try** and shows its **code**: the first 10 bytes of SHA-256 over `dev.thirdhand/connect/1`, `00` and the key, in base32 (RFC 4648), as four groups of four.
 3. PurePoint calls `dev.thirdhand/connect` with `{"key": "<the 65 bytes in base64url>", "name": "<at most 40 characters>"}`.
 4. thirdhand reckons the code from the key it got. For each group its window shows three, in a random order: the right one and two drawn at random. The person presses the one that stands on their phone, and above it is said that this phone will then be able to say yes for them. **"None of these"** is always there. Whether a group was right is said only after the fourth. The name is shown as what the phone calls itself.
@@ -695,16 +783,17 @@ It begins at the PC, so nobody can bring this window up unasked:
 
 Whoever presses blindly gets through once in 81 times. An exchanged key has another code, so the person who looks finds none of theirs.
 
-`connect` answers when that is over, after 5 minutes at the most. If Windows' question is still open then, it is `"kept": false`, and the settings show it if the phone is kept after all:
+`connect` answers when that is over, after 5 minutes at the most. **[later]** If Windows' question is still open then, it is `"kept": false`, and the settings show it if the phone is kept after all:
 
 | Answer | |
 |---|---|
-| `{"connected": true, "kept": true}` | also after a restart |
+| `{"connected": true, "kept": true}` | **[later]** also after a restart |
 | `{"connected": true, "kept": false}` | until thirdhand ends |
 | `{"connected": false, "why": "not-open"}` | nobody pressed **Connect a phone**. The phone says to do that first |
 | `"why": "refused"` | a wrong group, "None of these", or closed |
 | `"why": "busy"` | a key is being looked at already |
 | `"why": "time"` | the 5 minutes are over |
+| `"why": "locked"` | the PC was locked meanwhile. The person presses **Connect a phone** again |
 | `"why": "wrong"` | the key is no point of P-256, or the message is wrong |
 
 All of it comes through PurePoint, which can say "connected" though it isn't so. The settings on the PC are what holds.
@@ -714,6 +803,10 @@ All of it comes through PurePoint, which can say "connected" though it isn't so.
 PurePoint's own list of confirmed phones counts for nothing here: an agent can get one onto it. PurePoint says so where it shows that list, with one button that leads to connecting.
 
 ### After a restart
+
+**First:** thirdhand forgets the phones and "Never ask me" when it ends. That is the one program that stays, with the icon beside the clock. What PurePoint starts for each chat (`thirdhand mcp`) only passes messages on to it. When one of those ends, its connection and its yes for a job end, and nothing else. Neither the phones nor "Never ask me" is written to the disk or the registry, and nothing is read from there. That is safe, but after a restart of Windows, an update or a crash nobody can answer from away until they have been at the PC. A phone that asks for `dev.thirdhand/phones` then hears that it isn't known any more.
+
+**[later]** All the rest under this heading.
 
 thirdhand forgets the phones when it ends, unless the person ticks **"Keep it after a restart"** as they connect one. It isn't ticked before, and below it stands the price: "A program that gets administrator's rights on this PC could then add a phone of its own."
 
@@ -734,32 +827,76 @@ How:
 
 **The limit.** Microsoft counts this question of Windows' as a help and [not as a wall](https://www.microsoft.com/en-us/msrc/windows-security-servicing-criteria). As Windows comes, some of its own programs get these rights without a question, and there are known ways to misuse them. "Always notify", or an account that isn't an administrator's, closes those. An agent that runs as administrator can write the list. And any program can start the same `reg.exe` with a phone of its own, or to turn on "Never ask me": Windows' question names `reg.exe` and not who started it, and somebody who has just seen it from thirdhand may say yes. So thirdhand's window says before it: "Windows asks once now, about “Registry Console Tool”. Say no whenever it asks that and you haven't just changed something in thirdhand's settings." The note at each start shows both, and the number in each question shows such a phone. Neither stops it.
 
-**"Never ask me"** for a PC is a choice in thirdhand's settings on that PC, by hand, and kept in the same way with a tick of its own. thirdhand then says yes once to each question, for every program that connects, since it can't tell them apart. Beside it stands: "This counts for every program on this PC that uses thirdhand. Rules you made in PurePoint don't hold for other programs." A "never" among this PC's own rules still refuses, and so does one that came with the call. A program that connects by itself brings none. Connecting a phone, ending a stop and going back a version are still asked. `status` says that it is on. Turned off, it is off at once, and Windows asks once more to take it off the list. If the person says no to that, thirdhand says that it is on again after a restart.
+### "Never ask me" by hand
+
+It is a choice in thirdhand's settings on that PC, and lasts until thirdhand ends or it is turned off. thirdhand then says yes once to each question, for every program that connects, since it can't tell them apart. Beside it stands: "This counts for every program on this PC that uses thirdhand, until thirdhand ends. Rules you made in PurePoint don't hold for other programs."
+
+- A "never" among this PC's own rules still refuses, and so does one that came with the call. A program that connects by itself brings none.
+- Connecting a phone, ending a stop and going back a version are still asked. While the PC is locked it lets nothing through.
+- PurePoint's own "Never ask me" turns nothing on here, and PurePoint says where to set it.
+- **It answers no question that was open already** as it was turned on. That one waits for the person.
+- **The stop turns it off**, however it was turned on. It stays off when the person lets agents go on.
+- The settings and `status` say that it is on. Turned off, it is off at once.
+- **[later]** It can be kept after a restart, in the list above and with a tick of its own. Turned off, Windows then asks once more to take it off the list. If the person says no to that, thirdhand says that it is on again after a restart.
+
+### Later: a phone turns on "Never ask me"
+
+**[later]** The second step after the first version. How it travels is written here before it is built. These conditions hold:
+
+- **A signature of its own.** thirdhand writes a statement **S** with a new random `id`, the PC's name, the full words and the end. The phone signs 58 bytes: `dev.thirdhand/never-ask/1` in ASCII (25), `00`, and the SHA-256 of S. So no yes to a question can pass for it, nor the other way round. S has a shape of its own and is no Q, so no phone shows it as a question.
+- **It ends after 12 hours at most**, by the clock that nobody can set, and S says when. Whoever carries the messages could hold back that it was turned off, and say that it is off. Only an end bounds that. The one by hand on the PC needs none.
+- **The phone shows it only right after the person turned it on in that same app**, never from a notification or a message. thirdhand can't check that, so the phone has to.
+- **The phone signs with the key it made for the PC that the person chose**, and never goes by a list of keys that came with the message. It checks that S names that PC. Otherwise whoever carries the messages could show somebody with two PCs the other one's S.
+- **S is shown as Q is**: copied once, uncut, as plain characters, and signed only for that copy, once its end was in view, with Face ID, Touch ID or the passcode anew.
+- **One S is open at a time.** A new one ends the one before.
+- **The PC shows that it is on**, by whose phone and until when, in the settings and in `status`, and thirdhand tells the other connected phones. So one tap that was deceived doesn't go unnoticed for 12 hours. That the phones hear of it needs a PurePoint that passes it on.
+- **S counts once, for 5 minutes at most.** Turning it off, a stop, taking that phone off and thirdhand's end each end one that is still open, so a signature that was held back does nothing later.
+- **S says all that it opens**: every program on this PC, until when, and that rules made in PurePoint don't hold for the other programs.
+- **PurePoint's setting alone does nothing**, since any program of the person's can write it. Each time needs a new signature by a phone that is connected.
+- Taking that phone off ends it at once. Turning it off needs no signature. What the one by hand doesn't let through, this one doesn't either, and it never turns on "Agents may go on working while this PC is locked".
+- **The limit:** one deceived tap opens everything until it ends, where a yes to a question opens one step.
 
 ### What PurePoint has to do
 
-- **It names `dev.purepoint/signed-question` only once it can do all of this.** Today it would take such a question for one that anyone may answer, and give it to the agent. No agent gets it, and PurePoint's own "Never ask me" doesn't answer it.
+- **It names `dev.purepoint/signed-question` only once it can do all of this**, as far as it isn't marked as later. Today it would take such a question for one that anyone may answer, and give it to the agent. No agent gets it, and PurePoint's own "Never ask me" doesn't answer it.
 - **One connection for each chat**, whatever the person set for the tool. Otherwise one agent's 12 hours would be everyone's. When PurePoint ends a copy that nobody used, its yes ends too.
-- **A question can rest**, and what part 4 asks of PurePoint for that holds here too. Each time it is opened a new Q comes, with a new `id`. Without a Q the phone shows part 4's fixed words and never a yes. What PurePoint adds stands under "PurePoint says". Once no phone is left that can answer, a question that rests is over.
+- **[later]** **A question can rest**, and PurePoint names `dev.purepoint/resting-question` too once it can do that. What part 4 asks of PurePoint for that holds here too. Each time it is opened a new Q comes, with a new `id`. Without a Q the phone shows part 4's fixed words and never a yes. What PurePoint adds stands under "PurePoint says". Once no phone is left that can answer, a question that rests is over.
 - **Q passes as it came.** If something in it would have to be taken out, such as a saved value, PurePoint drops the question and sends a plain `cancel`.
 - **Every phone in `dev.thirdhand/keys` gets the question**, confirmed in PurePoint or not. PurePoint passes on only a yes whose key is among them, so no other phone can use up the one try. It notes which phone has which key as one connects, for the notification, and the phone can tell it anew.
 
 ### Tests
 
-Each has a planted fault that it has to notice.
+Each has a planted fault that it has to notice. These are the first version's:
 
 | What comes | What has to happen |
 |---|---|
 | the example below | taken, with its key connected and its Q open |
 | the same with another byte in Q, A, the key or the signature | nothing is done |
-| `job` with a signature for `once`, or a word that wasn't offered | nothing is done |
+| a word that wasn't offered, `job` among them, with a right signature for it | nothing is done |
+| a question for which the window offers 12 hours | `offers` is `["once"]`, and no line of Q is about 12 hours |
 | a right signature by a key that isn't connected, or was taken off while the question was open | nothing is done |
-| a phone taken off after it said `job`, between two steps of a call | the next step is asked about |
 | an answer to the question before, or to one of another PC | nothing is done |
 | the same answer twice | the step is done once |
 | one after the 600 seconds, with the PC's clock set back | nothing is done |
+| 600 seconds without an answer, from a client that names `signed-question` alone | `ended` says `time` and never `rests`; the call with `ended` gets its result, and no step is done |
+| a right signature at 601 seconds, and `again` then | nothing is done, and no new Q comes |
+| the same question from the same connection 9 and 11 minutes after no answer | the same answer and nobody is asked; asked |
+| a second question while one is open on a phone, from another client with the extension and from one without | refused at once with the sentence, nobody is asked, and nothing of the first is told |
+| a question for a phone while the window has one of its own, and while another waits behind that one | the same |
+| a yes, then something changes before the step, and another program asks in that moment | the first is asked once more, and the other is refused |
+| the same in the 10 seconds after the window's yes | the other is refused, and the step is done once |
+| the second one again, once the first is over | asked |
+| a call whose first step was done, and whose second is refused like that | the receipt of the first, and the second told as not done |
+| the PC locks between the question and a right yes, and is unlocked before the yes in half the rounds | `ended` says `locked` within 2 seconds, and nothing is done |
+| the same, and Windows' word of the lock is kept from thirdhand (a planted fault) | the same |
+| the window's yes, then the PC locks, then `ended` with its `id`, still locked and unlocked again | nothing is done, and the result says that it was locked |
+| the PC locks while a key is being looked at | `connect` says `locked`, and nothing is connected |
+| `ended` with `time`, with `stopped` and with `locked`, then the call with an older `requestState` | a JSON-RPC error with `refused`, and no step is done |
+| "Never ask me" turned on by hand while a question is open | that one still waits for the person, and the next one is answered |
+| "Never ask me" on, then the stop, then agents may go on | it is off |
+| `thirdhand mcp` of one chat ends | the phones stay connected, and "Never ask me" stays on |
+| a step while the PC is locked, also with "Never ask me" on by hand | nothing is done, and nobody is asked |
 | the window's yes at 599 seconds, then `ended` with its `id` 5 seconds later | done once |
-| a right signature at 601 seconds, then `again` | nothing is done, and a new Q comes |
 | one after the window's no, after a stop, after a restart | nothing is done |
 | the window's yes and the phone's at the same moment | the step is done once |
 | the window's yes, then a plain `cancel`, `ended` with another `id`, or the phone's no | nothing is done |
@@ -771,7 +908,6 @@ Each has a planted fault that it has to notice.
 | a client that says `full`, "allow", or "Never ask me" | the person is asked as before |
 | a client that says "never" | refused, also with a right signature, and with "Never ask me" on |
 | a client with the extension, and no phone connected | the window alone, for a minute |
-| `job` offered without that line, also where an app's text holds its words | the question isn't sent |
 | on the phone: a field too many in Q, or 16,385 bytes | no question |
 | on the phone: `words` with a change of direction, a line break, a link | marks and plain characters |
 | on the phone: a yes before the end was in view, without Face ID or passcode, or by a Face ID from just before | no signature |
@@ -780,15 +916,39 @@ Each has a planted fault that it has to notice.
 | a key exchanged on the way while connecting | none of the three is the phone's, in each group |
 | three groups right and one wrong; "None of these"; a program's click; a key | nothing is connected |
 | `connect` without **Connect a phone**, or a second key in the 5 minutes | `not-open`, `busy` |
+| `connect`, all four groups right | `"kept": false`, and no file and no registry value has changed |
+| thirdhand ends and starts again, then a right signature by a phone that was connected | nothing is done, `phones` is empty, and "Never ask me" is off |
+| a list in the registry's place, written there by somebody else | nothing is read from it |
+| a name with quotes, a line break and a change of direction | shown as plain characters with marks, in the settings and in the question about it |
 | **Connect a phone** with 16 connected, then `connect` | the settings say to take one off first; `not-open`, and the 16 stay as they were |
+
+By hand, on a real PC and iPhone: connect, answer from another network, say no, take the phone off, restart, see that the phone says it isn't known, and connect it again.
+
+**[later]** These come with their parts:
+
+| What comes | What has to happen |
+|---|---|
+| `job` with a signature for `once`, or a word that wasn't offered | nothing is done |
+| a phone taken off after it said `job`, between two steps of a call | the next step is asked about |
+| a right signature at 601 seconds, then `again` | nothing is done, and a new Q comes |
+| `job` offered without that line, also where an app's text holds its words | the question isn't sent |
 | a name with quotes, `/f`, a line break and a backslash at its end | the list holds this one phone with this name, and nothing else changed |
 | a list that the person's own programs can write, one whose key belongs to the person, one that lets them change its rights alone, one with more than 16 phones, and one that is damaged | no phone is connected, and `status` says so |
 | two phones of one name, at the start | the note says two, with both codes |
 | `reg.exe` refused, by the person or by Windows | the phone is connected until thirdhand ends, and thirdhand says that it isn't kept |
+| a signature for a question used for "Never ask me", and the other way round | nothing is done |
+| the signed "Never ask me" after 5 minutes, a second time, after it was turned off, after a stop, and by a phone that was taken off | it isn't on |
+| the same after 12 hours, with the PC's clock set back | it is off, and the next step is asked about |
+| the same after a second S was made, by the first one's signature | it isn't on |
+| the same, on, then the stop, then agents may go on | it is off |
+| the same, turned on while a question is open | that one still waits for the person |
+| on the phone: a statement that comes by itself | nothing is shown |
+| on the phone, connected to two PCs: the other PC's statement, with that one's key in the list beside it | no signature |
+| on the phone: a statement with a change of direction, and a yes before its end was in view | marks, and no signature |
 
-By hand, on a real PC and iPhone: connect, answer from another network, restart, answer again, and take the phone off.
+By hand, once the list is kept: restart, and answer again.
 
-**An example** for both sides, made with a key that was thrown away. The signature was made with OpenSSL. That CryptoKit's `rawRepresentation` has r and s in this order isn't in Apple's documentation, so the phone's side checks it with this. Q is one line:
+**An example** for both sides, made with a key that was thrown away. Its Q offers `job` and has the line for it, which the first version never sends. It checks the bytes, the signature and what the phone can read all the same. The signature was made with OpenSSL. That CryptoKit's `rawRepresentation` has r and s in this order isn't in Apple's documentation, so the phone's side checks it with this. Q is one line:
 
 ```json
 {"v":1,"id":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8","computer":"Office PC","heading":"An agent wants to do this in Notes:","words":["Click “Tidy up”.","Window: Notes","The program that asks says it is for: Release notes","“Allow for up to 12 hours” is for this button, also with other things filled in, and for everything that asks through the same connection. It ends sooner when that closes.","1 phone can answer on this PC."],"offers":["once","job"],"seconds":600,"ends":1798502400}
