@@ -193,7 +193,7 @@ The card stays and says what became of it, also for the two ends that are the li
 
 ### A locked computer
 
-A plan in two parts. None of it is built. "On a locked Mac" is for thirdhand 0.3.0. It is built and released by itself, with "Old pages on a Mac", and waits for the Mac's numbers alone. "On a locked PC" is for the first Windows release, and isn't built before those of Windows 11 are in.
+A plan in two parts. None of it is built. "On a locked Mac" is for thirdhand 0.3.0. It is built and released by itself, with "Old pages on a Mac", and waits for the rows named there alone. "On a locked PC" is for the first Windows release, and isn't built before those of Windows 11 are in.
 
 #### On a locked Mac
 
@@ -202,7 +202,7 @@ What hosted Macs say, with macOS saying itself that the screen is locked (macOS 
 - **Nothing could be read**: 0 of 10 looks each at the test form, Chrome and Safari. That a text had changed, and that a sheet or an alert was open, didn't show either. TextEdit and Finder, looked at once each, gave nothing.
 - **What was found before the lock is of no use behind it.** A press on such a button and a look at such a text fail with the error -25202, and the form heard nothing. No old text came back.
 - **A yes that came after the lock, or after the display went off, did nothing**, also not later when the display woke. The answer named the lock.
-- **The form is read again within 0.8 s** of the display waking. Whether what is read then is true, in a web page above all, is the number below.
+- **The form is read again within 0.8 s** of the display waking. Whether what is read then is true, in a web page above all, isn't measured.
 
 What this doesn't say: Electron was readable awake in only 1 and 2 of 10 tries, Chrome on macOS 15 in 2 of 10, and a SwiftUI window in none, so their rows prove little or nothing. The display going off counted as locked at once on these Macs, and ended without a password when it woke. How a person's own Mac does that isn't measured, and neither is unlocking with a password.
 
@@ -213,10 +213,10 @@ What this doesn't say: Electron was readable awake in only 1 and 2 of 10 tries, 
 - **A check after a yes has to find the thing itself.** An answer that isn't marked as failed doesn't say that anything was read.
 - What the part on a locked PC says of a question in a chat, of `dev.purepoint/locked-question` and of a setting in PurePoint isn't built for it.
 
-**For the lock itself 0.3.0 waits for one number: whether a page can be old right after unlocking.** The same run measures it after a screen saver. Every browser has the 3 seconds of "Old pages on a Mac" then. The number shows whether they are enough for Safari, where nothing measured them.
+**After unlocking, a screen saver and the display coming back, 0.3.0 has the 3 seconds of "Old pages on a Mac", and waits for no number.** Whether they are always enough isn't measured, and `docs/known-limits.md` says so. The rows for it, and whether Safari needs longer, come with 0.3.1.
 
 - **No page is read or used** while the Mac is locked, a screen saver runs or the display is off. Each of these is a break in being in sight, so the 3 seconds begin anew after it, in Safari too.
-- **If a page of Safari's can still be old after those 3 seconds**, 0.3.0 has a longer time after unlocking or a screen saver and `old` for such pages, as "Old pages" below says, with "This Mac was unlocked just now". The system then has to tell thirdhand of each lock and screen saver. Nothing is read or done in such a page until that time is over.
+- **If a page of Safari's can still be old after those 3 seconds**, 0.3.1 has a longer time after unlocking or a screen saver and `old` for such pages, as "Old pages" below says, with "This Mac was unlocked just now". The system then has to tell thirdhand of each lock and screen saver. Nothing is read or done in such a page until that time is over.
 - If it can't be old after them, the lock needs nothing more. What "Old pages on a Mac" asks for stays.
 - **A page can also be old with nothing locked.** That is measured, and holds 0.3.0: see "Old pages on a Mac".
 
@@ -427,7 +427,7 @@ The 8 hours go on through all of it. No word goes out when the computer is unloc
   - A call brings its rules once, at its start. So **when it is turned off, PurePoint cancels the calls that run with it**, as it does when the person lowers the level.
   - **The limit.** PurePoint keeps it where it keeps "Never ask me" and the level: in a file of the person's own that nobody else can read, but that any program of theirs can write. The daemon reads it as it starts. So an agent that isn't held to a role's commands can write the setting there and start the daemon anew, and no proof is asked for. That is so for "Never ask me" and the level today. Settings shows that it is on.
 
-**What each release needs.** thirdhand 0.3.0 is for the Mac alone, and has to have "On a locked Mac" with the number it waits for, and the two rules in "Old pages on a Mac", with their rows. It doesn't wait for the sign. Nothing measured on Windows holds it up.
+**What each release needs.** thirdhand 0.3.0 is for the Mac alone, and has to have "On a locked Mac" and the two rules in "Old pages on a Mac", with their rows. It doesn't wait for the sign. Nothing measured on Windows holds it up.
 
 **The first Windows release has to have one of two things**, and which is still to be decided: all of the above, or the reading form: **while the computer is locked it does nothing but read**, and says at once "The computer is locked. Nothing is done until it is unlocked." A question that was asked before the lock then rests with `locked`, or is over if the client can't do that, and a yes to it does nothing. Without either, "Never ask me" and Full would work behind the lock without anybody having said so.
 
