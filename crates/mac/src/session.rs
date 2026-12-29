@@ -205,8 +205,18 @@ impl Session {
     }
 
     /// Whether this is a list of the browser's own, which a page's other pop-ups aren't. Shut, one in Chrome has
-    /// just its chosen option inside, and a menu only while it is open.
-    pub(crate) fn is_browsers_list(&self, el: &El, until: Moment) -> Result<bool, No> {
+    /// just its chosen option inside, and a menu only while it is open. WebKit tells nothing inside, but only its own
+    /// can be told to expand, whatever the page calls it, and a page's button says that it has a pop-up (`docs/mac.md`).
+    pub(crate) fn is_browsers_list(&self, c: &Control, el: &El, until: Moment) -> Result<bool, No> {
+        if c.role == Role::Popup {
+            let says = match el.get("AXHasPopup", until) {
+                Err(Lost::Nothing) => None,
+                says => says?.flag(),
+            };
+            if says != Some(true) || el.takes("AXExpanded", until)? {
+                return Ok(true);
+            }
+        }
         let inside = match el.get("AXChildren", until) {
             Err(Lost::Nothing) => return Ok(false),
             inside => inside?.elements(),

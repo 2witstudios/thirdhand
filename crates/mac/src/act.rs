@@ -119,7 +119,7 @@ fn press(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
     let el = s.same(c, until)?;
     match c.role {
         // An app's own list. On a page such a thing is mostly a button that brings up more of the page.
-        Role::Popup | Role::MenuButton if !c.place.is_page() || s.is_browsers_list(&el, until)? => {
+        Role::Popup | Role::MenuButton if !c.place.is_page() || s.is_browsers_list(c, &el, until)? => {
             Err(No::Cannot(OPENS_A_MENU))
         }
         // Pressing one can open it, and only choosing it was judged.

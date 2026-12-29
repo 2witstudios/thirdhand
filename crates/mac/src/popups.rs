@@ -43,7 +43,7 @@ pub(crate) fn unfold(
 ) -> Result<Answer, No> {
     let el = s.same(c, until)?;
     if c.place.is_page() {
-        if s.is_browsers_list(&el, until)? {
+        if s.is_browsers_list(c, &el, until)? {
             return Err(No::Cannot(ON_A_PAGE));
         }
         // A button that brings up more of the page.
