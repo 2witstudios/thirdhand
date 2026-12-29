@@ -23,9 +23,10 @@ jobs:
             cargo test -p windows-hands --locked --test theirs --no-run; if ($LASTEXITCODE) { exit 1 }; Pop-Location }
           # The first Alt+Tab of a machine may fail whoever does what.
           Push-Location ../main; cargo test -p windows-hands --locked --test theirs -- --ignored --test-threads 1 the_zero; Pop-Location
+          $all = "main", "old", "new"; $first = ${{ matrix.n }} % 3; $order = 0..2 | ForEach-Object { $all[($_ + $first) % 3] }
           foreach ($busy in 0, 12, 4, 12) {
             $load = 1..12 | Select-Object -First $busy | ForEach-Object { Start-Process python -ArgumentList "-c", "`"while True: pass`"" -PassThru -WindowStyle Hidden }
-            foreach ($which in "main", "old", "new") {
+            foreach ($which in $order) {
               echo "TURN $busy $which"; Push-Location ../$which
               cargo test -p windows-hands --locked --test theirs -- --ignored --nocapture --test-threads 1 after_it; Pop-Location }
             $load | Stop-Process -Force }

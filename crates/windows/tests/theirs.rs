@@ -196,6 +196,11 @@ fn after_it_the_person_goes_where_they_want() {
                 "a dialog of theirs",
             ]
         } {
+            if many && (person::switching() || person::kind_in_front().starts_with("Xaml")) {
+                println!("LIST LEFT OPEN by the round before: {}", person::what_is_in_front());
+                tap(VK_ESCAPE);
+                pass(&form.hands, 500);
+            }
             person(&format!("scene {other} {theirs}"));
             let before = last_input();
             let mut works = None;
@@ -215,6 +220,15 @@ fn after_it_the_person_goes_where_they_want() {
                 }
                 "Alt+Tab" | "a quick Alt+Tab" | "Win+Tab" | "the taskbar" => {
                     person::point_at(shown(other));
+                    // What counts is settled here, before any key: something is in front, and no list is open.
+                    let (open, nobody) = (person::switching(), in_front().is_none());
+                    println!(
+                        "BEFORE list open {open}, nobody in front {nobody}, {} in front",
+                        person::what_is_in_front()
+                    );
+                    if open || nobody {
+                        println!("LEFT OUT");
+                    }
                     person(match what {
                         "Alt+Tab" => "switches",
                         "a quick Alt+Tab" => "taps",
@@ -229,8 +243,11 @@ fn after_it_the_person_goes_where_they_want() {
                     is.is_some() && is != Some(theirs) && (what != "the taskbar" || is == Some(other))
                 }
                 _ => {
-                    let (key, title) =
-                        if what == "a dialog of theirs" { (VK_F6, "Dialog") } else { (VK_F5, "Started") };
+                    let (key, title) = if what == "a dialog of theirs" {
+                        (VK_F6, "Dialog")
+                    } else {
+                        (VK_ESCAPE, VK_F5, "Started")
+                    };
                     person(&format!("clicks {theirs}"));
                     pass(&form.hands, 100);
                     person(&format!("presses {}", key.0));
