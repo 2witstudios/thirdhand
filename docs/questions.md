@@ -447,19 +447,20 @@ So the reading form can't be built before the end of that time is measured eithe
 
 **What else the first Windows release waits for.** One line for each, with where it is done. "No PR yet" means that nothing is built.
 
-- **A busy page and a busy computer: no old look and no wrong press**, in Chrome and Edge on both systems. A page counts once it has been drawn for 3 s: `pu/page-must-be-drawn`, which stands on #197. If 3 s aren't enough, a page that came back from minimised is refused, and what that costs is measured.
+- **The person's phone signs the answer**: part 7
+- **A busy page and a busy computer: no old look and no wrong press**, in Chrome and Edge on both systems. That takes the sign named in "Old pages" above, which is being tried on `pu/measure-sign` and isn't built. A page also has to have been drawn for 3 s first: `pu/page-must-be-drawn`, which stands on #197. The 3 s alone don't close it, since a script can be busy for longer. _Open: whether a page that came back from minimised is refused if they aren't enough, and what that costs._
 - **Pages covered by another window are measured**, at least 40 counted rounds for each browser and system: the same branch
 - **An Electron app and a WebView2 in another window**: a page in sight is read, and one that isn't drawn is refused: the same branch
-- **Firefox: nothing of another tab is told or pressed**, and its first look tells no password field and no disabled button as an ordinary one. Its covered pages are above. No PR yet, next after the clipboard and the sign
+- **Firefox: nothing of another tab is told or pressed**, and its first look tells no password field and no disabled button as an ordinary one. Its covered pages are above, and so is the display off, looked at 20 s and 60 s after the change. No PR yet, next after the clipboard and the sign
 - **In a window for files no agent renames, makes or throws away anything**: by the text of a row's name, by F2, by a new folder or by `open` on the name's field: `pu/file-names-windows`, with #196
 - **A file that is called like a refusing button is asked about like any other**: #200
 - **A file on the clipboard goes into a page only by a yes for that paste**: #203, and `pu/pasted-files-windows` for the Windows hands
-- **Quick Alt+Tabs: 21 of 200 went wrong.** Leaf HAND-3.2. _The run isn't named here yet._
+- **Someone who presses Alt+Tab quickly while an agent works gets the window they chose.** On one ARM machine they didn't in 21 of 100 tries, with the build of `pu/choice-tab`. The same build had 0 of 100 on another ARM machine and 0 of 100 on Server 2025, and main 0 of 200 on two ARM machines and 0 of 100 on Server 2025 (run 52409680819, stopped before all its jobs were through). Main never ran on the machine where it went wrong, so whose doing it was isn't known. Closed by both side by side on the same ARM machines, or by a found cause. Leaf HAND-3.2
 - **The person's click with a held key**: with the key held for 100 and 120 ms no click lost or wrong in 400 each, and any other told. To be counted for the release
 - **Keys the person types while an app is lent the front are told**, and the call stops after an agent's own real keys: no PR yet
 - **Keys arrive in a page**, at least 99 of 100 for each browser and system, with x, Return, Ctrl+V, Escape and the arrows, and none of the person's lost or astray meanwhile: no PR yet
 - **The browser's focus goes back to where the person had it** after a step in a page's field: no PR yet
-- **Every window is back where it stood once the front was lent**, also with two windows of the person's, and a window that a step opens stays behind theirs: no PR yet for Windows
+- **Every window is back where it stood once the front was lent**, also with two windows of the person's, and a window that a step opens stays behind theirs. #202 has one part, a field that gets the focus; no PR yet for the rest on Windows
 - **The agent's window of a browser never comes over the person's window of the same browser**: no PR yet
 - **At most 3 of 1,200 aimed tries** put a key into the person's window (`docs/guard.md`), counted anew for the release
 - **Five letters typed right after a message box came all arrive, or the answer says so**: #168 is on main, to be counted
