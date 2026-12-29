@@ -207,7 +207,13 @@ page; it fails if there are two, or if the looks alone or the loss on purpose is
   tab may have crashed. Not yet tried on a hosted Mac.
 - **Safari** has no page either for a moment before a new one comes: 0.6 s after it was asked for one, on macOS 26 (run
   52125777032). Its window has the button `ReloadButton` then, and none on the start page. So a window without a page counts as
-  loading only if it has that button, whatever language Safari speaks. After 10 s without a page it is told as it is.
+  loading only if it has that button, whatever language Safari speaks.
+- **After 10 s without a page** it no longer counts as loading, and `View.pageless` says that a page is missing, for as long as
+  it is. After a click on a link Electron showed a window without its page in 8 of 10 tries on macOS 15 and 9 of 10 on 26,
+  Chrome in 8 of 10 on 15 and none on 26 (HAND-ISSUE.20), and nothing was said of it. Why the page goes isn't known yet. Every window of
+  Chrome's and Electron's counts by itself, dialogs aside, so one that never holds a page, such as Chrome's Task Manager,
+  is told with that sentence too. Steps in the app's other windows are judged as ever, except in a browser, where every
+  window is read for each step (`docs/contract.md`).
 
 ## Dialogs
 

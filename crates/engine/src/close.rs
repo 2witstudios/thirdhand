@@ -13,17 +13,17 @@ const CLOSE: usize = 5;
 pub(crate) fn unread(view: &View, around: &[Control], c: &Control) -> bool {
     let hidden = |all: &[Control]| all.iter().any(|o| o.id != c.id && unreadable(o, false));
     if let Some(dialog) = view.dialog(c.id) {
-        return view.partial() || hidden(dialog);
+        return view.lacks(dialog) || hidden(dialog);
     }
     let Some(at) = view.controls.iter().position(|o| o.id == c.id) else {
-        return view.partial() || hidden(around);
+        return view.lacks(around) || hidden(around);
     };
     let to = view.controls.len().min(at + CLOSE + 1);
     let own = part(view, around, c);
     let own = if own.first().is_some_and(|f| matches!(f.role, Role::Row | Role::Group)) { own } else { &[] };
     let last =
-        |all: &[Control]| all.last().is_some_and(|l| view.controls.last().is_some_and(|v| v.id == l.id));
+        |end: usize| own.last().is_some_and(|l| view.controls[..end].last().is_some_and(|v| v.id == l.id));
     hidden(&view.controls[at.saturating_sub(CLOSE)..to])
         || hidden(own)
-        || view.partial() && (at + CLOSE >= view.controls.len() || last(own))
+        || view.ended(at).is_some_and(|end| at + CLOSE >= end || last(end))
 }

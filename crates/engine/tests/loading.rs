@@ -13,10 +13,12 @@ use engine::guard::{Ask, Question, Said, Verdict};
 use engine::rules::{What, Where};
 use every::*;
 use hands::fake::{Does, FakeApp, w};
-use hands::{Action, Kind, Moment, Role, View};
+use hands::{Action, Control, Id, Kind, Moment, Role, View};
 use serde_json::json;
 
 const LATE: &str = "Your balance is 12";
+const MISSING: &str =
+    "A window of this app has no page that can be read, so there may be more in it than is told here.";
 const SAYS: &str = "The page is still loading, so not all of it is there. Look again in a moment.";
 
 /// A browser on a page. Its button brings another text at once, and what is late after so many milliseconds.
@@ -63,6 +65,24 @@ fn a_look_says_that_the_page_is_still_loading() {
     desk.fake.world().apps[0].widgets.clear();
     desk.fake.world().apps[0].loads = Moment(Duration::from_secs(3_600));
     assert!(look(&desk, None).contains(SAYS));
+}
+
+/// A page that is missing for good is said to be, however long ago it went. Nobody waits for it.
+#[test]
+fn a_look_says_that_a_page_is_missing() {
+    let desk = browser(0);
+    assert!(!look(&desk, None).contains(MISSING));
+    let window = desk.fake.world().apps[0].widgets[0].control.id;
+    desk.fake.world().apps[0].pageless = vec![window];
+    desk.fake.pass(Duration::from_secs(3_600));
+    for filter in [None, Some("refresh"), Some("balance")] {
+        let text = look(&desk, filter);
+        assert!(text.contains(MISSING) && !text.contains(SAYS), "{filter:?}: {text}");
+    }
+    let from = desk.fake.world().now;
+    let out = desk.act("App", &json!([{"do": "click", "target": "Refresh"}]));
+    assert!(out.text.contains(MISSING), "{}", out.text);
+    assert!(desk.fake.world().now.since(from) < Duration::from_secs(5), "it was waited for");
 }
 
 /// After a step what it brings is waited for, but not for ever: some pages never say that they are done.
@@ -172,7 +192,10 @@ fn waiting_goes_on_while_the_page_is_loading() {
 fn loading_counts_as_not_read_whole() {
     let tables = WHATS.map(|what| never(&[Some(what)], Where::AnyApp));
     let says = |view: &View, action: Action, name: &str| {
-        let mut all = vec![format!("{:?}", asks(view, action.clone())).replace(CUT, "").replace(LOADS, "")];
+        let mut all = vec![format!("{:?}", asks(view, action.clone()))];
+        for says in [CUT, LOADS, MISSES] {
+            all[0] = all[0].replace(says, "");
+        }
         all.extend(tables.iter().map(|t| match judge(t, view, action.clone()) {
             Verdict::Go(_) => "goes".to_owned(),
             Verdict::Ask(_) => "asks".to_owned(),
@@ -190,6 +213,8 @@ fn loading_counts_as_not_read_whole() {
             let loading = says(&View { loading: true, ..view.clone() }, press(), name);
             let cut = says(&View { cut: true, ..view.clone() }, press(), name);
             differ += usize::from(cut != says(&view, press(), name));
+            let missing = says(&View { pageless: vec![view.controls[0].id], ..view.clone() }, press(), name);
+            milder.extend((missing != cut).then(|| name.clone()));
             milder.extend((loading != cut).then(|| name.clone()));
         }
     }
@@ -198,4 +223,91 @@ fn loading_counts_as_not_read_whole() {
 }
 
 const CUT: &str = ". The window has more in it than could be read";
+const MISSES: &str = ". A window of the app has no page that can be read, so there may be more in it";
 const LOADS: &str = ". Its page is still loading, so not all of it is there yet";
+
+/// Beside a page that shows nothing and can't be told, as browsers keep one. If a page is missing in its window it could be
+/// that one, so it stays there, as it does in a window that wasn't read whole. In another window it goes as ever.
+#[test]
+fn an_empty_page_stays_where_a_page_is_missing() {
+    let told = |missing: Option<usize>, cut: bool| {
+        let widgets = vec![
+            w(Role::Window, "Shop"),
+            w(Role::Page, "Shop").at(SHOP),
+            w(Role::Button, "Refresh").at(SHOP),
+            w(Role::Page, "").at(""),
+            w(Role::Window, "Notes"),
+            w(Role::Button, "Sort"),
+        ];
+        let mut app = FakeApp::new(1, "App", widgets);
+        app.app.kind = Kind::Browser;
+        app.pageless = missing.map(|at| app.widgets[at].control.id).into_iter().collect();
+        app.cut = cut;
+        let desk = Desk::new(vec![app]);
+        let text = look(&desk, None);
+        (text.contains("a website that can't be told"), desk.person.asked.lock().unwrap().len())
+    };
+    let (whole, cut) = (told(None, false), told(None, true));
+    assert!(whole == (false, 0) && cut == (true, 1), "{whole:?} {cut:?}");
+    assert_eq!(told(Some(0), false), cut);
+    assert_eq!(told(Some(4), false), whole);
+}
+
+/// A missing page makes the guard as strict in its own window as one that wasn't read whole, wherever that window stands,
+/// and changes nothing in the app's others. In a browser every window is read for each step, so there it counts in all.
+#[test]
+fn a_missing_page_counts_in_its_own_window() {
+    let part = |id: u64, depth: u8, role: Role, label: &str| Control {
+        place: hands::Place::App,
+        ..at(id, depth, role, label)
+    };
+    let (window, other) = (Id(1), Id(20));
+    let (mut elsewhere, mut milder, mut differ) = (BTreeSet::new(), BTreeSet::new(), 0);
+    let mut browsers = 0;
+    for name in NAMES.iter().step_by(7) {
+        let c = part(IT, 1, Role::Button, name);
+        // Not so small that it may be a question about what is behind it, which is read with it then.
+        let lines = (30..80).map(|id| part(id, 1, Role::Text, "Up to date"));
+        let this: Vec<Control> =
+            [part(1, 0, Role::Window, "Shop")].into_iter().chain(lines).chain([c.clone()]).collect();
+        let that = [part(20, 0, Role::Window, "Notes"), part(21, 1, Role::Text, "Summer")];
+        for controls in [[&this[..], &that].concat(), [&that[..], &this].concat()] {
+            let view = View { controls, ..View::default() };
+            let says = |view: &View, kind: Kind| {
+                let said = ASKS.with(|t| judge_in(kind, t, view, Action::Press(c.clone())));
+                [CUT, MISSES].iter().fold(format!("{said:?}"), |all, says| all.replace(says, ""))
+            };
+            let missing = |id: Id| View { pageless: vec![id], ..view.clone() };
+            let whole = says(&view, Kind::Ordinary);
+            elsewhere.extend((says(&missing(other), Kind::Ordinary) != whole).then(|| name.clone()));
+            let cut = says(&View { controls: this.to_vec(), cut: true, ..View::default() }, Kind::Ordinary);
+            let alone = View { controls: this.to_vec(), pageless: vec![window], ..View::default() };
+            milder.extend((says(&alone, Kind::Ordinary) != cut).then(|| name.clone()));
+            milder.extend((says(&missing(window), Kind::Ordinary) != cut).then(|| name.clone()));
+            differ += usize::from(cut != whole);
+            // In a browser either window's counts.
+            let mut page = view.clone();
+            page.controls
+                .iter_mut()
+                .filter(|c| c.depth > 0)
+                .for_each(|c| c.place = hands::Place::page(SHOP, None));
+            let strict = says(&View { pageless: vec![other], ..page.clone() }, Kind::Browser);
+            let cut = says(&View { cut: true, ..page.clone() }, Kind::Browser);
+            browsers += usize::from(cut != says(&page, Kind::Browser));
+            milder.extend((strict == says(&page, Kind::Browser) && cut != strict).then(|| name.clone()));
+        }
+    }
+    // A dialog in a window of its own can be about what is behind it.
+    let c = part(IT, 1, Role::Button, "Frobnicate");
+    let dialog = [part(1, 0, Role::Dialog, "Shop"), c.clone(), part(20, 0, Role::Window, "Notes")];
+    let view = View { controls: dialog.to_vec(), ..View::default() };
+    let says = |view: &View| {
+        ASKS.with(|t| format!("{:?}", judge_in(Kind::Ordinary, t, view, Action::Press(c.clone()))))
+    };
+    assert!(!says(&view).contains(MISSES), "{}", says(&view));
+    let behind = View { pageless: vec![other], ..view };
+    assert!(says(&behind).contains(MISSES), "{}", says(&behind));
+    assert!(differ > 100 && browsers > 100, "{differ} {browsers}");
+    fails("another answer because of another window", &elsewhere);
+    fails("another answer than for a window that was cut", &milder);
+}

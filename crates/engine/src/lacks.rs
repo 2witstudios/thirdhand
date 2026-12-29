@@ -1,0 +1,30 @@
+//! What a step is judged with, and whether some of that wasn't read. A window whose page is missing says nothing of the
+//! app's other windows, except where all of them are read for the step: in a browser, and for a dialog or a small window.
+
+use std::ops::Range;
+
+use crate::says::behind_too;
+use crate::view::{Control, View};
+
+impl View {
+    /// Whether some of what stands around a step is missing. Nothing around it: nobody knows, so any missing page counts.
+    pub(crate) fn lacks(&self, around: &[Control]) -> bool {
+        let around = behind_too(self, around);
+        let has = |all: &[Control], one: &Control| all.iter().any(|c| c.id == one.id);
+        let mut missing = self.missing().map(|w| &self.controls[w]);
+        self.partial()
+            || missing.any(|w| has(around, &w[0]) || around.first().is_none_or(|first| has(w, first)))
+    }
+
+    /// Where reading ended, for the control that stands there: at the end of all, or of its window if its page is missing.
+    pub(crate) fn ended(&self, at: usize) -> Option<usize> {
+        let window = self.missing().find(|w| w.contains(&at)).map(|w| w.end);
+        if self.partial() { Some(self.controls.len()) } else { window }
+    }
+
+    /// The windows whose page is missing.
+    fn missing(&self) -> impl Iterator<Item = Range<usize>> {
+        let first = (0..self.controls.len()).filter(|at| self.pageless.contains(&self.controls[*at].id));
+        first.map(|at| at..at + 1 + self.controls[at + 1..].iter().take_while(|c| c.depth > 0).count())
+    }
+}

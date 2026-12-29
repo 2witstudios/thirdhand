@@ -185,6 +185,10 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     for (is, why) in [
         (unread, ". Beside it is something that couldn't be read"),
         (view.loading, ". Its page is still loading, so not all of it is there yet"),
+        (
+            view.lacks(around) && !view.partial(),
+            ". A window of the app has no page that can be read, so there may be more in it",
+        ),
         (view.cut, ". The window has more in it than could be read"),
     ] {
         goes += if is { why } else { "" };
@@ -196,7 +200,7 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     }
     let first = done + &to;
     let text = format!("{first}{says}{goes}{look}");
-    whole &= untold == 0 && !view.partial() && on != Cursor::Unseen && !text.contains(SHORTENED);
+    whole &= untold == 0 && !view.lacks(around) && on != Cursor::Unseen && !text.contains(SHORTENED);
     // In a receipt nothing stands before it.
     let goes = to + &goes;
     let goes = goes.trim_start_matches([',', '.', ' ']);
@@ -260,7 +264,8 @@ impl Exactly {
         let Case { app, action, view, now: at, .. } = case;
         let mut all = KEYS.build_hasher();
         let mut clocks = Vec::new();
-        (app.run, &app.key, &found.risks, &found.title, view.partial(), unseen(case)).hash(&mut all);
+        (app.run, &app.key, &found.risks, &found.title, view.lacks(draws_on(case, found)), unseen(case))
+            .hash(&mut all);
         found.says.iter().for_each(|text| text.hash(&mut all));
         action.control().map(|c| c.id).hash(&mut all);
         match action {

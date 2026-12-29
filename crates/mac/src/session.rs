@@ -138,9 +138,10 @@ impl Session {
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
-        let mut view = View { at, controls, focus, default, files, cut, loading, file_windows: Vec::new() };
-        view.loading |=
-            self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
+        let mut view = View { at, controls, focus, default, files, cut, loading, ..View::default() };
+        let waits = self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
+        view.loading |= waits;
+        view.pageless = if waits { Vec::new() } else { self.wake.misses(&view) };
         Ok(view)
     }
 
