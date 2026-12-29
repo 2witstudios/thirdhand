@@ -87,6 +87,7 @@ impl Ask for Nobody {
 }
 
 /// A new folder for the files of one test.
+#[allow(dead_code)]
 pub(crate) fn folder(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("thirdhand-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
@@ -95,7 +96,9 @@ pub(crate) fn folder(name: &str) -> PathBuf {
 
 /// The engine, and a caller who may do everything without being asked.
 pub(crate) fn at_full() -> (Engine, Call<'static>) {
-    let caller = engine::rules::Caller::at(engine::rules::Level::Full);
+    // One agent from its first step to its last, as over a connection.
+    let agent = Some(engine::rules::Whose::Connection(1));
+    let caller = engine::rules::Caller { agent, ..engine::rules::Caller::at(engine::rules::Level::Full) };
     let call = Call { caller, person: &Nobody, cancelled: &|| false };
     (Engine::new(Arc::new(Windows::new()), Limits::default()), call)
 }
