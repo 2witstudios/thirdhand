@@ -71,7 +71,7 @@ static class Shared
     sealed class Parcel(string name, string mark) { public readonly string Mark = mark; public override string ToString() => name; }
     static readonly ObservableCollection<Parcel> Parcels = [.. Orders.Select(o => new Parcel(o, o))];
     public static System.Collections.IEnumerable Rows => Changes is null ? Orders : Parcels;
-    static string? later; public static Action<object, string>? Call;
+    static string? later; public static Action<object, string>? Call { get; set; }
     /// The list makes a row, or has scrolled.
     public static void Scrolled() { if (later is { } row) { later = null; SynchronizationContext.Current!.Post(_ => Alter("twin", row), null); } }
     public static object? Mark(object? row) => row is Parcel p ? p.Mark : row;
