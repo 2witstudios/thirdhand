@@ -314,7 +314,8 @@ the mend that was so in both browsers on macOS 15 and 26, and with it in none of
   the first five. A read with macOS's own calls didn't find them either, nor did a look 15 seconds later: Safari lists something in the PDF's place,
   and macOS says of it that it is gone (`kAXErrorInvalidUIElement`). The agent hears the rest of the page and not that something is missing.
   With a Never for another website, space and x were refused in all 179. Why Safari does it isn't known, and whether loading the page
-  again helps isn't measured, nor what a key does if the person put the cursor into such a PDF. The rows call one that Safari tells and
+  again helps isn't measured, nor what a key does if the person put the cursor into such a PDF.
+  Whether thirdhand's own reading sets it off isn't measured either: that half of the trial could never read the page. The rows call one that Safari tells and
   the hands don't a fault, and else say that it isn't shown.
 - **Keys go by what the browser names.** While the cursor was in a frame of a website with a Never, both browsers always named the
   button or field in the frame itself (`AXFocusedUIElement`), however the frame was hidden, so each key was refused: 192 of 192 on
