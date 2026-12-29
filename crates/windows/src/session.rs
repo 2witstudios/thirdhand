@@ -319,7 +319,18 @@ impl Session {
         self.file_windows.clone_from(&file_windows);
         let pageless =
             drawing.lacking.iter().filter_map(|l| Some((*self.ids.get(&l.0)?, Some(l.1)))).collect();
-        let view = View { at, focus, default, files, file_windows, cut, loading, pageless, controls };
+        let view = View {
+            at,
+            focus,
+            default,
+            files,
+            file_windows,
+            cut,
+            loading,
+            pageless,
+            controls,
+            ..View::default()
+        };
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });
         Ok(view)
     }

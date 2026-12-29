@@ -69,7 +69,7 @@ pub(crate) fn hands_over(app: &App, c: &Control, view: &View) -> bool {
     };
     // The platform knows it, whatever its button is called, and no page names what closes it.
     if let Some(w) = view.file_windows.iter().find(|w| dialog.iter().any(|o| o.id == w.open)) {
-        return c.id == w.open || answers(&c.label) != Some(Answers::Refuses);
+        return c.id == w.open || c.role != Role::Button || answers(&c.label) != Some(Answers::Refuses);
     }
     let buttons = || dialog.iter().filter(|b| b.role == Role::Button);
     let words = |l: &str| spaced(&readable(l));

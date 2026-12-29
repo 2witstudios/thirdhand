@@ -14,6 +14,9 @@ pub const MINIMISED: &str = "its window is minimised, so the browser isn't drawi
 pub const MINIMISED_AND_OFF: &str =
     "its window is minimised and the display is off, so the browser isn't drawing it";
 
+/// Why the page of a window isn't told that lies all under others. The cursor can still be in there.
+pub const COVERED: &str = "other windows cover its window, so the browser isn't drawing it";
+
 /// Whether it is a minimised window that this is said of.
 pub(crate) fn minimised(why: Option<&str>) -> bool {
     [Some(MINIMISED), Some(MINIMISED_AND_OFF)].contains(&why)
@@ -21,7 +24,7 @@ pub(crate) fn minimised(why: Option<&str>) -> bool {
 
 /// What an agent hears of a step in a page that isn't told because it could be old. A new tab isn't promised: it may not be drawn either.
 pub(crate) fn not_done(why: &str) -> String {
-    let way = if why == MINIMISED {
+    let way = if [MINIMISED, COVERED].contains(&why) {
         "Begin with a `front` step to have it there"
     } else {
         "A new tab may work; if its page isn't drawn either, it has to wait until its page is drawn"
@@ -40,6 +43,11 @@ pub(crate) fn ends_all(words: &str) -> bool {
 }
 
 impl View {
+    /// Whether there is more than what was read, apart from a missing page. Nothing here says then that something isn't there.
+    pub fn partial(&self) -> bool {
+        self.cut || self.loading
+    }
+
     /// The windows whose page is missing, without the reason.
     pub(crate) fn without_page(&self) -> Vec<Id> {
         self.pageless.iter().map(|(id, _)| *id).collect()
@@ -78,10 +86,12 @@ impl View {
         let every = asks(around) && around.len() < self.controls.len() && around.iter().any(says_all);
         let around = behind_too(self, around);
         let has = |all: &[Control], one: &Control| all.iter().any(|c| c.id == one.id);
-        // Beside other windows a minimised one counts only for itself.
+        // Beside other windows a minimised one counts only for itself, and a covered one where it is known what the step is about.
         let beside = |w: &[Control]| {
+            let why = self.why(w);
             let alone = around.first().is_some_and(|c| has(w, c)) && around[1..].iter().all(|c| c.depth > 0);
-            minimised(self.why(w)) && w.len() < self.controls.len() && !alone && !every
+            let apart = minimised(why) || why == Some(COVERED) && !around.is_empty();
+            apart && w.len() < self.controls.len() && !alone && !every
         };
         let mut missing = self.missing().map(|w| &self.controls[w]).filter(|w| !beside(w));
         self.partial()

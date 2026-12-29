@@ -10,7 +10,7 @@ use crate::names::pastes;
 use crate::own::asked;
 use crate::phrases::{OPENS_ANEW, RELOADS};
 use crate::place::{Place, Site};
-use crate::reach::{Cursor, Thing, cursor, reach};
+use crate::reach::{Cursor, Thing, blind, cursor, reach};
 use crate::receipt::{Receipt, failed};
 use crate::run::Run;
 use crate::view::{Control, FileWindow, Role, View};
@@ -37,8 +37,12 @@ fn missing(app: &App, action: &Action, things: &[Thing], on: &[Place], view: &Vi
         Thing::Item(path) => path.last().is_some_and(|l| RELOADS.names(l)),
         _ => false,
     };
-    app.kind == Kind::Browser
-        && on.iter().any(own_or_untold)
+    // In any other app too, a key or a menu item goes into a page that isn't told if the cursor may be in there.
+    let into = || {
+        let at = cursor(view);
+        on_cursor(action) && (at == Cursor::Nowhere || blind(&at)) && undrawn(action, view).is_some()
+    };
+    (app.kind == Kind::Browser && on.iter().any(own_or_untold) || into())
         // Nor is anything that reaches nothing. An empty browser is loaded again as it is, and not one whose page is only not told.
         && (undrawn(action, view).is_some() || !things.iter().all(reloads))
         && !lets_be(app, action, things, view)

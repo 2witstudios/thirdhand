@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU8, Ordering::SeqCst};
 
 use engine::hands::{Action, Moment};
 use engine::view::{Control, Role};
-use engine::{MINIMISED, MINIMISED_AND_OFF};
+use engine::{COVERED, MINIMISED, MINIMISED_AND_OFF};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Power::{
     DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS, POWERBROADCAST_SETTING, PowerSettingRegisterNotification,
@@ -197,7 +197,11 @@ pub(crate) fn before(s: &Session, action: &Action, windows: &[Win]) -> Result<()
 
 /// Why the page in this window isn't told. `named`: whether it says which window it is drawn in, and that is hidden. One that is shown just isn't known for long enough.
 fn why(top: isize, named: bool) -> &'static str {
-    says(folded(top), display_off(), named)
+    match says(folded(top), display_off(), named) {
+        // Not one on another desktop of the person's.
+        NOT if desk::seen(top) => COVERED,
+        why => why,
+    }
 }
 
 fn folded(top: isize) -> bool {

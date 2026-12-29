@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn a_click_is_in_the_first_window_at_its_place() {
     let r = |x, wide| CGRect::new(CGPoint::new(x, 0.0), objc2_core_foundation::CGSize::new(wide, 100.0));
-    let lying = Lying { of_the_dock: 1, all: vec![(7, r(100.0, 50.0)), (8, r(0.0, 200.0))] };
+    let lying = Lying { of_the_dock: 1, all: vec![(7, r(100.0, 50.0), 1), (8, r(0.0, 200.0), 2)] };
     let whose = [99.0, 100.0, 149.0, 150.0, 200.0].map(|x| lying.whose(CGPoint::new(x, 50.0)));
     assert_eq!(whose, [Some(8), Some(7), Some(7), Some(8), None]);
 }

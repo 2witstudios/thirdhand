@@ -6,7 +6,7 @@ use engine::hands::{Answer, Menu, MenuItem, Moment};
 use crate::act::{self, No};
 use crate::ax::{El, Lost, Names, Value};
 use crate::session::Session;
-use crate::{clock, ears, front, keys, quirks};
+use crate::{clock, ears, front, keys, panels, quirks};
 
 /// Asked of every item, in the order of [`Item`].
 const FACTS: [&str; 7] = [
@@ -240,6 +240,7 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
         return Err(if early { No::Changed } else { No::Front });
     }
     s.menus.hold = None;
+    panels::may_choose(s, until)?;
     act::perform(s, &found.el, &["AXPress"], until)
 }
 
