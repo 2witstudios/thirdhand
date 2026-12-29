@@ -3,6 +3,7 @@
 
 use std::sync::mpsc::channel;
 
+use engine::chord::Chord;
 use engine::guard::Permit;
 use engine::hands::{Action, Answer, Moment, Trouble};
 use engine::view::{Control, Role};
@@ -11,7 +12,7 @@ use objc2_core_foundation::{CFBoolean, CFNumber, CFString, CFType};
 use crate::ax::{El, Lost};
 use crate::session::{self, Session};
 use crate::walk::Wrote;
-use crate::{click, clock, ears, front, keys, menus, popups, quirks, touch, windows};
+use crate::{click, clock, ears, front, keys, menus, popups, quirks, sight, touch, windows};
 
 /// Why something wasn't done. Nothing was asked of the app yet, or it said that it has no such thing: after that nobody
 /// knows, and the answer is `Silent`.
@@ -62,7 +63,8 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     s.listen(until);
     s.wrote(None);
     if !matches!(permit.action(), Action::Fold(_)) {
-        s.drawn.still(permit.action().control(), until)?;
+        let window = s.drawn.still(permit.action().control(), until)?;
+        sight::steps(window.filter(|_| leads_on(permit.action())));
     }
     match permit.action() {
         Action::Press(c) => press(s, c, until),
@@ -80,6 +82,18 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         Action::Keys(chord, at) => keys::press(s, chord, at.as_ref(), until),
         // Done without these: nothing may be running yet, and the person can begin again while the app is asked things.
         Action::Front | Action::Start(_) => Err(No::Gone),
+    }
+}
+
+/// Whether another page that comes now comes by this step. Of a button in the browser's own bars nobody knows whether it goes Back, nor of a
+/// menu's item or any key but Return. A page's own way back is known by the page that comes.
+fn leads_on(action: &Action) -> bool {
+    match action {
+        Action::Press(c) => c.in_page(),
+        Action::Keys(key, Some(at)) => {
+            *key == Chord { key: "return".into(), ..Chord::default() } && (at.in_page() || at.role.writes())
+        }
+        _ => false,
     }
 }
 
