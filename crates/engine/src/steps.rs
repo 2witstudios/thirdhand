@@ -331,7 +331,7 @@ impl<'a> Run<'a> {
                 return Err(failed("The app answered with something else, and then nothing more happened."));
             }
             if now >= end {
-                return Err(failed("It never appeared."));
+                return Err(failed("It never appeared.").because(self.seen.undrawn()));
             }
             self.watch.pause(end)?;
         }

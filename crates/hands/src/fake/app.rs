@@ -131,7 +131,7 @@ pub struct FakeApp {
     /// Until when its page says that it is still loading.
     pub loads: Moment,
     /// Its windows that should hold a page and have none.
-    pub pageless: Vec<Id>,
+    pub pageless: Vec<(Id, Option<&'static str>)>,
     pub manner: Manner,
     /// Milliseconds it takes to do anything.
     pub lag: u64,

@@ -81,3 +81,4 @@ mod wire;
 mod words;
 
 pub use engine::{Call, Engine, Limits, Outcome};
+pub use lacks::{MINIMISED, MINIMISED_AND_OFF};
