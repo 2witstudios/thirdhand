@@ -27,20 +27,23 @@ fn the_time_begins_anew_after_each_break() {
     assert_eq!(h.since(PAGE_A, true, at(9_100)), Some(at(9_000)), "the display was off, or the PC locked");
 }
 
-/// Page A was in sight from 0 on, and B comes at 5,000.
+/// Page A was in sight from 0 on and went, and B is made after that and comes at 5,000.
 fn turned(gone: Option<u64>, before: Option<Key>, after: Option<Key>) -> Moment {
     let mut h = Heard::default();
     h.since(PAGE_A, true, at(0));
     assert!(!h.shows(WINDOW, PAGE_A, before), "there is nothing before it");
-    h.pages.get_mut(&PAGE_A).unwrap().gone = gone.map(at);
-    h.since(PAGE_B, true, at(5_000));
+    if let Some(gone) = gone {
+        h.goes(PAGE_A, at(gone));
+    }
+    h.made(PAGE_B, at(5_000));
+    h.comes(PAGE_B, at(5_000));
     h.shows(WINDOW, PAGE_B, after);
     h.since(PAGE_B, true, at(5_001)).unwrap()
 }
 
 #[test]
 fn a_link_in_the_same_tab_does_not_begin_it_and_another_tab_does() {
-    for gone in [4_950, 5_000, 5_080] {
+    for gone in [4_950, 5_000] {
         assert_eq!(turned(Some(gone), tab(1), tab(1)), at(0), "gone at {gone}");
         assert_eq!(turned(Some(gone), tab(1), tab(2)), at(5_000), "another tab");
     }
@@ -49,6 +52,49 @@ fn a_link_in_the_same_tab_does_not_begin_it_and_another_tab_does() {
     assert_eq!(turned(None, tab(1), tab(1)), at(5_000));
     assert_eq!(turned(Some(5_000), None, tab(1)), at(5_000));
     assert_eq!(turned(Some(5_000), tab(1), None), at(5_000));
+}
+
+/// Whether B, which came as A went, took over A's time. `before` is what happened to B until then, and `after` what else does.
+fn takes_over(before: &[(&str, u64)], gone: u64, after: &[(&str, u64)]) -> bool {
+    let mut h = Heard::default();
+    h.since(PAGE_A, true, at(0));
+    h.shows(WINDOW, PAGE_A, tab(1));
+    let told = |h: &mut Heard, (what, when): &(&str, u64)| match *what {
+        "made" => h.made(PAGE_B, at(*when)),
+        "comes" => h.comes(PAGE_B, at(*when)),
+        "goes" => h.goes(PAGE_B, at(*when)),
+        _ => drop(h.since(PAGE_B, *what == "seen drawn", at(*when))),
+    };
+    before.iter().for_each(|b| told(&mut h, b));
+    h.goes(PAGE_A, at(gone));
+    after.iter().for_each(|a| told(&mut h, a));
+    h.shows(WINDOW, PAGE_B, tab(1))
+}
+
+/// A page that is kept for Back was hidden, and comes back in the same tab just as another goes. So does one made ready ahead.
+#[test]
+fn only_a_page_that_is_new_goes_on_with_the_time_of_the_last_one() {
+    assert!(takes_over(&[], 100_000, &[("made", 100_001), ("comes", 100_002)]), "a link");
+    assert!(
+        !takes_over(&[("made", 10), ("comes", 11), ("goes", 5_000)], 100_000, &[("comes", 100_001)]),
+        "Back"
+    );
+    assert!(!takes_over(
+        &[("made", 50_000), ("comes", 50_001), ("goes", 60_000)],
+        100_000,
+        &[("comes", 100_001)]
+    ));
+    assert!(!takes_over(&[("made", 99_990)], 100_000, &[("comes", 100_001)]), "made ready ahead");
+    assert!(!takes_over(&[("made", 10)], 100_000, &[("comes", 100_001)]), "long ago, so it is forgotten");
+    assert!(!takes_over(&[], 100_000, &[("comes", 100_001)]), "nobody heard it being made");
+    assert!(!takes_over(&[], 100_000, &[("seen drawn", 100_001)]));
+    // The news that it was made comes late: another look has already seen that the last page is gone.
+    assert!(!takes_over(&[], 100_000, &[("made", 99_990), ("comes", 100_001)]));
+    assert!(!takes_over(
+        &[],
+        100_000,
+        &[("made", 100_001), ("comes", 100_002), ("goes", 100_003), ("comes", 100_004)]
+    ));
 }
 
 /// All that is known of a real window: it isn't told before its time, and nothing carries over from when nobody listened.
@@ -60,7 +106,7 @@ fn a_page_counts_only_after_its_time() {
     let put = || {
         heard(|h| {
             h.anew = Moment::default();
-            h.pages.insert(window, Shown { since: shown, gone: None });
+            h.pages.insert(window, Shown { since: shown, gone: None, new: None });
         })
     };
     listens(pid, true);

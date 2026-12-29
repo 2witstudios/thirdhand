@@ -112,6 +112,8 @@ pub(crate) fn runs(pid: u32) -> bool {
 
 /// Listens to an app from now on. False if it isn't running.
 pub(crate) fn listen(pid: u32) -> bool {
+    // Nobody's number: those that have ended are let go.
+    also(0);
     let mut lines = lines();
     if let Some(line) = lines.get(&pid) {
         if !line.process.over() {
