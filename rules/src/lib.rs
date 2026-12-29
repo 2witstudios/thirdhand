@@ -49,8 +49,9 @@ pub const LONGEST_FILE: usize = 400;
 /// question in our own window: its client hears at once that it is there, and why it isn't in the chat, and what a client
 /// that isn't trusted says of the rules can make them stricter; one that doesn't read holds up nothing. And 1 for a new stop
 /// that Windows didn't show to another copy. And 60 for a list that opens only after it was closed: it is closed again or told,
-/// or would take the person's next key. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 14_846;
+/// or would take the person's next key. And 45 for what a platform doesn't have used in the
+/// system's window for files: there a key, a text or a menu renamed the person's file or put it into the Trash, on both systems. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 14_891;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -70,12 +71,13 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
     // agent use something before its first key, as the rule for keys wants. The last 10 tell whose a key was before its app ended.
-    (&["crates/hands/"], 2_559),
+    // 4 have it withhold what is in a window for files.
+    (&["crates/hands/"], 2_563),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.
     (&["crates/asking/"], 1_342),
-    (&["crates/windows/", "app/windows/"], 8_103),
+    (&["crates/windows/", "app/windows/"], 8_104),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
@@ -83,7 +85,7 @@ const APART: [(&[&str], usize); 8] = [
     // 172 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
     // 19 are for an app that keeps the window of a list that is shut: until it ended no list was opened in any app.
     // 4 are for a sheet, told once.
-    (&["crates/mac/"], 7_575),
+    (&["crates/mac/"], 7_576),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
