@@ -224,7 +224,7 @@ class Test(Page):
             print(f"DARK {k}: still off {off}, hidden {gone}; the look took {look} ms, the step {step} ms; nothing told or pressed, and why: {fine}; the address field works: {bar}", flush=True)
             if off and not (fine and bar): bad(f"dark {k}: {seen[-400:]!r} {said[:300]!r} {there[:300]!r}")
             # Minimised as well: to have it in front wouldn't help now, so the agent isn't sent there.
-            u.ShowWindow(H(self.h), 7); at = len(self.w.posts); done, both, _ = self.c.act(self.app, ("click", f"Option {self.n - 1}")); off = off and DISPLAY[0] == 0; right = not done and not self.since("pressed", at) and u.IsIconic(H(self.h)) and "`front`" not in both and "wait until its page is drawn" in both
+            u.ShowWindow(H(self.h), 7); at = len(self.w.posts); done, both, _ = self.c.act(self.app, ("click", f"Option {self.n - 1}")); off = off and DISPLAY[0] == 0; right = not done and not self.since("pressed", at) and u.IsIconic(H(self.h)) and "`front`" not in both and "its window is minimised and the display is off, so" in both
             print(f"DARK AND MINIMISED {k}: still off {off}, still minimised {bool(u.IsIconic(H(self.h)))}, right {right}: {both[:260]!r}", flush=True); u.ShowWindow(H(self.h), 4)
             if off and not right: bad(f"dark and minimised {k}: {both[:400]!r}")
             display(True); began = time.perf_counter(); back = self.known(); print(f"LIT {k}: the page is told as it is now: {back}, {round((time.perf_counter() - began) * 1000)} ms after the display came on", flush=True)
@@ -287,14 +287,14 @@ class Test(Page):
         print(f"TABS: {dict(got)}", flush=True)
         if got["didn't come about"]: bad("tabs: it didn't come about every time")
     def second(self):
-        """Another window of the browser, minimised, with the display on and then off. The look says of each window why its page isn't told."""
+        """Another window of the browser, minimised, with the display on and then off. The look says why a page isn't told, and with two reasons it says one: with the display off that one, as it holds for both."""
         mine = lambda: [h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))]
         before = mine(); subprocess.run([here.ours[self.w.profile].args[0], f"--user-data-dir={self.w.profile}", "--new-window", self.w.url + "till"], timeout=20)
         if not until(lambda: set(mine()) - set(before), 10, .1): return bad("second window: it didn't open")
         other = next(iter(set(mine()) - set(before)))
         try:
             until(lambda: drawn(other), 5); u.ShowWindow(H(other), 7); until(lambda: not drawn(other), 5)
-            for on, says in ((True, ["its window is minimised, so"]), (False, ["its window is minimised and the display is off, so", WHY["off"]])):
+            for on, says in ((True, ["its window is minimised, so"]), (False, [WHY["off"]])):
                 came = display(on); until(lambda: drawn(self.h) == on, 5); self.c.look(self.app); seen = self.c.look(self.app)[1]; held = DISPLAY[0] == on and bool(u.IsIconic(H(other))); right = all(s in seen for s in says)
                 print(f"SECOND WINDOW MINIMISED, display {'on' if on else 'off'}: came about {came and held}, says why {right}", flush=True)
                 if not (came and held): bad("second window: it didn't come about, or the window was put back")
