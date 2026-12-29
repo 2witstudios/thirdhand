@@ -106,3 +106,10 @@ class Page:
         """The person's window over the page, which our preview goes on having drawn."""
         person = subprocess.Popen([sys.executable, pathlib.Path(here.__file__).parent / "person.py"], stdout=subprocess.PIPE, text=True); over = json.loads(person.stdout.readline())["value"]; threading.Thread(target=person.stdout.read, daemon=True).start()
         u.SetWindowPos(H(over), H(-1), 40, 40, 940, 600, 0x10); time.sleep(.3); return person
+    def mine(self): return [h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))]
+    def opens_another(self):
+        """A second window of the browser with the same page. That one is never told what to do next."""
+        before, self.w.parks = self.mine(), 1; subprocess.run([here.ours[self.w.profile].args[0], f"--user-data-dir={self.w.profile}", "--new-window", self.w.url + self.page], timeout=20)
+        if not until(lambda: set(self.mine()) - set(before), 10, .1) or not until(lambda: not self.w.parks, 10, .1): self.w.parks = 0; return bad(f"two windows: the second didn't open: {len(set(self.mine()) - set(before))} new")
+        other = next(iter(set(self.mine()) - set(before))); u.SetWindowPos(H(other), None, 300, 160, 700, 500, 0x14); self.windows = 2; return other
+    def closes(self, other): self.windows = 1; u.PostMessageW(H(other), 0x10, None, None); until(lambda: other not in self.mine(), 5, .1)

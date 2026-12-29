@@ -191,12 +191,9 @@ class Test(Page):
         one, other = "127.0.0.1", "localhost"; self.link(many, "to another site" + how, (other, one), 5000); self.link(many, "within the site" + how, (one, one), 5000)
     def two_windows(self):
         """The same with a second window of the browser open on the same address: each page has a window of its own, and both are told."""
-        mine = lambda: [h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))]
-        before, self.w.parks = mine(), 1; subprocess.run([here.ours[self.w.profile].args[0], f"--user-data-dir={self.w.profile}", "--new-window", self.w.url + self.page], timeout=20)
-        if not until(lambda: set(mine()) - set(before), 10, .1) or not until(lambda: not self.w.parks, 10, .1): self.w.parks = 0; return bad(f"two windows: the second didn't open: {len(set(mine()) - set(before))} new")
-        other = next(iter(set(mine()) - set(before))); u.SetWindowPos(H(other), None, 300, 160, 700, 500, 0x14); self.windows = 2
+        if not (other := self.opens_another()): return
         try: self.links(10, ", two windows on one address")
-        finally: self.windows = 1; u.PostMessageW(H(other), 0x10, None, None); until(lambda: other not in mine(), 5, .1)
+        finally: self.closes(other)
     def tells(self):
         """Every window that a page of this browser is drawn in, and what lies over the browser."""
         for top in [h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid]:
