@@ -22,8 +22,9 @@ use crate::work::Work;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// What agents and people hear while it is being exchanged for another version.
-const UPDATING: &str = "thirdhand is being updated, so nothing was done. Try again in a few seconds.";
+/// What agents and people hear while it is being exchanged for another version, or ends.
+const UPDATING: &str =
+    "thirdhand is being updated or ended, so nothing was done. Try again in a few seconds.";
 const GO_ON: &str = "Let agents use this computer's apps again?";
 /// The most rules and layers that a stranger's agent can have. Each may be looked at for each of the others.
 const MOST_RULES: usize = 500;
@@ -166,8 +167,9 @@ impl Host {
     /// Asks the person, who may be surprised by it: any program can want this.
     fn confirmed(&self, heading: &str, words: &str) -> bool {
         let words = format!("{words} Allow only if it was you who asked for this just now.");
-        in_time(&*self.window, self.patience, &|| false, |over| self.window.confirm(heading, &words, over))
-            == Ok(true)
+        let ends = || self.work.ends();
+        let ask = |over: &dyn Fn() -> bool| self.window.confirm(heading, &words, over);
+        in_time(&*self.window, self.patience, &ends, ask) == Ok(true) && !ends()
     }
 
     /// Lets nothing new begin once nothing is being done, if the person agrees where they have to. Says to what.
@@ -240,7 +242,7 @@ impl Host {
                 }
                 return Served::Done;
             }
-            Want::Quit => self.keep_stop().map(|()| "ended"),
+            Want::Quit => self.keep_stop().inspect(|()| self.work.end()).map(|()| "ended"),
         };
         let _ = link::answer(&mut to, result);
         if want == Want::Quit && result.is_ok() { Served::Quit } else { Served::Done }
@@ -339,7 +341,8 @@ impl Program for Client<'_> {
         let asks = chat.says_it_asks() && speaks;
         let person: &dyn Ask = if asks { &through } else { &through.window };
         let sent = !caller.caller.layers.is_empty();
-        let call = Call { caller: caller.caller, person, cancelled: &|| chat.ended() };
+        let call =
+            Call { caller: caller.caller, person, cancelled: &|| chat.ended() || self.host.work.ends() };
         let engine = &self.host.engine;
         let mut out = match what {
             Tool::Look { app, file, filter } => {
