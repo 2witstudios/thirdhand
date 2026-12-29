@@ -1,12 +1,12 @@
 name: Measure
-on: { push: { branches: [pu/measure-told-ends] } }
+on: { push: { branches: [pu/measure-sign-in] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
-  told:
+  signin:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], browser: [chrome, edge] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], browser: [edge] } }
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -19,7 +19,7 @@ jobs:
       - timeout-minutes: 38
         shell: bash
         run: |
-          b=${{ matrix.browser }}; for part in ends sites; do echo "=== $part, $b"; python app/windows/suite/told.py $part $b || echo "BROKE OFF: $part $b"; done
+          b=${{ matrix.browser }}; for part in full ask; do echo "=== $part, $b"; python app/windows/suite/signin.py $b $part || echo "BROKE OFF: $part $b"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "seen-${{ matrix.os }}-${{ matrix.browser }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }
