@@ -1,6 +1,6 @@
 name: Measure
-run-name: "Save after a text: the order is waited for"
-on: { push: { branches: [pu/choice-saveorder2] } }
+run-name: "Save after a text: the windows are laid back one after the other"
+on: { push: { branches: [pu/choice-saveorder3] } }
 permissions: { contents: read, actions: read }
 jobs:
   tests:
