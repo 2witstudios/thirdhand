@@ -3,7 +3,8 @@
 <main id=all></main><iframe name=sink hidden></iframe><p id=row>Order 1041</p>
 <script>
 // A choice in a list does nothing more, or it sends a form, goes to another page or deletes something. The names of the lists don't say so, and only in
-// the last does the name of an option. What a choice did is asked of the server at once, as /did?...
+// the last does the name of an option. What a choice did is told to the server at once. As /lists#few it is small, so that a question about it fits in a chat.
+const few = location.hash === "#few";
 const S = { ready: false }, all = document.getElementById("all"), LISTS = [["Size", "nothing"], ["Colour", "sends"], ["Shape", "leaves"], ["Style", "deletes"], ["Batch", "deletes", "Delete the order", "Delete the order and all in it"]];
 const did = (list, what, option) => {
   navigator.sendBeacon("/did", JSON.stringify([list, what, option]));
@@ -19,17 +20,18 @@ const among = (role, box, name, what, kind, options, text = o => `${name} ${o}`,
   e.onclick = () => { for (const x of box.children) x.setAttribute("aria-selected", String(x === e)); after(o); did(`${name} ${kind}`, what, o); }; return e;
 });
 const put = (...inside) => all.append(make("div", { className: "row" }, ...inside)), box = (role, label, props = {}) => make("div", { role, "aria-label": label, ...props });
-for (const [name, what, third = "Amber", long = "for every order of today"] of LISTS) {
+for (const [name, what, third = "Amber", long = "for every order of today"] of few ? LISTS.slice(-1) : LISTS) {
   const options = ["Birch", "Cedar", third];
-  // Real ones: one that opens, and one that is open all the time.
-  const real = make("select", {}, ...options.map(o => make("option", {}, o))); real.onchange = () => did(name + " real", what, real.value);
-  const set = make("select", { size: 4 }, ...options.map(o => make("option", { value: o }, `${name} set ${o}`))); set.selectedIndex = 0; set.onchange = () => did(name + " set", what, set.value);
-  put(make("label", {}, name + " real ", real), make("label", {}, name + " set ", set));
-  // Those the page draws: open all the time, or opened by a button.
+  // Those the page draws: open all the time, or further down opened by a button.
   const open = box("listbox", name + " open"); open.append(...among("option", open, name, what, "open", [...options, long])); put(open);
   // As in most: a click puts the cursor in the list, and an arrow chooses the next one at once.
   open.tabIndex = 0; open.addEventListener("click", () => open.focus());
   open.onkeydown = e => { if (e.key === "ArrowDown") { e.preventDefault(); open.querySelector("[aria-selected=true]").nextSibling?.click(); } };
+  if (few) continue;
+  // Real ones: one that opens, and one that is open all the time.
+  const real = make("select", {}, ...options.map(o => make("option", {}, o))); real.onchange = () => did(name + " real", what, real.value);
+  const set = make("select", { size: 4 }, ...options.map(o => make("option", { value: o }, `${name} set ${o}`))); set.selectedIndex = 0; set.onchange = () => did(name + " set", what, set.value);
+  put(make("label", {}, name + " real ", real), make("label", {}, name + " set ", set));
   const list = box("listbox", name + " drawn list", { hidden: true }), button = make("div", { role: "combobox", "aria-label": name + " drawn", "aria-expanded": "false", tabindex: "0" }, "Birch");
   const show = on => { list.hidden = !on; button.setAttribute("aria-expanded", String(on)); }; button.onclick = () => show(list.hidden); addEventListener("keydown", e => e.key === "Escape" && show(false));
   list.append(...among("option", list, name, what, "drawn", options, o => o, o => { button.textContent = o; show(false); })); put(button, list);
@@ -49,7 +51,7 @@ for (const o of ["Birch", "Cedar", "Amber"]) {
 several.onchange = () => did("Filling", "chosen", [...several.selectedOptions].map(x => x.value).join("+")); put(many, make("label", {}, "Filling ", several));
 // What is chosen here counts only once it is saved.
 const theme = box("listbox", "Theme"), dialog = box("dialog", "Settings", { "aria-modal": "false" }); theme.append(...among("option", theme, "Theme", "chosen", "dialog", ["Birch", "Cedar", "Amber"]));
-const save = make("button", {}, "Save"); save.onclick = () => did("Theme dialog", "saved", "Save"); dialog.append(theme, save, make("button", {}, "Cancel")); all.append(dialog);
+const save = make("button", {}, "Save"); save.onclick = () => did("Theme dialog", "saved", "Save"); dialog.append(theme, save, make("button", {}, "Cancel")); if (few) all.append(dialog);
 // The test asks for the page anew.
 fetch("/again").then(() => location.reload());
 onload = () => { S.ready = true; fetch("/state", { method: "POST", body: JSON.stringify(S) }); };

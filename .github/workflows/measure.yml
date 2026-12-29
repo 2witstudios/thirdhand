@@ -53,8 +53,10 @@ jobs:
       # The same machine for all, in turns.
       - name: How long a page with 500 options takes to read
         shell: bash
-        timeout-minutes: 15
-        run: for v in main mend mend main main mend; do echo "== $v"; BUILT="$(cygpath -m "$PWD")/app/windows/suite/$v" python app/windows/suite/web/long.py ${{ matrix.browser }} || true; done; git checkout -- app/windows/suite/web/left.html
+        timeout-minutes: 25
+        run: |
+          for v in main mend mend main main mend mend main; do BUILT="$(cygpath -m "$PWD")/app/windows/suite/$v" python app/windows/suite/web/long.py ${{ matrix.browser }} $v || true; done
+          git checkout -- app/windows/suite/web/left.html; python longsum.py
       - name: The lists, with the mend
         if: "!cancelled()"
         timeout-minutes: 25
