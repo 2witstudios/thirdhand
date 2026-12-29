@@ -2,7 +2,7 @@
 
   plant.py --tests     each fault that a unit test has to notice: exits 1 if one stays green
   plant.py NAME...     builds a program with that fault for the suites in `web`: build/at-full-NAME.exe"""
-import pathlib, shutil, subprocess, sys
+import pathlib, re, shutil, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SRC = ROOT / "crates/windows/src"
@@ -41,7 +41,8 @@ def planted(file, was, now, then):
 
 def notices(name, test, *fault):
     out = planted(*fault, lambda: cargo("test", "-p", "windows-hands", "--lib", test))
-    red = "test result: FAILED" in out.stdout and test in out.stdout
+    # A fault that doesn't compile shows nothing: the test itself has to have failed.
+    red = bool(re.search(rf"^test {re.escape(test)}\w* \.\.\. FAILED$", out.stdout, re.M))
     print(f"{name}: {'noticed' if red else 'NOT NOTICED'}", flush=True)
     if not red:
         print((out.stdout + out.stderr)[-1500:])
@@ -49,10 +50,12 @@ def notices(name, test, *fault):
 
 
 def builds(name):
-    done = planted(*PROGRAMS[name], lambda: cargo("build", "--release", "-p", "thirdhand-windows", "--example", "at-full"))
+    # In a folder of its own: what is built here never lies where a program for people is taken from.
+    apart = ROOT / "target/planted"
+    done = planted(*PROGRAMS[name], lambda: cargo("build", "--release", "-p", "thirdhand-windows", "--example", "at-full", "--target-dir", str(apart)))
     if done.returncode:
         sys.exit(done.stderr[-1500:])
-    shutil.copy(ROOT / "target/release/examples/at-full.exe", pathlib.Path(__file__).parent / f"build/at-full-{name}.exe")
+    shutil.copy(apart / "release/examples/at-full.exe", pathlib.Path(__file__).parent / f"build/at-full-{name}.exe")
     print("built with a fault:", name, flush=True)
 
 
