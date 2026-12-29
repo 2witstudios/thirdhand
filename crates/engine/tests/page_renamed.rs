@@ -23,6 +23,9 @@ const HEADING: usize = 6;
 const SEND: usize = 7;
 const FIELD: usize = 8;
 
+/// What a page of another website is asked about first.
+const OTHER_SITE: &str = "open and use other.example.com";
+
 /// This happens while they read. They say yes, and no once it is something else.
 struct Meanwhile<'a>(&'a Fake, &'a (dyn Fn(&mut FakeApp) + Sync), Mutex<Vec<String>>);
 
@@ -80,7 +83,8 @@ fn does(
     let steps = json!([{"do": verb, "target": target, "risky": true}]);
     let _ = desk.engine.act(&Call { person: &person, ..desk.call() }, "App", &steps);
     let asked = person.2.into_inner().unwrap();
-    let again: Vec<bool> = asked.iter().map(|what| what.starts_with(ONCE_MORE)).collect();
+    let again: Vec<bool> =
+        asked.iter().map(|what| what.starts_with(ONCE_MORE) || what == OTHER_SITE).collect();
     assert!(again == [false] || again == [false, true], "{asked:?}");
     (again.len() == 2, desk.record())
 }
@@ -123,7 +127,8 @@ fn whatever_else_changes_is_asked_about_again() {
     assert_eq!(asked(inbox(), "Send", &heading), no, "what stands in the page");
 }
 
-/// It is on another website then, also if it is called the same and the address isn't shown.
+/// It is on another website then, also if it is called the same and the address isn't shown. A yes to using that one is no yes to
+/// the step.
 #[test]
 fn nothing_is_done_on_another_website() {
     let moves = |app: &mut FakeApp| {
@@ -131,7 +136,7 @@ fn nothing_is_done_on_another_website() {
             app.widgets[at].control.place = Place::page("https://other.example.com/", None);
         }
     };
-    assert_eq!(asked(inbox(), "Send", &moves), (false, Vec::new()));
+    assert_eq!(asked(inbox(), "Send", &moves), (true, Vec::new()));
 }
 
 /// With the cursor in the page, what is put in goes there, and so does Return. "Close Tab" is the browser's all the same.
