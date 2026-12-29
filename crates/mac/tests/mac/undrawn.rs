@@ -61,6 +61,11 @@ pub(crate) fn main() {
         let failed = browsers.iter().filter(|browser| {
             let ok = catch_unwind(AssertUnwindSafe(|| tries(browser, &folder, port, planted))).is_ok();
             println!("{} {browser}", if ok { "ok    " } else { "FAILED" });
+            // One that failed leaves its cover over the next browser.
+            for open in ["Cover", browser] {
+                let _ = Command::new("pkill").args(["-KILL", "-x", open]).status();
+            }
+            pause(2000);
             !ok
         });
         std::process::exit(i32::from(failed.count() > 0));
