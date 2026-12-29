@@ -54,7 +54,7 @@ pub const LONGEST_FILE: usize = 400;
 /// hears why, a minimised window costs the others nothing and is sent to the front only if the display is on, and what ends every window still counts it. And for such a page in an app that is no browser, where a key could go in unseen, and for a covered window, which costs the one in sight nothing. And 23 for a client that speaks for the person
 /// and whose first call is here before that is known: until then its rules wouldn't all count. And 9 for what is selected in a list that a page
 /// draws of options: a yes for one mail deleted another, and "OK" did what was selected unasked. And 45 for what a platform doesn't have used in the system's window for files: there a key,
-/// a text or a menu renamed the person's file or put it into the Trash, on Windows. On a Mac none was seen to, and it withholds nothing yet. A change that needs more finds something to take out first.
+/// a text or a menu renamed the person's file or put it into the Trash, on Windows. On a Mac none was seen to. A change that needs more finds something to take out first.
 pub const MOST_SHIPPED: usize = 15_158;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
@@ -104,7 +104,9 @@ const APART: [(&[&str], usize); 8] = [
     // 74 are for a page that comes back by Back or Forward as the browser kept it. It is waited for, and one that comes by the agent's own
     // click isn't: one step has one page, and only if the person has touched nothing meanwhile.
     // 40 are for a field and its label that tell no window, as "Save As:" does: without them nobody's agent can name a file.
-    (&["crates/mac/"], 8_479),
+    // 319 are for the system's windows for files: by the code an agent's key, text or menu could rename the person's file or put it into
+    // the Trash, so what is known goes there and nothing else, looked at right before each. No run has shown it on a Mac yet.
+    (&["crates/mac/"], 8_798),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
