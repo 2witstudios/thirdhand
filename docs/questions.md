@@ -265,7 +265,19 @@ The rows are gone through from the top, and the first that fits holds.
   - The same holds after a screen saver, until it is measured. The agent then hears "A screen saver ran until just now" in place of "This PC was unlocked just now". On a Mac, each of these sentences says "This Mac".
 - **The limit:** an agent can take something from an old page, such as an amount, and write it in another app. Only the warning stands against that.
 
-_Open: whether the same happens on an unlocked PC, where a window is covered or the display is off. thirdhand keeps covered pages drawn by a window that Chrome takes for Windows' previews, and shows it anew if a page is empty. A page that is old and not empty wouldn't be noticed. If that is found, this part holds there too, and not only behind the lock._
+**The same happens on an unlocked PC once its display is off.** Measured with Chrome and Edge 159 on Windows Server 2025 and Windows 11 on ARM (run 52408892626), with a page that changed by itself out of sight:
+
+| The PC is unlocked, and | the first look was old |
+|---|---|
+| the window is covered, for 5 s or 60 s, also in a browser that started later | in 0 of 224 |
+| it was minimised | in 0 of 80 |
+| **the display is off**, with the window covered or in sight | **in 8 of 8**, and still after 8 s |
+| the window is covered, and thirdhand's own window that keeps such pages drawn doesn't come (a planted fault) | in 60 of 60. A step pressed a button that had become another one in 60 of 60 |
+
+- **So the rule holds there too:** nothing is read or done in such a page, and nobody is asked. The agent hears, as an error: "The display of this PC is off, and this page may be old. Nothing was done. It has to wait until the display is on." It isn't told as a lock.
+- **What tells it:** whether Windows shows the inner window that the browser draws its page in (`Chrome_RenderWidgetHostHWND`). It wasn't shown in any of the 128 rounds with an old page or a wrong button, whatever the reason was. **Not shown means not fresh**, looked at before each look and right before each step. If it isn't known why, the agent hears "This page isn't being drawn, and may be old." and the rest as above.
+- **Shown doesn't mean fresh yet:** it is shown some 9 ms before the page has drawn. _Open: a second sign for the moment after it comes back, and whether it is shown behind the lock where pages are true, with the browser's policy off._
+- A step with the display off wasn't tried, and only 8 rounds counted, since the page never caught up there.
 
 **Windows' own screen on an unlocked PC**, such as its question for an administrator or what Ctrl+Alt+Del brings, isn't a lock, and "locked" would be untrue. The session says that it isn't locked, and the desktop that takes keys is another than the ordinary one. thirdhand does nothing but read then, also with the setting below, and asks nobody. The agent hears: "Windows is showing a screen of its own. This step can't be done until it is gone." If it comes between the question and the yes, the yes doesn't count and the question rests with `screen`, or is over if the client can't do that.
 
@@ -350,7 +362,6 @@ So the reading form can't be built before the end of that time is measured eithe
 | the same and the steps in Win32 and WinUI, locked with the display off | whether any step is done on a locked PC once its display has gone off. Until then none is |
 | what tells thirdhand that the display went off or on | whether any step can be done on a locked PC at all |
 | the same in Firefox, an Electron app, a WebView2 inside another window, WinForms and WPF | which kinds count as fresh |
-| the same on an unlocked PC with the window covered, minimised before, and the display off | whether "Old pages" holds without a lock |
 | whether the address and the content always come from the same page, also after the page went to another website behind the lock | whether a web page gives any content while locked. Until then it gives none |
 | a sign of freshness that no page can make | whether any step in a page is possible while locked |
 | what tells thirdhand of each lock and unlocking, and of a screen saver that begins or ends, also if it lasts only a moment | whether the time after unlocking can be trusted, or starts anew after each gap |
@@ -411,6 +422,9 @@ So the reading form can't be built before the end of that time is measured eithe
 | a look at Chrome | that the window is there, and nothing of the page: no title, address or content |
 | a look at a kind that wasn't measured and isn't a web page | it is read, and says at the top that the PC is locked, that this may be out of date, and that looking again doesn't help |
 | two looks at Chrome that agree on an old value | not taken as fresh |
+| on an unlocked PC, the display off, then a look and a step in a page that changed since, also with the window in sight | the error that names the display, nothing read or done, and nobody was asked |
+| the window that keeps covered pages drawn doesn't come, then the same | the error that says the page isn't being drawn, and nothing read or done |
+| the display goes on again, then a look | nothing old is told |
 | a screen saver on an unlocked PC, before a question and between it and the yes, also with the setting on | nothing is done, the question rests with `saver`, and the agent and the person read of the screen saver and not of a lock |
 | Windows' question for an administrator on an unlocked PC, before a question and between it and the yes | nothing is done, and neither the agent nor the person reads "locked" |
 
