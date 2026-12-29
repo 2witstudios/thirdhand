@@ -503,6 +503,9 @@ does all of it by itself wasn't tried. So only what is known is used in the syst
   file's name, which is asked about like any other text, the pop-ups and tick boxes, and the buttons of a dialog over it;
 - in its list and its search field keys that only move, letters and Space. Return is refused in both: it can open or rename a file.
 
+Before a field there takes a text or the cursor, it is looked at what has the cursor: if that is a file's name, nothing is done, as the name could be
+taken half written.
+
 Right before each key and each item of the menu bar it is looked at once more what has the cursor. If that can't be told, or if it is in a window that
 isn't an app's ordinary one, nothing is sent while such a window is open: "Rename" brings up a field in a small window of its own, which says nothing
 of a file. A key goes to a page or a field beside it only if no such window hangs on that one's window. Such a window is looked for on sheets over

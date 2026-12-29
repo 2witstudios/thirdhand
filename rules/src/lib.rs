@@ -112,7 +112,8 @@ const APART: [(&[&str], usize); 8] = [
     // 40 are for a field and its label that tell no window, as "Save As:" does: without them nobody's agent can name a file.
     // 319 are for the system's windows for files: a text set as an agent's step sets one renamed the person's file (run 52485152516), and by
     // the code a key or a menu could too. So what is known goes there and nothing else, looked at right before each.
-    (&["crates/mac/"], 8_821),
+    // 32 look at what has the cursor before another field takes it: the name could be taken half written.
+    (&["crates/mac/"], 8_853),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't

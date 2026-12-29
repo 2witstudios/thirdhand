@@ -75,6 +75,31 @@ fn a_key_goes_only_to_what_is_known_to_be_no_name_of_a_file() {
     }
 }
 
+/// Another field takes the cursor from it, and the name could be taken half written.
+#[test]
+fn the_cursor_is_taken_from_no_name_of_a_file() {
+    for told in [
+        "TextField:renames Window Application",
+        "TextField Row Outline Sheet:save Window:ordinary",
+        "TextField:saved Cell Outline Sheet:open Window:ordinary",
+    ] {
+        assert!(is_a_name(&around(told)), "{told}");
+    }
+    for told in [
+        "Outline ScrollArea Sheet:open Window:ordinary Application",
+        "TextField:search Sheet:open Window:ordinary Application",
+        // The new file's own.
+        "TextField:saved Sheet:save Window:ordinary Application",
+        "Button Sheet:open Window:ordinary",
+        // A table of the app's, beside such a window.
+        "TextField Row Outline Window:holds Application",
+        "Window:holds Application",
+        "",
+    ] {
+        assert!(!is_a_name(&around(told)), "{told}");
+    }
+}
+
 /// By the button alone: that is asked about with the file's name. A double click is judged by the engine, which asks.
 fn opens_from_the_list(key: &str) {
     let sent = Sent::by(&Chord::parse(key).unwrap());

@@ -25,6 +25,7 @@ P
 done <<'LIST'
 a_window_over_a_sheet_hangs_on_the_window_below_too~panels.rs~if last {~if true {
 a_key_goes_only_to_what_is_known_to_be_no_name_of_a_file~panels.rs~if first.id == RENAMES {~if false && first.id == RENAMES {
+the_cursor_is_taken_from_no_name_of_a_file~panels.rs~"AXRow" | "AXCell"~"AXCell"
 the_sheet_around_something_is_found_through_what_is_between~asking.rs~"" => break,~"" => at = up(&at)?,
 LIST
 exit $failed
