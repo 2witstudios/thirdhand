@@ -77,8 +77,9 @@ pub const LONGEST_FILE: usize = 400;
 /// And 9 so that an agent hears which browser to use instead of one whose pages are never told, and isn't sent to a new tab there.
 /// And 20 so that a yes for once to a frame of another website shows that frame, and its question says how much it is for.
 /// And 8 so that a click on what already was selected isn't confirmed by that: a page may never have heard it.
+/// And 4 so that a file can be chosen for a page in sight while another window of that browser is covered.
 /// A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 16_609;
+pub const MOST_SHIPPED: usize = 16_613;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.

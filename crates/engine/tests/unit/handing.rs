@@ -24,3 +24,42 @@ fn only_a_question_about_files_is_spared() {
         assert!(!may(&[files, other]) && !may(&[other, files]) && !may(&[other]), "{other:?}");
     }
 }
+
+/// Two windows for files, of two pages, and one of these isn't told: only what is in the other's goes, and no key.
+#[test]
+fn each_window_for_files_goes_by_the_page_that_asked_for_it() {
+    let c = |id: u64, role, depth, page: Option<&str>| {
+        let place = page.map(|page| Place::page(page, None)).unwrap_or_default();
+        Control { id: Id(id), role, depth, place, ..Control::default() }
+    };
+    let [shop, bank] = ["https://example.com/", "https://bank.example.org/"];
+    let (row, theirs) = (c(4, Role::Row, 1, None), c(7, Role::Row, 1, None));
+    let asks = |open, row: &Control, page| FileWindow {
+        page: Some(Place::page(page, None)),
+        rows: vec![row.id],
+        ..FileWindow::found(None, Id(open), None)
+    };
+    let controls = vec![
+        c(1, Role::Window, 0, None),
+        c(2, Role::Page, 1, Some(shop)),
+        c(6, Role::Dialog, 0, None),
+        theirs.clone(),
+        c(8, Role::Button, 1, None),
+        c(3, Role::Dialog, 0, None),
+        row.clone(),
+        c(5, Role::Button, 1, None),
+        c(9, Role::Window, 0, None),
+    ];
+    let covered = Some(crate::COVERED);
+    let view = View {
+        controls,
+        file_windows: vec![asks(8, &theirs, bank), asks(5, &row, shop)],
+        pageless: vec![(Id(9), covered)],
+        focus: Some(row.id),
+        ..View::default()
+    };
+    let why = |action| crate::done_on::undrawn(&action, &view);
+    assert_eq!(why(Action::Press(row.clone())), None);
+    assert_eq!(why(Action::Press(theirs)), covered);
+    assert_eq!(why(Action::Keys(crate::chord::Chord::parse("return").unwrap(), Some(row))), covered);
+}

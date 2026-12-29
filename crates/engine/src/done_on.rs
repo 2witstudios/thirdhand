@@ -2,6 +2,7 @@
 //! their window shows, and where it shows none nobody can tell whose that is.
 
 use crate::asking::about;
+use crate::handing::around;
 use crate::hands::{Action, App, Kind, Scope};
 use crate::known::{LEAVES, ON_PAGE};
 use crate::lacks::{ends_all, minimised, not_done};
@@ -128,7 +129,10 @@ pub(crate) fn undrawn(action: &Action, view: &View) -> Option<&'static str> {
     let why = its.iter().find_map(|window| view.why(window));
     let paged = |window: &&[Control]| window.iter().any(Control::in_page);
     let others = || view.pageless.iter().filter_map(|(_, why)| *why).find(|why| !minimised(Some(*why)));
-    why.or_else(|| if its.iter().any(paged) { None } else { others() })
+    // A press that looks around in a window for files is for the page that asked. If that one is told, no other counts.
+    let told = |page: &Place| view.controls.iter().any(|c| c.place == *page);
+    let asked = || around(action, view).is_some_and(|(window, _)| window.page.iter().any(told));
+    why.or_else(|| if its.iter().any(paged) || asked() { None } else { others() })
 }
 
 /// What is said once a page that a step was about isn't told any more. That it isn't there now is nothing that changed.
