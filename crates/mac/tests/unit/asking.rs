@@ -65,10 +65,26 @@ fn what_was_left_out_without_a_word_is_asked_again_and_what_could_not_be_told_is
 /// Asks about something of an app that isn't there, so every question of its own fails.
 fn whole(all: &[Value]) -> Result<Facts<El>, Lost> {
     let (questions, rows, sorts) = (Questions::new(), Names::new(&[]), RefCell::default());
-    let (ahead, early, texts) = Default::default();
+    let (ahead, early, texts, met) = Default::default();
     let until = clock::now() + std::time::Duration::from_secs(1);
-    let asking = Asking { questions: &questions, rows: &rows, sorts: &sorts, until, ahead, early, texts };
+    let asking =
+        Asking { questions: &questions, rows: &rows, sorts: &sorts, until, ahead, early, texts, met };
     asking.whole(&El::app(99_999_999), all, facts(all).unwrap())
+}
+
+#[test]
+fn nothing_more_is_asked_while_the_app_has_the_front_for_us() {
+    let (questions, rows, sorts) = (Questions::new(), Names::new(&[]), RefCell::default());
+    let ask = |met| {
+        let (ahead, early, texts) = Default::default();
+        // There is no time left, so whatever is asked goes wrong.
+        let until = clock::now();
+        let asking =
+            Asking { questions: &questions, rows: &rows, sorts: &sorts, until, ahead, early, texts, met };
+        asking.met(&El::app(99_999_999))
+    };
+    assert_eq!(ask(None), Ok(()));
+    assert_eq!(ask(Some(RefCell::default())), Err(Lost::Late), "it was asked");
 }
 
 /// Something without a title that has this to help with it, and says this of its label. With what a field shows when it is

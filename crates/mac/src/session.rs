@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use engine::hands::{Moment, Scope, Trouble};
+use engine::record::Window;
 use engine::view::{Control, File, Id, Role, View};
 use objc2_foundation::{NSString, NSURL};
 
@@ -17,10 +18,9 @@ use crate::drawn::Drawn;
 use crate::ears::Ears;
 use crate::files::Files;
 use crate::menus::Known;
-use crate::met::Met;
 use crate::wake::Wake;
 use crate::walk::{self, Kept, Wrote};
-use crate::{apps, clock, keys, panels, quirks, theirs};
+use crate::{apps, clock, front, keys, panels, quirks, theirs};
 
 /// Asked of a window as well, in the same question.
 const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
@@ -133,6 +133,10 @@ impl Session {
         }
         clock::trace_read(|| format!("{} windows known", real.len()));
         let before = self.drawn.before(&real, until)?;
+        // An app that has the front for us is asked nothing that can be done without.
+        let front = front::now();
+        let has_it = front.app.is_some_and(|run| i32::try_from(run) == Ok(self.pid));
+        let lent = has_it && (front.app != front.theirs || front.window != Window::Theirs);
         let asking = Asking {
             questions: &self.questions,
             rows: &self.rows,
@@ -141,16 +145,20 @@ impl Session {
             ahead: RefCell::new(ahead),
             early: RefCell::new(early),
             texts: RefCell::default(),
-            met: Met::of(self.pid),
+            met: (!lent).then(RefCell::default),
         };
         let (mut controls, cut, loading) =
             walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
-        let met = asking.met;
+        let met = asking.met.map(RefCell::into_inner).unwrap_or_default();
         let focus = self.focus(focus);
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
-        let more = panels::withheld(&mut controls, |c| met.about(self.kept.el(c.id), until));
+        let more = panels::withheld(&mut controls, |c| {
+            let el = self.kept.el(c.id);
+            let earlier = el.as_ref().and_then(|el| met.get(el));
+            panels::or_earlier(panels::about(el, until), earlier)
+        });
         let more = more.map_err(trouble)?;
         let mut view = View { at, controls, focus, default, files, cut, loading, ..View::default() };
         view.file_windows = self.files.windows(&mut view, |id| self.kept.el(id), until);

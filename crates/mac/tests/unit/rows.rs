@@ -300,4 +300,12 @@ fn windows_are_asked_what_they_are_right_before_the_rows_out_of_view_and_only_th
     // The window, the table, its row in view, the sheet, the page and its dialog. Then there is no time for a row.
     assert_eq!(read(vec![2], Some(6)), (Ok(true), vec![(0, 6), (8, 6)]));
     assert_eq!(read(vec![2, 3, 4], None), (Ok(false), vec![]), "no row was put off");
+    // Rows that are told as they were read before take no time.
+    w.rows.insert(1, Rows { all: vec![2, 3, 4], in_view: vec![2] });
+    let mut kept = Kept::new();
+    for (scope, met) in [(Scope::Whole, 2), (Scope::Visible, 0), (Scope::Whole, 2)] {
+        w.met.borrow_mut().clear();
+        super::super::read(&w, &mut kept, &[0], scope).unwrap();
+        assert_eq!(w.met.borrow().len(), met, "{scope:?}");
+    }
 }

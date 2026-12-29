@@ -1,7 +1,6 @@
 use engine::place::Place;
 
 use super::*;
-use crate::met::or_earlier;
 
 /// From the inside out: what has the cursor, what that is in, and its window, as `role:what more is known`.
 fn around(all: &str) -> Vec<Around> {

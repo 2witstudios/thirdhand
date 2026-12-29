@@ -74,7 +74,7 @@ fn is_one(id: &str) -> bool {
     [OPENS, SAVES].contains(&id)
 }
 
-pub(crate) fn ordinary(role: &str, subrole: &str) -> bool {
+fn ordinary(role: &str, subrole: &str) -> bool {
     role == "AXWindow" && subrole == "AXStandardWindow"
 }
 
@@ -341,6 +341,22 @@ pub(crate) fn about(el: Option<El>, until: Moment) -> Result<[Option<String>; 3]
     static ASKED: LazyLock<Names> = LazyLock::new(|| Names::new(&["AXRole", "AXSubrole", "AXIdentifier"]));
     let all = el.map_or(Err(Lost::Gone), |el| el.ask(&ASKED, until));
     said(all.map(|all| all.iter().map(|v| (!v.unclear()).then(|| v.text())).collect()))
+}
+
+/// What a window said of itself before the rows out of view were read, where it has no time left to say it now. One without a name
+/// counts only if it is an app's ordinary window: any other may be one for files that is still coming up.
+pub(crate) fn or_earlier(
+    now: Result<[Option<String>; 3], Lost>,
+    earlier: Option<&[Option<String>; 3]>,
+) -> Result<[Option<String>; 3], Lost> {
+    let counts = |said: &&[Option<String>; 3]| match said {
+        [Some(role), Some(subrole), Some(id)] => !id.is_empty() || ordinary(role, subrole),
+        _ => false,
+    };
+    match now {
+        Err(Lost::Late) => earlier.filter(counts).cloned().ok_or(Lost::Late),
+        now => now,
+    }
 }
 
 /// One that is gone by now is none that is known.

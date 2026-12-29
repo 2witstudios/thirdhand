@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use engine::hands::Scope;
 use engine::view::{Control, Role};
 
-use super::kept::Said;
+use super::kept::{Held, Said};
 use super::told::slow;
 use super::{Facts, Part, Rows, Spot, Tree, Walk};
 use crate::ax::Lost;
@@ -68,9 +68,16 @@ impl<T: Tree> Walk<'_, T> {
         }
     }
 
-    /// Has each of the app's windows and dialogs say what sort it is, if rows were put off.
+    /// What a row that was put off held in an earlier read, where that is told instead of reading it again.
+    fn as_before(&self, row: &T::El) -> Option<&Held> {
+        let was = self.kept.rows.get(row).filter(|was| self.kept.whole(was));
+        was.filter(|_| self.scope == Scope::Visible)
+    }
+
+    /// Has each of the app's windows and dialogs say what sort it is, if rows that were put off are to be read.
     pub(super) fn meet(&self) -> Result<(), Lost> {
-        if !self.out.iter().any(|p| matches!(p, Part::Later(..))) {
+        let unread = |row: &T::El| self.as_before(row).is_none();
+        if !self.out.iter().any(|p| matches!(p, Part::Later(rows, _) if rows.iter().any(unread))) {
             return Ok(());
         }
         let is = |c: &&Control| matches!(c.role, Role::Window | Role::Dialog) && !c.in_page();
@@ -91,8 +98,7 @@ impl<T: Tree> Walk<'_, T> {
             };
             let (mut old, mut missing) = (0, 0);
             for row in &rows {
-                let was = self.kept.rows.get(row).filter(|was| self.kept.whole(was));
-                if let Some(was) = was.filter(|_| self.scope == Scope::Visible) {
+                if let Some(was) = self.as_before(row) {
                     out.extend_from_slice(&was.controls);
                     continue;
                 }

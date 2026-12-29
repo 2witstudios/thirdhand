@@ -162,9 +162,9 @@ const APART: [(&[&str], usize); 8] = [
     // told and used as the page's own.
     // 22 because two files are in two parts: they were longer than 400 lines.
     // And 1 for a tab that is told without its memory.
-    // And 89 so that a long list is told as far as it was read: its windows say what they are before the rows out of view, but not while
+    // And 54 so that a long list is told as far as it was read: its windows say what they are before the rows out of view, but not while
     // the app has the front for us.
-    (&["crates/mac/"], 9_887),
+    (&["crates/mac/"], 9_852),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
