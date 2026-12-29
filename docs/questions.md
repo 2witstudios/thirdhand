@@ -142,6 +142,10 @@ A new question begins at rest if it is `busy` or `app`, or `locked` where only t
 
 The last is PurePoint's to say, since no request is out that thirdhand could answer. It says so only if the last it heard of the question is that it rests. Any other time it isn't known whether something was done.
 
+**How the agent hears it while no request is out.** thirdhand sends `ended` with the newest `id` and `"how": "time"` or `"stopped"`. PurePoint then sends the call once more, with its newest `requestState` and `{"action": "cancel", "_meta": {"dev.thirdhand/ended": "<id>"}}`, and gets the call's result, with the receipts of the steps before the question. This never does a step: by then the result is only words. thirdhand keeps it until the connection ends or its place is needed for another call. One with an older `requestState` is refused and changes nothing.
+
+**Whoever stops the agent or gives up its call while the question rests** has PurePoint send `notifications/cancelled`, with the ID of the request whose answer brought the question or `dev.thirdhand/rests`, whichever came last. That ends the call at once, and thirdhand forgets it. An `again` after it gets an error and brings no question.
+
 The card stays and says what became of it, also for the two ends that are the likeliest by morning: "Nobody answered within 8 hours. Nothing was done at that step.", and "thirdhand was restarted while this waited. Nothing was done at that step."
 
 **What PurePoint has to do.** It keeps the agent's call for the 8 hours, and a question that rests counts as use: neither the end of a copy that nobody used nor a limit of its own for answers ends it sooner. The time limit that it gives the agent's program for a tool is longer than the 8 hours. If a program can't be given one, its question ends when it gives up, and the card says so. Whether each program keeps so long a limit has to be tried.
@@ -177,6 +181,9 @@ The card stays and says what became of it, also for the two ends that are the li
 | the computer locks between the question and the yes, for a step that needs the front | nothing is done, and it rests with `locked`; the yes doesn't count once it is unlocked |
 | an update, while a question rests | it doesn't wait |
 | the person's stop, a cancelled call or the client's end, while a question rests, then `again` | nothing is asked |
+| the 8 hours or the person's stop while a question rests, then the call with `dev.thirdhand/ended` | the call's result, with the receipts of the steps before the question; no step is done |
+| the same with an older `requestState` | refused, and the right one still gets the result |
+| `notifications/cancelled` for the request that brought the question, and for the one that brought `rests` last, also where the question began at rest; then `again` | the call is over, and `again` gets an error and no question |
 
 ### A locked computer
 
@@ -532,9 +539,10 @@ The window shows the same question and stays as long as the phone's. **The first
 
 - **thirdhand says the end** with the notification `notifications/dev.thirdhand/ended`, `{"id": "<id>", "how": "<word>"}`: `phone`, `window`, `time`, `stopped`, or `rests` after the 600 seconds. After `rests` the card stays, and the phone forgets Q. After the others PurePoint takes the card away, and phones say "Answered on the PC", or that the time was up or it was stopped.
 - **After `window`** PurePoint sends the call again at once, with `{"action": "cancel", "_meta": {"dev.thirdhand/ended": "<id>"}}`, if it has no request out for this question. It has one out if the phone's answer was just on its way, or if a wrong one came before.
+- **After `time` or `stopped`** it sends the same, and gets the call's result as in part 4. No step is done by that, so the 10 seconds below don't hold for it.
 - **If a request for this question is waiting, or one comes with its `requestState` within 10 seconds, it gets what came of the window's answer**, and a yes there is done then. Not so with a plain `cancel`, one with another `id`, or a no: then nothing is done. Nor if none comes in the 10 seconds.
 - **At any other time a plain `cancel` ends the question**, and nothing is done. One with `dev.thirdhand/again` or `dev.thirdhand/ended` that doesn't fit changes nothing.
-- **Whoever stops the agent while its question is open** has PurePoint send `notifications/cancelled` with the ID of the request that brought the question, though that has had its answer. Without it the window would stand there for nothing.
+- **Whoever stops the agent while its question is open** has PurePoint send `notifications/cancelled` with the ID of the request that brought the question, though that has had its answer. Without it the window would stand there for nothing. Once it rests, part 4 says which request is named.
 - **A yes in the window before the 600 seconds end keeps its 10 seconds**, also beyond them. If nothing comes in these, nothing is done, and the question is over.
 - An answer that is wrong is none. The question goes on in the window, the phone isn't asked again, and the request that brought it waits.
 - One question is open at a time, on the PC and on its phones. After a no, the same question from the same connection gets the same answer for 10 minutes, and the agent hears until when. After no answer it rests, as in part 4. One that comes while another is open rests from the beginning.
@@ -548,7 +556,7 @@ Today thirdhand has no window on Windows but the question. This needs one more: 
 
 It begins at the PC, so nobody can bring this window up unasked:
 
-1. The person presses **Connect a phone** in the settings. For 5 minutes thirdhand takes one key. Without that it takes none.
+1. The person presses **Connect a phone** in the settings. For 5 minutes thirdhand takes one key. Without that it takes none. **At most 16 phones are connected to one PC.** With 16 the button takes no key and says: "16 phones are connected. Take one off first."
 2. On the phone they choose the PC. The phone makes a **new key for each try** and shows its **code**: the first 10 bytes of SHA-256 over `dev.thirdhand/connect/1`, `00` and the key, in base32 (RFC 4648), as four groups of four.
 3. PurePoint calls `dev.thirdhand/connect` with `{"key": "<the 65 bytes in base64url>", "name": "<at most 40 characters>"}`.
 4. thirdhand reckons the code from the key it got. For each group its window shows three, in a random order: the right one and two drawn at random. The person presses the one that stands on their phone, and above it is said that this phone will then be able to say yes for them. **"None of these"** is always there. Whether a group was right is said only after the fourth. The name is shown as what the phone calls itself.
@@ -642,6 +650,7 @@ Each has a planted fault that it has to notice.
 | a key exchanged on the way while connecting | none of the three is the phone's, in each group |
 | three groups right and one wrong; "None of these"; a program's click; a key | nothing is connected |
 | `connect` without **Connect a phone**, or a second key in the 5 minutes | `not-open`, `busy` |
+| **Connect a phone** with 16 connected, then `connect` | the settings say to take one off first; `not-open`, and the 16 stay as they were |
 | a name with quotes, `/f`, a line break and a backslash at its end | the list holds this one phone with this name, and nothing else changed |
 | a list that the person's own programs can write, one whose key belongs to the person, one that lets them change its rights alone, and one that is damaged | no phone is connected, and `status` says so |
 | two phones of one name, at the start | the note says two, with both codes |
