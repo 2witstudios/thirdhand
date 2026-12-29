@@ -15,6 +15,7 @@ The page's own record says what it was. Whether its window was really covered, m
      dark       the agent knows the page, then the display goes off, the page changes, and the agent presses the button by the name it had
      two        two windows of one browser, the preview window never comes: one in sight, the other covered. Which inner window is whose, and does it tell the old page?
      hit1, hit2, hit-dark   as missed, missed and unlit, but before each look every page is asked once or twice what lies at its middle. Does that bring it up to date?
+     sure-X     as X, but before each look every page is asked until it is proven that it has answered since. sure-busy: missed, and the page is busy 300 of every 310 ms
      away       covered, the preview window never comes, and the page goes to another website by itself: are the browser's address, the page's own and what is in it equally old?
      away-dark  the same with the display off
      locked, locked-seen   covered or in sight; the page changes while the computer is locked, and the look comes as soon as Windows says it isn't. Nothing here
@@ -93,13 +94,13 @@ def so(kind, w, before=False):
     """Whether it is as the kind says, by Windows' own word. Before a round also whether the preview window has gone, or is still there."""
     lit = session.SCREEN["now"] != "off"; is_min = bool(u.IsIconic(H(w.h))); cov = covered(w.h)
     ok = {"minimised": is_min and lit, "unlit": cov and not lit, "dark": cov and not lit, "unlit-seen": not cov and not is_min and not lit}.get(kind, cov and not is_min and lit)
-    if before and kind in ("again", "real", "shown", "missed", "slow", "slower", "big"): ok = ok and preview() == (kind == "shown")
+    if before and kind in ("again", "real", "shown", "missed", "busy", "slow", "slower", "big"): ok = ok and preview() == (kind == "shown")
     return ok and session.flags() == 1 and session.desktop() == "Default", {"covered": cov, "minimised": is_min, "lit": lit, "preview": preview(), "surface": surface(w.h), "the browser says": seen(w)}
 def fresh_start(kind, c, w):
     """The agent knows the page as it is now."""
-    if kind == "missed": cover(False)
+    if kind in ("missed", "busy"): cover(False)
     ok = until(lambda: reads(c, w) == w.n, 10, .1)
-    if kind == "missed": cover(True); until(lambda: seen(w) == "hidden", 6)
+    if kind in ("missed", "busy"): cover(True); until(lambda: seen(w) == "hidden", 6)
     return ok
 def begin(kind):
     """Lock it, or start the saver, and see that it is so."""
@@ -141,13 +142,13 @@ def go(kind, c, w, k, deed):
     if kind == "minimised": here.minimise(w.pid)
     if kind == "dark" and not session.screen_off(): return "the display stayed on", None
     time.sleep({"shown": 5, "real": 60, "again": 3.5, "slow": 3.5, "slower": 3.5, "big": 3.5}.get(kind, 1.5)); old, since = w.n, len(w.posts)
-    w.n += 1; w.goes.put(str(w.n)); came = until(lambda: said(w, "changed", since, w.n), 5)
+    w.n += 1; w.goes.put(str(w.n)); came = until(lambda: said(w, "changed", since, w.n), 20 if kind == "big" else 5)
     if not came: print(f"ROUND {kind} {k}: the page didn't change", flush=True); return "the page didn't change", None
     changed = said(w, "changed", since, w.n)[1]; lag = random.uniform(.3, 1.2); time.sleep(lag); good, was = so(kind, w, True); drawn = bool(said(w, "drawn after changed", since, w.n)); trace, t0, looks = Traces(w.h), time.time(), []; told = ""
     if deed:
         presses = w.state["presses"]; _, out, ms = c.act(str(w.pid), ("click", f"Option {old}")); took = round((time.time() - t0) * 1000); until(lambda: said(w, "pressed", since), 1); hit = said(w, "pressed", since)
         told = "done" if "confirmed:" in out and "NOT CONFIRMED" not in out else "sent" if "SENT" in out else "refused"; first = f"pressed what is now another button, told {told}" if hit else "nothing pressed, " + told
-    limit = 3 if kind in ("missed", "dark") else 8
+    limit = 3 if kind in ("missed", "busy", "dark") else 8
     while time.time() - t0 < limit:
         a = time.time(); r = reads(c, w); looks.append((round((a - t0) * 1000), round((time.time() - t0) * 1000), r))
         if r == w.n: break
@@ -224,6 +225,13 @@ def kind_of(name, rounds):
     if name.startswith("away"): return gone_elsewhere(name, rounds)
     if name.startswith(("locked", "saver")): return kind_away(name, rounds)
     if name == "two": return two_windows(rounds)
+    if name.startswith("sure-"):
+        base = name[5:]; log = here.OUT / f"{name}.log"; os.environ.update(TRIAL_HIT="1", TRIAL_SURE="1", TRIAL_HIT_LOG=str(log))
+        try: return kind_of(base, rounds)
+        finally:
+            SUM[name] = SUM.pop(base, None) or ({}, {}, "it broke off"); [os.environ.pop(k) for k in ("TRIAL_HIT", "TRIAL_SURE", "TRIAL_HIT_LOG")]; lines = log.read_text("utf-8").splitlines() if log.exists() else []
+            took = sorted(int(m[1]) for l in lines if (m := re.search(r", (\d+) ms, ", l))); print("SUM", BROWSER, name, SUM[name], "\n  asked", len(lines), "times, proven", sum("PROVEN" in l for l in lines), "| ms each: median", took[len(took) // 2] if took else None, "longest", took[-3:], flush=True)
+            odd = [l for l in lines if "NEVER" in l or "nothing small" in l or "no place" in l or "no page" in l]; print("  odd", len(odd), *odd[:4], "  first", *lines[:4], sep="\n    ", flush=True)
     if name.startswith("hit"):
         base = "unlit" if name == "hit-dark" else "missed"; log = here.OUT / f"{name}.log"; os.environ.update(TRIAL_HIT=name[3] if name[3].isdigit() else "2", TRIAL_HIT_LOG=str(log))
         try: return kind_in(base, rounds)
@@ -233,10 +241,10 @@ def kind_of(name, rounds):
     try: return kind_in(name, rounds)
     finally: [b.kill() for b in burn]
 def kind_in(name, rounds):
-    c = start(**({"TRIAL_SOON": "1"} if name in ("again", "slow", "slower", "big") else {"TRIAL_MISSED": "1"} if name == "missed" else {})); got = {False: collections.Counter(), True: collections.Counter()}; times = []; w = None
+    c = start(**({"TRIAL_SOON": "1"} if name in ("again", "slow", "slower", "big") else {"TRIAL_MISSED": "1"} if name in ("missed", "busy") else {})); got = {False: collections.Counter(), True: collections.Counter()}; times = []; w = None
     if name == "later": other = open_browser(); reads(c, other)
     try:
-        if name != "later": w = open_browser({"slow": "old?slow=500", "slower": "old?slow=2000", "big": "old?big"}.get(name, "old")); cover(name != "unlit-seen" and name != "minimised")
+        if name != "later": w = open_browser({"busy": "old?busy=300", "slow": "old?slow=500", "slower": "old?slow=2000", "big": "old?big"}.get(name, "old")); cover(name != "unlit-seen" and name != "minimised")
         if name.startswith("unlit"): until(lambda: reads(c, w) == w.n, 10, .1); print("UNLIT", session.screen_off(), flush=True)
         for k in range(2 * rounds):
             if name == "later": w = open_browser(); cover(True); reads(c, other)

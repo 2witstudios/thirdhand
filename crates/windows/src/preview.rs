@@ -88,7 +88,10 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
     if message == WM_TIMER {
         let mut held = lock(&USE);
         let idle = held.as_mut().filter(|u| !u.told.is_empty());
-        if let Some(used) = idle.filter(|u| clock::now().since(u.last) > if soon() { std::time::Duration::from_secs(2) } else { quirks::PREVIEW }) {
+        if let Some(used) = idle.filter(|u| {
+            clock::now().since(u.last)
+                > if soon() { std::time::Duration::from_secs(2) } else { quirks::PREVIEW }
+        }) {
             used.told.clear();
             drop(held);
             // SAFETY: a window of ours, on its own thread.
