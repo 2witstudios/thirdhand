@@ -8,8 +8,9 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::act::{Way, by};
 use crate::desk::{ask, class, id_in_parent, parent, post, style};
+use crate::files::text;
 use crate::read::Node;
-use crate::{No, clock, desk, focus, person};
+use crate::{No, clock, desk, focus, lock, person};
 
 const TRACKBAR_LOWEST: u32 = WM_USER + 1;
 const TRACKBAR_HIGHEST: u32 = WM_USER + 2;
@@ -63,14 +64,14 @@ pub(crate) fn press(node: &Node, own: bool, until: Moment) -> Result<Answer, No>
     let kind = style(node.window) as i32 & BS_TYPEMASK;
     // One that its app draws itself may go by the mouse and nothing else, so it gets the click or nothing.
     let clicked = [BS_AUTORADIOBUTTON, BS_OWNERDRAW].contains(&kind);
-    // Windows Forms draws all of its own and would still leave the field. But a radio button of it is chosen by having the focus.
-    if if own { !clicked } else { node.control.role != Role::Radio } {
+    // A radio button is chosen by having the focus.
+    if kind != BS_AUTORADIOBUTTON && node.control.role != Role::Radio {
         // A click that is posted would take the focus once the app hears of it. If it was busy and the person has come to another
         // window of it meanwhile, this one would come over theirs. And in a dialog that isn't active a click does nothing.
-        match focus::window(node, until) {
-            Err(No::CAME) => return Err(No::CAME),
+        match leave_for(node, until) {
+            Err(no @ (No::CAME | No::UNLEFT)) => return Err(no),
             Err(No::Hung) => return Ok(Answer::Silent),
-            _ if own => return press_unfocused(node, until),
+            _ if own && !clicked => return press_unfocused(node, until),
             _ => {}
         }
     }
@@ -81,6 +82,28 @@ pub(crate) fn press(node: &Node, own: bool, until: Moment) -> Result<Answer, No>
         Err(No::THEIRS) if !clicked => press_unfocused(node, until),
         pressed => pressed?.then(|| told(own)).ok_or(No::Gone),
     }
+}
+
+/// The fields that a text went into, with it, and that weren't left by us since. Their app may not have taken it yet.
+static UNLEFT: std::sync::Mutex<Vec<(Node, isize, Option<String>)>> = std::sync::Mutex::new(Vec::new());
+
+pub(crate) fn unleft(node: &Node, field: isize, until: Moment) {
+    let (kept, mut all) = ((node.clone(), field, text(field, until)), lock(&UNLEFT));
+    all.retain(|u| u.1 != field && desk::process_of(u.1) != 0);
+    all.push(kept);
+}
+
+/// Enters each such field of a window, in the order they were written, unless it was changed since, and then this control of it.
+fn leave_for(node: &Node, until: Moment) -> Result<bool, No> {
+    let (mut all, here) = (lock(&UNLEFT).clone(), |u: isize| desk::root(u) == desk::root(node.window));
+    all.retain(|u| here(u.1) && text(u.1, until).is_none_or(|t| Some(t) == u.2));
+    for (field, ..) in &all {
+        let entered = focus::window(field, until);
+        entered.map_err(|no| if matches!(no, No::Hung | No::CAME) { no } else { No::UNLEFT })?;
+    }
+    let there = focus::window(node, until)?;
+    lock(&UNLEFT).retain(|u| !(there && here(u.1)));
+    Ok(there)
 }
 
 /// What a button does when it is pressed, but for taking the focus: it changes its check mark, and its window hears of it.

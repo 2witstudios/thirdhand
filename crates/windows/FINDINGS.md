@@ -323,3 +323,14 @@ They click into another window of an app just as an agent types into the first. 
 - **It is Windows' own.** The same without thirdhand, with the app held still for 15 ms, on Server 2025 and Windows 11 on ARM: nothing in front for good after 0 of 20 clicks alone, after 20 of 20 with a thread joined, and after 20 of 20 with the focus asked for as well, on each of the two ([run](https://github.com/2witstudios/thirdhand/actions/runs/52599885605)). The busier the app, the longer the moment.
 - **How often it came.** With their click at a random moment within half a second of the step, 6 of 4,765 letters went nowhere, and 0 of 1,584 without an agent ([run](https://github.com/2witstudios/thirdhand/actions/runs/52575395783)).
 - **Now** no thread is joined while nothing is in front. The step goes on without the focus then, and the agent is told that the field was never left. In a test that stops the step for their click at each tenth of a millisecond, on Server 2025 and ARM, 0 of 270 letters went nowhere, and 19 of 180 without this ([run](https://github.com/2witstudios/thirdhand/actions/runs/52609365886)).
+
+## Save, and the app saved the old text
+
+Many apps take a text only as its field is left. An agent typed into one, pressed Save, and the app saved what stood there before, whatever the field showed.
+
+- **While the person is in another window of the app.** We don't take its keyboard then, so the text goes in without the field being entered, and Save is pressed without it being left. In Win32 the old text was saved 20 of 20 times, and still 10 of 10 times once they had gone to another app ([run](https://github.com/2witstudios/thirdhand/actions/runs/52613076749)).
+- **In Windows Forms always**, 50 of 50, also with nobody there. It draws its buttons itself, and we pressed those without giving them the focus. By hand it was new each time (same run).
+- **Now** a button gets the focus before it is pressed. A field that a text went into without being entered is entered first, in the order they were written, and so left. If the person is in another window of the app, that can't be done: nothing is pressed, and the agent hears why.
+- **Return, Ctrl+S and menus** save the old text in both, by hand as well: that is how such an app is made. While the person is in another window of the app they are refused.
+- **Known limit.** If the person themselves enters and leaves that field, and stays in the app, Save is still refused until they leave it. We don't see that the field was left.
+- `unleft.py` holds all of it.
