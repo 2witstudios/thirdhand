@@ -197,8 +197,12 @@ pub(super) fn tries(browser: &str, mac: &Mac, app: &App) {
     }
     // What lies under something else gets no click.
     let before = book(&read(mac, app));
-    let covered = press(mac, app, "Covered button", nothing);
-    assert!(matches!(covered.said, Err(Trouble::Cannot(_))) && !covered.front, "{:?}", covered.said);
+    // Mostly that is seen from behind. Chrome can say twice in a row what it knew before the page moved, and then the front is lent once for
+    // nothing, and the look there says no (run 52446678286).
+    let covered = [(); 5].map(|()| press(mac, app, "Covered button", nothing));
+    assert!(covered.iter().all(|c| matches!(c.said, Err(Trouble::Cannot(_)))), "it was clicked");
+    let lent = covered.iter().filter(|c| c.front).count();
+    assert!(lent <= 1, "the front was lent for it {lent} of 5 times");
     // The person takes the mouse just before: no click, and the engine waits for them.
     let begun = press(mac, app, "Shadow button", || moves(40.0));
     assert!(begun.front && matches!(begun.said, Err(Trouble::Changed)), "{:?}", begun.said);
