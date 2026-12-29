@@ -22,7 +22,7 @@ use crate::read::{self, Key, Node, Walk};
 use crate::session::Session;
 use crate::sight::{self, PAGE};
 use crate::uia::{self, Element};
-use crate::{No, clock, ears, pages, preview, quirks};
+use crate::{No, claim, clock, ears, pages, preview, quirks};
 
 const OFF: &str = "the display is off, so the browser isn't drawing it";
 const NOT: &str = "the browser isn't drawing it";
@@ -179,7 +179,8 @@ impl Walk {
             let its = if apart(page, top) { shows(e, desk::root(top)) } else { Some(page) };
             let Some(page) = its else {
                 self.seen.remove(&node.key.0);
-                self.drawing.leaves(if desk::owned(top) { desk::root(page) } else { top }, &node.key.0);
+                self.drawing
+                    .leaves(if claim::owner(top).is_some() { desk::root(page) } else { top }, &node.key.0);
                 return false;
             };
             self.drawing.finds(&node.key.0);
@@ -230,7 +231,7 @@ impl Walk {
         let found = d.read.iter().map(|r| r.0).chain(d.hidden.iter().map(|h| h.0)).any(|w| w == top);
         !found
             && desk::class(top).starts_with("Chrome_WidgetWin")
-            && !desk::owned(top)
+            && claim::owner(top).is_none()
             && desk::inside(top).into_iter().any(|w| desk::class(w) == PAGE)
     }
 

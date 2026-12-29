@@ -103,14 +103,14 @@ try:
         if opened: c.act(app.id, ("click", "Cancel"))
     # An app that is busy answers what it is asked, and looks at the press only later. They come in between. The second time the button has the focus already.
     for n in range(2 * ROUNDS if NAME == "win32" else 0):
-        order.leave(); busy = "they come to an app that is busy" + (", pressed again" if n % 2 else ""); n % 2 and c.act(app.id, ("click", "Save")); time.sleep(.5); past = app.rows(); before = len(past); got = {}; agent = threading.Thread(target=lambda: got.update(out=c.act(app.id, ("click", "Save"))[1]))
-        u.PostMessageW(t.HWND(u.FindWindowW(None, ours)), 0x8000, 0, 0); agent.start(); end = time.time() + 5
-        while not (waits := any(r["what"] == "a press waits" for r in app.rows()[before:])) and time.time() < end: time.sleep(.005)
-        switch_to(u.FindWindowW(None, theirs)); time.sleep(.05); person = Person(); agent.join(); time.sleep(.5); person.stop(); there = title(); rows, out = app.rows()[before:], got["out"] + c.look(app.id)[1]; whole, told = arrived(past, past + rows, person.typed), KEY in out
+        order.leave(); busy = "they come to an app that is busy" + (", pressed again" if n % 2 else ""); n % 2 and c.act(app.id, ("click", "Save")); time.sleep(.5); past = app.rows(); got = {}; agent = threading.Thread(target=lambda: got.update(out=c.act(app.id, ("click", "Save"))[1]))
+        u.PostMessageW(t.HWND(u.FindWindowW(None, ours)), 0x8000, 0, 0); time.sleep(.05); agent.start(); time.sleep(.5)
+        switch_to(u.FindWindowW(None, theirs)); came = time.time() * 1e6; time.sleep(.05); person = Person(); agent.join(); time.sleep(.5); app.told("saved", seconds=5); person.stop(); there = title(); rows, out = app.rows()[len(past):], got["out"] + c.look(app.id)[1]; whole, told = arrived(past, past + rows, person.typed), KEY in out
         table[busy]["it says so" if told else "done", "–", "yes" if whole else "NO", "–"] += 1
-        # They had been in "Else". The press, once the app looks at it, brings its own window over the one they came to. But a button that has the focus takes none.
-        if not waits or there not in (ours, theirs) or whole != (n % 2 > 0): wrong.append(f"{busy}, try {n}: a press waited {waits}, {there} in front, their keys whole {whole}")
-        elif told == whole: wrong.append(f"{busy}, try {n}: their keys whole {whole}, and the answer {'says otherwise' if told else 'says nothing'}: {person.typed}, {rows[-3:]}: {out[:400]}")
+        # They had been in "Else". The press may not bring its own window over the one they came to.
+        saved = [r["at"] > came for r in rows if r["what"] == "saved"]
+        for w, so in {f"it was saved {len(saved)} times, after they came: {saved}": saved != [True], f"{there} in front": there != theirs, f"keys astray: typed {person.typed}": not whole, "it tells of a key that never went there": told}.items():
+            if so: wrong.append(f"{busy}, try {n}: {w}: {out[:400]}")
 finally: order.close(); app.close(); other.kill(); mcp.stop()
 print(f"\n### {NAME}: the person types in another window of the same app\n\n| Step | The answer | The app heard it | Every key of theirs arrived | Another window was in front | Times |\n|---|---|---|---|---|---|")
 for name, of in table.items():

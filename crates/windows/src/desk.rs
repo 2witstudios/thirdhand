@@ -13,13 +13,13 @@ use windows::Win32::System::Threading::{
     AttachThreadInput, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
+    GetAsyncKeyState, IsWindowEnabled, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
 };
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{
-    ES_PASSWORD, EnumChildWindows, EnumWindows, FindWindowW, GA_ROOT, GA_ROOTOWNER, GUITHREADINFO, GW_OWNER,
+    ES_PASSWORD, EnumChildWindows, EnumWindows, FindWindowW, GA_ROOT, GA_ROOTOWNER, GUITHREADINFO,
     GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW, GetClientRect, GetDesktopWindow, GetDlgCtrlID,
-    GetForegroundWindow, GetGUIThreadInfo, GetParent, GetWindow, GetWindowLongW, GetWindowTextW,
+    GetForegroundWindow, GetGUIThreadInfo, GetParent, GetWindowLongW, GetWindowTextW,
     GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NULL, WS_CAPTION, WS_EX_TOPMOST,
 };
@@ -255,16 +255,16 @@ pub(crate) fn owner(handle: isize) -> u32 {
     inside(handle).into_iter().find(app).map_or(pid, process_of)
 }
 
+/// Whether it isn't switched off, as a window is while a dialog of its own is open.
+pub(crate) fn usable(window: isize) -> bool {
+    // SAFETY: takes a handle.
+    unsafe { IsWindowEnabled(at(window)) }.as_bool()
+}
+
 /// The window that a control's own is in.
 pub(crate) fn root(handle: isize) -> isize {
     // SAFETY: takes a handle; for none it gives none.
     unsafe { GetAncestor(at(handle), GA_ROOT) }.0 as isize
-}
-
-/// Whether another window has this one, as a browser's has an open list.
-pub(crate) fn owned(window: isize) -> bool {
-    // SAFETY: takes a handle; for none there it gives an error.
-    unsafe { GetWindow(at(window), GW_OWNER) }.is_ok_and(|w| !w.is_invalid())
 }
 
 /// The process of the app that a window is there for. Another process may show it: Chrome's file dialogs
