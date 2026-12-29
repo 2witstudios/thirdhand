@@ -28,13 +28,16 @@ fn from_the_list(t: &mut Try, key: &str) {
     t.cancels();
 }
 
-/// Prints what thirdhand makes of the program in which macOS runs the windows for files of some apps, while one is open.
+/// What thirdhand makes of the program in which macOS runs the windows for files of some apps, while one is open. One that isn't found
+/// shows nothing of the lock on it, and is red.
 fn whose_window(t: &mut Try) {
     t.opens(false);
     let app = t.mac.find("com.apple.appkit.xpc.openAndSavePanelService");
     let read = app.as_ref().map(|app| t.mac.read(app, Scope::Whole, clock::now() + LONGEST_CALL));
     let read = read.map(|read| read.map(|v| v.controls.iter().map(Control::line).collect::<Vec<_>>()));
+    panel::programs(t.run);
     println!("       its program: {app:?}, and a read of it: {read:?}");
-    t.check("its program is off limits", app.is_none_or(|app| app.kind == Kind::OffLimits), &"printed above");
+    let locked = app.as_ref().is_some_and(|app| app.kind == Kind::OffLimits);
+    t.check("its program is found and off limits", locked, &app.map(|app| app.kind));
     t.cancels();
 }

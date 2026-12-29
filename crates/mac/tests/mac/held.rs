@@ -3,7 +3,7 @@
 use hands::{Action, Control, Role};
 use objc2_core_graphics::CGEventFlags;
 
-use super::{FILE, PAUSE, Try, no_leave, panel};
+use super::{FILE, PAUSE, Try, no_leave, panel, within};
 
 /// What it is called, and what is done to the app with this number.
 type Way = (&'static str, fn(i32));
@@ -96,14 +96,17 @@ impl Try {
         ];
         let renamed = ways.map(|(way, does)| {
             self.opens(false);
-            if self.renames(false) {
+            let tried = self.renames(false);
+            if tried {
                 does(self.run);
                 std::thread::park_timeout(PAUSE);
                 panel::writes(self.run, way);
             }
             self.cancels();
-            let renamed = !self.same();
-            println!("       WITHOUT THE LOOK {way} renamed the file: {renamed}");
+            // By the names on the disk, and not by any answer.
+            println!("       on the disk after {way}: {:?}", within(&self.at));
+            let renamed = tried && !self.same();
+            println!("       WITHOUT THE LOOK {way} renamed the file: {renamed}; tried: {tried}");
             renamed
         });
         self.check(
