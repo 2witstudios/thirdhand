@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 
-use hands::{Action, Answer, App, Chord, Control, Trouble, View};
+use hands::{Action, Answer, App, Chord, Control, Role, Trouble, View};
 use mac_hands::Mac;
 
 use super::{act, lines, until};
@@ -18,6 +18,10 @@ pub(crate) const PAGE: &str = r#"<!doctype html><title>Lists</title><p id=heard>
 <button aria-haspopup=dialog>Page dialog</button>
 <div role=button tabindex=0 aria-haspopup=true aria-expanded=false>Page div</div>
 <div role=combobox tabindex=0 aria-label="Page combo" aria-haspopup=listbox aria-expanded=false>Birch</div>
+<button type=button role=combobox aria-label="Page select" aria-expanded=false>Birch</button>
+<button role=combobox aria-label="Page chooser" aria-haspopup=listbox aria-expanded=false>Birch</button>
+<input role=combobox aria-label="Typed input" aria-expanded=false>
+<div role=combobox tabindex=0 aria-label="Page pick" aria-expanded=false>Birch</div>
 <div id=more role=listbox aria-label=Trees hidden><div role=option>Maple</div></div>
 <div role=menu tabindex=0 aria-label="Page keys" aria-activedescendant=first><div role=menuitem id=first>First</div>
 <div role=menuitem>Second</div></div>
@@ -49,7 +53,7 @@ pub(crate) fn tries(browser: &str, mac: &Mac, app: &App) {
         view.controls.iter().filter(is).cloned().collect()
     };
     let (own, pages) = (of("Own "), of("Page "));
-    assert_eq!((own.len(), pages.len()), (4, 5), "{:#?}", lines(&view));
+    assert_eq!((own.len(), pages.len()), (4, 8), "{:#?}", lines(&view));
     let ways: [fn(Control) -> Action; 2] = [Action::Press, Action::Unfold];
     for c in &own {
         for way in ways {
@@ -57,9 +61,13 @@ pub(crate) fn tries(browser: &str, mac: &Mac, app: &App) {
         }
     }
     // Each opens as before, and what came up can be chosen from.
-    let mut steps: Vec<_> = pages.iter().flat_map(|c| ways.map(|way| (c.label.clone(), way))).collect();
-    // A page in Safari doesn't hear a press on what it calls a combobox, before this mend neither. The engine only puts the cursor there.
-    steps.retain(|(name, way)| name != "Page combo" || matches!(way(own[0].clone()), Action::Unfold(_)));
+    let mut steps = Vec::new();
+    for c in &pages {
+        // Safari's page doesn't hear a press on what it calls a combobox, before this mend neither. The engine only puts the
+        // cursor there.
+        let deaf = browser == "Safari" && c.role == Role::Combo;
+        steps.extend(ways.into_iter().skip(usize::from(deaf)).map(|way| (c.label.clone(), way)));
+    }
     steps.push(("Maple".into(), Action::Press));
     for (n, (name, way)) in steps.into_iter().enumerate() {
         let c = view
@@ -70,6 +78,13 @@ pub(crate) fn tries(browser: &str, mac: &Mac, app: &App) {
         println!("       {}: {:?}", c.line(), act(mac, app, &view, way(c.clone())));
         let heard = format!("Heard {name} {}", n + 1);
         view = until(mac, app, &heard, |v| lines(v).iter().any(|l| l.contains(&heard)));
+    }
+    // One to type in only has to be let through: whether its page hears a press is the browser's to say.
+    for way in ways {
+        let input = view.controls.iter().find(|c| c.label == "Typed input").expect("no input").clone();
+        let done = act(mac, app, &view, way(input.clone()));
+        println!("       {}: {done:?}", input.line());
+        assert!(done.is_ok(), "{browser}: {} is refused: {done:?}", input.line());
     }
     // With the cursor on it a key opens the browser's own, and is for the page in a menu that the page draws. macOS says where
     // the cursor is once the browser is in front, and until then the hands refuse as if it were elsewhere.

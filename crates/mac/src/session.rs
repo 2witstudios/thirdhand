@@ -222,7 +222,7 @@ impl Session {
             Err(Lost::Nothing) => return Ok(false),
             inside => inside?.elements(),
         };
-        for c in inside {
+        for c in inside.into_iter().take(20) {
             match c.get("AXRole", until)?.text().as_str() {
                 // A menu that a page draws has these in it, and what is around it has the menu.
                 "AXMenuItem" if pops || !role.starts_with("AXMenu") => return Ok(true),
