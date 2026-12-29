@@ -66,6 +66,18 @@ sealed partial class MainWindow : Window
             after.TextChanged += (_, _) => Shared.Move(after.Text, () => name.Focus(FocusState.Programmatic), () => secret.Focus(FocusState.Programmatic));
             all.Children.Insert(1, Stack(Orientation.Horizontal, after, secret));
         }
+        var held = new Button { Content = "Before" }; held.PreviewKeyDown += (_, k) => Log.Write("key there", "Before", k.Key.ToString()); var lates = Stack(Orientation.Vertical, held);
+        foreach (var ms in new[] { 0, 100, 500, 2000 })
+        {
+            var t = Field($"Comes after {ms} ms"); bool let = ms == 0, waits = false; lates.Children.Add(t);
+            t.PreviewKeyDown += (_, k) => Log.Write("key there", $"Comes after {ms} ms", k.Key.ToString());
+            t.GettingFocus += async (_, k) =>
+            {
+                if (let) return; k.TryCancel(); if (waits) return;
+                waits = true; await Task.Delay(ms); let = true; t.Focus(FocusState.Programmatic); await Task.Delay(1); let = false; waits = false; Log.Write("came", $"Comes after {ms} ms");
+            };
+        }
+        all.Children.Insert(1, lates);
         Content = all;
         Activated += (_, e) => Log.Activated(e.WindowActivationState != WindowActivationState.Deactivated);
     }

@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Late</title><button id="before">Before</button><p id="all"></p>
+<script>
+const log = (what, control = '', value = null) => fetch('/log', { method: 'POST', body: JSON.stringify({ at: Math.round((performance.timeOrigin + performance.now()) * 1000), what, control, value }), keepalive: true })
+const before = document.getElementById('before'); before.onkeydown = e => log('key there', 'Before', e.key)
+for (const ms of [0, 100, 500, 2000]) {
+  const name = `Comes after ${ms} ms`, l = document.createElement('label'), t = document.createElement('input'); l.append(name + ' ', t); document.getElementById('all').append(l, document.createElement('br'))
+  let lets = ms == 0, waits = false; t.onkeydown = e => log('key there', name, e.key)
+  t.onfocus = () => { if (lets) return; before.focus(); if (waits) return; waits = true; setTimeout(() => { lets = true; t.focus(); lets = false; waits = false; log('came', name) }, ms) }
+}
+requestAnimationFrame(() => log('ready'))
+</script>

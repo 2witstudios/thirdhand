@@ -62,6 +62,18 @@ sealed class MainWindow : Window
             after.TextChanged += (_, _) => Shared.Move(after.Text, () => name.Focus(), () => secret.Focus());
             ((StackPanel)Content).Children.Insert(1, Stack(Orientation.Horizontal, after, secret));
         }
+        var held = new Button { Content = "Before" }; held.PreviewKeyDown += (_, k) => Log.Write("key there", "Before", k.Key.ToString()); var lates = Stack(Orientation.Vertical, held);
+        foreach (var ms in new[] { 0, 100, 500, 2000 })
+        {
+            var t = Field($"Comes after {ms} ms"); bool let = ms == 0, waits = false; lates.Children.Add(t);
+            t.PreviewKeyDown += (_, k) => Log.Write("key there", $"Comes after {ms} ms", k.Key.ToString());
+            t.PreviewGotKeyboardFocus += async (_, k) =>
+            {
+                if (let) return; k.Handled = true; if (waits) return;
+                waits = true; await Task.Delay(ms); let = true; t.Focus(); let = false; waits = false; Log.Write("came", $"Comes after {ms} ms");
+            };
+        }
+        ((StackPanel)Content).Children.Insert(1, lates);
         if (Shared.Claims)
         {
             var claims = new Claims { Width = 240 }; AutomationProperties.SetName(claims, "Claims");
