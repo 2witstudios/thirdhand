@@ -171,4 +171,4 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: checked, path: files }
       - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", TAG: "${{ github.ref_name }}", VERSION: "${{ needs.version.outputs.version }}" }
-        run: gh release create "$TAG" files/* --draft --verify-tag --generate-notes --notes "For the Mac, with macOS 15 or later. There is no version for Windows yet." --title "Third Hand $VERSION for the Mac"
+        run: gh release create "$TAG" files/* --draft --verify-tag --generate-notes --notes "For the Mac, with macOS 15 or later. There is no version for Windows yet. To answer from an iPhone you need PurePoint 0.22.1 or later on the Mac and its iPhone app from build 28 on, with the agent's chat open. Before you leave the Mac, confirm the iPhone once in PurePoint there (Settings › Machines & devices). Until build 28 is out for you, answer at the Mac. PurePoint needs macOS 26.1; on an older one Third Hand asks in its own window." --title "Third Hand $VERSION for the Mac"

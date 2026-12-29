@@ -10,10 +10,10 @@ use server::{Known, Peer, Strangers, Who};
 /// PurePoint's app.
 const APP: &str = "com.2witstudios.PurePoint";
 /// The first version of it that starts its daemon in an environment it made itself. Before that, an agent could have it
-/// introduce a daemon of the agent's choice: `docs/questions.md`, part 5. None is out yet, so nobody is vouched for.
-/// Set last, to the version of exactly the build that passed `introduction.yml`. A signed candidate counts as its version for
-/// good, since somebody may have a copy: if it had a fault, the mended one has a higher number, and that one goes here.
-const SINCE: Option<&str> = None;
+/// introduce a daemon of the agent's choice: `docs/questions.md`, part 5. Set last, to the version of exactly the
+/// published PurePoint that passed `introduction.yml`. A signed candidate counts as its version for good, since somebody
+/// may have a copy: if it had a fault, the mended one has a higher number, and that one goes here.
+const SINCE: Option<&str> = Some("0.22.1");
 const DAEMON: &str = "pu-engine";
 /// How long its introduction gets if its first call is here before that. The app introduces it 1 s after we ended.
 const WAIT: Duration = Duration::from_secs(5);
