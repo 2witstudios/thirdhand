@@ -25,7 +25,8 @@ document.addEventListener('visibilitychange', async () => {
 b.onclick = () => say('pressed ' + n + ' ' + b.textContent.split(' ')[1]);
 </script>";
 
-/// Left and come back to, it is as the browser kept it, and becomes another at once. Busy for 500 ms and 2 s in turns.
+/// Left and come back to, it is as the browser kept it, and becomes another at once. Busy for as long as its address says, or for 500 ms and
+/// 2 s in turns.
 const KEPT: &str =
     "<!doctype html><title>Kept</title><button id=b>Buy 500</button><button id=l>Leave it</button><script>
 let n = 500;
@@ -33,16 +34,25 @@ const say = what => fetch('/said ' + what);
 addEventListener('pageshow', e => {
   if (!e.persisted) { say('fresh'); return; }
   n++; b.textContent = 'Buy ' + n; say('changed ' + n);
-  const end = performance.now() + (n % 4 < 2 ? 500 : 2000);
+  const end = performance.now() + (+location.search.slice(1) || (n % 4 < 2 ? 500 : 2000));
   while (performance.now() < end);
   say('free');
 });
 b.onclick = () => say('pressed ' + n + ' ' + b.textContent.split(' ')[1]);
 l.onclick = () => { location.href = '/away'; };
 </script>";
-const AWAY: &str =
-    "<!doctype html><title>Away</title><button onclick='history.back()'>Return</button><script>
+const AWAY: &str = "<!doctype html><title>Away</title><button onclick='history.back()'>Return</button>
+<button id=n>Nothing</button><button id=o>On</button><button id=u>Unread</button><script>
 addEventListener('pageshow', () => fetch('/said away'));
+n.onclick = () => fetch('/said nothing');
+o.onclick = () => { location.href = '/kept'; };
+u.onclick = () => { location.href = '/kept?2500'; };
+</script>";
+/// Leads to another like it, and that one to the next.
+const PLAIN: &str = "<!doctype html><title>Plain</title><h1 id=h></h1><a id=a>Next</a><script>
+const n = +location.search.slice(1);
+h.textContent = 'Page ' + n;
+a.href = '/plain?' + (n + 1);
 </script>";
 /// Has the browser make the next page ready before anybody goes there.
 const BEFORE: &str = "<!doctype html><title>Before</title><button id=g>Go on</button><script>
@@ -90,6 +100,7 @@ pub(crate) fn serve() -> u16 {
                     () if asked.contains("/other") => "<!doctype html><title>Other</title>",
                     () if asked.contains(" /kept") => KEPT,
                     () if asked.contains(" /away") => AWAY,
+                    () if asked.contains(" /plain") => PLAIN,
                     () if asked.contains(" /before") => BEFORE,
                     () if asked.contains(" /ahead") => AHEAD,
                     () => PAGE,

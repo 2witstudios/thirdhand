@@ -142,16 +142,18 @@ impl Drawn {
     }
 
     /// Right before a step: the page it was judged by is still drawn. For a control that is its own window's, else all that were told.
-    pub(crate) fn still(&self, c: Option<&Control>, until: Moment) -> Result<(), No> {
+    /// Gives the window it is in, if it is one with a page.
+    pub(crate) fn still(&self, c: Option<&Control>, until: Moment) -> Result<Option<i64>, No> {
         let its = c.and_then(|c| self.told.iter().find(|(.., ids)| ids.contains(&c.id)));
         // One in no such window is in a page that may be old, or in none at all.
         if c.is_some() && its.is_none() {
-            return Ok(());
+            return Ok(None);
         }
         let all = || self.told.iter().filter(|w| its.is_none_or(|its| its.0 == w.0));
         let seen = hidden(&all().map(|w| w.0.clone()).collect::<Vec<_>>(), until).iter().all(Option::is_none);
         // One that was covered since the look isn't as it was told either, though it is in sight again.
-        if seen && all().all(|(w, was, _)| since(w) == *was) { Ok(()) } else { Err(WENT) }
+        let same = seen && all().all(|(w, was, _)| since(w) == *was);
+        if same { Ok(its.and_then(|its| its.0.window())) } else { Err(WENT) }
     }
 }
 

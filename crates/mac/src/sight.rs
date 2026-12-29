@@ -8,7 +8,7 @@ use engine::hands::Moment;
 
 use crate::ax::{El, Lost, Value};
 use crate::drawn::Screen;
-use crate::{clock, lock, pool};
+use crate::{clock, lock, pool, touch};
 
 /// How long a window has to have been in sight for its page to be told. A script that is busy for longer is a known limit.
 pub(crate) const LONG: Duration = Duration::from_secs(3);
@@ -18,11 +18,23 @@ const EVERY: Duration = Duration::from_millis(250);
 const GAP: Duration = Duration::from_millis(800);
 /// How long nobody has to have asked for the looking to end. Whoever comes back later waits once more.
 const IDLE: Duration = Duration::from_secs(60);
+/// How long after a step of the agent's a change of page counts as its own, and how long before it the person has to have touched nothing: a
+/// Back of theirs can take a moment to come [guess].
+const OWN: Duration = Duration::from_secs(2);
+/// So many pages are remembered, over all windows [guess].
+const PAGES: usize = 500;
 /// How long a browser has to say whether a tab is still the one it shows.
 const ANSWER: Duration = Duration::from_millis(200);
 
-static SIGHT: Mutex<Sight> =
-    Mutex::new(Sight { windows: Vec::new(), tabs: Vec::new(), looked: None, awake: None, wanted: None });
+static SIGHT: Mutex<Sight> = Mutex::new(Sight {
+    windows: Vec::new(),
+    tabs: Vec::new(),
+    pages: Vec::new(),
+    claim: None,
+    looked: None,
+    awake: None,
+    wanted: None,
+});
 
 /// What a window shows, as far as a read could tell. Another tab or page was hidden until it came, though the window wasn't. A browser can
 /// also keep the page that is left, by a link or by Back, and bring it back as it was.
@@ -40,11 +52,23 @@ impl PartialEq for Shown {
     }
 }
 
+/// The agent has just clicked in this page, or pressed Return: the next page in this tab comes by that, and nobody has to wait for it.
+struct Claim {
+    window: i64,
+    was: Shown,
+    /// Since when the window was in sight.
+    since: Moment,
+    at: Moment,
+}
+
 struct Sight {
     /// Those in sight, by the window server's number, and since when.
     windows: Vec<(i64, Moment)>,
     /// When that was last known of each.
     tabs: Vec<(i64, Shown, Moment)>,
+    /// Those that were shown. One that comes again was kept as it was, whoever brought it back.
+    pages: Vec<El>,
+    claim: Option<Claim>,
     /// When it last was looked at. Nothing while nobody looks.
     looked: Option<Moment>,
     /// The same by a clock that goes on while the computer sleeps.
@@ -66,20 +90,32 @@ impl Sight {
         now
     }
 
-    /// What a read has seen of the tabs of a window. Another one than was known: its page has only just come.
-    fn shows(&mut self, window: i64, shown: Shown, now: Moment) {
-        let known = self.tabs.iter_mut().find(|(known, ..)| *known == window);
-        match known {
-            Some((_, was, at)) if *was == shown => *at = now,
-            Some(entry) => {
-                *entry = (window, shown, now);
-                self.broke(window);
-            }
-            None => {
-                self.tabs.push((window, shown, now));
-                self.broke(window);
-            }
+    /// A step is about to be sent, by any agent. `window`: the one whose page it can lead away from, if it is such a step.
+    fn steps(&mut self, window: Option<i64>, now: Moment) {
+        let was = self.tabs.iter().find(|(known, ..)| Some(*known) == window).map(|(_, was, _)| was.clone());
+        let since = self.windows.iter().find(|(known, _)| Some(*known) == window);
+        self.claim = was.zip(since).map(|(was, &(window, since))| Claim { window, was, since, at: now });
+    }
+
+    /// What a read has seen of the tabs of a window. Another one than was known: its page has only just come. `idle`: since when the person has
+    /// touched nothing.
+    fn shows(&mut self, window: i64, shown: Shown, now: Moment, idle: Duration) {
+        let known = self.tabs.iter().position(|(known, ..)| *known == window);
+        if let Some((_, _, at)) = known.map(|at| &mut self.tabs[at]).filter(|(_, was, _)| *was == shown) {
+            *at = now;
+            return;
         }
+        known.map(|at| self.tabs.swap_remove(at));
+        let page = shown.way.last().filter(|page| !self.pages.contains(page)).cloned();
+        let own = self.claim.take_if(|c| c.window == window).filter(|c| {
+            let past = now.since(c.at);
+            page.is_some() && c.was.tab == shown.tab && past <= OWN && idle >= past + OWN
+        });
+        self.broke(window);
+        self.windows.extend(own.map(|c| (window, c.since)));
+        self.pages.extend(page);
+        self.pages.drain(..self.pages.len().saturating_sub(PAGES));
+        self.tabs.push((window, shown, now));
     }
 
     /// What the browser said since: whether this is still shown, or nothing if it didn't answer.
@@ -89,7 +125,10 @@ impl Sight {
             self.tabs[at].2 = now;
         } else if is == Some(false) || now.since(self.tabs[at].2) > GAP {
             self.tabs.swap_remove(at);
+            // What has come instead is for a read to say. The claim is for that one.
+            let claim = self.claim.take().filter(|_| is.is_some());
             self.broke(window);
+            self.claim = claim;
         }
     }
 
@@ -101,6 +140,7 @@ impl Sight {
 
     fn broke(&mut self, window: i64) {
         self.windows.retain(|(known, _)| *known != window);
+        self.claim.take_if(|c| c.window == window);
     }
 
     /// One that isn't in sight begins anew when it is asked about again. False once it is over.
@@ -108,6 +148,7 @@ impl Sight {
         let known = !self.behind(now, awake);
         self.awake = awake;
         self.windows.retain(|(window, _)| known && in_sight(*window));
+        self.claim.take_if(|c| !known || !in_sight(c.window));
         let goes_on = self.wanted.is_some_and(|at| now.since(at) <= IDLE);
         self.looked = goes_on.then_some(now);
         goes_on
@@ -154,7 +195,11 @@ pub(crate) fn broke(window: i64) {
 
 /// A read found that the window shows this.
 pub(crate) fn shows(window: i64, shown: Shown) {
-    lock(&SIGHT).shows(window, shown, clock::now());
+    lock(&SIGHT).shows(window, shown, clock::now(), touch::unmoved());
+}
+
+pub(crate) fn steps(window: Option<i64>) {
+    lock(&SIGHT).steps(window, clock::now());
 }
 
 /// The tab by the same two answers as a read goes by, and then the page by each step of the way to it. Nothing if the browser doesn't say.

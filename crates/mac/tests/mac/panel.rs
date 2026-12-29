@@ -76,7 +76,7 @@ pub(crate) fn click(run: i32, name: &str, right: bool) {
     press(&el, right);
 }
 
-fn press(el: &AXUIElement, right: bool) {
+pub(crate) fn press(el: &AXUIElement, right: bool) {
     let pair = |what, kind| {
         let mut to = [0f64; 2];
         let value = get(el, what)?.downcast::<AXValue>().ok()?;
