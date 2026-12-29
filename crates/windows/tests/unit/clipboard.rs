@@ -15,6 +15,10 @@ fn files_and_promises_are_known_by_their_formats() {
         (0xC0A4, "FileNameW"),
         (0xC0A5, "Shell IDList Array"),
         (0xC0A6, "application/x-moz-file-promise"),
+        // Windows takes a name in any spelling, and gives back that of whoever used it first.
+        (0xC0A1, "filegroupdescriptorw"),
+        (0xC0A4, "FILENAMEW"),
+        (0xC0A5, "shell idlist array"),
     ] {
         // A file often has its name beside it as text, or its picture.
         assert_eq!(of(&[text, picture, file]), Holds::Files, "{file:?}");

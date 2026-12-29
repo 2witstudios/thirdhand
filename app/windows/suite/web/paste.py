@@ -1,11 +1,23 @@
 """What is on the clipboard and an agent pastes into a page. A file goes to whoever runs the website, so the person is asked each time; a text isn't one.
 What the page got is what counts.   paste.py chrome|edge"""
-import shutil, subprocess, sys, time
+import ctypes, shutil, subprocess, sys, time
 from web import Web, here
 import mcp
 from files import folder
 if not here.CI: raise SystemExit("this changes what is on the clipboard. Run it in CI")
 def put(how, what): subprocess.run(["powershell", "-NoProfile", "-Command", f"Set-Clipboard -{how} '{what}'"], check=True, timeout=30)
+def from_explorer(at, name):
+    """The person selects a file in a window of Explorer's and copies it there. Explorer does it, so what lies there is as they would have it. The names of its formats."""
+    script = f"""$ErrorActionPreference = 'Stop'; $shell = New-Object -ComObject Shell.Application; explorer.exe '{at}'
+for ($i = 0; $i -lt 100 -and -not $w; $i++) {{ Start-Sleep -Milliseconds 200; $w = $shell.Windows() | Where-Object {{ $_.Document.Folder.Self.Path -eq '{at}' }} | Select-Object -First 1 }}
+$one = $w.Document.Folder.ParseName('{name}'); $w.Document.SelectItem($one, 29); Start-Sleep -Milliseconds 500; $w.Document.SelectedItems().Item(0).InvokeVerb('copy'); Start-Sleep 1
+Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.Clipboard]::GetDataObject().GetFormats($false) -join '|'; $w.Quit()"""
+    done = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", script], capture_output=True, text=True, timeout=60)
+    if done.returncode: raise RuntimeError(done.stderr[:600])
+    return done.stdout.strip().split("|")
+def spelling():
+    """What Windows calls a format that two apps have named in two spellings."""
+    u = ctypes.windll.user32; first, second = (u.RegisterClipboardFormatW(n) for n in ("Thirdhand Its Test", "thirdhand its test")); name = ctypes.create_unicode_buffer(99); u.GetClipboardFormatNameW(second, name, 99); return first == second, name.value
 bad = []
 def check(name, fine, said=""): print("ok  " if fine else "FAIL", name, "" if fine else said, flush=True); fine or bad.append(name)
 class During(list):
@@ -26,6 +38,10 @@ try:
         "kept": [{"id": "apps", "app": "*", "answer": "allow"}, {"id": "sites", "site": "*", "answer": "allow"}, {"id": "unclear", "what": "unclear", "answer": "allow"}]}
     c.says = "yes"; c.look(a); c.act(a, ("click", "Notes"))
     put("Value", "only words"); ok, asked, out, got = pasted(c, "no"); check("a copied text goes in, and nobody is asked", not asked and [(s["files"], s["text"]) for s in got] == [([], "only words")], (ok, asked, out, got))
+    print("a format named in two spellings is the same one, and is called:", *spelling(), flush=True)
+    _, told = file("explorer.txt", 14); put("Value", "before it"); names = from_explorer(at, "explorer.txt"); print("Explorer's formats:", names, flush=True); check("Explorer copied it", "Shell IDList Array" in names, names)
+    ok, asked, out, got = pasted(c, "no"); check("a file copied in Explorer is asked about, and after a no the page has 0 files", len(asked) == 1 and "a file" in asked[0] and not any(s["files"] for s in got) and not got, (ok, asked, out, got))
+    ok, asked, out, got = pasted(c, "yes"); check("and after a yes it has that one", len(asked) == 1 and [s["files"] for s in got] == [[told]], (ok, asked, out, got))
     path, told = file("proof.txt", 12); put("LiteralPath", path); ok, asked, out, got = pasted(c, "no"); print("the question:", asked, flush=True)
     check("a copied file is asked about, and a no sends nothing", len(asked) == 1 and "a file" in asked[0] and not got, (ok, asked, out, got))
     ok, asked, out, got = pasted(c, "yes"); check("after a yes the page gets that file", len(asked) == 1 and [s["files"] for s in got] == [[told]], (ok, asked, out, got))
