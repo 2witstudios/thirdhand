@@ -51,9 +51,6 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let port = serve();
         let failed = ["Safari", "Google Chrome"].into_iter().filter(|browser| {
-            if std::env::var("THIRDHAND_TWO").is_ok() && *browser == "Safari" {
-                return false;
-            }
             let wrong = catch_unwind(AssertUnwindSafe(|| tries(browser, port)))
                 .unwrap_or_else(|_| vec!["it panicked".into()]);
             println!(
@@ -121,12 +118,6 @@ fn tries(browser: &'static str, port: u16) -> Vec<String> {
     std::fs::write(at.join(FILE), "x").unwrap();
     let mut t = Try { browser, mac, run, names: within(&at), at, wrong: Vec::new() };
     t.until("the page's button", |v| v.controls.iter().any(photo).then_some(()));
-    if std::env::var("THIRDHAND_TWO").is_ok() {
-        t.names_a_file();
-        t.names_no_other(&address);
-        let _ = Command::new("kill").args(["-KILL", &run.to_string()]).status();
-        return t.wrong;
-    }
     for saves in [false, true] {
         t.what_is_used(saves);
         t.a_menu(saves);

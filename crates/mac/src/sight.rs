@@ -111,7 +111,6 @@ impl Sight {
             let past = now.since(c.at);
             page.is_some() && c.was.tab == shown.tab && past <= OWN && idle >= past + OWN
         });
-        clock::trace(&format!("ANEW window {window}: a read tells another page, or one after none"));
         self.broke(window);
         self.windows.extend(own.map(|c| (window, c.since)));
         self.pages.extend(page);
@@ -125,7 +124,6 @@ impl Sight {
         if is == [Some(true); 2] {
             self.tabs[at].2 = now;
         } else if is.contains(&Some(false)) || now.since(self.tabs[at].2) > GAP {
-            clock::trace(&format!("ANEW window {window}: its tab and its page are shown: {is:?}"));
             self.tabs.swap_remove(at);
             // Another page is there, and a read has to say which. The claim is for that one, unless the tab was away.
             let claim = self.claim.take().filter(|_| is == [Some(true), Some(false)]);
