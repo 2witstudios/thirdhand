@@ -15,7 +15,7 @@ faults() {
 shown-confirms ~ receipt.rs ~ let reached = took || ~ let reached = true ||
 silence-confirms ~ receipt.rs ~ let took = acted.answer == Answer::Handled || ~ let took = acted.answer != Answer::Shown ||
 old-doubts ~ receipt.rs ~ && !old_news ~
-another-ticket ~ watch.rs ~ self.said(What::Handled(ticket)) ~ self.0.iter().any(|w| matches!(w, What::Handled(_)))
+another-ticket ~ watch.rs ~ self.0.contains(&what) ~ self.0.contains(&what) || matches!(what, What::Handled(_)) && self.0.iter().any(|w| matches!(w, What::Handled(_)))
 nearly-that-text ~ receipt.rs ~ same_text(&n.value, text) ~ n.value.contains(text)
 nearly-that-number ~ receipt.rs ~ Some(n) if (n - want).abs() < 1e-6 ~ Some(n) if (n - want).abs() < 40.0
 any-tick ~ receipt.rs ~ c.role == Role::Radio || *was == Tick::Off ~ true
