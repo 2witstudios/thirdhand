@@ -44,6 +44,10 @@ impl Try {
             self.a_half(By::AgentWrites, 2);
             return self.a_half(By::AgentFocuses, 2);
         }
+        if std::env::var("THIRDHAND_PART").is_ok_and(|part| part == "1") {
+            self.a_half(By::AgentOnAFile, 1);
+            return self.a_half(By::AgentOnCancel, 1);
+        }
         for n in 1..=ROUNDS {
             self.a_half(By::AgentOnAFile, n);
         }

@@ -122,7 +122,8 @@ fn tries(browser: &'static str, port: u16) -> Vec<String> {
     t.until("the page's button", |v| v.controls.iter().any(photo).then_some(()));
     if std::env::var("THIRDHAND_TWO").is_ok() {
         t.half_a_name();
-        if browser != "Safari" && std::env::var("THIRDHAND_PLANTED").is_err() {
+        let second = std::env::var("THIRDHAND_PART").is_ok_and(|part| part == "2");
+        if browser != "Safari" && second && std::env::var("THIRDHAND_PLANTED").is_err() {
             t.names_a_file();
             t.names_no_other(&address);
         }

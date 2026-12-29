@@ -6,8 +6,12 @@ use objc2_core_graphics::CGEventFlags;
 
 /// After how long a read gets through, and what is selected in the window for files if one is there.
 fn reads(t: &Try) -> String {
+    reads_for(t, 8)
+}
+
+fn reads_for(t: &Try, seconds: u64) -> String {
     let from = clock::now();
-    while clock::now().since(from) < Duration::from_secs(15) {
+    while clock::now().since(from) < Duration::from_secs(seconds) {
         let app = t.mac.find(t.browser).unwrap();
         if let Ok(v) = t.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL) {
             let files = v.file_windows.first().map(|w| w.files.clone());
@@ -15,7 +19,7 @@ fn reads(t: &Try) -> String {
         }
         std::thread::park_timeout(Duration::from_millis(50));
     }
-    "CAN'T BE READ within 15 s".into()
+    format!("CAN'T BE READ within {seconds} s")
 }
 
 /// The person presses this in the browser, and goes back to their own app.
@@ -43,7 +47,10 @@ pub(super) fn each_view(t: &mut Try) {
         say("the person selected a file, mended", reads(t));
         clock::OLD.store(true, Ordering::Relaxed);
         say("the same, as before the mend", reads(t));
-        say("the same once more", reads(t));
+        // How long it lasts, in the view where it was seen.
+        if number == "1" {
+            say("the same once more", reads_for(t, 25));
+        }
         // Escape.
         presses(t, 53);
         say("the window closed, as before the mend", reads(t));

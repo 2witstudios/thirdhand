@@ -299,7 +299,13 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         ("their own", &|t| nowhere::their_own(t)),
         ("a menu item", &|t| nowhere::an_item_does_what_it_says(t)),
     ];
-    rows.iter().for_each(|(name, row)| t.goes_through(name, row));
+    let first = std::env::var("THIRDHAND_PART").is_ok_and(|part| part == "1");
+    let mine = |name: &str| match (first, browser) {
+        (true, "Safari") => ["columns", "measured", "printing"].contains(&name),
+        (true, _) => name == "printing",
+        _ => true,
+    };
+    rows.iter().filter(|(name, _)| mine(name)).for_each(|(name, row)| t.goes_through(name, row));
     let _ = std::fs::remove_dir_all(at);
     for by in ["refused by the hands", "refused by the guard", "not tested"] {
         let all: Vec<&String> = t.tested.iter().filter(|(_, who)| *who == by).map(|(key, _)| key).collect();

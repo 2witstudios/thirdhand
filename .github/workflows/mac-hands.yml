@@ -4,7 +4,7 @@ on:
   push:
     paths: ["crates/mac/**", "crates/mac-app/**", "app/mac/src/**", "crates/hands/**", "crates/engine/src/**", "Cargo.lock", "rust-toolchain.toml", ".github/workflows/mac-hands.yml"]
   workflow_dispatch:
-    inputs: { only_files: { type: boolean, description: "The files test alone" } }
+    inputs: { only_files: { type: boolean, description: "The files test alone" }, part: { type: string, default: "1", description: "Trial: 1 what is new, 2 the faults and the rest of the names, 3 all rows of the files" } }
 permissions: { contents: read }
 concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 
@@ -32,39 +32,38 @@ jobs:
     needs: what
     if: needs.what.outputs.files == 'yes'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 98
+    timeout-minutes: ${{ inputs.part == '1' && 20 || 50 }}
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    env: { THIRDHAND_TRACE: 1, THIRDHAND_TWO: 1, THIRDHAND_PART: "${{ inputs.part }}" }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: The Rust version this repository names
         run: rustup toolchain install
       - name: Allow Accessibility
         run: crates/mac/tests/allow.sh files names
-      - name: Files for a page
-        timeout-minutes: 45
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh files
-      # The rows that no run has shown yet.
-      - name: Two windows for saving in Chrome, and a click while half a name is written
-        if: ${{ !cancelled() }}
-        timeout-minutes: 20
-        env: { THIRDHAND_TRACE: 1, THIRDHAND_TWO: 1 }
+      - name: Half a name
+        if: ${{ !cancelled() && inputs.part != '3' }}
+        timeout-minutes: ${{ inputs.part == '1' && 7 || 20 }}
         run: crates/mac/tests/hosted.sh names
+      - name: Files for a page
+        if: ${{ !cancelled() && inputs.part != '2' }}
+        timeout-minutes: ${{ inputs.part == '1' && 11 || 45 }}
+        run: crates/mac/tests/hosted.sh files
       - name: Without the look at the cursor the same is red
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.part == '2' }}
         timeout-minutes: 9
-        env: { THIRDHAND_TRACE: 1, THIRDHAND_TWO: 1, THIRDHAND_PLANTED: 1 }
+        env: { THIRDHAND_PLANTED: 1 }
         run: |
           trap 'git checkout -- crates/mac/src/act.rs' EXIT
           sed -i '' 's/^    panels::may_leave(s, until)$/    Ok(())/' crates/mac/src/act.rs
           if git diff --quiet -- crates/mac/src/act.rs; then echo 'nothing was taken out' >&2; exit 1; fi
           if crates/mac/tests/hosted.sh names; then echo 'nobody noticed' >&2; exit 1; fi
       - name: The hands' own tests
-        if: ${{ !cancelled() && matrix.os == 'macos-26' }}
+        if: ${{ !cancelled() && inputs.part == '2' && matrix.os == 'macos-26' }}
         timeout-minutes: 6
         run: cargo test -p mac-hands --lib --locked
       - name: And they notice what is taken out
-        if: ${{ !cancelled() && matrix.os == 'macos-26' }}
+        if: ${{ !cancelled() && inputs.part == '2' && matrix.os == 'macos-26' }}
         timeout-minutes: 8
         run: crates/mac/tests/faults.sh
   contract:
