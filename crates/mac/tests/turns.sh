@@ -1,32 +1,37 @@
 #!/bin/bash
-# A trial: puts the row for a menu item into the older version beside this one. `turns.sh put <folder>`, then `turns.sh run <folder>`.
+# A trial: puts the row for a menu item into the older versions beside this one, and the probe into all. `turns.sh put`, then `turns.sh run`,
+# in the folder that has all three: new, main and old.
 set -euo pipefail
-new=$(cd "$(dirname "$0")/../../.." && pwd) old=$2
+at=$PWD
 if [ "$1" = put ]; then
-  for f in item.rs allow.sh mac/item.rs mac/photos.rs mac/timed.rs; do cp "$new/crates/mac/tests/$f" "$old/crates/mac/tests/$f"; done
-  # These two came after 0.3.0.
-  python3 - "$old" <<'P'
+  for t in main old; do
+    for f in item.rs allow.sh mac/item.rs mac/photos.rs mac/timed.rs; do cp "new/crates/mac/tests/$f" "$t/crates/mac/tests/$f"; done
+  done
+  for t in new main old; do
+    python3 new/crates/mac/tests/probe.py "$t"
+    python3 - "$t" <<'P'
 import re, sys
-at = sys.argv[1] + "/crates/mac/tests/mac/timed.rs"
-s = open(at).read()
-for name in ("clipboard", "awaits"):
-    s, n = re.subn(r"    fn " + name + r"\(.*?\n    }\n", "", s, flags=re.S); assert n == 1
-s = s.replace(" Clipboard,", "").replace(" Place,", ""); open(at, "w").write(s)
-P
-  for t in "$new" "$old"; do
-    python3 - "$t/crates/mac/Cargo.toml" <<'P'
-import sys
-s = open(sys.argv[1]).read(); mark = '[[test]]\nname = "web"'
+at = sys.argv[1]
+# What the older ones don't have.
+has = open(at + "/crates/engine/src/hands.rs").read()
+file = at + "/crates/mac/tests/mac/timed.rs"
+s = open(file).read()
+for name, word in (("clipboard", " Clipboard,"), ("awaits", " Place,")):
+    if f"fn {name}(" not in has:
+        s, n = re.subn(r"    fn " + name + r"\(.*?\n    }\n", "", s, flags=re.S)
+        assert n == 1
+        s = s.replace(word, "")
+open(file, "w").write(s)
+file = at + "/crates/mac/Cargo.toml"
+s, mark = open(file).read(), '[[test]]\nname = "web"'
 assert s.count(mark) == 1
-if 'name = "item"' not in s:
-    open(sys.argv[1], "w").write(s.replace(mark, '[[test]]\nname = "item"\nharness = false\n\n' + mark))
+open(file, "w").write(s.replace(mark, '[[test]]\nname = "item"\nharness = false\n\n' + mark))
 P
   done
 else
-  for turn in "old new" "new old" "old new"; do
-    for which in $turn; do
-      echo "===== $which"
-      "${!which}/crates/mac/tests/hosted.sh" item || echo "FAILED: $which"
-    done
+  # Each comes first, second and third once.
+  for which in old main new  new old main  main new old; do
+    echo "===== $which"
+    "$at/$which/crates/mac/tests/hosted.sh" item || echo "FAILED: $which"
   done
 fi

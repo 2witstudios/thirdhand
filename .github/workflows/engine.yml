@@ -10,8 +10,14 @@ jobs:
         with: { path: new }
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { path: old, ref: d00bbd39f2e849df3065fabe15bd3f4fc1726c5f }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { path: main, ref: 8ae210c4c33030788a65d4fdb803524f6de88e01 }
       - run: cd new && rustup toolchain install && rustup target add aarch64-apple-darwin
-      - run: new/crates/mac/tests/turns.sh put "$PWD/old"
-      - run: cd old && rustup toolchain install && rustup target add aarch64-apple-darwin && cargo check -p mac-hands --test item --locked --target aarch64-apple-darwin
+      - run: new/crates/mac/tests/turns.sh put
+      - run: |
+          for t in new main old; do (cd $t && rustup toolchain install && rustup target add aarch64-apple-darwin); done
+      - run: cd old && cargo check -p mac-hands --test item --locked --target aarch64-apple-darwin
+      - if: always()
+        run: cd main && cargo check -p mac-hands --test item --locked --target aarch64-apple-darwin
       - if: always()
         run: cd new && cargo check -p mac-hands --test item --locked --target aarch64-apple-darwin

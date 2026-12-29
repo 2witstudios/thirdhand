@@ -18,10 +18,22 @@ pub(crate) fn told() -> Vec<String> {
 
 impl Timed {
     fn times<T>(&self, run: u64, what: &str, does: impl FnOnce() -> T) -> T {
-        let (began, before) = (clock::now(), front::now().app == Some(run));
+        let before = front::now().app == Some(run);
+        clock::probed();
+        let began = clock::now();
         let done = does();
         if before {
-            TOOK.lock().unwrap().push(format!("{what} {:.0?}", clock::now().since(began)));
+            let took = clock::now().since(began);
+            let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+            let mut all: Vec<(String, usize, f64)> = Vec::new();
+            for (name, took) in clock::probed() {
+                match all.iter_mut().find(|(n, ..)| *n == name) {
+                    Some(one) => (one.1, one.2) = (one.1 + 1, one.2 + ms(took)),
+                    None => all.push((name, 1, ms(took))),
+                }
+            }
+            let all: Vec<_> = all.iter().map(|(name, n, ms)| format!("{name} x{n} {ms:.1}")).collect();
+            TOOK.lock().unwrap().push(format!("{what} {:.1} [{}]", ms(took), all.join("; ")));
         }
         done
     }
