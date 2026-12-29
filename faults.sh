@@ -387,7 +387,9 @@ file-sum-of-its-path@file_window_held ~ held.rs ~ sale: found.gives_files(), ~ s
 file-called-like-a-refusal@file_window ~ own.rs ~ c.id == w.open || c.role != Role::Button || ~ c.id == w.open ||
 window-named-is-the-first@which_window ~ says.rs ~ windows.find(|all| all.iter().any(|o| o.id == c.id)) ~ windows.next()
 window-named-though-it-may-be-another@which_window ~ says.rs ~ windows.all(|all| named(all) == first) ~ true
-browser-tab-told@drafts ~ draft.rs ~ c.role == Role::Tab && !c.in_page() ~ false
+browser-tab-told@drafts ~ draft.rs ~ (window.contains(&plainly(&c.label)) || !with(c)) ~ !with(c)
+browser-tab-untold-though-it-says-more@which_window ~ draft.rs ~ (window.contains(&plainly(&c.label)) || !with(c)) ~ true
+browser-tab-of-another-window@which_window ~ draft.rs ~  || !with(c)) ~ )
 file-row-is-an-address@file_window_asks ~ reach.rs ~  || view.file_windows.iter().any(|w| w.holds(c, view)) ~ 
 file-window-told-whole@file_window_asks ~ draft.rs ~ files.is_none_or(|w| w.chosen(c, view)) ~ true
 file-window-without-what-is-chosen@file_window_asks ~ handing.rs ~ c.selected && in_list(c) && self.holds(c, view) ~ false

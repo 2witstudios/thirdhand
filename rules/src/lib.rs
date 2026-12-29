@@ -58,8 +58,9 @@ pub const LONGEST_FILE: usize = 400;
 /// system's window for files says what is done there, not the person's files and the page behind. And 3 so
 /// that the browser's own tab isn't told as something selected. And 15 so that
 /// a question names the window that the step is in, and not the first one of a browser. And 9 so that there every click on a row is asked about,
-/// and the page is told where the cursor isn't known. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 15_223;
+/// and the page is told where the cursor isn't known. And 8 for that tab: it is told if the window's
+/// name doesn't say it, and none of another window is. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 15_231;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.

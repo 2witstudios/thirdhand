@@ -55,10 +55,11 @@ fn named(desk: &Desk, cursor: Option<u64>, step: (&str, &str, &str)) -> (String,
 #[test]
 fn it_is_the_one_that_the_step_is_in() {
     let (party, budget) = ("Party - Browser", "Budget - Browser");
-    for called in [[party, budget], [budget, party]] {
-        let desk = desk(Kind::Browser, called, ["Party", "Budget"]);
+    for (called, tabs) in [([party, budget], ["Party", "Budget"]), ([budget, party], ["Budget", "Party"])] {
+        let desk = desk(Kind::Browser, called, tabs);
         // By the button, wherever the cursor is.
-        assert_eq!(named(&desk, Some(4), ("click", "Share", "")).0, called[1]);
+        let (window, says) = named(&desk, Some(4), ("click", "Share", ""));
+        assert!(window == called[1] && !says.contains("Selected"), "{window}: {says}");
     }
     // A key goes to the one with the cursor.
     for (cursor, name) in [(6, party), (SHARE, budget)] {
@@ -73,5 +74,16 @@ fn it_names_none_if_it_can_be_one_of_two() {
     for (called, name) in [(["Party", "Budget"], ""), (["Budget", "Budget"], "Budget")] {
         let desk = desk(Kind::Ordinary, called, ["Party", "Budget"]);
         assert_eq!(named(&desk, None, ("press", "cmd+shift+k", "")).0, name);
+    }
+}
+
+/// The browser's own tab is called like the page. It is told where the name of the window doesn't say that: a person can give a
+/// window another name.
+#[test]
+fn the_tab_is_told_if_the_window_is_called_something_else() {
+    for (called, told) in [("Budget - Browser", false), ("Work", true)] {
+        let desk = desk(Kind::Browser, ["Party - Browser", called], ["Party", "Budget"]);
+        let (window, says) = named(&desk, None, ("click", "Share", ""));
+        assert_eq!((window.as_str(), says.ends_with("Selected: “Budget”")), (called, told), "{says}");
     }
 }

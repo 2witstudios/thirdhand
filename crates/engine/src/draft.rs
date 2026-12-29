@@ -15,8 +15,9 @@ use crate::place::Site;
 use crate::price::owing;
 use crate::reach::{Thing, reach};
 use crate::risk::{Risk, blank, quoted, quoted_to, title};
-use crate::says::scope;
+use crate::says::{self, scope};
 use crate::set::in_list;
+use crate::text::plainly;
 use crate::view::{Control, Id, Role, Tick, View};
 
 /// How many controls a window has at most when it is about one thing.
@@ -90,16 +91,23 @@ impl Draft {
         let shown: Vec<&Site> = around.iter().flat_map(|c| c.place.sites()).collect();
         let here =
             |c: &Control| !c.in_page() && Site::typed(c.value.trim()).is_some_and(|s| shown.contains(&&s));
+        // The browser's own tab is called like the window it is in, and one in another window has nothing to do with it.
+        let window = says::title(app, action, view);
+        let with = |c: &Control| {
+            let has = |all: &[Control], id| all.iter().any(|o| o.id == id);
+            let all = view.controls.chunk_by(|_, next| next.depth > 0).find(|all| has(all, c.id));
+            on.is_empty() || all.is_some_and(|all| on.iter().any(|on| has(all, on.id)))
+        };
+        let said = |c: &Control| {
+            c.role == Role::Tab && !c.in_page() && (window.contains(&plainly(&c.label)) || !with(c))
+        };
         let along_it: Vec<&Control> = around
             .iter()
             .chain(behind)
             .filter(|c| Some(c.id) != subject && along(c).is_some())
             .filter(|c| files.is_none_or(|w| w.chosen(c, view)))
             // Where it is, is told by the website already.
-            .filter(|c| {
-                !(app.kind == Kind::Browser
-                    && (c.role.writes() && here(c) || c.role == Role::Tab && !c.in_page()))
-            })
+            .filter(|c| !(app.kind == Kind::Browser && (c.role.writes() && here(c) || said(c))))
             .collect();
         let itself = on.iter().copied().filter(|c| !keys || !c.role.writes());
         for c in itself.chain(along_it.iter().copied()).filter(|c| !c.secure && !found.sale) {
