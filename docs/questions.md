@@ -82,6 +82,7 @@ PurePoint shows the same question only once after a no or after no answer: asked
 
 A plan, and one part of it is built: **a client that names `dev.purepoint/resting-question` is told that its question is over**. Today a question ends after its 10 minutes and doesn't rest.
 
+- **No released client names it before it can do all of this part**, resting too. A later thirdhand takes the name for all of it, and sends `rests`, a question with nothing in it to answer. For a client that names `dev.purepoint/signed-question` alone nothing is sent yet: the change that brings part 7's phones has to send it `ended` too.
 - Each question to it has its `dev.thirdhand/id`. If it ends without an answer and no request of the client's is out for it, thirdhand sends `ended` with `time` or `stopped`, as below. A request with the question's `requestState` then gets the call's result, which is kept until the connection ends or its place is needed.
 - Nothing is sent after an answer or a `notifications/cancelled`. A request that crosses the end gets the result, and `ended` can come before it.
 - `stopped` stands for every end but the time, for now also for a computer that was locked: part 7's `locked` isn't sent yet. The result says which it was.
