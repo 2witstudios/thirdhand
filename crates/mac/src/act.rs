@@ -9,6 +9,7 @@ use engine::view::{Control, Role};
 use objc2_core_foundation::{CFBoolean, CFNumber, CFString, CFType};
 
 use crate::ax::{El, Lost};
+use crate::panels::{self, Sent};
 use crate::session::{self, Session};
 use crate::walk::Wrote;
 use crate::{click, clock, ears, front, keys, menus, popups, quirks, touch, windows};
@@ -70,7 +71,11 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
             let el = s.same(c, until)?;
             perform(s, &el, &["AXOpen"], until)
         }
-        Action::Focus(c) => focus(&s.same(c, until)?, until),
+        Action::Focus(c) => {
+            let el = s.same(c, until)?;
+            takes_text(s, c, &el, until)?;
+            focus(&el, until)
+        }
         Action::Write(c, text) => write(s, c, text, until),
         Action::Set(c, number) => set(&s.same(c, until)?, *number, until),
         Action::Unfold(c) => popups::unfold(s, c, permit.paused(), until),
@@ -162,6 +167,11 @@ fn give(el: &El, name: &'static str, to: &CFType, no: &'static str, until: Momen
     Ok(if el.set(name, to, until).is_ok() { Answer::Shown } else { Answer::Silent })
 }
 
+/// Nothing of a page is a file's name, whatever is open over it.
+fn takes_text(s: &Session, c: &Control, el: &El, until: Moment) -> Result<(), No> {
+    if c.in_page() { Ok(()) } else { panels::may_go(s, Some(el), false, Sent::Text, until) }
+}
+
 fn focus(el: &El, until: Moment) -> Result<Answer, No> {
     give(el, "AXFocused", CFBoolean::new(true), "it doesn't take the cursor", until)
 }
@@ -171,6 +181,7 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
     if c.secure {
         return Err(No::Cannot("it holds a password"));
     }
+    takes_text(s, c, &el, until)?;
     // Before the cursor is moved into it.
     if !el.takes("AXValue", until)? {
         return Err(No::Cannot("it takes no text from behind"));

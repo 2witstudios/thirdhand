@@ -13,6 +13,7 @@ use objc2_foundation::NSOperationQueue;
 
 use crate::act::No;
 use crate::ax::El;
+use crate::panels::{self, Sent};
 use crate::session::Session;
 use crate::{front, quirks};
 
@@ -113,12 +114,15 @@ pub(crate) fn press(
         // What has the cursor counts only there.
         return Err(No::Front);
     }
-    let focus = s.app.get("AXFocusedUIElement", until);
-    let focus: Option<El> = match focus {
-        Ok(value) => value.element(),
-        Err(crate::ax::Lost::Nothing) => None,
-        Err(lost) => return Err(lost.into()),
+    let focus = s.cursor(until)?;
+    // Escape closes such a window, and changes nothing in it.
+    let closes = chord.key == "escape" && !chord.commands();
+    let page = at.is_some_and(Control::in_page);
+    let goes = |s: &Session, on: Option<&El>| match closes {
+        true => Ok(()),
+        false => panels::may_go(s, on, page, Sent::by(chord), until),
     };
+    goes(s, focus.as_ref())?;
     match (&focus, at) {
         (Some(el), Some(c)) => {
             if s.same(c, until)? != *el {
@@ -135,12 +139,8 @@ pub(crate) fn press(
         (None, None) => {}
     }
     // Behind another app only a page hears them, and a page has no menu that a command could be meant for.
-    let page = at.is_some_and(|c| c.place.is_page());
     if !front && (!page || chord.commands()) {
         return Err(No::Front);
-    }
-    if front && El::typed_into(until) != Some(s.pid) {
-        return Err(No::Changed);
     }
     let mut held = CGEventFlags::empty();
     for (on, flag) in [
@@ -157,6 +157,11 @@ pub(crate) fn press(
     let letter = letter
         .filter(|_| !chord.commands())
         .map(|l| if chord.shift { l.to_uppercase().collect() } else { l.to_string() });
+    // All of that took a moment, in which a name can have been put into writing, or another window have come.
+    goes(s, focus.as_ref())?;
+    if s.cursor(until)? != focus || front && El::typed_into(until) != Some(s.pid) {
+        return Err(No::Changed);
+    }
     send(s.pid, code, held, letter.as_deref())?;
     Ok(Answer::Told)
 }
