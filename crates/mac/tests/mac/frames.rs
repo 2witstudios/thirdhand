@@ -257,6 +257,9 @@ impl Trial {
         if inner == 0 && want != Want::Maybe {
             self.bad(name, "the frame isn't told at all".into());
         }
+        if inner == 0 && want == Want::Maybe {
+            println!("       NOT SHOWN: nothing of what is in the frame is told");
+        }
         // Else a page that is taken for the browser's own window would go unseen: what stands there isn't told anyway.
         let as_theirs = |c: &Control| {
             let said = words(c);
