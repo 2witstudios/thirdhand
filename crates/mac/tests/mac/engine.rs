@@ -6,6 +6,7 @@
 mod dies;
 mod form;
 mod lists;
+mod missing;
 mod named;
 mod seen;
 
@@ -55,7 +56,7 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let folder = std::env::temp_dir().join(format!("thirdhand-engine-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let tests: [(&str, Test); 14] = [
+        let tests: [(&str, Test); 15] = [
             ("the form", works),
             ("a control has the name it says it has, or none", named::by_the_text_it_names),
             ("a list that comes late is waited for, and shut", late),
@@ -70,6 +71,7 @@ pub(crate) fn main() {
             ("an app that ends while it has the front from us", dies::in_a_lending),
             ("an app that the agent quits", dies::by_a_step),
             ("a Chrome just started", starts),
+            ("a Chrome whose page is gone for good", missing::for_good),
         ];
         let failed = tests.into_iter().filter(|(name, test)| {
             let ok = catch_unwind(AssertUnwindSafe(|| test(&folder))).is_ok();

@@ -1,4 +1,6 @@
 name: Windows hands
+# A run of a part says so by its name. Every other is called as always.
+run-name: "${{ inputs.only == 'server' && 'ONLY A PART of Windows hands: the tests that need no desktop' || '' }}"
 # Hosted machines are shared, so it runs where it can say something new: everything for a change of the Windows hands, the contract
 # and one toolkit for one of the engine, the server or its tests, or how it asks, and everything by hand, or at night if main has changed that day.
 on:
@@ -6,12 +8,32 @@ on:
     paths: ["crates/windows/**", "app/windows/**", "proof/apps/windows/**", "crates/server/**", "crates/asking/**", "crates/hands/**", "crates/engine/src/**", "Cargo.lock", "rust-toolchain.toml", ".github/clear-desktop.ps1", ".github/workflows/windows-hands.yml"]
   schedule: [{ cron: "23 3 * * *" }]
   workflow_dispatch:
-    inputs: { beside: { type: boolean, description: "Run the prototype's suites too, on the same machines" } }
+    inputs:
+      beside: { type: boolean, description: "Run the prototype's suites too, on the same machines" }
+      only: { type: choice, options: [all, server], default: all, description: "server: only its tests and the others that need no desktop" }
 permissions: { contents: read }
-concurrency: { group: "windows-hands-${{ github.ref }}", cancel-in-progress: "${{ github.ref != 'refs/heads/main' }}" }
+concurrency: { group: "windows-hands-${{ inputs.only == 'server' && 'server-' || '' }}${{ github.ref }}", cancel-in-progress: "${{ github.ref != 'refs/heads/main' }}" }
 
 jobs:
+  # By hand, for a change that the desktop has no part in. Where this runs, `what` doesn't, and so nothing else does.
+  server:
+    if: inputs.only == 'server'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: The Rust version this repository names
+        run: rustup toolchain install
+      - name: The server's tests, as in `contract`
+        run: cargo test -p server -p asking --locked
+      - name: Build, lints and what needs no desktop, as in `contract`
+        if: success() || failure()
+        run: |
+          cargo clippy -p windows-hands -p thirdhand-windows --all-targets --locked --quiet -- -D warnings; if ($LASTEXITCODE) { exit 1 }
+          cargo test -p windows-hands -p thirdhand-windows --locked
   what:
+    if: inputs.only != 'server'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs: { runs: "${{ steps.changed.outputs.runs }}" }
@@ -119,6 +141,8 @@ jobs:
           New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
           Copy-Item prototype/build/windows/* app/windows/suite/build -Force
           Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
+          # An app with nothing but Windows' own window for files.
+          & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /out:app\windows\suite\build\Filebox.exe app\windows\suite\Filebox.cs; if ($LASTEXITCODE) { exit 1 }
       - uses: actions/upload-artifact@v4
         with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
   suite:
@@ -126,7 +150,7 @@ jobs:
     if: needs.what.outputs.runs == 'all'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, web/away.py, quick.py, beside.py, keys.py, bar.py Chrome fields, bar.py Chrome asks, bar.py Edge fields, bar.py Edge asks] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, web/away.py, quick.py, beside.py, keys.py, bar.py Chrome fields, bar.py Chrome asks, bar.py Edge fields, bar.py Edge asks, names.py open, names.py save] } }
     env: { PYTHONUTF8: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

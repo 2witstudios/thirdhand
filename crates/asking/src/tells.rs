@@ -1,0 +1,27 @@
+//! What a client is told of a call that goes on.
+
+use std::sync::mpsc::Sender;
+use std::time::Duration;
+
+use serde_json::Value;
+
+use crate::Done;
+use crate::question::Waiting;
+
+pub(crate) enum Tells {
+    /// A question for its user.
+    Asks(Reply),
+    /// That one is asked elsewhere, why, and for how long. Whoever waits for this hears when it was told.
+    Elsewhere { count: News, why: Option<&'static str>, most: Duration, told: Sender<()> },
+    /// That the question with this ID is over without an answer through the client, and what ended it: `time`, `stopped`, `locked` or `window`.
+    Ended(String, &'static str),
+}
+
+/// By what a client knows news of a request, and how many there were with this one.
+pub(crate) type News = (Value, u64);
+
+/// Something to send for a tool.
+pub(crate) enum Reply {
+    Done { waiting: Waiting, done: Done },
+    Ask { waiting: Waiting, result: Value },
+}

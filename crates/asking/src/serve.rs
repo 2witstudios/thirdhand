@@ -5,7 +5,7 @@ use std::hash::{BuildHasher, RandomState};
 use std::io::{BufRead, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::Scope;
 use std::time::Duration;
@@ -13,10 +13,11 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::chat::Chat;
-use crate::question::{News, Reply, Talk, Waiting};
+use crate::question::{Talk, Waiting};
 use crate::rpc::{
     self, Client, INVALID_PARAMS, INVALID_REQUEST, Kind, Message, NO_SUCH_METHOD, Request, Wrong,
 };
+use crate::tells::{Reply, Tells};
 use crate::{About, Done, Program, lines};
 
 /// More at once than any agent has use for.
@@ -31,14 +32,6 @@ type Open<U, C> = HashMap<u64, (Arc<Talk<C>>, Arc<U>)>;
 /// Serves one client until it is gone, and what it asked for has ended.
 pub fn serve(program: &impl Program, from: impl BufRead, to: impl Write + Send + 'static) {
     Connection::new(program, Box::new(to)).serve(from);
-}
-
-/// What a client is told of a call that goes on.
-enum Tells {
-    /// A question for its user.
-    Asks(Reply),
-    /// That one is asked elsewhere, why, and for how long. Whoever waits for this hears when it was told.
-    Elsewhere { count: News, why: Option<&'static str>, most: Duration, told: Sender<()> },
 }
 
 type Queue<C> = VecDeque<(Arc<Talk<C>>, Tells)>;
@@ -160,7 +153,7 @@ impl<'p, P: Program> Connection<'p, P> {
     fn tell<'s, 'e>(&'s self, scope: &'s Scope<'s, 'e>, talk: &Arc<Talk<P::Caller>>, tells: Tells) {
         let mut waiting = lock(&self.news);
         waiting.1.retain(|(talk, tells)| match tells {
-            Tells::Asks(_) => !talk.ended(),
+            Tells::Asks(_) | Tells::Ended(..) => !talk.ended(),
             Tells::Elsewhere { count, .. } => talk.wants(count),
         });
         waiting.1.push_back((Arc::clone(talk), tells));
@@ -181,7 +174,7 @@ impl<'p, P: Program> Connection<'p, P> {
         drop(waiting);
         let Some((talk, tells)) = next else { return false };
         let news = match &tells {
-            Tells::Asks(_) => None,
+            Tells::Asks(_) | Tells::Ended(..) => None,
             Tells::Elsewhere { count, why, most, .. } => {
                 let find = || why.map_or_else(|| self.program.why_elsewhere(), str::to_owned);
                 let Ok(why) = catch_unwind(AssertUnwindSafe(find)) else { return true };
@@ -197,6 +190,8 @@ impl<'p, P: Program> Connection<'p, P> {
                 }
                 (reply.map(|reply| self.line(reply)), None)
             }
+            // A request that came meanwhile gets the result, and needs no word of the end.
+            Tells::Ended(id, how) => (talk.untold().then(|| rpc::ended(&id, how)), None),
             Tells::Elsewhere { count, told, .. } => (news.filter(|_| talk.wants(&count)), Some(told)),
         };
         let _ = line.map(|line| lines::say(&mut *out, &line));
@@ -230,7 +225,7 @@ impl<'p, P: Program> Connection<'p, P> {
                 let asked = params["protocolVersion"].as_str().unwrap_or_default();
                 let version = rpc::LEGACY.iter().find(|v| **v == asked).unwrap_or(&rpc::LEGACY[0]);
                 // They can be asked only the old way, which isn't spoken here: the window asks instead.
-                let about = Client { name: rpc::name(&params["clientInfo"]), asks: false, plans: false };
+                let about = Client { name: rpc::name(&params["clientInfo"]), ..Client::default() };
                 *lock(&self.began) = Some(about);
                 let result = json!({"protocolVersion": version, "capabilities": rpc::capabilities(&self.about),
                     "serverInfo": rpc::server(&self.about), "instructions": self.about.instructions});
@@ -279,12 +274,9 @@ impl<'p, P: Program> Connection<'p, P> {
             // Only the request that was asked about can be gone on with, and only once.
             let known = lock(&self.talks).values().find(|(t, w)| **w == what && t.holds(token)).cloned();
             let Some((talk, _)) = known else {
-                return self.refuse(
-                    &waiting.id,
-                    INVALID_PARAMS,
-                    "Nothing is waiting under that `requestState`. It may be from before a restart, so it isn't \
-                     known whether anything was done. Look before you try again.",
-                );
+                let why = "Nothing is waiting under that `requestState`. It may be from before a restart, so it isn't \
+                     known whether anything was done. Look before you try again.";
+                return self.send(&rpc::refused(&waiting.id, why));
             };
             lock(&self.calls).insert(key, Arc::clone(&talk));
             if let Some(reply) = talk.resume(waiting, caller.map(|c| (&params["inputResponses"], c))) {
@@ -308,19 +300,19 @@ impl<'p, P: Program> Connection<'p, P> {
             let done = failed("Too many calls at once. Wait for one to finish.");
             return self.reply(Reply::Done { waiting, done });
         }
-        let (talk, what) = (Arc::new(Talk::new(self.next(), waiting)), Arc::new(what));
+        let (talk, what) = (Arc::new(Talk::new(self.next(), waiting, about.hears)), Arc::new(what));
         lock(&self.calls).insert(key, Arc::clone(&talk));
         lock(&self.talks).insert(talk.number, (Arc::clone(&talk), Arc::clone(&what)));
-        let (asks, plans) = (about.asks, about.plans);
+        let (asks, plans, signs) = (about.asks, about.plans, about.signs);
         scope.spawn(move || {
-            let (token, send) = (|| self.token(), |reply| self.tell(scope, &talk, Tells::Asks(reply)));
+            let (token, send) = (|| self.token(), |tells| self.tell(scope, &talk, tells));
             let tell = |count, why, most| {
                 let (told, heard) = channel();
                 self.tell(scope, &talk, Tells::Elsewhere { count, why, most, told });
                 // Before the person is asked, if that is quick.
                 let _ = heard.recv_timeout(NEWS);
             };
-            let chat = Chat { talk: &talk, asks, plans, token: &token, send: &send, tell: &tell };
+            let chat = Chat { talk: &talk, asks, plans, signs, token: &token, send: &send, tell: &tell };
             // Without an answer the agent would wait for ever, and the call would keep its place.
             let run = AssertUnwindSafe(|| self.program.run(&what, caller, &chat));
             let out = catch_unwind(run).unwrap_or_else(|_| {

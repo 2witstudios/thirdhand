@@ -78,7 +78,7 @@ pub(crate) enum Told {
 
 /// When all measurements of a program are over: 45 s before its step on the hosted machine is. In those it ends the look it is at, up to
 /// some 15 s, does the tests that come after, some 5 s, and says what was too slow. `main` asks for it first, since it counts from then.
-pub(crate) static END: LazyLock<Moment> = LazyLock::new(|| clock::now() + Duration::from_secs(435));
+pub(crate) static END: LazyLock<Moment> = LazyLock::new(|| clock::now() + Duration::from_secs(675));
 
 /// What was too slow to tell.
 static SLOW: Mutex<Vec<String>> = Mutex::new(Vec::new());

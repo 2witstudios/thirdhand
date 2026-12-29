@@ -76,7 +76,7 @@ pub(crate) fn habit(
     let twin = |c: &Control| {
         this.is_some_and(|t| c.id != t.id && (c.role, &c.label, c.of) == (t.role, &t.label, t.of))
     };
-    if view.partial() || around.iter().any(twin) {
+    if view.lacks(around) || around.iter().any(twin) {
         return None;
     }
     // A menu's item is done to whatever has the cursor.
