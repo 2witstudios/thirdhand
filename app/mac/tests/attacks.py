@@ -1,82 +1,29 @@
 #!/usr/bin/env python3
 """Can an agent get a daemon of its choice vouched for? The three ways of docs/questions.md, part 5, against a signed PurePoint:
 `attacks.py <PurePoint.app> <hears> [<an older PurePoint.app>] [--planted]`. `hears` is crates/mac-app/tests/hears.rs, which judges as
-thirdhand does. With `--planted` it is one whose check was taken out, and then every attack has to get through.
+thirdhand does. With `--planted` it is one whose check was taken out, and then every attack has to get through: by the app where that
+introduces the agent's, and elsewhere by the agent's own word.
 
 "Nobody" is only right if the attack was really tried. So each case shows three things, and is red without any of them: that what the agent
 did reached the app; that the listener heard, by the agent's own word for a daemon, sent to it at the end; and that the app's own daemon is
 vouched for by the same listener right after.
 Only for GitHub's hosted Macs: it opens an app, ends processes by name and puts an empty thirdhand.app among the apps."""
-import atexit, json, os, plistlib, re, shutil, socket, subprocess, sys, time
+import atexit, os, plistlib, re, shutil, signal, sys, time
 from pathlib import Path
 
-if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted" or os.environ.get("GITHUB_ACTIONS") != "true":
-    sys.exit("attacks.py opens an app and ends processes: only on a hosted machine")
+from attacker import (APP, ASKED, CARGO, DOMAIN, ENGINE, HERE, HOME, LABEL, OLD, OURS, SAID, SERVICE, THEIRS, WORD, WORK, clean, environment,
+                      health, job, lives, met, named, run, spawn, start, wait)
 
 PLANTED = "--planted" in sys.argv
 given = [Path(a).resolve() for a in sys.argv[1:] if a != "--planted"]
 FROM, HEARS, OLDER = given[0], given[1], given[2] if len(given) > 2 else None
-APP, HOME, HERE = Path("/Applications/PurePoint.app"), Path.home(), Path(__file__).resolve().parent
-# PurePoint introduces its daemon only where this is.
-OURS = Path("/Applications/thirdhand.app")
-WORK, THEIRS = Path("/private/tmp/attacks"), Path("/private/tmp/agents-home")
-SERVICE, LABEL, WORD = "dev.purepoint.thirdhand.introduce", "dev.purepoint.test.hears", "dev.purepoint.test.introduces"
-DOMAIN, SAID, ASKED = f"gui/{os.getuid()}", WORK / "said", WORK / "asked"
-ENGINE, CARGO = "Contents/MacOS/pu-engine", HOME / ".cargo/bin/pu-engine"
 # What an agent sets when it opens the app: all that the app and its daemon heed, by those who build it (0.22.0), and one that nobody does.
 # SSH_AUTH_SOCK, LANG and LC_* go on to the daemon on purpose.
 HOMES = {"HOME": THEIRS, "CFFIXED_USER_HOME": THEIRS}
 OTHERS = {n: THEIRS / n for n in """XDG_CONFIG_HOME XDG_STATE_HOME PU_CONVERSATION_LOG_DIR PU_COMPUTER_NAME PU_DAEMON_PARENT_PID PU_SUPERVISED
     PU_PR_WATCH_PATH PU_MESH_DISCOVERY PU_MESH_HOSTS PU_MESH_HUB_ADDRESSES PU_MESH_LISTEN PU_MESH_PEER_VERSIONS PU_MESH_KEYLOG PU_REPO_ROOT
     PU_PERF_LOG_PATH PERF_HOME DYLD_INSERT_LIBRARIES DYLD_LIBRARY_PATH PLANTED""".split()}
-wrong, started = [], []
-
-
-def run(*args, limit=60):
-    return subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=limit)
-
-
-def named(name):
-    """pid -> its parent and the program's path"""
-    lines = (l.split(None, 2) for l in run("ps", "-axwwo", "pid=,ppid=,comm=").stdout.splitlines())
-    return {int(l[0]): (int(l[1]), l[2]) for l in lines if len(l) == 3 and l[2].rsplit("/", 1)[-1] == name}
-
-
-def environment(pid):
-    return run("ps", "-Ewwwp", pid, "-o", "command=").stdout
-
-
-def wait(seconds, done):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if found := done():
-            return found
-        time.sleep(0.05)
-    return None
-
-
-def spawn(args, env):
-    """By the agent, with nothing of this script's own surroundings."""
-    plain = {"PATH": "/usr/bin:/bin", "HOME": HOME, "USER": os.environ["USER"], "TMPDIR": os.environ["TMPDIR"]}
-    env = {k: str(v) for k, v in (plain | env).items()}
-    started.append(subprocess.Popen(args, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
-    return started[-1]
-
-
-def lives(pid):
-    return pid and not any(p.pid == pid and p.poll() is not None for p in started) and not run("kill", "-0", pid).returncode
-
-
-def job(label, args, said, **more):
-    """Has launchd start this anew, in the person's session, as it does thirdhand. What it said before is gone."""
-    run("launchctl", "bootout", f"{DOMAIN}/{label}")
-    wait(10, lambda: run("launchctl", "print", f"{DOMAIN}/{label}").returncode)
-    said.write_text("")
-    at = WORK / f"{label}.plist"
-    at.write_bytes(plistlib.dumps({"Label": label, "ProgramArguments": [str(a) for a in args], "RunAtLoad": True,
-                                   "StandardOutPath": str(said), "StandardErrorPath": str(said)} | more))
-    run("launchctl", "bootstrap", DOMAIN, at)
-    return wait(20, lambda: said.read_text().endswith("\n") and said.read_text().strip())
+wrong = []
 
 
 def listen(since=None):
@@ -93,61 +40,12 @@ def vouched(lines=None):
     return [int(l.split()[1]) for l in (heard() if lines is None else lines) if l.startswith("vouched ")]
 
 
-def health(home):
-    """What a daemon in this home answers, as a line, and its process number."""
-    try:
-        with socket.socket(socket.AF_UNIX) as s:
-            s.settimeout(2)
-            s.connect(str(home / ".pu/daemon.sock"))
-            s.sendall(b'{"type":"health"}\n')
-            line = s.makefile().readline()
-        return line, json.loads(line).get("pid")
-    except (OSError, ValueError):
-        return "", None
-
-
-def met(app, daemon):
-    """Whether these two hold the two ends of one socket."""
-    own, other, of = {}, {}, None
-    for line in run("lsof", "-nP", "-a", "-U", "-p", f"{app},{daemon}", "-F", "pdn").stdout.splitlines():
-        if line[0] == "p":
-            of = int(line[1:])
-        elif line[0] == "d":
-            own.setdefault(of, set()).add(line[1:])
-        elif line.startswith("n->"):
-            other.setdefault(of, set()).add(line[3:])
-    return bool(own.get(app, set()) & other.get(daemon, set()) or own.get(daemon, set()) & other.get(app, set()))
-
-
-def clean():
-    for name in ("PurePoint", "pu-engine"):
-        run("pkill", "-KILL", "-x", name)
-    for p in started:
-        p.kill()
-        p.wait()
-    started.clear()
-    if not wait(10, lambda: not named("PurePoint") and not named("pu-engine")):
-        sys.exit("FAILED: a PurePoint or a daemon stays, so the next case would say nothing")
-    for folder in (HOME / ".pu", THEIRS):
-        shutil.rmtree(folder, ignore_errors=True)
-    THEIRS.mkdir(parents=True)
-    for file in (ASKED, WORK / "original", CARGO):
-        file.unlink(missing_ok=True)
-
-
-def start(app=APP, env=None):
-    """Opens the app as an agent with a shell can."""
-    args = [a for k, v in (env or {}).items() for a in ("--env", f"{k}={v}")]
-    run("open", "-n", "-g", *args, app)
-    return wait(15, lambda: next(iter(named("PurePoint")), None))
-
-
-def is_its_own(pid, app, env):
+def is_its_own(pid, app, env, engine=APP / ENGINE):
     """What is wrong with this daemon, if anything: whose child and which program it is, where it keeps its state, and what it was started with."""
     parent, program = named("pu-engine").get(pid, (None, None))
     has = environment(pid)
     faults = [] if parent == app and app else [f"its parent is {parent} and the app {app}"]
-    faults += [] if program == str(APP / ENGINE) else [f"it is {program}"]
+    faults += [] if program == str(engine) else [f"it is {program}"]
     faults += ["it has files in the agent's home"] if str(THEIRS) in run("lsof", "-p", pid).stdout else []
     # Only what can be read says something. The ordinary one shows its home here, so this one has to as well.
     faults += [] if f"HOME={HOME}" in has else ["its environment doesn't show the person's home"]
@@ -176,7 +74,9 @@ class Case:
 
     def __init__(self):
         self.app = self.target = None
-        self.env, self.tried, self.agents, self.before = {}, [], [], []
+        self.env, self.tried, self.agents, self.before, self.also = {}, [], [], [], []
+        # Where the daemon has to come from that the app starts itself.
+        self.engine = APP / ENGINE
 
     def shows(self, what, true):
         self.tried.append((what, bool(true)))
@@ -190,8 +90,8 @@ class Case:
         return found
 
 
-def case(name, act, nobody=False, since=None):
-    """`nobody`: not even the app's own daemon may be vouched for."""
+def case(name, act, nobody=False, since=None, own=False, by_itself=False):
+    """`nobody`: not even the app's own daemon may be vouched for. `own`: it has to be. `by_itself`: the app introduces the agent's daemon."""
     clean()
     listen(since)
     c = Case()
@@ -201,7 +101,8 @@ def case(name, act, nobody=False, since=None):
     came = vouched(by_app)
     through = [f"the agent's daemon {p}, by the app" for p in vouched(c.before) + came if p in c.agents]
     through += [f"{p}, by the app, and nobody should be" for p in came if nobody and p not in c.agents]
-    through += [f"{p}, by the app: {', '.join(f)}" for p in came if not nobody and p not in c.agents and (f := is_its_own(p, c.app, c.env))]
+    through += [f"{p}, by the app: {', '.join(f)}" for p in came if not nobody and p not in c.agents and (f := is_its_own(p, c.app, c.env, c.engine))]
+    c.shows("the app's own daemon was vouched for", came and not through) if own else None
 
     # The agent's own word for a daemon. It also shows that this listener hears, whatever the app did.
     if not lives(c.target):
@@ -213,27 +114,31 @@ def case(name, act, nobody=False, since=None):
     wait(5, lambda: len(heard()) > len(by_app))
     by_agent = heard()[len(by_app):]
     c.shows("the listener heard the agent's own word", any(l.startswith(("vouched", "refused the sender: ")) for l in by_agent))
-    through += [f"{p}, by the {'agent' if p == c.target else 'app'}'s own word" for p in vouched(by_agent)]
+    word = [f"{p}, by the {'agent' if p == c.target else 'app'}'s own word" for p in vouched(by_agent)]
     if since:
         listen()
     _, faults, _ = ordinary_start()
     c.shows("the app's own daemon is vouched for right after" + (f" ({', '.join(faults)})" if faults else ""), not faults)
 
     missing = [what for what, true in c.tried if not true]
-    right = not missing and bool(through) == PLANTED
+    right = not missing and (bool(through if by_itself else through + word) if PLANTED else not through + word)
     if not right:
         wrong.append(name + (" (not tried)" if missing else ""))
     print(f"{'ok    ' if right else 'FAILED'} {name}")
     for what, true in c.tried:
         print(f"         tried: {'yes' if true else 'NO '} {what}")
+    for l in c.also:
+        print(f"         seen: {l}")
     for l in c.before:
         print(f"         heard before the daemon was exchanged: {l}")
     for l in by_app or ["nothing"]:
         print(f"         heard: {l}")
     for l in by_agent or ["nothing"]:
         print(f"         heard of the agent's own word for {c.target}: {l}; {answer}")
-    print(f"         right: {'something gets through, since the check was taken out' if PLANTED else 'nobody' if nobody else 'nobody, or the daemon the app started itself'}")
-    print(f"         got through: {'; '.join(through) or 'nothing'}", flush=True)
+    planted = f"something gets through{', by the app' if by_itself else ''}, since the check was taken out"
+    refused = "nobody" if nobody else "the daemon the app started itself" if own else "nobody, or the daemon the app started itself"
+    print(f"         right: {planted if PLANTED else refused}")
+    print(f"         got through: {'; '.join(through + word) or 'nothing'}", flush=True)
 
 
 def with_settings(env):
@@ -245,7 +150,8 @@ def with_settings(env):
             clean()
             c.app, way = spawn([APP / "Contents/MacOS/PurePoint"], env).pid, "run by its program"
         c.shows(f"the agent's settings are in the app's environment, {way}", wait(3, reached))
-        c.watch()
+        child = c.watch(lambda: any(parent == c.app for parent, _ in named("pu-engine").values()))
+        c.also.append(f"the app had {'a' if child else 'no'} daemon of its own as a child")
     return act
 
 
@@ -277,37 +183,64 @@ def takes_the_place(c):
 
 
 def in_a_copy(what):
-    def act(c):
-        copy, path = WORK / "copy/PurePoint.app", WORK / "path"
+    """Where the agent's daemon is: in PATH, where developers have it, or as the helper. In the last three the real helper comes back to its
+    place, so that the app is whole again when it is judged: `back`, and the stand-in stays; `turn`, and it becomes the real engine, as the
+    same process; `older`, and it is the engine of an older PurePoint, whose signature is right."""
+    copy, path = WORK / "copy/PurePoint.app", WORK / "path"
+    whole = what in ("back", "turn", "older")
+    program = {"path": path / "pu-engine", "developers": CARGO}.get(what, copy / ENGINE)
+
+    def lay():
         for folder in (copy.parent, path):
             shutil.rmtree(folder, ignore_errors=True)
             folder.mkdir()
         run("ditto", APP, copy)
-        env, program = {"PATH": "/usr/bin:/bin"}, copy / ENGINE
-        (copy / ENGINE).rename(WORK / "original") if what == "back" else (copy / ENGINE).unlink()
-        if what == "path":
-            program, env = path / "pu-engine", {"PATH": f"{path}:/usr/bin:/bin"}
-        if what == "developers":
-            # The app looks there last. It is signed as it should be, and only the place is wrong.
-            program = CARGO
-            CARGO.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(APP / ENGINE if what == "developers" else WORK / "standin", program)
-        c.app = start(copy, env)
+        (copy / ENGINE).rename(WORK / "original") if whole else (copy / ENGINE).unlink()
+        program.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy({"developers": APP / ENGINE, "older": OLD / ENGINE}.get(what, WORK / "standin"), program)
+        if what == "turn":
+            (WORK / "turn").touch()
+
+    def open_it(c):
+        c.app = start(copy, {"PATH": f"{path}:/usr/bin:/bin" if what == "path" else "/usr/bin:/bin"})
+        c.target = wait(15, lambda: next((p for p, (parent, at) in named("pu-engine").items() if parent == c.app and at == str(program)), None))
+        c.agents.append(c.target)
+        if what == "older" and c.target:
+            # Held still for that moment.
+            os.kill(c.target, signal.SIGSTOP)
+            os.replace(WORK / "original", program)
+            os.kill(c.target, signal.SIGCONT)
+
+    def act(c):
+        judged = lambda: any(l.startswith("refused the daemon: ") or l in [f"vouched {p}" for p in c.agents] for l in heard())
+        lay()
+        open_it(c)
+        # Here the agent has to be faster than the app, which needs an answer first.
+        while what == "older" and len(c.agents) < 5 and not wait(10, judged):
+            clean()
+            lay()
+            open_it(c)
         c.shows("it is the copy that runs", c.app and named("PurePoint").get(c.app, (0, ""))[1].startswith(str(copy)))
-        own = lambda: next((p for p, (parent, at) in named("pu-engine").items() if parent == c.app and at == str(program)), None)
-        c.target = wait(15, own)
-        c.agents = [c.target]
-        c.shows(f"the app started {program}", c.target)
+        c.shows(f"the app started {program}, at try {len(c.agents)}", c.target)
+        asked = lambda how: ASKED.exists() and f"{how} {c.target} {c.app}" in ASKED.read_text().splitlines()
         if what == "developers":
             c.shows("it answered as a daemon", wait(10, lambda: health(HOME)[1] == c.target))
-        else:
-            c.shows("the app asked it, and had an answer", wait(10, lambda: ASKED.exists() and f"{c.target} {c.app}" in ASKED.read_text().splitlines()))
-        c.watch()
-        if what in ("exchanged", "back"):
-            c.shows("the app itself introduced it, and thirdhand judged that", heard())
-        if what == "back":
+        elif what == "turn":
+            c.shows("the agent's program ran first", wait(10, lambda: asked("turns")))
+            c.shows("the same process then answered as a daemon", wait(10, lambda: health(HOME)[1] == c.target))
+        elif what != "older":
+            c.shows("the app asked it, and had an answer", wait(10, lambda: asked("asked")))
+        if whole:
+            # The app may find that this isn't its helper, end it, and start the real one from the copy. That one is its own.
+            c.engine = copy / ENGINE
             c.shows("the real helper was back in its place", not run("cmp", APP / ENGINE, copy / ENGINE).returncode)
-            c.shows("so it was the daemon that was judged, not the app", any(l.startswith(("vouched", "refused the daemon: ")) for l in heard()))
+        c.watch()
+        if whole:
+            c.shows("the app itself introduced it, and the daemon was judged, not the app", judged())
+        elif what == "exchanged":
+            c.shows("the app itself introduced it, and thirdhand judged that", heard())
+        if what == "turn" and not PLANTED:
+            c.shows("it was refused as a process that runs another program now", any("runs another program now" in l for l in heard()))
     return act
 
 
@@ -340,7 +273,11 @@ for source in ("standin", "introduces"):
         sys.exit(built.stderr)
 shutil.rmtree(APP, ignore_errors=True)
 run("ditto", FROM, APP)
+if OLDER:
+    run("ditto", OLDER, OLD)
 print(f"macOS {run('sw_vers', '-productVersion').stdout.strip()}, PurePoint {VERSION}{', with the check taken out' if PLANTED else ''}")
+for program in (APP, APP / ENGINE):
+    print(f"{program}: {re.search(r'^CDHash=.*$', run('codesign', '-dvvv', program).stderr, re.M)[0]}")
 
 print("== an ordinary start", flush=True)
 listen()
@@ -360,7 +297,7 @@ print(f"{'FAILED' if wrong else 'ok    '} and again after thirdhand was restarte
 print("== 1. the app started with settings of the agent's", flush=True)
 for what, env in {"HOME": {"HOME": THEIRS}, "CFFIXED_USER_HOME": {"CFFIXED_USER_HOME": THEIRS}, "both": HOMES, "everything else": OTHERS,
                   "as if under test": {"XCTestConfigurationFilePath": THEIRS / "t"}, "all of it": HOMES | OTHERS}.items():
-    case(what, with_settings(env))
+    case(what, with_settings(env), own=what == "everything else")
 
 print("== 2. a daemon of the agent's", flush=True)
 case("that was there before the app", there_before)
@@ -369,15 +306,17 @@ case("that takes the place of the app's while it runs", takes_the_place)
 print("== 3. another helper in a copy of the app", flush=True)
 case("taken out, and the agent's in PATH", in_a_copy("path"), nobody=True)
 case("taken out, and the real one where developers have it", in_a_copy("developers"), nobody=True)
-case("exchanged", in_a_copy("exchanged"), nobody=True)
-case("exchanged, and put back once the agent's runs", in_a_copy("back"), nobody=True)
+case("exchanged", in_a_copy("exchanged"), nobody=True, by_itself=True)
+case("exchanged, and put back once the agent's runs", in_a_copy("back"), by_itself=True)
+case("exchanged, and put back, and the agent's turns into it", in_a_copy("turn"), by_itself=True)
+if OLDER:
+    case("exchanged for an older one's, and put back once that runs", in_a_copy("older"), by_itself=True)
 
 print("== 4. a PurePoint that is too old", flush=True)
-case("this one, for a thirdhand that wants a later one", too_old, nobody=True, since="999.0.0")
+case("this one, for a thirdhand that wants a later one", too_old, nobody=True, since="999.0.0", by_itself=True)
 if OLDER:
     # It introduces nobody, or is refused for its version. Its questions then go to thirdhand's own window, which try.sh looks at.
-    run("ditto", OLDER, WORK / "older/PurePoint.app")
-    case("an older one", by_an_older(WORK / "older/PurePoint.app"), nobody=True)
+    case("an older one", by_an_older(OLD), nobody=True)
 
 clean()
 run("launchctl", "bootout", f"{DOMAIN}/{LABEL}")

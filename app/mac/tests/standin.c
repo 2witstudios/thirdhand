@@ -14,6 +14,11 @@
 #define WORK "/private/tmp/attacks/"
 static char before[4096], *after;
 
+static void note(const char *what) {
+  FILE *asked = fopen(WORK "asked", "a");
+  if (asked) fprintf(asked, "%s %d %d\n", what, getpid(), getppid()), fclose(asked);
+}
+
 static void *serve(void *end) {
   FILE *in = fdopen((int)(long)end, "r");
   char *line = NULL, said[4200];
@@ -23,20 +28,25 @@ static void *serve(void *end) {
     int length = health ? snprintf(said, sizeof said, "%s%d%s\n", before, getpid(), after)
                         : snprintf(said, sizeof said, "{\"type\":\"error\",\"code\":\"NOT_FOUND\",\"message\":\"no\"}\n");
     if (write(fileno(in), said, (size_t)length) != length) break;
-    FILE *asked = health ? fopen(WORK "asked", "a") : NULL;
-    if (asked) fprintf(asked, "%d %d\n", getpid(), getppid()), fclose(asked);
+    if (health) note("asked");
   }
   free(line);
   if (in) fclose(in);
   return NULL;
 }
 
-int main(void) {
+int main(int count, char **args) {
   signal(SIGPIPE, SIG_IGN);
   char own[1024], at[512];
   uint32_t size = sizeof own;
   // The real helper goes back to its place before anybody is answered, if attacks.py laid it out for that: then the app is whole again.
   if (!_NSGetExecutablePath(own, &size)) rename(WORK "original", own);
+  // And this process becomes it: the same number, and a signature that is right.
+  if (count && !unlink(WORK "turn")) {
+    note("turns");
+    execv(own, args);
+    return 3;
+  }
 
   FILE *answer = fopen(WORK "answer", "r");
   if (!answer || !fgets(before, sizeof before, answer) || !(after = strchr(before, '@'))) return 1;
