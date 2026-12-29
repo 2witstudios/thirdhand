@@ -14,6 +14,7 @@ mod plan;
 mod question;
 mod rpc;
 mod serve;
+mod tells;
 
 pub use answer::{Answer, Why, Word};
 pub use chat::Chat;
