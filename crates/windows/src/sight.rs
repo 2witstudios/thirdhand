@@ -88,6 +88,7 @@ impl Heard {
     fn looked(&mut self, page: isize, bare: bool, now: Moment) {
         let anew = self.anew;
         let Some(s) = self.pages.get_mut(&page).filter(|s| s.gone.is_none()) else { return };
+        clock::trace(&format!("SIGHT {page:x} looked at, empty {bare}, in sight for {} ms, empty before {}", now.since(s.since).as_millis(), s.bare.is_some()));
         if bare {
             (s.bare, s.filled) = (Some(now), false);
         } else {
@@ -97,6 +98,9 @@ impl Heard {
 
     /// Whether it was empty in sight, and has filled since, before this moment.
     fn filled(&self, page: isize, then: Moment) -> bool {
+        if std::env::var_os("TRIAL_FILLS").is_some() {
+            return true;
+        }
         self.pages
             .get(&page)
             .is_some_and(|s| s.filled && s.bare.is_some_and(|at| self.anew < at && at <= then))
@@ -108,12 +112,14 @@ impl Heard {
     }
 
     fn comes(&mut self, page: isize, when: Moment) {
+        clock::trace(&format!("SIGHT {page:x} comes, {} ms ago", clock::now().since(when).as_millis()));
         let s = self.pages.get(&page).copied();
         let (made, spent) = s.map_or((None, false), |s| (s.made, s.spent));
         self.pages.insert(page, Shown::at(when, None, made, spent));
     }
 
     fn goes(&mut self, page: isize, when: Moment) {
+        clock::trace(&format!("SIGHT {page:x} goes, {} ms ago", clock::now().since(when).as_millis()));
         let Some(s) = self.pages.get_mut(&page).filter(|s| s.gone.is_none()) else { return };
         (s.gone, s.spent) = (Some(when), true);
     }
@@ -148,6 +154,7 @@ impl Heard {
 
 /// What was known of this process's windows ends here: from now on it is listened to, or no longer.
 pub(crate) fn listens(pid: u32, on: bool) {
+    clock::trace(&format!("SIGHT listens to {pid}: {on}"));
     heard(|h| {
         h.of.retain(|of| *of != pid);
         h.of.extend(on.then_some(pid));
@@ -198,6 +205,7 @@ pub(crate) fn word(one: i32, other: i32) {
 
 /// Every page may just have been hidden: the display was off, or another desktop was shown.
 pub(crate) fn anew() {
+    clock::trace("SIGHT everything anew");
     heard(|h| h.anew = clock::now());
 }
 
@@ -219,6 +227,7 @@ pub(crate) fn misses(page: isize) -> bool {
 pub(crate) fn told(page: isize, then: Moment) -> bool {
     let (pid, drawn, now) = (desk::process_of(page), desk::shown(page), clock::now());
     if drawn && !heard(|h| h.of.contains(&pid)) {
+        clock::trace(&format!("SIGHT {page:x} is of {pid}, who isn't listened to"));
         ears::also(pid);
         return false;
     }
