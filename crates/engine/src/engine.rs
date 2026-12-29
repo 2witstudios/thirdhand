@@ -208,21 +208,25 @@ impl Engine {
                 }
                 let mut seen = watch.read(Scope::Whole)?;
                 let mut told = Told::of(&seen, &watch.app, table);
+                let mut asked = None;
                 if let Some(page) = told.asks_for(filter) {
                     self.enter(call, table, &watch.app, &page).map_err(failed)?;
                     // It can have gone to another website in the meantime.
                     seen = watch.read(Scope::Whole)?;
                     told = Told::of(&seen, &watch.app, table);
+                    // A yes for once ends with this call, so the answer is that page, and not the lines with its name in them.
+                    asked = filter.filter(|name| page.is_called(name)).map(|_| page);
                 }
                 table.read(&told);
                 let mut refs = Refs::of(refs, table);
                 refs.learn(&told, &seen);
+                asked.as_ref().map_or(Ok(()), |page| told.only(page))?;
                 let app = &watch.app.name;
                 let one = filter.and_then(whole::asks);
                 let one = one.and_then(|asked| Some((asked, refs.numbered(asked.0, &told)?)));
                 let text = match one {
                     Some((asked, c)) => whole::look(app, &told, c, &refs.line(c), asked),
-                    None => report::look(app, &told, &refs.lines(&told), filter),
+                    None => report::look(app, &told, &refs.lines(&told), filter.filter(|_| asked.is_none())),
                 };
                 let _ = (!(call.cancelled)()).then(|| refs.tells(&told, &text));
                 let _ = watch.listen(watch.now());
