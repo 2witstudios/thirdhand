@@ -128,7 +128,8 @@ fn others_wait_only_once_for_a_page_that_stays_away() {
     assert!(misses(-77) && !misses(-77) && misses(-78));
 }
 
-/// Our own word is heard after all that came before it, from several threads at once, and another program's word is none of ours.
+/// Our own word is heard after all that came before it, from several threads at once. One that another program raises in our name ends no
+/// wait, as it can't know the numbers.
 #[test]
 fn our_own_word_is_heard() {
     // Another test may have begun it a moment ago, and it doesn't listen yet. In the program it is begun before all else.
@@ -136,9 +137,12 @@ fn our_own_word_is_heard() {
     assert!((0..5).any(|_| caught_up()));
     let all: Vec<_> = (0..4).map(|_| std::thread::spawn(|| (0..20).all(|_| caught_up()))).collect();
     assert!(all.into_iter().all(|t| t.join().unwrap()));
-    lock(&AWAITED).push(-5);
-    word(std::process::id() as i32 + 1, -5);
-    assert!(lock(&AWAITED).contains(&-5));
-    word(std::process::id() as i32, -5);
-    assert!(!lock(&AWAITED).contains(&-5));
+    lock(&AWAITED).push((-5, 7));
+    let us = std::process::id() as i32;
+    for (one, other) in [(us, -5), (us, 7), (-5, 8), (0, 0), (7, -5)] {
+        word(one, other);
+    }
+    assert!(lock(&AWAITED).contains(&(-5, 7)));
+    word(-5, 7);
+    assert!(!lock(&AWAITED).contains(&(-5, 7)));
 }
