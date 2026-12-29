@@ -12,13 +12,14 @@ use serde_json::Value;
 use crate::clicks::Clicks;
 use crate::find::Refs;
 use crate::front::{Borrowed, OneFront};
-use crate::guard::{Ask, Guard, Question, Said, Verdict};
+use crate::guard::{Ask, Guard, Verdict};
 use crate::hands::{App, Hands, Moment, Scope};
 use crate::jobs::Jobs;
 use crate::place::Place;
+use crate::question::Asking;
 use crate::receipt::{Receipt, failed};
 use crate::report;
-use crate::rules::{Caller, Level};
+use crate::rules::Caller;
 use crate::run::Run;
 use crate::step;
 use crate::table::{Ruled, Table};
@@ -141,29 +142,6 @@ struct Chair {
     turns: Turns<(RefCell<Refs>, Doubts)>,
     /// Whether whoever has it waits for the person's answer.
     asking: AtomicBool,
-}
-
-/// The person, with a note at the chair while a question to them is open.
-struct Asking<'a> {
-    person: &'a dyn Ask,
-    note: &'a AtomicBool,
-}
-
-impl Ask for Asking<'_> {
-    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
-        self.note.store(true, Ordering::SeqCst);
-        let said = self.person.ask(question, over);
-        self.note.store(false, Ordering::SeqCst);
-        said
-    }
-
-    fn newest(&self) -> Option<Caller> {
-        self.person.newest()
-    }
-
-    fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
-        self.person.allows(app, level, over)
-    }
 }
 
 /// Turns look and act into work on a platform.

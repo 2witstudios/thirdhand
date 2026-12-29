@@ -667,7 +667,7 @@ So the question holds back an agent that uses thirdhand's tools, and stray click
 
 ## 7. Windows: the person's phone signs the answer
 
-A plan. None of it is on `main`, and nothing here has been tried but the example at the end.
+Being built. The signature, and a question that stands at the phones and in the window at once, are in the code and tested with a phone that isn't real. What is missing is a way to connect a phone, so nobody is asked like this yet.
 
 **It comes in steps.** What is marked **[later]** below isn't in the first version. Nobody builds it or tests against it before its turn, and until then what stands under "First" holds instead.
 

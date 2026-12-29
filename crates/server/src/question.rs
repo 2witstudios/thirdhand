@@ -6,7 +6,7 @@ use std::cell::Cell;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use asking::{Answer, Button, Chat, Place, Rule, Why, Word, flat};
+use asking::{Answer, Button, Chat, Rule, Why, Word, flat};
 use engine::guard::{Ask, FOR_FILES, Question, Said};
 use engine::hands::App;
 use engine::place::Site;
@@ -14,6 +14,7 @@ use engine::risk::Risk;
 use engine::rules::{Caller, Level, Where};
 
 use crate::host::Window;
+use crate::phones::{Held, Place};
 use crate::who::Known;
 
 pub use asking::IN_CHAT;
@@ -49,6 +50,11 @@ fn step(question: &Question) -> (String, String) {
 
 /// What it says below that, each thing on a line of its own: what is done, why that is asked, and what goes along.
 pub fn words(question: &Question) -> String {
+    lines(question, "Asked by", true).join("\n")
+}
+
+/// These lines, the agent's name after `by`. The last may be about [`longer`].
+pub(crate) fn lines(question: &Question, by: &str, tells_longer: bool) -> Vec<String> {
     let Question { window, caller, .. } = question;
     let (deed, along) = step(question);
     let mut room = SHOWN;
@@ -62,9 +68,9 @@ pub fn words(question: &Question) -> String {
     let along = Some(fits(&along)).filter(|t| !t.is_empty());
     let mut lines: Vec<String> = [Some(deed), reason(question), along].into_iter().flatten().collect();
     lines.extend((!window.is_empty()).then(|| format!("Window: {}", flat(window))));
-    lines.extend((!caller.is_empty()).then(|| format!("Asked by: {}", flat(caller))));
-    lines.extend(longer(question).map(|(_, words)| words.to_owned()));
-    lines.join("\n")
+    lines.extend((!caller.is_empty()).then(|| format!("{by}: {}", flat(caller))));
+    lines.extend(longer(question).filter(|_| tells_longer).map(|(_, words)| words.to_owned()));
+    lines
 }
 
 /// The button for a yes that holds longer, with what the window says of it. Nothing if the window has only the two others:
@@ -116,8 +122,8 @@ fn line(question: &Question) -> Option<asking::Question> {
 fn rule(question: &Question) -> Option<Rule> {
     let made = question.always.as_ref().or(question.never.as_ref())?;
     let place = match made.place.as_ref()? {
-        Where::App(id) => Place::App(id.clone(), question.app.clone()),
-        Where::Site(Site::Host(host)) => Place::Site(host.clone()),
+        Where::App(id) => asking::Place::App(id.clone(), question.app.clone()),
+        Where::Site(Site::Host(host)) => asking::Place::Site(host.clone()),
         _ => return None,
     };
     let button = made.control.clone().map(|control| Button { control, exactly: made.exactly.clone() });
@@ -128,23 +134,55 @@ fn rule(question: &Question) -> Option<Rule> {
 }
 
 /// The platform's window, which no longer counts once the time is up, and what tells the client that it asks for so long.
-pub(crate) struct OwnWindow<'a>(
-    pub(crate) &'a dyn Window,
-    pub(crate) Duration,
-    pub(crate) &'a (dyn Fn(Duration) + Sync),
-);
+pub(crate) struct OwnWindow<'a> {
+    window: &'a dyn Window,
+    most: Duration,
+    tells: &'a (dyn Fn(Duration) + Sync),
+    place: &'a Place,
+    /// From its question until the step is done or not, so that nobody else's comes in between.
+    held: Mutex<Option<Held<'a>>>,
+}
+
+impl<'a> OwnWindow<'a> {
+    pub(crate) fn new(
+        window: &'a dyn Window,
+        most: Duration,
+        tells: &'a (dyn Fn(Duration) + Sync),
+        place: &'a Place,
+    ) -> Self {
+        OwnWindow { window, most, tells, place, held: Mutex::default() }
+    }
+
+    /// Whether the question that comes now may be asked: in a place that is held already and `fits`, or in this one.
+    pub(crate) fn holds(&self, fits: bool, take: impl FnOnce() -> Option<Held<'a>>) -> bool {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if held.is_none() || !fits {
+            // The old one goes first, or it would be in the way.
+            *held = None;
+            *held = take();
+        }
+        held.is_some()
+    }
+}
 
 impl Ask for OwnWindow<'_> {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
-        (self.2)(self.1);
+        if !self.holds(true, || self.place.window()) {
+            return Said::Busy;
+        }
+        (self.tells)(self.most);
         // That nobody saw it is true also once the time is up.
         let late =
             |said| if matches!(said, Said::Nobody | Said::Unanswered(_)) { said } else { Said::Nothing };
-        in_time(self.0, self.1, over, |over| self.0.ask(question, over)).unwrap_or_else(late)
+        in_time(self.window, self.most, over, |over| self.window.ask(question, over)).unwrap_or_else(late)
     }
 
     fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
-        self.0.allows(app, level, over)
+        self.window.allows(app, level, over)
+    }
+
+    fn settled(&self) {
+        *self.held.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 }
 
@@ -200,6 +238,10 @@ impl Ask for Through<'_> {
 
     fn newest(&self) -> Option<Caller> {
         self.newest.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+
+    fn settled(&self) {
+        self.window.settled();
     }
 
     fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {

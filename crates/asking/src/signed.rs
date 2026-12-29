@@ -34,7 +34,7 @@ pub struct Key {
 
 impl Key {
     /// From its 65 bytes in base64url. Whether they are a point of the curve shows as something is checked with it.
-    pub fn read(text: &str, crypto: &impl Crypto) -> Option<Key> {
+    pub fn read(text: &str, crypto: &dyn Crypto) -> Option<Key> {
         let point: [u8; 65] = decoded(text)?.try_into().ok()?;
         let whole = |of: &[u8]| crypto.hash(of);
         let code = whole(&[b"dev.thirdhand/connect/1\0", &point[..]].concat())?;
@@ -83,7 +83,7 @@ pub struct Signed {
 
 impl Signed {
     /// Writes it, once. Nothing if it can't be told whole.
-    pub fn new(told: &Told<'_>, crypto: &impl Crypto) -> Option<Signed> {
+    pub fn new(told: &Told<'_>, crypto: &dyn Crypto) -> Option<Signed> {
         let Told { computer, heading, words, job, ends } = *told;
         let id = encoded(&crypto.random()?);
         let offers = if job { json!(["once", "job"]) } else { json!(["once"]) };
@@ -115,7 +115,7 @@ impl Signed {
 
     /// The yes in an answer, and the phone that gave it: one of `keys`, which are connected now. Whoever carried it can
     /// say what they like beside it.
-    pub fn yes<'k>(&self, answer: &Value, keys: &'k [Key], crypto: &impl Crypto) -> Option<(Word, &'k Key)> {
+    pub fn yes<'k>(&self, answer: &Value, keys: &'k [Key], crypto: &dyn Crypto) -> Option<(Word, &'k Key)> {
         let [allow] = only(&answer["content"], [KEY])?;
         let word = [Word::Once, Word::Job].into_iter().find(|w| w.text() == allow)?;
         let number = match word {

@@ -48,7 +48,7 @@ impl<C> Chat<'_, C> {
 
     /// Puts a question to the person's phones, while it stands in the program's own window as well. A yes has the person's
     /// signature or comes from that window.
-    pub fn ask_phones(&self, phones: &Phones<'_>, crypto: &impl Crypto) -> Answer {
+    pub fn ask_phones(&self, phones: &Phones<'_>, crypto: &dyn Crypto) -> Answer {
         self.talk.ask_phones(phones, crypto, self.token, self.send)
     }
 

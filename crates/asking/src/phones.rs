@@ -64,7 +64,7 @@ impl Phones<'_> {
             "requestedSchema": schema, "_meta": {QUESTION: self.question.text(), KEYS: keys}}})
     }
 
-    fn read(&self, answer: &Value, crypto: &impl Crypto) -> Came {
+    fn read(&self, answer: &Value, crypto: &dyn Crypto) -> Came {
         // `_meta` is everybody's, so what else is in it means nothing.
         let known = |all: &serde_json::Map<_, _>| {
             all.keys().all(|k| ["action", "content", "_meta"].contains(&String::as_str(k)))
@@ -95,7 +95,7 @@ impl<C> Talk<C> {
     pub(crate) fn ask_phones(
         &self,
         phones: &Phones<'_>,
-        crypto: &impl Crypto,
+        crypto: &dyn Crypto,
         token: &dyn Fn() -> String,
         send: &dyn Fn(Tells),
     ) -> Answer {

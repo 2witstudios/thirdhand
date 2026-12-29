@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use asking::{About, Chat, Done, Program};
+use asking::{About, Chat, Done, Key, OPEN, Program};
 use engine::guard::{Ask, Question, Said};
 use engine::hands::App;
 use engine::rules::{Caller, Level, Whose};
@@ -14,9 +14,10 @@ use engine::{Call, Engine};
 use serde_json::{Value, json};
 
 use crate::link::{self, Want};
+use crate::phones::{AtPhones, Connected, Signs};
 use crate::question::{IN_CHAT, OwnWindow, PATIENCE, TOO_LONG, Through, in_time};
 use crate::stop::Stop;
-use crate::tools;
+use crate::tools::{self, Tool};
 use crate::who::{Known, Peer, Who};
 use crate::work::Work;
 
@@ -48,6 +49,11 @@ pub trait Window: Send + Sync {
     /// The same as [`Ask::allows`]: whether the system lets us use this app, or what the agent hears if not.
     fn allows(&self, _app: &App, _level: Level, _over: &dyn Fn() -> bool) -> Result<bool, String> {
         Ok(false)
+    }
+
+    /// What it takes to ask at the person's phones as well, where their phone signs its answer.
+    fn signs(&self) -> Option<&dyn Signs> {
+        None
     }
 
     /// What the system lets us use, for the person to read, where it can be less than every app.
@@ -83,6 +89,7 @@ pub struct Host {
     who: Box<dyn Who>,
     stop: Stop,
     work: Work,
+    connected: Connected,
     /// What the next agent to use a tool is told besides.
     news: Mutex<Option<String>>,
     /// How many have connected.
@@ -97,9 +104,9 @@ impl Host {
     pub fn new(engine: Engine, window: Box<dyn Window>, who: Box<dyn Who>, note: PathBuf) -> Host {
         let stop = Stop::new(note, &engine);
         let connections = AtomicU64::new(1);
-        let (work, news) = (Work::default(), Mutex::default());
+        let (work, connected, news) = (Work::default(), Connected::default(), Mutex::default());
         let (patience, in_chat) = (PATIENCE, IN_CHAT);
-        Host { engine, window, who, stop, work, news, connections, patience, in_chat }
+        Host { engine, window, who, stop, work, connected, news, connections, patience, in_chat }
     }
 
     /// Has the person's stop reach the other copies on this computer too, by their notes. Each copy has one of its
@@ -118,6 +125,11 @@ impl Host {
     /// Has the next answer to a tool begin with this, once: that it went back to the version before, for one.
     pub fn tell_once(self, news: String) -> Host {
         Host { news: Mutex::new(Some(news)), ..self }
+    }
+
+    /// Lets this phone answer until this process ends, once the person has compared its code. False if it is one too many.
+    pub fn connect(&self, phone: Key) -> bool {
+        self.connected.connect(phone)
     }
 
     /// The person's stop. It holds even where it can't be noted. False if another copy couldn't be told.
@@ -165,6 +177,7 @@ impl Host {
 
     /// Asks the person, who may be surprised by it: any program can want this.
     fn confirmed(&self, heading: &str, words: &str) -> bool {
+        let _held = self.connected.place.own();
         let words = format!("{words} Allow only if it was you who asked for this just now.");
         in_time(&*self.window, self.patience, &|| false, |over| self.window.confirm(heading, &words, over))
             == Ok(true)
@@ -321,14 +334,28 @@ impl Program for Client<'_> {
         // Who asks in the chat and is told of the window has a question that is too long.
         let speaks = caller.speaks_for_person;
         let tells = |most| chat.asks_elsewhere(speaks.then_some(TOO_LONG), most);
-        let through = Through {
-            chat,
-            in_chat: self.host.in_chat,
-            window: OwnWindow(&*self.host.window, self.host.patience, &tells),
-            newest: Mutex::default(),
-        };
+        let Host { window, patience, in_chat, connected, .. } = self.host;
+        let window = &**window;
+        let own = || OwnWindow::new(window, *patience, &tells, &connected.place);
+        let through = Through { chat, in_chat: *in_chat, window: own(), newest: Mutex::default() };
         let asks = chat.says_it_asks() && speaks;
-        let person: &dyn Ask = if asks { &through } else { &through.window };
+        // Who speaks for the person is asked in the chat, or in the window.
+        let signs = window.signs().filter(|_| chat.says_it_reaches_phones() && !speaks);
+        let phones = signs.map(|signs| AtPhones {
+            chat,
+            signs,
+            connected,
+            connection: self.number,
+            most: (*in_chat).min(Duration::from_secs(OPEN)),
+            window: own(),
+            newest: Mutex::default(),
+            until: Mutex::default(),
+        });
+        let person: &dyn Ask = match &phones {
+            Some(phones) => phones,
+            None if asks => &through,
+            None => &through.window,
+        };
         let sent = !caller.caller.layers.is_empty();
         let call = Call { caller: caller.caller, person, cancelled: &|| chat.ended() };
         let engine = &self.host.engine;
@@ -338,6 +365,11 @@ impl Program for Client<'_> {
             }
             Tool::Act { app, steps } => engine.act(&call, app, steps),
         };
+        if let Some(minutes) = phones.as_ref().and_then(AtPhones::minutes) {
+            out.text += &format!(
+                "\n\nThis question gets the same answer for {minutes} more minutes: the person isn't asked it again."
+            );
+        }
         if let Some(lost) = lost.filter(|_| !told) {
             out.text = format!("Tell the person: {lost}\n\n{}", out.text);
         }
@@ -347,42 +379,5 @@ impl Program for Client<'_> {
         // Only who sent rules hears of them.
         let used = Some(out.used).filter(|_| sent);
         Done { text: out.text, failed: out.failed, used }
-    }
-}
-
-/// A tool with what it was given.
-#[derive(Clone, PartialEq, Debug)]
-pub(crate) enum Tool {
-    Look { app: Option<String>, file: Option<String>, filter: Option<String> },
-    Act { app: String, steps: Value },
-}
-
-impl Tool {
-    /// Nothing if there is no such tool. An error is one for the agent to put right.
-    pub(crate) fn read(name: &str, given: &Value) -> Option<Result<Tool, String>> {
-        let known: &[&str] = match name {
-            "look" => &["app", "file", "filter"],
-            "act" => &["app", "steps"],
-            _ => return None,
-        };
-        let text = |key: &str| match given.get(key) {
-            None | Some(Value::Null) => Ok(None),
-            Some(Value::String(s)) => Ok(Some(s.clone())),
-            Some(_) => Err(format!("`{key}` has to be text. Nothing was done.")),
-        };
-        let read = || {
-            let mut keys = given.as_object().into_iter().flat_map(|given| given.keys());
-            if let Some(odd) = keys.find(|k| !known.contains(&k.as_str())) {
-                let odd: String = odd.chars().filter(|c| !c.is_control()).take(40).collect();
-                return Err(format!("`{name}` has no `{odd}`. Nothing was done."));
-            }
-            if name == "look" {
-                return Ok(Tool::Look { app: text("app")?, file: text("file")?, filter: text("filter")? });
-            }
-            let app = text("app")?.filter(|a| !a.trim().is_empty());
-            let app = app.ok_or("`act` needs `app`. Nothing was done.")?;
-            Ok(Tool::Act { app, steps: given["steps"].clone() })
-        };
-        Some(read())
     }
 }
