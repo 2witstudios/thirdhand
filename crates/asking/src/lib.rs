@@ -10,19 +10,25 @@ mod answer;
 mod chat;
 mod flat;
 mod lines;
+mod phones;
 mod plan;
 mod question;
 mod rpc;
+mod rule;
 mod serve;
+mod signed;
 mod tells;
 
 pub use answer::{Answer, Why, Word};
 pub use chat::Chat;
 pub use flat::flat;
 pub use lines::{line, say};
+pub use phones::{Phones, Stops};
 pub use plan::{plan_fits, texts_that_fit};
-pub use question::{Button, IN_CHAT, LONGEST_QUESTION, Place, Question, Rule};
+pub use question::{IN_CHAT, LONGEST_QUESTION, Question};
+pub use rule::{Button, Place, Rule};
 pub use serve::serve;
+pub use signed::{Crypto, Key, OPEN, Signed, Told};
 
 use std::collections::BTreeMap;
 

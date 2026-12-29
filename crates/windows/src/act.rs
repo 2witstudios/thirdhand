@@ -15,7 +15,7 @@ use crate::read::{self, Node};
 use crate::session::Session;
 use crate::uia::Element;
 use crate::{
-    No, bars, boxes, claim, clicks, clock, desk, ears, focus, front, held, keys, menus, pages, quirks,
+    No, bars, boxes, claim, clicks, clock, desk, ears, focus, front, held, keys, menus, pages, panels, quirks,
 };
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
@@ -52,6 +52,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
 
 fn go_on(s: &mut Session, action: &Action, windows: &[Win], until: Moment) -> Result<Answer, No> {
     s.still_opens(action)?;
+    panels::may(s, action)?;
     // What opens may come in front of them, and take what they type.
     if opens(action) && focus::is_elsewhere(s.worked) {
         return Err(No::THEIRS);

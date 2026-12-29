@@ -691,7 +691,7 @@ On Windows nobody is vouched for. PurePoint takes a program there that it can't 
 
 **What it doesn't protect from** is what part 6 says of the window: a program with the person's own rights can change thirdhand's memory, start a changed copy of it, or do the thing itself. The signature is against a PurePoint that was deceived or exchanged, and against false messages.
 
-"base64url" is without `=` at the end. Names in `code` are matched letter by letter. In what thirdhand gets, a field that isn't known, one that is missing and a key that stands twice each make the whole message wrong.
+"base64url" is without `=` at the end. Names in `code` are matched letter by letter. In what thirdhand gets, a field that isn't known, one that is missing and a key that stands twice each make the whole message wrong. `_meta` is everybody's: what else stands in it means nothing.
 
 ### The question
 
@@ -766,7 +766,7 @@ The window shows the same question and stays as long as the phone's. **The first
   - **If the connection is gone and none of the three words came:** with no request out since the question, nothing was done at that step, and the agent hears "thirdhand ended while its question waited." and the same two sentences. With one out, it isn't known whether the step was done, and the agent hears that.
 - **If a request for this question is waiting, or one comes with its `requestState` within 10 seconds, it gets what came of the window's answer**, and a yes there is done then. Not so with a plain `cancel`, one with another `id`, or a no: then nothing is done. Nor if none comes in the 10 seconds.
 - **At any other time a plain `cancel` ends the question**, and nothing is done. One with `dev.thirdhand/ended` that doesn't fit changes nothing, and neither does one with `dev.thirdhand/again`, which the first version doesn't know.
-- **Whoever stops the agent while its question is open** has PurePoint send `notifications/cancelled` with the ID of the request that brought the question, though that has had its answer. Without it the window would stand there for nothing. **[later]** Once it rests, part 4 says which request is named.
+- **Whoever stops the agent while its question is open** has PurePoint send `notifications/cancelled` with the ID of the request that is out for it, or else of the one that brought the question, though that has had its answer. Either ends the call as long as the question is open. Without it the window would stand there for nothing. **[later]** Once it rests, part 4 says which request is named.
 - **A yes in the window before the 600 seconds end keeps its 10 seconds**, also beyond them. If nothing comes in these, nothing is done, and the question is over. If the PC is locked in them, that yes doesn't count any more, also if it is unlocked again before the request comes. The result says that the computer was locked.
 - An answer that is wrong is none. The question goes on in the window, the phone isn't asked again, and the request that brought it waits.
 - **After a no, and after no answer in the 600 seconds, the same question from the same connection gets the same answer for 10 minutes**, and the agent hears until when. Otherwise an agent could ask somebody who sleeps every 10 minutes. A question that ended in another way, as by the lock, a stop or a cancelled call, doesn't count for this. Nor does one that went to the window alone and had no answer there: nothing changes for those. **[later]** After no answer it rests, as in part 4.

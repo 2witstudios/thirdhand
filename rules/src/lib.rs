@@ -53,9 +53,10 @@ pub const LONGEST_FILE: usize = 400;
 /// there is, and for a locked Mac: nobody is asked anything meanwhile. And 147 for a page that could be old: nothing is done in it, it isn't left or closed, nobody is asked, the agent
 /// hears why, a minimised window costs the others nothing and is sent to the front only if the display is on, and what ends every window still counts it. And for such a page in an app that is no browser, where a key could go in unseen, and for a covered window, which costs the one in sight nothing. And 23 for a client that speaks for the person
 /// and whose first call is here before that is known: until then its rules wouldn't all count. And 9 for what is selected in a list that a page
-/// draws of options: a yes for one mail deleted another, and "OK" did what was selected unasked. And 18 for quitting in the middle
+/// draws of options: a yes for one mail deleted another, and "OK" did what was selected unasked. And 45 for what a platform doesn't have used in the system's window for files: there a key,
+/// a text or a menu renamed the person's file or put it into the Trash, on Windows. On a Mac none was seen to, and it withholds nothing yet. And 18 for quitting in the middle
 /// of a step: the front stayed with the app it was lent to, and the person's next keys went there. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 15_131;
+pub const MOST_SHIPPED: usize = 15_176;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -75,17 +76,23 @@ pub const MOST_SHIPPED: usize = 15_131;
 /// isn't asked for again meanwhile. And 6 so that an app that came in time goes back however long that wait took, and to test the wait's end.
 /// And 708 more keep an
 /// agent's keys and menu commands out of a window that may be the person's: they deleted from the text they were writing.
+/// And 35 for windows that a field brought up over the person's, where they stayed; 15 of them tell what rose from what the person moved.
+/// And 42 for Windows' own cryptography, which checks what a phone signed.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
-    // agent use something before its first key, as the rule for keys wants. 10 tell whose a key was before its app ended. The last 9 are a window without its page and a locked computer.
-    (&["crates/hands/"], 2_568),
+    // agent use something before its first key, as the rule for keys wants. 10 tell whose a key was before its app ended. 9 are a window without its page and a locked computer. The last 9 have it withhold what is in a window for files.
+    (&["crates/hands/"], 2_577),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     // 42 are for a client that has the question put in its chat and doesn't read: its call hears the person's stop all the same.
     // 44 tell a client that a question is over, and why, if no request of its waits to be told.
-    (&["crates/asking/"], 1_386),
-    (&["crates/windows/", "app/windows/"], 8_187),
+    // 161 are for a question that a phone answers with a signature: its bytes, and what counts as a yes.
+    // 249 put that question to the phones and the window at once: the first answer that counts ends it in both places.
+    (&["crates/asking/"], 1_796),
+    // The last 202 are for the windows for files: which of their parts are used, and which keys go there. A step could rename a file.
+    // And 17 so that keys go into the field for the name of a file to save: it was never recognised, and Return after a name was refused.
+    (&["crates/windows/", "app/windows/"], 8_484),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
