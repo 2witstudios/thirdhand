@@ -45,6 +45,10 @@ fn value(node: &uia::Element) -> Option<String> {
 
 fn was(node: &Node) -> Result<Was, &'static str> {
     let text = value(&node.element).ok_or("no value")?;
+    // An empty field has one place for the cursor. Its text can be another than its value: a hint, or a line's end.
+    if text.is_empty() {
+        return Ok(Was { text, from: 0, to: 0 });
+    }
     let api = node.element.can::<IUIAutomationTextPattern>(UIA_TextPatternId).ok_or("no text pattern")?;
     // SAFETY: ordinary calls on ranges of our own.
     let (all, before, picked) = unsafe {
@@ -92,6 +96,7 @@ fn length(secret: &uia::Element) -> Option<usize> {
 pub(crate) struct Before {
     node: Node,
     should: Result<String, &'static str>,
+    had: Option<String>,
     secrets: Option<Vec<(uia::Element, Option<usize>)>>,
     window: isize,
 }
@@ -115,7 +120,7 @@ pub(crate) fn before(node: Node, window: isize, key: &Chord) -> Before {
         read.as_micros(),
         began.elapsed().as_micros()
     ));
-    Before { node, should, secrets, window }
+    Before { had: value(&node.element), node, should, secrets, window }
 }
 
 pub(crate) fn after(b: &Before) {
@@ -146,7 +151,20 @@ pub(crate) fn after(b: &Before) {
         }
         std::thread::sleep(Duration::from_millis(4));
     }
-    say(&format!("unknown: {}", b.should.as_ref().err().unwrap_or(&"not what it should be")));
+    let why = match (&b.should, value(&b.node.element)) {
+        (Err(why), _) => why,
+        (_, None) => "no value any more",
+        (_, now) if now == b.had => "its text is as before",
+        (Ok(should), Some(now)) if now.to_lowercase() == should.to_lowercase() => {
+            "the page changed its capitals"
+        }
+        (Ok(should), Some(now)) => {
+            // Trial: only the test's own words are ever in there.
+            clock::trace(&format!("ANOTHER TEXT {now:?}, foretold {should:?}, before {:?}", b.had));
+            "another text than foretold"
+        }
+    };
+    say(&format!("unknown: {why}"));
 }
 
 #[cfg(test)]

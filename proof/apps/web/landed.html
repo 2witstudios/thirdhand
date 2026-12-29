@@ -18,7 +18,7 @@ $('round').oninput = e => {
       field.focus(); log('added'); wait(+busy); return log('moved', 'added', e.target.value)
     }
     wait(+busy); if (mode != 'stay') $(target).focus(); log('moved', target, e.target.value) }
-  $('extra')?.remove(); kind = k; hop = mode == 'hop' ? go : null; $('name').removeAttribute('maxlength'); if (kind == 'full') $('name').maxLength = 3
+  $('extra')?.remove(); kind = k; hop = mode == 'hop' ? go : null; $('name').removeAttribute('maxlength'); $('name').placeholder = kind == 'hint' ? 'Your name' : ''; if (kind == 'full') $('name').maxLength = 3
   $('name').value = fill == '-' ? '' : fill; $('nick').value = ''; $('secret').value = 'x'.repeat(+secret)
   $('name').focus(); $('name').setSelectionRange(+from, +to); log('armed', '', e.target.value)
   if (mode != 'hop') setTimeout(go, +after)
