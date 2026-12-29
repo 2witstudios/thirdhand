@@ -10,6 +10,7 @@ use crate::hands::{App, Kind};
 use crate::list::distinct;
 use crate::own;
 use crate::place::{Place, Site};
+use crate::receipt::{Receipt, failed};
 use crate::report::fitting;
 use crate::rules::{Answer, By, What};
 use crate::table::{Deed, Ruling, Table, sites};
@@ -126,10 +127,11 @@ impl Told {
         page.map(|w| w.place.clone()).filter(|page| self.can_ask(page))
     }
 
-    /// Leaves only what is at the place that the person was asked about, or lies in it. Whether anything does.
-    pub(crate) fn only(&mut self, page: &Place) -> bool {
-        self.view.controls.retain(|c| c.place.pages().contains(page));
-        !self.view.controls.is_empty()
+    /// Leaves only what is at the place that the person was asked about, or lies in it. In a window that shows no page that is all.
+    pub(crate) fn only(&mut self, page: &Place) -> Result<(), Receipt> {
+        let all = *page == Place::page("", None) && !self.controls.iter().any(Control::in_page);
+        self.view.controls.retain(|c| all || c.place.pages().contains(page));
+        (!self.controls.is_empty()).then_some(()).ok_or_else(|| failed("That page is gone. Look again."))
     }
 
     /// What the agent is told of the pages that it can't see.

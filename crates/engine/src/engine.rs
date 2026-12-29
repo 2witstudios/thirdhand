@@ -220,9 +220,7 @@ impl Engine {
                 table.read(&told);
                 let mut refs = Refs::of(refs, table);
                 refs.learn(&told, &seen);
-                if asked.as_ref().is_some_and(|page| !told.only(page)) {
-                    return Err(failed("That page isn't in the window any more. Look again."));
-                }
+                asked.as_ref().map_or(Ok(()), |page| told.only(page))?;
                 let app = &watch.app.name;
                 let one = filter.and_then(whole::asks);
                 let one = one.and_then(|asked| Some((asked, refs.numbered(asked.0, &told)?)));

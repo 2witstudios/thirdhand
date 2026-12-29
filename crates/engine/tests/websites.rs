@@ -149,7 +149,7 @@ fn open_ones(more: Vec<Widget>) -> Desk {
     desk
 }
 
-/// What a frame holds, as it is told in Safari where nobody knows whose it is: without the frame itself.
+/// What a frame holds, as some browsers tell it where nobody knows whose it is: without the frame itself.
 fn part(address: &str, around: &str, holds: &str) -> Widget {
     w(Role::Text, "").framed(address, around).holds(holds)
 }
@@ -187,6 +187,23 @@ fn after_a_no_to_a_frame_nothing_is_told_and_it_is_asked_again() {
     }
 }
 
+/// A browser can show a PDF by itself outside of any page. An agent that was told the name looks with it.
+#[test]
+fn a_window_without_a_page_is_told_whole_after_a_yes() {
+    let mut app =
+        FakeApp::new(1, "App", vec![w(Role::Window, "Paper"), w(Role::Text, "").holds("Inner paper")]);
+    app.app.kind = Kind::Browser;
+    let desk = Desk::new(vec![app]);
+    let look = || desk.engine.look(&desk.call(), Some("App"), None, Some(UNTOLD)).text;
+    assert!(!look().contains("Inner paper"));
+    desk.person.yes.store(true, Ordering::SeqCst);
+    for questions in 2..4 {
+        let text = look();
+        assert!(text.contains("Inner paper"), "{text}");
+        assert_eq!(asked(&desk), vec![format!("open and use {UNTOLD}"); questions]);
+    }
+}
+
 /// Says yes, and meanwhile the frame has gone to another website.
 struct Moves<'a>(&'a Desk);
 
@@ -203,7 +220,7 @@ fn a_frame_that_went_elsewhere_while_they_read_is_not_there_any_more() {
     let desk = open_ones(vec![part(BANK, SHOP, "secret")]);
     let call = Call { person: &Moves(&desk), ..desk.call() };
     let out = desk.engine.look(&call, Some("App"), None, Some("bank.example.org"));
-    assert!(out.failed && out.text.contains("isn't in the window any more"), "{}", out.text);
+    assert!(out.failed && out.text.contains("That page is gone"), "{}", out.text);
     assert!(!out.text.contains("secret"), "{}", out.text);
 }
 
