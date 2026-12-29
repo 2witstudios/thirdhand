@@ -286,7 +286,8 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     by_hand(&mut t, &one);
     a_folder(&mut t, &made);
     not_that_kind(&mut t);
-    beside::another_window(&mut t, &one);
+    beside::another_window(&mut t, &one, Duration::from_millis(300));
+    beside::another_window(&mut t, &one, Duration::from_secs(4));
     beside::their_window(&mut t);
     nowhere::names(&mut t, &one);
     nowhere::keys_that_open(&mut t, &one);

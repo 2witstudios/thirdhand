@@ -89,8 +89,9 @@ pub(super) fn quick(t: &mut Try, file: &Path) {
 }
 
 /// Safari's button can stay disabled until it is in front, and no front can be lent where the person is already. Then
-/// it is theirs to press, and nobody is asked for nothing. If it works from behind all the same, that is fine too.
-pub(super) fn another_window(t: &mut Try, file: &Path) {
+/// it is theirs to press, and nobody is asked for nothing. Their new window may be `loads` old and change while the question stands
+/// there: the question is about the file, and comes once. If it works from behind all the same, that is fine too.
+pub(super) fn another_window(t: &mut Try, file: &Path, loads: Duration) {
     *t.wants.lock().unwrap() = "";
     std::thread::park_timeout(Duration::from_secs(3));
     let (open, view) = t.opens();
@@ -103,7 +104,7 @@ pub(super) fn another_window(t: &mut Try, file: &Path) {
     std::thread::park_timeout(Duration::from_secs(1));
     // Command-N.
     press(45, CGEventFlags::MaskCommand);
-    std::thread::park_timeout(Duration::from_secs(4));
+    std::thread::park_timeout(loads);
     let there = form::in_front();
     panel::hangs(run, "the person in another");
     let (mut out, mut asked) = t.act(true, &json!({"do": "click", "target": open}));
@@ -118,11 +119,15 @@ pub(super) fn another_window(t: &mut Try, file: &Path) {
     let told = asked.is_empty() && came.is_empty() && out.text.contains("Ask them to press it");
     let went = t.once(&asked, file) && came == ["proof.txt 1"];
     println!(
-        "       the person in another window, {view}: {}",
+        "       the person in another window, {loads:?} old, {view}: {}",
         if told { "they are to press it" } else { "from behind" }
     );
     let right = (told || went) && stayed && out.borrowed.is_empty() && there.contains(t.browser);
-    t.check("the person in another window of it", right, &(&there, &asked, &came, &out.borrowed, &out.text));
+    t.check(
+        &format!("the person in another window of it, {loads:?} old"),
+        right,
+        &(&there, &asked, &came, &out.borrowed, &out.text),
+    );
     t.cancels();
 }
 

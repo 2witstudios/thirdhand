@@ -17,16 +17,17 @@ const PAGE: &str = r#"<!doctype html><title>Shop</title><p>Photos for the shop</
 }
 let mode = "";
 document.onselectionchange = () => {
-  if ((mode == "menu" || mode == "busy") && getSelection().toString().length > 5) {
+  if (["menu", "light", "busy"].includes(mode) && getSelection().toString().length > 5) {
     getSelection().removeAllRanges(); fetch("/got?selected");
   }
 };
 const many = document.body.appendChild(document.createElement("div"));
 setInterval(() => {
-  if (mode != "busy") return many.replaceChildren();
-  const end = performance.now() + 40;
+  const long = {light: 10, busy: 40}[mode];
+  if (!long) return many.replaceChildren();
+  const end = performance.now() + long;
   while (performance.now() < end) {
-    many.replaceChildren(...Array.from({length: 40}, (_, i) => {
+    many.replaceChildren(...Array.from({length: long}, (_, i) => {
       const b = document.createElement("button"); b.textContent = "b" + i + Math.random(); return b;
     }));
     many.offsetHeight;
@@ -82,7 +83,7 @@ pub(crate) struct Person {
 
 impl Ask for Person {
     fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
-        println!("       asked: {} (in {:?})", question.what, question.window);
+        println!("       asked: {question:?}");
         self.asked.lock().unwrap().push(question.what.clone());
         if self.yes.load(Ordering::Relaxed) { Said::Once } else { Said::No }
     }
