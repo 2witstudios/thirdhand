@@ -41,6 +41,28 @@ fn a_number_that_says_nothing_is_not_taken_for_the_same_page() {
 }
 
 #[test]
+fn what_can_not_be_asked_says_nothing_of_whose_page_it_is() {
+    let gone = Element(None);
+    // Something of a page in the browser's window without one around it: whose it is isn't known, and it isn't the browser's own.
+    let control = Control { role: Role::Area, value: "theirs".into(), ..Control::default() };
+    let mut node = Node { key: (vec![42, 262284, 4, 6, 20, 17], 0), ..read::bare(&gone, control, 0) };
+    assert_eq!(enters(&gone, &mut node, &Around::default()), PAGE);
+    assert_eq!((node.control.role, &*node.control.value), (Role::Page, ""));
+    assert_eq!(root(&gone), None);
+    let (one, other) = (Own::In((6, 20)), Own::In((7, 21)));
+    assert_eq!(
+        [leads(one, other), leads(one, one), leads(Own::Bare, one)],
+        [Some(true), Some(false), Some(true)]
+    );
+    assert_eq!([leads(Own::Odd, one), leads(one, Own::Odd)], [None, None]);
+    // On the way up from 0 a frame's page begins at 2, and the page around it at 4.
+    let up = |at: &i32| (*at < 5).then_some(at + 1);
+    assert_eq!(nearest(0, up, |at| Some(at % 2 == 0)), Some(2));
+    assert_eq!(nearest(0, up, |at| (*at != 2).then_some(*at == 4)), None, "the frame's can't be asked");
+    assert_eq!(nearest(0, up, |_| Some(false)), None);
+}
+
+#[test]
 fn a_yes_for_one_website_is_none_for_another_that_was_read_since() {
     let on = |pages: &[&str]| {
         let place = pages.iter().rev().fold(Place::App, |around, page| Place::page(page, Some(&around)));

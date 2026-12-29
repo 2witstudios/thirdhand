@@ -4,9 +4,10 @@
 use engine::place::{Place, Site};
 use engine::view::{Control, Role};
 use windows::Win32::UI::Accessibility::{
-    IUIAutomationTextPattern, IUIAutomationValuePattern, UIA_DocumentControlTypeId, UIA_TextPatternId,
-    UIA_ValuePatternId, UIA_ValueValuePropertyId,
+    IUIAutomationTextPattern, IUIAutomationValuePattern, UIA_DocumentControlTypeId, UIA_PATTERN_ID,
+    UIA_TextPatternId, UIA_ValuePatternId, UIA_ValueValuePropertyId,
 };
+use windows::core::Interface;
 
 use crate::drawn;
 use crate::read::{self, Around, Node};
@@ -65,13 +66,31 @@ fn up(e: &Element) -> Option<Element> {
     e.ask(|e| unsafe { uia::uia()?.api.RawViewWalker()?.GetParentElement(e) }).ok().map(Element::from)
 }
 
-/// Whether this is the browser's own beginning of a frame's page. A website can give its elements the same name and an address too. But what is
-/// around those is in the same frame, and a link or a group has no text pattern.
-fn root(e: &Element) -> bool {
+/// What it can do, or that it can't. Nothing if it can't be asked.
+fn offers<T: Interface>(e: &Element, pattern: UIA_PATTERN_ID) -> Option<Option<T>> {
+    // SAFETY: an ordinary call; the type is checked by the interface's own query.
+    match e.ask(|e| unsafe { e.GetCurrentPatternAs::<T>(pattern) }) {
+        Err(e) if e.code().is_ok() => Some(None),
+        said => said.ok().map(Some),
+    }
+}
+
+/// Whether this is the browser's own beginning of a frame's page. Nothing if it can't be asked. A website can give its elements the same name
+/// and an address too. But what is around those is in the same frame, and a link or a group has no text pattern.
+fn root(e: &Element) -> Option<bool> {
     // SAFETY: an ordinary call.
-    let named = e.ask(|e| unsafe { e.CurrentAutomationId() }).is_ok_and(|id| id == "RootWebArea");
-    let apart = |p: Element| own(&p.number_in_system()) != own(&e.number_in_system());
-    named && e.can::<IUIAutomationTextPattern>(UIA_TextPatternId).is_some() && up(e).is_some_and(apart)
+    if e.ask(|e| unsafe { e.CurrentAutomationId() }).ok()? != "RootWebArea"
+        || offers::<IUIAutomationTextPattern>(e, UIA_TextPatternId)?.is_none()
+    {
+        return Some(false);
+    }
+    leads(own(&up(e)?.number_in_system()), own(&e.number_in_system()))
+}
+
+/// Whether the one is in another frame than the other, which is in it. Nothing if a number doesn't say.
+fn leads(around: Own, inside: Own) -> Option<bool> {
+    let known = around != Own::Odd && inside != Own::Odd;
+    known.then_some(around != inside && inside != Own::Bare)
 }
 
 /// Puts an element with which another page begins into that one, and gives the frame that what is inside it is in.
@@ -83,7 +102,7 @@ pub(crate) fn enters(e: &Element, node: &mut Node, around: &Around) -> Option<Fr
         (node.control.role, node.control.value) = (Role::Page, e.text(UIA_ValueValuePropertyId));
     };
     if around.place.is_page() {
-        match begins(around.frame, own, document, || root(e)) {
+        match begins(around.frame, own, document, || root(e) == Some(true)) {
             Begins::Nothing => return inside.filter(|_| around.frame.is_some()),
             Begins::Page => page(node),
             Begins::Untold => {
@@ -112,21 +131,32 @@ pub(crate) fn enters(e: &Element, node: &mut Node, around: &Around) -> Option<Fr
     Some(inside.unwrap_or_default())
 }
 
+/// The nearest around it with which a page begins. Nothing if there is none, or if one on the way can't be asked: the page would be taken for
+/// the one around it.
+fn nearest<T>(from: T, up: impl Fn(&T) -> Option<T>, begins: impl Fn(&T) -> Option<bool>) -> Option<T> {
+    let around = std::iter::successors(up(&from), &up).take(200);
+    around.map(|e| begins(&e).map(|page| (e, page))).find(|e| e.as_ref().is_none_or(|e| e.1))?.map(|e| e.0)
+}
+
 /// Whether a control is still in the page it was found in: the browser is asked for that page's address again. Its number alone doesn't say so, as
-/// Chromium counts what is in a page anew for each website.
+/// Chromium counts what is in a page anew for each website. If it can't be asked, it isn't known to be there.
 pub(crate) fn stays(node: &Node) -> bool {
     let Place::Page(page) = &node.control.place else { return true };
     if node.control.role == Role::Page {
         return true;
     }
-    // SAFETY: an ordinary call.
-    let document =
-        |e: &Element| e.ask(|e| unsafe { e.CurrentControlType() }) == Ok(UIA_DocumentControlTypeId);
-    let around = std::iter::successors(up(&node.element), up).take(200).find(|e| document(e) || root(e));
-    // SAFETY: an ordinary call.
-    let address = |v: IUIAutomationValuePattern| unsafe { v.CurrentValue() }.unwrap_or_default().to_string();
-    let now = around.map(|e| e.can(UIA_ValuePatternId).map_or_else(String::new, address));
+    let begins = |e: &Element| {
+        // SAFETY: an ordinary call.
+        let sort = e.ask(|e| unsafe { e.CurrentControlType() }).ok()?;
+        if sort == UIA_DocumentControlTypeId { Some(true) } else { root(e) }
+    };
+    let address = |e: Element| match offers::<IUIAutomationValuePattern>(&e, UIA_ValuePatternId)? {
+        // SAFETY: an ordinary call.
+        Some(v) => unsafe { v.CurrentValue() }.ok().map(|v| v.to_string()),
+        None => Some(String::new()),
+    };
     let within = page.within.clone().map(Place::Page);
+    let now = nearest(node.element.clone(), up, begins).and_then(address);
     now.is_some_and(|now| Place::page(&now, within.as_ref()) == node.control.place)
 }
 

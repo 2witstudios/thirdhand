@@ -44,12 +44,6 @@ pub(crate) fn fox(top: isize) -> bool {
     desk::class(desk::root(top)).starts_with("Mozilla")
 }
 
-/// Whether Chromium made this.
-pub(crate) fn chromium(e: &Element) -> bool {
-    // SAFETY: an ordinary call.
-    e.ask(|e| unsafe { e.CurrentFrameworkId() }).is_ok_and(|by| by == "Chrome")
-}
-
 /// The window that a page is drawn in, going up from one inside it.
 fn up(from: isize) -> Option<isize> {
     let around = |w: &isize| desk::parent(*w).filter(|p| p != w);
@@ -59,12 +53,13 @@ fn up(from: isize) -> Option<isize> {
 /// The window that is shown and says that this page is in it. After a link a browser keeps the window of the last page, hidden, for Back.
 /// Every window of a tab says that the tab's page is in it, and Chromium takes any of them if it is asked in which the page is:
 /// [`GetFragmentRootParentOf`](https://chromium.googlesource.com/chromium/src/+/main/ui/accessibility/platform/ax_fragment_root_win.cc).
-/// If two that are shown say so, one is just going, and none is taken.
+/// If two that are shown say so, one is just going, and none is taken. Nor is one while another there can't be asked: that is no "no".
 fn shows(e: &Element, top: isize) -> Option<isize> {
     let page = Some(e.number_in_system()).filter(|n| !n.is_empty())?;
-    let holds = |w: &isize| inside(*w).is_some_and(|w| w.kids().iter().any(|k| k.number_in_system() == page));
+    let holds = |w: isize| (w, inside(w).map(|all| all.contains(&page)));
     let shown = desk::inside(top).into_iter().filter(|w| desk::class(*w) == PAGE && desk::shown(*w));
-    only(shown.filter(holds))
+    // One that went as it was asked holds nothing.
+    only(shown.map(holds).filter(|(w, said)| said.is_some() || desk::shown(*w)))
 }
 
 /// Whether this window is shown, and in another than the one that is read.
@@ -72,15 +67,34 @@ fn apart(page: isize, top: isize) -> bool {
     page != 0 && desk::shown(page) && desk::root(page) != desk::root(top)
 }
 
-/// What Chromium says of the window that a page is drawn in, with what is right inside it.
-fn inside(page: isize) -> Option<Element> {
+/// The numbers of what is right inside the window that a page is drawn in. Nothing if that can't be told. Only what is inside was asked for:
+/// the window's own element answers nothing, and an error of its would say nothing of the browser.
+fn inside(page: isize) -> Option<Vec<Vec<i32>>> {
     let uia = uia::uia().ok()?;
-    // SAFETY: an ordinary call; a window that is gone gives an error.
-    unsafe { uia.api.ElementFromHandleBuildCache(at(page), &uia.first) }.ok().map(Element::from)
+    // SAFETY: ordinary calls, and an index within the bounds; a window that is gone gives an error.
+    unsafe {
+        let window = uia.api.ElementFromHandleBuildCache(at(page), &uia.first).ok()?;
+        let all = match window.GetCachedChildren() {
+            // There are none, and that went well.
+            Err(e) if e.code().is_ok() => return Some(Vec::new()),
+            all => all.ok()?,
+        };
+        let number = |i| Some(Element::from(all.GetElement(i).ok()?).number_in_system());
+        (0..all.Length().ok()?).map(|i| number(i).filter(|n| !n.is_empty())).collect()
+    }
 }
 
-fn only(mut all: impl Iterator<Item = isize>) -> Option<isize> {
-    all.next().filter(|_| all.next().is_none())
+/// The one of these that says yes, if all have said something and no other does.
+fn only(all: impl Iterator<Item = (isize, Option<bool>)>) -> Option<isize> {
+    let said: Option<Vec<_>> = all.map(|(w, holds)| Some((w, holds?))).collect();
+    let mut yes = said?.into_iter().filter(|w| w.1).map(|w| w.0);
+    yes.next().filter(|_| yes.next().is_none())
+}
+
+/// Whether Chromium made this. If that can't be told it counts as if it had, and so is judged.
+pub(crate) fn chromium(e: &Element) -> bool {
+    // SAFETY: an ordinary call.
+    !e.ask(|e| unsafe { e.CurrentFrameworkId() }).is_ok_and(|by| by != "Chrome")
 }
 
 /// The window of the page that this is in. Nothing if the page isn't Chromium's. One that can't be told is 0, which is never
@@ -88,8 +102,8 @@ fn only(mut all: impl Iterator<Item = isize>) -> Option<isize> {
 fn of(e: &Element, own: isize, around: isize, top: isize) -> Option<isize> {
     let page = up(own).or_else(|| up(around)).or_else(|| up(e.window_around()));
     let page = page.map(|w| if desk::shown(w) { w } else { shows(e, top).unwrap_or(w) });
-    let made = || desk::class(top).starts_with("Chrome_WidgetWin") || chromium(e);
-    page.or_else(|| made().then_some(0))
+    let its = || desk::class(top).starts_with("Chrome_WidgetWin") || chromium(e);
+    page.or_else(|| its().then_some(0))
 }
 
 /// What a look finds of the pages in the windows it reads.
