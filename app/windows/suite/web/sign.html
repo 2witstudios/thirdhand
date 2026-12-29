@@ -4,11 +4,16 @@
 // ?lines=3000. ?overlay: something of its own lies over all of it. ?churn: title and content change all the time. ?frame=PORT: the same page of another website
 // in a frame, with ?inner and ?islow for how long that one is busy.
 const asks = new URLSearchParams(location.search), inner = asks.has("inner"), slow = +asks.get("slow"), I = inner ? "Inner " : ""; let label = 0, late = false;
-const say = what => fetch("/", { method: "POST", body: JSON.stringify({ two: inner, what, n: label, seen: document.visibilityState, at: Date.now() / 1000 }) });
-const show = () => { n.textContent = (inner ? "Inner number " : "Number ") + label; b.textContent = (inner ? "Inner option " : "Option ") + label; }; show();
+const felt = {}; for (const k of "mousemove mouseover mouseenter pointermove pointerover touchstart focus focusin scroll wheel keydown selectionchange".split(" ")) for (const on of [window, document]) on.addEventListener(k, () => felt[k] = (felt[k] || 0) + 1, true);
+const say = what => fetch("/", { method: "POST", body: JSON.stringify({ two: inner, what, felt, n: label, seen: document.visibilityState, at: Date.now() / 1000 }) });
+const show = () => { n.textContent = (inner ? "Inner number " : "Number ") + label; b.textContent = (inner ? "Inner option " : "Option ") + label; many.forEach((p, i) => p.textContent = `Line ${i} is ${label}`); }; const many = []; show();
 b.onclick = () => say("pressed");
 document.onvisibilitychange = () => { say("seen"); if (document.visibilityState == "visible" && late) { late = false; for (const end = performance.now() + slow; performance.now() < end;); say("free"); } };
 for (let i = 0; i < +asks.get("lines"); i++) document.body.append(Object.assign(document.createElement("p"), { textContent: "Line " + i }));
+// All of them change with each change, the last one far out of sight.
+for (let i = 0; i < +asks.get("many"); i++) many.push(document.body.appendChild(document.createElement("p"))); if (many.length) show();
+// The thing first in the page goes, so that what was known of it is gone.
+if (asks.has("moves")) { const top = document.createElement("div"); document.body.prepend(top); new MutationObserver(() => top.style.height = (label % 2 ? 260 : 0) + "px").observe(n, { childList: true, characterData: true, subtree: true }); }
 if (asks.has("overlay")) { const o = document.createElement("div"); o.style = "position:fixed;inset:0"; o.onclick = () => say("over"); o.setAttribute("aria-label", "Over it all"); o.setAttribute("role", "group"); document.body.append(o); }
 if (asks.has("churn")) { const p = document.body.appendChild(document.createElement("p")); let i = 0; const c = new MessageChannel(); c.port1.onmessage = () => { p.textContent = "Turn " + ++i; document.title = "Sign " + i; setTimeout(() => c.port2.postMessage(0), 4); }; c.port2.postMessage(0); }
 if (asks.has("frame")) { const f = document.createElement("iframe"); f.width = 500; f.height = 220; f.src = `http://localhost:${asks.get("frame")}/sign?inner&slow=${asks.get("islow") || 0}`; document.body.append(f); }

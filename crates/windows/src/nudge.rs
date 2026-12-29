@@ -90,48 +90,77 @@ fn small(page: &IAccessible, whole: Place) -> (Vec<(i32, i32)>, Vec<IAccessible>
     (found, frames)
 }
 
+/// Set when a look gave up: some of what it asked can still be answered.
+static LEFT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Proof that a page, or one in a frame of it, has answered since this began. First a place where nothing is, until the browser holds the whole page for
 /// what was hit last: then it says 'S' of every place. Then a small thing in the one asked about: 'S' goes on until that one itself has answered.
-fn sure(page: &IAccessible, whole: Place, first: (i32, i32), kids: &[(i32, i32)]) -> (bool, String) {
+/// `again` gives the small things as they are known by then: one can have moved or gone.
+fn sure(
+    page: &IAccessible,
+    whole: Place,
+    first: (i32, i32),
+    again: &dyn Fn() -> Vec<(i32, i32)>,
+) -> (bool, String) {
     let began = std::time::Instant::now();
     let ms = || began.elapsed().as_millis();
+    let gives_up = std::env::var("TRIAL_GIVES_UP").ok().and_then(|t| t.parse().ok()).unwrap_or(6000);
+    let mut kids = again();
     if kids.is_empty() {
         return (false, "NOTHING SMALL".into());
+    }
+    if std::env::var_os("TRIAL_NOARM").is_some() {
+        let mut asked = 0;
+        while at(page, kids[asked % kids.len()]) == 'S' && ms() < gives_up {
+            asked += 1;
+        }
+        return (true, format!("PROVEN without its first half, {} ms, at={:.4}", ms(), epoch()));
     }
     let (x, y, w, t) = whole;
     let bare =
         [(x + 2, first.1), (x + w - 24, first.1), (x + w / 2, y + t - 3), (x + 2, y + t - 3), (x + 2, y + 2)];
-    let (mut turns, mut said) = (0, String::new());
-    while ms() < 4000 {
-        let blank = at(page, bare[turns % bare.len()]);
-        std::thread::sleep(std::time::Duration::from_millis(4));
-        let kid = at(page, kids[0]);
+    let (mut turns, mut said, mut anew, mut seen) = (0, String::new(), 0, 0);
+    let needs = if LEFT.load(std::sync::atomic::Ordering::SeqCst) { 2 } else { 1 };
+    let (mut armed, mut looked) = (None, 0);
+    while ms() < gives_up {
+        if ms() > looked + 400 {
+            // What the page told meanwhile, or the same again.
+            looked = ms();
+            let now = again();
+            anew += u32::from(now != kids && !now.is_empty());
+            kids = if now.is_empty() { kids } else { now };
+        }
+        let kid = kids[turns % kids.len()];
         turns += 1;
-        if said.len() < 24 {
-            said.extend([blank, kid]);
-        }
-        if kid != 'S' {
-            continue;
-        }
-        let armed = ms();
-        let mut asked = 0;
-        while ms() < 6000 {
-            asked += 1;
-            if at(page, kids[asked % kids.len()]) != 'S' {
+        if armed.is_none() {
+            let blank = at(page, bare[turns % bare.len()]);
+            std::thread::sleep(std::time::Duration::from_millis(4));
+            let small = at(page, kid);
+            if said.len() < 24 {
+                said.extend([blank, small]);
+            }
+            armed = (small == 'S').then(ms);
+        } else if at(page, kid) != 'S' {
+            seen += 1;
+            armed = None;
+            if seen == needs {
+                LEFT.store(false, std::sync::atomic::Ordering::SeqCst);
                 let at = epoch();
                 return (
                     true,
                     format!(
-                        "PROVEN armed {armed} at turn {turns}, answered {} after {asked}, at={at:.4} {said}",
+                        "PROVEN took {} ms, turns {turns}, switches {seen}, small things anew {anew}, at={at:.4} {said}",
                         ms()
                     ),
                 );
             }
+        } else {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
-        return (false, format!("NEVER ANSWERED armed {armed} at turn {turns}, {} ms, {said}", ms()));
     }
-    (false, format!("NEVER ARMED turns {turns}, {} ms, {said}", ms()))
+    LEFT.store(true, std::sync::atomic::Ordering::SeqCst);
+    let what = if armed.is_some() { "NEVER ANSWERED" } else { "NEVER ARMED" };
+    (false, format!("{what} turns {turns}, switches {seen}, small things anew {anew}, {} ms, {said}", ms()))
 }
 
 /// What isn't proven: the page itself, or one in a frame.
@@ -148,12 +177,12 @@ fn proof(page: &IAccessible, bad: &mut Unproven) -> String {
     };
     let (kids, frames) = small(page, whole);
     let first = kids.first().copied().unwrap_or((whole.0 + 4, whole.1 + 4));
-    let (fine, mut said) = sure(page, whole, first, &kids);
+    let (fine, mut said) = sure(page, whole, first, &|| small(page, whole).0);
     bad.page |= !fine;
     for frame in frames {
         let area = place(&frame);
-        let (fine, line) =
-            area.map_or((false, "NO PLACE".into()), |area| sure(page, whole, first, &small(&frame, area).0));
+        let (fine, line) = area
+            .map_or((false, "NO PLACE".into()), |area| sure(page, whole, first, &|| small(&frame, area).0));
         bad.frame |= !fine;
         said += &format!(" / FRAME {area:?} {line}");
     }

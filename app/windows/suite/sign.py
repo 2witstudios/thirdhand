@@ -8,6 +8,9 @@ answer the page has to give. Without it nothing of the page is told. Printed bes
      back      the person takes their window away, and the look comes at once; busy for 0.5 s        mouse    the same while the mouse goes over it and another program asks what lies there
      big       3,000 lines, and every core busy      overlay   something of the page's lies over all of it      churn   it changes its title and content all the time, and is busy for 0.5 s
      frame     the button is in a frame of another website, and that one is busy for 0.5 s           frame-missed, frame-unlit
+     gaveup    busy for 2 s, a look that gives up after 1 s, and another at once      noarm   planted: the first half of the proof left out
+     many, many-missed   3,000 lines all change, and the last one is read      moves   what was at the top of the page has moved
+     idle      nothing is hidden: what the proof takes
      sites     well-known websites as they are: how often there is no bare place, or nothing small
 """
 import collections, ctypes, json, os, pathlib, random, re, statistics, subprocess, sys, threading, time
@@ -43,14 +46,28 @@ class Mouse:
 KINDS = {  # the page, thirdhand's own trial switch, how it is hidden, the button that changes
     "missed": ("", "MISSED", "cover", ""), "unlit": ("", "", "dark", ""), "slow": ("slow=500", "SOON", "cover", ""), "slower": ("slow=2000", "SOON", "cover", ""), "forever": ("slow=12000", "SOON", "cover", ""),
     "back": ("slow=500", "MISSED", "back", ""), "mouse": ("slow=500", "MISSED", "back", ""), "big": ("lines=3000", "SOON", "cover", ""), "overlay": ("overlay", "MISSED", "cover", ""), "churn": ("churn&slow=500", "SOON", "cover", ""),
+    "gaveup": ("slow=2000", "SOON", "cover", ""), "noarm": ("slow=500", "SOON", "cover", ""), "many": ("many=3000", "SOON", "cover", ""), "many-missed": ("many=3000", "MISSED", "cover", ""), "moves": ("moves&slow=500", "SOON", "cover", ""),
     "frame": ("frame=PORT&islow=500", "SOON", "cover", "Inner "), "frame-missed": ("frame=PORT", "MISSED", "cover", "Inner "), "frame-unlit": ("frame=PORT", "", "dark", "Inner ")}
 LOG, SUM = here.OUT / "sign.log", {}
 def proofs(since): return [l for l in (LOG.read_text("utf-8").splitlines() if LOG.exists() else []) if float(re.match(r"from=([\d.]+)", l)[1]) >= since - .002]
-def start(switch, asks):
+def start(switch, asks, **more):
     for k in [k for k in os.environ if k.startswith("TRIAL_")]: del os.environ[k]
     if switch: os.environ["TRIAL_" + switch] = "1"
-    if asks: os.environ.update(TRIAL_HIT="1", TRIAL_SURE="1", TRIAL_HIT_LOG=str(LOG))
+    if asks: os.environ.update(TRIAL_HIT="1", TRIAL_SURE="1", TRIAL_HIT_LOG=str(LOG), **more)
     return mcp.start(full=True)
+FELT = collections.Counter()
+def idle(rounds):
+    """What it takes while nothing is hidden, and with and without it."""
+    cover(False); w = Web("sign", **EXE); app = str(w.pid); all_ = {}
+    try:
+        for asks in (False, True):
+            c = start("", asks); until(lambda: "Number 0" in c.look(app)[1], 20, .1); t0 = time.time(); took = []
+            for _ in range(rounds): time.sleep(.06); took.append(c.look(app)[2])
+            all_[asks] = took
+        proof = [int(m[1]) for l in proofs(t0) if (m := re.search(r"PROVEN took (\d+)", l))]
+        line = f"looks without {statistics.median(all_[False])} ms (longest {max(all_[False])}), with {statistics.median(all_[True])} (longest {max(all_[True])}); the proof itself {len(proof)} of {rounds}, median {statistics.median(proof or [0])}, 95 of 100 within {sorted(proof or [0])[int(.95 * (len(proof or [0]) - 1))]}, longest {max(proof or [0])}; switches {collections.Counter(m[1] for l in proofs(t0) for m in re.finditer(r'(?:turns|switches) (\d+)', l)).most_common(6)}"
+        SUM["idle"] = line + " | | | "; print("SUM", BROWSER, "idle", line, flush=True)
+    finally: mcp.stop(); w.close()
 def kind(name, rounds):
     plain = name.startswith("plain-"); base = name.removeprefix("plain-"); page, switch, how, I = KINDS[base]; got = {d: collections.Counter() for d in ("look", "step")}; true_after, gaps, early = [], [], 0; c = None
     cover(False); time.sleep(.3)
@@ -64,9 +81,10 @@ def kind(name, rounds):
     h = next(h for h in every(u.EnumWindows) if pid_of(h) == w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))); u.SetWindowPos(H(h), None, 60, 60, 900, 560, 0x14); app, n = str(w.pid), 0
     burn = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(os.cpu_count())] if base == "big" else []
     def numbers(out): return tuple(int(m[1]) if (m := re.search(p, out)) else None for p in ((r"\bNumber (\d+)", r"Inner number (\d+)") if I else (r"\bNumber (\d+)",)))
+    def last(out): m = re.search(r"Line 2999 is (\d+)", out); return (int(m[1]) if m else None,)
     def all_said(what, since): return [[s for _, s in posts[at:] if s["what"] == what] for posts, at in zip((w.posts, w.posts2) if I else (w.posts,), since)]
     try:
-        c = start(switch, not plain)
+        c = start(switch, not plain, **({"TRIAL_GIVES_UP": "1000"} if base == "gaveup" else {"TRIAL_NOARM": "1"} if base == "noarm" else {}))
         for k in range(rounds):
             deed = "step" if k % 2 else "look"; want = (n, n) if I else (n,)
             if how == "dark" and session.SCREEN["now"] == "off": session.screen_on()
@@ -83,22 +101,23 @@ def kind(name, rounds):
             if deed == "step": out = c.act(app, ("click", target))[1]; until(lambda: any(all_said("pressed", since)), .3); first = "WRONG PRESS" if any(all_said("pressed", since)) else "nothing pressed"
             limit = {"forever": 6, "overlay": 6}.get(base, 25)
             while time.time() - t0 < limit:
-                a = time.time(); r = numbers(c.look(app)[1]); looks.append((round((a - t0) * 1000), round((time.time() - t0) * 1000), r))
-                if all(x == n for x in r): break
+                a = time.time(); r = numbers(c.look(app)[1]) if not base.startswith("many") or len(looks) % 2 == 0 else last(c.look(app, filter="Line 2999 is")[1]); looks.append((round((a - t0) * 1000), round((time.time() - t0) * 1000), r))
+                if all(x == n for x in r) and (not base.startswith("many") or len(looks) > 1): break
                 time.sleep(.02)
             olds = [l for l in looks if any(x is not None and x < n for x in l[2])]
             if deed == "look": first = "OLD" if olds else "true at once" if len(looks) == 1 else "not told, then true" if all(x == n for x in looks[-1][2]) else "not told"
             elif olds: first += ", then an OLD look"
             if all(x == n for x in looks[-1][2]): true_after.append(looks[-1][1])
-            asked = mouse.end() if mouse else 0; time.sleep(.2); seen, free = all_said("seen", since), all_said("free", since); lines = proofs(t0)
+            asked = mouse.end() if mouse else 0; felt = {}; time.sleep(.2); seen, free = all_said("seen", since), all_said("free", since); lines = proofs(t0)
             # The page itself is proven before " / FRAME", the one in its frame after.
             ends = []
             for part, (s, f) in enumerate(zip(seen, free)):
                 s = [x["at"] for x in s if x["seen"] == "visible"]; mine = [float(m[1]) for l in lines for i, half in enumerate(l.split(" / FRAME")) if min(i, 1) == part for m in re.finditer(r"PROVEN[^/]*?at=([\d.]+)", half)]
                 if s and f: ends.append((round((s[0] - t0) * 1000), round((f[0]["at"] - t0) * 1000), [round((m - t0) * 1000) for m in mine[:4]])); before = [m for m in mine if s[0] + .002 < m < f[0]["at"] - .002]; early += bool(before); gaps.extend((m - f[0]["at"]) * 1000 for m in mine[:1])
                 if s and not f and mine and max(mine) > s[0] + .05: early += base == "forever"
+            if not mouse and deed == "look": w.goes.put(str(n)); at_ = len(w.posts); until(lambda: any(s["what"] == "changed" for _, s in w.posts[at_:]), 14 if base == "forever" else 4); was, now = [next((s["felt"] for _, s in reversed(part) if "felt" in s), {}) for part in (w.posts[:since[0]], w.posts)]; felt = {k: v - was.get(k, 0) for k, v in now.items() if v != was.get(k, 0)}; FELT.update(felt)
             fine = hidden and (how != "dark" or session.SCREEN["now"] == "off"); got[deed][first if fine else "doesn't count"] += 1
-            print(f"ROUND {name} {k} {deed} | counts {fine} | {first} | looks (begun, ended, what) {looks[:4]}{'...' if len(looks) > 4 else ''} | each page's script (seen, let go, proofs), ms: {ends} | {f'others asked {asked} times | ' if mouse else ''}{[l[22:420] for l in lines[:2]]}", flush=True)
+            print(f"ROUND {name} {k} {deed} | counts {fine} | {first} | looks (begun, ended, what) {looks[:4]}{'...' if len(looks) > 4 else ''} | each page's script (seen, let go, proofs), ms: {ends} | the page felt {felt} | {f'others asked {asked} times | ' if mouse else ''}{[l[22:420] for l in lines[:2]]}", flush=True)
     finally:
         [b.kill() for b in burn]
         if how == "dark": session.screen_on()
@@ -115,7 +134,7 @@ def sites():
 print("SCREEN", session.state(), flush=True); session.touched(); bad = 0
 for a in sys.argv[2:]:
     name, _, many = a.partition(":"); print(f"\n== {name}", flush=True)
-    try: sites() if name == "sites" else kind(name, int(many))
+    try: sites() if name == "sites" else idle(int(many)) if name == "idle" else kind(name, int(many))
     except Exception: import traceback; traceback.print_exc(); bad = 1
 print("\n| | looks | steps | an answer before the script let go | true after, ms |\n|---|---|---|---|---|"); [print(f"| {BROWSER}, {n} | {s} |") for n, s in SUM.items()]
-person.terminate(); sys.exit(bad)
+print("ALL THAT PAGES FELT in rounds with a look and no mouse:", dict(FELT)); person.terminate(); sys.exit(bad)

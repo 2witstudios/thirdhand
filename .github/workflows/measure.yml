@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-drawn] } }
+on: { push: { branches: [pu/measure-sign] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -40,9 +40,7 @@ jobs:
       matrix:
         os: [windows-2025, windows-11-arm]
         browser: [chrome, edge]
-        kinds:
-          - "missed:20 unlit:20 slow:30 slower:20 plain-slow:8 plain-missed:6 back:20 mouse:20"
-          - "frame:24 frame-missed:12 frame-unlit:12 plain-frame:6 churn:16 overlay:8 forever:8 big:40 sites"
+        kinds: ["idle:100 gaveup:16 noarm:10 moves:16 many:16 many-missed:12"]
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -54,6 +52,3 @@ jobs:
       - timeout-minutes: 40
         shell: bash
         run: python app/windows/suite/sign.py ${{ matrix.browser }} ${{ matrix.kinds }}
-      - if: always() && startsWith(matrix.kinds, 'frame')
-        shell: bash
-        run: python app/windows/suite/covered.py ${{ matrix.browser }} two:14
