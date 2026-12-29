@@ -21,6 +21,8 @@ use objc2::MainThreadMarker;
 use serde_json::json;
 
 const LOCKED: &str = "The Mac is locked. Nothing can be read or done until it is unlocked.";
+/// The same as the reason why an app that was asked couldn't be read.
+const UNREAD: &str = "the Mac is locked, and nothing can be read or done until it is unlocked";
 
 /// Says yes to everything, and counts.
 #[derive(Default)]
@@ -145,7 +147,7 @@ fn all() {
     form::wait("the button was pressed", || form.told().contains(&"Go".to_owned()).then_some(()));
     let out = look("Finder");
     println!("       Finder, unlocked: {}", out.text.lines().take(3).collect::<Vec<_>>().join(" / "));
-    assert!(!out.text.contains(LOCKED), "it isn't locked: {}", out.text);
+    assert!(![LOCKED, UNREAD].iter().any(|says| out.text.contains(says)), "it isn't locked: {}", out.text);
 
     let runs = || Command::new("pgrep").args(["-x", "Calculator"]).status().unwrap().success();
     assert!(!runs(), "Calculator runs already, so nobody could say whether it was started");
@@ -188,7 +190,7 @@ fn all() {
     // And reading says so by itself, instead of that the app has no window.
     let reads = old.look(&call(Level::Full), Some("Contract"), None, None);
     println!("       an app that runs, with an old answer: {}", reads.text);
-    assert!(reads.failed && reads.text.contains(LOCKED), "read with an old answer: {}", reads.text);
+    assert!(reads.failed && reads.text.contains(UNREAD), "read with an old answer: {}", reads.text);
     for app in ["Contract", "Finder"] {
         let out = look(app);
         println!("       {app}, locked: {}", out.text);
