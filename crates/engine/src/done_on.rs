@@ -155,10 +155,12 @@ pub(crate) fn on_cursor(action: &Action) -> bool {
 
 impl Run<'_> {
     /// Whether a step is about a page that its window doesn't show. It may still be loading, or have asked something.
-    pub(crate) fn page_missing(&self, action: &Action) -> bool {
+    /// It isn't done if that page is only not told, as it could be old.
+    pub(crate) fn page_missing(&self, action: &Action) -> Result<bool, Receipt> {
         let (app, view) = (&self.watch.app, &self.seen);
         let things = reach(app, action, view);
-        missing(app, action, &things, &seen(app, action, &things, view), view)
+        let missing = missing(app, action, &things, &seen(app, action, &things, view), view);
+        view.undrawn().filter(|_| missing).map_or(Ok(missing), |why| Err(failed(why)))
     }
 
     /// Waits for the page that a browser's own button or key is about. Not for ever: some windows never show one, and then
@@ -166,10 +168,7 @@ impl Run<'_> {
     pub(crate) fn page_shown(&mut self, action: &Action) -> Result<(), Receipt> {
         let (began, limits) = (self.watch.now(), &self.watch.limits);
         let (soon, busy) = (began + limits.prove, began + limits.busy);
-        while self.page_missing(action) {
-            if let Some(why) = self.seen.undrawn() {
-                return Err(failed(why));
-            }
+        while self.page_missing(action)? {
             let end = if self.seen.loading { busy } else { soon };
             if self.watch.now() >= end {
                 break;

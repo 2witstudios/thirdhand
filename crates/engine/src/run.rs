@@ -188,7 +188,7 @@ impl<'a> Run<'a> {
         let (yes, again) = said;
         loop {
             let mut action = self.ready(make)?;
-            if (yes.is_none() || self.seen.undrawn().is_some()) && self.page_missing(&action) {
+            if yes.is_none() && self.page_missing(&action)? {
                 self.page_shown(&action)?;
                 action = self.ready(make)?;
             }
@@ -226,7 +226,7 @@ impl<'a> Run<'a> {
         self.seen.recall(self.cursor.get());
         self.seen.aim(&mut action);
         // Which website it is will be told by the page that comes, and the step is judged by it then.
-        if self.on.is_none() && self.page_missing(&action) {
+        if self.page_missing(&action)? && self.on.is_none() {
             return Ok(action);
         }
         let now = sites(&self.watch.app, &action, &self.seen);
