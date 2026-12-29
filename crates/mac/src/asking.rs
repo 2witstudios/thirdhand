@@ -11,6 +11,7 @@ use objc2_application_services::AXError;
 use crate::ax::{El, Lost, Names, Value, Whole};
 use crate::clock;
 use crate::drawn::WEBKIT;
+use crate::met::Met;
 use crate::walk::{Facts, Rows, Tree, Unread};
 
 mod sorts;
@@ -81,6 +82,7 @@ pub(crate) struct Asking<'a> {
     pub(crate) early: RefCell<Option<Early>>,
     /// The texts read so far in this window, and what they say. Never from an earlier read.
     pub(crate) texts: RefCell<HashMap<El, String>>,
+    pub(crate) met: Met,
 }
 
 /// The answer about all of a window, on its way in a thread of its own. The app gets that question together with the
@@ -295,6 +297,10 @@ fn text(all: &[Value]) -> Option<String> {
 
 impl Tree for Asking<'_> {
     type El = El;
+
+    fn met(&self, window: &El) -> Result<(), Lost> {
+        self.met.ask(window, self.until)
+    }
 
     fn facts(&self, el: &El) -> Result<Facts<El>, Lost> {
         if let Some(told) = self.ahead.borrow_mut().remove(el) {

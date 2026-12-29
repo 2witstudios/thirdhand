@@ -19,6 +19,13 @@ only_what_can_be_a_window_has_to_say_its_name~panels.rs~id.or(none.then(String::
 only_what_can_be_a_window_has_to_say_its_name~panels.rs~id.or(none.then(String::new))~id.or(Some(String::new()))
 a_click_takes_no_name_that_is_being_written_and_none_that_could_be_one~panels.rs~Err(no) => return Err(no),~Err(_) => None,
 a_click_takes_no_name_that_is_being_written_and_none_that_could_be_one~panels.rs~(text || may_be_a_name(&near.all))~text
+windows_are_asked_what_they_are_right_before_the_rows_out_of_view_and_only_then~walk.rs~walk.meet().and_then(|()| walk.fill())?~walk.fill().and_then(|all| walk.meet().map(|()| all))?
+windows_are_asked_what_they_are_right_before_the_rows_out_of_view_and_only_then~walk/rows.rs~if !self.out.iter().any(|p| matches!(p, Part::Later(..))) {~if false {
+a_window_that_has_no_time_left_is_what_it_said_before_the_rows_unless_it_can_be_one_for_files~met.rs~earlier.filter(counts).cloned().ok_or(Lost::Late)~Err(Lost::Late)
+a_window_that_has_no_time_left_is_what_it_said_before_the_rows_unless_it_can_be_one_for_files~met.rs~!id.is_empty() || ordinary(role, subrole)~true
+a_window_that_has_no_time_left_is_what_it_said_before_the_rows_unless_it_can_be_one_for_files~panels.rs~let [role, subrole, id] = about(c)?.map(Option::unwrap_or_default);~let Ok(told) = about(c) else { continue }; let [role, subrole, id] = told.map(Option::unwrap_or_default);
+a_window_that_has_no_time_left_is_what_it_said_before_the_rows_unless_it_can_be_one_for_files~met.rs~Err(Lost::Late) =>~Err(Lost::Late | Lost::Refused) =>
+nothing_more_is_asked_while_the_app_has_the_front_for_us~met.rs~if self.lent {~if false {
 the_sheet_around_something_is_found_through_what_is_between~asking.rs~"" => break,~"" => at = up(&at)?,
 LIST
 }

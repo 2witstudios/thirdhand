@@ -1,6 +1,7 @@
 use engine::place::Place;
 
 use super::*;
+use crate::met::or_earlier;
 
 /// From the inside out: what has the cursor, what that is in, and its window, as `role:what more is known`.
 fn around(all: &str) -> Vec<Around> {
@@ -316,4 +317,40 @@ fn a_name_that_is_told_as_a_row_is_used_and_one_that_stays_a_field_is_not() {
     let controls = [one(1, Role::Dialog), one(2, Role::Row), one(3, Role::Field)];
     let left = but_rows(vec![(Id(2), WHY), (Id(3), WHY)], &controls);
     assert_eq!(left, [(Id(3), WHY)]);
+}
+
+/// The rows out of view can take all the time, and the view is told as far as it got if what its windows said before that is enough.
+#[test]
+fn a_window_that_has_no_time_left_is_what_it_said_before_the_rows_unless_it_can_be_one_for_files() {
+    type Said = [Option<String>; 3];
+    let said = |told: [&str; 3]| told.map(|part| Some(part.to_owned()));
+    let read = |now: &dyn Fn(u64) -> Result<Said, Lost>, window: Option<Said>, sheet: Option<Said>| {
+        let one = |(id, depth, role)| Control { id: Id(id), depth, role, ..Control::default() };
+        let all = [(0, 0, Role::Window), (1, 1, Role::Dialog), (2, 2, Role::Button)];
+        let earlier = |c: &Control| [&window, &sheet].get(c.id.0 as usize).and_then(|said| said.as_ref());
+        let found = withheld(&mut all.map(one), |c| or_earlier(now(c.id.0), earlier(c)));
+        found.map(|found| found.len())
+    };
+    let late = |_| Err(Lost::Late);
+    let ordinary = Some(said(["AXWindow", "AXStandardWindow", ""]));
+    let named = Some(said(["AXSheet", "", "a sheet of the app's"]));
+    assert_eq!(read(&late, ordinary.clone(), named.clone()), Ok(0));
+    for (window, sheet, why) in [
+        (&ordinary, Some(said(["AXSheet", "", ""])), "a sheet without a name may be coming up still"),
+        (&ordinary, Some(said(["AXWindow", "AXDialog", ""])), "and so may a dialog"),
+        (
+            &ordinary,
+            Some(said(["AXSheet", "", OPENS])),
+            "what is in one for files has to say what it is by now",
+        ),
+        (&ordinary, Some([const { None }; 3]), "it couldn't say it before either"),
+        (&ordinary, None, "it wasn't asked before"),
+        (&None, named.clone(), "nor was this"),
+    ] {
+        assert_eq!(read(&late, window.clone(), sheet), Err(Lost::Late), "{why}");
+    }
+    let refused = |_| Err(Lost::Refused);
+    assert_eq!(read(&refused, ordinary.clone(), named.clone()), Err(Lost::Refused), "macOS refuses, now");
+    let now = |id: u64| Ok(said(["", "", ["", OPENS, ""][id as usize]]));
+    assert_eq!(read(&now, ordinary, named), Ok(1), "what it says now counts, whatever it said before");
 }

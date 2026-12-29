@@ -17,6 +17,7 @@ use crate::drawn::Drawn;
 use crate::ears::Ears;
 use crate::files::Files;
 use crate::menus::Known;
+use crate::met::Met;
 use crate::wake::Wake;
 use crate::walk::{self, Kept, Wrote};
 use crate::{apps, clock, keys, panels, quirks, theirs};
@@ -140,14 +141,16 @@ impl Session {
             ahead: RefCell::new(ahead),
             early: RefCell::new(early),
             texts: RefCell::default(),
+            met: Met::of(self.pid),
         };
         let (mut controls, cut, loading) =
             walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
+        let met = asking.met;
         let focus = self.focus(focus);
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
-        let more = panels::withheld(&mut controls, |c| panels::about(self.kept.el(c.id), until));
+        let more = panels::withheld(&mut controls, |c| met.about(self.kept.el(c.id), until));
         let more = more.map_err(trouble)?;
         let mut view = View { at, controls, focus, default, files, cut, loading, ..View::default() };
         view.file_windows = self.files.windows(&mut view, |id| self.kept.el(id), until);
@@ -177,8 +180,8 @@ impl Session {
     fn look(&mut self, el: &El, used: bool, until: Moment) -> Result<Option<Control>, No> {
         self.forget_wrote();
         let (questions, rows, sorts) = (&self.questions, &self.rows, &self.sorts);
-        let (ahead, early, texts) = Default::default();
-        let asking = Asking { questions, rows, sorts, until, ahead, early, texts };
+        let (ahead, early, texts, met) = Default::default();
+        let asking = Asking { questions, rows, sorts, until, ahead, early, texts, met };
         let now = if used {
             walk::there(&asking, &mut self.kept, el, || match &self.app.ask(&self.top, until)?[..] {
                 [in_use, windows, _] => Ok(roots(in_use, windows)),

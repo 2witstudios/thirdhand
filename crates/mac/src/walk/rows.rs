@@ -68,6 +68,16 @@ impl<T: Tree> Walk<'_, T> {
         }
     }
 
+    /// Has each of the app's windows and dialogs say what sort it is, if rows were put off.
+    pub(super) fn meet(&self) -> Result<(), Lost> {
+        if !self.out.iter().any(|p| matches!(p, Part::Later(..))) {
+            return Ok(());
+        }
+        let is = |c: &&Control| matches!(c.role, Role::Window | Role::Dialog) && !c.in_page();
+        let all = self.out.iter().filter_map(Part::told).filter(is);
+        all.filter_map(|c| self.kept.el(c.id)).try_for_each(|el| self.tree.met(&el))
+    }
+
     /// Reads what was put off, as far as the time goes. Says too whether that was too short.
     pub(super) fn fill(&mut self) -> Result<(Vec<Control>, bool), Lost> {
         let (mut out, mut late) = (Vec::new(), false);

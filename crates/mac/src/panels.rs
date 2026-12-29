@@ -74,7 +74,7 @@ fn is_one(id: &str) -> bool {
     [OPENS, SAVES].contains(&id)
 }
 
-fn ordinary(role: &str, subrole: &str) -> bool {
+pub(crate) fn ordinary(role: &str, subrole: &str) -> bool {
     role == "AXWindow" && subrole == "AXStandardWindow"
 }
 

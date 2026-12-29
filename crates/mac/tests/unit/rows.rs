@@ -274,3 +274,30 @@ fn a_long_table_says_which_rows_these_are() {
     assert_eq!(all.len(), 302);
     assert_ne!(all[0].id, all[1].id, "what we say about the table isn't the table");
 }
+
+/// Which of an app's windows is one for files has to be known, or nothing of the read is told. Asked only after the rows out of view, it
+/// often had no time left to say so (run 52584617311).
+#[test]
+fn windows_are_asked_what_they_are_right_before_the_rows_out_of_view_and_only_then() {
+    let mut w = Fake::default();
+    w.has(0, "AXWindow", "People", "", &[1, 8, 9]);
+    w.has(1, "AXTable", "All", "", &[]);
+    for n in 2..=4 {
+        w.has(n, "AXRow", &format!("Row {n}"), "", &[]);
+    }
+    w.has(8, "AXSheet", "Save", "", &[]);
+    // A page can draw a dialog of its own, which is none of the app's.
+    w.has(9, "AXWebArea", "", "", &[10]).address = "https://shop.example.com/".into();
+    w.has(10, "AXGroup/AXApplicationDialog", "Ask", "", &[]);
+    let mut read = |in_view: Vec<u32>, time| {
+        w.rows.insert(1, Rows { all: vec![2, 3, 4], in_view });
+        w.asked.set(0);
+        w.time.set(time);
+        w.met.borrow_mut().clear();
+        let read = super::super::read(&w, &mut Kept::new(), &[0], Scope::Whole);
+        (read.map(|(_, cut, _)| cut), w.met.borrow().clone())
+    };
+    // The window, the table, its row in view, the sheet, the page and its dialog. Then there is no time for a row.
+    assert_eq!(read(vec![2], Some(6)), (Ok(true), vec![(0, 6), (8, 6)]));
+    assert_eq!(read(vec![2, 3, 4], None), (Ok(false), vec![]), "no row was put off");
+}

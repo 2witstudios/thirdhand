@@ -17,6 +17,8 @@ pub(super) struct Fake {
     /// Which file a row is.
     files: HashMap<u32, String>,
     asked: Cell<usize>,
+    /// The windows and dialogs that were met, and after how many answers.
+    met: std::cell::RefCell<Vec<(u32, usize)>>,
     /// What was asked for whole.
     whole: std::cell::RefCell<Vec<u32>>,
     /// How many answers there is time for, if that is few.
@@ -37,6 +39,10 @@ impl Tree for Fake {
             return Err(Lost::Late);
         }
         self.lost.get(el).map_or_else(|| Ok(self.all[el].clone()), |l| Err(*l))
+    }
+    fn met(&self, window: &u32) -> Result<(), Lost> {
+        self.met.borrow_mut().push((*window, self.asked.get()));
+        if self.time.get().is_some_and(|most| self.asked.get() > most) { Err(Lost::Late) } else { Ok(()) }
     }
     fn rows(&self, el: &u32) -> Result<Rows<u32>, Lost> {
         self.rows.get(el).cloned().ok_or(Lost::Nothing)

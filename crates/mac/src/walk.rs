@@ -89,6 +89,8 @@ pub(crate) trait Tree {
     fn is_webkit(&self, page: &Self::El) -> Result<bool, Lost>;
     /// Whether this is a page, though it says that it is a group. None if it can't be told.
     fn is_page(&self, group: &Self::El) -> Result<Option<bool>, Lost>;
+    /// Asks what sort of window this is and keeps the answer: the rows out of view come next, and can take all the time.
+    fn met(&self, window: &Self::El) -> Result<(), Lost>;
     /// What this is in.
     fn parent(&self, el: &Self::El) -> Result<Self::El, Lost>;
 }
@@ -129,7 +131,7 @@ pub(crate) fn read<T: Tree>(
             walk.kept.small.insert(w.clone());
         }
     }
-    let (out, late) = walk.fill()?;
+    let (out, late) = walk.meet().and_then(|()| walk.fill())?;
     let cut = late || walk.cut;
     let (loading, rows) = (walk.loading, walk.rows);
     kept.tidy(&out, &rows);
