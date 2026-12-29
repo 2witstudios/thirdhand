@@ -103,7 +103,15 @@ pub const MOST_SHIPPED: usize = 16_601;
 /// And 42 for Windows' own cryptography, which checks what a phone signed, and 68 to ask at phones beside the window: whether
 /// the session is locked, and this computer's name. And 70 for the window in which the person picks their phone's code, and 257 for
 /// the settings on this PC: phones, "Never ask me", the stop, and the icon beside the clock that opens them.
+/// And 618 for a page that its browser isn't drawing, as with the display off. It was told as it had been, 60 of 60 times, and
+/// an agent pressed what had become another button. It is looked at before each look, after it and right before each step, and counts
+/// only once it has been drawn for 3 s, as on a Mac: 50 ms was too short for a busy one, 25 of 374 were old or wrong. Some of them wait until all
+/// that happened to its window has been heard, which can take long on a busy computer.
+/// And 19 so that a page which comes back in the same tab, as with Back, isn't taken for one that a link led to.
 /// And 3 to say that a minimised app was put back on the person's screen, as the Mac does.
+/// And 3 so that no other program can say in our name that all news of windows was heard.
+/// And 84 more: Chrome names an open list as the window its page is drawn in, 192 of 194 times that a page was refused in ordinary use. Our
+/// preview comes once as we begin, not twice, which kept a covered page busy. And a page that no window's walk took is said to be missing.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
@@ -122,7 +130,7 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/asking/"], 1_841),
     // The last 202 are for the windows for files: which of their parts are used, and which keys go there. A step could rename a file.
     // And 17 so that keys go into the field for the name of a file to save: it was never recognised, and Return after a name was refused.
-    // 96 are for Firefox's pages, which aren't used: it doesn't say whether it is drawing them.
+    // 24 are for Firefox's pages, which aren't used: it doesn't say whether it is drawing them.
     // 35 so that the browsers stop drawing covered pages once thirdhand has ended, also after one that was ended by force.
     // 33 so that a key goes only if what it was judged for still has the cursor, also where an app draws its own fields. No answer in
     // time is a no. And 6 because what is general in three long files has one of its own.
@@ -133,7 +141,9 @@ const APART: [(&[&str], usize); 8] = [
     // 4 to wait until a row that was just scrolled to is called by its own name, and not by that of the row in its place before.
     // And 11 tell which page asked for such a window, by the rule that both systems share now.
     // 1 says that no other browser is named yet.
-    (&["crates/windows/", "app/windows/"], 9_469),
+    // 679 so that a page of Chrome or Edge is told and used only while its browser draws it. 13 of those say that a page is still loading
+    // also where another window of the browser has one, and 18 that a question which the browser doesn't answer is never taken for an answer.
+    (&["crates/windows/", "app/windows/"], 10_147),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
