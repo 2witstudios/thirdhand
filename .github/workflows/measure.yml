@@ -1,13 +1,9 @@
 name: Measure
-on: { push: { branches: [pu/measure-page-pr3] } }
+on: { push: { branches: [pu/measure-dark] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
-  server:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 24
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
-    steps:
+  steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: rustup toolchain install
       - run: |
@@ -45,36 +41,22 @@ jobs:
           # An app with nothing but Windows' own window for files.
           & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /out:app\windows\suite\build\Filebox.exe app\windows\suite\Filebox.cs; if ($LASTEXITCODE) { exit 1 }
       # Beside it: main as it is, and ours with the answer of `led` dropped again.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: 22aee4885dabe899dc5787b2c18a978cb9c0009a, path: before }
       - name: Main's program and the planted one
         shell: bash
         run: |
-          cargo build --release --locked -p windows-hands --example probe; cp target/release/examples/probe.exe app/windows/suite/build/
-          python -X utf8 .github/plant.py led loading bare framed; ls -l app/windows/suite/build/at-full*
+          (cd before && CARGO_TARGET_DIR=../target-main cargo build --release --locked -p thirdhand-windows --example at-full)
+          cp target-main/release/examples/at-full.exe app/windows/suite/build/at-full-before.exe
+          python -X utf8 .github/plant.py early; ls -l app/windows/suite/build/at-full*
       - uses: actions/upload-artifact@v4
         with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
-  # What decides whether the quick first look stays: without it nothing else has to run.
-  first:
-    needs: build
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 14
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], browser: [chrome, edge] } }
-    env: { PYTHONUTF8: 1 }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: actions/download-artifact@v4
-        with: { name: "suites-${{ matrix.os }}" }
-      - run: ./.github/clear-desktop.ps1
-      - timeout-minutes: 3
-        run: python app/windows/suite/web/probe.py ${{ matrix.browser }}
-      - if: success() || failure()
-        timeout-minutes: 8
-        run: python app/windows/suite/web/fresh.py ${{ matrix.browser }} 12
   suite:
-    needs: [build, first]
+    needs: build
     runs-on: ${{ matrix.os }}
     # Pages that aren't drawn wait 3 s in each round: some 15 minutes with 8 of each kind, by run 52503516651.
     timeout-minutes: ${{ startsWith(matrix.suite, 'web/undrawn.py') && 28 || 12 }}
-    strategy: { fail-fast: false, max-parallel: 5, matrix: { os: [windows-2025, windows-11-arm], suite: [quick.py, web/shell.py chrome 3, web/shell.py edge 3, web/shell.py chrome 4 framed, web/stopped.py chrome 12, web/stopped.py chrome 18 bare, web/late.py chrome 8, web/late.py edge 8, web/test.py, beside.py, web/previews.py chrome 5, web/undrawn.py chrome tiny 8, web/undrawn.py edge heavy 8] } }
+    strategy: { fail-fast: false, max-parallel: 5, matrix: { os: [windows-2025, windows-11-arm], suite: [web/dark.py chrome 4 like, web/dark.py edge 4 like, web/fresh.py chrome 12 early, web/fresh.py edge 12 early] } }
     env: { PYTHONUTF8: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -97,39 +79,3 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: "seen-${{ matrix.os }}-${{ strategy.job-index }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }
-  toolkits:
-    needs: [build, first]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy: { fail-fast: false, max-parallel: 2, matrix: { os: [windows-2025, windows-11-arm], apps: [electron, web] } }
-    env: { PYTHONUTF8: 1, PROOF: proof-apps }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { ref: pu/proof-win, path: proof-apps }
-      - id: apps
-        uses: actions/cache@v4
-        with: { path: proof-apps/build/proof, key: "proof-apps-${{ matrix.os }}-${{ hashFiles('proof-apps/proof/apps/windows/**') }}" }
-      - name: Their test apps
-        if: steps.apps.outputs.cache-hit != 'true'
-        run: proof-apps/proof/apps/windows/build.ps1
-      - name: Electron
-        if: contains(matrix.apps, 'electron')
-        working-directory: proof-apps/proof/apps/electron
-        run: npm install --no-audit --no-fund; npx install-electron
-      - uses: actions/download-artifact@v4
-        with: { name: "suites-${{ matrix.os }}" }
-      - name: Clear the desktop
-        run: ./.github/clear-desktop.ps1
-      - name: Test
-        timeout-minutes: 8
-        run: python app/windows/suite/toolkits.py ${{ matrix.apps }}
-      - name: Keys into a page from behind, in Electron and in WebView2
-        if: (success() || failure()) && contains(matrix.apps, 'electron')
-        timeout-minutes: 5
-        run: |
-          python app/windows/suite/chromium.py electron proof-apps/proof/apps/electron/node_modules/electron/dist/electron.exe; $bad = $LASTEXITCODE
-          python app/windows/suite/chromium.py webview; exit ($bad -bor $LASTEXITCODE)
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with: { name: "seen-toolkits-${{ matrix.os }}-${{ strategy.job-index }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }
