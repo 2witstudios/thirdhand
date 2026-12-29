@@ -161,28 +161,53 @@ pub(super) fn their_own(t: &mut Try) {
 }
 
 /// A press on a menu item does something only right after macOS said that it can be used, and says "done" all the same. So the page
-/// tells whether its text was selected, also while it keeps the browser busy.
-pub(super) fn an_item_does_what_it_says(t: &mut Try, modes: &[(&'static str, usize)]) {
-    for &(mode, least) in modes {
+/// tells whether its text was selected, also while it keeps the browser busy. What is said has to be so each time. How often the time in
+/// front is enough is up to chance in Chrome: with 40 tries on macOS 15 and 35 on 26 it was so 39 and 31 times, and 23 and 27 times with
+/// a busy page, and 0.3.0 did hardly better (run 52610958982). By these numbers it is red without a cause about twice in 100 runs.
+pub(super) fn an_item_does_what_it_says(t: &mut Try, modes: &[&'static str]) {
+    for &mode in modes {
         // Safari has no answer in 5 s from the busiest. There it counts only that nothing is said to be done that the page doesn't have.
-        let least = if mode == "busy" && t.browser == "Safari" { 0 } else { least };
+        let least = match (t.browser, mode) {
+            ("Safari", "menu") => 10,
+            ("Safari", "light") => 1,
+            ("Safari", _) => 0,
+            (_, "menu") => 7,
+            _ => 2,
+        };
         *t.wants.lock().unwrap() = mode;
         std::thread::park_timeout(Duration::from_secs(2));
-        let mut done = Vec::new();
+        t.got.lock().unwrap().clear();
+        let (mut done, mut took) = (Vec::new(), Vec::new());
         for _ in 0..10 {
             timed::told();
+            // What came after the last one was counted is wrong too: it was refused, or the page had it already.
+            let late = std::mem::take(&mut *t.got.lock().unwrap()).len();
+            if late > 0 {
+                done.push((false, late));
+            }
             let (out, _) = t.act(true, &json!({"do": "menu", "target": "Edit > Select All"}));
             let lent: Vec<_> = out.borrowed.iter().map(|b| b.took).collect();
             println!("       lent for {lent:.0?}, and in front meanwhile: {:?}", timed::told());
             // A busy page is late to tell.
-            std::thread::park_timeout(Duration::from_secs(1));
-            done.push((!out.failed, t.came().len()));
+            let from = clock::now();
+            std::thread::park_timeout(Duration::from_secs(if out.failed { 2 } else { 1 }));
+            let had = || t.got.lock().unwrap().len();
+            while !out.failed && had() == 0 && clock::now().since(from) < Duration::from_secs(5) {
+                std::thread::park_timeout(Duration::from_millis(50));
+            }
+            done.push((!out.failed, had()));
+            if !out.failed {
+                took.push(lent.iter().sum::<Duration>());
+            }
         }
         let said = done.iter().filter(|(said, _)| *said).count();
+        took.sort();
+        let middle = took.get(took.len() / 2);
         println!(
-            "       Select All, {mode}: {said} of 10 said to be done, and how often the page had it: {done:?}"
+            "       Select All, {mode}: {said} of 10 said to be done, at least {least}, the middle one lent for {middle:.0?}, and how often \
+             the page had it: {done:?}"
         );
-        let right = done.iter().all(|(said, had)| *said == (*had > 0)) && said >= least;
+        let right = done.iter().all(|(said, had)| *had == usize::from(*said)) && said >= least;
         t.check(&format!("an item does what it says, {mode}"), right, &done);
     }
     *t.wants.lock().unwrap() = "";

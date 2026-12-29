@@ -292,7 +292,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         ("a folder", &|t| a_folder(t, made)),
         ("not that kind", &|t| not_that_kind(t)),
         // With the page's window alone, and at the end with those that the rows between bring: whether they cost the time.
-        ("a menu item, one window", &|t| nowhere::an_item_does_what_it_says(t, &[("menu", 10)])),
+        ("a menu item, one window", &|t| nowhere::an_item_does_what_it_says(t, &["menu"])),
         ("another window, young", &|t| beside::another_window(t, one, short)),
         ("another window", &|t| beside::another_window(t, one, Duration::from_secs(4))),
         ("their window", &|t| beside::their_window(t)),
@@ -300,9 +300,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         ("names", &|t| nowhere::names(t, one)),
         ("keys that open", &|t| nowhere::keys_that_open(t, one)),
         ("their own", &|t| nowhere::their_own(t)),
-        ("a menu item", &|t| {
-            nowhere::an_item_does_what_it_says(t, &[("menu", 10), ("light", 1), ("busy", 1)])
-        }),
+        ("a menu item", &|t| nowhere::an_item_does_what_it_says(t, &["menu", "light", "busy"])),
     ];
     rows.iter().for_each(|(name, row)| t.goes_through(name, row));
     let _ = std::fs::remove_dir_all(at);
