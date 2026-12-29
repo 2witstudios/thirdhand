@@ -11,6 +11,11 @@ if (how == "later") setTimeout(() => frame("presentation"), 2000);
 if (how == "turned") { frame(""); setTimeout(() => document.querySelector("iframe").setAttribute("role", "presentation"), 2000); }
 // The frame shows an allowed page until it goes on to the other website.
 if (how == "goes") { frame("presentation", `http://127.0.0.1:${location.port}/inner`); setTimeout(() => { document.querySelector("iframe").src = other; }, 12000); }
+// The forbidden website writes a link that looks like the beginning of an allowed page, with as little around it as it can have.
+if (how == "forged") frame("none", other + "?forged");
+if (how == "forged-hidden") { frame("none", other + "?forged-hidden"); document.querySelector("iframe").setAttribute("aria-hidden", "true"); }
+if (how == "forged-nested") frame("presentation", `http://127.0.0.1:${location.port}/outer?forged`);
+if (how.startsWith("srcdoc")) { frame(how == "srcdoc" ? "none" : "", "about:blank"); document.querySelector("iframe").srcdoc = "<p>Forbidden words</p><label>Forbidden field <input oninput='parent.say(`inner typed`)'></label><button onclick='parent.say(`inner`)'>Forbidden button</button>"; }
 if (how == "same-site") frame("presentation", `http://127.0.0.1:${location.port}/inner`);
 if (top == window) { say("open"); fetch("/goes", { cache: "no-store" }).then(r => r.text()).then(t => { location.href = t.split(" ")[1]; }); }
 </script>

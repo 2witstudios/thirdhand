@@ -2,7 +2,7 @@
 
   writable.py chrome|edge    exits 1 if one was told, named or used wrongly, or told old"""
 from drawing import *
-KINDS = ("plain", "design", "body", "html", "frame"); test = Page(sys.argv[1], "writable?plain")
+KINDS = ("plain", "design", "body", "html", "frame", "role", "design-role"); test = Page(sys.argv[1], "writable?plain")
 def goes(how):
     at = len(test.w.posts); test.w.goes.put(f"go {test.w.url}writable?{how}"); fine = until(lambda: test.since("open", at), 10); time.sleep(4); return fine
 def tries(how, whose):
