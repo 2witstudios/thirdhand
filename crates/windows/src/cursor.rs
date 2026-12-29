@@ -61,29 +61,30 @@ impl Session {
         let known_sort = known.as_ref().map_or(0, |n| n.key.1);
         let (own, key) = (known.clone().filter(|n| n.focused), known.map(|n| n.key));
         let system = || uia::focused().map(|e| (e.number_in_system(), read::sort(&e).0));
-        // The trial: both answers are asked for, the old one decides, and each is told.
-        let claims = own.is_some();
-        let sort = known_sort;
-        let both = clock::in_time(until, move || {
+        // The trial: the old answer decides. The new one is that, and Windows' own word beside it, by the same moment.
+        let (claims, sort, left) = (own.is_some(), known_sort, clock::left(until).as_millis());
+        let seen = std::sync::Arc::new(std::sync::Mutex::new((None, 0)));
+        let tell = seen.clone();
+        let named = clock::in_time(until, move || {
             let began = std::time::Instant::now();
-            let named = system();
-            let small = began.elapsed().as_micros();
-            let again = std::time::Instant::now();
-            let _ = uia::focused_whole();
-            let whole = again.elapsed().as_micros();
             let old = match own {
                 Some(n) => read::again(&n).filter(|n| n.focused).map(|n| n.key),
-                None => named.clone(),
+                None => system(),
             };
-            Some((old, named, small, whole))
+            *tell.lock().unwrap() = (Some(old.clone()), began.elapsed().as_micros());
+            Some(if claims { system() } else { old })
         });
-        let (now, named, small, whole) = both.unwrap_or_default();
-        let new = !claims || now.is_some() && now == named;
+        let (old, took) = seen.lock().unwrap().clone();
+        let now = old.clone().flatten();
+        let fits = |k: &Option<read::Key>| k.is_some() && (*k == key || !types);
+        let new = named.clone().flatten() == now && now.is_some();
         clock::trace(&format!(
-            "STILL claims {claims} old {} new {new} judged {sort} named {:?} small {small} whole {whole} same number {}",
+            "STILL claims {claims} old {} new {new} fits {} judged {sort} named {:?} oldlate {} newlate {} took {took} left {left}",
             now.is_some(),
-            named.as_ref().map(|k| k.1),
-            now.as_ref().map(|k| &k.0) == named.as_ref().map(|k| &k.0)
+            fits(&now),
+            named.as_ref().and_then(|n| n.as_ref().map(|k| k.1)),
+            old.is_none(),
+            named.is_none()
         ));
         let Some(now) = now else { return false };
         let told = || self.nodes.values().any(|n| n.key == now && n.control.role.acts());

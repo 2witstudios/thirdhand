@@ -71,6 +71,7 @@ sealed partial class MainWindow : Window
         var suggest = new AutoSuggestBox { Width = 200 }; AutomationProperties.SetName(suggest, "Suggest"); suggest.TextChanged += (s, _) => s.ItemsSource = new[] { s.Text + "a", s.Text + "b", s.Text + "c" };
         var amount = new NumberBox { Width = 200, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline }; AutomationProperties.SetName(amount, "Amount");
         var kinds = Stack(Orientation.Vertical, Field("Plain"), town, suggest, amount, rows);
+        if (Environment.GetEnvironmentVariable("PROOF_KIND") is string only) foreach (var one in kinds.Children.Where(e => AutomationProperties.GetName(e) != only).ToArray()) kinds.Children.Remove(one);
         kinds.PreviewKeyDown += (_, k) => Log.Write("key there", "", k.Key.ToString());
         all.Children.Insert(1, kinds);
         Content = all;

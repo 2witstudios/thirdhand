@@ -68,6 +68,7 @@ sealed class MainWindow : Window
         var rows = new ListBox { ItemsSource = new[] { "Row one", "Row two", "Row three", "Row four", "Row five" }, Height = 90, Width = 200 }; AutomationProperties.SetName(rows, "Rows");
         var table = new DataGrid { ItemsSource = Enumerable.Range(1, 6).Select(n => new Line { First = $"Cell {n}", Second = $"Other {n}" }).ToList(), Height = 130, Width = 300, CanUserAddRows = false }; AutomationProperties.SetName(table, "Table");
         var kinds = Stack(Orientation.Vertical, Field("Plain"), town, rows, table);
+        if (Environment.GetEnvironmentVariable("PROOF_KIND") is string only) foreach (var one in kinds.Children.Cast<UIElement>().Where(e => AutomationProperties.GetName(e) != only).ToArray()) kinds.Children.Remove(one);
         kinds.PreviewKeyDown += (_, k) => Log.Write("key there", "", k.Key.ToString());
         ((StackPanel)Content).Children.Insert(1, kinds);
         if (Shared.Claims)

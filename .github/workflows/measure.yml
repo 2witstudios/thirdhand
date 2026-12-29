@@ -1,12 +1,12 @@
 name: Measure
-on: { push: { branches: [pu/measure-still-kinds] } }
+on: { push: { branches: [pu/measure-still-kinds-2] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
   kinds:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], part: [electron, wpf, winui] } }
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -14,8 +14,18 @@ jobs:
         run: |
           rustup toolchain install; mkdir -p app/windows/suite/build
           cargo build --release --locked -p thirdhand-windows --bins --examples && cp target/release/thirdhand.exe target/release/examples/at-full.exe app/windows/suite/build/
-      - run: proof/apps/windows/build.ps1 wpf, winui
+      - if: matrix.part != 'electron'
+        run: proof/apps/windows/build.ps1 ${{ matrix.part }}
+      - if: matrix.part == 'electron'
+        run: |
+          New-Item -ItemType Directory electron | Out-Null; Set-Location electron; npm init -y | Out-Null; npm install electron --no-audit --no-fund; npx install-electron
+          "ELECTRON=$((Get-ChildItem node_modules/electron/dist/electron.exe).FullName)" >> $env:GITHUB_ENV
       - run: ./.github/clear-desktop.ps1
       - shell: bash
         run: |
-          n=0; for a in "web 4 chrome" "web 4 edge" "wpf 6" "winui 6"; do echo "=== $a"; timeout 600 python app/windows/suite/kinds.py $a || { echo "BROKE OFF: $a"; n=1; }; done; exit $n
+          r() { echo "=== $*"; timeout 420 python app/windows/suite/kinds.py "$@" || { echo "BROKE OFF: $*"; n=1; }; }; n=0
+          case ${{ matrix.part }} in
+            electron) r web 4 electron ;;
+            wpf) for k in Plain Town Rows Table; do r wpf 4 only $k; done; for k in Plain Town Rows; do r wpf 6 only $k busy; done ;;
+            winui) for k in Plain Town Suggest Amount Rows; do r winui 4 only $k; done; for k in Plain Town Rows; do r winui 6 only $k busy; done ;;
+          esac; exit $n
