@@ -1,6 +1,7 @@
 #!/bin/sh
 # Plants one fault after another in the engine's receipts, guard and borrowing, and sees the generated
-# lists notice each, or the test that is named after an @, which for `lib` is those inside the engine. Works on copies.
+# lists notice each, or the test that is named after an @, which for `lib` is those inside the engine. A name that begins
+# with `server-` is for that crate. Works on copies.
 #   ./faults.sh                every fault
 #   ./faults.sh old-doubts     that one
 #   PART=0/8 ./faults.sh       the first of every eight, and so on up to 7/8
@@ -8,7 +9,7 @@
 set -eu
 cd "$(dirname "$0")"
 
-# name ~ file in crates/engine/src ~ what is there ~ what stands there instead
+# name ~ file in the src of its crate ~ what is there ~ what stands there instead
 faults() {
   cat <<'LIST'
 shown-confirms ~ receipt.rs ~ let reached = took || ~ let reached = true ||
@@ -429,7 +430,8 @@ undrawn-minimised-counts-everywhere@minimised ~ lacks.rs ~ let apart = minimised
 undrawn-step-without-a-window@minimised ~ done_on.rs ~ !minimised(view.why(window)) ~ true || !minimised(view.why(window))
 undrawn-closes-it@undrawn ~ done_on.rs ~ Action::Keys(chord, _) if chord.commands() && chord.key == "w" => !stays, ~ Action::Keys(chord, _) if chord.commands() && chord.key == "w" => true,
 undrawn-minimised-and-off-everywhere@minimised ~ lacks.rs ~ [Some(MINIMISED), Some(MINIMISED_AND_OFF)] ~ [Some(MINIMISED)]
-undrawn-front-with-the-display-off@minimised ~ lacks.rs ~ if [MINIMISED, COVERED].contains ~ if [MINIMISED, MINIMISED_AND_OFF, COVERED].contains
+undrawn-front-with-the-display-off@minimised ~ lacks.rs ~ MINIMISED => "Begin ~ MINIMISED | MINIMISED_AND_OFF => "Begin
+undrawn-front-for-a-covered-page@undrawn_apps ~ lacks.rs ~ COVERED => "A piece of its window has to be in sight, and the person can move what lies over it", ~ COVERED => "Begin with a `front` step to have it there",
 undrawn-windows-know-one-reason@minimised ~ done_on.rs ~ !minimised(view.why(window)) ~ view.why(window) != Some(crate::MINIMISED)
 undrawn-others-know-one-reason@minimised ~ done_on.rs ~ !minimised(Some(*why)) ~ *why != crate::MINIMISED
 undrawn-unread-dialog-is-closed@undrawn_later ~ held.rs ~ filter(|d| !unread(d) && now.get(d.id).is_none()) ~ filter(|d| now.get(d.id).is_none())
@@ -438,6 +440,11 @@ undrawn-unread-choice-is-gone@undrawn ~ held.rs ~ !unread(c) && if left ~ if lef
 undrawn-choice-ends-with-its-window@undrawn ~ held.rs ~ !read || now.lost(c, before); ~ now.lost(c, before);
 undrawn-minimised-ends-a-choice@minimised ~ held.rs ~ !read || now.lost(c, before); ~ !read;
 put-back-unsaid@used ~ front.rs ~ find(|s| s.put_back) ~ find(|s| s.put_back && s.back == Back::Kept)
+server-quits-in-the-middle@quitting ~ work.rs ~ |now| now.running > 0) ~ |_| false)
+server-quit-waits-for-the-whole-call@quitting ~ host.rs ~ chat.ended() || self.host.work.ends() ~ chat.ended()
+server-begins-as-it-ends@quitting ~ work.rs ~ if now.ends || now.is_closed() ~ if now.is_closed()
+server-late-yes-at-the-end@quitting ~ host.rs ~  && !ends() ~
+server-quit-waits-for-an-answer@quitting ~ host.rs ~ self.patience, &ends, ask) ~ self.patience, &|| false, ask)
 undrawn-choice-on-another-website@undrawn_later ~ held.rs ~ maybe || here.contains(&page) ~ maybe || true
 selected-option-not-told-behind@selected_options ~ draft.rs ~ c.selected && in_list(c) && ~ c.selected && in_list(c) && c.role == Role::Row &&
 selected-option-says-nothing-of-it@selected_options ~ asking.rs ~ beside(&|c| c.selected && in_list(c)) ~ beside(&|c| c.selected && c.role == Role::Row)
@@ -453,7 +460,7 @@ LIST
 work() {
   copy=$1; mkdir "$copy"
   git ls-files --cached --others --exclude-standard | while read -r f; do [ ! -f "$f" ] || echo "$f"; done | tar -cf - -T - | tar -xf - -C "$copy"
-  cd "$copy/crates/engine"
+  cd "$copy"
   # Whatever the caller has set: in a shared folder one worker would test another's fault.
   export CARGO_TARGET_DIR="$copy/target"
   missed=0
@@ -461,11 +468,12 @@ work() {
     name=${line%% ~ *} rest=${line#* ~ } test=generated
     case $name in *@*) test=${name#*@} ;; esac
     case $test in lib) in=--lib ;; *) in="--test $test" ;; esac
-    file=src/${rest%% ~ *} rest=${rest#* ~ }
+    case $name in server-*) crate=server ;; *) crate=engine ;; esac
+    file=crates/$crate/src/${rest%% ~ *} rest=${rest#* ~ }
     was=${rest% ~*} now=${rest##* ~} now=${now# }
     cp "$file" kept
     WAS=$was NOW=$now perl -0pi -e 'my ($w, $n) = @ENV{qw(WAS NOW)}; s/\\n/\n/g for $w, $n; s/\Q$w\E/$n/ or exit 3' "$file" || { echo "GONE     $name: $file no longer says that"; missed=1; cp kept "$file"; continue; }
-    said=$(LISTS=${LISTS:-100000} cargo test --profile proof -q -p engine $in 2>&1) && ok=1 || ok=0
+    said=$(LISTS=${LISTS:-100000} cargo test --profile proof -q -p $crate $in 2>&1) && ok=1 || ok=0
     printf '%s\n' "$said" > said
     if [ $ok = 0 ] && grep -q 'The shortest list\|HANG\|--- FAILED' said; then
       echo "noticed  $name: $(sed -n 's/^\(HANG: \)\{0,1\}\(seed .*\)/\1\2/p; s/ --- FAILED$//p' said | sort -r | head -1 | cut -c1-110)"
@@ -483,7 +491,8 @@ work() {
 there() {
   faults | perl -e 'while (<STDIN>) {
     chomp; my ($name, $file, $was) = split / ~ /; $was =~ s/ ~$//; $was =~ s/\\n/\n/g; $all++;
-    if (!exists $text{$file}) { local $/; open(my $in, "<", "crates/engine/src/$file"); $text{$file} = $in ? <$in> : ""; }
+    $file = ($name =~ /^server-/ ? "server" : "engine") . "/src/$file";
+    if (!exists $text{$file}) { local $/; open(my $in, "<", "crates/$file"); $text{$file} = $in ? <$in> : ""; }
     my $n = () = $text{$file} =~ /\Q$was\E/g;
     if ($n != 1) { print "$name: $file says that $n times, not once\n"; $bad++; }
   } print "$all faults, each in one place\n" unless $bad; exit($bad || !$all ? 1 : 0)'

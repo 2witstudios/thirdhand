@@ -234,7 +234,10 @@ impl Hands for Mac {
     }
 
     fn person(&self) -> Person {
-        pool(|| Person { front: front::now(), idle: touch::still() })
+        pool(|| {
+            front::back::somebody();
+            Person { front: front::now(), idle: touch::still() }
+        })
     }
 
     fn give_back(&self) {

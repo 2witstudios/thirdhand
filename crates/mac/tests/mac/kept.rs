@@ -146,8 +146,10 @@ impl Trial {
             for n in 0..self.rounds / 5 * self.times {
                 self.look();
                 let (left, before) = (mark(), area());
-                self.presses(if forward { self.bar(false) } else { "Leave it" });
-                said(left, "away", 10_000).expect("it wasn't left");
+                // By the page itself: Chrome's own Back, pressed past the hands, led nowhere from here (run 52480100943).
+                self.presses(if forward { "Return" } else { "Leave it" });
+                let gone = said(left, "away", 10_000);
+                assert!(gone.is_some(), "it wasn't left: {}", self.look().text);
                 pause(600);
                 let (from, away) = (mark(), area());
                 let told = comes();

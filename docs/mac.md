@@ -240,9 +240,11 @@ Read from the layouts by a program that presses nothing. That an app goes by the
   one was pressed in 160 of 160 (macOS 15 and 26, run 52437220106); with an idle page that stayed covered, in 4 of 4 and 8 of 8.
 - **So such a page isn't told and nothing in it is used**, and the agent hears why (`src/drawn.rs`). It counts as drawn if a piece of its
   window of 20 points each way can be seen on a display that is on, between all the windows in front of it. A window that is clear counts as
-  one that covers: macOS doesn't say what can be seen through it. It is asked before and after each read, and again right before a step. The way on is a `front`
-  step. If all windows of the app are minimised, that takes one out of the Dock, and the receipt says so. It brings the app and not a certain window, so of two windows of one
-  browser the covered one stays covered.
+  one that covers: macOS doesn't say what can be seen through it. It is asked before and after each read, and again right before a step. A
+  window that others cover wholly stays out of reach until a piece of it is in sight, also with a `front` step: the front is back with the
+  person within moments, their window lies over it again, and the page never gets its 3 seconds (32 ms on macOS 15, run 52497360901). If all
+  windows of the app are minimised, a `front` step takes one out of the Dock, and the receipt says so. It brings the app and not a certain
+  window, so of two windows of one browser the covered one stays covered.
 - **Which engine it is** says the page and no list of browsers. Only WebKit's web areas answer `AXPreventKeyboardDOMEventDispatch`, and only
   Chromium's elements `ChromeAXNodeId`.
 - **Only what was tried goes on**, by engine and by case: a page in sight of Chromium's (Electron's apps too), and one in sight in Safari.
@@ -251,13 +253,18 @@ Read from the layouts by a program that presses nothing. That an app goes by the
 - **Just back in sight:** a page counts as in sight only once it has been in sight for 3 seconds without a break: its window, and its tab in
   that window (`src/sight.rs`). thirdhand waits that out itself and then looks anew, before a look and before a step, and after `front`. If
   it can't tell since when, the 3 seconds begin then. So does another page in the same tab, as a browser can have kept it from before (Back,
-  Forward) and shows it as it was. It doesn't if it came within 2 s after the agent's own click, Return or address in that window and the
-  person has touched nothing from 2 s before it on, nor does a reload. The time was chosen by Chrome's busy scripts that were tried, of 2 s
-  at most, and isn't measured for Safari. Until it is over a read says that there is no answer yet, and the engine asks again, so the
-  person's stop works. While the front is lent for a moment there is no time to wait, and such a page isn't told.
+  Forward) and shows it as it was. It doesn't if it came within 2 s after the agent's own click, Return or address in that window, the
+  person has touched nothing from 2 s before it on, and it is none of the last 500 pages that thirdhand saw. Nor does a reload. So a page that
+  the person had open and no agent has read isn't waited for if the agent goes back to it by a button in the page (from the code, not
+  measured). The time was chosen by Chrome's busy scripts that were tried, of 2 s at most, and isn't measured for Safari. Until it is over a
+  read says that there is no answer yet, and the engine asks again, so the person's stop works. While the front is lent for a moment there is no time to wait, and such a page isn't told.
   - **What is a break** is looked at every 250 ms until nobody has asked for 60 s, so a page that stays in sight is waited for once: the
     window covered or minimised, the display off, the Mac locked or asleep, another tab. Chrome goes on drawing until it has been covered for 1 s, by
     its source. A screen saver counts as a window over all of the screen, and that isn't measured.
+  - **A page in Safari whose script is often busy** counts as a break too, though it stays in sight: a browser that says for 0.8 s neither which
+    tab nor which page it shows isn't known any more. Safari's page doesn't answer while it is busy, and it is asked first, so its tab has no
+    time left to. Busy for 1.5 of every 4 s it was told in 7 of 30 looks on macOS 15 and 3 of 30 on 26 (run 52470313425), and in 29 of 30 on
+    each without that question. Chrome answers all the while: 29 of 30.
   - **Another tab** is a break also if the person left the shown one and came back between two looks. The browser is asked whether the tab is
     still selected. A window that shows no tabs can't be asked, as in full screen without its bar. There another page begins them anew, also after
     a link, and one that was left and came back between two looks isn't noticed. That is read from the code and has no row on a Mac.
@@ -645,6 +652,10 @@ Measured by quitting, forcing and killing the app in front, 5 times each on both
   until it is there, as when an app came forward by itself.
   Twice in one run macOS 15 did put Finder there, 8 to 11 ms after the process had ended and 14 to 27 ms before AppKit had lost the app
   (run 52220211873). So the next point holds for both systems.
+  If the person's own app ends and they click nothing, nobody has the front, and there is nobody to give it back to: an agent's `front` was
+  refused for that after 10 s, some 14 s after the end (run 52488502846). It would have stayed so until an app came. So once the
+  engine wants to know whose the front is, and nobody has had it and their hands were still for 1.5 s, Finder is asked for.
+  Not sooner: Spotlight can have their keys then, and it isn't told as the app in front.
 - **macOS 26:** 15 of 15 times the app that had been in front before was reported in front, and 0.3 to 5 ms later that the
   other had ended. Until then macOS often still says that it runs. A third app can come instead of the person's: twice in one run
   it was Finder (52215233225). AppKit still had the app that was killed, so Finder was taken for the person's choice, and stayed. Its
