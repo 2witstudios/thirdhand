@@ -111,6 +111,17 @@ class Test:
             display(True); began = time.perf_counter(); back = self.known(); print(f"LIT {k}: the page is told as it is now: {back}, {round((time.perf_counter() - began) * 1000)} ms after the display came on", flush=True)
             ok, said, _ = self.c.act(self.app, ("click", f"Option {self.n}")); until(lambda: self.since("pressed", at), 1)
             if not self.since("pressed", at): bad(f"lit {k}: {said[:300]!r}")
+    def in_sight(self, rounds):
+        """A page in sight is told as it is, and pressed. Without this row a program that refuses every page would have no old look and no wrong press."""
+        got = collections.Counter()
+        for _ in range(rounds):
+            came = self.changes(); told = self.known(); at = len(self.w.posts); _, out, _ = self.c.act(self.app, ("click", f"Option {self.n}")); pressed = until(lambda: self.since("pressed", at), 1)
+            got["told and pressed" if came and told and pressed else "NOT TOLD" if not told else "NOT PRESSED"] += 1
+            if not (came and told and pressed): print("  ", out[:400], flush=True)
+            if not told: break
+        print(f"IN SIGHT: {dict(got)}", flush=True)
+        if got["told and pressed"] < rounds: bad(f"in sight: {dict(got)}")
+        return got["told and pressed"]
     def second(self):
         """Another window of the browser, minimised, with the display on and then off. The look says of each window why its page isn't told."""
         mine = lambda: [h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))]
@@ -131,7 +142,9 @@ if __name__ == "__main__":
     browser, page, many = sys.argv[1], sys.argv[2], int(sys.argv[3]); busy = [multiprocessing.Process(target=burn, daemon=True) for _ in range(os.cpu_count() if "busy" in sys.argv else 0)]
     test = Test(browser, page)
     try:
-        test.c = mcp.start(full=True); test.price("as it is"); [p.start() for p in busy]
+        test.c = mcp.start(full=True)
+        if not test.in_sight(8): raise SystemExit("a page in sight isn't told or pressed, so nothing else here would say anything")
+        test.price("as it is"); [p.start() for p in busy]
         wrong, all_ = test.rounds("as it is", many); print(f"SUM as it is: {wrong} wrong of {all_}", flush=True)
         if wrong or all_ < many * 5: bad(f"{wrong} wrong of {all_} rounds that count")
         got = test.covered("as it is", max(5, many // 2))

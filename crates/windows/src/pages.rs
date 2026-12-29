@@ -24,7 +24,7 @@ use crate::act::after;
 use crate::desk::{self, Win, at};
 use crate::read::{self, Node, Walk};
 use crate::uia::{self, Element};
-use crate::{No, clock, ears, front, lock, preview};
+use crate::{No, clock, drawn, ears, front, lock, preview};
 
 /// The browser window that takes the keys.
 pub(crate) fn browser(windows: &[Win]) -> Option<isize> {
@@ -39,6 +39,9 @@ pub(crate) fn browser_of(node: &Node, windows: &[Win]) -> Option<isize> {
 
 /// Sees that a browser's pages can be read. True if they may still be coming.
 pub(crate) fn wake(pid: u32, windows: &[Win]) -> bool {
+    if drawn::fault("TRIAL_FIREFOX") && windows.iter().any(|w| w.class == "MozillaWindowClass") {
+        return preview::show(pid);
+    }
     let Some(window) = browser(windows) else { return false };
     let folded = unfold(pid, window);
     let new = preview::show(pid);

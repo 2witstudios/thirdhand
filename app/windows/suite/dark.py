@@ -75,6 +75,8 @@ else:
     try:
         c = mcp.start(full=True)
         if KIND == "firefox": [covered_for(s) for s in (1, 5, 20, 60, 1, 20, 60)]; u.ShowWindow(H(THEIRS), 7); time.sleep(1)
-        rounds("the mend", one); os.environ["TRIAL_BLIND"] = "1"; c = mcp.start(full=True); rounds("without looking", one)
+        rounds("the mend", one)
+        if KIND == "firefox": os.environ["TRIAL_FIREFOX"] = "1"; c = mcp.start(full=True); print("WITH OUR PREVIEW WINDOW", flush=True); [covered_for(s) for s in (1, 20, 60, 60)]; u.ShowWindow(H(THEIRS), 7); time.sleep(1); rounds("our preview", one); del os.environ["TRIAL_FIREFOX"]
+        os.environ["TRIAL_BLIND"] = "1"; c = mcp.start(full=True); rounds("without looking", one)
     finally: session.screen_on(); subprocess.run(["taskkill", "/F", "/T", "/PID", app], capture_output=True)
 print("\n".join(f"| {KIND} | {label} | {name} | {dict(got)} |" for (label, name), got in SUM.items()), flush=True); mcp.stop(); person.kill(); os._exit(0)

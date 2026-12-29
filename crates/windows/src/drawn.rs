@@ -86,7 +86,7 @@ fn since(page: isize) -> Option<Moment> {
 }
 
 /// Whether what a page told at this moment was how it is.
-fn fault(name: &str) -> bool {
+pub(crate) fn fault(name: &str) -> bool {
     std::env::var_os(name).is_some()
 }
 
