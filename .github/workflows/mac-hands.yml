@@ -25,3 +25,4 @@ jobs:
         if: "!cancelled()"
       - run: ./faults.sh named-by-a-frame
         if: "!cancelled()"
+
