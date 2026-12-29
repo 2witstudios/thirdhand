@@ -26,7 +26,8 @@ impl Session {
         let node = self.nodes.values().find(has).or_else(|| self.drawn(desk::root(window)));
         // A list isn't told, only its rows are. Keys pressed in one go to the row that is selected.
         let mut rows = self.nodes.values().filter(|n| n.host == window && n.control.selected);
-        let row = rows.next().filter(|n| n.control.role == Role::Row && rows.next().is_none());
+        let one = |n: &&Node| n.control.role == Role::Row || n.control.role == Role::Option && n.of.is_none();
+        let row = rows.next().filter(|n| one(n) && rows.next().is_none());
         Some(node.or(row).map_or(ELSEWHERE, |n| n.control.id))
     }
 
