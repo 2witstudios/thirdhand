@@ -82,6 +82,10 @@ impl Trial {
             self.case(name, *want);
             println!("       {:?} for it", clock::now().since(from));
         }
+        // Last, as its tab stays open and is called by its whole address.
+        if wanted("paper") {
+            self.paper();
+        }
         self.took.sort();
         let at = |part: usize| self.took.get(self.took.len() * part / 100).copied().unwrap_or_default();
         println!("       {} reads: half within {:?}, 95 of 100 within {:?}", self.took.len(), at(50), at(95));
@@ -95,7 +99,11 @@ impl Trial {
 
     /// Opens this address in it. Chrome gets a profile of its own.
     fn show(&self, name: &str) {
-        let (address, mut open) = (self.address(name), Command::new("open"));
+        self.open(&self.address(name));
+    }
+
+    fn open(&self, address: &str) {
+        let mut open = Command::new("open");
         open.args(["-a", self.browser]);
         if self.browser == "Safari" {
             open.arg(address);
@@ -282,7 +290,8 @@ impl Trial {
         let person = Person::default();
         let call = Call { caller: Caller::at(Level::Full), person: &person, cancelled: &|| false };
         let look = self.engine.look(&call, Some(self.browser), None, None).text;
-        if inner > 0 && !look.contains("Inner") {
+        let own_words = |said: &str| said.contains("Inner") && !said.contains("Inner title");
+        if view.controls.iter().any(|c| own_words(&words(c))) && !look.lines().any(own_words) {
             self.bad(name, format!("without any rule it isn't told either: {look}"));
         }
         if name == "busy" {
