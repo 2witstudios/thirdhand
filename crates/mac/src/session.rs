@@ -82,12 +82,16 @@ impl Session {
     pub(crate) fn read(&mut self, scope: Scope, until: Moment) -> Result<View, Trouble> {
         clock::trace_read(|| "to read".to_owned());
         self.forget_wrote();
+let part = crate::clock::Probe::of("PART wake");
         self.wake.ask(&self.app, &self.key, until);
+drop(part);
         let at = clock::now();
         let sorts = &self.sorts;
         let early = self.kept.next().map(|w| Early::ask(w, &self.questions, &sorts.borrow(), until));
         let asked = clock::now();
+let part = crate::clock::Probe::of("PART which windows");
         let top = self.app.ask(&self.top, until);
+drop(part);
         // The time is given to macOS with each question, and it doesn't always keep to it.
         let late = clock::now().since(until);
         if late > Duration::from_millis(20) {
@@ -131,7 +135,9 @@ impl Session {
             return Err(Trouble::Cannot(LOCKED));
         }
         clock::trace_read(|| format!("{} windows known", real.len()));
+let part = crate::clock::Probe::of("PART drawn, before");
         let before = self.drawn.before(&real, until)?;
+drop(part);
         let asking = Asking {
             questions: &self.questions,
             rows: &self.rows,
@@ -141,23 +147,38 @@ impl Session {
             early: RefCell::new(early),
             texts: RefCell::default(),
         };
+let part = crate::clock::Probe::of("PART the controls");
         let (mut controls, cut, loading) =
             walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
+drop(part);
+let part = crate::clock::Probe::of("PART the cursor");
         let focus = self.focus(focus);
+drop(part);
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
+let part = crate::clock::Probe::of("PART listen");
         self.listen(until);
+drop(part);
+let part = crate::clock::Probe::of("PART withheld");
         let more = panels::withheld(&mut controls, |c| panels::about(self.kept.el(c.id), until));
+drop(part);
         let more = more.map_err(trouble)?;
         let mut view = View { at, controls, focus, default, files, cut, loading, ..View::default() };
+let part = crate::clock::Probe::of("PART file windows");
         view.file_windows = self.files.windows(&mut view, |id| self.kept.el(id), until);
+drop(part);
         // Its reason is the first that is found, and says more.
         view.withheld.extend(panels::but_rows(more, &view.controls));
+let part = crate::clock::Probe::of("PART waits");
         let waits = self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
+drop(part);
         view.loading |= waits;
         view.pageless = if waits { Vec::new() } else { self.wake.misses(&view) };
         let kept = &self.kept;
-        if self.drawn.leaves_out(&mut view, &before, &real, |id| kept.el(id), self.key == SAFARI, until)? {
+let part = crate::clock::Probe::of("PART drawn, after");
+        let again = self.drawn.leaves_out(&mut view, &before, &real, |id| kept.el(id), self.key == SAFARI, until);
+drop(part);
+        if again? {
             return self.read(scope, until);
         }
         Ok(view)

@@ -27,6 +27,7 @@ impl Value {
 impl El {
     /// The names of what it says of itself.
     pub(crate) fn names(&self, until: Moment) -> Result<Vec<String>, Lost> {
+        let _probe = crate::clock::Probe::of("names");
         self.hurry(until)?;
         let mut out: *const CFArray = null();
         // SAFETY: `out` is ours to write to, and what it is given belongs to us: an array of names.

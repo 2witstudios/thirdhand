@@ -54,6 +54,33 @@ fn traced() -> Option<&'static OsString> {
     SET.get_or_init(|| std::env::var_os("THIRDHAND_TRACE")).as_ref()
 }
 
+static PROBED: std::sync::Mutex<Vec<(String, Duration)>> = std::sync::Mutex::new(Vec::new());
+
+/// A question or a part of the work. It is written down as it ends.
+#[derive(Debug)]
+pub struct Probe(String, Instant);
+
+impl Probe {
+    /// Begins one.
+    pub fn of(what: impl Into<String>) -> Probe {
+        Probe(what.into(), Instant::now())
+    }
+}
+
+impl Drop for Probe {
+    fn drop(&mut self) {
+        let took = self.1.elapsed();
+        if let Ok(mut all) = PROBED.lock() {
+            all.push((std::mem::take(&mut self.0), took));
+        }
+    }
+}
+
+/// All since the last time.
+pub fn probed() -> Vec<(String, Duration)> {
+    PROBED.lock().map(|mut all| std::mem::take(&mut *all)).unwrap_or_default()
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 #[path = "../tests/unit/clock.rs"]

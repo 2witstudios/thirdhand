@@ -55,6 +55,10 @@ name = "engine"
 harness = false
 
 [[test]]
+name = "item"
+harness = false
+
+[[test]]
 name = "web"
 harness = false
 

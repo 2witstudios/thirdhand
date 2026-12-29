@@ -216,7 +216,9 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
         items.into_iter().find(|i| i.title == *name).ok_or(No::Gone)
     };
     let mut asked = clock::now();
+let part = crate::clock::Probe::of("PART the item");
     let mut found = find()?;
+drop(part);
     let doubtful = front::lost_by(run).map(|at| at + quirks::MENU_KEPT).filter(|end| clock::now() < *end);
     if let Some(end) = doubtful.filter(|_| found.enabled) {
         // That could be from when its app was in front.
@@ -243,9 +245,15 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
     }
     s.menus.hold = None;
     // One can have come since the look, and what has the cursor counts last of all.
+let part = crate::clock::Probe::of("PART a window that came");
     s.files.come(until)?;
+drop(part);
+let part = crate::clock::Probe::of("PART the same files");
     s.files.same(until)?;
+drop(part);
+let part = crate::clock::Probe::of("PART may choose");
     panels::may_choose(s, until)?;
+drop(part);
     clock::trace(&format!("an item is pressed {:?} after it was asked for", clock::now().since(asked)));
     act::perform(s, &found.el, &["AXPress"], until)
 }

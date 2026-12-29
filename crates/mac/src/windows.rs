@@ -47,6 +47,7 @@ const HERE: CGWindowListOption = CGWindowListOption::OptionOnScreenOnly;
 
 /// What the window server says of these windows, the front one first. No app is asked.
 fn told(which: CGWindowListOption) -> Option<CFRetained<CFArray<CFDictionary<CFString, CFType>>>> {
+    let _probe = crate::clock::Probe::of("the window server");
     let all = CGWindowListCopyWindowInfo(which, 0)?;
     // SAFETY: it is a list of such dictionaries, as its documentation says.
     Some(unsafe { CFRetained::cast_unchecked(all) })

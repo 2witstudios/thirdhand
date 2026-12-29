@@ -49,6 +49,7 @@ impl El {
     /// The same about it and all that is in it, in one question. Nothing where that can't be had: then each
     /// has to be asked.
     pub(crate) fn ask_whole(&self, names: &Names, until: Moment) -> Whole {
+        let _probe = crate::clock::Probe::of("ask_whole");
         if self.hurry(until).is_err() {
             return Whole(Vec::new());
         }

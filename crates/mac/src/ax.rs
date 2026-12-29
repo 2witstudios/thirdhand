@@ -198,6 +198,7 @@ impl El {
 
     /// One thing about it.
     pub(crate) fn get(&self, name: &'static str, until: Moment) -> Result<Value, Lost> {
+        let _probe = clock::Probe::of(format!("get {name}"));
         self.hurry(until)?;
         let mut out: *const CFType = null();
         // SAFETY: `out` is ours to write to, and what it is given belongs to us.
@@ -211,6 +212,7 @@ impl El {
     /// Whether it takes another value for this. Asked before anything is done, since an error afterwards doesn't say
     /// whether the app did something. One that can't say may take it.
     pub(crate) fn takes(&self, name: &'static str, until: Moment) -> Result<bool, Lost> {
+        let _probe = clock::Probe::of(format!("takes {name}"));
         self.hurry(until)?;
         let mut yes = 0;
         // SAFETY: `yes` is ours to write to.
@@ -227,6 +229,7 @@ impl El {
 
     /// Gives one thing about it another value.
     pub(crate) fn set(&self, name: &'static str, to: &CFType, until: Moment) -> Result<(), Lost> {
+        let _probe = clock::Probe::of(format!("set {name}"));
         self.hurry(until)?;
         // SAFETY: the value is of the sort this name takes, or the app says no.
         let error = unsafe { self.0.set_attribute_value(&CFString::from_static_str(name), to) };
@@ -235,6 +238,7 @@ impl El {
 
     /// Has it do something that it offers to do.
     pub(crate) fn perform(&self, action: &'static str, until: Moment) -> Result<(), Lost> {
+        let _probe = clock::Probe::of(format!("perform {action}"));
         self.hurry(until)?;
         // SAFETY: any name may be given. One that it doesn't know is refused.
         let error = unsafe { self.0.perform_action(&CFString::from_static_str(action)) };
@@ -243,6 +247,7 @@ impl El {
 
     /// The names of what it offers to do.
     pub(crate) fn actions(&self, until: Moment) -> Result<Vec<String>, Lost> {
+        let _probe = clock::Probe::of("actions");
         self.hurry(until)?;
         let mut out: *const CFArray = null();
         // SAFETY: `out` is ours to write to, and what it is given belongs to us: an array of names.
@@ -257,6 +262,7 @@ impl El {
 
     /// What of this app is at this place on the screen.
     pub(crate) fn at(&self, at: CGPoint, until: Moment) -> Result<El, Lost> {
+        let _probe = clock::Probe::of("at");
         self.hurry(until)?;
         let mut out: *const AXUIElement = null();
         // SAFETY: as above, and it is an element.
@@ -283,6 +289,7 @@ impl El {
 
     /// Has the app say when this happens, under this number. False if it couldn't be asked.
     pub(crate) fn tell(&self, to: &AXObserver, name: &'static str, key: usize, until: Moment) -> bool {
+        let _probe = clock::Probe::of(format!("tell {name}"));
         if self.hurry(until).is_err() {
             return false;
         }
@@ -327,6 +334,7 @@ impl El {
 
     /// Several things about it, for the price of one question. As many answers as names.
     pub(crate) fn ask(&self, names: &Names, until: Moment) -> Result<Vec<Value>, Lost> {
+        let _probe = clock::Probe::of(format!("ask {}", names.1));
         self.hurry(until)?;
         let mut out: *const CFArray = null();
         // SAFETY: `out` is ours to write to. What it is given belongs to us, so it is let go of in the end. The

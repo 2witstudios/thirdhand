@@ -61,13 +61,19 @@ const OPENS_A_MENU: &str = "it opens a menu, which would take the person's keybo
 
 /// Does what the permit says.
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
+let part = crate::clock::Probe::of("PART listen");
     s.listen(until);
+drop(part);
     s.wrote(None);
     // First, as it can wait for a window, and one can be covered meanwhile.
     let on = permit.action().control().filter(|c| c.in_page()).and_then(|c| s.kept.el(c.id));
+let part = crate::clock::Probe::of("PART files still");
     s.files.still(permit.action(), on, until)?;
+drop(part);
     if !matches!(permit.action(), Action::Fold(_)) {
+let part = crate::clock::Probe::of("PART drawn still");
         let window = s.drawn.still(permit.action().control(), until)?;
+drop(part);
         sight::steps(window.filter(|_| leads_on(permit.action())));
     }
     // "Cancel" takes a file's name as far as the person has written it (Safari on 26, run 52535580441).
