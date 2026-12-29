@@ -4,7 +4,7 @@ use std::ffi::c_void;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 
-use mac_hands::person::stop_key_now;
+use mac_hands::person::{StopKey, stop_key_now};
 use objc2_core_graphics::CGEventFlags;
 
 use super::{Asker, ESCAPE, at_hardware, pause, press, wait};
@@ -24,6 +24,8 @@ unsafe extern "C" {
         out: *mut *mut c_void,
     ) -> i32;
 }
+
+const PRESSES: usize = 40;
 
 /// A program that has the stop key for itself alone, until it is ended.
 pub(super) fn alone() {
@@ -67,12 +69,18 @@ impl Drop for Alone {
     }
 }
 
-/// The program that asks says again and again whether its stop key works, if this is "key".
+/// The program that asks says again and again whether its stop key works, if this is "key". With "key once" it does so only until it works:
+/// each look lets go of the key for a moment, and a press right then is lost (docs/mac.md, "The stop key").
 pub(super) fn says(how: &str) {
-    if how == "key" {
-        std::thread::spawn(|| {
+    let once = how == "key once";
+    if once || how == "key" {
+        std::thread::spawn(move || {
             loop {
-                eprintln!("the stop key is {:?}", stop_key_now());
+                let now = stop_key_now();
+                eprintln!("the stop key is {now:?}");
+                if once && now == StopKey::Works {
+                    return eprintln!("no more looks");
+                }
                 pause(300);
             }
         });
@@ -120,14 +128,26 @@ pub(super) fn tries(folder: &Path) {
     println!(
         "ok     it notices when another program takes the stop key for itself alone, and when it is back"
     );
-    let (one, two) = (Asker::start(folder, "one", "key"), Asker::start(folder, "two", "key"));
-    for asker in [&one, &two] {
-        becomes(asker, "Works");
+    // Two that look in the same moment can each take the other for another app, so the second starts once the first has looked.
+    let quiet = |name| {
+        let asker = Asker::start(folder, name, "key once");
+        wait("the last look", || asker.log().contains("no more looks").then_some(()));
+        asker
+    };
+    let (one, two) = (quiet("one"), quiet("two"));
+    let both = || [&one, &two].map(heard);
+    let mut missed = Vec::new();
+    for press in 1..=PRESSES {
+        let was = both();
+        pressed();
+        let news = both().into_iter().zip(was).map(|(now, was)| now - was).collect::<Vec<_>>();
+        if news != [1, 1] {
+            missed.push((press, news));
+        }
     }
-    pressed();
+    println!("       {PRESSES} presses of the stop key, heard by the two {:?} times", both());
+    assert!(missed.is_empty(), "each hears of each press once, but not of these: {missed:?}");
     for asker in [&one, &two] {
-        wait("both to hear the stop key", || (heard(asker) > 0).then_some(()));
-        assert_eq!(heard(asker), 1, "each hears of each press once");
         assert!(
             !asker.log().contains("it has the focus"),
             "the stop key gave it the focus:\n{}",
