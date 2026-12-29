@@ -17,6 +17,8 @@ const WHY: &str = "A window of the system's for files is open. Only its rows, it
     and cancel are used there, and the name of a file that is being saved: anything else could rename a file or throw it away. \
     So nothing was done.";
 const NAME: &str = "it is the name of a file, which could be renamed";
+const HALF: &str = "the name of a file is being written there, and this could take it as far as it stands. \
+    It has to be finished first";
 /// Whoever hears it may not know of such a window.
 pub(crate) const NOT_NOW: &str =
     "it can't be used now, so nothing was sent. Look again, and use what shows there";
@@ -134,17 +136,9 @@ pub(crate) fn may_leave(s: &Session, until: Moment) -> Result<(), No> {
     let is_page = |el: El| el.get("AXRole", until).is_ok_and(|role| role.text() == "AXWebArea");
     let page = std::iter::successors(cursor.clone(), up).take(DEEP).any(is_page);
     let (all, free) = surrounds(s, cursor.as_ref(), page, until)?;
-    let name = || if all.is_empty() { Some(NOT_NOW) } else { is_a_name(&all).then_some(NAME) };
+    let name = || if all.is_empty() { Some(NOT_NOW) } else { is_a_name(&all).then_some(HALF) };
     let why = if free { None } else { name() };
     why.map_or(Ok(()), |why| Err(No::Cannot(why)))
-}
-
-/// The same for a click or the like. Nothing is written by it, so it goes also where nobody can tell what has the cursor.
-pub(crate) fn may_press(s: &Session, until: Moment) -> Result<(), No> {
-    match may_leave(s, until) {
-        Err(No::Cannot(NOT_NOW)) => Ok(()),
-        may => may,
-    }
 }
 
 /// What is around this, itself first, and whether that is free for anything: no such window is open.

@@ -67,11 +67,15 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         let window = s.drawn.still(permit.action().control(), until)?;
         sight::steps(window.filter(|_| leads_on(permit.action())));
     }
-    // "Cancel" takes a file's name as far as the person has written it (Safari on 26, run 52535580441).
-    if let Action::Press(c) | Action::Open(c) | Action::Set(c, _) | Action::Unfold(c) | Action::Pick { of: c, .. } = permit.action()
-        && !c.in_page()
-    {
-        panels::may_press(s, until)?;
+    // "Cancel" takes a file's name as far as the person has written it (Safari on 26, run 52535580441). Nothing is written by a click, so
+    // it goes also where nobody can tell what has the cursor.
+    let own =
+        matches!(permit.action(), Action::Fold(_) | Action::Focus(_) | Action::Write(..) | Action::Keys(..));
+    if !own && permit.action().control().is_some_and(|c| !c.in_page()) {
+        match panels::may_leave(s, until) {
+            Err(No::Cannot(panels::NOT_NOW)) => {}
+            may => may?,
+        }
     }
     match permit.action() {
         Action::Press(c) => press(s, c, until),
