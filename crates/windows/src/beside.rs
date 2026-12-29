@@ -50,6 +50,8 @@ pub(crate) fn came(window: isize) {
 }
 
 fn back(app: u32, window: isize, theirs: isize, since: u64) {
+    // Windows can report it before it is so.
+    ears::until(app, quirks::FRONT, || desk::front() == Some(window));
     let called = || {
         // What brought them to their own window is heard a little later.
         let after = since + quirks::HEARD.as_millis() as u64;

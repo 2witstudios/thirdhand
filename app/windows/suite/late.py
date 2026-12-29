@@ -37,7 +37,8 @@ try:
             fronts = Fronts(); switch_to(u.FindWindowW(None, "Theirs")); came = time.time() * 1e6; person = Person(); agent.join(); time.sleep(.6); person.stop(); fronts.on = False; got["out"] += c.look(app.id)[1]
             rows = own(); heard = [r for r in rows if r["what"] in ("saved", "selected", "changed") and r["control"] != "Theirs"]; late = bool(heard) and heard[0]["at"] > came
             whole = arrived(past, past + rows, person.typed); told = "A key of the person's came" in got["out"] or "the person came to another" in got["out"]
-            if late or NAME == "win32": found += 1; print(f"{name}: keys whole {whole}, typed {len(person.typed)}, there {len(rows) and sum(r['control'] == 'Theirs' for r in rows)}, told {told}, {title()!r} in front at the end; ms: {fronts.all[:14]}; heard {[(round((r['at'] - came) / 1000), r['what'], str(r['value'])[:20]) for r in heard[:3]]}; {re.sub(chr(10), ' / ', got['out'])[24:170]}", flush=True)
+            found += late or NAME == "win32"
+            if late or NAME == "win32" or title() != "Theirs" or not (whole or told): print(f"{name}: keys whole {whole}, typed {len(person.typed)}, there {len(rows) and sum(r['control'] == 'Theirs' for r in rows)}, told {told}, {title()!r} in front at the end; ms: {fronts.all[:14]}; heard {[(round((r['at'] - came) / 1000), r['what'], str(r['value'])[:20]) for r in heard[:3]]}; {re.sub(chr(10), ' / ', got['out'])[24:170]}", flush=True)
             seen[name, "done after they came" if late else "done before or not at all", "keys whole" if whole else "KEYS LOST", "told" if told else "not told", title()] += 1
 finally: order.close(); app.close(); mcp.stop()
 for w, n in seen.items(): print(n, *w, sep=" | ")
