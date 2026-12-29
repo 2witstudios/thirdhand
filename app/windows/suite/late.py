@@ -30,10 +30,11 @@ def others():
         return True
     u.EnumWindows(EACH(each), 0); return found
 def list_opens(before):
-    """The choice from WinUI's list works in the list, a window of its own, from about 105 ms after that opened, for some 25 ms."""
+    """The choice from WinUI's list works in the list, a window of its own: from about 105 ms after that opened, for some 25 ms, and earlier
+    on a machine where it opens faster."""
     end = time.time() + 1
     while set(others()) <= set(before) and time.time() < end: time.sleep(.001)
-    time.sleep(when.uniform(.105, .14))
+    time.sleep(when.choice((when.uniform(.105, .14), when.uniform(0, .105))))
 try:
     find_field(app); print(f"## {NAME}", flush=True)
     for name, do in STEPS.items():
