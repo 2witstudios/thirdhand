@@ -105,8 +105,9 @@ fn give<T>(
 /// go of it in time: one can ask something in a box as a field is left, and the focus goes on only once that is closed.
 pub(crate) fn window(node: &Node, until: Moment) -> Result<bool, No> {
     let window = classic::field(node).map_or(node.window, |(field, _)| field);
-    let (host, held, left) = (node.host, Cell::new(false), Cell::new(false));
-    let has = || held.get() || left.get() || desk::focus_of(window) == Some(window);
+    // Whether it was asked for at all. Nothing if the app holds it up.
+    let (host, asked) = (node.host, Cell::new(Some(true)));
+    let has = || asked.get() != Some(true) || desk::focus_of(window) == Some(window);
     let take = || {
         if has() {
             return;
@@ -114,11 +115,11 @@ pub(crate) fn window(node: &Node, until: Moment) -> Result<bool, No> {
         let app = desk::app_of(window);
         // The threads are parted before anything is laid back: while they are joined, that would wait for the app.
         let moves = move || {
-            let mut asked = false;
+            let mut goes = false;
             order::kept(app, || {
                 // To get here takes some milliseconds, and they may have clicked in them.
-                asked = free(host).is_ok();
-                if !asked {
+                goes = free(host).is_ok();
+                if !goes {
                     return;
                 }
                 // SAFETY: takes nothing.
@@ -129,18 +130,16 @@ pub(crate) fn window(node: &Node, until: Moment) -> Result<bool, No> {
                     clock::trace("the focus: asked for, and back");
                 }
             });
-            asked
+            goes
         };
-        let asked = boxes::waited(app, until, moves);
-        held.set(asked.is_none());
-        left.set(asked == Some(false));
+        asked.set(boxes::waited(app, until, moves));
     };
     let gave = give(node, quirks::FRONT, take, has);
-    if left.get() {
+    if asked.get() == Some(false) {
         return Err(No::THEIRS);
     }
     let (_, there) = gave?;
-    if held.get() { Err(No::Hung) } else { Ok(there) }
+    asked.get().map(|_| there).ok_or(No::Hung)
 }
 
 /// To a control of the app in front.

@@ -10,6 +10,8 @@
 //! - `back` doesn't ask whose the front is.
 //! - `back` compares the windows themselves, and not by `claim::number`.
 //! - It does that also for a window that can be used.
+//!
+//! And one in `src/focus.rs`: `window` doesn't ask once more right before it takes the focus.
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
@@ -18,6 +20,7 @@ use std::time::Duration;
 use engine::guard::{Case, Guard, Permit, Verdict};
 use engine::rules::{Caller, Level, Whose};
 use engine::table::Table;
+use engine::view::View;
 use hands::contract::Stage;
 use hands::{Action, App, Hands, Scope};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
@@ -183,12 +186,12 @@ fn a_click_behind_a_dialog_brings_it_up_for_good() {
     }
 }
 
-/// Leave to bring an app forward, as the engine gives it for a step that needs that.
-fn forward(form: &stage::Form, app: &App) -> Permit {
+/// Leave to do this in an app, as the engine gives it for a step.
+fn leave(form: &stage::Form, app: &App, does: impl FnOnce(&View) -> Action) -> Permit {
     let hands = &form.hands;
     let view = hands.read(app, Scope::Visible, hands.now() + Duration::from_secs(2)).unwrap();
     let caller = Caller { agent: Some(Whose::Connection(1)), ..Caller::at(Level::Full) };
-    let (action, now) = (Action::Front, hands.now());
+    let (action, now) = (does(&view), hands.now());
     let case = Case { app: app.clone(), action, view: &view, gone: &[], marked: false, stood: false, now };
     let judged = Guard::default().judge(&Table::new(caller, Vec::new()), case, None);
     let Verdict::Go(permit) = judged else { unreachable!("{judged:?}") };
@@ -215,7 +218,8 @@ fn a_lent_app_orders_its_own_windows() {
         let text = serde_json::json!([{ "do": "type", "target": "Name", "text": format!("a{round}") }]);
         let said = engine.act(&call, "Contract", &text).text;
         assert!(said.contains(&format!("= \"a{round}\"")), "it wasn't done, so this shows nothing: {said}");
-        let lent = form.hands.act(forward(&form, &app), form.hands.now() + Duration::from_secs(1));
+        let lent =
+            form.hands.act(leave(&form, &app, |_| Action::Front), form.hands.now() + Duration::from_secs(1));
         assert!(lent.is_ok(), "{lent:?}");
         comes("Contract");
         for title in ["Theirs", "Contract"] {
@@ -227,4 +231,42 @@ fn a_lent_app_orders_its_own_windows() {
         wait(&form.hands, "their app", || form.front() == run_of(elsewhere));
         println!("{round}, lent: it stayed as the app ordered it");
     }
+}
+
+/// Their click is just bringing the app forward as a field in its other window is about to get the focus. Asked for in the middle of
+/// that, Windows leaves nothing in front, and what they type goes nowhere until they click again.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn their_click_goes_before_the_focus() {
+    let folder = folder("focus");
+    let form = open(&folder, 0, "two");
+    let (elsewhere, app) = (shown(form.front().unwrap()), form.hands.find("Contract").unwrap());
+    let own = named("Theirs");
+    let mut lost = Vec::new();
+    for round in 0..80 {
+        switch_to(elsewhere);
+        wait(&form.hands, "another app", || form.front() == run_of(elsewhere));
+        pass(&form, 300);
+        let permit = leave(&form, &app, |view| {
+            let name = view.controls.iter().find(|c| c.label == "Name").unwrap();
+            Action::Write(name.clone(), format!("a{round}"))
+        });
+        // It takes the hands some milliseconds until they ask for the focus, and the click comes at each of them in turn.
+        let later = Duration::from_micros(200) * (round % 40);
+        let since = form.hands.now();
+        let did = std::thread::scope(|s| {
+            let does = s.spawn(|| form.hands.act(permit, since + Duration::from_secs(1)));
+            while form.hands.now().since(since) < later {
+                std::hint::spin_loop();
+            }
+            click_in(own);
+            does.join().unwrap()
+        });
+        pass(&form, 300);
+        println!("{round}, {later:?} after the step began: {:?} is in front, {did:?}", title_in_front());
+        if title_in_front() != "Theirs" {
+            lost.push((round, title_in_front()));
+        }
+    }
+    assert!(lost.is_empty(), "what they type goes elsewhere: {lost:?}");
 }
