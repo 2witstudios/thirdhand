@@ -118,10 +118,10 @@ def go_away(kind, c, w, k):
     if not until(lambda: reads(c, w) == w.n, 10, .1): print(f"ROUND {kind} {k}: the agent never knew the page to begin with", flush=True); return "never known", None
     seen_ok = covered(w.h) != kind.endswith("seen")
     if not begin(kind): print(f"ROUND {kind} {k}: it didn't begin; {session.state()}", flush=True); return "didn't begin", None
-    time.sleep(.3); old, since = w.n, len(w.posts); w.n += 1; w.goes.put(str(w.n)); came = until(lambda: said(w, "changed", since, w.n), 5); still = away(kind); ok, took = end(kind)
-    if not ok: raise RuntimeError(f"it never ended: {session.state()}")
-    t0, looks, true_at = look_until(lambda: reads(c, w), w.n); first = {w.n: "new", old: "OLD"}.get(looks[0][2], str(looks[0][2]))
-    return tell(kind, k, first, looks, true_at, bool(came and still and seen_ok), f"changed while it was so: {bool(came and still)}, covered as meant: {seen_ok}, the browser said {came and said(w, 'changed', since, w.n)[1]['seen']}, over after {took} s, flag {session.flags()}, desktop {session.desktop()}, page {[(round((a - t0) * 1000), s['what'], s['seen'], s['n']) for a, s in w.posts[since:]][:8]}", t0)
+    time.sleep(.3); old, since = w.n, len(w.posts); w.n += 1; w.goes.put(str(w.n)); came = until(lambda: said(w, "changed", since, w.n), 5); still = away(kind); inner = surface(w.h); trace = Traces(w.h); ok, took = end(kind)
+    if not ok: trace.end(); raise RuntimeError(f"it never ended: {session.state()}")
+    t0, looks, true_at = look_until(lambda: reads(c, w), w.n); shift = round((t0 - trace.began) * 1000); traces = [(ms - shift, *x) for ms, *x in trace.end()]; first = {w.n: "new", old: "OLD"}.get(looks[0][2], str(looks[0][2]))
+    return tell(kind, k, first, looks, true_at, bool(came and still and seen_ok), f"changed while it was so: {bool(came and still)}, covered as meant: {seen_ok}, inner window while it was so: {inner}, then (ms from the first look): {traces[:10]}, the browser said {came and said(w, 'changed', since, w.n)[1]['seen']}, over after {took} s, flag {session.flags()}, desktop {session.desktop()}, page {[(round((a - t0) * 1000), s['what'], s['seen'], s['n']) for a, s in w.posts[since:]][:8]}", t0)
 def go_native(kind, c, app, k):
     """The app changes a line of its own 0.7 or 0.8 s after a press, and writes down when. The lock comes in between."""
     button, word, what, other = (("Clear after 700 ms", "Cleared", "cleared", "All is well"), ("Check", "All is well", "answered", "Cleared"))[k % 2]; before = len(app.rows()); c.act(app.id, ("click", button)); began = begin(kind); at = time.time()
