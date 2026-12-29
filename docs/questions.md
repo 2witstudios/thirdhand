@@ -790,7 +790,9 @@ The window shows the same question and stays as long as the phone's. **The first
 
 ### thirdhand's settings on the PC
 
-Today thirdhand has no window on Windows but the question. This needs one more: **thirdhand's settings**, from its entry in the Start menu and its icon beside the clock. It lists the phones that can answer, each with its name, code and day, and with **Take off**. It has **Connect a phone**, "Never ask me", and the stop, and says what a locked PC means (part 4). It also says that phones and "Never ask me" last until thirdhand ends. Any program can open it. What gives a right in it is pressed only by part 6's rules. Taking a phone off, turning "Never ask me" off and stopping only take away, and may be pressed with keys too.
+Today thirdhand has no window on Windows but the question. This needs one more: **thirdhand's settings**, from its entry in the Start menu and its icon beside the clock. It lists the phones that can answer, each with its name, its code and how long it has been connected, and with **Take off**. It has **Connect a phone**, "Never ask me", and the stop, and says what a locked PC means (part 4). It also says that phones and "Never ask me" last until thirdhand ends. Any program can open it. What gives a right in it is pressed only by part 6's rules. Taking a phone off, turning "Never ask me" off and stopping only take away. **[later]** Those may be pressed with keys too.
+
+**In the first version** the settings are the question's own window with more buttons, so all of part 6 holds there, and no key and no screen reader works it yet. They open from the icon beside the clock and with `thirdhand settings`; the entry in the Start menu comes with an installer. **A question goes first**: the settings close as one comes, and are there again after it. "Quit thirdhand" ends it as `thirdhand quit` does. The level for programs that nobody vouches for isn't here: it is Ask.
 
 ### Connecting a phone
 
