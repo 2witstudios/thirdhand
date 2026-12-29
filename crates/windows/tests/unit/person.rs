@@ -18,30 +18,43 @@ fn only_a_session_that_is_in_use_and_unlocked_is_not_locked() {
 
 /// These tests have windows on it, so somebody could work there.
 #[test]
-fn the_session_of_these_tests_is_not_locked() {
-    assert!(!is_locked());
-    assert!(!computer().is_empty());
+fn the_session_of_these_tests_is_open() {
+    assert_eq!(shut(), None);
+    assert!(!is_locked() && can_work().is_ok() && !computer().is_empty());
+}
+
+#[test]
+fn only_the_ordinary_desktop_is_one_to_work_on() {
+    for (desktop, says) in [
+        (Some("Default"), None),
+        (Some("Screen-saver"), Some(Shut::Saver)),
+        (Some("Winlogon"), Some(Shut::Screen)),
+        (Some(""), Some(Shut::Screen)),
+        (None, Some(Shut::Screen)),
+    ] {
+        assert_eq!(on(desktop), says, "{desktop:?}");
+    }
 }
 
 /// Not knowing it in time counts as locked. One that hangs says nothing of the next, until too many do.
 #[test]
 fn a_look_without_an_answer_counts_as_locked() {
-    static LOOKS: Looks = Looks(AtomicUsize::new(0));
     static HANG: Looks = Looks(AtomicUsize::new(0));
     let hangs = || {
         loop {
             std::thread::park();
         }
     };
-    let soon = Duration::from_millis(20);
-    assert!(!LOOKS.locked(|| false, SOON) && LOOKS.locked(|| true, SOON));
+    let (soon, open, locked) = (Duration::from_millis(20), || None, Some(Shut::Locked));
+    assert_eq!((HANG.shut(open, SOON), HANG.shut(|| Some(Shut::Saver), SOON)), (None, Some(Shut::Saver)));
+    until_free(&HANG, 0);
     for _ in 1..Looks::MOST {
-        assert!(HANG.locked(hangs, soon));
+        assert_eq!(HANG.shut(hangs, soon), locked);
     }
-    assert!(!HANG.locked(|| false, SOON));
+    assert_eq!(HANG.shut(open, SOON), None);
     until_free(&HANG, Looks::MOST - 1);
-    assert!(HANG.locked(hangs, soon));
-    assert!(HANG.locked(|| false, SOON), "it has no thread left");
+    assert_eq!(HANG.shut(hangs, soon), locked);
+    assert_eq!(HANG.shut(open, SOON), locked, "it has no thread left");
 }
 
 /// A look gives its place back just after it said.
