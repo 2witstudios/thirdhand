@@ -41,8 +41,8 @@ jobs:
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
-      - name: Keys while something in a hidden frame has the cursor
+      - name: Lists on a page, with the mend
         if: "!cancelled()"
-        timeout-minutes: 50
-        env: { THIRDHAND_ROWS: keyed }
+        timeout-minutes: 10
+        env: { THIRDHAND_ROWS: ordinary }
         run: crates/mac/tests/hosted.sh frames

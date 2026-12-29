@@ -123,6 +123,9 @@ impl Trial {
             let (did, _, text) =
                 self.does(Caller::at(Level::Full), &json!([{ "do": "press", "target": "down" }]));
             println!("       without the rule, down: {did:?} {}", text.replace('\n', " | "));
+            if !did.iter().any(|d| d == "key") {
+                println!("       NOT SHOWN: that a key of the agent's arrives there without the rule");
+            }
         }
         full.contains("Inner text") && kept
     }
@@ -154,7 +157,8 @@ impl Trial {
                     println!("       DOESN'T COUNT, {key}: it couldn't be read");
                     continue;
                 };
-                println!("       the browser names {}", named(app.run as i32));
+                let names = named(app.run as i32);
+                println!("       the browser names {names}");
                 let cursor = view.focus.and_then(|f| view.controls.iter().find(|c| c.id == f));
                 println!(
                     "       the hands name {:?}, {:?}",
@@ -172,6 +176,14 @@ impl Trial {
                 persons(11, CGEventFlags::empty());
                 let had = heard("key");
                 println!("       {key}: {}", if had { "counts" } else { "DOESN'T COUNT, no cursor there" });
+                // If anything else is named, a key is judged by the page around the frame alone (`docs/mac.md`).
+                if had
+                    && !["AXButton \"Inner button\"", "AXTextField \"Inner field\""]
+                        .iter()
+                        .any(|n| names.starts_with(n))
+                {
+                    self.bad(name, format!("the frame has the cursor, and the browser names {names}"));
+                }
                 counts += u32::from(had);
                 there = had || !name.ends_with("-tab");
             }
