@@ -13,11 +13,11 @@ _A draft for the first Windows release. What isn't decided or measured yet stand
 
 **What thirdhand doesn't notice**
 
-- **If you end thirdhand with the Task Manager**, a browser it was working in can go on drawing its pages though they are covered, which costs some power. If you quit thirdhand itself, that doesn't happen. _Instead:_ quit it with `thirdhand quit`.
+- **If you end thirdhand with the Task Manager**, a browser it was working in can go on drawing its pages though they are covered, which should cost some power. It ends once thirdhand runs again. If you quit thirdhand itself, that doesn't happen. _Instead:_ quit it with `thirdhand quit`.
 
 **Before this can be published**
 
-- The Task Manager entry: what ends that state. To be checked against run 52489293615. The part about quitting is true only once the "previews end" change is in.
+- The Task Manager entry is measured (run 52489293615), but true only once the "previews end" change is in.
 - A page that the browser made ready before it was shown: the last trial decides whether thirdhand waits 3 seconds after a link (then that is a limit) or not. A tab that the browser had thrown away to save memory isn't measured.
 - Keys and a cursor that moves (`pu/cursor-last`): whether a busy page needs an entry.
 - Firefox: an entry if its change isn't in.
