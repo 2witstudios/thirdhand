@@ -9,6 +9,6 @@ ALL={"mend":lambda:None,
  "no-drawn":lambda:r("classic.rs","![BS_AUTORADIOBUTTON, BS_OWNERDRAW].contains(&kind)","kind != BS_AUTORADIOBUTTON"),
  "no-minimised":lambda:r("beside.rs"," && !drawn::folded(theirs)"," && (true || drawn::folded(theirs))"),
  "no-whose":lambda:r("beside.rs","front::known().theirs == Some(app.into()) &&","(true || front::known().theirs == Some(app.into())) &&"),
- "no-preview":lambda:r("choice.rs","if desk::is_launcher(window) { 0 } else { window }","if false { 0 } else { window }"),
+ "no-preview":lambda:r("beside.rs","map(|(w, since, _)| (w, since, true))","map(|(w, since, _)| (w, since, false))"),
  "no-dialog":lambda:r("beside.rs","claim::number(last) == claim::number(window)","last == window || claim::number(last) == 0")}
 ALL[sys.argv[1]]()

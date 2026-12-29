@@ -16,7 +16,7 @@ use crate::{clicks, clock, desk, ears, lock, quirks, uia};
 struct Last {
     /// The app they clicked in, unless they have pressed a key since.
     clicked: u32,
-    /// The window of it, or none. One of Windows' own, as the preview over the taskbar, only leads to one.
+    /// The window of it, or none.
     window: isize,
     /// Where they clicked, if that was on the taskbar.
     taskbar: Option<(i32, i32)>,
@@ -41,9 +41,7 @@ pub(crate) fn clicked(window: isize, spot: (i32, i32)) {
         // It can be in front and gone again before anybody sees it there.
         state(|s| s.lent.opened(window, clock::now()));
     }
-    let clicked = desk::app_of(window);
-    let window = if desk::is_launcher(window) { 0 } else { window };
-    *lock(&LAST) = Last { clicked, window, taskbar, escaped: false, windows: false };
+    *lock(&LAST) = Last { clicked: desk::app_of(window), window, taskbar, escaped: false, windows: false };
 }
 
 /// They pressed a key, or let go of it.
