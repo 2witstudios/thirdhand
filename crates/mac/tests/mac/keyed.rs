@@ -154,7 +154,7 @@ impl Trial {
                     println!("       DOESN'T COUNT, {key}: it couldn't be read");
                     continue;
                 };
-                println!("       the browser names {}", named(app.pid as i32));
+                println!("       the browser names {}", named(app.run as i32));
                 let cursor = view.focus.and_then(|f| view.controls.iter().find(|c| c.id == f));
                 println!(
                     "       the hands name {:?}, {:?}",
