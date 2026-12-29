@@ -2,7 +2,7 @@
 //! for a while. The page changes each time it is hidden, and its script is busy just as it is seen again: without that wait a look has its
 //! button as it was, and a press goes to what it has become. It opens windows and takes the front, so it runs on machines nobody is using:
 //! `cargo test -p mac-hands --test undrawn -- --ignored`.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(dead_code, unused_imports, unused_mut, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod covered;
 // Only a little of it is used here.
@@ -60,6 +60,10 @@ pub(crate) fn main() {
         !hardware::holds(),
         "an earlier test left a key like Command held, so no step would get the front"
     );
+    println!("ok     no key like Command is held");
+    if std::env::var("THIRDHAND_ONLY_HOLDS").is_ok() {
+        return;
+    }
     let main = MainThreadMarker::new().unwrap();
     front::watch(main);
     std::thread::spawn(|| {

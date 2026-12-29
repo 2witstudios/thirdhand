@@ -301,7 +301,10 @@ impl Tree for Asking<'_> {
 
     fn met(&self, window: &El) -> Result<(), Lost> {
         let Some(met) = &self.met else { return Ok(()) };
-        met.borrow_mut().insert(window.clone(), panels::about(Some(window.clone()), self.until)?);
+        let from = std::time::Instant::now();
+        let about = panels::about(Some(window.clone()), self.until);
+        crate::clock::trace(&format!("MET {} us, {}", from.elapsed().as_micros(), about.is_ok()));
+        met.borrow_mut().insert(window.clone(), about?);
         Ok(())
     }
 

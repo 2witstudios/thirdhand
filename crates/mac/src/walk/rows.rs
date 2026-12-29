@@ -105,7 +105,10 @@ impl<T: Tree> Walk<'_, T> {
                 if !late {
                     self.tree.ahead(row, false);
                     match self.row(row, &at) {
-                        Err(Lost::Late) => late = true,
+                        Err(Lost::Late) => {
+                            crate::clock::trace("LATE in the rows out of view");
+                            late = true;
+                        }
                         Err(lost) => return Err(lost),
                         Ok(held) => {
                             out.extend(held);

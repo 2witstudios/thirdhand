@@ -192,6 +192,17 @@ impl Trial {
 
     fn bad(&mut self, name: &str, what: String) {
         println!("       WRONG {what}");
+        // By eyes of its own, so that the rows after it are read as without this look.
+        let flags = objc2_core_graphics::CGEventSource::flags_state(
+            objc2_core_graphics::CGEventSourceStateID::HIDSystemState,
+        );
+        let mac = Mac::default();
+        let seen = mac.find(self.browser).map(|app| mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL));
+        let windows = seen.and_then(Result::ok).map(|v| {
+            let all = v.controls.iter().filter(|c| c.role == Role::Window);
+            all.map(Control::line).collect::<Vec<_>>()
+        });
+        println!("       AT THAT MOMENT held {flags:?}, windows {windows:?}");
         self.wrong.push(format!("{name}: {what}"));
     }
 
