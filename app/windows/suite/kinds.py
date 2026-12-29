@@ -33,6 +33,7 @@ try:
     in_front(); print(c.look(app.id)[1][:5000], flush=True)
     for n in range(ROUNDS):
         for kind, keys in KINDS.items():
+            if kind == "Fill" and n < ROUNDS - 1: continue  # the page is a big one from then on
             in_front(); seen = c.look(app.id)[1]; ref = re.search(rf'\[(e\d+)\] [^\n"]*"{re.escape(kind)}[ "]', seen); said = tried(kind, ref[1] if ref else kind, keys)
             if n == 0: print(f"--- {kind} ({ref[0] if ref else 'not in the look'}):", *[re.findall(r"^\d+\. .{0,170}", s, re.M) for s in said], sep="\n    ", flush=True)
             if web and "Address" in kind:
