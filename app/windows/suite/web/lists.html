@@ -14,7 +14,8 @@ const did = (list, what, option) => {
 const make = (tag, props = {}, ...inside) => { const e = Object.assign(document.createElement(tag), props); for (const k in props) if (/^aria-|^role$|^tabindex$/.test(k)) e.setAttribute(k, props[k]); e.append(...inside); return e; };
 // One of these is chosen by a click, and shows that. `role` is what it says it is.
 const among = (role, box, name, what, kind, options, text = o => `${name} ${o}`, after = () => {}) => options.map((o, n) => {
-  const e = make("div", { role, "aria-selected": String(!n) }, role === "row" ? make("span", { role: "gridcell" }, text(o)) : text(o));
+  const e = make("div", { role, "aria-selected": String(!n) }, role === "row" ? make("span", { role: "gridcell" }, `${name} cell ${o}`) : text(o));
+  if (role === "row") e.setAttribute("aria-label", text(o));  // its cell is told by itself, with a name of its own
   e.onclick = () => { for (const x of box.children) x.setAttribute("aria-selected", String(x === e)); after(o); did(`${name} ${kind}`, what, o); }; return e;
 });
 const put = (...inside) => all.append(make("div", { className: "row" }, ...inside)), box = (role, label, props = {}) => make("div", { role, "aria-label": label, ...props });

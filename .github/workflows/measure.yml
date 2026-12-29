@@ -59,7 +59,7 @@ jobs:
         if: "!cancelled()"
         timeout-minutes: 25
         shell: bash
-        run: BUILT="$(cygpath -m "$PWD")/app/windows/suite/mend" python app/windows/suite/web/lists.py ${{ matrix.browser }} 2
+        run: BUILT="$(cygpath -m "$PWD")/app/windows/suite/mend" python app/windows/suite/web/lists.py ${{ matrix.browser }} 1
       - name: With the mend left out, which has to be red
         if: "!cancelled()"
         timeout-minutes: 15

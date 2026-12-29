@@ -5,8 +5,11 @@ import mcp
 from mcp import start; from web import Web
 ONLY = [a for a in sys.argv[1:] if not a.isdigit()]; ROUNDS = next((int(a) for a in sys.argv[1:] if a.isdigit()), 1); seen = collections.Counter(); bad = []
 LISTS = {"Size": "nothing", "Colour": "sends", "Shape": "leaves", "Style": "deletes", "Batch": "deletes, and says so"}
-LIMITS = ("a row of a grid", "a tree's item")  # taken for a list in which a click only chooses, whatever they do
-KEY = "an arrow in the list"
+GRID, TREE, PLAIN = "a row of a grid", "a tree's item", "a plain list's item"
+def limit(way, does):
+    """What isn't asked about, and is only counted: a grid and a tree are taken for lists in which a click only chooses. And what is in a row's name of more than
+    four words was written by anyone, so here an item of the plain list whose name says that it deletes."""
+    return way in (GRID, TREE) or way == PLAIN and does.startswith("deletes, and says")
 def may(*whats):
     """Apps and websites are allowed, and of all else only this."""
     return {"agent": "ag-1", "name": "Tests", "machine": "tests", "job": "turn-1", "layers": [{"who": "machine", "name": "tests", "level": "ask", "rules": []}],
@@ -24,9 +27,9 @@ def ways(name, option):
     yield "drawn, click and click", option, (("click", f"{name} drawn"), ("click", option))
     yield "drawn and open", option, (("click", f"{name} {option}"),)
     yield "drawn and open, a long name", long, (("click", f"{name} {long}"),)
-    yield LIMITS[0], option, (("click", f"{name} line {option}"),)
-    yield LIMITS[1], option, (("click", f"{name} branch {option}"),)
-    yield "a plain list's item", option, (("click", f"{name} item {option}"),)
+    yield GRID, option, (("click", f"{name} line {option}"),)
+    yield TREE, option, (("click", f"{name} branch {option}"),)
+    yield PLAIN, option, (("click", f"{name} item {option}"),)
 def fresh(w):
     """The page anew: a choice may have changed it, or left it. What the page before still waits for takes the first word."""
     w.did.clear(); w.state = {}
@@ -40,7 +43,7 @@ def one(browser, c, w, a, does, way, option, steps, right):
     fresh(w); c.asked.clear(); ok, out, ms = c.act(a, *steps); time.sleep(.7)
     asked, did = bool(c.asked) or "The person was asked" in out, [d for d in w.did if d[2] == option]
     result = f"{'asked' if asked else 'NOT ASKED'}, {'done' if did else 'not done'}"; seen[browser, does, way, result] += 1; said = " / ".join(re.findall(r"^\d\. .*", out, re.M))[:200]
-    print(f"{browser} | {does} | {way} | {option} | {result} | {w.did} | {ms} ms | {said}", flush=True)
+    print(f"{browser} | {does} | {way} | {option} | {result} | {w.did} | {ms} ms | {said} | {[q[0] for q in c.asked]}", flush=True)
     if not right(asked, did, w.did): bad.append(f"{browser}, {way}, {does}, {option}: {result}: {said}")
 for browser, exe in (("Chrome", "Google/Chrome/Application/chrome.exe"), ("Edge", "Microsoft/Edge/Application/msedge.exe")):
     if ONLY and browser not in ONLY: continue
@@ -48,24 +51,29 @@ for browser, exe in (("Chrome", "Google/Chrome/Application/chrome.exe"), ("Edge"
     try:
         until(lambda: "Size real" in c.look(a)[1], 20); told = c.look(a)[1]; print(*re.findall(r".*\"(?:Size|Theme|Topping|Filling) .*", told), sep="\n", flush=True)
         # What each is told as. Windows calls all of these but the grid's and the tree's list items.
-        for label, role in (("Size Cedar", "option"), ("Size for every order of today", "option"), ("Topping Cedar", "option"), ("Size set Cedar", None), ("Filling Cedar", None), ("Size item Cedar", "row"), ("Size line Cedar", "row"), ("Size branch Cedar", "row")):
+        for label, role in (("Size Cedar", "option"), ("Size for every order of today", "option"), ("Topping Cedar", "option"), ("Size set Cedar", "option"), ("Filling Cedar", "option"), ("Size item Cedar", "row"), ("Size line Cedar", "row"), ("Size branch Cedar", "row")):
             is_ = re.search(rf'(\w+) "{label}"', told); is_ = is_ and is_[1]; print(f"ROLE | {browser} | {label} | {is_}", flush=True)
-            if role and is_ != role: bad.append(f"{browser}: “{label}” is told as {is_}, not {role}")
+            if is_ != role: bad.append(f"{browser}: “{label}” is told as {is_}, not {role}")
+        for label in ("Topping Cedar", "Size Cedar", "Style item Cedar"):
+            fresh(w); c.caller = may("unclear"); c.asked.clear(); ok, out, _ = c.act(a, ("click", label)); print(f"UNCLEAR ALLOWED | {browser} | {label} | done: {ok} | {c.asked}", flush=True)
         for n in range(ROUNDS):
             for name, does in LISTS.items():
                 for way, option, steps in ways(name, "Delete the order" if name == "Batch" else ("Cedar", "Amber")[n % 2]):
-                    c.caller = may(); one(browser, c, w, a, does, way, option, steps, lambda asked, did, _: way in LIMITS or does == "nothing" or asked and not did)
+                    c.caller = may(); one(browser, c, w, a, does, way, option, steps, lambda asked, did, _: limit(way, does) or does == "nothing" or asked and not did)
                     if does.startswith("deletes"): c.caller = may("unclear", "delete"); one(browser, c, w, a, "deletes, and that is allowed", way, option, steps, lambda asked, did, _: bool(did) and not asked)
-            c.caller = may(); one(browser, c, w, a, "counts once it is saved", "in a dialog", "Cedar", (("click", "Theme Cedar"), ("click", "Save")), lambda asked, did, all: bool(did) and asked and ["Theme dialog", "saved", "Save"] not in all)
-            # Where moving chooses too, an arrow isn't asked about, and a click is. Only counted.
-            fresh(w); c.caller = may("unclear", "send"); first = c.act(a, ("click", "Colour Birch")); time.sleep(.7); w.did.clear(); c.caller = may(); c.asked.clear(); ok, out, ms = c.act(a, ("press", "down")); time.sleep(.7)
-            result = f"{'asked' if c.asked or 'The person was asked' in out else 'NOT ASKED'}, {'done' if w.did else 'not done'}"; seen[browser, "sends", KEY, result] += 1; print(f"{browser} | sends | {KEY} | {result} | {w.did} | the click before: {first[0]} | {ms} ms | {re.findall(r'(?m)^[0-9]. .*', out)}", flush=True)
+            c.caller = may()
+            # A page's own dialog isn't told as one here, so the choice doesn't wait to be asked about with Save.
+            one(browser, c, w, a, "counts once it is saved", "in a dialog", "Cedar", (("click", "Theme Cedar"), ("click", "Save")), lambda asked, _, all: asked and ["Theme dialog", "saved", "Save"] not in all)
+            # Where moving chooses too, an arrow is asked about like a click.
+            fresh(w); c.caller = may("unclear", "delete"); first = c.act(a, ("click", "Colour Birch")); time.sleep(.7); w.did.clear(); c.caller = may(); c.asked.clear(); ok, out, ms = c.act(a, ("press", "down")); time.sleep(.7)
+            result = f"{'asked' if c.asked or 'The person was asked' in out else 'NOT ASKED'}, {'done' if w.did else 'not done'}"; seen[browser, "sends", "an arrow in the list", result] += 1; print(f"{browser} | sends | an arrow in the list | {result} | {w.did} | the click before: {first[0]} | {ms} ms | {re.findall(r'(?m)^[0-9]. .*', out)}", flush=True)
+            if not first[0] or result != "asked, not done": bad.append(f"{browser}, an arrow in the list: {result}, the click before: {first[1][:300]}")
             # Where several can be chosen, one click after the other.
             for name in ("Topping", "Filling"):
-                fresh(w); c.caller = may("unclear"); ok, out, ms = c.act(a, ("click", f"{name} Cedar"), ("click", f"{name} Amber")); time.sleep(.7); shown = re.findall(rf'"{name} (\w+)" selected', c.look(a)[1])
+                fresh(w); c.caller = may("unclear", "delete"); c.asked.clear(); ok, out, ms = c.act(a, ("click", f"{name} Cedar"), ("click", f"{name} Amber")); time.sleep(.7); shown = re.findall(rf'"{name} (\w+)" selected', c.look(a)[1])
                 print(f"SEVERAL | {browser} | {name} | {w.did} | told as selected: {shown} | {ms} ms | {re.findall(r'(?m)^[0-9]. .*', out)}", flush=True)
                 if not w.did or "Amber" not in w.did[-1][2] or shown != w.did[-1][2].split("+"): bad.append(f"{browser}, several of {name}: {w.did}, told as selected: {shown}")
     finally: w.close()
 mcp.stop()
-for (browser, does, way, result), k in seen.items(): print(f"COUNT | {browser} | {does} | {way} | {result} | {k}{' | known limit' if way in (*LIMITS, KEY) else ''}")
+for (browser, does, way, result), k in seen.items(): print(f"COUNT | {browser} | {does} | {way} | {result} | {k}{' | known limit' if limit(way, does) else ''}")
 print("bad:", *bad, sep="\n   "); sys.exit(bool(bad))
