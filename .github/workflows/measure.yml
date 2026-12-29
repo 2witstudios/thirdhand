@@ -19,14 +19,15 @@ jobs:
         run: |
           rustup toolchain install
           cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { ref: 8412377561d1b1195c2ab92ba3570c1679d0990d, path: main }
-      - name: Main's program, which gives no such advice
+      - name: The same with a fault planted, that every program with such windows is sent to a browser
         run: |
-          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
-          Copy-Item app/windows/tests/at-full.rs main/app/windows/tests/at-full.rs
-          Set-Location main; cargo build --release --locked -p thirdhand-windows --example at-full; if ($LASTEXITCODE) { exit 1 }
-          Copy-Item target/release/examples/at-full.exe ../app/windows/suite/build/at-full-main.exe
+          New-Item -ItemType Directory -Force app/windows/suite/build, kept | Out-Null
+          Copy-Item target/release/examples/at-full.exe kept; Copy-Item crates/windows/src/drawn.rs kept
+          $now = Get-Content -Raw crates/windows/src/drawn.rs; $new = $now.Replace(" && apps::runs(pid, kinds::BROWSERS))", " && (true || apps::runs(pid, kinds::BROWSERS)))"); if ($new -eq $now) { exit 1 }
+          Set-Content -NoNewline crates/windows/src/drawn.rs $new
+          cargo build --release --locked -p thirdhand-windows --example at-full; if ($LASTEXITCODE) { exit 1 }
+          Copy-Item target/release/examples/at-full.exe app/windows/suite/build/at-full-main.exe
+          Copy-Item kept/drawn.rs crates/windows/src/drawn.rs; Copy-Item kept/at-full.exe target/release/examples/at-full.exe
       - name: The prototype and its test apps
         if: steps.old.outputs.cache-hit != 'true'
         run: |
@@ -45,7 +46,7 @@ jobs:
   suite:
     needs: build
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 22
+    timeout-minutes: 26
     strategy: { fail-fast: false, max-parallel: 8, matrix: { os: [windows-2025, windows-11-arm], suite: [web/firefox.py] } }
     env: { PYTHONUTF8: 1, THIRDHAND_TRACE: 1 }
     steps:
@@ -55,13 +56,13 @@ jobs:
       - name: Clear the desktop
         run: ./.github/clear-desktop.ps1
       - name: Test
-        timeout-minutes: 9
+        timeout-minutes: 11
         run: python app/windows/suite/web/firefox.py
-      - name: With main's program the advice has to be missed, and nothing else
+      - name: With the fault the mail program has to be sent to a browser, and nothing else fails
         shell: bash
-        timeout-minutes: 9
+        timeout-minutes: 11
         run: |
           cp app/windows/suite/build/at-full-main.exe app/windows/suite/build/at-full.exe
           if python app/windows/suite/web/firefox.py > main.txt 2>&1; then cat main.txt; echo "not noticed"; exit 1; fi
-          cat main.txt; if grep "^FAIL" main.txt | grep -v "once what to use instead"; then exit 1; fi
-          grep -c "^FAIL.*once what to use instead" main.txt
+          cat main.txt; if grep "^FAIL" main.txt | grep -v "a mail program, look"; then exit 1; fi
+          grep -c "^FAIL a mail program, look" main.txt
