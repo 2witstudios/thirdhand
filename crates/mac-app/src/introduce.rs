@@ -82,7 +82,9 @@ impl Introduced {
         wait: Duration,
     ) -> bool {
         let known = |s: &State| s.waited.filter(|(who, _)| who == token);
-        if known(&self.state()).is_none() && !may_be() {
+        // By itself, since `may_be` takes a moment and the others mustn't wait for that.
+        let waited = known(&self.state()).is_some();
+        if !waited && !may_be() {
             return false;
         }
         let mut state = self.state();
