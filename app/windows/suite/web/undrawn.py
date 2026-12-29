@@ -87,11 +87,11 @@ class Test(Page):
         while k < len(waits) or sum(a < 50 for a in ages) < young and k < most:
             wait = waits[k % len(waits)]; at = len(self.w.posts); self.w.goes.put(f"go {home}")
             if not until(lambda: self.since("open", at), 10): raise RuntimeError(f"{name}: the page didn't open")
-            self.n = 0; assert self.known(); there = f"{home}{'&' if '?' in home else '?'}ahead={slow}&k={name[:3]}{slow}{k}".replace(" ", ""); at = len(self.w.posts); said = said_size(); WINDOWS.clear(); self.w.goes.put(f"atonce {there} {wait}"); k += 1
-            until(lambda: self.since("ahead", at) or self.since("open", at), 10, 0)
+            self.n = 0; assert self.known(); there = f"{home}{'&' if '?' in home else '?'}ahead={slow}&k={name[:3]}{slow}{k}{"&turns=1" if wait >= 5000 else ""}".replace(" ", ""); at = len(self.w.posts); said = said_size(); WINDOWS.clear(); self.w.goes.put(f"atonce {there} {wait}"); k += 1
+            until(lambda: self.since("ahead", at) or self.since("open", at), 10 + wait / 1000, 0)
             if not self.since("ahead", at): got["any age"]["it wasn't ready when it was shown"] += 1; continue
             began = time.perf_counter()
-            if k % 2: out, how = self.c.look(self.app)[1], "look"; number = self.number(out); what = "true" if number == 41 else "OLD" if number == 40 else "not told"
+            if k % 2: out, how = self.c.look(self.app)[1], "look"; number = self.number(out); what = "true" if number == 41 else "OLD" if number in range(30, 41) else "not told"
             else: _, out, _ = self.c.act(self.app, ("click", "Option 40")); how = "step"; until(lambda: self.since("pressed", at), slow / 1000 + .3); what = "WRONG PRESS" if self.since("pressed", at) else nothing(name, out)
             took = round((time.perf_counter() - began) * 1000); until(lambda: self.since("painted", at), 5); self.n = 41
             shown = [(w, when) for e, w, when in WINDOWS if e == "shown"]; hidden = [when for e, _, when in WINDOWS if e == "hidden"]; made = {w: when for e, w, when in WINDOWS if e == "made"}
@@ -314,10 +314,13 @@ if __name__ == "__main__":
             except Exception as e: traceback.print_exc(); bad(f"{name} broke off: {e!r}"); test.c = mcp.start(full=True); return collections.Counter(), 0
         if "atonce" in sys.argv:
             threading.Thread(target=listen, args=(test.w.pid,), daemon=True).start(); name = "made ready and opened at once"; all_ = []
-            all_ += [row(name, lambda: test.at_once(name, 500, (10, 30, 10, 30, 50, 100, 500), 20, 70))] + [row(name, lambda: test.at_once(name, slow, (10, 30, 50, 100, 500) * 2)) for slow in (0, 2000)]; all_ = [a for a in all_ if isinstance(a, dict)]
+            all_ += [row(name, lambda: test.at_once(name, 500, (10, 30, 10, 30, 50, 100, 500), 20, 70))] + [row(name, lambda: test.at_once(name, slow, (10, 30, 50, 100, 500) * 2)) for slow in (0, 2000)]
+            # Waiting for long and changing meanwhile: if the window were made only as the page is brought in, its age would stay that of any link's.
+            all_ += [row(name, lambda: test.at_once(name, slow, (5000,) * 6)) for slow in (0, 500)]; all_ = [a for a in all_ if isinstance(a, dict)]
             of = lambda row, what: sum(a[row][what] for a in all_ if row in a); under = sum(of("under 50 ms", w) for w in ("true", "OLD", "WRONG PRESS", "nothing pressed")); wrong = sum(wrong_of(c) for a in all_ for c in a.values())
             print(f"AT ONCE: {wrong} wrong; {under} under 50 ms, {of('under 50 ms', 'taken over')} looks of them without the wait; older: {of('older', 'taken over')}", flush=True)
             if wrong: bad(f"{name}: {wrong} wrong")
+            if n := of("older", "taken over") + of("age not known", "taken over"): bad(f"{name}: {n} looks without the wait at a page whose window was older than 50 ms, or of no known age")
             if under < 20: bad(f"{name}: only {under} under 50 ms, so it says nothing of those")
             if "TRIAL_MADE" in sys.argv:
                 # Any age is new enough. The row has to notice it.

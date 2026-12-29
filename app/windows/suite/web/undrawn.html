@@ -30,6 +30,8 @@ async function go() {
   }
 }
 window.onpageshow = e => { if (e.persisted) { becomes(label + 1); say("kept"); busy(kept); go(); } };
-if (document.prerendering) { becomes(40); say("readied"); document.addEventListener("prerenderingchange", () => { becomes(label + 1); say("ahead"); busy(+asks.get("ahead")); go(); }); }
+// ?turns=1: it goes on from 30 to 40 by itself while it waits.
+if (document.prerendering) { const turns = asks.get("turns"); becomes(turns ? 30 : 40); say("readied"); const goes = turns && setInterval(() => { if (label < 40) becomes(label + 1); }, 300);
+  document.addEventListener("prerenderingchange", () => { clearInterval(goes); becomes(41); say("ahead"); busy(+asks.get("ahead")); go(); }); }
 else { say("open"); go(); }
 </script>
