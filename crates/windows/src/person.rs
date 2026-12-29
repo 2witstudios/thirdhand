@@ -12,7 +12,7 @@ use windows::Win32::System::SystemInformation::{ComputerNamePhysicalDnsHostname,
 use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::PWSTR;
+use windows::core::{BOOL, PWSTR};
 
 use crate::{No, clock};
 
@@ -69,6 +69,7 @@ pub fn has_a_desktop() -> bool {
 enum Shut {
     /// The session is locked, isn't the one in use, or nobody can tell.
     Locked,
+    /// A screen saver runs, and asks for the password afterwards.
     Saver,
     /// Windows' own, such as its question for an administrator. It is there for a moment after a lock too.
     Screen,
@@ -94,8 +95,12 @@ pub fn is_locked() -> bool {
 pub(crate) fn can_work() -> Result<(), No> {
     shut().map_or(Ok(()), |shut| {
         Err(No::Cannot(match shut {
-            Shut::Locked => "The computer is locked. Nothing is done until it is unlocked.",
-            Shut::Saver => "A screen saver is running. This step can't be done until it has ended.",
+            Shut::Locked => {
+                "The computer is locked. Nothing is done until it is unlocked. So that it stays unlocked while nobody is there, the person can change when Windows asks them to sign in again, in its sign-in options."
+            }
+            Shut::Saver => {
+                "A screen saver that asks for the password is running. Nothing is done until somebody has ended it. With one that asks for no password this would go on: the person can change that in Windows' screen saver settings."
+            }
             Shut::Screen => {
                 "Windows is showing a screen of its own. This step can't be done until it is gone."
             }
@@ -134,7 +139,17 @@ fn looks() -> Option<Shut> {
         WTSFreeMemory(said.0.cast());
         info
     };
-    if is_used(info) { on(desktop().as_deref()) } else { Some(Shut::Locked) }
+    if is_used(info) { on(desktop().as_deref(), wants_password) } else { Some(Shut::Locked) }
+}
+
+/// Whether the screen saver asks for the password as it ends. Until then Windows says that the session isn't locked. It does
+/// if that can't be told.
+fn wants_password() -> bool {
+    let (mut wants, how) = (BOOL(1), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+    // SAFETY: writes to a number of ours.
+    let told =
+        unsafe { SystemParametersInfoW(SPI_GETSCREENSAVESECURE, 0, Some((&raw mut wants).cast()), how) };
+    told.is_err() || wants.as_bool()
 }
 
 /// The desktop that takes the keys. Windows lets nobody open those of its own screens.
@@ -152,10 +167,11 @@ fn desktop() -> Option<String> {
     Some(String::from_utf16_lossy(name.split(|c| *c == 0).next()?))
 }
 
-fn on(desktop: Option<&str>) -> Option<Shut> {
+fn on(desktop: Option<&str>, wants_password: fn() -> bool) -> Option<Shut> {
     match desktop {
         Some("Default") => None,
-        Some("Screen-saver") => Some(Shut::Saver),
+        // Behind one that anybody can end it is an open computer.
+        Some("Screen-saver") => wants_password().then_some(Shut::Saver),
         _ => Some(Shut::Screen),
     }
 }

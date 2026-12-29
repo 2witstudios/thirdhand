@@ -32,8 +32,11 @@ fn only_the_ordinary_desktop_is_one_to_work_on() {
         (Some(""), Some(Shut::Screen)),
         (None, Some(Shut::Screen)),
     ] {
-        assert_eq!(on(desktop), says, "{desktop:?}");
+        assert_eq!(on(desktop, || true), says, "{desktop:?}");
     }
+    // One that anybody can end shuts nothing.
+    assert_eq!(on(Some("Screen-saver"), || false), None);
+    assert_eq!(on(None, || false), Some(Shut::Screen));
 }
 
 /// Not knowing it in time counts as locked. One that hangs says nothing of the next, until too many do.
