@@ -85,7 +85,9 @@ fn others_wait_only_once_for_a_page_that_stays_away() {
 /// Our own word is heard after all that came before it, from several threads at once, and another program's word is none of ours.
 #[test]
 fn our_own_word_is_heard() {
+    // Another test may have begun it a moment ago, and it doesn't listen yet. In the program it is begun before all else.
     ears::start();
+    assert!((0..5).any(|_| caught_up()));
     let all: Vec<_> = (0..4).map(|_| std::thread::spawn(|| (0..20).all(|_| caught_up()))).collect();
     assert!(all.into_iter().all(|t| t.join().unwrap()));
     lock(&AWAITED).push(-5);
