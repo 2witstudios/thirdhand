@@ -231,6 +231,10 @@ with Command held. Until then `press cmd+k` was judged as Command-K and could be
 - Where a key writes no Control character it is pressed: nine layouts have none at all, such as Lithuanian and Yiddish, and a few lack
   one to seven of them.
 - Signs share the other five Control characters differently on each keyboard, Escape among them. That isn't looked at.
+- Shift that is held besides isn't looked at, and needn't be: on none of the 264 does it turn a key's Control character into another
+  letter's.
+- **On every keyboard** Control-M writes the character of Return, Control-C that of Enter, Control-I Tab and Control-[ Escape. An app
+  that goes by the character could take `press ctrl+c` for Enter. Not measured; the guard judges them as Control with that letter.
 - What isn't there while Command is held, such as М, isn't pressed: "this keyboard has no such key". On 4 of them that is so for
   Command-Plus.
 
