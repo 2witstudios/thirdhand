@@ -69,6 +69,10 @@ impl Phones<'_> {
         let known = |all: &serde_json::Map<_, _>| {
             all.keys().all(|k| ["action", "content", "_meta"].contains(&String::as_str(k)))
         };
+        // What isn't known can spoil a yes, and never a no.
+        if answer["action"] == "decline" {
+            return Came::No;
+        }
         if !answer.as_object().is_some_and(known) {
             return Came::Wrong;
         }
@@ -77,7 +81,6 @@ impl Phones<'_> {
                 let yes = self.question.yes(answer, &(self.keys)(), crypto).map(|(word, _)| word);
                 yes.map_or(Came::Wrong, Came::Yes)
             }
-            Some("decline") => Came::No,
             Some("cancel") => match answer["_meta"].get(ENDED) {
                 None => Came::Cancel,
                 Some(id) => id.as_str().map_or(Came::Wrong, |id| Came::Heard(id.to_owned())),
@@ -150,11 +153,16 @@ impl<C> Talk<C> {
             }
             self.rests(NOTICE);
         }
-        match self.came().map(|answer| phones.read(&answer, crypto)) {
-            Some(Came::No | Came::Cancel) => Answer::Unanswered(Why::Nobody),
-            Some(Came::Heard(id)) if id != phones.question.id() => Answer::Unanswered(Why::Nobody),
-            // Locked at the last moment, it doesn't count either.
-            _ => stopped().map_or(said, |(_, why)| Answer::Unanswered(why)),
+        // One that says that it heard, or a yes that crossed the window's. That the yes is wrong doesn't matter, since it
+        // isn't the one that counts. Without either, the request has waited since a wrong answer.
+        let hears = |answer: Value| match phones.read(&answer, crypto) {
+            Came::Heard(id) => id == phones.question.id(),
+            _ => answer["action"] == "accept",
+        };
+        if !self.came().is_none_or(hears) {
+            return Answer::Unanswered(Why::Nobody);
         }
+        // Locked at the last moment, it doesn't count either.
+        stopped().map_or(said, |(_, why)| Answer::Unanswered(why))
     }
 }

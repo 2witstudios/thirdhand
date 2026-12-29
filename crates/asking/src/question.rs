@@ -150,6 +150,8 @@ struct State<C> {
     waiting: Option<Waiting>,
     /// The request that the open question went back to. Its client can still cancel it.
     asked: Option<Value>,
+    /// The same for a question that phones have, which goes on after a wrong answer.
+    open: Option<Value>,
     /// What brings a new request back to it, once: every question has its own.
     token: Option<String>,
     /// What the open question offers, and what came back.
@@ -172,6 +174,7 @@ impl<C> Talk<C> {
         let state = State {
             waiting: Some(waiting),
             asked: None,
+            open: None,
             token: None,
             offers: Vec::new(),
             answer: None,
@@ -205,7 +208,8 @@ impl<C> Talk<C> {
 
     /// Whether its open question went back to this request.
     pub(crate) fn asked(&self, id: &Value) -> bool {
-        self.state().asked.as_ref() == Some(id)
+        let state = self.state();
+        [&state.asked, &state.open].contains(&&Some(id.clone()))
     }
 
     /// Comes back with what the person said and by whom, and uses the token up. Gives the tool's answer, if it is
@@ -304,6 +308,7 @@ impl<C> Talk<C> {
         let mut state = self.state();
         let waiting = state.waiting.take()?;
         (state.token, state.answer, state.came) = (Some(token), None, None);
+        state.open = offers.is_none().then(|| waiting.id.clone());
         state.offers = offers.unwrap_or_default();
         Some(Reply::Ask { waiting, result })
     }
