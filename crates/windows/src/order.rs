@@ -114,7 +114,7 @@ pub(crate) fn kept(pid: u32, does: impl FnOnce()) {
         return;
     }
     for (window, above) in risen(pid, &before, &ordinary().map(|w| w.handle).collect::<Vec<_>>()) {
-        lay_now(window, above); // the next focus would take the order before this for theirs
+        lay(window, above);
     }
 }
 
