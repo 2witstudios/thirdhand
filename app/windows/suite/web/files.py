@@ -3,6 +3,7 @@ all the while, and what the page got is what counts. Their window stays for what
 import itertools, json, pathlib, random, re, shutil, subprocess, sys, tempfile, time
 from here import Watch, front_app
 from clicks import at, click, t, u
+from mcp import ANSWER
 HERE = pathlib.Path(__file__).parent.parent
 def folder():
     """One of its own, with a name of letters alone: "made-up-u96u10bs" had a sum in it, and pressing Escape was asked about "for 10bs". No longer than this, or a question with the longest sentences doesn't fit a chat."""
@@ -91,9 +92,9 @@ def asked(start, w, a, check):
         while not row and time.time() < end: row = re.search(r'row "(rowfile[^"]*)"', c.look(a)[1]); time.sleep(.1)
         check("the folder's rows are told", bool(row), c.look(a)[1][:1500])
         if row:
-            refused("a double click on its row", ("open", row[1]), lambda _, told: "asked: " in told and "it can't be told which" in told); check("and the page read nothing of it", holds not in w.state["read"], w.state["read"]); _, told, _ = does("yes", ("open", row[1])); went, end = got(want), time.time() + 3
+            refused("a double click on its row", ("open", row[1]), lambda _, told: "asked: " in told and "it can't be told which" in told); check("and the page read nothing of it", holds not in w.state["read"], w.state["read"]); ANSWER.write_text("yes"); _, told, _ = does("yes", ("open", row[1])); read = ANSWER.read_text(encoding="utf8"); print(f"asked  at the computer: {' '.join(read.split())}", flush=True); went, end = got(want), time.time() + 3
             while w.state["read"] != [holds] and time.time() < end: time.sleep(.05)
-            check("after a yes to that the page has just that file, by what is in it", went and w.state["read"] == [holds], (w.state["files"], w.state["read"], holds, told)); opens()
+            check("after a yes to that the page has just that file, by what is in it", went and w.state["read"] == [holds] and row[1] in read, (w.state["files"], w.state["read"], holds, told, read)); opens()
         types(one); may("unclear", upload="never"); refused("where files are never given", ("click", "Open"), lambda read, told: not read and "asked: " not in told)
         # Who may use this website alone is told the field and the two buttons, and of the field only their own words.
         may(only=site); ok, out, _ = c.look(a); field = [l for l in out.splitlines() if "File name:" in l]; lines = out.splitlines(); at_ = next((i for i, l in enumerate(lines) if l.strip().split(" ")[0] == "dialog"), 0)
