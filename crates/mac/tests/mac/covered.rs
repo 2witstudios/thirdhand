@@ -9,19 +9,22 @@ use mac_hands::clock;
 use super::shop::{mark, pause, said};
 use super::{ROUNDS, Trial, form};
 
-/// Where the window of `Cover` lies, before the first of this app's or after it. Nothing if it isn't there.
+/// Whether the window of `Cover` lies before the first of this app's. Nothing if one of them has none in the list.
 fn lies_over(browser: i32) -> Option<bool> {
     let runs = Command::new("pgrep").args(["-x", "Cover"]).output().unwrap().stdout;
     let cover: u32 = String::from_utf8_lossy(&runs).lines().next()?.parse().ok()?;
     let all = form::lying();
     let at = |pid: u32| all.iter().position(|w| w.1 == pid);
-    let (cover, browser) = (at(cover)?, at(u32::try_from(browser).ok()?));
-    Some(browser.is_none_or(|browser| cover < browser))
+    let (cover, browser) = (at(cover)?, at(u32::try_from(browser).ok()?)?);
+    Some(cover < browser)
 }
 
 impl Trial {
     pub(crate) fn covers(&self) {
         assert!(self.comes_over(), "the cover doesn't lie over the browser");
+        // macOS can put it behind just after it has come, and it comes forward again within 0.3 s.
+        pause(500);
+        assert_eq!(lies_over(self.pid), Some(true), "the cover didn't stay over the browser");
     }
 
     /// Opens it, and says whether it came over the browser.
