@@ -16,6 +16,8 @@ $('round').oninput = e => {
   // SIGNS WHERE TEXT FROM TO and three more: the text is written as an address writes it, FROM and TO count as the page does.
   if (words[0] == 'signs') {
     const field = $(words[1]); field.value = decodeURIComponent(words[2]); field.focus(); field.setSelectionRange(+words[3], +words[4])
+    // `away`: after so many ms the script is busy for so long, and then the cursor goes elsewhere.
+    if (words[5] == 'away') setTimeout(() => { wait(+words[7]); $('nick').focus(); log('moved', 'nick', e.target.value) }, +words[6])
     return log('armed', '', e.target.value)
   }
   const [mode, after, busy, target, k, fill, from, to, secret] = words, go = () => {

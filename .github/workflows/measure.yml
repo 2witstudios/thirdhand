@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-told-signs] } }
+on: { push: { branches: [pu/measure-told-ends] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -19,4 +19,7 @@ jobs:
       - timeout-minutes: 38
         shell: bash
         run: |
-          b=${{ matrix.browser }}; for part in sites signs; do echo "=== $part, $b"; python app/windows/suite/told.py $part $b || echo "BROKE OFF: $part $b"; done
+          b=${{ matrix.browser }}; for part in ends sites; do echo "=== $part, $b"; python app/windows/suite/told.py $part $b || echo "BROKE OFF: $part $b"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "seen-${{ matrix.os }}-${{ matrix.browser }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }

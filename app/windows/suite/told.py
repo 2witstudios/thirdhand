@@ -1,4 +1,4 @@
-"""Trial: whether a page's own fields say where a key landed. told.py page|gap|short|signs|sites chrome|edge
+"""Trial: whether a page's own fields say where a key landed. told.py page|gap|short|signs|ends|sites chrome|edge
 A round: MODE AFTER BUSY TARGET KIND FILL FROM TO SECRET end. `timer`: after so many ms the script is busy, then the cursor goes to the target. `hop`: the first
 letter does that. `stay`: busy, and the cursor stays. KIND: plain, upper (the page changes the text itself), full (no more fits), hint (empty, with grey words in it)."""
 import collections, functools, os, pathlib, random, re, subprocess, sys, tempfile, time
@@ -144,8 +144,40 @@ def signs():
     sums = collections.Counter((k[0], k[6]) for k, v in table.items() for _ in range(v))
     for k, v in sorted(sums.items()): print(f"TOTAL {NAME}, signs: {v:4}x {' | '.join(k)}")
 
+def ends():
+    """A text that ends with a line break: Return, and then the next letter. In half of the rounds the cursor goes elsewhere just then. With TRIAL_CUT the hands leave out line breaks at the end as they
+    compare, and a Return that went elsewhere has to be told as here."""
+    here.chrome_up = functools.partial(here.chrome_up, browser=EXE); wrongs = {}
+    for fault in ("", "TRIAL_CUT"):
+        os.environ.pop("TRIAL_CUT", None); fault and os.environ.update({fault: "1"}); mcp.stop(); globals()["c"] = mcp.start(full=True); app = check.App("web", page="landed.html"); table = collections.Counter(); wrong = 0
+        try:
+            for n in range(24 if fault else 96):
+                key = "return" if fault else ("return", "z", "space", "backspace")[n % 4]; away = bool(fault) or n // 4 % 2; text, at = [("An%0A", 3), ("An%0A", 2), ("An%0A%0A", 4), ("An", 2)][n // 8 % 4]
+                words = f"signs notes {text} {at} {at} {'away' if away else '-'} {random.randrange(0, 400)} {random.choice((500, 800))} {n} end"
+                in_front(int(app.id)); rows, was = len(app.rows()), len(traced()); ok, out, ms = c.act(app.id, ("type", "Round", words), ("press", key)); new = traced()[was:]; says = verdicts(new)
+                app.told("moved", words, seconds=3 if away else .1); time.sleep(.15); got = app.rows()[rows:]; there = [r["control"] for r in pressed(got, key, new)]; told = says[-1][1] if says else "no key: " + (out.strip().splitlines() or [""])[-1][:120]
+                table[key, text, at, f"landed in {there}", f"told {told}"] += 1
+                if n < 8 and not fault: print("\n".join("       " + l.split(" ", 1)[1][:200] for l in new if "DIFFER" in l or "ANOTHER" in l), flush=True)
+                if told == "here" and there != ["notes"] or told == "password": wrong += 1; print(f"WRONG  {fault} {words}, {key}: told {told}, landed in {there}", flush=True)
+        finally: app.close()
+        wrongs[fault] = wrong
+        for k, v in sorted(table.items(), key=str): print(f"ENDS {fault} {v:4}x {' | '.join(map(str, k))}")
+    print(f"TOTAL {NAME}, a line break at the end: {wrongs[''] } wrong; with line breaks left out {wrongs['TRIAL_CUT']} wrong" + ("" if wrongs["TRIAL_CUT"] else ": NOT NOTICED, so this shows nothing"), flush=True)
+
 SITES = """https://en.wikipedia.org/wiki/Main_Page https://duckduckgo.com/ https://www.bing.com/ https://github.com/login https://pypi.org/ https://developer.mozilla.org/en-US/ https://docs.python.org/3/
-https://archive.org/ https://www.openstreetmap.org/ https://news.ycombinator.com/login https://en.wikipedia.org/w/index.php?title=Special:UserLogin https://crates.io/ https://www.gutenberg.org/ https://html.duckduckgo.com/html/""".split()
+https://archive.org/ https://www.openstreetmap.org/ https://news.ycombinator.com/login https://en.wikipedia.org/w/index.php?title=Special:UserLogin https://crates.io/ https://www.gutenberg.org/ https://html.duckduckgo.com/html/
+https://www.google.com/ https://www.youtube.com/ https://www.npmjs.com/ https://docs.rs/ https://www.python.org/ https://www.w3schools.com/ https://gitlab.com/users/sign_in https://huggingface.co/models https://www.wikidata.org/w/index.php?search=
+https://en.wiktionary.org/w/index.php?search= https://commons.wikimedia.org/w/index.php?search= https://learn.microsoft.com/en-us/search/ https://www.loc.gov/ https://www.nasa.gov/ https://www.ebay.com/ https://www.imdb.com/ https://hub.docker.com/search
+https://www.bbc.co.uk/search https://stackoverflow.com/search https://www.goodreads.com/ https://openlibrary.org/ https://www.usa.gov/ https://www.rottentomatoes.com/ https://packagist.org/""".split()
+def asks(p, url, ref, before):
+    """Where the letters went: every field of the page and what it holds, what the page says has the focus, and a picture of the screen."""
+    name = re.sub(r"\W+", "-", url)[:60]; out = here.OUT if hasattr(here, "OUT") else pathlib.Path(__file__).parent / "out"; out.mkdir(exist_ok=True)
+    shot = f"Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save('{out / (name + '-' + NAME + '.png')}')"
+    subprocess.run(["pwsh", "-NoProfile", "-Command", shot], timeout=30); now = c.look(str(p.pid))[1]
+    print(f"   {url}: the field was {[l.strip()[:120] for l in before.splitlines() if f'[{ref}]' in l]}; fields now: {[l.strip()[:120] for l in now.splitlines() if re.search(r'(textfield|searchfield|combobox|textarea|textbox)', l)][:8]}; new lines: {[l.strip()[:100] for l in now.splitlines() if l not in before.splitlines()][:8]}", flush=True)
+    code = "Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $f = [Windows.Automation.AutomationElement]::FocusedElement; $c = $f.Current; $v = $null; [void]$f.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$v); $t = $null; [void]$f.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$t); \"$($c.ControlType.ProgrammaticName) name '$($c.Name)' class '$($c.ClassName)' id '$($c.AutomationId)' at $($c.BoundingRectangle) value '$(if ($v) { $v.Current.Value })' text '$(if ($t) { $t.DocumentRange.GetText(80) })'\""
+    print("   has the focus:", subprocess.run(["pwsh", "-NoProfile", "-Command", code], capture_output=True, text=True, timeout=30).stdout.strip()[:400], flush=True)
+
 def sites():
     """One letter, another and one taken away again, in the first field of ordinary pages. Nothing is ever sent off."""
     exe = next(p for v in ("ProgramFiles", "ProgramFiles(x86)") if (p := pathlib.Path(os.environ[v], EXE)).exists()); all, secrets = collections.Counter(), collections.Counter()
@@ -154,11 +186,12 @@ def sites():
         try:
             time.sleep(7); clicks.bring(p.pid); time.sleep(3); ok, seen, ms = c.look(str(p.pid)); inside = seen[seen.find('page "'):] if 'page "' in seen else ""
             field = re.search(r'\[(e\d+)\] (?:textfield|searchfield|combobox|textarea|textbox)[^\n]*', inside)
-            if not field: print(f"SITE {url}: no field found: {seen[:300]!r}", flush=True); secrets["no field"] += 1; continue
+            if not field: print(f"SITE {url}: no field found: {[l.strip()[:70] for l in (inside or seen).splitlines()][:14]}", flush=True); secrets["no field"] += 1; continue
             was = len(traced()); ok, out, ms = c.act(str(p.pid), ("click", field[1]), ("press", "z"), ("press", "q"), ("press", "backspace")); new = traced()[was:]; says = verdicts(new); all.update(s[1] for s in says); holds = {b[2] for b in before(new)}; secrets.update(holds)
             print(f"SITE {url}: {field[0][:80]} -> {[(s[1], round(s[2])) for s in says]}, passwords {holds}, asked in {[round(b[1], 1) for b in before(new)]} ms{'' if len(says) == 3 else ': ' + out[-260:]!r}", flush=True)
+            if len(says) != 3 or any(s[1] != "here" for s in says): asks(p, url, field[1], seen)
         finally: p.terminate(); p.wait()
     print(f"TOTAL {NAME} on ordinary pages, keys that type: {dict(all)}"); print(f"TOTAL {NAME} on ordinary pages, password fields: {dict(secrets)}")
 
-try: {"page": page, "gap": gap, "short": short, "signs": signs, "sites": sites}[PART]()
+try: {"page": page, "gap": gap, "short": short, "signs": signs, "ends": ends, "sites": sites}[PART]()
 finally: mcp.stop()
