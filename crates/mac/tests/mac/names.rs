@@ -224,15 +224,45 @@ impl Try {
         }
         self.until("the window for files", |v| (!v.withheld.is_empty()).then_some(()));
         std::thread::park_timeout(PAUSE);
-        let (view, place) = self.until("the folder in its sidebar", |v| {
-            let is = |c: &&Control| {
-                c.role == Role::Row && !c.in_page() && c.words().split(" · ").any(|w| w == "Downloads")
-            };
-            v.controls.iter().find(is).map(|c| (v.clone(), c.clone()))
-        });
-        println!("       the folder: {:?}", self.act(&view, Action::Press(place)));
-        std::thread::park_timeout(PAUSE * 2);
+        self.goes_there(saves);
         self.until("the window for files", |v| (!v.withheld.is_empty()).then(|| v.clone()))
+    }
+
+    /// Shows the folder that has the file, and goes on only once the file is in sight. A browser without a past opens another folder, with
+    /// or without a sidebar, where a row that is called like ours may be one of that folder's.
+    fn goes_there(&self, saves: bool) {
+        let shows = || {
+            let end = clock::now() + PAUSE * 4;
+            loop {
+                let is = |c: &Control| !c.in_page() && (c.value == FILE || c.label.starts_with(FILE));
+                if self.read().is_ok_and(|v| v.controls.iter().any(is)) {
+                    return true;
+                }
+                if clock::now() > end {
+                    return false;
+                }
+                std::thread::park_timeout(PAUSE / 10);
+            }
+        };
+        let (folder, file) = (self.at.display().to_string(), self.at.join(FILE).display().to_string());
+        // As a person does it. Where a file is opened its own path goes there and chooses it.
+        for path in if saves { [&folder, &file] } else { [&file, &folder] } {
+            if shows() {
+                break;
+            }
+            panel::key(5, CGEventFlags::MaskCommand | CGEventFlags::MaskShift);
+            std::thread::park_timeout(PAUSE * 2);
+            panel::types(path);
+            std::thread::park_timeout(PAUSE * 2);
+            panel::key(36, CGEventFlags::empty());
+            std::thread::park_timeout(PAUSE);
+        }
+        let there = shows();
+        println!("       the file is in sight: {there}");
+        if !there {
+            let all = self.read().map(|v| v.controls.iter().map(Control::line).collect::<Vec<_>>());
+            panic!("the file isn't in sight: {all:?}");
+        }
     }
 
     fn cancels(&self) {
