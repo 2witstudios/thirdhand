@@ -41,7 +41,7 @@ fn until_clicked(desk: Desk, name: &'static str, goes: bool) -> Desk {
     Desk { engine, ..desk }
 }
 
-/// If nothing else was done until the page is back, its own dialog tells. After another step nobody knows any more.
+/// Nobody saw whether "Cancel" ended it, and what the person did since isn't known either. So it is asked about.
 #[test]
 fn a_dialog_that_goes_with_its_page_ends_nothing() {
     for (page_goes, another) in [(true, true), (true, false), (false, true)] {
@@ -62,7 +62,7 @@ fn a_dialog_that_goes_with_its_page_ends_nothing() {
         assert_eq!(desk.fake.world().journal.len(), 2 + usize::from(another), "all was done");
         drawn(&desk.fake, true);
         let all = asked(&desk, &[("click", "Finish it", "")]);
-        assert_eq!(all.iter().any(|(_, what)| what.contains(WAITS)), page_goes && another, "{all:?}");
+        assert_eq!(all.iter().any(|(_, what)| what.contains(WAITS)), page_goes, "{all:?}");
     }
 }
 
