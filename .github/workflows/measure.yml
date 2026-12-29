@@ -52,7 +52,7 @@ jobs:
         run: |
           (cd before && CARGO_TARGET_DIR=../target-main cargo build --release --locked -p thirdhand-windows --example at-full)
           cp target-main/release/examples/at-full.exe app/windows/suite/build/at-full-before.exe
-          python -X utf8 .github/plant.py led loading; ls -l app/windows/suite/build/at-full*
+          python -X utf8 .github/plant.py led loading soon; ls -l app/windows/suite/build/at-full*
       - uses: actions/upload-artifact@v4
         with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
   suite:
@@ -60,7 +60,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Pages that aren't drawn wait 3 s in each round: some 15 minutes with 8 of each kind, by run 52503516651.
     timeout-minutes: ${{ startsWith(matrix.suite, 'web/undrawn.py') && 28 || 12 }}
-    strategy: { fail-fast: false, max-parallel: 14, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, web/away.py, quick.py, beside.py, keys.py, bar.py Chrome fields, bar.py Chrome asks, bar.py Edge fields, bar.py Edge asks, names.py open, names.py save, web/undrawn.py chrome tiny 8, web/undrawn.py edge heavy 8, web/previews.py chrome 5, web/late.py chrome 8, web/late.py edge 8, web/firefox.py, web/dark.py chrome 4 like, web/dark.py edge 4 like] } }
+    strategy: { fail-fast: false, max-parallel: 14, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, web/away.py, quick.py, beside.py, keys.py, bar.py Chrome fields, bar.py Chrome asks, bar.py Edge fields, bar.py Edge asks, names.py open, names.py save, web/undrawn.py chrome tiny 8, web/undrawn.py edge heavy 8, web/previews.py chrome 5, web/late.py chrome 8, web/late.py edge 8, web/firefox.py, web/dark.py chrome 4 like, web/dark.py edge 4 like, web/fresh.py chrome 12, web/fresh.py edge 12, web/fresh.py chrome 12 soon, web/fresh.py edge 12 soon] } }
     env: { PYTHONUTF8: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
