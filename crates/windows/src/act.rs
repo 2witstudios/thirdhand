@@ -54,7 +54,6 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
 fn go_on(s: &mut Session, action: &Action, windows: &[Win], until: Moment) -> Result<Answer, No> {
     s.still_opens(action)?;
     panels::may(s, action)?;
-    // Once more: the app may have taken its time to answer.
     crate::person::can_work(false)?;
     // What opens may come in front of them, and take what they type.
     if opens(action) && focus::is_elsewhere(s.worked) {
