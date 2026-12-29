@@ -18,7 +18,7 @@ _A draft for the first Windows release. What isn't decided or measured yet stand
 
 **When you are asked**
 
-- **thirdhand's window takes a yes only from a mouse, a pen or a finger.** No key answers it, so whoever uses only the keyboard or a screen reader can't say yes there. Whether a click over Remote Desktop counts isn't known. Without a yes, nothing is done.
+- **You need a mouse to say yes in thirdhand's own window.** A pen or a finger should do as well, but we haven't tried them. No key and no screen reader answers it. Nor do we know whether a click over Remote Desktop counts. For anyone else, each question there ends as a no, and nothing is done. The same goes for thirdhand's settings, so connecting a phone and turning on "Never ask me" need a mouse as well. We mean to close this gap. _Instead:_ have somebody with a mouse connect your phone once. You can then answer there, until thirdhand ends. A rule that allows something, set in PurePoint, doesn't help: on this PC such rules can only forbid more.
 - **A question in thirdhand's window ends after 60 seconds**, and nothing is done then. _Instead:_ have the agent try again once you are there.
 - **Your phone can answer only while the PC is unlocked and awake.** For web pages its display has to be on as well. _Instead:_ keep it from sleeping and locking by itself while agents work, if where it stands allows that. Whoever is at your PC can use it then.
 - **After thirdhand has ended, no phone can answer** until you connect it again at the PC. That is so after an update and a restart of Windows too. "Never ask me" is off then as well.
@@ -57,7 +57,7 @@ _A draft for the first Windows release. What isn't decided or measured yet stand
 - The Firefox entry is true only once its refusal is in (`pu/firefox-refused`, trial running), together with the page mend.
 - The four entries that hold on both systems (a busy page, rows, arrow keys, unknown browsers) are taken over from the Mac's page as far as it goes by the shared engine. The one on clicks in a window for files is 0.3.1's.
 - Everything on a locked PC, a screen saver and Windows' own screens is true only with #221. Everything on phones needs their parts, #220 and what comes after it.
-- Answering with the keyboard or a screen reader (#59) is in neither the plan nor the tree for the first release. The plan spoke of 60 seconds "while you are in it with the keyboard", which can't happen without it. To be decided: in, or the entry stays.
+- Answering with the keyboard or a screen reader (#59) isn't in the first release. It comes first after it, together with a longer time for a question. What the entry says of phones and of the settings is read from #222 and #223, and true only once they are in.
 - That the agent finishes its step first when thirdhand is quit needs #215.
 - A quick click with a key held: the plan wants 400 each at 100 and 120 ms counted, and that isn't done. If `pu/keys-told` lands, the agent is told of letters that went into an app that came by itself, and that entry changes.
 - Most of the advice after _Instead:_ comes from reading how thirdhand is built. We haven't tried each one.
