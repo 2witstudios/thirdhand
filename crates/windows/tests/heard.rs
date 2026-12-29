@@ -1,9 +1,10 @@
 //! A click of the person's that we haven't heard of yet is waited for, and nothing else is.
 //! `cargo test -p windows-hands -- --ignored` on a machine nobody is using.
 //!
-//! Five faults that must turn it red, on Server 2025 and on ARM:
+//! Six faults that must turn it red, on Server 2025 and on ARM:
 //! - `choice::click_awaited` says no each time.
 //! - It asks whether the pointer is over the very window that came, and not whether it is over that app.
+//! - What it waited for is noted as if it had come only then.
 //! - It doesn't ask whether the app would be sent back at all.
 //! - `ears::unheard` says yes each time.
 //! - `ears::hands` notes a key as it does a move.
@@ -186,6 +187,66 @@ fn a_click_into_another_window_of_that_app_counts_too() {
         }
     }
     assert!(wrong.is_empty(), "the front went to the wrong one: {wrong:?}");
+}
+
+/// For 5 s after a step an app's coming is our doing (`quirks::LATE`). It comes by itself just before they are over, with their
+/// pointer moving over it, and the wait for a click ends only after them. It came in time, so it goes back.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn an_app_that_came_in_time_goes_back_though_the_wait_ends_later() {
+    let folder = folder("in-time");
+    let form = open(&folder, 0, "form");
+    let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+    let (engine, call) = at_full();
+    let (mut told, mut wrong) = (0, Vec::new());
+    for round in 0..12 {
+        if told == 3 {
+            break;
+        }
+        switch_to(shown(theirs));
+        wait(&form.hands, "their app", || form.hands.person().front.theirs == Some(theirs));
+        let before = form.told().len();
+        // The 5 s begin just before the app hears of the click.
+        let clicked = std::thread::scope(|s| {
+            let clicked = s.spawn(|| {
+                wait(&form.hands, "the click", || form.told().len() > before);
+                form.hands.now()
+            });
+            engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }]));
+            clicked.join().unwrap()
+        });
+        let over = clicked + Duration::from_secs(5);
+        let mut came = clicked;
+        pass(&form, 4000);
+        person::point_at(shown(other));
+        unheard(&form.hands, || {
+            person::moving(|| {
+                while form.hands.now() + Duration::from_millis(50) < over {
+                    std::thread::yield_now();
+                }
+                switch_to(shown(other));
+                wait(&form.hands, "the app", || in_front() == Some(other));
+                came = form.hands.now();
+                form.hands.person();
+                pass(&form, 150);
+            });
+        });
+        pass(&form, 500);
+        let (left, is, front) = (over.since(came), in_front(), form.hands.person().front);
+        println!(
+            "{round}: it came {left:?} before the 5 s were over, in front {is:?}, theirs {theirs}, {front:?}"
+        );
+        // Sooner than that the wait can end in time, and later it can be too late for the app.
+        if left < Duration::from_millis(20) || left > Duration::from_millis(55) {
+            continue;
+        }
+        told += 1;
+        if is != Some(theirs) || front.theirs != Some(theirs) {
+            wrong.push(round);
+        }
+    }
+    assert_eq!(told, 3, "it never came at the right time, so this shows nothing");
+    assert!(wrong.is_empty(), "it came in time and stayed: {wrong:?}");
 }
 
 #[test]

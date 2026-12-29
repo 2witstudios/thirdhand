@@ -3,7 +3,7 @@ use std::time::Duration;
 use engine::hands::Moment;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_1, VK_LWIN};
 
-use super::{LAST, Last, Lent, clicked, how, pressed};
+use super::{LAST, Last, Lent, can_come, clicked, how, pressed};
 use crate::lock;
 
 #[test]
@@ -76,5 +76,18 @@ fn an_app_that_is_back_goes_by_what_they_did_just_now() {
             lent.again(last, now);
             assert!((lent.seen, lent.chosen, lent.over) == (seen, chosen, false), "{what}");
         }
+    }
+}
+
+#[test]
+fn a_click_is_waited_for_until_it_is_heard_or_too_late() {
+    for (what, by, heard, ago, waits) in [
+        ("it was heard", 5_000, 5_001, 0, false),
+        ("in the same step as the last move", 5_000, 5_000, 34, true),
+        ("and no longer", 5_000, 5_000, 35, false),
+        ("later than that, and a step of the clock more than 70 ms", 5_016, 5_000, 85, true),
+        ("and no longer than that", 5_016, 5_000, 86, false),
+    ] {
+        assert_eq!(can_come(by, heard, by + ago), waits, "{what}");
     }
 }

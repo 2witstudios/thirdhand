@@ -8,7 +8,7 @@ use engine::record::TOUCHED;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_ESCAPE, VK_LWIN, VK_RWIN};
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
-use crate::front::{State, afresh, ask_for, missed, state, to_front};
+use crate::front::{State, afresh, afresh_since, ask_for, missed, state, to_front};
 use crate::{clicks, clock, desk, ears, lock, quirks, uia};
 
 /// What the person did last.
@@ -143,6 +143,13 @@ pub(crate) fn read(pid: u32) {
 /// The app that came with a click we may still hear of, and until when that is waited for.
 static AWAITED: Mutex<Option<(u32, Moment)>> = Mutex::new(None);
 
+/// Whether a click made by then may still be heard of. All is heard in the order it was done. Windows' clock goes in steps of 16 ms.
+/// So a click can be that much later than its time, or follow a move in the same step, and then it is heard soon after.
+pub(crate) fn can_come(by: u64, heard: u64, now: u64) -> bool {
+    let most = quirks::HEARD.as_millis() as u64;
+    by >= heard && now.saturating_sub(by) < if by == heard { most / 2 } else { most + 16 }
+}
+
 /// Whether an app that would be sent back may have been clicked just now. The front changes at once, and we hear of it later. So
 /// if something was done that we haven't heard of, with the pointer over any window of that app, that is waited for before the
 /// app is noted. A question that is up comes first for a moment, also if they click in another window of its app.
@@ -161,7 +168,8 @@ pub(crate) fn click_awaited(pid: u32, when: Moment) -> bool {
     drop(std::thread::spawn(move || {
         ears::until(pid, quirks::HEARD, || ears::switched_since(since) || !ears::unheard(last));
         *lock(&AWAITED) = Some((pid, clock::now()));
-        afresh();
+        // One that came in time is our doing, however late that is noted.
+        afresh_since(when);
         *lock(&AWAITED) = None;
     }));
     true
