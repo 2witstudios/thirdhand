@@ -64,7 +64,12 @@ pub(crate) fn ends() {
     });
     if shown {
         let (_keep, never) = channel::<()>();
-        let _ = never.recv_timeout(quirks::PREVIEW_ENDS);
+        let _ = never.recv_timeout(
+            std::env::var("TRIAL_ENDS")
+                .ok()
+                .and_then(|ms| ms.parse().ok())
+                .map_or(quirks::PREVIEW_ENDS, std::time::Duration::from_millis),
+        );
     }
 }
 

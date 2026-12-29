@@ -29,6 +29,8 @@ if __name__ == "__main__":
     try:
         person = test.covers(); fine = lambda got: got["went on"] == 0 and got["stopped"] >= many * .9
         fine(test.row("thirdhand quits", many, mcp.stop)) or bad("it went on being drawn after thirdhand had quit")
+        for ms in (0, 5, 20, 50, 100):
+            os.environ["TRIAL_ENDS"] = str(ms); test.row(f"thirdhand quits, its window stays {ms} ms", many, mcp.stop); del os.environ["TRIAL_ENDS"]
         test.row("thirdhand is killed", many, killed)["went on"] >= many * .9 or bad("it stopped after a kill as well, so the other rows show nothing")
         fine(test.row("killed, and another begins", many, followed)) or bad("it went on being drawn with another thirdhand that nobody had look at a page")
         person.kill()
