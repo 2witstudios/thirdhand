@@ -32,7 +32,7 @@ use windows::core::w;
 
 use crate::process::Process;
 use crate::ticks::{in_full, note};
-pub(crate) use crate::ticks::{last_input, tick};
+pub(crate) use crate::ticks::{last_input, tick, ticked};
 use crate::{choice, claim, clicks, clock, desk, front, held, order, quirks, typed, used};
 
 /// Marks keys sent from here, so they don't count as the person's.
@@ -105,15 +105,14 @@ pub(crate) fn runs(pid: u32) -> bool {
 /// Listens to an app from now on. False if it isn't running.
 pub(crate) fn listen(pid: u32) -> bool {
     let mut lines = lines();
-    if let Some(line) = lines.get(&pid) {
-        if !line.process.over() {
-            return true;
-        }
-        lines.remove(&pid);
+    if lines.get(&pid).is_some_and(|l| !l.process.over()) {
+        return true;
+    }
+    // Until another has its number, what was heard of one that has ended stays: it isn't told yet.
+    let Some(process) = Process::open(pid).filter(|p| !p.over()) else { return false };
+    if lines.insert(pid, Line { process, events: Vec::new(), count: 0 }).is_some() {
         request(pid, false);
     }
-    let Some(process) = Process::open(pid).filter(|p| !p.over()) else { return false };
-    lines.insert(pid, Line { process, events: Vec::new(), count: 0 });
     request(pid, true);
     true
 }
@@ -294,8 +293,7 @@ unsafe extern "system" fn heard(
     }
     if event == EVENT_SYSTEM_FOREGROUND {
         let window = window.0 as isize;
-        let ago = Duration::from_millis((tick() as u32).wrapping_sub(at).into());
-        return front::reported(window, Moment(clock::now().0.saturating_sub(ago)));
+        return front::reported(window, in_full(Some(at), tick()));
     }
     if object == OBJID_WINDOW.0 && [EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW].contains(&event) {
         order::lay_on_its_app(window.0 as isize);
@@ -337,7 +335,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 let up = u32::from(key.Flags) & RI_KEY_BREAK != 0;
                 choice::pressed(VIRTUAL_KEY(key.VKey), up);
                 if !up {
-                    typed::pressed(Duration::from_millis(tick().saturating_sub(at)));
+                    typed::pressed(at);
                 }
             }
         } else if got != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE.0 {
