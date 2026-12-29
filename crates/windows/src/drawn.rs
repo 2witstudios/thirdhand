@@ -113,7 +113,8 @@ impl Walk {
     /// A window was read. If a page in it isn't drawn, or no longer, nothing of its pages is told but that, also if the window has no name.
     pub(crate) fn names_undrawn(&mut self, root: &Element) {
         let (top, first) = (self.drawing.top, self.drawing.first);
-        let still = |(_, page, began): &(isize, isize, Moment)| sight::told(*page, *began);
+        let heard = !self.drawing.read.iter().any(|r| r.0 == top) || sight::caught_up();
+        let still = |(_, page, began): &(isize, isize, Moment)| heard && sight::told(*page, *began);
         let went: Vec<_> =
             self.drawing.read.iter().filter(|r| r.0 == top && !still(r)).map(|r| (top, r.1)).collect();
         if !went.is_empty() {
@@ -137,8 +138,8 @@ impl Walk {
     }
 }
 
-/// Has the pages drawn that a look found hidden, and says whether they are now. Only for the look that a call begins with, and not for a
-/// minimised window: that one stays as the person left it, and would have all others wait anew with each look.
+/// Has the pages drawn that a look found hidden, and says whether they are now. Only for the look that a call begins with, and not where
+/// it can't help: a minimised window stays as the person left it. Our preview is shown anew only for a page that names its window.
 pub(crate) fn brings_back(pid: u32, windows: &[Win], drawing: &Drawing, until: Moment) -> bool {
     let left: Vec<_> = drawing.hidden.iter().filter(|h| !folded(h.0)).copied().collect();
     let drawing = Drawing { hidden: left, ..Drawing::default() };
@@ -149,7 +150,7 @@ pub(crate) fn brings_back(pid: u32, windows: &[Win], drawing: &Drawing, until: M
     let soon = || ears::until(pid, quirks::REDRAWN.min(clock::left(until)), shown);
     pages::wake(pid, windows);
     soon()
-        || drawing.hidden.iter().any(|(top, page)| sight::misses(if *page == 0 { *top } else { *page })) && {
+        || drawing.hidden.iter().any(|(_, page)| *page != 0 && sight::misses(*page)) && {
             preview::anew();
             soon()
         }
@@ -169,7 +170,7 @@ pub(crate) fn led(walk: &Walk) -> bool {
 
 /// Whether every page that was read is drawn since. If not, nothing that is kept of them counts.
 pub(crate) fn as_read(read: &[(isize, isize, Moment)]) -> bool {
-    read.iter().all(|(_, page, began)| sight::told(*page, *began))
+    read.is_empty() || sight::caught_up() && read.iter().all(|(_, page, began)| sight::told(*page, *began))
 }
 
 /// Right before a step: the pages it was judged by have been drawn all the while. For a control in a page that is its own, and
@@ -189,7 +190,9 @@ pub(crate) fn before(s: &Session, action: &Action, windows: &[Win]) -> Result<()
         // It went to another page meanwhile.
         return Err(No::Changed);
     }
-    if pages.all(|(_, page, began)| sight::told(*page, *began)) { Ok(()) } else { Err(WENT) }
+    let none = pages.clone().next().is_none();
+    let still = none || sight::caught_up() && pages.all(|(_, page, began)| sight::told(*page, *began));
+    if still { Ok(()) } else { Err(WENT) }
 }
 
 /// Why the page in this window isn't told. `named`: whether it says which window it is drawn in, and that is hidden. One that is shown just isn't known for long enough.

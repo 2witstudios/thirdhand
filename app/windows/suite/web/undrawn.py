@@ -53,7 +53,8 @@ class Test:
         """One round: hidden, changed, shown again, and so many ms later the agent's call. What came of it, or None if it doesn't count."""
         u.ShowWindow(H(self.h), 7)
         if not until(lambda: not drawn(self.h), 3) or not self.changes(): return None
-        time.sleep(.15); at = len(self.w.posts); u.ShowWindow(H(self.h), 4)
+        # At once: with every processor busy thirdhand may not even have heard yet that it was hidden.
+        at = len(self.w.posts); u.ShowWindow(H(self.h), 4)
         if not until(lambda: drawn(self.h), 3, 0): return None
         end = time.perf_counter() + ms / 1000
         while time.perf_counter() < end: pass
@@ -77,6 +78,36 @@ class Test:
                 if not until(lambda: self.since("pressed", at), 1): got["the right one isn't pressed"] += 1; print("  ", out[:400], flush=True)
         finally: person.kill()
         print(f"COVERED {name}: {dict(got)}", flush=True); return got
+    def never_hidden(self, name, many, slow):
+        """Drawn all the while and known for long, it changes, and its script is busy right after. No wait can help here: what is on the screen is old as well."""
+        got = collections.Counter()
+        for k in range(many):
+            assert self.known(); at, self.n, began = len(self.w.posts), self.n + 1, time.perf_counter(); self.w.goes.put(f"{self.n} {slow} now")
+            fine = until(lambda: self.since("changed", at), 5, 0) and time.perf_counter() - began < slow / 2000
+            if k % 2: seen = self.number(self.c.look(self.app)[1]); what = "true" if seen == self.n else "OLD" if seen == self.n - 1 else "not told"
+            else: self.c.act(self.app, ("click", f"Option {self.n - 1}")); time.sleep(slow / 1000); what = "WRONG PRESS" if self.since("pressed", at) else "nothing pressed"
+            got[what if fine else "doesn't count"] += 1; time.sleep(slow / 1000)
+        print(f"NEVER HIDDEN, {name}, its script busy for {slow / 1000} s right after it changed: {dict(got)}", flush=True)
+        if got["OLD"] or got["WRONG PRESS"] or got["doesn't count"] > many // 2: bad(f"never hidden, {name}, {slow} ms: {dict(got)}")
+    def covers(self):
+        """The person's window over the page, which our preview goes on having drawn."""
+        person = subprocess.Popen([sys.executable, pathlib.Path(here.__file__).parent / "person.py"], stdout=subprocess.PIPE, text=True); over = json.loads(person.stdout.readline())["value"]; threading.Thread(target=person.stdout.read, daemon=True).start()
+        u.SetWindowPos(H(over), H(-1), 40, 40, 940, 600, 0x10); time.sleep(.3); return person
+    def in_turns(self, other, rounds):
+        """Two browsers, both covered, and a second window of the first that stays minimised: each page is told and pressed, and its 3 s are paid once."""
+        mine = lambda: [h for h in each(u.EnumWindows) if pid_of(h) == self.w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))]
+        before = mine(); subprocess.run([here.ours[self.w.profile].args[0], f"--user-data-dir={self.w.profile}", "--new-window", self.w.url + "till"], timeout=20)
+        if not until(lambda: set(mine()) - set(before), 10, .1): return bad("in turns: the second window didn't open")
+        folded = next(iter(set(mine()) - set(before))); u.ShowWindow(H(folded), 7); other.c = self.c; person = self.covers(); took, wrong = [], 0
+        try:
+            for k in range(rounds):
+                for one in (self, other):
+                    came = one.changes(); _, seen, ms = one.c.look(one.app); at = len(one.w.posts); _, out, step = one.c.act(one.app, ("click", f"Option {one.n}")); pressed = until(lambda: one.since("pressed", at), 1); fine = came and one.number(seen) == one.n and pressed
+                    if not fine and k: wrong += 1; print("  ", k, one.app, seen[-300:], out[:300], flush=True)
+                    if k: took += [ms, step]
+            still = bool(u.IsIconic(H(folded))); late = sum(m > 2500 for m in took); print(f"TWO BROWSERS IN TURNS, both covered, and a window that stays minimised ({still}): {wrong} of {2 * (rounds - 1)} went wrong; a look or step takes {statistics.median(took)} ms (longest {max(took)}), {late} waited anew", flush=True)
+            if wrong or late or not still: bad(f"two browsers in turns: {wrong} wrong, {late} waited anew, still minimised {still}")
+        finally: person.kill(); u.PostMessageW(H(folded), 0x10, None, None); until(lambda: folded not in mine(), 5, .1)
     def between(self, name, many):
         """Only in a trial's program, which waits a while between its last look and the step. Meanwhile the page is hidden, becomes another, and is shown again."""
         os.environ["TRIAL_PAUSE"] = "1500"; self.c = mcp.start(full=True); got = collections.Counter()
@@ -215,10 +246,21 @@ if __name__ == "__main__":
                 wrong += got["WRONG PRESS"] + got["OLD"]; all_ += got["WRONG PRESS"] + got["nothing pressed"]; print(f"SUM {row}: {wrong} wrong of {all_}", flush=True)
                 if strict and (wrong or all_ < 12): bad(f"{row}: {wrong} wrong of {all_}")
         busy_page("as it is", True); test.link(6)
-        [p.kill() for p in busy]; test.price("as it is, at the end"); test.dark(max(3, many // 6)); test.tabs(3); test.second()
+        for slow in (500, 2000): test.never_hidden("in sight", 10, slow)
+        test.known(); person = test.covers(); test.known()
+        try:
+            for slow in (500, 2000): test.never_hidden("covered, drawn for our preview", 10, slow)
+        finally: person.kill()
+        [p.kill() for p in busy]; test.price("as it is, at the end"); test.dark(max(3, many // 6)); test.tabs(3); test.second(); other = Test(browser, "tiny")
+        try: test.in_turns(other, 6)
+        finally: other.w.close()
         # Only in a trial's program: without the wait after a page is shown, and without looking at all. Both have to turn red.
         faults = [a for a in sys.argv if a.startswith("TRIAL_")]
         if faults and (test.between("as it is", many // 4)["WRONG PRESS"]): bad("a step went by what was read before the page was hidden")
+        # The news of a window comes late: that alone may do no harm, and without the wait for our own word it has to.
+        if faults:
+            os.environ["TRIAL_LATE"] = "1"; test.c = mcp.start(full=True); wrong, all_ = test.rounds("late news", 8, (0,)); print(f"SUM late news: {wrong} wrong of {all_}", flush=True); wrong and bad(f"late news: {wrong} wrong of {all_}")
+            os.environ["TRIAL_UNHEARD"] = "1"; test.c = mcp.start(full=True); wrong, all_ = test.rounds("late news, not waited for", 8, (0,)); print(f"SUM late news, not waited for: {wrong} wrong of {all_}", flush=True); wrong or bad("TRIAL_UNHEARD wasn't noticed"); del os.environ["TRIAL_LATE"], os.environ["TRIAL_UNHEARD"]
         for fault in faults:
             os.environ[fault] = "1"; test.c = mcp.start(full=True); busy_page(fault, False)
             # With the script idle a fault shows itself only where the page has little time to be drawn: with every processor busy.

@@ -2,10 +2,13 @@
 //! script, or the computer, is busy, and a button in it can be another by now. So it counts only after [`LONG`], as on a Mac.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicI32, Ordering::SeqCst};
+use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use engine::hands::Moment;
+use windows::Win32::UI::Accessibility::NotifyWinEvent;
+use windows::Win32::UI::WindowsAndMessaging::{EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_SHOW};
 
 use crate::read::Key;
 use crate::{clock, desk, ears, lock, quirks};
@@ -92,24 +95,54 @@ pub(crate) fn listens(pid: u32, on: bool) {
     });
 }
 
-/// The system says that a window was shown.
-pub(crate) fn came(window: isize, when: Moment) {
-    if desk::class(window) == PAGE {
-        heard(|h| h.pages.insert(window, Shown { since: when, gone: None }));
+/// The system says that a window was shown, was hidden, or is no more.
+pub(crate) fn hears(event: u32, window: isize, when: Moment) {
+    match event {
+        EVENT_OBJECT_SHOW if desk::class(window) == PAGE => {
+            heard(|h| h.pages.insert(window, Shown { since: when, gone: None }));
+        }
+        EVENT_OBJECT_HIDE | EVENT_OBJECT_DESTROY => {
+            heard(|h| h.pages.get_mut(&window).map(|s| *s.gone.get_or_insert(when)));
+        }
+        _ => {}
     }
 }
 
-/// Or that it was hidden, or is no more.
-pub(crate) fn went(window: isize, when: Moment) {
-    heard(|h| h.pages.get_mut(&window).map(|s| *s.gone.get_or_insert(when)));
+/// An event of our own, from the numbers that Windows leaves to programs. It says nothing but that all before it were heard.
+pub(crate) const WORD: u32 = 0x01D3;
+static AWAITED: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+static CAME: Condvar = Condvar::new();
+
+/// Whether all that has happened to windows until now has been heard. With every processor busy the news can be late, and a page
+/// that was hidden and is shown again would count as drawn all along. Windows gives one thread all events in the order they came.
+pub(crate) fn caught_up() -> bool {
+    static LAST: AtomicI32 = AtomicI32::new(0);
+    let word = LAST.fetch_add(1, SeqCst);
+    lock(&AWAITED).push(word);
+    // SAFETY: a window that is always there, and numbers.
+    unsafe { NotifyWinEvent(WORD, desk::all(), std::process::id() as i32, word) };
+    let waits = |all: &mut Vec<i32>| all.contains(&word);
+    let (mut all, late) =
+        CAME.wait_timeout_while(lock(&AWAITED), quirks::NEWS, waits).unwrap_or_else(PoisonError::into_inner);
+    all.retain(|w| *w != word);
+    !late.timed_out()
 }
 
-/// Every page may just have been hidden: browsers are to draw anew, the display was off, or another desktop was shown.
+/// Our own word came.
+pub(crate) fn word(of: i32, word: i32) {
+    if of == std::process::id() as i32 {
+        lock(&AWAITED).retain(|w| *w != word);
+        CAME.notify_all();
+    }
+}
+
+/// Every page may just have been hidden: the display was off, or another desktop was shown.
 pub(crate) fn anew() {
     heard(|h| h.anew = clock::now());
 }
 
-/// Whether it is worth it to have this page drawn anew. Once in a while, as every other page has to wait again after it.
+/// Whether it is worth it to have this page drawn anew. Once in a while, as other covered pages are hidden for a moment by it, and then
+/// have to wait again.
 pub(crate) fn misses(page: isize) -> bool {
     let now = clock::now();
     heard(|h| {
@@ -121,7 +154,7 @@ pub(crate) fn misses(page: isize) -> bool {
     })
 }
 
-/// Whether what a page told at this moment was how it is. A process that nobody listened to is listened to from now on: an app with a
+/// Whether what a page told at this moment was how it is, by what was heard so far: see [`caught_up`]. A process that nobody listened to is listened to from now on: an app with a
 /// browser in it has its pages drawn by another.
 pub(crate) fn told(page: isize, then: Moment) -> bool {
     let (pid, drawn, now) = (desk::process_of(page), desk::shown(page), clock::now());
