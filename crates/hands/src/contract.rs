@@ -185,7 +185,7 @@ fn until(s: &dyn Stage, what: &str, mut done: impl FnMut(&[Event]) -> Checked<bo
 /// allowed: the receipt will then say `sent`.
 fn heard(s: &dyn Stage, (answer, ticket): (Answer, Ticket), line: &str) -> Result {
     match answer {
-        Answer::Shown => return Ok(()),
+        Answer::Shown | Answer::PutBack => return Ok(()),
         Answer::Silent => return Err("the form answers, so silence is wrong".to_owned()),
         Answer::Handled => {
             ensure(s.told().iter().any(|t| t == line), || {

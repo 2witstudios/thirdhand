@@ -27,6 +27,8 @@ pub struct Borrowed {
     pub took: Duration,
     /// What the system said of it in the end.
     pub back: Back,
+    /// Whether a window that was minimised was put back for it. It stays there.
+    pub put_back: bool,
 }
 
 /// Whether the front is the person's again.
@@ -54,6 +56,7 @@ impl Back {
     }
 }
 
+const PUT_BACK: &str = " All windows of the app were minimised, so one of them was put back.";
 const FRONT: &str = "It works only in front";
 pub(crate) const BUSY: &str = "the person is busy at the computer. Try again in a few seconds.";
 const UNKNOWN: &str = "the system doesn't say which app is, so it couldn't be given back.";
@@ -149,6 +152,7 @@ impl<'a> Run<'a> {
         let since = self.watch.borrowed.borrow()[times..].to_vec();
         let worst = [Back::Kept, Back::NeverCame].into_iter().find(|b| since.iter().any(|s| s.back == *b));
         self.more.extend(worst.and_then(Back::words).map(|said| (self.at, said)));
+        self.more.extend(since.iter().find(|s| s.put_back).map(|_| (self.at, PUT_BACK)));
         self.watch.linger();
     }
 

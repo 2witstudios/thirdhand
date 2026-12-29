@@ -282,7 +282,7 @@ pub(crate) fn can_answer(before: &View, now: &View) -> bool {
 pub(crate) fn may_come(acted: &Acted, seen: &Seen, heard: &Heard) -> bool {
     let by_word = by_word(acted);
     match acted.answer {
-        Answer::Handled | Answer::Promised | Answer::Silent => true,
+        Answer::Handled | Answer::Promised | Answer::Silent | Answer::PutBack => true,
         Answer::Told => !by_word || heard.handled(acted.ticket),
         // Only that it isn't even shown can still change.
         Answer::Shown => !by_word && !matches!(look(&aim(&acted.action), seen), Look::AsAsked(_)),

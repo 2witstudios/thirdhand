@@ -55,7 +55,7 @@ pub const LONGEST_FILE: usize = 400;
 /// system's window for files: there a key, a text or a menu renamed the person's file or put it into the Trash, on both systems. And 180 for a file on the clipboard, which
 /// is pasted into a page only by a yes for that very paste: every way to paste is known for one, and what is there is compared
 /// with what was asked right before and after. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 15_298;
+pub const MOST_SHIPPED: usize = 15_306;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -99,7 +99,7 @@ const APART: [(&[&str], usize); 8] = [
     // 33 of them for such a window over another sheet, and for a cursor in one that the app doesn't tell of.
     // 17 are for keyboards with other letters while cmd is held: cmd+K was judged, and the app heard cmd+V.
     // 40 say what sort of thing is on the clipboard, by the names of its kinds.
-    (&["crates/mac/"], 8_652),
+    (&["crates/mac/"], 8_667),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't

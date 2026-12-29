@@ -256,6 +256,10 @@ impl Trial {
         let step = self.act(&json!([{"do": "front"}, {"do": "click", "target": want}]));
         println!("       {}", step.text);
         assert!(!step.failed && said(from, "pressed ", 2000).is_some());
+        assert!(
+            step.text.contains("so one of them was put back."),
+            "it isn't told that a window left the Dock"
+        );
         assert!(!said(0, "pressed ", 0).unwrap().ends_with(" 100"));
     }
 

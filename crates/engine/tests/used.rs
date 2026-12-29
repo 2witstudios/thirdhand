@@ -168,3 +168,26 @@ fn an_app_that_did_not_start_used_nothing() {
         assert_eq!((out.failed, out.used.get("opens").copied()), (!starts, times), "{:?}", out.ruled);
     }
 }
+
+/// A window that comes out of the Dock stays there, so whoever minimised it finds that in the receipt.
+#[test]
+fn a_window_that_was_put_back_for_the_front_is_told() {
+    for (put_back, front) in [(true, true), (true, false), (false, true)] {
+        let mut app = FakeApp::new(1, "App", vec![w(Role::Window, "App"), w(Role::Button, "Zorp")]);
+        app.app.key = APP.into();
+        app.widgets[1].shy = true;
+        let mut desk = Desk::new(vec![app]);
+        desk.caller = Caller::at(Level::Full);
+        desk.fake.pass(std::time::Duration::from_secs(5));
+        let act = Box::new(move |fake: &Fake, permit: Permit, until| {
+            let front = *permit.action() == Action::Front;
+            fake.act(permit, until).map(|told| if front && put_back { Answer::PutBack } else { told })
+        });
+        desk.engine = Engine::new(Arc::new(Odd { act, ..Odd::new(&desk.fake) }), Limits::default());
+        // A step of its own, and one that works only there.
+        let step = if front { json!([{"do": "front"}]) } else { json!([{"do": "click", "target": "Zorp"}]) };
+        let out = desk.act("App", &step);
+        assert!(!out.failed && !out.borrowed.is_empty(), "{}", out.text);
+        assert_eq!(out.text.contains("so one of them was put back."), put_back, "{}", out.text);
+    }
+}
