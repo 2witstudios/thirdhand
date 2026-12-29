@@ -30,6 +30,8 @@ use serde_json::{Value, json};
 use shop::{SLOW, mark, number, pause, said, serve};
 
 const ROUNDS: usize = 20;
+/// The way on from a page that others cover.
+const IN_SIGHT: &str = "A piece of its window has to be in sight";
 
 /// Nobody is there to answer.
 struct Nobody;
@@ -138,7 +140,7 @@ fn tries(browser: &'static str, folder: &Path, port: u16, planted: bool) {
         ("steadily", all, &|| t.steadily()),
         ("covered", all, &|| t.covered()),
         ("refused", all && chrome, &|| t.refused()),
-        ("returns", chrome, &|| t.returns()),
+        ("returns", all && chrome, &|| t.returns()),
         ("looks", chrome, &|| t.looks()),
         ("turns", chrome, &|| t.turns(&profile, port)),
         ("back", true, &|| t.back(port)),
@@ -213,7 +215,8 @@ impl Trial {
         assert!(seen.text.contains(why), "the look doesn't say why");
         assert!(step.failed && step.text.contains(why), "the step doesn't say why");
         let blind = self.act(&json!([{"do": "press", "target": "cmd+r"}]));
-        assert!(blind.failed && blind.text.contains("`front`"), "the way on isn't named: {}", blind.text);
+        let way = if why == COVERED { IN_SIGHT } else { "`front`" };
+        assert!(blind.failed && blind.text.contains(way), "the way on isn't named: {}", blind.text);
     }
 
     /// How a row came out: none wrong, and some if nobody waited.
@@ -247,53 +250,39 @@ impl Trial {
         assert!(!said(self.began, "pressed ", 0).unwrap().ends_with(" 100"));
     }
 
-    /// Covered, then `front`, then a press, of the button as it was and of what it is now. And the same without waiting, which has to go wrong.
+    /// Covered, then `front`, then a press, of the button as it was and of what it is now. The front is only lent, so the page stays out of reach.
+    /// The planted fault takes the 3 seconds out, and this doesn't get as far as those. What the refusal is for shows by the last press of
+    /// each round, by a program that presses what it read.
     fn returns(&self) {
-        let mut wrong = Vec::new();
-        for slow in [500, 2000] {
-            SLOW.store(slow, SeqCst);
-            let (mut right, mut kept, mut longest) = (0, 0, Duration::ZERO);
-            for n in 0..self.rounds {
-                let (from, was) = (mark(), self.now());
-                self.covers();
-                let changed = said(from, "changed ", 10_000).expect("the page wasn't hidden");
-                let old = n % 2 == 0;
-                let want = if old { was } else { number(&changed) };
-                let (from, began) = (mark(), clock::now());
-                let steps = json!([{"do": "front"}, {"do": "click", "target": format!("Buy {want}")}]);
-                let out = self.act(&steps);
-                longest = longest.max(clock::now().since(began));
-                let heard = said(from, "pressed ", 500);
-                let busy = said(from, "free", 0).is_some();
-                match &heard {
-                    Some(line) if old || *line != format!("pressed {want} {want}") => {
-                        wrong.push(format!("busy {slow}, {n}, wanted {want}: {line}\n{}", out.text));
-                    }
-                    Some(_) => right += 1,
-                    None => kept += 1,
-                }
-                println!(
-                    "       busy {slow}, {n}, wanted {want}, is {changed}, was busy {busy}: heard {heard:?}"
-                );
-                assert!(busy, "its script wasn't busy, so the round shows nothing");
-                self.uncovers();
-                pause(300);
-            }
+        SLOW.store(0, SeqCst);
+        let mut wrong = 0;
+        for n in 0..ROUNDS / 2 {
+            let button = raw::find(self.pid, "AXButton", "Buy ").expect("no button");
+            let (from, was) = (mark(), self.now());
+            self.covers();
+            let changed = said(from, "changed ", 10_000).expect("the page wasn't hidden");
+            let want = if n % 2 == 0 { was } else { number(&changed) };
+            let from = mark();
+            let press = self.act(&json!([{"do": "front"}, {"do": "click", "target": format!("Buy {want}")}]));
+            let key = self.act(&json!([{"do": "front"}, {"do": "press", "target": "cmd+r"}]));
+            let heard = said(from, "pressed ", 1000);
             println!(
-                "       busy {slow}: {right} right presses, {kept} times none, {} wrong so far, the longest {longest:?}",
-                wrong.len()
+                "       {n}, wanted {want}, is {changed}: heard {heard:?}\n{}\n{}",
+                press.text, key.text
             );
-            assert!(
-                self.planted || right == ROUNDS / 2 && kept == ROUNDS / 2,
-                "a way that should work didn't: {}",
-                wrong.join("\n")
-            );
+            assert_eq!(heard, None, "something was pressed in a page that nobody can see");
+            assert!(press.failed && press.text.contains(COVERED), "it isn't said why");
+            assert!(key.failed && key.text.contains(IN_SIGHT), "the way on isn't told");
+            let (from, read) = (mark(), raw::title(&button));
+            raw::press(&button);
+            let heard = said(from, "pressed ", 4000);
+            println!("       past the hands: read {read:?}, heard {heard:?}");
+            wrong += usize::from(heard.is_some_and(|l| format!("Buy {}", number(&l)) != read));
+            self.uncovers();
+            self.until(&format!("\"Buy {}\"", self.now()));
         }
-        self.wrong.set(wrong.len());
-        self.row("covered, then the front");
-        if self.planted {
-            return;
-        }
+        println!("       past the hands: {wrong} of {} presses were wrong", ROUNDS / 2);
+        assert!(wrong > ROUNDS / 4, "nothing goes wrong past the hands, so the rounds show nothing");
         self.at_once("windows", &|| self.covers(), &|| self.uncovers());
     }
 
@@ -357,9 +346,11 @@ impl Trial {
 
     /// A button that it has become is pressed, and one that it was isn't.
     fn held(&self, from: usize, what: &str, (n, want): (usize, u64), changed: &str, out: &Outcome) {
+        // Without the 3 seconds a press comes while the script is still busy, and is only heard afterwards.
+        let busy = said(from, "free", if self.planted { 5000 } else { 0 }).is_some();
         let heard = said(from, "pressed ", 500);
         println!("       {what}, {n}, wanted {want}, is {changed}: heard {heard:?}");
-        assert!(said(from, "free", 0).is_some(), "it wasn't busy, or not in sight:\n{}", out.text);
+        assert!(busy || said(from, "free", 0).is_some(), "it wasn't busy, or not in sight:\n{}", out.text);
         let right = (number(changed) == want).then(|| format!("pressed {want} {want}"));
         if heard.is_some() && heard != right {
             self.wrong.set(self.wrong.get() + 1);
