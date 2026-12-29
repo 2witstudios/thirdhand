@@ -7,9 +7,8 @@
 // Only `bundle` of it is used here.
 #[allow(dead_code)]
 mod form;
+mod hardware;
 mod kept;
-#[allow(dead_code)]
-mod panel;
 mod raw;
 mod shop;
 

@@ -7,7 +7,6 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use crate::deed::No;
 use crate::found::Found;
 use crate::hands::{Action, App, Kind, Moment};
 use crate::names::{Answers, answers};
@@ -17,7 +16,6 @@ use crate::reach::{Cursor, Thing};
 use crate::risk::{Risk, quoted_to, told};
 use crate::table::Table;
 use crate::text::plainly;
-use crate::told::names_pages;
 use crate::view::{Control, Id, Role, View};
 use crate::watch::Acted;
 
@@ -44,19 +42,6 @@ impl FileWindow {
         let refuses = || c.role == Role::Button && answers(&c.label) == Some(Answers::Refuses);
         Some(c.id) == self.field || c.id == self.open || beside() && refuses()
     }
-}
-
-/// What is said of it to one who may not know that such a window is open.
-const NOT_NOW: &str = "It can't be used now, so nothing was done. Look again, and use what shows there.";
-
-/// Why the platform doesn't have this used, if it is so. Escape closes such a window, whatever has the cursor.
-pub(crate) fn withheld(app: &App, action: &Action, view: &View, table: &Table) -> Option<No> {
-    if matches!(action, Action::Keys(chord, _) if chord.key == "escape" && !chord.commands()) {
-        return None;
-    }
-    let c = action.control()?;
-    let (_, why) = view.withheld.iter().find(|(id, _)| *id == c.id)?;
-    Some(No::new(if names_pages(app, table) { why } else { NOT_NOW }, "always/withheld"))
 }
 
 /// A page may ask for files this long after something was done to it, and no longer. Browsers do much the same.

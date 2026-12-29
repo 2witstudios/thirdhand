@@ -10,7 +10,7 @@ use objc2_core_graphics::CGEventFlags;
 use serde_json::{Value, json};
 
 use super::shop::{SLOW, mark, number, pause, said};
-use super::{Trial, panel, raw};
+use super::{Trial, hardware, raw};
 
 /// What the browser calls its button for Back or Forward.
 fn bar(browser: &str, forward: bool) -> &'static str {
@@ -25,9 +25,9 @@ fn bar(browser: &str, forward: bool) -> &'static str {
 /// The person has this browser in front, and presses a key as from the hardware, or its button.
 fn person(browser: &str, run: i32, forward: bool, by_key: bool) {
     if by_key {
-        panel::key(if forward { 30 } else { 33 }, CGEventFlags::MaskCommand);
+        hardware::key(if forward { 30 } else { 33 }, CGEventFlags::MaskCommand);
     } else {
-        panel::press(&raw::find(run, "AXButton", bar(browser, forward)).expect("no such button"), false);
+        hardware::press(&raw::find(run, "AXButton", bar(browser, forward)).expect("no such button"));
     }
 }
 

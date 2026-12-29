@@ -486,21 +486,6 @@ happens; why it did isn't known.
 While a window for files, a sheet or a modal dialog is open, command keys are refused, except select all, copy, cut,
 paste and undo. Command-Shift-G in such a window opens a field that takes any path, past the rules about files.
 
-A file's name in such a window takes text, and that renames the file. So do "Rename", "Duplicate" and "Move to Trash" in its menu
-what they say. Until this was found, an agent that may do everything could do all of that there, on macOS 15 and 26. So only what is known is
-used in the system's windows for opening and saving (`crates/mac/src/panels.rs`), by the names that macOS gives its parts:
-
-- its rows, its search field, the buttons that open, save and cancel, and Escape. Where a file is saved also the field for the new
-  file's name, which is asked about like any other text, the pop-ups and tick boxes, and the buttons of a dialog over it;
-- in its list and its search field keys that only move, letters and Space. Return is refused in both: it can open or rename a file.
-
-Right before each key and each item of the menu bar it is looked at once more what has the cursor. If that can't be told, or if it is in a
-window that isn't an app's ordinary one, nothing is sent while such a window is open: "Rename" brings up a field in a
-small window of its own, which says nothing of a file. A key goes to a page or a field beside it only if no such window hangs on
-that one's window. Such a window is looked for on sheets over sheets too (a browser saves a page as a PDF from over the one that
-prints), and around the cursor even if the app tells of none. But whether one hangs on that one's window is known only of a sheet
-right on it: with one over another sheet, a key can still go to what the app says has the cursor in the window below [guess]. The program in which macOS runs these windows for some apps is off limits.
-
 ## Options in a page's own list
 
 Some pages build a list from plain text, with nothing to press. Such a text counts as an option, and can be clicked,
