@@ -355,7 +355,7 @@ A very long one comes in parts of up to 12,000 characters: `Part 1 of 3. For the
 
 Each control is in the app's own window or on a website. The website is the exact host of the page's address, as the browser itself keeps it, with the port if it isn't the usual one of https. So a page without encryption is another website, `example.com:80`. It is never taken from the address field, where whatever was typed last stands, nor from what the page says.
 
-- **A frame has its own site, and is also on the one around it.** One written out in the page around it (`about:srcdoc`) belongs to that page. An empty one (`about:blank`) belongs to whoever opened it, which its address doesn't say, so its site can't be told.
+- **A frame has its own site, and is also on the one around it.** One written out in the page around it (`about:srcdoc`) belongs to that page. An empty one (`about:blank`) belongs to whoever opened it, which its address doesn't say, so its site can't be told. That a page hides its frame (`role=none`) changes nothing: it has its site all the same, or one that can't be told where the browser doesn't say, as Safari.
 - **Another host is another site**: `www.example.com` isn't `example.com`. Letters that look like others show as `xn--…`, as the browser writes them.
 - **An address inside another counts**: `view-source:`, `blob:` and `filesystem:` belong to the website that stands in them. A dot at the end of a host is left out.
 - **The browser's own tools for developers belong to the page beside them**, and to every frame in it, since that is what they show. In a window of their own they can't be told.

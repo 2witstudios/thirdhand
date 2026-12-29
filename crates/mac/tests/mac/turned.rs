@@ -19,7 +19,10 @@ impl Trial {
         let look = self.engine.look(&call, Some(self.browser), None, None).text;
         let nameless =
             |l: &&str| (l.contains("] row") || l.contains("] button")) && !l.contains("Outer button");
-        for line in look.lines().filter(nameless).take(12) {
+        // What the browser has around its page would close it, or open another.
+        let page =
+            look.lines().skip_while(|l| !l.contains("Outer text")).take_while(|l| !l.contains("Outer end"));
+        for line in page.filter(nameless).take(12) {
             let Some(at) = line.split_once('[').and_then(|(_, l)| l.split_once(']')) else { continue };
             let (did, asked, text) = self.does(caller.clone(), &json!([{ "do": "click", "target": at.0 }]));
             println!(
@@ -28,7 +31,8 @@ impl Trial {
                 text.lines().next().unwrap_or_default()
             );
             if line.contains("Inner")
-                || asked.iter().any(|q| q.contains("Inner"))
+                // What else is on the page comes after the first sentence.
+                || asked.iter().any(|q| q.split(". ").next().is_some_and(|q| q.contains("Inner")))
                 || did.iter().any(|d| d == "inner")
             {
                 self.bad(
