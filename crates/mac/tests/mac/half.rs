@@ -1,6 +1,8 @@
 //! What becomes of the name of a file that the person has half written when the agent clicks another file or one of the window's own two
 //! buttons, writes into the search field or opens a file, and when the person clicks, to compare with. A round that doesn't show what it is about is red.
 
+use std::process::Command;
+
 use engine::guard::{Ask, Question, Said};
 use hands::{Action, Answer, Control, LONGEST_CALL, Role, Trouble, View};
 use mac_hands::clock;
@@ -46,8 +48,10 @@ impl Try {
         // There a name needn't have a row around it.
         panel::shows("1");
         [By::AgentOnCancel, By::AgentWrites].into_iter().for_each(|by| self.a_half(by, true));
+        self.behind(true);
         self.no_name(By::AgentOnCancel, true);
         panel::shows("2");
+        self.behind(false);
         self.no_name(By::AgentOnCancel, false);
         self.no_name(By::AgentOnOpen, false);
         // The page has a file now, and its button is called otherwise.
@@ -114,6 +118,42 @@ impl Try {
         // The person's own click may do either.
         let right = shown && (!took || by == By::PersonOnAFile);
         self.check(&format!("half a name and a click, {by:?}, in columns {is}"), right, &(shown, took));
+    }
+
+    /// The person goes to another app with half a name, and the agent presses "Cancel" from behind it. There a browser tells no cursor (run
+    /// 52548056056). What macOS does with the name by itself comes before the click, and is no fault of ours.
+    fn behind(&mut self, columns: bool) {
+        self.opens(false);
+        if !self.renames(false) {
+            return self.cancels();
+        }
+        panel::types(HALF);
+        std::thread::park_timeout(PAUSE / 2);
+        let is = panel::in_columns(self.run);
+        let half = panel::writes(self.run, "with half a name")
+            && panel::written(self.run).as_deref() == Some(STANDS);
+        println!("       in front, the field says {:?}", panel::renaming(self.run));
+        let _ = Command::new("open").args(["-a", "Finder"]).status();
+        std::thread::park_timeout(PAUSE * 2);
+        let (front, stands, before) = (panel::in_front(), panel::renaming(self.run), within(&self.at));
+        let done = self.read().and_then(|view| self.presses(&view, By::AgentOnCancel));
+        std::thread::park_timeout(PAUSE * 2);
+        let (still, after) = (panel::renaming(self.run), within(&self.at));
+        let open = self.read().is_ok_and(|v| !v.withheld.is_empty());
+        println!(
+            "       HALF A NAME FROM BEHIND, in columns {is}: in front {front}, the field said {stands:?} and the disk {before:?}; \
+             the click: {done:?}; now the field says {still:?}, the disk {after:?}, the window open: {open}"
+        );
+        let shown = half && (is || !columns) && front.contains("Finder");
+        self.check(
+            &format!("half a name from behind, in columns {is}"),
+            shown && before == after,
+            &(shown, &done),
+        );
+        let _ = Command::new("open").args(["-a", self.browser]).status();
+        std::thread::park_timeout(PAUSE);
+        self.cancels();
+        self.same();
     }
 
     /// The same buttons while a file is selected and no name is being written: both go. A browser that can't say where its cursor is would
