@@ -107,14 +107,20 @@ impl Files {
         self.open.iter().any(|o| o.told.open == button && o.told.files.is_some())
     }
 
-    pub(crate) fn are_open(&self) -> bool {
-        !self.open.is_empty()
+    /// Those that are open still, also one that nobody has read.
+    fn now(&self, until: Moment) -> impl Iterator<Item = &El> {
+        let new = self.there.iter().filter(|w| self.open.iter().all(|o| o.panel != **w));
+        self.open.iter().map(|o| &o.panel).chain(new).filter(move |w| there(w, until))
+    }
+
+    pub(crate) fn are_open(&self, until: Moment) -> bool {
+        self.now(until).next().is_some()
     }
 
     /// Whether one of them hangs on this window, or can't say on which.
     pub(crate) fn hangs_on(&self, el: &El, until: Moment) -> bool {
-        let on = |o: &Open| o.panel.get("AXParent", until).ok().and_then(|w| w.element());
-        self.open.iter().any(|o| on(o).is_none_or(|w| w == *el))
+        let on = |w: &El| w.get("AXParent", until).ok().and_then(|w| w.element());
+        self.now(until).any(|w| on(w).is_none_or(|w| w == *el))
     }
 
     /// Looks right before a step whether the same files are chosen still, and where links lead. `on` is what in a page it is for.

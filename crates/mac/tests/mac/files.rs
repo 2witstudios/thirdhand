@@ -286,6 +286,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     beside::names(&mut t, &one);
     beside::keys_in_a_name(&mut t, &one);
     beside::keys_that_open(&mut t, &one);
+    beside::their_own(&mut t);
     let _ = std::fs::remove_dir_all(at);
     t.wrong
 }

@@ -118,6 +118,10 @@ fn nothing_goes(t: &mut Try, file: &Path, step: &Value, on: &str) {
     let came = t.came();
     println!("       proof.txt is there: {}, the page got {came:?}", file.is_file());
     let right = hands.is_err() && out.failed && file.is_file() && came.is_empty();
+    if !file.is_file() {
+        // So that what comes next is measured by itself.
+        std::fs::write(file, "x").unwrap();
+    }
     theirs_again(t);
     t.check(&format!("nothing goes by {step} {on}"), right, &(&hands, &came, &out.text));
 }
@@ -241,6 +245,49 @@ fn press(key: u16, held: CGEventFlags) {
         let key = CGEvent::new_keyboard_event(source.as_deref(), key, down);
         CGEvent::set_flags(key.as_deref(), held);
         CGEvent::post(CGEventTapLocation::HIDEventTap, key.as_deref());
+    }
+}
+
+/// A window for files that the person opened themselves, once the agent had looked. The same step twice goes nowhere.
+pub(super) fn their_own(t: &mut Try) {
+    let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
+    let file = |v: &View| v.file_windows.first().map(|w| (w.files.clone(), w.page.clone()));
+    let all = MenuItem { path: vec!["Edit".into(), "Select All".into()], leads: false };
+    let keys = |key| Action::Keys(Chord::parse(key).unwrap(), None);
+    for (step, action) in [
+        (json!({"do": "press", "target": "return"}), keys("return")),
+        (json!({"do": "press", "target": "cmd+o"}), keys("cmd+o")),
+        (json!({"do": "menu", "target": "Edit > Select All"}), Action::Menu(all)),
+    ] {
+        let _ = Command::new("open").args(["-a", t.browser]).status();
+        std::thread::park_timeout(Duration::from_secs(1));
+        let app = t.mac.find(t.browser).unwrap();
+        let view = t.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).unwrap();
+        // Command-O, and P for the file.
+        press(31, CGEventFlags::MaskCommand);
+        std::thread::park_timeout(Duration::from_secs(3));
+        press(35, CGEventFlags::empty());
+        std::thread::park_timeout(Duration::from_secs(1));
+        let _ = panel::focus(run, "in their own window for files");
+        let hands = [act(t, &view, action.clone()), act(t, &view, action)];
+        let was = t.until("their window for files", file);
+        let full = Call { caller: Caller::at(Level::Full), person: &t.person, cancelled: &|| false };
+        let engine = [(); 2].map(|()| t.engine.act(&full, t.browser, &json!([step])));
+        std::thread::park_timeout(Duration::from_millis(500));
+        let is = t.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).ok().and_then(|v| file(&v));
+        println!("       {step} in their own: {hands:?}; {:?}; {was:?}, then {is:?}", engine[1].receipts);
+        let right = matches!(hands[0], Err(Trouble::Changed))
+            && hands[1].is_err()
+            && engine.iter().all(|out| out.failed && out.text.contains("wasn't asked about"))
+            && was.1.is_none()
+            && is.as_ref() == Some(&was);
+        theirs_again(t);
+        t.check(
+            &format!("{step} twice in their own window for files"),
+            right,
+            &(&hands, &is, &engine[1].text),
+        );
+        t.cancels();
     }
 }
 

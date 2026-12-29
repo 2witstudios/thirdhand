@@ -75,7 +75,7 @@ pub(super) fn refused(all: &[Around], open: bool, sent: Sent) -> Option<&'static
 /// What goes to a page goes to no window for files, but for a key where one hangs on the window with that page.
 pub(crate) fn may_go_to_page(s: &Session, el: &El, until: Moment) -> Result<(), No> {
     let window = || el.get("AXWindow", until).ok()?.element();
-    let free = !s.files.are_open() || window().is_some_and(|w| !s.files.hangs_on(&w, until));
+    let free = !s.files.are_open(until) || window().is_some_and(|w| !s.files.hangs_on(&w, until));
     if free { Ok(()) } else { Err(No::Cannot(UNKNOWN)) }
 }
 
@@ -83,7 +83,7 @@ pub(crate) fn may_go_to_page(s: &Session, el: &El, until: Moment) -> Result<(), 
 pub(crate) fn may_go(s: &Session, el: Option<&El>, sent: Sent, until: Moment) -> Result<(), No> {
     static ASKED: LazyLock<Names> =
         LazyLock::new(|| Names::new(&["AXRole", "AXSubrole", "AXIdentifier", "AXFilename", "AXParent"]));
-    let open = s.files.are_open();
+    let open = s.files.are_open(until);
     if !open && !s.in_dialog(until)? {
         return Ok(());
     }
