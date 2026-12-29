@@ -54,8 +54,9 @@ pub const LONGEST_FILE: usize = 400;
 /// hears why, a minimised window costs the others nothing and is sent to the front only if the display is on, and what ends every window still counts it. And for such a page in an app that is no browser, where a key could go in unseen, and for a covered window, which costs the one in sight nothing. And 23 for a client that speaks for the person
 /// and whose first call is here before that is known: until then its rules wouldn't all count. And 9 for what is selected in a list that a page
 /// draws of options: a yes for one mail deleted another, and "OK" did what was selected unasked. And 17 so that a row is never called by
-/// what another website's frame in it says, one way for all systems. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 15_130;
+/// what another website's frame in it says, one way for all systems. And 8 so that a click on what already was selected isn't confirmed by
+/// that: a page may never have heard it. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 15_138;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.

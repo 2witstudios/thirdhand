@@ -213,7 +213,8 @@ impl Evidence {
         let took = acted.answer == Answer::Handled || heard.handled(acted.ticket);
         let aim = aim(&acted.action);
         // It may show this only because something earlier was put there behind its app's back.
-        let old_news = acted.doubted && matches!(look(&aim, &acted.before), Look::AsAsked(_));
+        let old_news =
+            already(acted) || acted.doubted && matches!(look(&aim, &acted.before), Look::AsAsked(_));
         let reached = took || matches!(acted.answer, Answer::Told | Answer::Promised) && !old_news;
         let proves = |words, sure| Some(Evidence { words, at: seen.at, proves: Some(acted.ticket), sure });
         if reached && let Look::AsAsked(words) = look(&aim, seen) {
@@ -248,6 +249,12 @@ impl Evidence {
     pub fn proves(&self) -> Option<Ticket> {
         self.proves
     }
+}
+
+/// Whether what was clicked to be chosen already was. That it still is says nothing of a click that the app may never have heard.
+fn already(acted: &Acted) -> bool {
+    let aim = aim(&acted.action);
+    matches!(aim, Aim::Selected(_) | Aim::Tick(..)) && matches!(look(&aim, &acted.before), Look::AsAsked(_))
 }
 
 /// Whether only the app's word can prove it.
@@ -285,7 +292,7 @@ pub(crate) fn may_come(acted: &Acted, seen: &Seen, heard: &Heard) -> bool {
     let by_word = by_word(acted);
     match acted.answer {
         Answer::Handled | Answer::Promised | Answer::Silent | Answer::PutBack => true,
-        Answer::Told => !by_word || heard.handled(acted.ticket),
+        Answer::Told => !by_word && !already(acted) || heard.handled(acted.ticket),
         // Only that it isn't even shown can still change.
         Answer::Shown => !by_word && !matches!(look(&aim(&acted.action), seen), Look::AsAsked(_)),
     }
@@ -306,6 +313,7 @@ pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard, changed: bo
         (Look::AsAsked(_), _) if matches!(acted.action, Action::Write(..)) => {
             "The field shows the text, but its app may not have been told."
         }
+        (Look::AsAsked(_), _) if already(acted) => "It already was selected.",
         (Look::AsAsked(_), _) => "It shows that, but its app may not have been told.",
         _ if took && changed => "The app took it. What the window shows now doesn't tell what came of it.",
         _ if took => "The app took it, and nothing visible changed.",
