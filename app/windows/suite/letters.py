@@ -53,7 +53,7 @@ try:
                 asked.append(bool(u.FindWindowW("#32770", "Check"))); marks.append(("box", time.time())); time.sleep(.1); marks.append(("click", time.time())); click(*field); time.sleep(.05); marks.append(("End", time.time())); key(35, 1); time.sleep(.2)
                 for l in "ABCDE": marks.append((l, time.time())); key(ord(l)); time.sleep(.06)
             them = threading.Thread(target=comes); them.start(); tick(); them.join(); time.sleep(.3); rows = app.rows(); new = rows[len(past):]; was, now = shown(past), shown(rows)
-            good = now == (was + "abcde")[-200:]; kind = "no question" if not asked[0] else "whole" if good else "ASTRAY"; score[way, kind] += 1; ms = lambda x: round((x - began) * 1000)
+            good = now == (was + "abcde")[-200:] and sum(r["control"] == "Theirs" and r["what"] == "changed" for r in new) == 5; kind = "no question" if not asked[0] else "whole" if good else "ASTRAY"; score[way, kind] += 1; ms = lambda x: round((x - began) * 1000)
             if kind != "whole" or printed[way] < 2:
                 printed[way] += 1; print(f"{kind} {way} round {n}: before …{was[-12:]!r}, after …{now[-12:]!r}; marks {[(m, ms(a)) for m, a in marks]}\n  WHERE {[(ms(a), w) for a, w in seen if a > began - .4]}\n  ROWS {new[-14:]}", flush=True)
             answer(way)
