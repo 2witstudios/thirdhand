@@ -160,6 +160,9 @@ impl<'a> Run<'a> {
     /// Opens or closes a list, which isn't what an agent's "risky" is about.
     fn list(&mut self, action: Action) -> Result<Acted, Receipt> {
         let marked = std::mem::take(&mut self.marked);
+        if let Action::Fold(of) = &action {
+            self.watch.unfolding.closes(of.id);
+        }
         let acted = self.carry_out(&|_| Ok(action.clone()));
         self.marked = marked;
         acted
@@ -224,7 +227,10 @@ impl<'a> Run<'a> {
             let ours = |of: &Control| self.unfolded.as_ref().is_some_and(|c| c.id == of.id);
             let late = |of: &Control| self.unshown == Some(of.id) || self.watch.unfolding.unsure(of.id);
             let unsure = |of: &Control| late(of) || quiet.is_err() && ours(of);
-            let open = |of: &Control| self.seen.options(of.id).next().is_some() || unsure(of);
+            // With its control a list is gone.
+            let there =
+                |of: &Control| quiet.is_err() || self.seen.partial() || self.seen.get(of.id).is_some();
+            let open = |of: &Control| self.seen.options(of.id).next().is_some() || unsure(of) && there(of);
             let open: Vec<_> = self.opened.values().filter(|(_, of)| open(of)).cloned().collect();
             if closed || quiet.is_err() || open.is_empty() {
                 let may = |of: &Control| usize::from(quiet.is_err() || late(of));

@@ -11,8 +11,9 @@ use crate::watch::Heard;
 pub(crate) struct Unfolding {
     /// The one that the app was asked to open last, until the step that did it has noted that.
     pub(crate) last: Option<Control>,
-    /// Those not known to be open, and whether they were closed since.
-    unknown: BTreeMap<Id, (Ticket, bool)>,
+    /// Those of which no options were seen, whether the app has said at once that it opened it, and whether it may be open
+    /// though it was closed.
+    unseen: BTreeMap<Id, (Ticket, bool, bool)>,
 }
 
 impl Unfolding {
@@ -27,26 +28,28 @@ impl Unfolding {
             // One that gave no answer may still open it.
             (Action::Unfold(of), Ok(_) | Err(Trouble::Hung)) => {
                 self.last = Some(of.clone());
-                self.unknown.insert(of.id, (ticket, false));
-                if matches!(done, Ok(Answer::Handled | Answer::Shown)) {
-                    self.unknown.remove(&of.id);
-                }
+                // Only its own word says that it did. That it was asked without a mistake is none.
+                self.unseen.insert(of.id, (ticket, matches!(done, Ok(Answer::Handled)), done.is_err()));
             }
-            (Action::Fold(of), Ok(_)) => {
-                self.unknown.retain(|id, (asked, _)| *id != of.id || !heard.handled(*asked));
-                self.unknown.entry(of.id).and_modify(|(_, shut)| *shut = true);
+            (Action::Fold(of), Ok(answer)) if *answer != Answer::Silent => {
+                self.unseen.retain(|id, (asked, said, _)| *id != of.id || !(*said || heard.handled(*asked)));
             }
             _ => {}
         }
     }
 
-    /// One whose options show is open.
-    pub(crate) fn seen(&mut self, view: &View) {
-        self.unknown.retain(|of, _| view.options(*of).next().is_none());
+    /// It is about to be closed, whatever comes of that.
+    pub(crate) fn closes(&mut self, of: Id) {
+        self.unseen.entry(of).and_modify(|(.., may)| *may = true);
     }
 
-    /// Whether it was closed too early to be sure that it stays closed.
+    /// One whose options show is open.
+    pub(crate) fn seen(&mut self, view: &View) {
+        self.unseen.retain(|of, _| view.options(*of).next().is_none());
+    }
+
+    /// Whether it may be open, though it was closed or nothing shows it.
     pub(crate) fn unsure(&self, of: Id) -> bool {
-        self.unknown.get(&of).is_some_and(|(_, shut)| *shut)
+        self.unseen.get(&of).is_some_and(|(.., may)| *may)
     }
 }

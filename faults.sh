@@ -82,7 +82,6 @@ list-in-front-unheard@keys_lists ~ front.rs ~ !lend || matches!(action, Action::
 late-list-forgotten@shut ~ steps.rs ~ if shown.is_err() && opened { ~ if shown.is_err() && opened && false {
 list-comes-again@shut ~ steps.rs ~ self.opened.values().filter( ~ self.opened.values().take(0).filter(
 loading-list-forgotten@shut_late ~ steps.rs ~ self.unshown = late.as_ref().map(|of| of.id); ~ self.unshown = None;
-unanswered-click-forgotten@shut_late ~ steps.rs ~ *at == self.at && shut(of) ~ *at == self.at && shut(of) && receipt.is_ok()
 late-option-not-waited-for@shut_late ~ steps.rs ~ let late = self.unshown == Some(of.id) && ~ let late = false &&
 late-list-lost-by-a-click@shut_late ~ steps.rs ~ self.unfolded.take().filter(|of| self.unshown == Some(of.id)) ~ self.unfolded.take().filter(|_| false)
 menu-of-a-page-shut@shut_late ~ steps.rs ~ of.in_page() || of.role != Role::Popup ~ of.role != Role::Popup
@@ -95,8 +94,12 @@ list-opened-again-for-nothing@shut_late ~ run.rs ~ self.unfolded.clone().filter(
 loading-list-takes-a-key@shut_late ~ steps.rs ~ let mut unsure = self.unshown == Some(of.id) || ~ let mut unsure = 
 late-list-not-closed-again@shut_late ~ steps.rs ~ let mut unsure = self.unshown == Some(of.id) || self.watch.unfolding.unsure(of.id); ~ let mut unsure = self.unshown == Some(of.id);
 list-not-yet-open-taken-for-closed@shut_late ~ steps.rs ~ let late = |of: &Control| self.unshown == Some(of.id) || self.watch.unfolding.unsure(of.id); ~ let late = |of: &Control| self.unshown == Some(of.id);
-late-list-never-sure@shut_late ~ unfolding.rs ~ *id != of.id || !heard.handled(*asked) ~ *id != of.id || !heard.handled(*asked) || true
-seen-list-still-unsure@shut_late ~ unfolding.rs ~ self.unknown.retain(|of, _| view.options(*of).next().is_none()); ~ let _ = view;
+late-list-never-sure@shut_late ~ unfolding.rs ~ *id != of.id || !(*said || heard.handled(*asked)) ~ *id != of.id || !(*said || heard.handled(*asked)) || true
+asked-is-as-good-as-opened@shut_late ~ unfolding.rs ~ matches!(done, Ok(Answer::Handled)) ~ matches!(done, Ok(Answer::Handled | Answer::Shown))
+list-opened-without-an-answer@shut_late ~ unfolding.rs ~ matches!(done, Ok(Answer::Handled)), done.is_err()) ~ matches!(done, Ok(Answer::Handled)), false)
+list-shut-without-an-answer@shut_late ~ steps.rs ~ self.watch.unfolding.closes(of.id); ~ let _ = of;
+list-told-without-its-control@shut_late ~ steps.rs ~ unsure(of) && there(of) ~ unsure(of) && (there(of) || true)
+seen-list-still-unsure@shut_late ~ unfolding.rs ~ self.unseen.retain(|of, _| view.options(*of).next().is_none()); ~ let _ = view;
 loading-list-lost-behind-another@shut_late ~ run.rs ~ self.unshown.filter(|of| self.seen.options(*of).next().is_none()) ~ self.unshown.filter(|_| self.seen.controls.iter().all(|c| c.of.is_none()))
 open-list-not-told@shut ~ steps.rs ~ self.more.extend(steps); ~ 
 asked-and-not-noted ~ watch.rs ~ is_none_or(late) ~ is_none()
