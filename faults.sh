@@ -438,11 +438,11 @@ undrawn-unread-choice-is-gone@undrawn ~ held.rs ~ !unread(c) && if left ~ if lef
 undrawn-choice-ends-with-its-window@undrawn ~ held.rs ~ !read || now.lost(c, before); ~ now.lost(c, before);
 undrawn-minimised-ends-a-choice@minimised ~ held.rs ~ !read || now.lost(c, before); ~ !read;
 put-back-unsaid@used ~ front.rs ~ find(|s| s.put_back) ~ find(|s| s.put_back && s.back == Back::Kept)
-server-quits-in-the-middle@quitting ~ work.rs ~ (now, most, |now| now.running > 0) ~ (now, most, |_| false)
+server-quits-in-the-middle@quitting ~ work.rs ~ |now| now.running > 0) ~ |_| false)
 server-quit-waits-for-the-whole-call@quitting ~ host.rs ~ chat.ended() || self.host.work.ends() ~ chat.ended()
 server-begins-as-it-ends@quitting ~ work.rs ~ if now.ends || now.is_closed() ~ if now.is_closed()
-server-late-yes-at-the-end@quitting ~ host.rs ~ && !self.work.ends() ~
-server-quit-waits-for-an-answer@quitting ~ host.rs ~ self.patience, &|| self.work.ends(), ~ self.patience, &|| false,
+server-late-yes-at-the-end@quitting ~ host.rs ~  && !ends() ~
+server-quit-waits-for-an-answer@quitting ~ host.rs ~ self.patience, &ends, ask) ~ self.patience, &|| false, ask)
 undrawn-choice-on-another-website@undrawn_later ~ held.rs ~ maybe || here.contains(&page) ~ maybe || true
 LIST
 }

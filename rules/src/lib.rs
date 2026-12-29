@@ -52,9 +52,9 @@ pub const LONGEST_FILE: usize = 400;
 /// or would take the person's next key. And 72 for a window whose page is missing, which was told as if that were all
 /// there is, and for a locked Mac: nobody is asked anything meanwhile. And 147 for a page that could be old: nothing is done in it, it isn't left or closed, nobody is asked, the agent
 /// hears why, a minimised window costs the others nothing and is sent to the front only if the display is on, and what ends every window still counts it. And for such a page in an app that is no browser, where a key could go in unseen, and for a covered window, which costs the one in sight nothing. And 45 for what a platform doesn't have used in the
-/// system's window for files: there a key, a text or a menu renamed the person's file or put it into the Trash, on both systems. And 20 for quitting in the middle
+/// system's window for files: there a key, a text or a menu renamed the person's file or put it into the Trash, on both systems. And 18 for quitting in the middle
 /// of a step: the front stayed with the app it was lent to, and the person's next keys went there. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 15_146;
+pub const MOST_SHIPPED: usize = 15_144;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
