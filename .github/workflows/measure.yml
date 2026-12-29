@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-unlock] } }
+on: { push: { branches: [pu/measure-drawn] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -38,15 +38,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: windows-11-arm, browser: chrome, kinds: "locked:40 locked-seen:40" }
-          - { os: windows-11-arm, browser: edge, kinds: "locked:40 locked-seen:40" }
-          - { os: windows-11-arm, browser: chrome, kinds: "saver:40 saver-seen:40" }
-          - { os: windows-11-arm, browser: edge, kinds: "saver:40 saver-seen:40" }
-          - { os: windows-11-arm, browser: wpf, kinds: "saver:40 locked:40" }
-          - { os: windows-11-arm, browser: winforms, kinds: "saver:40 locked:40" }
-          - { os: windows-2025, browser: chrome, kinds: "saver:40 saver-seen:40 locked:40" }
-          - { os: windows-2025, browser: edge, kinds: "saver:40 saver-seen:40 locked:40" }
+        os: [windows-2025, windows-11-arm]
+        browser: [chrome, edge]
+        kinds: ["slow:20 slower:10 big:20 two:12 dark:10"]
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

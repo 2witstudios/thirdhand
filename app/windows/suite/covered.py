@@ -10,6 +10,10 @@ The page's own record says what it was. Whether its window was really covered, m
      minimised  the person minimised it
      unlit      covered, and the display is off
      unlit-seen in sight, and the display is off
+     slow       as again, and the page's own thread is busy for 500 ms once it is seen again, before it draws. slower: 2 s
+     big        as again, with a page of 3,000 lines while every core of the machine is busy
+     dark       the agent knows the page, then the display goes off, the page changes, and the agent presses the button by the name it had
+     two        two windows of one browser, the preview window never comes: one in sight, the other covered. Which inner window is whose, and does it tell the old page?
      locked, locked-seen   covered or in sight; the page changes while the computer is locked, and the look comes as soon as Windows says it isn't. Nothing here
                 unlocks it: a hosted machine that signs in by itself does. So this is no person's sign-in with a PIN
      saver, saver-seen     the same with a screen saver without a password
@@ -76,8 +80,8 @@ def start(**env):
     os.environ.update(env); return mcp.start(full=True)
 def seen(w): return w.state.get("seen")
 def said(w, what, since, n=None): return next(((at, s) for at, s in w.posts[since:] if s["what"] == what and (n is None or s["n"] == n)), None)
-def open_browser():
-    cover(False); w = Web("old", **EXE); h = window_of(w.pid); u.SetWindowPos(H(h), None, 60, 60, 900, 560, 0x14); w.h = h; w.n = 0; return w
+def open_browser(page="old"):
+    cover(False); w = Web(page, **EXE); h = window_of(w.pid); u.SetWindowPos(H(h), None, 60, 60, 900, 560, 0x14); w.h = h; w.n = 0; return w
 def reads(c, w):
     """What a look has: the number, or that the page is loading, or that it has none."""
     out = c.look(str(w.pid))[1]; m = re.search(r"Number (\d+)", out); return int(m[1]) if m else "loading" if "still loading" in out else "no page"
@@ -85,8 +89,8 @@ SUM = {}
 def so(kind, w, before=False):
     """Whether it is as the kind says, by Windows' own word. Before a round also whether the preview window has gone, or is still there."""
     lit = session.SCREEN["now"] != "off"; is_min = bool(u.IsIconic(H(w.h))); cov = covered(w.h)
-    ok = {"minimised": is_min and lit, "unlit": cov and not lit, "unlit-seen": not cov and not is_min and not lit}.get(kind, cov and not is_min and lit)
-    if before and kind in ("again", "real", "shown", "missed"): ok = ok and preview() == (kind == "shown")
+    ok = {"minimised": is_min and lit, "unlit": cov and not lit, "dark": cov and not lit, "unlit-seen": not cov and not is_min and not lit}.get(kind, cov and not is_min and lit)
+    if before and kind in ("again", "real", "shown", "missed", "slow", "slower", "big"): ok = ok and preview() == (kind == "shown")
     return ok and session.flags() == 1 and session.desktop() == "Default", {"covered": cov, "minimised": is_min, "lit": lit, "preview": preview(), "surface": surface(w.h), "the browser says": seen(w)}
 def fresh_start(kind, c, w):
     """The agent knows the page as it is now."""
@@ -132,20 +136,22 @@ def go_native(kind, c, app, k):
 def go(kind, c, w, k, deed):
     if not fresh_start(kind, c, w): print(f"ROUND {kind} {k}: the agent never knew the page to begin with", flush=True); return "never known", None
     if kind == "minimised": here.minimise(w.pid)
-    time.sleep({"shown": 5, "real": 60, "again": 3.5}.get(kind, 1.5)); old, since = w.n, len(w.posts)
+    if kind == "dark" and not session.screen_off(): return "the display stayed on", None
+    time.sleep({"shown": 5, "real": 60, "again": 3.5, "slow": 3.5, "slower": 3.5, "big": 3.5}.get(kind, 1.5)); old, since = w.n, len(w.posts)
     w.n += 1; w.goes.put(str(w.n)); came = until(lambda: said(w, "changed", since, w.n), 5)
     if not came: print(f"ROUND {kind} {k}: the page didn't change", flush=True); return "the page didn't change", None
     changed = said(w, "changed", since, w.n)[1]; lag = random.uniform(.3, 1.2); time.sleep(lag); good, was = so(kind, w, True); drawn = bool(said(w, "drawn after changed", since, w.n)); trace, t0, looks = Traces(w.h), time.time(), []; told = ""
     if deed:
         presses = w.state["presses"]; _, out, ms = c.act(str(w.pid), ("click", f"Option {old}")); took = round((time.time() - t0) * 1000); until(lambda: said(w, "pressed", since), 1); hit = said(w, "pressed", since)
         told = "done" if "confirmed:" in out and "NOT CONFIRMED" not in out else "sent" if "SENT" in out else "refused"; first = f"pressed what is now another button, told {told}" if hit else "nothing pressed, " + told
-    limit = 3 if kind == "missed" else 8
+    limit = 3 if kind in ("missed", "dark") else 8
     while time.time() - t0 < limit:
         a = time.time(); r = reads(c, w); looks.append((round((a - t0) * 1000), round((time.time() - t0) * 1000), r))
         if r == w.n: break
         time.sleep(.02)
     if not deed: first = {w.n: "new", old: "OLD"}.get(looks[0][2], str(looks[0][2]))
     after, now = so(kind, w) if kind != "minimised" else (True, {}); traces = trace.end(); true_at = looks[-1][0] if looks[-1][2] == w.n else None
+    if kind == "dark": session.screen_on()
     page = [(round((at - t0) * 1000), s["what"], s["seen"], s["n"]) for at, s in w.posts[since:] if at > t0]
     print(f"ROUND {kind} {k} {'step' if deed else 'look'} | counts {good and after} | {first} | true in the look begun at {true_at} ms | {lag:.2f} s after the change, drawn before: {drawn}, it said it was {changed['seen']} | before {was} | looks (begun, ended, what) {looks[:6]}{'...' if len(looks) > 6 else ''} | Windows {traces[:10]} | page {page[:8]}" + (f" | {re.sub(chr(10), ' ', out)[:220]}" if deed else ""), flush=True)
     return (first if good and after else "DOESN'T COUNT"), (true_at if not deed else None)
@@ -162,20 +168,53 @@ def kind_away(name, rounds):
             if r == "didn't begin" and got[r] > 2: break
             time.sleep(1)
     finally: count(name, got, times); session.flags() == 1 and (cover(True), app.close())
+def hosts(pid):
+    """Of each page UI Automation knows of in this browser: its name, whether it is said to be on the screen, and the windows that lie around it, the nearest first."""
+    r = here.sh("powershell", "-NoProfile", "-Command", "Add-Type -A UIAutomationClient,UIAutomationTypes; $A=[Windows.Automation.AutomationElement]; $T=[Windows.Automation.TreeScope]; $W=[Windows.Automation.TreeWalker]::RawViewWalker; foreach($x in $A::RootElement.FindAll($T::Children,(New-Object Windows.Automation.PropertyCondition($A::ProcessIdProperty,%d)))){ foreach($d in $x.FindAll($T::Descendants,(New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty,[Windows.Automation.ControlType]::Document)))){ $o=@(); $p=$d; while($p){ if($p.Current.NativeWindowHandle){ $o += $p.Current.ClassName + ' ' + $p.Current.NativeWindowHandle }; $p=$W.GetParent($p) }; \"PAGE '$($d.Current.Name)' in: $($o -join ' < ')\" } }" % pid); return (r.stdout + r.stderr[:300]).strip().splitlines()
+def inner(h):
+    """Every inner window in this one, and whether it is shown."""
+    got = []
+    @EACH
+    def each(c, _):
+        if cls(c) == "Chrome_RenderWidgetHostHWND": got.append((c, bool(u.IsWindowVisible(H(c)))))
+        return True
+    u.EnumChildWindows(H(h), each, None); return got
+def two_windows(rounds):
+    c = start(TRIAL_MISSED="1"); got = collections.Counter(); w = open_browser(); a = w.h; exe = pathlib.Path(os.environ["ProgramFiles"] if BROWSER == "chrome" else os.environ["ProgramFiles(x86)"], EXE.get("browser", "Google/Chrome/Application/chrome.exe"))
+    subprocess.Popen([exe, f"--user-data-dir={w.profile}", "--new-window", w.url + "old?2"], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4)); until(lambda: w.posts2, 20); time.sleep(1)
+    b = next(h for h in tops() if pid_of(h) == w.pid and cls(h) == "Chrome_WidgetWin_1" and h != a); size = (900, 560); above = 0
+    def title(h): t_ = ctypes.create_unicode_buffer(100); u.GetWindowTextW(H(h), t_, 100); return t_.value
+    print("WINDOWS", {a: title(a), b: title(b)}, flush=True)
+    def numbers(): out = c.look(str(w.pid))[1]; parts = re.split(r'(?=page "|window ")', out); return {k: next((int(m[1]) for p in parts if k in p.split(chr(10))[0] and (m := re.search(r"Number (\d+)", p))), None) for k in ("Old or new", "The other one")}
+    try:
+        for k in range(rounds):
+            # Both in sight and known; then the person's window goes over one of them only.
+            cover(False); u.SetWindowPos(H(a), None, 0, 0, 480, 600, 0x14); u.SetWindowPos(H(b), None, 500, 0, 480, 600, 0x14); hidden, seen_one, posts = ((a, b, w.posts), (b, a, w.posts2))[k % 2]; time.sleep(.5); known = numbers()
+            u.ShowWindow(H(THEIRS), 4); u.SetWindowPos(H(THEIRS), H(0), *((0, 0, 490, 700) if hidden == a else (495, 0, 500, 700)), 0x10); until(lambda: posts[-1][1]["seen"] == "hidden" and any(s["what"] == "seen" for _, s in posts), 6); time.sleep(1)
+            n = 100 + k; w.goes.put(str(n)); w.goes2.put(str(n)); time.sleep(1.5); says = {name: (p[-1][1]["n"], p[-1][1]["seen"]) for name, p in (("Old or new", w.posts), ("The other one", w.posts2))}; now = numbers(); signs = {"covered one": [s for _, s in inner(hidden)], "one in sight": [s for _, s in inner(seen_one)]}; proven = (covered(hidden), covered(seen_one))
+            name = {a: "Old or new", b: "The other one"}; result = f"covered page {'OLD' if now[name[hidden]] != n else 'new'}, its inner window {signs['covered one']}; page in sight {'OLD' if now[name[seen_one]] != n else 'new'}, its inner window {signs['one in sight']}"; ok = proven == (True, False); got[result if ok else "DOESN'T COUNT"] += 1
+            print(f"ROUND two {k} | counts {ok} | {result} | covered {proven} | knew {known}, now looks have {now}, the pages say {says}", flush=True)
+            if k < 2: print("  hosts", hosts(w.pid), "handles", {name[h]: inner(h) for h in (a, b)}, flush=True)
+    finally: u.SetWindowPos(H(THEIRS), H(0), 0, 0, 1000, 700, 0x10); cover(True); w.close(); SUM["two"] = (dict(got), {}, ""); print("SUM", BROWSER, "two", SUM["two"], flush=True)
 def kind_of(name, rounds):
     if name.startswith(("locked", "saver")): return kind_away(name, rounds)
-    c = start(**({"TRIAL_SOON": "1"} if name == "again" else {"TRIAL_MISSED": "1"} if name == "missed" else {})); got = {False: collections.Counter(), True: collections.Counter()}; times = []; w = None
+    if name == "two": return two_windows(rounds)
+    burn = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(os.cpu_count())] if name == "big" else []
+    try: return kind_in(name, rounds)
+    finally: [b.kill() for b in burn]
+def kind_in(name, rounds):
+    c = start(**({"TRIAL_SOON": "1"} if name in ("again", "slow", "slower", "big") else {"TRIAL_MISSED": "1"} if name == "missed" else {})); got = {False: collections.Counter(), True: collections.Counter()}; times = []; w = None
     if name == "later": other = open_browser(); reads(c, other)
     try:
-        if name != "later": w = open_browser(); cover(name != "unlit-seen" and name != "minimised")
+        if name != "later": w = open_browser({"slow": "old?slow=500", "slower": "old?slow=2000", "big": "old?big"}.get(name, "old")); cover(name != "unlit-seen" and name != "minimised")
         if name.startswith("unlit"): until(lambda: reads(c, w) == w.n, 10, .1); print("UNLIT", session.screen_off(), flush=True)
         for k in range(2 * rounds):
             if name == "later": w = open_browser(); cover(True); reads(c, other)
             if name.startswith("unlit") and session.SCREEN["now"] != "off": print("LIT AGAIN", flush=True); session.screen_off()
-            try: r, at = go(name, c, w, k, bool(k % 2))
+            try: r, at = go(name, c, w, k, name == "dark" or bool(k % 2))
             finally:
                 if name == "later": w.close()
-            got[bool(k % 2)][r] += 1
+            got[name == "dark" or bool(k % 2)][r] += 1
             if at is not None: times.append(at)
     finally:
         if name.startswith("unlit"): session.screen_on()
