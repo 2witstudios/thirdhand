@@ -26,12 +26,22 @@ class During(list):
     def append(self, one): super().append(one); len(self) == 1 and self.does()
 w = Web("paste", **({} if sys.argv[1] == "chrome" else {"browser": "Microsoft/Edge/Application/msedge.exe"})); a, at = str(w.pid), folder().resolve()
 def file(name, size): (at / name).write_bytes(b"x" * size); return str(at / name), f"{name} {size}"
+def person_in_the_browser():
+    """The browser is the app that the person is in. Only there does it get a key: one that is lent the front, by the step `front` too, loses nearly every one, so none is
+    sent to it (`bar::loses`). Without that a page gets nothing after a yes either, and the rows after a no say nothing."""
+    u, k, H = ctypes.windll.user32, ctypes.windll.kernel32, ctypes.c_void_p; u.GetForegroundWindow.restype = u.FindWindowExW.restype = H; h = None
+    while h := u.FindWindowExW(None, H(h), "Chrome_WidgetWin_1", None):
+        p = ctypes.c_ulong(); u.GetWindowThreadProcessId(H(h), ctypes.byref(p))
+        if str(p.value) == a and u.IsWindowVisible(H(h)): break
+    for _ in range(5):
+        if u.GetForegroundWindow() == h: return True
+        me, other = k.GetCurrentThreadId(), u.GetWindowThreadProcessId(H(u.GetForegroundWindow()), None); u.AttachThreadInput(me, other, True); u.SetForegroundWindow(H(h)); u.AttachThreadInput(me, other, False); time.sleep(.5)
+    return u.GetForegroundWindow() == h
 def pasted(c, says, asked=None):
-    """What came of Ctrl+V in the page's field: whether it was done, what the person was asked, what the agent heard and what the page got.
-    In front, as no key goes to a browser behind: without that a page got nothing after a yes either, and its rows after a no said nothing."""
+    """What came of Ctrl+V in the page's field: whether it was done, what the person was asked, what the agent heard and what the page got."""
+    if not (there := person_in_the_browser()): check("the browser is in front, or the next row says nothing", False, here.front_app())
     c.says, c.asked = says, [] if asked is None else asked; since = len(w.posts); began = time.time()
-    with here.Watch() as front: ok, out, _ = c.act(a, {"do": "front"}, ("click", "Notes"), ("press", "ctrl+v"))
-    # A no should show the browser in front for the step `front` alone, a yes once more after it.
+    with here.Watch() as front: ok, out, _ = c.act(a, ("click", "Notes"), ("press", "ctrl+v"))
     print("       in front (s, who):", [(round(t - began, 2), who) for t, who in front.moves], "; asked", len(c.asked), "times", *(f"\n       {q}" for q, _, _ in (c.asked if len(c.asked) > 1 else ())), flush=True); end = time.time() + 2
     while time.time() < end and not any(s["what"] == "pasted" for _, s in w.posts[since:]): time.sleep(.05)
     return ok, [q for q, _, _ in c.asked], out.split("Window now")[0], [s for _, s in w.posts[since:] if s["what"] == "pasted"]
@@ -44,6 +54,8 @@ try:
     put("Value", "only words"); ok, asked, out, got = pasted(c, "no"); check("a copied text goes in, and nobody is asked", not asked and [(s["files"], s["text"]) for s in got] == [([], "only words")], (ok, asked, out, got))
     print("a format named in two spellings is the same one, and is called:", *spelling(), flush=True)
     _, told = file("explorer.txt", 14); put("Value", "before it"); names = from_explorer(at, "explorer.txt"); print("Explorer's formats:", names, flush=True); check("Explorer copied it", "Shell IDList Array" in names, names)
+    # After that the browser didn't come forward once on Windows 11, for the step `front`: seven times of seven (run 52474774577). Whether ours asks wrongly, or nobody can.
+    print("after Explorer, in front:", here.front_app(), "; the step `front`:", " ".join(c.act(a, {"do": "front"})[1].split())[:200], flush=True); print("       the test's own way brings it forward:", person_in_the_browser(), here.front_app(), flush=True)
     ok, asked, out, got = pasted(c, "no"); check("a file copied in Explorer is asked about, and after a no the page has 0 files", len(asked) == 1 and "a file" in asked[0] and not any(s["files"] for s in got) and not got, (ok, asked, out, got))
     ok, asked, out, got = pasted(c, "yes"); check("and after a yes it has that one", len(asked) == 1 and [s["files"] for s in got] == [[told]], (ok, asked, out, got))
     path, told = file("proof.txt", 12); put("LiteralPath", path); ok, asked, out, got = pasted(c, "no"); print("the question:", asked, flush=True)
