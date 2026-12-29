@@ -40,6 +40,9 @@ try:
             time.sleep(1)
         check(f"{how}: its tabs are told", re.search(r'tab "The (other )?shop', out), out); before = len(heard)
         for step in (("click", "Pay now"), ("type", "Remarks", "changed"), ("press", "backspace"), ("press", "return")): ok, said, _ = c.act(app, step); print(f"       {how}, {step[:2]}: {' '.join(said.split())[:260]}", flush=True); check(f"{how}: {' '.join(step[:2])} isn't done", not ok, said)
+        # A page that is never told has no refs. Whatever number an agent makes up, or kept from elsewhere, isn't one of its controls.
+        told = {int(n) for n in re.findall(r"\be(\d+)\b", out)}; made_up = [n for n in range(1, max(told, default=0) + 40) if n not in told]
+        did = [n for n in made_up if c.act(app, ("click", f"e{n}"))[0]]; check(f"{how}: none of {len(made_up)} refs that weren't told is used", made_up and not did, did)
         time.sleep(1); check(f"{how}: and nothing arrived in the page", len(heard) == before, heard[before:])
     person.front(); rounds("in sight, they are elsewhere")
     r = t.RECT(); u.GetWindowRect(t.HWND(person.window), ctypes.byref(r)); u.ShowWindow(t.HWND(person.window), 3); time.sleep(2); rounds("covered"); u.ShowWindow(t.HWND(person.window), 9); time.sleep(1)
