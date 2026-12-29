@@ -236,14 +236,15 @@ pub(crate) fn before(s: &Session, action: &Action, windows: &[Win]) -> Result<()
 fn why(top: isize, named: bool) -> &'static str {
     // SAFETY: takes a handle; for none it says no.
     let folded = unsafe { IsIconic(at(top)) }.as_bool();
-    if folded {
-        if display_off() { MINIMISED_AND_OFF } else { MINIMISED }
-    } else if display_off() {
-        OFF
-    } else if named {
-        NOT
-    } else {
-        UNKNOWN
+    says(folded, display_off(), named)
+}
+
+fn says(folded: bool, off: bool, named: bool) -> &'static str {
+    match (folded, off) {
+        (true, true) => MINIMISED_AND_OFF,
+        (true, false) => MINIMISED,
+        (false, true) => OFF,
+        _ => [UNKNOWN, NOT][usize::from(named)],
     }
 }
 

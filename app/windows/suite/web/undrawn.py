@@ -104,6 +104,10 @@ class Test:
             fine = WHY["off"] in seen and WHY["off"] in said and "Number" not in seen and "Option" not in seen and not done and not pressed
             print(f"DARK {k}: still off {off}, hidden {gone}; the look took {look} ms, the step {step} ms; nothing told or pressed, and why: {fine}; the address field works: {bar}", flush=True)
             if off and not (fine and bar): bad(f"dark {k}: {seen[-400:]!r} {said[:300]!r} {there[:300]!r}")
+            # Minimised as well: to have it in front wouldn't help now, so the agent isn't sent there.
+            u.ShowWindow(H(self.h), 7); at = len(self.w.posts); done, both, _ = self.c.act(self.app, ("click", f"Option {self.n - 1}")); off = off and DISPLAY[0] == 0; right = not done and not self.since("pressed", at) and "`front`" not in both and "wait until its page is drawn" in both
+            print(f"DARK AND MINIMISED {k}: still off {off}, still minimised {bool(u.IsIconic(H(self.h)))}, right {right}: {both[:260]!r}", flush=True); u.ShowWindow(H(self.h), 4)
+            if off and not right: bad(f"dark and minimised {k}: {both[:400]!r}")
             display(True); began = time.perf_counter(); back = self.known(); print(f"LIT {k}: the page is told as it is now: {back}, {round((time.perf_counter() - began) * 1000)} ms after the display came on", flush=True)
             ok, said, _ = self.c.act(self.app, ("click", f"Option {self.n}")); until(lambda: self.since("pressed", at), 1)
             if not self.since("pressed", at): bad(f"lit {k}: {said[:300]!r}")
