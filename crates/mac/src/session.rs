@@ -121,14 +121,15 @@ impl Session {
             early: RefCell::new(early),
             texts: RefCell::default(),
         };
-        let (controls, cut, loading) = walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
+        let (mut controls, cut, loading) =
+            walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
         let focus = self.focus(focus);
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
         let file_windows = Vec::new();
-        let withheld =
-            panels::withheld(&controls, |c| panels::about(self.kept.el(c.id), until)).map_err(trouble)?;
+        let withheld = panels::withheld(&mut controls, |c| panels::about(self.kept.el(c.id), until));
+        let withheld = withheld.map_err(trouble)?;
         let mut view = View { at, controls, focus, default, files, file_windows, withheld, cut, loading };
         view.loading |=
             self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));

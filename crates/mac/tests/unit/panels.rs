@@ -20,7 +20,9 @@ fn around(all: &str) -> Vec<Around> {
             "save" => "save-panel",
             _ => "",
         };
-        Around { role: format!("AX{role}"), subrole: subrole.into(), id: id.into() }
+        let holds = more == "holds";
+        let subrole = if holds { "AXStandardWindow" } else { subrole };
+        Around { role: format!("AX{role}"), subrole: subrole.into(), id: id.into(), holds }
     };
     all.split_whitespace().map(one).collect()
 }
@@ -60,13 +62,17 @@ fn a_key_goes_only_to_what_is_known_to_be_no_name_of_a_file() {
         // An ordinary window beside it.
         ("TextField Group Window:ordinary Application", all),
         ("TextField Group Application", none),
+        ("TextField Group Window:holds Application", none),
+        // One that is a window of its own hangs on the app, and not on each of its windows.
+        ("TextField Group Window:ordinary Application:holds", all),
+        // Saved from over the sheet that prints.
+        ("TextField Sheet:save Sheet Window:holds Application", none),
+        ("TextField Sheet Window:holds Application", none),
         ("", none),
     ] {
-        let does = sent.map(|sent| refused(&around(told), false, sent).is_none());
+        let does = sent.map(|sent| refused(&around(told), sent).is_none());
         assert_eq!(does, goes, "{told}");
     }
-    let beside = around("TextField Group Window:ordinary Application");
-    assert_eq!(refused(&beside, true, Sent::Other), Some(NOT_NOW), "one hangs on that window");
 }
 
 /// By the button alone: that is asked about with the file's name. A double click is judged by the engine, which asks.
@@ -75,7 +81,7 @@ fn opens_from_the_list(key: &str) {
     for panel in ["open", "save"] {
         for list in ["Outline", "Table", "List", "Browser", "TextField:search"] {
             let all = around(&format!("{list} ScrollArea Sheet:{panel} Window:ordinary Application"));
-            assert_eq!(refused(&all, false, sent), Some(KEYS), "{key}, {list} in a window to {panel}");
+            assert_eq!(refused(&all, sent), Some(KEYS), "{key}, {list} in a window to {panel}");
         }
     }
 }
@@ -96,29 +102,46 @@ fn cmd_down_opens_no_file_from_the_list() {
 }
 
 #[test]
-fn a_window_that_answers_late_may_be_one_for_files() {
-    // Two windows, the second with a sheet and a button in it.
+fn a_cursor_in_such_a_window_tells_of_it_though_the_app_does_not() {
+    for told in ["TextField Sheet:save Sheet Window", "Outline Sheet:open Window", "TextField:renames Window"]
+    {
+        assert!(within(&around(told), true), "{told}");
+    }
+    assert!(!within(&around("TextField:renames Window"), false), "Finder's own, and a page's");
+    assert!(!within(&around("TextField Group Sheet Window:ordinary"), true), "another dialog");
+}
+
+/// Two windows. On the second a sheet, 20, with a button, 21, and another sheet on it, 200, which is one of these.
+#[test]
+fn a_window_is_found_on_a_sheet_and_one_that_answers_late_may_be_one() {
     let windows = || Ok(vec![1, 2]);
-    let inside = |w: &i32| if *w == 2 { Ok(vec![20, 21]) } else { Err(Lost::Nothing) };
-    let named = |w: &i32| if *w == 20 { Ok(true) } else { Err(Lost::Nothing) };
-    assert_eq!(there(windows(), inside, named), Ok(vec![20]));
-    assert_eq!(there(Err(Lost::Nothing), inside, named), Ok(vec![]), "an app without windows");
+    let inside = |w: &i32| match w {
+        2 => Ok(vec![20, 21]),
+        20 => Ok(vec![200]),
+        21 => panic!("a button is not looked into"),
+        _ => Err(Lost::Nothing),
+    };
+    let what = |w: &i32| Ok((*w != 21, *w == 200));
+    assert_eq!(there(windows(), inside, what), Ok(vec![200]));
+    assert_eq!(there(windows(), inside, |w| Ok((*w != 21, *w == 20))), Ok(vec![20]));
+    assert_eq!(there(Err(Lost::Nothing), inside, what), Ok(vec![]), "an app without windows");
     for lost in [Lost::Late, Lost::Refused, Lost::Gone, Lost::Unclear] {
-        assert!(there(Err(lost), inside, named).is_err(), "{lost:?}");
+        assert!(there(Err(lost), inside, what).is_err(), "{lost:?}");
     }
     for lost in [Lost::Late, Lost::Refused] {
-        assert!(there(windows(), |w| if *w == 2 { Err(lost) } else { Ok(vec![]) }, named).is_err());
-        assert!(there(windows(), inside, |w| if *w == 21 { Err(lost) } else { Ok(false) }).is_err());
+        assert!(there(windows(), |w| if *w == 20 { Err(lost) } else { inside(w) }, what).is_err());
+        assert!(there(windows(), inside, |w| if *w == 200 { Err(lost) } else { what(w) }).is_err());
     }
     // What closes meanwhile brings no window.
     assert_eq!(there(windows(), |_| Err(Lost::Gone), |_| Err(Lost::Gone)), Ok(vec![]));
+    assert!(there(Ok(vec![1]), |_| Ok(vec![1]), |_| Ok((true, false))).is_err(), "without an end");
 }
 
 /// Each with how deep it is, and what macOS calls it.
 const WINDOW: [(u8, Role, &str); 21] = [
     (0, Role::Window, ""),
     (1, Role::Field, ""),
-    (1, Role::Dialog, "panel"),
+    (1, Role::Window, "panel"),
     (2, Role::Row, ""),
     (3, Role::Field, ""),
     (3, Role::Disclosure, ""),
@@ -150,21 +173,22 @@ fn what_is_not_known_in_a_window_for_files_is_withheld() {
         let place = Place::page("https://example.com/", None);
         all.push(Control { id: Id(99), role, depth: 1, place, ..Control::default() });
     }
-    let of = |panel: &str| {
+    let mut of = |panel: &str| {
         let about = |c: &Control| {
             let (_, _, id) = *WINDOW.get(c.id.0 as usize).expect("nothing is asked of a page");
             let subrole = if id == "search" { "AXSearchField" } else { "" };
             Ok([String::new(), subrole.into(), if id == "panel" { panel } else { id }.into()])
         };
-        let found = withheld(&all, about).expect("nothing is late");
+        let found = withheld(&mut all, about).expect("nothing is late");
         assert!(found.iter().all(|(_, why)| *why == WHY));
         found.into_iter().map(|(id, _)| id.0).collect::<Vec<_>>()
     };
+    assert_eq!(of(""), [0; 0], "another dialog of an app");
     assert_eq!(of("open-panel"), [4, 8, 9, 10, 11, 12, 15, 17, 18, 19, 20]);
     assert_eq!(of("save-panel"), [4, 9, 12, 15, 18, 19, 20]);
-    assert_eq!(of(""), [0; 0], "another dialog of an app");
+    assert_eq!([all[0].role, all[2].role], [Role::Window, Role::Dialog], "what kind it is said to be");
     assert_eq!(
-        withheld(&all, |_| Err(Lost::Late)),
+        withheld(&mut all, |_| Err(Lost::Late)),
         Err(Lost::Late),
         "one that can't say may be such a window"
     );
