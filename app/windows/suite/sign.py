@@ -11,6 +11,7 @@ answer the page has to give. Without it nothing of the page is told. Printed bes
      gaveup    busy for 2 s, a look that gives up after 1 s, and another at once      noarm   planted: the first half of the proof left out
      many, many-missed   3,000 lines all change, and the last one is read      moves   what was at the top of the page has moved
      frame-other   the frame is busy, the page around it free, and another program asks at that page's heading; -old   planted: the proof for a page used for a frame
+     frame-scroll   the frame is busy and the page around it scrolls for 3 s; -loose   planted: nobody looks whether the small thing still lies there
      covered   a drawn, busy page is covered 0.3 s after it is asked      leftover   an answer comes late and the page changes again; -one   planted
      idle      nothing is hidden: what the proof takes
      sites     well-known websites as they are: how often there is no bare place, or nothing small
@@ -50,7 +51,7 @@ KINDS = {  # the page, thirdhand's own trial switch, how it is hidden, the butto
     "missed": ("", "MISSED", "cover", ""), "unlit": ("", "", "dark", ""), "slow": ("slow=500", "SOON", "cover", ""), "slower": ("slow=2000", "SOON", "cover", ""), "forever": ("slow=12000", "SOON", "cover", ""),
     "back": ("slow=500", "MISSED", "back", ""), "mouse": ("slow=500", "MISSED", "back", ""), "big": ("lines=3000", "SOON", "cover", ""), "overlay": ("overlay", "MISSED", "cover", ""), "churn": ("churn&slow=500", "SOON", "cover", ""),
     "gaveup": ("slow=2000", "SOON", "cover", ""), "noarm": ("slow=500", "SOON", "cover", ""), "many": ("many=3000", "SOON", "cover", ""), "many-missed": ("many=3000", "MISSED", "cover", ""), "moves": ("moves&slow=500", "SOON", "cover", ""), "fails": ("slow=500", "SOON", "cover", ""),
-    "frame": ("frame=PORT&islow=500", "SOON", "cover", "Inner "), "frame-other": ("frame=PORT&islow=500", "MISSED", "back", "Inner "), "frame-other-old": ("frame=PORT&islow=500", "MISSED", "back", "Inner "), "frame-missed": ("frame=PORT", "MISSED", "cover", "Inner "), "frame-unlit": ("frame=PORT", "", "dark", "Inner ")}
+    "frame": ("frame=PORT&islow=500", "SOON", "cover", "Inner "), "frame-other": ("frame=PORT&islow=500", "MISSED", "back", "Inner "), "frame-scroll": ("frame=PORT&islow=500&scrolls", "SOON", "cover", "Inner "), "frame-scroll-loose": ("frame=PORT&islow=500&scrolls", "SOON", "cover", "Inner "), "frame-other-old": ("frame=PORT&islow=500", "MISSED", "back", "Inner "), "frame-missed": ("frame=PORT", "MISSED", "cover", "Inner "), "frame-unlit": ("frame=PORT", "", "dark", "Inner ")}
 LOG, SUM = here.OUT / "sign.log", {}
 def proofs(since): return [l for l in (LOG.read_text("utf-8").splitlines() if LOG.exists() else []) if float(re.match(r"from=([\d.]+)", l)[1]) >= since - .002]
 def start(switch, asks, **more):
@@ -87,7 +88,7 @@ def kind(name, rounds):
     def last(out): m = re.search(r"Line 2999 is (\d+)", out); return (int(m[1]) if m else None,)
     def all_said(what, since): return [[s for _, s in posts[at:] if s["what"] == what] for posts, at in zip((w.posts, w.posts2) if I else (w.posts,), since)]
     try:
-        c = start(switch, not plain, **({"TRIAL_GIVES_UP": "1000"} if base == "gaveup" else {"TRIAL_NOARM": "1"} if base == "noarm" else {"TRIAL_FAILS": "1"} if base == "fails" else {"TRIAL_FRAME_OLD": "1"} if base == "frame-other-old" else {}))
+        c = start(switch, not plain, **({"TRIAL_GIVES_UP": "1000"} if base == "gaveup" else {"TRIAL_NOARM": "1"} if base == "noarm" else {"TRIAL_FAILS": "1"} if base == "fails" else {"TRIAL_FRAME_OLD": "1"} if base == "frame-other-old" else {"TRIAL_LOOSE": "1"} if base == "frame-scroll-loose" else {}))
         for k in range(rounds):
             deed = "step" if k % 2 else "look"; want = (n, n) if I else (n,)
             if how == "dark" and session.SCREEN["now"] == "off": session.screen_on()
@@ -172,13 +173,13 @@ def leftover(name, rounds):
         [b.kill() for b in burn]; cover(False); mcp.stop(); w.close()
         SUM[name] = f"{dict(got)} | | {sum(v for k, v in got.items() if k.startswith('BAD'))} | " + (f"looks began {min(begins)} to {max(begins)} ms after the second change, {sum(0 <= b <= 5 for b in begins)} of them within 0 to 5" if begins else "none"); print("SUM", BROWSER, name, SUM[name], flush=True)
 def sites():
-    cover(False); w = Web("sign", **EXE); h = next(h for h in every(u.EnumWindows) if pid_of(h) == w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))); got = collections.Counter(); c = start("", True); os.environ["TRIAL_IN_SIGHT"] = "1"; c = mcp.start(full=True)
+    cover(False); w = Web("sign", **EXE); h = next(h for h in every(u.EnumWindows) if pid_of(h) == w.pid and cls(h) == "Chrome_WidgetWin_1" and u.IsWindowVisible(H(h))); got = collections.Counter(); moves = 0; c = start("", True); os.environ["TRIAL_IN_SIGHT"] = "1"; c = mcp.start(full=True)
     try:
         for s in SITES:
             subprocess.Popen([PROGRAM, f"--user-data-dir={w.profile}", "https://" + s], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4)); time.sleep(7); c.look(str(w.pid)); t0 = time.time(); c.look(str(w.pid)); b = ctypes.create_unicode_buffer(100); u.GetWindowTextW(H(h), b, 100)
-            lines = proofs(t0); main = [l.split(" / FRAME")[0] for l in lines]; r = "nothing asked" if not main else "PROVEN" if "PROVEN" in main[-1] else re.search(r"NEVER \w+|NOTHING SMALL|NO PLACE|no page", main[-1] + "no page")[0]; got[r] += 1
+            lines = proofs(t0); main = [l.split(" / FRAME")[0] for l in lines]; moves += any(re.search(r"last \w*m|moved [1-9]", l) is not None for l in lines); r = "nothing asked" if not main else "PROVEN" if "PROVEN" in main[-1] else re.search(r"NEVER \w+|NOTHING SMALL|NO PLACE|no page", main[-1] + "no page")[0]; got[r] += 1
             frames = lines[-1].split(" / FRAME")[1:] if lines else []; print(f"SITE {s} | {b.value[:50]!r} | {r} | frames {len(frames)}, proven {sum('PROVEN' in f for f in frames)} | {[l[22:260] for l in lines[-1:]]}", flush=True)
-    finally: mcp.stop(); w.close(); SUM["sites"] = f"{dict(got)} | | | "; print("SUM", BROWSER, "sites", SUM["sites"], flush=True)
+    finally: mcp.stop(); w.close(); SUM["sites"] = f"{dict(got)}, something moved while it was asked on {moves} | | | "; print("SUM", BROWSER, "sites", SUM["sites"], flush=True)
 print("SCREEN", session.state(), flush=True); session.touched(); bad = 0
 for a in sys.argv[2:]:
     name, _, many = a.partition(":"); print(f"\n== {name}", flush=True)

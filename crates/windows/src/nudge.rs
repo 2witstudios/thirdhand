@@ -104,14 +104,49 @@ fn document(one: &IAccessible) -> bool {
     }
 }
 
-/// A small thing of a page: a point in it, and itself.
-type Small = ((i32, i32), IAccessible);
+/// A small thing of a page: a point in it, itself, where it lies, and what it lies in up to the page.
+#[derive(Clone)]
+struct Small {
+    p: (i32, i32),
+    thing: IAccessible,
+    lies: Place,
+    around: Vec<IAccessible>,
+}
+
+fn holds((x, y, w, t): Place, p: (i32, i32)) -> bool {
+    (x..x + w).contains(&p.0) && (y..y + t).contains(&p.1)
+}
+
+impl Small {
+    /// Whether the browser, if it had to guess what lies at the point, would find this thing: it lies where it did, and all that it is in holds the
+    /// point as well, or the guess wouldn't come as far. Only so "the page itself" can't be a guess.
+    fn stands(&self) -> bool {
+        let there = |one: &IAccessible| place(one).is_some_and(|l| holds(l, self.p));
+        place(&self.thing) == Some(self.lies) && self.around.iter().all(there)
+    }
+
+    /// And that it isn't cut off there: asked itself, it says "nothing" if so. That is one more question to the page, so only after an answer.
+    fn seen(&self) -> bool {
+        self.stands() && matches!(hit(&self.thing, self.p), Hit::Itself | Hit::One(_))
+    }
+
+    /// What the page says of the point, if it can't be a guess, and else 'm'.
+    fn says(&self, ask: impl Fn() -> char) -> char {
+        if set("TRIAL_LOOSE") {
+            return ask();
+        }
+        let before = self.stands();
+        let said = ask();
+        if before && self.seen() { said } else { 'm' }
+    }
+}
 
 /// A few of those, and the pages in frames of it.
 fn small(page: &IAccessible, whole: Place) -> (Vec<Small>, Vec<IAccessible>) {
     let (mut found, mut frames, mut asked) = (Vec::new(), Vec::new(), 0);
-    let mut next = std::collections::VecDeque::from(inside(page));
-    while let Some(one) = next.pop_front() {
+    let mut next: std::collections::VecDeque<_> =
+        inside(page).into_iter().map(|one| (one, Vec::new())).collect();
+    while let Some((one, around)) = next.pop_front() {
         asked += 1;
         if asked > 80 {
             break;
@@ -124,10 +159,18 @@ fn small(page: &IAccessible, whole: Place) -> (Vec<Small>, Vec<IAccessible>) {
             let within =
                 x >= whole.0 && y >= whole.1 && x + w <= whole.0 + whole.2 && y + t <= whole.1 + whole.3;
             if found.len() < 4 && within && w > 4 && t > 4 && t * 4 < whole.3 {
-                found.push(((x + (w / 2).min(12), y + t / 2), one.clone()));
+                let it = Small {
+                    p: (x + (w / 2).min(12), y + t / 2),
+                    thing: one.clone(),
+                    lies: (x, y, w, t),
+                    around: around.clone(),
+                };
+                it.stands().then(|| found.push(it));
             }
         }
-        next.extend(inside(&one));
+        let mut deeper = around;
+        deeper.push(one.clone());
+        next.extend(inside(&one).into_iter().map(|one| (one, deeper.clone())));
     }
     (found, frames)
 }
@@ -169,64 +212,74 @@ fn framed(
     let began = std::time::Instant::now();
     let ms = || began.elapsed().as_millis();
     let pause = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
-    let Some(((px, py), _)) = small(frame, area).0.into_iter().next() else {
+    let mut kids = small(frame, area).0;
+    if kids.is_empty() {
         return (false, "NOTHING SMALL".into());
-    };
-    let (x, y, w, t) = area;
-    let bare = [(x + w - 6, py), (x + 2, py), (x + w / 2, y + t - 3), (x + w - 6, y + t - 3), (x + 2, y + 2)];
+    }
     // 'F' for the frame's own page.
-    let says = |p| match hit(page, p) {
-        Hit::One(one) if within(&one, frame) && !below(&one, frame) => 'F',
-        Hit::One(_) => 'o',
-        Hit::Itself => 'S',
-        Hit::Nothing => '0',
-        Hit::Failed => 'x',
+    let says = |k: &Small| {
+        k.says(|| match hit(page, k.p) {
+            Hit::One(one) if within(&one, frame) && !below(&one, frame) => 'F',
+            Hit::One(_) => 'o',
+            Hit::Itself => 'S',
+            Hit::Nothing => '0',
+            Hit::Failed => 'x',
+        })
     };
-    let (mut seen, mut turns, mut said, mut ever) = (0, 0_usize, String::new(), false);
+    let (mut things, mut moved, mut turns, mut seen) = (0_usize, 0, 0_usize, 0);
+    let (mut away, mut ever, mut said) = (false, false, String::new());
     while ms() < 6000 {
         if !drawn() {
             return (false, format!("STOPPED it isn't drawn any more, {} ms", ms()));
         }
         // To ask at the small thing also brings the browser away from the frame's page again.
-        let first = says((px, py));
-        if said.len() < 24 {
-            said.push(first);
+        let kid = kids[things % kids.len()].clone();
+        let now = says(&kid);
+        if said.len() < 40 {
+            said.push(now);
         }
-        if !matches!(first, 'o' | 'S') {
-            pause(2);
-            continue;
-        }
-        ever = true;
-        turns += 1;
-        let _ = hit(page, bare[turns % bare.len()]);
-        pause(4);
-        let then = says((px, py));
-        if said.len() < 24 {
-            said.push(then);
-        }
-        if then == 'F' {
-            seen += 1;
-            if seen == needs {
-                return (
-                    true,
-                    format!(
-                        "PROVEN took {} ms, turns {turns}, asked {}, switches {seen} of {needs}, last {then}, at={:.4} {said}",
-                        ms(),
-                        3 * turns,
-                        epoch()
-                    ),
-                );
+        match now {
+            'F' if away => {
+                (seen, away) = (seen + 1, false);
+                if seen == needs {
+                    let (took, at) = (ms(), epoch());
+                    return (
+                        true,
+                        format!(
+                            "PROVEN took {took} ms, turns {turns}, asked {}, switches {seen} of {needs}, moved {moved}, last {now}, at={at:.4} {said}",
+                            turns * 3
+                        ),
+                    );
+                }
+            }
+            // Only another real thing is away from the frame's page, no call that failed.
+            'o' | 'S' => {
+                (away, ever, turns) = (true, true, turns + 1);
+                let (x, y, w, t) = place(frame).unwrap_or(area);
+                let bare = [
+                    (x + w - 6, kid.p.1),
+                    (x + 2, kid.p.1),
+                    (x + w / 2, y + t - 3),
+                    (x + w - 6, y + t - 3),
+                    (x + 2, y + 2),
+                ];
+                let _ = hit(page, bare[turns % bare.len()]);
+                pause(4);
+            }
+            // It has moved: another begins anew.
+            'm' => {
+                (things, moved, away) = (things + 1, moved + 1, false);
+                let now = place(frame).map_or_else(Vec::new, |area| small(frame, area).0);
+                kids = if now.is_empty() { kids } else { now };
+            }
+            _ => {
+                away = false;
+                pause(2);
             }
         }
     }
-    (
-        false,
-        format!(
-            "{} turns {turns}, switches {seen} of {needs}, {} ms, {said}",
-            if ever { "NEVER ANSWERED" } else { "NEVER AWAY" },
-            ms()
-        ),
-    )
+    let what = if ever { "NEVER ANSWERED" } else { "NEVER AWAY" };
+    (false, format!("{what} turns {turns}, switches {seen} of {needs}, moved {moved}, {} ms, {said}", ms()))
 }
 
 /// Proof that a page, or one in a frame of it, has answered since this began. First a place where nothing is, until the browser holds the whole page for
@@ -244,7 +297,7 @@ fn sure(
     let pause = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
     let gives_up = std::env::var("TRIAL_GIVES_UP").ok().and_then(|t| t.parse().ok()).unwrap_or(6000);
     let mut kids = again();
-    let Some(first) = kids.first().map(|k| k.0) else { return (false, "NOTHING SMALL".into()) };
+    let Some(first) = kids.first().map(|k| k.p) else { return (false, "NOTHING SMALL".into()) };
     let (x, y, w, t) = whole;
     let bare =
         [(x + 2, first.1), (x + w - 24, first.1), (x + w / 2, y + t - 3), (x + 2, y + t - 3), (x + 2, y + 2)];
@@ -259,7 +312,7 @@ fn sure(
         if !drawn() {
             return (false, format!("STOPPED it isn't drawn any more, {} ms", ms()));
         }
-        let (p, thing) = &kids[things % kids.len()];
+        let kid = &kids[things % kids.len()];
         // The first half, at this one's place.
         let mut armed = false;
         for _ in 0..6 {
@@ -267,35 +320,28 @@ fn sure(
             let blank = at(page, bare[blanks % bare.len()], None);
             pause(4);
             asked += 1;
-            let small = at(page, *p, Some(thing));
+            let small = kid.says(|| at(page, kid.p, Some(&kid.thing)));
             if said.len() < 24 {
                 said.extend([blank, small]);
             }
             armed = small == 'S';
-            if armed || ms() >= gives_up || !drawn() {
+            if armed || small == 'm' || ms() >= gives_up || !drawn() {
                 break;
             }
         }
         ever |= armed;
-        let (since, mut proven) = (ms(), false);
+        let mut proven = false;
         while armed && ms() < gives_up && drawn() {
             asked += 1;
-            let mut answer = at(page, *p, Some(thing));
+            let mut answer = kid.says(|| at(page, kid.p, Some(&kid.thing)));
             if fails > 0 {
                 (fails, answer) = (fails - 1, 'x');
             }
             if answer == 'S' {
-                // One that isn't there any more is never what is hit.
-                if ms() > since + 400
-                    && place(thing)
-                        .is_none_or(|(x, y, w, t)| !(x..x + w).contains(&p.0) || !(y..y + t).contains(&p.1))
-                {
-                    break;
-                }
                 pause(2);
                 continue;
             }
-            if odd.len() < 12 {
+            if odd.len() < 40 {
                 odd.push(answer);
             }
             proven = answer == 'c' || set("TRIAL_ANYTHING");

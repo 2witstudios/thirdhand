@@ -10,10 +10,11 @@ const felt = {}; for (const k of "mousemove mouseover mouseenter pointermove poi
 const say = what => fetch("/", { method: "POST", body: JSON.stringify({ two: inner, what, felt, n: label, seen: document.visibilityState, at: Date.now() / 1000 }) });
 const show = () => { n.textContent = (inner ? "Inner number " : "Number ") + label; b.textContent = (inner ? "Inner option " : "Option ") + label; many.forEach((p, i) => p.textContent = `Line ${i} is ${label}`); }; const many = []; show();
 b.onclick = () => say("pressed");
-document.onvisibilitychange = () => { say("seen"); if (document.visibilityState == "visible" && late && two) { late = false; twice(); } else if (document.visibilityState == "visible" && late) { late = false; for (const end = performance.now() + slow; performance.now() < end;); say("free"); } };
+document.onvisibilitychange = () => { say("seen"); if (document.visibilityState == "visible" && late && two) { late = false; twice(); } else if (document.visibilityState == "visible" && late) { late = false; for (const end = performance.now() + slow; performance.now() < end;); say("free"); if (asks.has("scrolls")) { const till = Date.now() + 3000; let i = 0; const t = setInterval(() => { if (Date.now() > till) { clearInterval(t); scrollTo(0, 0); } else scrollTo(0, [0, 30, 60, 90, 120, 90, 60, 30][++i % 8]); }, 4); } } };
 for (let i = 0; i < +asks.get("lines"); i++) document.body.append(Object.assign(document.createElement("p"), { textContent: "Line " + i }));
 // All of them change with each change, the last one far out of sight.
 for (let i = 0; i < +asks.get("many"); i++) many.push(document.body.appendChild(document.createElement("p"))); if (many.length) show();
+if (asks.has("scrolls")) document.body.style.paddingBottom = "2000px";
 // The thing first in the page goes, so that what was known of it is gone.
 if (asks.has("moves")) { const top = document.createElement("div"); document.body.prepend(top); new MutationObserver(() => top.style.height = (label % 2 ? 260 : 0) + "px").observe(n, { childList: true, characterData: true, subtree: true }); }
 if (asks.has("overlay")) { const o = document.createElement("div"); o.style = "position:fixed;inset:0"; o.onclick = () => say("over"); o.setAttribute("aria-label", "Over it all"); o.setAttribute("role", "group"); document.body.append(o); }
