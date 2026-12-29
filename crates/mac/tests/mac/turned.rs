@@ -1,5 +1,6 @@
 //! What is around a frame, lists that are opened, what the person is asked, and frames that become another's after the look.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
 use engine::Call;
@@ -73,16 +74,18 @@ impl Trial {
             json!([{ "do": "choose", "target": "Outer plan", "text": "Team" }]),
         ];
         for step in steps {
-            let (before, over) = (lists(), AtomicBool::new(false));
+            let (before, over, from) = (lists(), AtomicBool::new(false), clock::now());
             let (text, came) = std::thread::scope(|s| {
                 let watch = s.spawn(|| {
-                    let mut came = Vec::new();
+                    // When each was seen first and last.
+                    let mut came = BTreeMap::new();
                     while !over.load(SeqCst) {
-                        came.extend(lists().into_iter().filter(|w| !before.contains(w)));
+                        let now = clock::now().since(from);
+                        for w in lists().into_iter().filter(|w| !before.contains(w)) {
+                            came.entry(w).or_insert((now, now)).1 = now;
+                        }
                         pause(5);
                     }
-                    came.sort_unstable();
-                    came.dedup();
                     came
                 });
                 let (_, _, text) = self.does(Caller::at(Level::Full), &step);
@@ -101,6 +104,26 @@ impl Trial {
                 self.does(Caller::at(Level::Full), &json!([{ "do": "press", "target": "escape" }]));
                 pause(1000);
             }
+        }
+        println!("       NOT SHOWN: what is told while a list is open that the person opened");
+    }
+
+    /// A list that the page draws itself takes nobody's keys, so it is clicked, and then what is wanted in it.
+    pub(super) fn uses_the_pages_list(&mut self, name: &str) {
+        let (_, _, opened) =
+            self.does(Caller::at(Level::Full), &json!([{ "do": "click", "target": "Outer kinds" }]));
+        let (did, _, text) =
+            self.does(Caller::at(Level::Full), &json!([{ "do": "click", "target": "Outer cedar" }]));
+        println!(
+            "       a list of the page's own: {} | then {did:?} {}",
+            opened.replace('\n', " | "),
+            text.replace('\n', " | ")
+        );
+        if did != ["outer"] {
+            self.bad(
+                name,
+                format!("an option in a list that the page draws wasn't clicked: {opened} {text}"),
+            );
         }
     }
 

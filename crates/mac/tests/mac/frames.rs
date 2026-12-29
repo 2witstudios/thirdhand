@@ -311,6 +311,7 @@ impl Trial {
         }
         if name == "ordinary" {
             self.opens_no_list(name);
+            self.uses_the_pages_list(name);
         }
         let button = view.controls.iter().find(|c| words(c).contains("Inner button") && c.role.acts());
         match want {
