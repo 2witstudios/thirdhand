@@ -1,4 +1,4 @@
-use super::in_full;
+use super::{heard_by, in_full};
 
 #[test]
 fn windows_own_time_of_the_last_input_is_read_in_full() {
@@ -14,5 +14,19 @@ fn windows_own_time_of_the_last_input_is_read_in_full() {
         ("ahead, where they begin anew", Some(10), ANEW - 6, ANEW - 6),
     ] {
         assert_eq!(in_full(time, now), is, "{what}");
+    }
+}
+
+/// What `unheard` asks is whether the click was made at that time or later.
+#[test]
+fn a_move_stamped_later_than_a_click_still_to_come_doesnt_hide_it() {
+    let click = 5_000;
+    for (what, message, key, hidden) in [
+        ("a move a step later", 5_016, false, false),
+        ("a move in the same step", 5_000, false, false),
+        ("a move before it", 4_984, false, false),
+        ("a key in the same step", 5_000, true, true),
+    ] {
+        assert_eq!(click < heard_by(message, click, key), hidden, "{what}");
     }
 }
