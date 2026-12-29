@@ -209,6 +209,14 @@ Tried on one page of our own, in a Chrome with an empty profile behind another a
 - **"Add for Review" wasn't asked about.** Now it is, as are buttons that upload, distribute, release, approve or activate.
 - A model filled in the page and saved it, right 3 of 3: 10.4, 15.7 and 26.5 s, 5 to 8 turns. The three ran side by side.
 
+## Files pasted into a page on Windows
+
+Chrome and Edge on Windows Server 2025 and Windows 11 on ARM, hosted (run 52483317681). Each row ran once in each of the four, so these say that it works and not how often.
+
+- **A copied file goes in after a yes, and after a no nothing does.** The next paste is asked about again. A file that takes the first one's place while the question is open doesn't go in by that yes. A text goes in without a question. The no for a file copied in Explorer counts on 2025 only: on ARM the runner's own window was in front then.
+- **It works only while the browser is the app that the person is in.** Chromium loses nearly every key if the front is only lent for it (`bar::loses`), so none is sent there, after a yes either.
+- **The step `front` brings the browser forward from another app 12 times of 12, from the desktop 12 of 12, and from the window of the hosted runner's own program 0 of 6.** There Windows answers "Access is denied", and the step is told as failed.
+
 ## What browsers say a page's address is
 
 Measured on 2026-12-27 on hosted machines, on pages of our own at `localhost` (site A) and `127.0.0.1` (site B): Chrome, Edge and Firefox on Windows Server 2025 and on macOS 26 ([run 52169725387](https://github.com/2witstudios/thirdhand/actions/runs/52169725387)), and Safari there. Unless it says otherwise, a browser says the same on both. The address is what the browser itself keeps for accessibility: the document's value on Windows, the web area's `AXURL` on a Mac. `proof/addresses` asks again.
