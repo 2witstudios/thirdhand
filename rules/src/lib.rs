@@ -49,8 +49,9 @@ pub const LONGEST_FILE: usize = 400;
 /// question in our own window: its client hears at once that it is there, and why it isn't in the chat, and what a client
 /// that isn't trusted says of the rules can make them stricter; one that doesn't read holds up nothing. And 1 for a new stop
 /// that Windows didn't show to another copy. And 60 for a list that opens only after it was closed: it is closed again or told,
-/// or would take the person's next key. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 14_846;
+/// or would take the person's next key. And 9 for what is selected in a list that a page draws of options: a yes for one
+/// mail deleted another, and "OK" did what was selected unasked. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 14_855;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
