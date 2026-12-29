@@ -241,7 +241,7 @@ Read from the layouts by a program that presses nothing. That an app goes by the
 - **So such a page isn't told and nothing in it is used**, and the agent hears why (`src/drawn.rs`). It counts as drawn if a piece of its
   window of 20 points each way can be seen on a display that is on, between all the windows in front of it. A window that is clear counts as
   one that covers: macOS doesn't say what can be seen through it. It is asked before and after each read, and again right before a step. The way on is a `front`
-  step. If all windows of the app are minimised, that takes one out of the Dock. It brings the app and not a certain window, so of two windows of one
+  step. If all windows of the app are minimised, that takes one out of the Dock, and the receipt says so. It brings the app and not a certain window, so of two windows of one
   browser the covered one stays covered.
 - **Which engine it is** says the page and no list of browsers. Only WebKit's web areas answer `AXPreventKeyboardDOMEventDispatch`, and only
   Chromium's elements `ChromeAXNodeId`.

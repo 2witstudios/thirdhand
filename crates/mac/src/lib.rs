@@ -124,8 +124,7 @@ impl Mac {
             // Nor is it waited for until another agent has read the app.
             let pid = i32::try_from(app.run).map_err(|_| No::Gone)?;
             let lent = act::lend(pid, permit, began, until)?;
-            windows::out_of_the_dock(pid, until);
-            return Ok(lent);
+            return Ok(if windows::out_of_the_dock(pid, until) { Answer::PutBack } else { lent });
         }
         let mut session = lock(&session);
         act::act(&mut session, permit, until)

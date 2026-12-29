@@ -262,6 +262,8 @@ pub enum Answer {
     Shown,
     /// No answer in time. It may or may not have happened.
     Silent,
+    /// Only of [`Action::Front`]: all windows of the app were minimised, and one was put back.
+    PutBack,
 }
 
 /// Why an operation didn't happen. Nothing was done, in every case.

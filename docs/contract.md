@@ -83,6 +83,7 @@ Two of these need explaining.
 | `Told` | it went a way the app hears, and nothing more will be said |
 | `Shown` | the control was given it; the app may not know |
 | `Silent` | no answer in time; it may or may not have happened |
+| `PutBack` | only of `Front`: all windows of the app were minimised, and one was put back; the receipt says so |
 
 `Shown` is what a platform answers unless a test proves better, control by control.
 
