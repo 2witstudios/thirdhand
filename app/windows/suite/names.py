@@ -40,9 +40,12 @@ def parts(pid, which="cursor"):
     return "\n".join(out)
 def disk(at): return {str(p.relative_to(at)): p.read_text() if p.is_file() else "folder" for p in sorted(at.rglob("*"))}
 START = {"alpha.txt": "a", "bravo.txt": "b", "inner": "folder", "inner\\charlie.txt": "c"}
+def setting(name, to):
+    """One of the person's own settings of the Explorer, on a hosted machine alone. Read by each window as it opens."""
+    if "CI" in os.environ: subprocess.run(["reg", "add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "/v", name, "/t", "REG_DWORD", "/d", str(to), "/f"], check=True, capture_output=True)
 def endings(shown):
-    """Whether a file's name is shown with its ending. Windows hides it unless the person says otherwise. Read by each window as it opens."""
-    if "CI" in os.environ: subprocess.run(["reg", "add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "/v", "HideFileExt", "/t", "REG_DWORD", "/d", "0" if shown else "1", "/f"], check=True, capture_output=True)
+    """Whether a file's name is shown with its ending. Windows hides it unless the person says otherwise."""
+    setting("HideFileExt", 0 if shown else 1)
 def found(a, step):
     """A step on "~pattern" is one on the first line of a look that has it, after the row of alpha.txt if that is told."""
     if not step[1].startswith("~"): return step
@@ -108,6 +111,14 @@ if how == "open": tried("Open", ("click", A), ("click", "Open"), closes=True)
 else:
     tried("Save", ("type", "File name:", "zulu.txt"), ("click", "Save"))
     tried("a file that is there is chosen, Save, and no", ("click", A), ("click", "Save"), 1.0, "look", ("click", "No"))
+# The tree on the left, unfolded down to the folder: its rows can be written to as well.
+setting("NavPaneExpandToCurrentFolder", 1); T = "~row .*made-up"
+tried("the tree, unfolded to the folder", 1.5, "parts", "look")
+tried("a text is typed into the folder's row in the tree", 1.5, ("type", T, "zulu"), tells=True)
+tried("F2 on the folder in the tree, a letter, Return", 1.5, ("click", T), ("press", "f2"), "cursor", ("press", "z"), ("press", "return"), tells=True)
+tried("a slow second click on the folder in the tree, a letter, Return", 1.5, ("click", T), 1.2, ("click", T), 1.2, "cursor", ("press", "z"), ("press", "return"), tells=True)
+tried("Delete on the folder in the tree", 1.5, ("click", T), ("press", "delete"), 1.0)
+setting("NavPaneExpandToCurrentFolder", 0)
 endings(False)
 tried("files called Cancel.txt and No.pdf, endings hidden", "look", extra={"Cancel.txt": "x", "No.pdf": "y"})
 c.close(); stop(); print(f"{len(bad)} changed files: {bad}"); sys.exit(bool(bad))
