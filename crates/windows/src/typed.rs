@@ -1,7 +1,7 @@
 //! Whether a key of the person's may have gone to an app while that had their keyboard by our doing. Only when a key was pressed is
 //! ever known here, never which. It all goes by the system's milliseconds, as a key's own time does. They go in steps of 16, so near
 //! the beginning and the end a key can be told though it went to their own app. The other way round only if Windows doesn't report that
-//! an app came: then its time begins when it was seen. Test: `tests/typed.rs`.
+//! an app came, or if it was gone again before anybody looked. Test: `tests/typed.rs`.
 
 use std::sync::Mutex;
 use std::time::Duration;
