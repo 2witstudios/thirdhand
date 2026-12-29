@@ -43,7 +43,7 @@ struct Kept {
     jobs: Vec<(String, Vec<Yes>)>,
     /// How often they stopped.
     stops: u64,
-    /// What each agent typed last into the field of a window for files. Nothing at its button: it may look through it.
+    /// What each agent typed last into the field of a window for files.
     typed: Vec<(Whose, Id, String)>,
 }
 
@@ -82,7 +82,6 @@ impl Jobs {
     pub(crate) fn stop(&self) {
         let mut kept = self.kept();
         kept.jobs.clear();
-        kept.typed.clear();
         kept.stops += 1;
     }
 

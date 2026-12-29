@@ -12,7 +12,7 @@ use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceSta
 use objc2_foundation::NSOperationQueue;
 
 use crate::act::No;
-use crate::ax::{El, Lost};
+use crate::ax::El;
 use crate::panels::{self, Sent};
 use crate::session::Session;
 use crate::{front, quirks};
@@ -121,8 +121,9 @@ pub(crate) fn press(
         }
     };
     if is_for_a_dialog(s, chord, until)? {
-        // They could reach the window behind it.
-        return Err(No::Cannot(panels::NOT_NOW));
+        return Err(No::Cannot(
+            "a file window or a dialog is open, and these keys could reach the window behind it. Use what the dialog shows",
+        ));
     }
     let front = front::has(s.pid);
     if at.is_none() && !front {
@@ -172,23 +173,13 @@ pub(crate) fn press(
     let letter = letter
         .filter(|_| !chord.commands())
         .map(|l| if chord.shift { l.to_uppercase().collect() } else { l.to_string() });
-    // All of that took a moment, in which a name can have been put into writing, or a page have brought a window for files.
-    s.files.come(until)?;
-    s.files.same(until)?;
+    // All of that took a moment, in which a name can have been put into writing, or another window have come.
     goes(s, focus.as_ref())?;
     if s.cursor(until)? != focus || front && El::typed_into(until) != Some(s.pid) {
         return Err(No::Changed);
     }
     send(s.pid, code, held, letter.as_deref())?;
     Ok(Answer::Told)
-}
-
-/// An app that couldn't say isn't one where nothing has the cursor.
-pub(crate) fn known<T>(said: Result<Option<T>, Lost>) -> Result<Option<T>, No> {
-    match said {
-        Err(Lost::Nothing) => Ok(None),
-        said => Ok(said?),
-    }
 }
 
 /// Presses Escape in this app.

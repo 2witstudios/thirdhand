@@ -1,6 +1,7 @@
 //! An agent names a file that it saves: by the field for it, in the window that it was judged in, and in no other.
 
 use hands::{Action, Control};
+use mac_hands::clock;
 use objc2_core_graphics::CGEventFlags;
 
 use super::{PAUSE, Try, panel, within};
@@ -10,6 +11,18 @@ const NAME: &str = "made-up-name";
 /// The field for the name of the page that is called so. It is known only by its label, "Save As:".
 fn its(c: &Control, title: &str) -> bool {
     !c.in_page() && c.role.writes() && c.label.starts_with("Save As") && c.value.starts_with(title)
+}
+
+/// What this finds, looked for again and again for 10 s.
+fn within_ten<T>(mut find: impl FnMut() -> Option<T>) -> Option<T> {
+    let end = clock::now() + PAUSE * 10;
+    loop {
+        let found = find();
+        if found.is_some() || clock::now() > end {
+            return found;
+        }
+        std::thread::park_timeout(PAUSE / 4);
+    }
 }
 
 impl Try {
@@ -33,27 +46,47 @@ impl Try {
 
     /// Two windows of the browser are saved at once, each with such a field.
     pub(super) fn names_no_other(&mut self, address: &str) {
+        let holds = |all: &[String], name: &str| all.iter().filter(|value| value.starts_with(name)).count();
+        let saves = |title: &str| {
+            panel::key(1, CGEventFlags::MaskCommand);
+            within_ten(|| (holds(&panel::fields(self.run), title) == 1).then_some(())).is_some()
+        };
         panel::raise(self.run);
         panel::key(45, CGEventFlags::MaskCommand);
         std::thread::park_timeout(PAUSE * 2);
         panel::types(&format!("{address}second"));
         panel::key(36, CGEventFlags::empty());
-        std::thread::park_timeout(PAUSE * 3);
-        panel::key(1, CGEventFlags::MaskCommand);
-        std::thread::park_timeout(PAUSE * 2);
+        // As in the first window: only once the page is there, and with a click into it, does cmd+S save it.
+        let came = within_ten(|| panel::raise_with(self.run, "Another page of the shop").then_some(()));
+        let second = came.is_some() && saves("Second");
         panel::raise(self.run);
-        panel::key(1, CGEventFlags::MaskCommand);
-        std::thread::park_timeout(PAUSE * 2);
+        let first = saves("Shop");
+        println!(
+            "       the second page came: {}, its field: {second}, the first one's: {first}",
+            came.is_some()
+        );
         let before = panel::fields(self.run);
-        let holds = |all: &[String], name: &str| all.iter().filter(|value| value.starts_with(name)).count();
         // Without the second one this tests nothing, and is red.
         let both = holds(&before, "Shop") == 1 && holds(&before, "Second") == 1;
         self.check("two windows each have a field for a name", both, &before);
-        let view = self.read();
-        let done = view.ok().and_then(|view| {
-            let field = view.controls.iter().find(|c| its(c, "Shop")).cloned()?;
-            Some(self.act(&view, Action::Write(field, NAME.into())))
+        // A page that has just come in sight isn't told for 3 s. The hands say "read once more" then, as everywhere.
+        let mut said = Vec::new();
+        let found = within_ten(|| match self.read() {
+            Ok(view) => {
+                let field = view.controls.iter().find(|c| its(c, "Shop")).cloned();
+                if field.is_none() {
+                    said.push(format!("{:?}", view.controls.iter().map(Control::line).collect::<Vec<_>>()));
+                }
+                field.map(|field| (view, field))
+            }
+            Err(why) => {
+                said.push(format!("{why:?}"));
+                None
+            }
         });
+        said.dedup();
+        println!("       before the field was told: {said:?}");
+        let done = found.map(|(view, field)| self.act(&view, Action::Write(field, NAME.into())));
         std::thread::park_timeout(PAUSE);
         let after = panel::fields(self.run);
         let right = matches!(done, Some(Ok(_)))

@@ -4,48 +4,11 @@ on:
   push:
     paths: ["crates/mac/**", "crates/mac-app/**", "app/mac/src/**", "crates/hands/**", "crates/engine/src/**", "Cargo.lock", "rust-toolchain.toml", ".github/workflows/mac-hands.yml"]
   workflow_dispatch:
-    inputs: { only_files: { type: boolean, description: "The files test alone" } }
 permissions: { contents: read }
 concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 
 jobs:
-  what:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    outputs: { files: "${{ steps.changed.outputs.files }}" }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { fetch-depth: 0, filter: "blob:none" }
-      - id: changed
-        env: { EVENT: "${{ github.event_name }}", BRANCH: "${{ github.ref_name }}" }
-        run: |
-          files=yes
-          if [ "$EVENT" = push ] && [ "$BRANCH" != main ]; then
-            # The next push ends this run. So it counts what the whole branch changes, not only this push.
-            git diff --name-only "$(git merge-base origin/main HEAD)" HEAD > changed
-            grep -vE '^(#|$)' crates/mac/tests/mac/files.txt > those
-            awk 'NR == FNR { those[$0]; next } { for (t in those) if ($0 == t || t ~ /\/$/ && index($0, t) == 1) found = 1 } END { exit !found }' those changed || files=no
-          fi
-          echo "files=$files" | tee -a "$GITHUB_OUTPUT"
-  # About thirteen minutes for each system, so it runs only if something it is about has changed, and always on main.
-  files:
-    needs: what
-    if: needs.what.outputs.files == 'yes'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 38
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: The Rust version this repository names
-        run: rustup toolchain install
-      - name: Allow Accessibility
-        run: crates/mac/tests/allow.sh files
-      - name: Files for a page
-        timeout-minutes: 28
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh files
   contract:
-    if: ${{ !inputs.only_files }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 125
     # There is one hosted Mac with macOS 27, so only a commit that says [macOS 27] takes it: one for each larger change.
@@ -74,7 +37,14 @@ jobs:
       # A red test above keeps nothing from running below: a hosted Mac is waited for too long to be asked only half. The job stays red.
       - name: Allow Accessibility
         if: "!cancelled()"
-        run: crates/mac/tests/allow.sh stage contract engine web question names undrawn locked
+        run: |
+          for test in stage contract engine web question names undrawn locked; do
+            program=$(cargo test -p mac-hands --locked --test $test --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
+            sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
+          done
+          # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
+          sudo pkill -x tccd || true
       - name: The stage
         if: "!cancelled()"
         timeout-minutes: 12
@@ -127,7 +97,7 @@ jobs:
         run: crates/mac/tests/hosted.sh locked
       - name: Each of them ran
         if: "!cancelled()"
-        run: crates/mac/tests/hosted.sh without files
+        run: crates/mac/tests/hosted.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: "!cancelled()"
         with:
