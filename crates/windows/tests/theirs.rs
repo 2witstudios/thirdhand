@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use hands::Hands;
 use hands::contract::Stage;
-use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, *};
 use windows_hands::Windows;
 
 mod person;
@@ -243,11 +243,8 @@ fn after_it_the_person_goes_where_they_want() {
                     is.is_some() && is != Some(theirs) && (what != "the taskbar" || is == Some(other))
                 }
                 _ => {
-                    let (key, title) = if what == "a dialog of theirs" {
-                        (VK_F6, "Dialog")
-                    } else {
-                        (VK_ESCAPE, VK_F5, "Started")
-                    };
+                    let (key, title) =
+                        if what == "a dialog of theirs" { (VK_F6, "Dialog") } else { (VK_F5, "Started") };
                     person(&format!("clicks {theirs}"));
                     pass(&form.hands, 100);
                     person(&format!("presses {}", key.0));
