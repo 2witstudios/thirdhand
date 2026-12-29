@@ -170,6 +170,11 @@ fn cursor(run: i32) -> Option<CFRetained<AXUIElement>> {
     get(&app, "AXFocusedUIElement")?.downcast().ok()
 }
 
+/// The text in what has the cursor.
+pub(crate) fn written(run: i32) -> Option<String> {
+    Some(get(&cursor(run)?, "AXValue")?.downcast::<CFString>().ok()?.to_string())
+}
+
 /// Sets the text of what has the cursor, as our hands do, but without looking what it is.
 pub(crate) fn gives(run: i32, text: &str) {
     let Some(el) = cursor(run) else { return println!("       nothing has the cursor") };
