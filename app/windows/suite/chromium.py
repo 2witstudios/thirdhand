@@ -51,11 +51,16 @@ person = clicks.Person(); time.sleep(1); KEYS = {"x": (0x58, "x"), "enter": (0x0
 def heard(since, letter): return len([1 for when, k in page if when >= since and k == letter])
 # First that the page hears each key at all, with the app in front and staying there.
 [u.SetWindowPos(t.HWND(window), t.HWND(z), 0, 0, 0, 0, 0x13) for z in (-1, -2)]; clicks.click(300, 300); time.sleep(.5)
-for key, (code, letter) in KEYS.items(): since = time.time(); tap(*([0x11, code] if "+" in key else [code])); time.sleep(.4); check(heard(since, letter) == 1, f"the page hears {key} with its app in front")
+# WebView2 can stand still for a moment after it began: a key was heard after 850 ms (run 52604673362), and thirdhand isn't running yet.
+for key, (code, letter) in KEYS.items():
+    since = time.time(); tap(*([0x11, code] if "+" in key else [code]))
+    while not heard(since, letter) and time.time() < since + 3: time.sleep(.01)
+    took = round((time.time() - since) * 1000); time.sleep(.2); check(heard(since, letter) == 1, f"the page hears {key} with its app in front, after {took} ms")
 person.front(); time.sleep(2.5); agent = mcp.start(full=True)
 # A page in sight is told and pressed, as the page itself says. A program that refuses every page would lose no key either.
-person.front(); time.sleep(2.3); told = sum('button "Go on"' in agent.look(app)[1] for _ in range(5)); since = time.time(); answers = [agent.act(app, ("click", "Go on"))[1] for _ in range(5)]; time.sleep(.5)
+person.front(); time.sleep(2.3); looks = [agent.look(app) for _ in range(5)]; told = sum('button "Go on"' in l[1] for l in looks); since = time.time(); answers = [agent.act(app, ("click", "Go on"))[1] for _ in range(5)]; time.sleep(.5)
 check(told == 5 and heard(since, "pressed") == 5, f"a page in sight is told and can be pressed: told {told} of 5 times, pressed {heard(since, 'pressed')} of 5" + ("" if heard(since, "pressed") == 5 else answers[-1][:300]))
+for k, l in enumerate(looks): 'button "Go on"' in l[1] or print(f"look {k}, {l[2]} ms, didn't tell it: {l[1][-700:]!r}", flush=True)
 if sys.argv[-1] == "sight": KEYS = {}
 for key, (_, letter) in KEYS.items():
     arrived, told, strayed, away = 0, [], 0, []

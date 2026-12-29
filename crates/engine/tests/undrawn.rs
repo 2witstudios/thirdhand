@@ -99,6 +99,32 @@ fn such_a_page_is_not_left_nor_closed() {
     }
 }
 
+/// Where no page is ever told, a new tab has none either. What to use instead the platform names.
+#[test]
+fn a_browser_whose_pages_are_never_told_is_not_tried_again() {
+    for (instead, says) in
+        [(None, "A new tab may work"), (Some("the other browser"), "Use the other browser instead.")]
+    {
+        let desk = undrawn(Level::Full);
+        desk.fake.world().apps[0].instead = instead;
+        let out = desk.does(&[("press", "cmd+r", "")]);
+        let line = receipt(&out);
+        assert!(line.contains(OFF) && line.contains(says), "{line}");
+        assert_eq!(line.contains("new tab"), instead.is_none(), "{line}");
+    }
+    let once = |said: &str| {
+        said.matches("It is always so in this browser. Use the other browser instead.").count() == 1
+    };
+    for step in [("press", "cmd+r", ""), ("click", "Pay now", ""), ("wait", "Paid", "")] {
+        let desk = undrawn(Level::Full);
+        desk.fake.world().apps[0].instead = Some("the other browser");
+        let look = desk.engine.look(&desk.call(), Some("App"), None, None).text;
+        assert!(once(&look), "{look}");
+        let out = desk.does(&[step]);
+        assert!(once(receipt(&out)), "{step:?}: {}", out.text);
+    }
+}
+
 #[test]
 fn the_rest_of_the_window_works() {
     for step in [
