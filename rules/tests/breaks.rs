@@ -143,7 +143,7 @@ fn more_lines_in_one_part_than_allowed() {
         fill("crates/app-store/src", 20);
         tree.write("crates/app-store/src/rest.rs", &"// a\n".repeat(12));
         fill("crates/hands/src", 6);
-        tree.write("crates/hands/src/rest.rs", &"// a\n".repeat(149));
+        tree.write("crates/hands/src/rest.rs", &"// a\n".repeat(152));
         fill("crates/xcode-build/src", 3);
         tree.write("crates/xcode-build/src/rest.rs", &"// a\n".repeat(300));
         fill("crates/asking/src", 3);
@@ -155,7 +155,7 @@ fn more_lines_in_one_part_than_allowed() {
         // Its tests aren't counted.
         tree.write("app/windows/suite/test.py", &"# a\n".repeat(400));
         fill("crates/mac/src", 18);
-        tree.write("crates/mac/src/rest.rs", &"// a\n".repeat(375));
+        tree.write("crates/mac/src/rest.rs", &"// a\n".repeat(388));
         // On the Mac being an app is a part of its own.
         fill("crates/mac-app/src", 4);
         tree.write("app/mac/rest.rs", &full);
@@ -168,7 +168,7 @@ fn more_lines_in_one_part_than_allowed() {
     };
     let one_more = |name: &str, path: &str, what: &str| says(&all_full(name).breaks(path, "// a\n"), what);
     one_more("store", "crates/app-store/src/last.rs", "8013 shipped lines in crates/app-store/,");
-    one_more("hands", "crates/hands/src/last.rs", "2550 shipped lines in crates/hands/,");
+    one_more("hands", "crates/hands/src/last.rs", "2553 shipped lines in crates/hands/,");
     one_more("xcode", "crates/xcode-build/src/last.rs", "1501 shipped lines in crates/xcode-build/,");
     one_more("asking", "crates/asking/src/last.rs", "1301 shipped lines in crates/asking/,");
     one_more(

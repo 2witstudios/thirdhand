@@ -1,7 +1,7 @@
 //! Chrome, Electron and their relatives leave their pages out until they are asked for them.
 
 use engine::hands::Moment;
-use engine::view::View;
+use engine::view::{Control, Id, Role, View};
 use objc2_core_foundation::CFBoolean;
 
 use crate::ax::{El, Lost};
@@ -81,6 +81,18 @@ impl Wake {
         }
         let now = clock::now();
         now.since(*self.bare.get_or_insert(now)) < quirks::PAGES
+    }
+
+    /// The windows that should hold a page and have none, however long that has been so. Asked after [`waits`](Self::waits).
+    pub(crate) fn misses(&self, view: &View) -> Vec<Id> {
+        // What wasn't read may be the page.
+        if view.cut || !self.pages && self.bare.is_none() {
+            return Vec::new();
+        }
+        // Where there is no page at all, nobody knows which should hold it: a window without a name isn't told.
+        let should = |w: &&[Control]| self.bare.is_some() || w[0].role == Role::Window;
+        let windows = view.controls.chunk_by(|_, next| next.depth > 0).filter(should);
+        windows.filter(|w| !w.iter().any(|c| c.place.is_page())).map(|w| w[0].id).collect()
     }
 
     /// Whether the first pages are still to come. They come in pieces, so two reads have to say the same.
