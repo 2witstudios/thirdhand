@@ -34,7 +34,7 @@ def traps():
 check("the other window is there, and its menu names no key", traps()); out = c.act(APP, FIRST, KEY)[1]; check("as usual the app hears the key", until(lambda: state()["status"] == "wrong:menu", 3), (state(), out))
 with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop", 0, winreg.KEY_SET_VALUE) as key: winreg.SetValueEx(key, "SCRNSAVE.EXE", 0, winreg.REG_SZ, r"C:\Windows\System32\scrnsave.scr")
 for what, value in ((0x11, 1), (0x0F, 600), (0x77, 0)): u.SystemParametersInfoW(what, value, None, 2)
-traps(); u.PostMessageW(ctypes.c_void_p(u.GetForegroundWindow() or u.GetDesktopWindow()), 0x112, ctypes.c_size_t(0xF140), None); check("a screen saver without a password runs", until(saver)); time.sleep(.5)
+check("it is there again, and its menu names no key", traps()); u.PostMessageW(ctypes.c_void_p(u.GetForegroundWindow() or u.GetDesktopWindow()), 0x112, ctypes.c_size_t(0xF140), None); check("a screen saver without a password runs", until(saver)); time.sleep(.5)
 ok, out, _ = c.act(APP, FIRST, KEY); time.sleep(1); check("behind it the app hears the step before, and no key", state()["status"] == "open" and holds() == "Behind", (state(), holds(), out)); check("the agent hears why", not ok and "2. FAILED" in out and "A screen saver is running" in out, out)
 ok, out, _ = c.act(APP, BUTTON); check("a press from behind goes on", until(lambda: state()["status"] != "open", 3), (state(), out)); check("it ran all the while", saver())
 subprocess.run(["taskkill", "/f", "/im", "scrnsave.scr"], capture_output=True); check("it is over", until(lambda: not saver()))

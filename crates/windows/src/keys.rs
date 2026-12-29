@@ -117,8 +117,8 @@ pub(crate) fn press(
         }
         let front = desk::front().ok_or(No::Changed)?;
         s.sure(front)?;
-        // To ask took a moment. A window only just coming forward isn't in front yet and would get the key, so first the app has
-        // to be done with that. The PC may be locked by then. The cursor is last: nothing after it asks, and the rest can take long.
+        // To ask took a moment. A window only just coming forward isn't in front yet and would get the key, so that has to be over
+        // first. The PC may be locked by then. The cursor comes last, but what an app draws itself goes by the last look here.
         if !desk::answers(front, until) {
             return Err(No::Hung);
         }
