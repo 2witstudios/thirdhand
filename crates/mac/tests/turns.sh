@@ -29,9 +29,22 @@ open(file, "w").write(s.replace(mark, '[[test]]\nname = "item"\nharness = false\
 P
   done
 else
-  # Each comes first, second and third once.
-  for which in old main new  new old main  main new old; do
-    echo "===== $which"
-    "$at/$which/crates/mac/tests/hosted.sh" item || { echo "FAILED: $which"; exit 1; }
-  done
+  # Blocks of five tries on each page, 40 of each in all. Who goes first is swapped from block to block.
+  block=0
+  while read -r a b c; do
+    block=$((block + 1))
+    for which in $a $b $c; do
+      echo "===== $which, block $block"
+      THIRDHAND_BLOCK=$block "$at/$which/crates/mac/tests/hosted.sh" item </dev/null || { echo "FAILED: $which"; exit 1; }
+    done
+  done <<'B'
+old new main
+new old main
+main old new
+new main old
+old main new
+main new old
+old new main
+new old main
+B
 fi

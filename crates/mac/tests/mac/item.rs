@@ -17,7 +17,6 @@ use engine::rules::{Caller, What, Where, Whose};
 use engine::{Call, Engine, Limits};
 use mac_hands::{Mac, front, helper};
 use objc2::MainThreadMarker;
-use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation};
 use photos::{Person, allows};
 use serde_json::json;
 
@@ -71,27 +70,18 @@ fn tries(browser: &'static str, apps: &Path, n: usize) {
     let engine = Engine::new(Arc::new(timed::Timed(Arc::new(Mac::default()))), Limits::default());
     let person = Person { yes: AtomicBool::new(true), asked: Mutex::default() };
     std::thread::park_timeout(Duration::from_secs(8));
-    let all: &[(&str, &'static str)] = if browser == "Safari" {
-        &[("one window", "menu")]
-    } else {
-        &[("one window", "menu"), ("one window, busy", "busy"), ("two windows", "menu")]
-    };
+    // Which of the two comes first is swapped from block to block.
+    let mut all = [("quiet", "menu"), ("busy", "busy")];
+    if std::env::var("THIRDHAND_BLOCK").unwrap().parse::<u32>().unwrap() % 2 == 1 {
+        all.reverse();
+    }
     for (windows, mode) in all {
         *wants.lock().unwrap() = mode;
-        if *windows == "two windows" {
-            let _ = Command::new("open").args(["-a", browser]).status();
-            std::thread::park_timeout(Duration::from_secs(1));
-            // Command-N, and the page's window over the new one again.
-            press(45, CGEventFlags::MaskCommand);
-            std::thread::park_timeout(Duration::from_secs(2));
-            press(50, CGEventFlags::MaskCommand);
-            std::thread::park_timeout(Duration::from_secs(1));
-        }
         theirs();
         // A page that has only just come in sight counts after 3 s.
         std::thread::park_timeout(Duration::from_secs(4));
         let (mut done, mut had) = (0, 0);
-        for _ in 0..10 {
+        for _ in 0..5 {
             got.lock().unwrap().clear();
             timed::told();
             let call = Call { caller: caller.clone(), person: &person, cancelled: &|| false };
@@ -110,23 +100,19 @@ fn tries(browser: &'static str, apps: &Path, n: usize) {
                 std::process::exit(1);
             }
             std::thread::park_timeout(Duration::from_secs(1));
+            let has = !got.lock().unwrap().is_empty();
+            println!("       PAGE {browser}, {windows}: had it {has}");
+            if has == out.failed {
+                println!(
+                    "       NEVER ALLOWED {browser}, {windows}: failed {}, and the page had it {has}",
+                    out.failed
+                );
+            }
             done += usize::from(!out.failed);
-            had += usize::from(!got.lock().unwrap().is_empty());
+            had += usize::from(has);
         }
         println!(
-            "       SUM {browser}, {windows}: {done} of 10 said to be done, and the page had it {had} times"
+            "       SUM {browser}, {windows}: {done} of 5 said to be done, and the page had it {had} times"
         );
-    }
-}
-
-/// A key of the person's, as from the hardware.
-fn press(key: u16, held: CGEventFlags) {
-    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
-    // Command goes down before it and up after it: else macOS takes it as held from then on, and no step gets the front.
-    let none = CGEventFlags::empty();
-    for (key, down, flags) in [(55, true, held), (key, true, held), (key, false, held), (55, false, none)] {
-        let key = CGEvent::new_keyboard_event(source.as_deref(), key, down);
-        CGEvent::set_flags(key.as_deref(), flags);
-        CGEvent::post(CGEventTapLocation::HIDEventTap, key.as_deref());
     }
 }
