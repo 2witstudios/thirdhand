@@ -10,10 +10,12 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use mac_hands::clock;
-use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGRect};
+use objc2_core_foundation::{
+    CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize,
+};
 use objc2_core_graphics::{
-    CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowBounds,
-    kCGWindowLayer, kCGWindowOwnerPID,
+    CGDisplayBounds, CGMainDisplayID, CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo,
+    CGWindowListOption, kCGWindowBounds, kCGWindowLayer, kCGWindowOwnerPID,
 };
 use serde_json::{Value, json};
 
@@ -100,13 +102,22 @@ fn windows() -> Vec<(u32, CGRect)> {
     windows
 }
 
+fn on_screen(r: CGRect) -> CGRect {
+    let screen = CGDisplayBounds(CGMainDisplayID());
+    let ends = |at: f64, long: f64, from: f64, most: f64| (at.max(from), (at + long).min(from + most));
+    let (left, right) = ends(r.origin.x, r.size.width, screen.origin.x, screen.size.width);
+    let (top, bottom) = ends(r.origin.y, r.size.height, screen.origin.y, screen.size.height);
+    CGRect::new(CGPoint::new(left, top), CGSize::new((right - left).max(0.0), (bottom - top).max(0.0)))
+}
+
 /// Whether nothing of this app's windows can be seen, and why.
 pub(crate) fn out_of_sight(pid: u32) -> Result<String, String> {
     let all = windows();
     let Some(at) = all.iter().position(|w| w.0 == pid && w.1.size.height > 100.0) else {
         return Ok("not on the screen".into());
     };
-    let its = all[at].1;
+    // Only what is on the screen can be seen or covered.
+    let its = on_screen(all[at].1);
     let over = |r: &CGRect| {
         r.origin.x <= its.origin.x
             && r.origin.y <= its.origin.y

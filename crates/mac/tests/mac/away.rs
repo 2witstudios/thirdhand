@@ -9,6 +9,7 @@ mod dark;
 mod form;
 mod links;
 mod old;
+mod wake;
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
@@ -116,6 +117,8 @@ fn answer(mut to: TcpStream, heard: &Heard) {
     let linked;
     let text = if path.starts_with("/old") {
         old::PAGE
+    } else if path.starts_with("/wake") {
+        wake::PAGE
     } else if path.starts_with("/link") {
         linked = links::page(path);
         &linked
@@ -457,6 +460,47 @@ fn lock() {
     sh(&format!("/usr/bin/python3 -c \"{source}\""));
 }
 
+/// Chrome, an app made with Electron, and Safari, each with the page that writes down what happens to it.
+fn wakes() {
+    let folder = std::env::temp_dir().join(format!("thirdhand-wake-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let heard = Heard::default();
+    let port = serve(heard.clone());
+    let address = |who: &str| format!("http://127.0.0.1:{port}/wake?who={who}");
+    let mut chrome = Command::new("open");
+    chrome.args([
+        "-g",
+        "-a",
+        "Google Chrome",
+        "-n",
+        "--args",
+        "--no-first-run",
+        "--no-default-browser-check",
+    ]);
+    chrome.arg(format!("--user-data-dir={}", folder.join("profile").display())).arg(address("Chrome"));
+    assert!(chrome.status().unwrap().success());
+    // Built from Chromium's main branch: what Chrome will be some weeks from now.
+    let mut next = Command::new("open");
+    next.args(["-g", "-n", &std::env::var("CHROMIUM").unwrap(), "--args", "--no-first-run"]);
+    next.args(["--no-default-browser-check", "--use-mock-keychain"]);
+    next.arg(format!("--user-data-dir={}", folder.join("next").display())).arg(address("Chromium"));
+    assert!(next.status().unwrap().success());
+    electron(&folder, &address("Electron"));
+    assert!(
+        Command::new("open").args(["-g", "-a", "Safari", &address("Safari")]).status().unwrap().success()
+    );
+    pause(8000);
+    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+    let mut t = Trial { engine, left: Vec::new(), rows: Vec::new() };
+    let browsers = ["Google Chrome", "Chromium", "Electron", "Safari"];
+    for browser in browsers {
+        form::wait(browser, || {
+            t.engine.look(&call(), Some(browser), None, None).text.contains("Now 0").then_some(())
+        });
+    }
+    wake::all(&mut t, &heard, &folder, &browsers);
+}
+
 /// Both browsers with the page that changes by itself.
 fn pages() {
     let folder = std::env::temp_dir().join(format!("thirdhand-old-{}", std::process::id()));
@@ -492,9 +536,32 @@ fn pages() {
     old::all(&mut t, form, &heard, &folder, port);
 }
 
+/// An app made with Electron that shows this page.
+fn electron(folder: &Path, address: &str) {
+    let app = std::env::var("ELECTRON").unwrap();
+    let main = folder.join("electron");
+    std::fs::create_dir_all(&main).unwrap();
+    std::fs::write(main.join("package.json"), r#"{"name":"away","version":"1.0.0","main":"main.js"}"#)
+        .unwrap();
+    let code = "const {app, BrowserWindow} = require('electron'); app.whenReady().then(() => new BrowserWindow({width: 700, height: 500, show: false}).loadURL(process.argv.at(-1)).then(() => BrowserWindow.getAllWindows()[0].showInactive()));";
+    std::fs::write(main.join("main.js"), code).unwrap();
+    assert!(
+        Command::new("open")
+            .args(["-g", "-a", &app, "--args"])
+            .arg(&main)
+            .arg(address)
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+
 fn all() {
     if std::env::var("THIRDHAND_TRIAL").is_ok_and(|t| t == "old") {
         return pages();
+    }
+    if std::env::var("THIRDHAND_TRIAL").is_ok_and(|t| t == "wake") {
+        return wakes();
     }
     let folder = std::env::temp_dir().join(format!("thirdhand-away-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
@@ -521,22 +588,7 @@ fn all() {
     let mut open = Command::new("open");
     open.arg("-g").arg(folder.join("Swifty.app")).arg("--args").arg(folder.join("swifty.txt"));
     assert!(open.status().unwrap().success());
-    let electron = std::env::var("ELECTRON").unwrap();
-    let main = folder.join("electron");
-    std::fs::create_dir_all(&main).unwrap();
-    std::fs::write(main.join("package.json"), r#"{"name":"away","version":"1.0.0","main":"main.js"}"#)
-        .unwrap();
-    let code = "const {app, BrowserWindow} = require('electron'); app.whenReady().then(() => new BrowserWindow({width: 700, height: 500, show: false}).loadURL(process.argv.at(-1)).then(() => BrowserWindow.getAllWindows()[0].showInactive()));";
-    std::fs::write(main.join("main.js"), code).unwrap();
-    assert!(
-        Command::new("open")
-            .args(["-g", "-a", &electron, "--args"])
-            .arg(&main)
-            .arg(&address)
-            .status()
-            .unwrap()
-            .success()
-    );
+    electron(&folder, &address);
     assert!(Command::new("open").args(["-g", "-a", "Safari", &address]).status().unwrap().success());
     pause(8000);
     let form = form::open(&folder, 0);

@@ -34,7 +34,7 @@ impl Ask for Yes<'_> {
 
 pub(crate) type Kept = CFRetained<AXUIElement>;
 
-fn get(el: &AXUIElement, what: &'static str) -> Result<CFRetained<CFType>, String> {
+pub(crate) fn get(el: &AXUIElement, what: &'static str) -> Result<CFRetained<CFType>, String> {
     let mut out: *const CFType = std::ptr::null();
     // SAFETY: `out` is ours to write to, and what it is given belongs to us.
     unsafe {

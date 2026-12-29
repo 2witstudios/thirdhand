@@ -1,12 +1,12 @@
 name: Mac hands
 on:
-  push: { branches: [pu/mac-busy-trial] }
+  push: { branches: [pu/mac-wake-trial] }
 permissions: { contents: read }
 concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   away:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 130
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -20,7 +20,18 @@ jobs:
           done
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
+      - name: Electron, and Chromium as its main branch is today
+        run: |
+          mkdir "$RUNNER_TEMP/electron" "$RUNNER_TEMP/chromium"
+          (cd "$RUNNER_TEMP/electron" && npm install --no-audit --no-fund electron@39 2>&1 | tail -3)
+          echo "ELECTRON=$RUNNER_TEMP/electron/node_modules/electron/dist/Electron.app" >> "$GITHUB_ENV"
+          from=https://commondatastorage.googleapis.com/chromium-browser-snapshots/Mac_Arm
+          at=$(curl -fsS "$from/LAST_CHANGE"); echo "Chromium at $at"
+          curl -fsS -o "$RUNNER_TEMP/chromium.zip" "$from/$at/chrome-mac.zip"
+          ditto -xk "$RUNNER_TEMP/chromium.zip" "$RUNNER_TEMP/chromium"
+          xattr -dr com.apple.quarantine "$RUNNER_TEMP/chromium" || true
+          echo "CHROMIUM=$(ls -d "$RUNNER_TEMP"/chromium/*/Chromium.app)" >> "$GITHUB_ENV"
       - name: Away
-        timeout-minutes: 75
-        env: { THIRDHAND_TRIAL: old, ONLY_BUSY: 1 }
+        timeout-minutes: 110
+        env: { THIRDHAND_TRIAL: wake }
         run: crates/mac/tests/hosted.sh away
