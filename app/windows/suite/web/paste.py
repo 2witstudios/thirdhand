@@ -11,7 +11,7 @@ def check(name, fine, said=""): print("ok  " if fine else "FAIL", name, "" if fi
 class During(list):
     """Something happens while the question is open: the clipboard gets something else."""
     def __init__(self, does): self.does = does
-    def append(self, one): super().append(one); self.does()
+    def append(self, one): super().append(one); len(self) == 1 and self.does()
 w = Web("paste", **({} if sys.argv[1] == "chrome" else {"browser": "Microsoft/Edge/Application/msedge.exe"})); a, at = str(w.pid), folder().resolve()
 def file(name, size): (at / name).write_bytes(b"x" * size); return str(at / name), f"{name} {size}"
 def pasted(c, says, asked=None):
