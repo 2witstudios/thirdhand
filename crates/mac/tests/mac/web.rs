@@ -142,6 +142,9 @@ fn sites(browser: &str, port: u16) {
             other => panic!("not read: {:?}", other.map(|v| v.err())),
         }
     };
+    if std::env::var("THIRDHAND_OLDER").is_ok() {
+        return older::names(browser, &mac, &mac.find(browser).unwrap(), port);
+    }
     println!("{}", lines(&view).join("\n"));
     // Asked one by one, and then all in one question.
     let app = mac.find(browser).unwrap();
