@@ -29,6 +29,8 @@ const PASSWORD: &str = "hunter2";
 const WM_CURSOR: u32 = WM_APP + 1;
 /// Once, this window takes a while to become the active one, as a question that comes up can.
 const WM_SLOW: u32 = WM_APP + 2;
+/// It is busy for a moment, as one that draws or saves is.
+const WM_BUSY: u32 = WM_APP + 3;
 const EM_SETSEL: u32 = 0xB1;
 
 fn child(window: HWND, class: PCWSTR, words: &str, style: u32, id: usize, y: i32) {
@@ -138,6 +140,8 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
         WM_ACTIVATE if w.0 != 0 && SLOW.swap(false, SeqCst) => {
             std::thread::sleep(std::time::Duration::from_millis(30));
         }
+        #[allow(clippy::disallowed_methods)]
+        WM_BUSY => std::thread::sleep(std::time::Duration::from_millis(30)),
         WM_TIMER => {
             // SAFETY: as above.
             let _ = unsafe { KillTimer(Some(h), w.0) };

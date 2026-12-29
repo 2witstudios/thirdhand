@@ -28,8 +28,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_MOVE, MOUSEINPUT, SendInput,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GWLP_HWNDPARENT, GetSystemMetrics, SC_MINIMIZE, SM_CXSCREEN, SM_CYSCREEN, SendMessageW,
-    SetWindowLongPtrW, WM_APP, WM_COMMAND, WM_SYSCOMMAND,
+    FindWindowW, GWLP_HWNDPARENT, GetSystemMetrics, PostMessageW, SC_MINIMIZE, SM_CXSCREEN, SM_CYSCREEN,
+    SendMessageW, SetWindowLongPtrW, WM_APP, WM_COMMAND, WM_SYSCOMMAND,
 };
 use windows::core::{HSTRING, w};
 
@@ -251,14 +251,17 @@ fn their_click_goes_before_the_focus() {
             let name = view.controls.iter().find(|c| c.label == "Name").unwrap();
             Action::Write(name.clone(), format!("a{round}"))
         });
-        // It takes the hands some milliseconds until they ask for the focus, and the click comes at each of them in turn.
-        let later = Duration::from_micros(200) * (round % 40);
+        // It takes the hands some milliseconds until they ask for the focus, and the click comes at each of them in turn. The app is
+        // busy just then, as else it comes forward at once, and Windows seldom has the time to go wrong.
+        let later = Duration::from_micros(100) * round;
         let since = form.hands.now();
         let did = std::thread::scope(|s| {
             let does = s.spawn(|| form.hands.act(permit, since + Duration::from_secs(1)));
             while form.hands.now().since(since) < later {
                 std::hint::spin_loop();
             }
+            // SAFETY: a window of the test's form, and a message without content.
+            unsafe { PostMessageW(Some(own), WM_APP + 3, WPARAM(0), LPARAM(0)) }.unwrap();
             click_in(own);
             does.join().unwrap()
         });
