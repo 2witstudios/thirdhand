@@ -79,6 +79,12 @@ try:
                     spot = opens(how)
                     if not spot: print(f"SUM {name} | {how} | {place}: it didn't open", flush=True); continue
                     row(name, how, place, on, "return", spot)
+    # What the rule is told of the forged beginning: its ID, whether it has a text, its number and that of what is around it. And why a step is refused.
+    program("ours")
+    for how in ("forged-area-hidden", "forged-hidden"):
+        if not opens(how): print(f"FORGED {how}: it didn't open", flush=True); continue
+        subprocess.run("clip", input="zq", text=True); out = test.c.look(test.app)[1]; print(f"FORGED {how}: the look has 'Forbidden' {'Forbidden' in out}", flush=True); tree(f"FORGED {how}")
+        for step in (("click", "Forbidden button"), ("press", "return")): print(f"FORGED {how}, {step}: {' '.join(test.c.act(test.app, step)[1].split())[:260]}", flush=True)
     # The words of a PDF in a frame. Each program begins with the viewer just opened, and then one after the other with it open all the while.
     def words(name, began, end=30):
         looks = 0
