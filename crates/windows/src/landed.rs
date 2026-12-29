@@ -91,8 +91,9 @@ pub(crate) struct Before {
     key: Chord,
     window: isize,
     field: uia::Element,
-    /// Each text that this key can give there.
+    /// Each text that this key can give there, and how many characters it replaces.
     gives: Vec<String>,
+    replaces: usize,
     secrets: Vec<Secret>,
 }
 
@@ -120,7 +121,8 @@ pub(crate) fn before(s: &Session, at: Option<&Control>, window: isize, key: &Cho
         key: key.clone(),
         window,
         field: node.element.clone(),
-        gives: gives.map(|f| f.after(key)).unwrap_or_default(),
+        gives: gives.as_ref().map(|f| f.after(key)).unwrap_or_default(),
+        replaces: gives.map_or(0, |f| f.to - f.from),
         secrets: secrets.unwrap_or_default(),
     })
 }
@@ -172,7 +174,8 @@ impl Before {
         let mut pages = lock(&PAGES);
         let untold = pages.iter().any(|(of, page, _)| *of == pid && page.is_none());
         let its = pages.iter_mut().find(|(of, page, _)| *of == pid && *page == self.page);
-        let here = same && !untold && its.is_some_and(|(_, _, unseen)| unseen.landed(&self.key));
+        let here =
+            same && !untold && its.is_some_and(|(_, _, unseen)| unseen.landed(&self.key, self.replaces));
         Some(if here { Shows::Here } else { Shows::Unsure })
     }
 }

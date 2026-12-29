@@ -18,7 +18,7 @@ PROGRAMS = {
     "leads": ("frames.rs", "    leads(own(&up(e)?.number_in_system()), own(&e.number_in_system()))", "    up(e).map(|_| true)"),
     "led": ("pages.rs", "if drawn::led(all) {\n                return false;", "if drawn::led(all) {"),
     # A key that is still on its way passes for a later one: always, or if it was meant for another field.
-    "no-block": ("landed.rs", "let here = same && !untold && its.is_some_and(|(_, _, unseen)| unseen.landed(&self.key));", "let here = same && its.is_some();"),
+    "no-block": ("landed.rs", "let here = same && !untold && its.is_some_and(|(_, _, unseen)| unseen.landed(&self.key, self.replaces));", "let here = same && its.is_some();"),
     "field-block": ("landed.rs", "(page(s, at), s.nodes.get(&at.id)?)", "(page(s, at).and(s.nodes.get(&at.id)).map(|n| n.key.clone()), s.nodes.get(&at.id)?)"),
 }
 # With this fault the suite has to turn red, and to say this.

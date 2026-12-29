@@ -58,10 +58,10 @@ pub const LONGEST_FILE: usize = 400;
 /// of a step: the front stayed with the app it was lent to, and the person's next keys went there. And 352 for a
 /// question that stands at the person's phones and in the window at once, where the phone signs its answer: what both show,
 /// whose question is open, a lock meanwhile, and that nobody is asked the same again and again. And 285 to connect a phone by its code and take it
-/// off, and for "Never ask me" by hand at the computer. And 95 for where a key landed: the field it was judged for shows just what the key
+/// off, and for "Never ask me" by hand at the computer. And 100 for where a key landed: the field it was judged for shows just what the key
 /// gives, or a password field in that window grew, and a key still on its way in a page that is held up never passes for a later one.
 /// A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 15_917;
+pub const MOST_SHIPPED: usize = 15_922;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -124,9 +124,9 @@ const APART: [(&[&str], usize); 8] = [
     // once. 2 of them write down whom a key was judged for, or a test could tell nothing of it.
     // 154 so that a page in a frame is told as its own website's also where the website around it has the browser keep quiet about the
     // frame, and one that can be written in as a whole is a page all the same.
-    // 197 so that a letter in a page is told to have landed, or that it may have gone into a password field: the field is read before the key
+    // 200 so that a letter in a page is told to have landed, or that it may have gone into a password field: the field is read before the key
     // and after it, up to a length, and a page that takes a key late passes for nothing.
-    (&["crates/windows/", "app/windows/"], 10_485),
+    (&["crates/windows/", "app/windows/"], 10_488),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
