@@ -368,6 +368,7 @@ later-warning-untold@file_window_held ~ held.rs ~ says: distinct(found.says.into
 later-by-each-invite@later_told ~ later.rs ~ .count() == 1; ~ .count() > 0;
 later-not-by-invite@later_told ~ later.rs ~ settles(l) || one(l)) ~ settles(l))
 later-an-address-is-a-deed@later_told ~ later.rs ~ && !DETAILS.names(name) ~
+page-dropped-by-its-new-name@places ~ view.rs ~ .filter(|c| c.depth == 0 || !others || !within(c)).cloned().map(at) ~ .cloned().map(at).filter(|c| c.depth == 0 || !others || !within(c))
 later-kinds-untold@later_told ~ held.rs ~ if kinds.is_empty() { said } ~ if true { said }
 later-not-named@later_told ~ held.rs ~ open: open.iter().map(|h| (h.c.id, h.told(view))).collect(), ~
 later-named-twice@later_told ~ asking.rs ~ c.selected == selected && !told(c.id) ~ c.selected == selected

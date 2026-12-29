@@ -406,6 +406,8 @@ just before. Nothing else here opens a menu: no context menu, no menu button on 
   the click and longer (macOS 15 and 26, run 52603834763). But `AXExpanded` can be set on each of Safari's own pop-up lists, also on
   an empty one and one that the page calls a button or a link, and on none of the page's own buttons there. Those all say
   `AXHasPopup`. A pop-up with the first sign or without the second counts as the browser's own.
+  A combobox that a page makes says `AXHasPopup` too, and in Safari its `AXExpanded` can be set as well (macOS 15 and 26, run
+  52618655545). It has another role, `AXComboBox`, so it isn't judged by these signs and is still used.
 - **Keys open it too,** from behind and in front (macOS 15 and 26, run 52607122966): with the cursor on it, space, up and down do in Chrome and
   Safari, whatever else is held, and f4 in Chrome. They are refused there. Return, left, right, home, end and page down don't open it. A letter
   chooses at once and the list stays shut. Behind another app Safari doesn't say where the cursor is, so no key goes there at all.
