@@ -123,19 +123,18 @@ pub struct FakeApp {
     pub focus: Option<Id>,
     /// Says where its cursor is only when it has been in front for so many milliseconds.
     pub mum: Option<u64>,
-    /// The button that Return presses.
     pub default: Option<Id>,
     pub files: Vec<File>,
     /// Its window for opening files.
     pub opens: Option<Opens>,
     /// What the platform doesn't have used, by its number, and why.
     pub withheld: Vec<(u64, &'static str)>,
-    /// Whether it has more than is ever read.
     pub cut: bool,
     /// Until when its page says that it is still loading.
     pub loads: Moment,
     /// Its windows that should hold a page and have none.
     pub pageless: Vec<(Id, Option<&'static str>)>,
+    pub instead: Option<&'static str>,
     pub manner: Manner,
     /// Milliseconds it takes to do anything.
     pub lag: u64,
@@ -245,6 +244,7 @@ impl FakeApp {
             cut: false,
             loads: Moment::default(),
             pageless: Vec::new(),
+            instead: None,
             manner: Manner::Promised,
             lag: 20,
             hangs: Moment::default(),
