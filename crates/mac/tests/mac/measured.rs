@@ -46,5 +46,18 @@ pub(super) fn each_view(t: &mut Try) {
         clock::OLD.store(false, Ordering::Relaxed);
         say("the window closed, mended", reads(t));
         t.cancels();
+        // Whether the browser still does what the person wants while it can't be read: they select the file and give it.
+        t.opens();
+        t.came();
+        presses(t, 35);
+        clock::OLD.store(true, Ordering::Relaxed);
+        say("selected once more, as before the mend", reads(t));
+        // Return.
+        presses(t, 36);
+        say("the person pressed Return, and the page got", format!("{:?}", t.came()));
+        say("after that, as before the mend", reads(t));
+        clock::OLD.store(false, Ordering::Relaxed);
+        say("after that, mended", reads(t));
+        t.cancels();
     }
 }
