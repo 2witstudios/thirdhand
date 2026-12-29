@@ -220,10 +220,17 @@ pub fn computer() -> String {
     known.map_or_else(|_| "Windows".to_owned(), |()| String::from_utf16_lossy(&name[..size as usize]))
 }
 
+/// Once this copy is the one that serves.
+pub fn begins() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(crate::preview::begins);
+}
+
 /// Ends this process at once. The ordinary way first cuts off the other threads, and hangs for good if
 /// one of them held a lock.
 pub fn end() -> ! {
     crate::held::let_go();
+    crate::preview::ends();
     crate::icon::hide();
     // SAFETY: ends this very process.
     let _ = unsafe { TerminateProcess(GetCurrentProcess(), 0) };

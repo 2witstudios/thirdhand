@@ -15,7 +15,8 @@ use crate::read::{self, Node};
 use crate::session::Session;
 use crate::uia::Element;
 use crate::{
-    No, bars, boxes, claim, clicks, clock, desk, ears, focus, front, held, keys, menus, pages, panels, quirks,
+    No, bars, boxes, claim, clicks, clock, desk, drawn, ears, focus, front, held, keys, menus, pages, panels,
+    quirks,
 };
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
@@ -34,7 +35,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         }
         crate::person::can_work(true)?;
         // It was asked to, and may still come, whether it answers or not.
-        return if front::bring(s.pid, top, permit.ticket()) { Ok(Answer::Shown) } else { Err(No::Hung) };
+        return front::bring(s.pid, &windows, permit.ticket());
     }
     let most = quirks::CLOSING.min(clock::left(until));
     if !ears::until(s.pid, most, || desk::answers(top, until) || !desk::shown(top)) {
@@ -52,6 +53,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
 }
 
 fn go_on(s: &mut Session, action: &Action, windows: &[Win], until: Moment) -> Result<Answer, No> {
+    drawn::before(s, action, windows)?;
     s.still_opens(action)?;
     panels::may(s, action)?;
     crate::person::can_work(false)?;
@@ -363,8 +365,7 @@ fn shut(s: &Session, node: &Node, until: Moment) -> bool {
     if pages::takes_text(node) || desk::front() == Some(browser) {
         return false;
     }
-    // Without the focus it would go to something else. That takes a while: the list may have closed by then, or a dialog
-    // have come, which it would close as well.
+    // Without the focus it goes elsewhere. By then the list may have closed, or a dialog come, which it would close too.
     let there = pages::focus(s.pid, node, until) == Ok(Answer::Shown);
     closed()
         || there

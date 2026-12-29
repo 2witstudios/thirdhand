@@ -11,8 +11,8 @@ use std::sync::{Mutex, OnceLock};
 use engine::hands::Moment;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, MSG, RegisterClassW, SW_HIDE,
-    SW_SHOWNOACTIVATE, SetTimer, ShowWindow, ShowWindowAsync, WM_TIMER, WNDCLASSW, WS_EX_NOACTIVATE,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, IsWindowVisible, MSG, RegisterClassW,
+    SW_HIDE, SW_SHOWNOACTIVATE, SetTimer, ShowWindow, ShowWindowAsync, WM_TIMER, WNDCLASSW, WS_EX_NOACTIVATE,
     WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::w;
@@ -28,6 +28,7 @@ struct Use {
 }
 
 static USE: Mutex<Option<Use>> = Mutex::new(None);
+static WINDOW: OnceLock<isize> = OnceLock::new();
 
 /// Shows it for this browser. True if the browser hadn't seen it yet, so its page may still be coming.
 pub(crate) fn show(pid: u32) -> bool {
@@ -43,14 +44,36 @@ pub(crate) fn show(pid: u32) -> bool {
     true
 }
 
-/// Hides and shows it: a browser started since hasn't seen it come.
+/// Hides and shows it: a browser started since hasn't seen it come. A page that this hides for a moment has its own window hidden, which
+/// is heard, so no other page has to wait for it.
 pub(crate) fn anew() {
-    static WINDOW: OnceLock<isize> = OnceLock::new();
     let window = *WINDOW.get_or_init(make);
     // SAFETY: a window of ours, shown and hidden by its own thread.
     unsafe {
         let _ = ShowWindowAsync(at(window), SW_HIDE);
         let _ = ShowWindowAsync(at(window), SW_SHOWNOACTIVATE);
+    }
+}
+
+/// Before this process ends. A browser goes on drawing its covered pages until it hears that the previews are gone, and it asks this window
+/// for its class then. Windows doesn't say when every browser has, so it is given a moment.
+pub(crate) fn ends() {
+    // SAFETY: a window of ours, asked and then hidden by its own thread.
+    let shown = WINDOW.get().is_some_and(|w| unsafe {
+        IsWindowVisible(at(*w)).as_bool() && ShowWindowAsync(at(*w), SW_HIDE).as_bool()
+    });
+    if shown {
+        let (_keep, never) = channel::<()>();
+        let _ = never.recv_timeout(quirks::PREVIEW_ENDS);
+    }
+}
+
+/// One of ours that was ended by force left the browsers drawing. They stop once they have heard one come and go.
+pub(crate) fn begins() {
+    anew();
+    if let Some(window) = WINDOW.get() {
+        // SAFETY: as above.
+        let _ = unsafe { ShowWindowAsync(at(*window), SW_HIDE) };
     }
 }
 

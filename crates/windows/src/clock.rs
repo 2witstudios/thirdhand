@@ -1,6 +1,7 @@
 //! The platform's clock. It never goes back, and files' times can be put on it.
 
 use std::sync::OnceLock;
+use std::sync::mpsc::channel;
 use std::time::{Duration, Instant, SystemTime};
 
 use engine::hands::Moment;
@@ -27,6 +28,16 @@ pub(crate) fn at(t: SystemTime) -> Moment {
 /// How long there is until then.
 pub(crate) fn left(until: Moment) -> Duration {
     until.since(now())
+}
+
+/// What this finds, if it does within this time. Asked on another thread: an app can stop answering halfway.
+pub(crate) fn in_time<T: Send + 'static>(
+    until: Moment,
+    what: impl FnOnce() -> Option<T> + Send + 'static,
+) -> Option<T> {
+    let (tell, told) = channel();
+    std::thread::spawn(move || tell.send(what()));
+    told.recv_timeout(left(until)).ok().flatten()
 }
 
 /// Says it on the error output, if `THIRDHAND_TRACE` is set. Never what an app shows.
