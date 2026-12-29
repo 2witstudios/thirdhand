@@ -440,7 +440,8 @@ Right before each key and each item of the menu bar it is looked at once more wh
 window that isn't an app's ordinary one, nothing is sent while such a window is open: "Rename" brings up a field in a
 small window of its own, which says nothing of a file. A key goes to a page or a field beside it only if no such window hangs on
 that one's window. Such a window is looked for on sheets over sheets too (a browser saves a page as a PDF from over the one that
-prints), and around the cursor even if the app tells of none. The program in which macOS runs these windows for some apps is off limits.
+prints), and around the cursor even if the app tells of none. But whether one hangs on that one's window is known only of a sheet
+right on it: with one over another sheet, a key can still go to what the app says has the cursor in the window below [guess]. The program in which macOS runs these windows for some apps is off limits.
 
 ## Options in a page's own list
 
