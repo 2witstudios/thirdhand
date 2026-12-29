@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_KEYDOWN, W
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, bar, classic, desk, ears, uia};
+use crate::{No, bar, classic, desk, ears, person, uia};
 
 struct Keys {
     ctrl: bool,
@@ -115,6 +115,7 @@ pub(crate) fn press(
         if desk::choosing() {
             return Err(No::CHOOSING);
         }
+        person::can_work(true)?;
         let front = desk::front().ok_or(No::Changed)?;
         s.sure(front)?;
         // To ask took a moment. A window that the app is only just bringing forward isn't in front yet and would get the key,

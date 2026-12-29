@@ -71,6 +71,8 @@ enum Shut {
     Locked,
     /// A screen saver runs, and asks for the password afterwards.
     Saver,
+    /// One runs that anybody can end: an open computer, on which keys go to the screen saver and nothing is in front.
+    Open,
     /// Windows' own, such as its question for an administrator. It is there for a moment after a lock too.
     Screen,
 }
@@ -91,10 +93,13 @@ pub fn is_locked() -> bool {
     matches!(shut(), Some(Shut::Locked | Shut::Saver))
 }
 
-/// Nothing if things can be done on this computer now.
-pub(crate) fn can_work() -> Result<(), No> {
-    shut().map_or(Ok(()), |shut| {
+/// Nothing if things can be done on this computer now, those too that need the front or a real key if this one `needs_front`.
+pub(crate) fn can_work(needs_front: bool) -> Result<(), No> {
+    shut().filter(|shut| needs_front || *shut != Shut::Open).map_or(Ok(()), |shut| {
         Err(No::Cannot(match shut {
+            Shut::Open => {
+                "A screen saver is running, so no key and nothing that needs the front reaches the app. Nothing was done. Do it another way, or once the screen saver has ended. The person can turn it off in Windows' screen saver settings."
+            }
             Shut::Locked => {
                 "The computer is locked. Nothing is done until it is unlocked. So that it stays unlocked while nobody is there, the person can change when Windows asks them to sign in again, in its sign-in options."
             }
@@ -170,8 +175,7 @@ fn desktop() -> Option<String> {
 fn on(desktop: Option<&str>, wants_password: fn() -> bool) -> Option<Shut> {
     match desktop {
         Some("Default") => None,
-        // Behind one that anybody can end it is an open computer.
-        Some("Screen-saver") => wants_password().then_some(Shut::Saver),
+        Some("Screen-saver") => Some(if wants_password() { Shut::Saver } else { Shut::Open }),
         _ => Some(Shut::Screen),
     }
 }

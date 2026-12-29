@@ -20,7 +20,7 @@ fn only_a_session_that_is_in_use_and_unlocked_is_not_locked() {
 #[test]
 fn the_session_of_these_tests_is_open() {
     assert_eq!(shut(), None);
-    assert!(!is_locked() && can_work().is_ok() && !computer().is_empty());
+    assert!(!is_locked() && can_work(true).is_ok() && !computer().is_empty());
 }
 
 #[test]
@@ -35,7 +35,7 @@ fn only_the_ordinary_desktop_is_one_to_work_on() {
         assert_eq!(on(desktop, || true), says, "{desktop:?}");
     }
     // One that anybody can end shuts nothing.
-    assert_eq!(on(Some("Screen-saver"), || false), None);
+    assert_eq!(on(Some("Screen-saver"), || false), Some(Shut::Open));
     assert_eq!(on(None, || false), Some(Shut::Screen));
 }
 
