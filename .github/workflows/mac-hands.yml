@@ -1,5 +1,5 @@
 name: Mac hands
-on: { push: { branches: [pu/mac-crash-trial] } }
+on: { push: { branches: [pu/mac-crash-fixed] } }
 permissions: { contents: read }
 concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -28,13 +28,7 @@ jobs:
       - name: Let go of while it speaks
         run: |
           set +e -o pipefail
-          for n in 1 2 3; do THIRDHAND_CRASH=race SECONDS_OF_RACE=40 crates/mac/tests/hosted.sh engine | tail -5 || echo "RESULT race $n ended early"; pkill -x Contract; pkill -x Someone; done; true
-      - name: The row again and again
-        if: "!cancelled()"
-        timeout-minutes: 25
-        run: |
-          set +e -o pipefail
-          for n in 1 2 3 4 5 6; do THIRDHAND_CRASH=rows crates/mac/tests/hosted.sh engine | grep "round \|came to\|FAILED\|GuardMalloc" | tail -4 || echo "RESULT rows $n ended early"; pkill -x Contract; pkill -x Someone; done; true
+          for n in 1 2 3 4 5 6; do THIRDHAND_CRASH=race SECONDS_OF_RACE=40 crates/mac/tests/hosted.sh engine | tail -5 || echo "RESULT race $n ended early"; pkill -x Contract; pkill -x Someone; done; true
       - name: Where it crashed
         if: always()
         run: |
