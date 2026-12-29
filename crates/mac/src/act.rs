@@ -56,7 +56,7 @@ impl From<Lost> for No {
     }
 }
 
-const OPENS_A_MENU: &str = "it opens a menu, which would take the person's keyboard";
+pub(crate) const OPENS_A_MENU: &str = "it opens a menu, which would take the person's keyboard";
 
 /// Does what the permit says.
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
@@ -117,11 +117,13 @@ pub(crate) fn lend(pid: i32, permit: &Permit, began: Moment, until: Moment) -> R
 
 fn press(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
     let el = s.same(c, until)?;
+    // An app's own list. On a page such a thing is mostly a button that brings up more of the page, and a page can call
+    // the browser's own list something else.
+    let page = c.place.is_page();
+    if !page && matches!(c.role, Role::Popup | Role::MenuButton) || page && s.is_browsers_list(&el, until)? {
+        return Err(No::Cannot(OPENS_A_MENU));
+    }
     match c.role {
-        // An app's own list. On a page such a thing is mostly a button that brings up more of the page.
-        Role::Popup | Role::MenuButton if !c.place.is_page() || s.is_browsers_list(&el, until)? => {
-            Err(No::Cannot(OPENS_A_MENU))
-        }
         // Pressing one can open it, and only choosing it was judged.
         Role::Row => {
             give(&el, "AXSelected", CFBoolean::new(true), "this row can't be selected from behind", until)
