@@ -251,7 +251,9 @@ What this doesn't say: Electron was readable awake in only 1 and 2 of 10 tries, 
 - **Firefox in sight** gets the same rows. It works in 0.3.0 only if they are good in time, and is refused otherwise. The release doesn't wait for it.
 - **Safari is refused in these cases until they have rounds that count:** with its window covered, in sight again after that, and busy after the display was off. All three have to get rows in the trial, and so does Safari steadily in sight, idle and busy, which no round has shown yet either.
   - **What ends the refusal once it is in sight again** is a time after the cover is gone or the display is on, measured in those rows, and nought if it is never old there. _Open: the number. Without it Safari would stay refused for good after its first cover, so its part can't be built before._
-- **A web view inside another app**, such as a message in Mail, wasn't measured, so by this rule it is refused, also in sight. _Open, the lead's to decide: whether that holds in 0.3.0, or such views get rows of their own first._
+- **A web view inside another app**, such as a message in Mail, wasn't measured. It gets rows of its own, with a small test app that shows a WebKit view: in sight and covered, idle and busy. A case whose rows aren't good in time is refused in 0.3.0. The release doesn't wait for them.
+  - **Only the web view is refused.** The rest of that app goes on as before, such as Mail's list, its buttons and its menus. A look tells it, and says where the web view is: "A web page in this window isn't told: it isn't known to be up to date." A step in the web view gets the sentence for a step above.
+- **0.3.0 doesn't go out without the rows for Chrome and Safari steadily in sight**, idle and busy.
 - **Whether a harmless question brings a covered page up to date** is tried in the same run, with idle pages that are only looked at beside it.
 
 #### On a locked PC
