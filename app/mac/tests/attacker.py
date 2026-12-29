@@ -39,11 +39,12 @@ def wait(seconds, done):
     return None
 
 
-def spawn(args, env):
+def spawn(args, env, says=os.devnull):
     """By the agent, with nothing of this script's own surroundings."""
     plain = {"PATH": "/usr/bin:/bin", "HOME": HOME, "USER": os.environ["USER"], "TMPDIR": os.environ["TMPDIR"]}
     env = {k: str(v) for k, v in (plain | env).items()}
-    started.append(subprocess.Popen(args, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+    with open(says, "wb") as to:
+        started.append(subprocess.Popen(args, env=env, stdin=subprocess.DEVNULL, stdout=to, stderr=to))
     return started[-1]
 
 
