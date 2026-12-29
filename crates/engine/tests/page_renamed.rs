@@ -89,13 +89,13 @@ fn does(
     (again.len() == 2, desk.record())
 }
 
-/// With the cursor in the page's field, and a menu.
+/// With the cursor in the page's field, where Return sends, and a menu.
 fn writing(mut app: FakeApp) -> FakeApp {
-    let items = [("Edit > Paste", "cmd+v"), ("Message > Go", "cmd+return"), ("File > Close Tab", "cmd+w")];
-    for (path, keys) in items {
+    for (path, keys) in [("Edit > Paste", "cmd+v"), ("File > Close Tab", "cmd+w")] {
         app = app.item(path, keys, vec![Does::Record("done".into())], false);
     }
     app.focus = Some(app.widgets[FIELD].control.id);
+    app.default = Some(app.widgets[SEND].control.id);
     app
 }
 
@@ -143,17 +143,18 @@ fn nothing_is_done_on_another_website() {
 #[test]
 fn only_what_goes_into_the_page_is_in_it() {
     let ways = [
-        (("press", "cmd+v"), false),
-        (("menu", "Edit > Paste"), false),
-        (("press", "cmd+return"), false),
-        (("press", "cmd+w"), true),
-        (("menu", "File > Close Tab"), true),
+        (("press", "cmd+v"), Some("done")),
+        (("menu", "Edit > Paste"), Some("done")),
+        (("press", "return"), Some("sent")),
+        (("press", "cmd+return"), Some("sent")),
+        (("press", "cmd+w"), None),
+        (("menu", "File > Close Tab"), None),
     ];
-    for (step, again) in ways {
-        let done = if again { Vec::new() } else { vec!["done".to_owned()] };
+    for (step, done) in ways {
+        let done: Vec<_> = done.map(str::to_owned).into_iter().collect();
         assert_eq!(
             does(writing(inbox()), step, &|app| calls_itself(app, "(2) Inbox")),
-            (again, done),
+            (done.is_empty(), done),
             "{step:?}"
         );
     }
