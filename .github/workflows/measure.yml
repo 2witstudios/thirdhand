@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-hidden-again] } }
+on: { push: { branches: [pu/measure-frames-ask] } }
 permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -19,17 +19,6 @@ jobs:
         run: |
           rustup toolchain install
           cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { ref: d5d00a154491eb3d3b5487a08afd26b2ab41e873, path: main }
-      - name: Main's program, and page-begins' as it was when a PDF's words were missing
-        run: |
-          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
-          Copy-Item app/windows/tests/at-full.rs main/app/windows/tests/at-full.rs
-          Set-Location main; cargo build --release --locked -p thirdhand-windows --example at-full; if ($LASTEXITCODE) { exit 1 }
-          Copy-Item target/release/examples/at-full.exe ../app/windows/suite/build/at-full-main.exe
-          git fetch -q --depth 1 origin 9eb98367601be613cfe3afca03db6242dddfee87; git checkout -q -f FETCH_HEAD; Copy-Item ../app/windows/tests/at-full.rs app/windows/tests/at-full.rs; Get-ChildItem crates, app -Recurse -Filter *.rs | ForEach-Object { $_.LastWriteTime = Get-Date }
-          cargo build --release --locked -p thirdhand-windows --example at-full; if ($LASTEXITCODE) { exit 1 }
-          Copy-Item target/release/examples/at-full.exe ../app/windows/suite/build/at-full-before.exe
       - name: The prototype and its test apps
         if: steps.old.outputs.cache-hit != 'true'
         run: |
@@ -49,7 +38,7 @@ jobs:
     needs: build
     runs-on: ${{ matrix.os }}
     timeout-minutes: 62
-    strategy: { fail-fast: false, max-parallel: 8, matrix: { os: [windows-2025, windows-11-arm], suite: [web/hidden_keys.py chrome, web/hidden_keys.py edge, web/pdf_told.py chrome, web/pdf_told.py edge] } }
+    strategy: { fail-fast: false, max-parallel: 8, matrix: { os: [windows-2025, windows-11-arm], suite: [web/frames_ask.py chrome, web/frames_ask.py edge] } }
     env: { PYTHONUTF8: 1, THIRDHAND_TRACE: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

@@ -5,6 +5,7 @@ const how = location.search.slice(1), other = `http://localhost:${location.port}
 window.say = what => fetch("/", { method: "POST", body: JSON.stringify({ what, n: 0, seen: document.visibilityState }) });  // so that a page written into a frame can call it
 const frame = (role, src = other) => { const f = document.createElement("iframe"); if (role) f.setAttribute("role", role); f.title = "Other"; f.src = src; f.width = 500; f.height = 200; document.body.append(f); };
 if (how == "ordinary") frame("");
+if (how == "document") document.body.insertAdjacentHTML("beforeend", "<div role='dialog' aria-label='Dialog'><div role='document'><p>Forbidden words</p><button onclick='say(`inner`)'>Forbidden button</button><label>Forbidden field <input oninput='say(`inner typed`)'></label></div></div>");
 if (how == "pdf") frame("", "/a.pdf");
 if (how == "pdf-other") frame("", `http://localhost:${location.port}/a.pdf`);
 if (how == "presentation" || how == "none") frame(how);
