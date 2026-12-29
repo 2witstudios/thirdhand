@@ -4,21 +4,37 @@
 
 mod common;
 
+use std::sync::Arc;
+
 use common::Desk;
 use common::dialog::{PHONE, asked, dialog, inside_it, page};
-use hands::Role;
-use hands::fake::{Does, w};
+use common::odd::Odd;
+use engine::{Engine, Limits};
+use hands::fake::{Does, Fake, w};
+use hands::{Action, Hands, Role};
 
 const OFF: &str = "the display is off, so the browser isn't drawing it";
 /// Named by a question as not asked about until now.
 const WAITS: &str = "until now: “Phone” on";
 
-/// From now on the browser's window has no page that can be read, or it has it again.
-fn drawn(desk: &Desk, is: bool) {
-    let mut world = desk.fake.world();
+/// The browser's window has no page that can be read, or it has it again.
+fn drawn(fake: &Fake, is: bool) {
+    let mut world = fake.world();
     let app = &mut world.apps[0];
     let window = app.widgets[0].control.id;
     app.pageless = if is { vec![] } else { vec![(window, Some(OFF))] };
+}
+
+/// The same desk, where the page is no longer drawn from the moment that this is clicked.
+fn until_clicked(desk: Desk, name: &'static str, goes: bool) -> Desk {
+    let act = Box::new(move |fake: &Fake, permit: engine::guard::Permit, until| {
+        let clicked = matches!(permit.action(), Action::Press(c) if c.label == name);
+        let done = fake.act(permit, until);
+        drawn(fake, !(goes && clicked));
+        done
+    });
+    let engine = Engine::new(Arc::new(Odd { act, ..Odd::new(&desk.fake) }), Limits::default());
+    Desk { engine, ..desk }
 }
 
 #[test]
@@ -27,11 +43,10 @@ fn a_dialog_that_goes_with_its_page_ends_nothing() {
         let mut all = dialog();
         all[5] = inside_it(w(Role::Button, "Cancel")).does((3..10).map(|id| Does::Show(id, false)).collect());
         all.push(w(Role::Button, "Finish it"));
-        let desk = page(all);
+        let desk = until_clicked(page(all), "Cancel", page_goes);
         assert_eq!(asked(&desk, &[PHONE]), [], "it waits");
-        drawn(&desk, !page_goes);
         desk.does(&[("click", "Cancel", "")]);
-        drawn(&desk, true);
+        drawn(&desk.fake, true);
         let all = asked(&desk, &[("click", "Finish it", "")]);
         assert_eq!(all.iter().any(|(_, what)| what.contains(WAITS)), page_goes, "{all:?}");
     }
@@ -42,10 +57,10 @@ fn a_button_that_goes_with_its_page_is_no_sign_that_the_page_keeps_by_itself() {
     for page_goes in [true, false] {
         let mut all = dialog();
         all[1] = all[1].clone().does(vec![Does::Show(9, false)]);
-        let desk = page(all);
-        drawn(&desk, !page_goes);
+        let desk = until_clicked(page(all), "Phone", page_goes);
         desk.does(&[PHONE]);
-        drawn(&desk, true);
+        assert_eq!(desk.fake.world().journal.len(), 1, "it was done");
+        drawn(&desk.fake, true);
         desk.fake.world().apps[0].nth(9).unwrap().hidden = false;
         // On a page that keeps by itself the next choice is asked about at once.
         let all = asked(&desk, &[("click", "Store release", "")]);
