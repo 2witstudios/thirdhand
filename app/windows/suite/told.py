@@ -1,0 +1,69 @@
+"""Trial: whether a page's own fields say where a key landed. told.py page|sites chrome|edge
+A round: MODE AFTER BUSY TARGET KIND FILL FROM TO SECRET end. `timer`: after so many ms the script is busy, then the cursor goes to the target. `hop`: the first
+letter does that. `stay`: busy, and the cursor stays. KIND: plain, upper (the page changes the text itself), full (no more fits)."""
+import collections, functools, os, pathlib, random, re, subprocess, sys, tempfile, time
+import clicks, here, mcp
+if "CI" not in os.environ: sys.exit("this takes the front and the keyboard. Run it in CI")
+PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF / "proof/apps")); here.WINDOWS, here.close_thirdhand = True, mcp.stop
+import check
+check.App.how_it_opened = lambda app, shown: ""
+PART, NAME = sys.argv[1:3]; EXE = {"chrome": "Google/Chrome/Application/chrome.exe", "edge": "Microsoft/Edge/Application/msedge.exe"}[NAME]
+os.environ["THIRDHAND_TRACE"] = "1"; c = mcp.start(full=True)
+def traced(): return here.TRACE.read_text("utf8", errors="replace").splitlines() if here.TRACE.exists() else []
+def verdicts(lines):
+    """(when, what it says, after how many ms) for each key that went."""
+    return [(float(l.split(" ", 1)[0]) * 1000, m[1], int(m[2]) / 1000) for l in lines if (m := re.search(r"LANDED (?!before)(.*) \| after (\d+) us", l))]
+before = lambda lines: [(int(m[1]) / 1000, int(m[2]) / 1000, m[3]) for l in lines if (m := re.search(r"LANDED before: (\d+) us for the field, (\d+) us in all, passwords and told (.*)", l))]
+def middle(all): all = sorted(all); return f"middle {all[len(all) // 2]:.1f} ms, longest {all[-1]:.1f} ms, of {len(all)}" if all else "none"
+def in_front(pid):
+    if here.front_app().endswith(f" {pid}"): return
+    clicks.bring(pid); time.sleep(3); print("       brought to the front:", here.front_app(), flush=True)
+
+def page():
+    here.chrome_up = functools.partial(here.chrome_up, browser=EXE); app = check.App("web", page="landed.html"); seed = random.randrange(10**6); random.seed(seed)
+    table, waits, costs, bad, early, refused, passwords = collections.Counter(), collections.defaultdict(list), [], [], 0, collections.Counter(), collections.Counter(); ends = time.time() + 540
+    fills = [("-", 0, 0), ("Ann", 3, 3), ("Ann", 1, 2), ("Annz", 4, 4), ("Ann", 0, 0)]; n = 0
+    try:
+        while time.time() < ends:
+            n += 1; mode = random.choice(("timer", "timer", "timer", "hop", "hop", "stay")); kind = random.choices(("plain", "upper", "full"), (8, 1, 1))[0]
+            fill, a, b = random.choice(fills if kind != "full" else [("Ann", 3, 3)]); busy = random.choice((0, 80, 500, 2000)); key = random.choice(("z", "z", "n", "space", "backspace", "delete")); twice = mode == "hop" or random.random() < .4
+            words = f"{mode} {random.randrange(0, 500)} {busy} {random.choice(('secret', 'secret', 'nick'))} {kind} {fill} {a} {b} {random.choice((0, 3))} end"
+            in_front(int(app.id)); rows, was = len(app.rows()), len(traced())
+            ok, out, ms = c.act(app.id, ("type", "Round", words), *[("press", key)] * (2 if twice else 1)); new = traced()[was:]; says = verdicts(new); end = time.time() + 3
+            there = lambda: [r for r in app.rows()[rows:] if r["what"] == "key there"]
+            while len(there()) < len(says) and time.time() < end: time.sleep(.02)
+            app.told("moved", words, seconds=.1 if mode == "hop" else 4); keys = there(); costs += [x[1] for x in before(new)]; passwords.update(x[2] for x in before(new))
+            if len(says) < (2 if twice else 1): refused[(out.strip().splitlines() or ["nothing"])[-1][:170]] += 1
+            for i, (at, what, took) in enumerate(says):
+                truth = keys[i]["control"] if i < len(keys) else "nowhere"; doubt = i > 0 and not says[i - 1][1] == "here"; now = "unknown" if what.startswith("unknown") else what
+                table[mode, f"busy {busy}", "after one not known" if doubt else "first or after a known one", now, truth] += 1; waits[now].append(took)
+                if what.startswith("unknown"): waits[what].append(took)
+                if i < len(keys) and now != "unknown" and at < keys[i]["at"] / 1000: early += 1
+                if now == "here" and truth != "name" or now == "password" and truth != "secret":
+                    bad.append((doubt, now, truth)); print(f"WRONG  key {i + 1} of `{key}`: told {what} after {took:.0f} ms, landed in {truth}; doubt before it: {doubt}; {words}; keys {[k['control'] for k in keys]}, told {[s[1] for s in says]}", flush=True)
+    finally: app.close()
+    print(f"{NAME}, seed {seed}: {n} rounds")
+    for k, v in sorted(table.items()): print(f"       {v:4}x {' | '.join(k)}")
+    for k, v in waits.items(): print(f"       told `{k}`: {middle(v)}")
+    print("       asked before the key:", middle(costs)); print("       password fields, and how many told a length:", dict(passwords)); print("       told before the page wrote the key down:", early)
+    for w, k in refused.most_common(8): print(f"       not pressed {k}x: {w}")
+    for doubt in (False, True): print(f"TOTAL {NAME}: wrong, {'after one that was not known' if doubt else 'as the first or after a known one'}: {dict(collections.Counter(b[1:] for b in bad if b[0] == doubt))}")
+
+SITES = """https://en.wikipedia.org/wiki/Main_Page https://duckduckgo.com/ https://www.bing.com/ https://github.com/login https://pypi.org/ https://developer.mozilla.org/en-US/ https://docs.python.org/3/
+https://archive.org/ https://www.openstreetmap.org/ https://news.ycombinator.com/login https://en.wikipedia.org/w/index.php?title=Special:UserLogin https://crates.io/ https://www.gutenberg.org/ https://html.duckduckgo.com/html/""".split()
+def sites():
+    """One letter, another and one taken away again, in the first field of ordinary pages. Nothing is ever sent off."""
+    exe = next(p for v in ("ProgramFiles", "ProgramFiles(x86)") if (p := pathlib.Path(os.environ[v], EXE)).exists()); all, secrets = collections.Counter(), collections.Counter()
+    for url in SITES:
+        p = subprocess.Popen([exe, f"--user-data-dir={tempfile.mkdtemp(prefix='proof-')}", "--no-first-run", "--no-default-browser-check", "--disable-sync", url])
+        try:
+            time.sleep(7); clicks.bring(p.pid); time.sleep(3); ok, seen, ms = c.look(str(p.pid)); inside = seen[seen.find('page "'):] if 'page "' in seen else ""
+            field = re.search(r'\[(e\d+)\] (?:textfield|searchfield|combobox|textarea|textbox)[^\n]*', inside)
+            if not field: print(f"SITE {url}: no field found: {seen[:300]!r}", flush=True); secrets["no field"] += 1; continue
+            was = len(traced()); ok, out, ms = c.act(str(p.pid), ("click", field[1]), ("press", "z"), ("press", "q"), ("press", "backspace")); new = traced()[was:]; says = verdicts(new); all.update(s[1] for s in says); holds = {b[2] for b in before(new)}; secrets.update(holds)
+            print(f"SITE {url}: {field[0][:80]} -> {[(s[1], round(s[2])) for s in says]}, passwords {holds}, asked in {[round(b[1], 1) for b in before(new)]} ms{'' if len(says) == 3 else ': ' + out[-260:]!r}", flush=True)
+        finally: p.terminate(); p.wait()
+    print(f"TOTAL {NAME} on ordinary pages, keys that type: {dict(all)}"); print(f"TOTAL {NAME} on ordinary pages, password fields: {dict(secrets)}")
+
+try: {"page": page, "sites": sites}[PART]()
+finally: mcp.stop()

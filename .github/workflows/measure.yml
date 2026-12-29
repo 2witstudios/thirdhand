@@ -1,0 +1,22 @@
+name: Measure
+on: { push: { branches: [pu/measure-told] } }
+permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  told:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PYTHONUTF8: 1, PROOF: . }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
+          Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
+      - run: ./.github/clear-desktop.ps1
+      - timeout-minutes: 38
+        shell: bash
+        run: |
+          for b in chrome edge; do for part in page sites; do echo "=== $part, $b"; python app/windows/suite/told.py $part $b || echo "BROKE OFF: $part $b"; done; done

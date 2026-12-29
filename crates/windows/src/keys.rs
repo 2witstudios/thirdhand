@@ -125,13 +125,19 @@ pub(crate) fn press(
         person::can_work(true)?;
         let cursor = bar::may(s, front, until)?;
         panels::may_press(s, front, None, chord, until)?;
+        let told = at.filter(|c| c.in_page() && c.role.writes() && chord.puts());
+        let told = told.and_then(|c| s.nodes.get(&c.id)).cloned().map(|n| crate::landed::before(n, front, chord));
         if s.focus(windows) != judged || !s.still(judged, chord.puts(), until) {
             clock::trace("the cursor has moved since the look");
             return Err(No::Changed);
         }
         s.sent(front, closes, cursor, brings);
         clock::trace("a key goes");
-        return send(s.pid, &keys, front);
+        let sent = send(s.pid, &keys, front);
+        if let Some(told) = told {
+            crate::landed::after(&told);
+        }
+        return sent;
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;

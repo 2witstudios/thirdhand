@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>Landed</title>
+<label>Round <input id="round"></label> <label>Full name <input id="name"></label> <label>Nickname <input id="nick"></label> <label>Password <input id="secret" type="password"></label>
+<script>
+// See app/windows/suite/told.py for the words of a round.
+const log = (what, control = '', value = null) => fetch('/log', { method: 'POST', body: JSON.stringify({ at: Math.round((performance.timeOrigin + performance.now()) * 1000), what, control, value }), keepalive: true })
+const $ = id => document.getElementById(id), wait = ms => { for (const end = performance.now() + ms; performance.now() < end;); }
+let hop = null, kind = ''
+for (const id of ['name', 'nick', 'secret']) $(id).onkeydown = e => log('key there', id, e.key)
+$('name').oninput = () => { if (kind == 'upper') $('name').value = $('name').value.toUpperCase(); const go = hop; hop = null; if (go) go() }
+$('round').oninput = e => {
+  const words = e.target.value.split(' '); if (words.length < 10 || words[9] != 'end') return
+  const [mode, after, busy, target, k, fill, from, to, secret] = words, go = () => { wait(+busy); if (mode != 'stay') $(target).focus(); log('moved', target, e.target.value) }
+  kind = k; hop = mode == 'hop' ? go : null; $('name').removeAttribute('maxlength'); if (kind == 'full') $('name').maxLength = 3
+  $('name').value = fill == '-' ? '' : fill; $('nick').value = ''; $('secret').value = 'x'.repeat(+secret)
+  $('name').focus(); $('name').setSelectionRange(+from, +to); log('armed', '', e.target.value)
+  if (mode != 'hop') setTimeout(go, +after)
+}
+$('name').focus(); requestAnimationFrame(() => log('ready'))
+</script>
