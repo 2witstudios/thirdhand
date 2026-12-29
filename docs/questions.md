@@ -193,7 +193,7 @@ The card stays and says what became of it, also for the two ends that are the li
 
 ### A locked computer
 
-A plan in two parts. None of it is built. "On a locked Mac" is for thirdhand 0.3.0. It is built and released by itself, and waits for the Mac's numbers alone. "On a locked PC" is for the first Windows release, and isn't built before those of Windows 11 are in.
+A plan in two parts. None of it is built. "On a locked Mac" is for thirdhand 0.3.0. It is built and released by itself, with "Old pages on a Mac", and waits for the Mac's numbers alone. "On a locked PC" is for the first Windows release, and isn't built before those of Windows 11 are in.
 
 #### On a locked Mac
 
@@ -217,7 +217,33 @@ What this doesn't say: Electron was readable awake in only 1 and 2 of 10 tries, 
 
 - If a page can be old in one of these, 0.3.0 has the time after unlocking and `old` too, as "Old pages" below says, with "This Mac was unlocked just now", and the system has to tell thirdhand of each lock, screen saver and display that goes off. Nothing is read or done in a page until that time is over. If a page can be old while one of these lasts, as while a screen saver runs or the display is off, nothing is read or done in it then either.
 - If none can, nothing more is needed.
-- **A page can also be out of sight with nothing locked**: its window covered, minimised or on another space. That is measured too. If a page is old there and thirdhand acts on it, a change that stops this is a condition for 0.3.0. As long as that is only open, it isn't one.
+- **A page can also be old with nothing locked.** That is measured, and holds 0.3.0: see "Old pages on a Mac".
+
+#### Old pages on a Mac
+
+**With nothing locked, Chrome tells old text on a Mac too, and a step then presses a button that has become another one.** Measured on hosted Macs with macOS 15 and 26 (run 52437220106), with a page that changed by itself while it was out of sight. A busy page is one whose script ran for 0.5 s or 2 s just as it was looked at. Half of the rounds began with a look, and half with the step.
+
+| Chrome, unlocked | busy page: first look old | busy page: wrong button pressed | idle page: first look old | idle page: wrong button pressed |
+|---|---|---|---|---|
+| the window stays covered by another app's | 20 of 20 | 40 of 40 | **4 of 4** | **8 of 8** |
+| it was covered, and is in sight again | 20 of 20 | 40 of 40 | 1 of 4 | 0 of 8 |
+| it was minimised, and is back | 20 of 20 | 40 of 40 | 4 of 4 | 0 of 8 |
+| the display was off, and is on again | 20 of 20 | 40 of 40 | 0 of 4 | 0 of 8 |
+
+- **The idle rounds are few**: 8 for each row, 4 of them with a look first. They show that it happens, and not how often. A 0 there doesn't show that it can't.
+- **The first row is thirdhand's ordinary work from behind.** Nothing in thirdhand has a covered page drawn on a Mac, as its own window does on Windows.
+- **Safari: no old look and no wrong press in the 56 rounds that count**, 48 after minimising and 8 idle ones after the display was off. In those 8 the page called itself visible when it changed, so they say nothing of a hidden page.
+- **Safari with its window covered is not measured.** The trial didn't count its 96 rounds, as it couldn't show that the window was hidden all the while. Nor is a busy page in Safari after the display was off: in those 40 rounds it wasn't busy.
+- Not measured either: Electron, Firefox, a frame of another website, and a page while its display is off.
+
+**0.3.0 waits for a change that stops this.** None of it is built:
+
+- **A page of Chrome's kind is told or acted on only when it is shown to be up to date**, right before the look and right before the step. Not known counts as old. So a covered page is refused, and so is a busy one that has just come back in sight.
+- **A refusal comes before anybody is asked.** The agent hears why, and that nothing was done. Nothing lifts it, as with "Old pages" below.
+- **The kind of page is told by what it answers**, never by a list of browsers or versions. A page goes on without being shown up to date only if it is known to be of a kind that was measured and wasn't old. Any other counts as not known.
+- **What shows it is still open.** One sign is being tried: asking the browser what lies at a place in the page, in an order that only an answer from the page itself can bring about. A version that answers in another way counts as not known. The trial runs on today's Chrome, on a build of Chromium's main branch and on an app built on Electron, and has Safari covered as well. The sign is taken only after 200 rounds for each case with no old page told as up to date.
+- **A page that writes its changes only when it is drawn** (`requestAnimationFrame`) has a row of its own. Out of sight it can go by the new state already while its button is still the old one, and the sign can't see that. If that row fails, a covered page stays refused in 0.3.0. No looser rule takes its place.
+- **Whether a harmless question brings a covered page up to date** is tried in the same run, with idle pages that are only looked at beside it.
 
 #### On a locked PC
 
@@ -298,7 +324,8 @@ The rows are gone through from the top, and the first that fits holds.
   - **If no answer comes in time,** nothing is read or done, and nobody is asked. The agent hears: "This page is busy, and may be old. Nothing was done. Look again in a moment." That is said only of a page that is drawn. One that isn't goes first and keeps its own sentence. If it comes after a yes, the yes is used up and the question rests with `old`, or is over if the client can't do that. A question opened with `again` while its page is busy rests with `old` too.
   - **The first Windows release waits for it:** no old look and no wrong press with a busy page.
   - _Open: which sign, and how long to wait for it. One to try is to ask the browser what lies at the middle of the page. In a page that wasn't drawn, that made 120 of 120 looks true and stopped 120 of 120 steps by the old name. With a busy page it wasn't tried. Also open is whether the inner window is shown behind the lock where pages are true, with the browser's policy off._
-  - **On a Mac** this isn't measured yet. Its trial with the display off gets the same row.
+  - **On a Mac** it is the same, also in an idle page whose window stays covered: see "Old pages on a Mac". There one change closes both, and 0.3.0 waits for it.
+  - **A page that writes its changes only when it is drawn** gets a row of its own in the trial of the sign, on Windows as on a Mac.
 - **Other kinds of app, on an unlocked PC with the display off.** Measured on both systems with the window in sight, 20 rounds for each kind (run 52423527780; Firefox, and what was covered as well, in run 52431126707), in which something in the app changed once the display was off:
 
   | | with the display off | so |
@@ -382,7 +409,7 @@ The 8 hours go on through all of it. No word goes out when the computer is unloc
   - A call brings its rules once, at its start. So **when it is turned off, PurePoint cancels the calls that run with it**, as it does when the person lowers the level.
   - **The limit.** PurePoint keeps it where it keeps "Never ask me" and the level: in a file of the person's own that nobody else can read, but that any program of theirs can write. The daemon reads it as it starts. So an agent that isn't held to a role's commands can write the setting there and start the daemon anew, and no proof is asked for. That is so for "Never ask me" and the level today. Settings shows that it is on.
 
-**What each release needs.** thirdhand 0.3.0 is for the Mac alone, and has to have "On a locked Mac" with the number it waits for. Nothing measured on Windows holds it up.
+**What each release needs.** thirdhand 0.3.0 is for the Mac alone, and has to have "On a locked Mac" with the number it waits for, and the change in "Old pages on a Mac". Nothing measured on Windows holds it up.
 
 **The first Windows release has to have one of two things**, and which is still to be decided: all of the above, or the reading form: **while the computer is locked it does nothing but read**, and says at once "The computer is locked. Nothing is done until it is unlocked." A question that was asked before the lock then rests with `locked`, or is over if the client can't do that, and a yes to it does nothing. Without either, "Never ask me" and Full would work behind the lock without anybody having said so.
 
