@@ -134,7 +134,10 @@ fn lines(run: &Run<'_>, steps: &[Step], receipts: &[Receipt]) -> Vec<(usize, Str
             line.push_str(" Since then it has changed.");
         }
         line.extend(run.more.iter().filter(|(step, _)| *step == n).map(|(_, said)| *said));
-        line.push_str(refs.held.waits(n));
+        // What wasn't done chose nothing.
+        if !matches!(receipt, Some(Receipt::Failed(r)) if !r.done) {
+            line.push_str(refs.held.waits(n));
+        }
         let more = line.len() > plain;
         (end(receipt), line, more)
     };

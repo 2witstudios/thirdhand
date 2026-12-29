@@ -67,11 +67,12 @@ impl Held {
         self
     }
 
-    /// Whether its dialog is there. Another one without a name can be any.
-    fn is_back(&self, now: &View) -> bool {
-        let Some(d) = &self.dialog else { return false };
+    /// Its dialog, if that is there, maybe drawn anew. Another one without a name can be any.
+    fn back(&self, now: &View) -> Option<Control> {
+        let d = self.dialog.as_ref()?;
         let open = self.waits.as_ref().is_some_and(|w| !w.asked);
-        same(d, now).is_some() || (open || !blank(&d.label)) && now.controls.iter().any(|c| alike(c, d))
+        let mut all = now.controls.iter().filter(|_| open || !blank(&d.label));
+        same(d, now).or_else(|| all.find(|c| alike(c, d))).cloned()
     }
 
     /// What it comes to in this window.
@@ -228,7 +229,9 @@ impl Choices {
             {
                 (h.c.id, h.over) = (c.id, false);
             }
-            h.over &= !h.is_back(now);
+            if let Some(dialog) = h.back(now) {
+                (h.dialog, h.over) = (Some(dialog), false);
+            }
         }
         self.kept.extend(now.controls.iter().filter(|c| c.in_page() && keeps(c)).map(|c| page(&c.place)));
         self.kept = distinct(std::mem::take(&mut self.kept));
@@ -304,10 +307,12 @@ fn counted<'a>(case: &Case<'a>, found: Option<&Found>) -> impl Iterator<Item = &
     let files = found.is_some_and(Found::gives_files);
     let here = on(found, places(&case.app, &case.action, case.view));
     let here: Vec<_> = here.iter().map(page).collect();
+    // The window for files can be any page's.
+    let any = found.and_then(|f| f.given.as_ref()).is_some_and(|given| given.page.is_none());
     let untold = |page: &Option<Place>| page.as_ref().is_some_and(|p| p.sites().contains(&&Site::Untold));
     let there = move |h: &Held| {
         let page = page(&h.c.place);
-        let maybe = page.is_some() && (untold(&page) || here.iter().any(untold));
+        let maybe = page.is_some() && (any || untold(&page) || here.iter().any(untold));
         h.risks.is_empty() || maybe || here.contains(&page)
     };
     case.gone.iter().filter(move |h| !h.over && (!files || h.open()) && there(h))

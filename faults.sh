@@ -328,8 +328,12 @@ later-language-beside-a-no@later_told_what ~ instructs.rs ~ list().all(|o| code(
 later-language-alone@later_told_what ~ instructs.rs ~ && list().any(|o| o.id != c.id && o.label.contains('-')) ~
 later-only-the-button-known@later ~ held.rs ~ || !(came || turns(&c.label) || harmless(&c.label)) ~
 later-lost-unread@later_lost ~ held.rs ~ self.all.extend(own.clone()); ~
-later-lost-with-its-page@later_lost ~ held.rs ~ h.over &= !h.is_back(now); ~
-later-back-by-any-dialog@later_lost ~ held.rs ~ (open || !blank(&d.label)) && now ~ now
+later-lost-with-its-page@later_lost ~ held.rs ~ (h.dialog, h.over) = (Some(dialog), false); ~ h.dialog = Some(dialog);
+later-dialog-drawn-anew@later_lost ~ held.rs ~ (h.dialog, h.over) = (Some(dialog), false); ~ h.over &= dialog.label.is_empty() && false;
+later-said-of-what-failed@later_lost ~ report.rs ~ if !matches!(receipt, Some(Receipt::Failed(r)) if !r.done) { ~ {
+later-unsaid-of-what-was-done@later_lost ~ report.rs ~ Some(Receipt::Failed(r)) if !r.done) ~ Some(Receipt::Failed(_)))
+later-file-for-a-page-untold@file_window_held ~ held.rs ~ (any || untold ~ (any && false || untold
+later-back-by-any-dialog@later_lost ~ held.rs ~ .filter(|_| open || !blank(&d.label)) ~
 later-lost-by-another-name@later_lost ~ held.rs ~ && (left || refused || !h.open()) ~
 later-lost-if-turned@later_lost ~ held.rs ~ let held = Held { c, said, risks, shows: true, over: false, dialog, waits }.after(was); ~ let (held, _) = (Held { c, said, risks, shows: true, over: false, dialog, waits }, was);
 later-lost-by-another-double-click@later_lost ~ held.rs ~ ends && c.in_page() ~ false
@@ -343,8 +347,8 @@ later-asked-before-it-is-done@later_lost ~ held.rs ~ self.asked = permit.asked()
 later-lost-from-behind@later_lost ~ front.rs ~ self.refs.borrow_mut().held.acts(&self.watch.app, &permit, &self.seen, self.at); ~
 later-lost-in-front@later_lost ~ front.rs ~ self.refs.borrow_mut().held.acts(&app, &permit, view, self.at); ~
 later-on-a-page-untold@later_lost ~ held.rs ~ maybe || here ~ here
-later-page-untold-by-the-button@later_lost ~ held.rs ~ (untold(&page) || here.iter().any(untold)) ~ untold(&page)
-later-page-untold-by-the-choice@later_lost ~ held.rs ~ (untold(&page) || here.iter().any(untold)) ~ here.iter().any(untold)
+later-page-untold-by-the-button@later_lost ~ held.rs ~ (any || untold(&page) || here.iter().any(untold)) ~ untold(&page)
+later-page-untold-by-the-choice@later_lost ~ held.rs ~ (any || untold(&page) || here.iter().any(untold)) ~ here.iter().any(untold)
 later-details-by-others@later_told_what ~ instructs.rs ~ && !THEIRS.has(&rest) ~
 later-over-with-another-dialog@later_told ~ held.rs ~ !(came || turns ~ !(turns
 later-over-with-its-page@later ~ held.rs ~ !(came || turns(&c.label) || ~ !(came ||

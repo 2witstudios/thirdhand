@@ -11,9 +11,10 @@ use std::time::Duration;
 use common::Desk;
 use common::dialog::{CREATE, PHONE, asked, closes, deep, dialog, inside_it, off, once, page, with};
 use common::odd::Odd;
+use engine::risk::Risk;
 use engine::{Call, Engine, Limits};
 use hands::fake::{Does, Fake, w};
-use hands::{Action, Hands, Place, Role, Trouble};
+use hands::{Action, Hands, Id, Place, Role, Trouble};
 use serde_json::json;
 
 const WAITS: &str = "until now: ";
@@ -82,6 +83,49 @@ fn a_dialog_that_comes_back() {
         asked(&desk, &[("click", "Cancel", ""), ("click", "Keep editing", "")]);
         once(&asked(&desk, &[CREATE]), "Create", &format!("{WAITS}“Phone” on"));
     }
+}
+
+/// A page can draw its dialog anew. It goes with that one then, and doesn't go as long as that one is there.
+#[test]
+fn a_dialog_that_is_drawn_anew() {
+    let redrawn = |fake: &Fake| {
+        fake.world().apps[0].nth(3).into_iter().for_each(|d| d.control.id = Id(1050));
+    };
+    let mut all = dialog();
+    let goes = (4..10).chain([50]).map(|id| Does::Show(id, false)).collect();
+    all[5] = inside_it(w(Role::Button, "Cancel")).does(goes);
+    all.push(w(Role::Button, "Finish it"));
+    let desk = page(all);
+    asked(&desk, &[PHONE]);
+    // On a page of it that doesn't show what was chosen.
+    desk.fake.world().apps[0].nth(4).unwrap().hidden = true;
+    redrawn(&desk.fake);
+    asked(&desk, &[("click", "Cancel", "")]);
+    let all = asked(&desk, &[("click", "Finish it", "")]);
+    assert!(all.iter().all(|(_, what)| open(what).is_empty()), "{all:?}");
+
+    let mut all = dialog();
+    all[6] = inside_it(w(Role::Button, "Create"));
+    let desk = instead(page(all), move |fake, action| {
+        clicks(action, "Create").then(|| redrawn(fake));
+        None
+    });
+    let release = ("click", "Store release", "");
+    let all = asked(&desk, &[release, CREATE, CREATE]);
+    let risks: Vec<_> = all.iter().map(|(risk, _)| *risk).collect();
+    assert_eq!(risks, [Risk::Publish, Risk::Publish], "{all:?}");
+}
+
+/// What wasn't done chose nothing, by all that the receipt says. What came out otherwise did.
+#[test]
+fn a_choice_that_failed() {
+    let desk = instead(with(vec![]), |_, action| clicks(action, "Phone").then_some(Trouble::Disabled));
+    let out = desk.does(&[PHONE]);
+    assert!(out.failed && !out.text.contains("It is only chosen"), "{}", out.text);
+    let mut all = dialog();
+    all[1] = all[1].clone().does(vec![Does::Flip(4)]);
+    let out = page(all).does(&[PHONE]);
+    assert!(out.text.contains("It was done, and") && out.text.contains(NOT_SAVED), "{}", out.text);
 }
 
 /// Only what refuses ends it, whatever else takes the dialog away.
