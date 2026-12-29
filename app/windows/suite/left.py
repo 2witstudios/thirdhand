@@ -7,7 +7,7 @@ in front, the windows keep their order, and the cursor of another app of theirs 
 import collections, ctypes, os, pathlib, sys, time
 import here, mcp
 from order import Order, t, u
-from typist import click, find_field, into, title
+from typist import click, find_field, into, title, under
 if "CI" not in os.environ: sys.exit("this takes the front, the pointer and the keyboard. Run it in CI")
 PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF / "proof/apps")); os.environ["PROOF_BESIDE"] = "1"
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
@@ -20,7 +20,10 @@ wrong, table = [], collections.defaultdict(collections.Counter)
 
 def act(*steps): return c.act(app.id, *steps)[1]
 def write(field, text): return act(("type", field, text))
-def there(): into(field)
+def there():
+    """They click into their own window of the app. If that didn't take them there, what follows shows nothing."""
+    into(field)
+    if title() != "Theirs": wrong.append(f"they went to their window, round -: {title()!r} is in front, and under the click lay {under(*field)}, in the order {order.now()}")
 def cursor():
     """The window in front, and what has the cursor in it."""
     class Info(ctypes.Structure): _fields_ = [("size", t.DWORD), ("flags", t.DWORD), *[(n, t.HWND) for n in ("active", "focus", "capture", "menu", "moves", "caret")], ("at", t.RECT)]
