@@ -13,6 +13,7 @@ use crate::act::No;
 use crate::allowed::NOT_ALLOWED;
 use crate::asking::{Asking, Early, FACTS, FIELDS, Questions, SECRET, Sorts, facts};
 use crate::ax::{El, Lost, Names, Value};
+use crate::drawn::Drawn;
 use crate::ears::Ears;
 use crate::menus::Known;
 use crate::wake::Wake;
@@ -34,6 +35,7 @@ pub(crate) struct Session {
     /// What waits for the front to be clicked, and since when.
     pub(crate) aimed: Option<(Id, Moment)>,
     wake: Wake,
+    pub(crate) drawn: Drawn,
     kept: Kept<El>,
     /// When a step last wrote something.
     wrote: Moment,
@@ -56,6 +58,7 @@ impl Session {
             menus: Known::default(),
             aimed: None,
             wake: Wake::default(),
+            drawn: Drawn::default(),
             kept: Kept::new(),
             wrote: Moment::default(),
             began: apps::started(pid),
@@ -112,6 +115,7 @@ impl Session {
         }
 
         clock::trace_read(|| format!("{} windows known", real.len()));
+        let before = self.drawn.before(&real, until);
         let asking = Asking {
             questions: &self.questions,
             rows: &self.rows,
@@ -130,6 +134,10 @@ impl Session {
         let waits = self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
         view.loading |= waits;
         view.pageless = if waits { Vec::new() } else { self.wake.misses(&view) };
+        let kept = &self.kept;
+        if self.drawn.leaves_out(&mut view, &before, &real, |id| kept.el(id), until) {
+            return self.read(scope, until);
+        }
         Ok(view)
     }
 
