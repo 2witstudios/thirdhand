@@ -208,10 +208,10 @@ fn a_client_that_reads_nothing_keeps_neither_the_window_nor_the_app() {
     let mut call: Value = serde_json::from_str(&line).unwrap();
     call["params"]["_meta"]["progressToken"] = json!(1);
     to.write_all(format!("{call}\n").as_bytes()).unwrap();
-    // While the first step is done.
-    for _ in 0..100 {
-        to.write_all(format!("{}\n", client.message("tools/list", json!({})).1).as_bytes()).unwrap();
-    }
+    // While the first step is done. On a thread of its own: once nobody takes its answers thirdhand reads no further, and on
+    // Windows a pipe holds only a few of these.
+    let more: Vec<String> = (0..100).map(|_| client.message("tools/list", json!({})).1).collect();
+    let writes = std::thread::spawn(move || more.iter().for_each(|m| writeln!(to, "{m}").unwrap()));
     let began = Instant::now();
     while desk.person.asked.lock().unwrap().is_empty() {
         assert!(began.elapsed() < LONG, "the window never came");
@@ -224,8 +224,8 @@ fn a_client_that_reads_nothing_keeps_neither_the_window_nor_the_app() {
     assert!(read(&look).0 && began.elapsed() < Duration::from_secs(5), "{look}");
     // It was as full as it had to be.
     let mut all = String::new();
-    drop(to);
     from.read_to_string(&mut all).unwrap();
+    writes.join().unwrap();
     assert!(all.len() > 2 * 65536, "{}", all.len());
     // Whenever it reads again, news of a window never comes after the answer.
     let news = all.lines().position(|l| l.contains("asked-in-window"));

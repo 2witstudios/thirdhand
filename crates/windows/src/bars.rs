@@ -18,8 +18,8 @@ use crate::act::{Way, by, turn};
 use crate::desk::Win;
 use crate::read::{Key, Node, Walk};
 use crate::rows::{Lists, Tables};
-use crate::session::walk;
-use crate::{No, clicks, clock, desk, ears, focus, menus, quirks};
+use crate::session::{Session, walk};
+use crate::{No, bar, clicks, clock, desk, ears, focus, menus, quirks};
 
 /// Only what is in view, which menus are. Asking long lists for all their rows would take the time.
 fn look(windows: Vec<Win>, until: Moment) -> Result<Walk, No> {
@@ -105,10 +105,21 @@ fn press_at(host: isize, x: i32, y: i32, name: &str) -> windows::core::Result<()
 /// Not that the app hangs: this is said after its menu was opened.
 const EMPTY: No = No::Cannot("its menu was opened, and nothing came in it in time. The item wasn't chosen");
 
+/// The first menu of this name. In this window, if it was judged: the order of an app's windows can change at any time.
+fn first<T>(
+    menus: Vec<T>,
+    named: impl Fn(&T) -> bool,
+    judged: Option<isize>,
+    of: impl Fn(&T) -> isize,
+) -> Option<T> {
+    menus.into_iter().find(|m| named(m) && judged.is_none_or(|window| of(m) == window))
+}
+
 /// What is in the menu under this path, with the menus that had to be opened for it.
 fn under(
     pid: u32,
     windows: &dyn Fn() -> Vec<Win>,
+    mut judged: Option<isize>,
     path: &[String],
     until: Moment,
 ) -> Result<(Vec<Node>, Opened), No> {
@@ -116,7 +127,9 @@ fn under(
     let mut level = items(look(windows(), until)?);
     let mut before: HashSet<Key> = level.iter().map(|n| n.key.clone()).collect();
     for name in path {
-        let menu = level.into_iter().find(|n| n.control.label == *name).ok_or(No::Gone)?;
+        // Only the bar is in the window itself. A menu can be a window of its own.
+        let (named, of) = (|n: &Node| n.control.label == *name, |n: &Node| desk::root(n.host));
+        let menu = first(level, named, judged.take(), of).ok_or(No::Gone)?;
         focus::may_open(&menu)?;
         let before_it = windows().len();
         let _ = clicks::watch(pid);
@@ -148,6 +161,7 @@ fn under(
 pub(crate) fn list(
     pid: u32,
     windows: &dyn Fn() -> Vec<Win>,
+    judged: Option<isize>,
     which: Menu<'_>,
     until: Moment,
 ) -> Result<Vec<MenuItem>, No> {
@@ -155,7 +169,7 @@ pub(crate) fn list(
         Menu::Under(path) => {
             // Notepad takes 3 s for its first one on a slow machine, and answers nothing meanwhile. Reading is asked again.
             let slow = |no| if no == EMPTY { No::Hung } else { no };
-            let (level, _opened) = under(pid, windows, path, until).map_err(slow)?;
+            let (level, _opened) = under(pid, windows, judged, path, until).map_err(slow)?;
             let item = |n: &Node| {
                 let path = path.iter().cloned().chain([n.control.label.clone()]).collect();
                 MenuItem { path, leads: leads(n) }
@@ -173,21 +187,32 @@ fn shortcut(walk: Walk, chord: &Chord) -> Vec<MenuItem> {
     items(walk).into_iter().filter(stands).map(item).collect()
 }
 
+/// The window whose menu is opened for this path, once it is judged: the first with one of that name.
+pub(crate) fn window_of(s: &Session, path: &[String], until: Moment) -> Result<isize, No> {
+    let (named, of) = (|n: &Node| Some(&n.control.label) == path.first(), |n: &Node| desk::root(n.host));
+    first(items(look(s.in_order(), until)?), named, None, of).map(|n| of(&n)).ok_or(No::Gone)
+}
+
 /// Opens the way to an item and chooses it.
-pub(crate) fn choose(
-    pid: u32,
-    windows: &dyn Fn() -> Vec<Win>,
-    item: &MenuItem,
-    in_front: bool,
-    until: Moment,
-) -> Result<Answer, No> {
+pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<Answer, No> {
     let (last, path) = item.path.split_last().ok_or(No::Gone)?;
-    let (level, opened) = under(pid, windows, path, until)?;
+    let window = window_of(s, &item.path, until)?;
+    s.sure_of_item(window)?;
+    let (level, opened) = under(s.pid, &|| s.in_order(), Some(window), path, until)?;
     let node = level.into_iter().find(|n| n.control.label == *last).ok_or(No::Gone)?;
     if node.control.disabled {
-        return Err(if in_front { No::Disabled } else { No::Front });
+        return Err(if s.in_front() { No::Disabled } else { No::Front });
     }
+    // The menu can have taken seconds to open.
+    let closes = menus::closes(&node.element.text(UIA_AcceleratorKeyPropertyId));
+    s.sure_of_item(window)?;
+    let cursor = if desk::front() == Some(window) { bar::may(s, window, until)? } else { None };
+    s.sent(window, closes, cursor, true);
     let answer = by(&node, &[Way::Invoke, Way::Toggle, Way::Select, Way::Default], until)?;
     opened.done();
     Ok(answer)
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/bars.rs"]
+mod tests;
