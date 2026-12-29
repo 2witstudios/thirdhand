@@ -87,12 +87,13 @@ def asked(start, w, a, check):
         for name, said, want in (("a folder that is a link", str(long / "way" / "proof.txt"), f"“{long / 'real' / 'proof.txt'}” on {site}"), ("a file that isn't there", str(long / "none.txt"), "it can't be told which"), ("a name without its folder", "proof.txt", "it can't be told which")):
             types(said); refused(name, ("click", "Open"), lambda _, told: "asked: " in told and want in told)
         # A double click on its row hands a file over just as Open does. The folder's path brings its rows. Their names can be without an ending.
-        _, want = new("rowfile.txt"); types(str(long)); does("yes", ("click", "Open")); row, end = None, time.time() + 6
+        holds = "".join(random.choices("abcdefgh", k=20)); (long / "rowfile.txt").write_text(holds); want = ["rowfile.txt 20"]; types(str(long)); does("yes", ("click", "Open")); row, end = None, time.time() + 6
         while not row and time.time() < end: row = re.search(r'row "(rowfile[^"]*)"', c.look(a)[1]); time.sleep(.1)
         check("the folder's rows are told", bool(row), c.look(a)[1][:1500])
         if row:
-            refused("a double click on its row", ("open", row[1]), lambda _, told: "asked: " in told and "it can't be told which" in told); before = w.state["files"]; _, told, _ = does("yes", ("open", row[1]))
-            check("after a yes to that the file goes", got(want) and before != want, (w.state["files"], want, told)); opens()
+            refused("a double click on its row", ("open", row[1]), lambda _, told: "asked: " in told and "it can't be told which" in told); check("and the page read nothing of it", holds not in w.state["read"], w.state["read"]); _, told, _ = does("yes", ("open", row[1])); went, end = got(want), time.time() + 3
+            while w.state["read"] != [holds] and time.time() < end: time.sleep(.05)
+            check("after a yes to that the page has just that file, by what is in it", went and w.state["read"] == [holds], (w.state["files"], w.state["read"], holds, told)); opens()
         types(one); may("unclear", upload="never"); refused("where files are never given", ("click", "Open"), lambda read, told: not read and "asked: " not in told)
         # Who may use this website alone is told the field and the two buttons, and of the field only their own words.
         may(only=site); ok, out, _ = c.look(a); field = [l for l in out.splitlines() if "File name:" in l]; lines = out.splitlines(); at_ = next((i for i, l in enumerate(lines) if l.strip().split(" ")[0] == "dialog"), 0)
