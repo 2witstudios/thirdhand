@@ -33,6 +33,9 @@ path = "tests/form/main.rs"
 test = false
 
 [[test]]
+name = "beside"
+
+[[test]]
 name = "choice"
 
 [[test]]

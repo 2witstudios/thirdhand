@@ -105,8 +105,11 @@ const APART: [(&[&str], usize); 8] = [
     // 35 so that the browsers stop drawing covered pages once thirdhand has ended, also after one that was ended by force.
     // 33 so that a key goes only if what it was judged for still has the cursor, also where an app draws its own fields. No answer in
     // time is a no. And 6 because what is general in three long files has one of its own.
+    // 151 for a step that waits in a busy app while the person comes to another window of it: the app comes over theirs, late. An app
+    // that asks something as a field is left isn't waited for, what it switched off meanwhile isn't pressed, and how the person laid
+    // the windows by then stays so.
     // 4 to wait until a row that was just scrolled to is called by its own name, and not by that of the row in its place before.
-    (&["crates/windows/", "app/windows/"], 9_302),
+    (&["crates/windows/", "app/windows/"], 9_453),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
