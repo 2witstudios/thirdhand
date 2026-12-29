@@ -6,7 +6,9 @@ use std::ptr::NonNull;
 use std::time::Duration;
 
 use objc2_application_services::{AXError, AXUIElement, AXValue, AXValueType};
-use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint};
+use objc2_core_foundation::{
+    CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint,
+};
 use objc2_core_graphics::{
     CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType,
     CGMouseButton, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowOwnerPID,
@@ -133,6 +135,22 @@ pub(crate) fn raise_with(run: i32, words: &str) -> Option<bool> {
     let has = up(&app, "AXFocusedWindow") == Some(window);
     println!("       the window with the page is raised: {done:?}, and has the keyboard: {has}");
     Some(has)
+}
+
+/// Whether this file is selected in a window for files: itself, what it is in, or as a child of its list.
+pub(crate) fn selected(run: i32, name: &str) -> bool {
+    let mut at = find(run, "AXFilename", name, &["AXWebArea"]);
+    for _ in 0..4 {
+        let Some(el) = at else { return false };
+        let says = get(&el, "AXSelected").and_then(|v| v.downcast::<CFBoolean>().ok());
+        let up = get(&el, "AXParent").and_then(|v| v.downcast::<AXUIElement>().ok());
+        let of = up.as_ref().is_some_and(|up| elements(up, "AXSelectedChildren").contains(&el));
+        if of || says.is_some_and(|v| v.as_bool()) {
+            return true;
+        }
+        at = up;
+    }
+    false
 }
 
 pub(crate) fn in_columns(run: i32) -> bool {
@@ -301,7 +319,11 @@ fn fails(el: &AXUIElement, what: &str) -> Option<AXError> {
 }
 
 fn inside(el: &AXUIElement) -> Vec<CFRetained<AXUIElement>> {
-    let Some(all) = get(el, "AXChildren").and_then(|all| all.downcast::<CFArray>().ok()) else {
+    elements(el, "AXChildren")
+}
+
+fn elements(el: &AXUIElement, what: &str) -> Vec<CFRetained<AXUIElement>> {
+    let Some(all) = get(el, what).and_then(|all| all.downcast::<CFArray>().ok()) else {
         return Vec::new();
     };
     // SAFETY: what is inside an element are elements.
