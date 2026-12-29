@@ -4,10 +4,12 @@
 // ?2 is a second window's page, with its own turns. ?slow=500: its thread is busy for so long each time it is seen again, as a big site's is. ?big: thousands of lines.
 const asks = new URLSearchParams(location.search), two = asks.has("2"), slow = +asks.get("slow") || 0;
 if (two) { document.title = "The other one"; }
+// ?3 is another website, where the first one goes by itself, and back.
+if (asks.has("3")) { document.title = document.querySelector("h1").textContent = "Elsewhere"; b.textContent = "Pay now"; }
 if (asks.has("big")) for (let i = 0; i < 3000; i++) document.body.append(Object.assign(document.createElement("p"), { textContent: "Line " + i, className: "x" }));
-let presses = 0, label = 0; const say = what => fetch("/", { method: "POST", body: JSON.stringify({ two, what, n: label, presses, seen: document.visibilityState, at: Date.now() / 1000 }) });
+let presses = 0, label = 0; const say = what => fetch("/", { method: "POST", body: JSON.stringify({ two, title: document.title, host: location.host, what, n: label, presses, seen: document.visibilityState, at: Date.now() / 1000 }) });
 const drawn = why => requestAnimationFrame(() => requestAnimationFrame(() => say("drawn after " + why)));
 b.onclick = () => { presses++; p.textContent = "Pressed " + presses; say("pressed"); };
 document.onvisibilitychange = () => { say("seen"); if (slow && document.visibilityState == "visible") { const end = performance.now() + slow; while (performance.now() < end); } drawn("seen"); };
-(async () => { say("open"); for (;;) { label = +await (await fetch(two ? "/goes2" : "/goes")).text(); n.textContent = "Number " + label; b.textContent = "Option " + label; say("changed"); drawn("changed"); } })();
+(async () => { say("open"); for (;;) { const turn = await (await fetch(two ? "/goes2" : "/goes")).text(); if (turn.startsWith("http")) { location = turn; return; } label = +turn; n.textContent = "Number " + label; b.textContent = "Option " + label; say("changed"); drawn("changed"); } })();
 </script>

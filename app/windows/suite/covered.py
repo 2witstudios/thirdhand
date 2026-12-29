@@ -14,6 +14,8 @@ The page's own record says what it was. Whether its window was really covered, m
      big        as again, with a page of 3,000 lines while every core of the machine is busy
      dark       the agent knows the page, then the display goes off, the page changes, and the agent presses the button by the name it had
      two        two windows of one browser, the preview window never comes: one in sight, the other covered. Which inner window is whose, and does it tell the old page?
+     away       covered, the preview window never comes, and the page goes to another website by itself: are the browser's address, the page's own and what is in it equally old?
+     away-dark  the same with the display off
      locked, locked-seen   covered or in sight; the page changes while the computer is locked, and the look comes as soon as Windows says it isn't. Nothing here
                 unlocks it: a hosted machine that signs in by itself does. So this is no person's sign-in with a PIN
      saver, saver-seen     the same with a screen saver without a password
@@ -196,7 +198,29 @@ def two_windows(rounds):
             print(f"ROUND two {k} | counts {ok} | {result} | covered {proven} | knew {known}, now looks have {now}, the pages say {says}", flush=True)
             if k < 2: print("  hosts", hosts(w.pid), "handles", {name[h]: inner(h) for h in (a, b)}, flush=True)
     finally: u.SetWindowPos(H(THEIRS), H(0), 0, 0, 1000, 700, 0x10); cover(True); w.close(); SUM["two"] = (dict(got), {}, ""); print("SUM", BROWSER, "two", SUM["two"], flush=True)
+def tells(w):
+    """What UI Automation and the window itself say of whose page this is, each by itself."""
+    r = here.sh("powershell", "-NoProfile", "-Command", "Add-Type -A UIAutomationClient,UIAutomationTypes; $A=[Windows.Automation.AutomationElement]; $T=[Windows.Automation.TreeScope]; $V=[Windows.Automation.ValuePattern]::ValueProperty; $x=$A::FromHandle([IntPtr]%d); foreach($k in 'Document','Edit'){ foreach($d in $x.FindAll($T::Descendants,(New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty,[Windows.Automation.ControlType]::$k)))){ \"$k '$($d.Current.Name)' = $($d.GetCurrentPropertyValue($V))\" } }" % w.h)
+    b = ctypes.create_unicode_buffer(200); u.GetWindowTextW(H(w.h), b, 200); return [f"window title = {b.value}"] + (r.stdout + r.stderr[:300]).strip().splitlines()
+def gone_elsewhere(name, rounds):
+    dark = name == "away-dark"; c = start(**({} if dark else {"TRIAL_MISSED": "1"})); w = open_browser(); got = collections.Counter(); port = w.server.server_port; sites = ((f"127.0.0.1:{port}", "Old or new", "old"), (f"localhost:{port}", "Elsewhere", "old?3"))
+    try:
+        for k in range(rounds):
+            was, to = sites[k % 2], sites[1 - k % 2]; cover(False); knew = until(lambda: was[1] in c.look(str(w.pid))[1], 10, .1); cover(True)
+            if dark: session.screen_off()
+            hidden = until(lambda: seen(w) == "hidden", 6); time.sleep(.5); since = len(w.posts); w.goes.put(f"http://{to[0]}/{to[2]}"); came = until(lambda: any(s["what"] == "open" and s["host"] == to[0] for _, s in w.posts[since:]), 15); time.sleep(1.5)
+            good, was_so = so("dark" if dark else "missed", w); out = c.look(str(w.pid))[1]; uia = tells(w); still = so("dark" if dark else "missed", w)[0]
+            page = [l.strip() for l in out.splitlines() if "page " in l or "Number" in l or "Option" in l or "Pay now" in l or "loading" in l.lower()][:6]; text = " ".join(page)
+            def age(t_): return ("both" if to[1] in t_ and was[1] in t_ else "NEW" if to[1] in t_ else "old" if was[1] in t_ else "none")
+            docs, field = [l for l in uia if l.startswith("Document")], next((l for l in uia if l.startswith("Edit") and ("127.0.0.1" in l or "localhost" in l)), "none"); host = lambda t_: "NEW" if to[0] in t_ else "old" if was[0] in t_ else "none"
+            cell = f"window title {age(uia[0])}, address field {host(field)}, page's own address {host(' '.join(docs))}, page's title {age(' '.join(docs))}, thirdhand's look: title {age(text)}, button {'NEW' if ('Pay now' in text) == (to[1] == 'Elsewhere') and ('Pay now' in text or 'Option' in text) else 'old' if 'Pay now' in text or 'Option' in text else 'none'}"
+            ok = bool(knew and hidden and came and good and still); got[cell if ok else "DOESN'T COUNT"] += 1; print(f"ROUND {name} {k} | counts {ok} | from {was[0]} to {to[0]} | {cell} | {was_so} | knew it {knew}, hidden {hidden}, arrived {came} | {uia} | look {page}", flush=True)
+            if dark: session.screen_on()
+    finally:
+        if dark: session.screen_on()
+        cover(True); w.close(); SUM[name] = (dict(got), {}, ""); print("SUM", BROWSER, name, SUM[name], flush=True)
 def kind_of(name, rounds):
+    if name.startswith("away"): return gone_elsewhere(name, rounds)
     if name.startswith(("locked", "saver")): return kind_away(name, rounds)
     if name == "two": return two_windows(rounds)
     burn = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(os.cpu_count())] if name == "big" else []
