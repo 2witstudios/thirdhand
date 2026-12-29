@@ -4,17 +4,32 @@ on: { push: { branches: [pu/mac-introduction-trial] } }
 permissions: { contents: read }
 concurrency: { group: "introduction-${{ github.ref }}", cancel-in-progress: true }
 jobs:
-  # Whether this repository's own token gets an artifact of a run of PurePoint's. Only a small one is fetched, and only its size is told.
-  token:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  # Whether a hosted Mac heeds an inserted library where a person's Mac doesn't.
+  libraries:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     steps:
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh api repos/2witstudios/PurePoint/actions/runs/52488384225/artifacts --jq '.artifacts[].name' || echo "the list: no"
-          if gh run download 52488384225 -R 2witstudios/PurePoint -n macos-appcast -D one; then echo "with the token: yes"; du -ab one; else echo "with the token: no"; fi
-          if GH_TOKEN= curl -sS -o none.zip -w 'without any token: %{http_code}\n' -L https://api.github.com/repos/2witstudios/PurePoint/actions/artifacts/18133159248/zip; then :; fi
-          if gh release download v0.22.0 -R 2witstudios/PurePoint -p '*.zip.sha256' -D release; then echo "a published release: yes"; fi
+          csrutil status
+          printf '#include <stdio.h>\nint main(void){puts("ran");return 0;}\n' > p.c
+          printf '#include <stdio.h>\n__attribute__((constructor)) static void in(void){fputs("the library is in\\n", stderr);}\n' > l.c
+          clang p.c -o plain; cp plain hard; codesign -f -s - plain; codesign -f -s - -o runtime hard; clang -dynamiclib l.c -o l.dylib
+          for p in plain hard; do for l in missing.dylib l.dylib; do
+            echo "== $p, $l"; DYLD_INSERT_LIBRARIES="$PWD/$l" "./$p" 2>&1 | cut -c1-400 || true
+          done; done
+          gh release download v0.22.0 -R 2witstudios/PurePoint -p 'PurePoint-0.22.0.dmg' -D got
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/image" got/PurePoint-0.22.0.dmg
+          ditto "$RUNNER_TEMP/image/PurePoint.app" /Applications/PurePoint.app
+          for at in PurePoint pu-engine; do
+            it="/Applications/PurePoint.app/Contents/MacOS/$at"
+            echo "== $at"; codesign -dvv "$it" 2>&1 | grep -E 'flags|Runtime'; codesign -d --entitlements - "$it" 2>&1
+            for l in missing.dylib l.dylib; do
+              echo "== $at, $l"; DYLD_INSERT_LIBRARIES="$PWD/$l" "$it" --version > said 2>&1 & pid=$!
+              sleep 4; kill -9 $pid 2>/dev/null || echo "it had ended"; wait $pid 2>/dev/null || echo "with $?"; cut -c1-900 said | head -5
+            done
+          done
   attacks:
     if: "contains(github.event.head_commit.message, '[attacks]')"
     runs-on: macos-26
