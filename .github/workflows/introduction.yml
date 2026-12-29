@@ -15,6 +15,7 @@ jobs:
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { persist-credentials: false }
       - run: rustup toolchain install
       # Nothing of PurePoint's runs here: it is only unpacked, and must be signed and checked by Apple as it is for a person.
       - name: Get PurePoint

@@ -32,6 +32,8 @@ sign() { # <app>
 }
 pack() { mkdir -p "$w/$2"; ditto "$1" "$w/$2/thirdhand.app"; sign "$w/$2/thirdhand.app"; ditto -c -k --keepParent "$w/$2/thirdhand.app" "$w/$2.zip"; }
 pack "$1" old; pack "$2" new
+# The same version, signed once more, and not the same to the last byte.
+ditto "$1" "$w/again.app"; echo again > "$w/again.app/Contents/Resources/again"; pack "$w/again.app" again
 old=$(version "$1") new=$(version "$2")
 # One that says it is newer still, and never answers.
 ditto "$w/new/thirdhand.app" "$w/bad.app"
@@ -86,6 +88,13 @@ is "where it is" "$("$hand" status)" "Third Hand is $app"
 is "an agent is served" "$(ask 5)" com.apple.finder
 # It has the permission now, and app-store in the same app has to run without it.
 is "app-store" "$($app/Contents/Helpers/app-store.app/Contents/MacOS/app-store 2>&1)" "app-store check"
+
+echo "== the release of the same number, after a candidate"
+"$hand" quit > /dev/null
+mv $app "$w/removed.app"; ditto "$w/again/thirdhand.app" $app
+is "installed once more" "$("$hand" install)" "claude mcp add"
+there "$old"
+is "it still has the permission" "$("$hand" status)" "lets it use every app"
 
 echo "== opening it"
 cat > "$w/windows.swift" <<'SWIFT'

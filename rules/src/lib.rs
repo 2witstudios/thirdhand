@@ -101,8 +101,9 @@ const APART: [(&[&str], usize); 8] = [
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
     // trusted: an old app is told from a stranger, and a stranger hears nothing of it. And 65 for its first call
-    // after a restart that is here before its introduction, and an answer to each of those.
-    (&["crates/mac-app/", "app/mac/"], 2_315),
+    // after a restart that is here before its introduction, and an answer to each of those. And 26 so that nothing
+    // from the job that builds takes the place of a script that runs with the certificate, and a version is one commit.
+    (&["crates/mac-app/", "app/mac/"], 2_341),
 ];
 /// Nothing of ours may be under these. The first asks nobody and knows no brief: whoever builds with it says what. The
 /// second is what an app needs of macOS, and has lines of its own; if it knew the hands or the engine, those lines could
