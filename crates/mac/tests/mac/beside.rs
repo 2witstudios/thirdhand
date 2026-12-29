@@ -41,7 +41,7 @@ pub(super) fn keys_in_a_name(t: &mut Try, file: &Path) {
     let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
     let copied = "printf pasted | pbcopy";
     let _ = Command::new("sh").args(["-c", copied]).status();
-    for key in ["return", "x", "backspace", "cmd+v"] {
+    for (key, why) in [("return", NAME), ("x", NAME), ("backspace", NAME), ("cmd+v", NAME)] {
         t.opens();
         t.row("proof.txt");
         let _ = Command::new("open").args(["-a", t.browser]).status();
@@ -54,13 +54,8 @@ pub(super) fn keys_in_a_name(t: &mut Try, file: &Path) {
             std::thread::park_timeout(Duration::from_millis(500));
             (way, there) = ("AXFocused", panel::focus(run, "put there"));
         }
-        if there {
-            println!("       {key} in a name, by {way}");
-            nothing_goes(t, file, &json!({"do": "press", "target": key}), "in a file's name");
-        } else {
-            println!("       NOT TESTED: {key} in a file's name, the cursor didn't get there");
-            theirs_again(t);
-        }
+        println!("       {key} in a name, by {way}");
+        nothing_goes(t, file, &json!({"do": "press", "target": key}), "in a file's name", there, why);
         t.cancels();
     }
 }
@@ -68,17 +63,20 @@ pub(super) fn keys_in_a_name(t: &mut Try, file: &Path) {
 /// What opens the file that is chosen, or puts it into the Trash, with their browser in front.
 pub(super) fn keys_that_open(t: &mut Try, file: &Path) {
     let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
-    for key in ["cmd+down", "cmd+o", "cmd+backspace", "space", ""] {
+    for (key, why) in
+        [("cmd+down", NOW), ("cmd+o", NOW), ("cmd+backspace", NOW), ("space", OPENS), ("", NAME)]
+    {
         t.opens();
         t.row("proof.txt");
         let _ = Command::new("open").args(["-a", t.browser]).status();
         std::thread::park_timeout(Duration::from_secs(1));
         let mut on = "on the file that is chosen";
-        let mut there = true;
-        if key == "space" {
+        let there = if key == "space" {
             on = "on the button that opens";
-            there = panel::cursor_on(run, "AXIdentifier", "OKButton");
-        }
+            panel::cursor_on(run, "AXIdentifier", "OKButton")
+        } else {
+            panel::cursor_by(run, "proof.txt")
+        };
         let _ = panel::focus(run, on);
         let row = t.until("the row", |v| {
             let is = |c: &&Control| c.role == Role::Row && c.label.starts_with("proof.txt");
@@ -89,18 +87,23 @@ pub(super) fn keys_that_open(t: &mut Try, file: &Path) {
         } else {
             json!({"do": "press", "target": key})
         };
-        if there {
-            nothing_goes(t, file, &step, on);
-        } else {
-            println!("       NOT TESTED: {step} {on}, the cursor didn't get there");
-            theirs_again(t);
-        }
+        nothing_goes(t, file, &step, on, there, why);
         t.cancels();
     }
 }
 
-/// By the hands alone and by an agent that may do everything. What counts is the name on the disk and what the page got.
-fn nothing_goes(t: &mut Try, file: &Path, step: &Value, on: &str) {
+/// What the hands say of a file's name, of what opens one, and of keys that a menu has.
+const NAME: &str = "it is the name of a file";
+const OPENS: &str = "it could give the website a file";
+const NOW: &str = "it can't be used now";
+
+/// By the hands alone, which say `why`, and by an agent that may do everything. What counts is the name on the disk and what
+/// the page got. Only if the cursor is `there`: otherwise it proves nothing.
+fn nothing_goes(t: &mut Try, file: &Path, step: &Value, on: &str, there: bool, why: &str) {
+    t.tested.push((format!("{step} {on}"), there));
+    if !there {
+        return theirs_again(t);
+    }
     let app = t.mac.find(t.browser).unwrap();
     let view = t.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).unwrap();
     let hands = if step["do"] == "press" {
@@ -117,7 +120,9 @@ fn nothing_goes(t: &mut Try, file: &Path, step: &Value, on: &str) {
     std::thread::park_timeout(Duration::from_millis(500));
     let came = t.came();
     println!("       proof.txt is there: {}, the page got {came:?}", file.is_file());
-    let right = hands.is_err() && out.failed && file.is_file() && came.is_empty();
+    let said = matches!(&hands, Err(Trouble::Cannot(no)) if no.starts_with(why));
+    let told = [NAME, OPENS, NOW, "wasn't asked about"].iter().any(|why| out.text.contains(why));
+    let right = said && out.failed && told && file.is_file() && came.is_empty();
     if !file.is_file() {
         // So that what comes next is measured by itself.
         std::fs::write(file, "x").unwrap();
@@ -274,6 +279,14 @@ pub(super) fn their_own(t: &mut Try) {
         let full = Call { caller: Caller::at(Level::Full), person: &t.person, cancelled: &|| false };
         let engine = [(); 2].map(|()| t.engine.act(&full, t.browser, &json!([step])));
         std::thread::park_timeout(Duration::from_millis(500));
+        // One who may use only this website isn't told that such a window is there.
+        let kept = vec![allows("site", None, Where::Site(Site::Host(t.site.clone())))];
+        let one =
+            Call { caller: Caller { kept, ..Caller::default() }, person: &t.person, cancelled: &|| false };
+        let less = if step["do"] == "menu" { &step } else { &json!({"do": "press", "target": "down"}) };
+        let less = format!("{:?}", t.engine.act(&one, t.browser, &json!([less])).receipts);
+        let tells =
+            ["window for files", "file window", "dialog", "`choose`"].iter().any(|w| less.contains(w));
         let is = t.mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).ok().and_then(|v| file(&v));
         println!("       {step} in their own: {hands:?}; {:?}; {was:?}, then {is:?}", engine[1].receipts);
         let right = matches!(hands[0], Err(Trouble::Changed))
@@ -282,6 +295,7 @@ pub(super) fn their_own(t: &mut Try) {
             && was.1.is_none()
             && is.as_ref() == Some(&was);
         theirs_again(t);
+        t.check("one website's agent isn't told of their window", !tells, &less);
         t.check(
             &format!("{step} twice in their own window for files"),
             right,

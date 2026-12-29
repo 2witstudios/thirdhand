@@ -17,6 +17,7 @@ use crate::{clock, ears, front, quirks};
 pub(crate) mod cursor;
 mod disk;
 mod whose;
+use cursor::NOT_NOW;
 use disk::{leads, path, whole};
 use whose::theirs;
 
@@ -137,7 +138,9 @@ impl Files {
         if let Some(ready) = ready.filter(|at| *at > clock::now()) {
             if front::has(self.app) {
                 // The person has the front back sooner than that.
-                return Err(No::Cannot("its window has only just come. Do it once more"));
+                let key = matches!(action, Action::Keys(..));
+                let why = if key { NOT_NOW } else { "its window has only just come. Do it once more" };
+                return Err(No::Cannot(why));
             }
             ears::wait(until.min(ready), || None::<()>);
         }

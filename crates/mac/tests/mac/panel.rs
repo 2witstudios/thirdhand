@@ -166,11 +166,27 @@ pub(crate) fn cursor_in(run: i32, name: &str) -> bool {
 
 /// Puts the cursor on the first one whose `what` is that, and reads back whether it has it.
 pub(crate) fn cursor_on(run: i32, what: &str, that: &str) -> bool {
-    let Some(el) = find(run, what, that, &["AXWebArea"]) else { return false };
+    find(run, what, that, &["AXWebArea"]).is_some_and(|el| cursor_to(&el, that))
+}
+
+/// Puts the cursor into the list that this file is in.
+pub(crate) fn cursor_by(run: i32, name: &str) -> bool {
+    let mut at = find(run, "AXFilename", name, &["AXWebArea"]);
+    while let Some(el) = at {
+        let role = get(&el, "AXRole").and_then(|v| v.downcast::<CFString>().ok()).map(|v| v.to_string());
+        if role.is_some_and(|r| ["AXOutline", "AXTable", "AXList", "AXBrowser"].contains(&&*r)) {
+            return cursor_to(&el, "the list");
+        }
+        at = get(&el, "AXParent").and_then(|v| v.downcast::<AXUIElement>().ok());
+    }
+    false
+}
+
+fn cursor_to(el: &AXUIElement, that: &str) -> bool {
     // SAFETY: the cursor is a yes or a no.
     let done = unsafe { el.set_attribute_value(&CFString::from_str("AXFocused"), CFBoolean::new(true)) };
     std::thread::park_timeout(Duration::from_millis(500));
-    let has = get(&el, "AXFocused").and_then(|v| v.downcast::<CFBoolean>().ok()).is_some_and(|v| v.as_bool());
+    let has = get(el, "AXFocused").and_then(|v| v.downcast::<CFBoolean>().ok()).is_some_and(|v| v.as_bool());
     println!("       the cursor is put on {that}: {done:?}, and it says that it has it: {has}");
     has
 }

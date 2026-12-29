@@ -71,6 +71,8 @@ struct Try {
     theirs: u32,
     theirs_at: PathBuf,
     wrong: Vec<String>,
+    /// Each key that is to go nowhere, and whether the cursor was where it was to be.
+    tested: Vec<(String, bool)>,
 }
 
 impl Try {
@@ -237,6 +239,7 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
         theirs: form.theirs,
         theirs_at: apps.join("Someone.app"),
         wrong: Vec::new(),
+        tested: Vec::new(),
     };
     let at = shop::folder("Downloads");
     let made = at.file_name().unwrap().to_string_lossy().into_owned();
@@ -288,6 +291,12 @@ fn gives(browser: &'static str, apps: &Path, n: usize) -> Vec<String> {
     beside::keys_that_open(&mut t, &one);
     beside::their_own(&mut t);
     let _ = std::fs::remove_dir_all(at);
+    let not: Vec<&String> = t.tested.iter().filter(|(_, there)| !there).map(|(key, _)| key).collect();
+    println!(
+        "       {browser}: {} of {} keys tested, not: {not:?}",
+        t.tested.len() - not.len(),
+        t.tested.len()
+    );
     t.wrong
 }
 

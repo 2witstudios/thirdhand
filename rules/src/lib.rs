@@ -76,11 +76,11 @@ const APART: [(&[&str], usize); 8] = [
     // 172 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
     // 19 are for an app that keeps the window of a list that is shut: until it ended no list was opened in any app.
     // 4 are for a sheet, told once.
-    // 730 are for the window for files. Nearly all protect: which file its button would open, that no name of a file is written
+    // 731 are for the window for files. Nearly all protect: which file its button would open, that no name of a file is written
     // over, and that no key goes to a window that came meanwhile. About 60 are convenience: a file is chosen in its rows from
     // behind, so the person isn't interrupted.
     // 152 are for which windows of an app the person used last, so that nothing is put into one they are in.
-    (&["crates/mac/"], 8_457),
+    (&["crates/mac/"], 8_458),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.

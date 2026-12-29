@@ -105,9 +105,8 @@ pub(crate) fn press(
         }
     };
     if is_for_a_dialog(s, chord, until)? {
-        return Err(No::Cannot(
-            "a file window or a dialog is open, and these keys could reach the window behind it. Use what the dialog shows",
-        ));
+        // They could reach the window behind it.
+        return Err(No::Cannot(cursor::NOT_NOW));
     }
     let front = front::has(s.pid);
     if at.is_none() && !front {
@@ -115,6 +114,14 @@ pub(crate) fn press(
         return Err(No::Front);
     }
     let focus = focus(s, until)?;
+    // Escape closes such a window, and changes nothing in it.
+    if chord.key != "escape" || chord.commands() {
+        let sent = chord.stays().map_or(Sent::Other, Sent::Key);
+        match &focus {
+            Some(el) if at.is_some_and(Control::in_page) => cursor::may_go_to_page(s, el, until)?,
+            focus => cursor::may_go(s, focus.as_ref(), sent, until)?,
+        }
+    }
     match (&focus, at) {
         (Some(el), Some(c)) => {
             if s.same(c, until)? != *el {
@@ -130,21 +137,10 @@ pub(crate) fn press(
         }
         (None, None) => {}
     }
-    // Escape closes such a window, and changes nothing in it.
-    if chord.key != "escape" || chord.commands() {
-        let sent = chord.stays().map_or(Sent::Other, Sent::Key);
-        match &focus {
-            Some(el) if at.is_some_and(Control::in_page) => cursor::may_go_to_page(s, el, until)?,
-            focus => cursor::may_go(s, focus.as_ref(), sent, until)?,
-        }
-    }
     // Behind another app only a page hears them, and a page has no menu that a command could be meant for.
     let page = at.is_some_and(|c| c.place.is_page());
     if !front && (!page || chord.commands()) {
         return Err(No::Front);
-    }
-    if front && El::typed_into(until) != Some(s.pid) {
-        return Err(No::Changed);
     }
     let mut held = CGEventFlags::empty();
     for (on, flag) in [
@@ -164,7 +160,7 @@ pub(crate) fn press(
     // All of that took a moment, in which a page can have brought a window for files, or the cursor gone elsewhere.
     s.files.come(until)?;
     s.files.same(until)?;
-    if self::focus(s, until)? != focus {
+    if self::focus(s, until)? != focus || front && El::typed_into(until) != Some(s.pid) {
         return Err(No::Changed);
     }
     send(s.pid, code, held, letter.as_deref())?;

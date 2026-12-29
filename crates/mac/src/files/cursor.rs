@@ -13,6 +13,9 @@ use crate::session::Session;
 const NAME: &str = "it is the name of a file, which could be renamed. Click it, or the row that it is in";
 const UNKNOWN: &str = "a window for files is open, and it can't be told that this isn't the name of a file, which could be \
     renamed. Click its buttons and rows instead";
+/// Whoever presses it may not know of such a window, unless the cursor is in there.
+pub(crate) const NOT_NOW: &str =
+    "it can't be used now, so nothing was sent. Look again, and use what shows there";
 const OPENS: &str = "it could give the website a file that the person wasn't asked about. Click the button that opens \
     instead, or use `choose`";
 /// What shows files.
@@ -51,7 +54,7 @@ pub(super) fn refused(all: &[Around], open: bool, sent: Sent) -> Option<&'static
         // The page behind such a window is off, and a window alone says nothing.
         let nothing =
             first.is_none_or(|a| matches!(a.role.as_str(), "AXApplication" | "AXWindow" | "AXSheet"));
-        return (open && (nothing || all.iter().any(|a| a.under))).then_some(UNKNOWN);
+        return (open && (nothing || all.iter().any(|a| a.under))).then_some(NOT_NOW);
     };
     if all[..at].iter().any(|a| a.file || matches!(a.role.as_str(), "AXRow" | "AXCell")) {
         return Some(NAME);
@@ -76,7 +79,7 @@ pub(super) fn refused(all: &[Around], open: bool, sent: Sent) -> Option<&'static
 pub(crate) fn may_go_to_page(s: &Session, el: &El, until: Moment) -> Result<(), No> {
     let window = || el.get("AXWindow", until).ok()?.element();
     let free = !s.files.are_open(until) || window().is_some_and(|w| !s.files.hangs_on(&w, until));
-    if free { Ok(()) } else { Err(No::Cannot(UNKNOWN)) }
+    if free { Ok(()) } else { Err(No::Cannot(NOT_NOW)) }
 }
 
 /// Not to a file's name, and with a window that opens files there only to what is known to be none.
@@ -91,11 +94,8 @@ pub(crate) fn may_go(s: &Session, el: Option<&El>, sent: Sent, until: Moment) ->
     while let Some(el) = at {
         let told = el.ask(&ASKED, until)?;
         let [role, subrole, id, file, parent] = &told[..] else { return Err(No::Hung) };
-        if open && (all.len() == DEEP || told.iter().any(Value::unclear)) {
-            return Err(No::Cannot(UNKNOWN));
-        }
-        if all.len() == DEEP || file.unclear() {
-            return Err(No::Cannot(NAME));
+        if all.len() == DEEP || file.unclear() || open && told.iter().any(Value::unclear) {
+            return Err(No::Cannot(NOT_NOW));
         }
         let under = s.files.hangs_on(&el, until);
         let [role, subrole, id, file] = [role, subrole, id, file].map(Value::text);
