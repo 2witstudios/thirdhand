@@ -115,10 +115,10 @@ const APART: [(&[&str], usize); 8] = [
     // 40 are for a field and its label that tell no window, as "Save As:" does: without them nobody's agent can name a file.
     // 319 are for the system's windows for files: by the code an agent's key, text or menu could rename the person's file or put it into
     // the Trash, so what is known goes there and nothing else, looked at right before each. No run has shown it on a Mac yet.
-    // 617 are for choosing a file there. Nearly all protect: which file its button would open, that no key goes to a window that came
+    // 618 are for choosing a file there. Nearly all protect: which file its button would open, that no key goes to a window that came
     // meanwhile, and which windows of an app the person used last. About 60 are convenience: a file is chosen in its rows from behind, so
     // the person isn't interrupted.
-    (&["crates/mac/"], 9_415),
+    (&["crates/mac/"], 9_416),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
