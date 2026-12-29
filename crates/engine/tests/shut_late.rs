@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use common::Desk;
 use engine::rules::{Caller, Level};
-use hands::fake::{Does, FakeApp, Widget, w};
+use hands::fake::{Does, FakeApp, Manner, Twist, Widget, w};
 use hands::{Action, Id, Kind, Role};
 
 const MAY: &str = "Its list of options may still be open.";
@@ -135,6 +135,38 @@ fn a_list_that_loads_is_closed_once_the_app_answers_again() {
         closed += usize::from(!open);
     }
     assert!(closed > 170, "{closed}");
+}
+
+/// The app opens it only after the next step had it closed. It is closed again, or the receipt says that it may be open.
+#[test]
+fn a_list_that_opens_after_it_was_closed_is_not_taken_for_closed() {
+    let steps = [("click", "Plan", ""), ("click", "Go", "")];
+    let mut told = 0;
+    for manner in [Manner::Handled, Manner::Promised, Manner::Quiet] {
+        for late in (1..60).map(|n| n * 100) {
+            let desk = slow();
+            {
+                let mut world = desk.fake.world();
+                world.apps[0].manner = manner;
+                world.twists.insert(1, Twist::Delay(late));
+                // Closing what isn't open yet does nothing, and once it is open it loads.
+                (late > 1_200).then(|| world.twists.insert(2, Twist::Drop));
+            }
+            let text = desk.does(&steps).text;
+            desk.fake.pass(Duration::from_secs(8));
+            let open = desk.fake.world().apps[0].widgets[1].open;
+            assert!(!open || text.contains("Its list of options"), "{manner:?} {late}: {text}");
+            // The call goes on for about two seconds.
+            assert!(!open || late > 1_900, "{manner:?} {late}: {text}");
+            told += usize::from(open);
+        }
+        // One whose options were seen is known to be open, and closed once it is closed.
+        let desk = plans(&["Free", "Team"]);
+        desk.fake.world().apps[0].manner = manner;
+        let text = desk.does(&steps).text;
+        assert!(folds(&desk).len() == 1 && !text.contains("list of options"), "{manner:?}: {text}");
+    }
+    assert!(told > 0);
 }
 
 /// The click opens a page's own menu, or a panel with a search field: they are there for the next step, and in the answer.

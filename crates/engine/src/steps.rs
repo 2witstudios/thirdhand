@@ -206,11 +206,10 @@ impl<'a> Run<'a> {
     fn shut(&mut self, of: &Control) -> Result<(), Receipt> {
         self.look(Scope::Visible)?;
         let end = self.watch.now() + self.watch.limits.prove;
-        while (self.unshown == Some(of.id) || self.seen.options(of.id).next().is_some())
-            && self.watch.now() < end
-        {
+        let mut unsure = self.unshown == Some(of.id) || self.watch.unfolding.unsure(of.id);
+        while (unsure || self.seen.options(of.id).next().is_some()) && self.watch.now() < end {
             self.list(Action::Fold(of.clone()))?;
-            self.unshown = None;
+            (self.unshown, unsure) = (None, false);
             self.watch.pause(end)?;
             self.look(Scope::Visible)?;
         }
@@ -223,11 +222,12 @@ impl<'a> Run<'a> {
         for closed in [false, true] {
             let quiet = self.settle(was).and_then(|()| self.look(Scope::Whole));
             let ours = |of: &Control| self.unfolded.as_ref().is_some_and(|c| c.id == of.id);
-            let unsure = |of: &Control| self.unshown == Some(of.id) || quiet.is_err() && ours(of);
+            let late = |of: &Control| self.unshown == Some(of.id) || self.watch.unfolding.unsure(of.id);
+            let unsure = |of: &Control| late(of) || quiet.is_err() && ours(of);
             let open = |of: &Control| self.seen.options(of.id).next().is_some() || unsure(of);
             let open: Vec<_> = self.opened.values().filter(|(_, of)| open(of)).cloned().collect();
             if closed || quiet.is_err() || open.is_empty() {
-                let may = |of: &Control| usize::from(quiet.is_err() || self.unshown == Some(of.id));
+                let may = |of: &Control| usize::from(quiet.is_err() || late(of));
                 let steps: BTreeSet<_> = open.iter().map(|(at, of)| (*at, LISTS[may(of)])).collect();
                 self.more.extend(steps);
                 return quiet;

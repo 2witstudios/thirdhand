@@ -108,6 +108,20 @@ fn an_app_they_go_to_ends_it() {
     assert_eq!((front.theirs, front.window), (Some(2), Window::Theirs));
 }
 
+/// A key of theirs is in their own app, whichever of its windows has it. That holds too once the app has ended, which it does
+/// long after the call here.
+#[test]
+fn a_key_in_their_own_app_is_no_stray_when_that_ends() {
+    let desk = desk();
+    (desk.fake.world().clings, desk.fake.world().key) = (2, Some((5, 0)));
+    let _ = desk.does(&TWICE[..1]);
+    assert_eq!((window(&desk), desk.fake.world().busy.len()), (Window::Ours, 1));
+    desk.fake.world().by_itself(1, Duration::from_millis(400), Does::Quit);
+    desk.fake.pass(Duration::from_secs(1));
+    assert_ne!(desk.fake.person().front.app, Some(1));
+    assert!(desk.fake.world().keyed.is_empty(), "{:?}", desk.fake.world().keyed);
+}
+
 fn ms(ms: u64) -> Moment {
     Moment(Duration::from_millis(ms))
 }

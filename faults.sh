@@ -90,9 +90,13 @@ menu-of-an-app-shut@shut_late ~ steps.rs ~ of.in_page() || of.role != Role::Popu
 menu-told-to-be-a-list@shut_late ~ steps.rs ~ !self.told.controls.iter().any(|c| c.role.acts() ~ !self.told.controls.iter().take(0).any(|c| c.role.acts()
 list-of-a-page-not-told@shut_late ~ steps.rs ~ self.more.push((self.at, LISTS[1])); ~ 
 their-open-list-taken@shut_late ~ steps.rs ~ self.opened.contains_key(of) || ~ true ||
-silent-list-not-told@shut_late ~ steps.rs ~ self.unshown == Some(of.id) || quiet.is_err() && ours(of) ~ quiet.is_err() && ours(of)
+silent-list-not-told@shut_late ~ steps.rs ~ let unsure = |of: &Control| late(of) || ~ let unsure = |of: &Control| 
 list-opened-again-for-nothing@shut_late ~ run.rs ~ self.unfolded.clone().filter(|of| self.unshown != Some(of.id)); ~ self.unfolded.clone();
-loading-list-takes-a-key@shut_late ~ steps.rs ~ while (self.unshown == Some(of.id) || self.seen ~ while (false || self.seen
+loading-list-takes-a-key@shut_late ~ steps.rs ~ let mut unsure = self.unshown == Some(of.id) || ~ let mut unsure = 
+late-list-not-closed-again@shut_late ~ steps.rs ~ let mut unsure = self.unshown == Some(of.id) || self.watch.unfolding.unsure(of.id); ~ let mut unsure = self.unshown == Some(of.id);
+list-not-yet-open-taken-for-closed@shut_late ~ steps.rs ~ let late = |of: &Control| self.unshown == Some(of.id) || self.watch.unfolding.unsure(of.id); ~ let late = |of: &Control| self.unshown == Some(of.id);
+late-list-never-sure@shut_late ~ unfolding.rs ~ *id != of.id || !heard.handled(*asked) ~ *id != of.id || !heard.handled(*asked) || true
+seen-list-still-unsure@shut_late ~ unfolding.rs ~ self.unknown.retain(|of, _| view.options(*of).next().is_none()); ~ let _ = view;
 loading-list-lost-behind-another@shut_late ~ run.rs ~ self.unshown.filter(|of| self.seen.options(*of).next().is_none()) ~ self.unshown.filter(|_| self.seen.controls.iter().all(|c| c.of.is_none()))
 open-list-not-told@shut ~ steps.rs ~ self.more.extend(steps); ~ 
 asked-and-not-noted ~ watch.rs ~ is_none_or(late) ~ is_none()
@@ -228,7 +232,7 @@ agents-by-their-job@agents ~ table.rs ~ let agent = self.caller.agent.as_ref(); 
 window-back-because-missed@own_window ~ record.rs ~ Window::Theirs } else { Window::Asked }; ~ Window::Theirs } else { Window::Theirs };
 window-known-though-missed@own_window ~ record.rs ~ if known {\n            self.front.window ~ if true {\n            self.front.window
 window-from-before-the-question@own_window ~ record.rs ~ window: self.front.window, ..under } ~ ..under }
-their-list-shut@shut ~ watch.rs ~ (&action, &done) { ~ (&action, &Ok::<_, Trouble>(Answer::Shown)) {
+their-list-shut@shut ~ unfolding.rs ~ (Action::Unfold(of), Ok(_) | Err(Trouble::Hung)) => ~ (Action::Unfold(of), _) =>
 connection-looks-like-an-agent@agents ~ table.rs ~ let agent = self.caller.agent.as_ref(); ~ let agent = self.caller.agent.as_ref().map(|a| format!("{a:?}").contains('1'));
 twin-in-front@front ~ front.rs ~ named(&self.target, v).len() ~ named(&self.target, v).len().min(1)
 gone-window-told@endings ~ report.rs ~ if why.words == GONE) { ~ if why.words == GONE) && false {
