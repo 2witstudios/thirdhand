@@ -60,7 +60,7 @@ for key, (code, letter) in KEYS.items():
     # The test pressed this itself, so a page that doesn't hear it says nothing of thirdhand, and no row with that key would show anything.
     if heard(since, letter) == 1: hears.append(key); print(f"ok     the page hears {key} with its app in front, after {took} ms", flush=True)
     else: print(f"NOT SHOWN: {key} was heard {heard(since, letter)} times in {took} ms, before thirdhand was started", flush=True)
-check(len(hears) * 2 > len(KEYS), f"the page heard {len(hears)} of the {len(KEYS)} keys"); KEYS = {k: v for k, v in KEYS.items() if k in hears}
+check(len(hears) * 2 > len(KEYS), f"the page heard {len(hears)} of the {len(KEYS)} keys"); UNHEARD = [k for k in KEYS if k not in hears]; KEYS = {k: v for k, v in KEYS.items() if k in hears}
 person.front(); time.sleep(2.5); agent = mcp.start(full=True)
 # A page in sight is told and pressed, as the page itself says. A program that refuses every page would lose no key either.
 person.front(); time.sleep(2.3); looks = [agent.look(app) for _ in range(5)]; told = sum('button "Go on"' in l[1] for l in looks); since = time.time(); answers = [agent.act(app, ("click", "Go on"))[1] for _ in range(5)]; time.sleep(.5)
@@ -81,4 +81,4 @@ for key, (_, letter) in KEYS.items():
         there or bad.append("the person's window wasn't in front")
     seen = f"{arrived} of 3 arrived, refused {sum(told)} times, {strayed} in the person's window, the front {'was' if away else 'was never'} elsewhere"
     check(not strayed and (arrived == 0 and all(told) and not away if name == "electron" else arrived == 3 and not any(told)), f"{key} from behind: {seen}")
-print("bad:", bad, flush=True); mcp.stop(); person.p.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", app], capture_output=True); os._exit(bool(bad))
+print("bad:", bad, "| keys that the page didn't hear, so nothing is shown of them:", UNHEARD or "none", flush=True); mcp.stop(); person.p.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", app], capture_output=True); os._exit(bool(bad))
