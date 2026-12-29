@@ -1,0 +1,69 @@
+name: Measure
+on: { push: { branches: [pu/measure-hs] } }
+permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { os: [windows-2025] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: pu/windows, path: prototype }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: fde1ca2547a6ec5a6e5802c639fad0cf094a66cb, path: before }
+      - id: old
+        uses: actions/cache@v4
+        with: { path: prototype/build/windows, key: "prototype-${{ matrix.os }}-${{ hashFiles('prototype/windows/**') }}" }
+      - name: The new program, once as it is and once for a caller at Full
+        run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
+          # The same from main as it was right before #158. It lies inside this workspace, but has one of its own.
+          Push-Location before; cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }; Pop-Location
+      - name: The prototype and its test apps
+        if: steps.old.outputs.cache-hit != 'true'
+        run: |
+          # It lies inside this workspace here, and is none of its members.
+          Add-Content prototype/windows/Cargo.toml "`n[workspace]"
+          prototype/windows/build.ps1; if ($LASTEXITCODE) { exit 1 }
+      - name: Together
+        run: |
+          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
+          Copy-Item prototype/build/windows/* app/windows/suite/build -Force
+          Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
+          New-Item -ItemType Directory -Force app/windows/suite/build-before | Out-Null
+          Copy-Item before/target/release/thirdhand.exe, before/target/release/examples/at-full.exe app/windows/suite/build-before -Force
+          Get-FileHash app/windows/suite/build/thirdhand.exe, app/windows/suite/build-before/thirdhand.exe | Format-List Hash, Path
+      - uses: actions/upload-artifact@v4
+        with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
+  ordinary:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { os: [windows-2025], suite: [hs_front.py 35], machine: [1, 2, 3] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}" }
+      - name: Clear the desktop
+        run: ./.github/clear-desktop.ps1
+      - name: Test
+        timeout-minutes: 26
+        run: |
+          $python = (Get-Command python).Source; $out = "$PWD\ordinary.txt"; $done = "$PWD\done.txt"
+          @"
+          @echo off
+          cd /d $PWD
+          set PYTHONUTF8=1
+          set CI=true
+          whoami /groups | findstr /c:"Mandatory Level" /c:"S-1-5-32-544" > $out
+          $python app/windows/suite/${{ matrix.suite }} >> $out 2>&1
+          echo %errorlevel% > $done
+          "@ | Set-Content ordinary.cmd
+          runas /trustlevel:0x20000 "$PWD\ordinary.cmd"
+          for ($i = 0; $i -lt 1500 -and -not (Test-Path $done); $i++) { Start-Sleep 1 }
+          Get-Content $out -Encoding utf8
+          if (-not (Test-Path $done)) { "it didn't end"; exit 1 }
+          exit [int](Get-Content $done).Trim()
