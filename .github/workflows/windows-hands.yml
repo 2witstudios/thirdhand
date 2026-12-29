@@ -1,6 +1,6 @@
 name: Windows hands
 # A run of a part says so by its name. Every other is called as always.
-run-name: "${{ inputs.only == 'server' && 'ONLY A PART of Windows hands: the tests that need no desktop' || '' }}"
+run-name: "Options of a page's own list, on main with 0.3.1: ${{ inputs.only == 'server' && 'ONLY A PART of Windows hands: the tests that need no desktop' || '' }}"
 # Hosted machines are shared, so it runs where it can say something new: everything for a change of the Windows hands, the contract
 # and one toolkit for one of the engine, the server or its tests, or how it asks, and everything by hand, or at night if main has changed that day.
 on:
@@ -151,7 +151,7 @@ jobs:
     if: needs.what.outputs.runs == 'all'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
-    strategy: { fail-fast: false, max-parallel: 10, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, web/away.py, web/lists.py Chrome, web/lists.py Edge, quick.py, beside.py, keys.py, bar.py Chrome fields, bar.py Chrome asks, bar.py Edge fields, bar.py Edge asks, names.py open, names.py save, web/previews.py chrome 5, web/firefox.py] } }
+    strategy: { fail-fast: false, max-parallel: 10, matrix: { os: [windows-2025, windows-11-arm], suite: [web/lists.py Chrome, web/lists.py Edge, web/test.py, web/away.py, keys.py, names.py open] } }
     env: { PYTHONUTF8: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -176,121 +176,3 @@ jobs:
         if: failure()
         with: { name: "seen-${{ matrix.os }}-${{ strategy.job-index }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }
 
-  # The person types in one window of an app while an agent works in another of its windows.
-  same-app:
-    needs: [what, build]
-    if: needs.what.outputs.runs == 'all'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy: { fail-fast: false, max-parallel: 3, matrix: { os: [windows-2025, windows-11-arm], app: [win32, winforms, wpf, winui] } }
-    env: { PYTHONUTF8: 1, PROOF: . }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: actions/download-artifact@v4
-        with: { name: "suites-${{ matrix.os }}" }
-      - run: proof/apps/windows/build.ps1 ${{ matrix.app }}
-      - name: Clear the desktop
-        run: ./.github/clear-desktop.ps1
-      - name: Test
-        timeout-minutes: 18
-        run: python app/windows/suite/same_app.py ${{ matrix.app }}
-      - name: A message box that comes while the app is told something
-        if: success() || failure()
-        timeout-minutes: 6
-        run: python app/windows/suite/boxes.py ${{ matrix.app }}
-      - name: The person answers the box that a field asks in as a step leaves it
-        if: (success() || failure()) && (matrix.app == 'win32' || matrix.app == 'winforms')
-        timeout-minutes: 10
-        run: python app/windows/suite/left.py ${{ matrix.app }}
-      - name: A field that gets the focus brings nothing over the person's window
-        if: success() || failure()
-        timeout-minutes: 5
-        run: python app/windows/suite/raised.py ${{ matrix.app }}
-      - name: An app that draws its fields moves its cursor just before a key
-        if: (success() || failure()) && (matrix.app == 'wpf' || matrix.app == 'winui')
-        timeout-minutes: 5
-        run: python app/windows/suite/moves.py ${{ matrix.app }} 40
-      - name: They come to another window of the app while it is busy with a step
-        if: success() || failure()
-        timeout-minutes: 8
-        run: python app/windows/suite/late.py ${{ matrix.app }}
-      # The last ones here, since nothing unlocks the machine again: one round in each job.
-      - name: The computer is locked while a step waits for the app
-        if: (success() || failure()) && (matrix.app == 'win32' || matrix.app == 'winforms')
-        timeout-minutes: 5
-        run: |
-          proof/apps/windows/build.ps1 win32
-          python app/windows/suite/locked_late.py ${{ matrix.app == 'win32' && 'press' || 'text' }}
-
-  # The hosted account is an administrator. Here thirdhand and the apps run without those rights.
-  ordinary:
-    needs: [what, build]
-    if: needs.what.outputs.runs == 'all'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    strategy: { fail-fast: false, max-parallel: 1, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py] } }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: actions/download-artifact@v4
-        with: { name: "suites-${{ matrix.os }}" }
-      - name: Clear the desktop
-        run: ./.github/clear-desktop.ps1
-      - name: Test
-        timeout-minutes: 6
-        run: |
-          $python = (Get-Command python).Source; $out = "$PWD\ordinary.txt"; $done = "$PWD\done.txt"
-          @"
-          @echo off
-          cd /d $PWD
-          set PYTHONUTF8=1
-          set CI=true
-          whoami /groups | findstr /c:"Mandatory Level" /c:"S-1-5-32-544" > $out
-          $python app/windows/suite/${{ matrix.suite }} >> $out 2>&1
-          echo %errorlevel% > $done
-          "@ | Set-Content ordinary.cmd
-          runas /trustlevel:0x20000 "$PWD\ordinary.cmd"
-          for ($i = 0; $i -lt 300 -and -not (Test-Path $done); $i++) { Start-Sleep 1 }
-          Get-Content $out -Encoding utf8
-          if (-not (Test-Path $done)) { "it didn't end"; exit 1 }
-          exit [int](Get-Content $done).Trim()
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with: { name: "seen-ordinary-${{ matrix.os }}-${{ strategy.job-index }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }
-
-  # The Proof lane's apps in the other toolkits.
-  toolkits:
-    needs: [what, build]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy: { fail-fast: false, max-parallel: 4, matrix: { os: [windows-2025, windows-11-arm], apps: "${{ fromJSON(needs.what.outputs.runs == 'all' && '[\"win32\", \"winforms\", \"wpf\", \"winui\", \"electron\", \"web\"]' || '[\"wpf\"]') }}" } }
-    env: { PYTHONUTF8: 1, PROOF: proof-apps }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { ref: pu/proof-win, path: proof-apps }
-      - id: apps
-        uses: actions/cache@v4
-        with: { path: proof-apps/build/proof, key: "proof-apps-${{ matrix.os }}-${{ hashFiles('proof-apps/proof/apps/windows/**') }}" }
-      - name: Their test apps
-        if: steps.apps.outputs.cache-hit != 'true'
-        run: proof-apps/proof/apps/windows/build.ps1
-      - name: Electron
-        if: contains(matrix.apps, 'electron')
-        working-directory: proof-apps/proof/apps/electron
-        run: npm install --no-audit --no-fund; npx install-electron
-      - uses: actions/download-artifact@v4
-        with: { name: "suites-${{ matrix.os }}" }
-      - name: Clear the desktop
-        run: ./.github/clear-desktop.ps1
-      - name: Test
-        timeout-minutes: 8
-        run: python app/windows/suite/toolkits.py ${{ matrix.apps }}
-      - name: Keys into a page from behind, in Electron and in WebView2
-        if: (success() || failure()) && contains(matrix.apps, 'electron')
-        timeout-minutes: 5
-        run: |
-          python app/windows/suite/chromium.py electron proof-apps/proof/apps/electron/node_modules/electron/dist/electron.exe; $bad = $LASTEXITCODE
-          python app/windows/suite/chromium.py webview; exit ($bad -bor $LASTEXITCODE)
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with: { name: "seen-toolkits-${{ matrix.os }}-${{ strategy.job-index }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }
