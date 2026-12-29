@@ -45,6 +45,12 @@ fn fox(top: isize) -> bool {
     desk::class(top).starts_with("Mozilla")
 }
 
+/// Whether a browser, or an app built on one, made this.
+pub(crate) fn browsers(e: &Element, top: isize) -> bool {
+    // SAFETY: an ordinary call.
+    fox(desk::root(top)) || e.ask(|e| unsafe { e.CurrentFrameworkId() }).is_ok_and(|by| by == "Chrome")
+}
+
 /// The window that a page is drawn in, going up from one inside it.
 fn up(from: isize) -> Option<isize> {
     let around = |w: &isize| desk::parent(*w).filter(|p| p != w);
