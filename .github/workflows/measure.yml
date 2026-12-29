@@ -32,14 +32,9 @@ jobs:
           Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
           # An app with nothing but Windows' own window for files.
           & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /out:app\windows\suite\build\Filebox.exe app\windows\suite\Filebox.cs; if ($LASTEXITCODE) { exit 1 }
-      # Beside it: main as it is, and ours with the answer of `led` dropped again.
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { ref: 22aee4885dabe899dc5787b2c18a978cb9c0009a, path: before }
       - name: Main's program and the planted one
         shell: bash
         run: |
-          (cd before && CARGO_TARGET_DIR=../target-main cargo build --release --locked -p thirdhand-windows --example at-full)
-          cp target-main/release/examples/at-full.exe app/windows/suite/build/at-full-before.exe
           python -X utf8 .github/plant.py led loading framed; ls -l app/windows/suite/build/at-full*
       - uses: actions/upload-artifact@v4
         with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
