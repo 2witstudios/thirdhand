@@ -7,7 +7,6 @@ use std::process::{Child, Command};
 use std::time::Duration;
 
 use hands::Hands;
-use hands::contract::Stage;
 use serde_json::json;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT;
