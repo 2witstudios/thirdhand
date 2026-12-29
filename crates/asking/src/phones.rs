@@ -108,7 +108,7 @@ impl<C> Talk<C> {
         let ended = |how| {
             let (told, heard) = channel();
             send(Tells::Ended(phones.question.id().to_owned(), how, Some(told)));
-            // Before the step, if that is quick.
+            // Before the step, if that is quick. The window stands there until then, and a no in it counts.
             let _ = heard.recv_timeout(NEWS);
         };
         let stopped = || match (phones.stops)() {
@@ -139,7 +139,7 @@ impl<C> Talk<C> {
             match self.came().map(|answer| phones.read(&answer, crypto)) {
                 Some(Came::Yes(word)) => {
                     ended("phone");
-                    return Answer::Yes(word);
+                    return (phones.window)().filter(|a| *a == Answer::No).unwrap_or(Answer::Yes(word));
                 }
                 Some(Came::No) => {
                     ended("phone");

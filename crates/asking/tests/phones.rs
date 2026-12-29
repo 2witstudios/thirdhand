@@ -64,6 +64,18 @@ fn a_right_yes_is_done_once() {
     c.quiet();
 }
 
+/// The window stands there until the phone's yes was told, and a no in it still counts.
+#[test]
+fn a_no_in_the_window_beats_a_yes_that_isnt_done_yet() {
+    let mut c = Client::new(LONG);
+    let asked = c.asked();
+    c.does(|here| here.minds = true);
+    let sent = c.back(&asked, yes(&asked, 1));
+    c.is_told(&asked, "phone");
+    assert_eq!(c.result(sent), "No");
+    assert_eq!(c.here.lock().unwrap().done, 0);
+}
+
 /// A wrong yes is none: nothing is done, the request waits, and the window can still answer.
 #[test]
 fn a_wrong_yes_leaves_it_open() {

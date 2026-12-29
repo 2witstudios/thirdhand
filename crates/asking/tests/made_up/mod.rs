@@ -20,6 +20,8 @@ pub(crate) struct Here {
     pub(crate) window: Option<Answer>,
     pub(crate) stops: Option<Stops>,
     pub(crate) keys: Vec<Key>,
+    /// They say no in the window just as a phone's answer is read.
+    pub(crate) minds: bool,
     /// How often the step was done.
     pub(crate) done: u32,
 }
@@ -56,7 +58,13 @@ impl Program for Shop {
         let answer = chat.ask_phones(
             &Phones {
                 question: &question,
-                keys: &|| self.here.lock().unwrap().keys.clone(),
+                keys: &|| {
+                    let mut here = self.here.lock().unwrap();
+                    if here.minds {
+                        here.window = Some(Answer::No);
+                    }
+                    here.keys.clone()
+                },
                 window: &|| self.here.lock().unwrap().window,
                 stops: &|| self.here.lock().unwrap().stops,
                 most: self.most,
@@ -94,8 +102,13 @@ pub(crate) struct Asked {
 impl Client {
     pub(crate) fn new(most: Duration) -> Client {
         let ((theirs, to), (from, out)) = (pipe().unwrap(), pipe().unwrap());
-        let here =
-            Arc::new(Mutex::new(Here { window: None, stops: None, keys: vec![key(1), key(2)], done: 0 }));
+        let here = Arc::new(Mutex::new(Here {
+            window: None,
+            stops: None,
+            keys: vec![key(1), key(2)],
+            minds: false,
+            done: 0,
+        }));
         let shop = Shop { here: Arc::clone(&here), most };
         std::thread::spawn(move || asking::serve(&shop, BufReader::new(theirs), out));
         let (tell, lines) = std::sync::mpsc::channel();
