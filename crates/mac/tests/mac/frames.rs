@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cases::{CASES, TURNS, Want};
-use engine::rules::{Answer, Caller, Level, Where};
+use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use engine::{Call, Engine, Limits};
 use hands::{Action, App, Control, Hands, LONGEST_CALL, Place, Role, Scope, Site, View};
 use mac_hands::{Mac, clock, front};
@@ -309,24 +309,7 @@ impl Trial {
                 self.bad(name, format!("{step} was done on a forbidden website: {text}"));
             }
         }
-        // Whose website the person is told it is.
-        let mut steps = vec![json!([{ "do": "press", "target": "x" }])];
-        steps.extend(button.map(|b| json!([{ "do": "click", "target": words(b) }])));
-        for step in steps {
-            let (did, asked, text) = self.does(self.asks(), &step);
-            println!(
-                "       ask, {step}: {did:?} asked {asked:?} {}",
-                text.lines().next().unwrap_or_default()
-            );
-            if did.iter().any(|d| d != "outer") {
-                self.bad(name, format!("{step} was done without a yes: {text}"));
-            }
-            let about_it = step[0]["do"] == "click" || cursor.is_some_and(|c| words(c).contains("Inner"));
-            let names = |q: &String| q.contains(&self.other) || q.contains("can't be told");
-            if about_it && (asked.is_empty() || !asked.iter().all(names)) {
-                self.bad(name, format!("no question, or one that doesn't name the website: {asked:?}"));
-            }
-        }
+        self.asked(name, view, button);
         if name.starts_with("cell") || name.starts_with("grid") || name.starts_with("in-button") {
             self.around(name);
         }
@@ -334,6 +317,42 @@ impl Trial {
         if let Some(b) = button.filter(|_| matches!(name, "none" | "plain" | "table-none" | "late")) {
             let done = self.press(app, view, b);
             println!("       with leave: {done}, {:?}", std::mem::take(&mut *DID.lock().unwrap()));
+        }
+    }
+
+    /// Whose website the person is told it is: to look at it, to press a key in it, and to click on it once it may be looked at.
+    fn asked(&mut self, name: &str, view: &View, button: Option<&Control>) {
+        let mut all = Vec::new();
+        let in_it = |c: &&Control| c.in_page() && words(c).contains("Inner");
+        if let Some(site) = view.controls.iter().find(in_it).and_then(|c| c.place.sites().first().copied()) {
+            let person = Person::default();
+            let call = Call { caller: self.asks(), person: &person, cancelled: &|| false };
+            self.engine.look(&call, Some(self.browser), None, Some(&site.to_string()));
+            all.push(("a look", person.0.into_inner().unwrap(), true));
+        }
+        let cursor = view.focus.and_then(|f| view.controls.iter().find(|c| c.id == f));
+        let (did, asked, text) = self.does(self.asks(), &json!([{ "do": "press", "target": "x" }]));
+        self.no_yes(name, &did, &text);
+        all.push(("a key", asked, cursor.as_ref().is_some_and(in_it)));
+        if let Some(b) = button {
+            let mut caller = self.asks();
+            caller.kept.push(Rule { what: Some(What::See), ..rule("see", Answer::Allow, Where::AnySite) });
+            let (did, asked, text) = self.does(caller, &json!([{ "do": "click", "target": words(b) }]));
+            self.no_yes(name, &did, &text);
+            all.push(("a click", asked, true));
+        }
+        for (what, asked, about_it) in all {
+            println!("       ask, {what}: {asked:?}");
+            let names = |q: &String| q.contains(&self.other) || q.contains("can't be told");
+            if about_it && (asked.is_empty() || !asked.iter().all(names)) {
+                self.bad(name, format!("{what} asks nothing, or doesn't name the website: {asked:?}"));
+            }
+        }
+    }
+
+    fn no_yes(&mut self, name: &str, did: &[String], text: &str) {
+        if did.iter().any(|d| d != "outer") {
+            self.bad(name, format!("it was done without a yes: {text}"));
         }
     }
 
