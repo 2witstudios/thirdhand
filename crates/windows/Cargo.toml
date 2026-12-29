@@ -39,6 +39,9 @@ name = "beside"
 name = "choice"
 
 [[test]]
+name = "console"
+
+[[test]]
 name = "contract"
 
 [[test]]

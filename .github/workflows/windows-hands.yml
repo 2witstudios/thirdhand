@@ -102,6 +102,10 @@ jobs:
         if: success() || failure()
         timeout-minutes: 3
         run: cargo test -p windows-hands --locked --test over -- --ignored --nocapture
+      - name: An app comes in front of an older console
+        if: success() || failure()
+        timeout-minutes: 3
+        run: cargo test -p windows-hands --locked --test console -- --ignored --nocapture an_app_comes
       - name: A key goes into the agent's window or nowhere
         if: success() || failure()
         timeout-minutes: 8
