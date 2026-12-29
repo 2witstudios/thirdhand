@@ -500,6 +500,33 @@ happens; why it did isn't known.
 While a window for files, a sheet or a modal dialog is open, command keys are refused, except select all, copy, cut,
 paste and undo. Command-Shift-G in such a window opens a field that takes any path, past the rules about files.
 
+A file's name in such a window takes text, and that renames the file. So do "Rename", "Duplicate" and "Move to Trash" in its menu what they say. A
+text that is set in the name while it is being written, as an agent's step sets one, renames the file as soon as the person presses Return: seen in
+Safari's and Chrome's windows for opening on macOS 15 and 26 (run 52485152516). Keys sent to the app as ours are renamed nothing there. An agent that
+does all of it by itself wasn't tried. So only what is known is used in the system's windows for opening and saving
+(`crates/mac/src/panels.rs`), by the names that macOS gives its parts:
+
+- its rows, its search field, the buttons that open, save and cancel, and Escape. Where a file is saved also the field for the new
+  file's name, which is asked about like any other text, the pop-ups and tick boxes, and the buttons of a dialog over it;
+- in its list and its search field keys that only move, letters and Space. Return is refused in both: it can open or rename a file.
+
+Before a field there takes a text or the cursor, and before a click or the like outside a page, it is looked at what has the cursor: if that is a
+file's name, nothing is done, as the name could be taken half written. In Safari on macOS 26 "Cancel", pressed from behind, did take it (run
+52535580441). A click still goes where nothing is known to have the cursor: otherwise an agent couldn't close
+such a window.
+
+A part of such a window that doesn't say what it is isn't used, and costs nobody the rest. One of the windows themselves that can't say is waited
+for. So is anything right on a window that says nothing at all, not even its role, as it could be a window too: nothing is written or clicked in that
+app until it answers. Not seen so far.
+
+Right before each key and each item of the menu bar it is looked at once more what has the cursor. If that can't be told, or if it is in a window that
+isn't an app's ordinary one, nothing is sent while such a window is open: "Rename" brings up a field in a small window of its own, which says nothing
+of a file. A key goes to a page or a field beside it only if no such window hangs on that one's window. Such a window is looked for on sheets over
+sheets too (a browser saves a page as a PDF from over the one that prints), and around the cursor even if the app tells of none. It counts as one on
+every window that it hangs on, so also on the one below the sheet that it is over. On macOS 15 a program of the
+system's answers for a part of these windows too, and on 26 the browser alone. thirdhand doesn't find that program, by which an agent would have to
+name it. It is on the list of what is off limits all the same, and no run has shown that line doing anything (52485152516).
+
 ## What is on the clipboard
 
 Only the names of its kinds are asked for, of all that is there and not only of the first thing, and how often it changed:

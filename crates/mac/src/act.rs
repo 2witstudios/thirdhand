@@ -10,6 +10,7 @@ use engine::view::{Control, Role};
 use objc2_core_foundation::{CFBoolean, CFNumber, CFString, CFType};
 
 use crate::ax::{El, Lost};
+use crate::panels::{self, Sent};
 use crate::session::{self, Session};
 use crate::walk::Wrote;
 use crate::{click, clock, ears, front, keys, menus, popups, quirks, sight, touch, windows};
@@ -66,13 +67,23 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         let window = s.drawn.still(permit.action().control(), until)?;
         sight::steps(window.filter(|_| leads_on(permit.action())));
     }
+    // "Cancel" takes a file's name as far as the person has written it (Safari on 26, run 52535580441).
+    let own =
+        matches!(permit.action(), Action::Fold(_) | Action::Focus(_) | Action::Write(..) | Action::Keys(..));
+    if !own && permit.action().control().is_some_and(|c| !c.in_page()) {
+        panels::may_leave(s, false, until)?;
+    }
     match permit.action() {
         Action::Press(c) => press(s, c, until),
         Action::Open(c) => {
             let el = s.same(c, until)?;
             perform(s, &el, &["AXOpen"], until)
         }
-        Action::Focus(c) => focus(&s.same(c, until)?, until),
+        Action::Focus(c) => {
+            let el = s.same(c, until)?;
+            takes_text(s, c, &el, until)?;
+            focus(&el, until)
+        }
         Action::Write(c, text) => write(s, c, text, until),
         Action::Set(c, number) => set(&s.same(c, until)?, *number, until),
         Action::Unfold(c) => popups::unfold(s, c, permit.paused(), until),
@@ -176,6 +187,15 @@ fn give(el: &El, name: &'static str, to: &CFType, no: &'static str, until: Momen
     Ok(if el.set(name, to, until).is_ok() { Answer::Shown } else { Answer::Silent })
 }
 
+/// Nothing of a page is a file's name, whatever is open over it. Asked last, as it takes the cursor from what has it.
+fn takes_text(s: &Session, c: &Control, el: &El, until: Moment) -> Result<(), No> {
+    if c.in_page() {
+        return Ok(());
+    }
+    panels::may_go(s, Some(el), false, Sent::Text, until)?;
+    panels::may_leave(s, true, until)
+}
+
 fn focus(el: &El, until: Moment) -> Result<Answer, No> {
     give(el, "AXFocused", CFBoolean::new(true), "it doesn't take the cursor", until)
 }
@@ -189,6 +209,7 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
     if !el.takes("AXValue", until)? {
         return Err(No::Cannot("it takes no text from behind"));
     }
+    takes_text(s, c, &el, until)?;
     // Some tell their app of a text only if they have the cursor. One that doesn't take it may still take the text.
     if el.set("AXFocused", CFBoolean::new(true), until) == Err(Lost::Late) {
         return Ok(Answer::Silent);

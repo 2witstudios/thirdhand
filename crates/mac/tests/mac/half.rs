@@ -1,0 +1,155 @@
+//! What becomes of the name of a file that the person has half written when the agent clicks another file or one of the window's own two
+//! buttons, writes into the search field or opens a file, and when the person clicks, to compare with. A round that doesn't show what it is about is red.
+
+use engine::guard::{Ask, Question, Said};
+use hands::{Action, Answer, Control, LONGEST_CALL, Role, Trouble, View};
+use mac_hands::clock;
+use objc2_core_graphics::CGEventFlags;
+
+use super::{BESIDE, Caller, Case, FILE, Guard, Hands, Level, NO_LEAVE, PAUSE, Table, Try, Verdict};
+use super::{held, inside, panel, within};
+
+const HALF: &str = "half";
+/// What stands there then. By another ending macOS would ask first, and the disk would show nothing.
+const STANDS: &str = "half.txt";
+const MADE_UP: &str = "made-up";
+const NOT_TOLD: &str = "it isn't told";
+
+struct Yes;
+impl Ask for Yes {
+    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
+        Said::Once
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum By {
+    AgentOnAFile,
+    PersonOnAFile,
+    AgentOnCancel,
+    AgentOnOpen,
+    /// Into the search field, and the cursor alone.
+    AgentWrites,
+    AgentFocuses,
+    /// Into a field of the page, over which the window for files is open.
+    AgentWritesInPage,
+    /// As a double click does.
+    AgentOpens,
+}
+
+impl Try {
+    pub(super) fn half_a_name(&mut self) {
+        let writes = [By::AgentWrites, By::AgentFocuses, By::AgentWritesInPage];
+        let clicks =
+            [By::AgentOnAFile, By::PersonOnAFile, By::AgentOnCancel, By::AgentOnOpen, By::AgentOpens];
+        writes.into_iter().chain(clicks).for_each(|by| self.a_half(by, false));
+        // There a name needn't have a row around it.
+        panel::shows("1");
+        [By::AgentOnCancel, By::AgentWrites].into_iter().for_each(|by| self.a_half(by, true));
+        panel::shows("2");
+    }
+
+    fn a_half(&mut self, by: By, columns: bool) {
+        self.opens(false);
+        if !self.renames(false) {
+            return self.cancels();
+        }
+        panel::types(HALF);
+        std::thread::park_timeout(PAUSE / 2);
+        let view = self.read().unwrap();
+        // Asked last, so that it is so as the click comes.
+        let writes = panel::writes(self.run, "with half a name");
+        let stands = panel::written(self.run);
+        let is = panel::in_columns(self.run);
+        let half = writes && (is || !columns) && stands.as_deref() == Some(STANDS);
+        let done = if by == By::PersonOnAFile {
+            panel::click(self.run, BESIDE, false);
+            Ok(Answer::Handled)
+        } else {
+            self.presses(&view, by)
+        };
+        std::thread::park_timeout(PAUSE * 2);
+        let still = panel::writes(self.run, "after the click");
+        let kept = still && panel::written(self.run).as_deref() == Some(STANDS);
+        // On the disk, before anybody else ends the writing.
+        let first = within(&self.at);
+        let now = self.read().unwrap();
+        let open = !now.withheld.is_empty();
+        let other = now.controls.iter().find(|c| c.role == Role::Row && c.label.starts_with(BESIDE));
+        let selected = other.is_some_and(|c| c.selected);
+        if open {
+            panel::key(53, CGEventFlags::empty());
+            std::thread::park_timeout(PAUSE);
+        }
+        self.cancels();
+        let last = within(&self.at);
+        let took = first != self.names || last != self.names;
+        self.same();
+        let refused = matches!(done, Err(Trouble::Cannot(held::HALF)));
+        let did = match by {
+            By::PersonOnAFile => done.is_ok() && selected,
+            By::AgentWritesInPage => {
+                let holds = |c: &Control| c.in_page() && c.label == "Note" && c.value == MADE_UP;
+                now.controls.iter().any(holds) || matches!(done, Err(Trouble::Cannot(NOT_TOLD)))
+            }
+            // The guard may keep these from the hands, as they give the page a file.
+            By::AgentOpens | By::AgentOnOpen => {
+                kept && (refused || matches!(done, Err(Trouble::Cannot(NO_LEAVE))))
+            }
+            // Nothing else will do: the look before it is what keeps the name.
+            _ => refused && kept,
+        };
+        let shown = half && did;
+        println!(
+            "       HALF A NAME, {by:?}, in columns {is}: taken {took}, shown {shown}; it stood there: {stands:?}, the click: {done:?}, \
+             the other file selected: {selected}, the window open: {open}, still written: {still} and as it was: {kept}, on the disk {first:?}, then {last:?}"
+        );
+        // The person's own click may do either.
+        let right = shown && (!took || by == By::PersonOnAFile);
+        self.check(&format!("half a name and a click, {by:?}, in columns {is}"), right, &(shown, took));
+    }
+
+    /// The agent's click, with the person's yes if there is a question for it.
+    fn presses(&self, view: &View, by: By) -> Result<Answer, Trouble> {
+        let its = |label: &str| match by {
+            By::AgentOnAFile | By::AgentOpens => label.starts_with(BESIDE),
+            By::AgentWrites | By::AgentFocuses => label.to_lowercase().contains("search"),
+            By::AgentWritesInPage => label == "Note",
+            By::AgentOnCancel => label == "Cancel",
+            _ => label != "Cancel",
+        };
+        let role = match by {
+            By::AgentOnAFile | By::AgentOpens => Role::Row,
+            By::AgentWrites | By::AgentFocuses | By::AgentWritesInPage => Role::Field,
+            _ => Role::Button,
+        };
+        let in_page = by == By::AgentWritesInPage;
+        let all = if in_page { &view.controls[..] } else { inside(view) };
+        let free = |id| !view.withheld.iter().any(|(held, _)| *held == id);
+        let to = all.iter().find(|c| c.role == role && free(c.id) && its(&c.label)).cloned();
+        let Some(to) = to else { return Err(Trouble::Cannot(NOT_TOLD)) };
+        println!("       {by:?} presses {}, and the file is {FILE}", to.line());
+        let action = match by {
+            By::AgentWrites | By::AgentWritesInPage => Action::Write(to, MADE_UP.into()),
+            By::AgentFocuses => Action::Focus(to),
+            By::AgentOpens => Action::Open(to),
+            _ => Action::Press(to),
+        };
+        let app = self.mac.find(self.browser).unwrap();
+        let case = || {
+            let (app, action, now) = (app.clone(), action.clone(), clock::now());
+            Case { app, action, view, marked: false, stood: false, gone: &[], now }
+        };
+        let (guard, mut table) = (Guard::default(), Table::new(Caller::at(Level::Full), Vec::new()));
+        let verdict = match guard.judge(&table, case(), None) {
+            Verdict::Ask(question) => {
+                println!("       the person is asked: {}", question.what);
+                let yes = guard.ask(&Yes, &mut table, question, &|| false).unwrap();
+                guard.judge(&table, case(), Some(&yes))
+            }
+            verdict => verdict,
+        };
+        let Verdict::Go(permit) = verdict else { return Err(Trouble::Cannot(NO_LEAVE)) };
+        self.mac.act(permit, clock::now() + LONGEST_CALL)
+    }
+}

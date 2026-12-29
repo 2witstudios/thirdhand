@@ -54,7 +54,7 @@ pub const LONGEST_FILE: usize = 400;
 /// hears why, a minimised window costs the others nothing and is sent to the front only if the display is on, and what ends every window still counts it. And for such a page in an app that is no browser, where a key could go in unseen, and for a covered window, which costs the one in sight nothing. And 23 for a client that speaks for the person
 /// and whose first call is here before that is known: until then its rules wouldn't all count. And 9 for what is selected in a list that a page
 /// draws of options: a yes for one mail deleted another, and "OK" did what was selected unasked. And 45 for what a platform doesn't have used in the system's window for files: there a key,
-/// a text or a menu renamed the person's file or put it into the Trash, on Windows. On a Mac none was seen to, and it withholds nothing yet. And 18 for quitting in the middle
+/// a text or a menu renamed the person's file or put it into the Trash, on Windows. On a Mac none was seen to. And 18 for quitting in the middle
 /// of a step: the front stayed with the app it was lent to, and the person's next keys went there. And 352 for a
 /// question that stands at the person's phones and in the window at once, where the phone signs its answer: what both show,
 /// whose question is open, a lock meanwhile, and that nobody is asked the same again and again. And 285 to connect a phone by its code and take it
@@ -131,7 +131,13 @@ const APART: [(&[&str], usize); 8] = [
     // 23 are for Finder: on macOS 15 nobody has the front once the person's app has ended, and none was lent then.
     // 40 say what sort of thing is on the clipboard, by the names of its kinds.
     // And 18 for ctrl, where an app can go by the Control character: ctrl+Y was Control-Z on a Polish one.
-    (&["crates/mac/"], 8_520),
+    // 40 are for a field and its label that tell no window, as "Save As:" does: without them nobody's agent can name a file.
+    // 319 are for the system's windows for files: a text set as an agent's step sets one renamed the person's file (run 52485152516), and by
+    // the code a key or a menu could too. So what is known goes there and nothing else, looked at right before each.
+    // 29 look at what has the cursor before another field takes it: the name could be taken half written.
+    // 55: a click doesn't take a name that is being written either ("Cancel" did in Safari on 26), and a part of such a window that can't
+    // say what it is costs nobody the whole read.
+    (&["crates/mac/"], 8_963),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't

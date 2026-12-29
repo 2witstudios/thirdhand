@@ -12,6 +12,8 @@ const OFF_LIMITS: &[&str] = &[
     // The windows that ask the person for leave, thirdhand's own included.
     "com.apple.usernotificationcenter",
     "com.apple.loginwindow",
+    // It shows other apps' windows for files. There its button would open a file for a website, and nobody would know for which.
+    "com.apple.appkit.xpc",
     "com.apple.coreservices.uiagent",
     "com.apple.coreservicesuiagent",
     "com.apple.localauthentication",

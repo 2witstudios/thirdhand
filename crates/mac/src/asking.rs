@@ -213,7 +213,13 @@ impl Asking<'_> {
                 Some(words) => Some(words.clone()),
                 None => words(
                     || text.get("AXRole", self.until).map(|role| role.text()),
-                    || Ok(window(&text, self.until)? == window(el, self.until)?),
+                    || {
+                        let role = |el: &El| el.get("AXRole", self.until).map(|role| role.text());
+                        let [one, other] = [&text, el];
+                        together([one, other].map(|el| window(el, self.until)), |n| {
+                            sheet([one, other][n], |el| self.parent(el), role)
+                        })
+                    },
                     || text.get("AXValue", self.until),
                 )?,
             },
@@ -233,6 +239,40 @@ impl Asking<'_> {
         }
         Ok(about)
     }
+}
+
+/// How far up a window or a sheet is looked for.
+const LEVELS: usize = 16;
+
+/// Whether two things are in the same window, by what each says is its own. In the system's window for saving neither tells one
+/// (run 52471467890): then by what each is in. If only one of them tells, it isn't known.
+fn together<W: PartialEq>(
+    told: [Result<W, Lost>; 2],
+    sheet: impl Fn(usize) -> Result<W, Lost>,
+) -> Result<bool, Lost> {
+    match told {
+        [Err(Lost::Unclear | Lost::Nothing), Err(Lost::Unclear | Lost::Nothing)] => {
+            Ok(sheet(0)? == sheet(1)?)
+        }
+        [one, other] => Ok(one? == other?),
+    }
+}
+
+/// The first window or sheet around this. One on the way that can't tell its role could be one.
+fn sheet<W>(
+    el: &W,
+    up: impl Fn(&W) -> Result<W, Lost>,
+    role: impl Fn(&W) -> Result<String, Lost>,
+) -> Result<W, Lost> {
+    let mut at = up(el)?;
+    for _ in 0..LEVELS {
+        match role(&at)?.as_str() {
+            "" => break,
+            "AXWindow" | "AXSheet" => return Ok(at),
+            _ => at = up(&at)?,
+        }
+    }
+    Err(Lost::Unclear)
 }
 
 /// The window that this is in.
