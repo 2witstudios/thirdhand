@@ -13,10 +13,11 @@ use std::time::Duration;
 
 use hands::Hands;
 use hands::contract::Stage;
-use windows::Win32::Foundation::{CloseHandle, HWND};
+use windows::Win32::Foundation::{CloseHandle, HWND, WPARAM};
 use windows::Win32::System::Threading::{OpenThread, ResumeThread, SuspendThread, THREAD_SUSPEND_RESUME};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_X;
-use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_APP};
+use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, SendMessageW, WM_APP};
+use windows::core::{HSTRING, w};
 use windows_hands::Windows;
 
 mod person;
@@ -28,6 +29,11 @@ use stage::{Form, at_full, folder, open, wait};
 /// was heard.
 const NO_WAIT: Duration = Duration::from_millis(60);
 const ONE_WAIT: Duration = Duration::from_millis(130);
+
+fn named(title: &str) -> HWND {
+    // SAFETY: the names outlive the call.
+    unsafe { FindWindowW(w!("ContractForm"), &HSTRING::from(title)) }.unwrap()
+}
 
 fn pass(form: &Form, ms: u64) {
     let end = form.hands.now() + Duration::from_millis(ms);
@@ -125,6 +131,60 @@ fn a_click_that_isnt_heard_yet_counts() {
         }
     }
     assert!(wrong.is_empty(), "sent back: {wrong:?}");
+}
+
+/// The agent's window is the active one of an app behind. They click into their own window of that app, and for a moment the
+/// agent's is in front, as a question is that has just come up (run 52425611186).
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn a_click_into_another_window_of_that_app_counts_too() {
+    let folder = folder("another");
+    let form = open(&folder, 0, "two");
+    let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+    let (agents, own) = (named("Contract"), named("Theirs"));
+    let (engine, call) = at_full();
+    let mut wrong = Vec::new();
+    for round in 0..12 {
+        let how = ["heard late", "heard at once", "in another app"][round % 3];
+        switch_to(shown(theirs));
+        wait(&form.hands, "their app", || form.hands.person().front.theirs == Some(theirs));
+        pass(&form, 1300);
+        engine.act(&call, "Contract", &serde_json::json!([{ "do": "type", "target": "Name", "text": "a" }]));
+        // SAFETY: a window of the test's form, and the messages carry a number at most.
+        unsafe {
+            SendMessageW(agents, WM_APP + 1, Some(WPARAM(1)), None);
+            SendMessageW(agents, WM_APP + 2, None, None);
+        }
+        pass(&form, 100);
+        let mut first = String::new();
+        let mut clicks = || {
+            if how == "in another app" {
+                click_in(shown(theirs));
+                switch_to(agents);
+            } else {
+                click_in(own);
+            }
+            wait(&form.hands, "that app", || in_front() == Some(other));
+            first = person::title_in_front();
+            // Whoever looks now hears that it came.
+            form.hands.person();
+            pass(&form, 60);
+        };
+        if how == "heard at once" {
+            clicks()
+        } else {
+            unheard(&form.hands, clicks)
+        }
+        pass(&form, 500);
+        let (is, title) = (in_front(), person::title_in_front());
+        println!("{round}, {how}: first {first}, then {title:?} of {is:?}, {:?}", form.hands.person().front);
+        assert_eq!(first, "Contract", "the agent's window didn't come first, so this shows nothing");
+        let right = if how == "in another app" { is == Some(theirs) } else { title == "Theirs" };
+        if !right {
+            wrong.push((round, how));
+        }
+    }
+    assert!(wrong.is_empty(), "the front went to the wrong one: {wrong:?}");
 }
 
 #[test]
