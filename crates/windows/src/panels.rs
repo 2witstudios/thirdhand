@@ -26,11 +26,11 @@ const KEYS: &str =
 /// What shows files or folders in a dialog: today's windows, those of older apps, and the one that only chooses a folder.
 const VIEWS: [&str; 3] =
     ["DUIViewWndClassName", "SHELLDLL_DefView", "SHBrowseForFolder ShellNameSpace Control"];
-/// The box around the name of a file that is to be saved, and the field in it. In a window that opens files it is [`files::NAME`].
-const SAVED_AS: &str = "AppControlHost";
+/// The field for the name of a file that is to be saved. In a window that opens files it is [`files::NAME`].
 const SAVED: usize = 1001;
-/// The same fields as UI Automation names them, and the one that searches, which has no window of its own.
-const FIELDS: [&str; 3] = ["1148", "FileNameControlHost", SEARCHES];
+/// The same fields as UI Automation names them, the second by the box around it, and the one that searches, which has no window of its own.
+const FIELDS: [&str; 3] = ["1148", SAVED_IN, SEARCHES];
+const SAVED_IN: &str = "FileNameControlHost";
 const SEARCHES: &str = "SearchEditBox";
 /// A chain of windows is less long than this.
 const DEEP: usize = 40;
@@ -114,11 +114,14 @@ enum Place {
 }
 
 fn place(cursor: isize, until: Moment) -> Place {
-    let around = || std::iter::successors(Some(cursor), |w| parent(*w).filter(|p| p != w)).take(DEEP);
     let number = id_in_parent(cursor);
     match &*class(cursor) {
         "Edit" if number == files::NAME => Place::Path,
-        "Edit" if number == SAVED && around().any(|w| class(w) == SAVED_AS) => Place::Path,
+        // A number that any field could have. No window's class tells the box around this one, only UI Automation does.
+        "Edit" if number == SAVED => match told(until, move || uia::window(cursor, true).ok()?.around()) {
+            Some((id, _)) if id == SAVED_IN => Place::Path,
+            _ => Place::Unknown,
+        },
         "Edit" => Place::Unknown,
         "Button" if [IDOK, IDCANCEL].iter().any(|b| b.0 as usize == number) => Place::Button,
         "SysTreeView32" | "SysListView32" => Place::List,
@@ -126,8 +129,20 @@ fn place(cursor: isize, until: Moment) -> Place {
     }
 }
 
-/// The same of what has no window of its own. Asked on another thread: an app can stop answering halfway.
+/// The same of what has no window of its own.
 fn drawn(until: Moment) -> Place {
+    match told(until, uia::focused) {
+        Some((id, _)) if id == SEARCHES => Place::Search,
+        Some((_, class)) if ["UIItem", "UIItemsView"].contains(&&*class) => Place::List,
+        _ => Place::Unknown,
+    }
+}
+
+/// The name and the class that UI Automation has for something. Asked on another thread: an app can stop answering halfway.
+fn told(
+    until: Moment,
+    what: impl FnOnce() -> Option<uia::Element> + Send + 'static,
+) -> Option<(String, String)> {
     let (tell, told) = channel();
     std::thread::spawn(move || {
         let names = |e: uia::Element| {
@@ -137,13 +152,9 @@ fn drawn(until: Moment) -> Place {
             let class = e.ask(|e| unsafe { e.CurrentClassName() }).ok()?;
             Some((id.to_string(), class.to_string()))
         };
-        tell.send(uia::focused().and_then(names))
+        tell.send(what().and_then(names))
     });
-    match told.recv_timeout(clock::left(until)).ok().flatten() {
-        Some((id, _)) if id == SEARCHES => Place::Search,
-        Some((_, class)) if ["UIItem", "UIItemsView"].contains(&&*class) => Place::List,
-        _ => Place::Unknown,
-    }
+    told.recv_timeout(clock::left(until)).ok().flatten()
 }
 
 /// Whether this key goes there. Most others work on the chosen file, or on the window: Ctrl+Shift+N makes a folder from any of these.
