@@ -11,6 +11,7 @@ mod pasted;
 #[allow(dead_code)]
 mod raw;
 mod slow;
+mod unopened;
 mod whose;
 
 use std::io::{BufRead, BufReader, Write};
@@ -84,6 +85,7 @@ fn answer(mut to: TcpStream, port: u16) {
         () if asked.contains("/opened") => opened::PAGE,
         () if asked.contains("/older") => older::PAGE,
         () if asked.contains("/newer") => older::NEWER,
+        () if asked.contains("/lists") => unopened::PAGE,
         () => PAGE,
     }
     .replace("PORT", &port.to_string());
@@ -216,6 +218,10 @@ fn sites(browser: &str, port: u16) {
         pasted::tries(&mac, &app);
     });
     let opened = wrong("an opened list", &|| opened::asks(browser, &mac, &app, page));
+    let shut = wrong("a list that is shut", &|| {
+        page("lists");
+        unopened::tries(browser, &mac, &app);
+    });
     // Back to the first page.
     show(browser, port, &address);
     // WebKit makes some of a page's things anew just after it is loaded (run 52108948710), so two reads have to agree.
@@ -227,7 +233,7 @@ fn sites(browser: &str, port: u16) {
     reads("reads of the page", 1200);
     // Last, as it leaves a second window open.
     let two = wrong("two windows", &|| older::names(browser, &mac, &app, port));
-    assert!(!pasted && !opened && !two, "told above");
+    assert!(!pasted && !opened && !shut && !two, "told above");
 }
 
 /// Does it, with leave to do anything.

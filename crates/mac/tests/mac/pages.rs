@@ -5,6 +5,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::Mutex;
 
 use super::cases::{CASES, TURNS};
+use super::keyed;
 
 /// Where the browser is to go next. The page that it shows asks for it.
 pub(super) static NEXT: Mutex<Option<String>> = Mutex::new(None);
@@ -43,6 +44,7 @@ fn page(path: &str, port: u16) -> Option<String> {
             ("MANY", "/i/many"),
             ("HOLDS", "/i/holds"),
             ("BODY", "/i/body"),
+            ("KEYED", "/i/keyed-"),
             ("THERE", "/i/inner"),
         ]
         .iter()
@@ -56,6 +58,7 @@ fn page(path: &str, port: u16) -> Option<String> {
         if let Some(how) = name.strip_prefix("written-") {
             return Some(written(how, "Inner title"));
         }
+        let (name, hides) = name.strip_suffix("-hides").map_or((name, false), |name| (name, true));
         let body = match name {
             "inner" => PARTS.to_owned(),
             "cursor" => format!(
@@ -70,12 +73,14 @@ fn page(path: &str, port: u16) -> Option<String> {
             "holds" => set("<p>Inner middle</p><iframe role=none src=HERE></iframe>"),
             "unselectable" => format!("<style>*{{user-select:none;-webkit-user-select:none}}</style>{PARTS}"),
             "picture" => format!("<img alt='Inner button' width=30 height=30 src='{DOT}'>"),
-            _ => return None,
+            _ => format!("{PARTS}{}", keyed::script(name.strip_prefix("keyed-")?)),
         };
-        return Some(format!("<!doctype html><title>Inner title</title>{body}"));
+        let hidden = if hides { " aria-hidden=true" } else { "" };
+        return Some(format!("<!doctype html><html{hidden}><title>Inner title</title><body{hidden}>{body}"));
     }
     let name = path.strip_prefix("/p/")?;
-    let (_, body) = CASES.iter().map(|c| (c.0, c.1)).chain(TURNS.iter().copied()).find(|c| c.0 == name)?;
+    let of = CASES.iter().map(|c| (c.0, c.1)).chain(TURNS.iter().copied()).find(|c| c.0 == name);
+    let body = &of.map(|c| c.1.to_owned()).or_else(|| keyed::frame(name))?;
     if name.starts_with("top-") {
         return Some(written(body, &format!("Case {name}.")) + GOES_ON);
     }

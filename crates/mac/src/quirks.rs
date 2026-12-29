@@ -352,6 +352,13 @@ pub(crate) fn symbol(library: &CStr, name: &CStr) -> Option<NonNull<c_void>> {
     }
 }
 
+/// Whether a pop-up on a page is the browser's own list, by whether it says that it has a pop-up and whether it can be told to
+/// expand. WebKit tells nothing inside its own. Only those can be told to expand, whatever the page calls them, and every
+/// page's button says that it has one (run 52603834763). What can't be told from the browser's own counts as one.
+pub(crate) fn browsers_own(says: Option<bool>, expands: bool) -> bool {
+    expands || says != Some(true)
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/quirks.rs"]
 mod tests;

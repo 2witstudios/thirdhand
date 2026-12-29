@@ -4,7 +4,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod cases;
+mod keyed;
 mod pages;
+mod plain;
 mod says_no;
 mod turned;
 
@@ -57,6 +59,8 @@ struct Trial {
     /// Where it was sent last, to be shown by hand if the page before doesn't go there.
     wrong: Vec<String>,
     took: Vec<Duration>,
+    /// How many pages with a paper in them were read, and in how many it was told.
+    papers: (u32, u32),
 }
 
 impl Trial {
@@ -64,7 +68,7 @@ impl Trial {
         let mac = Arc::new(Mac::default());
         let engine = Engine::new(mac.clone(), Limits::default());
         let (own, other) = (format!("127.0.0.1:{port}"), format!("localhost:{port}"));
-        Trial { browser, port, mac, engine, own, other, wrong: Vec::new(), took: Vec::new() }
+        Trial { browser, port, mac, engine, own, other, wrong: Vec::new(), took: Vec::new(), papers: (0, 0) }
     }
 
     fn all(mut self) -> Vec<String> {
@@ -82,10 +86,14 @@ impl Trial {
             self.case(name, *want);
             println!("       {:?} for it", clock::now().since(from));
         }
+        if wanted("keyed") {
+            self.keyed();
+        }
         // Last, as its tab stays open and is called by its whole address.
         if wanted("paper") {
             self.paper();
         }
+        println!("       {} of {} PDFs in a page were told", self.papers.1, self.papers.0);
         self.took.sort();
         let at = |part: usize| self.took.get(self.took.len() * part / 100).copied().unwrap_or_default();
         println!("       {} reads: half within {:?}, 95 of 100 within {:?}", self.took.len(), at(50), at(95));
@@ -264,13 +272,21 @@ impl Trial {
         }
         lines.dedup();
         lines.iter().take(16).for_each(|l| println!("       {l}"));
-        if inner == 0 && want != Want::Maybe {
+        let paper = name.starts_with("pdf");
+        self.papers = (self.papers.0 + u32::from(paper), self.papers.1 + u32::from(paper && inner > 0));
+        if paper && self.browser == "Safari" {
+            // Safari can leave one out by itself (`docs/mac.md`). If it doesn't, one that isn't told is the hands' fault.
+            let (says, gone) = plain::says(app.run as i32, "Inner paper");
+            let told = if inner > 0 { "told" } else { "NOT SHOWN" };
+            println!(
+                "       the PDF: {told}. Safari itself tells it: {says}, and lists {gone} things that are gone"
+            );
+            let there = |v: &View| v.controls.iter().any(|c| words(c).contains("Inner"));
+            if inner == 0 && says && self.until(1500, there).is_none() {
+                self.bad(name, "the PDF isn't told at all, though Safari tells it".into());
+            }
+        } else if inner == 0 && want != Want::Maybe {
             self.bad(name, "the frame isn't told at all".into());
-        }
-        // A paper in a page of Safari is told, though nobody can say whose it is.
-        let paper = ["pdf-frame", "pdf-frame-none", "pdf-object", "pdf-embed", "pdf-same"].contains(&name);
-        if inner == 0 && paper && self.browser == "Safari" {
-            self.bad(name, "the PDF isn't told at all".into());
         }
         if inner == 0 && want == Want::Maybe {
             println!("       NOT SHOWN: nothing of what is in the frame is told");
@@ -310,7 +326,8 @@ impl Trial {
             println!("       {} things on the page", view.controls.iter().filter(|c| c.in_page()).count());
         }
         if name == "ordinary" {
-            self.opens_a_list(name);
+            self.opens_no_list(name);
+            self.uses_the_pages_list(name);
         }
         let button = view.controls.iter().find(|c| words(c).contains("Inner button") && c.role.acts());
         match want {

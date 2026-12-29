@@ -315,7 +315,19 @@ the mend that was so in both browsers on macOS 15 and 26, and with it in none of
 - **Safari doesn't say.** Each part of a page tells where its page's text begins (`AXStartTextMarker`). If that is another place than the
   page itself tells, or none, the part is another page's, and its website can't be told, also if it is the same as the page's around it. A
   page can change between the two answers, so both are asked anew, three times at most.
-- **A PDF inside a page can't be told in Safari**, also if it is the page's own (run 52561581917). Neither its text nor anything else in it tells a place where it begins, and nothing in it has an address. In an ordinary frame the page around the PDF does have the address of the PDF, but thirdhand doesn't go by that yet. All of it is one page that can't be told, however many parts Safari gives it: with a page for each part, the engine took the outer ones for empty and left the PDF out for everybody, at Full too (run 52578100395). By itself in a tab, a PDF's text is there after about 11 seconds, outside of any page (macOS 15, same run). The engine takes a browser's window without a page for a website that can't be told, so the rules for websites hold there. Before the mend a PDF was told as the page's own, whoever's it was, unless it stood in such a frame. Chrome shows a PDF in a page of its own that can't be told either. It still said that it was loading after about 12 seconds, though the PDF's words were there by then, and it did so before the mend too.
+- **A PDF inside a page can't be told in Safari**, also if it is the page's own (run 52561581917). Neither its text nor anything else in it tells a place where it begins, and nothing in it has an address. In an ordinary frame the page around the PDF does have the address of the PDF, but thirdhand doesn't go by that yet. All of it is one page that can't be told, however many parts Safari gives it: with a page for each part, the engine took the outer ones for empty and left the PDF out for everybody, at Full too (run 52578100395). By itself in a tab, a PDF's text is outside of any page. It was there after 10.6 to 11.5 seconds on macOS 15 (same run). On macOS 26 it was there after 10.8 seconds, and the second one at the first read (same run), and after 0.5 seconds in run 52588107808, where the rows before had opened other PDFs in the same Safari. Perhaps only the first one is slow; that isn't measured. The engine takes a browser's window without a page for a website that can't be told, so the rules for websites hold there. Before the mend a PDF was told as the page's own, whoever's it was, unless it stood in such a frame. Chrome shows a PDF in a page of its own that can't be told either. It still said that it was loading after about 12 seconds, though the PDF's words were there by then, and it did so before the mend too.
+- **Safari can leave a PDF in a page out altogether.** With PDFs opened one after the other in the same Safari, 89 of 100 were missing with
+  the mend and 90 of 100 without it (macOS 15 and 26, 50 each, five ways to put one into a page, run 52609331804). Most that were told were among
+  the first five. A read with macOS's own calls didn't find them either, nor did a look 15 seconds later: Safari lists something in the PDF's place,
+  and macOS says of it that it is gone (`kAXErrorInvalidUIElement`). The agent hears the rest of the page and not that something is missing.
+  With a Never for another website, space and x were refused in all 179. Why Safari does it isn't known, and whether loading the page
+  again helps isn't measured, nor what a key does if the person put the cursor into such a PDF.
+  Whether thirdhand's own reading sets it off isn't measured either: that half of the trial could never read the page. The rows call one that Safari tells and
+  the hands don't a fault, and else say that it isn't shown.
+- **Keys go by what the browser names.** While the cursor was in a frame of a website with a Never, both browsers always named the
+  button or field in the frame itself (`AXFocusedUIElement`), however the frame was hidden, so each key was refused: 192 of 192 on
+  macOS 15 and on 26 (run 52610571303, `crates/mac/tests/mac/keyed.rs`). A browser that named the page around the frame, the frame's box or
+  nothing would have its keys judged by the page around it alone. None did; the row is red if one does.
 - **What it costs** can't be seen among the rest: half of the reads of the rows took up to 17 ms with it, and up to 19 ms without.
 - **Not noticed:** Chrome answers for a whole window at once, and what it couldn't tell there is left out without a word. A frame whose
   address was left out like that would be the page's own. By Chromium's source that answer is only ever left out where there is no address,
@@ -394,8 +406,18 @@ just before. Nothing else here opens a menu: no context menu, no menu button on 
   option shown than before says that a key may have gone there: asked right after, and once more when the 10 s are over. **Known
   limits:** a key that shut such a list and chose nothing, as Escape does, leaves no sign and isn't told; nor is one if the app
   doesn't say what its list shows.
-- A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
+- A browser's own list on a page (`<select>`) is never opened. Typing the option's name into the closed list is the way that
   was decided on; it isn't built yet, and the hands say that they can't.
+- **Which list is the browser's own:** Chrome has the chosen option inside it, or all of them if the page calls it a link.
+  Safari tells nothing inside, so each was taken for a page's button and pressed: it stood open over the person's work, 4 s after
+  the click and longer (macOS 15 and 26, run 52603834763). But `AXExpanded` can be set on each of Safari's own pop-up lists, also on
+  an empty one and one that the page calls a button or a link, and on none of the page's own buttons there. Those all say
+  `AXHasPopup`. A pop-up with the first sign or without the second counts as the browser's own.
+  A combobox that a page makes says `AXHasPopup` too, and in Safari its `AXExpanded` can be set as well (macOS 15 and 26, run
+  52618655545). It has another role, `AXComboBox`, so it isn't judged by these signs and is still used.
+- **Keys open it too,** from behind and in front (macOS 15 and 26, run 52607122966): with the cursor on it, space, up and down do in Chrome and
+  Safari, whatever else is held, and f4 in Chrome. They are refused there. Return, left, right, home, end and page down don't open it. A letter
+  chooses at once and the list stays shut. Behind another app Safari doesn't say where the cursor is, so no key goes there at all.
 
 ## Some controls on a page take only a real click
 

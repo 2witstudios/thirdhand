@@ -229,15 +229,29 @@ impl Session {
     }
 
     /// Whether this is a list of the browser's own, which a page's other pop-ups aren't. Shut, one in Chrome has
-    /// just its chosen option inside, and a menu only while it is open.
+    /// just its chosen option inside, and a menu only while it is open. If the page calls it a link, it has all of them.
     pub(crate) fn is_browsers_list(&self, el: &El, until: Moment) -> Result<bool, No> {
+        let role = el.get("AXRole", until)?.text();
+        if role == "AXPopUpButton" {
+            let says = match el.get("AXHasPopup", until) {
+                Err(Lost::Nothing) => None,
+                says => says?.flag(),
+            };
+            if quirks::browsers_own(says, el.takes("AXExpanded", until)?) {
+                return Ok(true);
+            }
+        }
+        let pops = matches!(role.as_str(), "AXPopUpButton" | "AXMenuButton" | "AXComboBox");
         let inside = match el.get("AXChildren", until) {
             Err(Lost::Nothing) => return Ok(false),
             inside => inside?.elements(),
         };
-        for c in inside {
-            if matches!(c.get("AXRole", until)?.text().as_str(), "AXMenu" | "AXMenuItem") {
-                return Ok(true);
+        for c in inside.into_iter().take(20) {
+            match c.get("AXRole", until)?.text().as_str() {
+                // A menu that a page draws has these in it, and what is around it has the menu.
+                "AXMenuItem" if pops || !role.starts_with("AXMenu") => return Ok(true),
+                "AXMenu" if pops => return Ok(true),
+                _ => {}
             }
         }
         Ok(false)
