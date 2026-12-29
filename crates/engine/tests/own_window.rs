@@ -108,6 +108,21 @@ fn an_app_they_go_to_ends_it() {
     assert_eq!((front.theirs, front.window), (Some(2), Window::Theirs));
 }
 
+/// What was counted of their keys stays as it was once the app has ended, which it does long after the call here. While it
+/// ran, the made-up app doesn't count one that went to our window of their own app. No platform tells that window yet.
+#[test]
+fn the_end_of_an_app_changes_nothing_about_a_key_before_it() {
+    let desk = desk();
+    (desk.fake.world().clings, desk.fake.world().key) = (2, Some((5, 0)));
+    let _ = desk.does(&TWICE[..1]);
+    assert_eq!((window(&desk), desk.fake.world().busy.len()), (Window::Ours, 1));
+    let before = desk.fake.world().keyed.clone();
+    desk.fake.world().by_itself(1, Duration::from_millis(400), Does::Quit);
+    desk.fake.pass(Duration::from_secs(1));
+    assert_ne!(desk.fake.person().front.app, Some(1));
+    assert_eq!(desk.fake.world().keyed, before);
+}
+
 fn ms(ms: u64) -> Moment {
     Moment(Duration::from_millis(ms))
 }

@@ -86,6 +86,7 @@ impl<'a> Run<'a> {
         let forward = self.forward().map_err(Undone::Over)?;
         let before = self.table.noted();
         self.table.note(self.at, &by, true);
+        self.refs.borrow_mut().held.acts(&self.watch.app, &permit, &self.seen, self.at);
         if !lend {
             self.table.note(self.at, permit.by(), true);
             let still = self.watch.are_still().inspect(|at| permit.pause(*at));
@@ -115,6 +116,7 @@ impl<'a> Run<'a> {
             self.table.strange.set(self.refs.borrow().strange(view));
             let case = Case { app: app.clone(), action, view, gone: &gone, marked, stood, now };
             let Verdict::Go(permit) = self.guard.judge(self.table, case, yes.as_ref()) else { return None };
+            self.refs.borrow_mut().held.acts(&app, &permit, view, self.at);
             // It may be other rules that let it through as it is now.
             self.table.take_back(came);
             self.table.note(self.at, permit.by(), true);

@@ -28,11 +28,11 @@ fn letters(s: &str) -> String {
 }
 
 /// The control with this ref. In the first window that was read, what can be used and what is cut is numbered from the
-/// top. Of what came later nothing is known.
+/// top. What turns the text around isn't shown and doesn't count. Of what came later nothing is known.
 fn by_ref(target: &str, world: &World) -> Option<Option<Id>> {
     let n: usize = target.strip_prefix('e')?.parse().ok()?;
     let first = &world.history.first()?.controls;
-    let cut = |s: &str| s.replace("\r\n", "\n").chars().count() > 160;
+    let cut = |s: &str| s.replace("\r\n", "\n").replace('\u{202e}', "").chars().count() > 160;
     let numbered = |c: &&Control| c.role.acts() || cut(&c.label) || cut(&c.value);
     Some(first.iter().filter(numbered).nth(n.checked_sub(1)?).map(|c| c.id))
 }
