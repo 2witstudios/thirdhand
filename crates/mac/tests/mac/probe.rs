@@ -6,9 +6,14 @@ use std::time::{Duration, Instant};
 
 use hands::App;
 use mac_hands::{Mac, front};
-use objc2_application_services::AXUIElement;
-use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CFType};
-use objc2_core_graphics::{CGEvent, CGEventSource, CGEventSourceStateID};
+use objc2_application_services::{AXUIElement, AXValue, AXValueType};
+use objc2_core_foundation::{
+    CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGSize,
+};
+use objc2_core_graphics::{
+    CGEvent, CGEventSource, CGEventSourceStateID, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowLayer,
+    kCGWindowNumber, kCGWindowOwnerName, kCGWindowOwnerPID,
+};
 
 use super::{lines, named, until};
 
@@ -23,7 +28,7 @@ pub(super) const PAGE: &str = r#"<!doctype html><title>Selects</title>
 <script>
 const all = [];
 for (const name of ["Birch", "Cedar", "Delete the order"]) s.append(new Option(name));
-const say = what => { all.push(what); done.textContent = "Done: " + all.join(", ") + "; it is " + s.value; };
+const say = what => { all.push(what); done.textContent = "Done: " + all.join(", ") + "; it is " + s.selectedIndex + " " + s.value; };
 for (const e of ["input", "change", "focus", "blur", "keydown", "mousedown", "click"]) s.addEventListener(e, () => say(e));
 again.onclick = () => { all.length = 0; s.selectedIndex = 0; done.textContent = "Done: nothing"; };
 </script>"#;
@@ -102,13 +107,17 @@ fn all_in(el: &AXUIElement, role: &str, depth: usize, into: &mut Vec<El>) {
     }
 }
 
-/// The menu that has the options now, and where it was found.
+/// What it is called: Chrome's options have it as their value.
+fn called(el: &AXUIElement) -> String {
+    Some(raw::title(el)).filter(|t| !t.is_empty()).or_else(|| text(el, "AXValue")).unwrap_or_default()
+}
+
+/// The menu that has the options now, where it was found, and they.
 fn menu(whole: &AXUIElement, select: &AXUIElement) -> Option<(&'static str, El, Vec<El>)> {
-    let options = |m: &El| kids(m).into_iter().filter(|o| !raw::title(o).is_empty()).collect::<Vec<_>>();
     let full = |place, all: Vec<El>| {
         all.into_iter().find_map(|m| {
-            let has = options(&m);
-            has.iter().any(|o| raw::title(o) == "Cedar").then_some((place, m, has))
+            let has = kids(&m);
+            has.iter().any(|o| called(o) == "Cedar").then_some((place, m, has))
         })
     };
     let mut inside = Vec::new();
@@ -116,10 +125,43 @@ fn menu(whole: &AXUIElement, select: &AXUIElement) -> Option<(&'static str, El, 
     full("in the select", inside).or_else(|| {
         let beside = kids(whole).into_iter().filter(|k| text(k, "AXRole").as_deref() == Some("AXMenu")).collect();
         full("in the app", beside)
-    }).or_else(|| {
-        let on = get(whole, "AXFocusedUIElement").1?.downcast::<AXUIElement>().ok()?;
-        full("with the cursor", vec![on])
     })
+}
+
+/// All windows above the ordinary ones: the number, the level and whose.
+fn above() -> Vec<(i64, i64, i64, String)> {
+    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionAll, 0).unwrap();
+    // SAFETY: it is a list of such dictionaries, as its documentation says.
+    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
+    let of = |w: &CFDictionary<CFString, CFType>| {
+        let number = |key| w.get(key)?.downcast_ref::<CFNumber>()?.as_i64();
+        // SAFETY: names that the system defines and never changes.
+        let (id, level, owner, name) =
+            unsafe { (kCGWindowNumber, kCGWindowLayer, kCGWindowOwnerPID, kCGWindowOwnerName) };
+        let name = w.get(name).and_then(|n| Some(n.downcast_ref::<CFString>()?.to_string())).unwrap_or_default();
+        Some((number(id)?, number(level)?, number(owner)?, name)).filter(|(_, level, ..)| *level > 0)
+    };
+    all.iter().filter_map(|w| of(&w)).collect()
+}
+
+fn place(el: &AXUIElement) -> Option<(CGPoint, CGSize)> {
+    let (mut at, mut size) = (CGPoint::new(0.0, 0.0), CGSize::new(0.0, 0.0));
+    let (a, b) = (get(el, "AXPosition").1?.downcast::<AXValue>().ok()?, get(el, "AXSize").1?.downcast::<AXValue>().ok()?);
+    // SAFETY: the places are ours to write to, and of the sort that is asked for.
+    unsafe {
+        a.value(AXValueType::CGPoint, NonNull::from(&mut at).cast());
+        b.value(AXValueType::CGSize, NonNull::from(&mut size).cast());
+    }
+    Some((at, size))
+}
+
+fn at(whole: &AXUIElement, x: f64, y: f64) -> Option<El> {
+    let mut out: *const AXUIElement = std::ptr::null();
+    // SAFETY: the place is ours to write to, and what it is given belongs to us.
+    unsafe {
+        let _ = whole.copy_element_at_position(x as f32, y as f32, NonNull::from(&mut out));
+        NonNull::new(out.cast_mut()).map(|p| CFRetained::from_raw(p))
+    }
 }
 
 fn ms(from: Instant) -> u128 {
@@ -128,6 +170,24 @@ fn ms(from: Instant) -> u128 {
 
 fn wait(ms: u64) {
     std::thread::park_timeout(Duration::from_millis(ms));
+}
+
+/// Does something to the list from another thread, since a browser may answer only once the list is shut.
+fn opens(pid: i32, how: &'static str) -> Instant {
+    let (ready, go) = channel();
+    std::thread::spawn(move || {
+        let mine = raw::find(pid, "AXPopUpButton", "Size").expect("no list");
+        // SAFETY: takes any time.
+        let _ = unsafe { mine.set_messaging_timeout(3.0) };
+        ready.send(Instant::now()).unwrap();
+        if how == "AXExpanded" {
+            // SAFETY: a yes, where the app may say no.
+            let _ = unsafe { mine.set_attribute_value(&CFString::from_static_str(how), CFBoolean::new(true)) };
+        } else {
+            does(&mine, how);
+        }
+    });
+    go.recv().unwrap()
 }
 
 pub(super) fn tries(browser: &str, mac: &Mac, app: &App, page: &dyn Fn(&str)) {
@@ -149,105 +209,111 @@ pub(super) fn tries(browser: &str, mac: &Mac, app: &App, page: &dyn Fn(&str)) {
         el
     };
     let again = || {
+        escape(pid);
+        wait(300);
         raw::press(&raw::find(pid, "AXButton", "Again").expect("no button"));
         wait(300);
     };
-    assert!(Command::new("open").args(["-a", "TextEdit"]).status().unwrap().success());
-    wait(1500);
-    println!("       PROBE {browser} behind {:?}, its own number is {pid}: shut", front::now().app);
-    tells(&select(), 0);
+    let front = |name: &str| {
+        assert!(Command::new("open").args(["-a", name]).status().unwrap().success());
+        wait(1500);
+    };
+    front("TextEdit");
+    println!("       PROBE {browser} behind {:?}, its own number is {pid}", front::now().app);
 
-    println!("       PROBE {browser}: chosen while it is shut");
-    let cedar = CFString::from_static_str("Cedar");
-    // SAFETY: a text and a yes, where the app may say no.
-    let set = |el: &AXUIElement, name, to: &CFType| unsafe { el.set_attribute_value(&CFString::from_static_str(name), to) }.0;
-    println!("       PROBE   AXValue on it: {}, done: {}", set(&select(), "AXValue", &cedar), done());
-    again();
-    let mut items = Vec::new();
-    for role in ["AXMenuItem", "AXStaticText"] {
-        all_in(&select(), role, 3, &mut items);
-    }
-    for item in items {
-        let name = raw::title(&item);
-        println!("       PROBE   AXSelected on “{name}”: {}, done: {}", set(&item, "AXSelected", CFBoolean::new(true)), done());
-        again();
-        if !names(&item, true).is_empty() {
-            println!("       PROBE   AXPress on “{name}”: {}, done: {}", does(&item, "AXPress"), done());
-            does(&select(), "AXCancel");
-            again();
+    // Where the list shows up, by every way to open it.
+    for where_ in ["behind", "in front"] {
+        if where_ == "in front" {
+            front(browser);
         }
-    }
-
-    for n in 0..14 {
+        for how in ["AXPress", "AXShowMenu", "AXExpanded"] {
+            again();
+            let before = above();
+            let el = select();
+            let (p, s) = place(&el).unwrap();
+            opens(pid, how);
+            wait(700);
+            let new: Vec<_> = above().into_iter().filter(|w| !before.contains(w)).collect();
+            println!("       PROBE {browser} {where_}, {how}: front {:?}, windows that came {new:?}, options {}", front::now().app, menu(&whole, &el).is_some());
+            for down in [0.0, 25.0, 45.0] {
+                let hit = at(&whole, p.x + 15.0, p.y + s.height / 2.0 + down);
+                println!("       PROBE   {down} below it: {:?}", hit.map(|h| (text(&h, "AXRole"), called(&h))));
+            }
+            let on = get(&whole, "AXFocusedUIElement").1.and_then(|v| v.downcast::<AXUIElement>().ok());
+            println!("       PROBE   the cursor: {:?}; the page: {}", on.map(|h| (text(&h, "AXRole"), called(&h))), done());
+        }
         again();
-        let picks = n >= 8;
+    }
+    front("TextEdit");
+
+    // By keys, while it is shut.
+    for (key, name) in [(8, "c"), (125, "down")] {
+        again();
+        // SAFETY: a yes, where the app may say no.
+        let set = unsafe { select().set_attribute_value(&CFString::from_static_str("AXFocused"), CFBoolean::new(true)) };
+        wait(300);
+        press_key(pid, key);
+        wait(300);
+        println!("       PROBE {browser}, the key {name} from behind, focus {}: open {}, the page: {}", set.0, menu(&whole, &select()).is_some(), done());
+    }
+    if menu_never(browser) {
+        return;
+    }
+    for n in 0..20 {
+        again();
         let el = select();
-        let (ready, go) = channel();
-        let (tell, told) = channel();
-        std::thread::spawn(move || {
-            let mine = raw::find(pid, "AXPopUpButton", "Size").expect("no list");
-            // SAFETY: as above.
-            let _ = unsafe { mine.set_messaging_timeout(3.0) };
-            ready.send(()).unwrap();
-            wait(100);
-            let from = Instant::now();
-            tell.send((from, None)).unwrap();
-            let said = does(&mine, "AXPress");
-            tell.send((from, Some((said, ms(from))))).unwrap();
-        });
-        go.recv().unwrap();
-        let from = told.recv().unwrap().0;
+        let from = opens(pid, "AXPress");
         let mut seen = None;
         while seen.is_none() && ms(from) < 2000 {
             seen = menu(&whole, &el).map(|m| (ms(from), m));
             wait(1);
         }
-        let Some((at, (place, menu_el, options))) = seen else {
-            println!("       PROBE {browser} {n}: no menu with the options in 2 s; front {:?}; the press said {:?}", front::now().app, told.try_iter().last());
-            if n == 0 {
-                kids(&whole).iter().for_each(|k| println!("       PROBE   in the app: {:?} “{}”", text(k, "AXRole"), raw::title(k)));
-                tells(&el, 0);
-            }
-            escape(pid);
-            println!("       PROBE   after Escape: {}", done());
+        let Some((came, (place, menu_el, options))) = seen else {
+            println!("       PROBE {browser} {n}: no options in 2 s");
             continue;
         };
-        let front_then = front::now().app;
-        if n == 0 {
-            tells(&menu_el, 1);
-        }
-        let shown: Vec<_> = options.iter().map(|o| raw::title(o)).collect();
+        let cedar = options.iter().find(|o| called(o) == "Cedar").unwrap();
+        // While it is open; or first shut, by its own word or by the key, and pressed a while later.
+        let how = if n < 6 { "AXPress on Cedar" } else if n < 14 { "AXCancel" } else { "Escape" };
         let act = Instant::now();
-        let said = if picks {
-            let item = options.iter().find(|o| raw::title(o) == "Cedar").unwrap();
-            does(item, "AXPress")
-        } else {
-            does(&menu_el, "AXCancel")
+        let said = match n {
+            0..6 => does(cedar, "AXPress"),
+            6..14 => does(&menu_el, "AXCancel"),
+            _ => {
+                escape(pid);
+                0
+            }
         };
         let answered = ms(act);
-        let mut escaped = None;
         while menu(&whole, &el).is_some() && ms(act) < 1500 {
-            if ms(act) > 700 && escaped.is_none() {
-                escaped = Some(ms(act));
-                escape(pid);
-            }
             wait(1);
         }
         let gone = ms(act);
-        println!(
-            "       PROBE {browser} {n}: {shown:?} {place} after {at} ms; {} said {said} after {answered} ms, gone after {gone} ms, Escape {escaped:?}; front {front_then:?}, then {:?}; the press said {:?}; done: {}",
-            if picks { "AXPress on Cedar" } else { "AXCancel" },
-            front::now().app,
-            told.try_iter().last().and_then(|t| t.1),
-            done()
-        );
+        let front = front::now().app;
+        let first = done();
+        println!("       PROBE {browser} {n}: {:?} {place} after {came} ms; {how} said {said} after {answered} ms, gone after {gone} ms; front {front:?}; the page: {first}", options.iter().map(|o| called(o)).collect::<Vec<_>>());
+        if n >= 6 {
+            wait(1000);
+            let held = called(cedar);
+            let said = does(cedar, "AXPress");
+            println!("       PROBE   the held one says “{held}”, pressed while it is shut: {said}; open {}; the page: {}", menu(&whole, &el).is_some(), done());
+        }
     }
 }
 
+/// Safari told no options in the run before (52571909692).
+fn menu_never(browser: &str) -> bool {
+    browser == "Safari"
+}
+
 fn escape(pid: i32) {
+    press_key(pid, 53);
+}
+
+fn press_key(pid: i32, key: u16) {
     let source = CGEventSource::new(CGEventSourceStateID::Private);
     for down in [true, false] {
-        let key = CGEvent::new_keyboard_event(source.as_deref(), 53, down);
+        let key = CGEvent::new_keyboard_event(source.as_deref(), key, down);
         CGEvent::post_to_pid(pid, key.as_deref());
     }
 }
