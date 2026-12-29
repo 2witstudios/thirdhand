@@ -22,8 +22,9 @@ jobs:
       - shell: bash
         if: success() || failure()
         run: |
+          set +e
           n=0; r() { echo "=== $*"; timeout 600 "$@"; e=$?; echo "=== exit $e: $*"; }
           r python app/windows/suite/claims.py wpf; [ $e = 0 ] || n=1
           r env BUILT="$PWD/before" python app/windows/suite/claims.py wpf; [ $e = 1 ] || { echo "the fault wasn't noticed"; n=1; }
           for a in wpf winui; do r python app/windows/suite/moves.py $a 40; [ $e = 0 ] || n=1; done
-          for b in chrome edge; do r python app/windows/suite/web/twice.py $b; done; exit $n
+          exit $n

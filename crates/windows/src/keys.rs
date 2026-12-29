@@ -91,6 +91,8 @@ pub(crate) fn press(
     let closes = keys.ctrl && [VK_W, VK_F4].contains(&keys.key);
     // As Ctrl+L does in a browser. Nothing that goes to what has the cursor does.
     let brings = chord.commands() && !chord.puts() && chord.key.chars().count() == 1;
+    let whose = at.map_or("nothing told", |c| if c.in_page() { "the page" } else { "the app's own" });
+    clock::trace(&format!("a key was judged for {whose}"));
     if let Some(front) = desk::front().filter(|_| s.in_front()) {
         s.sure(front)?;
         // An app that draws its own fields names its window alone, for a password too.
