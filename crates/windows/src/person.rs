@@ -4,15 +4,16 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use windows::Win32::Foundation::HANDLE;
+use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, HANDLE, WIN32_ERROR};
 use windows::Win32::System::Diagnostics::Debug::MessageBeep;
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_ANY, RegGetValueW};
 use windows::Win32::System::RemoteDesktop::*;
 use windows::Win32::System::StationsAndDesktops::*;
 use windows::Win32::System::SystemInformation::{ComputerNamePhysicalDnsHostname, GetComputerNameExW};
 use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{BOOL, PWSTR};
+use windows::core::{BOOL, PWSTR, w};
 
 use crate::{No, clock};
 
@@ -154,7 +155,27 @@ fn wants_password() -> bool {
     // SAFETY: writes to a number of ours.
     let told =
         unsafe { SystemParametersInfoW(SPI_GETSCREENSAVESECURE, 0, Some((&raw mut wants).cast()), how) };
-    told.is_err() || wants.as_bool()
+    told.is_err() || wants.as_bool() || ruled()
+}
+
+/// Whether a rule of their employer's may want it. Windows goes by that, and leaves it out of the answer above.
+fn ruled() -> bool {
+    let (place, name) =
+        (w!("Software\\Policies\\Microsoft\\Windows\\Control Panel\\Desktop"), w!("ScreenSaverIsSecure"));
+    let mut value = [0_u8; 64];
+    let mut size = value.len() as u32;
+    // SAFETY: writes no more than the buffer's size, and says how much that was.
+    let read = unsafe {
+        let into = Some(value.as_mut_ptr().cast());
+        RegGetValueW(HKEY_CURRENT_USER, place, name, RRF_RT_ANY, None, into, Some(&mut size))
+    };
+    is_on(read, value.get(..size as usize))
+}
+
+/// Off as a text or as a number, or no rule at all.
+fn is_on(read: WIN32_ERROR, value: Option<&[u8]>) -> bool {
+    let off = || value.is_some_and(|value| value.iter().all(|byte| [0, b'0'].contains(byte)));
+    read != ERROR_FILE_NOT_FOUND && !(read.is_ok() && off())
 }
 
 /// The desktop that takes the keys. Windows lets nobody open those of its own screens.
