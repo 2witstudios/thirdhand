@@ -75,6 +75,7 @@ pub const MOST_SHIPPED: usize = 15_158;
 /// isn't asked for again meanwhile. And 6 so that an app that came in time goes back however long that wait took, and to test the wait's end.
 /// And 708 more keep an
 /// agent's keys and menu commands out of a window that may be the person's: they deleted from the text they were writing.
+/// And 35 for windows that a field brought up over the person's, where they stayed; 15 of them tell what rose from what the person moved.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it. 10 have the
@@ -87,7 +88,7 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/asking/"], 1_386),
     // The last 202 are for the windows for files: which of their parts are used, and which keys go there. A step could rename a file.
     // And 17 so that keys go into the field for the name of a file to save: it was never recognised, and Return after a name was refused.
-    (&["crates/windows/", "app/windows/"], 8_407),
+    (&["crates/windows/", "app/windows/"], 8_442),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 are for the name that a person sees
     // beside a control which has none itself. 523 are for an app's own lists, which open from behind: SwiftUI on macOS 15 needed 180 to
