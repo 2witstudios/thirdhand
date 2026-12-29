@@ -385,6 +385,11 @@ file-open-is-read-with-it@file_window_held ~ asking.rs ~ {first}{}{}", part((OPE
 file-always-with-what-is-open@file_window_held ~ asking.rs ~ found.open.first().map(|_| NEVER_ASKED) ~ None
 file-sum-of-its-path@file_window_held ~ held.rs ~ sale: found.gives_files(), ~ sale: false,
 file-called-like-a-refusal@file_window ~ own.rs ~ c.id == w.open || c.role != Role::Button || ~ c.id == w.open ||
+withheld-is-used@file_window_withheld ~ guard.rs ~ no.or_else(|| withheld(app, action, view, table)) ~ no.or_else(|| withheld(app, action, view, table).filter(|_| false))
+withheld-window-told-to-all@file_window_withheld ~ handing.rs ~ if names_pages(app, table) { why } else { NOT_NOW } ~ if names_pages(app, table) || true { why } else { NOT_NOW }
+withheld-window-stays-open@file_window_withheld ~ handing.rs ~ chord.key == "escape" && !chord.commands()) ~ chord.key == "none" && !chord.commands())
+withheld-without-a-list@file_window_withheld ~ handing.rs ~ let (_, why) = view.withheld.iter().find(|(id, _)| *id == c.id)?; ~ let why = view.withheld.iter().find(|(id, _)| *id == c.id).map_or("", |(_, why)| *why);
+unknown-key-opens-nothing@file_window_withheld ~ chord.rs ~ _ if self.shift => None, ~ _ if self.shift => Some(Stays::Moves),
 held-in-its-frame-alone@held_seen ~ held.rs ~ place.pages().into_iter().next() ~ place.pages().into_iter().last()
 held-not-from-a-button-with-a-list@held_seen ~ held.rs ~ | Thing::Command { .. } => true, ~ => true,
 held-though-done-at-once@held_seen ~ held.rs ~ c.role != Role::MenuButton || ~ true ||
