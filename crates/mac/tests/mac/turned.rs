@@ -108,6 +108,25 @@ impl Trial {
         println!("       NOT SHOWN: what is told while a list is open that the person opened");
     }
 
+    /// A list that the page draws itself takes nobody's keys, so it is clicked, and then what is wanted in it.
+    pub(super) fn uses_the_pages_list(&mut self, name: &str) {
+        let (_, _, opened) =
+            self.does(Caller::at(Level::Full), &json!([{ "do": "click", "target": "Outer kinds" }]));
+        let (did, _, text) =
+            self.does(Caller::at(Level::Full), &json!([{ "do": "click", "target": "Outer cedar" }]));
+        println!(
+            "       a list of the page's own: {} | then {did:?} {}",
+            opened.replace('\n', " | "),
+            text.replace('\n', " | ")
+        );
+        if did != ["outer"] {
+            self.bad(
+                name,
+                format!("an option in a list that the page draws wasn't clicked: {opened} {text}"),
+            );
+        }
+    }
+
     /// What was judged before the frame became another's isn't used after it.
     pub(super) fn turns(&mut self, name: &str) {
         println!("\n       ## {}, {name}", self.browser);

@@ -231,7 +231,10 @@ pub(super) const CASES: &[(&str, &str, Want)] = &[
       <div contenteditable aria-label='Outer edit'>Written <b>here</b></div><div role=tree><div role=treeitem>Outer leaf</div></div>\
       <div role=tablist><div role=tab aria-selected=true>Outer tab</div></div><div role=listbox aria-label='Outer box'><div role=option>Outer option</div></div>\
       <div id=s></div><p style='columns:2'>Outer long words in two columns</p><blockquote>Outer said <q>so</q></blockquote><pre>Outer  code</pre>\
-      <p>\u{5e9}\u{5dc}\u{5d5}\u{5dd} Outer both ways</p><button>Inner button</button><p>Inner text</p>\
+      <p>\u{5e9}\u{5dc}\u{5d5}\u{5dd} Outer both ways</p>\
+      <button aria-haspopup=listbox aria-expanded=false onclick='o.hidden=false'>Outer kinds</button>\
+      <div id=o role=listbox aria-label='Outer offers' hidden><div role=option onclick='fetch(\"/did?outer\")'>Outer cedar</div></div>\
+      <button>Inner button</button><p>Inner text</p>\
       <script>s.attachShadow({mode:'closed'}).innerHTML='<button>Outer shadow</button><p>Outer shade</p>'</script>",
         Own,
     ),
