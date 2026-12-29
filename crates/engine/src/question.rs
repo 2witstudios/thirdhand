@@ -1,9 +1,12 @@
 //! What the person is asked, and what they said.
 
 use crate::asking::Exactly;
+use crate::deed::Offer;
 use crate::hands::App;
 use crate::risk::Risk;
 use crate::rules::{Caller, Level, Rule};
+use crate::table::Table;
+use crate::text::{clip, plainly};
 use crate::view::Id;
 
 /// What the person is asked. The app's own words are in it: show them as text, never as anything else.
@@ -117,5 +120,34 @@ pub trait Ask: Sync {
     /// True if that took a while, so that what was known before may not be so any more.
     fn allows(&self, _app: &App, _level: Level, _over: &dyn Fn() -> bool) -> Result<bool, String> {
         Ok(false)
+    }
+}
+
+/// What to ask the person, with what can be said of any step.
+pub(crate) fn question(
+    table: &Table,
+    app: &App,
+    risk: Risk,
+    what: String,
+    offer: Offer,
+    exactly: Exactly,
+) -> Question {
+    let Caller { name, job, until_closed, .. } = table.caller();
+    Question {
+        app: plainly(&app.name),
+        window: String::new(),
+        risk,
+        hint: None,
+        first: what.clone(),
+        what,
+        caller: clip(&plainly(name), 40),
+        always: offer.always,
+        for_job: offer.for_job.filter(|_| job.is_some()),
+        until_closed: *until_closed,
+        never: offer.never,
+        each_time: offer.each_time,
+        now: None,
+        open: Vec::new(),
+        exactly,
     }
 }

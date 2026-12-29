@@ -276,6 +276,11 @@ impl Exactly {
         let Case { app, action, view, now: at, .. } = case;
         let mut all = KEYS.build_hasher();
         let mut clocks = Vec::new();
+        // To look around is for the window, whatever it shows by now.
+        if let ([Risk::Look], Some((w, _))) = (&found.risks[..], handing::around(action, view)) {
+            (app.run, &app.key, action.control().map(|c| c.id), w.open, &w.page).hash(&mut all);
+            return Exactly { all: all.finish(), clocks, at: *at };
+        }
         (app.run, &app.key, &found.risks, &found.title, view.lacks(draws_on(case, found)), &found.open)
             .hash(&mut all);
         unseen(case).for_each(|h| h.said.hash(&mut all));
@@ -292,7 +297,10 @@ impl Exactly {
         let around = draws_on(case, found);
         places(app, action, view).hash(&mut all);
         let says: HashSet<&str> = found.says.iter().map(String::as_str).collect();
-        for c in view.controls.iter().filter(|c| c.selected && in_list(c)) {
+        // The question for files that are known tells nothing else, so nothing else that changes makes it another one.
+        let known = found.given.as_ref().is_some_and(|g| g.files.is_some());
+        let around = if known { &[] } else { around };
+        for c in view.controls.iter().filter(|c| !known && c.selected && in_list(c)) {
             (c.id, &c.label).hash(&mut all);
         }
         for c in around {

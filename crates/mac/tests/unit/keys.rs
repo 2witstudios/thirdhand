@@ -70,3 +70,13 @@ fn the_key_that_is_pressed_is_the_one_that_was_judged() {
     );
     assert_eq!([key_for(&russian, 'м', false), key_for(&russian, 'v', false)], [Some((9, false)), None]);
 }
+
+/// A key and a menu item go by it: what is late could be a file's name that is being written.
+#[test]
+fn an_app_that_is_late_does_not_say_that_nothing_has_the_cursor() {
+    assert!(matches!(known(Ok(Some(1))), Ok(Some(1))));
+    assert!(matches!(known::<i32>(Err(Lost::Nothing)), Ok(None)));
+    for lost in [Lost::Late, Lost::Refused, Lost::Unclear, Lost::Gone] {
+        assert!(known::<i32>(Err(lost)).is_err());
+    }
+}
