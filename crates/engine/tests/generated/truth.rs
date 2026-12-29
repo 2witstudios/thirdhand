@@ -241,10 +241,12 @@ fn done_or_not(scenario: &Scenario, world: &World, out: &Outcome) -> Checked {
         let its = |e: &&Entry| within(e) && fits(step, &e.action);
         let was = world.journal.iter().filter(its).any(|e| !again(&e.action));
         if matches!(receipt, Receipt::Sent(why) if why.words.contains("It already was selected.")) {
-            let pressed = world.journal.iter().rev().filter(its).find_map(|e| match &e.action {
-                Action::Press(c) => before(world, e.at)?.controls.iter().find(|b| b.id == c.id),
+            // The last one alone: an earlier press of the step can't vouch for it.
+            let last = world.journal.iter().rev().filter(its).find_map(|e| match &e.action {
+                Action::Press(c) => Some((e.at, c.id)),
                 _ => None,
             });
+            let pressed = last.and_then(|(at, id)| before(world, at)?.controls.iter().find(|c| c.id == id));
             if !pressed.is_some_and(is_chosen) {
                 return Err(format!("step {} is said to have been selected already, and wasn't", i + 1));
             }
