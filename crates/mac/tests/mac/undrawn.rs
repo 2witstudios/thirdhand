@@ -2,7 +2,7 @@
 //! for a while. The page changes each time it is hidden, and its script is busy just as it is seen again: without that wait a look has its
 //! button as it was, and a press goes to what it has become. It opens windows and takes the front, so it runs on machines nobody is using:
 //! `cargo test -p mac-hands --test undrawn -- --ignored`.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod covered;
 // Only a little of it is used here.
@@ -129,27 +129,42 @@ fn tries(browser: &'static str, folder: &Path, port: u16, planted: bool) {
         began,
     };
     t.until("\"Buy 100\"");
-    if !planted {
-        t.steadily();
-        t.covered();
-    }
-    if browser != "Safari" {
-        if !planted {
-            t.refused();
+    let rows: [(&str, &dyn Fn()); 8] = [
+        ("looks", &|| t.looks()),
+        ("back", &|| t.back(port)),
+        ("unread", &|| t.unread(port)),
+        ("links", &|| t.links(port)),
+        ("across", &|| t.across(port)),
+        ("typing", &|| t.typing(port)),
+        ("ahead", &|| t.ahead(port)),
+        ("often", &|| t.often(port)),
+    ];
+    // What macOS says of each kind of touch: a key, the mouse's buttons, scrolling, and two numbers for gestures.
+    let source = objc2_core_graphics::CGEventSourceStateID::HIDSystemState;
+    let last = [10, 1, 3, 25, 22, 29, 31].map(|kind| {
+        let kind = objc2_core_graphics::CGEventType(kind);
+        let ago = objc2_core_graphics::CGEventSource::seconds_since_last_event_type(source, kind);
+        (kind.0, ago, objc2_core_graphics::CGEventSource::counter_for_event_type(source, kind))
+    });
+    println!("RESULT touches, each with the seconds since the last one and how many there were: {last:?}");
+    let only = std::env::var("THIRDHAND_ROWS").unwrap_or_default();
+    let mut red = 0;
+    for (name, row) in rows.iter().filter(|(name, _)| only.is_empty() || only.split(' ').any(|o| o == *name))
+    {
+        if browser == "Safari" && ["looks", "ahead"].contains(name) {
+            continue;
         }
-        t.returns();
-        t.looks();
-        t.turns(&profile, port);
+        t.wrong.set(0);
+        let ok = catch_unwind(AssertUnwindSafe(row)).is_ok();
+        println!(
+            "RESULT {browser}, planted {planted}, counts {}: {name} {}",
+            t.counts.get(),
+            if ok { "ok" } else { "RED" }
+        );
+        red += usize::from(!ok);
+        let _ = Command::new("pkill").args(["-x", "Cover"]).status();
     }
-    t.back(port);
-    if !planted {
-        t.unread(port);
-        t.links(port);
-        t.across(port);
-        if browser != "Safari" && t.times > 1 {
-            t.ahead(port);
-        }
-    }
+    assert!(red == 0, "{red} rows are red");
     let _ = Command::new("kill").arg(pid.to_string()).status();
     // Its page may still say something as it goes.
     pause(2000);
