@@ -189,3 +189,15 @@ fn a_row_that_is_no_longer_drawn_ends_nothing() {
     assert_eq!(asked(&desk, &[click("it"), click("ja")]), []);
     once(&asked(&desk, &[CREATE]), "Create", "“it”");
 }
+
+/// Nor has one that is called like a button and goes with what was asked about: it only chooses.
+#[test]
+fn a_row_that_is_called_like_a_button_ends_nothing() {
+    let goes = [3, 4].map(|id| Does::Show(id, false)).into();
+    let all = vec![w(Role::Radio, "Make public"), w(Role::Row, "Create").does(goes), w(Role::Button, "Save")];
+    let desk = page(all);
+    assert_eq!(asked(&desk, &[click("Make public")])[0].0, Risk::Publish);
+    asked(&desk, &[click("Create")]);
+    let all = asked(&desk, &[click("Save")]);
+    assert!(matches!(&all[..], [(Risk::Publish, _)]), "{all:?}");
+}
