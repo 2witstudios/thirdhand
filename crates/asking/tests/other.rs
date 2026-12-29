@@ -223,17 +223,17 @@ fn a_question_ends_with_its_client() {
     assert_eq!(ended.recv_timeout(Duration::from_secs(10)).unwrap(), "Unanswered(Withdrawn)");
 }
 
-/// Nobody hears that the person let the time run out when something else ended it.
+/// Nobody hears that the person let the time run out when something else ended it. Nor is anybody shown what was over from
+/// the first, however the threads take turns.
 #[test]
 fn a_question_that_a_stop_ends_is_withdrawn() {
     let (over, ended) = channel();
     let mut c = Client::new(Shop { stopped: true, over, ..shop() }, true);
-    // From the first, so nobody is shown what is over.
-    assert_eq!(
-        c.ask("tools/call", json!({"name": "price", "arguments": {"to": "4.99"}}))["resultType"],
-        "complete"
-    );
-    assert_eq!(ended.recv_timeout(Duration::from_secs(10)).unwrap(), "Unanswered(Withdrawn)");
+    for _ in 0..500 {
+        let done = c.ask("tools/call", json!({"name": "price", "arguments": {"to": "4.99"}}));
+        assert_eq!(done["resultType"], "complete", "{done}");
+        assert_eq!(ended.recv_timeout(Duration::from_secs(10)).unwrap(), "Unanswered(Withdrawn)");
+    }
 }
 
 /// More often than there are places for calls: none is kept by one that broke.
