@@ -147,6 +147,54 @@ pub(crate) fn hangs_in_list(form: &Form) {
     assert!(cut, "it never hung while the rows were read");
 }
 
+/// The same while it has the front for us. Its windows aren't asked first what they are then, so all of the read can be lost. That has to
+/// be said: a view with nothing in it would mean that the app shows nothing.
+pub(crate) fn hangs_in_front(form: &Form) {
+    let app = listed(form);
+    assert!(quirks::bring_without_windows(form.run.into()));
+    form::wait("the form in front", || shows(form.run).then_some(()));
+    stays(form.run);
+    let whole = timed("read from behind", || drop(Mac::default().read(&app, Scope::Whole, soon()).unwrap()));
+    let limit = whole * 2 + Duration::from_millis(400);
+    let mut lost = 0;
+    for n in 1..=10 {
+        front::prepare(app.run);
+        assert!(front::lend(app.run, TICKET, soon()));
+        let ours = front::now();
+        assert_eq!((ours.app, ours.theirs), (Some(app.run), Some(form.run.into())));
+        let (mac, after) = (Mac::default(), whole * n / 10);
+        let read = std::thread::scope(|s| {
+            let until = clock::now() + limit;
+            let read = s.spawn(|| mac.read(&app, Scope::Whole, until));
+            let stop = clock::now() + after;
+            form::wait("the time to stop it", || (clock::now() >= stop).then_some(()));
+            signal("-STOP", form.theirs);
+            read.join().unwrap()
+        });
+        let still = shows(form.theirs);
+        signal("-CONT", form.theirs);
+        give_back(form.run);
+        assert!(still, "it lost the front meanwhile");
+        match read {
+            Err(Trouble::Hung) => {
+                lost += 1;
+                println!("       stopped after {after:?}: it is said that it hangs");
+            }
+            Ok(view) => {
+                let rows = view.controls.iter().filter(|c| c.role == Role::Row).count();
+                println!("       stopped after {after:?}: {rows} rows, cut: {}", view.cut);
+                assert!(
+                    rows == 60 || view.texts().any(|t| t.contains("too slow")),
+                    "rows are missing, and nothing says so"
+                );
+            }
+            other => panic!("{other:?}"),
+        }
+        form::wait("it to answer again", || Mac::default().read(&app, Scope::Visible, soon()).ok());
+    }
+    assert!(lost > 0, "it never hung before all was read");
+}
+
 /// All in one thread, which never ends in between: what is only let go when a thread ends would add up here.
 pub(crate) fn leaves_nothing(form: &Form) {
     let (mac, app, long) = (Mac::default(), found(form), listed(form));
