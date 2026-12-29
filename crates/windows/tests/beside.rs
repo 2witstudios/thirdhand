@@ -10,32 +10,46 @@
 //! - `back` doesn't ask whose the front is.
 //! - `back` compares the windows themselves, and not by `claim::number`.
 //! - It does that also for a window that can be used.
+//!
+//! And two for the last test: `desk::Joined` doesn't ask whether anything is in front; `focus::window` doesn't say that the focus
+//! was never asked for.
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::mpsc::channel;
 use std::time::Duration;
 
 use engine::guard::{Case, Guard, Permit, Verdict};
 use engine::rules::{Caller, Level, Whose};
 use engine::table::Table;
+use engine::view::View;
 use hands::contract::Stage;
-use hands::{Action, App, Hands, Scope};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use hands::{Action, App, Hands, Scope, What};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
+use windows::Win32::System::Threading::{
+    GetCurrentThreadId, OpenThread, ResumeThread, SuspendThread, THREAD_SUSPEND_RESUME,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_MOVE, MOUSEINPUT, SendInput,
+    VK_Q,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GWLP_HWNDPARENT, GetSystemMetrics, SC_MINIMIZE, SM_CXSCREEN, SM_CYSCREEN, SendMessageW,
-    SetWindowLongPtrW, WM_APP, WM_COMMAND, WM_SYSCOMMAND,
+    FindWindowW, GUITHREADINFO, GWLP_HWNDPARENT, GetForegroundWindow, GetGUIThreadInfo, GetSystemMetrics,
+    GetWindowThreadProcessId, SC_MINIMIZE, SM_CXSCREEN, SM_CYSCREEN, SendMessageW, SetWindowLongPtrW, WM_APP,
+    WM_COMMAND, WM_SYSCOMMAND,
 };
 use windows::core::{HSTRING, w};
 
 mod person;
+#[allow(dead_code)]
+mod scene;
 mod stage;
 use person::{
     click, click_beside_the_apps, click_in, kind_in_front, minimised, on_the_taskbar, run_of, shown,
     switch_to, title_in_front,
 };
+use scene::text;
 use stage::{at_full, folder, open, pass, unheard, wait};
 
 fn named(title: &str) -> HWND {
@@ -183,12 +197,12 @@ fn a_click_behind_a_dialog_brings_it_up_for_good() {
     }
 }
 
-/// Leave to bring an app forward, as the engine gives it for a step that needs that.
-fn forward(form: &stage::Form, app: &App) -> Permit {
+/// Leave to do this in an app, as the engine gives it for a step.
+fn leave(form: &stage::Form, app: &App, does: impl FnOnce(&View) -> Action) -> Permit {
     let hands = &form.hands;
     let view = hands.read(app, Scope::Visible, hands.now() + Duration::from_secs(2)).unwrap();
     let caller = Caller { agent: Some(Whose::Connection(1)), ..Caller::at(Level::Full) };
-    let (action, now) = (Action::Front, hands.now());
+    let (action, now) = (does(&view), hands.now());
     let case = Case { app: app.clone(), action, view: &view, gone: &[], marked: false, stood: false, now };
     let judged = Guard::default().judge(&Table::new(caller, Vec::new()), case, None);
     let Verdict::Go(permit) = judged else { unreachable!("{judged:?}") };
@@ -215,7 +229,8 @@ fn a_lent_app_orders_its_own_windows() {
         let text = serde_json::json!([{ "do": "type", "target": "Name", "text": format!("a{round}") }]);
         let said = engine.act(&call, "Contract", &text).text;
         assert!(said.contains(&format!("= \"a{round}\"")), "it wasn't done, so this shows nothing: {said}");
-        let lent = form.hands.act(forward(&form, &app), form.hands.now() + Duration::from_secs(1));
+        let lent =
+            form.hands.act(leave(&form, &app, |_| Action::Front), form.hands.now() + Duration::from_secs(1));
         assert!(lent.is_ok(), "{lent:?}");
         comes("Contract");
         for title in ["Theirs", "Contract"] {
@@ -227,4 +242,129 @@ fn a_lent_app_orders_its_own_windows() {
         wait(&form.hands, "their app", || form.front() == run_of(elsewhere));
         println!("{round}, lent: it stayed as the app ordered it");
     }
+}
+
+/// A thread does nothing until this is done. Meanwhile nothing here may wait for it.
+fn held(thread: u32, does: impl FnOnce()) {
+    // SAFETY: a thread of the test's form or of the test, and it goes on after this.
+    unsafe {
+        let thread = OpenThread(THREAD_SUSPEND_RESUME, false, thread).unwrap();
+        assert!(SuspendThread(thread) != u32::MAX, "it can't be held");
+        does();
+        assert!(ResumeThread(thread) != u32::MAX, "it can't go on");
+        CloseHandle(thread).unwrap();
+    }
+}
+
+/// Whether a control has the focus of its app, in front or not.
+fn has_focus(thread: u32, control: HWND) -> bool {
+    let mut info = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+    // SAFETY: passed with its size.
+    unsafe { GetGUIThreadInfo(thread, &mut info) }.is_ok() && info.hwndFocus == control
+}
+
+/// They click into another window of the app just as a field in the agent's gets the focus. Until the app takes up the click nothing
+/// is in front, and here it is busy for a moment. If a thread is joined to it just then, nothing is in front for good, and what they
+/// type goes nowhere until they click again. The step stops for their click, as on a busy computer: each time a little further on. In
+/// every fourth round there is none.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn their_click_goes_before_the_focus() {
+    let folder = folder("focus");
+    let form = open(&folder, 0, "two");
+    let (elsewhere, app) = (shown(form.front().unwrap()), form.hands.find("Contract").unwrap());
+    let own = named("Theirs");
+    // SAFETY: takes a handle.
+    let theirs = unsafe { GetWindowThreadProcessId(own, None) };
+    // SAFETY: takes nothing.
+    let nothing = || unsafe { GetForegroundWindow() }.is_invalid();
+    // Told since it was last asked: the field was never left.
+    let unleft = || {
+        let told = form.hands.events(&app, form.hands.now());
+        told.iter().any(|e| e.what == What::LeaveUnheard)
+    };
+    let field = scene::field("Contract");
+    let mut wrong = Vec::new();
+    // Whether nothing was in front as each step stopped. The hands need 3 to 7 ms until the focus.
+    let mut stopped = Vec::new();
+    for round in 10..80 {
+        switch_to(elsewhere);
+        wait(&form.hands, "another app", || form.front() == run_of(elsewhere));
+        pass(&form, 300);
+        let permit = leave(&form, &app, |view| {
+            let name = view.controls.iter().find(|c| c.label == "Name").unwrap();
+            Action::Write(name.clone(), format!("a{round}"))
+        });
+        let before = ["Theirs", "Contract"].map(text);
+        let (later, alone) = (Duration::from_micros(100) * round, round % 4 == 3);
+        let ((tell, told), clicked) = (channel(), AtomicBool::new(false));
+        let (mut since, mut called, mut had) = (form.hands.now(), false, false);
+        unleft();
+        let did = std::thread::scope(|s| {
+            let does = (!alone).then(|| {
+                s.spawn(|| {
+                    // SAFETY: takes nothing.
+                    let _ = tell.send((unsafe { GetCurrentThreadId() }, form.hands.now()));
+                    let did = form.hands.act(permit, form.hands.now() + Duration::from_secs(1));
+                    // One that is over can't be stopped.
+                    while !clicked.load(SeqCst) {
+                        std::thread::yield_now();
+                    }
+                    did
+                })
+            });
+            let mut clicks = || {
+                click_in(own);
+                let end = form.hands.now() + Duration::from_millis(10);
+                while !nothing() && form.hands.now() < end {
+                    std::hint::spin_loop();
+                }
+                called = nothing();
+                had = has_focus(theirs, field);
+            };
+            let step = does.is_some().then(|| told.recv().unwrap());
+            since = step.map_or(since, |(_, began)| began);
+            while form.hands.now().since(since) < later {
+                std::hint::spin_loop();
+            }
+            held(theirs, || {
+                match step {
+                    Some((step, _)) => held(step, clicks),
+                    None => clicks(),
+                }
+                pass(&form, 15);
+            });
+            clicked.store(true, SeqCst);
+            does.map(|does| does.join().unwrap())
+        });
+        pass(&form, 300);
+        person::tap(VK_Q);
+        pass(&form, 100);
+        let (now, front) = (["Theirs", "Contract"].map(text), title_in_front());
+        let came = |n: usize| now[n].matches('q').count() > before[n].matches('q').count();
+        let to = match (came(0), came(1)) {
+            (true, _) => "their field",
+            (_, true) => "the agent's field",
+            _ => "nowhere",
+        };
+        if !alone {
+            stopped.push(called);
+        }
+        // The step did without the focus, and said so.
+        let without = unleft();
+        println!(
+            "{round}, {later:?} after the step began, nothing in front {called}, focus {had}, without it {without}: the letter went to {to}, {front:?} is in front, {did:?}"
+        );
+        let untold = matches!(did, Some(Ok(_))) && !had && !without;
+        if to != "their field" || untold {
+            wrong.push((round, to, untold));
+        }
+    }
+    // Else the clicks all came too early or too late, and this shows nothing.
+    let before = stopped.iter().filter(|nothing| **nothing).count();
+    assert!(before >= 5 && stopped.last() == Some(&false), "they missed the moment: {stopped:?}");
+    assert!(
+        wrong.is_empty(),
+        "the letter went elsewhere, or a step without the focus wasn't told as one: {wrong:?}"
+    );
 }

@@ -352,13 +352,15 @@ pub(crate) fn focus_of(handle: isize) -> Option<isize> {
     (!info.hwndFocus.is_invalid()).then_some(info.hwndFocus.0 as isize)
 }
 
-/// Two threads that share their focus and keys, for as long as this lives.
+/// Two threads that share their focus and keys, for as long as this lives. None while nothing is in front: the person has clicked in
+/// an app that hasn't come yet, and if its thread is joined just then, nothing ever is. What they type goes nowhere until they click
+/// again. Test: `tests/beside.rs`.
 pub(crate) struct Joined(u32, u32);
 
 impl Joined {
     pub(crate) fn new(one: u32, other: u32) -> Option<Joined> {
         // SAFETY: takes numbers.
-        (one != other && unsafe { AttachThreadInput(one, other, true) }.as_bool())
+        (one != other && front().is_some() && unsafe { AttachThreadInput(one, other, true) }.as_bool())
             .then_some(Joined(one, other))
     }
 }
