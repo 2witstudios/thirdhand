@@ -14,6 +14,10 @@ Where thirdhand can tell that what it sees of a page may be out of date, it does
 - **Naming a file that a browser saves.** In Safari's and Chrome's window for saving, an agent can't fill in "Save As:". It hears that something changed, and nothing is written. If the file is saved, it gets the name that stands there. _Instead:_ type the name yourself before the agent saves, or rename the file afterwards.
 - **Just after you lock the Mac**, an agent may for a moment hear another reason than that the Mac is locked. Nothing is done all the same. _Instead:_ nothing to do; it hears the right reason a moment later.
 
+**When thirdhand asks you**
+
+- **Answering thirdhand's own window without a mouse.** Press Control-Shift-Command-Space to get to it, Tab to go to an answer, and Space to give it. Return and Escape say no. VoiceOver should read the question out, but its own press doesn't count, since thirdhand can't tell it from an agent's. The same goes for clicks that an aid or a mouse tool makes for you. We haven't tried any of this with VoiceOver or such an aid, and we mean to close this gap. Clicks through screen sharing aren't meant to count either, and that stays so: a program could make them too. If no answer counts, it is a no, and nothing is done. _Instead:_ use these keys. With PurePoint 0.22.1 or later, most questions come in the agent's chat, and you can answer there. thirdhand's window still comes if a question is too long for the chat, or if PurePoint's app couldn't tell thirdhand which daemon is its own.
+
 **What thirdhand doesn't notice**
 
 - **A busy page** can be old for as long as it is busy, also when it was in sight all the while. It can be old even when your screen already shows the new page. The agent can then press a button that has just become another one, and **you aren't asked about the one that is really pressed.** thirdhand can't tell yet that a page is busy. A later version will. _Instead:_ wait until the page reacts again before an agent goes on. For something that matters, press it yourself.
