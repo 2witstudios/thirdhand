@@ -214,7 +214,8 @@ What Windows Server 2025 and Windows 11 on ARM say, proven locked before and aft
 - **Chrome and Edge show old text**: in 10 of 10 first looks each, and still after 8 s, against 0 of 10 unlocked. After a tick the look is one change behind, so two looks can agree on the old value. A value and a list aren't done there. A tick was done and told as failed in 4 of 4.
 - **So nothing is done in Chrome and Edge while it is locked, a press and a row included.** Those two were done in 4 of 4, but the check after a yes would read old text.
 - With Chrome's policy `WindowOcclusionEnabled` off everything from behind worked, in few rounds. What needs the front doesn't work anywhere.
-- **Not measured, so refused**: WinForms, WPF, Electron and a WebView2 inside another app's window, with a text that changes behind the lock. An earlier run found that steps in WinForms and most of WPF work, but not whether they are read as they are. The same goes for any kind with the display off, Win32 and WinUI too: a locked PC turns it off by itself after a while.
+- **Not measured, so refused**: WinForms, WPF, Electron and a WebView2 inside another app's window, with a text that changes behind the lock. An earlier run found that steps in WinForms and most of WPF work, but not whether they are read as they are. The same goes for any kind with the display off, Win32 and WinUI too: a locked PC turns it off by itself after a while. A look at those two then says at the top that it may be out of date.
+- **The system has to tell thirdhand that the display went off or on**, as with the lock, and it is looked at right before each step. If it can't be told, it counts as off. _Open: what tells it on Windows. To be tried. Without it this can't be built, and on a locked PC no step at all is done._
 
 **Locking never allows more, and only a yes that knew of the lock counts.** The lock keeps out whoever stands at the computer. The person with their phone is somewhere else.
 
@@ -335,6 +336,7 @@ So the reading form can't be built before the end of that time is measured eithe
 |---|---|
 | whether a value that an app changes behind the lock is read as it is now | the check after the yes. It is told for each kind of app by itself: one old look is enough, and no step is done in that kind while locked |
 | the same and the steps in Win32 and WinUI, locked with the display off | whether any step is done on a locked PC once its display has gone off. Until then none is |
+| what tells thirdhand that the display went off or on | whether any step can be done on a locked PC at all |
 | the same in Firefox, an Electron app, a WebView2 inside another window, WinForms and WPF | which kinds count as fresh |
 | the same on an unlocked PC with the window covered, minimised before, and the display off | whether "Old pages" holds without a lock |
 | whether the address and the content always come from the same page, also after the page went to another website behind the lock | whether a web page gives any content while locked. Until then it gives none |
@@ -391,7 +393,9 @@ So the reading form can't be built before the end of that time is measured eithe
 | an app's text that says "Your PC is locked." in a question from before the lock, then the lock and a yes | the yes doesn't count |
 | whether it is locked can't be told | as if locked |
 | a press, a row, a tick and a value in Chrome and in Edge, and each in a kind that wasn't measured, with the setting on and off | refused, and nobody was asked |
-| a step in Win32 and WinUI with the display off, as long as that isn't measured | refused, and nobody was asked |
+| a step in Win32 and WinUI with the display off, as long as that isn't measured, and one where it can't be told whether it is off | refused, and nobody was asked |
+| a look at Win32 and WinUI with the display off, as long as that isn't measured | it is read, and says at the top that the PC is locked and that this may be out of date |
+| the display goes off between the question and the yes, on a locked PC | nothing is done, and it rests with `locked`, or is over if the client can't do that |
 | a look at Chrome | that the window is there, and nothing of the page: no title, address or content |
 | a look at a kind that wasn't measured and isn't a web page | it is read, and says at the top that the PC is locked, that this may be out of date, and that looking again doesn't help |
 | two looks at Chrome that agree on an old value | not taken as fresh |
