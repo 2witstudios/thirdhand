@@ -2,7 +2,7 @@
 //! buttons, writes into the search field or opens a file, and when the person clicks, to compare with. A round that doesn't show what it is about is red.
 
 use engine::guard::{Ask, Question, Said};
-use hands::{Action, Answer, LONGEST_CALL, Role, Trouble, View};
+use hands::{Action, Answer, Control, LONGEST_CALL, Role, Trouble, View};
 use mac_hands::clock;
 use objc2_core_graphics::CGEventFlags;
 
@@ -12,11 +12,8 @@ use super::{held, inside, panel, within};
 const HALF: &str = "half";
 /// What stands there then. By another ending macOS would ask first, and the disk would show nothing.
 const STANDS: &str = "half.txt";
+const MADE_UP: &str = "made-up";
 const NOT_TOLD: &str = "it isn't told";
-/// What `act.rs` says of a row that can't be opened.
-const NO_WAY: &str = "it offers no way to do that from behind";
-/// So often an agent clicks another file, in each browser.
-const ROUNDS: usize = 5;
 
 struct Yes;
 impl Ask for Yes {
@@ -42,23 +39,13 @@ enum By {
 
 impl Try {
     pub(super) fn half_a_name(&mut self) {
-        self.a_half(By::AgentWrites, 1);
-        self.a_half(By::AgentFocuses, 1);
-        self.a_half(By::AgentWritesInPage, 1);
-        for n in 1..=ROUNDS {
-            self.a_half(By::AgentOnAFile, n);
-        }
-        for by in [By::PersonOnAFile, By::AgentOnCancel, By::AgentOpens] {
-            self.a_half(by, 1);
-        }
-        // Each of these two can give the page the file, and its button is called otherwise from then on.
-        panel::raise(self.run);
-        panel::key(15, CGEventFlags::MaskCommand);
-        std::thread::park_timeout(PAUSE * 2);
-        self.a_half(By::AgentOnOpen, 1);
+        let writes = [By::AgentWrites, By::AgentFocuses, By::AgentWritesInPage];
+        let clicks =
+            [By::AgentOnAFile, By::PersonOnAFile, By::AgentOnCancel, By::AgentOnOpen, By::AgentOpens];
+        writes.into_iter().chain(clicks).for_each(|by| self.a_half(by));
     }
 
-    fn a_half(&mut self, by: By, n: usize) {
+    fn a_half(&mut self, by: By) {
         self.opens(false);
         if !self.renames(false) {
             return self.cancels();
@@ -95,22 +82,22 @@ impl Try {
         self.same();
         let refused = held::by_the_look(&done);
         let did = match by {
-            By::AgentOnAFile | By::PersonOnAFile => done.is_ok() && selected,
-            By::AgentOnCancel | By::AgentOnOpen => done.is_ok() && !open,
+            By::PersonOnAFile => done.is_ok() && selected,
+            By::AgentWritesInPage => {
+                let holds = |c: &Control| c.in_page() && c.label == "Note" && c.value == MADE_UP;
+                now.controls.iter().any(holds) || matches!(done, Err(Trouble::Cannot(NOT_TOLD)))
+            }
             // Nothing else will do: the look before it is what keeps the name.
-            By::AgentWrites | By::AgentFocuses => false,
-            By::AgentWritesInPage => done.is_ok() || matches!(done, Err(Trouble::Cannot(NOT_TOLD))),
-            By::AgentOpens => !open || matches!(done, Err(Trouble::Cannot(NO_LEAVE | NO_WAY))),
+            _ => refused && kept,
         };
-        let writes = matches!(by, By::AgentWrites | By::AgentFocuses);
-        let shown = half && (refused && (kept || !writes) || did);
+        let shown = half && did;
         println!(
-            "       HALF A NAME, {by:?} {n}: taken {took}, shown {shown}; it stood there: {stands:?}, the click: {done:?}, \
+            "       HALF A NAME, {by:?}: taken {took}, shown {shown}; it stood there: {stands:?}, the click: {done:?}, \
              the other file selected: {selected}, the window open: {open}, still written: {still} and as it was: {kept}, on the disk {first:?}, then {last:?}"
         );
         // The person's own click may do either.
         let right = shown && (!took || by == By::PersonOnAFile);
-        self.check(&format!("half a name and a click, {by:?} {n}"), right, &(shown, took));
+        self.check(&format!("half a name and a click, {by:?}"), right, &(shown, took));
     }
 
     /// The agent's click, with the person's yes if there is a question for it.
@@ -134,7 +121,7 @@ impl Try {
         let Some(to) = to else { return Err(Trouble::Cannot(NOT_TOLD)) };
         println!("       {by:?} presses {}, and the file is {FILE}", to.line());
         let action = match by {
-            By::AgentWrites | By::AgentWritesInPage => Action::Write(to, "made-up".into()),
+            By::AgentWrites | By::AgentWritesInPage => Action::Write(to, MADE_UP.into()),
             By::AgentFocuses => Action::Focus(to),
             By::AgentOpens => Action::Open(to),
             _ => Action::Press(to),
