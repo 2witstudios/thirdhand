@@ -27,7 +27,7 @@ if __name__ == "__main__":
             what = "OLD" if test.n - 1 in numbers else "right" if test.n in numbers else "not told"; got[row][what] += 1; print(f"STOPPED {k}, {row}: {what} {numbers}, now {test.n}, {ms} ms", flush=True); test.slow = 0; time.sleep(2.5)
     finally: mcp.stop(); mcp.FULL = ours; test.w.close()
     for row, g in sorted(got.items()): print(f"SUM {row}: {dict(g)}", flush=True)
-    old = sum(g["OLD"] for g in got.values())
+    old, none, all_ = (sum(g[what] for g in got.values()) for what in ("OLD", "not told", "right")); print(f"SUM: {old} old, {all_} right, {none} not told of {many}", flush=True)
     if fault: print(f"the fault {fault} was old {old} times" + ("" if old else ": it never came about"), flush=True)
     elif old: bad(f"{old} old")
     if sum(g["didn't come about"] for g in got.values()) > many * .3: bad("too few rounds that count")

@@ -119,7 +119,7 @@ pub(crate) fn walk(
             walk.names_undrawn(&root);
             Ok(())
         });
-        let _ = tell.send(read.map(|()| walk.ends()));
+        let _ = tell.send(read.and_then(|()| walk.ends()));
     });
     done.recv_timeout(clock::left(until)).unwrap_or(Err(No::Hung))
 }

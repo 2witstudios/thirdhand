@@ -15,9 +15,7 @@ use windows::Win32::System::Power::{
     DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS, POWERBROADCAST_SETTING, PowerSettingRegisterNotification,
 };
 use windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE;
-use windows::Win32::UI::Accessibility::{
-    IUIAutomationItemContainerPattern, TreeScope_Children, UIA_ItemContainerPatternId,
-};
+use windows::Win32::UI::Accessibility::TreeScope_Children;
 use windows::Win32::UI::WindowsAndMessaging::{DEVICE_NOTIFY_CALLBACK, IsIconic};
 
 use crate::desk::{self, Win, at};
@@ -70,7 +68,7 @@ fn apart(page: isize, top: isize) -> bool {
 }
 
 /// Whether there is nothing in this page now, in or out of view. If that can't be told it isn't empty.
-fn empty(page: &Element) -> bool {
+pub(crate) fn empty(page: &Element) -> bool {
     // SAFETY: ordinary calls.
     let all = page
         .ask(|e| unsafe { e.FindAll(TreeScope_Children, &uia::uia()?.api.CreateTrueCondition()?)?.Length() });
@@ -78,38 +76,10 @@ fn empty(page: &Element) -> bool {
 }
 
 /// What Chromium says of the window that a page is drawn in, with what is right inside it.
-fn inside(page: isize) -> Option<Element> {
+pub(crate) fn inside(page: isize) -> Option<Element> {
     let uia = uia::uia().ok()?;
     // SAFETY: an ordinary call; a window that is gone gives an error.
     unsafe { uia.api.ElementFromHandleBuildCache(at(page), &uia.first) }.ok().map(Element::from)
-}
-
-/// Whether this is so by the browser's own word. While it is busy, UI Automation can give its window without what it says of it, and
-/// that looks as if there were nothing. So the window has to answer right before and right after, and all of it be quick.
-fn sure(page: isize, so: impl FnOnce() -> bool) -> bool {
-    let end = clock::now() + quirks::TELLS;
-    let answers = || desk::answers(page, end) && !clock::left(end).is_zero();
-    answers() && so() && answers()
-}
-
-/// Whether Chromium says that there is no page in this window yet, or one with nothing in it. By this pattern its own answer is told from
-/// what Windows says of any window: [`GetPatternProvider`](https://chromium.googlesource.com/chromium/src/+/main/ui/accessibility/platform/ax_fragment_root_win.cc).
-fn says_nothing(page: isize) -> bool {
-    let Some(window) = inside(page) else { return false };
-    let kids = window.kids();
-    let nothing = if kids.is_empty() { empty(&window) } else { kids.iter().all(empty) };
-    nothing && window.can::<IUIAutomationItemContainerPattern>(UIA_ItemContainerPatternId).is_some()
-}
-
-/// Asks each window here that has only just come whether the browser has anything to tell of the page in it. One that nobody has asked yet
-/// has nothing. That is asked before the window around it is read: by that the browser begins to read its pages.
-fn asks_new(top: isize) {
-    let new = |w: &isize| desk::class(*w) == PAGE && sight::is_new(*w);
-    for page in desk::inside(top).into_iter().filter(new) {
-        if sure(page, || says_nothing(page)) {
-            sight::looked(page, true);
-        }
-    }
 }
 
 fn only(mut all: impl Iterator<Item = isize>) -> Option<isize> {
@@ -156,7 +126,7 @@ impl Drawing {
     }
 
     pub(crate) fn begins(&mut self, top: isize, first: usize) {
-        asks_new(top);
+        sight::asks_new(top);
         (self.top, self.began, self.first) = (top, clock::now(), first);
     }
 
@@ -216,7 +186,7 @@ impl Walk {
             let mut told = page != 0 && sight::told(page, began);
             if page != 0 && !told {
                 let bare = empty(e);
-                if !bare || sure(page, || empty(e)) {
+                if !bare || sight::sure(page, || empty(e)) {
                     sight::looked(page, bare);
                 }
                 told = sight::told(page, began);
@@ -252,32 +222,44 @@ impl Walk {
         if !refused && !self.drawing.hidden.iter().any(|h| h.0 == top) {
             return;
         }
-        self.lacks(root, refused);
+        if self.nodes.len() == first {
+            self.stands_for(root, top);
+        }
+        self.lacks(refused);
+    }
+
+    /// What stands for a window of which there is nothing else.
+    fn stands_for(&mut self, root: &Element, top: isize) {
+        let window = Control { role: Role::Window, ..Control::default() };
+        let key = (root.number_in_system(), read::sort(root).0);
+        self.nodes.push(Node { key, ..read::bare(root, window, top) });
     }
 
     /// All windows were read. A page that none of them took is said to be missing, in the window it should be in: else that would seem to have none.
-    pub(crate) fn ends(mut self) -> Walk {
+    pub(crate) fn ends(mut self) -> Result<Walk, No> {
         for (top, _) in std::mem::take(&mut self.drawing.left) {
-            let said = self.drawing.hidden.iter().any(|h| h.0 == top);
-            let Some(root) = uia::window(top, true).ok().filter(|_| !said) else { continue };
-            let its = |n: &Node| desk::root(n.host) == top;
-            (self.drawing.top, self.drawing.first) =
-                (top, self.nodes.iter().position(its).unwrap_or(self.nodes.len()));
+            if self.drawing.hidden.iter().any(|h| h.0 == top) {
+                continue;
+            }
+            let there = self.nodes.iter().position(|n| desk::root(n.host) == top);
+            (self.drawing.top, self.drawing.first) = (top, there.unwrap_or(self.nodes.len()));
+            if there.is_none() {
+                match uia::window(top, true) {
+                    Ok(root) => self.stands_for(&root, top),
+                    Err(_) if desk::shown(top) => return Err(No::Hung),
+                    Err(_) => continue,
+                }
+            }
             self.drawing.hidden.push((top, 0));
-            self.lacks(&root, false);
+            self.lacks(false);
         }
-        self
+        Ok(self)
     }
 
     /// Says of the window that was read last why its page isn't told.
-    fn lacks(&mut self, root: &Element, refused: bool) {
+    fn lacks(&mut self, refused: bool) {
         let (top, first) = (self.drawing.top, self.drawing.first);
         let named = self.drawing.hidden.iter().any(|h| h.0 == top && h.1 != 0 && !desk::shown(h.1));
-        if self.nodes.len() == first {
-            let window = Control { role: Role::Window, ..Control::default() };
-            let key = (root.number_in_system(), read::sort(root).0);
-            self.nodes.push(Node { key, ..read::bare(root, window, top) });
-        }
         self.drawing
             .lacking
             .push((self.nodes[first].key.clone(), if refused { FIREFOX } else { why(top, named) }));
