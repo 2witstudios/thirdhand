@@ -278,7 +278,7 @@ fn below<W: Clone>(open: &[W], on: impl Fn(&W) -> Option<(W, bool)>) -> Option<V
     Some(found)
 }
 
-/// What isn't used of all these, as a read tells them. A part that can't say what it is costs nobody the rest. `about` is its role, its kind and the name it has from macOS.
+/// What isn't used of all these, as a read tells them. A part that can't say what it is costs nobody the rest. `about` is what it says of itself.
 pub(crate) fn withheld(
     controls: &mut [Control],
     about: impl Fn(&Control) -> Result<[Option<String>; 3], Lost>,
