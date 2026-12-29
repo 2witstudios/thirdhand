@@ -143,21 +143,24 @@ pub(crate) fn in_front() -> String {
     said(&["info", "-only", "name", &said(&["front"])])
 }
 
-/// What stands in the field that "Rename" brings up, whoever has the cursor. Prints this app's windows with it: from behind an app needn't
-/// tell its cursor.
-pub(crate) fn renaming(run: i32) -> Option<String> {
+/// What stands in the field that "Rename" brings up, whoever has the cursor, and each window of this app: what it says that it is, and
+/// whether that field is right in it. Printed too, since from behind an app needn't tell its cursor.
+pub(crate) fn renaming(run: i32) -> (Option<String>, Vec<(String, bool)>) {
+    const RENAMES: &str = "ShrinkToFit Text Field";
     let text = |el: &AXUIElement, what| Some(get(el, what)?.downcast::<CFString>().ok()?.to_string());
     // SAFETY: any number will do.
     let app = unsafe { AXUIElement::new_application(run) };
-    println!("       its cursor: {:?}, {:?}", cursor(run).is_some(), fails(&app, "AXFocusedUIElement"));
+    println!("       a cursor: {}, {:?}", cursor(run).is_some(), fails(&app, "AXFocusedUIElement"));
+    let mut windows = Vec::new();
     for window in elements(&app, "AXWindows") {
-        let its = ["AXRole", "AXSubrole", "AXIdentifier"].map(|what| text(&window, what));
+        let its = format!("{:?}", ["AXRole", "AXSubrole", "AXIdentifier"].map(|what| text(&window, what)));
         let on: Vec<_> =
             inside(&window).iter().map(|el| (text(el, "AXRole"), text(el, "AXIdentifier"))).collect();
-        println!("       a window {its:?} with {on:?}");
+        println!("       a window {its} with {on:?}");
+        windows.push((its, on.iter().any(|(_, id)| id.as_deref() == Some(RENAMES))));
     }
-    let field = find(run, "AXIdentifier", "ShrinkToFit Text Field", &["AXWebArea"])?;
-    Some(text(&field, "AXValue").unwrap_or_default())
+    let field = find(run, "AXIdentifier", RENAMES, &["AXWebArea"]);
+    (field.map(|field| text(&field, "AXValue").unwrap_or_default()), windows)
 }
 
 /// Whether this file is selected in a window for files: itself, what it is in, or as a child of its list.
