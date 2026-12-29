@@ -45,6 +45,7 @@ mod quirks;
 mod read;
 mod rows;
 mod session;
+pub mod signed;
 mod start_menu;
 mod taken;
 mod turn;

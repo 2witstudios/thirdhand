@@ -15,6 +15,8 @@ pub(crate) const PERSON_ONLY: &str = "dev.purepoint/person-only";
 const PLAN: &str = "dev.purepoint/person-only-plan";
 /// And when it hears of a question's end, by the ID that marks the question.
 const RESTING: &str = "dev.purepoint/resting-question";
+/// And when it takes a question to the person's phones, and hears of its end as well.
+const SIGNED: &str = "dev.purepoint/signed-question";
 pub(crate) const ID: &str = "dev.thirdhand/id";
 
 /// What a client says of the agent that calls and of its rules, and what it hears of them.
@@ -47,6 +49,8 @@ pub(crate) struct Client {
     pub(crate) plans: bool,
     /// It says that it hears when a question is over.
     pub(crate) hears: bool,
+    /// It says that it takes a question to the person's phones.
+    pub(crate) signs: bool,
 }
 
 /// A line that was understood.
@@ -93,7 +97,10 @@ pub(crate) fn read(m: &Value) -> Result<Message, Wrong> {
             };
             let name = name(meta("clientInfo").unwrap_or(&Value::Null));
             let named = |extension| asks(can) && marks(can, extension);
-            Some(Client { name, asks: asks(can), plans: named(PLAN), hears: named(RESTING) })
+            // Such a question needs no word that the person alone can answer it: their phone signs.
+            let signs = forms(can) && marks(can, SIGNED);
+            let hears = signs || named(RESTING);
+            Some(Client { name, asks: asks(can), plans: named(PLAN), hears, signs })
         }
         Some(v) => {
             let data = json!({"supported": versions(), "requested": v});
@@ -103,11 +110,15 @@ pub(crate) fn read(m: &Value) -> Result<Message, Wrong> {
     Ok(Message::Request(Request { id, method, params, about }))
 }
 
-/// Whether a client can show a form that only the person answers. Saying nothing about the kinds of
-/// question means forms.
+/// Whether a client can show a form that only the person answers.
 fn asks(can: &Map<String, Value>) -> bool {
+    marks(can, PERSON_ONLY) && forms(can)
+}
+
+/// Whether it can show a form. Saying nothing about the kinds of question means forms.
+fn forms(can: &Map<String, Value>) -> bool {
     let kinds = can.get("elicitation").and_then(Value::as_object);
-    marks(can, PERSON_ONLY) && kinds.is_some_and(|k| k.is_empty() || k.contains_key("form"))
+    kinds.is_some_and(|k| k.is_empty() || k.contains_key("form"))
 }
 
 /// Whether a client names this extension.
@@ -133,6 +144,11 @@ pub(crate) fn capabilities(about: &About) -> Value {
 /// What the program calls itself.
 pub(crate) fn server(about: &About) -> Value {
     json!({"name": about.name, "title": about.title, "version": about.version})
+}
+
+/// What a message is answered with that changes nothing: a question that is open stays so.
+pub(crate) fn refused(id: &Value, why: &str) -> Value {
+    error(id, INVALID_PARAMS, why, Some(json!({"dev.thirdhand/refused": true})))
 }
 
 pub(crate) fn error(id: &Value, code: i32, why: &str, data: Option<Value>) -> Value {

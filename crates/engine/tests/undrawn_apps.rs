@@ -122,14 +122,18 @@ fn a_key_that_may_go_to_the_covered_window_is_not_pressed() {
 }
 
 #[test]
-fn the_way_on_from_a_covered_page_is_the_front() {
+fn only_a_minimised_page_has_the_front_as_its_way_on() {
     for why in [COVERED, MINIMISED, NOT] {
         let desk = app(Kind::Browser, Level::Full, why);
         let line = receipt(&desk.does(&[("press", "cmd+r", "")])).to_owned();
         assert!(line.contains(why) && line.contains("Nothing was done"), "{line}");
         assert_eq!(
-            (line.contains("`front`"), line.contains("A new tab")),
-            (why != NOT, why == NOT),
+            [
+                line.contains("`front`"),
+                line.contains("A piece of its window has to be in sight"),
+                line.contains("A new tab"),
+            ],
+            [why == MINIMISED, why == COVERED, why == NOT],
             "{line}"
         );
     }

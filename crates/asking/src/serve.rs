@@ -274,12 +274,9 @@ impl<'p, P: Program> Connection<'p, P> {
             // Only the request that was asked about can be gone on with, and only once.
             let known = lock(&self.talks).values().find(|(t, w)| **w == what && t.holds(token)).cloned();
             let Some((talk, _)) = known else {
-                return self.refuse(
-                    &waiting.id,
-                    INVALID_PARAMS,
-                    "Nothing is waiting under that `requestState`. It may be from before a restart, so it isn't \
-                     known whether anything was done. Look before you try again.",
-                );
+                let why = "Nothing is waiting under that `requestState`. It may be from before a restart, so it isn't \
+                     known whether anything was done. Look before you try again.";
+                return self.send(&rpc::refused(&waiting.id, why));
             };
             lock(&self.calls).insert(key, Arc::clone(&talk));
             if let Some(reply) = talk.resume(waiting, caller.map(|c| (&params["inputResponses"], c))) {
@@ -306,7 +303,7 @@ impl<'p, P: Program> Connection<'p, P> {
         let (talk, what) = (Arc::new(Talk::new(self.next(), waiting, about.hears)), Arc::new(what));
         lock(&self.calls).insert(key, Arc::clone(&talk));
         lock(&self.talks).insert(talk.number, (Arc::clone(&talk), Arc::clone(&what)));
-        let (asks, plans) = (about.asks, about.plans);
+        let (asks, plans, signs) = (about.asks, about.plans, about.signs);
         scope.spawn(move || {
             let (token, send) = (|| self.token(), |tells| self.tell(scope, &talk, tells));
             let tell = |count, why, most| {
@@ -315,7 +312,7 @@ impl<'p, P: Program> Connection<'p, P> {
                 // Before the person is asked, if that is quick.
                 let _ = heard.recv_timeout(NEWS);
             };
-            let chat = Chat { talk: &talk, asks, plans, token: &token, send: &send, tell: &tell };
+            let chat = Chat { talk: &talk, asks, plans, signs, token: &token, send: &send, tell: &tell };
             // Without an answer the agent would wait for ever, and the call would keep its place.
             let run = AssertUnwindSafe(|| self.program.run(&what, caller, &chat));
             let out = catch_unwind(run).unwrap_or_else(|_| {
