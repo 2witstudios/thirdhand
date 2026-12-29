@@ -523,7 +523,7 @@ Whatever is unnamed, unread, mixed or unknown asks. **Knowing less never makes t
 
 ### What a yes is for
 
-For one step, and for all that was judged: the control, the words of its window, the website, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count, and the person is asked once more about what is there now. If it changes again, nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
+For one step, and for all that was judged: the control, the words of its window, the website, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count, and the person is asked once more about what is there now. If it changes again, nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked. And for a step in a web page, what that page calls itself may change ("(2) Inbox"), also on the browser's tab and window, unless a sum, a file or an address is in the name, or it says whom something is for or what a sum is for. If some of the page is missing, its name counts. Its website, what the address field shows, which tab is selected and all that stands in it still count. For a key or a menu item this holds if the cursor is in the page and the key puts something in, takes something out, is Return or is held with neither cmd, ctrl nor alt, and if the item pastes. "Close Tab" is the browser's own.
 
 The question says in this order what is done, where, for how much and to whom:
 

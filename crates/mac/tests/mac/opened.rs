@@ -1,5 +1,5 @@
 //! An option that is there only once its list was opened. At Ask it is asked about like one that is always there, whoever opened the
-//! list. Which of the ways to open one work from behind is only printed.
+//! list. A button's list has to open by a click. Of the other ways to open one it is only printed whether they work from behind.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -157,6 +157,9 @@ pub(super) fn asks(browser: &str, mac: &Mac, app: &App, show: impl Fn(&str)) {
                 "       {opener}, clicked: its list DIDN'T OPEN, so nothing is shown: {:?}",
                 opened.receipts
             );
+            if opener == "Shape" {
+                wrong.push(format!("the list of {opener} has to open by a click"));
+            }
             continue;
         }
         let out = does(&[What::Unclear], &click(DELETES));

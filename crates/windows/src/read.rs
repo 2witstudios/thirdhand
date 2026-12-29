@@ -278,12 +278,6 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
     if c.label.is_empty() && c.role != Role::Text {
         c.label = e.text(UIA_HelpTextPropertyId);
     }
-    if c.role == Role::Tab
-        && let Some(at) = c.label.find(" - Memory usage - ")
-    {
-        // Chrome adds how much memory a tab uses, which changes all the time.
-        c.label.truncate(at);
-    }
     if class == "MenuItemView"
         && let Some((name, keys)) = c.label.rsplit_once(' ')
         && (keys.contains('+') || keys.starts_with('F'))
@@ -309,7 +303,7 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
         open,
         of: around.popup.clone().filter(|_| c.role == Role::Option),
         list: around.list.clone(),
-        ..bare(e, c, 0)
+        ..bare(e, c.without_memory(), 0)
     })
 }
 
