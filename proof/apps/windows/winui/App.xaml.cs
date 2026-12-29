@@ -47,7 +47,7 @@ sealed partial class MainWindow : Window
         note.TextChanged += (_, _) => Log.Write("changed", "Note", note.Text);
         plan.SelectionChanged += (_, _) => Log.Write("changed", "Plan", plan.SelectedItem);
         news.Click += (_, _) => Log.Write("changed", "Newsletter", news.IsChecked);
-        orders.SelectionChanged += (_, _) => Log.Write("selected", "Parcels", Shared.Mark(orders.SelectedItem));
+        orders.SelectionChanged += (_, _) => Log.Write("selected", "Parcels", Shared.Mark(orders.SelectedItem)); orders.ContainerContentChanging += (_, _) => Shared.Scrolled();
         var refresh = new MenuFlyoutItem { Text = "Refresh" }; refresh.Click += (_, _) => Log.Write("menu", "Actions > Refresh");
         var actions = new MenuBarItem { Title = "Actions" }; actions.Items.Add(refresh);
         var menu = new MenuBar(); menu.Items.Add(actions);

@@ -60,11 +60,14 @@ static class Shared
         name(); Log.Write("armed", "", when); await Task.Delay(int.Parse(after)); Thread.Sleep(int.Parse(busy)); secret(); Log.Write("moved", "", when);
     }
     /// Opened with PROOF_CHANGES=<file>, an app's list changes as soon as something is written there, as when new orders come in: `other <row>` puts another in the
-    /// place of that one, `twin <row>` one of the same name before it, and `gone <row>` takes the first of that name out. Which one is chosen is written down by its mark.
+    /// place of that one, `twin <row>` one of the same name before it, `gone <row>` takes the first of that name out, and `scrolls <row>` puts a twin there once the list has scrolled. Which one is chosen is written down by its mark.
     static readonly string? Changes = Environment.GetEnvironmentVariable("PROOF_CHANGES");
     sealed class Parcel(string name, string mark) { public readonly string Mark = mark; public override string ToString() => name; }
     static readonly ObservableCollection<Parcel> Parcels = [.. Orders.Select(o => new Parcel(o, o))];
     public static System.Collections.IEnumerable Rows => Changes is null ? Orders : Parcels;
+    static string? later;
+    /// The list makes a row, or has scrolled.
+    public static void Scrolled() { if (later is { } row) { later = null; SynchronizationContext.Current!.Post(_ => Alter("twin", row), null); } }
     public static object? Mark(object? row) => row is Parcel p ? p.Mark : row;
     public static async void Change()
     {
@@ -72,10 +75,15 @@ static class Shared
         {
             await Task.Delay(10); if (!File.Exists(Changes)) continue;
             string text; try { text = File.ReadAllText(Changes); File.Delete(Changes); } catch (IOException) { continue; }
-            var (how, row) = (text.Split(' ')[0], $"Parcel {text.Split(' ')[1]}"); var at = Parcels.IndexOf(Parcels.First(p => $"{p}" == row));
-            if (how == "other") Parcels[at] = new("Parcel 2000", "other"); else if (how == "twin") Parcels.Insert(at, new(row, "twin")); else Parcels.RemoveAt(at);
-            Log.Write("list", "Parcels", text);
+            var (how, row) = (text.Split(' ')[0], $"Parcel {text.Split(' ')[1]}");
+            if (how == "scrolls") { later = row; Log.Write("list waits", "Parcels", row); } else Alter(how, row);
         }
+    }
+    static void Alter(string how, string row)
+    {
+        var at = Parcels.IndexOf(Parcels.First(p => $"{p}" == row));
+        if (how == "other") Parcels[at] = new("Parcel 2000", "other"); else if (how == "twin") Parcels.Insert(at, new(row, "twin")); else Parcels.RemoveAt(at);
+        Log.Write("list", "Parcels", $"{how} {row}");
     }
     /// How long after its button is pressed a note is cleared. A next step that doesn't wait for it is wiped out.
     public static readonly int[] Clears = [50, 200, 700];
