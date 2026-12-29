@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 use engine::guard::{Ask, Question, Said};
 use engine::rules::{Answer, Caller, Rule, Where};
 use engine::{Call, Engine, Limits};
-use hands::{Action, App, Control, Role, View};
-use mac_hands::Mac;
+use hands::{Action, App, Control, Hands, LONGEST_CALL, Role, Scope, View};
+use mac_hands::{Mac, clock};
 use objc2_core_foundation::CFString;
 use serde_json::json;
 
@@ -128,6 +128,15 @@ pub(super) fn names(browser: &str, mac: &Mac, app: &App, port: u16) {
         let out = engine.act(&call, browser, &json!([{ "do": does, "target": target }]));
         let asked = std::mem::take(&mut *person.0.lock().unwrap());
         println!("       {does} {target:?}: asked {} times, {:?}", asked.len(), out.receipts);
+        // Bringing the browser up can bring the older one over it, and then the first one would be right.
+        let after = mac.read(app, Scope::Whole, clock::now() + LONGEST_CALL);
+        let after = after.map(|v| windows(&v).into_iter().map(str::to_owned).collect::<Vec<_>>());
+        println!("       the windows after it, as they are listed: {after:?}");
+        if !after.is_ok_and(|all| all.first().is_some_and(|name| name.starts_with("Newer"))) {
+            println!(
+                "       NOT SHOWN by {does} {target:?}: the newer window isn't known to be the first any more"
+            );
+        }
         if asked.is_empty() {
             wrong.push(format!("{does} {target:?}: nothing was asked: {}", out.text));
         }
